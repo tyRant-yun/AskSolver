@@ -929,9 +929,6 @@ export function PlayPage() {
                   本手结束 · Hero {hand!.payoffs[hand!.hero] >= 0 ? "+" : ""}
                   {amount(hand!.payoffs[hand!.hero])}
                 </strong>
-                <button onClick={() => navigate(`/hands?hand=${hand!.id}`)}>
-                  复盘这手牌
-                </button>
                 <button
                   className={s.primary}
                   disabled={loading || busy}
@@ -940,14 +937,13 @@ export function PlayPage() {
                   {nextLabel}
                 </button>
                 <button
-                  aria-expanded={showCompletedTable}
-                  onClick={() => setShowCompletedTable(!showCompletedTable)}
+                  onClick={() => navigate(`/hands?hand=${hand!.id}`)}
                 >
-                  {showCompletedTable ? "收起牌桌" : "查看本手牌桌"}
+                  进入复盘
                 </button>
               </div>
             )}
-            {(reviewMode || feedbackMode) && hand?.complete && (
+            {reviewMode && hand?.complete && (
               <AutoReviewPanel
                 key={hand.id}
                 hand={hand}
@@ -963,10 +959,10 @@ export function PlayPage() {
                   navigate(`${location.pathname}?${query}`, { replace: true });
                 }}
                 onOpen={openResearch}
-                preview={feedbackMode}
+                preview={false}
               />
             )}
-            {(reviewMode || feedbackMode) &&
+            {reviewMode &&
               hand?.complete &&
               !playback.playing &&
               hand.trainingRevealed && (
