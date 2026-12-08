@@ -1,9 +1,12 @@
 import { z } from "zod";
 import { streetMenuSchema } from "../../../contracts/solver/general-postflop.ts";
-import { parseRange } from "./range-text.ts";
+import { parseRange, effectiveRange, studyBoard } from "./range-text.ts";
 export const initialStudyDraft = {
   name: "HU 河牌研究",
   preflopSource: "",
+  maxSeconds: "30",
+  maxIterations: "10000",
+  targetQuality: "0.1",
   board: "2c 3d 7h 9s Jc",
   pot: "10",
   stack: "10",
@@ -39,6 +42,9 @@ export const studyDraftSchema = z
   .object({
     name: text,
     preflopSource: text,
+    maxSeconds: text,
+    maxIterations: text,
+    targetQuality: text,
     board: text,
     pot: text,
     stack: text,
@@ -108,9 +114,9 @@ export function sameStudyDraft(
       );
     return value;
   };
-  const range = (text: string) => {
+  const range = (text: string, board: string) => {
     try {
-      return parseRange(text);
+      return effectiveRange(parseRange(text), studyBoard(board)).weights;
     } catch {
       return text;
     }
@@ -120,16 +126,22 @@ export function sameStudyDraft(
       normalize({
         ...a,
         preflopSource: "",
-        oop: range(a.oop),
-        ip: range(a.ip),
+        maxSeconds: "",
+        maxIterations: "",
+        targetQuality: "",
+        oop: range(a.oop, a.board),
+        ip: range(a.ip, a.board),
       }),
     ) ===
     JSON.stringify(
       normalize({
         ...b,
         preflopSource: "",
-        oop: range(b.oop),
-        ip: range(b.ip),
+        maxSeconds: "",
+        maxIterations: "",
+        targetQuality: "",
+        oop: range(b.oop, b.board),
+        ip: range(b.ip, b.board),
       }),
     )
   );

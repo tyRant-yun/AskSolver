@@ -19,6 +19,7 @@ export const currentJourneys = [
   "solver-policy",
   "both-actions",
   "research-ux",
+  "solver-experience",
   "optimistic-practice",
 ] as const;
 export const compatibilityJourneys = [

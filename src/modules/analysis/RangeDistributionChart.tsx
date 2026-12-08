@@ -51,6 +51,7 @@ export function RangeDistributionChart({
   onSelectCombo?: (player: 0 | 1, combo: string) => void;
   rangeWarning?: string;
 }) {
+  const [expanded, setExpanded] = useState(false);
   const [metric, setMetric] = useState<DistributionMetric>("equity");
   const [quantile, setQuantile] = useState(50);
   const lastRepeat = useRef(0);
@@ -114,10 +115,13 @@ export function RangeDistributionChart({
 
   return (
     <section
-      className={`${s.root} study-range-chart`}
+      className={`${s.root} study-range-chart${expanded ? " study-chart-expanded" : ""}`}
       aria-labelledby={`${id}-title`}
     >
       <div className={`${s.header} study-chart-header`}>
+        <button aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? "恢复曲线布局" : "放大曲线"}
+        </button>
         <div>
           <p className={s.eyebrow} aria-label="曲线当前街道">
             {street} · 当前固定解节点

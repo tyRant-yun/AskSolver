@@ -288,12 +288,8 @@ export function handoffPreflopStudy(a: PreflopStudyQuery): PreflopStudyHandoff {
       "只有闭合翻前下注的普通翻牌入口可交接；弃牌/全下不是普通翻牌局面",
     );
   if (!a.board) throw Error("请选择三张翻牌");
-  const handoff = buildFlopRangeHandoff(
-    c.pack,
-    c.identity.blueprintHash,
-    c.path,
-    a.board,
-  );
+  buildFlopRangeHandoff(c.pack, c.identity.blueprintHash, c.path, a.board);
+  const rawRanges = derivePreflopRanges(c.pack, c.path).ranges;
   return {
     name: `${c.identity.name} → ${a.board.join(" ")}`,
     board: a.board,
@@ -301,12 +297,12 @@ export function handoffPreflopStudy(a: PreflopStudyQuery): PreflopStudyHandoff {
     stack: 10000 - Math.max(...c.paid),
     ranges: [
       Object.fromEntries(
-        Object.entries(handoff.ranges[0])
+        Object.entries(rawRanges[0])
           .filter(([, v]) => v > 0)
           .map(([c, v]) => [c, v * 10000]),
       ),
       Object.fromEntries(
-        Object.entries(handoff.ranges[1])
+        Object.entries(rawRanges[1])
           .filter(([, v]) => v > 0)
           .map(([c, v]) => [c, v * 10000]),
       ),

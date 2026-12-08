@@ -1,0 +1,282 @@
+/* Full-width work states. No viewport-height arithmetic controls matrix size. */
+.riverline-study {
+  width: 100%;
+  max-width: none;
+  margin: 0;
+  padding: 0 18px 24px !important;
+}
+.study-editor {
+  width: 100%;
+  min-width: 0;
+  padding: 16px 0;
+}
+.study-editor > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  margin-bottom: 14px;
+}
+.study-editor > header h1 {
+  font-size: 24px;
+  margin: 3px 0;
+}
+.study-editor-body {
+  border: 0;
+  padding: 16px 0;
+  margin: 0;
+  min-width: 0;
+}
+.study-situation-strip {
+  display: grid;
+  grid-template-columns:
+    minmax(200px, 1.3fr) repeat(2, minmax(120px, 0.65fr))
+    minmax(240px, 1.5fr);
+  gap: 14px;
+}
+.study-field-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 12px;
+}
+.study-range-switch {
+  display: flex;
+  align-items: stretch;
+  gap: 12px;
+  margin: 14px 0;
+  flex-wrap: wrap;
+}
+.study-range-switch button {
+  padding: 12px 16px !important;
+}
+.study-range-switch button span {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+}
+.study-editor-footer {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  padding: 12px 0;
+  border-top: 1px solid var(--study-line);
+}
+.study-editor-footer > [role="status"] {
+  flex: 1 1 400px;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.study-editor-footer > button:last-child {
+  background: #267f69 !important;
+  color: #fff !important;
+  border-color: #58bc97 !important;
+  font-size: 15px;
+  font-weight: 700;
+  padding: 10px 24px;
+}
+.study-template-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+  margin: 12px 0;
+}
+.study-template-cards button {
+  text-align: left;
+  display: grid;
+  gap: 8px;
+  padding: 16px !important;
+  line-height: 1.6;
+}
+.study-template-cards strong {
+  font-size: 16px;
+}
+.study-template-cards span {
+  font-size: 13px;
+  color: var(--study-muted);
+}
+.study-template-picker {
+  padding: 10px 0;
+  border-top: 1px solid var(--study-line);
+}
+.study-tree-editor {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+.study-tree-editor > h2,
+.study-tree-editor > p,
+.study-tree-editor > label,
+.study-tree-editor > fieldset:last-child {
+  grid-column: 1/-1;
+}
+.study-tree-editor fieldset {
+  border: 1px solid var(--study-line);
+  border-radius: 6px;
+  min-width: 0;
+  padding: 12px;
+}
+.riverline-study .study-range-editor-inline {
+  width: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  background: var(--study-panel);
+  color: var(--study-text);
+}
+.study-range-editor-inline > header {
+  padding: 10px 0;
+}
+.study-range-import {
+  margin: 8px 0;
+}
+.study-range-edit-grid {
+  display: grid;
+  grid-template-columns: minmax(480px, 1.6fr) minmax(280px, 1fr);
+  gap: 18px;
+  align-items: start;
+}
+.study-range-edit-grid > div:first-child {
+  width: 100%;
+  margin: 0;
+  grid-template-columns: repeat(13, minmax(34px, 1fr));
+}
+.study-range-edit-grid > div:first-child button {
+  min-height: 42px;
+  padding: 4px 2px !important;
+  font-size: 13px !important;
+  aspect-ratio: 1;
+}
+.study-range-edit-detail {
+  min-width: 0;
+  padding: 12px;
+}
+.study-range-focus .study-range-edit-grid {
+  grid-template-columns: minmax(0, 1fr);
+}
+.study-range-focus .study-range-edit-detail {
+  display: none;
+}
+.study-range-editor-inline textarea {
+  max-height: 220px;
+}
+.study-view-tools {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.study-view-tools .study-active-filters {
+  margin: 0;
+}
+.study-grid-focus {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.study-grid-focus > aside {
+  display: none;
+}
+.riverline-study [aria-label="真实结果矩阵"] button,
+.riverline-study [aria-label="翻前全范围矩阵"] button,
+.riverline-study [aria-label$="范围矩阵"] button {
+  aspect-ratio: 1;
+  min-height: 42px;
+}
+.study-chart-expanded {
+  grid-template-columns: minmax(0, 1fr) !important;
+}
+.riverline-study .study-chart-expanded .study-chart-header,
+.riverline-study .study-chart-expanded .study-chart-streets,
+.riverline-study .study-chart-expanded .study-chart-summaries,
+.riverline-study .study-chart-expanded .study-chart-figure,
+.riverline-study .study-chart-expanded .study-chart-inspector {
+  grid-column: 1 !important;
+  grid-row: auto !important;
+}
+.riverline-study .study-chart-expanded .study-chart-figure svg {
+  height: auto;
+  min-height: 320px;
+}
+.riverline-study .study-grid-focus [aria-label="真实结果矩阵"],
+.riverline-study .study-grid-focus [aria-label="翻前全范围矩阵"] {
+  width: 100%;
+}
+@media (min-width: 1800px) {
+  .study-grid:not(.study-grid-focus) {
+    grid-template-columns: minmax(0, 1.8fr) minmax(350px, 1fr);
+  }
+}
+@media (max-width: 1000px) {
+  .study-situation-strip {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .study-range-edit-grid,
+  .study-tree-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .study-range-edit-grid > div:first-child {
+    min-width: 480px;
+  }
+  .study-range-editor-inline {
+    overflow-x: auto !important;
+  }
+  .study-range-switch button {
+    flex: 1;
+  }
+  .study-tree-editor > h2,
+  .study-tree-editor > p,
+  .study-tree-editor > label,
+  .study-tree-editor > fieldset:last-child {
+    grid-column: auto;
+  }
+}
+@media (max-width: 600px) {
+  .study-situation-strip {
+    grid-template-columns: 1fr;
+  }
+  .study-editor > header {
+    align-items: flex-start;
+  }
+  .study-editor > header h1 {
+    font-size: 20px;
+  }
+  .study-editor-footer > button {
+    flex: 1;
+  }
+  .riverline-study {
+    padding: 0 10px 16px !important;
+  }
+}
+.study-editor-focus .study-template-picker,
+.study-editor-focus > nav,
+.study-editor-focus .study-situation-strip,
+.study-editor-focus .study-range-switch,
+.study-editor-focus .study-editor-body > div > fieldset,
+.study-editor-focus .study-editor-body > div > p:not([role="alert"]),
+.study-editor-focus .study-editor-body > div > details {
+  display: none !important;
+}
+.study-editor-focus > header {
+  margin: 0;
+}
+.study-editor-focus .study-editor-body {
+  padding-top: 0;
+}
+.study-editor [aria-label$="图形范围"] {
+  border-color: var(--study-line);
+  padding: 12px;
+}
+
+.study-range-edit-grid button {
+  color: var(--study-text) !important;
+}
+.study-range-focus .study-range-edit-grid > div:first-child button {
+  font-size: clamp(14px, 1.2vw, 22px) !important;
+}
+.riverline-study .study-grid-focus [aria-label*="矩阵"] button span {
+  font-size: clamp(14px, 1.2vw, 22px) !important;
+  line-height: 1.4;
+}

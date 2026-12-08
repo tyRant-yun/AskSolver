@@ -18,6 +18,7 @@ export function PreflopStudy({
 }: {
   onHandoff: (value: PreflopStudyHandoff) => void;
 }) {
+  const [matrixFocus, setMatrixFocus] = useState(false);
   const [path, setPath] = useState<number[]>([]);
   const [player, setPlayer] = useState<0 | 1>();
   const [tab, setTab] = useState("strategy");
@@ -77,7 +78,20 @@ export function PreflopStudy({
         </span>
         <small>候选参考 · 零抽水假设</small>
       </div>
-      <StudyLayout wide={tab === "ranges"}>
+      <div className="study-view-tools">
+        <button
+          aria-pressed={matrixFocus}
+          onClick={() => setMatrixFocus(!matrixFocus)}
+        >
+          {matrixFocus ? "恢复组合与筛选" : "矩阵聚焦"}
+        </button>
+        {selectedAction && (
+          <button onClick={() => setSelectedAction(undefined)}>
+            清除行动筛选 ×
+          </button>
+        )}
+      </div>
+      <StudyLayout wide={tab === "ranges"} focus={matrixFocus}>
         <section className={s.workspace}>
           <div role="tablist" className={s.tabs} aria-label="翻前研究视图">
             {[

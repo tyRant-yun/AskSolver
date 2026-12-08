@@ -1,4 +1,4 @@
-import { parseRange, rangeText } from "./range-text";
+import { parseRange, rangeText, effectiveRange } from "./range-text";
 import { RangePresetControls } from "./RangePresetControls";
 import { useState, useRef, useEffect } from "react";
 import { handClasses } from "../study/domain";
@@ -11,6 +11,8 @@ export function RangeInput({
   onChange,
   error,
   maxCombos = 200,
+  inline = false,
+  onFocusChange,
 }: {
   label: string;
   weights: Record<string, number>;
@@ -18,7 +20,10 @@ export function RangeInput({
   onChange: (weights: Record<string, number>) => void;
   error?: string;
   maxCombos?: number;
+  inline?: boolean;
+  onFocusChange?: (value: boolean) => void;
 }) {
+  const [focus, setFocus] = useState(false);
   const [selected, setSelected] = useState("AA"),
     [percent, setPercent] = useState(100),
     [expanded, setExpanded] = useState(false);
@@ -53,22 +58,28 @@ export function RangeInput({
   }, []);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
-    if (!expanded) return;
+    if (!expanded || inline) return;
     const focus = document.activeElement as HTMLElement;
     dialog.current?.showModal();
     return () => {
       dialog.current?.close();
       focus?.focus();
     };
-  }, [expanded]);
+  }, [expanded, inline]);
   const hand = handClasses.find((h) => h.label === selected)!,
     dead = new Set(board);
   const legal = (c: string) =>
     !dead.has(c.slice(0, 2)) && !dead.has(c.slice(2));
-  const count = Object.values(weights).filter((v) => v > 0).length;
+  let summary: ReturnType<typeof effectiveRange> | undefined,
+    boardError = "";
+  try {
+    summary = effectiveRange(weights, board.filter(Boolean));
+  } catch (e) {
+    boardError = String(e);
+  }
   const apply = (combos: string[], weight: number) => {
     const next = { ...weights };
-    for (const c of combos) if (legal(c)) next[c] = weight;
+    for (const c of combos) next[c] = weight;
     commit.current(next);
   };
   return (
@@ -76,27 +87,51 @@ export function RangeInput({
       <header>
         <strong>{label}</strong>
         <span>
-          {count} 个组合
-          {count > maxCombos ? ` · 超过${maxCombos}上限，提交前请缩小范围` : ""}
+          输入 {summary?.inputCount ?? 0} · 公共牌排除{" "}
+          {summary?.excluded.length ?? 0} · 有效 {summary?.effectiveCount ?? 0}
+          {summary && summary.effectiveCount > maxCombos
+            ? ` · 当前模型有效组合上限${maxCombos}`
+            : ""}
         </span>
-        <button aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+        <button
+          hidden={inline}
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
           {expanded ? "收起范围编辑" : "编辑范围"}
         </button>
       </header>
-      {error && <p role="alert">{error}</p>}
-      {expanded && (
-        <dialog
-          ref={dialog}
-          className={s.dialog}
+      {(error || boardError) && <p role="alert">{error || boardError}</p>}
+      {summary && summary.excluded.length > 0 && (
+        <details>
+          <summary>
+            查看{summary.excluded.length}个公牌排除组合（原始输入保留）
+          </summary>
+          <p>{summary.excluded.join(" ")}</p>
+        </details>
+      )}
+      {(expanded || inline) && (
+        <RangeEditorSurface
+          dialogRef={dialog}
+          inline={inline}
+          className={`${s.dialog} ${focus ? "study-range-focus" : ""}`}
           aria-label={`${label}范围编辑器`}
-          onCancel={(e) => {
-            e.preventDefault();
-            setExpanded(false);
-          }}
+          onClose={() => setExpanded(false)}
         >
           <header>
-            <h2>{label} 输入范围</h2>
-            <button onClick={() => setExpanded(false)}>完成范围编辑</button>
+            <h2>{label} · 当前求解起点的原始范围权重</h2>
+            <button
+              aria-pressed={focus}
+              onClick={() => {
+                setFocus(!focus);
+                onFocusChange?.(!focus);
+              }}
+            >
+              {focus ? "恢复范围详情" : "范围矩阵聚焦"}
+            </button>
+            {!inline && (
+              <button onClick={() => setExpanded(false)}>完成范围编辑</button>
+            )}
           </header>
           <div className={s.controls}>
             <label>
@@ -130,144 +165,185 @@ export function RangeInput({
             </button>
             <button onClick={() => commit.current({})}>清空范围</button>
           </div>
-          <p>
-            支持 AA、AKs:37.125、AcAd:100（百分数）；不支持 +
-            或区间语法。每次导入完整替换，错误不修改范围。
-          </p>
-          <textarea
-            aria-label={`${label}导入范围文本`}
-            value={text}
-            onChange={(e) => setText(e.target.value)}
-          />
-          <button
-            onClick={() => {
-              try {
-                const next = parseRange(text);
-                if (Object.keys(next).some((c) => !legal(c)))
-                  throw Error("导入包含与公共牌冲突的组合，请先移除");
-                commit.current(next);
-                setMessage("范围文本已导入");
-              } catch (e) {
-                setMessage(String(e));
-              }
-            }}
-          >
-            导入范围文本
-          </button>
-          <button
-            onClick={() => {
-              setText(rangeText(weights));
-              setMessage("当前范围已复制到文本框，可全选复制");
-            }}
-          >
-            复制范围到文本框
-          </button>
-          <RangePresetControls
-            weights={weights}
-            onLoad={(next) => {
-              if (Object.keys(next).some((c) => !legal(c))) {
-                setMessage("预设包含公共牌冲突，请先在文本中移除");
-                return;
-              }
-              commit.current(next);
-              setMessage("已加载命名范围预设");
-            }}
-          />
-          {message && <p role="status">{message}</p>}
-          <div className={s.matrix} aria-label={`${label}牌类`}>
-            {handClasses.map((h) => {
-              const supported = h.combos.filter(legal),
-                w = supported.reduce((n, c) => n + (weights[c] ?? 0), 0);
-              return (
-                <button
-                  key={h.label}
-                  disabled={!supported.length}
-                  aria-label={`${label} ${h.label}`}
-                  aria-pressed={selected === h.label}
-                  style={
-                    w > 0
-                      ? {
-                          background: `rgba(36,151,123,${0.12 + (0.6 * w) / (supported.length * 10000)})`,
-                        }
-                      : undefined
-                  }
-                  onPointerDown={(event) => {
-                    if (
-                      !paint ||
-                      event.button !== 0 ||
-                      !Number.isFinite(percent) ||
-                      percent < 0 ||
-                      percent > 100
-                    )
-                      return;
-                    event.preventDefault();
-                    painting.current = { ...weights };
-                    for (const c of supported)
-                      painting.current[c] = percent * 100;
-                    setSelected(h.label);
-                  }}
-                  onPointerEnter={(event) => {
-                    if (!painting.current || event.buttons !== 1) return;
-                    for (const c of supported)
-                      painting.current[c] = percent * 100;
-                    setSelected(h.label);
-                  }}
-                  onClick={() => setSelected(h.label)}
-                >
-                  {h.label}
-                </button>
-              );
-            })}
-          </div>
-          <div className={s.controls}>
-            <b>{selected}</b>
-            <label>
-              输入权重 %{" "}
-              <input
-                aria-label={`${label}输入权重`}
-                type="number"
-                min={0}
-                max={100}
-                step="any"
-                value={percent}
-                onChange={(e) => setPercent(Number(e.target.value))}
-              />
-            </label>
+          <details className="study-range-import">
+            <summary>导入文本 / 我的范围预设</summary>
+            <p>
+              支持 AA、AKs:37.125、AcAd:100（百分数）；不支持 +
+              或区间语法。每次导入完整替换，错误不修改范围。
+            </p>
+            <textarea
+              aria-label={`${label}导入范围文本`}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+            />
             <button
-              disabled={
-                !Number.isFinite(percent) || percent < 0 || percent > 100
-              }
-              onClick={() => apply(hand.combos, percent * 100)}
+              onClick={() => {
+                try {
+                  const next = parseRange(text);
+                  commit.current(next);
+                  setMessage("范围文本已导入");
+                } catch (e) {
+                  setMessage(String(e));
+                }
+              }}
             >
-              应用到本牌类
+              导入范围文本
             </button>
-            <button onClick={() => apply(hand.combos, 0)}>清除本牌类</button>
+            <button
+              onClick={() => {
+                setText(rangeText(weights));
+                setMessage("当前范围已复制到文本框，可全选复制");
+              }}
+            >
+              复制范围到文本框
+            </button>
+            <RangePresetControls
+              weights={weights}
+              onLoad={(next) => {
+                commit.current(next);
+                setMessage("已加载命名范围预设");
+              }}
+            />
+          </details>
+          {message && <p role="status">{message}</p>}
+          <div className="study-range-edit-grid">
+            <div className={s.matrix} aria-label={`${label}牌类`}>
+              {handClasses.map((h) => {
+                const supported = h.combos,
+                  w = supported.reduce((n, c) => n + (weights[c] ?? 0), 0);
+                return (
+                  <button
+                    key={h.label}
+                    disabled={false}
+                    aria-label={`${label} ${h.label}`}
+                    aria-pressed={selected === h.label}
+                    style={
+                      w > 0
+                        ? {
+                            background: `rgba(36,151,123,${0.12 + (0.6 * w) / (supported.length * 10000)})`,
+                          }
+                        : undefined
+                    }
+                    onPointerDown={(event) => {
+                      if (
+                        !paint ||
+                        event.button !== 0 ||
+                        !Number.isFinite(percent) ||
+                        percent < 0 ||
+                        percent > 100
+                      )
+                        return;
+                      event.preventDefault();
+                      painting.current = { ...weights };
+                      for (const c of supported)
+                        painting.current[c] = percent * 100;
+                      setSelected(h.label);
+                    }}
+                    onPointerEnter={(event) => {
+                      if (!painting.current || event.buttons !== 1) return;
+                      for (const c of supported)
+                        painting.current[c] = percent * 100;
+                      setSelected(h.label);
+                    }}
+                    onClick={() => setSelected(h.label)}
+                  >
+                    {h.label}
+                  </button>
+                );
+              })}
+            </div>
+            <section className="study-range-edit-detail">
+              <div className={s.controls}>
+                <b>{selected}</b>
+                <label>
+                  输入权重 %{" "}
+                  <input
+                    aria-label={`${label}输入权重`}
+                    type="number"
+                    min={0}
+                    max={100}
+                    step="any"
+                    value={percent}
+                    onChange={(e) => setPercent(Number(e.target.value))}
+                  />
+                </label>
+                <button
+                  disabled={
+                    !Number.isFinite(percent) || percent < 0 || percent > 100
+                  }
+                  onClick={() => apply(hand.combos, percent * 100)}
+                >
+                  应用到本牌类
+                </button>
+                <button onClick={() => apply(hand.combos, 0)}>
+                  清除本牌类
+                </button>
+              </div>
+              <div className={s.combos}>
+                {hand.combos.map((c) => (
+                  <button
+                    key={c}
+                    disabled={
+                      !Number.isFinite(percent) || percent < 0 || percent > 100
+                    }
+                    aria-label={`${label}组合 ${c}`}
+                    aria-pressed={(weights[c] ?? 0) > 0}
+                    onClick={() =>
+                      apply([c], (weights[c] ?? 0) > 0 ? 0 : percent * 100)
+                    }
+                  >
+                    <ComboCards combo={c} />
+                    {!legal(c) && <small>当前公牌排除</small>}
+                    <span>
+                      {((weights[c] ?? 0) / 100)
+                        .toFixed(3)
+                        .replace(/\.?0+$/, "")}
+                      %
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </section>
           </div>
-          <div className={s.combos}>
-            {hand.combos.map((c) => (
-              <button
-                key={c}
-                disabled={
-                  !legal(c) ||
-                  !Number.isFinite(percent) ||
-                  percent < 0 ||
-                  percent > 100
-                }
-                aria-label={`${label}组合 ${c}`}
-                aria-pressed={(weights[c] ?? 0) > 0}
-                onClick={() =>
-                  apply([c], (weights[c] ?? 0) > 0 ? 0 : percent * 100)
-                }
-              >
-                <ComboCards combo={c} />
-                <span>
-                  {((weights[c] ?? 0) / 100).toFixed(3).replace(/\.?0+$/, "")}%
-                </span>
-              </button>
-            ))}
-          </div>
-        </dialog>
+        </RangeEditorSurface>
       )}
     </section>
+  );
+}
+
+function RangeEditorSurface({
+  inline,
+  dialogRef,
+  onClose,
+  children,
+  ...props
+}: {
+  inline: boolean;
+  dialogRef: React.RefObject<HTMLDialogElement | null>;
+  onClose: () => void;
+  children: React.ReactNode;
+  className: string;
+  "aria-label": string;
+}) {
+  if (inline)
+    return (
+      <div
+        {...props}
+        className={`${props.className} study-range-editor-inline`}
+      >
+        {children}
+      </div>
+    );
+  return (
+    <dialog
+      {...props}
+      ref={dialogRef}
+      onCancel={(event) => {
+        event.preventDefault();
+        onClose();
+      }}
+    >
+      {children}
+    </dialog>
   );
 }

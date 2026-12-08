@@ -186,6 +186,7 @@ function WorkbenchNode(
     tab,
     setTab,
   } = props;
+  const [matrixFocus, setMatrixFocus] = useState(false);
   const nodeIdentity = JSON.stringify([
     solutionId,
     path,
@@ -391,7 +392,16 @@ function WorkbenchNode(
         aria-busy={loading}
         tabIndex={0}
       >
-        <StudyLayout>
+        <div className="study-view-tools">
+          <button
+            aria-pressed={matrixFocus}
+            onClick={() => setMatrixFocus(!matrixFocus)}
+          >
+            {matrixFocus ? "恢复组合与筛选" : "矩阵聚焦"}
+          </button>
+          <ActiveNodeFilters value={filters} onChange={setFilters} />
+        </div>
+        <StudyLayout focus={matrixFocus}>
           <section className={s.matrixPanel} aria-label="策略矩阵与范围行动">
             <div className={s.controls} aria-label="矩阵视图">
               {metrics.map(([value, label]) => (
@@ -431,7 +441,6 @@ function WorkbenchNode(
                 setFilters({ ...filters, actions: [action] })
               }
             />
-            <ActiveNodeFilters value={filters} onChange={setFilters} />
             <StudyInspector
               selection={hand}
               filters={

@@ -1,3 +1,6 @@
+import { StudyEditor } from "./StudyEditor";
+import { StudyLibraryTabs } from "./StudyLibraryTabs";
+import { studyTemplates, type StudyTemplate } from "./study-templates";
 import { PreflopStudy } from "./PreflopStudy";
 import { useHandStudy } from "./use-hand-study";
 import { HandStudyContext } from "./HandStudyContext";
@@ -6,6 +9,7 @@ import { StudyDrawer } from "./StudyDrawer";
 import { initialStudyPhase } from "./study-routing";
 import { StudyToolbar } from "./StudyToolbar";
 import "./study-theme.css";
+import "./study-experience.css";
 import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
@@ -15,7 +19,7 @@ import {
 import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import type { NodeFilters } from "./hand-classification";
-import { parseRange, rangeText } from "./range-text";
+import { rangeText, effectiveStudyRanges } from "./range-text";
 import { StudySourceBrowser } from "./StudySourceBrowser";
 import { StudyLibraryPanel } from "./StudyLibraryPanel";
 import { studyRecordSchema, type StudyRecord } from "./study-library";
@@ -31,14 +35,9 @@ import { streetNames } from "../play/domain";
 import { connectAnalysis } from "./client";
 import { Board, ComboCards } from "../../shared/ui";
 import { CardSlots } from "../../shared/CardSlots";
-import { RangeInput } from "./RangeInput";
 import { ResearchWorkbench } from "./ResearchWorkbench";
 
-import {
-  centibb,
-  parseRiverTree,
-  percentageRiverDraft,
-} from "./river-tree-draft";
+import { centibb, parseRiverTree } from "./river-tree-draft";
 import { scaleEvRow } from "../../shared/poker-display";
 import { NodePath, actionLabel as label } from "./ResultViews";
 import type { TurnPath } from "../../../contracts/solver/turn";
@@ -245,7 +244,12 @@ function ResearchPage() {
   const filterIdentity = (solution: Ref, path: unknown, player: number) =>
     JSON.stringify([solution.contentHash, path, player]);
   const [study, setStudy] = useState<StudyRecord>();
-  const [studyName, setStudyName] = useState("独立研究");
+  const [studyName, setStudyName] = useState(
+    () =>
+      studyTemplates.find(
+        (t) => t.id === new URLSearchParams(location.search).get("template"),
+      )?.input.name ?? "独立研究",
+  );
   const studyId = useRef(new URLSearchParams(location.search).get("study"));
   const studyLoading = useRef(!!studyId.current);
   const [research, setResearch] = useState<ResearchSession>();
@@ -265,8 +269,7 @@ function ResearchPage() {
   const pinnedCase = useRef<Ref | undefined>(undefined);
   const loadedDraft = useRef(initial);
 
-  const [pendingBoard, setPendingBoard] = useState<string[]>(),
-    [browseStatus, setBrowseStatus] = useState(""),
+  const [browseStatus, setBrowseStatus] = useState(""),
     [queryLoading, setQueryLoading] = useState(false),
     [matrixLoading, setMatrixLoading] = useState(false),
     [nodeError, setNodeError] = useState(""),
@@ -303,7 +306,12 @@ function ResearchPage() {
     new URLSearchParams(location.search).get("source") ?? "",
   );
   const [workspace, setWorkspace] = useState<Workspace>(),
-    [draft, setDraft] = useState(initial),
+    [draft, setDraft] = useState(() => ({
+      ...initial,
+      ...studyTemplates.find(
+        (t) => t.id === new URLSearchParams(location.search).get("template"),
+      )?.input,
+    })),
     [selected, setSelected] = useState<RealCase>(),
     [spec, setSpec] = useState<RealSpec>(),
     [solution, setSolution] = useState<RealSolution>(),
@@ -370,6 +378,7 @@ function ResearchPage() {
       loaded.current = c.ref.contentHash;
       loadedRanges.current = [oop, ip];
       const inputs = {
+        ...initial,
         name: c.name,
         preflopSource: preflopSource.current,
         board: c.board.join(" "),
@@ -1075,13 +1084,15 @@ function ResearchPage() {
     if (researchRef.current) {
       setResearchMode("hypothesis");
     }
+    const effective = effectiveStudyRanges(draft.oop, draft.ip, draft.board);
+    const rawDraft = draft;
     const pot = centibb(draft.pot),
       stack = centibb(draft.stack);
     const createNew =
       !selected || !!routeSession.current || !!study?.copiedFrom;
     const payload = {
       name: draft.name,
-      board: draft.board.trim().split(/\s+/),
+      board: effective.board,
       pot,
       stack,
       betPercent: draft.betPercent,
@@ -1152,11 +1163,7 @@ function ResearchPage() {
         : !createNew
           ? { tree: null }
           : {}),
-      ...(createNew ||
-      draft.oop !== loadedRanges.current[0] ||
-      draft.ip !== loadedRanges.current[1]
-        ? { ranges: [parseRange(draft.oop), parseRange(draft.ip)] }
-        : {}),
+      ranges: effective.ranges.map((r) => r.weights),
     };
     const c = !createNew
       ? await invoke<RealCase>("real_case_revise", {
@@ -1166,6 +1173,7 @@ function ResearchPage() {
       : await invoke<RealCase>("real_case_create", payload);
     dirty.current = false;
     await adopt(c);
+    setDraft(rawDraft);
     if (
       !routeSession.current &&
       practiceSource?.eligible &&
@@ -1188,11 +1196,9 @@ function ResearchPage() {
       throw Error("请先保存草稿，避免把未保存输入当成求解规格");
     const fixed = await invoke<RealSpec>("real_spec_create", {
       caseId: `${current.ref.id}@${current.ref.version}`,
-      ...(hasStreetMenus(current.turn) ||
-      current.turn?.kind === "hu-flop/6" ||
-      current.turn?.kind === "hu-wide-postflop/7"
-        ? { maxSeconds: 600 }
-        : {}),
+      maxSeconds: Number(draft.maxSeconds),
+      maxIterations: Number(draft.maxIterations),
+      targetNashConvPotFraction: Number(draft.targetQuality) / 100,
     });
     setSpec(fixed);
     const check = await invoke<{ supported: boolean; reason?: string }>(
@@ -1225,6 +1231,7 @@ function ResearchPage() {
     const fixed = await freeze(current),
       job = await start(fixed);
     follow.current = { jobId: job.ref.id, caseHash: current.ref.contentHash };
+    setInputsCollapsed(true);
     const url = new URL(location.href);
     url.searchParams.set("job", job.ref.id);
     history.replaceState(null, "", url.pathname + url.search);
@@ -1566,19 +1573,48 @@ function ResearchPage() {
     url.searchParams.delete("job");
     history.replaceState(null, "", url.pathname + url.search);
     setDraft((old) => ({ ...old, [key]: value }));
+    if (key === "name" && typeof value === "string" && !researchRef.current)
+      setStudyName(value);
   };
-  function changeBoard(board: string[]) {
-    const conflict = (["oop", "ip"] as const).some((key) => {
-      try {
-        return Object.keys(parseRange(draft[key])).some(
-          (c) => board.includes(c.slice(0, 2)) || board.includes(c.slice(2)),
-        );
-      } catch {
-        return false;
-      }
-    });
-    if (conflict) setPendingBoard(board);
-    else update("board", board.join(" "));
+  function loadTemplate(template: StudyTemplate) {
+    if (routeSession.current) {
+      window.location.assign(
+        `/solver/real?new=1&template=${encodeURIComponent(template.id)}`,
+      );
+      return;
+    }
+    preflopSource.current = "";
+    follow.current = undefined;
+    sourceId.current = "";
+    selectedId.current = "";
+    loaded.current = "";
+    solutionId.current = "";
+    studyId.current = null;
+    ++loadTicket.current;
+    ++openTicket.current;
+    dirty.current = true;
+    setStudy(undefined);
+    setSelected(undefined);
+    setSpec(undefined);
+    setSolution(undefined);
+    setSolutionSpec(undefined);
+    setQuery(undefined);
+    setReportView(undefined);
+    setPracticeSource(undefined);
+    setResearchNote("");
+    setPath([]);
+    setTurnPath([]);
+    setPathLabels([]);
+    setDraft({ ...initial, ...template.input });
+    setStudyName(template.input.name ?? template.name);
+    setRangeContext((v) => v + 1);
+    setPhase("postflop");
+    setInputsCollapsed(false);
+    setLibraryOpen(false);
+    setMessage(
+      "研究输入模板已加载，尚未求解；原始范围保留，公牌自动派生有效范围。",
+    );
+    history.replaceState(null, "", "/solver/real?new=1");
   }
   function loadExample(index: number) {
     if (routeSession.current) {
@@ -1598,13 +1634,13 @@ function ResearchPage() {
     dirty.current = true;
     ++loadTicket.current;
     setDraft({ ...initial, ...example });
+    setStudyName(example.name);
     setPracticeSource(undefined);
     setResearchNote("");
     setSelected(undefined);
     setSpec(undefined);
     setSolution(undefined);
     setQuery(undefined);
-    setPendingBoard(undefined);
     setPath([]);
     setTurnPath([]);
     setPathLabels([]);
@@ -1854,44 +1890,68 @@ function ResearchPage() {
         title="研究库"
         label="打开研究面板"
       >
-        <button
-          onClick={() => {
-            setPhase("preflop");
+        <StudyLibraryTabs
+          onTemplate={loadTemplate}
+          onPreset={(player, weights) => {
+            update(player, rangeText(weights));
+            setPhase("postflop");
+            setInputsCollapsed(false);
             setLibraryOpen(false);
           }}
-        >
-          HU 100BB · 多尺寸翻前参考
-        </button>
-        {!routeSession.current && !practiceSource && (
-          <StudyLibraryPanel
-            current={study}
-            name={studyName}
-            onName={setStudyName}
-            onSave={saveStudy}
-            call={invoke}
-            onNew={() => {
-              location.href = "/solver/real";
-            }}
-          />
-        )}
-        {!practiceSource && <StudySourceBrowser call={invoke} />}
-        <section
-          className={s.examples}
-          aria-label="研究案例"
-          hidden={!!practiceSource}
-        >
-          <strong>研究案例</strong>
-          {researchExamples.map((example, i) => (
-            <button
-              key={example.id}
-              disabled={busy}
-              onClick={() => loadExample(i)}
-            >
-              {example.name}
-            </button>
-          ))}
-          <span>加载输入后，点击“开始分析”计算。</span>
-        </section>
+          sources={
+            <>
+              {" "}
+              <button
+                onClick={() => {
+                  setPhase("preflop");
+                  setLibraryOpen(false);
+                }}
+              >
+                HU 100BB · 多尺寸翻前参考
+              </button>
+              {!practiceSource && <StudySourceBrowser call={invoke} />}
+            </>
+          }
+          saved={
+            <>
+              {" "}
+              {!routeSession.current && !practiceSource && (
+                <StudyLibraryPanel
+                  current={study}
+                  name={studyName}
+                  onName={setStudyName}
+                  onSave={saveStudy}
+                  call={invoke}
+                  onNew={() => {
+                    location.href = "/solver/real";
+                  }}
+                />
+              )}
+            </>
+          }
+          examples={
+            <>
+              {" "}
+              <section
+                className={s.examples}
+                aria-label="研究案例"
+                hidden={!!practiceSource}
+              >
+                <strong>研究案例</strong>
+                {researchExamples.map((example, i) => (
+                  <button
+                    key={example.id}
+                    disabled={busy}
+                    onClick={() => loadExample(i)}
+                  >
+                    {example.name}
+                  </button>
+                ))}
+                <span>加载输入后，点击“开始分析”计算。</span>
+              </section>
+            </>
+          }
+        />
       </StudyDrawer>
       <div
         hidden={
@@ -2219,520 +2279,48 @@ function ResearchPage() {
           </small>
         )}
         <div className={`${s.layout} ${inputsCollapsed ? s.wide : ""}`}>
-          <StudyDrawer
+          {conflict && (
+            <p role="alert">
+              MCP或另一入口已更新输入；当前草稿保留。
+              <button
+                onClick={() => {
+                  dirty.current = false;
+                  void adopt(workspace!.selectedCase!);
+                }}
+              >
+                接收最新版本
+              </button>
+            </p>
+          )}
+          <StudyEditor
             open={
               !inputsCollapsed &&
               phase === "postflop" &&
               (!handStudy.handId || !!handStudy.sessionId)
             }
+            draft={draft}
+            update={update}
+            busy={busy || practiceSource?.eligible === false}
+            rangeContext={JSON.stringify([
+              rangeContext,
+              selected?.ref.contentHash,
+            ])}
             onClose={() => setInputsCollapsed(true)}
-            title="配置"
-            label="研究配置面板"
+            onTemplate={loadTemplate}
+            onSave={() => void run(() => saveStudy(false))}
+            onPreflight={() =>
+              void run(async () => {
+                const current = await saveCase();
+                await freeze(current);
+              })
+            }
+            onAnalyze={() => void run(analyze)}
+            message={message}
+          />
+          <section
+            hidden={!inputsCollapsed}
+            className={`${s.content} study-content`}
           >
-            <fieldset
-              disabled={busy || practiceSource?.eligible === false}
-              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
-            >
-              <div className={s.sectionHead}>
-                <h2>局面与范围</h2>
-                <button
-                  onClick={() => {
-                    if (routeSession.current) {
-                      window.location.assign("/solver/real");
-                      return;
-                    }
-                    ++loadTicket.current;
-                    loadingCase.current = "";
-                    selectedId.current = "";
-                    loaded.current = "";
-                    dirty.current = false;
-                    sourceId.current = "";
-                    setPracticeSource(undefined);
-                    setResearchNote("");
-                    setSelected(undefined);
-                    setSpec(undefined);
-                    setRangeContext((value) => value + 1);
-                    preflopSource.current = "";
-                    setDraft(initial);
-                    history.replaceState(null, "", "/solver/real");
-                  }}
-                >
-                  新建
-                </button>
-              </div>
-              {conflict && (
-                <div className={s.warning}>
-                  MCP 或另一入口已更新该作品；当前草稿保留。
-                  <button
-                    onClick={() => {
-                      dirty.current = false;
-                      void adopt(workspace!.selectedCase!);
-                    }}
-                  >
-                    接收最新版本
-                  </button>
-                </div>
-              )}
-              {draft.preflopSource && (
-                <details>
-                  <summary>复制来源与范围交接</summary>
-                  <p>{draft.preflopSource}</p>
-                </details>
-              )}
-              <label>
-                作品名称
-                <input
-                  aria-label="作品名称"
-                  value={draft.name}
-                  onChange={(e) => update("name", e.target.value)}
-                />
-              </label>
-              <label>
-                研究起点
-                <select
-                  aria-label="研究起点"
-                  value={
-                    [
-                      "turn",
-                      "flop",
-                      "flop-wide",
-                      "postflop",
-                      "general",
-                      "compressed",
-                    ].includes(draft.model)
-                      ? draft.model
-                      : "river"
-                  }
-                  onChange={(e) => {
-                    if (["general", "compressed"].includes(e.target.value))
-                      update("model", e.target.value);
-                    else if (
-                      [
-                        "turn",
-                        "flop",
-                        "flop-wide",
-                        "postflop",
-                        "general",
-                      ].includes(e.target.value)
-                    ) {
-                      update("model", e.target.value);
-                      update(
-                        "board",
-                        draft.board
-                          .trim()
-                          .split(/\s+/)
-                          .slice(
-                            0,
-                            ["flop", "flop-wide", "postflop"].includes(
-                              e.target.value,
-                            )
-                              ? 3
-                              : 4,
-                          )
-                          .join(" "),
-                      );
-                    } else update("model", "explicit");
-                    setPendingBoard(undefined);
-                  }}
-                >
-                  <option value="postflop">翻后当前街多尺度（完整范围）</option>
-                  <option value="compressed">
-                    压缩多街研究 · 4GiB（较慢）
-                  </option>
-                  <option value="general">翻后每街多尺度</option>
-                  <option value="river">河牌</option>
-                  <option value="turn">转牌 → 河牌</option>
-                  <option value="flop">翻牌 → 转牌 → 河牌（16 组合）</option>
-                  <option value="flop-wide">
-                    翻牌 → 转牌 → 河牌（完整范围）
-                  </option>
-                </select>
-              </label>
-              {draft.model === "turn" && (
-                <p className={s.muted}>
-                  每方最多 128
-                  个组合；每街一个固定下注尺寸，无再加注。切换到转牌会移除原河牌，后续按合法河牌枚举。
-                </p>
-              )}
-              {["flop", "flop-wide"].includes(draft.model) && (
-                <p className={s.muted}>
-                  每方最多 {draft.model === "flop-wide" ? "1176" : "16"}{" "}
-                  个组合；三街每方各一个固定下注尺寸，无再加注。全部合法转牌/河牌由真实引擎枚举。
-                  {draft.model === "flop-wide"
-                    ? "完整范围最多计算 600 秒、预检内存上限 2 GiB；是否达标以实际质量反馈为准。"
-                    : "范围是给定研究假设，未覆盖通用翻前策略。"}
-                </p>
-              )}
-              <CardSlots
-                label="公共牌"
-                cards={draft.board.trim().split(/\s+/).filter(Boolean)}
-                count={
-                  ["general", "compressed"].includes(draft.model)
-                    ? Math.max(
-                        3,
-                        Math.min(5, draft.board.trim().split(/\s+/).length),
-                      )
-                    : draft.model === "postflop"
-                      ? Math.max(
-                          3,
-                          Math.min(4, draft.board.trim().split(/\s+/).length),
-                        )
-                      : ["flop", "flop-wide"].includes(draft.model)
-                        ? 3
-                        : draft.model === "turn"
-                          ? 4
-                          : 5
-                }
-                onChange={changeBoard}
-              />
-              {pendingBoard && (
-                <div className={s.warning} role="alert">
-                  新公共牌与已有范围组合冲突。
-                  <button
-                    onClick={() => {
-                      const board = pendingBoard;
-                      for (const key of ["oop", "ip"] as const) {
-                        const weights = parseRange(draft[key]);
-                        update(
-                          key,
-                          rangeText(
-                            Object.fromEntries(
-                              Object.entries(weights).filter(
-                                ([c]) =>
-                                  !board.includes(c.slice(0, 2)) &&
-                                  !board.includes(c.slice(2)),
-                              ),
-                            ),
-                          ),
-                        );
-                      }
-                      update("board", board.join(" "));
-                      setPendingBoard(undefined);
-                    }}
-                  >
-                    清除冲突组合并应用
-                  </button>
-                  <button onClick={() => setPendingBoard(undefined)}>
-                    取消更换
-                  </button>
-                </div>
-              )}
-              <details>
-                <summary>公共牌牌码输入</summary>
-                <label>
-                  公共牌
-                  <input
-                    aria-label="公共牌"
-                    value={draft.board}
-                    onChange={(e) => update("board", e.target.value)}
-                  />
-                </label>
-              </details>
-              <div className={s.two}>
-                <label>
-                  根底池 bb
-                  <input
-                    aria-label="根底池 bb"
-                    value={draft.pot}
-                    onChange={(e) => update("pot", e.target.value)}
-                  />
-                </label>
-                <label>
-                  有效后手 bb
-                  <input
-                    aria-label="有效后手 bb"
-                    value={draft.stack}
-                    onChange={(e) => update("stack", e.target.value)}
-                  />
-                </label>
-              </div>
-              {draft.model === "postflop" && (
-                <details open>
-                  <summary>当前街多尺度行动树</summary>
-                  <label>
-                    当前街下注与加注路径
-                    <textarea
-                      aria-label="当前街下注与加注路径"
-                      rows={6}
-                      value={draft.treeText}
-                      onChange={(e) => update("treeText", e.target.value)}
-                    />
-                  </label>
-                  <p className={s.muted}>
-                    当前街按精确金额建树，支持底池百分比与超池；后续街使用下方固定尺寸，0表示过牌摊牌。完整范围需要原生内存预检，预算不足不缩树或剪组合。
-                  </p>
-                </details>
-              )}
-              {["general", "compressed"].includes(draft.model) ? (
-                <details open>
-                  <summary>每街下注与加注尺寸</summary>
-                  <p className={s.muted}>
-                    各街按当时底池计算；多个尺寸用逗号分隔，例如
-                    33%,75%。加注可用 2.5x；a
-                    表示全下，留空不提供主动下注或加注。范围与尺寸完整保留，超出计算预算会明确拒绝。
-                  </p>
-                  {(["flop", "turn", "river"] as const).map((street, index) => (
-                    <fieldset key={street}>
-                      <legend>{["翻牌", "转牌", "河牌"][index]}</legend>
-                      {([0, 1] as const).flatMap((player) =>
-                        (["bet", "raise"] as const).map((kind) => {
-                          const title = `${["翻牌", "转牌", "河牌"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "下注" : "加注"}`;
-                          return (
-                            <label key={`${player}-${kind}`}>
-                              {title}
-                              <input
-                                aria-label={title}
-                                value={draft.streetMenus[street][player][kind]}
-                                onChange={(e) => {
-                                  const streetMenus = structuredClone(
-                                    draft.streetMenus,
-                                  );
-                                  streetMenus[street][player][kind] =
-                                    e.target.value;
-                                  update("streetMenus", streetMenus);
-                                }}
-                              />
-                            </label>
-                          );
-                        }),
-                      )}
-                    </fieldset>
-                  ))}
-                </details>
-              ) : [
-                  "turn",
-                  "flop",
-                  "flop-wide",
-                  "postflop",
-                  "general",
-                  "compressed",
-                ].includes(draft.model) ? (
-                <details open>
-                  <summary>
-                    {["flop", "flop-wide"].includes(draft.model)
-                      ? "三街下注"
-                      : "转牌与河牌下注"}
-                  </summary>
-                  <p className={s.muted}>
-                    {draft.model === "postflop"
-                      ? "以下仅配置后续街；当前街由上方显式路径定义。"
-                      : ""}
-                    尺寸以 bb 计，0
-                    表示只过牌。河牌尺寸适用于每条路径，必须不超过跟注转牌后的剩余筹码。
-                  </p>
-                  {(
-                    [
-                      ...(["flop", "flop-wide"].includes(draft.model)
-                        ? ([
-                            ["flopOop", "翻牌 OOP 下注 bb"],
-                            ["flopIp", "翻牌 IP 下注 bb"],
-                          ] as const)
-                        : []),
-                      ["turnOop", "转牌 OOP 下注 bb"],
-                      ["turnIp", "转牌 IP 下注 bb"],
-                      ["riverOop", "河牌 OOP 下注 bb"],
-                      ["riverIp", "河牌 IP 下注 bb"],
-                    ] as const
-                  ).map(([key, title]) => (
-                    <label key={key}>
-                      {title}
-                      <input
-                        aria-label={title}
-                        value={draft[key]}
-                        onChange={(e) => update(key, e.target.value)}
-                      />
-                    </label>
-                  ))}
-                </details>
-              ) : (
-                <details>
-                  <summary>行动树设置</summary>
-                  <label>
-                    河牌树模型
-                    <select
-                      aria-label="河牌树模型"
-                      value={draft.model}
-                      onChange={(e) => update("model", e.target.value)}
-                    >
-                      <option value="simple">单一下注</option>
-                      <option value="explicit">自定义行动树</option>
-                    </select>
-                  </label>
-                  {["explicit", "postflop"].includes(draft.model) ? (
-                    <>
-                      <label>
-                        下注与加注路径
-                        <textarea
-                          aria-label="下注与加注路径"
-                          rows={8}
-                          value={draft.treeText}
-                          onChange={(e) => update("treeText", e.target.value)}
-                        />
-                      </label>
-                      <p className={s.muted}>
-                        支持「下注 50%」「下注 150%」和「下注 50% &gt; 加注
-                        75%」。
-                        下注按行动前底池，加注按跟注后底池计算，金额四舍五入到
-                        0.01
-                        bb；恰好达到有效筹码会标为全下，超过时需改用「全下」。
-                        也可写「下注至 5」「加注至 10」，表示本街累计投入 bb。
-                        每行新增一个路径，父路径在前。过牌、弃牌、跟注由引擎保留。最多
-                        32 行、每行 12 个行动，不自动合并或缩树。
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => update("treeText", percentageRiverDraft)}
-                      >
-                        填入底池多尺度（含125% / 150% / 200%）
-                      </button>
-                    </>
-                  ) : (
-                    <label>
-                      OOP 下注 / 底池 %
-                      <input
-                        aria-label="下注百分比"
-                        value={draft.betPercent}
-                        onChange={(e) => update("betPercent", e.target.value)}
-                      />
-                    </label>
-                  )}
-                </details>
-              )}
-              <button
-                onClick={() => {
-                  const oop = draft.ip,
-                    ip = draft.oop;
-                  dirty.current = true;
-                  follow.current = undefined;
-                  setDraft((old) => ({ ...old, oop, ip }));
-                  if (researchRef.current) setResearchMode("hypothesis");
-                }}
-              >
-                交换双方范围
-              </button>
-              {(["oop", "ip"] as const).map((key) => {
-                let weights: Record<string, number> = {},
-                  error = "";
-                try {
-                  weights = parseRange(draft[key]);
-                } catch (e) {
-                  error = String(e);
-                }
-                return (
-                  <RangeInput
-                    maxCombos={
-                      [
-                        "flop-wide",
-                        "postflop",
-                        "general",
-                        "compressed",
-                      ].includes(draft.model)
-                        ? 1176
-                        : draft.model === "flop"
-                          ? 16
-                          : draft.model === "turn"
-                            ? 128
-                            : 200
-                    }
-                    key={JSON.stringify([
-                      key,
-                      selected?.ref.contentHash,
-                      draft.model,
-                      draft.board,
-                      rangeContext,
-                    ])}
-                    label={key.toUpperCase()}
-                    weights={weights}
-                    error={error}
-                    board={draft.board.split(/\s+/)}
-                    onChange={(next) => update(key, rangeText(next))}
-                  />
-                );
-              })}
-              <details>
-                <summary>范围文本输入</summary>
-                {(["oop", "ip"] as const).map((key) => (
-                  <label key={key}>
-                    {key.toUpperCase()} 输入范围
-                    <textarea
-                      aria-label={key.toUpperCase() + " 输入范围"}
-                      rows={4}
-                      value={draft[key]}
-                      onChange={(e) => update(key, e.target.value)}
-                    />
-                  </label>
-                ))}
-                <p className={s.muted}>
-                  每行一个具体组合与输入权重，如
-                  AcAd:100。各模型的正权重组合上限见当前研究起点说明。
-                </p>
-              </details>
-              <button
-                className={s.primary}
-                disabled={busy || !!pendingBoard}
-                onClick={() => void run(analyze)}
-              >
-                开始分析
-              </button>
-              <details>
-                <summary>分步保存与计算</summary>
-                <button
-                  className={s.primary}
-                  disabled={busy}
-                  onClick={() => void run(saveCase)}
-                >
-                  保存局面与范围
-                </button>
-                <div className={s.actions}>
-                  <button
-                    disabled={busy || !selected}
-                    onClick={() => void run(freeze)}
-                  >
-                    固定规格并预检
-                  </button>
-                  <button
-                    disabled={busy || !spec}
-                    onClick={() => void run(start)}
-                  >
-                    运行真实分析
-                  </button>
-                </div>
-              </details>
-              {selected && (
-                <p className={s.muted}>
-                  局面版本 {selected.ref.version} · 范围{" "}
-                  {selected.ranges.map((r) => `v${r.version}`).join(" / ")}
-                </p>
-              )}
-              <h3>最近作品</h3>
-              {workspace?.cases
-                .slice()
-                .reverse()
-                .map((c) => (
-                  <button
-                    className={s.work}
-                    key={c.ref.id}
-                    onClick={() => {
-                      dirty.current = false;
-                      if (researchRef.current) {
-                        setResearchMode("hypothesis");
-                      } else {
-                        sourceId.current = "";
-                        setPracticeSource(undefined);
-                      }
-                      void run(() => adopt(c));
-                      setSpec(undefined);
-                    }}
-                  >
-                    {c.name}
-                    <small>
-                      v{c.ref.version} · {c.pot / 100} bb 底池
-                    </small>
-                  </button>
-                ))}
-            </fieldset>
-          </StudyDrawer>
-          <section className={`${s.content} study-content`}>
             <details
               className={`${s.panel} study-jobs`}
               open={

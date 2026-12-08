@@ -1,3 +1,4 @@
+import { effectiveRange } from "../../src/modules/analysis/range-text.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, rmSync, readFileSync } from "node:fs";
@@ -82,11 +83,14 @@ test("selected HU tree: complete browsing and two exact factor/ledger handoffs t
           Math.abs((value.ranges[player][combo] ?? 0) - expected * 10000) <
             1e-8,
         );
-        assert(
-          Object.keys(value.ranges[player]).every(
-            (c) => !c.includes("9h") && !c.includes("8h") && !c.includes("2c"),
-          ),
-        );
+        const effective = effectiveRange(value.ranges[player], [
+          "9h",
+          "8h",
+          "2c",
+        ]);
+        assert.equal(effective.inputCount, 1326);
+        assert.equal(effective.excluded.length, 150);
+        assert.equal(effective.effectiveCount, 1176);
       }
     }
     // Every source branch resolves to a decision or an explicitly typed terminal.

@@ -68,3 +68,40 @@
 冻结后一次受影响构建与必要小门。未改数值核不跑强度/全量数值/SHA/MCP，未改存储格式不跑完整损坏矩阵。新求解控制预算、串行，不用高精度全范围树证明界面能算。失败只重跑受影响点。
 
 最终交付：唯一验收记录追加本文，说明真实功能、未达标/未支持边界、版本、命令、截图和本地提交，并提供可实际打开的隔离本地体验地址（端口/数据目录/是否仍运行/停止方式）。不把静态原型当该地址。用户优先体验本轮新流程，无需自行判断哪个页面是样机或旧构建。
+
+## 开工能力与实施表
+
+实际基线 `f8f1d14`，分支不变；两份已有未提交记录及独立设计/原型保留。现有case/spec/job/solution、范围预设、真实曲线和保存均复用；缺口集中在输入派生、完整编辑空间、入口分组和聚焦。
+
+| 用户旅程 / 缺口 | 主要文件与落点 | 本轮验证 |
+| --- | --- | --- |
+| 原始输入与当前公牌有效范围未分开 | range-text、RangeInput、study-draft、RealAnalysisPage提交边界、翻前handoff适配 | 含Ac的AA小数范围，改牌恢复，空范围/联合阻断明确失败 |
+| 模板与来源/我的范围混杂 | StudyTemplates、StudyLibraryTabs；保留原已有来源/研究目录 | 内置有界输入实际可算，宽输入只预检不剪牌 |
+| 窄抽屉/观察器挤占矩阵 | 独立StudyEditor/树与范围组件，StudyLayout聚焦、曲线放大 | 1440/1280及125%内容缩放；聚焦前后实际尺寸和文字 |
+| 配置与求解/恢复脱节 | 原业务编排提交有效范围，draft保存原始范围和预算，仍走原作业/质量/保存 | A完整新输入受控真实求解并保存重开；B翻前账本与已有原手轻量复查 |
+
+体验服务使用单独目录/端口，最终留一个真实服务与明确停止方法；不启停5174。
+
+## 本轮交付与唯一验收记录（2026-12-08）
+
+本包完成。正式React工作区已接入独立StudyEditor、树/预算编辑和来源/模板/我的范围入口；模板为手工研究输入，结果仍由原业务服务和固定真实核产生。矩阵聚焦、范围编辑聚焦、曲线放大使用完整工作区，保留节点/玩家/筛选；本轮没有移植静态示例数值。旧手牌研究入口、已有解和返回练习保留。原始范围留在draft/命名预设，case只接收当前公共牌派生的有效范围，不改写旧解或新建存储权威。
+
+### 实际检查与证据
+
+- `node --import tsx --test tests/game/effective-study-range.test.ts`：1通过。AA小数权重输入7、Ac排除3、有效4；换成2c恢复7，幸存权重不重缩；空有效/联合阻断/非法重复明确失败。
+- 主旅程首次运行（`e2e-1796737727427-7beff5c0-b9b2-42e4-8cd7-a8cdedcaf824`）已走完模板、文本/预设含公牌导入、换牌恢复、空有效失败、树/后手修改、预检、真实受控求解、策略/组合、EQ/EV分位定位与曲线放大、保存。随后脚本误把`artifact_inspect`摘要当完整范围读取而失败，不能记整条通过。该次真实解保存在`study-a332dfa4-2de1-4239-a21b-159b6df6599a`，OOP4/IP2组合、转牌受控模型、100迭代/2秒预算；质量显示仍沿用真实求解摘要，不承诺高精度。
+- 修正为`range_get`（上限100）后，只复用上述已保存真实解继续受影响后半旅程，未重复完整数值求解。最后命令：设置`RIVERLINE_STUDY_FIXTURE`为首次运行的closed data、`RIVERLINE_STUDY_REUSE=1`、`RIVERLINE_EXPERIENCE_RESUME=1`，运行`node scripts/test-first-round.mjs tests/journeys/solver-experience.spec.ts`。最终1通过/0失败/0跳过，15.5秒。证据目录`.artifacts/test-runs/e2e-1796738109171-1610eb45-17b4-42eb-8e10-9188f1706c07/solver-experience/`。
+- 后半旅程核对有效case4组合与原draft/预设7组合；三份AA概率各0.2298761606，QQ为0.3103715182；重开后改牌恢复7。翻前2.5/call真实交接5BB/97.5BB，输入1326/排除150/有效1176，原生预检通过，没有求解宽树或剪范围。既有真实原手决定/解/返回原练习通过，浏览器pageerror为0。
+- 取消检查曾发现完成/取消竞态：worker已完成并关闭stdin，取消写入EPIPE抢先覆盖验证终态。产品process-runner现在仅在已请求取消、有效completed/cancelled终态且正常退出时容许该EPIPE；无终态/协议错误/异常退出仍失败。最终真实作业取消通过；`node --import tsx --test --test-name-pattern='early cancel' tests/solver/process.test.ts`额外1通过，未改原生核。
+- `npm run build`通过（本轮因截图发现聚焦字小/编辑文字对比不足后重建受影响CSS）；前端build `2026-12-08T13:53:19.162Z`。最终取消适配修改后`npm run typecheck`通过，无前端再改。`git diff --check`通过。没有重跑全SHA/组件/强度/完整数值/MCP/损坏恢复。
+- 1440×900策略矩阵宽811.19→1370px；编辑聚焦格宽102px、字号17.28px、浅色文字且client/scroll均102。1280×800范围及CSS模拟125%编辑检查，格中文字无横向裁切。截图：首次运行results下`edit-css-125.png`、`ranges-1280.png`；最终results下`strategy-focus-1440.png`；隔离预览下`editor-focus.png`。大矩阵允许纵向滚动，不以压低视口行高塞屏。
+
+### 可实际体验的隔离服务
+
+- 新建模板：http://127.0.0.1:5368/solver/real?new=1&template=guided-turn
+- 已算真实结果：http://127.0.0.1:5368/solver/real?study=study-a332dfa4-2de1-4239-a21b-159b6df6599a
+- 交付时运行中，PID **29900**；数据`E:\poker_coach\.artifacts\solver-experience-preview-20261208\data`。运行脚本`scripts/study-preview.ts`同时提供当前后端源码和上述dist构建；`preview.json`记录启动/构建/目录，`browser.json`确认新模板编辑与已存解实际加载、无pageerror。
+- PowerShell停止：`Stop-Process -Id 29900`（先核对仍是该预览进程）。关闭后可用`node --import tsx scripts/study-preview.ts --port 5368 --data .artifacts/solver-experience-preview-20261208/data`重开。数据来自已关闭隔离验收目录的持久化副本，不访问默认用户库。
+- 日常5174没有启停，不能将它仍运行的旧后端声明为本轮已加载；请体验5368。完整范围入口保留2GiB/600秒与未来街模型边界，仅预检，不代表通用全街/多人GTO。候选翻前来源没有EV/EQ，继续明确未提供；研究结果不自动用于评分或Bot。GPU核与设计讨论中的未批准新能力未在本包实现。
+
+本地代码提交见本文所在功能提交；父聊天未提交文档和独立原型保留，未混入暂存区。

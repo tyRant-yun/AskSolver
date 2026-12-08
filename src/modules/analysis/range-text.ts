@@ -52,3 +52,71 @@ export function validateRangeWeights(weights: Record<string, number>) {
     seen.add(key);
   }
 }
+
+export function studyBoard(text: string) {
+  const board = text.trim().split(/\s+/).filter(Boolean);
+  if (
+    board.length > 5 ||
+    new Set(board).size !== board.length ||
+    board.some((c) => !/^[2-9TJQKA][cdhs]$/.test(c))
+  )
+    throw Error("公共牌牌码无效或重复，请使用如 Ac 9h 7d 的牌码");
+  return board;
+}
+/** Public cards remove support only. Original factors and surviving floating weights are unchanged. */
+export function effectiveRange(
+  input: Record<string, number>,
+  board: readonly string[],
+) {
+  validateRangeWeights(input);
+  studyBoard(board.join(" "));
+  const excluded: string[] = [],
+    weights: Record<string, number> = {};
+  let inputCount = 0;
+  for (const [combo, value] of Object.entries(input))
+    if (value > 0) {
+      inputCount++;
+      if (board.includes(combo.slice(0, 2)) || board.includes(combo.slice(2)))
+        excluded.push(combo);
+      else weights[combo] = value;
+    }
+  return {
+    weights,
+    excluded,
+    inputCount,
+    effectiveCount: Object.keys(weights).length,
+  };
+}
+export function effectiveStudyRanges(
+  oop: string,
+  ip: string,
+  boardText: string,
+) {
+  const board = studyBoard(boardText);
+  const ranges = [
+    effectiveRange(parseRange(oop), board),
+    effectiveRange(parseRange(ip), board),
+  ] as const;
+  ranges.forEach((r, i) => {
+    if (!r.effectiveCount)
+      throw Error(
+        `${i === 0 ? "OOP" : "IP"}有效范围为空：输入${r.inputCount}、公共牌排除${r.excluded.length}。请增加未占用公共牌的组合或更换牌面。`,
+      );
+  });
+  const [left, right] = ranges.map((r) => Object.keys(r.weights));
+  if (
+    !left.some((a) =>
+      right.some(
+        (b) =>
+          a.slice(0, 2) !== b.slice(0, 2) &&
+          a.slice(0, 2) !== b.slice(2) &&
+          a.slice(2) !== b.slice(0, 2) &&
+          a.slice(2) !== b.slice(2),
+      ),
+    )
+  )
+    throw Error(
+      "双方有效范围没有合法联合私牌；请调整双方范围，避免占用同一张牌。",
+    );
+  return { board, ranges };
+}

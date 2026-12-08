@@ -3,12 +3,16 @@ import type { ReactNode } from "react";
 export function StudyLayout({
   children,
   wide = false,
+  focus = false,
 }: {
   children: ReactNode;
   wide?: boolean;
+  focus?: boolean;
 }) {
   return (
-    <div className={`study-grid${wide ? " study-grid-wide" : ""}`}>
+    <div
+      className={`study-grid${wide ? " study-grid-wide" : ""}${focus ? " study-grid-focus" : ""}`}
+    >
       {children}
     </div>
   );

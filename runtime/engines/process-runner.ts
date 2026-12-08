@@ -96,7 +96,8 @@ function startEngineUnscheduled(
     hello = false;
   let started = false,
     terminal: EngineEvent | undefined,
-    failure: string | undefined;
+    failure: string | undefined,
+    inputFailure: NodeJS.ErrnoException | undefined;
   let cancelRequestedAt: number | undefined,
     cancelledEarly = false,
     forced = false;
@@ -134,7 +135,7 @@ function startEngineUnscheduled(
       failure = error.message;
     });
     child.stdin.on("error", (error) => {
-      if (!terminal) failure ??= `worker input: ${error.message}`;
+      if (!terminal) inputFailure = error;
     });
     child.stderr.on("data", (chunk: Buffer) => {
       stderr = (stderr + chunk.toString("utf8")).slice(-65536);
@@ -197,6 +198,17 @@ function startEngineUnscheduled(
           ? performance.now() - cancelRequestedAt
           : undefined,
       };
+      // A cancelled worker may close stdin before the cancel write completes.
+      // Only its validated terminal acknowledgement can make EPIPE harmless.
+      if (
+        inputFailure &&
+        !(
+          inputFailure.code === "EPIPE" &&
+          cancelRequestedAt &&
+          (terminal?.kind === "cancelled" || terminal?.kind === "completed")
+        )
+      )
+        failure ??= `worker input: ${inputFailure.message}`;
       if (
         failure ||
         code !== 0 ||
