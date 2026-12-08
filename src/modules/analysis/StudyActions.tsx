@@ -24,7 +24,11 @@ export function StudyActions({
         <article
           key={action}
           className={s.action}
-          style={{ borderLeftColor: actionColor(action, actions) }}
+          data-action={action}
+          style={{
+            borderLeftColor: actionColor(action, actions),
+            background: `color-mix(in srgb, ${actionColor(action, actions)} ${/^check$/i.test(action) ? 75 : 42}%, #18222d)`,
+          }}
         >
           <button
             onClick={() => onContinue?.(i)}

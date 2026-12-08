@@ -316,6 +316,7 @@ export class AutoReviewService {
       useLatestReference?: boolean;
       target?: ReviewTarget;
       allowActionTemplate?: boolean;
+      readOnly?: boolean;
     },
   ) {
     if (this.game.restricted() || this.store.state.independent)
@@ -387,7 +388,14 @@ export class AutoReviewService {
       if (!hand.ok || !(hand.data as { complete: boolean }).complete)
         throw Error("INFORMATION_RESTRICTED: 本手尚未完成");
       let existing = this.read(input.handId, input.reportId);
-      if (existing && !input.reportId && existing.actionCoverage !== "all")
+      if (input.readOnly && !existing)
+        throw Error("尚无已保存报告；原手事实与行动回放仍可查看");
+      if (
+        existing &&
+        !input.readOnly &&
+        !input.reportId &&
+        existing.actionCoverage !== "all"
+      )
         existing = this.enqueue(
           input.handId,
           existing.profile,
@@ -398,11 +406,15 @@ export class AutoReviewService {
       if (input.reportId && !existing)
         throw Error("指定报告版本不存在，未切换到当前报告");
       const report = existing ?? this.enqueue(input.handId);
-      if (report.deferred && !input.reportId) {
+      if (report.deferred && !input.readOnly && !input.reportId) {
         report.deferred = false;
         this.save(report);
       }
-      if (report.status === "interrupted" && !input.reportId) {
+      if (
+        report.status === "interrupted" &&
+        !input.readOnly &&
+        !input.reportId
+      ) {
         report.status = "queued";
         report.deferred = false;
         this.save(report);

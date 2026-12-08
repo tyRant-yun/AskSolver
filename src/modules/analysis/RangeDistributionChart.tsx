@@ -113,8 +113,11 @@ export function RangeDistributionChart({
           : "街道未知";
 
   return (
-    <section className={s.root} aria-labelledby={`${id}-title`}>
-      <div className={s.header}>
+    <section
+      className={`${s.root} study-range-chart`}
+      aria-labelledby={`${id}-title`}
+    >
+      <div className={`${s.header} study-chart-header`}>
         <div>
           <p className={s.eyebrow} aria-label="曲线当前街道">
             {street} · 当前固定解节点
@@ -138,7 +141,10 @@ export function RangeDistributionChart({
         </fieldset>
       </div>
 
-      <div className={s.streets} aria-label="曲线公共牌与街道">
+      <div
+        className={`${s.streets} study-chart-streets`}
+        aria-label="曲线公共牌与街道"
+      >
         {[
           { label: "翻牌", cards: board.slice(0, 3) },
           { label: "转牌", cards: board.slice(3, 4) },
@@ -191,7 +197,7 @@ export function RangeDistributionChart({
           {rangeWarning}
         </p>
       )}
-      <div className={s.summaries}>
+      <div className={`${s.summaries} study-chart-summaries`}>
         {data.map((item, player) => (
           <div className={s.summary} key={player}>
             <strong className={s.player}>
@@ -229,7 +235,7 @@ export function RangeDistributionChart({
         ))}
       </div>
 
-      <figure className={s.figure}>
+      <figure className={`${s.figure} study-chart-figure`}>
         <p className={s.axisTitle}>
           {metric === "equity" ? "权益（%）" : "范围组合 EV（bb）"}
         </p>
@@ -326,7 +332,7 @@ export function RangeDistributionChart({
         <figcaption>按当前条件概率累计的范围分位（弱→强）</figcaption>
       </figure>
 
-      <div className={s.inspector}>
+      <div className={`${s.inspector} study-chart-inspector`}>
         <label className={s.sliderLabel} htmlFor={`${id}-quantile`}>
           查看范围分位 <strong>{quantileLabel(quantile)}</strong>
         </label>
@@ -435,7 +441,11 @@ export function RangeDistributionChart({
         <p id={`${id}-inspection-hint`} className={s.hint}>
           方向键逐手，长按缓速；Home / End 到两端。100% 是范围端点，不是胜率。
         </p>
-        <div className={s.readouts} aria-live="polite" aria-atomic="true">
+        <div
+          className={`${s.readouts} study-chart-readouts`}
+          aria-live="polite"
+          aria-atomic="true"
+        >
           {data.map((item, player) => {
             const segment = atQuantile(item.segments, quantile / 100);
             const row = segment

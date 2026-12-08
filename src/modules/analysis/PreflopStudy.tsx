@@ -1,4 +1,8 @@
 import { useState } from "react";
+import { actionLabel } from "./action-label";
+import { StudyInspector } from "./StudyInspector";
+import { StudyLayout } from "./StudyLayout";
+import { ComboFrequencies } from "./ComboFrequencies";
 import { usePreflopStudy } from "./use-preflop-study";
 import { ResultMatrix } from "./ResultViews";
 import { StudyActions } from "./StudyActions";
@@ -73,7 +77,7 @@ export function PreflopStudy({
         </span>
         <small>候选参考 · 零抽水假设</small>
       </div>
-      <div className={s.grid}>
+      <StudyLayout wide={tab === "ranges"}>
         <section className={s.workspace}>
           <div role="tablist" className={s.tabs} aria-label="翻前研究视图">
             {[
@@ -136,7 +140,7 @@ export function PreflopStudy({
             role="tabpanel"
             aria-label="翻前双方范围"
           >
-            <div className={s.ranges}>
+            <div className={`${s.ranges} study-preflop-ranges`}>
               {[node, other.value].map((v, i) => (
                 <div key={i}>
                   <h3>{v?.player === 0 ? "BB / OOP" : "SB / IP"} 条件范围</h3>
@@ -157,7 +161,7 @@ export function PreflopStudy({
             </p>
           </div>
         </section>
-        <aside className={s.sidebar}>
+        <aside className={s.sidebar} hidden={tab === "ranges"}>
           <StudyActions
             actions={node?.actions ?? []}
             frequencies={node?.frequencies ?? []}
@@ -204,25 +208,65 @@ export function PreflopStudy({
               ，此分支不进入普通翻牌配置。
             </p>
           )}
-          <h3>{hand} · 具体花色组合</h3>
-          <div className={s.combos}>
-            {details.map((v) => (
-              <button
-                key={v.combo}
-                onClick={() => setHand(comboHand(v.combo))}
-                title={v.reason ?? "来源候选频率"}
-              >
-                <ComboCards combo={v.combo} />
-                <small>
-                  {v.row?.allocation
-                    ?.map((x) => `${(x * 100).toFixed(1)}%`)
-                    .join(" / ") ??
-                    v.reason ??
-                    "未提供策略"}
-                </small>
-              </button>
-            ))}
-          </div>
+          <StudyInspector
+            selection={hand}
+            filters={
+              <>
+                <p>翻前可按行动正频率筛选，成牌/听牌分类在翻后提供。</p>
+                {node?.actions.map((action) => (
+                  <button
+                    key={action}
+                    aria-pressed={selectedAction === action}
+                    onClick={() => setSelectedAction(action)}
+                  >
+                    {actionLabel(
+                      action,
+                      node
+                        ? {
+                            potBb: node.potBb,
+                            investedBb: node.investedBb,
+                            actor: node.actor,
+                          }
+                        : undefined,
+                    )}
+                  </button>
+                ))}
+                <button onClick={() => setSelectedAction(undefined)}>
+                  清除行动筛选
+                </button>
+              </>
+            }
+          >
+            <h3>{hand} · 具体花色组合</h3>
+            <div className={s.combos}>
+              {details.map((v) => (
+                <button
+                  key={v.combo}
+                  onClick={() => setHand(comboHand(v.combo))}
+                  title={v.reason ?? "来源候选频率"}
+                >
+                  <ComboCards combo={v.combo} />
+                  {v.row?.allocation ? (
+                    <ComboFrequencies
+                      actions={node?.actions ?? []}
+                      allocation={v.row.allocation}
+                      context={
+                        node
+                          ? {
+                              potBb: node.potBb,
+                              investedBb: node.investedBb,
+                              actor: node.actor,
+                            }
+                          : undefined
+                      }
+                    />
+                  ) : (
+                    <small>{v.reason ?? "未提供策略"}</small>
+                  )}
+                </button>
+              ))}
+            </div>
+          </StudyInspector>
           <p className={s.muted}>
             翻前未提供可靠EV/EQ；候选频率不等于完整GTO，也不是0.5 Bot整体策略。
           </p>
@@ -238,7 +282,7 @@ export function PreflopStudy({
             </p>
           </details>
         </aside>
-      </div>
+      </StudyLayout>
     </section>
   );
 }

@@ -1,167 +1,265 @@
 import { test, expect } from "./test";
-import type { HandView } from "../../src/modules/play/domain.ts";
+import type { HandView, HandSummary } from "../../src/modules/play/domain";
+import type { ReviewReport } from "../../src/modules/play/review";
 
-test("真实研究闭环：清晰范围、可见权益曲线、研究操作及原决定返回", async ({
+test("统一研究：原手记录、旧链接、真实混频与曲线、回放和同场练习", async ({
   page,
   request,
 }) => {
-  test.setTimeout(240000);
+  test.setTimeout(180000);
   async function call<T>(
     tool: string,
     input: Record<string, unknown> = {},
   ): Promise<T> {
     for (let i = 0; i < 8; i++) {
-      const session = await (await request.get("/api/analysis/session")).json();
+      const s = await (await request.get("/api/analysis/session")).json();
       const r = await (
         await request.post("/api/analysis/call", {
-          headers: { "X-Riverline-Session": session.token },
+          headers: { "X-Riverline-Session": s.token },
           data: {
             tool,
             input: {
               workspaceId: "local",
               requestId: crypto.randomUUID(),
-              expectedRevision: session.revision,
+              expectedRevision: s.revision,
               ...input,
             },
           },
         })
       ).json();
-      if (!r.ok && r.code === "REVISION_CONFLICT") continue;
+      if (r.code === "REVISION_CONFLICT") continue;
       expect(r.ok, JSON.stringify(r)).toBe(true);
       return r.data;
     }
     throw Error("workspace stayed busy");
   }
-  let hand: HandView | undefined;
-  for (let attempt = 0; attempt < 6; attempt++) {
-    let h = await call<HandView>("game_create", {
+  let hand: HandView | undefined, report: ReviewReport | undefined;
+  // The focused repair gate requires a closed real fixture; a normal fresh suite can create one.
+  const existing = await call<HandSummary[]>("game_list");
+  for (const h of existing
+    .slice(0, 10)
+    .filter((h) => h.complete && h.players === 2)) {
+    try {
+      const r = await call<ReviewReport>("game_review_report", {
+        handId: h.id,
+        readOnly: true,
+      });
+      if (
+        r.nodes.some(
+          (n) => n.solutionId && n.actions?.some((a) => a.action === "Check"),
+        )
+      ) {
+        hand = await call<HandView>("game_get", { handId: h.id });
+        report = r;
+        break;
+      }
+    } catch {
+      /* A hand without a saved report is not a numerical fixture. */
+    }
+  }
+  if (process.env.RIVERLINE_STUDY_REUSE === "1")
+    expect(
+      hand,
+      "saved real hand with a Check solution is required",
+    ).toBeTruthy();
+  if (!hand) {
+    hand = await call<HandView>("game_create", {
       players: 2,
       botId: "hu-practical/1",
       stackBb: 100,
       positionMode: "fixed",
       fixedPosition: 0,
     });
-    for (let i = 0; i < 40 && !h.complete; i++) {
-      const a =
-        h.legal.find((a) => a.kind === "check") ??
-        h.legal.find((a) => a.kind === "call");
+    for (let i = 0; i < 40 && !hand.complete; i++) {
+      const a: HandView["legal"][number] | undefined =
+        hand.legal.find((a) => a.kind === "check") ??
+        hand.legal.find((a) => a.kind === "call");
       expect(a).toBeTruthy();
-      h = await call<HandView>("game_act", {
-        handId: h.id,
-        handRevision: h.revision,
+      hand = await call<HandView>("game_act", {
+        handId: hand.id,
+        handRevision: hand.revision,
         kind: a!.kind,
       });
     }
-    expect(h.complete).toBe(true);
-    if (
-      h.events.some((e) => e.street === 1 && e.actor !== h.hero) &&
-      h.events.some((e) => e.street === 1 && e.actor === h.hero)
-    ) {
-      hand = h;
-      break;
+    expect(hand.complete).toBe(true);
+    for (let i = 0; i < 400; i++) {
+      report = await call<ReviewReport>("game_review_report", {
+        handId: hand.id,
+        readOnly: true,
+      });
+      if (
+        report.nodes.some(
+          (n) => n.solutionId && n.actions?.some((a) => a.action === "Check"),
+        )
+      )
+        break;
+      await page.waitForTimeout(250);
     }
   }
+  const h = hand!,
+    r = report!,
+    selected = r.nodes.find(
+      (n) => n.solutionId && n.actions?.some((a) => a.action === "Check"),
+    )!;
+  expect(selected).toBeTruthy();
+  const before = await call<{ jobs: { ref: { id: string } }[] }>(
+    "real_workspace_get",
+  );
+  const errors: string[] = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.goto(`/play?hand=${h.id}`);
+  await expect(
+    page.getByRole("navigation", { name: "主导航" }).getByRole("link"),
+  ).toHaveCount(2);
+  const result = page.getByLabel("本手结果", { exact: true });
+  await expect(result.getByRole("button")).toHaveCount(2);
+  await result.getByRole("button", { name: "进入研究", exact: true }).click();
+  await expect(page).toHaveURL(/\/solver\/real\?.*hand=/);
+  await expect(page.getByLabel("原手研究", { exact: true })).toContainText(
+    `第 ${h.number} 手`,
+  );
+  // Compatibility includes exact historical report and decision identity.
+  await page.goto(
+    `/hands?hand=${h.id}&decision=${selected.sequence}&report=${r.reportId}`,
+  );
+  await expect(page).toHaveURL(/\/solver\/real\?.*session=/);
+  expect(new URL(page.url()).searchParams.get("decision")).toBe(
+    String(selected.sequence),
+  );
+  expect(new URL(page.url()).searchParams.get("report")).toBe(r.reportId);
+  const work = page.getByLabel("固定解研究工作台", { exact: true });
+  await expect(work).toBeVisible();
+  await work
+    .getByLabel("矩阵视图", { exact: true })
+    .getByRole("button", { name: "策略", exact: true })
+    .click();
+  await expect(
+    work.getByText("正在读取当前节点完整范围与策略…", { exact: true }),
+  ).toBeHidden({ timeout: 60000 });
+  const matrix = work.getByLabel("真实结果矩阵", { exact: true });
+  await expect(matrix.getByRole("button")).toHaveCount(169);
+  const check = work.locator('[data-action="Check"]');
+  await expect(check).toContainText("%");
   expect(
-    hand,
-    "a genuine postflop hand with both actors is required",
-  ).toBeTruthy();
-  const h = hand!;
-  const selected = h.events
-    .map((e, sequence) => ({ ...e, sequence }))
-    .filter((e) => e.street > 0 && e.actor === h.hero)
-    .at(-1)!;
-  let report: any;
-  for (let i = 0; i < 480; i++) {
-    report = await call<any>("game_review_report", { handId: h.id });
-    if (
-      report.nodes.find((n: any) => n.sequence === selected.sequence)
-        ?.solutionId
-    )
-      break;
-    await new Promise((r) => setTimeout(r, 250));
+    await check.evaluate((e) => getComputedStyle(e).backgroundColor),
+  ).not.toBe("rgba(0, 0, 0, 0)");
+  expect(
+    await matrix
+      .getByRole("button")
+      .first()
+      .evaluate((e) => e.getBoundingClientRect().width),
+  ).toBeGreaterThanOrEqual(34);
+  await work.getByRole("tab", { name: "筛选", exact: true }).click();
+  await work
+    .getByRole("button", { name: "成牌筛选 一对", exact: true })
+    .click();
+  await expect(work.getByLabel("已启用筛选", { exact: true })).toContainText(
+    "一对",
+  );
+  await work
+    .getByLabel("已启用筛选", { exact: true })
+    .getByRole("button")
+    .click();
+  await work.getByRole("tab", { name: "组合详情", exact: true }).click();
+  await matrix.getByRole("button", { name: "AA", exact: true }).click();
+  await expect(work.getByLabel("具体组合明细", { exact: true })).toContainText(
+    "AA · 具体组合",
+  );
+  for (const [width, height] of [
+    [1440, 900],
+    [1280, 800],
+  ]) {
+    await page.setViewportSize({ width, height });
+    await work.scrollIntoViewIfNeeded();
+    const cell = await matrix.getByRole("button").first().boundingBox();
+    expect(cell!.width).toBeGreaterThanOrEqual(34);
+    expect(
+      await page.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+    ).toBe(true);
+    await page.screenshot({
+      path: process.env.RIVERLINE_E2E_OUTPUT + `/strategy-${width}.png`,
+    });
   }
+  await page.evaluate(() => {
+    document.body.style.zoom = "1.25";
+  });
   expect(
-    report.nodes.find((n: any) => n.sequence === selected.sequence)?.solutionId,
-    "actual native solution required",
-  ).toBeTruthy();
-  await page.goto(`/hands?hand=${h.id}&decision=${selected.sequence}`);
-  const panel = page.getByLabel("自动复盘报告", { exact: true });
-  const tabs = panel.getByRole("tablist", { name: "复盘分析视图" });
+    await matrix
+      .getByRole("button")
+      .first()
+      .evaluate((e) => e.scrollWidth <= e.clientWidth),
+  ).toBe(true);
+  await page.screenshot({
+    path: process.env.RIVERLINE_E2E_OUTPUT + "/strategy-css-125.png",
+  });
+  await page.evaluate(() => {
+    document.body.style.zoom = "";
+  });
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await work.getByRole("tab", { name: "双方范围", exact: true }).click();
+  const chart = work.getByRole("region", { name: "双方范围分布", exact: true });
   await expect(
-    tabs.getByRole("tab", { name: "权益曲线", exact: true }),
-  ).toBeVisible();
-  await tabs.getByRole("tab", { name: "权益曲线", exact: true }).click();
-  await expect(
-    panel.getByRole("img", { name: /权益的条件概率加权分位阶梯图/ }),
+    chart.getByRole("img", { name: /权益的条件概率加权分位阶梯图/ }),
   ).toBeVisible({ timeout: 60000 });
   await expect(
-    panel.getByLabel("双方范围权益与EV对比", { exact: true }),
-  ).toBeVisible();
-  await tabs.getByRole("tab", { name: "双方范围", exact: true }).click();
-  await panel
-    .getByText(/查看近似条件范围（/)
+    work.getByLabel("OOP范围矩阵", { exact: true }).getByRole("button"),
+  ).toHaveCount(169);
+  await expect(
+    work.getByLabel("IP范围矩阵", { exact: true }).getByRole("button"),
+  ).toHaveCount(169);
+  await chart.getByRole("slider").fill("75");
+  await chart
+    .getByRole("button", { name: "定位此组合", exact: true })
     .first()
     .click();
-  const matrix = panel.getByLabel("筛选后的13×13牌类范围").first();
-  await expect(matrix.getByRole("button")).toHaveCount(169);
-  const low = matrix.locator("[data-range-weight]");
-  expect(await low.count()).toBe(169);
-  await page.screenshot({
-    path: process.env.RIVERLINE_E2E_OUTPUT + "/range-contrast.png",
-    fullPage: true,
-  });
-  await panel.getByRole("button", { name: "进入研究", exact: true }).click();
-  await expect(page).toHaveURL(/\/solver\/real.*session=/);
-  await expect(page.getByLabel("研究局面摘要", { exact: true })).toBeVisible({
-    timeout: 30000,
-  });
-  const work = page.getByLabel("固定解研究工作台", { exact: true });
+  await chart.getByText("EV 分布", { exact: true }).click();
   await expect(
-    work.getByRole("heading", { name: "策略与范围", exact: true }),
+    chart.getByRole("img", { name: /EV的条件概率加权分位阶梯图/ }),
   ).toBeVisible();
-  await expect(
-    page.getByRole("button", { name: "调整局面与范围", exact: true }),
-  ).toBeVisible();
-  await work.getByRole("tab", { name: "双方范围", exact: true }).click();
-  await expect(
-    work.getByRole("img", { name: /权益的条件概率加权分位阶梯图/ }),
-  ).toBeVisible({ timeout: 60000 });
+  await chart.scrollIntoViewIfNeeded();
   await page.screenshot({
-    path: process.env.RIVERLINE_E2E_OUTPUT + "/research-ranges.png",
-    fullPage: true,
+    path: process.env.RIVERLINE_E2E_OUTPUT + "/ranges-and-curve.png",
   });
-  const action = page
-    .getByRole("group", { name: "当前节点行动", exact: true })
-    .getByRole("button")
-    .first();
-  if (await action.count()) {
-    await action.click();
-    await expect(
-      page.getByRole("button", { name: "上一步", exact: true }),
-    ).toBeVisible();
-    await page
-      .getByRole("button", { name: "回到原决策节点", exact: true })
-      .click();
-    await expect(
-      page.getByLabel("研究局面摘要", { exact: true }),
-    ).toContainText("原决策节点");
-  }
-  await page.getByRole("link", { name: "返回复盘", exact: true }).click();
+  await page.getByRole("button", { name: "原手行动回放", exact: true }).click();
+  const replay = page.getByLabel("原手行动前回放", { exact: true });
+  await expect(replay).toContainText("行动前底池");
+  await replay
+    .getByRole("button", { name: "上一原手行动", exact: true })
+    .click();
+  await expect(page.getByLabel("原手研究", { exact: true })).toContainText(
+    `原决定 ${selected.sequence}`,
+  );
+  await expect(replay).toBeVisible();
+  await page.getByRole("link", { name: "返回本场练习", exact: true }).click();
   await expect(page).toHaveURL(
-    new RegExp(`hand=${h.id}.*decision=${selected.sequence}`),
+    (url) => url.pathname === "/play" && url.searchParams.get("hand") === h.id,
   );
-  await expect(panel.getByLabel("所选行动分析", { exact: true })).toContainText(
-    `Hero · 行动 ${selected.sequence + 1}`,
-  );
+  const returned = await call<HandView>("game_get", { handId: h.id });
+  expect(returned.events).toEqual(h.events);
+  expect(returned.session?.handIndex).toBe(h.session?.handIndex);
+  await page.goto("/solver/real");
   await expect(
-    panel.getByRole("tab", { name: "权益曲线", exact: true }),
+    page.getByLabel("翻前全范围矩阵", { exact: true }).getByRole("button"),
+  ).toHaveCount(169);
+  await page.getByRole("button", { name: "手牌记录", exact: true }).click();
+  const drawer = page.getByRole("dialog", { name: "手牌记录", exact: true });
+  await expect(drawer.getByLabel("手牌列表", { exact: true })).toContainText(
+    `第 ${h.number} 手`,
+  );
+  await page.keyboard.press("Escape");
+  await expect(drawer).not.toBeVisible();
+  await page.getByRole("link", { name: "新建", exact: true }).click();
+  await expect(
+    page.getByRole("dialog", { name: "研究配置面板", exact: true }),
   ).toBeVisible();
-  await page.route("**/build.json", (route) =>
-    route.fulfill({ json: { id: "newer-display-build-test" } }),
+  await page.keyboard.press("Escape");
+  const after = await call<{ jobs: { ref: { id: string } }[] }>(
+    "real_workspace_get",
   );
-  await page.evaluate(() =>
-    document.dispatchEvent(new Event("visibilitychange")),
+  expect(after.jobs.map((j) => j.ref.id).sort()).toEqual(
+    before.jobs.map((j) => j.ref.id).sort(),
   );
-  await expect(page.getByLabel("界面更新提示", { exact: true })).toBeVisible();
-  await expect(page).toHaveURL(new RegExp(`hand=${h.id}`));
+  expect(errors).toEqual([]);
 });

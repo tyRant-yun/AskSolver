@@ -3,6 +3,7 @@ import type { ReviewNode } from "./review";
 import s from "./ReviewActionChart.module.css";
 import { actionLabel } from "../analysis/action-label";
 import { policyModelWarning } from "./feedback";
+import { actionColor } from "../analysis/action-colors";
 import { probabilityLabel as percent } from "./probability-label";
 
 function actionName(action: string) {
@@ -275,6 +276,10 @@ export function ReviewActionChart({ node }: { node: ReviewNode }) {
                       <span
                         style={{
                           width: `${Number.isFinite(action.frequency) ? Math.min(100, Math.max(0, action.frequency * 100)) : 0}%`,
+                          background: actionColor(
+                            action.action,
+                            actions.map((a) => a.action),
+                          ),
                         }}
                       />
                     </div>

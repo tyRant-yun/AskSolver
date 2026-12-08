@@ -1,4 +1,7 @@
+import { StudyInspector } from "./StudyInspector";
+import { summarizeRange } from "./range-distribution";
 import { StudyActions } from "./StudyActions";
+import { StudyLayout } from "./StudyLayout";
 import type { ChanceReportView } from "./chance-report";
 import type { ReactNode } from "react";
 import {
@@ -7,7 +10,7 @@ import {
   categoryComposition,
   type NodeFilters,
 } from "./hand-classification";
-import { NodeFilterControls } from "./NodeFilterControls";
+import { NodeFilterControls, ActiveNodeFilters } from "./NodeFilterControls";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { TurnPath } from "../../../contracts/solver/turn";
@@ -388,7 +391,7 @@ function WorkbenchNode(
         aria-busy={loading}
         tabIndex={0}
       >
-        <div className={s.strategyGrid}>
+        <StudyLayout>
           <section className={s.matrixPanel} aria-label="策略矩阵与范围行动">
             <div className={s.controls} aria-label="矩阵视图">
               {metrics.map(([value, label]) => (
@@ -428,100 +431,108 @@ function WorkbenchNode(
                 setFilters({ ...filters, actions: [action] })
               }
             />
-            <NodeFilterControls
-              value={filters}
-              onChange={setFilters}
-              actions={actions}
-            />
-            <p className={s.hint} aria-label="筛选统计">
-              显示 {visibleRows.length} / {rows.length} 组合；所选概率质量{" "}
-              {percent(rangeSelectionStats(visibleRows).mass)}
-              。顶部行动条为全范围；矩阵与动作构成表为所选部分，概率分母保持全范围。
-            </p>
-
-            <div className={s.panelHeading}>
-              <h4>{hand} · 具体组合</h4>
-              <span>{details.length} 个理论组合</span>
-            </div>
-            <p className={s.hint}>
-              动作频率为拿到该组合时的选择比例。点击可用组合查看行动EV；公共牌冲突与范围外组合保留状态。
-            </p>
-            <div className={s.comboList}>
-              {details.map(({ combo, row, blocked, reason }) => (
-                <article
-                  key={combo}
-                  className={s.combo}
-                  aria-label={`${combo} 组合频率`}
-                >
-                  <div className={s.comboHeading}>
-                    <ComboCards combo={combo} />
-                    <span>
-                      条件占比{" "}
-                      <b>
-                        {blocked
-                          ? "未知"
-                          : percent(row?.conditionalProbability)}
-                      </b>
-                    </span>
-                  </div>
-                  {loading ? (
-                    <p className={s.hint}>正在读取…</p>
-                  ) : error ? (
-                    <p className={s.hint}>当前节点数据读取失败</p>
-                  ) : reason ? (
-                    <p className={s.hint}>{reason} · 无动作频率</p>
-                  ) : (
-                    <>
-                      <div className={s.comboActions}>
-                        {actions.length ? (
-                          actions.map((action, index) => (
-                            <div key={action}>
-                              <span>
-                                <i
-                                  style={{
-                                    background: actionColor(action, actions),
-                                  }}
-                                />
-                                {actionLabel(action, sizeContext)}
-                              </span>
-                              <b>{percent(row?.allocation?.[index])}</b>
-                            </div>
-                          ))
-                        ) : (
-                          <p className={s.hint}>当前节点无后续行动</p>
-                        )}
-                      </div>
-                      <button
-                        type="button"
-                        className={s.inspect}
-                        aria-pressed={comboKey(hero) === comboKey(combo)}
-                        onClick={() => onInspect(combo)}
-                      >
-                        查看此组合EV
-                      </button>
-                    </>
-                  )}
-                </article>
-              ))}
-            </div>
-            <div className={s.heroSummary}>
-              <strong>关注手牌 {hero || "尚未选择"}</strong>
-              <span>
-                权益 {percent(observed?.equity)} · EV {bb(observed?.evBb)}
-              </span>
-            </div>
-            <HeroEvChart
-              row={observed ?? emptyHero}
-              actions={actions}
-              sizeContext={sizeContext}
-            />
-            {!observed && (
+            <ActiveNodeFilters value={filters} onChange={setFilters} />
+            <StudyInspector
+              selection={hand}
+              filters={
+                <>
+                  <NodeFilterControls
+                    value={filters}
+                    onChange={setFilters}
+                    actions={actions}
+                  />
+                  <p className={s.hint} aria-label="筛选统计">
+                    显示 {visibleRows.length} / {rows.length} 组合；所选概率质量{" "}
+                    {percent(rangeSelectionStats(visibleRows).mass)}
+                    。顶部行动条为全范围；矩阵与动作构成表为所选部分，概率分母保持全范围。
+                  </p>
+                </>
+              }
+            >
+              <div className={s.panelHeading}>
+                <h4>{hand} · 具体组合</h4>
+                <span>{details.length} 个理论组合</span>
+              </div>
               <p className={s.hint}>
-                Hero 在当前节点的数据未知；未将缺失 EV 记为零。
+                动作频率为拿到该组合时的选择比例。点击可用组合查看行动EV；公共牌冲突与范围外组合保留状态。
               </p>
-            )}
+              <div className={s.comboList}>
+                {details.map(({ combo, row, blocked, reason }) => (
+                  <article
+                    key={combo}
+                    className={s.combo}
+                    aria-label={`${combo} 组合频率`}
+                  >
+                    <div className={s.comboHeading}>
+                      <ComboCards combo={combo} />
+                      <span>
+                        条件占比{" "}
+                        <b>
+                          {blocked
+                            ? "未知"
+                            : percent(row?.conditionalProbability)}
+                        </b>
+                      </span>
+                    </div>
+                    {loading ? (
+                      <p className={s.hint}>正在读取…</p>
+                    ) : error ? (
+                      <p className={s.hint}>当前节点数据读取失败</p>
+                    ) : reason ? (
+                      <p className={s.hint}>{reason} · 无动作频率</p>
+                    ) : (
+                      <>
+                        <div className={s.comboActions}>
+                          {actions.length ? (
+                            actions.map((action, index) => (
+                              <div key={action}>
+                                <span>
+                                  <i
+                                    style={{
+                                      background: actionColor(action, actions),
+                                    }}
+                                  />
+                                  {actionLabel(action, sizeContext)}
+                                </span>
+                                <b>{percent(row?.allocation?.[index])}</b>
+                              </div>
+                            ))
+                          ) : (
+                            <p className={s.hint}>当前节点无后续行动</p>
+                          )}
+                        </div>
+                        <button
+                          type="button"
+                          className={s.inspect}
+                          aria-pressed={comboKey(hero) === comboKey(combo)}
+                          onClick={() => onInspect(combo)}
+                        >
+                          查看此组合EV
+                        </button>
+                      </>
+                    )}
+                  </article>
+                ))}
+              </div>
+              <div className={s.heroSummary}>
+                <strong>关注手牌 {hero || "尚未选择"}</strong>
+                <span>
+                  权益 {percent(observed?.equity)} · EV {bb(observed?.evBb)}
+                </span>
+              </div>
+              <HeroEvChart
+                row={observed ?? emptyHero}
+                actions={actions}
+                sizeContext={sizeContext}
+              />
+              {!observed && (
+                <p className={s.hint}>
+                  Hero 在当前节点的数据未知；未将缺失 EV 记为零。
+                </p>
+              )}
+            </StudyInspector>
           </aside>
-        </div>
+        </StudyLayout>
       </div>
       <div
         role="tabpanel"
@@ -553,16 +564,6 @@ function WorkbenchNode(
                 曲线、整体平均权益与平均范围 EV
                 始终使用双方完整范围，不随下方权益筛选变化。矩阵和组合列表显示筛选结果，概率仍以完整范围为分母。
               </p>
-              <RangeDistributionChart
-                key={rangeKey}
-                series={ranges.value.series}
-                hero={{ player, combo: hero }}
-                quality={ranges.value.quality}
-                board={ranges.value.board}
-                streetOptions={props.streetOptions}
-                onSelectStreet={props.onSelectStreet}
-                onSelectCombo={props.onSelectRangeCombo}
-              />
               <div className={s.filterBar}>
                 <fieldset className={s.bucketControls}>
                   <legend>权益区间筛选</legend>
@@ -595,7 +596,7 @@ function WorkbenchNode(
                     ))}
                 </fieldset>
               </div>
-              <div className={s.rangeGrid}>
+              <div className={`${s.rangeGrid} study-range-matrices`}>
                 {ranges.value.series.map((series, index) => {
                   const filtered = filterNodeRows(
                     series.rows.map((row) => ({
@@ -611,6 +612,13 @@ function WorkbenchNode(
                   );
                   const stats = rangeSelectionStats(filtered);
                   const whole = rangeSelectionStats(series.rows);
+                  const summary = summarizeRange(series.rows);
+                  const complete = series.rows.every(
+                    (row) =>
+                      row.conditionalProbability !== null &&
+                      Number.isFinite(row.conditionalProbability) &&
+                      row.conditionalProbability >= 0,
+                  );
                   const list = filtered.filter(
                     (row) =>
                       (row.hand ?? comboHand(row.combo)) === rangeHands[index],
@@ -623,6 +631,10 @@ function WorkbenchNode(
                     >
                       <div className={s.panelHeading}>
                         <h4>{series.label}</h4>
+                        <span>
+                          整体EQ {percent(complete ? summary.meanEquity : null)}{" "}
+                          · EV {bb(complete ? summary.meanEvBb : null)}
+                        </span>
                         <span>
                           完整范围 {whole.positiveCombos} 个正概率组合
                         </span>
@@ -647,30 +659,42 @@ function WorkbenchNode(
                           )
                         }
                       />
-                      <h5>{rangeHands[index]} · 筛选后组合</h5>
-                      <div className={s.rangeList}>
-                        {list.length ? (
-                          list.map((row) => (
-                            <div key={row.combo} className={s.rangeRow}>
-                              <strong>{row.combo}</strong>
-                              <span>
-                                条件占比 {percent(row.conditionalProbability)}
-                              </span>
-                              <span>
-                                权益 {percent(row.equity)} · EV {bb(row.evBb)}
-                              </span>
-                            </div>
-                          ))
-                        ) : (
-                          <p className={s.hint}>
-                            当前牌类在此筛选下没有组合；缺失数据不记为零。
-                          </p>
-                        )}
-                      </div>
+                      <details>
+                        <summary>{rangeHands[index]} · 筛选后组合详情</summary>
+                        <div className={s.rangeList}>
+                          {list.length ? (
+                            list.map((row) => (
+                              <div key={row.combo} className={s.rangeRow}>
+                                <strong>{row.combo}</strong>
+                                <span>
+                                  条件占比 {percent(row.conditionalProbability)}
+                                </span>
+                                <span>
+                                  权益 {percent(row.equity)} · EV {bb(row.evBb)}
+                                </span>
+                              </div>
+                            ))
+                          ) : (
+                            <p className={s.hint}>
+                              当前牌类在此筛选下没有组合；缺失数据不记为零。
+                            </p>
+                          )}
+                        </div>
+                      </details>
                     </section>
                   );
                 })}
               </div>
+              <RangeDistributionChart
+                key={rangeKey}
+                series={ranges.value.series}
+                hero={{ player, combo: hero }}
+                quality={ranges.value.quality}
+                board={ranges.value.board}
+                streetOptions={props.streetOptions}
+                onSelectStreet={props.onSelectStreet}
+                onSelectCombo={props.onSelectRangeCombo}
+              />
               {bucket !== "all" && (
                 <p className={s.hint}>
                   权益未知的组合不归入数值区间；选择“全部”可保留这些组合。筛选组合数仅计已知正条件概率组合。

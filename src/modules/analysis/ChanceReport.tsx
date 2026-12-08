@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { actionColor } from "./action-colors";
 import type { RealSolution, RealTool } from "./real-domain";
 import type { TurnPath } from "../../../contracts/solver/turn";
 import { readRangeComparison } from "./range-comparison-client";
@@ -249,9 +250,21 @@ export function ChanceReport({
                 <td>{number(row.eq0, true)}</td>
                 <td>{number(row.eq1, true)}</td>
                 <td>
-                  {row.actions
-                    .map((v) => `${v.label} ${number(v.frequency, true)}`)
-                    .join(" / ") || "当前无行动/未知"}
+                  {row.actions.length
+                    ? row.actions.map((v) => (
+                        <span className="study-action-chip" key={v.action}>
+                          <i
+                            style={{
+                              background: actionColor(
+                                v.action,
+                                row.actions.map((a) => a.action),
+                              ),
+                            }}
+                          />
+                          {v.label} {number(v.frequency, true)}
+                        </span>
+                      ))
+                    : "当前无行动/未知"}
                 </td>
                 <td>{row.status}</td>
               </tr>

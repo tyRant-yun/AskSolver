@@ -1,4 +1,9 @@
 import { PreflopStudy } from "./PreflopStudy";
+import { useHandStudy } from "./use-hand-study";
+import { HandStudyContext } from "./HandStudyContext";
+import { HandRecordsDrawer } from "./HandRecordsDrawer";
+import { StudyDrawer } from "./StudyDrawer";
+import { initialStudyPhase } from "./study-routing";
 import { StudyToolbar } from "./StudyToolbar";
 import "./study-theme.css";
 import { nodeActionSizeContext } from "./action-label";
@@ -219,11 +224,15 @@ export function RealAnalysisPage() {
   return <ResearchPage key={route.pathname + route.search} />;
 }
 function ResearchPage() {
+  const handStudy = useHandStudy();
+  const [recordsOpen, setRecordsOpen] = useState(
+    new URLSearchParams(location.search).has("records"),
+  );
   const routeSession = useRef(
     new URLSearchParams(location.search).get("session"),
   );
   const [phase, setPhase] = useState<"preflop" | "postflop">(
-    location.search ? "postflop" : "preflop",
+    initialStudyPhase(location.search),
   );
   const [libraryOpen, setLibraryOpen] = useState(false);
   const preflopSource = useRef("");
@@ -1684,8 +1693,8 @@ function ResearchPage() {
     query.set("decision", String(origin.decision));
     if (origin.reportId) query.set("report", origin.reportId);
     else query.delete("report");
-    query.set("resume", researchRef.current!.id);
-    return `/hands?${query}`;
+    query.delete("resume");
+    return `/solver/real?${query}`;
   }
   async function copyLocalBranch() {
     if (!researchRef.current) return;
@@ -1747,11 +1756,14 @@ function ResearchPage() {
       <ProductNav />
       <StudyToolbar
         name={
-          phase === "preflop"
-            ? "HU 100BB · 多尺寸翻前参考"
-            : studyName || draft.name
+          handStudy.hand
+            ? `原手第 ${handStudy.hand.number} 手 · 决定 ${(handStudy.decision ?? 0) + 1}`
+            : phase === "preflop"
+              ? "HU 100BB · 多尺寸翻前参考"
+              : studyName || draft.name
         }
         phase={phase}
+        inputAvailable={!handStudy.handId || !!handStudy.sessionId}
         onLibrary={() => setLibraryOpen(true)}
         onConfig={() => {
           setPhase("postflop");
@@ -1767,6 +1779,7 @@ function ResearchPage() {
         }
         busy={busy}
       >
+        <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
         {practiceSource && !research && (
           <a
             href={`/hands?hand=${practiceSource.handId}&decision=${practiceSource.sequence}`}
@@ -1774,10 +1787,18 @@ function ResearchPage() {
             返回原手牌
           </a>
         )}
-        <button disabled={busy} onClick={() => void run(backup)}>
-          导出研究
-        </button>
+        <details className="study-secondary">
+          <summary>更多</summary>
+          <button disabled={busy} onClick={() => void run(backup)}>
+            导出研究
+          </button>
+        </details>
       </StudyToolbar>
+      <HandStudyContext value={handStudy} />
+      <HandRecordsDrawer
+        open={recordsOpen}
+        onClose={() => setRecordsOpen(false)}
+      />
       {phase === "preflop" && (
         <PreflopStudy
           onHandoff={(value) => {
@@ -1827,15 +1848,12 @@ function ResearchPage() {
           }}
         />
       )}
-      <section
-        className="study-drawer"
-        hidden={!libraryOpen}
-        aria-label="打开研究面板"
+      <StudyDrawer
+        open={libraryOpen}
+        onClose={() => setLibraryOpen(false)}
+        title="研究库"
+        label="打开研究面板"
       >
-        <header>
-          <h2>打开研究</h2>
-          <button onClick={() => setLibraryOpen(false)}>关闭研究库</button>
-        </header>
         <button
           onClick={() => {
             setPhase("preflop");
@@ -1874,10 +1892,19 @@ function ResearchPage() {
           ))}
           <span>加载输入后，点击“开始分析”计算。</span>
         </section>
-      </section>
-      <div hidden={phase !== "postflop"} className="study-postflop">
+      </StudyDrawer>
+      <div
+        hidden={
+          phase !== "postflop" || (!!handStudy.handId && !handStudy.sessionId)
+        }
+        className="study-postflop"
+      >
         {origin && (
-          <section className={s.researchContext} aria-label="原决策与当前研究">
+          <details className={s.researchContext} aria-label="原决策与当前研究">
+            <summary>
+              原手与当前研究 ·{" "}
+              {researchMode === "original" ? "原手固定参考" : "自定义假设"}
+            </summary>
             <div className={s.actions}>
               <strong>
                 第 {origin.facts.number} 手 · {streetNames[origin.facts.street]}{" "}
@@ -1904,7 +1931,7 @@ function ResearchPage() {
                   });
                 }}
               >
-                返回复盘
+                查看原手决定
               </a>
             </div>
             <div
@@ -2074,7 +2101,7 @@ function ResearchPage() {
                 </button>
               </div>
             )}
-          </section>
+          </details>
         )}
         {routeSession.current && !research && (
           <p role="status">{message || "正在恢复固定原决策与研究会话…"}</p>
@@ -2191,23 +2218,17 @@ function ResearchPage() {
             {browseStatus}
           </small>
         )}
-        <button
-          className="study-config-toggle"
-          aria-expanded={!inputsCollapsed}
-          onClick={() => setInputsCollapsed(!inputsCollapsed)}
-        >
-          {inputsCollapsed ? "调整局面与范围" : "收起局面设置"}
-        </button>
         <div className={`${s.layout} ${inputsCollapsed ? s.wide : ""}`}>
-          <aside
-            className={`${s.panel} study-config-drawer`}
-            hidden={inputsCollapsed}
-            aria-label="研究配置面板"
+          <StudyDrawer
+            open={
+              !inputsCollapsed &&
+              phase === "postflop" &&
+              (!handStudy.handId || !!handStudy.sessionId)
+            }
+            onClose={() => setInputsCollapsed(true)}
+            title="配置"
+            label="研究配置面板"
           >
-            <header>
-              <h2>修改局面与范围</h2>
-              <button onClick={() => setInputsCollapsed(true)}>关闭配置</button>
-            </header>
             <fieldset
               disabled={busy || practiceSource?.eligible === false}
               style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
@@ -2710,7 +2731,7 @@ function ResearchPage() {
                   </button>
                 ))}
             </fieldset>
-          </aside>
+          </StudyDrawer>
           <section className={`${s.content} study-content`}>
             <details
               className={`${s.panel} study-jobs`}

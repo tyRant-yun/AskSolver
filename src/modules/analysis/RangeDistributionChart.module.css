@@ -159,10 +159,10 @@
   stroke-dasharray: 4 5;
 }
 .greenCurve {
-  color: var(--study-muted, #18724f);
+  color: #38a784;
 }
 .blueCurve {
-  color: var(--study-muted, #2b66a5);
+  color: #589fe1;
 }
 .curve {
   fill: none;

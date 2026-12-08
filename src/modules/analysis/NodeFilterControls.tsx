@@ -20,8 +20,8 @@ export function NodeFilterControls({
   actions: string[];
 }) {
   return (
-    <details aria-label="组合筛选" className="study-filters">
-      <summary>
+    <section aria-label="组合筛选" className="study-filters">
+      <h4>
         组合筛选 ·{" "}
         {
           Object.values(value)
@@ -29,7 +29,7 @@ export function NodeFilterControls({
             .filter((v) => v !== "all").length
         }{" "}
         个条件
-      </summary>
+      </h4>
       <fieldset>
         <legend>成牌</legend>
         {madeLabels.map((v) => (
@@ -104,6 +104,35 @@ export function NodeFilterControls({
       <p>
         同维OR、跨维AND；只筛选显示。成牌为最佳五张，直接听牌可重叠；EQ基准始终为原对手范围。
       </p>
-    </details>
+    </section>
+  );
+}
+export function ActiveNodeFilters({
+  value,
+  onChange,
+}: {
+  value: NodeFilters;
+  onChange: (v: NodeFilters) => void;
+}) {
+  return (
+    <div className="study-active-filters" aria-label="已启用筛选">
+      {(["made", "draws", "suits", "actions"] as const).flatMap((key) =>
+        value[key].map((v) => (
+          <button
+            key={`${key}:${v}`}
+            onClick={() =>
+              onChange({ ...value, [key]: value[key].filter((x) => x !== v) })
+            }
+          >
+            {key === "actions" ? actionLabel(v) : v} ×
+          </button>
+        )),
+      )}
+      {value.equity !== "all" && (
+        <button onClick={() => onChange({ ...value, equity: "all" })}>
+          EQ {equityBuckets.find((v) => v.id === value.equity)?.label} ×
+        </button>
+      )}
+    </div>
   );
 }

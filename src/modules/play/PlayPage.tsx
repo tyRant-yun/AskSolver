@@ -8,10 +8,8 @@ import {
   isReferenceBot,
   referenceScenarioNames,
 } from "./seating";
-import { openReviewResearch, returnKey } from "./research-navigation";
 import { useEffect, useState, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
-import { Board } from "../../shared/ui";
 import { ProductNav } from "./ProductNav";
 import { gameCall } from "./client";
 import { positions, streetNames } from "./domain";
@@ -20,7 +18,7 @@ import s from "./Play.module.css";
 import { usePlayback } from "./presentation";
 import { optimisticAction } from "./optimistic-action";
 import type { PublicFrame } from "./domain";
-import { AutoReviewPanel } from "./AutoReviewPanel";
+
 import { PracticeTable } from "./PracticeTable";
 import { trainingDepths } from "./stack-profile";
 import {
@@ -36,15 +34,9 @@ const actionName = (kind: string) =>
   kind;
 export function PlayPage() {
   const location = useLocation(),
-    navigate = useNavigate(),
-    reviewMode = location.pathname === "/hands";
-  const [hands, setHands] = useState<HandSummary[]>([]),
-    [showCompletedTable, setShowCompletedTable] = useState(false),
-    [reviewLoading, setReviewLoading] = useState(false),
-    [loading, setLoading] = useState(true),
+    navigate = useNavigate();
+  const [loading, setLoading] = useState(true),
     [hand, setHand] = useState<HandView>(),
-    [snapshot, setSnapshot] = useState<HandView>(),
-    [decision, setDecision] = useState<number>(),
     [raise, setRaise] = useState(""),
     [raiseInChips, setRaiseInChips] = useState(false),
     [mode, setMode] = useState<"practice" | "sng">("practice"),
@@ -75,13 +67,7 @@ export function PlayPage() {
     [syncRequired, setSyncRequired] = useState(false),
     [error, setError] = useState("");
   const commandInFlight = useRef(false);
-  const params = new URLSearchParams(location.search),
-    selected = params.get("hand"),
-    requestedDecision = params.get("decision"),
-    reportId = params.get("report") ?? undefined,
-    filterPosition = params.get("position") ?? "",
-    filterStreet = params.get("street") ?? "",
-    markedOnly = params.get("marked") === "1";
+  const selected = new URLSearchParams(location.search).get("hand");
   const selectionTicket = useRef(0);
   const [logOpen, setLogOpen] = useState(
     () => window.matchMedia("(min-width: 1101px)").matches,
@@ -103,30 +89,14 @@ export function PlayPage() {
       mounted.current = false;
     };
   }, []);
-  const listInput = () =>
-    reviewMode
-      ? {
-          position: filterPosition || undefined,
-          street: filterStreet === "" ? undefined : Number(filterStreet),
-          markedOnly,
-        }
-      : {};
+  const listInput = () => ({});
   useEffect(() => {
     void gameCall<typeof bots>("game_bot_list")
       .then(setBots)
       .catch(() => {});
   }, []);
-  const setFilter = (key: string, value: string) => {
-    const query = new URLSearchParams(location.search);
-    for (const field of ["hand", "decision", "report", "resume"])
-      query.delete(field);
-    if (value) query.set(key, value);
-    else query.delete(key);
-    navigate(`/hands?${query}`);
-  };
   async function load() {
     const list = await gameCall<HandSummary[]>("game_list", listInput());
-    setHands(list);
     const id = selected ?? list[0]?.id;
     if (id) {
       const current = await gameCall<HandView>("game_get", { handId: id });
@@ -148,16 +118,12 @@ export function PlayPage() {
     setPendingAction(undefined);
     setSyncRequired(false);
     let alive = true;
-    setReviewLoading(reviewMode);
     setLoading(true);
-    setSnapshot(undefined);
-    setDecision(undefined);
     setHand((current) => (current?.id === selected ? current : undefined));
     setError("");
     void gameCall<HandSummary[]>("game_list", listInput())
       .then(async (list) => {
         if (!alive) return;
-        setHands(list);
         const id = selected ?? list[0]?.id;
         if (id) {
           const h = await gameCall<HandView>("game_get", { handId: id });
@@ -172,29 +138,6 @@ export function PlayPage() {
             setReferenceScenario(
               h.session?.reference?.scenarioId ?? "old-limp",
             );
-            if (reviewMode && h.complete) {
-              const explicit =
-                requestedDecision !== null
-                  ? Number(requestedDecision)
-                  : undefined;
-              const first =
-                h.events
-                  .map((e, sequence) => ({ ...e, sequence }))
-                  .find((d) => d.sequence === explicit) ??
-                h.decisions.find((d) => d.marked) ??
-                h.decisions[0] ??
-                (h.events[0] ? { ...h.events[0], sequence: 0 } : undefined);
-              if (first) {
-                const before = await gameCall<HandView>("game_review", {
-                  handId: h.id,
-                  decision: first.sequence,
-                });
-                if (alive) {
-                  setDecision(first.sequence);
-                  setSnapshot(before);
-                }
-              }
-            }
           }
         }
       })
@@ -203,21 +146,13 @@ export function PlayPage() {
       })
       .finally(() => {
         if (alive) {
-          setReviewLoading(false);
           setLoading(false);
         }
       });
     return () => {
       alive = false;
     };
-  }, [
-    selected,
-    requestedDecision,
-    reviewMode,
-    filterPosition,
-    filterStreet,
-    markedOnly,
-  ]);
+  }, [selected]);
   const run = async (fn: () => Promise<void>) => {
     if (commandInFlight.current) return;
     commandInFlight.current = true;
@@ -233,7 +168,6 @@ export function PlayPage() {
     }
   };
   const create = async () => {
-    setShowCompletedTable(false);
     if (settings.current) settings.current.open = false;
     const origin = route.current;
     const next = canContinue;
@@ -251,13 +185,10 @@ export function PlayPage() {
             ...(isReferenceBot(botId) ? { referenceScenario } : {}),
           },
     );
-    setSnapshot(undefined);
-    setDecision(undefined);
     setRaise("");
     await playback.play(h, () => setHand(h));
     if (!mounted.current || route.current !== origin) return;
     navigate(`/play?hand=${h.id}`);
-    setHands(await gameCall<HandSummary[]>("game_list", listInput()));
   };
   const exportHands = async () => {
     const backup = await gameCall("game_export"),
@@ -315,12 +246,6 @@ export function PlayPage() {
         { actor: before.hero, actionCount: before.events.length + 1 },
       );
       if (!current()) return;
-      // The saved action is authoritative; a sidebar refresh must not turn it into a failed action.
-      void gameCall<HandSummary[]>("game_list", listInput())
-        .then((list) => {
-          if (current()) setHands(list);
-        })
-        .catch(() => {});
     } catch (e) {
       if (!current()) return;
       setPendingAction(undefined);
@@ -342,112 +267,10 @@ export function PlayPage() {
         );
     }
   };
-  const selectDecision = async (sequence: number) => {
-    const ticket = ++selectionTicket.current,
-      handId = hand!.id;
-    const view = await gameCall<HandView>("game_review", {
-      handId: hand!.id,
-      decision: sequence,
-    });
-    if (mounted.current && ticket === selectionTicket.current) {
-      setSnapshot(view);
-      setDecision(sequence);
-      const query = new URLSearchParams(location.search);
-      query.set("hand", handId);
-      query.set("decision", String(sequence));
-      navigate(`/hands?${query}`, { replace: true });
-    }
-  };
-  const openResearch = (url: string) => {
-    const id = new URL(url, window.location.origin).searchParams.get("session");
-    if (id) {
-      try {
-        const saved = JSON.parse(sessionStorage.getItem(returnKey(id)) ?? "{}");
-        const back = new URL(
-          saved.url ?? `/hands?hand=${hand!.id}&decision=${decision}`,
-          window.location.origin,
-        );
-        if (filterPosition) back.searchParams.set("position", filterPosition);
-        if (filterStreet) back.searchParams.set("street", filterStreet);
-        if (markedOnly) back.searchParams.set("marked", "1");
-        sessionStorage.setItem(
-          returnKey(id),
-          JSON.stringify({
-            ...saved,
-            url: back.pathname + back.search,
-            scrollY: window.scrollY,
-            showCompletedTable,
-          }),
-        );
-      } catch {
-        /* A fixed-origin return remains available. */
-      }
-    }
-    navigate(url);
-  };
-  const study = async () =>
-    openResearch(await openReviewResearch(hand!.id, decision!, reportId));
-  useEffect(() => {
-    if (loading || reviewLoading || !hand) return;
-    const id = params.get("resume");
-    if (!id) return;
-    try {
-      const saved = JSON.parse(sessionStorage.getItem(returnKey(id)) ?? "{}");
-      setShowCompletedTable(!!saved.showCompletedTable);
-      let frame = 0,
-        done = false;
-      const restore = () => {
-        if (done) return;
-        const panel = document.querySelector<HTMLElement>(
-          '[aria-label="自动复盘报告"]',
-        );
-        if (
-          !panel?.dataset.reportId ||
-          (reportId && panel.dataset.reportId !== reportId)
-        )
-          return;
-        done = true;
-        const states = new Map<string, boolean>(
-          (saved.details ?? []).map((item: { key: string; open: boolean }) => [
-            item.key,
-            item.open,
-          ]),
-        );
-        [
-          ...document.querySelectorAll<HTMLDetailsElement>("main details"),
-        ].forEach((element, index) => {
-          const key = `${index}:${element.querySelector(":scope > summary")?.textContent?.trim() ?? ""}`;
-          if (states.has(key)) element.open = states.get(key)!;
-        });
-        frame = requestAnimationFrame(() =>
-          window.scrollTo(0, saved.scrollY ?? 0),
-        );
-      };
-      const observer = new MutationObserver(restore);
-      observer.observe(document.documentElement, {
-        childList: true,
-        subtree: true,
-        attributes: true,
-        attributeFilter: ["data-report-id"],
-      });
-      restore();
-      const timer = setTimeout(() => observer.disconnect(), 5000);
-      return () => {
-        clearTimeout(timer);
-        cancelAnimationFrame(frame);
-        observer.disconnect();
-      };
-    } catch {
-      /* New tabs still select the original report and decision. */
-    }
-  }, [loading, reviewLoading, hand?.id, location.search]);
   const optimistic =
-    !reviewMode && pendingAction?.frame.view.id === hand?.id
-      ? pendingAction
-      : undefined;
-  const view =
-      snapshot ?? playback.frame?.view ?? optimistic?.frame.view ?? hand,
-    feedbackMode = !reviewMode && !!hand?.complete && !playback.playing,
+    pendingAction?.frame.view.id === hand?.id ? pendingAction : undefined;
+  const view = playback.frame?.view ?? optimistic?.frame.view ?? hand,
+    feedbackMode = !!hand?.complete && !playback.playing,
     raiseAction = hand?.legal.find((a) => a.kind === "raise"),
     callAction = hand?.legal.find((a) => a.kind === "call");
   const bigBlind = view?.sng?.bigBlind ?? 100;
@@ -480,20 +303,13 @@ export function PlayPage() {
   const raiseUnit = hand?.sng ? (raiseInChips ? 1 : hand.sng.bigBlind) : 100;
 
   return (
-    <main className={`${s.page} ${!reviewMode ? s.practice : ""}`}>
+    <main className={`${s.page} ${s.practice}`}>
       <ProductNav />
       <div className={s.heading}>
         <div>
-          <h1>
-            {reviewMode ? "手牌复盘" : mode === "sng" ? "单挑 SNG" : "整手练习"}
-          </h1>
-          <p hidden={!reviewMode}>
-            {reviewMode
-              ? "选一手牌，回到当时的决定。"
-              : "从翻前打完一手，再看值得研究的决定。"}
-          </p>
+          <h1>{mode === "sng" ? "单挑 SNG" : "整手练习"}</h1>
         </div>
-        {!reviewMode && (
+        {
           <div className={s.start}>
             <>
               <label>
@@ -610,8 +426,8 @@ export function PlayPage() {
               )}
             </>
           </div>
-        )}
-        {!reviewMode && (
+        }
+        {
           <div className={s.playbackControls}>
             <label>
               行动节奏{" "}
@@ -638,8 +454,8 @@ export function PlayPage() {
               </button>
             </div>
           </div>
-        )}
-        {!reviewMode && (
+        }
+        {
           <details
             ref={settings}
             className={s.sessionSettings}
@@ -765,7 +581,7 @@ export function PlayPage() {
                   `实验Bot：${referenceScenarioNames[referenceScenario]}。仅匹配的100BB翻前节点使用固定表；筹码变化、离树与翻后使用启发式，完整SNG策略尚未完成。`
                 ) : botId === huPracticalId ? (
                   <p>
-                    范围权益与底池赔率驱动的轻量近似，适合连续练习；复盘不提供GTO
+                    范围权益与底池赔率驱动的轻量近似，适合连续练习；手牌研究不提供GTO
                     EV评分。
                   </p>
                 ) : botId === huSolverPreviewId ? (
@@ -785,49 +601,9 @@ export function PlayPage() {
               </p>
             </fieldset>
           </details>
-        )}
+        }
       </div>
-      {reviewMode && (
-        <div className={s.reviewFilters}>
-          <label>
-            筛选位置
-            <select
-              aria-label="筛选位置"
-              value={filterPosition}
-              onChange={(e) => setFilter("position", e.target.value)}
-            >
-              <option value="">全部位置</option>
-              {["BB", "BTN/SB", "SB", "UTG", "HJ", "CO", "BTN"].map((p) => (
-                <option key={p}>{p}</option>
-              ))}
-            </select>
-          </label>
-          <label>
-            筛选街道
-            <select
-              aria-label="筛选街道"
-              value={filterStreet}
-              onChange={(e) => setFilter("street", e.target.value)}
-            >
-              <option value="">全部街道</option>
-              {streetNames.slice(0, 4).map((p, i) => (
-                <option key={p} value={i}>
-                  {p}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            <input
-              type="checkbox"
-              checked={markedOnly}
-              onChange={(e) => setFilter("marked", e.target.checked ? "1" : "")}
-            />
-            只看有疑问的手牌
-          </label>
-          <small>最近1000手中筛选，最多显示100手。</small>
-        </div>
-      )}
+
       {error && (
         <div className={s.error} role="alert">
           {error}
@@ -838,48 +614,15 @@ export function PlayPage() {
       )}
       {!view && (
         <div className={s.empty}>
-          {reviewMode
-            ? "完成第一手后，在这里回看你的决定。"
-            : loading
-              ? "正在读取手牌…"
-              : mode === "sng"
-                ? "HU SNG · 每方10000筹码 · 每10手升盲 · 无抽水"
-                : `每手 ${stackBb} bb · 无抽水`}
+          {loading
+            ? "正在读取手牌…"
+            : mode === "sng"
+              ? "HU SNG · 每方10000筹码 · 每10手升盲 · 无抽水"
+              : `每手 ${stackBb} bb · 无抽水`}
         </div>
       )}
       {view && (
-        <div className={reviewMode ? s.reviewLayout : s.layout}>
-          {reviewMode && (
-            <aside className={s.handList} aria-label="手牌列表">
-              {hands.map((h) => (
-                <button
-                  key={h.id}
-                  aria-pressed={h.id === hand?.id}
-                  onClick={() => {
-                    const query = new URLSearchParams(location.search);
-                    query.set("hand", h.id);
-                    for (const field of ["decision", "report", "resume"])
-                      query.delete(field);
-                    navigate(`/hands?${query}`);
-                  }}
-                >
-                  第 {h.number} 手
-                  <span>
-                    {h.complete
-                      ? `${h.position ?? ""} · ${h.decisions} 次Hero决策 · ${h.marked} 个疑问`
-                      : "未完成"}
-                  </span>
-                  <small>
-                    {h.net === null
-                      ? "继续练习后复盘"
-                      : h.sng
-                        ? `${h.net >= 0 ? "+" : ""}${h.net} 筹码`
-                        : `${h.net >= 0 ? "+" : ""}${(h.net / 100).toFixed(h.net % 100 ? 2 : 0)} bb`}
-                  </small>
-                </button>
-              ))}
-            </aside>
-          )}
+        <div className={s.layout}>
           <section className={s.main}>
             {view.sng && (
               <section
@@ -937,59 +680,13 @@ export function PlayPage() {
                   {nextLabel}
                 </button>
                 <button
-                  onClick={() => navigate(`/hands?hand=${hand!.id}`)}
+                  onClick={() => navigate(`/solver/real?hand=${hand!.id}`)}
                 >
-                  进入复盘
+                  进入研究
                 </button>
               </div>
             )}
-            {reviewMode && hand?.complete && (
-              <AutoReviewPanel
-                key={hand.id}
-                hand={hand}
-                decision={decision}
-                selectionBusy={busy || reviewLoading}
-                onSelect={(n) => void run(() => selectDecision(n))}
-                reportId={reportId}
-                onReportChange={(id) => {
-                  const query = new URLSearchParams(location.search);
-                  query.delete("resume");
-                  if (id) query.set("report", id);
-                  else query.delete("report");
-                  navigate(`${location.pathname}?${query}`, { replace: true });
-                }}
-                onOpen={openResearch}
-                preview={false}
-              />
-            )}
-            {reviewMode &&
-              hand?.complete &&
-              !playback.playing &&
-              hand.trainingRevealed && (
-                <section
-                  className={s.trainingReveal}
-                  aria-label="Bot手后实际底牌"
-                >
-                  <strong>训练秀牌 · 本手Bot实际底牌（含弃牌者）</strong>
-                  <div>
-                    {hand.trainingRevealed.map((cards, i) =>
-                      cards.length === 2 ? (
-                        <span key={i}>
-                          对手 {i + 1} ·{" "}
-                          {
-                            (hand.session?.positions ??
-                              positions(hand.players))[i]
-                          }{" "}
-                          <Board cards={cards} small />
-                        </span>
-                      ) : null,
-                    )}
-                  </div>
-                </section>
-              )}
-            {reviewMode && hand?.complete && (
-              <h2 className={s.replayHeading}>行动前牌桌回放</h2>
-            )}
+
             <div className={s.context}>
               <span>
                 第 {view.number} 手 · {streetNames[view.street]}
@@ -1002,7 +699,7 @@ export function PlayPage() {
                   ]
                 }
               </span>
-              {!reviewMode && playback.playing && (
+              {playback.playing && (
                 <strong role="status" aria-live="polite">
                   {playback.thinking !== undefined
                     ? `对手 ${playback.thinking + 1} 正在行动…`
@@ -1013,16 +710,6 @@ export function PlayPage() {
                 <strong role="status" aria-label="行动确认中">
                   已选择{optimistic.label} · 正在确认并等待对手…
                 </strong>
-              )}
-              {snapshot && (
-                <button
-                  onClick={() => {
-                    setSnapshot(undefined);
-                    setDecision(undefined);
-                  }}
-                >
-                  返回整手结果
-                </button>
               )}
             </div>
             {view.session && (
@@ -1049,151 +736,29 @@ export function PlayPage() {
                   : ""}
               </p>
             )}
-            {!reviewMode ? (
+            {
               <PracticeTable
                 view={view}
-                hidden={feedbackMode && !showCompletedTable}
+                hidden={feedbackMode}
                 thinking={playback.thinking}
                 frame={playback.frame ?? optimistic?.frame}
                 frameLabel={
                   playback.frame ? frameText(playback.frame) : optimistic?.label
                 }
               />
-            ) : (
-              <div
-                className={s.table}
-                hidden={feedbackMode && !showCompletedTable}
-                aria-label="当前牌桌"
-                data-players={view.players}
-              >
-                <div className={s.board}>
-                  <span>
-                    底池 <strong>{amount(view.pot)}</strong>
-                  </span>
-                  <Board cards={view.board} />
-                  {!view.board.length && <span className={s.muted}>翻前</span>}
-                </div>
-                <div className={s.seats}>
-                  {view.stacks.map((stack, i) => (
-                    <div
-                      key={i}
-                      data-seat={i}
-                      data-position={
-                        (view.session?.positions ?? positions(view.players))[i]
-                      }
-                      data-hero={i === view.hero}
-                      data-dealer={
-                        i === (view.session?.dealerSeat ?? view.players - 1)
-                      }
-                      data-player-id={
-                        view.session?.playerIds[i] ?? `legacy-${i}`
-                      }
-                      style={{
-                        gridArea:
-                          view.players === 2
-                            ? i === view.hero
-                              ? "f"
-                              : "a"
-                            : ["f", "d", "a", "b", "c", "e"][
-                                (i - view.hero + view.players) % view.players
-                              ],
-                      }}
-                      className={`${s.seat} ${i === (playback.thinking ?? view.actor) ? s.acting : ""} ${!view.active[i] && !view.complete ? s.folded : ""}`}
-                    >
-                      <div>
-                        <strong>
-                          {i === view.hero ? "Hero" : `对手 ${i + 1}`}
-                        </strong>
-                        <span>
-                          {i ===
-                            (view.session?.dealerSeat ?? view.players - 1) && (
-                            <b className={s.dealer} title="按钮">
-                              D
-                            </b>
-                          )}{" "}
-                          {
-                            (view.session?.positions ??
-                              positions(view.players))[i]
-                          }
-                        </span>
-                      </div>
-                      <span>
-                        {amount(stack)}
-                        {view.bets[i] > 0
-                          ? ` · 已投入 ${amount(view.bets[i])}`
-                          : ""}
-                      </span>
-                      {i === view.hero ? (
-                        <Board cards={view.heroCards} />
-                      ) : view.complete &&
-                        view.trainingRevealed?.[i]?.length ? (
-                        <span aria-label="Bot手后训练秀牌">
-                          <Board cards={view.trainingRevealed[i]} small />
-                          训练秀牌
-                        </span>
-                      ) : view.revealed[i]?.length ? (
-                        <Board cards={view.revealed[i]} small />
-                      ) : (
-                        <span className={s.cardBack}>▧ ▧</span>
-                      )}
-
-                      {playback.frame?.actor === i &&
-                        playback.frame.kind === "player-acted" &&
-                        !!playback.frame.amount && (
-                          <i
-                            key={playback.frame.id}
-                            className={s.chipMove}
-                            aria-hidden="true"
-                          >
-                            ● ●
-                          </i>
-                        )}
-                      <strong className={s.actionCue}>
-                        {playback.thinking === i
-                          ? "正在行动…"
-                          : playback.frame?.actor === i
-                            ? frameText(playback.frame)
-                            : !view.active[i] && !view.complete
-                              ? "已弃牌"
-                              : " "}
-                      </strong>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-            {!reviewMode &&
-              hand!.solverPause &&
-              !hand!.stopped &&
-              !playback.playing && (
-                <section className={s.actionArea} aria-label="Solver策略已暂停">
-                  <strong>Solver 对手已暂停</strong>
-                  <p>{solverPauseDescription(hand!.solverPause)}</p>
-                  {canRetrySolverPause(hand!.solverPause) && (
-                    <button
-                      disabled={busy}
-                      onClick={() =>
-                        void run(async () => {
-                          playback.cancel(false);
-                          setHand(
-                            await gameCall<HandView>("game_solver_resume", {
-                              handId: hand!.id,
-                              handRevision: hand!.revision,
-                            }),
-                          );
-                        })
-                      }
-                    >
-                      重试当前策略
-                    </button>
-                  )}
+            }
+            {hand!.solverPause && !hand!.stopped && !playback.playing && (
+              <section className={s.actionArea} aria-label="Solver策略已暂停">
+                <strong>Solver 对手已暂停</strong>
+                <p>{solverPauseDescription(hand!.solverPause)}</p>
+                {canRetrySolverPause(hand!.solverPause) && (
                   <button
                     disabled={busy}
                     onClick={() =>
                       void run(async () => {
                         playback.cancel(false);
                         setHand(
-                          await gameCall<HandView>("game_solver_stop", {
+                          await gameCall<HandView>("game_solver_resume", {
                             handId: hand!.id,
                             handRevision: hand!.revision,
                           }),
@@ -1201,11 +766,28 @@ export function PlayPage() {
                       })
                     }
                   >
-                    停止本手，不计胜负
+                    重试当前策略
                   </button>
-                </section>
-              )}
-            {!reviewMode && hand!.stopped && (
+                )}
+                <button
+                  disabled={busy}
+                  onClick={() =>
+                    void run(async () => {
+                      playback.cancel(false);
+                      setHand(
+                        await gameCall<HandView>("game_solver_stop", {
+                          handId: hand!.id,
+                          handRevision: hand!.revision,
+                        }),
+                      );
+                    })
+                  }
+                >
+                  停止本手，不计胜负
+                </button>
+              </section>
+            )}
+            {hand!.stopped && (
               <section className={s.actionArea} aria-label="本手已停止">
                 <strong>本手已停止</strong>
                 <p>原行动已保存，没有自动弃牌，也未记录胜负或 EV 损失。</p>
@@ -1214,8 +796,7 @@ export function PlayPage() {
                 </button>
               </section>
             )}
-            {!reviewMode &&
-              !hand!.solverPause &&
+            {!hand!.solverPause &&
               !hand!.stopped &&
               (!hand!.complete || playback.playing) && (
                 <section className={s.actionArea} aria-label="行动区">
@@ -1355,38 +936,35 @@ export function PlayPage() {
                   </div>
                 </section>
               )}
-            {view.complete &&
-              !snapshot &&
-              !playback.playing &&
-              !feedbackMode && (
-                <div
-                  className={`${s.result} ${s.settlement}`}
-                  aria-label="本手结果"
-                >
-                  <strong>
-                    本手结束 · Hero {hand!.payoffs[hand!.hero] >= 0 ? "+" : ""}
-                    {amount(hand!.payoffs[hand!.hero])}
-                  </strong>
-                  <span>已保存 {hand!.events.length} 次行动</span>
-                  {!reviewMode && (
-                    <>
-                      <button
-                        disabled={playback.playing || busy}
-                        onClick={() => navigate(`/hands?hand=${hand!.id}`)}
-                      >
-                        复盘这手牌
-                      </button>
-                      <button
-                        className={s.primary}
-                        disabled={loading || playback.playing || busy}
-                        onClick={() => void run(create)}
-                      >
-                        {nextLabel}
-                      </button>
-                    </>
-                  )}
-                </div>
-              )}
+            {view.complete && !playback.playing && !feedbackMode && (
+              <div
+                className={`${s.result} ${s.settlement}`}
+                aria-label="本手结果"
+              >
+                <strong>
+                  本手结束 · Hero {hand!.payoffs[hand!.hero] >= 0 ? "+" : ""}
+                  {amount(hand!.payoffs[hand!.hero])}
+                </strong>
+                <span>已保存 {hand!.events.length} 次行动</span>
+                {
+                  <>
+                    <button
+                      disabled={playback.playing || busy}
+                      onClick={() => navigate(`/solver/real?hand=${hand!.id}`)}
+                    >
+                      进入研究
+                    </button>
+                    <button
+                      className={s.primary}
+                      disabled={loading || playback.playing || busy}
+                      onClick={() => void run(create)}
+                    >
+                      {nextLabel}
+                    </button>
+                  </>
+                }
+              </div>
+            )}
             {!!view.botDecisions?.some((d) => d.fallback) && (
               <p role="status" className={s.opponent}>
                 {view.session?.botId === huReferenceId &&
@@ -1414,63 +992,9 @@ export function PlayPage() {
                 ))}
               </details>
             )}
-            {reviewMode && !hand!.complete && (
-              <div className={s.result}>
-                <span>
-                  {hand!.stopped ? "本手已停止，未计胜负" : "本手尚未完成"}
-                </span>
-                <button
-                  className={s.primary}
-                  onClick={() => navigate(`/play?hand=${hand!.id}`)}
-                >
-                  {hand!.stopped ? "返回练习" : "继续这手牌"}
-                </button>
-              </div>
-            )}
           </section>
           <aside className={s.rail}>
-            {reviewMode && hand!.complete ? (
-              <>
-                <h2>全手行动</h2>
-                <div className={s.decisions}>
-                  {hand!.events
-                    .map((e, sequence) => ({
-                      ...e,
-                      sequence,
-                      marked: hand!.marks.includes(sequence),
-                    }))
-                    .map((d) => (
-                      <button
-                        key={d.sequence}
-                        aria-pressed={decision === d.sequence}
-                        disabled={busy || reviewLoading}
-                        onClick={() =>
-                          void run(() => selectDecision(d.sequence))
-                        }
-                      >
-                        {d.actor === hand!.hero
-                          ? "Hero"
-                          : `Bot${hand!.players > 2 ? ` ${d.actor + 1}` : ""}`}{" "}
-                        · {streetNames[d.street]} · {actionName(d.kind)}
-                        {d.amount ? ` ${amount(d.amount)}` : ""}
-                        {d.marked ? " · 有疑问" : ""}
-                      </button>
-                    ))}
-                </div>
-                {snapshot && (
-                  <button
-                    className={s.primary}
-                    onClick={() => void run(study)}
-                    disabled={busy || reviewLoading}
-                  >
-                    研究此决策
-                  </button>
-                )}
-                <p className={s.muted}>
-                  输赢是本手结果。策略评价需要匹配的范围与分析模型。
-                </p>
-              </>
-            ) : (
+            {
               <>
                 <details
                   className={s.actionLog}
@@ -1509,7 +1033,7 @@ export function PlayPage() {
                   </p>
                 </details>
               </>
-            )}
+            }
           </aside>
         </div>
       )}

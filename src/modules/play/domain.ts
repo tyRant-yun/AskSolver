@@ -38,7 +38,11 @@ export const gameSchemas = {
     .strict(),
   game_bot_list: baseInput.strict(),
   game_review_report: baseInput
-    .extend({ ...identity, reportId: z.string().min(1).optional() })
+    .extend({
+      ...identity,
+      reportId: z.string().min(1).optional(),
+      readOnly: z.boolean().optional(),
+    })
     .strict(),
   game_review_hero_range: baseInput
     .extend({

@@ -10,7 +10,6 @@ export function ProductNav() {
         </a>
         <nav aria-label="主导航">
           <NavLink to="/play">练习</NavLink>
-          <NavLink to="/hands">复盘</NavLink>
           <NavLink to="/solver/real">研究</NavLink>
         </nav>
         <details>

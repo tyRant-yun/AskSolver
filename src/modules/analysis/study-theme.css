@@ -2,228 +2,239 @@
   --study-bg: #10161e;
   --study-panel: #18222d;
   --study-raised: #202c39;
-  --study-line: #2a3542;
-  --study-muted: #92a0b1;
-  --study-text: #e1e7ed;
+  --study-line: #354354;
+  --study-muted: #acb8c5;
+  --study-text: #edf1f5;
   background: var(--study-bg) !important;
   color: var(--study-text) !important;
   min-height: 100vh;
-  padding: 0 24px 20px !important;
+  padding: 0 24px 28px !important;
   font-size: 13px !important;
 }
 .riverline-study * {
   box-sizing: border-box;
 }
 .riverline-study a {
-  color: #79d8b6 !important;
+  color: #8fe4c4 !important;
 }
 .riverline-study > header:first-child {
   min-height: 42px;
-  height: 42px;
   border-bottom: 1px solid var(--study-line);
   padding: 0;
   background: transparent;
 }
 .riverline-study button {
-  background: var(--study-raised) !important;
-  color: var(--study-text) !important;
-  border-color: #354354 !important;
+  background: var(--study-raised);
+  color: var(--study-text);
+  border-color: var(--study-line) !important;
   border-radius: 5px;
-  padding: 6px 10px;
+  padding: 7px 10px;
   font-size: 12px;
 }
+.riverline-study button:not([style]) {
+  background: var(--study-raised) !important;
+  color: var(--study-text) !important;
+}
+.riverline-study [data-action] button:first-child {
+  background: transparent !important;
+}
+.riverline-study dialog:not(.study-drawer) {
+  background: var(--study-panel);
+  color: var(--study-text);
+  border-color: var(--study-line);
+}
 .riverline-study button:hover {
-  border-color: #79d8b6 !important;
+  border-color: #8fe4c4 !important;
 }
 .riverline-study button[aria-pressed="true"],
 .riverline-study button[aria-selected="true"] {
-  color: #b9f7df !important;
-  border-color: #79d8b6 !important;
+  color: #c0ffe6 !important;
+  border-color: #8fe4c4 !important;
+}
+.riverline-study button:focus-visible,
+.riverline-study a:focus-visible {
+  outline: 2px solid #9effdc;
+  outline-offset: 3px;
 }
 .riverline-study input,
 .riverline-study select,
 .riverline-study textarea {
   background: #111b25 !important;
   color: var(--study-text) !important;
-  border-color: #3b4d5e !important;
+  border-color: #566779 !important;
 }
 .riverline-study label,
 .riverline-study small {
   color: var(--study-muted);
 }
 .riverline-study p {
-  line-height: 1.6;
+  line-height: 1.55;
 }
 .riverline-study h2 {
-  font-size: 15px;
+  font-size: 16px;
 }
 .riverline-study h3 {
-  font-size: 13px;
-  margin: 12px 0 8px;
+  font-size: 14px;
+  margin: 10px 0;
 }
 .riverline-study [hidden] {
   display: none !important;
 }
-.study-postflop > div[role="status"],
-.study-postflop > div[role="alert"] {
-  margin: 4px 0;
-  padding: 5px 10px;
-  font-size: 11px;
-  background: #1b302c;
-  border-left: 2px solid #79d8b6;
-}
-.study-postflop > [aria-label="研究位置保存状态"] {
-  display: inline-block;
-  padding: 4px 0;
-  font-size: 10px;
-}
-.study-config-toggle {
-  position: absolute;
-  right: 24px;
-  top: 144px;
-  padding: 4px 8px !important;
-  font-size: 10px !important;
-}
-.study-drawer,
-.study-config-drawer {
-  position: fixed;
-  inset: 44px 0 0 auto;
-  width: 650px;
-  max-width: 95vw;
-  overflow: auto;
-  z-index: 25;
-  padding: 20px !important;
-  background: var(--study-panel) !important;
-  box-shadow: -20px 0 60px #000a;
-  border-left: 1px solid var(--study-line) !important;
-  color: var(--study-text) !important;
-}
-.study-drawer > header,
-.study-config-drawer > header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  position: sticky;
-  top: -20px;
-  background: var(--study-panel);
-  z-index: 2;
-  padding: 10px 0;
-  border-bottom: 1px solid var(--study-line);
-}
-.study-drawer section,
-.study-drawer details {
-  background: var(--study-panel) !important;
-  color: var(--study-text);
-  border-color: var(--study-line) !important;
-}
-.study-postflop > div:last-child {
-  display: block;
-}
-.study-postflop [aria-label="原决策与当前研究"] {
-  margin: 0;
-  padding: 6px 10px;
-  background: var(--study-panel);
-  border: 1px solid var(--study-line);
-  max-height: 135px;
-  overflow: auto;
-}
-.study-postflop [aria-label="原决策与当前研究"] p {
-  margin: 4px 0;
-}
-.study-postflop [aria-label="原手牌研究来源"] {
-  margin: 4px 0;
-  padding: 4px 8px;
-  font-size: 11px;
-  border-color: var(--study-line);
-}
-.study-postflop [aria-label="原手牌研究来源"]:not([open]) {
-  max-height: 28px;
-}
-.study-postflop section > details {
-  color: var(--study-muted);
-}
-.riverline-study [aria-label="固定解研究工作台"] {
-  background: var(--study-panel);
-  color: var(--study-text);
-  border-color: var(--study-line);
-  margin-top: 6px;
-}
 .riverline-study [role="tablist"] {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
   background: transparent;
   border-color: var(--study-line);
+  height: auto;
+  min-height: 42px;
 }
 .riverline-study [role="tablist"] button {
   background: transparent !important;
+  padding: 9px 14px;
 }
-.riverline-study [aria-label="策略矩阵与范围行动"] {
+.study-grid {
+  display: grid;
+  grid-template-columns: minmax(480px, 1.5fr) minmax(330px, 1fr);
+  gap: 18px;
+  align-items: start;
   min-width: 0;
+}
+.study-grid > section,
+.study-grid > aside {
+  min-width: 0;
+  max-height: none !important;
+}
+.study-grid > section {
+  overflow-x: auto;
+}
+.riverline-study [aria-label*="矩阵"] {
+  max-width: 100%;
+}
+.riverline-study [aria-label="真实结果矩阵"],
+.riverline-study [aria-label="翻前全范围矩阵"],
+.riverline-study [aria-label$="范围矩阵"] {
+  width: 100%;
+  min-width: 480px;
+  max-width: none;
+  margin: 12px 0;
+  grid-template-columns: repeat(13, minmax(34px, 1fr));
+  gap: 3px;
+}
+.riverline-study [aria-label*="矩阵"] button {
+  background: var(--matrix-fill, #263442) !important;
+  color: var(--matrix-ink, #fff) !important;
+  border-color: #ffffff26 !important;
+  min-height: 42px;
+  min-width: 0;
+  padding: 5px 2px !important;
+  font-size: 12px !important;
+  line-height: 16px;
+  aspect-ratio: auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+}
+.riverline-study [aria-label*="矩阵"] button span {
+  padding: 1px 2px;
+  background: #10161e88;
+  color: inherit;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.riverline-study [aria-label*="矩阵"] button small {
+  color: inherit;
+  background: #10161e88;
+  font-size: 10px;
+  line-height: 13px;
+}
+.riverline-study [aria-label*="矩阵"] button[aria-pressed="true"] {
+  outline: 2px solid #d7ffef;
+  outline-offset: 0;
+  box-shadow: inset 0 0 0 2px #10161e;
+}
+.riverline-study [aria-label="矩阵色标"] {
+  font-size: 11px;
+  color: var(--study-muted);
+  margin: 5px 0;
 }
 .riverline-study [aria-label="具体组合明细"] {
   background: var(--study-panel);
   border-color: var(--study-line);
-  max-height: calc(100vh - 260px);
-  overflow: auto;
+  overflow: visible;
 }
 .riverline-study [aria-label="具体组合明细"] article {
-  background: var(--study-raised);
   border-color: var(--study-line);
+  color: var(--study-text);
 }
-.riverline-study [aria-label="矩阵色标"] {
-  font-size: 10px;
-  color: var(--study-muted);
-  margin: 4px 0;
+.riverline-study
+  [aria-label="具体组合明细"]
+  article
+  [class*="comboActions"]
+  > div {
+  padding: 5px 7px;
+  border: 1px solid var(--study-line);
+  border-radius: 4px;
 }
-.riverline-study [aria-label="真实结果矩阵"],
-.riverline-study [aria-label="翻前全范围矩阵"] {
-  width: min(100%, calc(100vh - 360px));
-  margin: 10px auto;
+.riverline-study [aria-label="具体组合明细"] article i,
+.study-action-chip i,
+.study-combo-frequencies i {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  flex-shrink: 0;
 }
-.riverline-study [aria-label$="范围矩阵"] {
-  margin: 8px auto;
+.study-action-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin: 3px 7px 3px 0;
+  white-space: nowrap;
 }
-.riverline-study [aria-label="真实结果矩阵"] button,
-.riverline-study [aria-label="翻前全范围矩阵"] button {
-  min-height: 0;
-  aspect-ratio: 1;
-  padding: 2px !important;
-  font-size: 11px !important;
+.study-combo-frequencies {
+  display: grid;
+  gap: 4px;
+  text-align: left;
+  font-size: 11px;
 }
-.riverline-study [aria-label="真实结果矩阵"] button span,
-.riverline-study [aria-label="翻前全范围矩阵"] button span {
-  background: #10161eaa;
-  color: #fff;
+.study-combo-frequencies > span {
+  display: flex;
+  gap: 5px;
+  align-items: center;
+  flex-wrap: wrap;
 }
-.riverline-study [aria-label="真实结果矩阵"] button small {
-  background: #10161eaa;
-  color: #fff;
-  font-size: 8px;
+.study-combo-frequencies b {
+  margin-left: auto;
 }
 .riverline-study [aria-label="筛选统计"] {
-  font-size: 10px;
+  font-size: 11px;
   margin: 6px 0;
   color: var(--study-muted);
 }
-.riverline-study [aria-label="双方范围权益与EV对比"] {
-  background: var(--study-panel);
+.riverline-study [aria-label="固定解研究工作台"] {
   color: var(--study-text);
+  background: var(--study-panel);
   border-color: var(--study-line);
-  padding: 14px;
+  margin-top: 8px;
 }
-.riverline-study [aria-label="双方范围权益与EV对比"] dl {
-  margin-top: 6px;
+.riverline-study [aria-label="固定解研究工作台"] > header {
+  padding: 8px 16px;
 }
-.riverline-study [aria-label="双方范围权益与EV对比"] dl > div {
-  color: var(--study-muted);
+.riverline-study [aria-label="固定解研究工作台"] > header p {
+  margin: 0;
+  font-size: 11px;
 }
-.riverline-study [aria-label="双方范围权益与EV对比"] svg {
-  max-height: 270px;
+.riverline-study [aria-label="固定解研究工作台"] > header h3 {
+  margin: 2px 0;
 }
-.riverline-study [aria-label="双方范围权益与EV对比"] svg text {
-  fill: #b6c3cf;
+.riverline-study [aria-label="固定解研究工作台"] [role="tabpanel"] {
+  padding: 12px 16px;
 }
 .riverline-study [aria-label="Hero行动EV图"] {
   background: var(--study-raised);
-  border-color: var(--study-line);
   color: var(--study-text);
   padding: 10px;
 }
@@ -235,52 +246,13 @@
 .riverline-study td {
   border-color: var(--study-line);
 }
-.riverline-study [aria-label*="矩阵"] button {
-  background: var(--matrix-fill, #222e3a) !important;
-  color: var(--matrix-ink, #f1f4f6) !important;
-  border-color: #ffffff15 !important;
-}
-.riverline-study [aria-label*="矩阵"] button[aria-pressed="true"] {
-  outline: 2px solid #c7f3df;
-  outline-offset: 0;
+.study-content {
+  gap: 8px !important;
 }
 .study-result-panel {
   background: transparent !important;
   border: 0 !important;
   padding: 0 !important;
-}
-.study-content {
-  gap: 8px !important;
-}
-.study-node-nav {
-  display: flex;
-  gap: 6px 14px;
-  align-items: center;
-  flex-wrap: wrap;
-}
-.study-node-nav .study-spot {
-  flex: 1 1 400px;
-  margin: 0 !important;
-  padding: 6px 10px !important;
-}
-.study-node-nav .study-spot > span {
-  color: var(--study-text);
-}
-.study-node-nav .study-spot > span:first-child {
-  zoom: 0.65;
-}
-.study-node-nav > nav {
-  flex: 0 1 auto;
-  padding: 4px 0 !important;
-  margin: 0 !important;
-}
-.study-node-description {
-  display: none;
-}
-.study-refresh {
-  float: right;
-  font-size: 10px !important;
-  padding: 3px 6px !important;
 }
 .study-result-panel > div:first-child {
   position: absolute;
@@ -289,18 +261,31 @@
   overflow: hidden;
   clip-path: inset(50%);
 }
-.study-result-panel > details:first-of-type {
-  font-size: 10px;
-  padding: 2px 0;
-}
 .study-result-panel > details {
   margin: 0 !important;
+  font-size: 11px;
 }
 .study-jobs {
   background: var(--study-panel) !important;
   border-color: var(--study-line) !important;
-  padding: 4px 12px !important;
+  padding: 6px 12px !important;
   font-size: 11px;
+  margin: 0 !important;
+}
+.study-node-nav {
+  display: flex;
+  gap: 8px 12px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.study-node-nav .study-spot {
+  flex: 1 1 380px;
+  margin: 0 !important;
+  padding: 6px 10px !important;
+}
+.study-node-nav > nav {
+  flex: 0 1 auto;
+  padding: 4px 0 !important;
   margin: 0 !important;
 }
 .study-spot {
@@ -309,23 +294,48 @@
   padding: 8px 12px !important;
   margin: 4px 0 !important;
 }
-.riverline-study [aria-label="固定解研究工作台"] > header {
-  padding: 4px 16px;
+.study-spot > span {
+  color: var(--study-text) !important;
 }
-.riverline-study [aria-label="固定解研究工作台"] > header p {
+.study-node-description {
   display: none;
 }
-.riverline-study [aria-label="固定解研究工作台"] > header h3 {
-  margin: 0;
+.study-refresh {
+  font-size: 11px !important;
+  padding: 4px 8px !important;
+  margin: 5px 0;
 }
-.riverline-study [aria-label="真实结果矩阵"] {
-  width: min(100%, calc(100vh - 450px));
+.study-postflop > div:last-child {
+  display: block;
 }
-.riverline-study [aria-label="固定解研究工作台"] [role="tabpanel"] {
-  padding: 12px 16px;
+.study-postflop > div[role="status"],
+.study-postflop > div[role="alert"] {
+  margin: 4px 0;
+  padding: 6px 10px;
+  font-size: 12px;
+  background: #1b302c;
+  border-left: 3px solid #8fe4c4;
 }
-.riverline-study [aria-label="具体组合明细"] [aria-label="筛选统计"] {
-  max-width: 340px;
+.study-postflop > [aria-label="研究位置保存状态"] {
+  display: block;
+  margin: 4px 0;
+  font-size: 11px;
+}
+.study-postflop [aria-label="原决策与当前研究"] {
+  position: static;
+  max-height: none;
+  padding: 8px 12px;
+  margin: 6px 0;
+  background: var(--study-panel);
+  border-color: var(--study-line);
+}
+.study-postflop [aria-label="原决策与当前研究"] > p {
+  margin: 3px 0;
+}
+.study-postflop [aria-label="原手牌研究来源"] {
+  padding: 6px;
+  margin: 6px 0;
+  font-size: 11px;
 }
 .study-filters {
   margin: 12px 0;
@@ -336,26 +346,347 @@
   padding: 4px 0;
   margin: 4px 0;
 }
-.study-filters legend {
-  color: var(--study-muted);
-  font-size: 10px;
-}
 .study-filters button {
-  padding: 4px 7px !important;
+  padding: 5px 7px !important;
   margin: 2px;
-  font-size: 10px !important;
+  font-size: 11px !important;
 }
-@media (max-width: 800px) {
+.study-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  width: 680px;
+  max-width: 96vw;
+  height: 100dvh;
+  max-height: 100dvh;
+  overflow: auto;
+  margin: 0;
+  padding: 18px !important;
+  z-index: 30;
+  background: var(--study-panel, #18222d) !important;
+  color: var(--study-text, #edf1f5) !important;
+  border: 1px solid var(--study-line, #354354) !important;
+  box-shadow: -20px 0 70px #0009;
+}
+.study-drawer:not([open]) {
+  display: none !important;
+}
+.study-drawer::backdrop {
+  background: #0008;
+}
+.study-drawer > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  position: sticky;
+  top: -18px;
+  background: var(--study-panel);
+  z-index: 2;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--study-line);
+}
+.study-drawer section,
+.study-drawer details {
+  background: var(--study-panel) !important;
+  color: var(--study-text);
+  border-color: var(--study-line) !important;
+}
+.study-secondary {
+  position: relative;
+  font-size: 12px;
+}
+.study-secondary[open] > button {
+  position: absolute;
+  right: 0;
+  z-index: 3;
+  min-width: 100px;
+}
+.study-hand-context {
+  margin: 8px 0 12px;
+  border: 1px solid var(--study-line);
+  border-radius: 8px;
+  background: var(--study-panel);
+  padding: 10px 12px;
+}
+.study-hand-context > header {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.study-hand-context > header > a {
+  margin-left: auto;
+}
+.study-hand-axis {
+  display: flex;
+  gap: 6px;
+  overflow: auto;
+  padding: 9px 0;
+}
+.study-hand-axis button {
+  white-space: nowrap;
+  display: grid;
+  grid-template-columns: 14px auto;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+}
+.study-hand-axis small {
+  grid-column: 1/-1;
+}
+.study-hand-axis i {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+.study-hand-selection {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  flex-wrap: wrap;
+  font-size: 12px;
+}
+.study-hand-selection > span {
+  color: var(--study-muted);
+}
+.study-hand-selection label {
+  display: flex !important;
+  align-items: center;
+  gap: 7px;
+  margin: 0 !important;
+}
+.study-hand-selection select {
+  width: auto !important;
+  margin: 0 !important;
+  max-width: 260px;
+}
+.study-hand-coverage {
+  margin: 6px 0 !important;
+  font-size: 12px;
+  color: var(--study-muted);
+}
+.study-hand-replay {
+  padding: 10px;
+  border-top: 1px solid var(--study-line);
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.study-hand-replay > div:last-of-type {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.study-hand-evidence {
+  font-size: 12px;
+  padding: 8px 0;
+}
+.study-hand-evidence > div,
+.study-hand-evidence > section {
+  color: var(--study-text);
+  background: var(--study-panel);
+}
+.study-record-filters {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.study-record-filters input[type="checkbox"] {
+  width: auto !important;
+  display: inline !important;
+}
+.study-records {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0;
+}
+.study-records > button {
+  display: flex;
+  gap: 10px;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  text-align: left;
+}
+@media (max-width: 1100px) {
+  .study-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .study-grid > section {
+    overflow-x: auto;
+  }
+  .study-grid > aside {
+    border-top: 1px solid var(--study-line);
+  }
   .riverline-study {
-    padding: 0 10px 12px !important;
+    padding: 0 14px 20px !important;
   }
-  .riverline-study [aria-label="真实结果矩阵"],
-  .riverline-study [aria-label="翻前全范围矩阵"] {
-    width: 100%;
-    max-width: 500px;
+}
+@media (max-width: 600px) {
+  .riverline-study {
+    padding: 0 8px 16px !important;
   }
-  .study-config-drawer,
   .study-drawer {
     max-width: 100vw;
   }
+  .study-hand-selection label {
+    max-width: 100%;
+  }
+  .riverline-study [aria-label="固定解研究工作台"] [role="tabpanel"] {
+    padding: 8px;
+  }
+}
+/* Study keeps the same full-range data while using a denser chart layout. */
+.riverline-study [aria-label="双方范围权益与EV对比"] {
+  background: var(--study-panel);
+  color: var(--study-text);
+  border-color: var(--study-line);
+  padding: 8px;
+}
+.riverline-study section[aria-labelledby][class*="RangeDistributionChart"] {
+  padding: 12px;
+}
+.riverline-study .study-range-chart {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr);
+  gap: 10px;
+  padding: 12px;
+}
+.riverline-study .study-chart-header {
+  grid-column: 1/-1;
+  margin: 0;
+}
+.riverline-study .study-chart-header h3,
+.riverline-study .study-chart-header p {
+  margin: 0;
+}
+.riverline-study .study-chart-streets {
+  grid-column: 1;
+  grid-row: 2;
+  margin: 0;
+  gap: 6px;
+}
+.riverline-study .study-chart-streets button {
+  padding: 5px 8px !important;
+  flex-wrap: wrap;
+}
+.riverline-study .study-chart-summaries {
+  grid-column: 2;
+  grid-row: 2;
+  gap: 6px;
+}
+.riverline-study .study-chart-summaries > div {
+  padding: 7px;
+}
+.riverline-study .study-chart-summaries dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  margin: 5px 0 0;
+  font-size: 11px;
+}
+.riverline-study .study-chart-summaries dl > div {
+  display: block;
+}
+.riverline-study .study-chart-summaries dt {
+  font-size: 10px;
+}
+.riverline-study .study-chart-summaries dd {
+  margin: 0;
+}
+.riverline-study .study-chart-figure {
+  grid-column: 1;
+  grid-row: 3;
+  margin: 0;
+  min-width: 0;
+}
+.riverline-study .study-chart-figure svg {
+  width: 100%;
+  height: 245px;
+}
+.riverline-study .study-chart-figure svg text {
+  fill: #c4cdd6;
+}
+.riverline-study .study-chart-inspector {
+  grid-column: 2;
+  grid-row: 3;
+  padding: 10px;
+  align-self: start;
+}
+.riverline-study .study-chart-readouts {
+  grid-column: 1/-1;
+  grid-row: 4;
+  gap: 10px;
+}
+.riverline-study .study-chart-readouts > div {
+  padding: 7px 10px;
+  background: var(--study-raised);
+  border-radius: 5px;
+}
+.riverline-study .study-chart-readouts p {
+  margin: 5px 0;
+}
+.riverline-study .study-range-chart > p {
+  grid-column: 1/-1;
+  margin: 3px 0;
+  font-size: 11px;
+}
+.riverline-study .study-range-chart > p:not([role]) {
+  display: none;
+}
+.riverline-study .study-range-chart > details {
+  grid-column: 1/-1;
+}
+.riverline-study .study-range-matrices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr));
+  gap: 14px;
+}
+.riverline-study .study-range-matrices > section {
+  overflow-x: auto;
+}
+@media (max-width: 900px) {
+  .riverline-study .study-range-chart {
+    display: block;
+  }
+  .riverline-study .study-range-chart > div,
+  .riverline-study .study-range-chart > figure {
+    margin: 8px 0;
+  }
+}
+.study-grid-wide {
+  grid-template-columns: minmax(0, 1fr);
+}
+.study-preflop-ranges {
+  grid-template-columns: repeat(
+    auto-fit,
+    minmax(min(100%, 480px), 1fr)
+  ) !important;
+  gap: 16px !important;
+}
+.study-inspector {
+  margin-top: 12px;
+}
+.study-active-filters {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin: 6px 0;
+}
+.study-active-filters button {
+  font-size: 11px !important;
+  padding: 4px 7px !important;
+}
+.riverline-study .study-inspector [role="tabpanel"] {
+  padding: 8px 0 !important;
+}
+.study-report-actions {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+.study-report-actions select {
+  max-width: 230px;
 }

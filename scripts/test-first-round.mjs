@@ -66,6 +66,11 @@ for (const name of plan.files) {
       join(process.env.RIVERLINE_H05_DIRECTORY, "workspace"),
       resolve(directory, name, "data"),
     );
+  if (name === "research-ux" && process.env.RIVERLINE_STUDY_FIXTURE)
+    copyWorkspaceFixture(
+      process.env.RIVERLINE_STUDY_FIXTURE,
+      resolve(directory, name, "data"),
+    );
   const code = await new Promise((done) => {
     child = spawn(
       process.execPath,

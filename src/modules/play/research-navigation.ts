@@ -17,6 +17,7 @@ export async function openReviewResearch(
 ) {
   const report = await gameCall<ReviewReport>("game_review_report", {
     handId,
+    readOnly: true,
     ...(reportId ? { reportId } : {}),
   });
   const opened = await gameCall<{ sessionId: string; reportId?: string }>(
@@ -33,7 +34,7 @@ export async function openReviewResearch(
     sessionStorage.setItem(
       returnKey(opened.sessionId),
       JSON.stringify({
-        url: `/hands?${params}`,
+        url: `/solver/real?${params}`,
         scrollY: window.scrollY,
         details: reviewDetails(),
       }),
@@ -41,5 +42,6 @@ export async function openReviewResearch(
   } catch {
     /* The fixed origin still provides a return route. */
   }
-  return `/solver/real?session=${encodeURIComponent(opened.sessionId)}`;
+  params.set("session", opened.sessionId);
+  return `/solver/real?${params}`;
 }
