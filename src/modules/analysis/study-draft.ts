@@ -3,6 +3,7 @@ import { streetMenuSchema } from "../../../contracts/solver/general-postflop.ts"
 import { parseRange } from "./range-text.ts";
 export const initialStudyDraft = {
   name: "HU 河牌研究",
+  preflopSource: "",
   board: "2c 3d 7h 9s Jc",
   pot: "10",
   stack: "10",
@@ -37,6 +38,7 @@ const text = z.string().max(100000);
 export const studyDraftSchema = z
   .object({
     name: text,
+    preflopSource: text,
     board: text,
     pot: text,
     stack: text,
@@ -114,7 +116,21 @@ export function sameStudyDraft(
     }
   };
   return (
-    JSON.stringify(normalize({ ...a, oop: range(a.oop), ip: range(a.ip) })) ===
-    JSON.stringify(normalize({ ...b, oop: range(b.oop), ip: range(b.ip) }))
+    JSON.stringify(
+      normalize({
+        ...a,
+        preflopSource: "",
+        oop: range(a.oop),
+        ip: range(a.ip),
+      }),
+    ) ===
+    JSON.stringify(
+      normalize({
+        ...b,
+        preflopSource: "",
+        oop: range(b.oop),
+        ip: range(b.ip),
+      }),
+    )
   );
 }

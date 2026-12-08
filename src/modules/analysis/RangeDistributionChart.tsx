@@ -39,6 +39,7 @@ export function RangeDistributionChart({
   board,
   streetOptions,
   onSelectStreet,
+  onSelectCombo,
   rangeWarning,
 }: {
   series: [RangeDistributionSeries, RangeDistributionSeries];
@@ -47,6 +48,7 @@ export function RangeDistributionChart({
   board: string[];
   streetOptions?: ChartStreetOption[];
   onSelectStreet?: (street: ChartStreet) => void;
+  onSelectCombo?: (player: 0 | 1, combo: string) => void;
   rangeWarning?: string;
 }) {
   const [metric, setMetric] = useState<DistributionMetric>("equity");
@@ -453,6 +455,15 @@ export function RangeDistributionChart({
                     >
                       <ComboCards combo={segment.combo} />
                       <b>{metricValue(segment.value, metric)}</b>
+                      {onSelectCombo && (
+                        <button
+                          onClick={() =>
+                            onSelectCombo(player === 0 ? 0 : 1, segment.combo)
+                          }
+                        >
+                          定位此组合
+                        </button>
+                      )}
                     </span>
                     <span className={s.probability}>
                       当前条件概率 {percent(row.conditionalProbability)}

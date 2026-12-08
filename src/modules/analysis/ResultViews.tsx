@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { rangeWeightStyle } from "../../shared/range-heat";
 import { handClasses } from "../study/domain";
 import { actionLabel, type ActionSizeContext } from "./action-label";
@@ -133,17 +134,25 @@ export function ResultMatrix({
             background = `rgba(32,146,116,${0.06 + equity * 0.75})`;
           if (metric === "ev" && ev !== null)
             background = `rgba(${ev < 0 ? "191,65,65" : "32,146,116"},${0.06 + (Math.abs(ev) / maxEv) * 0.75})`;
+          const matrixStyle: CSSProperties & {
+            "--matrix-fill"?: string;
+            "--matrix-ink"?: string;
+          } = {
+            background,
+            "--matrix-fill": background,
+            ...(metric === "weight"
+              ? {
+                  color: rangeWeightStyle(mass).color,
+                  "--matrix-ink": rangeWeightStyle(mass).color,
+                }
+              : {}),
+          };
           return (
             <button
               key={h.label}
               aria-pressed={selected === h.label}
               title={`${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${ev === null ? "—" : ev.toFixed(4)} bb`}
-              style={{
-                background,
-                ...(metric === "weight"
-                  ? { color: rangeWeightStyle(mass).color }
-                  : {}),
-              }}
+              style={matrixStyle}
               onClick={() => onSelect(h.label)}
             >
               <span

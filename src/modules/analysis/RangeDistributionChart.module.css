@@ -1,10 +1,10 @@
 .root {
   min-width: 0;
   padding: 20px;
-  border: 1px solid #d6e1df;
+  border: 1px solid var(--study-line, #d6e1df);
   border-radius: 12px;
-  color: #243b43;
-  background: #fff;
+  color: var(--study-text, #243b43);
+  background: var(--study-panel, #fff);
 }
 .header {
   display: flex;
@@ -16,7 +16,7 @@
 }
 .eyebrow {
   margin: 0 0 4px;
-  color: #60756f;
+  color: var(--study-muted, #60756f);
   font-size: 12px;
 }
 .header h3 {
@@ -29,9 +29,9 @@
   min-width: 0;
   margin: 0;
   padding: 4px;
-  border: 1px solid #dce6e3;
+  border: 1px solid var(--study-line, #dce6e3);
   border-radius: 9px;
-  background: #f4f8f6;
+  background: var(--study-raised, #f4f8f6);
 }
 .switch label {
   position: relative;
@@ -52,9 +52,9 @@
   line-height: 1.4;
 }
 .switch input:checked + span {
-  border-color: #c5d9d0;
-  color: #166348;
-  background: #fff;
+  border-color: var(--study-muted, #c5d9d0);
+  color: var(--study-muted, #166348);
+  background: var(--study-panel, #fff);
   font-weight: 650;
 }
 .switch input:focus-visible + span {
@@ -70,9 +70,9 @@
 .summary {
   min-width: 0;
   padding: 14px;
-  border: 1px solid #e0e8e5;
+  border: 1px solid var(--study-line, #e0e8e5);
   border-radius: 9px;
-  background: #f9fbfa;
+  background: var(--study-raised, #f9fbfa);
 }
 .player {
   display: flex;
@@ -88,7 +88,7 @@
   height: 3px;
 }
 .green {
-  background: #18724f;
+  background: #279b76;
 }
 .blue {
   background: repeating-linear-gradient(
@@ -114,7 +114,7 @@
   font-size: 12px;
 }
 .summary dt {
-  color: #60706e;
+  color: var(--study-muted, #60706e);
 }
 .summary dd {
   font-weight: 650;
@@ -122,7 +122,7 @@
 }
 .unavailable {
   margin: 10px 0 0;
-  color: #7b5c32;
+  color: var(--study-muted, #7b5c32);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -132,7 +132,7 @@
 .axisTitle {
   margin: 0;
   font-size: 12px;
-  color: #576c69;
+  color: var(--study-muted, #576c69);
 }
 .chart {
   display: block;
@@ -159,10 +159,10 @@
   stroke-dasharray: 4 5;
 }
 .greenCurve {
-  color: #18724f;
+  color: var(--study-muted, #18724f);
 }
 .blueCurve {
-  color: #2b66a5;
+  color: var(--study-muted, #2b66a5);
 }
 .curve {
   fill: none;
@@ -187,7 +187,7 @@
 }
 .figure figcaption {
   margin: 8px 0 0;
-  color: #526965;
+  color: var(--study-muted, #526965);
   text-align: center;
   font-size: 12px;
   line-height: 1.6;
@@ -197,16 +197,16 @@
   min-height: 150px;
   padding: 18px;
   place-items: center;
-  color: #63726e;
+  color: var(--study-muted, #63726e);
   text-align: center;
   font-size: 13px;
   line-height: 1.7;
 }
 .inspector {
   padding: 14px;
-  border: 1px solid #e0e8e5;
+  border: 1px solid var(--study-line, #e0e8e5);
   border-radius: 9px;
-  background: #f7faf8;
+  background: var(--study-raised, #f7faf8);
 }
 .sliderLabel {
   display: flex;
@@ -221,7 +221,7 @@
   width: 100%;
   min-height: 32px;
   margin: 4px 0;
-  accent-color: #18724f;
+  accent-color: var(--study-muted, #18724f);
   cursor: pointer;
   padding: 0;
   border: 0;
@@ -244,7 +244,7 @@
 }
 .hint {
   margin: 0 0 14px;
-  color: #60736d;
+  color: var(--study-muted, #60736d);
   font-size: 12px;
   line-height: 1.6;
 }
@@ -260,7 +260,7 @@
 }
 .readout .probability {
   display: block;
-  color: #5d716b;
+  color: var(--study-muted, #5d716b);
   font-size: 12px;
 }
 .streets {
@@ -274,9 +274,9 @@
   align-items: center;
   gap: 10px;
   padding: 10px 12px;
-  border: 1px solid #dce6e3;
+  border: 1px solid var(--study-line, #dce6e3);
   border-radius: 8px;
-  background: #f7faf8;
+  background: var(--study-raised, #f7faf8);
   font-size: 12px;
   font-family: inherit;
   color: inherit;
@@ -284,8 +284,8 @@
   cursor: pointer;
 }
 .street:not(:disabled):hover {
-  border-color: #18724f;
-  background: #edf6f1;
+  border-color: var(--study-muted, #18724f);
+  background: var(--study-raised, #edf6f1);
 }
 .street:focus-visible {
   outline: 3px solid #275c93;
@@ -295,12 +295,12 @@
   cursor: default;
 }
 .street:disabled:not([aria-current="step"]) {
-  color: #75827f;
+  color: var(--study-muted, #75827f);
   border-style: dashed;
 }
 .street[aria-current="step"] {
-  border-color: #18724f;
-  background: #edf6f1;
+  border-color: var(--study-muted, #18724f);
+  background: var(--study-raised, #edf6f1);
 }
 .street .hint {
   margin: 0;
@@ -322,7 +322,7 @@
 }
 .note {
   margin: 14px 0 0;
-  color: #61706c;
+  color: var(--study-muted, #61706c);
   font-size: 12px;
   line-height: 1.8;
   overflow-wrap: anywhere;

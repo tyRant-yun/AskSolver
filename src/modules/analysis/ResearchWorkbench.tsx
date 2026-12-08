@@ -1,3 +1,6 @@
+import { StudyActions } from "./StudyActions";
+import type { ChanceReportView } from "./chance-report";
+import type { ReactNode } from "react";
 import {
   emptyNodeFilters,
   filterNodeRows,
@@ -37,8 +40,12 @@ import {
 } from "./chart-street-navigation";
 
 type Metric = "strategy" | "weight" | "equity" | "ev";
-type Tab = "strategy" | "ranges" | "composition";
+type Tab = "strategy" | "ranges" | "composition" | "report";
 type Props = {
+  reportContent?: ReactNode;
+  reportView?: ChanceReportView;
+  onContinue?: (index: number) => void;
+  onSelectRangeCombo?: (player: 0 | 1, combo: string) => void;
   filters?: NodeFilters;
   onFilters?: (value: NodeFilters) => void;
   evScale?: number;
@@ -66,6 +73,7 @@ const tabs = [
   ["strategy", "策略"],
   ["ranges", "双方范围"],
   ["composition", "动作构成"],
+  ["report", "转河牌报告"],
 ] as const;
 const metrics = [
   ["strategy", "策略"],
@@ -98,6 +106,9 @@ export function ResearchWorkbench(props: Props) {
   ]);
   useEffect(() => setTab("strategy"), [props.solutionId]);
   useEffect(() => {
+    if (props.reportContent) setTab("report");
+  }, [props.reportView]);
+  useEffect(() => {
     if (!props.nodeReady || props.loading || props.error) return;
     const current: ResearchStreetTarget = {
       board: [...props.board],
@@ -126,7 +137,6 @@ export function ResearchWorkbench(props: Props) {
   );
   return (
     <WorkbenchNode
-      key={identity}
       {...props}
       tab={tab}
       setTab={setTab}
@@ -173,6 +183,18 @@ function WorkbenchNode(
     tab,
     setTab,
   } = props;
+  const nodeIdentity = JSON.stringify([
+    solutionId,
+    path,
+    turnPath,
+    player,
+    board,
+  ]);
+  useEffect(() => {
+    setLocalFilters(props.filters ?? emptyNodeFilters);
+    setHand(heroRow?.hand || comboHand(hero) || "AA");
+    setSelectedActions(null);
+  }, [nodeIdentity]);
   const id = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [hand, setHand] = useState(heroRow?.hand || comboHand(hero) || "AA");
@@ -188,6 +210,13 @@ function WorkbenchNode(
     setFilters({ ...filters, equity });
   const filteredRows = filterNodeRows(rows, board, actions, filters);
   const [rangeHands, setRangeHands] = useState<[string, string]>(["AA", "AA"]);
+  useEffect(() => {
+    const hand = comboHand(hero);
+    setHand(hand);
+    setRangeHands((current) =>
+      player === 0 ? [hand, current[1]] : [current[0], hand],
+    );
+  }, [hero, player]);
   const [rangeMetric, setRangeMetric] = useState<"weight" | "equity" | "ev">(
     "equity",
   );
@@ -351,16 +380,6 @@ function WorkbenchNode(
           当前范围的条件概率不完整，未知权重保留为空，完整范围统计暂不可用。
         </p>
       )}
-      <NodeFilterControls
-        value={filters}
-        onChange={setFilters}
-        actions={actions}
-      />
-      <p className={s.hint} aria-label="筛选统计">
-        显示 {visibleRows.length} / {rows.length} 组合；所选概率质量{" "}
-        {percent(rangeSelectionStats(visibleRows).mass)}
-        。顶部行动条为全范围；矩阵与动作构成表为所选部分，概率分母保持全范围。
-      </p>
       <div
         role="tabpanel"
         id={`${id}-panel-strategy`}
@@ -400,6 +419,26 @@ function WorkbenchNode(
             )}
           </section>
           <aside className={s.comboPanel} aria-label="具体组合明细">
+            <StudyActions
+              actions={actions}
+              frequencies={rangeActions}
+              context={sizeContext}
+              onContinue={props.onContinue}
+              onRange={(action) =>
+                setFilters({ ...filters, actions: [action] })
+              }
+            />
+            <NodeFilterControls
+              value={filters}
+              onChange={setFilters}
+              actions={actions}
+            />
+            <p className={s.hint} aria-label="筛选统计">
+              显示 {visibleRows.length} / {rows.length} 组合；所选概率质量{" "}
+              {percent(rangeSelectionStats(visibleRows).mass)}
+              。顶部行动条为全范围；矩阵与动作构成表为所选部分，概率分母保持全范围。
+            </p>
+
             <div className={s.panelHeading}>
               <h4>{hand} · 具体组合</h4>
               <span>{details.length} 个理论组合</span>
@@ -522,6 +561,7 @@ function WorkbenchNode(
                 board={ranges.value.board}
                 streetOptions={props.streetOptions}
                 onSelectStreet={props.onSelectStreet}
+                onSelectCombo={props.onSelectRangeCombo}
               />
               <div className={s.filterBar}>
                 <fieldset className={s.bucketControls}>
@@ -772,6 +812,11 @@ function WorkbenchNode(
               类别占比的分母是当前所选范围；动作概率的分母是该权益类别；动作中类别占比的分母是所有选定动作的联合概率质量。零到达或分母为零时显示“未知”。
             </p>
           </>
+        )}
+      </div>
+      <div role="tabpanel" aria-label="转河牌报告" hidden={tab !== "report"}>
+        {props.reportContent || (
+          <p>请沿当前固定解进入发牌节点，打开同解公牌报告。</p>
         )}
       </div>
     </section>
