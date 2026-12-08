@@ -33,6 +33,12 @@ node scripts/test-first-round.mjs --suite=all --list
 
 每次运行有`summary.json`及逐文件结果，记录实际测试通过/失败/跳过/重试不稳定和原因。无匹配、全跳过、缺结果或不稳定重试均非成功验收；按文件运行与`--grep`并用也不会把零执行当通过。
 
+## 独立研究首版检查
+
+本轮命令/版本/结果统一见[验收记录](task-packs/solver-study-v1-acceptance-2026-12-08.md)。新增 `solver-study.spec.ts` 已登记为当前产品浏览器门；与旧 `research-ux.spec.ts` 分别验证独立研究和真实复盘往返。每文件独立目录/服务，禁止针对日常5174运行。
+
+`tests/solver/study-native.test.ts` 和 `tests/mcp/real-solver.test.ts` 的真实来源成功门需要上述记录中固定SHA的CFR原件（服务端只读清单），缺失会明确失败；不全skip后声称成功。`study-source-faults.test.ts` 单独使用临时损坏文件验证拒绝，不充当真实来源。`range-comparison-client.test.ts` 通过真实HTTP服务制造session与POST之间的版本竞争，不伪造策略或EV。旧H05外部大库专项仍有独立原件前提，其历史结果不替代本轮证据。
+
 ## 来源资产与兼容门
 
 四档已核验翻前包由`RIVERLINE_REFERENCE_DIRECTORY`提供；既有H05全范围原生工作区/收据由`RIVERLINE_H05_DIRECTORY`提供。缺失时只跳过明确依赖原件的测试，并在结果中给出变量和原因。设置了路径但内容错误会失败，不会伪装为缺资产跳过；设置`RIVERLINE_REQUIRE_REFERENCES=1`时，缺来源直接失败。当前恢复环境缺原件，不能以合成fixture补齐这些资格门。
