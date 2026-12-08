@@ -1,3 +1,4 @@
+import s from "./StudyLibraryPanel.module.css";
 import { useEffect, useRef, useState } from "react";
 import type {
   listStudySources,
@@ -9,8 +10,6 @@ import { Board } from "../../shared/ui";
 
 type Sources = ReturnType<typeof listStudySources>;
 type SourceResult = Awaited<ReturnType<typeof queryStudySource>>;
-const card = (code: number) =>
-  "23456789TJQKA"[Math.floor(code / 4)] + "cdhs"[code % 4];
 export function StudySourceBrowser({
   call,
 }: {
@@ -64,7 +63,7 @@ export function StudySourceBrowser({
     };
   }, [selected, JSON.stringify(path), combo, childStart, call]);
   return (
-    <details aria-label="已有来源库">
+    <details className={s.source} aria-label="已有来源库">
       <summary>已有来源库（只读）</summary>
       {sources.map((v) => (
         <p key={v.id}>
@@ -121,10 +120,12 @@ export function StudySourceBrowser({
       {error && <p role="alert">{error}</p>}
       {result && (
         <div aria-label="来源节点">
-          <Board cards={result.node.boardRaw.map(card)} small />
+          <Board cards={result.node.board} small />
           <p>
-            哈希已验证并实际查询 · {result.node.kind} ·{" "}
-            {result.node.strategyStorage}
+            哈希已验证并实际查询 · {result.node.position} ·{" "}
+            {result.node.strategyStorage} · 底池 {result.node.potBb.toFixed(2)}{" "}
+            bb · 后手 {result.node.stackBb.map((v) => v.toFixed(2)).join(" / ")}{" "}
+            bb
           </p>
           <table>
             <thead>
@@ -147,9 +148,9 @@ export function StudySourceBrowser({
                     </button>
                   </td>
                   <td>
-                    {v.strategy?.candidateProbability == null
+                    {v.candidateProbability == null
                       ? "未保存/不可用"
-                      : `${(100 * v.strategy.candidateProbability).toFixed(4)}%`}
+                      : `${(100 * v.candidateProbability).toFixed(4)}%`}
                   </td>
                 </tr>
               ))}

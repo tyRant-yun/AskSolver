@@ -1,3 +1,4 @@
+import { validateRangeWeights } from "../../src/modules/analysis/range-text.ts";
 import { validateStudy } from "./study-validation.ts";
 import { usesTypedPath as usesTurnPath } from "../../contracts/solver/model-capabilities.ts";
 import { z } from "zod";
@@ -22,6 +23,12 @@ export function validateRealState(s: RuntimeState) {
       throw Error("真实备份固定引用缺失");
     return value;
   };
+  if (Object.keys(s.real.rangePresets ?? {}).length > 100)
+    throw Error("范围预设容量超限");
+  for (const [name, preset] of Object.entries(s.real.rangePresets ?? {})) {
+    if (name !== preset.name) throw Error("范围预设身份不同");
+    validateRangeWeights(preset.weights);
+  }
   for (const [id, study] of Object.entries(s.real.studies ?? {})) {
     if (id !== study.id) throw Error("独立研究目录身份不同");
     validateStudy(s.real, study, s.workspaceId);

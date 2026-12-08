@@ -1,3 +1,5 @@
+import { chanceReportViewSchema } from "./chance-report.ts";
+import { nodeFilterSchema } from "./hand-classification.ts";
 import { z } from "zod";
 import { refSchema } from "./domain.ts";
 import { turnPathSchema } from "../../../contracts/solver/turn.ts";
@@ -12,6 +14,8 @@ export const researchViewSchema = z
     hand: z.string().max(3),
     hero: z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/),
     metric: z.enum(["strategy", "weight", "equity", "ev"]),
+    filters: nodeFilterSchema.optional(),
+    report: chanceReportViewSchema.optional(),
     showAll: z.boolean(),
     offset: z.number().int().min(0).max(1326),
   })

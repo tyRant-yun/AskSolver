@@ -1,6 +1,73 @@
 {
   "contractVersion": "riverline-real-analysis/1",
   "tools": {
+    "real_range_presets": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "workspaceId"
+      ],
+      "additionalProperties": false
+    },
+    "real_range_preset_save": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "weights": {
+          "type": "object",
+          "propertyNames": {
+            "type": "string"
+          },
+          "additionalProperties": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 10000
+          },
+          "description": "具体组合的输入权重，万分比单位；10000=100%，不是行动频率"
+        }
+      },
+      "required": [
+        "workspaceId",
+        "requestId",
+        "expectedRevision",
+        "name",
+        "weights"
+      ],
+      "additionalProperties": false
+    },
     "real_study_sources": {
       "$schema": "https://json-schema.org/draft/2020-12/schema",
       "type": "object",
@@ -93,10 +160,24 @@
           "type": "integer",
           "minimum": 0,
           "maximum": 9007199254740991
+        },
+        "offset": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2000
+        },
+        "limit": {
+          "default": 20,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50
         }
       },
       "required": [
-        "workspaceId"
+        "workspaceId",
+        "offset",
+        "limit"
       ],
       "additionalProperties": false
     },
@@ -318,6 +399,160 @@
                     "equity",
                     "ev"
                   ]
+                },
+                "filters": {
+                  "type": "object",
+                  "properties": {
+                    "made": {
+                      "maxItems": 9,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "高牌",
+                          "一对",
+                          "两对",
+                          "三条",
+                          "顺子",
+                          "同花",
+                          "葫芦",
+                          "四条",
+                          "同花顺"
+                        ]
+                      }
+                    },
+                    "draws": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "同花听牌",
+                          "顺子多出路听牌",
+                          "卡顺听牌",
+                          "无直接听牌"
+                        ]
+                      }
+                    },
+                    "suits": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "c",
+                          "d",
+                          "h",
+                          "s"
+                        ]
+                      }
+                    },
+                    "actions": {
+                      "maxItems": 128,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "equity": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "0-25",
+                        "25-50",
+                        "50-75",
+                        "75-100"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "made",
+                    "draws",
+                    "suits",
+                    "actions",
+                    "equity"
+                  ],
+                  "additionalProperties": false
+                },
+                "report": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "action"
+                              },
+                              "index": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 128
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "index"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "deal"
+                              },
+                              "card": {
+                                "type": "string",
+                                "pattern": "^[2-9TJQKA][cdhs]$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "card"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "labels": {
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "sort": {
+                      "type": "string",
+                      "enum": [
+                        "card",
+                        "probability",
+                        "ev0",
+                        "ev1",
+                        "eq0",
+                        "eq1"
+                      ]
+                    },
+                    "descending": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "labels",
+                    "sort",
+                    "descending"
+                  ],
+                  "additionalProperties": false
                 },
                 "showAll": {
                   "type": "boolean"
@@ -626,6 +861,160 @@
                 "ev"
               ]
             },
+            "filters": {
+              "type": "object",
+              "properties": {
+                "made": {
+                  "maxItems": 9,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "高牌",
+                      "一对",
+                      "两对",
+                      "三条",
+                      "顺子",
+                      "同花",
+                      "葫芦",
+                      "四条",
+                      "同花顺"
+                    ]
+                  }
+                },
+                "draws": {
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "同花听牌",
+                      "顺子多出路听牌",
+                      "卡顺听牌",
+                      "无直接听牌"
+                    ]
+                  }
+                },
+                "suits": {
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "c",
+                      "d",
+                      "h",
+                      "s"
+                    ]
+                  }
+                },
+                "actions": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "equity": {
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "0-25",
+                    "25-50",
+                    "50-75",
+                    "75-100"
+                  ]
+                }
+              },
+              "required": [
+                "made",
+                "draws",
+                "suits",
+                "actions",
+                "equity"
+              ],
+              "additionalProperties": false
+            },
+            "report": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "maxItems": 24,
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "action"
+                          },
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 128
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "index"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "deal"
+                          },
+                          "card": {
+                            "type": "string",
+                            "pattern": "^[2-9TJQKA][cdhs]$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "card"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "labels": {
+                  "maxItems": 24,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "sort": {
+                  "type": "string",
+                  "enum": [
+                    "card",
+                    "probability",
+                    "ev0",
+                    "ev1",
+                    "eq0",
+                    "eq1"
+                  ]
+                },
+                "descending": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "labels",
+                "sort",
+                "descending"
+              ],
+              "additionalProperties": false
+            },
             "showAll": {
               "type": "boolean"
             },
@@ -809,6 +1198,160 @@
                     "ev"
                   ]
                 },
+                "filters": {
+                  "type": "object",
+                  "properties": {
+                    "made": {
+                      "maxItems": 9,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "高牌",
+                          "一对",
+                          "两对",
+                          "三条",
+                          "顺子",
+                          "同花",
+                          "葫芦",
+                          "四条",
+                          "同花顺"
+                        ]
+                      }
+                    },
+                    "draws": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "同花听牌",
+                          "顺子多出路听牌",
+                          "卡顺听牌",
+                          "无直接听牌"
+                        ]
+                      }
+                    },
+                    "suits": {
+                      "maxItems": 4,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "c",
+                          "d",
+                          "h",
+                          "s"
+                        ]
+                      }
+                    },
+                    "actions": {
+                      "maxItems": 128,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "equity": {
+                      "type": "string",
+                      "enum": [
+                        "all",
+                        "0-25",
+                        "25-50",
+                        "50-75",
+                        "75-100"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "made",
+                    "draws",
+                    "suits",
+                    "actions",
+                    "equity"
+                  ],
+                  "additionalProperties": false
+                },
+                "report": {
+                  "type": "object",
+                  "properties": {
+                    "path": {
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "oneOf": [
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "action"
+                              },
+                              "index": {
+                                "type": "integer",
+                                "minimum": 0,
+                                "maximum": 128
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "index"
+                            ],
+                            "additionalProperties": false
+                          },
+                          {
+                            "type": "object",
+                            "properties": {
+                              "kind": {
+                                "type": "string",
+                                "const": "deal"
+                              },
+                              "card": {
+                                "type": "string",
+                                "pattern": "^[2-9TJQKA][cdhs]$"
+                              }
+                            },
+                            "required": [
+                              "kind",
+                              "card"
+                            ],
+                            "additionalProperties": false
+                          }
+                        ]
+                      }
+                    },
+                    "labels": {
+                      "maxItems": 24,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "maxLength": 80
+                      }
+                    },
+                    "sort": {
+                      "type": "string",
+                      "enum": [
+                        "card",
+                        "probability",
+                        "ev0",
+                        "ev1",
+                        "eq0",
+                        "eq1"
+                      ]
+                    },
+                    "descending": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "path",
+                    "labels",
+                    "sort",
+                    "descending"
+                  ],
+                  "additionalProperties": false
+                },
                 "showAll": {
                   "type": "boolean"
                 },
@@ -988,6 +1531,160 @@
                 "equity",
                 "ev"
               ]
+            },
+            "filters": {
+              "type": "object",
+              "properties": {
+                "made": {
+                  "maxItems": 9,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "高牌",
+                      "一对",
+                      "两对",
+                      "三条",
+                      "顺子",
+                      "同花",
+                      "葫芦",
+                      "四条",
+                      "同花顺"
+                    ]
+                  }
+                },
+                "draws": {
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "同花听牌",
+                      "顺子多出路听牌",
+                      "卡顺听牌",
+                      "无直接听牌"
+                    ]
+                  }
+                },
+                "suits": {
+                  "maxItems": 4,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "c",
+                      "d",
+                      "h",
+                      "s"
+                    ]
+                  }
+                },
+                "actions": {
+                  "maxItems": 128,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "equity": {
+                  "type": "string",
+                  "enum": [
+                    "all",
+                    "0-25",
+                    "25-50",
+                    "50-75",
+                    "75-100"
+                  ]
+                }
+              },
+              "required": [
+                "made",
+                "draws",
+                "suits",
+                "actions",
+                "equity"
+              ],
+              "additionalProperties": false
+            },
+            "report": {
+              "type": "object",
+              "properties": {
+                "path": {
+                  "maxItems": 24,
+                  "type": "array",
+                  "items": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "action"
+                          },
+                          "index": {
+                            "type": "integer",
+                            "minimum": 0,
+                            "maximum": 128
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "index"
+                        ],
+                        "additionalProperties": false
+                      },
+                      {
+                        "type": "object",
+                        "properties": {
+                          "kind": {
+                            "type": "string",
+                            "const": "deal"
+                          },
+                          "card": {
+                            "type": "string",
+                            "pattern": "^[2-9TJQKA][cdhs]$"
+                          }
+                        },
+                        "required": [
+                          "kind",
+                          "card"
+                        ],
+                        "additionalProperties": false
+                      }
+                    ]
+                  }
+                },
+                "labels": {
+                  "maxItems": 24,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 80
+                  }
+                },
+                "sort": {
+                  "type": "string",
+                  "enum": [
+                    "card",
+                    "probability",
+                    "ev0",
+                    "ev1",
+                    "eq0",
+                    "eq1"
+                  ]
+                },
+                "descending": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "path",
+                "labels",
+                "sort",
+                "descending"
+              ],
+              "additionalProperties": false
             },
             "showAll": {
               "type": "boolean"

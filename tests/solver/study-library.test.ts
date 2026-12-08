@@ -64,7 +64,8 @@ test("independent study: named drafts restart without a hand; conflict, corrupt 
     delete legacy.real!.studies;
     validateRealState(legacy);
     const list = await raw("real_study_list");
-    assert(list.ok && Array.isArray(list.data) && list.data.length === 1);
+    assert(list.ok);
+    assert.equal((list.data as { total: number }).total, 1);
   } finally {
     service.close();
     rmSync(directory, { recursive: true, force: true });

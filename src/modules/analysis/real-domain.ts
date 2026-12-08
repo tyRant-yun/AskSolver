@@ -98,6 +98,10 @@ const configuration = {
     .max(8),
 };
 export const realSchemas = {
+  real_range_presets: baseInput.strict(),
+  real_range_preset_save: writeInput
+    .extend({ name: z.string().trim().min(1).max(80), weights })
+    .strict(),
   real_study_sources: baseInput.strict(),
   real_study_source_query: baseInput
     .extend({
@@ -107,7 +111,7 @@ export const realSchemas = {
       childStart: z.number().int().min(0).max(255).default(0),
     })
     .strict(),
-  real_study_list: baseInput.strict(),
+  real_study_list: baseInput.extend({ offset: z.number().int().min(0).max(2000).default(0), limit: z.number().int().min(1).max(50).default(20) }).strict(),
   real_study_get: baseInput.extend({ studyId: id }).strict(),
   real_study_save: writeInput
     .extend({
@@ -233,6 +237,8 @@ export function usesTurnPath(model?: string) {
 }
 export type RealInputs = { [K in RealTool]: z.infer<(typeof realSchemas)[K]> };
 export const realTools: Record<RealTool, string> = {
+  real_range_presets: "读取工作区命名范围预设",
+  real_range_preset_save: "保存具体组合与小数权重预设",
   real_study_sources: "列出有界只读来源目录及指标覆盖",
   real_study_source_query: "按哈希查询来源候选频率，不将原始缓存当EV",
   real_study_list: "列出独立研究目录，不依赖手牌或Bot",
@@ -264,6 +270,7 @@ export const realTools: Record<RealTool, string> = {
   real_range_derive: "沿真实固定策略创建有来源的派生范围，不覆盖原解",
 };
 export const realReadTools = new Set<RealTool>([
+  "real_range_presets",
   "real_study_sources",
   "real_study_source_query",
   "real_study_list",
@@ -381,6 +388,10 @@ export type RealState = {
   views?: Record<string, ResearchView>;
   research?: Record<string, ResearchSession>;
   studies?: Record<string, StudyRecord>;
+  rangePresets?: Record<
+    string,
+    { name: string; weights: Record<string, number> }
+  >;
 };
 export const realStateSchema = z
   .object({
@@ -392,5 +403,11 @@ export const realStateSchema = z
     views: z.record(z.string(), researchViewSchema).optional(),
     research: z.record(z.string(), researchSessionSchema).optional(),
     studies: z.record(z.string(), studyRecordSchema).optional(),
+    rangePresets: z
+      .record(
+        z.string(),
+        z.object({ name: z.string().trim().min(1).max(80), weights }).strict(),
+      )
+      .optional(),
   })
   .strict();

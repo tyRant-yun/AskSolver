@@ -10,13 +10,20 @@ import type {
 
 type Page = {
   solution: { contentHash: string };
-  node: { path: unknown; board: string[]; potBb: number };
+  node: {
+    path: unknown;
+    board: string[];
+    potBb: number;
+    actions: string[];
+    actor: 0 | 1 | null;
+  };
   items: RangeDistributionRow[];
   total: number;
   nextOffset: number | null;
 };
 export async function readRangeComparison({
   solutionId,
+  fixedSolution,
   path,
   turnPath,
   labels,
@@ -24,6 +31,7 @@ export async function readRangeComparison({
   evScale = 1,
 }: {
   solutionId: string;
+  fixedSolution?: RealSolution;
   path: number[];
   turnPath?: TurnPath;
   labels?: [string, string];
@@ -48,15 +56,19 @@ export async function readRangeComparison({
       throw error;
     }
   }
-  const solution = await read<RealSolution>("real_solution_load", {
-    solutionId,
-  });
+  const solution =
+    fixedSolution ??
+    (await read<RealSolution>("real_solution_load", {
+      solutionId,
+    }));
   const multiStreet = usesTurnPath(solution.queryModel);
   const nodePath = multiStreet ? (turnPath ?? []) : path;
   const tool = multiStreet ? "real_turn_solution_query" : "real_solution_query";
   const series: RangeDistributionSeries[] = [];
   let board: string[] = [];
   let signature = "";
+  let actions: string[] = [];
+  let actor: 0 | 1 | null = null;
   for (const player of [0, 1] as const) {
     const rows: RangeDistributionRow[] = [];
     let offset: number | null = 0;
@@ -80,8 +92,11 @@ export async function readRangeComparison({
       if (!signature) {
         signature = actual;
         board = [...page.node.board];
+        actions = [...page.node.actions];
+        actor = page.node.actor;
       }
       if (
+        page.solution.contentHash !== solution.ref.contentHash ||
         actual !== signature ||
         !Number.isInteger(page.total) ||
         page.total < 0 ||
@@ -109,6 +124,8 @@ export async function readRangeComparison({
   return {
     series: series as [RangeDistributionSeries, RangeDistributionSeries],
     quality: solution.quality,
+    actions,
+    actor,
     board,
   };
 }

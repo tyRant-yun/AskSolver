@@ -21,7 +21,7 @@ export const sourceNodeSchema = z
     offset: z.number().int(),
     kind: z.string(),
     boardRaw: z.array(z.number().int().min(0).max(51)),
-    contributions: z.array(z.number()),
+    contributions: z.tuple([z.number(), z.number(), z.number()]),
     childCount: z.number().int(),
     nextChildStart: z.number().int().nullable(),
     strategyStorage: z.string(),
@@ -32,6 +32,7 @@ export const sourceNodeSchema = z
           child: z.number().int(),
           action: z.string(),
           offset: z.number().int(),
+          contributions: z.tuple([z.number(), z.number(), z.number()]),
           strategy: z
             .object({
               candidateProbability: z.number().min(0).max(1).nullable(),
@@ -43,8 +44,11 @@ export const sourceNodeSchema = z
     ),
   })
   .passthrough();
-export function listStudySources() {
-  return sources.map(({ path, ...source }) => ({
+type SourceDefinition = (typeof sources)[number];
+export function listStudySources(
+  registry: readonly SourceDefinition[] = sources,
+) {
+  return registry.map(({ path, ...source }) => ({
     ...source,
     kind: "cfr-candidate" as const,
     status: existsSync(path) ? "present-unverified" : "missing",
@@ -72,8 +76,9 @@ export async function queryStudySource(
     combo: string;
     childStart: number;
   },
+  registry: readonly SourceDefinition[] = sources,
 ) {
-  const source = sources.find((v) => v.id === a.sourceId);
+  const source = registry.find((v) => v.id === a.sourceId);
   if (!source) throw Error("UNSUPPORTED_INPUT: 未登记的来源");
   if (!existsSync(source.path))
     throw Error("ARTIFACT_INCOMPLETE: 来源原件缺失");
@@ -105,6 +110,8 @@ export async function queryStudySource(
         schema: z.literal("riverline-cfr-source/1"),
         sha256: z.literal(source.sha256),
         bytes: z.literal(source.bytes),
+        bigBlindSourceChips: z.number().positive(),
+        stackSourceChips: z.number().positive(),
         queries: z
           .array(
             z.discriminatedUnion("ok", [
@@ -118,11 +125,54 @@ export async function queryStudySource(
       .parse(JSON.parse(output));
     const result = data.queries[0];
     if (!result.ok) throw Error(`UNSUPPORTED_INPUT: ${result.error}`);
+    const n = result.node;
+    const actor: 0 | 1 | null =
+      n.kind === "BB/OOP" ? 0 : n.kind === "SB/IP" ? 1 : null;
+    const actionName = (child: (typeof n.children)[number]) => {
+      if (child.action === "check") return "Check";
+      if (child.action === "fold") return "Fold";
+      if (child.action === "call" || child.action === "limp") return "Call";
+      if (actor !== null && ["raise", "bet", "all-in"].includes(child.action)) {
+        const scaled =
+          (child.contributions[actor] * 100) / data.bigBlindSourceChips;
+        if (Math.abs(scaled - Math.round(scaled)) > 1e-7)
+          throw Error("UNSUPPORTED_INPUT: 来源金额无法无损换算centibb");
+        return `${child.action === "raise" ? "Raise" : child.action === "bet" ? "Bet" : "AllIn"}(${Math.round(scaled)})`;
+      }
+      return child.action;
+    };
+    const node = {
+      path: n.path,
+      board: n.boardRaw.map(
+        (code) => "23456789TJQKA"[Math.floor(code / 4)] + "cdhs"[code % 4],
+      ),
+      kind: actor !== null ? "decision" : n.kind,
+      actor,
+      position: n.kind,
+      potBb:
+        n.contributions.reduce((a, b) => a + b, 0) / data.bigBlindSourceChips,
+      investedBb: n.contributions
+        .slice(0, 2)
+        .map((v) => v / data.bigBlindSourceChips),
+      stackBb: n.contributions
+        .slice(0, 2)
+        .map((v) => (data.stackSourceChips - v) / data.bigBlindSourceChips),
+      childCount: n.childCount,
+      nextChildStart: n.nextChildStart,
+      strategyStorage: n.strategyStorage,
+      policySemanticsCertified: n.policySemanticsCertified,
+      children: n.children.map((v) => ({
+        child: v.child,
+        action: actionName(v),
+        sourceAction: v.action,
+        candidateProbability: v.strategy?.candidateProbability ?? null,
+      })),
+    };
     return {
-      source: listStudySources().find((v) => v.id === source.id)!,
+      source: listStudySources(registry).find((v) => v.id === source.id)!,
       status: "hash-verified-and-queried" as const,
       combo: a.combo,
-      node: result.node,
+      node,
       actionEvBb: null,
       equity: null,
     };

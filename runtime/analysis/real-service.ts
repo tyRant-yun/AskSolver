@@ -1,3 +1,5 @@
+import { describeStudy } from "./study-catalog.ts";
+import { validateRangeWeights } from "../../src/modules/analysis/range-text.ts";
 import { listStudySources, queryStudySource } from "./study-sources.ts";
 import { validateStudy } from "./study-validation.ts";
 import { studyRecordSchema } from "../../src/modules/analysis/study-library.ts";
@@ -149,6 +151,10 @@ const demand = (condition: unknown, code: string, message: string) => {
   if (!condition) throw new RealFault(code, message);
 };
 export class RealAnalysisService {
+  private sourceResults = new Map<
+    string,
+    Awaited<ReturnType<typeof queryStudySource>>
+  >();
   createResearch(origin: ResearchOrigin): ResearchSession {
     demand(
       !this.store.state.independent,
@@ -484,19 +490,13 @@ export class RealAnalysisService {
       if (name === "real_study_source_query") {
         const a = realSchemas.real_study_source_query.parse(raw);
         const data = await queryStudySource(binary, this.store.directory, a);
-        demand(
-          !this.store.state.independent,
-          "INFORMATION_RESTRICTED",
-          "独立作答期间不可读取研究来源",
-        );
-        return {
-          ok: true,
-          contractVersion,
-          workspaceId: this.store.state.workspaceId,
-          data,
-          revision: this.store.state.revision,
-          artifactRefs: [],
-        };
+        const key = hash(raw);
+        this.sourceResults.set(key, data);
+        try {
+          return this.execute(name, raw, exposeResults);
+        } finally {
+          this.sourceResults.delete(key);
+        }
       }
       if (name === "real_turn_solution_query") {
         const a = parsed.data as RealInputs["real_turn_solution_query"],
@@ -658,6 +658,7 @@ export class RealAnalysisService {
       const expose =
         exposeResults &&
         [
+          "real_study_source_query",
           "real_solution_load",
           "real_solution_query",
           "real_turn_solution_query",
@@ -733,14 +734,48 @@ export class RealAnalysisService {
       return v;
     };
     switch (name) {
+      case "real_range_presets":
+        parse(name);
+        return Object.values(state.rangePresets ?? {});
+      case "real_range_preset_save": {
+        const a = parse(name);
+        validateRangeWeights(a.weights);
+        demand(
+          Object.hasOwn(state.rangePresets ?? {}, a.name) ||
+            Object.keys(state.rangePresets ?? {}).length < 100,
+          "RESOURCE_LIMIT",
+          "命名范围预设已达100项",
+        );
+        state.rangePresets ??= {};
+        Object.defineProperty(state.rangePresets, a.name, {
+          value: { name: a.name, weights: a.weights },
+          enumerable: true,
+          configurable: true,
+          writable: true,
+        });
+        return Object.values(state.rangePresets);
+      }
       case "real_study_sources":
         parse(name);
         return listStudySources();
-      case "real_study_source_query":
-        throw new RealFault("UNSUPPORTED_INPUT", "来源查询需要异步业务入口");
-      case "real_study_list":
+      case "real_study_source_query": {
         parse(name);
-        return Object.values(state.studies ?? {}).reverse();
+        const result = this.sourceResults.get(hash(raw));
+        demand(result, "UNSUPPORTED_INPUT", "来源查询需要异步业务入口");
+        return result;
+      }
+      case "real_study_list": {
+        const a = parse(name);
+        const studies = Object.values(state.studies ?? {}).reverse();
+        const end = Math.min(a.offset + a.limit, studies.length);
+        return {
+          items: studies
+            .slice(a.offset, end)
+            .map((v) => describeStudy(s, state, v, this.store.directory)),
+          nextOffset: end < studies.length ? end : null,
+          total: studies.length,
+        };
+      }
       case "real_study_get": {
         const a = parse(name);
         const study = state.studies?.[a.studyId];

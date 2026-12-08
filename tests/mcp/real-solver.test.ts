@@ -94,6 +94,11 @@ test(
       await call("real_study_list");
       await call("real_study_get", { studyId: study.id });
       await call("real_study_sources");
+      await call("real_range_preset_save", {
+        name: "小数预设",
+        weights: { AcAd: 3712.5 },
+      });
+      await call("real_range_presets");
       const invalidSource = await raw("real_study_source_query", {
         sourceId: "unknown",
         combo: "AcAd",

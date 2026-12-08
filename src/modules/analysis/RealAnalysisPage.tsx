@@ -1,3 +1,12 @@
+import {
+  initialStudyDraft as initial,
+  restoreStudyDraft,
+  sameStudyDraft,
+} from "./study-draft";
+import { ChanceReport } from "./ChanceReport";
+import type { ChanceReportView } from "./chance-report";
+import type { NodeFilters } from "./hand-classification";
+import { parseRange, rangeText } from "./range-text";
 import { StudySourceBrowser } from "./StudySourceBrowser";
 import { StudyLibraryPanel } from "./StudyLibraryPanel";
 import { studyRecordSchema, type StudyRecord } from "./study-library";
@@ -96,37 +105,6 @@ type Aggregate = {
   classes: { hand: string; probability: number | null }[];
   denominator: number;
 };
-const initial = {
-  name: "HU 河牌研究",
-  board: "2c 3d 7h 9s Jc",
-  pot: "10",
-  stack: "10",
-  betPercent: "100",
-  model: "explicit",
-  streetMenus: {
-    flop: [
-      { bet: "50%", raise: "" },
-      { bet: "50%", raise: "" },
-    ],
-    turn: [
-      { bet: "50%", raise: "" },
-      { bet: "50%", raise: "" },
-    ],
-    river: [
-      { bet: "50%", raise: "" },
-      { bet: "50%", raise: "" },
-    ],
-  },
-  flopOop: "1",
-  flopIp: "1",
-  turnOop: "5",
-  turnIp: "5",
-  riverOop: "5",
-  riverIp: "5",
-  treeText: "下注 50%\n下注 100%\n过牌 > 下注 50%",
-  oop: "AcAd:100\n5c4c:100",
-  ip: "KhKd:100\n8c8d:100",
-};
 const statuses: Record<RealJob["status"], string> = {
   queued: "排队中",
   running: "真实计算中",
@@ -156,28 +134,6 @@ function formatTree(tree: CaseTree) {
         .join(" > "),
     )
     .join("\n");
-}
-function parseRange(text: string) {
-  const entries = text
-      .trim()
-      .split(/[\s,;]+/)
-      .filter(Boolean),
-    result: Record<string, number> = {};
-  for (const entry of entries) {
-    if (entry.split(":").length > 2) throw Error(`范围格式不正确：${entry}`);
-    const [combo, value = "100"] = entry.split(":");
-    const number = Number(value);
-    if (
-      !/^(?:[2-9TJQKA][cdhs]){2}$/.test(combo) ||
-      !Number.isFinite(number) ||
-      number < 0 ||
-      number > 100 ||
-      Object.hasOwn(result, combo)
-    )
-      throw Error(`范围格式不正确：${entry}；请使用 AcAd:100`);
-    result[combo] = number * 100;
-  }
-  return result;
 }
 async function invoke<T>(
   tool:
@@ -262,7 +218,15 @@ function ResearchPage() {
   const routeSession = useRef(
     new URLSearchParams(location.search).get("session"),
   );
+  const [reportView, setReportView] = useState<ChanceReportView>();
+  const [nodeFilters, setNodeFilters] = useState<{
+    identity: string;
+    value: NodeFilters;
+  }>();
+  const filterIdentity = (solution: Ref, path: unknown, player: number) =>
+    JSON.stringify([solution.contentHash, path, player]);
   const [study, setStudy] = useState<StudyRecord>();
+  const [studyName, setStudyName] = useState("独立研究");
   const studyId = useRef(new URLSearchParams(location.search).get("study"));
   const studyLoading = useRef(!!studyId.current);
   const [research, setResearch] = useState<ResearchSession>();
@@ -719,8 +683,7 @@ function ResearchPage() {
     };
     setDraft(restored);
     dirty.current =
-      !h.caseRef ||
-      JSON.stringify(restored) !== JSON.stringify(loadedDraft.current);
+      !h.caseRef || !sameStudyDraft(restored, loadedDraft.current);
     follow.current = h.jobId
       ? { jobId: h.jobId, caseHash: h.caseRef?.contentHash ?? "" }
       : undefined;
@@ -741,24 +704,20 @@ function ResearchPage() {
       );
       if (!active) return;
       setStudy(record);
+      setStudyName(record.name);
       if (record.input.caseRef) {
         dirty.current = false;
         await adopt(await readCase(record.input.caseRef));
       }
       const h = record.input;
-      const restored = {
-        ...initial,
-        ...h.draft,
-        streetMenus: h.draft.streetMenus
-          ? JSON.parse(h.draft.streetMenus)
-          : initial.streetMenus,
-      };
+      const restored = restoreStudyDraft(h.draft);
       setDraft(restored);
       dirty.current =
-        !h.caseRef ||
-        JSON.stringify(restored) !== JSON.stringify(loadedDraft.current);
-      if (h.view && !dirty.current)
+        !h.caseRef || !sameStudyDraft(restored, loadedDraft.current);
+      if (h.view && !dirty.current) {
         await openSolution(h.view.solution.id, undefined, h.view);
+        setInputsCollapsed(true);
+      }
       follow.current =
         h.jobId && h.caseRef
           ? {
@@ -791,6 +750,12 @@ function ResearchPage() {
             player,
             hand,
             hero,
+            report: reportView,
+            filters:
+              nodeFilters?.identity ===
+              filterIdentity(solution.ref, activePath, player)
+                ? nodeFilters.value
+                : undefined,
             metric: matrixMetric,
             showAll,
             offset,
@@ -800,7 +765,7 @@ function ResearchPage() {
       ...(!copy && study
         ? { studyId: study.id, studyVersion: study.version }
         : {}),
-      name: draft.name,
+      name: studyName,
       input: {
         draft: { ...draft, streetMenus: JSON.stringify(draft.streetMenus) },
         caseRef: !dirty.current ? selected?.ref : undefined,
@@ -948,6 +913,12 @@ function ResearchPage() {
           player,
           hand,
           hero,
+          filters:
+            nodeFilters?.identity ===
+            filterIdentity(solution.ref, activePath, player)
+              ? nodeFilters.value
+              : undefined,
+          report: reportView,
           metric: matrixMetric,
           showAll,
           offset,
@@ -1050,6 +1021,8 @@ function ResearchPage() {
     hand,
     hero,
     matrixMetric,
+    nodeFilters,
+    reportView,
     showAll,
     offset,
     solutionSpec?.ref.contentHash,
@@ -1083,6 +1056,8 @@ function ResearchPage() {
     }
     const pot = centibb(draft.pot),
       stack = centibb(draft.stack);
+    const createNew =
+      !selected || !!routeSession.current || !!study?.copiedFrom;
     const payload = {
       name: draft.name,
       board: draft.board.trim().split(/\s+/),
@@ -1142,7 +1117,7 @@ function ResearchPage() {
                   riverBets: [centibb(draft.riverOop), centibb(draft.riverIp)],
                 },
               }
-            : selected && !routeSession.current
+            : !createNew
               ? { turn: null }
               : {}),
       ...(draft.model === "explicit"
@@ -1153,23 +1128,21 @@ function ResearchPage() {
               centibb(draft.stack),
             ),
           }
-        : selected && !routeSession.current
+        : !createNew
           ? { tree: null }
           : {}),
-      ...(!selected ||
-      routeSession.current ||
+      ...(createNew ||
       draft.oop !== loadedRanges.current[0] ||
       draft.ip !== loadedRanges.current[1]
         ? { ranges: [parseRange(draft.oop), parseRange(draft.ip)] }
         : {}),
     };
-    const c =
-      selected && !routeSession.current && !study?.copiedFrom
-        ? await invoke<RealCase>("real_case_revise", {
-            ...payload,
-            caseId: `${selected.ref.id}@${selected.ref.version}`,
-          })
-        : await invoke<RealCase>("real_case_create", payload);
+    const c = !createNew
+      ? await invoke<RealCase>("real_case_revise", {
+          ...payload,
+          caseId: `${selected!.ref.id}@${selected!.ref.version}`,
+        })
+      : await invoke<RealCase>("real_case_create", payload);
     dirty.current = false;
     await adopt(c);
     if (
@@ -1262,6 +1235,19 @@ function ResearchPage() {
       return;
     if (autoCaseHash && (dirty.current || loaded.current !== autoCaseHash))
       return;
+    setReportView(saved?.report);
+    setNodeFilters(
+      saved?.filters
+        ? {
+            identity: filterIdentity(
+              result.ref,
+              usesTurnPath(result.queryModel) ? saved.turnPath : saved.path,
+              saved.player,
+            ),
+            value: saved.filters,
+          }
+        : undefined,
+    );
     setSolution(result);
     solutionId.current = result.ref.id;
     setSolutionSpec(source);
@@ -1427,6 +1413,12 @@ function ResearchPage() {
       player,
       hand,
       hero,
+      report: reportView,
+      filters:
+        nodeFilters?.identity ===
+        filterIdentity(solution.ref, activePath, player)
+          ? nodeFilters.value
+          : undefined,
       metric: matrixMetric,
       showAll,
       offset,
@@ -1466,6 +1458,8 @@ function ResearchPage() {
     hand,
     hero,
     matrixMetric,
+    nodeFilters,
+    reportView,
     showAll,
     offset,
     JSON.stringify(pathLabels),
@@ -1550,12 +1544,6 @@ function ResearchPage() {
     history.replaceState(null, "", url.pathname + url.search);
     setDraft((old) => ({ ...old, [key]: value }));
   };
-  function rangeText(weights: Record<string, number>) {
-    return Object.entries(weights)
-      .filter(([, w]) => w > 0)
-      .map(([c, w]) => `${c}:${w / 100}`)
-      .join("\n");
-  }
   function changeBoard(board: string[]) {
     const conflict = (["oop", "ip"] as const).some((key) => {
       try {
@@ -1988,8 +1976,8 @@ function ResearchPage() {
       {!routeSession.current && !practiceSource && (
         <StudyLibraryPanel
           current={study}
-          name={draft.name}
-          onName={(value) => update("name", value)}
+          name={studyName}
+          onName={setStudyName}
           onSave={saveStudy}
           call={invoke}
           onNew={() => {
@@ -2492,6 +2480,18 @@ function ResearchPage() {
                 )}
               </details>
             )}
+            <button
+              onClick={() => {
+                const oop = draft.ip,
+                  ip = draft.oop;
+                dirty.current = true;
+                follow.current = undefined;
+                setDraft((old) => ({ ...old, oop, ip }));
+                if (researchRef.current) setResearchMode("hypothesis");
+              }}
+            >
+              交换双方范围
+            </button>
             {(["oop", "ip"] as const).map((key) => {
               let weights: Record<string, number> = {},
                 error = "";
@@ -2899,6 +2899,18 @@ function ResearchPage() {
                           概率按双方兼容私牌和当前路径计算。— 表示路径不可达，0%
                           表示该发牌在当前范围中不可能。
                         </p>
+                        <button
+                          onClick={() =>
+                            setReportView({
+                              path: [...turnPath],
+                              labels: [...pathLabels],
+                              sort: "card",
+                              descending: false,
+                            })
+                          }
+                        >
+                          打开同解公牌报告
+                        </button>
                         <div className={s.chanceCards}>
                           {query.node.chanceCards?.map((c) => (
                             <button
@@ -2963,6 +2975,23 @@ function ResearchPage() {
                 <button onClick={() => setQueryTick((t) => t + 1)}>
                   重新读取节点
                 </button>
+                {reportView &&
+                  solution &&
+                  usesTurnPath(solution.queryModel) && (
+                    <ChanceReport
+                      solution={solution}
+                      view={reportView}
+                      onView={setReportView}
+                      call={invoke}
+                      onNavigate={(next, labels) => {
+                        setQuery(undefined);
+                        setTurnPath(next);
+                        setPath([]);
+                        setPathLabels(labels);
+                        setOffset(0);
+                      }}
+                    />
+                  )}
                 <ResearchWorkbench
                   evScale={evScale}
                   rows={matrixRows.map((row) => scaleEvRow(row, evScale))}
@@ -2986,6 +3015,22 @@ function ResearchPage() {
                   loading={queryLoading || matrixLoading}
                   error={nodeError}
                   metric={matrixMetric}
+                  filters={
+                    nodeFilters?.identity ===
+                    filterIdentity(solution.ref, activePath, player)
+                      ? nodeFilters.value
+                      : undefined
+                  }
+                  onFilters={(value) =>
+                    setNodeFilters({
+                      identity: filterIdentity(
+                        solution.ref,
+                        activePath,
+                        player,
+                      ),
+                      value,
+                    })
+                  }
                   onMetric={setMatrixMetric}
                   onInspect={setHero}
                   pathLabels={pathLabels}

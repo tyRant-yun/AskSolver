@@ -1,5 +1,10 @@
+import s from "./StudyLibraryPanel.module.css";
 import { useEffect, useState } from "react";
-import type { StudyRecord } from "./study-library";
+import type {
+  StudyRecord,
+  StudyCatalogEntry,
+  StudyCatalogPage,
+} from "./study-library";
 import type { RealTool } from "./real-domain";
 
 export function StudyLibraryPanel({
@@ -17,14 +22,20 @@ export function StudyLibraryPanel({
   onNew: () => void;
   call: <T>(tool: RealTool, input?: Record<string, unknown>) => Promise<T>;
 }) {
-  const [studies, setStudies] = useState<StudyRecord[]>([]);
+  const [studies, setStudies] = useState<StudyCatalogEntry[]>([]);
+  const [nextOffset, setNextOffset] = useState<number | null>(null);
+  const [total, setTotal] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
-    call<StudyRecord[]>("real_study_list")
+    call<StudyCatalogPage>("real_study_list")
       .then((v) => {
-        if (active) setStudies(v);
+        if (active) {
+          setStudies(v.items);
+          setNextOffset(v.nextOffset);
+          setTotal(v.total);
+        }
       })
       .catch((e) => {
         if (active) setError(String(e));
@@ -45,28 +56,33 @@ export function StudyLibraryPanel({
     }
   }
   return (
-    <section aria-label="独立研究目录">
+    <section className={s.panel} aria-label="独立研究目录">
       <h2>独立研究</h2>
       <p>
         自行配置双方范围与树，真实求解并保存。研究结果不会自动用于 Bot
         或训练评分。
       </p>
-      <button onClick={onNew}>新建研究</button>
-      <label>
-        研究名称{" "}
-        <input
-          aria-label="研究名称"
-          value={name}
-          maxLength={200}
-          onChange={(e) => onName(e.target.value)}
-        />
-      </label>
-      <button disabled={busy || !name.trim()} onClick={() => void save(false)}>
-        保存研究
-      </button>
-      <button disabled={busy || !name.trim()} onClick={() => void save(true)}>
-        复制为自定义研究
-      </button>
+      <div className={s.controls}>
+        <button onClick={onNew}>新建研究</button>
+        <label>
+          研究名称{" "}
+          <input
+            aria-label="研究名称"
+            value={name}
+            maxLength={200}
+            onChange={(e) => onName(e.target.value)}
+          />
+        </label>
+        <button
+          disabled={busy || !name.trim()}
+          onClick={() => void save(false)}
+        >
+          保存研究
+        </button>
+        <button disabled={busy || !name.trim()} onClick={() => void save(true)}>
+          复制为自定义研究
+        </button>
+      </div>
       {current && (
         <p>
           已保存版本 {current.version} ·{" "}
@@ -75,7 +91,7 @@ export function StudyLibraryPanel({
       )}
       {error && <p role="alert">{error}</p>}
       <details>
-        <summary>打开研究库（{studies.length}）</summary>
+        <summary>打开研究库（{total}）</summary>
         {studies.length === 0 && (
           <p>尚无保存的独立研究。可从下方研究案例或已有固定解开始。</p>
         )}
@@ -85,14 +101,48 @@ export function StudyLibraryPanel({
               {v.name}
             </a>{" "}
             ·{" "}
-            {v.input.view
-              ? "固定解可浏览"
-              : v.input.jobId
-                ? "已提交作业"
-                : "草稿待计算"}{" "}
+            {
+              {
+                solution: "固定解可浏览",
+                job: "已提交作业",
+                draft: "草稿待计算",
+                "missing-artifact": "原生制品缺失",
+              }[v.status]
+            }{" "}
             · v{v.version}
+            <small style={{ display: "block" }}>
+              HU NLHE · OOP / IP · 无抽水 ·{" "}
+              {v.catalog.stack === undefined
+                ? "未固定输入"
+                : `有效后手 ${v.catalog.stack / 100} bb，根底池 ${v.catalog.pot! / 100} bb`}{" "}
+              · {v.catalog.quality}
+            </small>
+            <small style={{ display: "block", overflowWrap: "anywhere" }}>
+              输入 {v.catalog.inputHash ?? "待固定"} · 树{" "}
+              {v.catalog.treeHash ?? "待固定"} · 型号{" "}
+              {v.catalog.queryModel ?? "待计算"} · 引擎{" "}
+              {v.catalog.engineCommit ?? "待计算"}
+              <br />
+              {v.catalog.missing.join("；")}
+            </small>
           </p>
         ))}
+        {nextOffset !== null && (
+          <button
+            onClick={() =>
+              void call<StudyCatalogPage>("real_study_list", {
+                offset: nextOffset,
+              })
+                .then((v) => {
+                  setStudies([...studies, ...v.items]);
+                  setNextOffset(v.nextOffset);
+                })
+                .catch((e) => setError(String(e)))
+            }
+          >
+            加载更多研究
+          </button>
+        )}
       </details>
     </section>
   );

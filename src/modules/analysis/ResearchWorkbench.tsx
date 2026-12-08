@@ -1,3 +1,10 @@
+import {
+  emptyNodeFilters,
+  filterNodeRows,
+  categoryComposition,
+  type NodeFilters,
+} from "./hand-classification";
+import { NodeFilterControls } from "./NodeFilterControls";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import type { TurnPath } from "../../../contracts/solver/turn";
@@ -17,7 +24,6 @@ import {
   comboHand,
   comboKey,
   equityBuckets,
-  filterEquityRows,
   handComboDetails,
   rangeClasses,
   rangeResultRows,
@@ -33,6 +39,8 @@ import {
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition";
 type Props = {
+  filters?: NodeFilters;
+  onFilters?: (value: NodeFilters) => void;
   evScale?: number;
   rows: ResultRow[];
   classes: { hand: string; probability: number | null }[];
@@ -148,7 +156,6 @@ function WorkbenchNode(
 ) {
   const {
     rows,
-    classes,
     actions,
     sizeContext,
     heroRow,
@@ -169,7 +176,17 @@ function WorkbenchNode(
   const id = useId();
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [hand, setHand] = useState(heroRow?.hand || comboHand(hero) || "AA");
-  const [bucket, setBucket] = useState<EquityBucket>("all");
+  const [filters, setLocalFilters] = useState<NodeFilters>(
+    props.filters ?? emptyNodeFilters,
+  );
+  const setFilters = (value: NodeFilters) => {
+    setLocalFilters(value);
+    props.onFilters?.(value);
+  };
+  const bucket = filters.equity;
+  const setBucket = (equity: EquityBucket) =>
+    setFilters({ ...filters, equity });
+  const filteredRows = filterNodeRows(rows, board, actions, filters);
   const [rangeHands, setRangeHands] = useState<[string, string]>(["AA", "AA"]);
   const [rangeMetric, setRangeMetric] = useState<"weight" | "equity" | "ev">(
     "equity",
@@ -208,14 +225,14 @@ function WorkbenchNode(
   const composition = useMemo(
     () =>
       actionComposition(
-        rows,
+        filteredRows,
         actions.flatMap((action, index) =>
           selectedActions === null || selectedActions.includes(action)
             ? [index]
             : [],
         ),
       ),
-    [rows, actions, selectedActions],
+    [filteredRows, actions, selectedActions],
   );
   const frequencies = actionComposition(
     rows,
@@ -233,8 +250,19 @@ function WorkbenchNode(
           : null,
     };
   });
-  const visibleRows = loading || error ? [] : rows;
-  const details = handComboDetails(hand, visibleRows, board);
+  const visibleRows = loading || error ? [] : filteredRows;
+  const visibleKeys = new Set(visibleRows.map((row) => comboKey(row.combo)));
+  const details = handComboDetails(
+    hand,
+    loading || error ? [] : rows,
+    board,
+  ).map((item) => ({
+    ...item,
+    reason:
+      !item.reason && !visibleKeys.has(comboKey(item.combo))
+        ? "不满足当前组合筛选"
+        : item.reason,
+  }));
   const observed =
     !loading && !error
       ? heroRow && comboKey(heroRow.combo) === comboKey(hero)
@@ -323,6 +351,16 @@ function WorkbenchNode(
           当前范围的条件概率不完整，未知权重保留为空，完整范围统计暂不可用。
         </p>
       )}
+      <NodeFilterControls
+        value={filters}
+        onChange={setFilters}
+        actions={actions}
+      />
+      <p className={s.hint} aria-label="筛选统计">
+        显示 {visibleRows.length} / {rows.length} 组合；所选概率质量{" "}
+        {percent(rangeSelectionStats(visibleRows).mass)}
+        。顶部行动条为全范围；矩阵与动作构成表为所选部分，概率分母保持全范围。
+      </p>
       <div
         role="tabpanel"
         id={`${id}-panel-strategy`}
@@ -347,7 +385,7 @@ function WorkbenchNode(
             </div>
             <ResultMatrix
               rows={visibleRows}
-              classes={loading || error ? [] : classes}
+              classes={loading || error ? [] : rangeClasses(visibleRows)}
               actions={actions}
               metric={metric}
               selected={hand}
@@ -519,7 +557,18 @@ function WorkbenchNode(
               </div>
               <div className={s.rangeGrid}>
                 {ranges.value.series.map((series, index) => {
-                  const filtered = filterEquityRows(series.rows, bucket);
+                  const filtered = filterNodeRows(
+                    series.rows.map((row) => ({
+                      ...row,
+                      allocation: row.allocation ?? null,
+                    })),
+                    board,
+                    actions,
+                    {
+                      ...filters,
+                      actions: index === player ? filters.actions : [],
+                    },
+                  );
                   const stats = rangeSelectionStats(filtered);
                   const whole = rangeSelectionStats(series.rows);
                   const list = filtered.filter(
@@ -650,7 +699,7 @@ function WorkbenchNode(
                   <tr>
                     <th scope="col">权益类别</th>
                     <th scope="col">
-                      类别占全范围
+                      类别占所选范围
                       <br />
                       <small>P(类别)</small>
                     </th>
@@ -690,8 +739,37 @@ function WorkbenchNode(
                 </tbody>
               </table>
             </div>
+            <table className={s.compositionTable} aria-label="成牌听牌动作构成">
+              <caption>成牌/听牌与选定动作（听牌类别重叠，不相加）</caption>
+              <thead>
+                <tr>
+                  <th>类别</th>
+                  <th>占所选范围</th>
+                  <th>类内行动率</th>
+                  <th>行动范围中类别占比</th>
+                </tr>
+              </thead>
+              <tbody>
+                {categoryComposition(
+                  filteredRows,
+                  board,
+                  actions.flatMap((v, i) =>
+                    selectedActions === null || selectedActions.includes(v)
+                      ? [i]
+                      : [],
+                  ),
+                ).map((v) => (
+                  <tr key={v.label}>
+                    <th>{v.label}</th>
+                    <td>{percent(v.share)}</td>
+                    <td>{percent(v.actionRate)}</td>
+                    <td>{percent(v.actionShare)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
             <p className={s.hint}>
-              类别占比的分母是完整范围；动作概率的分母是该权益类别；动作中类别占比的分母是所有选定动作的联合概率质量。零到达或分母为零时显示“未知”。
+              类别占比的分母是当前所选范围；动作概率的分母是该权益类别；动作中类别占比的分母是所有选定动作的联合概率质量。零到达或分母为零时显示“未知”。
             </p>
           </>
         )}

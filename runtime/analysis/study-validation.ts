@@ -1,3 +1,4 @@
+import { restoreStudyDraft } from "../../src/modules/analysis/study-draft.ts";
 import {
   studyRecordSchema,
   type StudyRecord,
@@ -28,6 +29,7 @@ export function validateStudy(
     return value;
   };
   const { input } = study;
+  restoreStudyDraft(input.draft);
   if (input.caseRef) fixed(state.cases, input.caseRef);
   if (study.copiedFrom) fixed(state.solutions, study.copiedFrom);
   if (input.view) {

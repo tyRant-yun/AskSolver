@@ -1,0 +1,120 @@
+import { z } from "zod";
+import { streetMenuSchema } from "../../../contracts/solver/general-postflop.ts";
+import { parseRange } from "./range-text.ts";
+export const initialStudyDraft = {
+  name: "HU 河牌研究",
+  board: "2c 3d 7h 9s Jc",
+  pot: "10",
+  stack: "10",
+  betPercent: "100",
+  model: "explicit",
+  streetMenus: {
+    flop: [
+      { bet: "50%", raise: "" },
+      { bet: "50%", raise: "" },
+    ],
+    turn: [
+      { bet: "50%", raise: "" },
+      { bet: "50%", raise: "" },
+    ],
+    river: [
+      { bet: "50%", raise: "" },
+      { bet: "50%", raise: "" },
+    ],
+  },
+  flopOop: "1",
+  flopIp: "1",
+  turnOop: "5",
+  turnIp: "5",
+  riverOop: "5",
+  riverIp: "5",
+  treeText: "下注 50%\n下注 100%\n过牌 > 下注 50%",
+  oop: "AcAd:100\n5c4c:100",
+  ip: "KhKd:100\n8c8d:100",
+};
+
+const text = z.string().max(100000);
+export const studyDraftSchema = z
+  .object({
+    name: text,
+    board: text,
+    pot: text,
+    stack: text,
+    betPercent: text,
+    model: z
+      .string()
+      .refine(
+        (v) =>
+          [
+            "simple",
+            "explicit",
+            "turn",
+            "flop",
+            "flop-wide",
+            "postflop",
+            "general",
+            "compressed",
+          ].includes(v),
+        "未知研究型号",
+      ),
+    streetMenus: z
+      .object({
+        flop: z.array(streetMenuSchema).length(2),
+        turn: z.array(streetMenuSchema).length(2),
+        river: z.array(streetMenuSchema).length(2),
+      })
+      .strict(),
+    flopOop: text,
+    flopIp: text,
+    turnOop: text,
+    turnIp: text,
+    riverOop: text,
+    riverIp: text,
+    treeText: text,
+    oop: text,
+    ip: text,
+  })
+  .strict();
+const savedDraftSchema = studyDraftSchema
+  .omit({ streetMenus: true })
+  .extend({ streetMenus: text })
+  .partial()
+  .strict();
+/** Draft text may be temporarily invalid input; structure and JSON menus are always validated. */
+export function restoreStudyDraft(draft: Record<string, string>) {
+  savedDraftSchema.parse(draft);
+  return studyDraftSchema.parse({
+    ...initialStudyDraft,
+    ...draft,
+    streetMenus: draft.streetMenus
+      ? JSON.parse(draft.streetMenus)
+      : initialStudyDraft.streetMenus,
+  });
+}
+
+export function sameStudyDraft(
+  a: typeof initialStudyDraft,
+  b: typeof initialStudyDraft,
+) {
+  const normalize = (value: unknown): unknown => {
+    if (Array.isArray(value)) return value.map(normalize);
+    if (value && typeof value === "object")
+      return Object.fromEntries(
+        Object.entries(value)
+          .sort(([x], [y]) => x.localeCompare(y))
+          .map(([k, v]) => [k, normalize(v)]),
+      );
+    return value;
+  };
+  const range = (text: string) => {
+    try {
+      return parseRange(text);
+    } catch {
+      return text;
+    }
+  };
+  return (
+    JSON.stringify(normalize({ ...a, oop: range(a.oop), ip: range(a.ip) })) ===
+    JSON.stringify(normalize({ ...b, oop: range(b.oop), ip: range(b.ip) }))
+  );
+}

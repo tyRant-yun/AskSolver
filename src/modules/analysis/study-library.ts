@@ -15,3 +15,33 @@ export const studyRecordSchema = z
   })
   .strict();
 export type StudyRecord = z.infer<typeof studyRecordSchema>;
+
+export type StudyCatalogEntry = Pick<
+  StudyRecord,
+  "id" | "name" | "version" | "updated"
+> & {
+  status: "draft" | "job" | "solution" | "missing-artifact";
+  catalog: {
+    rules: "HU NLHE";
+    positions: ["OOP", "IP"];
+    rake: "none";
+    board?: string[];
+    pot?: number;
+    stack?: number;
+    ranges?: [import("./domain").Ref, import("./domain").Ref];
+    treeHash?: string;
+    inputHash?: string;
+    engineCommit?: string;
+    queryModel?: string;
+    quality: string;
+    coverage: string;
+    missing: string[];
+    solution?: import("./domain").Ref;
+    copiedFrom?: import("./domain").Ref;
+  };
+};
+export type StudyCatalogPage = {
+  items: StudyCatalogEntry[];
+  nextOffset: number | null;
+  total: number;
+};

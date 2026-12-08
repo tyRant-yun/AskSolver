@@ -7,6 +7,7 @@ export const currentJourneys = [
   "m1",
   "practice-table",
   "real-solver",
+  "solver-study",
   "research-navigation",
   "round2",
   "sixmax-bot",

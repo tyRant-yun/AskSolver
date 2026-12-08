@@ -1,0 +1,34 @@
+.panel {
+  background: #fff;
+  border: 1px solid #cfdae3;
+  border-radius: 12px;
+  padding: 16px 18px;
+  margin: 12px 0;
+}
+.controls {
+  display: flex;
+  align-items: end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.controls label {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.controls input {
+  margin-bottom: 0 !important;
+}
+.source {
+  padding: 10px 18px;
+  border: 1px solid #cfdae3;
+  border-radius: 10px;
+  background: #fff;
+  margin-bottom: 12px;
+  overflow-wrap: anywhere;
+}
+.source input {
+  max-width: 240px;
+}
+.source table {
+  max-width: 760px;
+}
