@@ -99,6 +99,7 @@ test(
         weights: { AcAd: 3712.5 },
       });
       await call("real_range_presets");
+      await call("real_range_preset_get", { name: "小数预设" });
       const actualSource = await call<{
         status: string;
         actionEvBb: null;

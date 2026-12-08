@@ -1,3 +1,4 @@
+import type { ActionSizeContext } from "./action-label";
 import { usesTypedPath as usesTurnPath } from "../../../contracts/solver/model-capabilities.ts";
 import type { TurnPath } from "../../../contracts/solver/turn";
 import { scaleEvRow } from "../../shared/poker-display";
@@ -14,6 +15,7 @@ type Page = {
     path: unknown;
     board: string[];
     potBb: number;
+    investedBb: number[];
     actions: string[];
     actor: 0 | 1 | null;
   };
@@ -75,6 +77,11 @@ export async function readRangeComparison({
   const series: RangeDistributionSeries[] = [];
   let board: string[] = [];
   let signature = "";
+  let sizeContext: ActionSizeContext = {
+    potBb: 0,
+    investedBb: [],
+    actor: null,
+  };
   let actions: string[] = [];
   let actor: 0 | 1 | null = null;
   for (const player of [0, 1] as const) {
@@ -102,6 +109,11 @@ export async function readRangeComparison({
         board = [...page.node.board];
         actions = [...page.node.actions];
         actor = page.node.actor;
+        sizeContext = {
+          potBb: page.node.potBb,
+          investedBb: page.node.investedBb,
+          actor: page.node.actor,
+        };
       }
       if (
         page.solution.contentHash !== solution.ref.contentHash ||
@@ -132,6 +144,7 @@ export async function readRangeComparison({
   return {
     series: series as [RangeDistributionSeries, RangeDistributionSeries],
     quality: solution.quality,
+    sizeContext,
     actions,
     actor,
     board,

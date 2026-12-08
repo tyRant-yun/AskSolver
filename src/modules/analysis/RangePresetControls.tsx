@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { callAnalysis, connectAnalysis } from "./client";
 import type { RealTool } from "./real-domain";
+export type RangePresetSummary = { name: string; combos: number };
 export type RangePreset = { name: string; weights: Record<string, number> };
 export function RangePresetControls({
   weights,
@@ -10,14 +11,14 @@ export function RangePresetControls({
   onLoad: (v: Record<string, number>) => void;
 }) {
   const [name, setName] = useState("");
-  const [presets, setPresets] = useState<RangePreset[]>([]);
+  const [presets, setPresets] = useState<RangePresetSummary[]>([]);
   const [message, setMessage] = useState("");
   async function call<T>(tool: RealTool, input = {}) {
     return (await callAnalysis<T>(await connectAnalysis(), tool, input)).data;
   }
   useEffect(() => {
     let active = true;
-    call<RangePreset[]>("real_range_presets")
+    call<RangePresetSummary[]>("real_range_presets")
       .then((v) => {
         if (active) setPresets(v);
       })
@@ -42,9 +43,12 @@ export function RangePresetControls({
       <button
         disabled={!name.trim()}
         onClick={() =>
-          void call<RangePreset[]>("real_range_preset_save", { name, weights })
+          void call<RangePresetSummary>("real_range_preset_save", {
+            name,
+            weights,
+          })
             .then((v) => {
-              setPresets(v);
+              setPresets((old) => [...old.filter((p) => p.name !== v.name), v]);
               setMessage("范围预设已保存至工作区");
             })
             .catch((e) => setMessage(String(e)))
@@ -56,8 +60,11 @@ export function RangePresetControls({
         aria-label="加载范围预设"
         value=""
         onChange={(e) => {
-          const p = presets.find((v) => v.name === e.target.value);
-          if (p) onLoad(p.weights);
+          const name = e.target.value;
+          if (name)
+            void call<RangePreset>("real_range_preset_get", { name })
+              .then((p) => onLoad(p.weights))
+              .catch((e) => setMessage(String(e)));
         }}
       >
         <option value="">加载命名预设</option>

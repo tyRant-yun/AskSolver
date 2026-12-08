@@ -1,3 +1,4 @@
+import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
   restoreStudyDraft,
@@ -218,6 +219,7 @@ function ResearchPage() {
   const routeSession = useRef(
     new URLSearchParams(location.search).get("session"),
   );
+  const [rangeContext, setRangeContext] = useState(0);
   const [reportView, setReportView] = useState<ChanceReportView>();
   const [nodeFilters, setNodeFilters] = useState<{
     identity: string;
@@ -1562,6 +1564,7 @@ function ResearchPage() {
       window.location.assign("/solver/real");
       return;
     }
+    setRangeContext((value) => value + 1);
     const { id: _, ...example } = researchExamples[index];
     follow.current = undefined;
     sourceId.current = "";
@@ -1597,16 +1600,6 @@ function ResearchPage() {
   // Multi-street profiles have no reraises. Matched earlier-street investments
   // are sunk in potBb; their action amounts start again at zero each street.
   const multiStreet = usesTurnPath(solution?.queryModel);
-  const sunkBb =
-    multiStreet &&
-    ![
-      "native-postflop-paged/7",
-      "native-general-postflop-paged/8",
-      "native-compressed-postflop-paged/9",
-    ].includes(solution?.queryModel ?? "") &&
-    query
-      ? Math.min(...query.node.investedBb)
-      : 0;
   const displayBlind = practiceSource?.snapshot.sng?.bigBlind ?? 100;
   const evScale = 100 / displayBlind;
   const originActor =
@@ -1615,12 +1608,7 @@ function ResearchPage() {
       ? "Hero"
       : "Bot";
   const sizeContext = query
-    ? {
-        ...query.node,
-        bigBlind: displayBlind,
-        potBb: query.node.potBb * evScale,
-        investedBb: query.node.investedBb.map((v) => (v - sunkBb) * evScale),
-      }
+    ? nodeActionSizeContext(solution?.queryModel, query.node, displayBlind)
     : undefined;
   const nodeLabel = (action: string) => label(action, sizeContext);
 
@@ -2143,6 +2131,7 @@ function ResearchPage() {
                   setResearchNote("");
                   setSelected(undefined);
                   setSpec(undefined);
+                  setRangeContext((value) => value + 1);
                   setDraft(initial);
                   history.replaceState(null, "", "/solver/real");
                 }}
@@ -2513,7 +2502,13 @@ function ResearchPage() {
                           ? 128
                           : 200
                   }
-                  key={key}
+                  key={JSON.stringify([
+                    key,
+                    selected?.ref.contentHash,
+                    draft.model,
+                    draft.board,
+                    rangeContext,
+                  ])}
                   label={key.toUpperCase()}
                   weights={weights}
                   error={error}
@@ -2979,6 +2974,7 @@ function ResearchPage() {
                   solution &&
                   usesTurnPath(solution.queryModel) && (
                     <ChanceReport
+                      bigBlind={displayBlind}
                       solution={solution}
                       view={reportView}
                       onView={setReportView}

@@ -1,3 +1,8 @@
+import {
+  actionLabel,
+  nodeActionSizeContext,
+  type ActionSizeContext,
+} from "./action-label";
 import { z } from "zod";
 import { turnPathSchema } from "../../../contracts/solver/turn.ts";
 import {
@@ -24,6 +29,7 @@ export type ChanceReportRow = {
   eq0: number | null;
   eq1: number | null;
   actions: { action: string; frequency: number | null }[];
+  sizeContext?: ActionSizeContext;
 };
 export function reportRow(
   card: string,
@@ -96,4 +102,25 @@ export function chanceReportMean(
     (n, row) => n + (row.probability === 0 ? 0 : row.probability! * row[key]!),
     0,
   );
+}
+
+/** Reports cache native units; only presentation depends on the hand's current blind. */
+export function displayChanceReportRow(
+  row: ChanceReportRow,
+  model: string | undefined,
+  bigBlind: number,
+) {
+  const scale = 100 / bigBlind;
+  const context = row.sizeContext
+    ? nodeActionSizeContext(model, row.sizeContext, bigBlind)
+    : { bigBlind, actor: null, potBb: 0, investedBb: [] };
+  return {
+    ...row,
+    ev0: row.ev0 === null ? null : row.ev0 * scale,
+    ev1: row.ev1 === null ? null : row.ev1 * scale,
+    actions: row.actions.map((v) => ({
+      ...v,
+      label: actionLabel(v.action, context),
+    })),
+  };
 }

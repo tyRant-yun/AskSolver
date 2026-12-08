@@ -1,3 +1,4 @@
+import { usesTypedPath } from "../../../contracts/solver/model-capabilities";
 import { displayBb } from "../../shared/poker-display";
 export type ActionSizeContext = {
   bigBlind?: number;
@@ -27,4 +28,28 @@ export function actionLabel(action: string, context?: ActionSizeContext) {
   if (increase <= 0) return exact;
   const percent = Math.round((increase / (context.potBb + call)) * 1000) / 10;
   return `${exact} · ${percent}%${call > 0 ? "跟注后底池" : "底池"}`;
+}
+
+/** Convert the same native ledger to the current hand's BB for nodes and reports. */
+export function nodeActionSizeContext(
+  model: string | undefined,
+  node: Omit<ActionSizeContext, "bigBlind">,
+  bigBlind = 100,
+): ActionSizeContext {
+  const sunk =
+    usesTypedPath(model) &&
+    ![
+      "native-postflop-paged/7",
+      "native-general-postflop-paged/8",
+      "native-compressed-postflop-paged/9",
+    ].includes(model ?? "")
+      ? Math.min(...node.investedBb)
+      : 0;
+  const scale = 100 / bigBlind;
+  return {
+    actor: node.actor,
+    bigBlind,
+    potBb: node.potBb * scale,
+    investedBb: node.investedBb.map((v) => (v - sunk) * scale),
+  };
 }

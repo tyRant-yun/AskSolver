@@ -4,11 +4,11 @@ import type { TurnPath } from "../../../contracts/solver/turn";
 import { readRangeComparison } from "./range-comparison-client";
 import {
   chanceReportMean,
+  displayChanceReportRow,
   reportRow,
   type ChanceReportRow,
   type ChanceReportView,
 } from "./chance-report";
-import { actionLabel } from "./action-label";
 
 type ChanceNode = {
   solution: { contentHash: string };
@@ -23,12 +23,14 @@ const number = (v: number | null, pct = false) =>
   v === null ? "未知" : pct ? `${(v * 100).toFixed(2)}%` : v.toFixed(4);
 export function ChanceReport({
   solution,
+  bigBlind = 100,
   view,
   onView,
   onNavigate,
   call,
 }: {
   solution: RealSolution;
+  bigBlind?: number;
   view: ChanceReportView;
   onView: (v: ChanceReportView | undefined) => void;
   onNavigate: (path: TurnPath, labels: string[]) => void;
@@ -104,6 +106,7 @@ export function ChanceReport({
             result.actions,
             result.actor,
           );
+          row.sizeContext = result.sizeContext;
         } catch (e) {
           row = {
             card: item.card,
@@ -132,7 +135,11 @@ export function ChanceReport({
       if (ticket.current === id) setBusy(false);
     }
   }
-  const sorted = [...rows].sort((a, b) => {
+  // Cache native values. Changing BB re-renders these values without stale scaled entries.
+  const displayRows = rows.map((row) =>
+    displayChanceReportRow(row, solution.queryModel, bigBlind),
+  );
+  const sorted = [...displayRows].sort((a, b) => {
     const x = a[view.sort],
       y = b[view.sort];
     if (x === null) return y === null ? 0 : 1;
@@ -200,9 +207,10 @@ export function ChanceReport({
       </button>
       <p role="status">{progress}</p>
       <p>
-        全牌域条件均值 OOP EV {number(chanceReportMean(rows, domain, "ev0"))} bb
-        · IP EV {number(chanceReportMean(rows, domain, "ev1"))} bb · OOP EQ{" "}
-        {number(chanceReportMean(rows, domain, "eq0"), true)}
+        全牌域条件均值 OOP EV{" "}
+        {number(chanceReportMean(displayRows, domain, "ev0"))} bb · IP EV{" "}
+        {number(chanceReportMean(displayRows, domain, "ev1"))} bb · OOP EQ{" "}
+        {number(chanceReportMean(displayRows, domain, "eq0"), true)}
         。未读全、失败、零到达不填零；不把此局部解称为全局GTO。
       </p>
       <div style={{ overflow: "auto", maxHeight: 440 }}>
@@ -242,10 +250,7 @@ export function ChanceReport({
                 <td>{number(row.eq1, true)}</td>
                 <td>
                   {row.actions
-                    .map(
-                      (v) =>
-                        `${actionLabel(v.action)} ${number(v.frequency, true)}`,
-                    )
+                    .map((v) => `${v.label} ${number(v.frequency, true)}`)
                     .join(" / ") || "当前无行动/未知"}
                 </td>
                 <td>{row.status}</td>

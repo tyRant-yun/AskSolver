@@ -41,23 +41,35 @@ export function StudySourceBrowser({
     const id = ++ticket.current;
     setResult(undefined);
     setError("");
-    if (!selected) return;
+    if (!selected || !/^(?:[2-9TJQKA][cdhs]){2}$/.test(combo)) {
+      setBusy(false);
+      return;
+    }
     setBusy(true);
-    call<SourceResult>("real_study_source_query", {
-      sourceId: selected,
-      path,
-      combo,
-      childStart,
-    })
-      .then((v) => {
-        if (ticket.current === id) setResult(v);
-      })
-      .catch((e) => {
+    void (async () => {
+      try {
+        for (let attempt = 0; ticket.current === id; attempt++) {
+          try {
+            const value = await call<SourceResult>("real_study_source_query", {
+              sourceId: selected,
+              path,
+              combo,
+              childStart,
+            });
+            if (ticket.current === id) setResult(value);
+            return;
+          } catch (e) {
+            if (ticket.current !== id) return;
+            if (!String(e).includes("RESOURCE_LIMIT") || attempt >= 20) throw e;
+            await new Promise((resolve) => setTimeout(resolve, 150));
+          }
+        }
+      } catch (e) {
         if (ticket.current === id) setError(String(e));
-      })
-      .finally(() => {
+      } finally {
         if (ticket.current === id) setBusy(false);
-      });
+      }
+    })();
     return () => {
       ++ticket.current;
     };

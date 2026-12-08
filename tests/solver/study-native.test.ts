@@ -239,11 +239,11 @@ test(
         await call("real_study_get", { studyId: study.id }),
         JSON.parse(JSON.stringify(study)),
       );
-      const presets =
-        await call<{ name: string; weights: Record<string, number> }[]>(
-          "real_range_presets",
-        );
-      assert.equal(presets[0].weights.AcAd, 3712.5);
+      const presets = await call<{
+        name: string;
+        weights: Record<string, number>;
+      }>("real_range_preset_get", { name: "真实小数预设" });
+      assert.equal(presets.weights.AcAd, 3712.5);
       const loaded = await call<RealSolution>("real_solution_load", {
         solutionId: solution.ref.id,
       });

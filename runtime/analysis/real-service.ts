@@ -736,7 +736,19 @@ export class RealAnalysisService {
     switch (name) {
       case "real_range_presets":
         parse(name);
-        return Object.values(state.rangePresets ?? {});
+        return Object.values(state.rangePresets ?? {}).map((v) => ({
+          name: v.name,
+          combos: Object.keys(v.weights).length,
+        }));
+      case "real_range_preset_get": {
+        const a = parse(name);
+        demand(
+          Object.hasOwn(state.rangePresets ?? {}, a.name),
+          "NOT_FOUND",
+          "范围预设不存在",
+        );
+        return state.rangePresets![a.name];
+      }
       case "real_range_preset_save": {
         const a = parse(name);
         validateRangeWeights(a.weights);
@@ -753,7 +765,7 @@ export class RealAnalysisService {
           configurable: true,
           writable: true,
         });
-        return Object.values(state.rangePresets);
+        return { name: a.name, combos: Object.keys(a.weights).length };
       }
       case "real_study_sources":
         parse(name);
