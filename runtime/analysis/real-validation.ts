@@ -1,3 +1,4 @@
+import { validateStudy } from "./study-validation.ts";
 import { usesTypedPath as usesTurnPath } from "../../contracts/solver/model-capabilities.ts";
 import { z } from "zod";
 import { hash } from "../store.ts";
@@ -21,6 +22,10 @@ export function validateRealState(s: RuntimeState) {
       throw Error("真实备份固定引用缺失");
     return value;
   };
+  for (const [id, study] of Object.entries(s.real.studies ?? {})) {
+    if (id !== study.id) throw Error("独立研究目录身份不同");
+    validateStudy(s.real, study, s.workspaceId);
+  }
   for (const [id, view] of Object.entries(s.real.views ?? {})) {
     const solution = fixed(s.real.solutions, view.solution),
       turn = usesTurnPath(solution.queryModel);

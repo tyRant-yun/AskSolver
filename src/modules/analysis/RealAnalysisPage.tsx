@@ -1,3 +1,6 @@
+import { StudySourceBrowser } from "./StudySourceBrowser";
+import { StudyLibraryPanel } from "./StudyLibraryPanel";
+import { studyRecordSchema, type StudyRecord } from "./study-library";
 import {
   usesNativeFile,
   hasStreetMenus,
@@ -259,6 +262,9 @@ function ResearchPage() {
   const routeSession = useRef(
     new URLSearchParams(location.search).get("session"),
   );
+  const [study, setStudy] = useState<StudyRecord>();
+  const studyId = useRef(new URLSearchParams(location.search).get("study"));
+  const studyLoading = useRef(!!studyId.current);
   const [research, setResearch] = useState<ResearchSession>();
   const [researchMode, setResearchMode] = useState<"original" | "hypothesis">(
     "original",
@@ -438,7 +444,7 @@ function ResearchPage() {
       loadedDraft.current = inputs;
       setDraft(inputs);
       if (researchRef.current) pinnedCase.current = c.ref;
-      if (!routeSession.current)
+      if (!routeSession.current && !studyId.current)
         history.replaceState(
           null,
           "",
@@ -451,7 +457,7 @@ function ResearchPage() {
     }
   }
   async function sync() {
-    if (!researchReady.current) return;
+    if (!researchReady.current || studyLoading.current) return;
     const state = await invoke<Workspace>("real_workspace_get", {
       ...(selectedId.current
         ? {
@@ -723,6 +729,94 @@ function ResearchPage() {
 
     researchReady.current = true;
     setMessage("已继续保存的假设；原报告与原节点保持固定。");
+  }
+  useEffect(() => {
+    if (!studyId.current) return;
+    let active = true;
+    void (async () => {
+      const record = studyRecordSchema.parse(
+        await invoke<StudyRecord>("real_study_get", {
+          studyId: studyId.current,
+        }),
+      );
+      if (!active) return;
+      setStudy(record);
+      if (record.input.caseRef) {
+        dirty.current = false;
+        await adopt(await readCase(record.input.caseRef));
+      }
+      const h = record.input;
+      const restored = {
+        ...initial,
+        ...h.draft,
+        streetMenus: h.draft.streetMenus
+          ? JSON.parse(h.draft.streetMenus)
+          : initial.streetMenus,
+      };
+      setDraft(restored);
+      dirty.current =
+        !h.caseRef ||
+        JSON.stringify(restored) !== JSON.stringify(loadedDraft.current);
+      if (h.view && !dirty.current)
+        await openSolution(h.view.solution.id, undefined, h.view);
+      follow.current =
+        h.jobId && h.caseRef
+          ? {
+              jobId: h.jobId,
+              caseHash: h.caseRef.contentHash,
+              opened: !!h.view,
+            }
+          : undefined;
+      studyLoading.current = false;
+      await sync();
+      setMessage("独立研究已恢复；保存记录与固定解均来自当前工作区。");
+    })().catch((e) => {
+      if (active) setMessage(String(e));
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+  async function saveStudy(copy: boolean) {
+    const view: ResearchView | undefined =
+      solution &&
+      !dirty.current &&
+      selected &&
+      solutionSpec?.situation.contentHash === selected.ref.contentHash
+        ? {
+            solution: solution.ref,
+            path,
+            turnPath,
+            labels: pathLabels,
+            player,
+            hand,
+            hero,
+            metric: matrixMetric,
+            showAll,
+            offset,
+          }
+        : undefined;
+    const record = await invoke<StudyRecord>("real_study_save", {
+      ...(!copy && study
+        ? { studyId: study.id, studyVersion: study.version }
+        : {}),
+      name: draft.name,
+      input: {
+        draft: { ...draft, streetMenus: JSON.stringify(draft.streetMenus) },
+        caseRef: !dirty.current ? selected?.ref : undefined,
+        view,
+        jobId: !dirty.current ? follow.current?.jobId : undefined,
+      },
+      copiedFrom: copy ? solution?.ref : study?.copiedFrom,
+    });
+    setStudy(record);
+    studyId.current = record.id;
+    history.replaceState(
+      null,
+      "",
+      `/solver/real?study=${encodeURIComponent(record.id)}`,
+    );
+    setMessage("独立研究已保存；刷新或重启后可从研究库打开。");
   }
   useEffect(() => {
     if (!routeSession.current) return;
@@ -1070,7 +1164,7 @@ function ResearchPage() {
         : {}),
     };
     const c =
-      selected && !routeSession.current
+      selected && !routeSession.current && !study?.copiedFrom
         ? await invoke<RealCase>("real_case_revise", {
             ...payload,
             caseId: `${selected.ref.id}@${selected.ref.version}`,
@@ -1891,6 +1985,19 @@ function ResearchPage() {
       {routeSession.current && !research && (
         <p role="status">{message || "正在恢复固定原决策与研究会话…"}</p>
       )}
+      {!routeSession.current && !practiceSource && (
+        <StudyLibraryPanel
+          current={study}
+          name={draft.name}
+          onName={(value) => update("name", value)}
+          onSave={saveStudy}
+          call={invoke}
+          onNew={() => {
+            location.href = "/solver/real";
+          }}
+        />
+      )}
+      {!practiceSource && <StudySourceBrowser call={invoke} />}
       <section
         className={s.examples}
         aria-label="研究案例"

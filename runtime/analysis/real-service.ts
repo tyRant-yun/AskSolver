@@ -1,3 +1,6 @@
+import { listStudySources, queryStudySource } from "./study-sources.ts";
+import { validateStudy } from "./study-validation.ts";
+import { studyRecordSchema } from "../../src/modules/analysis/study-library.ts";
 import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
@@ -478,6 +481,23 @@ export class RealAnalysisService {
         this.store.state.receipts[`${name}:${parsed.data.requestId}`]
       )
         return this.execute(name, raw);
+      if (name === "real_study_source_query") {
+        const a = realSchemas.real_study_source_query.parse(raw);
+        const data = await queryStudySource(binary, this.store.directory, a);
+        demand(
+          !this.store.state.independent,
+          "INFORMATION_RESTRICTED",
+          "独立作答期间不可读取研究来源",
+        );
+        return {
+          ok: true,
+          contractVersion,
+          workspaceId: this.store.state.workspaceId,
+          data,
+          revision: this.store.state.revision,
+          artifactRefs: [],
+        };
+      }
       if (name === "real_turn_solution_query") {
         const a = parsed.data as RealInputs["real_turn_solution_query"],
           solution = this.find(this.store.state, "solutions", a.solutionId);
@@ -713,6 +733,48 @@ export class RealAnalysisService {
       return v;
     };
     switch (name) {
+      case "real_study_sources":
+        parse(name);
+        return listStudySources();
+      case "real_study_source_query":
+        throw new RealFault("UNSUPPORTED_INPUT", "来源查询需要异步业务入口");
+      case "real_study_list":
+        parse(name);
+        return Object.values(state.studies ?? {}).reverse();
+      case "real_study_get": {
+        const a = parse(name);
+        const study = state.studies?.[a.studyId];
+        demand(study, "NOT_FOUND", "独立研究不存在，请恢复原备份");
+        validateStudy(state, study!, s.workspaceId);
+        return study;
+      }
+      case "real_study_save": {
+        const a = parse(name);
+        const old = a.studyId ? state.studies?.[a.studyId] : undefined;
+        demand(!a.studyId || old, "NOT_FOUND", "独立研究不存在");
+        demand(
+          old ? old.version === a.studyVersion : a.studyVersion === undefined,
+          "RESEARCH_CONFLICT",
+          "独立研究已更新，请重新打开或另存副本",
+        );
+        demand(
+          old || Object.keys(state.studies ?? {}).length < 2000,
+          "RESOURCE_LIMIT",
+          "独立研究目录已达容量",
+        );
+        const study = studyRecordSchema.parse({
+          id: old?.id ?? `study-${crypto.randomUUID()}`,
+          version: (old?.version ?? 0) + 1,
+          workspaceId: s.workspaceId,
+          name: a.name,
+          updated: new Date().toISOString(),
+          input: a.input,
+          copiedFrom: a.copiedFrom ?? old?.copiedFrom,
+        });
+        validateStudy(state, study, s.workspaceId);
+        (state.studies ??= {})[study.id] = study;
+        return study;
+      }
       case "real_research_get":
       case "real_research_list":
       case "real_research_fork":

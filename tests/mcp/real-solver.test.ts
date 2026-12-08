@@ -87,6 +87,18 @@ test(
       const listing = await client.listTools();
       for (const name of Object.keys(realTools))
         assert.ok(listing.tools.some((t) => t.name === name));
+      const study = await call<{ id: string }>("real_study_save", {
+        name: "MCP 独立研究",
+        input: { draft: { name: "MCP 独立研究" } },
+      });
+      await call("real_study_list");
+      await call("real_study_get", { studyId: study.id });
+      await call("real_study_sources");
+      const invalidSource = await raw("real_study_source_query", {
+        sourceId: "unknown",
+        combo: "AcAd",
+      });
+      assert.equal(invalidSource.ok, false);
       const cap = await call<{ installed: boolean; dataKind: string }>(
         "real_capabilities",
       );

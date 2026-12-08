@@ -39,6 +39,8 @@ import type { ResearchView, ResearchSession } from "./research-context.ts";
 export { researchViewSchema } from "./research-context.ts";
 export type { ResearchView } from "./research-context.ts";
 
+import { studyRecordSchema, type StudyRecord } from "./study-library.ts";
+
 export const realContract = "riverline-real-analysis/1" as const;
 const id = z.string().min(1);
 const writeInput = baseInput.required({
@@ -96,6 +98,26 @@ const configuration = {
     .max(8),
 };
 export const realSchemas = {
+  real_study_sources: baseInput.strict(),
+  real_study_source_query: baseInput
+    .extend({
+      sourceId: id,
+      path: z.array(z.number().int().min(0).max(255)).max(32).default([0]),
+      combo: z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/),
+      childStart: z.number().int().min(0).max(255).default(0),
+    })
+    .strict(),
+  real_study_list: baseInput.strict(),
+  real_study_get: baseInput.extend({ studyId: id }).strict(),
+  real_study_save: writeInput
+    .extend({
+      studyId: id.optional(),
+      studyVersion: z.number().int().positive().optional(),
+      name: z.string().trim().min(1).max(200),
+      input: researchHypothesisSchema,
+      copiedFrom: refSchema.optional(),
+    })
+    .strict(),
   real_research_get: baseInput.extend({ sessionId: id }).strict(),
   real_research_list: baseInput.extend({ sessionId: id }).strict(),
   real_research_fork: writeInput.extend({ sessionId: id }).strict(),
@@ -211,6 +233,11 @@ export function usesTurnPath(model?: string) {
 }
 export type RealInputs = { [K in RealTool]: z.infer<(typeof realSchemas)[K]> };
 export const realTools: Record<RealTool, string> = {
+  real_study_sources: "列出有界只读来源目录及指标覆盖",
+  real_study_source_query: "按哈希查询来源候选频率，不将原始缓存当EV",
+  real_study_list: "列出独立研究目录，不依赖手牌或Bot",
+  real_study_get: "打开独立研究草稿与固定解",
+  real_study_save: "按版本保存命名独立研究，不覆盖原解",
   real_research_get: "读取固定原决策和独立研究会话",
   real_research_list: "列出同一原决策与报告的已保存假设",
   real_research_fork: "复制研究会话，隔离标签页与探索分支",
@@ -237,6 +264,10 @@ export const realTools: Record<RealTool, string> = {
   real_range_derive: "沿真实固定策略创建有来源的派生范围，不覆盖原解",
 };
 export const realReadTools = new Set<RealTool>([
+  "real_study_sources",
+  "real_study_source_query",
+  "real_study_list",
+  "real_study_get",
   "real_research_get",
   "real_research_list",
   "real_browse_get",
@@ -349,6 +380,7 @@ export type RealState = {
   solutions: Record<string, RealSolution>;
   views?: Record<string, ResearchView>;
   research?: Record<string, ResearchSession>;
+  studies?: Record<string, StudyRecord>;
 };
 export const realStateSchema = z
   .object({
@@ -359,5 +391,6 @@ export const realStateSchema = z
     solutions: z.record(z.string(), z.object({ ref: refSchema }).passthrough()),
     views: z.record(z.string(), researchViewSchema).optional(),
     research: z.record(z.string(), researchSessionSchema).optional(),
+    studies: z.record(z.string(), studyRecordSchema).optional(),
   })
   .strict();
