@@ -2,7 +2,7 @@
 
 ## 入口与所有权
 
-换环境先读[接续入口](docs/handoff-2026-12-04.md)，再查[状态](docs/current-status.md)与[计划](docs/development-plan.md)，按用户当前任务选择任务包。独立 Solver 首版见[原任务包](docs/task-packs/solver-study-v1-2026-12-08.md)，正式 UI 与翻前数据见[整合任务](docs/task-packs/solver-study-ui-integration-2026-12-08.md)，当前按[统一研究入口与可用性修复](docs/task-packs/unified-study-ux-repair-2026-12-08.md)执行，取消独立复盘模块并将其能力集成入研究；新正式 Bot 才从 N01 接续，不以其强度门阻挡独立研究产品。接口查[架构](docs/architecture.md)，启动查[运行](docs/running.md)。历史归档只作追溯；未变材料不重复全文读取。
+换环境先读[接续入口](docs/handoff-2026-12-04.md)，再查[状态](docs/current-status.md)与[计划](docs/development-plan.md)，按用户当前任务选择任务包。独立 Solver 首版见[原任务包](docs/task-packs/solver-study-v1-2026-12-08.md)，正式 UI 与翻前数据见[整合任务](docs/task-packs/solver-study-ui-integration-2026-12-08.md)，统一入口见[修复包](docs/task-packs/unified-study-ux-repair-2026-12-08.md)，当前按[完整配置与全屏研究体验](docs/task-packs/solver-complete-experience-2026-12-08.md)执行；新正式 Bot 才从 N01 接续，不以其强度门阻挡独立研究产品。接口查[架构](docs/architecture.md)，启动查[运行](docs/running.md)。历史归档只作追溯；未变材料不重复全文读取。
 
 - 产品拥有 UI、规则/手牌/会话、业务合同、持久化、作业和教学权限；Bot 仓拥有策略/适配，Solver 仓拥有原生引擎/数值门。
 - 固定组件先在源仓修改、验证、提交，再按精确提交更新 `components.lock.json` 与快照；运行 `npm run components:check`。保留冻结 HU Bot 与旧公开项目来源，不整仓覆盖。
