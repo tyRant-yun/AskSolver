@@ -47,7 +47,15 @@ export async function readRangeComparison({
     try {
       return (await callAnalysis<T>(await connectAnalysis(), tool, input)).data;
     } catch (error) {
-      if (String(error).includes("RESOURCE_LIMIT") && attempt < 20) {
+      // Loading an immutable solution also records evidence exposure. Automatic
+      // reports may advance the workspace between session GET and that POST.
+      // Retrying this fixed identity with a fresh revision never edits an input.
+      if (
+        (String(error).includes("RESOURCE_LIMIT") ||
+          (tool === "real_solution_load" &&
+            String(error).includes("REVISION_CONFLICT"))) &&
+        attempt < 20
+      ) {
         await new Promise((resolve) =>
           setTimeout(resolve, Math.min(250, 50 * (attempt + 1))),
         );

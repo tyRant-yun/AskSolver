@@ -99,6 +99,17 @@ test(
         weights: { AcAd: 3712.5 },
       });
       await call("real_range_presets");
+      const actualSource = await call<{
+        status: string;
+        actionEvBb: null;
+        node: { policySemanticsCertified: boolean };
+      }>("real_study_source_query", {
+        sourceId: "cfr-old-100bb-limp",
+        combo: "AhAs",
+      });
+      assert.equal(actualSource.status, "hash-verified-and-queried");
+      assert.equal(actualSource.actionEvBb, null);
+      assert.equal(actualSource.node.policySemanticsCertified, false);
       const invalidSource = await raw("real_study_source_query", {
         sourceId: "unknown",
         combo: "AcAd",
