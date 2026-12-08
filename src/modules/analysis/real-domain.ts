@@ -1,3 +1,4 @@
+import { preflopStudyInput } from "./preflop-study.ts";
 import { z } from "zod";
 import { baseInput, refSchema } from "./domain.ts";
 import type { Ref } from "./domain.ts";
@@ -98,6 +99,13 @@ const configuration = {
     .max(8),
 };
 export const realSchemas = {
+  real_preflop_query: baseInput.extend(preflopStudyInput.shape).strict(),
+  real_preflop_handoff: baseInput
+    .extend({
+      path: preflopStudyInput.shape.path,
+      board: preflopStudyInput.shape.board.unwrap(),
+    })
+    .strict(),
   real_range_presets: baseInput.strict(),
   real_range_preset_get: baseInput
     .extend({ name: z.string().trim().min(1).max(80) })
@@ -245,6 +253,8 @@ export function usesTurnPath(model?: string) {
 }
 export type RealInputs = { [K in RealTool]: z.infer<(typeof realSchemas)[K]> };
 export const realTools: Record<RealTool, string> = {
+  real_preflop_query: "浏览固定HU100BB候选翻前树、混频与双方条件范围",
+  real_preflop_handoff: "从闭合翻前路径与翻牌交接原始双方范围因子及账本",
   real_range_presets: "读取工作区命名范围预设摘要",
   real_range_preset_get: "按名称读取单项范围预设权重",
   real_range_preset_save: "保存具体组合与小数权重预设",
@@ -279,6 +289,8 @@ export const realTools: Record<RealTool, string> = {
   real_range_derive: "沿真实固定策略创建有来源的派生范围，不覆盖原解",
 };
 export const realReadTools = new Set<RealTool>([
+  "real_preflop_query",
+  "real_preflop_handoff",
   "real_range_presets",
   "real_range_preset_get",
   "real_study_sources",

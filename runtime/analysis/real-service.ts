@@ -1,3 +1,7 @@
+import {
+  queryPreflopStudy,
+  handoffPreflopStudy,
+} from "./preflop-study-source.ts";
 import { describeStudy } from "./study-catalog.ts";
 import { validateRangeWeights } from "../../src/modules/analysis/range-text.ts";
 import { listStudySources, queryStudySource } from "./study-sources.ts";
@@ -658,6 +662,8 @@ export class RealAnalysisService {
       const expose =
         exposeResults &&
         [
+          "real_preflop_query",
+          "real_preflop_handoff",
           "real_study_source_query",
           "real_solution_load",
           "real_solution_query",
@@ -734,6 +740,10 @@ export class RealAnalysisService {
       return v;
     };
     switch (name) {
+      case "real_preflop_query":
+        return queryPreflopStudy(parse(name));
+      case "real_preflop_handoff":
+        return handoffPreflopStudy({ ...parse(name), offset: 0, limit: 200 });
       case "real_range_presets":
         parse(name);
         return Object.values(state.rangePresets ?? {}).map((v) => ({
