@@ -27,4 +27,3 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
 document.addEventListener('input',e=>{if(e.target.closest('.panel')&&$('#dirty'))$('#dirty').textContent='修改尚未应用 · 配置草稿已变更'});
 document.addEventListener('pointerover',e=>{if(e.buttons===1&&e.target.matches('#editor .cell')){e.target.classList.add('selected');$('#dirty').textContent='修改尚未应用 · 范围草稿已变更'}});
 render();
-
