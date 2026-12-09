@@ -1,13 +1,16 @@
 # 当前架构与组件边界
 
+本页运行语义保留；当前职责与重建顺序以[三仓边界](repository-boundaries.md)和[新接续入口](handoff-2026-12-09.md)为准。
+
 ## 唯一业务权威
 
 ```mermaid
 flowchart LR
-  UI[练习 / 复盘 / 研究界面] --> Product[Node业务服务与权限]
+  UI[研究 / 训练 / 集成回放界面] --> Product[Node业务服务与权限]
   MCP[MCP客户端] --> Product
   Product --> Rules[PokerKit规则helper]
   Product --> Store[手牌 / journal / 固定制品]
+  Product --> Library[独立策略数据读取]
   Product --> Bot[Bot有界JSONL适配器]
   Product --> Solver[固定Rust Solver进程]
 ```
@@ -21,6 +24,10 @@ flowchart LR
 | 产品 `runtime/engines`                          | 进程监管、身份/哈希验证与有界读取适配               |
 | Bot `submission/hu_bot`、`adapters/riverline`   | 独立策略核心及产品/平台边界                         |
 | Solver `engines/postflop`、引擎schema与基准     | 引擎薄适配、原生协议/计算/查询和独立数值门          |
+
+## 策略数据与共享领域
+
+`src/domain/strategy`是策略包验证与公开动作条件范围的共同领域层，研究不再引用练习模块实现；旧play出口保留兼容。`runtime/strategy-library`通过安装登记定位包，包内manifest保留来源权威，具体来源适配与研究服务分离。当前仅既有HU100候选蓝图，统一Bot仓策略库及新发行合同尚待实现。
 
 ## 固定组件快照
 

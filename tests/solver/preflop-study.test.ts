@@ -1,3 +1,4 @@
+import { studyPreflopPackage } from "../../runtime/strategy-library/installed-catalog.ts";
 import { effectiveRange } from "../../src/modules/analysis/range-text.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -39,7 +40,7 @@ test("selected HU tree: complete browsing and two exact factor/ledger handoffs t
     // One read of the selected small source; no original CFR scan or SHA sweep.
     const source = JSON.parse(
       readFileSync(
-        ".data/reference-candidates/hu-price-bot-v05-20261203/new-no-rake/base/blueprint.json",
+        join(studyPreflopPackage().directory, "blueprint.json"),
         "utf8",
       ),
     );

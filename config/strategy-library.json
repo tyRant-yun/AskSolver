@@ -1,0 +1,15 @@
+{
+  "schema": "riverline-strategy-installation/1",
+  "studyPreflop": {
+    "id": "new-no-rake",
+    "version": "hu100-candidate-20261203"
+  },
+  "packages": [
+    {
+      "id": "new-no-rake",
+      "version": "hu100-candidate-20261203",
+      "format": "riverline-hu-blueprint/1",
+      "directory": "../.data/reference-candidates/hu-price-bot-v05-20261203/new-no-rake/base"
+    }
+  ]
+}

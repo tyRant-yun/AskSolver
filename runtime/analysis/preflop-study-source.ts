@@ -1,12 +1,13 @@
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
-import type { StrategyPack } from "../../src/modules/play/strategy.ts";
+import { studyPreflopPackage } from "../strategy-library/installed-catalog.ts";
+import type { StrategyPack } from "../../src/domain/strategy/pack.ts";
 import {
   derivePreflopRanges,
   buildFlopRangeHandoff,
   compatibleOpponentMass,
-} from "../../src/modules/play/preflop-ranges.ts";
+} from "../../src/domain/strategy/preflop-ranges.ts";
 import { comboHand } from "../../src/modules/analysis/workbench-data.ts";
 import type {
   PreflopStudyQuery,
@@ -73,9 +74,7 @@ let loaded:
   | undefined;
 function load() {
   if (loaded) return loaded;
-  const directory = resolve(
-    ".data/reference-candidates/hu-price-bot-v05-20261203/new-no-rake/base",
-  );
+  const { directory } = studyPreflopPackage();
   let raw: z.infer<typeof blueprint>;
   try {
     raw = blueprint.parse(

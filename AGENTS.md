@@ -2,15 +2,15 @@
 
 ## 入口与所有权
 
-换环境先读[接续入口](docs/handoff-2026-12-04.md)，再查[状态](docs/current-status.md)与[计划](docs/development-plan.md)，按用户当前任务选择任务包。独立 Solver 首版见[原任务包](docs/task-packs/solver-study-v1-2026-12-08.md)，正式 UI 与翻前数据见[整合任务](docs/task-packs/solver-study-ui-integration-2026-12-08.md)，统一入口见[修复包](docs/task-packs/unified-study-ux-repair-2026-12-08.md)，当前按[完整配置与全屏研究体验](docs/task-packs/solver-complete-experience-2026-12-08.md)执行；新正式 Bot 才从 N01 接续，不以其强度门阻挡独立研究产品。接口查[架构](docs/architecture.md)，启动查[运行](docs/running.md)。历史归档只作追溯；未变材料不重复全文读取。
+换环境先读[当前接续入口](docs/handoff-2026-12-09.md)、[三仓职责](docs/repository-boundaries.md)与[新产品设计基线](docs/design/solver-product-foundation-2026-12-09.md)，再查[状态](docs/current-status.md)和[计划](docs/development-plan.md)。当前整理见[任务包](docs/task-packs/repository-organization-2026-12-09.md)。旧12-04入口和旧UI任务包只按需追溯，不继续决定当前产品设计；先审计实际能力、交互原型和真实研究闭环，再切换/删除旧产品代码。接口查[架构](docs/architecture.md)，启动查[运行](docs/running.md)。未变材料不重复全文读取。
 
-- 产品拥有 UI、规则/手牌/会话、业务合同、持久化、作业和教学权限；Bot 仓拥有策略/适配，Solver 仓拥有原生引擎/数值门。
+- 产品拥有 UI、规则/手牌/会话、业务合同、持久化、作业和教学权限；Bot 仓拥有策略数据目录/版本/通用读取与Bot运行/适配，Solver 仓拥有算法/优化/benchmark/原生引擎/数值门；研究读策略库不依赖启动Bot。
 - 固定组件先在源仓修改、验证、提交，再按精确提交更新 `components.lock.json` 与快照；运行 `npm run components:check`。保留冻结 HU Bot 与旧公开项目来源，不整仓覆盖。
 - 保留用户改动、牌谱、来源和不可变解。不自行部署、参赛、推送、安装或改变外部状态。不提交密钥、用户数据、大树、依赖、日志；Git 不代替数据备份。
 
 ## 任务与并发
 
-- 2026-12-09当前优先[CPU实用加速与完整GPU求解](docs/task-packs/solver-cpu-gpu-2026-12-09.md)，承接[百倍性能目标](docs/task-packs/solver-performance-100x-2026-12-09.md)；性能进程在Solver源仓实现，产品集成由主Agent接纳。暂停新增神经/云端实验，先兑现CPU收益并实现完整GPU闭环，不改变旧发行模型语义，实测同输入同质量收益。
+- 2026-12-09当前先[三仓整理](docs/task-packs/repository-organization-2026-12-09.md)，后按新产品设计基线审计并重建。CPU已[正式接入产品](docs/task-packs/solver-cpu-product-delivery-2026-12-09.md)；GPU窄域实验尚未接入，不把实验HEAD自动更新为发行组件。旧[CPU/GPU任务](docs/task-packs/solver-cpu-gpu-2026-12-09.md)与[百倍目标](docs/task-packs/solver-performance-100x-2026-12-09.md)保留技术依据，暂停新增神经/云端实验。
 
 - 每个增量固定用户行为、范围、文件负责人和主验收；非阻断发现入队，收尾冻结功能。分工/验收模板按需查[执行规范](docs/execution-protocol.md)。
 - 默认单 Agent。合同已固定、文件不重叠且能与主线独立推进时，使用一名子 Agent 做限定审查或独立交付；否则串行。第二名子 Agent 须在任务包注明独立职责；最多一主两子，不递归委派。

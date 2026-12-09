@@ -1,18 +1,18 @@
 # Riverline Poker Coach
 
-Riverline 是本地德州扑克练习、复盘与研究产品。完成一手后自动展示已覆盖决定的分析、行动EV图和建议，可进入同一固定解研究，再返回原决定。
+Riverline 是独立 Solver 研究与扑克训练产品。用户已决定以现有 Solver 为基础重建 UI 和产品组织；当前完成三仓职责与策略读取整理，新工作台尚未实现，现有数据和旧解继续保留。研究与回放统一，不新增独立复盘模块。
 
-换环境先读[2026-12-04接续入口](docs/handoff-2026-12-04.md)，按[完整设计](docs/task-packs/bot-vnext-equilibrium-design-2026-12-04.md)及[任务清单](docs/task-packs/bot-vnext-plan-2026-12-04.json)从N01继续。当前已支持连续筹码SNG、条件范围及当前街多尺度复盘；全覆盖强均衡Bot、一般未来树、整手统一EV损失与真实LLM仍未完成。[当前能力与限制](docs/current-status.md)
+换环境从[当前接续入口](docs/handoff-2026-12-09.md)开始，先读[三仓职责](docs/repository-boundaries.md)、[设计基线](docs/design/solver-product-foundation-2026-12-09.md)与[本轮交付](docs/task-packs/repository-organization-2026-12-09.md)。旧N01正式Bot门不阻挡独立研究；后续先核对实际计算能力，再交原型与真实研究闭环。
 
 ## 三个项目
 
-| 仓库                                                               | 职责                                        |
-| ------------------------------------------------------------------ | ------------------------------------------- |
-| [poker_coach](https://github.com/tyRant-yun/poker_coach)           | 总产品、规则/数据权威、练习/复盘/研究、教学 |
-| [riverline-bot](https://github.com/tyRant-yun/riverline-bot)       | Bot策略、运行时、离线评估与适配             |
-| [riverline-solver](https://github.com/tyRant-yun/riverline-solver) | 真实引擎、协议、原生查询与独立数值验证      |
+| 仓库 | 职责 |
+| --- | --- |
+| [poker_coach](https://github.com/tyRant-yun/poker_coach) | 产品组织、设计、UI、功能模块、规则/业务作业、工作区和用户数据 |
+| [riverline-bot](https://github.com/tyRant-yun/riverline-bot) | 策略数据/翻前表/预制库的组织和通用读取，Bot运行/适配及评估 |
+| [riverline-solver](https://github.com/tyRant-yun/riverline-solver) | 算法、CPU/GPU优化、benchmark、数值核心、原生格式/查询与生成导出 |
 
-产品通过[组件锁](components.lock.json)消费固定兼容快照。相关源码在对应组件仓库开发，验证后按固定提交升级产品。
+产品按[组件锁](components.lock.json)消费精确源版本；当前Solver CPU切片`d6e762e`已接入，GPU仍为实验。大型策略制品与用户数据不进入Git。策略库独立于运行Bot，统一发行尚待实现；现版翻前候选按`config/strategy-library.json`登记安装位置。
 
 ## 启动
 
@@ -26,7 +26,7 @@ npm run build
 npm start
 ```
 
-打开[整手练习](http://127.0.0.1:5174/play)。可选HU Bot需要相邻克隆 `riverline-bot` 并执行 `npm run bot:setup -- ../riverline-bot`，来源须匹配组件锁。已有安装更新后重新构建并重启服务。安装、开发模式和数据位置见[运行与使用](docs/running.md)。
+打开[独立研究](http://127.0.0.1:5174/solver/real)；[整手练习](http://127.0.0.1:5174/play)保留为可选入口。可选HU Bot需要相邻克隆 `riverline-bot` 并执行 `npm run bot:setup -- ../riverline-bot`，来源须匹配组件锁。已有安装更新后重新构建并重启服务。安装、开发模式和数据位置见[运行与使用](docs/running.md)。
 
 ## 文档入口
 

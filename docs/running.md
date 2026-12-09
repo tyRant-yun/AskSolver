@@ -98,3 +98,10 @@ Git备份不包含运行数据。策略库尚未纳入整手/研究导出，原�
 `npm run solver:build`构建支持parallel的正式worker；`npm run solver:build:single`保留单线程构建入口。产品启动求解默认选择`min(16, max(1, 可用逻辑核-2))`个线程，仍只有一个原生求解槽，不增加同时作业数。启动服务前可在当前PowerShell设置`$env:RIVERLINE_SOLVER_THREADS='1'`（单线程）或其他不超过可用逻辑核的正整数；移除该进程环境覆盖用`Remove-Item Env:RIVERLINE_SOLVER_THREADS`。无效配置明确失败，单线程构建请求多线程也明确失败，不会静默回退并宣称加速。
 
 真实结果“计算质量与模型范围”显示已验证的实际CPU线程和执行后端；历史解无执行字段时不补猜测值。协议/模型/原生身份不变。源切片、实测与隔离体验地址见[CPU产品交付](task-packs/solver-cpu-product-delivery-2026-12-09.md)。
+
+
+## 翻前策略数据安装登记
+
+研究读取翻前候选不需要启动 Bot。默认使用 `config/strategy-library.json` 的 `studyPreflop` ID/版本查找安装目录，路径相对于登记文件所在目录；启动服务前可用 `RIVERLINE_STRATEGY_CATALOG` 指定另一份登记。现版适配仅支持既有 HU100 `new-no-rake` 候选蓝图，不代表任意策略包已接通。
+
+默认登记保留旧 `.data/reference-candidates/hu-price-bot-v05-20261203/new-no-rake/base` 位置，不搬迁用户数据。新机器需要另行恢复数据或登记其安装位置；Git 只包含登记与代码，不包含大型策略原件。缺失会明确报错，不自动换来源或填零；输入内容/身份变更后重启读取进程。包内 manifest 继续决定来源身份和候选性质，安装登记不提升质量。详见[三仓职责](repository-boundaries.md)。
