@@ -35,6 +35,7 @@ import { DiskStore, hash, ref } from "../store.ts";
 import { NativeNodeCache } from "../engines/native-access.ts";
 import { TurnNodeCache } from "../engines/turn-access.ts";
 import { TurnPageCache } from "../engines/turn-page-access.ts";
+import { closeResidentQueries } from "../engines/query-session.ts";
 import { turnSelection, projectTurnPage } from "./turn-query.ts";
 import { parseSolverInput, caseTreeHash } from "./model.ts";
 import type { SolverInput } from "./model.ts";
@@ -303,6 +304,7 @@ export class RealAnalysisService {
   close() {
     this.stopped = true;
     this.active?.run.interrupt();
+    void closeResidentQueries();
   }
   capabilities() {
     return {

@@ -10,6 +10,8 @@
 
 ## 任务与并发
 
+- 2026-12-09 新授权优先[面向产品的Solver能力与百倍体验](docs/task-packs/solver-product-enablement-100x-2026-12-09.md)：源端按解常驻/完整节点查询→报告→多街锁定→EV构成串行交付；主Agent保留分析、共享合同、产品接纳和提交，源进程不改产品与发行合同。100倍为同输入同质量实测挑战，不是已兑现结论；暂不扩大GPU/神经/云实验。
+
 - 2026-12-09当前先[三仓整理](docs/task-packs/repository-organization-2026-12-09.md)，后按新产品设计基线审计并重建。CPU已[正式接入产品](docs/task-packs/solver-cpu-product-delivery-2026-12-09.md)；GPU窄域实验尚未接入，不把实验HEAD自动更新为发行组件。旧[CPU/GPU任务](docs/task-packs/solver-cpu-gpu-2026-12-09.md)与[百倍目标](docs/task-packs/solver-performance-100x-2026-12-09.md)保留技术依据，暂停新增神经/云端实验。
 
 - 每个增量固定用户行为、范围、文件负责人和主验收；非阻断发现入队，收尾冻结功能。分工/验收模板按需查[执行规范](docs/execution-protocol.md)。

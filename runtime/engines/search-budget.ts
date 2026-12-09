@@ -1,4 +1,5 @@
 let active = false;
+export const hasEngineSearch = () => active;
 /** One native search across all workspaces/providers in this runtime process. */
 export function takeEngineSearchSlot() {
   if (active) throw Error("RESOURCE_LIMIT: 原生求解槽已满");

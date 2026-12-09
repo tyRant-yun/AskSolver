@@ -36,3 +36,11 @@
 ## 阶段交付
 
 源仓记录 `docs/PERFORMANCE-CPU-GPU.md`，持续更新实际能力、主负载和结果。先交CPU可接入切片，再交GPU完整闭环与扩展结果；阶段回报不能把100倍标达成。最终给可运行代码/命令、前后收益、质量/资源、支持范围、产品接入状态和剩余瓶颈。用户要的是实际等待缩短；研究活动本身不是交付收益。
+
+## 文献补充：JESolver / Tammelin
+
+用户询问JESolver及论文是否纳入。2026-12-09主Agent检索产品/源仓，未见专门JESolver调研或算法对照；当前为固定上游DCFR，并非已实现JESolver。现在纳入阅读与候选比较，不打断已进行CPU/GPU实现。
+
+优先读作者主页 https://jeskola.net/jesolver_beta/ 、命令文档 https://jesolver.com/cmdref.html 及其明确引用的2015论文 https://ijcai.org/proceedings/2015/0097.pdf 。关注CFR+/regret-matching+、线性加权平均、定点/分块/预测压缩与访问/预取；命令页中的adaptive precision、SIMD、NUMA、compression是公开能力，不是内部实现源码。论文解决限注HU，不能直接把规模/速度结论外推我们的无限注离散树。
+
+源报告应明确逐项“现有上游已具备/部分相关/缺失/有价值待测”，尤其区分DCFR与CFR+，不把任何CFR家族实现都叫纳入JESolver。若收敛轮数或内存带宽确为热点，再选择小型同树同质量对照；不机械替换算法、不重复现有u16压缩或SIMD实验。需要同时考虑每轮成本与到目标轮数。公开论文不是完整商业引擎实现说明，不能宣称复现了未公开机制。

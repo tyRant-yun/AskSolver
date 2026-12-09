@@ -9,6 +9,7 @@
 | 项目职责、状态和合同归谁 | [架构](architecture.md) |
 | 下一步做什么、哪些旧任务仍未完成 | [开发计划](development-plan.md) |
 | Solver 为什么这样设计、踩过哪些坑 | [产品决策与问题记录](design/solver-product-decisions-2026-12-09.md) |
+| 换电脑后如何恢复三仓开发快照 | [换电脑接续](handoff-home-2026-12-09.md) |
 | 翻前数据、EV原点、来源 | [数据来源](data-sources.md) |
 | 旧Poker Agent哪些可采用 | [采用分析](poker-agent-adoption.md) |
 | 哪些测试实际运行过 | [验证证据](validation.md) |

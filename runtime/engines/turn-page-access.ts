@@ -23,6 +23,8 @@ import type {
 import { hash } from "../store.ts";
 import type { TurnContext } from "./turn-access.ts";
 import { takeNativeQuerySlot } from "./query-budget.ts";
+import { queryCompleteNode, hasPinnedQuerySession } from "./query-session.ts";
+import { completeNodePage } from "../analysis/complete-node-page.ts";
 import {
   compressedPostflopPageQuerySchema,
   compressedPostflopPageSchema,
@@ -239,31 +241,60 @@ export class TurnPageCache {
       return;
     }
     const existing = this.pending.get(key);
-    if (existing) return existing;
+    if (existing) {
+      await existing;
+      if (
+        budget &&
+        (budget.signal.aborted || budget.deadlineAtUnixMs <= Date.now())
+      )
+        throw Error("BUDGET_EXHAUSTED: native query deadline");
+      return;
+    }
     const release = takeNativeQuerySlot();
     const work = (async () => {
-      const f = stage(c, p, s);
-      try {
-        await new Promise<void>((yes, no) =>
-          execFile(
-            binary,
-            ["query-turn-page", f.native, f.input, f.output],
-            {
-              windowsHide: true,
-              timeout,
-              ...(budget ? { signal: budget.signal } : {}),
-              maxBuffer: 65536,
-            },
-            (e, _o, err) =>
-              e ? no(Error(`UNSUPPORTED_INPUT: ${err || e.message}`)) : yes(),
-          ),
+      if (!hasPinnedQuerySession()) {
+        // Retain the fixed component's explicit legacy reader until S1 is accepted.
+        const f = stage(c, p, s);
+        try {
+          await new Promise<void>((yes, no) =>
+            execFile(
+              binary,
+              ["query-turn-page", f.native, f.input, f.output],
+              {
+                windowsHide: true,
+                timeout,
+                ...(budget ? { signal: budget.signal } : {}),
+                maxBuffer: 65536,
+              },
+              (error, _stdout, stderr) =>
+                error
+                  ? no(Error(`UNSUPPORTED_INPUT: ${stderr || error.message}`))
+                  : yes(),
+            ),
+          );
+          this.pages.set(key, validate(c, p, s, f.output));
+        } finally {
+          rmSync(f.directory, { recursive: true, force: true });
+        }
+      } else {
+        const node = await queryCompleteNode(c, p, budget);
+        const schema =
+          c.version === 9
+            ? compressedPostflopPageSchema
+            : c.version === 8
+              ? generalPostflopPageSchema
+              : c.version === 7
+                ? widePostflopPageSchema
+                : c.version === 6
+                  ? wideFlopPageSchema
+                  : turnPageSchema;
+        this.pages.set(
+          key,
+          schema.parse(completeNodePage(node, c.version ?? 4, s)),
         );
-        this.pages.set(key, validate(c, p, s, f.output));
-        while (this.pages.size > 12)
-          this.pages.delete(this.pages.keys().next().value!);
-      } finally {
-        rmSync(f.directory, { recursive: true, force: true });
       }
+      while (this.pages.size > 12)
+        this.pages.delete(this.pages.keys().next().value!);
     })();
     this.pending.set(key, work);
     try {
