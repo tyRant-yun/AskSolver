@@ -8,9 +8,9 @@ import {
 } from "react-router-dom";
 import { handStudyUrl } from "./modules/analysis/study-routing";
 import { PlayPage } from "./modules/play/PlayPage";
-import { App } from "./app/App";
+
 import { RealAnalysisPage } from "./modules/analysis/RealAnalysisPage";
-import { LegacyGate } from "./modules/analysis/LegacyGate";
+
 import "./styles/global.css";
 
 const router = createBrowserRouter([
@@ -20,14 +20,9 @@ const router = createBrowserRouter([
   { path: "/solver/real", element: <RealAnalysisPage /> },
   { path: "/solver", element: <OldSolverRoute /> },
   { path: "/legacy", element: <Navigate to="/solver/real" replace /> },
-  {
-    path: "*",
-    element: (
-      <LegacyGate>
-        <App />
-      </LegacyGate>
-    ),
-  },
+  // Retired teaching, prototype and review pages no longer mount their old shell.
+  { path: "/review", element: <LegacyHandRoute /> },
+  { path: "*", element: <Navigate to="/solver/real" replace /> },
 ]);
 function OldSolverRoute() {
   const location = useLocation();

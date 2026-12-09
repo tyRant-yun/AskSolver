@@ -90,8 +90,10 @@ function sourceLocation(id: CandidateId) {
     : new URL(sourceFiles[id].file, import.meta.url);
 }
 
-export function defaultLocalHuSource(): CandidateId | "existing" {
-  return existsSync(sourceLocation("hu-v1")) ? "hu-v1" : "existing";
+export function defaultLocalHuSource(): CandidateId | null {
+  if (existsSync(sourceLocation("hu-v1"))) return "hu-v1";
+  if (existsSync(sourceLocation("hu-open-fold"))) return "hu-open-fold";
+  return null;
 }
 const refs = new Map<
   CandidateId,

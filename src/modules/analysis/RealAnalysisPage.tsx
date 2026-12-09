@@ -28,7 +28,6 @@ import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import type { NodeFilters } from "./hand-classification";
 import { rangeText, effectiveStudyRanges } from "./range-text";
-import { StudySourceBrowser } from "./StudySourceBrowser";
 import { StudyLibraryPanel } from "./StudyLibraryPanel";
 import { studyRecordSchema, type StudyRecord } from "./study-library";
 import {
@@ -334,24 +333,29 @@ function ResearchPage() {
         new URLSearchParams(location.search).get("preflop"),
       ).data,
   );
-  const [defaultPreflop, setDefaultPreflop] =
-    useState<PreflopStudySource>("existing");
-  const preflopDataset = preferredPreflop ?? defaultPreflop;
+  const [defaultPreflop, setDefaultPreflop] = useState<PreflopStudySource>();
+  const [preflopReady, setPreflopReady] = useState(false);
+  const preflopDataset = preferredPreflop ?? defaultPreflop ?? "hu-v1";
   useEffect(() => {
     let current = true;
+    const finish = (source?: PreflopStudySource | null) => {
+      if (!current) return;
+      setDefaultPreflop(source ?? undefined);
+      setPreflopReady(true);
+    };
     void connectAnalysis().then(
-      (connection) => {
-        if (current)
-          setDefaultPreflop(connection.defaultHuPreflopSource ?? "existing");
-      },
-      () => {
-        /* existing runtime connection handling reports an unavailable server */
-      },
+      (connection) => finish(connection.defaultHuPreflopSource),
+      () => finish(),
     );
     return () => {
       current = false;
     };
   }, []);
+  useEffect(() => {
+    if (preflopReady && !preferredPreflop && !defaultPreflop) {
+      setPhase("postflop");
+    }
+  }, [preflopReady, preferredPreflop, defaultPreflop]);
   const preflopSource = useRef("");
   const [rangeContext, setRangeContext] = useState(0);
   const [reportView, setReportView] = useState<ChanceReportView>();
@@ -1951,11 +1955,11 @@ function ResearchPage() {
       {fisherCompact ? (
         <>
           <header className="hu-product-nav">
-            <a href="/solver/real?layout=fisher" className="hu-product-brand">
+            <a href="/solver/real" className="hu-product-brand">
               riverline
             </a>
             <nav aria-label="主导航">
-              <a href="/solver/real?layout=fisher" aria-current="page">
+              <a href="/solver/real" aria-current="page">
                 研究
               </a>
               <a href="/play">练习</a>
@@ -2090,7 +2094,7 @@ function ResearchPage() {
         open={recordsOpen}
         onClose={() => setRecordsOpen(false)}
       />
-      {phase === "preflop" && (
+      {phase === "preflop" && (preferredPreflop || defaultPreflop) && (
         <PreflopStudy
           dataset={preflopDataset}
           onDataset={setPreflopDataset}
@@ -2161,7 +2165,6 @@ function ResearchPage() {
                 [
                   ["hu-v1", "HU 翻前参考 V1"],
                   ["hu-open-fold", "HU Open/Fold（无 Limp）"],
-                  ["existing", "HU 100BB · 多尺寸翻前参考"],
                 ] as const
               ).map(([id, label]) => (
                 <button
@@ -2175,7 +2178,6 @@ function ResearchPage() {
                   {label}
                 </button>
               ))}
-              {!practiceSource && <StudySourceBrowser call={invoke} />}
             </>
           }
           saved={
@@ -2632,7 +2634,7 @@ function ResearchPage() {
 
               {fisherCompact && (
                 <div className="hu-tool-links">
-                  <a href="/solver/real?layout=fisher&new=1">新建研究</a>
+                  <a href="/solver/real?new=1">新建研究</a>
                   <button
                     type="button"
                     disabled={busy}

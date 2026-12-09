@@ -3,7 +3,7 @@ import type { RealTool } from "./real-domain";
 export type Connection = {
   workspaceId: string;
   token: string;
-  defaultHuPreflopSource?: "hu-v1" | "existing";
+  defaultHuPreflopSource?: "hu-v1" | "hu-open-fold" | null;
   revision: number;
 };
 export async function connectAnalysis(): Promise<Connection> {

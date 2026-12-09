@@ -12,12 +12,6 @@ export function ProductNav() {
           <NavLink to="/play">练习</NavLink>
           <NavLink to="/solver/real">研究</NavLink>
         </nav>
-        <details>
-          <summary>更多</summary>
-          <div>
-            <a href="/learn">课程与示例</a>
-          </div>
-        </details>
       </header>
       <ClientUpdateNotice />
     </>

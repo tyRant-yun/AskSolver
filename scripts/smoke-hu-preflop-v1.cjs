@@ -184,7 +184,9 @@ async function smoke() {
     await choose("全下");
     await choose("跟注");
     await expect(title.getByText(/全下跟注 · 跑完公共牌/)).toBeVisible();
-    await source.selectOption("existing");
+    await expect(source.locator('option[value="existing"]')).toHaveCount(0);
+    await page.goto(url + "?preflop=existing");
+    await expect(source).toHaveValue("existing");
     await expect(
       actions.getByRole("button", { name: /^加注至 2 bb/ }),
     ).toBeVisible({ timeout: 30000 });
@@ -225,7 +227,7 @@ async function smoke() {
             "default HU V1",
             "169 hand classes",
             "open and limp jams",
-            "switch legacy research source",
+            "legacy source remains available only by explicit link",
             "explicit pot/stack and board handoff",
             "no uncaught browser errors",
           ],

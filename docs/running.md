@@ -60,7 +60,7 @@ npm run components:check
 
 翻前/翻牌未获自动评价时仍保留问题和事实，手工预设不等于原手已评分。翻前数据导入是报告内高级入口，普通练习无需先填写策略表。
 
-旧 `/solver` 是合成示例工作台，`/learn`为历史教学模块，与真实研究的[能力边界](current-status.md)区分。
+旧 `/solver`、`/legacy` 和退役教学入口不再加载旧页面；研究统一进入 `/solver/real`。`/hands` 与旧复盘入口保留牌谱浏览兼容路径。
 
 ## 开发、数据与备份
 
@@ -114,5 +114,5 @@ Git备份不包含运行数据。策略库尚未纳入整手/研究导出，原�
 
 两份本机 HU 翻前候选数据不进入 Git。已获授权的本机可在
 `runtime/analysis/data/` 保留 `hu-preflop-v1.json` 与 `hu-preflop-open-fold.json`，
-或通过 `RIVERLINE_LOCAL_HU_DATA` 指向包含这两个文件的目录。有带 Limp 文件时默认使用该候选；缺失时显示旧来源入口，其覆盖仍取决于既有本机策略包。明确选择缺失候选时提示安装，不用旧数据冒充。候选不用于评分。
+或通过 `RIVERLINE_LOCAL_HU_DATA` 指向包含这两个文件的目录。优先带 Limp 候选，其次无 Limp 候选。没有两份当前候选时直接进入翻后配置，不读取旧来源。明确选择缺失候选时提示安装，不用旧数据冒充。候选不用于评分。
 有本机候选文件后才运行 `npm run test:hu-local`，公共的 `npm run test:solver` 不依赖它们。

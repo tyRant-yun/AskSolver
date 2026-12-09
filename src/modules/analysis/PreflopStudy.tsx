@@ -202,11 +202,13 @@ function PreflopSourceWorkbench({
                   onDataset(e.target.value as PreflopStudySource)
                 }
               >
-                {Object.entries(preflopSourceNames).map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
+                {Object.entries(preflopSourceNames)
+                  .filter(([id]) => id !== "existing" || dataset === id)
+                  .map(([id, name]) => (
+                    <option key={id} value={id}>
+                      {name}
+                    </option>
+                  ))}
               </select>
             </label>
           ),
