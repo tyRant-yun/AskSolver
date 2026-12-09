@@ -1,4 +1,4 @@
-import { actionColor } from "./action-colors";
+import { actionPaint as actionColor } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 export function ComboFrequencies({
   actions,

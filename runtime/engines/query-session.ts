@@ -5,7 +5,11 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { solverModel } from "../../contracts/solver/model-capabilities.ts";
-import { turnNodeSchema, type TurnPath } from "../../contracts/solver/turn.ts";
+import {
+  turnNodeSchema,
+  turnPathSchema,
+  type TurnPath,
+} from "../../contracts/solver/turn.ts";
 import { validateNode } from "../analysis/native-node.ts";
 import { hash } from "../store.ts";
 import type { PagedTurnContext } from "./turn-page-access.ts";
@@ -471,5 +475,278 @@ export function queryNativeReportChunk(
         }
       }
     return chunk;
+  });
+}
+
+const attributionSix = z.array(z.number().finite()).length(6);
+const attributionRow = z.discriminatedUnion("coverage", [
+  z
+    .object({
+      combo: z.string().regex(/^(?:[2-9TJQKA][shdc]){2}$/),
+      coverage: z.literal("available"),
+      probabilities: attributionSix,
+      contributions: attributionSix,
+      totalEv: z.number().finite(),
+      nodeEv: z.number().finite(),
+    })
+    .strict(),
+  z
+    .object({
+      combo: z.string().regex(/^(?:[2-9TJQKA][shdc]){2}$/),
+      coverage: z.literal("zero-reach"),
+      probabilities: z.null(),
+      contributions: z.null(),
+    })
+    .strict(),
+]);
+const attributionSchema = z
+  .object({
+    path: turnPathSchema,
+    categories: z.tuple([
+      z.literal("hero-fold"),
+      z.literal("opponent-first-decision-fold"),
+      z.literal("opponent-later-fold"),
+      z.literal("no-new-investment-showdown"),
+      z.literal("passive-investment-showdown"),
+      z.literal("aggressive-investment-showdown"),
+    ]),
+    sides: z
+      .array(
+        z
+          .object({
+            player: z.union([z.literal(0), z.literal(1)]),
+            rows: z.array(attributionRow).max(1176),
+          })
+          .strict(),
+      )
+      .length(2),
+    visitedNodes: z.number().int().min(1).max(4096),
+    exact: z.literal(true),
+    origin: z.literal("current-node-gross-return-minus-future-own-investment"),
+    probabilityTolerance: z.literal(0.0001),
+    evAbsoluteToleranceCentibb: z.literal(0.01),
+    evRelativeTolerance: z.literal(0.00001),
+  })
+  .strict();
+export const hasPinnedAttribution = () =>
+  hasPinnedQuerySession() &&
+  componentLock.components.solver.files.some((f) =>
+    f.productPath.endsWith("/src/attribution.rs"),
+  );
+export function queryNativeAttribution(
+  c: PagedTurnContext,
+  path: TurnPath,
+  limit: number,
+  budget: QueryDeadline,
+) {
+  if (!hasPinnedAttribution())
+    throw Error("UNSUPPORTED_INPUT: 正式 Solver 暂未安装 EV 归因");
+  return withResident(c, budget, async (_current, call) => {
+    const raw = await call({ operation: "attribution", path, limit });
+    identity(c, raw);
+    const a = attributionSchema.parse(
+      z.object({ attribution: z.unknown() }).parse(raw).attribution,
+    );
+    const comboKey = (v: string) => [v.slice(0, 2), v.slice(2)].sort().join("");
+    if (
+      hash(a.path) !== hash(path) ||
+      a.visitedNodes > limit ||
+      !([0, 1] as const).every((p) => {
+        const rs = a.sides.find((s) => s.player === p)?.rows;
+        if (
+          !rs ||
+          rs.length !== c.counts[p] ||
+          rs.length !== c.cards[p].length ||
+          new Set(rs.map((r) => comboKey(r.combo))).size !== rs.length ||
+          !rs.every((r, i) => comboKey(r.combo) === comboKey(c.cards[p][i]))
+        )
+          return false;
+        return rs.every(
+          (r) =>
+            r.coverage === "zero-reach" ||
+            (r.probabilities.every(
+              (n) => n >= 0 && n <= 1 + a.probabilityTolerance,
+            ) &&
+              Math.abs(r.probabilities.reduce((s, x) => s + x, 0) - 1) <=
+                a.probabilityTolerance &&
+              Math.abs(
+                r.contributions.reduce((s, x) => s + x, 0) - r.totalEv,
+              ) <= 1e-6 &&
+              Math.abs(r.totalEv - r.nodeEv) <=
+                a.evAbsoluteToleranceCentibb +
+                  a.evRelativeTolerance * Math.abs(r.nodeEv)),
+        );
+      })
+    )
+      throw Error("ARTIFACT_INCOMPLETE: 终局归因身份或数值守恒不一致");
+    return a;
+  });
+}
+
+/** Exact conditional runout of the existing fixed strategy; never resizes or re-solves a tree. */
+export function querySelectedRiverAttribution(
+  c: PagedTurnContext,
+  path: TurnPath,
+  riverCards: readonly string[],
+  player: 0 | 1,
+  limit: number,
+  actionIndex: number | undefined,
+  budget: QueryDeadline,
+) {
+  if (
+    !hasPinnedQuerySession() ||
+    !Number.isInteger(limit) ||
+    limit < 1 ||
+    limit > 4096
+  )
+    throw Error("UNSUPPORTED_INPUT: invalid conditional runout query");
+  const chosen = new Set(riverCards);
+  if (!chosen.size || chosen.size !== riverCards.length || chosen.size > 48)
+    throw Error("UNSUPPORTED_INPUT: 指定河牌列表须非空且没有重复");
+  return withResident(c, budget, async (_current, call) => {
+    const read = async (where: TurnPath) => {
+      const raw = await call({ operation: "node", path: where });
+      identity(c, raw);
+      return validateComplete(
+        c,
+        where,
+        z.object({ node: z.unknown() }).parse(raw).node,
+      );
+    };
+    const root = await read(path);
+    if (
+      root.terminal ||
+      root.board.length !== 4 ||
+      root.board.some((card) => chosen.has(card))
+    )
+      throw Error(
+        "UNSUPPORTED_INPUT: 指定河牌只适用于转牌未结束的节点及未出现的牌",
+      );
+    if (
+      actionIndex !== undefined &&
+      (root.player !== player || !root.actions[actionIndex])
+    )
+      throw Error("UNSUPPORTED_INPUT: 当前行动方没有该行动");
+    const size = c.counts[player];
+    type Branch = {
+      path: TurnPath;
+      river: boolean;
+      aggression: boolean;
+      passive: boolean;
+      opponentTurns: number;
+      folder?: 0 | 1;
+    };
+    const initial: Branch = {
+      path,
+      river: false,
+      aggression: false,
+      passive: false,
+      opponentTurns: 0,
+    };
+    const states = [initial];
+    const counts = Array.from({ length: size }, () => Array<number>(6).fill(0));
+    const evs = counts.map(() => Array<number>(6).fill(0));
+    let visitedNodes = 0;
+    while (states.length) {
+      const branch = states.pop()!;
+      if (++visitedNodes > limit)
+        throw Error("RESOURCE_LIMIT: 指定河牌归因超出节点预算");
+      const n = branch === initial ? root : await read(branch.path);
+      if (n.terminal) {
+        if (!branch.river) continue;
+        const cls =
+          branch.folder === player
+            ? 0
+            : branch.folder !== undefined
+              ? branch.opponentTurns > 0
+                ? 2
+                : 1
+              : branch.aggression
+                ? 5
+                : branch.passive
+                  ? 4
+                  : 3;
+        for (let i = 0; i < size; i++) {
+          const rootWeight = root.compatibleWeights[player][i];
+          if (rootWeight <= 0) continue;
+          // Exactly one river is chosen from 44 remaining after both private pairs.
+          const fraction = n.compatibleWeights[player][i] / (44 * rootWeight);
+          const payoff =
+            n.ev[player][i] - (n.invested[player] - root.invested[player]);
+          counts[i][cls] += fraction;
+          evs[i][cls] += fraction * payoff;
+        }
+      } else if (n.kind === "chance") {
+        if (branch.river || n.board.length !== 4)
+          throw Error("ARTIFACT_INCOMPLETE: 河牌归因意外进入其它发牌分支");
+        for (const { card } of n.chanceCards) {
+          if (chosen.has(card))
+            states.push({
+              ...branch,
+              path: [...branch.path, { kind: "deal", card }],
+              river: true,
+            });
+        }
+      } else {
+        if (n.player === null)
+          throw Error("ARTIFACT_INCOMPLETE: 决策缺少行动方");
+        n.actions.forEach((action, index) => {
+          if (
+            branch === initial &&
+            actionIndex !== undefined &&
+            index !== actionIndex
+          )
+            return;
+          const fold = action === "Fold";
+          // A fold before the river cannot reach the conditioning event.
+          if (fold && !branch.river) return;
+          states.push({
+            path: [...branch.path, { kind: "action", index }],
+            river: branch.river,
+            aggression:
+              branch.aggression ||
+              (n.player === player && /^(Bet|Raise|AllIn)\(/.test(action)),
+            passive:
+              branch.passive || (n.player === player && action === "Call"),
+            opponentTurns:
+              branch.opponentTurns + Number(!fold && n.player !== player),
+            folder: fold ? n.player! : undefined,
+          });
+        });
+      }
+    }
+    const rows = counts.flatMap((parts, i) => {
+      const event = parts.reduce((sum, value) => sum + value, 0);
+      if (event <= 0) return [];
+      if (
+        !Number.isFinite(event) ||
+        event > Math.min(1, chosen.size / 44) + 1e-6
+      )
+        throw Error("ARTIFACT_INCOMPLETE: 指定河牌的到达质量不守恒");
+      const probabilities = parts.map((part) => part / event);
+      const contributions = evs[i].map((part) => part / event / 100);
+      const totalEv = contributions.reduce((sum, amount) => sum + amount, 0);
+      if (
+        !Number.isFinite(totalEv) ||
+        Math.abs(probabilities.reduce((sum, x) => sum + x, 0) - 1) > 1e-8
+      )
+        throw Error("ARTIFACT_INCOMPLETE: 指定河牌归因不守恒");
+      return [
+        {
+          combo: c.cards[player][i],
+          coverage: "available" as const,
+          probabilities,
+          contributions,
+          totalEv,
+          nodeEv: root.ev[player][i] / 100,
+          event,
+        },
+      ];
+    });
+    return {
+      rows,
+      visitedNodes,
+      action: actionIndex === undefined ? undefined : root.actions[actionIndex],
+    };
   });
 }

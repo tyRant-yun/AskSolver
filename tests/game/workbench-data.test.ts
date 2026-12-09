@@ -1,3 +1,4 @@
+import { equityStrategyBuckets } from "../../src/modules/analysis/equity-strategy-buckets.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -5,6 +6,7 @@ import {
   comboHand,
   equityBucket,
   filterEquityRows,
+  matchesEquityFilter,
   handComboDetails,
   rangeClasses,
   rangeResultRows,
@@ -208,4 +210,42 @@ test("range matrices infer missing hand labels without changing immutable input 
     0.7,
   );
   assert.deepEqual(rows, snapshot);
+});
+
+test("Fisher equity cuts are disjoint at 30/50/75 and keep legacy saved filters", () => {
+  assert.equal(matchesEquityFilter(0.299, "0-30"), true);
+  assert.equal(matchesEquityFilter(0.3, "0-30"), false);
+  assert.equal(matchesEquityFilter(0.3, "30-50"), true);
+  assert.equal(matchesEquityFilter(0.5, "30-50"), false);
+  assert.equal(matchesEquityFilter(0.5, "50-75"), true);
+  assert.equal(matchesEquityFilter(0.75, "50-75"), false);
+  assert.equal(matchesEquityFilter(1, "75-100"), true);
+  assert.equal(matchesEquityFilter(0.26, "25-50"), true);
+  assert.equal(matchesEquityFilter(null, "0-30"), false);
+  assert.equal(matchesEquityFilter(null, "all"), true);
+});
+
+test("details buckets include 100%, preserve combo weights, and do not hide unknown mass", () => {
+  const row = (combo: string, p: number | null, equity: number | null) => ({
+    combo,
+    conditionalProbability: p,
+    equity,
+    evBb: null,
+  });
+  const rows = [
+    row("AcAd", 0.1, 0),
+    row("KcKd", 0.4, 0.5),
+    row("QcQd", 0.2, 1),
+    row("JcJd", 0.3, null),
+    row("TcTd", 0, 0.1),
+  ];
+  const b = equityStrategyBuckets(rows, 4);
+  assert.deepEqual(b.groups, [[rows[0]], [], [rows[1]], [rows[2]]]);
+  assert.equal(b.total, 1);
+  assert.equal(b.known, 0.7);
+  assert.equal(
+    equityStrategyBuckets([...rows, row("9c9d", null, 0.2)], 4).total,
+    null,
+  );
+  assert.throws(() => equityStrategyBuckets(rows, 0), RangeError);
 });

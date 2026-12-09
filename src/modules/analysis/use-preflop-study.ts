@@ -1,14 +1,25 @@
 import { useEffect, useState } from "react";
-import type { PreflopStudyNode } from "./preflop-study";
+import type { PreflopStudyNode, PreflopStudySource } from "./preflop-study";
 import { callAnalysis, connectAnalysis } from "./client";
 
-export function usePreflopStudy(path: number[], player?: 0 | 1) {
+export function usePreflopStudy(
+  path: number[],
+  player?: 0 | 1,
+  dataset?: PreflopStudySource,
+  revision = 0,
+  enabled = true,
+) {
   const [value, setValue] = useState<PreflopStudyNode>();
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   useEffect(() => {
     let active = true;
     setValue(undefined);
+    if (!enabled) {
+      setError("");
+      setLoading(false);
+      return;
+    }
     setError("");
     setLoading(true);
     void (async () => {
@@ -19,7 +30,7 @@ export function usePreflopStudy(path: number[], player?: 0 | 1) {
           await callAnalysis<PreflopStudyNode>(
             await connectAnalysis(),
             "real_preflop_query",
-            { path, player, offset, limit: 200 },
+            { path, player, dataset, offset, limit: 200 },
           )
         ).data;
         result = result
@@ -38,6 +49,6 @@ export function usePreflopStudy(path: number[], player?: 0 | 1) {
     return () => {
       active = false;
     };
-  }, [JSON.stringify(path), player]);
+  }, [JSON.stringify(path), player, dataset, revision, enabled]);
   return { value, error, loading };
 }

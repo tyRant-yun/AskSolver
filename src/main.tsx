@@ -9,7 +9,6 @@ import {
 import { handStudyUrl } from "./modules/analysis/study-routing";
 import { PlayPage } from "./modules/play/PlayPage";
 import { App } from "./app/App";
-import { AnalysisPage } from "./modules/analysis/AnalysisPage";
 import { RealAnalysisPage } from "./modules/analysis/RealAnalysisPage";
 import { LegacyGate } from "./modules/analysis/LegacyGate";
 import "./styles/global.css";
@@ -19,7 +18,8 @@ const router = createBrowserRouter([
   { path: "/play", element: <PlayPage /> },
   { path: "/hands", element: <LegacyHandRoute /> },
   { path: "/solver/real", element: <RealAnalysisPage /> },
-  { path: "/solver", element: <AnalysisPage /> },
+  { path: "/solver", element: <OldSolverRoute /> },
+  { path: "/legacy", element: <Navigate to="/solver/real" replace /> },
   {
     path: "*",
     element: (
@@ -29,6 +29,10 @@ const router = createBrowserRouter([
     ),
   },
 ]);
+function OldSolverRoute() {
+  const location = useLocation();
+  return <Navigate to={`/solver/real${location.search}`} replace />;
+}
 function LegacyHandRoute() {
   const location = useLocation();
   return <Navigate replace to={handStudyUrl(location.search)} />;

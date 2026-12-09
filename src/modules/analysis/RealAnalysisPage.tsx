@@ -1,7 +1,13 @@
+import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
 import { PreflopStudy } from "./PreflopStudy";
+import {
+  preflopStudySource,
+  preflopSourceNames,
+  type PreflopStudySource,
+} from "./preflop-study";
 import { useHandStudy } from "./use-hand-study";
 import { HandStudyContext } from "./HandStudyContext";
 import { HandRecordsDrawer } from "./HandRecordsDrawer";
@@ -10,6 +16,8 @@ import { initialStudyPhase } from "./study-routing";
 import { StudyToolbar } from "./StudyToolbar";
 import "./study-theme.css";
 import "./study-experience.css";
+import "./hu-visual-motion.css";
+import "./hu-semantic-themes.css";
 import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
@@ -27,7 +35,7 @@ import {
   usesNativeFile,
   hasStreetMenus,
 } from "../../../contracts/solver/model-capabilities.ts";
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { returnKey, draftKey } from "../play/research-navigation";
 import type { ResearchSession, ResearchHypothesis } from "./research-context";
@@ -36,6 +44,9 @@ import { connectAnalysis } from "./client";
 import { Board, ComboCards } from "../../shared/ui";
 import { CardSlots } from "../../shared/CardSlots";
 import { ResearchWorkbench } from "./ResearchWorkbench";
+import type { HuAttribution } from "./HuAttributionView";
+import { attributeFixedAction } from "./hu-action-attribution";
+import { FisherHuWorkbench } from "./FisherHuWorkbench";
 
 import { centibb, parseRiverTree } from "./river-tree-draft";
 import { scaleEvRow } from "../../shared/poker-display";
@@ -63,6 +74,12 @@ import {
   generalPostflopProfileSchema,
   compressedPostflopProfileSchema,
 } from "../../../contracts/solver/general-postflop.ts";
+
+const HuCrossFlopReport = lazy(() =>
+  import("./HuCrossFlopReport").then((module) => ({
+    default: module.HuCrossFlopReport,
+  })),
+);
 
 type Workspace = {
   browse?: ResearchView;
@@ -218,12 +235,87 @@ async function readRange(reference: Ref) {
   return parts.join("\n");
 }
 
+function replaceStudyLocation(
+  data: unknown,
+  unused: string,
+  url?: string | URL | null,
+) {
+  if (url && new URLSearchParams(location.search).get("layout") === "fisher") {
+    const target = new URL(url, location.href);
+    if (target.origin === location.origin && target.pathname === "/solver/real")
+      target.searchParams.set("layout", "fisher");
+    history.replaceState(data, unused, target);
+  } else history.replaceState(data, unused, url);
+}
+
 export function RealAnalysisPage() {
   const route = useLocation();
   return <ResearchPage key={route.pathname + route.search} />;
 }
 function ResearchPage() {
+  const fisherLayout = true;
+  const huThemeKey = "riverline.hu.theme.v1";
+  const [huVisual, setHuVisual] = useState<"day" | "matte" | "glass">(() => {
+    const url = new URLSearchParams(window.location.search).get("huVisual");
+    if (url === "day" || url === "classic") return "day";
+    if (url === "night" || url === "matte") return "matte";
+    if (url === "glass") return "glass";
+    try {
+      const saved = window.localStorage.getItem(huThemeKey);
+      if (saved === "day" || saved === "matte") return saved;
+    } catch {
+      /* storage may be unavailable */
+    }
+    return window.matchMedia("(prefers-color-scheme: dark)").matches
+      ? "matte"
+      : "day";
+  });
+  const changeHuTheme = (value: "day" | "matte") => {
+    setHuVisual(value);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("huVisual")) {
+      url.searchParams.delete("huVisual");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    try {
+      window.localStorage.setItem(huThemeKey, value);
+    } catch {
+      /* available for this visit */
+    }
+  };
+  const themeSwitch = (
+    <div className="hu-theme-switch" role="group" aria-label="工作台配色">
+      <button
+        type="button"
+        aria-pressed={huVisual === "day"}
+        onClick={() => changeHuTheme("day")}
+      >
+        日间
+      </button>
+      <button
+        type="button"
+        aria-pressed={huVisual !== "day"}
+        onClick={() => changeHuTheme("matte")}
+      >
+        夜间
+      </button>
+    </div>
+  );
+
   const handStudy = useHandStudy();
+  const [huToolsOpen, setHuToolsOpen] = useState(false);
+  const huToolsTrigger = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!huToolsOpen) return;
+    const onEscape = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setHuToolsOpen(false);
+        huToolsTrigger.current?.focus();
+      }
+    };
+    window.addEventListener("keydown", onEscape);
+    return () => window.removeEventListener("keydown", onEscape);
+  }, [huToolsOpen]);
   const [recordsOpen, setRecordsOpen] = useState(
     new URLSearchParams(location.search).has("records"),
   );
@@ -234,6 +326,32 @@ function ResearchPage() {
     initialStudyPhase(location.search),
   );
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [preferredPreflop, setPreflopDataset] = useState<
+    PreflopStudySource | undefined
+  >(
+    () =>
+      preflopStudySource.safeParse(
+        new URLSearchParams(location.search).get("preflop"),
+      ).data,
+  );
+  const [defaultPreflop, setDefaultPreflop] =
+    useState<PreflopStudySource>("existing");
+  const preflopDataset = preferredPreflop ?? defaultPreflop;
+  useEffect(() => {
+    let current = true;
+    void connectAnalysis().then(
+      (connection) => {
+        if (current)
+          setDefaultPreflop(connection.defaultHuPreflopSource ?? "existing");
+      },
+      () => {
+        /* existing runtime connection handling reports an unavailable server */
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, []);
   const preflopSource = useRef("");
   const [rangeContext, setRangeContext] = useState(0);
   const [reportView, setReportView] = useState<ChanceReportView>();
@@ -314,6 +432,12 @@ function ResearchPage() {
     })),
     [selected, setSelected] = useState<RealCase>(),
     [spec, setSpec] = useState<RealSpec>(),
+    [builtTree, setBuiltTree] = useState<{
+      draftKey: string;
+      caseHash: string;
+      estimatedBytes: number;
+      memoryLimitBytes: number;
+    }>(),
     [solution, setSolution] = useState<RealSolution>(),
     [solutionSpec, setSolutionSpec] = useState<RealSpec>(),
     [resultQuery, setQuery] = useState<Query>(),
@@ -438,7 +562,7 @@ function ResearchPage() {
       setDraft(inputs);
       if (researchRef.current) pinnedCase.current = c.ref;
       if (!routeSession.current && !studyId.current)
-        history.replaceState(
+        replaceStudyLocation(
           null,
           "",
           `/solver/real?case=${encodeURIComponent(c.ref.id)}${sourceId.current ? `&source=${encodeURIComponent(sourceId.current)}` : ""}${follow.current ? `&job=${encodeURIComponent(follow.current.jobId)}` : ""}`,
@@ -489,7 +613,7 @@ function ResearchPage() {
       setSolutionSpec(undefined);
       setQuery(undefined);
       setAggregate(undefined);
-      history.replaceState(null, "", "/solver/real");
+      replaceStudyLocation(null, "", "/solver/real");
       setMessage("原局面已不在当前工作区索引中，草稿保留，可另存为新作品。");
     }
     if (solutionId.current && !state.selectedSolution) {
@@ -806,7 +930,7 @@ function ResearchPage() {
     });
     setStudy(record);
     studyId.current = record.id;
-    history.replaceState(
+    replaceStudyLocation(
       null,
       "",
       `/solver/real?study=${encodeURIComponent(record.id)}`,
@@ -830,7 +954,7 @@ function ResearchPage() {
       }
       const url = new URL(location.href);
       url.searchParams.set("session", context.id);
-      history.replaceState(history.state, "", url.pathname + url.search);
+      replaceStudyLocation(history.state, "", url.pathname + url.search);
       routeSession.current = context.id;
       const pending = (() => {
         try {
@@ -1190,10 +1314,26 @@ function ResearchPage() {
     setMessage("局面与范围版本已保存。旧规格和旧解保持固定。");
     return c;
   }
+  function treeDraftKey() {
+    const {
+      maxSeconds: _time,
+      maxIterations: _iterations,
+      targetQuality: _quality,
+      ...tree
+    } = draft;
+    return JSON.stringify(tree);
+  }
+  const treeReady =
+    !!builtTree &&
+    builtTree.draftKey === treeDraftKey() &&
+    builtTree.caseHash === selected?.ref.contentHash;
   async function freeze(current = selected) {
     if (!current) throw Error("请先保存局面和范围");
-    if (dirty.current)
-      throw Error("请先保存草稿，避免把未保存输入当成求解规格");
+    if (
+      dirty.current &&
+      !(treeReady && builtTree?.caseHash === current.ref.contentHash)
+    )
+      throw Error("树或范围变更后，请重新保存输入并预检");
     const fixed = await invoke<RealSpec>("real_spec_create", {
       caseId: `${current.ref.id}@${current.ref.version}`,
       maxSeconds: Number(draft.maxSeconds),
@@ -1201,10 +1341,20 @@ function ResearchPage() {
       targetNashConvPotFraction: Number(draft.targetQuality) / 100,
     });
     setSpec(fixed);
-    const check = await invoke<{ supported: boolean; reason?: string }>(
-      "real_preflight",
-      { specId: fixed.ref.id },
-    );
+    const check = await invoke<{
+      supported: boolean;
+      reason?: string;
+      estimatedBytes: number;
+      memoryLimitBytes: number;
+    }>("real_preflight", { specId: fixed.ref.id });
+    if (check.supported)
+      setBuiltTree({
+        draftKey: treeDraftKey(),
+        caseHash: current.ref.contentHash,
+        estimatedBytes: check.estimatedBytes,
+        memoryLimitBytes: check.memoryLimitBytes,
+      });
+    else setBuiltTree(undefined);
     setMessage(
       check.supported
         ? "原生引擎预检通过，可以发起真实分析。"
@@ -1222,19 +1372,16 @@ function ResearchPage() {
     return j;
   }
   async function analyze() {
-    const current =
-      !selected ||
-      dirty.current ||
-      (routeSession.current && researchMode === "original")
-        ? await saveCase()
-        : selected;
+    const current = selected;
+    if (!current || !treeReady) throw Error("请先建树并预检内存，再开始分析");
     const fixed = await freeze(current),
       job = await start(fixed);
+    dirty.current = false;
     follow.current = { jobId: job.ref.id, caseHash: current.ref.contentHash };
     setInputsCollapsed(true);
     const url = new URL(location.href);
     url.searchParams.set("job", job.ref.id);
-    history.replaceState(null, "", url.pathname + url.search);
+    replaceStudyLocation(null, "", url.pathname + url.search);
   }
   async function openSolution(
     id: string,
@@ -1571,7 +1718,7 @@ function ResearchPage() {
     follow.current = undefined;
     const url = new URL(location.href);
     url.searchParams.delete("job");
-    history.replaceState(null, "", url.pathname + url.search);
+    replaceStudyLocation(null, "", url.pathname + url.search);
     setDraft((old) => ({ ...old, [key]: value }));
     if (key === "name" && typeof value === "string" && !researchRef.current)
       setStudyName(value);
@@ -1614,7 +1761,7 @@ function ResearchPage() {
     setMessage(
       "研究输入模板已加载，尚未求解；原始范围保留，公牌自动派生有效范围。",
     );
-    history.replaceState(null, "", "/solver/real?new=1");
+    replaceStudyLocation(null, "", "/solver/real?new=1");
   }
   function loadExample(index: number) {
     if (routeSession.current) {
@@ -1644,7 +1791,7 @@ function ResearchPage() {
     setPath([]);
     setTurnPath([]);
     setPathLabels([]);
-    history.replaceState(null, "", "/solver/real");
+    replaceStudyLocation(null, "", "/solver/real");
     setMessage("研究输入已加载。点击开始分析，由本机引擎计算结果。");
   }
   const origin = research?.origin;
@@ -1754,7 +1901,7 @@ function ResearchPage() {
     }
     const url = new URL(location.href);
     url.searchParams.set("session", copy.id);
-    history.replaceState(history.state, "", url.pathname + url.search);
+    replaceStudyLocation(history.state, "", url.pathname + url.search);
     lastSaved.current = "";
     blockedSave.current = false;
     setResearchConflict(false);
@@ -1771,6 +1918,14 @@ function ResearchPage() {
       !selected ||
       !solution ||
       selected.ref.contentHash !== solutionSpec?.situation.contentHash);
+  const fixedEditor =
+    fisherLayout &&
+    phase === "postflop" &&
+    !inputsCollapsed &&
+    (!handStudy.handId || !!handStudy.sessionId);
+  const fisherCompact =
+    fisherLayout &&
+    (phase === "preflop" || (inputsCollapsed && !!solution && !showingDraft));
   const currentJobs =
     workspace?.jobs.filter(
       (j) =>
@@ -1788,48 +1943,148 @@ function ResearchPage() {
       </main>
     );
   return (
-    <main className={`${s.page} riverline-study`}>
-      <ProductNav />
-      <StudyToolbar
-        name={
-          handStudy.hand
-            ? `原手第 ${handStudy.hand.number} 手 · 决定 ${(handStudy.decision ?? 0) + 1}`
-            : phase === "preflop"
-              ? "HU 100BB · 多尺寸翻前参考"
-              : studyName || draft.name
-        }
-        phase={phase}
-        inputAvailable={!handStudy.handId || !!handStudy.sessionId}
-        onLibrary={() => setLibraryOpen(true)}
-        onConfig={() => {
-          setPhase("postflop");
-          setInputsCollapsed(false);
-        }}
-        onSave={() =>
-          void run(async () => {
-            if (researchRef.current) {
-              await pendingSave.current?.();
-              await researchQueue.current;
-            } else await saveStudy(false);
-          })
-        }
-        busy={busy}
-      >
-        <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
-        {practiceSource && !research && (
-          <a
-            href={`/hands?hand=${practiceSource.handId}&decision=${practiceSource.sequence}`}
+    <main
+      className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
+      data-hu-visual={fisherLayout ? huVisual : undefined}
+      data-four-color={fisherLayout || undefined}
+    >
+      {fisherCompact ? (
+        <>
+          <header className="hu-product-nav">
+            <a href="/solver/real?layout=fisher" className="hu-product-brand">
+              riverline
+            </a>
+            <nav aria-label="主导航">
+              <a href="/solver/real?layout=fisher" aria-current="page">
+                研究
+              </a>
+              <a href="/play">练习</a>
+            </nav>
+            <div className="hu-nav-controls">
+              {themeSwitch}
+              <button type="button" onClick={() => setRecordsOpen(true)}>
+                手牌记录
+              </button>
+            </div>
+          </header>
+          <header className="hu-compact-bar" aria-label="HU 快捷工具">
+            <div className="hu-compact-identity">
+              <b>HU</b>
+              <span
+                title={
+                  phase === "preflop"
+                    ? preflopSourceNames[preflopDataset]
+                    : studyName || draft.name
+                }
+              >
+                {phase === "preflop"
+                  ? preflopSourceNames[preflopDataset]
+                  : studyName || draft.name}
+              </span>
+              {phase === "postflop" && dirty.current && (
+                <span className="hu-draft-note">未应用的输入</span>
+              )}
+            </div>
+            <div className="hu-compact-actions">
+              <button
+                type="button"
+                onClick={() => {
+                  setHuToolsOpen(false);
+                  setLibraryOpen(true);
+                }}
+              >
+                打开研究
+              </button>
+              <button
+                type="button"
+                disabled={!!handStudy.handId && !handStudy.sessionId}
+                onClick={() => {
+                  setHuToolsOpen(false);
+                  setPhase("postflop");
+                  setInputsCollapsed(false);
+                }}
+              >
+                修改局面
+              </button>
+              <button
+                type="button"
+                disabled={
+                  phase === "preflop" ||
+                  busy ||
+                  (!!handStudy.handId && !handStudy.sessionId)
+                }
+                onClick={() =>
+                  void run(async () => {
+                    if (researchRef.current) {
+                      await pendingSave.current?.();
+                      await researchQueue.current;
+                    } else await saveStudy(false);
+                  })
+                }
+              >
+                保存研究
+              </button>
+              {phase === "postflop" && (
+                <button
+                  type="button"
+                  aria-expanded={huToolsOpen}
+                  ref={huToolsTrigger}
+                  aria-controls="hu-tools"
+                  onClick={() => setHuToolsOpen((v) => !v)}
+                >
+                  更多
+                </button>
+              )}
+            </div>
+          </header>
+        </>
+      ) : (
+        <>
+          <ProductNav />
+
+          <StudyToolbar
+            name={
+              handStudy.hand
+                ? `原手第 ${handStudy.hand.number} 手 · 决定 ${(handStudy.decision ?? 0) + 1}`
+                : phase === "preflop"
+                  ? preflopSourceNames[preflopDataset]
+                  : studyName || draft.name
+            }
+            phase={phase}
+            inputAvailable={!handStudy.handId || !!handStudy.sessionId}
+            onLibrary={() => setLibraryOpen(true)}
+            onConfig={() => {
+              setPhase("postflop");
+              setInputsCollapsed(false);
+            }}
+            onSave={() =>
+              void run(async () => {
+                if (researchRef.current) {
+                  await pendingSave.current?.();
+                  await researchQueue.current;
+                } else await saveStudy(false);
+              })
+            }
+            busy={busy}
           >
-            返回原手牌
-          </a>
-        )}
-        <details className="study-secondary">
-          <summary>更多</summary>
-          <button disabled={busy} onClick={() => void run(backup)}>
-            导出研究
-          </button>
-        </details>
-      </StudyToolbar>
+            {themeSwitch}
+            <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
+            {practiceSource && !research && (
+              <a
+                href={`/hands?hand=${practiceSource.handId}&decision=${practiceSource.sequence}`}
+              >
+                返回原手牌
+              </a>
+            )}
+            <details className="study-secondary">
+              <summary>更多</summary>
+              <button disabled={busy} onClick={() => void run(backup)}>
+                导出研究
+              </button>
+            </details>
+          </StudyToolbar>
+        </>
+      )}
       <HandStudyContext value={handStudy} />
       <HandRecordsDrawer
         open={recordsOpen}
@@ -1837,6 +2092,8 @@ function ResearchPage() {
       />
       {phase === "preflop" && (
         <PreflopStudy
+          dataset={preflopDataset}
+          onDataset={setPreflopDataset}
           onHandoff={(value) => {
             ++loadTicket.current;
             ++openTicket.current;
@@ -1869,6 +2126,7 @@ function ResearchPage() {
               pot: String(value.pot / 100),
               stack: String(value.stack / 100),
               model: "compressed",
+              maxSeconds: "120",
               oop: rangeText(value.ranges[0]),
               ip: rangeText(value.ranges[1]),
             });
@@ -1877,10 +2135,8 @@ function ResearchPage() {
             setRangeContext((v) => v + 1);
             setPhase("postflop");
             setInputsCollapsed(false);
-            setMessage(
-              "已带入完整翻前条件范围和账本。修改后为自定义研究；未自动接纳到评分库。",
-            );
-            history.replaceState(null, "", "/solver/real?new=1");
+            setMessage("已带入双方翻前条件范围。翻后是独立研究，不计入评分。");
+            replaceStudyLocation(null, "", "/solver/real?new=1");
           }}
         />
       )}
@@ -1901,14 +2157,24 @@ function ResearchPage() {
           sources={
             <>
               {" "}
-              <button
-                onClick={() => {
-                  setPhase("preflop");
-                  setLibraryOpen(false);
-                }}
-              >
-                HU 100BB · 多尺寸翻前参考
-              </button>
+              {(
+                [
+                  ["hu-v1", "HU 翻前参考 V1"],
+                  ["hu-open-fold", "HU Open/Fold（无 Limp）"],
+                  ["existing", "HU 100BB · 多尺寸翻前参考"],
+                ] as const
+              ).map(([id, label]) => (
+                <button
+                  key={id}
+                  onClick={() => {
+                    setPreflopDataset(id);
+                    setPhase("preflop");
+                    setLibraryOpen(false);
+                  }}
+                >
+                  {label}
+                </button>
+              ))}
               {!practiceSource && <StudySourceBrowser call={invoke} />}
             </>
           }
@@ -2262,23 +2528,34 @@ function ResearchPage() {
             </div>
           </details>
         )}
-        {message && (
-          <div className={s.notice} role="status">
+        {message && !fixedEditor && (
+          <div
+            className={`${s.notice}${fisherCompact ? (/独立研究已保存|失败|错误|无法|不允许/.test(message) ? " hu-save-toast" : " hu-notice-offscreen") : ""}`}
+            role="status"
+          >
             {message}
           </div>
         )}
-        {nodeError && (
+        {nodeError && !fisherCompact && (
           <div className={s.notice} role="alert">
             {nodeError}
           </div>
         )}
-        {queryLoading && <p aria-live="polite">正在读取所选节点…</p>}
+        {queryLoading && !fisherCompact && (
+          <p aria-live="polite">正在读取所选节点…</p>
+        )}
         {(solution || research) && (
-          <small aria-label="研究位置保存状态" aria-live="polite">
+          <small
+            className={fisherCompact ? "hu-sr-status" : undefined}
+            aria-label="研究位置保存状态"
+            aria-live="polite"
+          >
             {browseStatus}
           </small>
         )}
-        <div className={`${s.layout} ${inputsCollapsed ? s.wide : ""}`}>
+        <div
+          className={`${s.layout} ${inputsCollapsed ? s.wide : ""}${fixedEditor ? " hu-editor-layout" : ""}`}
+        >
           {conflict && (
             <p role="alert">
               MCP或另一入口已更新输入；当前草稿保留。
@@ -2315,6 +2592,7 @@ function ResearchPage() {
               })
             }
             onAnalyze={() => void run(analyze)}
+            treeCheck={treeReady ? builtTree : undefined}
             message={message}
           />
           <section
@@ -2322,20 +2600,84 @@ function ResearchPage() {
             className={`${s.content} study-content`}
           >
             <details
-              className={`${s.panel} study-jobs`}
+              id={fisherCompact ? "hu-tools" : undefined}
+              hidden={fisherCompact && !huToolsOpen}
+              className={`${s.panel} study-jobs${fisherCompact ? " hu-tools-popup" : ""}`}
               open={
-                !solution ||
-                currentJobs.some((j) =>
-                  [
-                    "queued",
-                    "running",
-                    "postprocessing",
-                    "cancel_requested",
-                  ].includes(j.status),
-                )
+                fisherCompact
+                  ? huToolsOpen
+                  : !solution ||
+                    currentJobs.some((j) =>
+                      [
+                        "queued",
+                        "running",
+                        "postprocessing",
+                        "cancel_requested",
+                      ].includes(j.status),
+                    )
               }
             >
-              <summary>计算与结果</summary>
+              <summary
+                onClick={
+                  fisherCompact
+                    ? (e) => {
+                        e.preventDefault();
+                        setHuToolsOpen(false);
+                      }
+                    : undefined
+                }
+              >
+                计算与结果
+              </summary>
+
+              {fisherCompact && (
+                <div className="hu-tool-links">
+                  <a href="/solver/real?layout=fisher&new=1">新建研究</a>
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void run(backup)}
+                  >
+                    导出研究
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setHuToolsOpen(false);
+                      huToolsTrigger.current?.focus();
+                    }}
+                  >
+                    关闭
+                  </button>
+                  {practiceSource && !research && (
+                    <a
+                      href={`/hands?hand=${practiceSource.handId}&decision=${practiceSource.sequence}`}
+                    >
+                      返回原手牌
+                    </a>
+                  )}
+                  {solution && (
+                    <details className="hu-tools-detail">
+                      <summary>解的来源与能力</summary>
+                      <p>
+                        固定解 {solution.ref.id} ·{" "}
+                        {solution.quality === "target-met"
+                          ? "质量达标"
+                          : "精度目标未达"}
+                      </p>
+                      <p>
+                        转牌、河牌非终局可查询 EV
+                        构成；可用手牌支持阻挡对照和打法分组。节点锁定、EQR
+                        与跨翻牌聚合未开放。
+                      </p>
+                      <p>
+                        组合按当前节点条件概率计算，行动汇总按筛选后的范围加权。
+                      </p>
+                    </details>
+                  )}
+                </div>
+              )}
+
               {!currentJobs.length && <p>还没有真实作业。</p>}
               {currentJobs
                 .slice()
@@ -2395,6 +2737,48 @@ function ResearchPage() {
                           按原规格重试
                         </button>
                       )}
+                      {j.status === "failed" &&
+                        /budget-exceeded:\s*time|wall-time budget exceeded/i.test(
+                          j.error ?? "",
+                        ) &&
+                        (["extended", "preview"] as const)
+                          .filter(
+                            (mode) => mode === "extended" || j.iterations > 0,
+                          )
+                          .map((mode) => (
+                            <button
+                              key={mode}
+                              disabled={busy}
+                              onClick={() =>
+                                void run(async () => {
+                                  const next = await invoke<RealJob>(
+                                    "real_analysis_retry",
+                                    { jobId: j.ref.id, budgetMode: mode },
+                                  );
+                                  const caseHash = workspace?.specs.find(
+                                    (s) => s.ref.id === j.spec.id,
+                                  )?.situation.contentHash;
+                                  if (
+                                    caseHash &&
+                                    selected?.ref.contentHash === caseHash
+                                  )
+                                    follow.current = {
+                                      jobId: next.ref.id,
+                                      caseHash,
+                                    };
+                                  setMessage(
+                                    mode === "extended"
+                                      ? "已用同一局面延长时间重算。"
+                                      : "已按上次记录的轮数开始试算；未达目标的解会标注。",
+                                  );
+                                })
+                              }
+                            >
+                              {mode === "extended"
+                                ? "延长时间重试"
+                                : `先给试算结果（最多 ${j.iterations} 轮）`}
+                            </button>
+                          ))}
                     </div>
                   </div>
                 ))}
@@ -2442,528 +2826,815 @@ function ResearchPage() {
             )}
             {solution && !showingDraft && (
               <>
-                <section className={`${s.panel} study-result-panel`}>
-                  <div className={s.sectionHead}>
-                    <h2>策略研究</h2>
-                  </div>
-                  {(dirty.current ||
-                    (selected &&
-                      solutionSpec &&
-                      selected.ref.contentHash !==
-                        solutionSpec.situation.contentHash)) && (
-                    <p className={s.warning}>
-                      当前局面或范围与此固定解不同。这里保留旧输入的真实解；请用新规格重新分析，不会把旧值套到新输入。
-                    </p>
-                  )}
-                  <details>
-                    <summary>
-                      计算质量与模型范围 ·{" "}
-                      {solution.quality === "target-met"
-                        ? "质量达标"
-                        : "精度未达标"}
-                    </summary>
-                    <p
-                      className={
-                        solution.quality === "target-met" ? s.muted : s.warning
-                      }
-                    >
-                      {" "}
-                      {solution.quality === "target-met"
-                        ? "质量目标达标"
-                        : "质量目标未达到"}{" "}
-                      ·{" "}
-                      {solution.metricDefinition.quality ===
-                      "fixed-public-prefix-half-constrained-nashconv"
-                        ? "固定公共前缀下的约束 NashConv"
-                        : "NashConv"}{" "}
-                      {(solution.nashConvBb * evScale).toFixed(6)} bb
-                    </p>
-                    {solution.cpuExecution && (
-                      <p>
-                        实际 CPU · {solution.cpuExecution.threads} 线程 ·{" "}
-                        {solution.cpuExecution.backendId ===
-                        "upstream-dcfr-cpu-rayon/1"
-                          ? "并行"
-                          : "单线程"}
-                      </p>
-                    )}
-                  </details>
-                  {research && (
-                    <NodePath
-                      rootLabel={
-                        origin?.original && originalPath.length === 0
-                          ? "求解起点（原决策）"
-                          : "求解起点"
-                      }
-                      labels={readablePath(
+                {fisherLayout && (
+                  <>
+                    <FisherHuWorkbench
+                      key={solution.ref.contentHash}
+                      solution={solution}
+                      rows={matrixRows.map((row) => scaleEvRow(row, evScale))}
+                      path={path}
+                      turnPath={multiStreet ? turnPath : undefined}
+                      pathLabels={readablePath(
                         pathLabels,
                         currentPath,
                         selected?.board ?? origin?.facts.rootBoard ?? [],
-                      ).map((text, i) =>
-                        researchMode === "original" &&
-                        commonDepth > i &&
-                        i + 1 === originalPath.length
-                          ? `${text}（原决策）`
-                          : text,
                       )}
-                      onSelect={(depth) => {
-                        setBrowseStatus("正在保存研究位置与草稿…");
+                      player={player}
+                      actor={query?.node.actor ?? null}
+                      kind={
+                        !query
+                          ? "unavailable"
+                          : query.node.terminal
+                            ? "terminal"
+                            : query.node.kind === "chance"
+                              ? "chance"
+                              : "decision"
+                      }
+                      board={query?.node.board ?? []}
+                      pot={query ? query.node.potBb * evScale : null}
+                      actions={query?.node.actions ?? []}
+                      sizeContext={sizeContext}
+                      evScale={evScale}
+                      loading={
+                        !nodeError && (!query || queryLoading || matrixLoading)
+                      }
+                      error={nodeError}
+                      hero={hero}
+                      metric={matrixMetric}
+                      filters={
+                        nodeFilters?.identity ===
+                        filterIdentity(solution.ref, activePath, player)
+                          ? nodeFilters.value
+                          : undefined
+                      }
+                      onFilters={(value) =>
+                        setNodeFilters({
+                          identity: filterIdentity(
+                            solution.ref,
+                            activePath,
+                            player,
+                          ),
+                          value,
+                        })
+                      }
+                      onMetric={setMatrixMetric}
+                      onPlayer={(next) => {
+                        setPlayer(next);
+                        setOffset(0);
+                      }}
+                      onInspect={setHero}
+                      onRefresh={() => setQueryTick((n) => n + 1)}
+                      onDepth={(depth) => {
+                        if (depth === currentPath.length) return;
+                        setQuery(undefined);
                         desiredSave.current = "";
                         setPath(path.slice(0, depth));
                         setTurnPath(turnPath.slice(0, depth));
                         setPathLabels(pathLabels.slice(0, depth));
                         setOffset(0);
                       }}
-                    />
-                  )}
-                  {query && (
-                    <div className="study-node-nav">
-                      <div className={`${s.spotSummary} study-spot`}>
-                        <Board cards={query.node.board} />
-                        <strong>
-                          底池 {(query.node.potBb * evScale).toFixed(2)} bb
-                        </strong>
-                        <span>
-                          {query.node.kind === "decision"
-                            ? `${query.node.actor === 0 ? "OOP" : "IP"} 行动`
-                            : query.node.kind === "chance"
-                              ? "选择下一张公共牌"
-                              : "终局"}
-                        </span>
-                      </div>
-                      <div className={s.actions}>
-                        <button
-                          aria-pressed={player === 0}
-                          onClick={() => {
-                            setPlayer(0);
-                            setOffset(0);
-                          }}
-                        >
-                          OOP
-                        </button>
-                        <button
-                          aria-pressed={player === 1}
-                          onClick={() => {
-                            setPlayer(1);
-                            setOffset(0);
-                          }}
-                        >
-                          IP
-                        </button>
-                        {!research && (
-                          <button
-                            onClick={() => {
-                              setPath([]);
-                              setTurnPath([]);
-                              setPathLabels([]);
-                              setOffset(0);
-                            }}
-                          >
-                            回到根节点
-                          </button>
-                        )}
-                        {query.node.path.length > 0 && (
-                          <button
-                            onClick={() => {
-                              setPath(path.slice(0, -1));
-                              setTurnPath(turnPath.slice(0, -1));
-                              setPathLabels(pathLabels.slice(0, -1));
-                              setOffset(0);
-                            }}
-                          >
-                            上一步
-                          </button>
-                        )}
-                      </div>
-                      {!research && (
-                        <NodePath
-                          labels={
-                            research
-                              ? readablePath(
-                                  pathLabels,
-                                  currentPath,
-                                  solutionSpec
-                                    ? (selected?.board ??
-                                        origin?.facts.rootBoard ??
-                                        [])
-                                    : (origin?.facts.rootBoard ?? []),
-                                )
-                              : pathLabels
-                          }
-                          onSelect={(depth) => {
-                            setPath(path.slice(0, depth));
-                            setTurnPath(turnPath.slice(0, depth));
-                            setPathLabels(pathLabels.slice(0, depth));
-                            setOffset(0);
-                          }}
-                        />
-                      )}
-                      <p className="study-node-description">
-                        {query.node.terminal
-                          ? query.node.board.length === 4 &&
-                            query.node.investedBb[0] ===
-                              query.node.investedBb[1]
-                            ? "终局 · 已全下，后续河牌已枚举计入价值"
-                            : "终局"
-                          : query.node.kind === "chance"
-                            ? "选择下一张公共牌"
-                            : query.node.actor === 0
-                              ? "OOP 行动"
-                              : "IP 行动"}{" "}
-                        · 底池 {(query.node.potBb * evScale).toFixed(2)} bb
-                      </p>
-                      {query.node.kind === "chance" && (
-                        <section
-                          aria-label={
-                            query.node.board.length === 3
-                              ? "合法转牌"
-                              : "合法河牌"
-                          }
-                          className={s.chance}
-                        >
-                          <p className={s.muted}>
-                            概率按双方兼容私牌和当前路径计算。—
-                            表示路径不可达，0% 表示该发牌在当前范围中不可能。
-                          </p>
-                          <button
-                            onClick={() =>
+                      onContinue={(index) => {
+                        if (
+                          !query ||
+                          query.node.kind !== "decision" ||
+                          !query.node.actions[index]
+                        )
+                          return;
+                        setQuery(undefined);
+                        if (multiStreet)
+                          setTurnPath([...turnPath, { kind: "action", index }]);
+                        else setPath([...path, index]);
+                        setPathLabels([
+                          ...pathLabels,
+                          nodeLabel(query.node.actions[index]),
+                        ]);
+                        setOffset(0);
+                      }}
+                      onReport={
+                        multiStreet && query?.node.kind === "chance"
+                          ? () =>
                               setReportView({
                                 path: [...turnPath],
                                 labels: [...pathLabels],
                                 sort: "card",
                                 descending: false,
                               })
-                            }
-                          >
-                            打开同解公牌报告
-                          </button>
-                          <div className={s.chanceCards}>
-                            {query.node.chanceCards?.map((c) => (
-                              <button
-                                key={c.card}
-                                aria-label={`${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`}
-                                disabled={
-                                  c.probability === null || c.probability === 0
-                                }
-                                onClick={() => {
-                                  setQuery(undefined);
-                                  setTurnPath([
-                                    ...turnPath,
-                                    { kind: "deal", card: c.card },
-                                  ]);
-                                  setPathLabels([
-                                    ...pathLabels,
-                                    `${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`,
-                                  ]);
-                                  setOffset(0);
-                                }}
-                              >
-                                <Board cards={[c.card]} />
-                                <small>{pct(c.probability)}</small>
-                              </button>
-                            ))}
-                          </div>
-                        </section>
-                      )}
-                    </div>
-                  )}
-                  <button
-                    className="study-refresh"
-                    onClick={() => setQueryTick((t) => t + 1)}
-                  >
-                    重新读取节点
-                  </button>
-                  <ResearchWorkbench
-                    reportView={reportView}
-                    reportContent={
-                      reportView &&
-                      solution &&
-                      usesTurnPath(solution.queryModel) && (
-                        <ChanceReport
-                          bigBlind={displayBlind}
-                          solution={solution}
-                          view={reportView}
-                          onView={setReportView}
-                          call={invoke}
-                          onNavigate={(next, labels) => {
-                            setQuery(undefined);
-                            setTurnPath(next);
-                            setPath([]);
-                            setPathLabels(labels);
-                            setOffset(0);
-                          }}
-                        />
-                      )
-                    }
-                    evScale={evScale}
-                    rows={matrixRows.map((row) => scaleEvRow(row, evScale))}
-                    classes={aggregate?.classes ?? []}
-                    actions={query?.node.actions ?? []}
-                    sizeContext={sizeContext}
-                    heroRow={heroRow ? scaleEvRow(heroRow, evScale) : undefined}
-                    hero={hero}
-                    player={player}
-                    solutionId={solution.ref.id}
-                    path={path}
-                    turnPath={turnPath}
-                    board={
-                      query?.node.board ?? [
-                        ...(selected?.board ?? origin?.facts.rootBoard ?? []),
-                        ...turnPath.flatMap((step) =>
-                          step.kind === "deal" ? [step.card] : [],
-                        ),
-                      ]
-                    }
-                    loading={queryLoading || matrixLoading}
-                    error={nodeError}
-                    metric={matrixMetric}
-                    filters={
-                      nodeFilters?.identity ===
-                      filterIdentity(solution.ref, activePath, player)
-                        ? nodeFilters.value
-                        : undefined
-                    }
-                    onFilters={(value) =>
-                      setNodeFilters({
-                        identity: filterIdentity(
-                          solution.ref,
-                          activePath,
-                          player,
-                        ),
-                        value,
-                      })
-                    }
-                    onContinue={
-                      query?.node.actor !== null
-                        ? (index) => {
-                            setQuery(undefined);
-                            if (usesTurnPath(solution.queryModel))
-                              setTurnPath([
-                                ...turnPath,
-                                { kind: "action", index },
-                              ]);
-                            else setPath([...path, index]);
-                            setPathLabels([
-                              ...pathLabels,
-                              nodeLabel(query!.node.actions[index]),
-                            ]);
-                            setOffset(0);
-                          }
-                        : undefined
-                    }
-                    onSelectRangeCombo={(nextPlayer, combo) => {
-                      setPlayer(nextPlayer);
-                      setHero(combo);
-                    }}
-                    onMetric={setMatrixMetric}
-                    onInspect={setHero}
-                    pathLabels={pathLabels}
-                    nodeReady={!!query}
-                    onNavigatePath={(target) => {
-                      setQuery(undefined);
-                      setBrowseStatus("正在读取所选街道的固定节点…");
-                      desiredSave.current = "";
-                      setPath([...target.path]);
-                      setTurnPath(target.turnPath ? [...target.turnPath] : []);
-                      setPathLabels([...target.labels]);
-                      setOffset(0);
-                    }}
-                  />
-                  <CardSlots
-                    label="关注手牌"
-                    cards={hero.match(/.{2}/g) ?? []}
-                    count={2}
-                    dead={query?.node.board ?? []}
-                    onChange={(cards) => setHero(cards.join(""))}
-                  />
-                  <details>
-                    <summary>手牌代码输入</summary>
-                    <label>
-                      Hero 具体组合
-                      <input
-                        aria-label="Hero 具体组合"
-                        value={hero}
-                        onChange={(e) => setHero(e.target.value)}
-                      />
-                    </label>
-                  </details>
-                  <p className={s.muted}>
-                    EV 以当前引擎节点为原点，历史投入视为沉没；终局 EV
-                    包含未跟注返还，无抽水。组合比例在兼容私牌与当前路径上条件化，不是从根到达概率。
-                  </p>
-                  {!queryLoading && query && heroRow?.allocation && (
-                    <details>
-                      <summary>精确行动数值</summary>{" "}
-                      <table aria-label="Hero 行动比较">
-                        <thead>
-                          <tr>
-                            <th>行动</th>
-                            <th>频率</th>
-                            <th>行动 EV</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {heroRow.allocation.map((f, i) => (
-                            <tr key={i}>
-                              <td>{nodeLabel(query?.node.actions[i] ?? "")}</td>
-                              <td>{pct(f)}</td>
-                              <td>
-                                {bb(
-                                  heroRow.actionEvBb?.[i] === undefined
-                                    ? null
-                                    : heroRow.actionEvBb[i] * evScale,
-                                )}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </details>
-                  )}
-                  <details open={!!hand}>
-                    <summary>组合明细与派生范围</summary>
-                    <div className={s.actions}>
-                      <button
-                        onClick={() => {
-                          setHand("");
-                          setOffset(0);
-                        }}
-                      >
-                        全部组合
-                      </button>
-                      <button
-                        onClick={() => {
-                          setShowAll(!showAll);
-                          setOffset(0);
-                        }}
-                      >
-                        {showAll ? "只看输入范围" : "显示全部 1,326 组合"}
-                      </button>
-                      {aggregate?.frequencies.map((a) => (
-                        <span className={s.stat} key={a.action}>
-                          {nodeLabel(a.action)} {pct(a.frequency)}
-                        </span>
-                      ))}
-                    </div>
-                    <div
-                      className={s.tableWrap}
-                      role="region"
-                      aria-label="具体组合表"
-                    >
-                      <table>
-                        <thead>
-                          <tr>
-                            <th>具体组合</th>
-                            <th>输入 / 路径权重</th>
-                            <th>条件占比</th>
-                            <th>权益</th>
-                            <th>EV</th>
-                            <th>动作频率</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {query?.items.map((r) => (
-                            <tr key={r.combo} onClick={() => setHero(r.combo)}>
-                              <td>
-                                <ComboCards combo={r.combo} />
-                              </td>
-                              <td>
-                                {pct(r.inputWeight)} / {pct(r.ownReachWeight)}
-                              </td>
-                              <td>{pct(r.conditionalProbability)}</td>
-                              <td>{pct(r.equity)}</td>
-                              <td>
-                                {bb(r.evBb === null ? null : r.evBb * evScale)}
-                              </td>
-                              <td>
-                                {r.allocation
-                                  ? r.allocation
-                                      .map(
-                                        (n, i) =>
-                                          `${nodeLabel(query.node.actions[i])} ${pct(n)}`,
-                                      )
-                                      .join(" / ")
-                                  : r.availability === "dead"
-                                    ? "牌面冲突"
-                                    : r.availability === "unreachable"
-                                      ? "不可达"
-                                      : r.availability === "outside-input-range"
-                                        ? "不在输入范围"
-                                        : "该玩家当前不行动"}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                    <div className={s.actions}>
-                      <button
-                        disabled={offset === 0}
-                        onClick={() => setOffset(Math.max(0, offset - 30))}
-                      >
-                        上一页
-                      </button>
-                      <span>
-                        {offset + 1}–{Math.min(offset + 30, query?.total ?? 0)}{" "}
-                        / {query?.total ?? 0}
-                      </span>
-                      <button
-                        disabled={query?.nextOffset === null}
-                        onClick={() => setOffset(query?.nextOffset ?? 0)}
-                      >
-                        下一页
-                      </button>
-                      {query &&
-                        !multiStreet &&
+                          : undefined
+                      }
+                      onAttribution={
+                        multiStreet &&
+                        query &&
                         !query.node.terminal &&
-                        query.node.actions.map((action, index) => (
-                          <button
-                            key={action}
-                            onClick={() =>
-                              void run(async () => {
-                                const r = await invoke<{ ref: Ref }>(
-                                  "real_range_derive",
-                                  {
+                        query.node.board.length >= 4
+                          ? async (limit, actionIndex, riverCards) => {
+                              const ask = (
+                                path: TurnPath,
+                                selectedCards?: string[],
+                              ) =>
+                                readAttributionPages((offset) =>
+                                  invoke<HuAttribution>("real_ev_attribution", {
                                     solutionId: solution.ref.id,
                                     path,
-                                    action: index,
-                                  },
+                                    player,
+                                    limit,
+                                    offset,
+                                    ...(selectedCards
+                                      ? {
+                                          riverCards: selectedCards,
+                                          actionIndex,
+                                        }
+                                      : {}),
+                                  }),
                                 );
-                                setMessage(
-                                  `已沿固定行动保存派生范围 ${r.ref.id}；来源与原解保留，编辑它会创建新假设。`,
+                              if (riverCards?.length)
+                                return ask(turnPath, riverCards);
+                              if (actionIndex === undefined)
+                                return ask(turnPath);
+                              const action = query.node.actions[actionIndex];
+                              if (
+                                query.node.actor !== player ||
+                                !action ||
+                                matrixLoading
+                              )
+                                throw Error(
+                                  "请在范围加载完成后对当前行动方选择行动",
                                 );
-                              })
+                              const path: TurnPath = [
+                                ...turnPath,
+                                { kind: "action", index: actionIndex },
+                              ];
+                              const child = await invoke<Query>(
+                                "real_turn_solution_query",
+                                {
+                                  solutionId: solution.ref.id,
+                                  player,
+                                  path,
+                                  limit: 1,
+                                },
+                              );
+                              const matches =
+                                path.length === child.node.path.length &&
+                                path.every((step, i) => {
+                                  const item = child.node.path[i];
+                                  return (
+                                    typeof item === "object" &&
+                                    (step.kind === "action"
+                                      ? item.kind === "action" &&
+                                        item.index === step.index
+                                      : item.kind === "deal" &&
+                                        item.card === step.card)
+                                  );
+                                });
+                              if (
+                                child.solution.contentHash !==
+                                  solution.ref.contentHash ||
+                                !matches
+                              )
+                                throw Error("行动子节点与固定解身份不一致");
+                              const result = child.node.terminal
+                                ? undefined
+                                : await ask(path);
+                              const committedBb = child.node.terminal
+                                ? 0
+                                : child.node.investedBb[player] -
+                                  query.node.investedBb[player];
+                              return attributeFixedAction({
+                                rootRows: matrixRows,
+                                action,
+                                actionIndex,
+                                p: player,
+                                solution: solution.ref,
+                                limit,
+                                child: result,
+                                terminal: child.node.terminal,
+                                committedBb,
+                              });
                             }
+                          : undefined
+                      }
+                      reportOpen={!!reportView}
+                      crossFlopReport={
+                        multiStreet &&
+                        query?.node.kind === "decision" &&
+                        query.node.board.length === 3 &&
+                        turnPath.every((step) => step.kind === "action") ? (
+                          <Suspense
+                            fallback={<p role="status">正在加载公共牌报告…</p>}
                           >
-                            保存{nodeLabel(action)}后的范围
-                          </button>
-                        ))}
+                            <HuCrossFlopReport
+                              key={
+                                solution.ref.contentHash +
+                                JSON.stringify(turnPath)
+                              }
+                              solution={solution}
+                              evScale={evScale}
+                              currentFlopPath={turnPath}
+                              currentBoard={query.node.board}
+                              call={invoke}
+                            />
+                          </Suspense>
+                        ) : undefined
+                      }
+                      report={
+                        reportView && multiStreet ? (
+                          <ChanceReport
+                            solution={solution}
+                            bigBlind={displayBlind}
+                            view={reportView}
+                            onView={setReportView}
+                            call={invoke}
+                            onNavigate={(next, labels) => {
+                              setQuery(undefined);
+                              setReportView(undefined);
+                              setTurnPath(next);
+                              setPath([]);
+                              setPathLabels(labels);
+                              setOffset(0);
+                            }}
+                          />
+                        ) : undefined
+                      }
+                      chance={
+                        query?.node.kind === "chance" ? (
+                          <section className={s.chance} aria-label="合法公共牌">
+                            <p className={s.muted}>
+                              — 为不可读；0% 为当前范围中不可能。
+                            </p>
+                            <div className={s.chanceCards}>
+                              {query.node.chanceCards?.map((c) => (
+                                <button
+                                  key={c.card}
+                                  type="button"
+                                  aria-label={`选择公共牌 ${c.card}`}
+                                  disabled={
+                                    c.probability === null ||
+                                    c.probability === 0
+                                  }
+                                  onClick={() => {
+                                    setQuery(undefined);
+                                    setTurnPath([
+                                      ...turnPath,
+                                      { kind: "deal", card: c.card },
+                                    ]);
+                                    setPathLabels([
+                                      ...pathLabels,
+                                      `${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`,
+                                    ]);
+                                    setOffset(0);
+                                  }}
+                                >
+                                  <Board cards={[c.card]} />
+                                  <small>{pct(c.probability)}</small>
+                                </button>
+                              ))}
+                            </div>
+                          </section>
+                        ) : undefined
+                      }
+                    />
+                  </>
+                )}
+
+                {!fisherLayout && (
+                  <section className={`${s.panel} study-result-panel`}>
+                    <div className={s.sectionHead}>
+                      <h2>策略研究</h2>
                     </div>
-                  </details>
-                  <details>
-                    <summary>固定来源与计算说明</summary>
-                    <p>
-                      解 {solution.ref.id} · 规格 {solution.spec.id}
-                    </p>
-                    <p>
-                      完整引擎提交 {solution.engineCommit} ·{" "}
-                      {solution.algorithm}
-                    </p>
-                    <p>二进制 {solution.binaryHash}</p>
-                    {solutionSpec && (
-                      <p>
-                        固定局面 v{solutionSpec.situation.version} · OOP 范围 v
-                        {solutionSpec.ranges[0].version} / IP 范围 v
-                        {solutionSpec.ranges[1].version} · 下注树{" "}
-                        {solutionSpec.treeHash}
+                    {(dirty.current ||
+                      (selected &&
+                        solutionSpec &&
+                        selected.ref.contentHash !==
+                          solutionSpec.situation.contentHash)) && (
+                      <p className={s.warning}>
+                        当前局面或范围与此固定解不同。这里保留旧输入的真实解；请用新规格重新分析，不会把旧值套到新输入。
                       </p>
                     )}
-                    <p>
-                      本地原生解、节点制品与输入均随工作区备份保存。此解只属于给定范围与受限下注树，不代表整体扑克
-                      GTO 或六人均衡。
+                    <details>
+                      <summary>
+                        计算质量与模型范围 ·{" "}
+                        {solution.quality === "target-met"
+                          ? "质量达标"
+                          : "精度未达标"}
+                      </summary>
+                      <p
+                        className={
+                          solution.quality === "target-met"
+                            ? s.muted
+                            : s.warning
+                        }
+                      >
+                        {" "}
+                        {solution.quality === "target-met"
+                          ? "质量目标达标"
+                          : "质量目标未达到"}{" "}
+                        ·{" "}
+                        {solution.metricDefinition.quality ===
+                        "fixed-public-prefix-half-constrained-nashconv"
+                          ? "固定公共前缀下的约束 NashConv"
+                          : "NashConv"}{" "}
+                        {(solution.nashConvBb * evScale).toFixed(6)} bb
+                      </p>
+                      {solution.cpuExecution && (
+                        <p>
+                          实际 CPU · {solution.cpuExecution.threads} 线程 ·{" "}
+                          {solution.cpuExecution.backendId ===
+                          "upstream-dcfr-cpu-rayon/1"
+                            ? "并行"
+                            : "单线程"}
+                        </p>
+                      )}
+                    </details>
+                    {research && (
+                      <NodePath
+                        rootLabel={
+                          origin?.original && originalPath.length === 0
+                            ? "求解起点（原决策）"
+                            : "求解起点"
+                        }
+                        labels={readablePath(
+                          pathLabels,
+                          currentPath,
+                          selected?.board ?? origin?.facts.rootBoard ?? [],
+                        ).map((text, i) =>
+                          researchMode === "original" &&
+                          commonDepth > i &&
+                          i + 1 === originalPath.length
+                            ? `${text}（原决策）`
+                            : text,
+                        )}
+                        onSelect={(depth) => {
+                          setBrowseStatus("正在保存研究位置与草稿…");
+                          desiredSave.current = "";
+                          setPath(path.slice(0, depth));
+                          setTurnPath(turnPath.slice(0, depth));
+                          setPathLabels(pathLabels.slice(0, depth));
+                          setOffset(0);
+                        }}
+                      />
+                    )}
+                    {query && (
+                      <div className="study-node-nav">
+                        <div className={`${s.spotSummary} study-spot`}>
+                          <Board cards={query.node.board} />
+                          <strong>
+                            底池 {(query.node.potBb * evScale).toFixed(2)} bb
+                          </strong>
+                          <span>
+                            {query.node.kind === "decision"
+                              ? `${query.node.actor === 0 ? "OOP" : "IP"} 行动`
+                              : query.node.kind === "chance"
+                                ? "选择下一张公共牌"
+                                : "终局"}
+                          </span>
+                        </div>
+                        <div className={s.actions}>
+                          <button
+                            aria-pressed={player === 0}
+                            onClick={() => {
+                              setPlayer(0);
+                              setOffset(0);
+                            }}
+                          >
+                            OOP
+                          </button>
+                          <button
+                            aria-pressed={player === 1}
+                            onClick={() => {
+                              setPlayer(1);
+                              setOffset(0);
+                            }}
+                          >
+                            IP
+                          </button>
+                          {!research && (
+                            <button
+                              onClick={() => {
+                                setPath([]);
+                                setTurnPath([]);
+                                setPathLabels([]);
+                                setOffset(0);
+                              }}
+                            >
+                              回到根节点
+                            </button>
+                          )}
+                          {query.node.path.length > 0 && (
+                            <button
+                              onClick={() => {
+                                setPath(path.slice(0, -1));
+                                setTurnPath(turnPath.slice(0, -1));
+                                setPathLabels(pathLabels.slice(0, -1));
+                                setOffset(0);
+                              }}
+                            >
+                              上一步
+                            </button>
+                          )}
+                        </div>
+                        {!research && (
+                          <NodePath
+                            labels={
+                              research
+                                ? readablePath(
+                                    pathLabels,
+                                    currentPath,
+                                    solutionSpec
+                                      ? (selected?.board ??
+                                          origin?.facts.rootBoard ??
+                                          [])
+                                      : (origin?.facts.rootBoard ?? []),
+                                  )
+                                : pathLabels
+                            }
+                            onSelect={(depth) => {
+                              setPath(path.slice(0, depth));
+                              setTurnPath(turnPath.slice(0, depth));
+                              setPathLabels(pathLabels.slice(0, depth));
+                              setOffset(0);
+                            }}
+                          />
+                        )}
+                        <p className="study-node-description">
+                          {query.node.terminal
+                            ? query.node.board.length === 4 &&
+                              query.node.investedBb[0] ===
+                                query.node.investedBb[1]
+                              ? "终局 · 已全下，后续河牌已枚举计入价值"
+                              : "终局"
+                            : query.node.kind === "chance"
+                              ? "选择下一张公共牌"
+                              : query.node.actor === 0
+                                ? "OOP 行动"
+                                : "IP 行动"}{" "}
+                          · 底池 {(query.node.potBb * evScale).toFixed(2)} bb
+                        </p>
+                        {query.node.kind === "chance" && (
+                          <section
+                            aria-label={
+                              query.node.board.length === 3
+                                ? "合法转牌"
+                                : "合法河牌"
+                            }
+                            className={s.chance}
+                          >
+                            <p className={s.muted}>
+                              概率按双方兼容私牌和当前路径计算。—
+                              表示路径不可达，0% 表示该发牌在当前范围中不可能。
+                            </p>
+                            <button
+                              onClick={() =>
+                                setReportView({
+                                  path: [...turnPath],
+                                  labels: [...pathLabels],
+                                  sort: "card",
+                                  descending: false,
+                                })
+                              }
+                            >
+                              打开同解公牌报告
+                            </button>
+                            <div className={s.chanceCards}>
+                              {query.node.chanceCards?.map((c) => (
+                                <button
+                                  key={c.card}
+                                  aria-label={`${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`}
+                                  disabled={
+                                    c.probability === null ||
+                                    c.probability === 0
+                                  }
+                                  onClick={() => {
+                                    setQuery(undefined);
+                                    setTurnPath([
+                                      ...turnPath,
+                                      { kind: "deal", card: c.card },
+                                    ]);
+                                    setPathLabels([
+                                      ...pathLabels,
+                                      `${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`,
+                                    ]);
+                                    setOffset(0);
+                                  }}
+                                >
+                                  <Board cards={[c.card]} />
+                                  <small>{pct(c.probability)}</small>
+                                </button>
+                              ))}
+                            </div>
+                          </section>
+                        )}
+                      </div>
+                    )}
+                    <button
+                      className="study-refresh"
+                      onClick={() => setQueryTick((t) => t + 1)}
+                    >
+                      重新读取节点
+                    </button>
+                    <ResearchWorkbench
+                      reportView={reportView}
+                      reportContent={
+                        reportView &&
+                        solution &&
+                        usesTurnPath(solution.queryModel) && (
+                          <ChanceReport
+                            bigBlind={displayBlind}
+                            solution={solution}
+                            view={reportView}
+                            onView={setReportView}
+                            call={invoke}
+                            onNavigate={(next, labels) => {
+                              setQuery(undefined);
+                              setTurnPath(next);
+                              setPath([]);
+                              setPathLabels(labels);
+                              setOffset(0);
+                            }}
+                          />
+                        )
+                      }
+                      evScale={evScale}
+                      rows={matrixRows.map((row) => scaleEvRow(row, evScale))}
+                      classes={aggregate?.classes ?? []}
+                      actions={query?.node.actions ?? []}
+                      sizeContext={sizeContext}
+                      heroRow={
+                        heroRow ? scaleEvRow(heroRow, evScale) : undefined
+                      }
+                      hero={hero}
+                      player={player}
+                      solutionId={solution.ref.id}
+                      path={path}
+                      turnPath={turnPath}
+                      board={
+                        query?.node.board ?? [
+                          ...(selected?.board ?? origin?.facts.rootBoard ?? []),
+                          ...turnPath.flatMap((step) =>
+                            step.kind === "deal" ? [step.card] : [],
+                          ),
+                        ]
+                      }
+                      loading={queryLoading || matrixLoading}
+                      error={nodeError}
+                      metric={matrixMetric}
+                      filters={
+                        nodeFilters?.identity ===
+                        filterIdentity(solution.ref, activePath, player)
+                          ? nodeFilters.value
+                          : undefined
+                      }
+                      onFilters={(value) =>
+                        setNodeFilters({
+                          identity: filterIdentity(
+                            solution.ref,
+                            activePath,
+                            player,
+                          ),
+                          value,
+                        })
+                      }
+                      onContinue={
+                        query?.node.actor !== null
+                          ? (index) => {
+                              setQuery(undefined);
+                              if (usesTurnPath(solution.queryModel))
+                                setTurnPath([
+                                  ...turnPath,
+                                  { kind: "action", index },
+                                ]);
+                              else setPath([...path, index]);
+                              setPathLabels([
+                                ...pathLabels,
+                                nodeLabel(query!.node.actions[index]),
+                              ]);
+                              setOffset(0);
+                            }
+                          : undefined
+                      }
+                      onSelectRangeCombo={(nextPlayer, combo) => {
+                        setPlayer(nextPlayer);
+                        setHero(combo);
+                      }}
+                      onMetric={setMatrixMetric}
+                      onInspect={setHero}
+                      pathLabels={pathLabels}
+                      nodeReady={!!query}
+                      onNavigatePath={(target) => {
+                        setQuery(undefined);
+                        setBrowseStatus("正在读取所选街道的固定节点…");
+                        desiredSave.current = "";
+                        setPath([...target.path]);
+                        setTurnPath(
+                          target.turnPath ? [...target.turnPath] : [],
+                        );
+                        setPathLabels([...target.labels]);
+                        setOffset(0);
+                      }}
+                    />
+                    <CardSlots
+                      label="关注手牌"
+                      cards={hero.match(/.{2}/g) ?? []}
+                      count={2}
+                      dead={query?.node.board ?? []}
+                      onChange={(cards) => setHero(cards.join(""))}
+                    />
+                    <details>
+                      <summary>手牌代码输入</summary>
+                      <label>
+                        Hero 具体组合
+                        <input
+                          aria-label="Hero 具体组合"
+                          value={hero}
+                          onChange={(e) => setHero(e.target.value)}
+                        />
+                      </label>
+                    </details>
+                    <p className={s.muted}>
+                      EV 以当前引擎节点为原点，历史投入视为沉没；终局 EV
+                      包含未跟注返还，无抽水。组合比例在兼容私牌与当前路径上条件化，不是从根到达概率。
                     </p>
-                  </details>
-                </section>
+                    {!queryLoading && query && heroRow?.allocation && (
+                      <details>
+                        <summary>精确行动数值</summary>{" "}
+                        <table aria-label="Hero 行动比较">
+                          <thead>
+                            <tr>
+                              <th>行动</th>
+                              <th>频率</th>
+                              <th>行动 EV</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {heroRow.allocation.map((f, i) => (
+                              <tr key={i}>
+                                <td>
+                                  {nodeLabel(query?.node.actions[i] ?? "")}
+                                </td>
+                                <td>{pct(f)}</td>
+                                <td>
+                                  {bb(
+                                    heroRow.actionEvBb?.[i] === undefined
+                                      ? null
+                                      : heroRow.actionEvBb[i] * evScale,
+                                  )}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </details>
+                    )}
+                    <details open={!!hand}>
+                      <summary>组合明细与派生范围</summary>
+                      <div className={s.actions}>
+                        <button
+                          onClick={() => {
+                            setHand("");
+                            setOffset(0);
+                          }}
+                        >
+                          全部组合
+                        </button>
+                        <button
+                          onClick={() => {
+                            setShowAll(!showAll);
+                            setOffset(0);
+                          }}
+                        >
+                          {showAll ? "只看输入范围" : "显示全部 1,326 组合"}
+                        </button>
+                        {aggregate?.frequencies.map((a) => (
+                          <span className={s.stat} key={a.action}>
+                            {nodeLabel(a.action)} {pct(a.frequency)}
+                          </span>
+                        ))}
+                      </div>
+                      <div
+                        className={s.tableWrap}
+                        role="region"
+                        aria-label="具体组合表"
+                      >
+                        <table>
+                          <thead>
+                            <tr>
+                              <th>具体组合</th>
+                              <th>输入 / 路径权重</th>
+                              <th>条件占比</th>
+                              <th>权益</th>
+                              <th>EV</th>
+                              <th>动作频率</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {query?.items.map((r) => (
+                              <tr
+                                key={r.combo}
+                                onClick={() => setHero(r.combo)}
+                              >
+                                <td>
+                                  <ComboCards combo={r.combo} />
+                                </td>
+                                <td>
+                                  {pct(r.inputWeight)} / {pct(r.ownReachWeight)}
+                                </td>
+                                <td>{pct(r.conditionalProbability)}</td>
+                                <td>{pct(r.equity)}</td>
+                                <td>
+                                  {bb(
+                                    r.evBb === null ? null : r.evBb * evScale,
+                                  )}
+                                </td>
+                                <td>
+                                  {r.allocation
+                                    ? r.allocation
+                                        .map(
+                                          (n, i) =>
+                                            `${nodeLabel(query.node.actions[i])} ${pct(n)}`,
+                                        )
+                                        .join(" / ")
+                                    : r.availability === "dead"
+                                      ? "牌面冲突"
+                                      : r.availability === "unreachable"
+                                        ? "不可达"
+                                        : r.availability ===
+                                            "outside-input-range"
+                                          ? "不在输入范围"
+                                          : "该玩家当前不行动"}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                      <div className={s.actions}>
+                        <button
+                          disabled={offset === 0}
+                          onClick={() => setOffset(Math.max(0, offset - 30))}
+                        >
+                          上一页
+                        </button>
+                        <span>
+                          {offset + 1}–
+                          {Math.min(offset + 30, query?.total ?? 0)} /{" "}
+                          {query?.total ?? 0}
+                        </span>
+                        <button
+                          disabled={query?.nextOffset === null}
+                          onClick={() => setOffset(query?.nextOffset ?? 0)}
+                        >
+                          下一页
+                        </button>
+                        {query &&
+                          !multiStreet &&
+                          !query.node.terminal &&
+                          query.node.actions.map((action, index) => (
+                            <button
+                              key={action}
+                              onClick={() =>
+                                void run(async () => {
+                                  const r = await invoke<{ ref: Ref }>(
+                                    "real_range_derive",
+                                    {
+                                      solutionId: solution.ref.id,
+                                      path,
+                                      action: index,
+                                    },
+                                  );
+                                  setMessage(
+                                    `已沿固定行动保存派生范围 ${r.ref.id}；来源与原解保留，编辑它会创建新假设。`,
+                                  );
+                                })
+                              }
+                            >
+                              保存{nodeLabel(action)}后的范围
+                            </button>
+                          ))}
+                      </div>
+                    </details>
+                    <details>
+                      <summary>固定来源与计算说明</summary>
+                      <p>
+                        解 {solution.ref.id} · 规格 {solution.spec.id}
+                      </p>
+                      <p>
+                        完整引擎提交 {solution.engineCommit} ·{" "}
+                        {solution.algorithm}
+                      </p>
+                      <p>二进制 {solution.binaryHash}</p>
+                      {solutionSpec && (
+                        <p>
+                          固定局面 v{solutionSpec.situation.version} · OOP 范围
+                          v{solutionSpec.ranges[0].version} / IP 范围 v
+                          {solutionSpec.ranges[1].version} · 下注树{" "}
+                          {solutionSpec.treeHash}
+                        </p>
+                      )}
+                      <p>
+                        本地原生解、节点制品与输入均随工作区备份保存。此解只属于给定范围与受限下注树，不代表整体扑克
+                        GTO 或六人均衡。
+                      </p>
+                    </details>
+                  </section>
+                )}
               </>
             )}
           </section>

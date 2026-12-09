@@ -105,3 +105,14 @@ Git备份不包含运行数据。策略库尚未纳入整手/研究导出，原�
 研究读取翻前候选不需要启动 Bot。默认使用 `config/strategy-library.json` 的 `studyPreflop` ID/版本查找安装目录，路径相对于登记文件所在目录；启动服务前可用 `RIVERLINE_STRATEGY_CATALOG` 指定另一份登记。现版适配仅支持既有 HU100 `new-no-rake` 候选蓝图，不代表任意策略包已接通。
 
 默认登记保留旧 `.data/reference-candidates/hu-price-bot-v05-20261203/new-no-rake/base` 位置，不搬迁用户数据。新机器需要另行恢复数据或登记其安装位置；Git 只包含登记与代码，不包含大型策略原件。缺失会明确报错，不自动换来源或填零；输入内容/身份变更后重启读取进程。包内 manifest 继续决定来源身份和候选性质，安装登记不提升质量。详见[三仓职责](repository-boundaries.md)。
+
+
+### HU 研究本机资料与正式入口
+
+新版从同一个产品的 `/solver/real` 打开，不使用静态图包或单独的预览服务。
+日常启动仍是产品根目录的 `npm start`。需要重新构建时运行 `npm run solver:build`、`npm run build`。
+
+两份本机 HU 翻前候选数据不进入 Git。已获授权的本机可在
+`runtime/analysis/data/` 保留 `hu-preflop-v1.json` 与 `hu-preflop-open-fold.json`，
+或通过 `RIVERLINE_LOCAL_HU_DATA` 指向包含这两个文件的目录。有带 Limp 文件时默认使用该候选；缺失时显示旧来源入口，其覆盖仍取决于既有本机策略包。明确选择缺失候选时提示安装，不用旧数据冒充。候选不用于评分。
+有本机候选文件后才运行 `npm run test:hu-local`，公共的 `npm run test:solver` 不依赖它们。

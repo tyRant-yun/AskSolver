@@ -1,6 +1,6 @@
 import { parseRange, rangeText, effectiveRange } from "./range-text";
 import { RangePresetControls } from "./RangePresetControls";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { handClasses } from "../study/domain";
 import { ComboCards } from "../../shared/ui";
 import s from "./RangeInput.module.css";
@@ -219,9 +219,12 @@ export function RangeInput({
                     aria-pressed={selected === h.label}
                     style={
                       w > 0
-                        ? {
+                        ? ({
+                            "--hu-editor-weight":
+                              String((w / (supported.length * 10000)) * 100) +
+                              "%",
                             background: `rgba(36,151,123,${0.12 + (0.6 * w) / (supported.length * 10000)})`,
-                          }
+                          } as CSSProperties)
                         : undefined
                     }
                     onPointerDown={(event) => {

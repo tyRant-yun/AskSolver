@@ -10,6 +10,26 @@ export const equityBuckets = [
   { id: "75-100", label: "75–100%" },
 ] as const;
 export type EquityBucket = (typeof equityBuckets)[number]["id"];
+export const fisherEquityBuckets = [
+  { id: "all", label: "全部" },
+  { id: "75-100", label: "75–100%" },
+  { id: "50-75", label: "50–75%" },
+  { id: "30-50", label: "30–50%" },
+  { id: "0-30", label: "0–30%" },
+] as const;
+export type NodeEquityFilter =
+  | EquityBucket
+  | (typeof fisherEquityBuckets)[number]["id"];
+export function matchesEquityFilter(
+  equity: number | null,
+  filter: NodeEquityFilter,
+) {
+  if (filter === "all") return true;
+  if (equity === null || equityBucket(equity) === "unknown") return false;
+  if (filter === "0-30") return equity < 0.3;
+  if (filter === "30-50") return equity >= 0.3 && equity < 0.5;
+  return equityBucket(equity) === filter;
+}
 type ClassifiedBucket = Exclude<EquityBucket, "all"> | "unknown";
 
 const probability = (value: number | null | undefined): value is number =>

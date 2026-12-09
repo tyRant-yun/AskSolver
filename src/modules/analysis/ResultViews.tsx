@@ -4,8 +4,11 @@ import { handClasses } from "../study/domain";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 export { actionLabel } from "./action-label";
 import s from "./ResultViews.module.css";
-import { actionColor } from "./action-colors";
-export { actionColor } from "./action-colors";
+import {
+  actionPaint as actionColor,
+  actionDisplayOrder,
+} from "./action-colors";
+export { actionPaint as actionColor } from "./action-colors";
 export type ResultRow = {
   combo: string;
   hand: string;
@@ -77,6 +80,9 @@ export function ResultMatrix({
   selected,
   onSelect,
   label = "真实结果矩阵",
+  showStrategyEv = false,
+  highlightAction,
+  disableEmpty = false,
 }: {
   rows: ResultRow[];
   classes: { hand: string; probability: number | null }[];
@@ -85,11 +91,15 @@ export function ResultMatrix({
   selected: string;
   onSelect: (hand: string) => void;
   label?: string;
+  showStrategyEv?: boolean;
+  highlightAction?: string;
+  disableEmpty?: boolean;
 }) {
   const maxEv = Math.max(0.001, ...rows.map((r) => Math.abs(r.evBb ?? 0)));
+  const displayOrder = actionDisplayOrder(actions);
   return (
     <>
-      <div className={s.matrix} aria-label={label}>
+      <div className={s.matrix} aria-label={label} data-matrix-metric={metric}>
         {handClasses.map((h) => {
           const probability =
               classes.find((c) => c.hand === h.label)?.probability ?? null,
@@ -111,10 +121,14 @@ export function ResultMatrix({
           if (
             metric === "strategy" &&
             weight > 0 &&
-            group.every((r) => r.allocation)
+            group.every(
+              (r) =>
+                r.allocation?.length === actions.length &&
+                r.allocation.every(Number.isFinite),
+            )
           ) {
             let end = 0;
-            const stops = actions.map((a, i) => {
+            const stops = displayOrder.flatMap(({ action: a, index: i }) => {
               const from = end;
               end +=
                 (group.reduce(
@@ -123,7 +137,10 @@ export function ResultMatrix({
                 ) /
                   weight) *
                 100;
-              return `${actionColor(a, actions)} ${from}% ${end}%`;
+              if (end <= from) return [];
+              return [
+                `${highlightAction && highlightAction !== a ? "var(--hu-action-muted, #e4edf1)" : actionColor(a, actions)} ${from}% ${end}%`,
+              ];
             });
             if (stops.length)
               background = `linear-gradient(to right,${stops.join(",")})`;
@@ -136,10 +153,15 @@ export function ResultMatrix({
             background = `rgba(${ev < 0 ? "191,65,65" : "32,146,116"},${0.06 + (Math.abs(ev) / maxEv) * 0.75})`;
           const matrixStyle: CSSProperties & {
             "--matrix-fill"?: string;
+            "--hu-weight-lightness"?: string;
             "--matrix-ink"?: string;
           } = {
             background,
             "--matrix-fill": background,
+            "--hu-weight-lightness":
+              metric === "weight"
+                ? String(Math.min(100, mass * 6500)) + "%"
+                : undefined,
             ...(metric === "weight"
               ? {
                   color: rangeWeightStyle(mass).color,
@@ -150,6 +172,8 @@ export function ResultMatrix({
           return (
             <button
               key={h.label}
+              disabled={disableEmpty && mass <= 0}
+              data-no-range={probability === 0 || undefined}
               aria-pressed={selected === h.label}
               title={`${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${ev === null ? "—" : ev.toFixed(4)} bb`}
               style={matrixStyle}
@@ -166,16 +190,17 @@ export function ResultMatrix({
                 <small>{pct(probability)}</small>
               )}
               {metric === "equity" && mass > 0 && <small>{pct(equity)}</small>}
-              {metric === "ev" && mass > 0 && (
-                <small>{ev?.toFixed(2) ?? "—"}</small>
-              )}
+              {(metric === "ev" || (metric === "strategy" && showStrategyEv)) &&
+                mass > 0 && (
+                  <small data-matrix-ev>{ev?.toFixed(2) ?? "—"}</small>
+                )}
             </button>
           );
         })}
       </div>
       <div className={s.scale} aria-label="矩阵色标">
         {metric === "strategy"
-          ? "色段宽度为行动频率；下注/加注尺寸从小到大：浅橙 → 深橙，按当前节点菜单排序。点击牌类查看具体组合。"
+          ? "色段宽度为行动频率。左侧橙色为下注／加注（小到大）；Limp 与过牌同为绿色。点击牌类查看组合。"
           : metric === "weight"
             ? "浅 → 深：当前条件分布中的牌类占比；低于0.1%为白色，原始权重保留。"
             : metric === "equity"

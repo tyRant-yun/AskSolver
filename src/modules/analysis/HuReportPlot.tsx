@@ -1,0 +1,156 @@
+import { useState } from "react";
+import { actionPaint as actionColor } from "./action-colors";
+import type { ChanceReportRow } from "./chance-report";
+
+const percent = (value: number | null) =>
+  value === null ? "—" : (value * 100).toFixed(1) + "%";
+const fieldLabels = {
+  strategy: "策略",
+  eq0: "OOP 权益",
+  eq1: "IP 权益",
+  ev0: "OOP EV",
+  ev1: "IP EV",
+} as const;
+type Metric = keyof typeof fieldLabels;
+type Props = { rows: ChanceReportRow[]; onOpen: (card: string) => void };
+export function HuReportPlot({ rows, onOpen }: Props) {
+  const [selected, setSelected] = useState("");
+  const [metric, setMetric] = useState<Metric>("strategy");
+  const focus = rows.find((r) => r.card === selected);
+  const max = Math.max(
+    0.001,
+    ...(metric === "ev0" || metric === "ev1"
+      ? rows.map((r) => Math.abs(r[metric] ?? 0))
+      : []),
+  );
+  const isEv = metric === "ev0" || metric === "ev1";
+  const status = (r: ChanceReportRow) => {
+    if (r.status !== "已查询") return r.status;
+    if (metric !== "strategy")
+      return r[metric] === null ? "此项数值未知" : "已查询";
+    return r.actions.length > 0 &&
+      r.actions.every(
+        (a) =>
+          a.frequency !== null &&
+          Number.isFinite(a.frequency) &&
+          a.frequency >= 0,
+      ) &&
+      Math.abs(r.actions.reduce((s, a) => s + (a.frequency ?? 0), 0) - 1) <=
+        1e-5
+      ? "已查询"
+      : "策略未知或无行动";
+  };
+  return (
+    <section aria-label="同解公牌报告图形">
+      <div className="hu-report-options">
+        <label>
+          指标{" "}
+          <select
+            aria-label="报告图形指标"
+            value={metric}
+            onChange={(e) => setMetric(e.target.value as Metric)}
+          >
+            {Object.entries(fieldLabels).map(([id, t]) => (
+              <option key={id} value={id}>
+                {t}
+              </option>
+            ))}
+          </select>
+        </label>
+        <small>
+          {isEv ? "零线居中 · 正负 EV（bb）" : "纵轴 0–100%"} ·
+          灰纹是缺失或不适用，不等于 0。
+        </small>
+      </div>
+      {focus && (
+        <div className="hu-report-selection" aria-label="选中报告牌面">
+          <strong>{focus.card.toUpperCase()}</strong> · 发牌概率{" "}
+          {percent(focus.probability)} · OOP EQ {percent(focus.eq0)} · IP EQ{" "}
+          {percent(focus.eq1)}
+          {metric === "strategy" &&
+            focus.actions.map((a) => (
+              <span key={a.action}>
+                {" "}
+                · {a.action} {percent(a.frequency)}
+              </span>
+            ))}
+          <button
+            type="button"
+            disabled={focus.status !== "已查询"}
+            onClick={() => onOpen(focus.card)}
+          >
+            打开该牌面
+          </button>
+        </div>
+      )}
+      <div
+        className={"hu-report-chart" + (isEv ? " hu-report-signed" : "")}
+        style={{
+          gridTemplateColumns: `repeat(${Math.max(rows.length, 1)},minmax(10px,1fr))`,
+        }}
+        aria-label={fieldLabels[metric] + "按公牌比较"}
+      >
+        {rows.map((r) => {
+          const s = status(r);
+          const value = metric === "strategy" ? null : r[metric];
+          const h =
+            value === null
+              ? null
+              : isEv
+                ? (50 * Math.abs(value)) / max
+                : 100 * value;
+          const description =
+            metric === "strategy"
+              ? r.actions
+                  .map((a) => a.action + " " + percent(a.frequency))
+                  .join("；")
+              : isEv
+                ? value?.toFixed(3) + " bb"
+                : percent(value);
+          return (
+            <button
+              key={r.card}
+              type="button"
+              aria-label={r.card + " · " + (s === "已查询" ? description : s)}
+              aria-pressed={selected === r.card}
+              title={r.card + " · " + (s === "已查询" ? description : s)}
+              onClick={() => setSelected(r.card)}
+            >
+              <span
+                className="hu-report-bar"
+                data-status={s === "已查询" ? "available" : "unavailable"}
+              >
+                {s === "已查询" &&
+                  metric === "strategy" &&
+                  r.actions.map((a) => (
+                    <i
+                      key={a.action}
+                      style={{
+                        height: `${100 * a.frequency!}%`,
+                        background: actionColor(
+                          a.action,
+                          r.actions.map((f) => f.action),
+                        ),
+                      }}
+                    />
+                  ))}
+                {s === "已查询" && h !== null && (
+                  <i
+                    style={{
+                      position: "absolute",
+                      height: h + "%",
+                      bottom:
+                        isEv && value! < 0 ? 50 - h + "%" : isEv ? "50%" : "0",
+                      background: value! < 0 ? "#ad6266" : "#5789b1",
+                    }}
+                  />
+                )}
+              </span>
+              <span className="hu-report-card-label">{r.card}</span>
+            </button>
+          );
+        })}
+      </div>
+    </section>
+  );
+}

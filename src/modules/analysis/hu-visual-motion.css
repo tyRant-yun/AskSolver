@@ -1,0 +1,359 @@
+/* Riverline HU visual tokens. No geometry or strategy-vector changes. */
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  ) {
+  --study-bg: #11161c;
+  --study-panel: #19212b;
+  --study-raised: #232e3b;
+  --study-text: #f2f5f8;
+  --study-muted: #b9c5d2;
+  --study-line: #697d92;
+  --hu-soft-line: #3a495a;
+  --hu-focus: #a9caf5;
+  --hu-selected: #344e67;
+  --hu-move: cubic-bezier(0.2, 0.8, 0.2, 1);
+  color-scheme: dark;
+  background: var(--study-bg) !important;
+  color: var(--study-text) !important;
+}
+[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(
+    .fisher-hu-workbench,
+    .hu-center,
+    .hu-table,
+    .hu-inspector,
+    .hu-combos article,
+    .study-editor,
+    .study-editor-body,
+    .study-editor-footer,
+    .study-range-editor-inline,
+    .study-tree-editor,
+    [role="dialog"],
+    dialog,
+    .study-range-chart
+  ) {
+  background: var(--study-panel) !important;
+  color: var(--study-text) !important;
+  border-color: var(--hu-soft-line) !important;
+}
+[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(
+    .hu-compact-bar,
+    .hu-compact-identity b,
+    .hu-path > header,
+    .hu-board-card,
+    .hu-board-card > div:first-child,
+    .hu-active-node,
+    .hu-active-node > header,
+    .hu-tabs,
+    .hu-alert,
+    .hu-source-line,
+    .hu-product-tag,
+    .study-preflight-result,
+    .study-chart-inspector,
+    .study-chart-summaries > div,
+    .hu-report-selection,
+    .hu-report-card-label
+  ) {
+  background: var(--study-raised) !important;
+  color: var(--study-text) !important;
+  border-color: var(--hu-soft-line) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(a, .hu-draft-note) {
+  color: var(--hu-focus) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(
+    small,
+    .hu-group-status,
+    .hu-group-rollup > span,
+    .hu-empty,
+    .hu-inspector-label,
+    .hu-range-summary
+  ) {
+  color: var(--study-muted) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(button, input, select, textarea) {
+  background-color: var(--study-raised) !important;
+  border-color: var(--study-line) !important;
+  color: var(--study-text) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(input, select, textarea) {
+  background: var(--study-raised) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(button, a) {
+  transition:
+    background-color 90ms var(--hu-move),
+    border-color 90ms var(--hu-move),
+    box-shadow 120ms var(--hu-move);
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  button:hover:not(:disabled) {
+  box-shadow: inset 0 0 0 1px var(--hu-focus);
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  button:active:not(:disabled) {
+  box-shadow: inset 0 0 0 2px var(--hu-focus);
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(button, a, select, input, textarea):focus-visible {
+  outline: 2px solid var(--hu-focus) !important;
+  outline-offset: -2px !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  button:is(
+    [aria-pressed="true"],
+    [aria-current="step"],
+    [aria-selected="true"]
+  ) {
+  background-color: var(--hu-selected) !important;
+  color: var(--study-text) !important;
+  border-color: var(--hu-focus) !important;
+  box-shadow: inset 0 -2px var(--hu-focus);
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .hu-tabs
+  button {
+  transition-duration: 150ms;
+}
+[data-hu-visual]:not([data-hu-visual="classic"]) .hu-felt {
+  border-color: var(--hu-felt-rim) !important;
+  background: var(--hu-felt) !important;
+  box-shadow: inset 0 0 0 2px var(--study-panel) !important;
+}
+[data-hu-visual]:not([data-hu-visual="classic"]) .hu-seat {
+  background: var(--study-bg);
+  color: var(--study-text);
+}
+[data-hu-visual]:not([data-hu-visual="classic"]) .hu-seat[data-active="true"] {
+  background: var(--hu-focus);
+  color: var(--study-bg);
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is([aria-label$="矩阵"], .hu-group-track, .hu-band) {
+  background: var(--study-bg) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .fisher-hu-workbench
+  [aria-label$="矩阵"]
+  button {
+  background: var(--matrix-fill, var(--hu-empty-cell)) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .fisher-hu-workbench
+  [aria-label$="矩阵"]
+  button
+  span {
+  color: var(--hu-ink) !important;
+  background: var(--hu-ink-bg) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .fisher-hu-workbench
+  .hu-range-grid
+  [aria-label$="矩阵"]
+  button
+  small {
+  color: var(--hu-ink) !important;
+  background: var(--hu-ink-bg) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .hu-group-cell
+  > span {
+  background: var(--hu-category-fill);
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .hu-group-rollup
+  button[data-accent] {
+  background: color-mix(
+    in srgb,
+    var(--hu-action-color) 19%,
+    var(--study-raised)
+  ) !important;
+  border-inline-start-color: var(--hu-action-color) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(
+    .hu-inspector th,
+    .hu-table-scroll th,
+    .hu-board-card small,
+    .hu-community small
+  ) {
+  background: var(--study-raised) !important;
+  color: var(--study-text) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .study-chart-figure
+  svg
+  text {
+  fill: var(--study-text) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .study-chart-figure
+  svg
+  :is(path, line, circle) {
+  vector-effect: non-scaling-stroke;
+}
+[data-hu-visual]:not([data-hu-visual="classic"])
+  :is(
+    .hu-group-status b,
+    .hu-action-card b,
+    .hu-group-rollup b,
+    .hu-range-summary,
+    .hu-inspector td,
+    .study-chart-readouts
+  ) {
+  font-variant-numeric: tabular-nums;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
+  .hu-tools-popup {
+  background: var(--study-raised) !important;
+  color: var(--study-text) !important;
+  border: 1px solid var(--study-line);
+  border-radius: 8px;
+  animation: hu-popup-enter 160ms var(--hu-move) both;
+}
+@supports (backdrop-filter: blur(10px)) {
+  .riverline-study.riverline-hu-product[data-hu-visual="glass"]
+    .hu-tools-popup {
+    background: rgb(35 46 59 / 0.9) !important;
+    backdrop-filter: blur(10px);
+  }
+}
+@keyframes hu-popup-enter {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .riverline-study[data-hu-visual] :is(button, a, .hu-tools-popup) {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  :is(label, legend, summary, .study-chart-inspector, .study-chart-header) {
+  color: var(--study-muted) !important;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .study-postflop
+  > div[role="status"] {
+  background: var(--study-raised) !important;
+  color: var(--study-text) !important;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .fisher-hu-workbench
+  .hu-range-grid
+  [data-matrix-metric="weight"]
+  button {
+  background: color-mix(
+    in srgb,
+    var(--hu-weight) var(--hu-weight-lightness, 0%),
+    var(--study-panel)
+  ) !important;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .fisher-hu-workbench
+  .hu-range-grid
+  [data-matrix-metric="weight"]
+  button
+  :is(span, small) {
+  color: var(--hu-ink) !important;
+  background: transparent !important;
+  font-weight: 650;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .fisher-hu-workbench
+  .hu-range-grid
+  [data-matrix-metric="weight"]
+  button[data-no-range]
+  span {
+  color: var(--hu-inactive-ink) !important;
+  font-weight: 400;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .study-chart-header
+  :is(button, a) {
+  color: var(--study-text) !important;
+}
+.riverline-study[data-hu-visual]:not([data-hu-visual="classic"]) {
+  --hu-oop-line: #8cc6fc;
+  --hu-ip-line: #ecd18a;
+  --hu-chart-grid: #4d6277;
+}
+
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .study-range-edit-grid
+  button[style*="--hu-editor-weight"] {
+  background: color-mix(
+    in srgb,
+    var(--hu-range-edit) var(--hu-editor-weight),
+    var(--study-raised)
+  ) !important;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .hu-group-grid
+  th {
+  color: var(--study-muted) !important;
+}
+
+/* Chart/report headers use the same readable tokens as strategy groups. */
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .fisher-hu-workbench
+  :is(.hu-cross-flop, .hu-ev-attribution, .hu-chance-report)
+  th {
+  color: var(--study-muted) !important;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .fisher-hu-workbench
+  :is(.hu-cross-flop, .hu-ev-attribution, .hu-chance-report)
+  :is(th, td) {
+  border-color: var(--hu-soft-line) !important;
+}
+
+/* Scope away the generic light table hover on dense HU research rows. */
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .fisher-hu-workbench
+  .hu-group-grid
+  tbody
+  tr:hover {
+  background: var(--study-raised) !important;
+}
+.riverline-study.riverline-hu-product[data-hu-visual]:not(
+    [data-hu-visual="classic"]
+  )
+  .fisher-hu-workbench
+  :is(.hu-group-grid th, .hu-group-grid td, .hu-group-status) {
+  border-color: var(--hu-soft-line) !important;
+}

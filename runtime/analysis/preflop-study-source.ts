@@ -1,3 +1,4 @@
+import { queryHuV1, handoffHuV1 } from "./hu-preflop-v1.ts";
 import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { z } from "zod";
@@ -189,6 +190,8 @@ function atPath(indices: number[]) {
 }
 const nodeCache = new Map<string, PreflopStudyNode>();
 export function queryPreflopStudy(a: PreflopStudyQuery): PreflopStudyNode {
+  if (a.dataset === "hu-v1" || a.dataset === "hu-open-fold")
+    return queryHuV1(a);
   const key = JSON.stringify([a.path, a.player]);
   const page = (value: PreflopStudyNode) => ({
     ...value,
@@ -281,6 +284,8 @@ export function queryPreflopStudy(a: PreflopStudyQuery): PreflopStudyNode {
   return page(result);
 }
 export function handoffPreflopStudy(a: PreflopStudyQuery): PreflopStudyHandoff {
+  if (a.dataset === "hu-v1" || a.dataset === "hu-open-fold")
+    return handoffHuV1(a);
   const c = atPath(a.path);
   if (c.status !== "flop")
     throw Error(

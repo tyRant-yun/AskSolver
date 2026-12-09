@@ -1,6 +1,6 @@
 import { z } from "zod";
 import type { ResultRow } from "./ResultViews";
-import { equityBucket } from "./workbench-data";
+import { matchesEquityFilter } from "./workbench-data";
 import { actionComposition } from "./workbench-data";
 
 export const madeLabels = [
@@ -14,6 +14,17 @@ export const madeLabels = [
   "四条",
   "同花顺",
 ] as const;
+export const madeDetailLabels = [
+  "顶对",
+  "中底对",
+  "口袋超对",
+  "口袋中低对",
+  "公牌对",
+  "明三条",
+  "暗三条",
+  "公牌三条",
+] as const;
+export type MadeDetail = (typeof madeDetailLabels)[number];
 export const drawLabels = [
   "同花听牌",
   "顺子多出路听牌",
@@ -23,10 +34,19 @@ export const drawLabels = [
 export const nodeFilterSchema = z
   .object({
     made: z.array(z.enum(madeLabels)).max(9),
+    madeDetail: z.array(z.enum(madeDetailLabels)).max(8).optional(),
     draws: z.array(z.enum(drawLabels)).max(4),
     suits: z.array(z.enum(["c", "d", "h", "s"])).max(4),
     actions: z.array(z.string().max(80)).max(128),
-    equity: z.enum(["all", "0-25", "25-50", "50-75", "75-100"]),
+    equity: z.enum([
+      "all",
+      "0-25",
+      "25-50",
+      "0-30",
+      "30-50",
+      "50-75",
+      "75-100",
+    ]),
   })
   .strict();
 export type NodeFilters = z.infer<typeof nodeFilterSchema>;
@@ -100,7 +120,29 @@ export function classifyCombo(combo: string, board: string[]) {
     }
   }
   if (!draws.length) draws.push("无直接听牌");
-  return { made: madeLabels[made], draws, suits: [combo[1], combo[3]] };
+  const holeRanks = [combo[0], combo[2]];
+  let detail: MadeDetail | undefined;
+  if (made === 1 || made === 3) {
+    const repeatedRank = [...counts].find(
+      ([, count]) => count === (made === 1 ? 2 : 3),
+    )?.[0];
+    const symbol =
+      repeatedRank === undefined
+        ? undefined
+        : "23456789TJQKA"[repeatedRank - 2];
+    const holeCount = holeRanks.filter((rank) => rank === symbol).length;
+    const maxBoardRank = Math.max(
+      ...board.map((card) => "23456789TJQKA".indexOf(card[0]) + 2),
+    );
+    if (made === 3)
+      detail =
+        holeCount === 2 ? "暗三条" : holeCount === 1 ? "明三条" : "公牌三条";
+    else if (!holeCount) detail = "公牌对";
+    else if (holeCount === 2)
+      detail = repeatedRank! > maxBoardRank ? "口袋超对" : "口袋中低对";
+    else detail = repeatedRank === maxBoardRank ? "顶对" : "中底对";
+  }
+  return { made: madeLabels[made], detail, draws, suits: [combo[1], combo[3]] };
 }
 /** OR within a dimension, AND across dimensions; selection never changes original row weights/EQ. */
 export function filterNodeRows<
@@ -109,8 +151,11 @@ export function filterNodeRows<
   return rows.filter((row) => {
     const category = classifyCombo(row.combo, board);
     return (
-      (!filters.made.length ||
-        (!!category && filters.made.includes(category.made))) &&
+      ((!filters.made.length && !filters.madeDetail?.length) ||
+        (!!category &&
+          (filters.made.includes(category.made) ||
+            (category.detail !== undefined &&
+              filters.madeDetail?.includes(category.detail))))) &&
       (!filters.draws.length ||
         (!!category &&
           category.draws.some((v) => filters.draws.includes(v)))) &&
@@ -122,7 +167,7 @@ export function filterNodeRows<
           const i = actions.indexOf(action);
           return i >= 0 && (row.allocation?.[i] ?? 0) > 0;
         })) &&
-      (filters.equity === "all" || equityBucket(row.equity) === filters.equity)
+      matchesEquityFilter(row.equity, filters.equity)
     );
   });
 }

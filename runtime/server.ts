@@ -6,6 +6,7 @@ import { existsSync, readFileSync, statSync } from "node:fs";
 import { extname, relative } from "node:path";
 import { DiskStore } from "./store.ts";
 import { AnalysisService } from "./service.ts";
+import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
 
 export function startRuntime(
   options: {
@@ -101,7 +102,12 @@ export function startRuntime(
       }
     }
     if (req.url === "/api/analysis/session" && req.method === "GET") {
-      respond(200, { workspaceId, token, revision: service.state.revision });
+      respond(200, {
+        workspaceId,
+        token,
+        revision: service.state.revision,
+        defaultHuPreflopSource: defaultLocalHuSource(),
+      });
       return;
     }
     if (req.url === "/api/analysis/health") {

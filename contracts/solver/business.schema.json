@@ -18,6 +18,34 @@
           "minimum": 0,
           "maximum": 9007199254740991
         },
+        "dataset": {
+          "type": "string",
+          "enum": [
+            "existing",
+            "hu-v1",
+            "hu-open-fold"
+          ]
+        },
+        "scenario": {
+          "type": "object",
+          "properties": {
+            "potBb": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100000
+            },
+            "stackBb": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100000
+            }
+          },
+          "required": [
+            "potBb",
+            "stackBb"
+          ],
+          "additionalProperties": false
+        },
         "path": {
           "default": [],
           "maxItems": 16,
@@ -105,6 +133,34 @@
             "type": "string",
             "pattern": "^[2-9TJQKA][cdhs]$"
           }
+        },
+        "dataset": {
+          "type": "string",
+          "enum": [
+            "existing",
+            "hu-v1",
+            "hu-open-fold"
+          ]
+        },
+        "scenario": {
+          "type": "object",
+          "properties": {
+            "potBb": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100000
+            },
+            "stackBb": {
+              "type": "number",
+              "minimum": 0.01,
+              "maximum": 100000
+            }
+          },
+          "required": [
+            "potBb",
+            "stackBb"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -563,6 +619,23 @@
                         ]
                       }
                     },
+                    "madeDetail": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "顶对",
+                          "中底对",
+                          "口袋超对",
+                          "口袋中低对",
+                          "公牌对",
+                          "明三条",
+                          "暗三条",
+                          "公牌三条"
+                        ]
+                      }
+                    },
                     "draws": {
                       "maxItems": 4,
                       "type": "array",
@@ -603,6 +676,8 @@
                         "all",
                         "0-25",
                         "25-50",
+                        "0-30",
+                        "30-50",
                         "50-75",
                         "75-100"
                       ]
@@ -1024,6 +1099,23 @@
                     ]
                   }
                 },
+                "madeDetail": {
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "顶对",
+                      "中底对",
+                      "口袋超对",
+                      "口袋中低对",
+                      "公牌对",
+                      "明三条",
+                      "暗三条",
+                      "公牌三条"
+                    ]
+                  }
+                },
                 "draws": {
                   "maxItems": 4,
                   "type": "array",
@@ -1064,6 +1156,8 @@
                     "all",
                     "0-25",
                     "25-50",
+                    "0-30",
+                    "30-50",
                     "50-75",
                     "75-100"
                   ]
@@ -1361,6 +1455,23 @@
                         ]
                       }
                     },
+                    "madeDetail": {
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "顶对",
+                          "中底对",
+                          "口袋超对",
+                          "口袋中低对",
+                          "公牌对",
+                          "明三条",
+                          "暗三条",
+                          "公牌三条"
+                        ]
+                      }
+                    },
                     "draws": {
                       "maxItems": 4,
                       "type": "array",
@@ -1401,6 +1512,8 @@
                         "all",
                         "0-25",
                         "25-50",
+                        "0-30",
+                        "30-50",
                         "50-75",
                         "75-100"
                       ]
@@ -1695,6 +1808,23 @@
                     ]
                   }
                 },
+                "madeDetail": {
+                  "maxItems": 8,
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "顶对",
+                      "中底对",
+                      "口袋超对",
+                      "口袋中低对",
+                      "公牌对",
+                      "明三条",
+                      "暗三条",
+                      "公牌三条"
+                    ]
+                  }
+                },
                 "draws": {
                   "maxItems": 4,
                   "type": "array",
@@ -1735,6 +1865,8 @@
                     "all",
                     "0-25",
                     "25-50",
+                    "0-30",
+                    "30-50",
                     "50-75",
                     "75-100"
                   ]
@@ -1935,10 +2067,65 @@
         "solutionId": {
           "type": "string",
           "minLength": 1
+        },
+        "jobSpecId": {
+          "type": "string",
+          "minLength": 1
         }
       },
       "required": [
         "workspaceId"
+      ],
+      "additionalProperties": false
+    },
+    "real_flop_report_sources": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "solutionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "candidateBoard": {
+          "minItems": 3,
+          "maxItems": 3,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[2-9TJQKA][cdhs]$"
+          }
+        },
+        "candidateBoards": {
+          "minItems": 1,
+          "maxItems": 4,
+          "type": "array",
+          "items": {
+            "minItems": 3,
+            "maxItems": 3,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[2-9TJQKA][cdhs]$"
+            }
+          }
+        }
+      },
+      "required": [
+        "workspaceId",
+        "solutionId"
       ],
       "additionalProperties": false
     },
@@ -3314,6 +3501,10 @@
           "type": "string",
           "minLength": 1
         },
+        "allowFlopBoardBlocking": {
+          "description": "仅翻牌：保留完整母范围，送入引擎前明确排除被公共牌阻断的组合",
+          "type": "boolean"
+        },
         "targetNashConvPotFraction": {
           "default": 0.001,
           "type": "number",
@@ -3419,6 +3610,9 @@
         "specId": {
           "type": "string",
           "minLength": 1
+        },
+        "reuseExisting": {
+          "type": "boolean"
         }
       },
       "required": [
@@ -3507,6 +3701,13 @@
         "jobId": {
           "type": "string",
           "minLength": 1
+        },
+        "budgetMode": {
+          "type": "string",
+          "enum": [
+            "extended",
+            "preview"
+          ]
         }
       },
       "required": [
@@ -3797,6 +3998,134 @@
         "offset",
         "limit",
         "inRangeOnly"
+      ],
+      "additionalProperties": false
+    },
+    "real_ev_attribution": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "type": "object",
+      "properties": {
+        "workspaceId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "requestId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "solutionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "path": {
+          "default": [],
+          "maxItems": 24,
+          "type": "array",
+          "items": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "action"
+                  },
+                  "index": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 128
+                  }
+                },
+                "required": [
+                  "kind",
+                  "index"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "kind": {
+                    "type": "string",
+                    "const": "deal"
+                  },
+                  "card": {
+                    "type": "string",
+                    "pattern": "^[2-9TJQKA][cdhs]$"
+                  }
+                },
+                "required": [
+                  "kind",
+                  "card"
+                ],
+                "additionalProperties": false
+              }
+            ]
+          }
+        },
+        "player": {
+          "default": 0,
+          "anyOf": [
+            {
+              "type": "number",
+              "const": 0
+            },
+            {
+              "type": "number",
+              "const": 1
+            }
+          ]
+        },
+        "riverCard": {
+          "type": "string",
+          "pattern": "^[2-9TJQKA][cdhs]$"
+        },
+        "riverCards": {
+          "minItems": 1,
+          "maxItems": 48,
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[2-9TJQKA][cdhs]$"
+          }
+        },
+        "actionIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 128
+        },
+        "limit": {
+          "default": 512,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        },
+        "offset": {
+          "default": 0,
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 1326
+        },
+        "rowLimit": {
+          "default": 128,
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 160
+        }
+      },
+      "required": [
+        "workspaceId",
+        "solutionId",
+        "path",
+        "player",
+        "limit",
+        "offset",
+        "rowLimit"
       ],
       "additionalProperties": false
     },

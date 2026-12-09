@@ -2,6 +2,7 @@ export type RangeDistributionRow = {
   hand?: string;
   availability?: string;
   allocation?: number[] | null;
+  ownReachWeight?: number;
   combo: string;
   conditionalProbability: number | null;
   equity: number | null;

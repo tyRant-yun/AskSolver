@@ -16,7 +16,6 @@ export function ProductNav() {
           <summary>更多</summary>
           <div>
             <a href="/learn">课程与示例</a>
-            <a href="/legacy">历史工作台</a>
           </div>
         </details>
       </header>

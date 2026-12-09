@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import type { StudyDraft } from "./study-templates";
 export type DraftUpdate = <K extends keyof StudyDraft>(
   key: K,
@@ -6,9 +7,11 @@ export type DraftUpdate = <K extends keyof StudyDraft>(
 export function StudyTreeEditor({
   draft,
   update,
+  firstBudget,
 }: {
   draft: StudyDraft;
   update: DraftUpdate;
+  firstBudget?: Ref<HTMLInputElement>;
 }) {
   const multi = ["general", "compressed"].includes(draft.model),
     fixed = ["turn", "flop", "flop-wide", "postflop"].includes(draft.model);
@@ -149,6 +152,7 @@ export function StudyTreeEditor({
             时间上限 秒
             <input
               aria-label="时间上限 秒"
+              ref={firstBudget}
               type="number"
               min={1}
               max={600}

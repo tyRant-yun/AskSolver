@@ -25,7 +25,7 @@ export function StudyToolbar({
         <strong>{name}</strong>
         <small>
           {phase === "preflop"
-            ? "HU100BB · 来源候选 · 翻前研究"
+            ? "HU · 来源候选 · 翻前研究"
             : "固定解 / 自定义输入 · 翻后研究"}
         </small>
       </div>

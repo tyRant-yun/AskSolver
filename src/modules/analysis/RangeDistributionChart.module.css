@@ -88,12 +88,12 @@
   height: 3px;
 }
 .green {
-  background: #279b76;
+  background: var(--hu-oop-line, #279b76);
 }
 .blue {
   background: repeating-linear-gradient(
     90deg,
-    #2b66a5 0 5px,
+    var(--hu-ip-line, #2b66a5) 0 5px,
     transparent 5px 7px
   );
 }
@@ -141,7 +141,7 @@
   overflow: visible;
 }
 .grid {
-  stroke: #e1e9e6;
+  stroke: var(--hu-chart-grid, #e1e9e6);
   stroke-width: 1;
 }
 .zero {
@@ -159,10 +159,10 @@
   stroke-dasharray: 4 5;
 }
 .greenCurve {
-  color: #38a784;
+  color: var(--hu-oop-line, #38a784);
 }
 .blueCurve {
-  color: #589fe1;
+  color: var(--hu-ip-line, #589fe1);
 }
 .curve {
   fill: none;
@@ -362,4 +362,9 @@
   .tick {
     font-size: 23px;
   }
+}
+
+.hitArea {
+  cursor: crosshair;
+  touch-action: none;
 }

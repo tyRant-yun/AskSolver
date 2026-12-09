@@ -98,12 +98,18 @@ const configuration = {
     .regex(/^\d+(?:\.\d+)?$/)
     .max(8),
 };
+const flopCandidateBoard = z
+  .array(z.string().regex(/^[2-9TJQKA][cdhs]$/))
+  .length(3)
+  .refine((cards) => new Set(cards).size === 3, "翻牌必须是三张不同的牌");
 export const realSchemas = {
   real_preflop_query: baseInput.extend(preflopStudyInput.shape).strict(),
   real_preflop_handoff: baseInput
     .extend({
       path: preflopStudyInput.shape.path,
       board: preflopStudyInput.shape.board.unwrap(),
+      dataset: preflopStudyInput.shape.dataset,
+      scenario: preflopStudyInput.shape.scenario,
     })
     .strict(),
   real_range_presets: baseInput.strict(),
@@ -154,8 +160,33 @@ export const realSchemas = {
   real_browse_get: baseInput.extend({ solutionId: id }).strict(),
   real_capabilities: baseInput.strict(),
   real_workspace_get: baseInput
-    .extend({ caseId: id.optional(), solutionId: id.optional() })
+    .extend({
+      caseId: id.optional(),
+      solutionId: id.optional(),
+      jobSpecId: id.optional(),
+    })
     .strict(),
+  real_flop_report_sources: baseInput
+    .extend({
+      solutionId: id,
+      candidateBoard: flopCandidateBoard.optional(),
+      candidateBoards: z
+        .array(flopCandidateBoard)
+        .min(1)
+        .max(4)
+        .refine(
+          (boards) =>
+            new Set(boards.map((board) => [...board].sort().join(""))).size ===
+            boards.length,
+          "候选翻牌不能重复",
+        )
+        .optional(),
+    })
+    .strict()
+    .refine(
+      (input) => !(input.candidateBoard && input.candidateBoards),
+      "不能同时提交单张预检和批量预检",
+    ),
   real_case_create: writeInput
     .extend({
       ...configuration,
@@ -181,6 +212,12 @@ export const realSchemas = {
   real_spec_create: writeInput
     .extend({
       caseId: id,
+      allowFlopBoardBlocking: z
+        .boolean()
+        .optional()
+        .describe(
+          "仅翻牌：保留完整母范围，送入引擎前明确排除被公共牌阻断的组合",
+        ),
       targetNashConvPotFraction: z
         .number()
         .finite()
@@ -202,10 +239,17 @@ export const realSchemas = {
     })
     .strict(),
   real_preflight: baseInput.extend({ specId: id }).strict(),
-  real_analysis_start: writeInput.extend({ specId: id }).strict(),
+  real_analysis_start: writeInput
+    .extend({ specId: id, reuseExisting: z.boolean().optional() })
+    .strict(),
   real_analysis_get: baseInput.extend({ jobId: id }).strict(),
   real_analysis_cancel: writeInput.extend({ jobId: id }).strict(),
-  real_analysis_retry: writeInput.extend({ jobId: id }).strict(),
+  real_analysis_retry: writeInput
+    .extend({
+      jobId: id,
+      budgetMode: z.enum(["extended", "preview"]).optional(),
+    })
+    .strict(),
   real_solution_load: writeInput.extend({ solutionId: id }).strict(),
   real_solution_query: baseInput
     .extend({
@@ -236,6 +280,26 @@ export const realSchemas = {
       hand: z.string().optional(),
       combos: z.array(z.string()).max(16).optional(),
       inRangeOnly: z.boolean().default(true),
+    })
+    .strict(),
+  real_ev_attribution: baseInput
+    .extend({
+      solutionId: id,
+      path: turnPathSchema.default([]),
+      player: z.union([z.literal(0), z.literal(1)]).default(0),
+      riverCard: z
+        .string()
+        .regex(/^[2-9TJQKA][cdhs]$/)
+        .optional(),
+      riverCards: z
+        .array(z.string().regex(/^[2-9TJQKA][cdhs]$/))
+        .min(1)
+        .max(48)
+        .optional(),
+      actionIndex: z.number().int().min(0).max(128).optional(),
+      limit: z.number().int().min(1).max(4096).default(512),
+      offset: z.number().int().min(0).max(1326).default(0),
+      rowLimit: z.number().int().min(1).max(160).default(128),
     })
     .strict(),
   real_range_derive: writeInput
@@ -271,6 +335,8 @@ export const realTools: Record<RealTool, string> = {
     "保存固定解的节点、玩家、牌类与Hero观察上下文，不改变输入或策略",
   real_browse_get: "读取同一固定解的上次浏览上下文",
   real_capabilities: "查询真实引擎的已验证模型、五类能力和运行限制",
+  real_flop_report_sources:
+    "枚举相同 HU 配置、不同翻牌的真实固定解与可核验的牌面覆盖",
   real_workspace_get: "读取同一工作区的真实作品、固定规格、作业及解摘要",
   real_case_create:
     "配置真实 HU 河牌局面、显式行动树及双方输入范围（权重万分比）",
@@ -280,12 +346,14 @@ export const realTools: Record<RealTool, string> = {
   real_analysis_start: "按固定规格排队真实分析，返回持久作业引用",
   real_analysis_get: "查询真实作业的执行、进度、取消与固定结果",
   real_analysis_cancel: "保存取消请求并等待真实进程确认，完成后返回迟到",
-  real_analysis_retry: "按原固定规格创建新的真实计算 attempt",
+  real_analysis_retry:
+    "按原规格重试；时间超限时可延长预算或按已记录迭代上限试算",
   real_solution_load: "读取固定真实解的版本、来源、质量和制品索引",
   real_solution_query: "按需读取真实节点、组合策略、指标和条件范围分布",
   real_turn_solution_query:
     "按版本化动作/发牌路径读取真实翻牌/转牌节点、组合与机会概率，保留固定来源",
   real_range_aggregate: "按兼容组合分布汇总真实范围与策略，明确分母",
+  real_ev_attribution: "读取转牌、河牌固定节点的真实终局 EV 构成",
   real_range_derive: "沿真实固定策略创建有来源的派生范围，不覆盖原解",
 };
 export const realReadTools = new Set<RealTool>([
@@ -302,10 +370,12 @@ export const realReadTools = new Set<RealTool>([
   "real_browse_get",
   "real_capabilities",
   "real_workspace_get",
+  "real_flop_report_sources",
   "real_preflight",
   "real_analysis_get",
   "real_solution_query",
   "real_turn_solution_query",
+  "real_ev_attribution",
   "real_range_aggregate",
 ]);
 export type RealCase = {
@@ -323,6 +393,7 @@ export type RealSpec = {
   ref: Ref;
   situation: Ref;
   ranges: [Ref, Ref];
+  boardBlocking?: "exclude-board-conflicts-v1";
   input: Ref;
   inputHash: string;
   treeHash: string;

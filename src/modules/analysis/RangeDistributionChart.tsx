@@ -1,4 +1,4 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Board, ComboCards } from "../../shared/ui";
 import { probabilityLabel } from "../play/probability-label";
 import {
@@ -41,6 +41,7 @@ export function RangeDistributionChart({
   onSelectStreet,
   onSelectCombo,
   rangeWarning,
+  compact = false,
 }: {
   series: [RangeDistributionSeries, RangeDistributionSeries];
   hero?: { player: 0 | 1; combo: string };
@@ -50,11 +51,34 @@ export function RangeDistributionChart({
   onSelectStreet?: (street: ChartStreet) => void;
   onSelectCombo?: (player: 0 | 1, combo: string) => void;
   rangeWarning?: string;
+  compact?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const [metric, setMetric] = useState<DistributionMetric>("equity");
   const [quantile, setQuantile] = useState(50);
   const lastRepeat = useRef(0);
+  const pointerFrame = useRef<number | null>(null);
+  useEffect(
+    () => () => {
+      if (pointerFrame.current !== null)
+        cancelAnimationFrame(pointerFrame.current);
+    },
+    [],
+  );
+  function readPointer(rect: SVGRectElement, clientX: number, clientY: number) {
+    const transform = rect.getScreenCTM();
+    if (!transform) return;
+    const xView = new DOMPoint(clientX, clientY).matrixTransform(
+      transform.inverse(),
+    ).x;
+    const value = Math.max(0, Math.min(100, ((xView - 88) / 604) * 100));
+    if (pointerFrame.current !== null)
+      cancelAnimationFrame(pointerFrame.current);
+    pointerFrame.current = requestAnimationFrame(() => {
+      pointerFrame.current = null;
+      setQuantile(value);
+    });
+  }
   const id = useId();
   const data = useMemo(
     () =>
@@ -115,7 +139,7 @@ export function RangeDistributionChart({
 
   return (
     <section
-      className={`${s.root} study-range-chart${expanded ? " study-chart-expanded" : ""}`}
+      className={`${s.root} study-range-chart${compact ? " hu-chart-compact" : ""}${expanded ? " study-chart-expanded" : ""}`}
       aria-labelledby={`${id}-title`}
     >
       <div className={`${s.header} study-chart-header`}>
@@ -256,7 +280,7 @@ export function RangeDistributionChart({
             <desc id={`${id}-svg-desc`}>
               横轴从弱到强，各方按当前指标独立排序，阶梯宽度为该组合的条件概率占比。
               绿实线为{series[0].label}，蓝虚线为{series[1].label}。
-              可用图下滑块读取任意分位的两方组合和数值。
+              在图上点击、拖动，或用滑块读取任意分位的两方组合和数值。
             </desc>
             {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
               const value = minY + (maxY - minY) * fraction;
@@ -329,6 +353,32 @@ export function RangeDistributionChart({
                 </title>
               </g>
             )}
+            <rect
+              x="88"
+              y="44"
+              width="604"
+              height="230"
+              fill="transparent"
+              className={s.hitArea}
+              data-range-plot
+              aria-hidden="true"
+              onPointerDown={(e) => {
+                if (e.button !== 0) return;
+                e.currentTarget.setPointerCapture(e.pointerId);
+                readPointer(e.currentTarget, e.clientX, e.clientY);
+              }}
+              onPointerMove={(e) => {
+                if (
+                  e.pointerType === "mouse" ||
+                  e.currentTarget.hasPointerCapture(e.pointerId)
+                )
+                  readPointer(e.currentTarget, e.clientX, e.clientY);
+              }}
+              onPointerUp={(e) => {
+                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                  e.currentTarget.releasePointerCapture(e.pointerId);
+              }}
+            />
           </svg>
         ) : (
           <div className={s.empty}>当前指标暂无可绘制的完整范围分布</div>
@@ -392,7 +442,7 @@ export function RangeDistributionChart({
             }
           }}
         />
-        <div className={s.sliderControls}>
+        <div className={`${s.sliderControls} study-chart-controls`}>
           <button
             type="button"
             aria-label="上一手范围组合"
@@ -408,7 +458,7 @@ export function RangeDistributionChart({
               )
             }
           >
-            ← 上一手
+            {compact && !expanded ? "←" : "← 上一手"}
           </button>
           <button
             type="button"
@@ -425,25 +475,28 @@ export function RangeDistributionChart({
               )
             }
           >
-            下一手 →
+            {compact && !expanded ? "→" : "下一手 →"}
           </button>
           <button
             type="button"
             disabled={!hasCurve}
             onClick={() => setQuantile(0)}
           >
-            最左 0%
+            {compact && !expanded ? "0%" : "最左 0%"}
           </button>
           <button
             type="button"
             disabled={!hasCurve}
             onClick={() => setQuantile(100)}
           >
-            最右 100%
+            {compact && !expanded ? "100%" : "最右 100%"}
           </button>
         </div>
-        <p id={`${id}-inspection-hint`} className={s.hint}>
-          方向键逐手，长按缓速；Home / End 到两端。100% 是范围端点，不是胜率。
+        <p
+          id={`${id}-inspection-hint`}
+          className={`${s.hint} study-chart-instructions`}
+        >
+          图上点选或拖动分位；也可用方向键，Home / End 到两端。
         </p>
         <div
           className={`${s.readouts} study-chart-readouts`}
@@ -475,7 +528,7 @@ export function RangeDistributionChart({
                             onSelectCombo(player === 0 ? 0 : 1, segment.combo)
                           }
                         >
-                          定位此组合
+                          {compact && !expanded ? "定位" : "定位此组合"}
                         </button>
                       )}
                     </span>
@@ -491,7 +544,7 @@ export function RangeDistributionChart({
           })}
         </div>
         {hero && (
-          <p className={s.hero}>
+          <p className={`${s.hero} study-chart-hero`}>
             <strong
               className={s.comboValue}
               aria-label={`Hero 手牌 ${hero.combo}`}

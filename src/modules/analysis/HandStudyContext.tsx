@@ -3,7 +3,7 @@ import { useState } from "react";
 import type { HandStudyState } from "./use-hand-study";
 import { Board } from "../../shared/ui";
 import { streetNames } from "../play/domain";
-import { actionColor } from "./action-colors";
+import { actionPaint as actionColor } from "./action-colors";
 import { BotTheoryDetails } from "../play/BotTheoryDetails";
 import { ReviewActionChart } from "../play/ReviewActionChart";
 import { HeroRangeDetails } from "../play/HeroRangeDetails";

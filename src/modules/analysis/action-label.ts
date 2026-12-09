@@ -9,6 +9,8 @@ export type ActionSizeContext = {
 
 /** Raises are measured above the call, against the pot after calling. */
 export function actionLabel(action: string, context?: ActionSizeContext) {
+  if (action === "Limp") return "Limp";
+  if (action === "AllIn") return "全下";
   if (action === "Check") return "过牌";
   if (action === "Fold") return "弃牌";
   if (action === "Call") return "跟注";

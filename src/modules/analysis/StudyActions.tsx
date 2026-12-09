@@ -1,4 +1,4 @@
-import { actionColor } from "./action-colors";
+import { actionPaint as actionColor } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import s from "./StudyActions.module.css";
 
@@ -27,7 +27,7 @@ export function StudyActions({
           data-action={action}
           style={{
             borderLeftColor: actionColor(action, actions),
-            background: `color-mix(in srgb, ${actionColor(action, actions)} ${/^check$/i.test(action) ? 75 : 42}%, #18222d)`,
+            background: `color-mix(in srgb, ${actionColor(action, actions)} ${/^check$/i.test(action) ? 75 : 28}%, var(--study-panel, #18222d))`,
           }}
         >
           <button

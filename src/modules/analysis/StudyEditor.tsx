@@ -1,4 +1,4 @@
-import { useState, useEffect, type ReactNode } from "react";
+import { useState, useEffect, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft, StudyTemplate } from "./study-templates";
 import { studyTemplates } from "./study-templates";
 import { StudyTreeEditor, type DraftUpdate } from "./StudyTreeEditor";
@@ -10,6 +10,12 @@ import {
   studyBoard,
   effectiveRange,
 } from "./range-text";
+const editorTabs = [
+  ["situation", "局面与双方范围"],
+  ["tree", "行动树与计算"],
+] as const;
+type EditorTab = (typeof editorTabs)[number][0];
+
 export function StudyEditor({
   draft,
   update,
@@ -21,6 +27,7 @@ export function StudyEditor({
   onSave,
   onPreflight,
   onAnalyze,
+  treeCheck,
   message,
   recent,
 }: {
@@ -34,14 +41,43 @@ export function StudyEditor({
   onSave: () => void;
   onPreflight: () => void;
   onAnalyze: () => void;
+  treeCheck?: { estimatedBytes: number; memoryLimitBytes: number };
   message: string;
   recent?: ReactNode;
 }) {
   const [pickerOpen, setPickerOpen] = useState(false),
     [rangeFocus, setRangeFocus] = useState(false);
-  const [tab, setTab] = useState("situation"),
+  const [tab, setTab] = useState<EditorTab>("situation"),
     [player, setPlayer] = useState<"oop" | "ip">("oop");
+  const body = useRef<HTMLFieldSetElement>(null);
+  const firstBudget = useRef<HTMLInputElement>(null);
+  const [budgetJump, requestBudgetJump] = useState(0);
+  const fulfilledBudgetJump = useRef(0);
+  const editorId = useId();
+  const tabButtons = useRef<Partial<Record<EditorTab, HTMLButtonElement>>>({});
+  useEffect(() => {
+    if (body.current) body.current.scrollTop = 0;
+  }, [tab, player, rangeFocus, open]);
   useEffect(() => setRangeFocus(false), [rangeContext]);
+  useEffect(() => {
+    const target = firstBudget.current;
+    const scroller = body.current;
+    if (
+      !target ||
+      !scroller ||
+      !open ||
+      busy ||
+      tab !== "tree" ||
+      fulfilledBudgetJump.current === budgetJump
+    )
+      return;
+    fulfilledBudgetJump.current = budgetJump;
+    target.focus({ preventScroll: true });
+    const box =
+      target.closest("fieldset")?.getBoundingClientRect() ??
+      target.getBoundingClientRect();
+    scroller.scrollTop += box.top - scroller.getBoundingClientRect().top - 8;
+  }, [budgetJump, open, busy, tab]);
   let board: string[] = [],
     boardError = "";
   try {
@@ -100,22 +136,54 @@ export function StudyEditor({
         </div>
       </details>
       <nav role="tablist" aria-label="研究编辑步骤">
-        {[
-          ["situation", "局面与双方范围"],
-          ["tree", "行动树与计算"],
-        ].map(([v, label]) => (
+        {editorTabs.map(([v, label], index) => (
           <button
             key={v}
+            ref={(node) => {
+              if (node) tabButtons.current[v] = node;
+            }}
+            type="button"
             role="tab"
+            id={editorId + "-tab-" + v}
+            aria-controls={editorId + "-panel-" + v}
             aria-selected={tab === v}
+            tabIndex={tab === v ? 0 : -1}
             onClick={() => setTab(v)}
+            onKeyDown={(event) => {
+              const last = editorTabs.length - 1;
+              const next =
+                event.key === "Home"
+                  ? 0
+                  : event.key === "End"
+                    ? last
+                    : event.key === "ArrowRight"
+                      ? (index + 1) % editorTabs.length
+                      : event.key === "ArrowLeft"
+                        ? (index + last) % editorTabs.length
+                        : -1;
+              if (next < 0) return;
+              event.preventDefault();
+              const selected = editorTabs[next][0];
+              setTab(selected);
+              tabButtons.current[selected]?.focus();
+            }}
           >
             {label}
           </button>
         ))}
       </nav>
-      <fieldset disabled={busy} className="study-editor-body">
-        <div hidden={tab !== "situation"}>
+      <fieldset
+        ref={body}
+        disabled={busy}
+        className="study-editor-body"
+        aria-label="研究配置内容"
+      >
+        <div
+          role="tabpanel"
+          id={editorId + "-panel-situation"}
+          aria-labelledby={editorId + "-tab-situation"}
+          hidden={tab !== "situation"}
+        >
           <div className="study-situation-strip">
             <label>
               作品名称
@@ -236,13 +304,47 @@ export function StudyEditor({
             );
           })}
         </div>
-        <div hidden={tab !== "tree"}>
-          <StudyTreeEditor draft={draft} update={update} />
+        <div
+          role="tabpanel"
+          id={editorId + "-panel-tree"}
+          aria-labelledby={editorId + "-tab-tree"}
+          hidden={tab !== "tree"}
+        >
+          <StudyTreeEditor
+            draft={draft}
+            update={update}
+            firstBudget={firstBudget}
+          />
         </div>
       </fieldset>
+      {treeCheck && (
+        <section aria-label="建树与内存预检" className="study-preflight-result">
+          <b>建树预检通过</b>
+          <span>
+            {" "}
+            引擎存储估算 {(treeCheck.estimatedBytes / 1048576).toFixed(1)} MiB
+            ／ 模型内存上限 {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)}{" "}
+            MiB。
+          </span>
+          <p>
+            预检不启动迭代，估计值也不是进程峰值。现在可以调整秒数和迭代上限；改动牌面、范围或下注树需要重新预检。
+          </p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => {
+              setTab("tree");
+              requestBudgetJump((current) => current + 1);
+            }}
+          >
+            调整计算预算
+          </button>
+        </section>
+      )}
       <footer className="study-editor-footer">
         <div role="status">
-          {message || "先配置输入，再预检或开始真实分析。保存草稿不启动求解。"}
+          {message ||
+            "先建树并预检内存，再选择计算预算和开始分析。保存草稿不启动求解。"}
         </div>
         <button disabled={busy} onClick={onSave}>
           保存研究草稿
@@ -250,7 +352,7 @@ export function StudyEditor({
         <button disabled={busy} onClick={onPreflight}>
           保存输入并预检
         </button>
-        <button disabled={busy} onClick={onAnalyze}>
+        <button disabled={busy || !treeCheck} onClick={onAnalyze}>
           开始分析
         </button>
       </footer>

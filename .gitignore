@@ -31,3 +31,8 @@ __pycache__/
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json
+
+
+# Optional private HU candidate tables (never part of the Git baseline).
+/runtime/analysis/data/hu-preflop-v1.json
+/runtime/analysis/data/hu-preflop-open-fold.json

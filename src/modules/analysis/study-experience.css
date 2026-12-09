@@ -280,3 +280,113 @@
   font-size: clamp(14px, 1.2vw, 22px) !important;
   line-height: 1.4;
 }
+
+/* Configuration is a viewport work surface. Keep navigation and solve actions
+   outside the only scrolling region, especially with the full 13×13 range. */
+.riverline-study.riverline-hu-product.hu-editor-mode {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-height: 0;
+  overflow: clip;
+  padding: 0 8px 8px !important;
+}
+.hu-editor-mode > .study-postflop,
+.hu-editor-mode .study-postflop > .hu-editor-layout:last-child {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  align-items: stretch;
+  gap: 0;
+  min-height: 0;
+  min-width: 0;
+}
+.hu-editor-mode .study-postflop > details {
+  max-height: min(20dvh, 130px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hu-editor-mode .study-editor:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 0;
+  min-height: 0;
+  padding: 3px 0 0;
+}
+.hu-editor-mode .study-editor > :not(.study-editor-body) {
+  flex: none;
+}
+.hu-editor-mode .study-editor > header {
+  margin-bottom: 4px;
+}
+.hu-editor-mode .study-editor > header h1 {
+  margin: 0;
+  font-size: 18px;
+}
+.hu-editor-mode .study-template-picker {
+  padding: 3px 0;
+  max-height: min(24dvh, 190px);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+.hu-editor-mode .study-editor-body {
+  flex: 1 1 0;
+  min-height: 0;
+  min-width: 0;
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 7px 3px 8px;
+}
+.hu-editor-mode .study-range-switch {
+  margin: 7px 0;
+}
+.hu-editor-mode .study-range-switch button {
+  padding: 5px 8px !important;
+}
+.hu-editor-mode .study-range-switch button span {
+  margin-top: 1px;
+}
+.hu-editor-mode .study-editor [aria-label$="图形范围"] {
+  padding: 6px 8px;
+}
+.hu-editor-mode .study-range-edit-grid {
+  gap: 10px;
+}
+.riverline-study.hu-editor-mode
+  .study-range-edit-grid
+  > div:first-child
+  button {
+  aspect-ratio: auto;
+  min-height: 0;
+  height: clamp(23px, calc((100dvh - 420px) / 13), 42px);
+  padding: 2px 0 !important;
+}
+.riverline-study.hu-editor-mode
+  .study-range-focus
+  .study-range-edit-grid
+  > div:first-child
+  button {
+  height: clamp(27px, calc((100dvh - 280px) / 13), 50px);
+  font-size: 13px !important;
+}
+.hu-editor-mode .study-editor-footer {
+  padding: 5px 0 0;
+  gap: 6px;
+  background: var(--study-panel);
+}
+.hu-editor-mode .study-editor-footer > [role="status"] {
+  flex-basis: 220px;
+  max-height: 3.2em;
+  overflow: auto;
+}
+.hu-editor-mode .study-editor-footer > button:last-child {
+  padding: 5px 12px;
+  font-size: 13px;
+}
+.hu-editor-mode .study-preflight-result {
+  border-top: 1px solid var(--study-line);
+  padding: 4px 0;
+}
+.hu-editor-mode .study-preflight-result > p {
+  margin: 1px 0 3px;
+}

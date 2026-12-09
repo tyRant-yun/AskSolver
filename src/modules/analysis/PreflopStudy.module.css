@@ -15,12 +15,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 24px;
+  gap: 16px;
   background: var(--study-panel, #18222d);
   border: 1px solid var(--study-line, #2a3542);
-  padding: 14px 18px;
+  padding: 6px 12px;
   border-radius: 6px;
-  margin-bottom: 14px;
+  margin-bottom: 8px;
 }
 .spot small {
   color: #d6c89a;
@@ -108,4 +108,23 @@
   .spot {
     gap: 12px;
   }
+}
+
+:global(.riverline-study) .spot > label {
+  display: flex;
+  margin: 0;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+:global(.riverline-study) .spot select {
+  width: auto;
+  margin: 0;
+}
+:global(.riverline-study) .root [aria-label="翻前全范围矩阵"] button,
+:global(.riverline-study) .root [aria-label$="翻前范围矩阵"] button {
+  aspect-ratio: auto;
+  min-height: 0;
+  height: clamp(23px, calc((100vh - 416px) / 13), 45px);
+  padding: 1px 0 !important;
 }

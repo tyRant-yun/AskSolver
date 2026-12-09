@@ -111,3 +111,31 @@ test("chance reports: weighted conditional means require the complete positive-p
   assert.equal(chanceReportMean([a, { ...b, ev0: null }], 2, "ev0"), null);
   assert.equal(chanceReportMean([a, { ...b, status: "失败" }], 2, "ev0"), null);
 });
+
+test("made-hand refinements separate public-board hands and exact pocket contributions", () => {
+  const board = ["Qs", "Qh", "Js"];
+  assert.equal(classifyCombo("QdKc", board)?.detail, "明三条");
+  assert.equal(classifyCombo("AcKd", board)?.detail, "公牌对");
+  assert.equal(classifyCombo("QdQh", ["As", "Qh", "Jd"]), null);
+  assert.equal(classifyCombo("QdQc", ["As", "Qh", "Jd"])?.detail, "暗三条");
+  assert.equal(classifyCombo("AcKd", ["Qs", "Qh", "Qd"])?.detail, "公牌三条");
+  assert.equal(classifyCombo("AcAd", ["Js", "8h", "2d"])?.detail, "口袋超对");
+  assert.equal(classifyCombo("AcJd", ["Js", "8h", "2d"])?.detail, "顶对");
+  const a = { combo: "QdKc", equity: 0.8, allocation: [1] };
+  const b = { combo: "AcKd", equity: 0.1, allocation: [1] };
+  assert.deepEqual(
+    filterNodeRows([a, b], board, ["Check"], {
+      ...emptyNodeFilters,
+      madeDetail: ["明三条"],
+    }),
+    [a],
+  );
+  assert.deepEqual(
+    filterNodeRows([a, b], board, ["Check"], {
+      ...emptyNodeFilters,
+      madeDetail: ["明三条"],
+      made: ["一对"],
+    }),
+    [a, b],
+  );
+});

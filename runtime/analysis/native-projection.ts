@@ -3,7 +3,7 @@ import { verifyNativeRoot } from "../engines/native-access.ts";
 import { verifyTurnRoot } from "../engines/turn-access.ts";
 import { verifyTurnPageRoot } from "../engines/turn-page-access.ts";
 import { parseSolverInput, caseTreeHash } from "./model.ts";
-import { allCombos } from "../../src/modules/analysis/content.ts";
+import { allCombos, legalCombo } from "../../src/modules/analysis/content.ts";
 import { hash } from "../store.ts";
 import {
   solverModel,
@@ -43,9 +43,22 @@ export function validateRealArtifacts(
     const input = parseInput(bytes);
     const c = fixed(state.real.cases, spec.situation),
       ranges = spec.ranges.map((r) => fixed(state.ranges, r));
+    if (
+      spec.boardBlocking !== undefined &&
+      (spec.boardBlocking !== "exclude-board-conflicts-v1" ||
+        input.board.length !== 3 ||
+        spec.constraints.kind !== "none")
+    )
+      throw Error("ARTIFACT_INCOMPLETE: invalid public board mask");
     const expectedRanges = ranges.map((r) =>
       Object.fromEntries(
-        Object.entries(r.weights).map(([k, v]) => [k, v / 10000]),
+        Object.entries(r.weights)
+          .filter(
+            ([combo]) =>
+              spec.boardBlocking === undefined ||
+              legalCombo(combo, input.board),
+          )
+          .map(([k, v]) => [k, v / 10000]),
       ),
     );
     if (

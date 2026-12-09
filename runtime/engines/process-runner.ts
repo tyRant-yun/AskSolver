@@ -24,6 +24,7 @@ import { fingerprintFile } from "../blob-file.ts";
 import { parseSolverInput, type SolverInput } from "../analysis/model.ts";
 import { solverModel } from "../../contracts/solver/model-capabilities.ts";
 import { takeEngineSearchSlot } from "./search-budget.ts";
+import { closeResidentQueries } from "./query-session.ts";
 
 const binary = fileURLToPath(
   new URL(
@@ -50,14 +51,36 @@ export function startEngine(
   input: SolverInput,
   options: Parameters<typeof startEngineUnscheduled>[1],
 ) {
+  const parsed = parseSolverInput(input);
+  const directory = resolve(options.directory);
   const release = takeEngineSearchSlot();
   try {
-    const run = startEngineUnscheduled(input, options);
-    return { ...run, result: run.result.finally(release) };
-  } catch (e) {
+    // Reserve the fresh attempt synchronously even if resident queries are active.
+    mkdirSync(directory, { recursive: false });
+  } catch (error) {
     release();
-    throw e;
+    throw error;
   }
+  let run: ReturnType<typeof startEngineUnscheduled> | undefined;
+  let pending: "cancel" | "interrupt" | undefined;
+  const result = closeResidentQueries()
+    .then(() => {
+      run = startEngineUnscheduled(parsed, { ...options, directory });
+      if (pending) run[pending]();
+      return run.result;
+    })
+    .finally(release);
+  return {
+    result,
+    cancel: () => {
+      if (run) run.cancel();
+      else pending = "cancel";
+    },
+    interrupt: () => {
+      if (run) run.interrupt();
+      else pending = "interrupt";
+    },
+  };
 }
 function startEngineUnscheduled(
   input: SolverInput,
@@ -72,11 +95,9 @@ function startEngineUnscheduled(
   cancel: () => void;
   interrupt: () => void;
 } {
-  const parsed = parseSolverInput(input);
+  const parsed = input;
   const model = solverModel(parsed.schemaVersion);
-  const directory = resolve(options.directory);
-  // Exclusive fresh directory prevents retry artifacts and symlink substitutions being reused.
-  mkdirSync(directory, { recursive: false });
+  const directory = options.directory;
   const inputBytes = Buffer.from(JSON.stringify(parsed));
   if (inputBytes.length > 1_048_576) throw Error("input exceeds 1MiB");
   const identity = {
