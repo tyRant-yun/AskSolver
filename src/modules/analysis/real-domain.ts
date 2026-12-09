@@ -384,6 +384,7 @@ export type RealSolution = {
   engineCommit: string;
   algorithm: string;
   binaryHash: string;
+  cpuExecution?: import("../../../contracts/solver/cpu-execution").CpuExecution;
   native: Ref;
   summary: Ref;
   nodes: { path: number[]; artifact: Ref }[];

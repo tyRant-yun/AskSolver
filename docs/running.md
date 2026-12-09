@@ -92,3 +92,9 @@ Git备份不包含运行数据。策略库尚未纳入整手/研究导出，原�
 “已有来源库”目前登记一份本机CFR：`.data/reference-candidates/pio-pack3-20261130/raw/100bb_25x_Limp.cfr`，打开时按固定SHA校验。只读候选混频可浏览，费用/策略语义未认证，EQ/行动EV缺失；不会用于Bot或评分。其他16份本机来源尚未逐项接入。失效/缺失文件会明确报错；不要用损坏测试文件替代原件。
 
 本轮行为、真实资产身份、检查入口与性能边界见[唯一验收记录](task-packs/solver-study-v1-acceptance-2026-12-08.md)。日常服务没有由本任务重启；常规启动/数据目录规则仍按上文，勿将隔离验收目录覆盖用户工作区。
+
+## CPU执行配置
+
+`npm run solver:build`构建支持parallel的正式worker；`npm run solver:build:single`保留单线程构建入口。产品启动求解默认选择`min(16, max(1, 可用逻辑核-2))`个线程，仍只有一个原生求解槽，不增加同时作业数。启动服务前可在当前PowerShell设置`$env:RIVERLINE_SOLVER_THREADS='1'`（单线程）或其他不超过可用逻辑核的正整数；移除该进程环境覆盖用`Remove-Item Env:RIVERLINE_SOLVER_THREADS`。无效配置明确失败，单线程构建请求多线程也明确失败，不会静默回退并宣称加速。
+
+真实结果“计算质量与模型范围”显示已验证的实际CPU线程和执行后端；历史解无执行字段时不补猜测值。协议/模型/原生身份不变。源切片、实测与隔离体验地址见[CPU产品交付](task-packs/solver-cpu-product-delivery-2026-12-09.md)。

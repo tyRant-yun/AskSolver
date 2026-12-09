@@ -1,3 +1,8 @@
+import { cpuThreads } from "./cpu-execution.ts";
+import {
+  cpuExecutionSchema,
+  type CpuExecution,
+} from "../../contracts/solver/cpu-execution.ts";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdirSync, writeFileSync, readFileSync, lstatSync } from "node:fs";
@@ -32,6 +37,7 @@ export type EngineRunResult = {
   identity: EngineIdentity;
   status: "completed" | "cancelled" | "failed" | "interrupted";
   binaryHash: string;
+  cpuExecution?: CpuExecution;
   error?: string;
   native?: { path: string; hash: string; bytes: number };
   summary?: { path: string; hash: string; bytes: number };
@@ -86,7 +92,9 @@ function startEngineUnscheduled(
   });
   const binaryHash = digest(readFileSync(binary));
   writeFileSync(join(directory, "input.json"), inputBytes, { flag: "wx" });
+  const threads = cpuThreads();
   const child = spawn(binary, [model.worker, directory], {
+    env: { ...process.env, RIVERLINE_SOLVER_THREADS: String(threads) },
     stdio: ["pipe", "pipe", "pipe"],
     windowsHide: true,
   });
@@ -94,6 +102,7 @@ function startEngineUnscheduled(
     stderr = "",
     seq = -1,
     hello = false;
+  let execution: CpuExecution | undefined;
   let started = false,
     terminal: EngineEvent | undefined,
     failure: string | undefined,
@@ -165,6 +174,9 @@ function startEngineUnscheduled(
               event.payload.resume !== false
             )
               throw Error("engine handshake mismatch");
+            execution = cpuExecutionSchema.parse(event.payload.execution);
+            if (execution.threads !== threads)
+              throw Error("worker CPU threads differ from requested execution");
             hello = true;
             send("solve");
             if (cancelledEarly) send("cancel");
@@ -194,6 +206,7 @@ function startEngineUnscheduled(
       const base = {
         identity,
         binaryHash,
+        cpuExecution: execution,
         cancelLatencyMs: cancelRequestedAt
           ? performance.now() - cancelRequestedAt
           : undefined,
@@ -260,6 +273,7 @@ function startEngineUnscheduled(
         const native = inspect("solution.bin"),
           summary = inspect("summary.json");
         const report = JSON.parse(readFileSync(summary.path, "utf8")) as {
+          execution?: unknown;
           engineCommit?: string;
           identity?: unknown;
           nodes?: {
@@ -275,6 +289,11 @@ function startEngineUnscheduled(
             JSON.stringify(identity)
         )
           throw Error("artifact identity mismatch");
+        if (
+          JSON.stringify(cpuExecutionSchema.parse(report.execution)) !==
+          JSON.stringify(execution)
+        )
+          throw Error("summary CPU execution differs from worker handshake");
         const paths =
           parsed.schemaVersion !== 1
             ? []

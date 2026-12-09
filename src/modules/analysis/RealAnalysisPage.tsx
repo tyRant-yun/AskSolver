@@ -2478,6 +2478,15 @@ function ResearchPage() {
                         : "NashConv"}{" "}
                       {(solution.nashConvBb * evScale).toFixed(6)} bb
                     </p>
+                    {solution.cpuExecution && (
+                      <p>
+                        实际 CPU · {solution.cpuExecution.threads} 线程 ·{" "}
+                        {solution.cpuExecution.backendId ===
+                        "upstream-dcfr-cpu-rayon/1"
+                          ? "并行"
+                          : "单线程"}
+                      </p>
+                    )}
                   </details>
                   {research && (
                     <NodePath

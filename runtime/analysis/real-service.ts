@@ -1763,6 +1763,7 @@ export class RealAnalysisService {
                 engineCommit,
                 algorithm: report.algorithm,
                 binaryHash: result.binaryHash,
+                cpuExecution: result.cpuExecution,
                 native,
                 summary,
                 nodes,

@@ -1,3 +1,4 @@
+import { cpuExecutionSchema } from "../../contracts/solver/cpu-execution.ts";
 import { validateRangeWeights } from "../../src/modules/analysis/range-text.ts";
 import { validateStudy } from "./study-validation.ts";
 import { usesTypedPath as usesTurnPath } from "../../contracts/solver/model-capabilities.ts";
@@ -177,6 +178,7 @@ export function validateRealState(s: RuntimeState) {
   }
   for (const solution of Object.values(s.real.solutions)) {
     fixed(s.real.specs, solution.spec);
+    if (solution.cpuExecution) cpuExecutionSchema.parse(solution.cpuExecution);
     if (
       solution.dataKind !== "engine-computed" ||
       (solution.queryModel === "native-paged/2" ||
