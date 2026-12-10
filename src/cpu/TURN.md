@@ -122,3 +122,9 @@ python -B tests/oracle/flop_snapshot.py $snapshot benchmarks/flop-product-paths.
 ```
 
 The version-8 product page contract validated the seven saved paths for both seats (14 pages), including 49 public turn outcomes and 48 public river outcomes. Weighted actor action EV reconstructs displayed EV, and the root expected payouts sum to the initial pot. This is an offline read-only acceptance probe. The active application still needs nonexperimental, new-only job and study dispatch, versioned artifacts and packaged end-to-end verification.
+
+### Width stress result, not a performance comparison
+
+On the same 57,042-public-node topology and 0.20 cbb target, broadening the synthetic ranges to 4 × 4 combinations did not converge within the admissible 400 rounds. The independent evaluator reached 0.634216865692 cbb (0.3171% of the 200 cbb initial pot), and the process exited 2 with no snapshot. At 8 × 8 the same topology exceeded the 1,000,000 pair-node reference cap before training and wrote no snapshot. Neither counts as a successful solve or a measured speedup.
+
+Reproduction: use the flop-export example above and replace OOP with AcAd:1,QcQd:0.5,9c9d:0.4,8h8s:0.9; IP with KcKd:1,AcKs:0.25,JcJd:0.5,6h6s:0.6; rounds 400. For 8 × 8 append AhKh:0.6,ThJh:0.4,5c5d:0.8,4h4s:0.8 to OOP and AsQs:0.7,TcTd:0.2,8c8d:0.4,5h5s:0.3 to IP, and set rounds to 100. Do not lift caps or lower precision to classify these as passed.
