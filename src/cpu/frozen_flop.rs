@@ -11,6 +11,9 @@ use std::collections::{BTreeSet, HashMap};
 
 pub(crate) type Strategy<'a> = dyn Fn(FlopSite, usize, Combo, &[Action]) -> Vec<f64> + 'a;
 
+pub(crate) type DecisionObserver<'a> =
+    dyn FnMut(usize, f64, u64, usize, &SeatRows, &[Vec<f64>]) + 'a;
+
 pub(crate) type FlopPlanCache = HashMap<[Card; 2], [RiverTerminalPlan; 2]>;
 
 pub fn evaluate_frozen_flop(
@@ -104,6 +107,7 @@ fn evaluate_pass(
         best,
         trace,
         &mut FlopPlanCache::new(),
+        None,
     )
 }
 
@@ -115,17 +119,25 @@ pub(crate) fn walk_prepared(
     best: Option<usize>,
     trace: bool,
     plans: &mut FlopPlanCache,
+    observer: Option<&mut DecisionObserver<'_>>,
 ) -> Result<(SeatRows, Vec<FrozenNode>), String> {
-    struct Pass<'a> {
+    struct Pass<'a, 'b, 'c> {
         nodes: &'a [Node],
         hands: [&'a [Combo]; 2],
         strategy: &'a Strategy<'a>,
         plans: &'a mut FlopPlanCache,
+        observer: Option<&'b mut DecisionObserver<'c>>,
         trace: Vec<FrozenNode>,
         best: Option<usize>,
     }
-    impl Pass<'_> {
-        fn visit(&mut self, i: usize, reach: [&[f64]; 2], banned: u64) -> Result<SeatRows, String> {
+    impl Pass<'_, '_, '_> {
+        fn visit(
+            &mut self,
+            i: usize,
+            reach: [&[f64]; 2],
+            banned: u64,
+            chance: f64,
+        ) -> Result<SeatRows, String> {
             let zero = || reach.map(|r| vec![0.; r.len()]);
             let v = match &self.nodes[i] {
                 Node::Decision {
@@ -148,17 +160,16 @@ pub(crate) fn walk_prepared(
                         return Err("invalid frozen flop strategy row".into());
                     }
                     let mut value = zero();
-                    let mut action_values = Vec::with_capacity(if self.trace.is_empty() {
-                        0
-                    } else {
-                        children.len()
-                    });
+                    let observe = self.observer.is_some() && children.len() > 1;
+                    let collect = observe || !self.trace.is_empty();
+                    let mut action_values =
+                        Vec::with_capacity(if collect { children.len() } else { 0 });
                     for (a, &child) in children.iter().enumerate() {
                         let w: Vec<_> =
                             reach[p].iter().zip(&rows).map(|(&w, r)| w * r[a]).collect();
                         let mut next = reach;
                         next[p] = &w;
-                        let mut cv = self.visit(child, next, banned)?;
+                        let mut cv = self.visit(child, next, banned, chance)?;
                         for (j, &x) in cv[p].iter().enumerate() {
                             if self.best == Some(p) {
                                 value[p][j] = if a == 0 { x } else { value[p][j].max(x) };
@@ -169,9 +180,19 @@ pub(crate) fn walk_prepared(
                         for (dst, &x) in value[1 - p].iter_mut().zip(&cv[1 - p]) {
                             *dst += x;
                         }
-                        if !self.trace.is_empty() {
+                        if collect {
                             action_values.push(std::mem::take(&mut cv[p]));
                         }
+                    }
+                    if observe {
+                        self.observer.as_deref_mut().unwrap()(
+                            i,
+                            chance,
+                            banned,
+                            p,
+                            &value,
+                            &action_values,
+                        );
                     }
                     if !self.trace.is_empty() {
                         self.trace[i].actions = action_values;
@@ -192,7 +213,8 @@ pub(crate) fn walk_prepared(
                                 .map(|(&h, &r)| if mask(h) & card == 0 { r } else { 0. })
                                 .collect()
                         });
-                        let next = self.visit(child, [&w[0], &w[1]], banned | card)?;
+                        let next =
+                            self.visit(child, [&w[0], &w[1]], banned | card, chance / denominator)?;
                         for (o, s) in value.iter_mut().zip(&next) {
                             for (dst, &x) in o.iter_mut().zip(s) {
                                 *dst += x / denominator;
@@ -251,6 +273,7 @@ pub(crate) fn walk_prepared(
         hands,
         strategy,
         plans,
+        observer,
         trace: if trace {
             (0..arena.0.len()).map(|_| FrozenNode::default()).collect()
         } else {
@@ -258,6 +281,6 @@ pub(crate) fn walk_prepared(
         },
         best,
     };
-    let values = pass.visit(0, reach, 0)?;
+    let values = pass.visit(0, reach, 0, 1.)?;
     Ok((values, pass.trace))
 }

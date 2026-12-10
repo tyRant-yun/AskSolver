@@ -14,7 +14,7 @@ pub(crate) struct Factored<'a> {
     pub(crate) nodes: &'a [Node],
     pub(crate) rows: [&'a [Hand]; 2],
     pub(crate) mix: &'a [Vec<f64>],
-    pub(crate) values: &'a [FrozenNode],
+    pub(crate) values: Option<&'a [FrozenNode]>,
     pub(crate) active: Option<usize>,
     pub(crate) iteration: f64,
     pub(crate) delta: &'a mut [Vec<f64>],
@@ -44,9 +44,11 @@ impl Factored<'_> {
                             .sum();
                         for a in 0..n {
                             let offset = j * n + a;
-                            let cv = &self.values[i];
-                            self.delta[i][offset] =
-                                weight * chance * (cv.actions[a][j] - cv.counterfactual[p][j]);
+                            if let Some(values) = self.values {
+                                let cv = &values[i];
+                                self.delta[i][offset] =
+                                    weight * chance * (cv.actions[a][j] - cv.counterfactual[p][j]);
+                            }
                             self.avg[i][offset] = self.iteration
                                 * weight
                                 * chance
@@ -205,7 +207,36 @@ impl<'a> FactoredFlopTrainer<'a> {
                 let mix = self.mix(&self.regret);
                 let sites = &self.sites;
                 let indices = &self.combo_indices;
-                let values = walk_prepared(
+                let empty = || {
+                    self.regret
+                        .iter()
+                        .map(|r| vec![0.; r.len()])
+                        .collect::<Vec<_>>()
+                };
+                let mut delta = empty();
+                let mut averages = empty();
+                let rows = &self.rows;
+                let mut collect_delta =
+                    |i: usize,
+                     chance: f64,
+                     blocked: u64,
+                     p: usize,
+                     values: &crate::frozen_river::SeatRows,
+                     actions: &[Vec<f64>]| {
+                        if !active.is_none_or(|q| p == q) {
+                            return;
+                        }
+                        let n = actions.len();
+                        for (j, &(h, w)) in rows[p].iter().enumerate() {
+                            if mask(h) & blocked != 0 {
+                                continue;
+                            }
+                            for (a, action) in actions.iter().enumerate() {
+                                delta[i][j * n + a] = w * chance * (action[j] - values[p][j]);
+                            }
+                        }
+                    };
+                walk_prepared(
                     &self.arena,
                     [&self.hands[0], &self.hands[1]],
                     [&self.weights[0], &self.weights[1]],
@@ -218,23 +249,16 @@ impl<'a> FactoredFlopTrainer<'a> {
                         mix[sites[&site]][offset..offset + n].to_vec()
                     },
                     None,
-                    true,
+                    false,
                     &mut self.plans,
-                )?
-                .1;
-                let empty = || {
-                    self.regret
-                        .iter()
-                        .map(|r| vec![0.; r.len()])
-                        .collect::<Vec<_>>()
-                };
-                let mut delta = empty();
-                let mut averages = empty();
+                    Some(&mut collect_delta),
+                )?;
+
                 Factored {
                     nodes: &self.arena.0,
                     rows: [&self.rows[0], &self.rows[1]],
                     mix: &mix,
-                    values: &values,
+                    values: None,
                     active,
                     iteration: iteration as f64,
                     delta: &mut delta,

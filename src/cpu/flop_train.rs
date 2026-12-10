@@ -605,7 +605,7 @@ mod factored_update_tests {
                 nodes: &trainer.arena.0,
                 rows: [&trainer.rows[0], &trainer.rows[1]],
                 mix: &mix,
-                values: &values,
+                values: Some(&values),
                 active,
                 iteration: f64::from(iteration),
                 delta: &mut got_delta,
