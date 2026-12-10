@@ -111,3 +111,14 @@ flop-export 2c,3d,7h 200 300 10 AcAd:1,QcQd:0.5 KcKd:1,AcKs:0.25 0/5000/-/-/- 0/
 ```
 
 Actual release-mode process replay matched the 57,042-node reference at 300 rounds. With one round and an exact zero target it exited 2 and produced zero stdout bytes. The new process uses no legacy binary. It has not been wired into the product job store or claimed compatible with wide ranges.
+
+### Selected-path flop product contract
+
+From the exact accepted flop TSV, project only named public paths (up to 32), not the entire tree as a massive derived JSON. Reconstruct actor/action, full board, invested chips, own and compatible reach, chance posterior, equity, current-node EV and per-action EV from the committed policy and independent rank evaluator. Blocked/unreachable rows are unavailable in the product, never zero-EV claims. The acceptance traverses root → bet → call → turn card → bet/call → river card → bet/fold, and verifies the terminal refund. An invalid action index produces no view file.
+
+```powershell
+python -B tests/oracle/flop_snapshot.py $snapshot benchmarks/flop-product-paths.json $view
+& "$product\node_modules\.bin\tsx.cmd" benchmarks/flop_product_accept.mts $product $view
+```
+
+The version-8 product page contract validated the seven saved paths for both seats (14 pages), including 49 public turn outcomes and 48 public river outcomes. Weighted actor action EV reconstructs displayed EV, and the root expected payouts sum to the initial pot. This is an offline read-only acceptance probe. The active application still needs nonexperimental, new-only job and study dispatch, versioned artifacts and packaged end-to-end verification.

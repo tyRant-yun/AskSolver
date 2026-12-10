@@ -1,6 +1,7 @@
 """Independent replay of an exact bounded flop snapshot. No Rust evaluator reuse."""
 from collections import Counter, defaultdict
 from functools import lru_cache
+from itertools import combinations
 from math import isclose, isfinite
 from pathlib import Path
 import re
@@ -9,7 +10,7 @@ import sys
 from exact import DECK, cards, strength
 
 
-def audit(source):
+def audit(source, paths=None):
     sections = defaultdict(list)
     for line in source.read_text(encoding="utf-8").splitlines():
         kind, *fields = line.split("\t")
@@ -139,8 +140,109 @@ def audit(source):
                 values[2*best+hero] += w*walk(0,own,other,hero,u,best)/mass
     values.append((values[2]+values[3])/2)
     assert all(isclose(a,b,abs_tol=2e-8,rel_tol=1e-10) for a,b in zip(values,receipt)), (values,receipt)
-    return {"rounds":int(rounds),"nodes":len(kinds),"policy_rows":len(p_rows),"half_nashconv_cbb":values[-1]}
+    summary = {"rounds":int(rounds),"nodes":len(kinds),"policy_rows":len(p_rows),"half_nashconv_cbb":values[-1]}
+    if paths is None:
+        return summary
+
+    def choose(path):
+        i, b, paid, sunk = 0, root_board, [0,0], 0
+        reach = [[w for _,w in row] for row in ranges]
+        for step in path:
+            if not isinstance(step,dict):
+                raise ValueError("invalid path step")
+            kind, raw = kinds[i]
+            if set(step)=={"kind","index"} and step["kind"]=="action" and kind=="act":
+                ix=step["index"]
+                if type(ix) is not int or not 0<=ix<len(actions[i]):
+                    raise ValueError("invalid action index")
+                label,j=actions[i][ix]
+                p=int(raw[0])
+                reach[p]=[w*p_rows[i,n][ix] for n,w in enumerate(reach[p])]
+                if label=="Call":
+                    paid[p]=paid[1-p]
+                elif label not in ("Check","Fold"):
+                    paid[p]=int(re.fullmatch(r"(Bet|Raise)\((\d+)\)",label).group(2))
+                i=j
+            elif set(step)=={"kind","card"} and step["kind"]=="deal" and kind=="chance":
+                c=step["card"]
+                branches=dict(outcomes[i])
+                if c not in branches:
+                    raise ValueError("card not in public node")
+                reach=[[0. if c in h else w for (h,_),w in zip(row,rr)] for row,rr in zip(ranges,reach)]
+                b=(*b,c)
+                sunk+=paid[0]
+                paid=[0,0]
+                i=branches[c]
+            else:
+                raise ValueError("path does not follow snapshot")
+        return i,b,paid,sunk,reach
+
+    @lru_cache(None)
+    def equity(b,h,o):
+        available=sorted(set(DECK)-set(b+h+o))
+        wins=total=0
+        for runout in combinations(available,5-len(b)):
+            board=tuple(sorted(b+runout))
+            a,c=showdown(board,h),showdown(board,o)
+            wins += 2 if a>c else 1 if a==c else 0
+            total+=2
+        return wins/total
+
+    def page(path):
+        i,b,paid,sunk,reach=choose(path)
+        k,raw=kinds[i]
+        actor=int(raw[0]) if k=="act" else None
+        compatible=[(j,l,reach[0][j]*reach[1][l]) for j,(h,_) in enumerate(ranges[0])
+                    for l,(o,_) in enumerate(ranges[1]) if len(set(b+h+o))==len(b)+4]
+        denominator=sum(x[2] for x in compatible)
+        chance_prob=[]
+        for c,_ in outcomes[i]:
+            allowed=sum(w for j,l,w in compatible if c not in ranges[0][j][0] and c not in ranges[1][l][0])
+            chance_prob.append({"card":c,"probability":allowed/(int(raw[0])*denominator) if denominator else None})
+        if chance_prob and denominator:
+            assert isclose(sum(c["probability"] for c in chance_prob),1.,abs_tol=1e-12)
+        n=dict(path=path,kind={"act":"decision","chance":"chance","fold":"terminal","show":"terminal"}[k],
+               board=list(b),terminal=k in ("fold","show"),player=actor,
+               actions=[a for a,_ in actions[i]],invested=[sunk+w for w in paid],
+               chanceCards=chance_prob,privateCards=hand_names,weights=reach,
+               compatibleWeights=[[],[]],equity=[[],[]],ev=[[],[]],actionEv=[],strategy=[])
+        per_action=[[] for _ in actions[i]]
+        for p in (0,1):
+            opp=1-p
+            for j,(hand,_) in enumerate(ranges[p]):
+                profiles=[(o,h,w) for o,((h,_),w) in enumerate(zip(ranges[opp],reach[opp]))
+                          if w and len(set(b+hand+h))==len(b)+4]
+                mass=sum(w for _,_,w in profiles)
+                reachable=reach[p][j]>0 and mass>0
+                n["compatibleWeights"][p].append(reach[p][j]*mass)
+                bias=half+sunk+(min(paid) if k=="fold" else paid[p])
+                n["equity"][p].append(sum(w*equity(b,hand,h) for _,h,w in profiles)/mass if reachable else 0.)
+                n["ev"][p].append(walk(i,hand,profiles,p,j,False)/mass+bias if reachable else 0.)
+                if actor==p:
+                    for a,(_,child) in enumerate(actions[i]):
+                        per_action[a].append((p_rows[i,j][a],
+                            walk(child,hand,profiles,p,j,False)/mass+bias if reachable else 0.))
+            assert isclose(sum(n["compatibleWeights"][p]),denominator,abs_tol=1e-10)
+        for pr, ev in (row for action in per_action for row in action):
+            n["strategy"].append(pr)
+            n["actionEv"].append(ev)
+        return n
+
+    hand_names=[["".join(h) for h,_ in row] for row in ranges]
+    return dict(case="independent-flop-projection-probe",board=list(root_board),pot=int(pot),
+                ranges=[dict(zip(hs,(w for _,w in row))) for hs,row in zip(hand_names,ranges)],
+                nodes=[page(path) for path in paths],audit=summary)
+
 
 if __name__ == "__main__":
     import json
-    print(json.dumps(audit(Path(sys.argv[1]))))
+    if len(sys.argv)==2:
+        print(json.dumps(audit(Path(sys.argv[1])),allow_nan=False))
+    elif len(sys.argv)==4:
+        paths=json.loads(Path(sys.argv[2]).read_text(encoding="utf-8"))
+        assert isinstance(paths,list) and 0<len(paths)<=32
+        result=audit(Path(sys.argv[1]),paths)
+        with Path(sys.argv[3]).open("x",encoding="utf-8") as out:
+            json.dump(result,out,allow_nan=False)
+    else:
+        raise SystemExit("usage: flop_snapshot.py SNAPSHOT [PATHS_JSON OUTPUT_JSON]")
