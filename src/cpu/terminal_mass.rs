@@ -1,0 +1,324 @@
+use crate::cards::{mask, rank, Card, Combo};
+
+const MAX_COMBOS: usize = 52 * 51 / 2;
+type Entry = (u32, f64);
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct TerminalMass {
+    pub compatible: f64,
+    pub win: f64,
+    pub loss: f64,
+}
+impl TerminalMass {
+    /// Multiply by the matched pot half at showdown, or use compatible
+    /// mass with the signed fold payoff. Values remain unnormalized.
+    pub fn showdown(self) -> f64 {
+        self.win - self.loss
+    }
+}
+#[derive(Default)]
+struct Bucket {
+    ranks: Vec<u32>,
+    prefix: Vec<f64>,
+    suffix: Vec<f64>,
+}
+impl Bucket {
+    fn from_sorted(rows: &[Entry]) -> Self {
+        let mut prefix = vec![0.; rows.len() + 1];
+        let mut suffix = vec![0.; rows.len() + 1];
+        for i in 0..rows.len() {
+            prefix[i + 1] = prefix[i] + rows[i].1;
+            let j = rows.len() - 1 - i;
+            suffix[j] = suffix[j + 1] + rows[j].1;
+        }
+        Self {
+            ranks: rows.iter().map(|r| r.0).collect(),
+            prefix,
+            suffix,
+        }
+    }
+    fn total(&self) -> f64 {
+        self.prefix[self.ranks.len()]
+    }
+    fn by_rank(&self, own: u32) -> ([f64; 2], [usize; 2]) {
+        let lower = self.ranks.partition_point(|&r| r < own);
+        let upper = self.ranks.partition_point(|&r| r <= own);
+        (
+            [self.prefix[lower], self.suffix[upper]],
+            [lower, self.ranks.len() - upper],
+        )
+    }
+}
+fn key(a: u8, b: u8) -> usize {
+    usize::from(a.max(b)) * (usize::from(a.max(b)) - 1) / 2 + usize::from(a.min(b))
+}
+fn valid_combo(c: Combo) -> bool {
+    c[0] < 52 && c[1] < 52 && c[0] != c[1]
+}
+/// On one river board, give each requested hand the reachable opponent mass
+/// and strict win/loss weights. Duplicate hands within either input are
+/// invalid; board-blocked hands contribute nothing. No strategy is inferred.
+pub fn river_terminal_mass(
+    board: [Card; 5],
+    hero: &[Combo],
+    other: &[(Combo, f64)],
+) -> Result<Vec<TerminalMass>, String> {
+    let mut board_mask = 0;
+    for c in board {
+        if c >= 52 || board_mask & (1_u64 << c) != 0 {
+            return Err("invalid terminal board".into());
+        }
+        board_mask |= 1_u64 << c;
+    }
+    if hero.len() > MAX_COMBOS || other.len() > MAX_COMBOS {
+        return Err("too many terminal combos".into());
+    }
+    let mut lookup = [None; MAX_COMBOS];
+    let mut rows = Vec::with_capacity(other.len());
+    for &(c, w) in other {
+        if !valid_combo(c) || !w.is_finite() || !(0. ..=1.).contains(&w) {
+            return Err("invalid terminal opponent reach".into());
+        }
+        let live = if mask(c) & board_mask == 0 { w } else { 0. };
+        if lookup[key(c[0], c[1])].replace(live).is_some() {
+            return Err("duplicate terminal opponent hand".into());
+        }
+        if live > 0. {
+            rows.push((rank(board, c), c, live));
+        }
+    }
+    rows.sort_unstable_by_key(|r| r.0);
+    let all = Bucket::from_sorted(&rows.iter().map(|&(r, _, w)| (r, w)).collect::<Vec<_>>());
+    let mut card_rows: [Vec<Entry>; 52] = std::array::from_fn(|_| Vec::new());
+    for &(r, [a, b], w) in &rows {
+        card_rows[usize::from(a)].push((r, w));
+        card_rows[usize::from(b)].push((r, w));
+    }
+    let by_card = card_rows.map(|x| Bucket::from_sorted(&x));
+    let mut seen = [false; MAX_COMBOS];
+    let mut out = Vec::with_capacity(hero.len());
+    // Conservatively bound subtraction error for a bucket whose true
+    // residual may be tiny compared with blocked weights. Nonempty
+    // ambiguous buckets are recomputed directly, not rounded to zero.
+    let error = all.total() * (32. * f64::EPSILON * (rows.len() + 1) as f64);
+    for &c @ [a, b] in hero {
+        if !valid_combo(c) || std::mem::replace(&mut seen[key(a, b)], true) {
+            return Err("invalid or duplicate terminal hero hand".into());
+        }
+        if mask(c) & board_mask != 0 {
+            out.push(TerminalMass::default());
+            continue;
+        }
+        let same = lookup[key(a, b)].unwrap_or(0.);
+        let aa = &by_card[usize::from(a)];
+        let bb = &by_card[usize::from(b)];
+        let own = rank(board, c);
+        let (v, n) = all.by_rank(own);
+        let (av, an) = aa.by_rank(own);
+        let (bv, bn) = bb.by_rank(own);
+        let counts = [
+            all.ranks.len() + usize::from(same > 0.) - aa.ranks.len() - bb.ranks.len(),
+            n[0] - an[0] - bn[0],
+            n[1] - an[1] - bn[1],
+        ];
+        let val = [
+            all.total() - aa.total() - bb.total() + same,
+            v[0] - av[0] - bv[0],
+            v[1] - av[1] - bv[1],
+        ];
+        if counts
+            .iter()
+            .zip(val)
+            .any(|(&count, w)| count > 0 && w <= error)
+        {
+            let mut t = TerminalMass::default();
+            for &(r, hand, w) in &rows {
+                if hand.contains(&a) || hand.contains(&b) {
+                    continue;
+                }
+                t.compatible += w;
+                if r < own {
+                    t.win += w;
+                } else if r > own {
+                    t.loss += w;
+                }
+            }
+            out.push(t);
+        } else {
+            let z = |i: usize| if counts[i] == 0 { 0. } else { val[i] };
+            out.push(TerminalMass {
+                compatible: z(0),
+                win: z(1),
+                loss: z(2),
+            });
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::cards::{card, combo};
+    fn direct(board: [Card; 5], hero: Combo, inputs: &[(Combo, f64)]) -> TerminalMass {
+        let mut t = TerminalMass::default();
+        if hero.iter().any(|c| board.contains(c)) {
+            return t;
+        }
+        let r = rank(board, hero);
+        for &(hand, w) in inputs {
+            if hand.iter().any(|c| board.contains(c) || hero.contains(c)) {
+                continue;
+            }
+            t.compatible += w;
+            match r.cmp(&rank(board, hand)) {
+                std::cmp::Ordering::Greater => t.win += w,
+                std::cmp::Ordering::Less => t.loss += w,
+                _ => (),
+            }
+        }
+        t
+    }
+    fn b(cards: [&str; 5]) -> [Card; 5] {
+        cards.map(|c| card(c).unwrap())
+    }
+    fn c(cards: &str) -> Combo {
+        combo(cards).unwrap()
+    }
+
+    #[test]
+    fn both_asymmetric_ranges_match_pair_oracle_on_three_boards() {
+        let boards = [
+            b(["2c", "3d", "7h", "9s", "Jc"]),
+            b(["As", "Ks", "Qs", "Js", "Ts"]),
+            b(["2c", "2h", "2s", "Ad", "Ac"]),
+        ];
+        let hands: Vec<Combo> = (0..52)
+            .flat_map(|a| (a + 1..52).map(move |b| [a, b]))
+            .collect();
+        let weights = |salt: usize| {
+            hands
+                .iter()
+                .enumerate()
+                .filter(|(i, _)| (i * (salt + 1) + salt) % 11 != 0)
+                .map(|(i, &h)| (h, ((i * salt + 1) % 17) as f64 / 16.))
+                .collect::<Vec<_>>()
+        };
+        let a = weights(3);
+        let bb = weights(5);
+        let mut checks = 0;
+        for board in boards {
+            for (hero, opp) in [(&a, &bb), (&bb, &a)] {
+                let hero: Vec<_> = hero.iter().map(|r| r.0).collect();
+                let fast = river_terminal_mass(board, &hero, opp).unwrap();
+                for (&h, f) in hero.iter().zip(fast) {
+                    assert_eq!(direct(board, h, opp), f, "{board:?} {h:?}");
+                    checks += 1;
+                }
+            }
+        }
+        assert!(checks > 7000);
+        println!("validated {checks} dense weighted river terminal rows");
+    }
+    #[test]
+    fn double_blocked_mass_and_tiny_positive_unblocked_weight() {
+        let b = b(["2c", "3d", "7h", "9s", "Jc"]);
+        let hero = c("AhAd");
+        let a = river_terminal_mass(
+            b,
+            &[hero],
+            &[
+                (hero, 1.),
+                (c("Ah5s"), 0.5),
+                (c("Ad5s"), 0.25),
+                (c("KcQc"), 1e-25),
+            ],
+        )
+        .unwrap()[0];
+        assert_eq!(a.compatible, 1e-25);
+        assert_eq!(a.win, 1e-25);
+        assert_eq!(a.loss, 0.);
+    }
+    #[test]
+    fn ties_and_empty_or_malformed_inputs() {
+        let roy = b(["As", "Ks", "Qs", "Js", "Ts"]);
+        let h = c("2d3c");
+        let a = river_terminal_mass(roy, &[h], &[(h, 1.), (c("4d5h"), 0.25), (c("AsAd"), 0.75)])
+            .unwrap()[0];
+        assert_eq!(
+            a,
+            TerminalMass {
+                compatible: 0.25,
+                win: 0.,
+                loss: 0.
+            }
+        );
+        assert_eq!(
+            river_terminal_mass(roy, &[h], &[]).unwrap(),
+            [TerminalMass::default()]
+        );
+        assert!(river_terminal_mass([0; 5], &[h], &[]).is_err());
+        assert!(river_terminal_mass(roy, &[h, h], &[]).is_err());
+        assert!(river_terminal_mass(roy, &[h], &[(h, 1.), ([h[1], h[0]], 0.)]).is_err());
+        assert!(river_terminal_mass(roy, &[h], &[([0, 52], 1.)]).is_err());
+        assert!(river_terminal_mass(roy, &[h], &[(h, f64::NAN)]).is_err());
+    }
+    #[test]
+    #[ignore = "opt-in terminal-only timing, not a full-tree comparison"]
+    fn compare_to_preranked_pair_scan() {
+        use std::hint::black_box;
+        use std::time::Instant;
+        let board = b(["2c", "3d", "7h", "9s", "Jc"]);
+        let hero: Vec<_> = (0..52)
+            .flat_map(|a| (a + 1..52).map(move |b| [a, b]))
+            .filter(|h| !h.iter().any(|c| board.contains(c)))
+            .collect();
+        let other: Vec<_> = hero
+            .iter()
+            .enumerate()
+            .map(|(i, &h)| (h, ((i * 37 + 11) % 129) as f64 / 128.))
+            .collect();
+        let ranked_pair = || {
+            let ranked: Vec<_> = other
+                .iter()
+                .map(|&(h, w)| (mask(h), rank(board, h), w))
+                .collect();
+            hero.iter()
+                .map(|&h| {
+                    let mr = mask(h);
+                    let rr = rank(board, h);
+                    let mut v = TerminalMass::default();
+                    for &(mo, ro, w) in &ranked {
+                        if mr & mo == 0 {
+                            v.compatible += w;
+                            if rr > ro {
+                                v.win += w;
+                            } else if rr < ro {
+                                v.loss += w;
+                            }
+                        }
+                    }
+                    v
+                })
+                .collect::<Vec<_>>()
+        };
+        let fast = || river_terminal_mass(board, &hero, &other).unwrap();
+        assert_eq!(ranked_pair(), fast());
+        let mut times = [vec![], vec![]];
+        for n in 0..7 {
+            for mode in [n % 2, 1 - n % 2] {
+                let t = Instant::now();
+                for _ in 0..12 {
+                    black_box(if mode == 0 { ranked_pair() } else { fast() });
+                }
+                times[mode].push(t.elapsed().as_micros());
+            }
+        }
+        for i in 0..2 {
+            times[i].sort_unstable();
+        }
+        println!(
+            "one full river terminal batch: 1081 x 1081, paired medians per 12 jobs: {:?} us",
+            [times[0][3], times[1][3]]
+        );
+    }
+}
