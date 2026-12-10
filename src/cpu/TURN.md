@@ -103,3 +103,11 @@ python -B tests/oracle/flop_snapshot.py $env:RIVERLINE_FLOP_RECEIPT
 ```
 
 The pair-node cap is intentional. This doesn't certify wide-range solving, product EV projection, asynchronous stop/retry, or release packaging. Next expose a bounded flop process interface, verify complete artifact/study contract without placeholder EV, then measure expanded ranges and budgets.
+
+The standalone bounded `flop-export` executable now accepts the same amount/range/size rules as `turn-export` with a three-card board and an additional flop menu:
+
+```text
+flop-export 2c,3d,7h 200 300 10 AcAd:1,QcQd:0.5 KcKd:1,AcKs:0.25 0/5000/-/-/- 0/2500/-/-/- 0/2500/-/-/- 1000 0.2
+```
+
+Actual release-mode process replay matched the 57,042-node reference at 300 rounds. With one round and an exact zero target it exited 2 and produced zero stdout bytes. The new process uses no legacy binary. It has not been wired into the product job store or claimed compatible with wide ranges.

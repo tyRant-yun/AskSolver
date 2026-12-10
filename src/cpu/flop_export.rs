@@ -1,0 +1,85 @@
+//! Bounded independent flop solving; emits a validated average, not a partial result.
+mod postflop_args;
+use postflop_args::{range, street};
+use riverline_river_cpu::{cards::card, flop_train::FlopTrainer, ir::three_street::FlopTree};
+use std::io::{self, BufWriter, Write};
+
+fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<(), String> {
+    let [board, pot, stack, minimum, oop, ip, f, t, r, max, goal] = args else {
+        return Err(
+            "usage: flop-export BOARD POT STACK MIN OOP IP FLOP TURN RIVER ROUNDS TARGET_CBB"
+                .into(),
+        );
+    };
+    if args.iter().any(|s| s.len() > 4096) {
+        return Err("argument exceeds bounded reference limit".into());
+    }
+    let board: [u8; 3] = board
+        .split(',')
+        .map(card)
+        .collect::<Result<Vec<_>, _>>()?
+        .try_into()
+        .map_err(|_| "expected three board cards")?;
+    let pot: u32 = pot.parse().map_err(|_| "invalid pot")?;
+    let stack: u32 = stack.parse().map_err(|_| "invalid stack")?;
+    let minimum: u32 = minimum.parse().map_err(|_| "invalid minimum")?;
+    if [pot, stack, minimum].iter().any(|x| *x > 1_000_000) {
+        return Err("amount exceeds bounded reference limit".into());
+    }
+    let max: usize = max.parse().map_err(|_| "invalid rounds")?;
+    let goal: f64 = goal.parse().map_err(|_| "invalid accuracy target")?;
+    if !(1..=4000).contains(&max) || !goal.is_finite() || goal < 0. {
+        return Err("rounds or accuracy target outside bounded reference limit".into());
+    }
+    let a = range(oop)?;
+    let b = range(ip)?;
+    let tree = FlopTree::build(
+        board,
+        &street(f, pot, stack, minimum)?,
+        &street(t, pot, stack, minimum)?,
+        &street(r, pot, stack, minimum)?,
+        250_000,
+    )?;
+    let upper = tree
+        .expanded_nodes
+        .saturating_mul(a.len())
+        .saturating_mul(b.len());
+    if upper.saturating_mul(max) > 400_000_000 {
+        return Err("bounded flop process work budget exceeded".into());
+    }
+    let mut s = FlopTrainer::new(&tree, [&a, &b], 1_000_000)?;
+    loop {
+        let v = s.audit()?;
+        let quality = v.half_nashconv;
+        if !quality.is_finite()
+            || quality < -1e-9
+            || !v
+                .ev
+                .iter()
+                .chain(v.best_response.iter())
+                .all(|x| x.is_finite())
+        {
+            return Err("invalid independent audit result".into());
+        }
+        writeln!(log, "progress\t{}\t{quality}", s.rounds()).map_err(|e| e.to_string())?;
+        log.flush().map_err(|e| e.to_string())?;
+        if s.rounds() > 0 && quality <= goal {
+            return s.write_reference(&mut *out);
+        }
+        if s.rounds() == max {
+            return Err("accuracy target not reached".into());
+        }
+        s.train((max - s.rounds()).min(100))?;
+    }
+}
+fn main() {
+    let mut log = io::stderr().lock();
+    if let Err(e) = run(
+        &std::env::args().skip(1).collect::<Vec<_>>(),
+        &mut BufWriter::new(io::stdout().lock()),
+        &mut log,
+    ) {
+        let _ = writeln!(log, "error\t{e}");
+        std::process::exit(2);
+    }
+}
