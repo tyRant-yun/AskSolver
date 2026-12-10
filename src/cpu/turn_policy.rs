@@ -253,3 +253,244 @@ pub fn evaluate(
     out.half_nashconv = (out.best_response[0] + out.best_response[1]) / 2.;
     Ok(out)
 }
+
+#[cfg(test)]
+mod factored_turn_tests {
+    use super::*;
+    use crate::frozen_river::FrozenNode;
+    use crate::{
+        cards::{card, combo},
+        frozen_turn::evaluate_frozen_turn,
+        ir::Rules,
+    };
+
+    fn close(a: f64, b: f64, context: PublicNode) {
+        assert!((a - b).abs() < 1e-9, "{context:?}: {a} != {b}");
+    }
+
+    #[test]
+    fn factored_turn_and_river_rows_match_hidden_deal_oracle() {
+        let board = ["2c", "3d", "7h", "9s"].map(|c| card(c).unwrap());
+        let turn = Rules {
+            pot: 199,
+            stacks: [120, 200],
+            minimum: 10,
+            raise_cap: 1,
+            bets: [vec![1500, 10000], vec![3000, 10000]],
+            raises: [vec![1250, 10000], vec![2500, 10000]],
+        };
+        let river = Rules {
+            bets: [vec![2000, 3000], vec![3000, 10000]],
+            raises: turn.raises.clone(),
+            pot: turn.pot,
+            stacks: turn.stacks,
+            minimum: turn.minimum,
+            raise_cap: turn.raise_cap,
+        };
+        let model = TurnTree::build(board, &turn, &river, 12_000).unwrap();
+        let h = [
+            ["AcAd", "7c8c", "2d8s", "QdTs", "AhTh"].map(|x| combo(x).unwrap()),
+            ["KcKd", "Kc9c", "8cQs", "QdTs", "AhKh"].map(|x| combo(x).unwrap()),
+        ];
+        let init = [[1., 0.43, 0., 0.0009, 0.83], [0.383, 1., 0.5, 0.23, 0.03]];
+        let policy = |key: PublicNode, p: usize, h: Combo, edges: &[(Action, usize)]| {
+            let offset = match key {
+                PublicNode::Turn(i) => i,
+                PublicNode::River {
+                    turn_terminal,
+                    card,
+                    node,
+                } => turn_terminal * 13 + usize::from(card) * 7 + node,
+            } + usize::from(h[0])
+                + usize::from(h[1]) * 3
+                + p;
+            let mut row: Vec<_> = (0..edges.len())
+                .map(|j| ((offset + j * 11) % 17) as f64)
+                .collect();
+            let mut sum = row.iter().sum::<f64>();
+            if sum == 0. {
+                row[0] = 1.;
+                sum = 1.;
+            }
+            for x in &mut row {
+                *x /= sum;
+            }
+            row
+        };
+        let factored =
+            evaluate_frozen_turn(&model, [&h[0], &h[1]], [&init[0], &init[1]], &policy).unwrap();
+        let ranges = [
+            h[0].into_iter().zip(init[0]).collect::<Vec<_>>(),
+            h[1].into_iter().zip(init[1]).collect::<Vec<_>>(),
+        ];
+        let outcome = evaluate(&model, [&ranges[0], &ranges[1]], &policy, 400_000).unwrap();
+        let mass: f64 = ranges[0]
+            .iter()
+            .flat_map(|(a, w)| {
+                ranges[1]
+                    .iter()
+                    .filter(move |(b, _)| mask(*a) & mask(*b) == 0)
+                    .map(move |x| w * x.1)
+            })
+            .sum();
+        for (p, w) in init.iter().enumerate() {
+            close(
+                w.iter()
+                    .zip(&factored.turn[0].counterfactual[p])
+                    .map(|(w, x)| w * x / mass)
+                    .sum::<f64>(),
+                outcome.ev[p],
+                PublicNode::Turn(0),
+            );
+        }
+
+        // Follow every public path with the independent Walk's opponent lists.
+        // No hero reach is applied to its own counterfactual rows.
+        struct Trace<'a> {
+            oracle: Walk<'a>,
+            nodes: &'a crate::frozen_turn::FrozenTurn,
+            hand: usize,
+            checked: usize,
+            allin: usize,
+        }
+        impl Trace<'_> {
+            fn check_node(&mut self, key: PublicNode, tree: &Tree, idx: usize, villains: &[Hand]) {
+                let f: &FrozenNode = match key {
+                    PublicNode::Turn(_) => &self.nodes.turn[idx],
+                    PublicNode::River {
+                        turn_terminal,
+                        card,
+                        ..
+                    } => &self.nodes.river[&(turn_terminal, card)][idx],
+                };
+                let blocked = match key {
+                    PublicNode::Turn(_) => false,
+                    PublicNode::River { card, .. } => self.oracle.own.contains(&card),
+                };
+                let value = if blocked {
+                    0.
+                } else {
+                    self.oracle.run(key, tree, villains).unwrap()
+                };
+                close(f.counterfactual[self.oracle.hero][self.hand], value, key);
+                self.checked += 1;
+                let n = &tree.nodes()[idx];
+                match n.kind {
+                    Kind::Decision(p) => {
+                        for (a, &(_, child)) in n.edges.iter().enumerate() {
+                            let next = match key {
+                                PublicNode::Turn(_) => PublicNode::Turn(child),
+                                PublicNode::River {
+                                    turn_terminal,
+                                    card,
+                                    ..
+                                } => PublicNode::River {
+                                    turn_terminal,
+                                    card,
+                                    node: child,
+                                },
+                            };
+                            if p == self.oracle.hero {
+                                let value = if blocked {
+                                    0.
+                                } else {
+                                    self.oracle.run(next, tree, villains).unwrap()
+                                };
+                                close(f.actions[a][self.hand], value, key);
+                                self.checked += 1;
+                                self.check_node(next, tree, child, villains);
+                            } else {
+                                let post: Vec<_> = villains
+                                    .iter()
+                                    .map(|&(v, w)| {
+                                        (v, w * self.oracle.row(key, p, v, &n.edges).unwrap()[a])
+                                    })
+                                    .collect();
+                                self.check_node(next, tree, child, &post);
+                            }
+                        }
+                    }
+                    Kind::Showdown if matches!(key, PublicNode::Turn(_)) => {
+                        let mut public_cards = 0;
+                        for card in 0..52 {
+                            let Some(edge) = self.oracle.model.river_edge(idx, card) else {
+                                continue;
+                            };
+                            public_cards += 1;
+                            let next = PublicNode::River {
+                                turn_terminal: idx,
+                                card,
+                                node: 0,
+                            };
+                            let compatible: Vec<_> = villains
+                                .iter()
+                                .copied()
+                                .filter(|(h, _)| !h.contains(&card))
+                                .collect();
+                            if let Some(river) = edge.betting {
+                                self.check_node(next, river, 0, &compatible);
+                            } else {
+                                let amount =
+                                    f64::from(tree.pot) / 2. + f64::from(edge.matched_turn);
+                                let value = if self.oracle.own.contains(&card) {
+                                    0.
+                                } else {
+                                    self.oracle.showdown(card, amount, &compatible)
+                                };
+                                close(
+                                    self.nodes.river[&(idx, card)][0].counterfactual
+                                        [self.oracle.hero][self.hand],
+                                    value,
+                                    next,
+                                );
+                                self.checked += 1;
+                                self.allin += 1;
+                            }
+                        }
+                        assert_eq!(public_cards, 48);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        let mut checked = 0;
+        let mut allin = 0;
+        for p in 0..2 {
+            for (i, &own) in h[p].iter().enumerate() {
+                let villains: Vec<_> = ranges[1 - p]
+                    .iter()
+                    .copied()
+                    .filter(|(v, _)| mask(own) & mask(*v) == 0)
+                    .collect();
+                let mut trace = Trace {
+                    oracle: Walk {
+                        model: &model,
+                        policy: &policy,
+                        hero: p,
+                        own,
+                        best: false,
+                    },
+                    nodes: &factored,
+                    hand: i,
+                    checked: 0,
+                    allin: 0,
+                };
+                trace.check_node(PublicNode::Turn(0), &model.turn, 0, &villains);
+                checked += trace.checked;
+                allin += trace.allin;
+            }
+        }
+        assert!(
+            checked > 5_000 && allin > 0,
+            "{checked} checks; {allin} all-in"
+        );
+        println!("{checked} independent per-hand node/action values, including {allin} all-in river values");
+        assert!(evaluate_frozen_turn(
+            &model,
+            [&h[0], &h[1]],
+            [&init[0], &init[1]],
+            &|_, _, _, _| vec![]
+        )
+        .is_err());
+    }
+}
