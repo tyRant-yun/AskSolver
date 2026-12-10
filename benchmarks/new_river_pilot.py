@@ -30,7 +30,8 @@ def reopen(path):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("binary", type=Path)
-    parser.add_argument("--iterations", default="20000")
+    parser.add_argument("--iterations", default="100000")
+    parser.add_argument("--target", default="0.5")
     args = parser.parse_args()
     binary = args.binary.resolve(strict=True)
     target = ROOT / "target"
@@ -38,15 +39,17 @@ def main():
     output = Path(tempfile.mkdtemp(prefix="cpu-pilot-", dir=target)) / "solution.tsv"
     start = perf_counter_ns()
     with output.open("wb") as out:
-        subprocess.run([binary,"half-pot",args.iterations], cwd=output.parent, stdout=out,
+        subprocess.run([binary,"half-pot",args.iterations,args.target], cwd=output.parent, stdout=out,
                        check=True, timeout=15)
     snapshot, queried = reopen(output)
     persisted_to_query_ns = perf_counter_ns() - start
     audit_start = perf_counter_ns()
     case, nodes, comparisons, discrepancy, summary = compare(snapshot)
-    if case != "half-pot" or nodes != 6 or summary[-1] > 0.50:
+    actual_iterations = int(snapshot.splitlines()[0].split("\t")[3])
+    if case != "half-pot" or nodes != 6 or summary[-1] > float(args.target):
         raise ValueError("not an admissible half-pot snapshot")
-    receipt = dict(stage="pilot", ratio_claim=False, requested_iterations=int(args.iterations),
+    receipt = dict(stage="pilot", ratio_claim=False, iteration_limit=int(args.iterations), actual_iterations=actual_iterations,
+                   target_centibb=float(args.target),
                    binary_sha256=hashlib.sha256(binary.read_bytes()).hexdigest(),
                    snapshot_sha256=hashlib.sha256(output.read_bytes()).hexdigest(),
                    persisted_to_query_ns=persisted_to_query_ns,
@@ -56,7 +59,7 @@ def main():
     receipt_path = output.parent / "receipt.json"
     receipt_path.write_text(json.dumps(receipt, indent=2), encoding="utf-8")
     print(f"New CPU solve/save/reopen: {comparisons} fields verified; half NashConv {summary[-1]:.8f} centibb")
-    print(f"Receipts: {receipt_path}; fixed-iteration prototype, no speedup comparison")
+    print(f"Receipts: {receipt_path}; quality-stop prototype, no speedup comparison")
 
 
 if __name__ == "__main__":
