@@ -197,6 +197,7 @@ pub struct FactoredTrainingProfile {
     pub mix: std::time::Duration,
     pub cfv_and_regret: std::time::Duration,
     pub average: std::time::Duration,
+    pub terminal: crate::frozen_flop::SampledTerminalProfile,
 }
 
 pub struct FactoredFlopTrainer<'a> {
@@ -368,7 +369,7 @@ impl<'a> FactoredFlopTrainer<'a> {
         self.poisoned = true;
         for _ in 0..rounds {
             let iteration = self.rounds + 1;
-            for &active in seats {
+            for (pass_index, &active) in seats.iter().enumerate() {
                 let at = PROFILE.then(std::time::Instant::now);
                 let mix = self.mix(&self.regret);
                 if let Some(at) = at {
@@ -402,7 +403,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                         }
                     };
                 let at = PROFILE.then(std::time::Instant::now);
-                walk_prepared(
+                walk_prepared::<PROFILE>(
                     &self.arena,
                     [&self.hands[0], &self.hands[1]],
                     [&self.weights[0], &self.weights[1]],
@@ -420,6 +421,8 @@ impl<'a> FactoredFlopTrainer<'a> {
                     false,
                     &mut self.plans,
                     Some(&mut collect_delta),
+                    iteration * 2 + pass_index,
+                    &mut profile.terminal,
                 )?;
                 if let Some(at) = at {
                     profile.cfv_and_regret += at.elapsed();

@@ -14,6 +14,23 @@ pub(crate) type Strategy<'a> = dyn Fn(FlopSite, usize, Combo, &[Action]) -> Vec<
 pub(crate) type DecisionObserver<'a> =
     dyn FnMut(usize, f64, u64, usize, &SeatRows, &[Vec<f64>]) + 'a;
 
+#[derive(Default)]
+pub struct SampledTerminalProfile {
+    pub fold_count: u64,
+    pub show_count: u64,
+    pub fold_ns: u128,
+    pub show_ns: u128,
+}
+
+impl SampledTerminalProfile {
+    pub fn merge(&mut self, other: Self) {
+        self.fold_count += other.fold_count;
+        self.show_count += other.show_count;
+        self.fold_ns += other.fold_ns;
+        self.show_ns += other.show_ns;
+    }
+}
+
 pub(crate) type FlopPlanCache = HashMap<[Card; 2], [RiverTerminalPlan; 2]>;
 
 pub fn evaluate_frozen_flop(
@@ -99,7 +116,7 @@ fn evaluate_pass(
     if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
         return Err("inconsistent flop node count".into());
     }
-    walk_prepared(
+    walk_prepared::<false>(
         &arena,
         hands,
         reach,
@@ -108,10 +125,12 @@ fn evaluate_pass(
         trace,
         &mut FlopPlanCache::new(),
         None,
+        0,
+        &mut SampledTerminalProfile::default(),
     )
 }
 
-pub(crate) fn walk_prepared(
+pub(crate) fn walk_prepared<const SAMPLE: bool>(
     arena: &Arena,
     hands: [&[Combo]; 2],
     reach: [&[f64]; 2],
@@ -120,8 +139,10 @@ pub(crate) fn walk_prepared(
     trace: bool,
     plans: &mut FlopPlanCache,
     observer: Option<&mut DecisionObserver<'_>>,
+    sample_salt: usize,
+    sampled: &mut SampledTerminalProfile,
 ) -> Result<(SeatRows, Vec<FrozenNode>), String> {
-    struct Pass<'a, 'b, 'c> {
+    struct Pass<'a, 'b, 'c, const SAMPLE: bool> {
         nodes: &'a [Node],
         hands: [&'a [Combo]; 2],
         strategy: &'a Strategy<'a>,
@@ -129,8 +150,10 @@ pub(crate) fn walk_prepared(
         observer: Option<&'b mut DecisionObserver<'c>>,
         trace: Vec<FrozenNode>,
         best: Option<usize>,
+        sample_salt: usize,
+        sampled: &'b mut SampledTerminalProfile,
     }
-    impl Pass<'_, '_, '_> {
+    impl<const SAMPLE: bool> Pass<'_, '_, '_, SAMPLE> {
         fn visit(
             &mut self,
             i: usize,
@@ -139,6 +162,24 @@ pub(crate) fn walk_prepared(
             chance: f64,
         ) -> Result<SeatRows, String> {
             let zero = || reach.map(|r| vec![0.; r.len()]);
+            // Sample one hash bin out of 64. Mix pass ordinal with node ID so
+            // measurements span different histories and stages of convergence.
+            let kind = if SAMPLE
+                && (i as u64)
+                    .wrapping_add((self.sample_salt as u64).wrapping_mul(0x9e3779b97f4a7c15))
+                    .wrapping_mul(0xbf58476d1ce4e5b9)
+                    >> 58
+                    == 0
+            {
+                match self.nodes[i] {
+                    Node::Fold { .. } => 1,
+                    Node::Show { .. } => 2,
+                    _ => 0,
+                }
+            } else {
+                0
+            };
+            let timer = (kind != 0).then(std::time::Instant::now);
             let v = match &self.nodes[i] {
                 Node::Decision {
                     site,
@@ -262,13 +303,23 @@ pub(crate) fn walk_prepared(
                     [values(0)?, values(1)?]
                 }
             };
+            if let Some(timer) = timer {
+                let elapsed = timer.elapsed().as_nanos();
+                if kind == 1 {
+                    self.sampled.fold_count += 1;
+                    self.sampled.fold_ns += elapsed;
+                } else {
+                    self.sampled.show_count += 1;
+                    self.sampled.show_ns += elapsed;
+                }
+            }
             if !self.trace.is_empty() {
                 self.trace[i].counterfactual = v.clone();
             }
             Ok(v)
         }
     }
-    let mut pass = Pass {
+    let mut pass = Pass::<SAMPLE> {
         nodes: &arena.0,
         hands,
         strategy,
@@ -280,6 +331,8 @@ pub(crate) fn walk_prepared(
             vec![]
         },
         best,
+        sample_salt,
+        sampled,
     };
     let values = pass.visit(0, reach, 0, 1.)?;
     Ok((values, pass.trace))

@@ -109,6 +109,9 @@ pub(crate) fn run_with_admission(
                         train_profile.average.as_micros()
                     )
                     .map_err(|e| e.to_string())?;
+                    let t = &train_profile.terminal;
+                    writeln!(log, "sampled-terminal/1\trate=64\tfold_samples={}\tfold_ns={}\tshow_samples={}\tshow_ns={}",
+                        t.fold_count, t.fold_ns, t.show_count, t.show_ns).map_err(|e|e.to_string())?;
                 }
                 return Ok(());
             }
@@ -122,6 +125,7 @@ pub(crate) fn run_with_admission(
                 train_profile.mix += p.mix;
                 train_profile.cfv_and_regret += p.cfv_and_regret;
                 train_profile.average += p.average;
+                train_profile.terminal.merge(p.terminal);
             } else {
                 trainer.advance(batch, true)?;
             }
