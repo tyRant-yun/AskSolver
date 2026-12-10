@@ -1,4 +1,5 @@
 //! Native independent engine entry point for isolated client integration.
+mod flop_capacity_stdin;
 #[path = "flop_export.rs"]
 mod flop_export;
 mod native_memory;
@@ -26,7 +27,11 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
             if flag == "--memory-limit"
                 && matches!(
                     mode.as_str(),
-                    "turn" | "flop" | "flop-factored" | "flop-medium-review"
+                    "turn"
+                        | "flop"
+                        | "flop-factored"
+                        | "flop-medium-review"
+                        | "flop-capacity-stdin"
                 ) =>
         {
             let limit = bytes
@@ -44,6 +49,9 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
     };
     let _hold_guard = memory_guard;
     match args {
+        [mode] if mode == "flop-capacity-stdin" && _hold_guard.is_some() => {
+            flop_capacity_stdin::run(io::stdin().lock(), out)?;
+        }
         [mode] if mode == "--describe" => {
             writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1"]}}"#)
                 .map_err(|e| e.to_string())?;
