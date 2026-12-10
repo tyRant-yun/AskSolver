@@ -63,13 +63,25 @@ fn emit_node(
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let (case, iterations) = match args.as_slice() {
-        [case] => (case, 20_000),
-        [case, iterations] => (case, iterations.parse::<usize>()?),
-        _ => return Err("usage: river-export half-pot|asymmetric [iterations]".into()),
+    let (case, max_iters, target) = match args.as_slice() {
+        [case] => (case, 20_000, None),
+        [case, iterations] => (case, iterations.parse::<usize>()?, None),
+        [case, iterations, target] => (
+            case,
+            iterations.parse::<usize>()?,
+            Some(target.parse::<f64>()?),
+        ),
+        _ => {
+            return Err(
+                "usage: river-export half-pot|asymmetric [max_iters [target_centibb]]".into(),
+            )
+        }
     };
-    if !(1..=1_000_000).contains(&iterations) {
+    if !(1..=1_000_000).contains(&max_iters) {
         return Err("iterations must be in 1..=1000000".into());
+    }
+    if target.is_some_and(|x| !x.is_finite() || x < 0.) {
+        return Err("target must be finite and nonnegative".into());
     }
     let board = ["2c", "7d", "Jh", "9s", "4c"];
     let mut rules = Rules {
@@ -106,7 +118,24 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     }
     let mut solver = Solver::new(Tree::build(&rules)?, board_ids, ranges.clone())?;
 
-    solver.train(iterations);
+    let iterations = if let Some(target) = target {
+        let mut n = 0;
+        while n < max_iters {
+            let chunk = (max_iters - n).min(10);
+            solver.train(chunk);
+            n += chunk;
+            if solver.exploitability() <= target {
+                break;
+            }
+        }
+        if solver.exploitability() > target {
+            return Err(format!("quality target not met after {n} iterations").into());
+        }
+        n
+    } else {
+        solver.train(max_iters);
+        max_iters
+    };
     let mut out = io::BufWriter::new(io::stdout().lock());
     writeln!(out, "river-policy\t1\t{case}\t{iterations}")?;
     writeln!(out, "board\t{}", board.join("\t"))?;
