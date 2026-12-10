@@ -132,3 +132,9 @@ Reproduction: use the flop-export example above and replace OOP with AcAd:1,QcQd
 ### Same-artifact allocation ablation
 
 Reusing scratch probability/regret buffers across a batch and keeping common small action values on the stack changed no policy math. On the same 57,042-node 2 × 2 fixture, alternating before/after process launches to first audited TSV took 3059/1112 ms, 2846/1051 ms, 2832/1088 ms. Median 2846 ms → 1088 ms (2.62× versus our prior reference on this specific small case, not versus retired engine). All six saved TSV SHA-256 values were identical and an after-run snapshot passed the independent Python replay at 300 rounds. This reduces allocations but does not increase the deliberate pair-node cap or certify production widths.
+
+### Accuracy diagnosis outside the normal process work envelope (2026-12-10)
+
+`cargo +1.85.1 test --release --offline --locked --manifest-path src/cpu/Cargo.toml --test flop_policy weighted_four_by_four_flop_diagnostic -- --ignored --nocapture` runs an offline-only repeat of the 4-by-4 fixture to 2,000 rounds without changing CLI admission limits. Observed quality (cbb, lower is better): 400 rounds 0.634216865692; 1,600 rounds 0.258594673736; 1,800 rounds 0.202122422189 (best recorded); 2,000 rounds 0.212756118807. None of the sampled checkpoints passes 0.20 cbb. All are the same 200 cbb pot and action topology. Timings here are not a benchmark, and the diagnostic produced no receipt. This shows that only extending the time envelope would not make this fixture a verified pass; 8-by-8 still fails the separate pair-node admission gate.
+
+The executable regression tests exercise three different outcomes: success contains all 57,042 arena nodes and a final values footer matching the stopping audit; a 1-round quality miss writes no snapshot bytes; an 8-by-8 rejected case never emits a progress event or snapshot bytes. Keep these checks when changing the trainer or production process boundary.

@@ -128,3 +128,43 @@ fn audited_average_converges_on_a_real_three_street_betting_tree() {
         s.write_reference(std::io::BufWriter::new(f)).unwrap();
     }
 }
+
+#[test]
+#[ignore = "offline convergence diagnostic; not a product admission check"]
+fn weighted_four_by_four_flop_diagnostic() {
+    use riverline_river_cpu::flop_train::FlopTrainer;
+    let m = FlopTree::build(board(), &setup(5000), &setup(2500), &setup(2500), 100_000).unwrap();
+    let make = |rows: [(&str, f64); 4]| rows.map(|(hand, weight)| (combo(hand).unwrap(), weight));
+    let a = make([("AcAd", 1.), ("QcQd", 0.5), ("9c9d", 0.4), ("8h8s", 0.9)]);
+    let b = make([("KcKd", 1.), ("AcKs", 0.25), ("JcJd", 0.5), ("6h6s", 0.6)]);
+    let clock = std::time::Instant::now();
+    let mut trainer = FlopTrainer::new(&m, [&a, &b], 1_000_000).unwrap();
+    let mut met = false;
+    for _ in 0..20 {
+        trainer.train(100).unwrap();
+        let v = trainer.audit().unwrap();
+        near(v.ev[0], -v.ev[1]);
+        assert!(v.half_nashconv >= -1e-8);
+        println!(
+            "{} rounds, {:.12} cbb, {} ms",
+            trainer.rounds(),
+            v.half_nashconv,
+            clock.elapsed().as_millis()
+        );
+        if v.half_nashconv <= 0.20 {
+            met = true;
+            break;
+        }
+    }
+    println!("offline research only: exceeded normal process work envelope; met target: {met}");
+    if met {
+        if let Some(path) = std::env::var_os("RIVERLINE_FLOP_DIAGNOSTIC_RECEIPT") {
+            let f = std::fs::OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(path)
+                .unwrap();
+            trainer.write_reference(std::io::BufWriter::new(f)).unwrap();
+        }
+    }
+}
