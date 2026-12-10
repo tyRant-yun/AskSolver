@@ -89,3 +89,17 @@ This is a compatibility probe with Python audit, not a production importer or a 
 ### Flop topology foundation
 
 The bounded exact reference now enumerates public flop-to-turn continuations, preserving ordered public cards, amount roll-forward, all-in runouts and separate street menus. It rejects a full public-node budget mismatch rather than dropping runouts. For a fixed compatible private deal, 45 of 49 public turn choices are reachable. The exact weighted checkdown reference sees 5,940 ordered legal runouts on the test case and agrees with the independent Fraction oracle: centered OOP EV 4200/143 centibb. This is a topology and checkdown check only. A three-street strategy with betting, independent best response of its learned average, and wide-range performance are outstanding.
+
+### Bounded exact three-street training
+
+The independent reference now runs simultaneous regret-matching+ on the actual three-street arena. Chance is conditioned on each physical pair (45 turn cards then 44 river cards); regrets aggregate over all compatible opponent deals before clamping. The frozen, linearly averaged policy is measured by a separate information-set best-response walker. A further Python oracle reopens the TSV, reconstructs public path and payouts from labeled actions and chance edges, uses a separate five-of-seven rank evaluator, and recalculates both EVs and best responses. It is an audit, not the release runtime.
+
+Weighted two-by-two ranges, flop 2c 3d 7h, 200 cbb pot and 300 cbb effective stack, with continuation betting allowed on all three streets: 57,042 public nodes, 300 rounds, half-NashConv **0.113609141442 cbb** (0.056805% of initial pot). Python reopened and matched both EV/BR values across 57,042 policy rows. All-in controlled fixture independently verifies both BRs; fixed-profile test exercises a bet on each street and checks its centered payout.
+
+```powershell
+$env:RIVERLINE_FLOP_RECEIPT = Join-Path $env:TEMP ("flop-" + [guid]::NewGuid().ToString("N") + ".tsv")
+cargo +1.85.1 test --release --offline --locked --manifest-path src/cpu/Cargo.toml --test flop_policy -- --nocapture
+python -B tests/oracle/flop_snapshot.py $env:RIVERLINE_FLOP_RECEIPT
+```
+
+The pair-node cap is intentional. This doesn't certify wide-range solving, product EV projection, asynchronous stop/retry, or release packaging. Next expose a bounded flop process interface, verify complete artifact/study contract without placeholder EV, then measure expanded ranges and budgets.

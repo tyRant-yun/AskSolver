@@ -42,6 +42,9 @@ fn clone_rules(r: &Rules) -> Rules {
     }
 }
 impl FlopTree {
+    pub fn board(&self) -> [Card; 3] {
+        self.board
+    }
     pub fn build(
         board: [Card; 3],
         flop: &Rules,

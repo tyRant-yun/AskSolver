@@ -308,4 +308,6 @@ pub mod turn;
 pub mod turn_policy;
 
 pub mod flop;
+pub mod flop_policy;
+pub mod flop_train;
 pub mod turn_train;

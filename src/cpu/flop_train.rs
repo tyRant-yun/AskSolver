@@ -1,0 +1,316 @@
+//! Bounded simultaneous CFR+ over a real three-street public tree.
+//! The separate fixed-policy oracle scores the trained average afterward.
+use crate::{
+    cards::{mask, rank, Combo},
+    flop_policy::{evaluate_flop, Arena, FlopSite, Node},
+    ir::three_street::FlopTree,
+    turn_policy::{checked_hands, Values},
+};
+use std::cmp::Ordering;
+use std::collections::BTreeMap;
+
+type Hand = (Combo, f64);
+struct Deal {
+    index: [usize; 2],
+    dead: u64,
+    mass: f64,
+    terminal: Vec<f64>,
+}
+pub struct FlopTrainer<'a> {
+    model: &'a FlopTree,
+    arena: Arena,
+    rows: [Vec<Hand>; 2],
+    deals: Vec<Deal>,
+    regret: Vec<Vec<f64>>,
+    average: Vec<Vec<f64>>,
+    rounds: usize,
+    budget: usize,
+}
+fn normalize(row: &[f64]) -> Vec<f64> {
+    let total = row.iter().sum::<f64>();
+    if total > 0. {
+        row.iter().map(|&v| v / total).collect()
+    } else {
+        vec![1. / row.len() as f64; row.len()]
+    }
+}
+struct Step<'a> {
+    nodes: &'a [Node],
+    deal: &'a Deal,
+    mix: &'a [Vec<f64>],
+    delta: &'a mut [Vec<f64>],
+    avg: &'a mut [Vec<f64>],
+    iteration: f64,
+}
+impl Step<'_> {
+    fn visit(&mut self, i: usize, chance: f64, reach: [f64; 2]) -> f64 {
+        match &self.nodes[i] {
+            Node::Show { .. } | Node::Fold { .. } => self.deal.terminal[i],
+            Node::Chance {
+                denominator,
+                children,
+            } => {
+                let mut v = 0.;
+                for &(c, j) in children {
+                    if self.deal.dead & (1u64 << c) == 0 {
+                        v += self.visit(j, chance / denominator, reach) / denominator;
+                    }
+                }
+                v
+            }
+            Node::Decision { seat, children, .. } => {
+                let p = *seat;
+                let k = children.len();
+                let off = self.deal.index[p] * k;
+                let probs = &self.mix[i][off..off + k];
+                let mut vals = Vec::with_capacity(k);
+                let mut mean = 0.;
+                for (&j, &prob) in children.iter().zip(probs) {
+                    let mut next = reach;
+                    next[p] *= prob;
+                    let x = self.visit(j, chance, next);
+                    vals.push(x);
+                    mean += prob * x;
+                }
+                let w = self.deal.mass * chance;
+                let sign = if p == 0 { 1. } else { -1. };
+                for a in 0..k {
+                    self.delta[i][off + a] += sign * w * reach[1 - p] * (vals[a] - mean);
+                    self.avg[i][off + a] += self.iteration * w * reach[p] * probs[a];
+                }
+                mean
+            }
+        }
+    }
+}
+impl<'a> FlopTrainer<'a> {
+    pub fn new(model: &'a FlopTree, ranges: [&[Hand]; 2], budget: usize) -> Result<Self, String> {
+        let board_mask = model.board().iter().fold(0u64, |m, c| m | (1u64 << c));
+        let rows = [
+            checked_hands(ranges[0], board_mask)?,
+            checked_hands(ranges[1], board_mask)?,
+        ];
+        let work = rows[0]
+            .len()
+            .checked_mul(rows[1].len())
+            .and_then(|n| n.checked_mul(model.expanded_nodes))
+            .ok_or("flop trainer work overflow")?;
+        if work > budget || work > 1_000_000 || model.expanded_nodes > 250_000 {
+            return Err("flop trainer pair-node budget exceeded".into());
+        }
+        let mut arena = Arena(Vec::with_capacity(model.expanded_nodes));
+        if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
+            return Err("flop trainer topology mismatch".into());
+        }
+        let mut deals = Vec::new();
+        for (a, &(ha, wa)) in rows[0].iter().enumerate() {
+            for (b, &(hb, wb)) in rows[1].iter().enumerate() {
+                if mask(ha) & mask(hb) != 0 {
+                    continue;
+                }
+                let dead = mask(ha) | mask(hb);
+                let mass = wa * wb;
+                if mass <= 0. {
+                    return Err("compatible pair mass underflow".into());
+                }
+                let terminal = arena
+                    .0
+                    .iter()
+                    .map(|n| match n {
+                        Node::Fold { seat, amount } => {
+                            if *seat == 0 {
+                                -*amount
+                            } else {
+                                *amount
+                            }
+                        }
+                        Node::Show { board, amount } => {
+                            if board.iter().any(|&c| dead & (1u64 << c) != 0) {
+                                return 0.;
+                            }
+                            match rank(*board, ha).cmp(&rank(*board, hb)) {
+                                Ordering::Less => -*amount,
+                                Ordering::Greater => *amount,
+                                Ordering::Equal => 0.,
+                            }
+                        }
+                        _ => 0.,
+                    })
+                    .collect();
+                deals.push(Deal {
+                    index: [a, b],
+                    dead,
+                    mass,
+                    terminal,
+                });
+            }
+        }
+        if deals.is_empty() {
+            return Err("no compatible positive flop deal".into());
+        }
+        let zero: Vec<_> = arena
+            .0
+            .iter()
+            .map(|n| match n {
+                Node::Decision { seat, actions, .. } => vec![0.; rows[*seat].len() * actions.len()],
+                _ => vec![],
+            })
+            .collect();
+        Ok(Self {
+            model,
+            arena,
+            rows,
+            deals,
+            regret: zero.clone(),
+            average: zero,
+            rounds: 0,
+            budget,
+        })
+    }
+    pub fn train(&mut self, rounds: usize) -> Result<(), String> {
+        if rounds == 0 || rounds > 100 || self.rounds.saturating_add(rounds) > 20_000 {
+            return Err("flop training batch out of bounds".into());
+        }
+        for _ in 0..rounds {
+            self.rounds += 1;
+            let mut mix = Vec::with_capacity(self.arena.0.len());
+            let mut delta = Vec::with_capacity(self.arena.0.len());
+            for (i, n) in self.arena.0.iter().enumerate() {
+                match n {
+                    Node::Decision { actions, .. } => mix.push(
+                        self.regret[i]
+                            .chunks(actions.len())
+                            .flat_map(normalize)
+                            .collect(),
+                    ),
+                    _ => mix.push(vec![]),
+                }
+                delta.push(vec![0.; self.regret[i].len()]);
+            }
+            for d in &self.deals {
+                Step {
+                    nodes: &self.arena.0,
+                    deal: d,
+                    mix: &mix,
+                    delta: &mut delta,
+                    avg: &mut self.average,
+                    iteration: self.rounds as f64,
+                }
+                .visit(0, 1., [1.; 2]);
+            }
+            for (r, d) in self
+                .regret
+                .iter_mut()
+                .flatten()
+                .zip(delta.into_iter().flatten())
+            {
+                *r = (*r + d).max(0.);
+            }
+        }
+        Ok(())
+    }
+    pub fn rounds(&self) -> usize {
+        self.rounds
+    }
+    pub fn audit(&self) -> Result<Values, String> {
+        let mut m = BTreeMap::new();
+        for (i, n) in self.arena.0.iter().enumerate() {
+            if let Node::Decision {
+                site,
+                seat,
+                actions,
+                ..
+            } = n
+            {
+                for (&(hand, _), s) in self.rows[*seat]
+                    .iter()
+                    .zip(self.average[i].chunks(actions.len()))
+                {
+                    m.insert((*site, *seat, hand), normalize(s));
+                }
+            }
+        }
+        evaluate_flop(
+            self.model,
+            [&self.rows[0], &self.rows[1]],
+            &|s: FlopSite, p, h, _| m[&(s, p, h)].clone(),
+            self.budget,
+        )
+    }
+}
+
+impl FlopTrainer<'_> {
+    /// Bounded review snapshot. Keep temporary until its separate audit completes.
+    pub fn write_reference(&self, mut out: impl std::io::Write) -> Result<(), String> {
+        use crate::cards::label;
+        if self.rounds == 0 {
+            return Err("no trained flop strategy to export".into());
+        }
+        let v = self.audit()?;
+        (|| -> std::io::Result<()> {
+            writeln!(out, "flop-policy\t1\t{}", self.rounds)?;
+            writeln!(out, "game\t{}", self.model.flop.pot)?;
+            for c in self.model.board() {
+                writeln!(out, "board\t{c}")?;
+            }
+            for (p, row) in self.rows.iter().enumerate() {
+                for (i, &(h, w)) in row.iter().enumerate() {
+                    writeln!(out, "hand\t{p}\t{i}\t{}\t{w}", label(h))?;
+                }
+            }
+            for (i, n) in self.arena.0.iter().enumerate() {
+                match n {
+                    Node::Decision {
+                        seat,
+                        actions,
+                        children,
+                        ..
+                    } => {
+                        writeln!(out, "act\t{i}\t{seat}")?;
+                        for (action, child) in actions.iter().zip(children) {
+                            let label = match action {
+                                crate::ir::Action::Check => "Check".into(),
+                                crate::ir::Action::Call => "Call".into(),
+                                crate::ir::Action::Fold => "Fold".into(),
+                                crate::ir::Action::Bet(amount) => format!("Bet({amount})"),
+                                crate::ir::Action::Raise(amount) => format!("Raise({amount})"),
+                            };
+                            writeln!(out, "action\t{i}\t{child}\t{label}")?;
+                        }
+                        for (k, row) in self.average[i].chunks(actions.len()).enumerate() {
+                            write!(out, "policy\t{i}\t{k}")?;
+                            for p in normalize(row) {
+                                write!(out, "\t{p}")?;
+                            }
+                            writeln!(out)?;
+                        }
+                    }
+                    Node::Chance {
+                        denominator,
+                        children,
+                    } => {
+                        writeln!(out, "chance\t{i}\t{denominator}")?;
+                        for (c, j) in children {
+                            writeln!(out, "deal\t{i}\t{c}\t{j}")?;
+                        }
+                    }
+                    Node::Fold { seat, amount } => writeln!(out, "fold\t{i}\t{seat}\t{amount}")?,
+                    Node::Show { board, amount } => {
+                        write!(out, "show\t{i}\t{amount}")?;
+                        for c in board {
+                            write!(out, "\t{c}")?;
+                        }
+                        writeln!(out)?;
+                    }
+                }
+            }
+            writeln!(
+                out,
+                "values\t{}\t{}\t{}\t{}\t{}",
+                v.ev[0], v.ev[1], v.best_response[0], v.best_response[1], v.half_nashconv
+            )?;
+            out.flush()
+        })()
+        .map_err(|e| e.to_string())
+    }
+}
