@@ -296,3 +296,9 @@ impl Solver {
         })
     }
 }
+
+impl Solver {
+    pub fn tree(&self) -> &Tree {
+        &self.tree
+    }
+}

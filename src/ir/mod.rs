@@ -101,8 +101,11 @@ impl Tree {
             let pot = r.pot as u128 + 2 * high as u128;
             let mut targets = std::collections::BTreeSet::new();
             for &size in sizes {
-                let increment = ((pot * size as u128 + 5000) / 10000).max(last as u128);
-                targets.insert((high as u128 + increment).min(cap as u128) as u32);
+                let increment = (pot * size as u128 + 5000) / 10000;
+                let target = (high as u128 + increment).min(cap as u128) as u32;
+                if target == cap || target - high >= last {
+                    targets.insert(target);
+                }
             }
             for target in targets {
                 let mut next = paid;

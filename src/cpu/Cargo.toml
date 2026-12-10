@@ -10,3 +10,7 @@ path = "lib.rs"
 [[bin]]
 name = "river-example"
 path = "example.rs"
+
+[[bin]]
+name = "river-export"
+path = "export.rs"
