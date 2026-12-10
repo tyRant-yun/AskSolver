@@ -63,13 +63,20 @@ impl Step<'_> {
                 let k = children.len();
                 let off = self.deal.index[p] * k;
                 let probs = &self.mix[i][off..off + k];
-                let mut vals = Vec::with_capacity(k);
+                let mut local = [0.; 16];
+                let mut heap;
+                let vals = if k <= local.len() {
+                    &mut local[..k]
+                } else {
+                    heap = vec![0.; k];
+                    &mut heap[..]
+                };
                 let mut mean = 0.;
-                for (&j, &prob) in children.iter().zip(probs) {
+                for ((&j, &prob), dst) in children.iter().zip(probs).zip(vals.iter_mut()) {
                     let mut next = reach;
                     next[p] *= prob;
                     let x = self.visit(j, chance, next);
-                    vals.push(x);
+                    *dst = x;
                     mean += prob * x;
                 }
                 let w = self.deal.mass * chance;
@@ -171,21 +178,32 @@ impl<'a> FlopTrainer<'a> {
         if rounds == 0 || rounds > 100 || self.rounds.saturating_add(rounds) > 20_000 {
             return Err("flop training batch out of bounds".into());
         }
+        // Reuse per-batch buffers; topology and legal action widths are immutable.
+        let scratch = || {
+            self.regret
+                .iter()
+                .map(|r| vec![0.; r.len()])
+                .collect::<Vec<_>>()
+        };
+        let mut mix = scratch();
+        let mut delta = scratch();
         for _ in 0..rounds {
             self.rounds += 1;
-            let mut mix = Vec::with_capacity(self.arena.0.len());
-            let mut delta = Vec::with_capacity(self.arena.0.len());
             for (i, n) in self.arena.0.iter().enumerate() {
-                match n {
-                    Node::Decision { actions, .. } => mix.push(
-                        self.regret[i]
-                            .chunks(actions.len())
-                            .flat_map(normalize)
-                            .collect(),
-                    ),
-                    _ => mix.push(vec![]),
+                delta[i].fill(0.);
+                if let Node::Decision { actions, .. } = n {
+                    let k = actions.len();
+                    for (row, dst) in self.regret[i].chunks(k).zip(mix[i].chunks_mut(k)) {
+                        let total = row.iter().sum::<f64>();
+                        if total > 0. {
+                            for (&r, d) in row.iter().zip(dst) {
+                                *d = r / total;
+                            }
+                        } else {
+                            dst.fill(1. / k as f64);
+                        }
+                    }
                 }
-                delta.push(vec![0.; self.regret[i].len()]);
             }
             for d in &self.deals {
                 Step {
@@ -202,7 +220,7 @@ impl<'a> FlopTrainer<'a> {
                 .regret
                 .iter_mut()
                 .flatten()
-                .zip(delta.into_iter().flatten())
+                .zip(delta.iter().flatten().copied())
             {
                 *r = (*r + d).max(0.);
             }
