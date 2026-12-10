@@ -4,7 +4,7 @@ use crate::ir::two_street::TurnTree;
 use crate::ir::{Action, Kind, Tree};
 use std::collections::BTreeSet;
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub enum PublicNode {
     Turn(usize),
     River {
@@ -22,7 +22,7 @@ pub struct Values {
 type Hand = (Combo, f64);
 type Policy<'a> = dyn Fn(PublicNode, usize, Combo, &[(Action, usize)]) -> Vec<f64> + 'a;
 
-fn checked_hands(input: &[Hand], board_mask: u64) -> Result<Vec<Hand>, String> {
+pub(crate) fn checked_hands(input: &[Hand], board_mask: u64) -> Result<Vec<Hand>, String> {
     let mut keys = BTreeSet::new();
     let max = input.iter().map(|h| h.1).fold(0., f64::max);
     let mut result = Vec::new();

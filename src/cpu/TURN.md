@@ -17,3 +17,18 @@ Next task: add a fixed-policy two-street evaluator then independent best respons
 The fixed-policy evaluator is now in turn_policy.rs. A deterministic lookup exposes only public location, acting seat, own physical combo and legal actions. The evaluator applies the opponent's probabilities before summing child values, filters zero-compatible river branches, and selects one best action per observable information set. Verified analytic checkdown and bet/call then river bet/fold, plus an exact oracle where the proper IP BR is 75/11 and a clairvoyant BR improperly reaches 50 centibb. Independent fixture script: task 04 tests/oracle/turn_best_response.py.
 
 Next: add the asymmetric mixed two-street acceptance fixture (weighted history, actual bets on both streets), then use the fixed-profile evaluator to independently check convergence of the turn CFR trainer.
+
+## Bounded turn solving (2026-12-10)
+
+The new `TurnTrainer` iterates from an empty profile across turn and river betting and all 44 legal rivers per private deal. It uses simultaneous regret matching+ with linearly weighted own-reach averaging. Both players' updates derive from the same frozen per-round profile, and regrets are clamped only after reducing all compatible private deals. It is deliberately a bounded exact-deal reference, not the production fast path. The separate Rust evaluator and independent Python Fraction/five-card oracle audit the learned average, not the trainer's last iteration. The policy key includes public turn history, river card, river node and acting physical combo; the shared river shape never implies shared policy.
+
+Verification: 2c 3d 7h 9s, 2bb initial pot, 3bb effective, one 50% OOP size on both streets, weight AA:1/QQ:0.5 vs KK:1/AcKs:0.25, with Ac collision. 582 expanded public nodes, 582 policy rows. Half NashConv 34.74650350 to **0.173317619659 cbb (0.08666% of initial pot)** in 200 rounds. Both EV/BR pairs independently matched after re-opening the same TSV. Budget-rejection test refuses a one-pair-node cap rather than changing the tree.
+
+```powershell
+$dir = New-Item -ItemType Directory -Path "target/turn-reference-$([guid]::NewGuid().ToString('N'))"
+$env:RIVERLINE_TURN_RECEIPT = Join-Path $dir.FullName 'weighted.tsv'
+cargo +1.85.1 test --release --offline --locked --manifest-path src/cpu/Cargo.toml --test turn_policy -- --nocapture
+python -B tests/oracle/turn_best_response.py $env:RIVERLINE_TURN_RECEIPT
+```
+
+The neutral artifact covers decision/chance/terminal topology and learned policies, with centered EV/BR checks. It does not yet include all production projection metadata (e.g. canonical action amount labels, invested amounts, per-combo view data), does not accept arbitrary inputs through the product, does not prove all-range performance or solve a real flop, and is not a portable product archive. Next verify the product data contract for this same turn result before expanding sizes and range.

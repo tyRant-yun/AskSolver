@@ -99,3 +99,44 @@ fn best_response_cannot_see_hidden_hand() {
     near(got.half_nashconv, (100. + 75. / 11.) / 2.);
     assert!(got.best_response[1] < 50.); // Opponent private cards would wrongly increase BR to 50.
 }
+
+#[test]
+fn train_weighted_turn_and_river_to_point_one_percent() {
+    use riverline_river_cpu::turn_train::TurnTrainer;
+    let m = TurnTree::build(board(), &rules(true), &rules(true), 20_000).unwrap();
+    let a = [(combo("AcAd").unwrap(), 1.), (combo("QcQd").unwrap(), 0.5)];
+    let b = [(combo("KcKd").unwrap(), 1.), (combo("AcKs").unwrap(), 0.25)];
+    assert!(TurnTrainer::new(&m, [&a, &b], 1).is_err());
+    let mut s = TurnTrainer::new(&m, [&a, &b], 20_000).unwrap();
+    let initial = s.audit().unwrap().half_nashconv;
+    let mut got = s.audit().unwrap();
+    for _ in 0..40 {
+        s.train(100);
+        got = s.audit().unwrap();
+        if got.half_nashconv <= 0.2 {
+            break;
+        }
+    }
+    near(got.ev[0], -got.ev[1]);
+    assert!(
+        initial > 0.2 && got.half_nashconv >= -1e-9 && got.half_nashconv <= 0.2,
+        "{got:?}"
+    );
+    assert!(s
+        .policy_rows()
+        .any(|(n, _, _, p)| matches!(n, PublicNode::River { .. }) && p.len() > 1 && p[0] > 0.9));
+    println!(
+        "rounds={} public_nodes={} before={initial:.10} after={got:?}",
+        s.rounds(),
+        m.expanded_nodes
+    );
+    // Optional acceptance receipt, create-new: never replace an existing snapshot.
+    if let Some(filename) = std::env::var_os("RIVERLINE_TURN_RECEIPT") {
+        let f = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(filename)
+            .unwrap();
+        s.write_reference(std::io::BufWriter::new(f)).unwrap();
+    }
+}
