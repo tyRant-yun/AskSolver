@@ -62,97 +62,132 @@ pub fn river_terminal_mass(
     hero: &[Combo],
     other: &[(Combo, f64)],
 ) -> Result<Vec<TerminalMass>, String> {
-    let mut board_mask = 0;
-    for c in board {
-        if c >= 52 || board_mask & (1_u64 << c) != 0 {
-            return Err("invalid terminal board".into());
+    let cards: Vec<_> = other.iter().map(|h| h.0).collect();
+    let weights: Vec<_> = other.iter().map(|h| h.1).collect();
+    RiverTerminalPlan::new(board, hero, &cards)?.evaluate(&weights)
+}
+
+/// Reused through any number of reach vectors for one board/range pairing.
+/// Hands retain their original input positions across reach updates.
+pub struct RiverTerminalPlan {
+    hero: Vec<(Combo, Option<u32>)>,
+    opp_sorted: Vec<(u32, Combo, usize)>,
+    opp_len: usize,
+}
+impl RiverTerminalPlan {
+    pub fn new(board: [Card; 5], hero: &[Combo], opponent: &[Combo]) -> Result<Self, String> {
+        let mut board_mask = 0;
+        for c in board {
+            if c >= 52 || board_mask & (1_u64 << c) != 0 {
+                return Err("invalid terminal board".into());
+            }
+            board_mask |= 1_u64 << c;
         }
-        board_mask |= 1_u64 << c;
+        if hero.len() > MAX_COMBOS || opponent.len() > MAX_COMBOS {
+            return Err("too many terminal combos".into());
+        }
+        let validated = |hands: &[Combo]| -> Result<Vec<(Combo, Option<u32>)>, String> {
+            let mut seen = [false; MAX_COMBOS];
+            hands
+                .iter()
+                .map(|&c @ [a, b]| {
+                    if !valid_combo(c) || std::mem::replace(&mut seen[key(a, b)], true) {
+                        return Err("invalid or duplicate terminal hand".into());
+                    }
+                    Ok((c, (mask(c) & board_mask == 0).then(|| rank(board, c))))
+                })
+                .collect()
+        };
+        let hero = validated(hero)?;
+        let mut opp_sorted: Vec<_> = validated(opponent)?
+            .into_iter()
+            .enumerate()
+            .filter_map(|(i, (h, r))| r.map(|r| (r, h, i)))
+            .collect();
+        opp_sorted.sort_unstable_by_key(|r| r.0);
+        Ok(Self {
+            hero,
+            opp_sorted,
+            opp_len: opponent.len(),
+        })
     }
-    if hero.len() > MAX_COMBOS || other.len() > MAX_COMBOS {
-        return Err("too many terminal combos".into());
-    }
-    let mut lookup = [None; MAX_COMBOS];
-    let mut rows = Vec::with_capacity(other.len());
-    for &(c, w) in other {
-        if !valid_combo(c) || !w.is_finite() || !(0. ..=1.).contains(&w) {
+    pub fn evaluate(&self, weights: &[f64]) -> Result<Vec<TerminalMass>, String> {
+        if weights.len() != self.opp_len
+            || weights
+                .iter()
+                .any(|&w| !w.is_finite() || !(0. ..=1.).contains(&w))
+        {
             return Err("invalid terminal opponent reach".into());
         }
-        let live = if mask(c) & board_mask == 0 { w } else { 0. };
-        if lookup[key(c[0], c[1])].replace(live).is_some() {
-            return Err("duplicate terminal opponent hand".into());
-        }
-        if live > 0. {
-            rows.push((rank(board, c), c, live));
-        }
-    }
-    rows.sort_unstable_by_key(|r| r.0);
-    let all = Bucket::from_sorted(&rows.iter().map(|&(r, _, w)| (r, w)).collect::<Vec<_>>());
-    let mut card_rows: [Vec<Entry>; 52] = std::array::from_fn(|_| Vec::new());
-    for &(r, [a, b], w) in &rows {
-        card_rows[usize::from(a)].push((r, w));
-        card_rows[usize::from(b)].push((r, w));
-    }
-    let by_card = card_rows.map(|x| Bucket::from_sorted(&x));
-    let mut seen = [false; MAX_COMBOS];
-    let mut out = Vec::with_capacity(hero.len());
-    // Conservatively bound subtraction error for a bucket whose true
-    // residual may be tiny compared with blocked weights. Nonempty
-    // ambiguous buckets are recomputed directly, not rounded to zero.
-    let error = all.total() * (32. * f64::EPSILON * (rows.len() + 1) as f64);
-    for &c @ [a, b] in hero {
-        if !valid_combo(c) || std::mem::replace(&mut seen[key(a, b)], true) {
-            return Err("invalid or duplicate terminal hero hand".into());
-        }
-        if mask(c) & board_mask != 0 {
-            out.push(TerminalMass::default());
-            continue;
-        }
-        let same = lookup[key(a, b)].unwrap_or(0.);
-        let aa = &by_card[usize::from(a)];
-        let bb = &by_card[usize::from(b)];
-        let own = rank(board, c);
-        let (v, n) = all.by_rank(own);
-        let (av, an) = aa.by_rank(own);
-        let (bv, bn) = bb.by_rank(own);
-        let counts = [
-            all.ranks.len() + usize::from(same > 0.) - aa.ranks.len() - bb.ranks.len(),
-            n[0] - an[0] - bn[0],
-            n[1] - an[1] - bn[1],
-        ];
-        let val = [
-            all.total() - aa.total() - bb.total() + same,
-            v[0] - av[0] - bv[0],
-            v[1] - av[1] - bv[1],
-        ];
-        if counts
+        let mut lookup = [0.; MAX_COMBOS];
+        let rows: Vec<_> = self
+            .opp_sorted
             .iter()
-            .zip(val)
-            .any(|(&count, w)| count > 0 && w <= error)
-        {
-            let mut t = TerminalMass::default();
-            for &(r, hand, w) in &rows {
-                if hand.contains(&a) || hand.contains(&b) {
-                    continue;
-                }
-                t.compatible += w;
-                if r < own {
-                    t.win += w;
-                } else if r > own {
-                    t.loss += w;
-                }
-            }
-            out.push(t);
-        } else {
-            let z = |i: usize| if counts[i] == 0 { 0. } else { val[i] };
-            out.push(TerminalMass {
-                compatible: z(0),
-                win: z(1),
-                loss: z(2),
-            });
+            .filter_map(|&(r, c, i)| {
+                let w = weights[i];
+                lookup[key(c[0], c[1])] = w;
+                (w > 0.).then_some((r, c, w))
+            })
+            .collect();
+        let all = Bucket::from_sorted(&rows.iter().map(|&(r, _, w)| (r, w)).collect::<Vec<_>>());
+        let mut card_rows: [Vec<Entry>; 52] = std::array::from_fn(|_| Vec::new());
+        for &(r, [a, b], w) in &rows {
+            card_rows[usize::from(a)].push((r, w));
+            card_rows[usize::from(b)].push((r, w));
         }
+        let by_card = card_rows.map(|x| Bucket::from_sorted(&x));
+        let mut out = Vec::with_capacity(self.hero.len());
+        let error = all.total() * (32. * f64::EPSILON * (rows.len() + 1) as f64);
+        for &([a, b], own) in &self.hero {
+            let Some(own) = own else {
+                out.push(TerminalMass::default());
+                continue;
+            };
+            let same = lookup[key(a, b)];
+            let aa = &by_card[usize::from(a)];
+            let bb = &by_card[usize::from(b)];
+            let (v, n) = all.by_rank(own);
+            let (av, an) = aa.by_rank(own);
+            let (bv, bn) = bb.by_rank(own);
+            let counts = [
+                all.ranks.len() + usize::from(same > 0.) - aa.ranks.len() - bb.ranks.len(),
+                n[0] - an[0] - bn[0],
+                n[1] - an[1] - bn[1],
+            ];
+            let val = [
+                all.total() - aa.total() - bb.total() + same,
+                v[0] - av[0] - bv[0],
+                v[1] - av[1] - bv[1],
+            ];
+            if counts
+                .iter()
+                .zip(val)
+                .any(|(&count, w)| count > 0 && w <= error)
+            {
+                let mut t = TerminalMass::default();
+                for &(r, hand, w) in &rows {
+                    if hand.contains(&a) || hand.contains(&b) {
+                        continue;
+                    }
+                    t.compatible += w;
+                    if r < own {
+                        t.win += w;
+                    } else if r > own {
+                        t.loss += w;
+                    }
+                }
+                out.push(t);
+            } else {
+                let z = |i: usize| if counts[i] == 0 { 0. } else { val[i] };
+                out.push(TerminalMass {
+                    compatible: z(0),
+                    win: z(1),
+                    loss: z(2),
+                });
+            }
+        }
+        Ok(out)
     }
-    Ok(out)
 }
 
 #[cfg(test)]
