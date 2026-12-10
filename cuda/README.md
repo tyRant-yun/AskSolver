@@ -28,4 +28,27 @@ One 64-thread block reduces each hero row. Work is O(H*V), device arrays need (H
 
 ## Provenance
 
-Original experiment based on the three local task documents. All vectors are generated locally. No third-party implementation was consulted or incorporated, so there are no third-party source files or corresponding source licenses to list. The CUDA target uses the host-provided CUDA runtime. No shared IR or product runtime integration.
+The initial pairwise experiment at 1ca11b3 was based on the three local task documents. All vectors are generated locally. For that initial commit no third-party implementation was consulted or incorporated, so there are no third-party source files or corresponding source licenses to list. The CUDA target uses the host-provided CUDA runtime. No shared IR or product runtime integration.
+
+## Segmented CPU experiment
+
+Source review before implementation:
+
+* [postflop-solver evaluation.rs, fixed revision 9d1509f](https://github.com/b-inary/postflop-solver/blob/9d1509fe5077d019825f833eed04b16d342dfda1/src/game/evaluation.rs#L40-L145). The fold branch accumulates card marginals and restores overlapping private hands. The no-rake showdown branch walks ordered strengths in opposite directions. We omit its street-specific index tables, sentinels, unsafe indexing and tree payout conventions. [License at revision (AGPL v3)](https://github.com/b-inary/postflop-solver/blob/9d1509fe5077d019825f833eed04b16d342dfda1/LICENSE).
+* [GPU-CFR Triton level kernels, fixed revision 4524b72](https://github.com/lbn187/GPU-CFR/blob/4524b727642ffc99055d7c51d9eff11744155c27/gpu_cfr/kernels/triton_fused.py#L64-L89). Forward lanes gather parent reach and strategy per edge and store child reach. Backward lanes accumulate weighted child values atomically into shared parents. Our independent per-hand query needs neither their edge scheduling nor atomics. No Triton, Torch, binary or upstream tables are used. No LICENSE/COPYING file was found in that revision's recursive tree; no reuse permission is assumed.
+
+For a set S of opponent rows, define T as their total reach, A and B as reach containing the hero's first and second cards. The compatible mass is T-A-B+I: each single match is removed once; the identical pair was counted once and removed twice, so its weight I must be restored. Partition S by the opponent's rank relative to the hero: lower L, equal E, greater G. Compatible mass is L+E+G, showdown is L-G, fold is signed mass. A matching pair restores weight only in its own partition, even for synthetic ranks that disagree across ranges.
+
+Each weight band owns an ordered map from rank to three arrays: equal weights, strict prefix, strict suffix. Each array contains one global sum and 52 card sums. Two sweeps build the snapshots. A lower-bound query also handles hero ranks missing from the opponent range. Inputs are board-legal canonical distinct physical pairs, finite nonnegative binary32 reach, and integer ordinal ranks. Zero-weight rows can be omitted. Within one 16-exponent band, sums of at most 1326 weights need at most 24+15+11=50 significant bits, within binary64. Inclusion-exclusion therefore removes large blocked weights before combining bands; combining bands and casting to the public FP32 result can round. The 2^-120 fixture checks three exact outputs without the ordinary absolute tolerance.
+
+Let V and H be range lengths, B the occupied weight bands (at most 18), K the total occupied (band,rank) pairs (K <= V), D=52. Each ordered-map operation costs O(log(2+V)). Building takes O(V log(2+V) + (D+1)K), querying takes O(H + BH log(2+V)). Excluding input, space is O((D+1)K + V + H + B); rank arrays occupy exactly 3*(D+1)*sizeof(double)*K payload bytes, plus map nodes, pair lookup, output and two temporary arrays. On a fixed deck and binary32 domain this is linear space. No H-by-V table. The independent FP64 oracle still enumerates O(HV) pairs for validation.
+
+Reproduce both short CPU checks in PowerShell from the repository root:
+
+```powershell
+cmake -S cuda -B cuda/build-audit -G "MinGW Makefiles" "-DCMAKE_MAKE_PROGRAM=$((Get-Command make).Source)" "-DCMAKE_CXX_COMPILER=$((Get-Command g++).Source)" -DCMAKE_BUILD_TYPE=Release
+cmake --build cuda/build-audit
+ctest --test-dir cuda/build-audit -V
+```
+
+Both CTests passed. Segmented FP32 output versus FP64 enumeration: full range max absolute error 1.494959e-05, asymmetric 1.89244747e-06, other fixtures zero. CPU-only result; GPU accuracy and speed unverified.
