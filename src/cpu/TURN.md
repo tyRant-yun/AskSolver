@@ -85,3 +85,7 @@ Three additional exact small synthetic turn cases pass the independent oracle an
 | A legal turn raise | 400 | 0.1165274 | 1,266 |
 
 This is a compatibility probe with Python audit, not a production importer or a desktop runtime. Product store integration must preserve exact menu semantics (absolute chip and all-in controls are not the same as a fraction), settings and active-run cancellation/drain, and distinguish centered root EV from current-node display EV. Full flop topology/strategy and wide ranges are still outside this bounded engine. Do not publish a reduced-function build as full parity.
+
+### Flop topology foundation
+
+The bounded exact reference now enumerates public flop-to-turn continuations, preserving ordered public cards, amount roll-forward, all-in runouts and separate street menus. It rejects a full public-node budget mismatch rather than dropping runouts. For a fixed compatible private deal, 45 of 49 public turn choices are reachable. The exact weighted checkdown reference sees 5,940 ordered legal runouts on the test case and agrees with the independent Fraction oracle: centered OOP EV 4200/143 centibb. This is a topology and checkdown check only. A three-street strategy with betting, independent best response of its learned average, and wide-range performance are outstanding.
