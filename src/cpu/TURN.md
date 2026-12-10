@@ -225,3 +225,7 @@ The training traversal now streams deltas only at multi-action decision points. 
 ## In-place updates under a frozen strategy
 
 The experimental factored trainer now holds regret, average and the frozen per-pass mix instead of two additional full per-decision update banks. Postorder decisions update regret only after their values are computed; average accumulation still uses the same frozen mix and pure reach. A traversal error poisons the session: advance, audit and snapshot cannot reuse partially applied updates. Admissions remain unchanged. In the wider restricted-menu census, two dense f64 payload banks would be 368,111,040 bytes, a prospective storage saving, not measured wide peak or proof of a wide solve.
+
+### Medium short-stack research fixture
+
+Preregistered CPU-only 12x12 synthetic weighted HU example in benchmarks/flop_medium_review.mjs: 2c 3d 7h, pot 200 cbb, stack 70 cbb, minimum 10 cbb, OOP pot-size on all three streets, IP no bets, no raises, unchanged 0.20 cbb target, <=400 rounds; Windows process 128 MiB commit and 120s host deadline. This is an intact short-stack shape, not a wider solve on the frozen 57,042-node tree. The separate guarded engineering mode bounds both the factored hand-node work and the independent pair audit; ordinary and 8x8 modes stay unchanged.

@@ -24,7 +24,10 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
     let args = match args {
         [flag, bytes, mode, tail @ ..]
             if flag == "--memory-limit"
-                && matches!(mode.as_str(), "turn" | "flop" | "flop-factored") =>
+                && matches!(
+                    mode.as_str(),
+                    "turn" | "flop" | "flop-factored" | "flop-medium-review"
+                ) =>
         {
             let limit = bytes
                 .parse::<usize>()
@@ -55,6 +58,11 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                 .chain(tail.iter().cloned())
                 .collect::<Vec<_>>();
             flop_export::run(&opts, out, log)?;
+        }
+        [mode, tail @ ..]
+            if mode == "flop-medium-review" && tail.len() == 11 && _hold_guard.is_some() =>
+        {
+            flop_export::run_with_admission(tail, out, log, Some(true))?;
         }
         _ => {
             return Err(

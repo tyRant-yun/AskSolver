@@ -16,9 +16,18 @@ pub(crate) fn run(
     log: &mut impl Write,
 ) -> Result<(), String> {
     let (factored, args) = match args {
-        [mode, tail @ ..] if mode == "--factored-review" && tail.len() == 11 => (true, tail),
-        _ => (false, args),
+        [mode, tail @ ..] if mode == "--factored-review" && tail.len() == 11 => (Some(false), tail),
+        _ => (None, args),
     };
+    run_with_admission(args, out, log, factored)
+}
+
+pub(crate) fn run_with_admission(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+    factored: Option<bool>,
+) -> Result<(), String> {
     let (diagnostic, args) = match args {
         [mode, rest @ ..] if mode == "--diagnose-shape" => (true, rest),
         _ => (false, args),
@@ -62,11 +71,15 @@ pub(crate) fn run(
         &street(r, pot, stack, minimum)?,
         250_000,
     )?;
-    if factored {
+    if let Some(medium) = factored {
         if max > 400 {
             return Err("factored review round limit exceeded".into());
         }
-        let mut trainer = FactoredFlopTrainer::new(&tree, [&a, &b])?;
+        let mut trainer = if medium {
+            FactoredFlopTrainer::new_medium_review(&tree, [&a, &b])?
+        } else {
+            FactoredFlopTrainer::new(&tree, [&a, &b])?
+        };
         loop {
             let quality = trainer.audit()?.half_nashconv;
             if !quality.is_finite() || quality < 0. {

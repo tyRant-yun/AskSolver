@@ -105,6 +105,17 @@ pub struct FactoredFlopTrainer<'a> {
 
 impl<'a> FactoredFlopTrainer<'a> {
     pub fn new(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
+        Self::new_bounded(model, ranges, 8)
+    }
+    /// Intermediate research admission only, never used by the ordinary native mode.
+    pub fn new_medium_review(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
+        Self::new_bounded(model, ranges, 12)
+    }
+    fn new_bounded(
+        model: &'a FlopTree,
+        ranges: [&[Hand]; 2],
+        max_width: usize,
+    ) -> Result<Self, String> {
         let board = model.board().iter().fold(0u64, |a, &c| a | (1u64 << c));
         let rows = [
             checked_hands(ranges[0], board)?,
@@ -113,8 +124,14 @@ impl<'a> FactoredFlopTrainer<'a> {
         let width = rows[0].len().saturating_add(rows[1].len());
         // New experimental work cap in per-hand public node visits, NOT a relaxation
         // of the normal pair-node CLI cap. No simultaneous release switch.
-        if rows.iter().any(|r| r.is_empty() || r.len() > 8)
+        if rows.iter().any(|r| r.is_empty() || r.len() > max_width)
             || model.expanded_nodes.saturating_mul(width) > 1_000_000
+            || (max_width > 8
+                && model
+                    .expanded_nodes
+                    .saturating_mul(rows[0].len())
+                    .saturating_mul(rows[1].len())
+                    > 4_000_000)
         {
             return Err("bounded factored training shape exceeded".into());
         }
