@@ -63,3 +63,40 @@ fn miss_and_admission_failure_do_not_leak_a_snapshot() {
     assert!(log(&rejected).contains("pair-node budget exceeded"));
     assert!(!log(&rejected).contains("progress"));
 }
+
+#[test]
+fn alternating_reference_charges_both_passes_and_reaches_target_on_matched_work() {
+    let args = [
+        "2c,3d,7h",
+        "200",
+        "300",
+        "10",
+        "AcAd:1,QcQd:0.5,9c9d:0.4,8h8s:0.9",
+        "KcKd:1,AcKs:0.25,JcJd:0.5,6h6s:0.6",
+        "0/5000/-/-/-",
+        "0/2500/-/-/-",
+        "0/2500/-/-/-",
+    ];
+    let solve = |rounds| {
+        Command::new(env!("CARGO_BIN_EXE_flop-export"))
+            .arg("--alternating-reference")
+            .args(args)
+            .args([rounds, "0.2"])
+            .output()
+            .unwrap()
+    };
+    let reject = solve("400");
+    assert_eq!(reject.status.code(), Some(2));
+    assert!(reject.stdout.is_empty());
+    assert!(log(&reject).contains("work budget exceeded"));
+    let out = solve("200");
+    assert!(out.status.success(), "{}", log(&out));
+    assert!(out.stdout.starts_with(b"flop-policy\t1\t200\n"));
+    let values = std::str::from_utf8(&out.stdout)
+        .unwrap()
+        .lines()
+        .last()
+        .unwrap();
+    let quality = values.split('\t').last().unwrap().parse::<f64>().unwrap();
+    assert!((0.0..=0.20).contains(&quality));
+}

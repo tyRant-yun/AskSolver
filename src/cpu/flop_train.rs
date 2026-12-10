@@ -41,6 +41,7 @@ struct Step<'a> {
     delta: &'a mut [Vec<f64>],
     avg: &'a mut [Vec<f64>],
     iteration: f64,
+    active: Option<usize>,
 }
 impl Step<'_> {
     fn visit(&mut self, i: usize, chance: f64, reach: [f64; 2]) -> f64 {
@@ -81,9 +82,11 @@ impl Step<'_> {
                 }
                 let w = self.deal.mass * chance;
                 let sign = if p == 0 { 1. } else { -1. };
-                for a in 0..k {
-                    self.delta[i][off + a] += sign * w * reach[1 - p] * (vals[a] - mean);
-                    self.avg[i][off + a] += self.iteration * w * reach[p] * probs[a];
+                if self.active.is_none_or(|seat| seat == p) {
+                    for a in 0..k {
+                        self.delta[i][off + a] += sign * w * reach[1 - p] * (vals[a] - mean);
+                        self.avg[i][off + a] += self.iteration * w * reach[p] * probs[a];
+                    }
                 }
                 mean
             }
@@ -175,6 +178,13 @@ impl<'a> FlopTrainer<'a> {
         })
     }
     pub fn train(&mut self, rounds: usize) -> Result<(), String> {
+        self.train_batches(rounds, &[None])
+    }
+    /// Offline comparison only; one round comprises two complete traversals.
+    pub fn train_alternating_reference(&mut self, rounds: usize) -> Result<(), String> {
+        self.train_batches(rounds, &[Some(0), Some(1)])
+    }
+    fn train_batches(&mut self, rounds: usize, passes: &[Option<usize>]) -> Result<(), String> {
         if rounds == 0 || rounds > 100 || self.rounds.saturating_add(rounds) > 20_000 {
             return Err("flop training batch out of bounds".into());
         }
@@ -189,40 +199,43 @@ impl<'a> FlopTrainer<'a> {
         let mut delta = scratch();
         for _ in 0..rounds {
             self.rounds += 1;
-            for (i, n) in self.arena.0.iter().enumerate() {
-                delta[i].fill(0.);
-                if let Node::Decision { actions, .. } = n {
-                    let k = actions.len();
-                    for (row, dst) in self.regret[i].chunks(k).zip(mix[i].chunks_mut(k)) {
-                        let total = row.iter().sum::<f64>();
-                        if total > 0. {
-                            for (&r, d) in row.iter().zip(dst) {
-                                *d = r / total;
+            for &active in passes {
+                for (i, n) in self.arena.0.iter().enumerate() {
+                    delta[i].fill(0.);
+                    if let Node::Decision { actions, .. } = n {
+                        let k = actions.len();
+                        for (row, dst) in self.regret[i].chunks(k).zip(mix[i].chunks_mut(k)) {
+                            let total = row.iter().sum::<f64>();
+                            if total > 0. {
+                                for (&r, d) in row.iter().zip(dst) {
+                                    *d = r / total;
+                                }
+                            } else {
+                                dst.fill(1. / k as f64);
                             }
-                        } else {
-                            dst.fill(1. / k as f64);
                         }
                     }
                 }
-            }
-            for d in &self.deals {
-                Step {
-                    nodes: &self.arena.0,
-                    deal: d,
-                    mix: &mix,
-                    delta: &mut delta,
-                    avg: &mut self.average,
-                    iteration: self.rounds as f64,
+                for d in &self.deals {
+                    Step {
+                        nodes: &self.arena.0,
+                        deal: d,
+                        mix: &mix,
+                        delta: &mut delta,
+                        avg: &mut self.average,
+                        iteration: self.rounds as f64,
+                        active,
+                    }
+                    .visit(0, 1., [1.; 2]);
                 }
-                .visit(0, 1., [1.; 2]);
-            }
-            for (r, d) in self
-                .regret
-                .iter_mut()
-                .flatten()
-                .zip(delta.iter().flatten().copied())
-            {
-                *r = (*r + d).max(0.);
+                for (r, d) in self
+                    .regret
+                    .iter_mut()
+                    .flatten()
+                    .zip(delta.iter().flatten().copied())
+                {
+                    *r = (*r + d).max(0.);
+                }
             }
         }
         Ok(())

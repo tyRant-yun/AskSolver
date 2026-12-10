@@ -5,9 +5,13 @@ use riverline_river_cpu::{cards::card, flop_train::FlopTrainer, ir::three_street
 use std::io::{self, BufWriter, Write};
 
 fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<(), String> {
+    let (alternating, args) = match args {
+        [mode, rest @ ..] if mode == "--alternating-reference" => (true, rest),
+        _ => (false, args),
+    };
     let [board, pot, stack, minimum, oop, ip, f, t, r, max, goal] = args else {
         return Err(
-            "usage: flop-export BOARD POT STACK MIN OOP IP FLOP TURN RIVER ROUNDS TARGET_CBB"
+            "usage: flop-export [--alternating-reference] BOARD POT STACK MIN OOP IP FLOP TURN RIVER ROUNDS TARGET_CBB"
                 .into(),
         );
     };
@@ -44,7 +48,10 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         .expanded_nodes
         .saturating_mul(a.len())
         .saturating_mul(b.len());
-    if upper.saturating_mul(max) > 400_000_000 {
+    // A round of alternating CFR+ scans the full tree twice. Charge
+    // both passes to exactly the same work bound as the default.
+    let charged_max = max.saturating_mul(if alternating { 2 } else { 1 });
+    if upper.saturating_mul(charged_max) > 400_000_000 {
         return Err("bounded flop process work budget exceeded".into());
     }
     let mut s = FlopTrainer::new(&tree, [&a, &b], 1_000_000)?;
@@ -69,7 +76,12 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         if s.rounds() == max {
             return Err("accuracy target not reached".into());
         }
-        s.train((max - s.rounds()).min(100))?;
+        let batch = (max - s.rounds()).min(100);
+        if alternating {
+            s.train_alternating_reference(batch)?;
+        } else {
+            s.train(batch)?;
+        }
     }
 }
 fn main() {

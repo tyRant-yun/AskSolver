@@ -141,7 +141,11 @@ fn weighted_four_by_four_flop_diagnostic() {
     let mut trainer = FlopTrainer::new(&m, [&a, &b], 1_000_000).unwrap();
     let mut met = false;
     for _ in 0..20 {
-        trainer.train(100).unwrap();
+        if std::env::var_os("RIVERLINE_FLOP_ALTERNATING_RESEARCH").is_some() {
+            trainer.train_alternating_reference(100).unwrap();
+        } else {
+            trainer.train(100).unwrap();
+        }
         let v = trainer.audit().unwrap();
         near(v.ev[0], -v.ev[1]);
         assert!(v.half_nashconv >= -1e-8);
@@ -156,7 +160,7 @@ fn weighted_four_by_four_flop_diagnostic() {
             break;
         }
     }
-    println!("offline research only: exceeded normal process work envelope; met target: {met}");
+    println!("offline-only convergence diagnostic; met target: {met}");
     if met {
         if let Some(path) = std::env::var_os("RIVERLINE_FLOP_DIAGNOSTIC_RECEIPT") {
             let f = std::fs::OpenOptions::new()
