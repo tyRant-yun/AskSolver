@@ -100,3 +100,19 @@ fn alternating_reference_charges_both_passes_and_reaches_target_on_matched_work(
     let quality = values.split('\t').last().unwrap().parse::<f64>().unwrap();
     assert!((0.0..=0.20).contains(&quality));
 }
+
+#[test]
+fn shape_diagnostic_is_not_a_snapshot_or_admission() {
+    let result = Command::new(env!("CARGO_BIN_EXE_flop-export"))
+        .arg("--diagnose-shape")
+        .args(BASE)
+        .args(["100", "0.20"])
+        .output()
+        .unwrap();
+    assert!(result.status.success(), "{}", log(&result));
+    assert!(result.stderr.is_empty());
+    let report = std::str::from_utf8(&result.stdout).unwrap();
+    assert!(report.starts_with("flop-shape/1\tnodes=57042\tpairs=3\t"));
+    assert!(report.contains("\texact_pair_node_visits=144198\t"));
+    assert!(report.contains("\tshowdown_bytes=8112\t"));
+}

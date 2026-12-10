@@ -152,3 +152,17 @@ Reproduce with the existing 4-by-4 CLI command, prefix the options with `--alter
 ### Separate terminal winner from street investment
 
 The trainer no longer allocates one terminal value per compatible pair and public node. It stores one signed byte per possible final-card pair, then applies the exact line-specific matched pot at showdown or the original fold refund directly from the public node. For the 57,042-node fixture, the terminal/outcome payload per compatible pair is 456,336 to 2,704 bytes (about 169x smaller, excluding other trainer memory and allocator costs). Both arena and conservative admission limits are unchanged. Three alternating process pairs on the accepted same-work 4-by-4 CLI fixture had median 4,428 to 4,016 ms, same TSV SHA on all six; all regular CPU tests passed. This creates headroom for a later revisited work/storage estimator, not permission to remove budget protection or claim that 8-by-8 solves.
+
+### Shape and process peak: separate the work and memory gates
+
+`flop-export --diagnose-shape BOARD POT STACK MIN OOP IP FLOP TURN RIVER ROUNDS TARGET_CBB` reports `flop-shape/1` with no training or policy export. It uses the same bounded public tree, counts only compatible private pairs, and counts decision, chance and terminal visits per complete trainer pass after blocked public cards. It does not count branch checks, non-traversal policy work, rank preparation, or best-response/audit work. The reporter is bounded to 32 positive validated hands per seat and 250,000 public nodes. It does not affect solving, limits or admission. The arena, four policy banks and showdown byte values are selected payloads, not allocator totals or full-process peaks.
+
+| Hands per seat | Compatible pairs | Cartesian pair-node bound | Exact pair-node visits per pass | Arena + four banks + runout payload |
+| --- | ---: | ---: | ---: | ---: |
+| 2 by 2 | 3 | 228,168 | 144,198 | 14,965,304 B |
+| 4 by 4 | 15 | 912,672 | 720,990 | 18,039,992 B |
+| 8 by 8 | 63 | 3,650,688 | 3,028,158 | 24,254,264 B |
+
+Run `python -B benchmarks/flop_shape_check.py path/to/flop-export.exe path/to/accepted-flop.tsv` against the 4-by-4 above. The Python check independently walks the public TSV once per exact compatible private pair and reproduced all three counts. The 4-by-4 solve on Windows independently replays the same policy and logged about 45.2 MiB sampled process peak working set on all three launches (47,403,008 to 47,419,392 bytes; poll PeakWorkingSet64 every 20 ms while the child is alive). The 8-by-8 row is preflight-only and cannot be interpreted as its measured peak or a solve; even its exact work is above the 1-million admission cap.
+
+Next: distinguish genuine choices from the 9,507 one-action nodes in this 57,042-node tree. Keep their public nodes and policy rows, but avoid filling/accumulating regret and average scratch for a forced probability-one action. Prove byte-identical output for simultaneous 2-by-2 and alternating 4-by-4, independent replay, and separately track actual pass time. Redesign wider traversal/admission only after measuring work; changing the threshold alone is not a success.

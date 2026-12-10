@@ -1,17 +1,25 @@
 //! Bounded independent flop solving; emits a validated average, not a partial result.
 mod postflop_args;
 use postflop_args::{range, street};
-use riverline_river_cpu::{cards::card, flop_train::FlopTrainer, ir::three_street::FlopTree};
+use riverline_river_cpu::{
+    cards::card,
+    flop_train::{diagnose_flop_shape, FlopTrainer},
+    ir::three_street::FlopTree,
+};
 use std::io::{self, BufWriter, Write};
 
 fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<(), String> {
+    let (diagnostic, args) = match args {
+        [mode, rest @ ..] if mode == "--diagnose-shape" => (true, rest),
+        _ => (false, args),
+    };
     let (alternating, args) = match args {
         [mode, rest @ ..] if mode == "--alternating-reference" => (true, rest),
         _ => (false, args),
     };
     let [board, pot, stack, minimum, oop, ip, f, t, r, max, goal] = args else {
         return Err(
-            "usage: flop-export [--alternating-reference] BOARD POT STACK MIN OOP IP FLOP TURN RIVER ROUNDS TARGET_CBB"
+            "usage: flop-export [--diagnose-shape] [--alternating-reference] BOARD POT STACK MIN OOP IP FLOP TURN RIVER ROUNDS TARGET_CBB"
                 .into(),
         );
     };
@@ -44,6 +52,12 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         &street(r, pot, stack, minimum)?,
         250_000,
     )?;
+    if diagnostic {
+        let s = diagnose_flop_shape(&tree, [&a, &b])?;
+        writeln!(out, "flop-shape/1	nodes={}	pairs={}	pair_node_upper_bound={}	exact_pair_node_visits={}	showdown_bytes={}	arena_payload_bytes={}	policy_banks_bytes={}",
+            s.nodes, s.pairs, s.pair_node_upper_bound, s.exact_pair_node_visits, s.showdown_bytes, s.arena_payload_bytes, s.policy_banks_bytes).map_err(|e| e.to_string())?;
+        return out.flush().map_err(|e| e.to_string());
+    }
     let upper = tree
         .expanded_nodes
         .saturating_mul(a.len())

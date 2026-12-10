@@ -22,6 +22,107 @@ fn runout_key(a: u8, b: u8) -> usize {
     usize::from(a.min(b)) * 52 + usize::from(a.max(b))
 }
 
+/// Allocation payload and node-visit counts for a bounded diagnostic only.
+#[derive(Debug)]
+pub struct FlopShape {
+    pub nodes: usize,
+    pub pairs: usize,
+    pub pair_node_upper_bound: usize,
+    pub exact_pair_node_visits: usize,
+    pub showdown_bytes: usize,
+    pub arena_payload_bytes: usize,
+    pub policy_banks_bytes: usize,
+}
+
+pub fn diagnose_flop_shape(model: &FlopTree, ranges: [&[Hand]; 2]) -> Result<FlopShape, String> {
+    let board_mask = model.board().iter().fold(0u64, |m, c| m | (1u64 << c));
+    let rows = [
+        checked_hands(ranges[0], board_mask)?,
+        checked_hands(ranges[1], board_mask)?,
+    ];
+    if rows.iter().any(|r| r.is_empty() || r.len() > 32) || model.expanded_nodes > 250_000 {
+        return Err("shape diagnostic supports 1..=32 hands per seat and 250000 nodes".into());
+    }
+    let mut by_turn = [0; 52];
+    let mut by_runout = [0; 52 * 52];
+    let mut pairs = 0;
+    for &(h0, w0) in &rows[0] {
+        for &(h1, w1) in &rows[1] {
+            if mask(h0) & mask(h1) != 0 {
+                continue;
+            }
+            if w0 * w1 <= 0. {
+                return Err("compatible pair mass underflow".into());
+            }
+            pairs += 1;
+            let forbidden = mask(h0) | mask(h1) | board_mask;
+            for t in 0..52 {
+                if forbidden & (1u64 << t) != 0 {
+                    continue;
+                }
+                by_turn[usize::from(t)] += 1;
+                for r in t + 1..52 {
+                    if forbidden & (1u64 << r) == 0 {
+                        by_runout[runout_key(t, r)] += 1;
+                    }
+                }
+            }
+        }
+    }
+    if pairs == 0 {
+        return Err("no compatible positive flop deal".into());
+    }
+    let mut arena = Arena(Vec::with_capacity(model.expanded_nodes));
+    if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
+        return Err("flop diagnostic topology mismatch".into());
+    }
+    let mut shape = FlopShape {
+        nodes: arena.0.len(),
+        pairs,
+        pair_node_upper_bound: rows[0].len() * rows[1].len() * arena.0.len(),
+        exact_pair_node_visits: 0,
+        showdown_bytes: pairs * 52 * 52,
+        arena_payload_bytes: arena.0.capacity() * size_of::<Node>(),
+        policy_banks_bytes: 4 * arena.0.len() * size_of::<Vec<f64>>(),
+    };
+    let mut pending = vec![(0, [None, None], 0)];
+    while let Some((i, run, street)) = pending.pop() {
+        shape.exact_pair_node_visits += match run {
+            [Some(t), Some(r)] => by_runout[runout_key(t, r)],
+            [Some(t), None] => by_turn[usize::from(t)],
+            [None, None] => pairs,
+            [None, Some(_)] => return Err("invalid diagnostic chance path".into()),
+        };
+        match &arena.0[i] {
+            Node::Decision {
+                seat,
+                actions,
+                children,
+                ..
+            } => {
+                shape.arena_payload_bytes += actions.capacity() * size_of::<crate::ir::Action>()
+                    + children.capacity() * size_of::<usize>();
+                shape.policy_banks_bytes +=
+                    4 * actions.len() * rows[*seat].len() * size_of::<f64>();
+                pending.extend(children.iter().map(|&child| (child, run, street)));
+            }
+            Node::Chance { children, .. } => {
+                if street >= 2 {
+                    return Err("excess chance depth in flop diagnostic".into());
+                }
+                shape.arena_payload_bytes += children.capacity() * size_of::<(u8, usize)>();
+                pending.extend(children.iter().map(|&(c, child)| {
+                    let mut next = run;
+                    next[street] = Some(c);
+                    (child, next, street + 1)
+                }));
+            }
+            Node::Fold { .. } | Node::Show { .. } => {}
+        }
+    }
+    Ok(shape)
+}
+
 pub struct FlopTrainer<'a> {
     model: &'a FlopTree,
     arena: Arena,
