@@ -416,7 +416,7 @@ impl FlopTrainer<'_> {
             self.model,
             &self.arena,
             [&self.rows[0], &self.rows[1]],
-            &self.average,
+            |i, j, n| Some(&self.average[i][j * n..(j + 1) * n]),
             self.rounds,
             values,
             &mut out,
@@ -424,11 +424,11 @@ impl FlopTrainer<'_> {
     }
 }
 
-pub(crate) fn write_flop_snapshot(
+pub(crate) fn write_flop_snapshot<'a>(
     model: &FlopTree,
     arena: &Arena,
     rows: [&[Hand]; 2],
-    average: &[Vec<f64>],
+    average_row: impl Fn(usize, usize, usize) -> Option<&'a [f64]>,
     rounds: usize,
     v: Values,
     out: &mut impl std::io::Write,
@@ -469,9 +469,12 @@ pub(crate) fn write_flop_snapshot(
                             writeln!(out, "policy\t{i}\t{k}\t1")?;
                         }
                     } else {
-                        for (k, row) in average[i].chunks(actions.len()).enumerate() {
+                        for k in 0..rows[*seat].len() {
                             write!(out, "policy\t{i}\t{k}")?;
-                            for p in normalize(row) {
+                            let n = actions.len();
+                            let probabilities = average_row(i, k, n)
+                                .map_or_else(|| vec![1. / n as f64; n], normalize);
+                            for p in probabilities {
                                 write!(out, "\t{p}")?;
                             }
                             writeln!(out)?;
@@ -611,6 +614,7 @@ mod factored_update_tests {
                 delta: &mut got_delta,
                 avg: &mut got_avg,
                 accumulate: false,
+                packed: None,
             }
             .visit(0, 1., 0, [&initial[0], &initial[1]]);
             let mut delta = trainer.regret.clone();

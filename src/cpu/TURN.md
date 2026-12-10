@@ -234,3 +234,6 @@ Pinned 3f3b524: the 19,165-node fixture reached 0.1803296849277003 cbb at 60 alt
 
 ### Guarded full-width input preflight
 The isolated flop-capacity-stdin accepts a versioned, 256 KiB maximum ASCII stdin frame including two 96 KiB maximum range fields and exact street menus. It requires the native memory guard, emits only a census after complete validation, and is not a solve or product mode. It bypasses the command-line string limit without weakening the existing tree/solver limits. The Windows real-process test uses both intact 498x712 fixtures; the rich menu still fails closed on topology.
+
+### Board-compatible factored action banks
+The experimental trainer stores regret, average and frozen mix only for hands legal under each public board. Public node and canonical private identifiers do not change. Multi-action nodes for the same board mask and acting seat share one canonical-to-packed map. Numeric traversal keeps original canonical ordering; snapshot output reconstructs the required uniform blocked rows without allocating a full dense strategy. For the 498x712 census the potential gross reduction from three packed action payloads is 44,373,120 bytes before index-map and topology costs. This is not a measured full-range process peak or new solve admission.

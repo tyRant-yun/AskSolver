@@ -10,6 +10,77 @@ use crate::{
 use std::collections::BTreeMap;
 type Hand = (Combo, f64);
 
+/// Canonical private indices stay stable; identical public masks/actors
+/// share one map even across different betting lines.
+pub(crate) struct PackedDecisions {
+    node_map: Vec<u32>,
+    rows: Vec<Vec<u16>>,
+    counts: Vec<usize>,
+}
+impl PackedDecisions {
+    fn new(nodes: &[Node], hands: [&[Hand]; 2]) -> Self {
+        let mut s = Self {
+            node_map: vec![u32::MAX; nodes.len()],
+            rows: Vec::new(),
+            counts: Vec::new(),
+        };
+        s.visit(nodes, 0, 0, hands, &mut Default::default());
+        s
+    }
+    fn visit(
+        &mut self,
+        nodes: &[Node],
+        i: usize,
+        blocked: u64,
+        hands: [&[Hand]; 2],
+        ids: &mut std::collections::HashMap<(usize, u64), u32>,
+    ) {
+        match &nodes[i] {
+            Node::Decision { seat, children, .. } => {
+                if children.len() > 1 {
+                    self.node_map[i] = *ids.entry((*seat, blocked)).or_insert_with(|| {
+                        let id = self.rows.len() as u32;
+                        let mut size = 0;
+                        self.rows.push(
+                            hands[*seat]
+                                .iter()
+                                .map(|&(h, _)| {
+                                    if mask(h) & blocked != 0 {
+                                        u16::MAX
+                                    } else {
+                                        let at = size;
+                                        size += 1;
+                                        at as u16
+                                    }
+                                })
+                                .collect(),
+                        );
+                        self.counts.push(size);
+                        id
+                    });
+                }
+                for &c in children {
+                    self.visit(nodes, c, blocked, hands, ids);
+                }
+            }
+            Node::Chance { children, .. } => {
+                for &(c, j) in children {
+                    self.visit(nodes, j, blocked | 1u64 << c, hands, ids);
+                }
+            }
+            _ => {}
+        }
+    }
+    fn offset(&self, i: usize, j: usize, n: usize) -> Option<usize> {
+        let map = self.node_map[i] as usize;
+        let packed = self.rows[map][j];
+        (packed != u16::MAX).then_some(packed as usize * n)
+    }
+    fn cells(&self, i: usize, n: usize) -> usize {
+        self.counts[self.node_map[i] as usize] * n
+    }
+}
+
 pub(crate) struct Factored<'a> {
     pub(crate) nodes: &'a [Node],
     pub(crate) rows: [&'a [Hand]; 2],
@@ -20,6 +91,7 @@ pub(crate) struct Factored<'a> {
     pub(crate) delta: &'a mut [Vec<f64>],
     pub(crate) avg: &'a mut [Vec<f64>],
     pub(crate) accumulate: bool,
+    pub(crate) packed: Option<&'a PackedDecisions>,
 }
 impl Factored<'_> {
     pub(crate) fn visit(&mut self, i: usize, chance: f64, blocked: u64, own: [&[f64]; 2]) {
@@ -44,7 +116,11 @@ impl Factored<'_> {
                             .map(|x| x.1)
                             .sum();
                         for a in 0..n {
-                            let offset = j * n + a;
+                            let base = match self.packed {
+                                Some(layout) => layout.offset(i, j, n).expect("board-legal row"),
+                                None => j * n,
+                            };
+                            let offset = base + a;
                             if let Some(values) = self.values {
                                 let cv = &values[i];
                                 self.delta[i][offset] =
@@ -68,7 +144,13 @@ impl Factored<'_> {
                     let local: Vec<_> = own[p]
                         .iter()
                         .enumerate()
-                        .map(|(j, &r)| r * self.mix[i][j * n + a])
+                        .map(|(j, &r)| {
+                            let base = match self.packed {
+                                Some(layout) => layout.offset(i, j, n),
+                                None => Some(j * n),
+                            };
+                            base.map_or(0., |base| r * self.mix[i][base + a])
+                        })
                         .collect();
                     let mut next = own;
                     next[p] = &local;
@@ -96,6 +178,7 @@ pub struct FactoredFlopTrainer<'a> {
     weights: [Vec<f64>; 2],
     sites: BTreeMap<FlopSite, usize>,
     combo_indices: [BTreeMap<Combo, usize>; 2],
+    packed: PackedDecisions,
     regret: Vec<Vec<f64>>,
     average: Vec<Vec<f64>>,
     rounds: usize,
@@ -151,21 +234,16 @@ impl<'a> FactoredFlopTrainer<'a> {
             .each_ref()
             .map(|r| r.iter().enumerate().map(|(i, x)| (x.0, i)).collect());
         let mut sites = BTreeMap::new();
+        let packed = PackedDecisions::new(&arena.0, [&rows[0], &rows[1]]);
         let regret: Vec<_> = arena
             .0
             .iter()
             .enumerate()
             .map(|(i, n)| {
-                if let Node::Decision {
-                    site,
-                    seat,
-                    actions,
-                    ..
-                } = n
-                {
+                if let Node::Decision { site, actions, .. } = n {
                     sites.insert(*site, i);
                     if actions.len() > 1 {
-                        return vec![0.; rows[*seat].len() * actions.len()];
+                        return vec![0.; packed.cells(i, actions.len())];
                     }
                 }
                 vec![]
@@ -180,6 +258,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             weights,
             sites,
             combo_indices,
+            packed,
             regret,
             average,
             rounds: 0,
@@ -210,8 +289,11 @@ impl<'a> FactoredFlopTrainer<'a> {
         if n == 1 {
             return vec![1.];
         }
-        let base = self.combo_indices[p][&h] * n;
-        bank[self.sites[&site]][base..base + n].to_vec()
+        let i = self.sites[&site];
+        let j = self.combo_indices[p][&h];
+        self.packed
+            .offset(i, j, n)
+            .map_or_else(|| vec![1. / n as f64; n], |b| bank[i][b..b + n].to_vec())
     }
     pub fn rounds(&self) -> usize {
         self.rounds
@@ -246,6 +328,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                 let indices = &self.combo_indices;
                 let rows = &self.rows;
                 let regret = &mut self.regret;
+                let packed = &self.packed;
                 let mut collect_delta =
                     |i: usize,
                      chance: f64,
@@ -262,7 +345,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                                 continue;
                             }
                             for (a, action) in actions.iter().enumerate() {
-                                let offset = j * n + a;
+                                let offset = packed.offset(i, j, n).expect("board-legal row") + a;
                                 let delta = w * chance * (action[j] - values[p][j]);
                                 regret[i][offset] = (regret[i][offset] + delta).max(0.);
                             }
@@ -277,8 +360,10 @@ impl<'a> FactoredFlopTrainer<'a> {
                         if n == 1 {
                             return vec![1.];
                         }
-                        let offset = indices[p][&h] * n;
-                        mix[sites[&site]][offset..offset + n].to_vec()
+                        let i = sites[&site];
+                        packed
+                            .offset(i, indices[p][&h], n)
+                            .map_or_else(|| vec![1. / n as f64; n], |b| mix[i][b..b + n].to_vec())
                     },
                     None,
                     false,
@@ -296,6 +381,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                     delta: &mut [], // value updates were streamed during the walk
                     avg: &mut self.average,
                     accumulate: true,
+                    packed: Some(&self.packed),
                 }
                 .visit(0, 1., 0, [&initial[0], &initial[1]]);
             }
@@ -347,7 +433,11 @@ impl<'a> FactoredFlopTrainer<'a> {
             self.model,
             &self.arena,
             [&self.rows[0], &self.rows[1]],
-            &self.average,
+            |i, j, n| {
+                self.packed
+                    .offset(i, j, n)
+                    .map(|b| &self.average[i][b..b + n])
+            },
             self.rounds,
             pair,
             out,
