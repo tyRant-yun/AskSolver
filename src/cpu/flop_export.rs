@@ -4,6 +4,7 @@ mod postflop_args;
 use postflop_args::{range, street};
 use riverline_river_cpu::{
     cards::card,
+    flop_factored_train::FactoredFlopTrainer,
     flop_train::{diagnose_flop_shape, FlopTrainer},
     ir::three_street::FlopTree,
 };
@@ -14,6 +15,10 @@ pub(crate) fn run(
     out: &mut impl Write,
     log: &mut impl Write,
 ) -> Result<(), String> {
+    let (factored, args) = match args {
+        [mode, tail @ ..] if mode == "--factored-review" && tail.len() == 11 => (true, tail),
+        _ => (false, args),
+    };
     let (diagnostic, args) = match args {
         [mode, rest @ ..] if mode == "--diagnose-shape" => (true, rest),
         _ => (false, args),
@@ -57,6 +62,27 @@ pub(crate) fn run(
         &street(r, pot, stack, minimum)?,
         250_000,
     )?;
+    if factored {
+        if max > 400 {
+            return Err("factored review round limit exceeded".into());
+        }
+        let mut trainer = FactoredFlopTrainer::new(&tree, [&a, &b])?;
+        loop {
+            let quality = trainer.audit()?.half_nashconv;
+            if !quality.is_finite() || quality < 0. {
+                return Err("invalid factored accuracy audit".into());
+            }
+            writeln!(log, "progress	{}	{quality}", trainer.rounds()).map_err(|e| e.to_string())?;
+            log.flush().map_err(|e| e.to_string())?;
+            if trainer.rounds() > 0 && quality <= goal {
+                return trainer.write_attained(goal, out);
+            }
+            if trainer.rounds() == max {
+                return Err("accuracy target not reached".into());
+            }
+            trainer.advance((max - trainer.rounds()).min(20), true)?;
+        }
+    }
     if diagnostic {
         let s = diagnose_flop_shape(&tree, [&a, &b])?;
         writeln!(out, "flop-shape/1	nodes={}	pairs={}	pair_node_upper_bound={}	exact_pair_node_visits={}	showdown_bytes={}	arena_payload_bytes={}	policy_banks_bytes={}\tforced_decisions={}",

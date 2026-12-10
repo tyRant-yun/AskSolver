@@ -408,83 +408,103 @@ impl<'a> FlopTrainer<'a> {
 impl FlopTrainer<'_> {
     /// Bounded review snapshot. Keep temporary until its separate audit completes.
     pub fn write_reference(&self, mut out: impl std::io::Write) -> Result<(), String> {
-        use crate::cards::label;
         if self.rounds == 0 {
             return Err("no trained flop strategy to export".into());
         }
-        let v = self.audit()?;
-        (|| -> std::io::Result<()> {
-            writeln!(out, "flop-policy\t1\t{}", self.rounds)?;
-            writeln!(out, "game\t{}", self.model.flop.pot)?;
-            for c in self.model.board() {
-                writeln!(out, "board\t{c}")?;
-            }
-            for (p, row) in self.rows.iter().enumerate() {
-                for (i, &(h, w)) in row.iter().enumerate() {
-                    writeln!(out, "hand\t{p}\t{i}\t{}\t{w}", label(h))?;
-                }
-            }
-            for (i, n) in self.arena.0.iter().enumerate() {
-                match n {
-                    Node::Decision {
-                        seat,
-                        actions,
-                        children,
-                        ..
-                    } => {
-                        writeln!(out, "act\t{i}\t{seat}")?;
-                        for (action, child) in actions.iter().zip(children) {
-                            let label = match action {
-                                crate::ir::Action::Check => "Check".into(),
-                                crate::ir::Action::Call => "Call".into(),
-                                crate::ir::Action::Fold => "Fold".into(),
-                                crate::ir::Action::Bet(amount) => format!("Bet({amount})"),
-                                crate::ir::Action::Raise(amount) => format!("Raise({amount})"),
-                            };
-                            writeln!(out, "action\t{i}\t{child}\t{label}")?;
-                        }
-                        if actions.len() == 1 {
-                            for k in 0..self.rows[*seat].len() {
-                                writeln!(out, "policy\t{i}\t{k}\t1")?;
-                            }
-                        } else {
-                            for (k, row) in self.average[i].chunks(actions.len()).enumerate() {
-                                write!(out, "policy\t{i}\t{k}")?;
-                                for p in normalize(row) {
-                                    write!(out, "\t{p}")?;
-                                }
-                                writeln!(out)?;
-                            }
-                        }
-                    }
-                    Node::Chance {
-                        denominator,
-                        children,
-                    } => {
-                        writeln!(out, "chance\t{i}\t{denominator}")?;
-                        for (c, j) in children {
-                            writeln!(out, "deal\t{i}\t{c}\t{j}")?;
-                        }
-                    }
-                    Node::Fold { seat, amount } => writeln!(out, "fold\t{i}\t{seat}\t{amount}")?,
-                    Node::Show { board, amount } => {
-                        write!(out, "show\t{i}\t{amount}")?;
-                        for c in board {
-                            write!(out, "\t{c}")?;
-                        }
-                        writeln!(out)?;
-                    }
-                }
-            }
-            writeln!(
-                out,
-                "values\t{}\t{}\t{}\t{}\t{}",
-                v.ev[0], v.ev[1], v.best_response[0], v.best_response[1], v.half_nashconv
-            )?;
-            out.flush()
-        })()
-        .map_err(|e| e.to_string())
+        let values = self.audit()?;
+        write_flop_snapshot(
+            self.model,
+            &self.arena,
+            [&self.rows[0], &self.rows[1]],
+            &self.average,
+            self.rounds,
+            values,
+            &mut out,
+        )
     }
+}
+
+pub(crate) fn write_flop_snapshot(
+    model: &FlopTree,
+    arena: &Arena,
+    rows: [&[Hand]; 2],
+    average: &[Vec<f64>],
+    rounds: usize,
+    v: Values,
+    out: &mut impl std::io::Write,
+) -> Result<(), String> {
+    use crate::cards::label;
+    (|| -> std::io::Result<()> {
+        writeln!(out, "flop-policy\t1\t{}", rounds)?;
+        writeln!(out, "game\t{}", model.flop.pot)?;
+        for c in model.board() {
+            writeln!(out, "board\t{c}")?;
+        }
+        for (p, row) in rows.iter().enumerate() {
+            for (i, &(h, w)) in row.iter().enumerate() {
+                writeln!(out, "hand\t{p}\t{i}\t{}\t{w}", label(h))?;
+            }
+        }
+        for (i, n) in arena.0.iter().enumerate() {
+            match n {
+                Node::Decision {
+                    seat,
+                    actions,
+                    children,
+                    ..
+                } => {
+                    writeln!(out, "act\t{i}\t{seat}")?;
+                    for (action, child) in actions.iter().zip(children) {
+                        let label = match action {
+                            crate::ir::Action::Check => "Check".into(),
+                            crate::ir::Action::Call => "Call".into(),
+                            crate::ir::Action::Fold => "Fold".into(),
+                            crate::ir::Action::Bet(amount) => format!("Bet({amount})"),
+                            crate::ir::Action::Raise(amount) => format!("Raise({amount})"),
+                        };
+                        writeln!(out, "action\t{i}\t{child}\t{label}")?;
+                    }
+                    if actions.len() == 1 {
+                        for k in 0..rows[*seat].len() {
+                            writeln!(out, "policy\t{i}\t{k}\t1")?;
+                        }
+                    } else {
+                        for (k, row) in average[i].chunks(actions.len()).enumerate() {
+                            write!(out, "policy\t{i}\t{k}")?;
+                            for p in normalize(row) {
+                                write!(out, "\t{p}")?;
+                            }
+                            writeln!(out)?;
+                        }
+                    }
+                }
+                Node::Chance {
+                    denominator,
+                    children,
+                } => {
+                    writeln!(out, "chance\t{i}\t{denominator}")?;
+                    for (c, j) in children {
+                        writeln!(out, "deal\t{i}\t{c}\t{j}")?;
+                    }
+                }
+                Node::Fold { seat, amount } => writeln!(out, "fold\t{i}\t{seat}\t{amount}")?,
+                Node::Show { board, amount } => {
+                    write!(out, "show\t{i}\t{amount}")?;
+                    for c in board {
+                        write!(out, "\t{c}")?;
+                    }
+                    writeln!(out)?;
+                }
+            }
+        }
+        writeln!(
+            out,
+            "values\t{}\t{}\t{}\t{}\t{}",
+            v.ev[0], v.ev[1], v.best_response[0], v.best_response[1], v.half_nashconv
+        )?;
+        out.flush()
+    })()
+    .map_err(|e| e.to_string())
 }
 
 #[cfg(test)]

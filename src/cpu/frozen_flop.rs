@@ -9,7 +9,9 @@ use crate::{
 };
 use std::collections::{BTreeSet, HashMap};
 
-type Strategy<'a> = dyn Fn(FlopSite, usize, Combo, &[Action]) -> Vec<f64> + 'a;
+pub(crate) type Strategy<'a> = dyn Fn(FlopSite, usize, Combo, &[Action]) -> Vec<f64> + 'a;
+
+pub(crate) type FlopPlanCache = HashMap<[Card; 2], [RiverTerminalPlan; 2]>;
 
 pub fn evaluate_frozen_flop(
     model: &FlopTree,
@@ -91,15 +93,34 @@ fn evaluate_pass(
         }
     }
     let mut arena = Arena(Vec::with_capacity(model.expanded_nodes));
-    let root = arena.flop(model, 0)?;
-    if arena.0.len() != model.expanded_nodes {
+    if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
         return Err("inconsistent flop node count".into());
     }
+    walk_prepared(
+        &arena,
+        hands,
+        reach,
+        strategy,
+        best,
+        trace,
+        &mut FlopPlanCache::new(),
+    )
+}
+
+pub(crate) fn walk_prepared(
+    arena: &Arena,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    strategy: &Strategy<'_>,
+    best: Option<usize>,
+    trace: bool,
+    plans: &mut FlopPlanCache,
+) -> Result<(SeatRows, Vec<FrozenNode>), String> {
     struct Pass<'a> {
         nodes: &'a [Node],
         hands: [&'a [Combo]; 2],
         strategy: &'a Strategy<'a>,
-        plans: HashMap<[Card; 2], [RiverTerminalPlan; 2]>,
+        plans: &'a mut FlopPlanCache,
         trace: Vec<FrozenNode>,
         best: Option<usize>,
     }
@@ -229,7 +250,7 @@ fn evaluate_pass(
         nodes: &arena.0,
         hands,
         strategy,
-        plans: HashMap::new(),
+        plans,
         trace: if trace {
             (0..arena.0.len()).map(|_| FrozenNode::default()).collect()
         } else {
@@ -237,6 +258,6 @@ fn evaluate_pass(
         },
         best,
     };
-    let values = pass.visit(root, reach, 0)?;
+    let values = pass.visit(0, reach, 0)?;
     Ok((values, pass.trace))
 }

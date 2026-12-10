@@ -2,7 +2,7 @@
 use crate::{
     cards::{mask, Combo},
     flop_policy::{Arena, FlopSite, Node},
-    frozen_flop::{audit_frozen_flop, evaluate_frozen_flop},
+    frozen_flop::{audit_frozen_flop, walk_prepared, FlopPlanCache},
     frozen_river::FrozenNode,
     ir::three_street::FlopTree,
     turn_policy::{checked_hands, Values},
@@ -91,6 +91,7 @@ pub struct FactoredFlopTrainer<'a> {
     regret: Vec<Vec<f64>>,
     average: Vec<Vec<f64>>,
     rounds: usize,
+    plans: FlopPlanCache,
 }
 
 impl<'a> FactoredFlopTrainer<'a> {
@@ -156,6 +157,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             regret,
             average,
             rounds: 0,
+            plans: FlopPlanCache::new(),
         })
     }
     fn mix(&self, bank: &[Vec<f64>]) -> Vec<Vec<f64>> {
@@ -201,12 +203,25 @@ impl<'a> FactoredFlopTrainer<'a> {
             let iteration = self.rounds + 1;
             for &active in seats {
                 let mix = self.mix(&self.regret);
-                let values = evaluate_frozen_flop(
-                    self.model,
+                let sites = &self.sites;
+                let indices = &self.combo_indices;
+                let values = walk_prepared(
+                    &self.arena,
                     [&self.hands[0], &self.hands[1]],
                     [&self.weights[0], &self.weights[1]],
-                    &|site, p, h, a| self.row(&mix, site, p, h, a.len()),
-                )?;
+                    &|site, p, h, a| {
+                        let n = a.len();
+                        if n == 1 {
+                            return vec![1.];
+                        }
+                        let offset = indices[p][&h] * n;
+                        mix[sites[&site]][offset..offset + n].to_vec()
+                    },
+                    None,
+                    true,
+                    &mut self.plans,
+                )?
+                .1;
                 let empty = || {
                     self.regret
                         .iter()
@@ -259,6 +274,34 @@ impl<'a> FactoredFlopTrainer<'a> {
             [&self.rows[0], &self.rows[1]],
             &|site, p, h, a| self.row(&mix, site, p, h, a.len()),
             budget,
+        )
+    }
+    /// Write only after two independent implementations accept the target.
+    pub fn write_attained(&self, target: f64, out: &mut impl std::io::Write) -> Result<(), String> {
+        if self.rounds == 0 || !target.is_finite() || target < 0. {
+            return Err("invalid factored snapshot target or untrained strategy".into());
+        }
+        let fact = self.audit()?;
+        let pair = self.pair_audit(4_000_000)?;
+        let close = |a: f64, b: f64| a.is_finite() && b.is_finite() && (a - b).abs() < 1e-8;
+        if !(0. ..=target).contains(&fact.half_nashconv)
+            || !(0. ..=target).contains(&pair.half_nashconv)
+            || !close(fact.half_nashconv, pair.half_nashconv)
+            || !close(pair.ev[0], -pair.ev[1])
+            || !(0..2).all(|p| {
+                close(fact.ev[p], pair.ev[p]) && close(fact.best_response[p], pair.best_response[p])
+            })
+        {
+            return Err("factored snapshot failed independent accuracy audit".into());
+        }
+        crate::flop_train::write_flop_snapshot(
+            self.model,
+            &self.arena,
+            [&self.rows[0], &self.rows[1]],
+            &self.average,
+            self.rounds,
+            pair,
+            out,
         )
     }
 }
