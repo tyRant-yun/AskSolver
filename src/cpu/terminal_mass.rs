@@ -119,6 +119,116 @@ impl RiverTerminalPlan {
         {
             return Err("invalid terminal opponent reach".into());
         }
+        if self.opp_len <= 8 {
+            return Ok(self.evaluate_small(weights));
+        }
+        Ok(self.evaluate_bucket(weights))
+    }
+
+    // Preserve the bucket path's rank-ordered arithmetic, including descending
+    // suffix order and the small-residual direct replay. No heap per card.
+    fn evaluate_small(&self, weights: &[f64]) -> Vec<TerminalMass> {
+        let mut stack = [(0, [0, 0], 0.); 8];
+        let mut used = 0;
+        let mut total = 0.;
+        for &(r, h, i) in &self.opp_sorted {
+            let w = weights[i];
+            if w > 0. {
+                stack[used] = (r, h, w);
+                used += 1;
+                total += w;
+            }
+        }
+        let rows = &stack[..used];
+        let error = total * (32. * f64::EPSILON * (used + 1) as f64);
+        self.hero
+            .iter()
+            .map(|&([a, b], own)| {
+                let Some(own) = own else {
+                    return TerminalMass::default();
+                };
+                let mut aa = [0.; 3];
+                let mut bb = [0.; 3];
+                let mut v = [total, 0., 0.];
+                let mut actual = [0usize; 3];
+                let mut same = 0.;
+                for &(r, hand, w) in rows {
+                    let has_a = hand.contains(&a);
+                    let has_b = hand.contains(&b);
+                    if has_a {
+                        aa[0] += w;
+                    }
+                    if has_b {
+                        bb[0] += w;
+                    }
+                    if has_a && has_b {
+                        same = w;
+                    }
+                    if !has_a && !has_b {
+                        actual[0] += 1;
+                    }
+                    if r < own {
+                        v[1] += w;
+                        if has_a {
+                            aa[1] += w;
+                        }
+                        if has_b {
+                            bb[1] += w;
+                        }
+                        if !has_a && !has_b {
+                            actual[1] += 1;
+                        }
+                    }
+                }
+                for &(r, hand, w) in rows.iter().rev() {
+                    if r <= own {
+                        break;
+                    }
+                    v[2] += w;
+                    let has_a = hand.contains(&a);
+                    let has_b = hand.contains(&b);
+                    if has_a {
+                        aa[2] += w;
+                    }
+                    if has_b {
+                        bb[2] += w;
+                    }
+                    if !has_a && !has_b {
+                        actual[2] += 1;
+                    }
+                }
+                let value = [
+                    v[0] - aa[0] - bb[0] + same,
+                    v[1] - aa[1] - bb[1],
+                    v[2] - aa[2] - bb[2],
+                ];
+                if actual.iter().zip(value).any(|(&c, w)| c > 0 && w <= error) {
+                    let mut t = TerminalMass::default();
+                    for &(r, hand, w) in rows {
+                        if hand.contains(&a) || hand.contains(&b) {
+                            continue;
+                        }
+                        t.compatible += w;
+                        if r < own {
+                            t.win += w;
+                        } else if r > own {
+                            t.loss += w;
+                        }
+                    }
+                    t
+                } else {
+                    let z = |i: usize| if actual[i] == 0 { 0. } else { value[i] };
+                    TerminalMass {
+                        compatible: z(0),
+                        win: z(1),
+                        loss: z(2),
+                    }
+                }
+            })
+            .collect()
+    }
+
+    fn evaluate_bucket(&self, weights: &[f64]) -> Vec<TerminalMass> {
         let mut lookup = [0.; MAX_COMBOS];
         let rows: Vec<_> = self
             .opp_sorted
@@ -186,7 +296,7 @@ impl RiverTerminalPlan {
                 });
             }
         }
-        Ok(out)
+        out
     }
 }
 
@@ -355,5 +465,54 @@ mod tests {
             "one full river terminal batch: 1081 x 1081, paired medians per 12 jobs: {:?} us",
             [times[0][3], times[1][3]]
         );
+    }
+
+    #[test]
+    fn small_kernel_matches_rank_buckets_bit_for_bit() {
+        let hero = [
+            "AcAd", "AhTh", "7c8c", "2c8s", "QdTs", "6h6s", "JhJs", "AsKs",
+        ]
+        .map(|x| combo(x).unwrap());
+        let other = [
+            "KcKd", "Kc9c", "8cQs", "QdTs", "AhKh", "6h6s", "AcAd", "KcAc",
+        ]
+        .map(|x| combo(x).unwrap());
+        for b in [
+            ["2c", "3d", "7h", "9s", "Jc"],
+            ["As", "Ks", "Qs", "Js", "Ts"],
+            ["2h", "3d", "7h", "9s", "Jc"],
+        ] {
+            let board = b.map(|s| card(s).unwrap());
+            for width in 0..=8 {
+                let plan = RiverTerminalPlan::new(board, &hero, &other[..width]).unwrap();
+                for salt in 0..97 {
+                    let mut w = vec![0.; width];
+                    for (i, x) in w.iter_mut().enumerate() {
+                        *x = match (salt + i * 13) % 11 {
+                            0 => 0.,
+                            1 => 1.,
+                            2 => 1e-100,
+                            3 => 0.22,
+                            4 => 0.333_333_333_333_333_3,
+                            5 => f64::EPSILON,
+                            6 => 0.7,
+                            7 => 0.999_999_999_999_999_9,
+                            8 => -0.,
+                            9 => 0.875,
+                            _ => 1e-18,
+                        };
+                    }
+                    let [fast, slow] =
+                        [plan.evaluate(&w).unwrap(), plan.evaluate_bucket(&w)].map(|v| {
+                            v.into_iter()
+                                .map(|x| {
+                                    [x.compatible.to_bits(), x.win.to_bits(), x.loss.to_bits()]
+                                })
+                                .collect::<Vec<_>>()
+                        });
+                    assert_eq!(fast, slow, "board {board:?} width {width} profile {salt}");
+                }
+            }
+        }
     }
 }
