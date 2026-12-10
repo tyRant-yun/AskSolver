@@ -7,3 +7,9 @@ There are 48 publicly possible rivers, but each legal private deal admits 44. A 
 Independent analytic and Fraction checks: AA versus KK on 2c 3d 7h 9s has two losing rivers and centered OOP EV 100*(42-2)/44 centibb with a 200 centibb pot. For weighted AA:1, QQ:2 versus KK:1, AcKs:1/2, Rust and the independent task-04 five-card oracle give -50/11 centibb. Ac conflicts with one AA combo, so its physical deal mass is excluded; card probabilities vary with the posterior private pair range.
 
 Run `cargo test --release --offline --manifest-path src/cpu/Cargo.toml --target-dir src/cpu/target`. This reference currently enumerates all legal pairs and runouts. It is not intended as a full-range performance path or as proof of turn strategy convergence.
+
+## Two-street betting topology
+
+The public turn tree now expands checked-through and called branches onto independent river cards. A fold terminates immediately. Effective all-in deals the river but skips further betting. A called wager rolls the matched contributions into the river pot, subtracts them from stacks and uses the river menus and raise rules, with OOP first. Card edges distinguish 48 public candidates from 44 private-deal outcomes. Matching pot/stack topology can be reused; a strategy must still key by the whole action path and river card. The node limit counts the expanded public nodes conservatively and rejects rather than pruning. This is a structure and chance milestone, not a complete turn solve.
+
+Next task: add a fixed-policy two-street evaluator then independent best response using an oracle fixture with a turn bet/call and a real conditional river menu. Verify zero-sum centered EV from the original turn pot, weight the opponent's posterior for each private combo before maximizing, and check all-in, blockers, no information leakage, reweighting, and a river action difference after distinct turn histories. Favor validating these before CFR iterations or measuring speed.
