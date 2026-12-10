@@ -258,8 +258,39 @@ export function HuCrossFlopReport({
         precheck.candidate.coverage > 1
       )
         throw Error("本次牌面先验与母范围不匹配，未提交作业");
-      if (precheck.candidate.hasSaved)
-        throw Error("这个牌面已有同输入的固定解；请先重新查找，再直接读取。");
+      if (precheck.candidate.hasSaved) {
+        const found = precheck.sources.find(
+          (source) => boardKey(source.board) === boardKey(board),
+        );
+        if (!found) throw Error("已有固定解未能通过目录读取校验。");
+        setCatalog((last) => {
+          const byBoard = new Map(
+            (last?.sources ?? []).map((source) => [
+              boardKey(source.board),
+              source,
+            ]),
+          );
+          for (const source of precheck.sources) {
+            const key = boardKey(source.board);
+            if (key === boardKey(board) || !byBoard.has(key))
+              byBoard.set(key, source);
+          }
+          return { ...precheck, sources: [...byBoard.values()] };
+        });
+        setSelected((last) => {
+          const replaced = catalog.sources.find(
+            (source) => boardKey(source.board) === boardKey(board),
+          );
+          const kept = last.filter(
+            (source) =>
+              source !== replaced?.solution.id && source !== found.solution.id,
+          );
+          return kept.length < maxBoards ? [...kept, found.solution.id] : kept;
+        });
+        setReport(undefined);
+        setProgress("找到已有同输入固定解，已加入可用牌面；无需重算。");
+        return;
+      }
       if (precheck.candidate.coverage === 0)
         throw Error("这张翻牌阻断了全部兼容范围，未创建局面或作业。");
       const active = () => requested === ticket.current;

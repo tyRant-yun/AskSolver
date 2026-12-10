@@ -56,7 +56,7 @@ import {
 } from "../../contracts/solver/turn.ts";
 import type { TurnPath } from "../../contracts/solver/turn.ts";
 import { aggregateRows } from "./aggregate.ts";
-import { exactFlopWeights } from "./flop-report-math.ts";
+import { exactFlopWeights, flopBoardKey } from "./flop-report-math.ts";
 import { pageAttribution } from "../../src/modules/analysis/attribution-pages.ts";
 import { explicitRiverSchema } from "../../contracts/solver/river-tree.ts";
 import { startEngine } from "../engines/process-runner.ts";
@@ -656,12 +656,22 @@ export class RealAnalysisService {
             /^(?:Error:\s*)?UNSUPPORTED_INPUT:\s*(?=[a-z]+-[a-z]+:)/,
             "",
           );
-          if (/attribution traversal node budget|指定河牌归因超出节点预算/i.test(message))
+          if (
+            /attribution traversal node budget|指定河牌归因超出节点预算/i.test(
+              message,
+            )
+          )
             throw new RealFault("RESOURCE_LIMIT", "归因遍历超出节点预算。");
           if (/budget.exhausted|deadline|timed out/i.test(message))
-            throw new RealFault("RESOURCE_LIMIT", "归因查询超过时间上限。可少选河牌，或进入更深的行动节点再读。");
+            throw new RealFault(
+              "RESOURCE_LIMIT",
+              "归因查询超过时间上限。可少选河牌，或进入更深的行动节点再读。",
+            );
           if (/resource.limit/i.test(message))
-            throw new RealFault("RESOURCE_LIMIT", "求解或其他查询正在占用资源。请稍后重新读取。");
+            throw new RealFault(
+              "RESOURCE_LIMIT",
+              "求解或其他查询正在占用资源。请稍后重新读取。",
+            );
           if (/numerical.error|conservation/i.test(message))
             throw new RealFault(
               "ARTIFACT_INCOMPLETE",
@@ -1230,7 +1240,40 @@ export class RealAnalysisService {
           "仅可比较同一 HU 输入的无锁、分页固定翻牌解。",
         );
         const weight = exactFlopWeights(base!.ranges);
-        const limited = unique(state.solutions).slice(-60).reverse();
+        const scanLimit = 60;
+        const solutions = unique(state.solutions);
+        const recent = solutions.slice(-scanLimit).reverse();
+        const targets = new Set(
+          [
+            ...(a.candidateBoard ? [a.candidateBoard] : []),
+            ...(a.candidateBoards ?? []),
+          ].map(flopBoardKey),
+        );
+        const anchorMetricHash = hash(anchor.metricDefinition);
+        const matchesImplementation = (solution: RealSolution) =>
+          solution.queryModel === anchor.queryModel &&
+          solution.engineCommit === anchor.engineCommit &&
+          solution.binaryHash === anchor.binaryHash &&
+          hash(solution.metricDefinition) === anchorMetricHash;
+        // Recent discovery stays bounded. An exact check finds older solutions by
+        // inspecting small immutable case metadata before opening any input blobs.
+        const targeted: RealSolution[] = [];
+        if (targets.size) {
+          for (let i = solutions.length - recent.length - 1; i >= 0; i--) {
+            const solution = solutions[i];
+            if (!matchesImplementation(solution)) continue;
+            const spec = getFixed(state.specs, solution.spec);
+            if (
+              spec.scope !== "given-range-flop-subgame" ||
+              spec.constraints.kind !== "none"
+            )
+              continue;
+            const { board } = getFixed(state.cases, spec.situation);
+            if (board.length === 3 && targets.has(flopBoardKey(board)))
+              targeted.push(solution);
+          }
+        }
+        const contexts = new Map<string, ReturnType<typeof context>>();
         const candidates = new Map<
           string,
           {
@@ -1248,11 +1291,24 @@ export class RealAnalysisService {
             .filter((job) => job.status === "completed" && job.result)
             .map((job) => [job.result!.id, job.ref.id]),
         );
-        for (const solution of [anchor, ...limited]) {
-          const candidate = context(solution);
+        for (const solution of [anchor, ...recent, ...targeted]) {
+          if (!matchesImplementation(solution)) continue;
+          const specKey = solution.spec.contentHash;
+          if (!contexts.has(specKey)) contexts.set(specKey, context(solution));
+          const candidate = contexts.get(specKey);
           if (!candidate || candidate.contextKey !== base!.contextKey) continue;
-          const { key, mass, coverage } = weight(candidate.board);
-          if (!(mass > 0) || candidates.has(key)) continue;
+          const key = flopBoardKey(candidate.board);
+          const existing = candidates.get(key);
+          if (existing) {
+            if (existing.solution.id === anchor.ref.id) continue;
+            const improve =
+              existing.quality !== solution.quality
+                ? solution.quality === "target-met"
+                : solution.exploitabilityBb < existing.exploitabilityBb;
+            if (!improve) continue;
+          }
+          const { mass, coverage } = weight(candidate.board);
+          if (!(mass > 0)) continue;
           candidates.set(key, {
             solution: solution.ref,
             board: candidate.board,
@@ -1278,7 +1334,7 @@ export class RealAnalysisService {
             : undefined,
           checkedBoards: a.candidateBoards?.map(inspectBoard),
           sources: [...candidates.values()],
-          scanLimit: 60,
+          scanLimit,
         };
       }
       case "real_case_create": {
