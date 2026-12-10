@@ -25,3 +25,7 @@ The old portable CPU package's validate-river subcommand rejects the historical 
 - Interface: measure-general-postflop INPUT.json OUTPUT.json, also emits OUTPUT.json.native.bin
 - Smoke input: E:/riverline-solver/benchmarks/solver/native-backends-2026-12-10/river.json (hashed in cases.json).
 - Root fields include strategy, action EV, reach/weights, equity, and own legal actions. Real comparison still needs a shared tree attestation and independent policy evaluation for both cores.
+
+## Audited small river pilot (not P1 and not a timing comparison)
+
+Run `python -B benchmarks/legacy_river_pilot.py E:/riverline-solver/.artifacts/cpu-gpu/parallel/release/riverline-solver.exe`. It pins the old binary by SHA256, solves the canonical half-pot case, reopens the artifact with the actual query command, verifies all six public nodes, and independently evaluates both legacy players' strategies. Measured output of the quality audit: OOP EV 33.33274226 and half NashConv 0.32397434 centibb. The old AllIn(100) and new Bet(100) are the same physical action at effective stack. Legacy omits zero-weight private rows. For the timing pilot freeze the equal coverage target explicitly (the same positive hands, full average policy, reusable artifact, and independent audit). The new CPU TSV can be queried for correctness but still lacks a matched timed save/reopen path; no elapsed or speed ratios are claimed.
