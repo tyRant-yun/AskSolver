@@ -486,3 +486,216 @@ impl FlopTrainer<'_> {
         .map_err(|e| e.to_string())
     }
 }
+
+#[cfg(test)]
+mod factored_update_tests {
+    use super::*;
+    use crate::{
+        cards::{card, combo},
+        frozen_flop::evaluate_frozen_flop,
+        frozen_river::FrozenNode,
+        ir::Rules,
+    };
+
+    struct Factored<'a> {
+        nodes: &'a [Node],
+        rows: [&'a [Hand]; 2],
+        mix: &'a [Vec<f64>],
+        values: &'a [FrozenNode],
+        active: Option<usize>,
+        iteration: f64,
+        delta: &'a mut [Vec<f64>],
+        avg: &'a mut [Vec<f64>],
+    }
+    impl Factored<'_> {
+        fn visit(&mut self, i: usize, chance: f64, blocked: u64, own: [&[f64]; 2]) {
+            match &self.nodes[i] {
+                Node::Decision { seat, children, .. } => {
+                    let p = *seat;
+                    let n = children.len();
+                    if n == 1 {
+                        self.visit(children[0], chance, blocked, own);
+                        return;
+                    }
+                    let set = self.rows[p];
+                    if self.active.is_none_or(|q| p == q) {
+                        for (j, &(h, weight)) in set.iter().enumerate() {
+                            let hm = mask(h);
+                            if hm & blocked != 0 {
+                                continue;
+                            }
+                            let base_compatible: f64 = self.rows[1 - p]
+                                .iter()
+                                .filter(|(v, _)| mask(*v) & (hm | blocked) == 0)
+                                .map(|x| x.1)
+                                .sum();
+                            for a in 0..n {
+                                let offset = j * n + a;
+                                let cv = &self.values[i];
+                                self.delta[i][offset] =
+                                    weight * chance * (cv.actions[a][j] - cv.counterfactual[p][j]);
+                                self.avg[i][offset] = self.iteration
+                                    * weight
+                                    * chance
+                                    * own[p][j]
+                                    * base_compatible
+                                    * self.mix[i][offset];
+                            }
+                        }
+                    }
+                    for (a, &child) in children.iter().enumerate() {
+                        let local: Vec<_> = own[p]
+                            .iter()
+                            .enumerate()
+                            .map(|(j, &r)| r * self.mix[i][j * n + a])
+                            .collect();
+                        let mut next = own;
+                        next[p] = &local;
+                        self.visit(child, chance, blocked, next);
+                    }
+                }
+                Node::Chance {
+                    denominator,
+                    children,
+                } => {
+                    for &(c, child) in children {
+                        self.visit(child, chance / denominator, blocked | (1u64 << c), own);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    #[test]
+    fn factored_flop_updates_match_deal_recurrence_for_each_half_step() {
+        let board = ["2c", "3d", "7h"].map(|c| card(c).unwrap());
+        let cfg = |size| Rules {
+            pot: 200,
+            stacks: [300; 2],
+            minimum: 10,
+            raise_cap: 0,
+            bets: [vec![size], vec![]],
+            raises: [vec![], vec![]],
+        };
+        let flop = FlopTree::build(board, &cfg(5000), &cfg(2500), &cfg(2500), 100_000).unwrap();
+        let ranges = [
+            [("AcAd", 1.), ("QcQd", 0.5), ("9c9d", 0.4), ("8h8s", 0.9)]
+                .map(|(c, w)| (combo(c).unwrap(), w)),
+            [("KcKd", 1.), ("AcKs", 0.25), ("JcJd", 0.5), ("6h6s", 0.6)]
+                .map(|(c, w)| (combo(c).unwrap(), w)),
+        ];
+        let trainer = FlopTrainer::new(&flop, [&ranges[0], &ranges[1]], 1_000_000).unwrap();
+        let hand = trainer
+            .rows
+            .each_ref()
+            .map(|r| r.iter().map(|x| x.0).collect::<Vec<_>>());
+        let weight = trainer
+            .rows
+            .each_ref()
+            .map(|r| r.iter().map(|x| x.1).collect::<Vec<_>>());
+        let mut regret = trainer.regret.clone();
+        let mut sums = trainer.average.clone();
+        let mut locations = BTreeMap::new();
+        for (i, n) in trainer.arena.0.iter().enumerate() {
+            if let Node::Decision { site, .. } = n {
+                assert!(locations.insert(*site, i).is_none());
+            }
+        }
+        let initial = hand.each_ref().map(|h| vec![1.; h.len()]);
+        let mut checked = 0;
+        let mut mixed = 0;
+        let mut forced = 0;
+        let mut largest = [0f64; 2];
+        // Different schedules exercise uniform first pass, one-sided updates, and
+        // endogenous mixed strategies after repeatedly applying reference deltas.
+        for (iteration, active) in [
+            (1, None),
+            (2, Some(0)),
+            (2, Some(1)),
+            (3, None),
+            (4, Some(1)),
+            (4, Some(0)),
+            (5, None),
+            (6, Some(0)),
+            (6, Some(1)),
+        ] {
+            let mut mix = trainer.regret.clone();
+            for (i, n) in trainer.arena.0.iter().enumerate() {
+                if let Node::Decision { actions, .. } = n {
+                    let k = actions.len();
+                    if k == 1 {
+                        forced += 1;
+                    }
+                    for (r, m) in regret[i].chunks(k).zip(mix[i].chunks_mut(k)) {
+                        m.copy_from_slice(&normalize(r));
+                        if r.iter().filter(|&&x| x > 1e-9).count() >= 2 {
+                            mixed += 1;
+                        }
+                    }
+                }
+            }
+            let values = evaluate_frozen_flop(
+                &flop,
+                [&hand[0], &hand[1]],
+                [&weight[0], &weight[1]],
+                &|site, p, h, a| {
+                    if a.len() == 1 {
+                        return vec![1.];
+                    }
+                    let j = hand[p].iter().position(|&x| x == h).unwrap() * a.len();
+                    mix[locations[&site]][j..j + a.len()].to_vec()
+                },
+            )
+            .unwrap();
+            let mut got_delta = trainer.regret.clone();
+            let mut got_avg = trainer.average.clone();
+            Factored {
+                nodes: &trainer.arena.0,
+                rows: [&trainer.rows[0], &trainer.rows[1]],
+                mix: &mix,
+                values: &values,
+                active,
+                iteration: f64::from(iteration),
+                delta: &mut got_delta,
+                avg: &mut got_avg,
+            }
+            .visit(0, 1., 0, [&initial[0], &initial[1]]);
+            let mut delta = trainer.regret.clone();
+            let mut avg = trainer.average.clone();
+            for d in &trainer.deals {
+                Step {
+                    nodes: &trainer.arena.0,
+                    deal: d,
+                    mix: &mix,
+                    delta: &mut delta,
+                    avg: &mut avg,
+                    iteration: f64::from(iteration),
+                    active,
+                }
+                .visit(0, 1., [1.; 2]);
+            }
+            for i in 0..trainer.arena.0.len() {
+                for j in 0..delta[i].len() {
+                    let err = [
+                        (got_delta[i][j] - delta[i][j]).abs(),
+                        (got_avg[i][j] - avg[i][j]).abs(),
+                    ];
+                    for k in 0..2 {
+                        largest[k] = largest[k].max(err[k]);
+                    }
+                    assert!(
+                        err[0] < 1e-10 && err[1] < 1e-10,
+                        "pass {iteration}/{active:?} node {i} cell {j}: {err:?}"
+                    );
+                    regret[i][j] = (regret[i][j] + delta[i][j]).max(0.);
+                    sums[i][j] += avg[i][j];
+                    checked += 1;
+                }
+            }
+        }
+        assert!(mixed > 0 && forced > 0 && checked > 1_000_000);
+        assert!(sums.iter().flatten().any(|&v| v > 0.));
+        println!("{checked} paired regret/average cells; {mixed} mixed and {forced} forced node visits; max errors {largest:?}");
+    }
+}
