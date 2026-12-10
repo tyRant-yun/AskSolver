@@ -52,3 +52,9 @@ ctest --test-dir cuda/build-audit -V
 ```
 
 Both CTests passed. Segmented FP32 output versus FP64 enumeration: full range max absolute error 1.494959e-05, asymmetric 1.89244747e-06, other fixtures zero. CPU-only result; GPU accuracy and speed unverified.
+
+## Driver-only true-GPU smoke test
+
+Run `python -B cuda/driver_audit.py` from this worktree. No Toolkit, module installation, or packaged binary is required: NVIDIA's driver JIT-loads the original handwritten PTX, dispatches it with the Driver API, waits for the actual device, and reads back and checks output. This code is an isolated one-thread-per-hand pairwise audit. It is **not** a build or validation of device.cu, the segmented CPU algorithm port, a product solver, or a benchmark. Synthetic rank and exactly representable fixed-point fractions are intentional. Windows x64 on RTX 4060 Laptop verified 3,243 comparable fields for 1081 x 1081, 201 for 67 x 131, and 9 for 3 x 0, with exact agreement. The WSL GPU is visible too but the smoke test was not run under WSL. The CUDA C++ compiler still was not found.
+
+NVIDIA reference: https://docs.nvidia.com/cuda/cuda-driver-api/cuda_driver_api/group__CUDA__MODULE.html
