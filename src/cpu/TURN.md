@@ -32,3 +32,17 @@ python -B tests/oracle/turn_best_response.py $env:RIVERLINE_TURN_RECEIPT
 ```
 
 The neutral artifact covers decision/chance/terminal topology and learned policies, with centered EV/BR checks. It does not yet include all production projection metadata (e.g. canonical action amount labels, invested amounts, per-combo view data), does not accept arbitrary inputs through the product, does not prove all-range performance or solve a real flop, and is not a portable product archive. Next verify the product data contract for this same turn result before expanding sizes and range.
+
+### Product query contract probe
+
+Snapshot TSV version 2 adds the starting pot and ordered, typed action labels. The offline Python bridge derives real compatible weighted mass, chance posteriors, equity and EV from the saved policy for both seats. It does not author a new strategy and it is restricted to small diagnostic trees. The unchanged product `completeNodePage`, schema 8, `turnSelection` and `projectTurnPage` then verify both seats on 582 nodes: 1,164 pages, 2,328 rows (2,184 live, 96 board-blocked, 48 other unreachable), and two chance nodes with all 48 public candidates and normalized probabilities at each reachable node. The assertion verifies that live actor action-EVs average to the displayed combo EV, and that blocked combinations do not expose strategy or equity.
+
+Reuse the snapshot generation command above, then run from the independent solver root:
+
+```powershell
+$view = Join-Path $dir.FullName 'view.json'
+python -B benchmarks/turn_product_bridge.py $env:RIVERLINE_TURN_RECEIPT $view
+& "$product\node_modules\.bin\tsx.cmd" benchmarks/turn_product_accept.cjs $product $view
+```
+
+Set `$product` to the existing Riverline product checkout with its dependencies installed. This confirms the display-data contract for one bounded weighted turn tree. It does not install an importer, exercise product solve/persistence endpoints, certify EV convention parity against the old core, or prove unrestricted turn/flop/CUDA performance.

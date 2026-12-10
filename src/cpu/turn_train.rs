@@ -312,7 +312,8 @@ impl TurnTrainer<'_> {
         use crate::cards::label;
         let values = self.audit()?;
         let result = (|| -> std::io::Result<()> {
-            writeln!(out, "turn-policy\t1\t{}", self.rounds)?;
+            writeln!(out, "turn-policy\t2\t{}", self.rounds)?;
+            writeln!(out, "game\t{}", self.model.turn.pot)?;
             for card in self.model.board {
                 writeln!(out, "board\t{card}")?;
             }
@@ -330,8 +331,30 @@ impl TurnTrainer<'_> {
                             "river"
                         };
                         writeln!(out, "act\t{idx}\t{street}\t{actor}")?;
-                        for child in edges {
-                            writeln!(out, "action\t{idx}\t{child}")?;
+                        let shape = match *site {
+                            PublicNode::Turn(i) => &self.model.turn.nodes()[i],
+                            PublicNode::River {
+                                turn_terminal,
+                                card,
+                                node,
+                            } => {
+                                let edge = self
+                                    .model
+                                    .river_edge(turn_terminal, card)
+                                    .expect("compiled river edge");
+                                &edge.betting.expect("compiled betting tree").nodes()[node]
+                            }
+                        };
+                        for (&child, &(action, _)) in edges.iter().zip(&shape.edges) {
+                            use crate::ir::Action;
+                            let label = match action {
+                                Action::Check => "Check".into(),
+                                Action::Fold => "Fold".into(),
+                                Action::Call => "Call".into(),
+                                Action::Bet(to) => format!("Bet({to})"),
+                                Action::Raise(to) => format!("Raise({to})"),
+                            };
+                            writeln!(out, "action\t{idx}\t{child}\t{label}")?;
                         }
                         for (h, p) in self.sum[idx].chunks(edges.len()).enumerate() {
                             write!(out, "policy\t{idx}\t{h}")?;

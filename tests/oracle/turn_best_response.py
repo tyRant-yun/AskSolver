@@ -44,7 +44,7 @@ def audit_snapshot(path):
             raise ValueError("invalid card")
         return "23456789TJQKA"[i//4]+"cdhs"[i%4]
     board=tuple(card(c[0]) for c in rows["board"])
-    if len(board)!=4 or len(set(board))!=4 or rows["turn-policy"][0][0]!="1":
+    if len(board)!=4 or len(set(board))!=4 or rows["turn-policy"][0][0] not in ("1","2"):
         raise ValueError("invalid header")
     hands=[[],[]]
     for p,h,name,w in rows["hand"]:
@@ -63,7 +63,7 @@ def audit_snapshot(path):
     actions=defaultdict(list)
     chance=defaultdict(dict)
     policies={}
-    for n,k in rows["action"]: actions[int(n)].append(int(k))
+    for n,k,*label in rows["action"]: actions[int(n)].append(int(k))
     for n,c,k in rows["deal"]:
         n,c,k=int(n),card(c),int(k)
         if c in chance[n]: raise ValueError("duplicate public chance card")
