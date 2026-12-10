@@ -18,6 +18,7 @@ import "./study-theme.css";
 import "./study-experience.css";
 import "./hu-visual-motion.css";
 import "./hu-semantic-themes.css";
+import "./hu-skins.css";
 import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
@@ -254,6 +255,49 @@ export function RealAnalysisPage() {
 function ResearchPage() {
   const fisherLayout = true;
   const huThemeKey = "riverline.hu.theme.v1";
+  const skinKey = "riverline.hu.skin.v1";
+  const skinNames = {
+    glass: "蓝灰微玻璃",
+    silver: "雾银工作站",
+    felt: "纸牌与墨绿",
+  } as const;
+  type Skin = keyof typeof skinNames;
+  const isSkin = (id: string | null): id is Skin =>
+    id === "glass" || id === "silver" || id === "felt";
+  const [skin, setSkin] = useState<Skin>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const requested = params.get("huSkin");
+    if (isSkin(requested)) return requested;
+    const legacy = params.get("huVisual");
+    if (legacy === "glass") return "glass";
+    if (legacy === "matte" || legacy === "classic") return "silver";
+    try {
+      const saved = window.localStorage.getItem(skinKey);
+      if (isSkin(saved)) return saved;
+    } catch {
+      /* storage may be unavailable */
+    }
+    return "glass";
+  });
+  const chooseSkin = (value: string) => {
+    if (!isSkin(value)) return;
+    setSkin(value);
+    const url = new URL(window.location.href);
+    if (url.searchParams.has("huSkin") || url.searchParams.has("huVisual")) {
+      url.searchParams.delete("huSkin");
+      url.searchParams.delete("huVisual");
+      window.history.replaceState(window.history.state, "", url);
+    }
+    try {
+      window.localStorage.setItem(skinKey, value);
+      window.localStorage.setItem(
+        huThemeKey,
+        huVisual === "day" ? "day" : "matte",
+      );
+    } catch {
+      /* available for this visit */
+    }
+  };
   const [huVisual, setHuVisual] = useState<"day" | "matte" | "glass">(() => {
     const url = new URLSearchParams(window.location.search).get("huVisual");
     if (url === "day" || url === "classic") return "day";
@@ -284,6 +328,17 @@ function ResearchPage() {
   };
   const themeSwitch = (
     <div className="hu-theme-switch" role="group" aria-label="工作台配色">
+      <select
+        aria-label="界面风格"
+        value={skin}
+        onChange={(event) => chooseSkin(event.target.value)}
+      >
+        {Object.entries(skinNames).map(([id, name]) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
       <button
         type="button"
         aria-pressed={huVisual === "day"}
@@ -1950,6 +2005,7 @@ function ResearchPage() {
     <main
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
       data-hu-visual={fisherLayout ? huVisual : undefined}
+      data-hu-skin={fisherLayout ? skin : undefined}
       data-four-color={fisherLayout || undefined}
     >
       {fisherCompact ? (

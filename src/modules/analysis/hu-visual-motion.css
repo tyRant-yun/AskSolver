@@ -216,13 +216,6 @@
   border-radius: 8px;
   animation: hu-popup-enter 160ms var(--hu-move) both;
 }
-@supports (backdrop-filter: blur(10px)) {
-  .riverline-study.riverline-hu-product[data-hu-visual="glass"]
-    .hu-tools-popup {
-    background: rgb(35 46 59 / 0.9) !important;
-    backdrop-filter: blur(10px);
-  }
-}
 @keyframes hu-popup-enter {
   from {
     opacity: 0;
