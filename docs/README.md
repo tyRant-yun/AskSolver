@@ -7,6 +7,7 @@
 | 已实现什么、支持边界 | [当前状态](current-status.md) |
 | 安装、启动、练习到研究怎么用 | [运行与使用](running.md) |
 | 项目职责、状态和合同归谁 | [架构](architecture.md) |
+| 首版需求、领域对象与验收怎么对应 | [HU V1 工程规格](design/hu-v1-engineering-spec.md) |
 | 下一步做什么、哪些旧任务仍未完成 | [开发计划](development-plan.md) |
 | Solver 为什么这样设计、踩过哪些坑 | [产品决策与问题记录](design/solver-product-decisions-2026-12-09.md) |
 | 换电脑后从哪里开始、哪些本机资产不在 Git | [当前接续](handoff-2026-12-09.md) · [历史迁移快照](handoff-home-2026-12-09.md) |
