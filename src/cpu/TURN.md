@@ -46,3 +46,17 @@ python -B benchmarks/turn_product_bridge.py $env:RIVERLINE_TURN_RECEIPT $view
 ```
 
 Set `$product` to the existing Riverline product checkout with its dependencies installed. This confirms the display-data contract for one bounded weighted turn tree. It does not install an importer, exercise product solve/persistence endpoints, certify EV convention parity against the old core, or prove unrestricted turn/flop/CUDA performance.
+
+### Independent turn process interface
+
+The test-only environment variable is no longer required to get a turn snapshot. Build the `turn-export` binary from this crate. Example arguments:
+
+```text
+turn-export 2c,3d,7h,9s 200 300 10 AcAd:1,QcQd:0.5 KcKd:1,AcKs:0.25 0/5000/-/-/- 0/5000/-/-/- 1000 0.2
+```
+
+Amounts and the half-NashConv target are centibb; street sizes are pot basis points. Each street argument is `raise_cap/oop_bets/ip_bets/oop_raises/ip_raises`; use comma-separated sizes or `-` for an empty list. The effective stack is shared. Use positive physical combo weights; omit zero weights. The hard reference caps reject work instead of changing the tree. This interface is intentionally bounded and does not claim full-range speed.
+
+Progress on stderr has fields `progress TAB rounds TAB half_nashconv_centibb`. Only an audited target hit emits the TSV to stdout and exits zero. Invalid input, a rejected budget, and an unachieved target exit 2 and emit no TSV. Write stdout to a caller-owned temporary file and validate the entire artifact and successful exit before moving it into the study library. A canceled or interrupted process can leave a partial temporary file; do not consume or publish it. Cancel/drain, product job dispatch, input identity and save/reopen are still product adapter work.
+
+Release-mode acceptance: the binary emitted a real 200-round snapshot at 0.173317619659 cbb. The separate Python oracle audited EV and BR values and the existing product projection accepted 1,164 pages and 2,328 rows. Process tests also check duplicate board, nonfinite weight, duplicate size, over-budget input and nonconvergence. Next connect this process in an isolated new-only tester and validate canceled/failed outputs never commit, successful solve saves/opens, and an absent independent executable never starts the old core. Do not ship as full-street support.
