@@ -1,4 +1,5 @@
 //! Bounded independent flop solving; emits a validated average, not a partial result.
+#[path = "postflop_args.rs"]
 mod postflop_args;
 use postflop_args::{range, street};
 use riverline_river_cpu::{
@@ -8,7 +9,11 @@ use riverline_river_cpu::{
 };
 use std::io::{self, BufWriter, Write};
 
-fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<(), String> {
+pub(crate) fn run(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+) -> Result<(), String> {
     let (diagnostic, args) = match args {
         [mode, rest @ ..] if mode == "--diagnose-shape" => (true, rest),
         _ => (false, args),
@@ -98,6 +103,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         }
     }
 }
+#[allow(dead_code)]
 fn main() {
     let mut log = io::stderr().lock();
     if let Err(e) = run(

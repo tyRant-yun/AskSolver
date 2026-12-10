@@ -1,10 +1,15 @@
 //! Bounded independent turn-solving process boundary. No legacy binary or fallback.
+#[path = "postflop_args.rs"]
 mod postflop_args;
 use postflop_args::{range, street};
 use riverline_river_cpu::{cards::card, ir::two_street::TurnTree, turn_train::TurnTrainer};
 use std::io::{self, BufWriter, Write};
 
-fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<(), String> {
+pub(crate) fn run(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+) -> Result<(), String> {
     let [board, pot, stack, minimum, oop, ip, t, r, rounds, goal] = args else {
         return Err(
             "usage: turn-export BOARD POT STACK MIN OOP IP TURN RIVER ROUNDS TARGET_CBB".into(),
@@ -61,6 +66,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
     }
 }
 
+#[allow(dead_code)]
 fn main() {
     let mut log = io::stderr().lock();
     let result = run(

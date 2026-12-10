@@ -22,3 +22,7 @@ path = "turn_export.rs"
 [[bin]]
 name = "flop-export"
 path = "flop_export.rs"
+
+[[bin]]
+name = "riverline-independent"
+path = "independent_cli.rs"
