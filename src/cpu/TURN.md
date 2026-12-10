@@ -60,3 +60,28 @@ Amounts and the half-NashConv target are centibb; street sizes are pot basis poi
 Progress on stderr has fields `progress TAB rounds TAB half_nashconv_centibb`. Only an audited target hit emits the TSV to stdout and exits zero. Invalid input, a rejected budget, and an unachieved target exit 2 and emit no TSV. Write stdout to a caller-owned temporary file and validate the entire artifact and successful exit before moving it into the study library. A canceled or interrupted process can leave a partial temporary file; do not consume or publish it. Cancel/drain, product job dispatch, input identity and save/reopen are still product adapter work.
 
 Release-mode acceptance: the binary emitted a real 200-round snapshot at 0.173317619659 cbb. The separate Python oracle audited EV and BR values and the existing product projection accepted 1,164 pages and 2,328 rows. Process tests also check duplicate board, nonfinite weight, duplicate size, over-budget input and nonconvergence. Next connect this process in an isolated new-only tester and validate canceled/failed outputs never commit, successful solve saves/opens, and an absent independent executable never starts the old core. Do not ship as full-street support.
+
+### Independent process lifecycle and cutover matrix
+
+Run these with the release-mode turn-export built above (PowerShell):
+
+```powershell
+$exe = (Resolve-Path src/cpu/target/release/turn-export.exe).Path
+$python = (Get-Command python).Source
+$product = 'E:\poker_coach'
+node benchmarks/test_turn_job_probe.mjs $exe $python
+& "$product\node_modules\.bin\tsx.cmd" benchmarks/test_turn_study_probe.mjs $product $exe $python
+node benchmarks/test_turn_cutover_matrix.mjs $product $exe $python
+```
+
+The isolated runner checks the selected executable's SHA, holds stdout pending complete exit plus audit, binds the result to the requested board, initial pot and normalized ranges, and commits a same-directory snapshot only after independent EV/BR verification and product-view conversion. Reopening verifies the request and saved bytes. Tested missing/wrong engine, failed quality target, cancellation on child start, pre-run deadline, tampered bytes and cross-process reopen. The saved solve can query turn root, response, chance and a selected river through the product's existing projection (without reading/writing a product store or invoking the legacy worker).
+
+Three additional exact small synthetic turn cases pass the independent oracle and product projection:
+
+| Case | Round count | Half-NashConv centibb | Product pages |
+| --- | ---: | ---: | ---: |
+| On both seats on As 9c 6d 2h | 1,600 | 0.1284060 | 2,610 |
+| Two opening sizes | 600 | 0.1582245 | 1,746 |
+| A legal turn raise | 400 | 0.1165274 | 1,266 |
+
+This is a compatibility probe with Python audit, not a production importer or a desktop runtime. Product store integration must preserve exact menu semantics (absolute chip and all-in controls are not the same as a fraction), settings and active-run cancellation/drain, and distinguish centered root EV from current-node display EV. Full flop topology/strategy and wide ranges are still outside this bounded engine. Do not publish a reduced-function build as full parity.
