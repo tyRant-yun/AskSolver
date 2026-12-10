@@ -380,3 +380,211 @@ pub fn evaluate_flop(
     v.half_nashconv = (v.best_response[0] + v.best_response[1]) / 2.;
     Ok(v)
 }
+
+#[cfg(test)]
+mod factored_flop_tests {
+    use super::*;
+    use crate::{
+        cards::{card, combo},
+        frozen_flop::evaluate_frozen_flop,
+        ir::Rules,
+    };
+
+    #[test]
+    fn real_three_street_factored_rows_match_exact_hidden_deal_oracle() {
+        let board = ["2c", "3d", "7h"].map(|s| card(s).unwrap());
+        let h = [
+            ["AcAd", "QcQd", "9c9d", "8h8s"].map(|s| combo(s).unwrap()),
+            ["KcKd", "AcKs", "JcJd", "6h6s"].map(|s| combo(s).unwrap()),
+        ];
+        let w = [[1., 0.5, 0.4, 0.9], [1., 0.25, 0.5, 0.6]];
+        let r = [
+            h[0].into_iter().zip(w[0]).collect::<Vec<_>>(),
+            h[1].into_iter().zip(w[1]).collect::<Vec<_>>(),
+        ];
+        let policy = |site: FlopSite, p: usize, hand: Combo, actions: &[Action]| {
+            let size = match site {
+                FlopSite::Flop(i) => i,
+                FlopSite::AfterTurnCard {
+                    flop_terminal,
+                    turn_card,
+                    site,
+                } => {
+                    flop_terminal * 13
+                        + usize::from(turn_card) * 7
+                        + match site {
+                            PublicNode::Turn(i) => i,
+                            PublicNode::River {
+                                turn_terminal,
+                                card,
+                                node,
+                            } => turn_terminal * 3 + usize::from(card) * 5 + node,
+                        }
+                }
+            } + p
+                + usize::from(hand[0]) * 3
+                + usize::from(hand[1]);
+            let mut z: Vec<_> = (0..actions.len())
+                .map(|i| ((size + i * 7) % 13) as f64)
+                .collect();
+            let mut total: f64 = z.iter().sum();
+            if total == 0. {
+                z[0] = 1.;
+                total = 1.;
+            }
+            for a in &mut z {
+                *a /= total;
+            }
+            z
+        };
+        for (stack, first, rest) in [(300, 5000, 2500), (70, 10000, 10000)] {
+            let menu = |size| Rules {
+                pot: 200,
+                stacks: [stack; 2],
+                minimum: 10,
+                raise_cap: 0,
+                bets: [vec![size], vec![]],
+                raises: [vec![], vec![]],
+            };
+            let model =
+                FlopTree::build(board, &menu(first), &menu(rest), &menu(rest), 100_000).unwrap();
+            let result =
+                evaluate_frozen_flop(&model, [&h[0], &h[1]], [&w[0], &w[1]], &policy).unwrap();
+            let outcome = evaluate_flop(&model, [&r[0], &r[1]], &policy, 2_000_000).unwrap();
+            let total: f64 = r[0]
+                .iter()
+                .flat_map(|a| {
+                    r[1].iter()
+                        .filter(move |b| mask(a.0) & mask(b.0) == 0)
+                        .map(move |b| a.1 * b.1)
+                })
+                .sum();
+            let mut arena = Arena(vec![]);
+            arena.flop(&model, 0).unwrap();
+            let ranks = ShowdownRanks::default();
+            let mut checks = 0;
+            fn close(actual: f64, expected: f64, node: usize) {
+                assert!(
+                    (actual - expected).abs() < 1e-9,
+                    "node {node}: {actual} != {expected}"
+                );
+            }
+            for p in 0..2 {
+                close(
+                    w[p].iter()
+                        .zip(&result[0].counterfactual[p])
+                        .map(|(w, v)| w * v)
+                        .sum::<f64>()
+                        / total,
+                    outcome.ev[p],
+                    0,
+                );
+                for (j, &hand) in h[p].iter().enumerate() {
+                    let walk = Walk {
+                        nodes: &arena.0,
+                        ranks: &ranks,
+                        policy: &policy,
+                        hero: p,
+                        hand,
+                        best: false,
+                    };
+                    let range: Vec<_> = r[1 - p]
+                        .iter()
+                        .copied()
+                        .filter(|(v, _)| mask(*v) & mask(hand) == 0)
+                        .collect();
+                    fn compare(
+                        walk: &Walk<'_>,
+                        trace: &[crate::frozen_river::FrozenNode],
+                        i: usize,
+                        j: usize,
+                        other: &[Hand],
+                        blocked: bool,
+                        checks: &mut usize,
+                    ) {
+                        let p = walk.hero;
+                        let expected = if blocked {
+                            0.
+                        } else {
+                            walk.run(i, other).unwrap()
+                        };
+                        close(trace[i].counterfactual[p][j], expected, i);
+                        *checks += 1;
+                        match &walk.nodes[i] {
+                            Node::Chance { children, .. } => {
+                                for &(card, child) in children {
+                                    let live: Vec<_> = other
+                                        .iter()
+                                        .copied()
+                                        .filter(|h| !h.0.contains(&card))
+                                        .collect();
+                                    compare(
+                                        walk,
+                                        trace,
+                                        child,
+                                        j,
+                                        &live,
+                                        blocked || walk.hand.contains(&card),
+                                        checks,
+                                    );
+                                }
+                            }
+                            Node::Decision {
+                                site,
+                                seat,
+                                children,
+                                actions,
+                            } => {
+                                for (a, &child) in children.iter().enumerate() {
+                                    if p == *seat {
+                                        let expected = if blocked {
+                                            0.
+                                        } else {
+                                            walk.run(child, other).unwrap()
+                                        };
+                                        close(trace[i].actions[a][j], expected, i);
+                                        *checks += 1;
+                                        compare(walk, trace, child, j, other, blocked, checks);
+                                    } else {
+                                        let next: Vec<_> = other
+                                            .iter()
+                                            .map(|&(h, w)| {
+                                                (
+                                                    h,
+                                                    w * walk.mix(*site, *seat, h, actions).unwrap()
+                                                        [a],
+                                                )
+                                            })
+                                            .filter(|h| h.1 > 0.)
+                                            .collect();
+                                        compare(walk, trace, child, j, &next, blocked, checks);
+                                    }
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    compare(&walk, &result, 0, j, &range, false, &mut checks);
+                }
+            }
+            assert!(checks >= model.expanded_nodes * 8);
+            println!(
+                "stack {stack}: {} public nodes; {checks} independent per-hand node/action checks",
+                model.expanded_nodes
+            );
+        }
+        let menu = Rules {
+            pot: 200,
+            stacks: [70; 2],
+            minimum: 10,
+            raise_cap: 0,
+            bets: [vec![], vec![]],
+            raises: [vec![], vec![]],
+        };
+        let model = FlopTree::build(board, &menu, &menu, &menu, 100_000).unwrap();
+        assert!(
+            evaluate_frozen_flop(&model, [&h[0], &h[1]], [&w[0], &w[1]], &|_, _, _, _| vec![])
+                .is_err()
+        );
+    }
+}

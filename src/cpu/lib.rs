@@ -314,3 +314,4 @@ pub mod turn_train;
 pub mod terminal_mass;
 pub mod frozen_river;
 pub mod frozen_turn;
+pub mod frozen_flop;
