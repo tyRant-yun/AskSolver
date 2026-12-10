@@ -4,7 +4,7 @@ use crate::{
     ir::{three_street::FlopTree, two_street::TurnTree, Action, Kind, Tree},
     turn_policy::{checked_hands, PublicNode, Values},
 };
-use std::cmp::Ordering;
+use std::{cell::RefCell, cmp::Ordering, collections::HashMap};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum FlopSite {
@@ -183,14 +183,29 @@ impl Arena {
     }
 }
 
+type ShowdownRanks = RefCell<HashMap<([Card; 2], Combo), u32>>;
+
 struct Walk<'a> {
     nodes: &'a [Node],
+    ranks: &'a ShowdownRanks,
     policy: &'a Policy<'a>,
     hero: usize,
     hand: Combo,
     best: bool,
 }
 impl Walk<'_> {
+    fn showdown_rank(&self, board: [Card; 5], hand: Combo) -> u32 {
+        // Every terminal in this arena shares its flop. Betting paths with
+        // the same runout must not recalculate the seven-card rank.
+        let mut runout = [board[3], board[4]];
+        runout.sort_unstable();
+        *self
+            .ranks
+            .borrow_mut()
+            .entry((runout, hand))
+            .or_insert_with(|| rank(board, hand))
+    }
+
     fn mix(
         &self,
         site: FlopSite,
@@ -220,11 +235,11 @@ impl Walk<'_> {
                 }) * other.iter().map(|h| h.1).sum::<f64>()
             }
             Node::Show { board, amount } => {
-                let own = rank(*board, self.hand);
+                let own = self.showdown_rank(*board, self.hand);
                 amount
                     * other
                         .iter()
-                        .map(|&(h, w)| match own.cmp(&rank(*board, h)) {
+                        .map(|&(h, w)| match own.cmp(&self.showdown_rank(*board, h)) {
                             Ordering::Greater => w,
                             Ordering::Equal => 0.,
                             Ordering::Less => -w,
@@ -341,6 +356,7 @@ pub fn evaluate_flop(
         best_response: [0.; 2],
         half_nashconv: 0.,
     };
+    let ranks = ShowdownRanks::default();
     for hero in 0..2 {
         for &(hand, w) in &rows[hero] {
             let other: Vec<_> = rows[1 - hero]
@@ -350,6 +366,7 @@ pub fn evaluate_flop(
                 .collect();
             let mut cursor = Walk {
                 nodes: &arena.0,
+                ranks: &ranks,
                 policy,
                 hero,
                 hand,
