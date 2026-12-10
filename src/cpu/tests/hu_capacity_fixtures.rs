@@ -88,4 +88,16 @@ fn frozen_hu_capacity_fixtures_record_positive_support_without_pruning() {
     assert!(bound.contains("budget"), "{bound}");
     println!("support {width:?}; compatible pairs {deals}; one-sided menu public nodes {}; rich menu: {bound}",basic.expanded_nodes);
     assert!(width.iter().sum::<usize>() * basic.expanded_nodes > 1_000_000);
+    let diag = riverline_river_cpu::flop_factored_train::diagnose_factored_capacity(
+        &basic,
+        [&ranges[0], &ranges[1]],
+    )
+    .unwrap();
+    assert_eq!(diag.public_nodes, 57_042);
+    assert_eq!(diag.all_node_hand_slots, 69_020_820);
+    assert_eq!(diag.forced_decisions, 9_507);
+    assert!(
+        diag.live_action_slots < diag.dense_action_slots && diag.live_action_slots > 10_000_000
+    );
+    println!("{diag:?}");
 }

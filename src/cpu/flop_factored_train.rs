@@ -329,3 +329,90 @@ impl<'a> FactoredFlopTrainer<'a> {
         )
     }
 }
+
+/// Read-only estimate of policy bank shapes; does not admit or train this tree.
+#[derive(Debug)]
+pub struct FactoredCapacity {
+    pub public_nodes: usize,
+    pub forced_decisions: usize,
+    pub all_node_hand_slots: usize,
+    pub dense_action_slots: usize,
+    pub live_action_slots: usize,
+}
+
+pub fn diagnose_factored_capacity(
+    model: &FlopTree,
+    ranges: [&[Hand]; 2],
+) -> Result<FactoredCapacity, String> {
+    if model.expanded_nodes > 250_000 {
+        return Err("capacity diagnostic topology budget exceeded".into());
+    }
+    let board = model.board().iter().fold(0u64, |a, &c| a | (1u64 << c));
+    let rows = [
+        checked_hands(ranges[0], board)?,
+        checked_hands(ranges[1], board)?,
+    ];
+    if rows.iter().any(Vec::is_empty) {
+        return Err("capacity diagnostic requires nonempty ranges".into());
+    }
+    let mut arena = Arena(Vec::with_capacity(model.expanded_nodes));
+    if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
+        return Err("capacity diagnostic topology mismatch".into());
+    }
+    let mut out = FactoredCapacity {
+        public_nodes: arena.0.len(),
+        forced_decisions: 0,
+        all_node_hand_slots: arena.0.len() * (rows[0].len() + rows[1].len()),
+        dense_action_slots: 0,
+        live_action_slots: 0,
+    };
+    fn walk(
+        nodes: &[Node],
+        i: usize,
+        blocked: u64,
+        rows: [&[Hand]; 2],
+        cache: &mut std::collections::HashMap<(usize, u64), usize>,
+        out: &mut FactoredCapacity,
+    ) {
+        match &nodes[i] {
+            Node::Decision {
+                seat,
+                actions,
+                children,
+                ..
+            } => {
+                let p = *seat;
+                if actions.len() == 1 {
+                    out.forced_decisions += 1;
+                } else {
+                    let live = *cache.entry((p, blocked)).or_insert_with(|| {
+                        rows[p]
+                            .iter()
+                            .filter(|(hand, _)| mask(*hand) & blocked == 0)
+                            .count()
+                    });
+                    out.dense_action_slots += rows[p].len() * actions.len();
+                    out.live_action_slots += live * actions.len();
+                }
+                for &child in children {
+                    walk(nodes, child, blocked, rows, cache, out);
+                }
+            }
+            Node::Chance { children, .. } => {
+                for &(c, child) in children {
+                    walk(nodes, child, blocked | (1u64 << c), rows, cache, out);
+                }
+            }
+            _ => {}
+        }
+    }
+    walk(
+        &arena.0,
+        0,
+        0,
+        [&rows[0], &rows[1]],
+        &mut Default::default(),
+        &mut out,
+    );
+    Ok(out)
+}
