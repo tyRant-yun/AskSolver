@@ -4,7 +4,7 @@ mod postflop_args;
 use postflop_args::{range, street};
 use riverline_river_cpu::{
     cards::card,
-    flop_factored_train::FactoredFlopTrainer,
+    flop_factored_train::{FactoredFlopTrainer, FactoredTrainingProfile},
     flop_train::{diagnose_flop_shape, FlopTrainer},
     ir::three_street::FlopTree,
 };
@@ -77,6 +77,7 @@ pub(crate) fn run_with_admission(
         }
         let start_profile = std::time::Instant::now();
         let mut train_total = std::time::Duration::ZERO;
+        let mut train_profile = FactoredTrainingProfile::default();
         let mut audit_total = std::time::Duration::ZERO;
         let mut trainer = if medium {
             FactoredFlopTrainer::new_medium_review(&tree, [&a, &b])?
@@ -100,6 +101,14 @@ pub(crate) fn run_with_admission(
                     writeln!(log,"phase-profile/1\tprepare_us={}\ttrain_us={}\taudit_us={}\tverify_export_us={}",
                         preparation.as_micros(),train_total.as_micros(),audit_total.as_micros(),
                         finish.elapsed().as_micros()).map_err(|e|e.to_string())?;
+                    writeln!(
+                        log,
+                        "training-profile/1\tmix_us={}\tcfv_regret_us={}\taverage_us={}",
+                        train_profile.mix.as_micros(),
+                        train_profile.cfv_and_regret.as_micros(),
+                        train_profile.average.as_micros()
+                    )
+                    .map_err(|e| e.to_string())?;
                 }
                 return Ok(());
             }
@@ -107,7 +116,15 @@ pub(crate) fn run_with_admission(
                 return Err("accuracy target not reached".into());
             }
             let train_start = std::time::Instant::now();
-            trainer.advance((max - trainer.rounds()).min(20), true)?;
+            let batch = (max - trainer.rounds()).min(20);
+            if medium {
+                let p = trainer.advance_profiled(batch, true)?;
+                train_profile.mix += p.mix;
+                train_profile.cfv_and_regret += p.cfv_and_regret;
+                train_profile.average += p.average;
+            } else {
+                trainer.advance(batch, true)?;
+            }
             train_total += train_start.elapsed();
         }
     }

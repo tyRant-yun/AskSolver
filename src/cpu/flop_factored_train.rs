@@ -192,6 +192,13 @@ impl Factored<'_> {
     }
 }
 
+#[derive(Default)]
+pub struct FactoredTrainingProfile {
+    pub mix: std::time::Duration,
+    pub cfv_and_regret: std::time::Duration,
+    pub average: std::time::Duration,
+}
+
 pub struct FactoredFlopTrainer<'a> {
     model: &'a FlopTree,
     arena: Arena,
@@ -329,7 +336,24 @@ impl<'a> FactoredFlopTrainer<'a> {
     }
 
     pub fn advance(&mut self, rounds: usize, alternating: bool) -> Result<(), String> {
+        self.advance_impl::<false>(rounds, alternating).map(|_| ())
+    }
+
+    pub fn advance_profiled(
+        &mut self,
+        rounds: usize,
+        alternating: bool,
+    ) -> Result<FactoredTrainingProfile, String> {
+        self.advance_impl::<true>(rounds, alternating)
+    }
+
+    fn advance_impl<const PROFILE: bool>(
+        &mut self,
+        rounds: usize,
+        alternating: bool,
+    ) -> Result<FactoredTrainingProfile, String> {
         self.ensure_valid()?;
+        let mut profile = FactoredTrainingProfile::default();
         if rounds == 0 || rounds > 20 || self.rounds.saturating_add(rounds) > 400 {
             return Err("bounded factored training rounds exceeded".into());
         }
@@ -345,7 +369,11 @@ impl<'a> FactoredFlopTrainer<'a> {
         for _ in 0..rounds {
             let iteration = self.rounds + 1;
             for &active in seats {
+                let at = PROFILE.then(std::time::Instant::now);
                 let mix = self.mix(&self.regret);
+                if let Some(at) = at {
+                    profile.mix += at.elapsed();
+                }
                 let sites = &self.sites;
                 let indices = &self.combo_indices;
                 let rows = &self.rows;
@@ -373,6 +401,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                             }
                         }
                     };
+                let at = PROFILE.then(std::time::Instant::now);
                 walk_prepared(
                     &self.arena,
                     [&self.hands[0], &self.hands[1]],
@@ -392,7 +421,11 @@ impl<'a> FactoredFlopTrainer<'a> {
                     &mut self.plans,
                     Some(&mut collect_delta),
                 )?;
+                if let Some(at) = at {
+                    profile.cfv_and_regret += at.elapsed();
+                }
 
+                let at = PROFILE.then(std::time::Instant::now);
                 Factored {
                     nodes: &self.arena.0,
                     rows: [&self.rows[0], &self.rows[1]],
@@ -406,11 +439,14 @@ impl<'a> FactoredFlopTrainer<'a> {
                     packed: Some(&self.packed),
                 }
                 .visit(0, 1., 0, [&initial[0], &initial[1]]);
+                if let Some(at) = at {
+                    profile.average += at.elapsed();
+                }
             }
             self.rounds = iteration;
         }
         self.poisoned = false;
-        Ok(())
+        Ok(profile)
     }
     pub fn audit(&self) -> Result<Values, String> {
         self.ensure_valid()?;
