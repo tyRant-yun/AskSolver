@@ -22,19 +22,23 @@ struct Bucket {
     suffix: Vec<f64>,
 }
 impl Bucket {
-    fn from_sorted(rows: &[Entry]) -> Self {
-        let mut prefix = vec![0.; rows.len() + 1];
-        let mut suffix = vec![0.; rows.len() + 1];
+    fn replace_sorted(&mut self, rows: &[Entry]) {
+        self.prefix.resize(rows.len() + 1, 0.);
+        self.suffix.resize(rows.len() + 1, 0.);
+        self.ranks.clear();
+        self.ranks.extend(rows.iter().map(|r| r.0));
+        self.prefix[0] = 0.;
+        self.suffix[rows.len()] = 0.;
         for i in 0..rows.len() {
-            prefix[i + 1] = prefix[i] + rows[i].1;
+            self.prefix[i + 1] = self.prefix[i] + rows[i].1;
             let j = rows.len() - 1 - i;
-            suffix[j] = suffix[j + 1] + rows[j].1;
+            self.suffix[j] = self.suffix[j + 1] + rows[j].1;
         }
-        Self {
-            ranks: rows.iter().map(|r| r.0).collect(),
-            prefix,
-            suffix,
-        }
+    }
+    fn from_sorted(rows: &[Entry]) -> Self {
+        let mut b = Self::default();
+        b.replace_sorted(rows);
+        b
     }
     fn total(&self) -> f64 {
         self.prefix[self.ranks.len()]
@@ -69,6 +73,25 @@ pub fn river_terminal_mass(
 
 /// Reused through any number of reach vectors for one board/range pairing.
 /// Hands retain their original input positions across reach updates.
+pub(crate) struct TerminalScratch {
+    rows: Vec<(u32, Combo, f64)>,
+    all_rows: Vec<Entry>,
+    card_rows: [Vec<Entry>; 52],
+    all: Bucket,
+    by_card: [Bucket; 52],
+}
+impl Default for TerminalScratch {
+    fn default() -> Self {
+        Self {
+            rows: Vec::new(),
+            all_rows: Vec::new(),
+            card_rows: std::array::from_fn(|_| Vec::new()),
+            all: Bucket::default(),
+            by_card: std::array::from_fn(|_| Bucket::default()),
+        }
+    }
+}
+
 pub struct RiverTerminalPlan {
     hero: Vec<(Combo, Option<u32>)>,
     opp_sorted: Vec<(u32, Combo, usize)>,
@@ -228,24 +251,58 @@ impl RiverTerminalPlan {
             .collect()
     }
 
-    fn evaluate_bucket(&self, weights: &[f64]) -> Vec<TerminalMass> {
-        let mut lookup = [0.; MAX_COMBOS];
-        let rows: Vec<_> = self
-            .opp_sorted
-            .iter()
-            .filter_map(|&(r, c, i)| {
-                let w = weights[i];
-                lookup[key(c[0], c[1])] = w;
-                (w > 0.).then_some((r, c, w))
-            })
-            .collect();
-        let all = Bucket::from_sorted(&rows.iter().map(|&(r, _, w)| (r, w)).collect::<Vec<_>>());
-        let mut card_rows: [Vec<Entry>; 52] = std::array::from_fn(|_| Vec::new());
-        for &(r, [a, b], w) in &rows {
-            card_rows[usize::from(a)].push((r, w));
-            card_rows[usize::from(b)].push((r, w));
+    pub(crate) fn evaluate_reusing(
+        &self,
+        weights: &[f64],
+        scratch: &mut TerminalScratch,
+    ) -> Result<Vec<TerminalMass>, String> {
+        if weights.len() != self.opp_len
+            || weights
+                .iter()
+                .any(|&w| !w.is_finite() || !(0. ..=1.).contains(&w))
+        {
+            return Err("invalid terminal opponent reach".into());
         }
-        let by_card = card_rows.map(|x| Bucket::from_sorted(&x));
+        if self.opp_len <= 8 {
+            return Ok(self.evaluate_small(weights));
+        }
+        let TerminalScratch {
+            rows,
+            all_rows,
+            card_rows,
+            all,
+            by_card,
+        } = scratch;
+        rows.clear();
+        all_rows.clear();
+        for card in &mut *card_rows {
+            card.clear();
+        }
+        let mut lookup = [0.; MAX_COMBOS];
+        for &(r, c @ [a, b], i) in &self.opp_sorted {
+            let w = weights[i];
+            lookup[key(a, b)] = w;
+            if w > 0. {
+                rows.push((r, c, w));
+                all_rows.push((r, w));
+                card_rows[usize::from(a)].push((r, w));
+                card_rows[usize::from(b)].push((r, w));
+            }
+        }
+        all.replace_sorted(all_rows);
+        for (bucket, entries) in by_card.iter_mut().zip(card_rows) {
+            bucket.replace_sorted(entries);
+        }
+        Ok(self.combine_buckets(rows, all, by_card, &lookup))
+    }
+
+    fn combine_buckets(
+        &self,
+        rows: &[(u32, Combo, f64)],
+        all: &Bucket,
+        by_card: &[Bucket; 52],
+        lookup: &[f64; MAX_COMBOS],
+    ) -> Vec<TerminalMass> {
         let mut out = Vec::with_capacity(self.hero.len());
         let error = all.total() * (32. * f64::EPSILON * (rows.len() + 1) as f64);
         for &([a, b], own) in &self.hero {
@@ -275,7 +332,7 @@ impl RiverTerminalPlan {
                 .any(|(&count, w)| count > 0 && w <= error)
             {
                 let mut t = TerminalMass::default();
-                for &(r, hand, w) in &rows {
+                for &(r, hand, w) in rows {
                     if hand.contains(&a) || hand.contains(&b) {
                         continue;
                     }
@@ -297,6 +354,27 @@ impl RiverTerminalPlan {
             }
         }
         out
+    }
+
+    fn evaluate_bucket(&self, weights: &[f64]) -> Vec<TerminalMass> {
+        let mut lookup = [0.; MAX_COMBOS];
+        let rows: Vec<_> = self
+            .opp_sorted
+            .iter()
+            .filter_map(|&(r, c, i)| {
+                let w = weights[i];
+                lookup[key(c[0], c[1])] = w;
+                (w > 0.).then_some((r, c, w))
+            })
+            .collect();
+        let all = Bucket::from_sorted(&rows.iter().map(|&(r, _, w)| (r, w)).collect::<Vec<_>>());
+        let mut card_rows: [Vec<Entry>; 52] = std::array::from_fn(|_| Vec::new());
+        for &(r, [a, b], w) in &rows {
+            card_rows[usize::from(a)].push((r, w));
+            card_rows[usize::from(b)].push((r, w));
+        }
+        let by_card = card_rows.map(|x| Bucket::from_sorted(&x));
+        self.combine_buckets(&rows, &all, &by_card, &lookup)
     }
 }
 
@@ -382,6 +460,58 @@ mod tests {
         assert_eq!(a.compatible, 1e-25);
         assert_eq!(a.win, 1e-25);
         assert_eq!(a.loss, 0.);
+    }
+    #[test]
+    fn reused_scratch_matches_fresh_buckets_and_independent_pairs() {
+        let board = [
+            card("Ac").unwrap(),
+            card("2h").unwrap(),
+            card("7s").unwrap(),
+            card("3d").unwrap(),
+            card("Jh").unwrap(),
+        ];
+        let combos: Vec<Combo> = (0..52)
+            .flat_map(|a| ((a + 1)..52).map(move |b| [a, b]))
+            .collect();
+        let hero: Vec<_> = combos.iter().copied().step_by(7).take(100).collect();
+        let mut scratch = TerminalScratch::default();
+        for width in [236, 9, 49, 195, 14, 318] {
+            let opponents: Vec<_> = combos.iter().copied().step_by(3).take(width).collect();
+            let plan = RiverTerminalPlan::new(board, &hero, &opponents).unwrap();
+            for mode in 0..4 {
+                let weights: Vec<_> = (0..width)
+                    .map(|i| match mode {
+                        0 => 0.,
+                        1 => (i % 17) as f64 / 17.,
+                        2 if i % 11 == 1 => 1e-18,
+                        2 if i % 11 == 0 => 1.,
+                        2 => 0.,
+                        _ if i % 2 == 0 => 0.75,
+                        _ => 0.25,
+                    })
+                    .collect();
+                let original = plan.evaluate_bucket(&weights);
+                let reused = plan.evaluate_reusing(&weights, &mut scratch).unwrap();
+                let input: Vec<_> = opponents.iter().copied().zip(weights).collect();
+                for ((got, want), &h) in reused.iter().zip(&original).zip(&hero) {
+                    for (new, old) in [got.compatible, got.win, got.loss].into_iter().zip([
+                        want.compatible,
+                        want.win,
+                        want.loss,
+                    ]) {
+                        assert_eq!(new.to_bits(), old.to_bits());
+                    }
+                    let exact = direct(board, h, &input);
+                    for (new, oracle) in [got.compatible, got.win, got.loss].into_iter().zip([
+                        exact.compatible,
+                        exact.win,
+                        exact.loss,
+                    ]) {
+                        assert!((new - oracle).abs() < 1e-10);
+                    }
+                }
+            }
+        }
     }
     #[test]
     fn ties_and_empty_or_malformed_inputs() {

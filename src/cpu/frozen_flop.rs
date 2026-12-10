@@ -4,7 +4,7 @@ use crate::{
     flop_policy::{Arena, FlopSite, Node},
     frozen_river::{FrozenNode, SeatRows},
     ir::{three_street::FlopTree, Action},
-    terminal_mass::RiverTerminalPlan,
+    terminal_mass::{RiverTerminalPlan, TerminalScratch},
     turn_policy::Values,
 };
 use std::collections::{BTreeSet, HashMap};
@@ -152,6 +152,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool>(
         best: Option<usize>,
         sample_salt: usize,
         sampled: &'b mut SampledTerminalProfile,
+        terminal_scratch: TerminalScratch,
     }
     impl<const SAMPLE: bool> Pass<'_, '_, '_, SAMPLE> {
         fn visit(
@@ -293,9 +294,9 @@ pub(crate) fn walk_prepared<const SAMPLE: bool>(
                             RiverTerminalPlan::new(*board, self.hands[1], self.hands[0])?,
                         ]),
                     };
-                    let values = |p: usize| -> Result<Vec<f64>, String> {
+                    let mut values = |p: usize| -> Result<Vec<f64>, String> {
                         Ok(plans[p]
-                            .evaluate(reach[1 - p])?
+                            .evaluate_reusing(reach[1 - p], &mut self.terminal_scratch)?
                             .into_iter()
                             .map(|r| amount * r.showdown())
                             .collect())
@@ -333,6 +334,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool>(
         best,
         sample_salt,
         sampled,
+        terminal_scratch: TerminalScratch::default(),
     };
     let values = pass.visit(0, reach, 0, 1.)?;
     Ok((values, pass.trace))
