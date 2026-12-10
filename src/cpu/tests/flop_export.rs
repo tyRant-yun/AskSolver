@@ -115,4 +115,5 @@ fn shape_diagnostic_is_not_a_snapshot_or_admission() {
     assert!(report.starts_with("flop-shape/1\tnodes=57042\tpairs=3\t"));
     assert!(report.contains("\texact_pair_node_visits=144198\t"));
     assert!(report.contains("\tshowdown_bytes=8112\t"));
+    assert!(report.contains("\tforced_decisions=9507"));
 }

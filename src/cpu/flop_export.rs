@@ -54,8 +54,8 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
     )?;
     if diagnostic {
         let s = diagnose_flop_shape(&tree, [&a, &b])?;
-        writeln!(out, "flop-shape/1	nodes={}	pairs={}	pair_node_upper_bound={}	exact_pair_node_visits={}	showdown_bytes={}	arena_payload_bytes={}	policy_banks_bytes={}",
-            s.nodes, s.pairs, s.pair_node_upper_bound, s.exact_pair_node_visits, s.showdown_bytes, s.arena_payload_bytes, s.policy_banks_bytes).map_err(|e| e.to_string())?;
+        writeln!(out, "flop-shape/1	nodes={}	pairs={}	pair_node_upper_bound={}	exact_pair_node_visits={}	showdown_bytes={}	arena_payload_bytes={}	policy_banks_bytes={}\tforced_decisions={}",
+            s.nodes, s.pairs, s.pair_node_upper_bound, s.exact_pair_node_visits, s.showdown_bytes, s.arena_payload_bytes, s.policy_banks_bytes, s.forced_decisions).map_err(|e| e.to_string())?;
         return out.flush().map_err(|e| e.to_string());
     }
     let upper = tree

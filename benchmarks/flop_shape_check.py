@@ -24,10 +24,13 @@ def private_hands(x):
 def count(snapshot, hands):
     children = defaultdict(list)
     nodes = set()
+    decisions = set()
     for row in snapshot.read_text(encoding="utf-8").splitlines():
         kind, *v = row.split("\t")
         if kind in ("act", "chance", "fold", "show"):
             nodes.add(int(v[0]))
+            if kind == "act":
+                decisions.add(int(v[0]))
         elif kind == "deal":
             i,c,j = map(int,v)
             children[i].append((c,j))
@@ -41,7 +44,7 @@ def count(snapshot, hands):
             node = stack.pop()
             visits += 1
             stack.extend(j for c,j in children[node] if c not in dead)
-    return len(nodes), len(pairs), visits
+    return len(nodes), len(pairs), visits, sum(len(children[i]) == 1 for i in decisions)
 
 
 def main(executable, snapshot):
@@ -56,11 +59,13 @@ def main(executable, snapshot):
         schema, *kv = log.strip().split("\t")
         assert schema == "flop-shape/1"
         result = dict((key,int(v)) for key,v in (x.split("=") for x in kv))
-        nodes, pairs, visits = count(snapshot,[private_hands(a) for a in args[4:6]])
+        nodes, pairs, visits, forced = count(snapshot,[private_hands(a) for a in args[4:6]])
         assert result["nodes"] == nodes and result["pairs"] == pairs
         assert result["exact_pair_node_visits"] == visits
         assert result["pair_node_upper_bound"] == n*n*nodes
         assert result["showdown_bytes"] == pairs*52*52
+        if "forced_decisions" in result:
+            assert result["forced_decisions"] == forced
         print(f"{n}x{n}", result, flush=True)
 
 

@@ -32,6 +32,7 @@ pub struct FlopShape {
     pub showdown_bytes: usize,
     pub arena_payload_bytes: usize,
     pub policy_banks_bytes: usize,
+    pub forced_decisions: usize,
 }
 
 pub fn diagnose_flop_shape(model: &FlopTree, ranges: [&[Hand]; 2]) -> Result<FlopShape, String> {
@@ -84,6 +85,7 @@ pub fn diagnose_flop_shape(model: &FlopTree, ranges: [&[Hand]; 2]) -> Result<Flo
         showdown_bytes: pairs * 52 * 52,
         arena_payload_bytes: arena.0.capacity() * size_of::<Node>(),
         policy_banks_bytes: 4 * arena.0.len() * size_of::<Vec<f64>>(),
+        forced_decisions: 0,
     };
     let mut pending = vec![(0, [None, None], 0)];
     while let Some((i, run, street)) = pending.pop() {
@@ -102,8 +104,12 @@ pub fn diagnose_flop_shape(model: &FlopTree, ranges: [&[Hand]; 2]) -> Result<Flo
             } => {
                 shape.arena_payload_bytes += actions.capacity() * size_of::<crate::ir::Action>()
                     + children.capacity() * size_of::<usize>();
-                shape.policy_banks_bytes +=
-                    4 * actions.len() * rows[*seat].len() * size_of::<f64>();
+                if actions.len() == 1 {
+                    shape.forced_decisions += 1;
+                } else {
+                    shape.policy_banks_bytes +=
+                        4 * actions.len() * rows[*seat].len() * size_of::<f64>();
+                }
                 pending.extend(children.iter().map(|&child| (child, run, street)));
             }
             Node::Chance { children, .. } => {
@@ -182,6 +188,10 @@ impl Step<'_> {
             Node::Decision { seat, children, .. } => {
                 let p = *seat;
                 let k = children.len();
+                if k == 1 {
+                    // Forced choices carry their reach unchanged and cannot gain regret.
+                    return self.visit(children[0], chance, reach);
+                }
                 let off = self.deal.index[p] * k;
                 let probs = &self.mix[i][off..off + k];
                 let mut local = [0.; 16];
@@ -276,7 +286,9 @@ impl<'a> FlopTrainer<'a> {
             .0
             .iter()
             .map(|n| match n {
-                Node::Decision { seat, actions, .. } => vec![0.; rows[*seat].len() * actions.len()],
+                Node::Decision { seat, actions, .. } if actions.len() > 1 => {
+                    vec![0.; rows[*seat].len() * actions.len()]
+                }
                 _ => vec![],
             })
             .collect();
@@ -367,6 +379,9 @@ impl<'a> FlopTrainer<'a> {
                 ..
             } = n
             {
+                if actions.len() == 1 {
+                    continue;
+                }
                 for (&(hand, _), s) in self.rows[*seat]
                     .iter()
                     .zip(self.average[i].chunks(actions.len()))
@@ -378,7 +393,13 @@ impl<'a> FlopTrainer<'a> {
         evaluate_flop(
             self.model,
             [&self.rows[0], &self.rows[1]],
-            &|s: FlopSite, p, h, _| m[&(s, p, h)].clone(),
+            &|s: FlopSite, p, h, actions| {
+                if actions.len() == 1 {
+                    vec![1.]
+                } else {
+                    m[&(s, p, h)].clone()
+                }
+            },
             self.budget,
         )
     }
@@ -422,12 +443,18 @@ impl FlopTrainer<'_> {
                             };
                             writeln!(out, "action\t{i}\t{child}\t{label}")?;
                         }
-                        for (k, row) in self.average[i].chunks(actions.len()).enumerate() {
-                            write!(out, "policy\t{i}\t{k}")?;
-                            for p in normalize(row) {
-                                write!(out, "\t{p}")?;
+                        if actions.len() == 1 {
+                            for k in 0..self.rows[*seat].len() {
+                                writeln!(out, "policy\t{i}\t{k}\t1")?;
                             }
-                            writeln!(out)?;
+                        } else {
+                            for (k, row) in self.average[i].chunks(actions.len()).enumerate() {
+                                write!(out, "policy\t{i}\t{k}")?;
+                                for p in normalize(row) {
+                                    write!(out, "\t{p}")?;
+                                }
+                                writeln!(out)?;
+                            }
                         }
                     }
                     Node::Chance {
