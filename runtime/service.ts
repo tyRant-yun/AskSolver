@@ -2739,13 +2739,16 @@ export class AnalysisService {
       };
     }
   }
-  close() {
+  private closing?: Promise<void>;
+  close(): Promise<void> {
+    if (this.closing) return this.closing;
     this.autoReview?.close();
     this.strategies?.close();
     this.game?.close();
     this.stopped = true;
-    this.real.close();
+    this.closing = this.real.close();
     for (const worker of this.workers.values()) worker.kill();
     this.store.close();
+    return this.closing;
   }
 }

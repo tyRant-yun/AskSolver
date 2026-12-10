@@ -311,10 +311,18 @@ export class RealAnalysisService {
   busy() {
     return !!this.active;
   }
-  close() {
+  private closing?: Promise<void>;
+  close(): Promise<void> {
+    if (this.closing) return this.closing;
     this.stopped = true;
-    this.active?.run.interrupt();
-    void closeResidentQueries();
+    const run = this.active?.run;
+    run?.interrupt();
+    // The native search slot remains owned until the interrupted child exits.
+    this.closing = Promise.allSettled([
+      run?.result,
+      closeResidentQueries(),
+    ]).then(() => {});
+    return this.closing;
   }
   capabilities() {
     return {

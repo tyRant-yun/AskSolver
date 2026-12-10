@@ -247,15 +247,38 @@ test(
       const retry = await call("real_analysis_retry", { jobId: job.ref.id });
       assert.deepEqual(retry.spec, spec.ref);
       await progress(retry.ref.id);
-      service.close();
+      await service.close();
       service = new AnalysisService(new DiskStore(dir, "local"));
       assert.equal(
         (await call("real_analysis_get", { jobId: retry.ref.id })).status,
         "interrupted",
       );
+      // Keep a different real job running, so this retry must really be queued.
+      const blockerSpec = await call("real_spec_create", {
+        caseId: c.ref.id,
+        maxSeconds: 600,
+        targetNashConvPotFraction: 2e-9,
+      });
+      const blocker = await call("real_analysis_start", {
+        specId: blockerSpec.ref.id,
+      });
+      await progress(blocker.ref.id);
       const queued = await call("real_analysis_retry", { jobId: retry.ref.id });
+      assert.deepEqual(queued.spec, spec.ref);
+      const beforeCancel = await call("real_analysis_get", {
+        jobId: queued.ref.id,
+      });
+      assert.equal(beforeCancel.status, "queued", beforeCancel.error);
       await call("real_analysis_cancel", { jobId: queued.ref.id });
-      assert.equal((await settled(queued.ref.id)).status, "cancelled");
+      const dropped = await settled(queued.ref.id);
+      assert.equal(dropped.status, "cancelled");
+      assert.equal(dropped.result, undefined);
+      assert.deepEqual(
+        dropped.events.map((event: { status: string }) => event.status),
+        ["queued", "cancelled"],
+      );
+      await call("real_analysis_cancel", { jobId: blocker.ref.id });
+      assert.equal((await settled(blocker.ref.id)).status, "cancelled");
       const bounded = await call("real_spec_create", {
         caseId: c.ref.id,
         maxIterations: 1,
@@ -271,8 +294,7 @@ test(
       assert.equal(solution.quality, "budget-exhausted");
       assert.deepEqual(solution.handCounts, [1176, 1176]);
     } finally {
-      service.close();
-      await wait(100);
+      await service.close();
       rmSync(dir, { recursive: true, force: true });
     }
   },

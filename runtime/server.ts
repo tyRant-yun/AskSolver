@@ -186,10 +186,7 @@ export function startRuntime(
     service,
     close: () =>
       new Promise<void>((resolve) => {
-        server.close(() => {
-          service.close();
-          resolve();
-        });
+        server.close(() => resolve(service.close()));
       }),
   };
 }
