@@ -75,25 +75,40 @@ pub(crate) fn run_with_admission(
         if max > 400 {
             return Err("factored review round limit exceeded".into());
         }
+        let start_profile = std::time::Instant::now();
+        let mut train_total = std::time::Duration::ZERO;
+        let mut audit_total = std::time::Duration::ZERO;
         let mut trainer = if medium {
             FactoredFlopTrainer::new_medium_review(&tree, [&a, &b])?
         } else {
             FactoredFlopTrainer::new(&tree, [&a, &b])?
         };
+        let preparation = start_profile.elapsed();
         loop {
+            let audit_start = std::time::Instant::now();
             let quality = trainer.audit()?.half_nashconv;
+            audit_total += audit_start.elapsed();
             if !quality.is_finite() || quality < 0. {
                 return Err("invalid factored accuracy audit".into());
             }
             writeln!(log, "progress	{}	{quality}", trainer.rounds()).map_err(|e| e.to_string())?;
             log.flush().map_err(|e| e.to_string())?;
             if trainer.rounds() > 0 && quality <= goal {
-                return trainer.write_attained(goal, out);
+                let finish = std::time::Instant::now();
+                trainer.write_attained(goal, out)?;
+                if medium {
+                    writeln!(log,"phase-profile/1\tprepare_us={}\ttrain_us={}\taudit_us={}\tverify_export_us={}",
+                        preparation.as_micros(),train_total.as_micros(),audit_total.as_micros(),
+                        finish.elapsed().as_micros()).map_err(|e|e.to_string())?;
+                }
+                return Ok(());
             }
             if trainer.rounds() == max {
                 return Err("accuracy target not reached".into());
             }
+            let train_start = std::time::Instant::now();
             trainer.advance((max - trainer.rounds()).min(20), true)?;
+            train_total += train_start.elapsed();
         }
     }
     if diagnostic {

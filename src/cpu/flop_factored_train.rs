@@ -214,7 +214,7 @@ impl<'a> FactoredFlopTrainer<'a> {
     }
     /// Intermediate research admission only, never used by the ordinary native mode.
     pub fn new_medium_review(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
-        Self::new_bounded(model, ranges, 12)
+        Self::new_bounded(model, ranges, 14)
     }
     fn new_bounded(
         model: &'a FlopTree,

@@ -240,3 +240,6 @@ The experimental trainer stores regret, average and frozen mix only for hands le
 
 ### Cache immutable compatible base-range mass per board and seat
 The packed multi-action layout stores one mass per legal row, shared by all action histories on the same public mask. It uses the exact same weighted opponent scan and addition order as the previous update, never substitutes action reach, and does not drop tiny positive contributions. Cost moves from every iteration and decision to one construction scan per board/actor/hand. Current experimental admissions are unchanged.
+
+### Preregistered medium profile
+The explicit guarded research command now accepts up to 14 combos per seat only if the unchanged 1M hand-node and 4M exact pair-audit bounds pass. The separate 14x14 input appends two weighted combos to each side of the intact short-stack 12x12 fixture; pot, stack, all menus, iterations and 0.20 cbb quality remain the same. Ordinary solver admission stays unchanged. The medium profile reports construction after the public tree exists, total training passes, interval factored audits, and final verification plus export separately, with no per-node timer perturbation.
