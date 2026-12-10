@@ -1,6 +1,7 @@
 //! Native independent engine entry point for isolated client integration.
 #[path = "flop_export.rs"]
 mod flop_export;
+mod native_memory;
 #[path = "turn_export.rs"]
 mod turn_export;
 use std::io::{self, BufWriter, Write};
@@ -19,6 +20,26 @@ fn source_commit() -> Result<&'static str, String> {
 }
 fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<(), String> {
     let commit = source_commit()?;
+    let mut memory_guard = None;
+    let args = match args {
+        [flag, bytes, mode, tail @ ..]
+            if flag == "--memory-limit"
+                && matches!(mode.as_str(), "turn" | "flop" | "flop-factored") =>
+        {
+            let limit = bytes
+                .parse::<usize>()
+                .map_err(|_| "memory-limit: invalid byte count")?;
+            if limit > 4_294_967_296 {
+                return Err("memory-limit: unsupported byte count".into());
+            }
+            memory_guard = Some(native_memory::Limit::install(limit)?);
+            writeln!(log, "memory-limit	{limit}").map_err(|e| e.to_string())?;
+            log.flush().map_err(|e| e.to_string())?;
+            &args[2..2 + 1 + tail.len()]
+        }
+        _ => args,
+    };
+    let _hold_guard = memory_guard;
     match args {
         [mode] if mode == "--describe" => {
             writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1"]}}"#)
