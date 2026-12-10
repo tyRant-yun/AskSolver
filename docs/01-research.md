@@ -1,6 +1,6 @@
 # Codex 01：调研与算法设计
 
-你负责独立 Solver 的技术路线，不写产品、不读或复制旧 Solver 自有/第三方实现。读 `docs/CODEX-PLAN.md`，只用论文、NVIDIA 官方文档和既有 Runner 的黑盒结果。输出 `docs/research/architecture.md`、`source-provenance.md`、IR/资源预算草案。
+你负责独立 Solver 的技术路线，不写产品。读 `docs/CODEX-PLAN.md` 和 `docs/OPEN-IMPLEMENTATIONS.md`，直接阅读列出的公开实现，也用论文、NVIDIA 官方文档和既有 Runner 的黑盒结果。输出 `docs/research/architecture.md`、`source-provenance.md`、IR/资源预算草案。
 
 1. 比较 CFR、CFR+、DCFR、线性加权；给出 regret 与平均策略公式、交替更新、reach 约定和收敛验收。选一种可审计首实现、两种可切换替代；神经估值/抽象/MCCFR 可研究但先不纳入和精确树相同的 100× 组。
 2. 从 terminal rank/blocker sweep、分层 CSR/SoA、公共牌同构、FP32/FP64、CUDA Graph 与分块给出 N、G、T、H 随规模的计算和内存估算。拆出每个优化预期作用的瓶颈，不相乘外部论文里的倍数。给出并行块的冲突与写回顺序。

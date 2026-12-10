@@ -1,6 +1,6 @@
 # Codex 03：CUDA 内核和资源调度
 
-读总控。先写隔离 CUDA 原型、资源计划和吞吐测试，收到 G0 合同后只用中立 IR 接入；实现代码仅在 cuda/ 与约定桥接。无 CUDA Toolkit 时提交明确缺项、编译命令及纯 CPU 退路，不把已安装驱动当成已可编译。
+读总控和 `docs/OPEN-IMPLEMENTATIONS.md`，可以直接阅读 GPU-CFR 等公开实现；TexasSolverGPU 不把私有内核伪装成公开对照。先写隔离 CUDA 原型、资源计划和吞吐测试，收到 G0 合同后只用中立 IR 接入；实现代码仅在 cuda/ 与约定桥接。无 CUDA Toolkit 时提交明确缺项、编译命令及纯 CPU 退路，不把已安装驱动当成已可编译。
 
 1. CUDA 从河牌到转牌再到翻牌，先 FP32 计算＋独立 FP64 审计。拓扑/牌力/策略常驻，按层或公共牌分批，实现 reach、阻断终局、CFV 回传、regret/avg。需双边下注和加注，核函数边界要能单独查。
 2. 先建立逐阶段计时和等精度一致性，再量化 base → 合并访存 → CUDA Graphs → 融合 → 异步重叠；记录 launch count、每阶段 kernel ms、HBM/PCIe、启动和拷贝。不能用内核时间冒充首个可查结果时间。
