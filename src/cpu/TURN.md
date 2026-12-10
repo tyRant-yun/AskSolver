@@ -237,3 +237,6 @@ The isolated flop-capacity-stdin accepts a versioned, 256 KiB maximum ASCII stdi
 
 ### Board-compatible factored action banks
 The experimental trainer stores regret, average and frozen mix only for hands legal under each public board. Public node and canonical private identifiers do not change. Multi-action nodes for the same board mask and acting seat share one canonical-to-packed map. Numeric traversal keeps original canonical ordering; snapshot output reconstructs the required uniform blocked rows without allocating a full dense strategy. For the 498x712 census the potential gross reduction from three packed action payloads is 44,373,120 bytes before index-map and topology costs. This is not a measured full-range process peak or new solve admission.
+
+### Cache immutable compatible base-range mass per board and seat
+The packed multi-action layout stores one mass per legal row, shared by all action histories on the same public mask. It uses the exact same weighted opponent scan and addition order as the previous update, never substitutes action reach, and does not drop tiny positive contributions. Cost moves from every iteration and decision to one construction scan per board/actor/hand. Current experimental admissions are unchanged.

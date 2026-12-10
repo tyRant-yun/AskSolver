@@ -16,6 +16,7 @@ pub(crate) struct PackedDecisions {
     node_map: Vec<u32>,
     rows: Vec<Vec<u16>>,
     counts: Vec<usize>,
+    compatible: Vec<Vec<f64>>,
 }
 impl PackedDecisions {
     fn new(nodes: &[Node], hands: [&[Hand]; 2]) -> Self {
@@ -23,6 +24,7 @@ impl PackedDecisions {
             node_map: vec![u32::MAX; nodes.len()],
             rows: Vec::new(),
             counts: Vec::new(),
+            compatible: Vec::new(),
         };
         s.visit(nodes, 0, 0, hands, &mut Default::default());
         s
@@ -55,6 +57,15 @@ impl PackedDecisions {
                                 })
                                 .collect(),
                         );
+                        // These are base ranges, not the policy-dependent reach
+                        // of either seat. Preserve exact opponent summation order.
+                        self.compatible.push(
+                            hands[*seat]
+                                .iter()
+                                .filter(|&&(h, _)| mask(h) & blocked == 0)
+                                .map(|&(h, _)| compatible_mass(hands[1 - *seat], mask(h) | blocked))
+                                .collect(),
+                        );
                         self.counts.push(size);
                         id
                     });
@@ -76,9 +87,21 @@ impl PackedDecisions {
         let packed = self.rows[map][j];
         (packed != u16::MAX).then_some(packed as usize * n)
     }
+    fn base_mass(&self, i: usize, j: usize) -> f64 {
+        let k = self.node_map[i] as usize;
+        self.compatible[k][self.rows[k][j] as usize]
+    }
     fn cells(&self, i: usize, n: usize) -> usize {
         self.counts[self.node_map[i] as usize] * n
     }
+}
+
+fn compatible_mass(opponents: &[Hand], forbidden: u64) -> f64 {
+    opponents
+        .iter()
+        .filter(|(v, _)| mask(*v) & forbidden == 0)
+        .map(|x| x.1)
+        .sum()
 }
 
 pub(crate) struct Factored<'a> {
@@ -110,11 +133,10 @@ impl Factored<'_> {
                         if hm & blocked != 0 {
                             continue;
                         }
-                        let base_compatible: f64 = self.rows[1 - p]
-                            .iter()
-                            .filter(|(v, _)| mask(*v) & (hm | blocked) == 0)
-                            .map(|x| x.1)
-                            .sum();
+                        let base_compatible = self.packed.map_or_else(
+                            || compatible_mass(self.rows[1 - p], hm | blocked),
+                            |layout| layout.base_mass(i, j),
+                        );
                         for a in 0..n {
                             let base = match self.packed {
                                 Some(layout) => layout.offset(i, j, n).expect("board-legal row"),
