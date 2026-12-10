@@ -14,8 +14,14 @@ struct Deal {
     index: [usize; 2],
     dead: u64,
     mass: f64,
-    terminal: Vec<f64>,
+    // Negative, tie, or positive for each unordered final two cards.
+    // Returned chips and amounts stay on the public node, not per pair.
+    showdown: Box<[i8; 52 * 52]>,
 }
+fn runout_key(a: u8, b: u8) -> usize {
+    usize::from(a.min(b)) * 52 + usize::from(a.max(b))
+}
+
 pub struct FlopTrainer<'a> {
     model: &'a FlopTree,
     arena: Arena,
@@ -46,7 +52,20 @@ struct Step<'a> {
 impl Step<'_> {
     fn visit(&mut self, i: usize, chance: f64, reach: [f64; 2]) -> f64 {
         match &self.nodes[i] {
-            Node::Show { .. } | Node::Fold { .. } => self.deal.terminal[i],
+            Node::Fold { seat, amount } => {
+                if *seat == 0 {
+                    -*amount
+                } else {
+                    *amount
+                }
+            }
+            Node::Show { board, amount } => {
+                match self.deal.showdown[runout_key(board[3], board[4])] {
+                    -1 => -*amount,
+                    1 => *amount,
+                    _ => 0.,
+                }
+            }
             Node::Chance {
                 denominator,
                 children,
@@ -123,35 +142,29 @@ impl<'a> FlopTrainer<'a> {
                 if mass <= 0. {
                     return Err("compatible pair mass underflow".into());
                 }
-                let terminal = arena
-                    .0
-                    .iter()
-                    .map(|n| match n {
-                        Node::Fold { seat, amount } => {
-                            if *seat == 0 {
-                                -*amount
-                            } else {
-                                *amount
-                            }
+                let mut showdown = Box::new([0i8; 52 * 52]);
+                for t in 0..52 {
+                    if (dead | board_mask) & (1u64 << t) != 0 {
+                        continue;
+                    }
+                    for r in t + 1..52 {
+                        if (dead | board_mask) & (1u64 << r) != 0 {
+                            continue;
                         }
-                        Node::Show { board, amount } => {
-                            if board.iter().any(|&c| dead & (1u64 << c) != 0) {
-                                return 0.;
-                            }
-                            match rank(*board, ha).cmp(&rank(*board, hb)) {
-                                Ordering::Less => -*amount,
-                                Ordering::Greater => *amount,
-                                Ordering::Equal => 0.,
-                            }
-                        }
-                        _ => 0.,
-                    })
-                    .collect();
+                        let [c0, c1, c2] = model.board();
+                        let board = [c0, c1, c2, t, r];
+                        showdown[runout_key(t, r)] = match rank(board, ha).cmp(&rank(board, hb)) {
+                            Ordering::Less => -1,
+                            Ordering::Greater => 1,
+                            Ordering::Equal => 0,
+                        };
+                    }
+                }
                 deals.push(Deal {
                     index: [a, b],
                     dead,
                     mass,
-                    terminal,
+                    showdown,
                 });
             }
         }
