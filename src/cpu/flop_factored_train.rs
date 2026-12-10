@@ -19,6 +19,7 @@ pub(crate) struct Factored<'a> {
     pub(crate) iteration: f64,
     pub(crate) delta: &'a mut [Vec<f64>],
     pub(crate) avg: &'a mut [Vec<f64>],
+    pub(crate) accumulate: bool,
 }
 impl Factored<'_> {
     pub(crate) fn visit(&mut self, i: usize, chance: f64, blocked: u64, own: [&[f64]; 2]) {
@@ -49,12 +50,17 @@ impl Factored<'_> {
                                 self.delta[i][offset] =
                                     weight * chance * (cv.actions[a][j] - cv.counterfactual[p][j]);
                             }
-                            self.avg[i][offset] = self.iteration
+                            let increment = self.iteration
                                 * weight
                                 * chance
                                 * own[p][j]
                                 * base_compatible
                                 * self.mix[i][offset];
+                            if self.accumulate {
+                                self.avg[i][offset] += increment;
+                            } else {
+                                self.avg[i][offset] = increment;
+                            }
                         }
                     }
                 }
@@ -93,6 +99,7 @@ pub struct FactoredFlopTrainer<'a> {
     regret: Vec<Vec<f64>>,
     average: Vec<Vec<f64>>,
     rounds: usize,
+    poisoned: bool,
     plans: FlopPlanCache,
 }
 
@@ -159,6 +166,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             regret,
             average,
             rounds: 0,
+            poisoned: false,
             plans: FlopPlanCache::new(),
         })
     }
@@ -191,7 +199,16 @@ impl<'a> FactoredFlopTrainer<'a> {
     pub fn rounds(&self) -> usize {
         self.rounds
     }
+    fn ensure_valid(&self) -> Result<(), String> {
+        if self.poisoned {
+            Err("factored training interrupted; discard partial state".into())
+        } else {
+            Ok(())
+        }
+    }
+
     pub fn advance(&mut self, rounds: usize, alternating: bool) -> Result<(), String> {
+        self.ensure_valid()?;
         if rounds == 0 || rounds > 20 || self.rounds.saturating_add(rounds) > 400 {
             return Err("bounded factored training rounds exceeded".into());
         }
@@ -201,21 +218,17 @@ impl<'a> FactoredFlopTrainer<'a> {
             &[None][..]
         };
         let initial = self.hands.each_ref().map(|h| vec![1.; h.len()]);
+        // The pass reads only the frozen mix and visits each decision exactly once.
+        // If the walk fails after any mutation, this instance must never be reused.
+        self.poisoned = true;
         for _ in 0..rounds {
             let iteration = self.rounds + 1;
             for &active in seats {
                 let mix = self.mix(&self.regret);
                 let sites = &self.sites;
                 let indices = &self.combo_indices;
-                let empty = || {
-                    self.regret
-                        .iter()
-                        .map(|r| vec![0.; r.len()])
-                        .collect::<Vec<_>>()
-                };
-                let mut delta = empty();
-                let mut averages = empty();
                 let rows = &self.rows;
+                let regret = &mut self.regret;
                 let mut collect_delta =
                     |i: usize,
                      chance: f64,
@@ -232,7 +245,9 @@ impl<'a> FactoredFlopTrainer<'a> {
                                 continue;
                             }
                             for (a, action) in actions.iter().enumerate() {
-                                delta[i][j * n + a] = w * chance * (action[j] - values[p][j]);
+                                let offset = j * n + a;
+                                let delta = w * chance * (action[j] - values[p][j]);
+                                regret[i][offset] = (regret[i][offset] + delta).max(0.);
                             }
                         }
                     };
@@ -261,27 +276,19 @@ impl<'a> FactoredFlopTrainer<'a> {
                     values: None,
                     active,
                     iteration: iteration as f64,
-                    delta: &mut delta,
-                    avg: &mut averages,
+                    delta: &mut [], // value updates were streamed during the walk
+                    avg: &mut self.average,
+                    accumulate: true,
                 }
                 .visit(0, 1., 0, [&initial[0], &initial[1]]);
-                for (r, d) in self.regret.iter_mut().flatten().zip(delta.iter().flatten()) {
-                    *r = (*r + *d).max(0.);
-                }
-                for (a, d) in self
-                    .average
-                    .iter_mut()
-                    .flatten()
-                    .zip(averages.iter().flatten())
-                {
-                    *a += *d;
-                }
             }
             self.rounds = iteration;
         }
+        self.poisoned = false;
         Ok(())
     }
     pub fn audit(&self) -> Result<Values, String> {
+        self.ensure_valid()?;
         let mix = self.mix(&self.average);
         audit_frozen_flop(
             self.model,
@@ -292,6 +299,7 @@ impl<'a> FactoredFlopTrainer<'a> {
     }
     /// Independent pair evaluator for a frozen strategy; not used during training.
     pub fn pair_audit(&self, budget: usize) -> Result<Values, String> {
+        self.ensure_valid()?;
         let mix = self.mix(&self.average);
         crate::flop_policy::evaluate_flop(
             self.model,

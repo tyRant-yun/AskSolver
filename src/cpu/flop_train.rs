@@ -610,6 +610,7 @@ mod factored_update_tests {
                 iteration: f64::from(iteration),
                 delta: &mut got_delta,
                 avg: &mut got_avg,
+                accumulate: false,
             }
             .visit(0, 1., 0, [&initial[0], &initial[1]]);
             let mut delta = trainer.regret.clone();
