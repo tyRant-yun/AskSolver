@@ -5,6 +5,7 @@ use crate::{
     frozen_river::{FrozenNode, SeatRows},
     ir::{three_street::FlopTree, Action},
     terminal_mass::RiverTerminalPlan,
+    turn_policy::Values,
 };
 use std::collections::{BTreeSet, HashMap};
 
@@ -16,6 +17,56 @@ pub fn evaluate_frozen_flop(
     reach: [&[f64]; 2],
     strategy: &Strategy<'_>,
 ) -> Result<Vec<FrozenNode>, String> {
+    Ok(evaluate_pass(model, hands, reach, strategy, None, true)?.1)
+}
+
+/// Bounded audit of the same fixed profile. The max is taken per hero hand
+/// only after obtaining each action's value over all compatible opponents.
+pub fn audit_frozen_flop(
+    model: &FlopTree,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    strategy: &Strategy<'_>,
+) -> Result<Values, String> {
+    let ev_rows = evaluate_pass(model, hands, reach, strategy, None, false)?.0;
+    let mass: f64 = hands[0]
+        .iter()
+        .zip(reach[0])
+        .flat_map(|(&h, &w)| {
+            hands[1]
+                .iter()
+                .zip(reach[1])
+                .filter(move |(v, _)| mask(h) & mask(**v) == 0)
+                .map(move |(_, &v)| w * v)
+        })
+        .sum();
+    if !mass.is_finite() || mass <= 0. {
+        return Err("no compatible weighted flop deals".into());
+    }
+
+    let marginal =
+        |p: usize, row: &[f64]| row.iter().zip(reach[p]).map(|(&v, &w)| v * w / mass).sum();
+    let ev = [marginal(0, &ev_rows[0]), marginal(1, &ev_rows[1])];
+    let mut best_response = [0.; 2];
+    for p in 0..2 {
+        let rows = evaluate_pass(model, hands, reach, strategy, Some(p), false)?.0;
+        best_response[p] = marginal(p, &rows[p]);
+    }
+    Ok(Values {
+        ev,
+        best_response,
+        half_nashconv: (best_response[0] + best_response[1]) / 2.,
+    })
+}
+
+fn evaluate_pass(
+    model: &FlopTree,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    strategy: &Strategy<'_>,
+    best: Option<usize>,
+    trace: bool,
+) -> Result<(SeatRows, Vec<FrozenNode>), String> {
     let width = hands[0].len().saturating_add(hands[1].len());
     if model.expanded_nodes > 250_000 || model.expanded_nodes.saturating_mul(width) > 1_000_000 {
         return Err("frozen flop evaluation shape/budget exceeded".into());
@@ -50,6 +101,7 @@ pub fn evaluate_frozen_flop(
         strategy: &'a Strategy<'a>,
         plans: HashMap<[Card; 2], [RiverTerminalPlan; 2]>,
         trace: Vec<FrozenNode>,
+        best: Option<usize>,
     }
     impl Pass<'_> {
         fn visit(&mut self, i: usize, reach: [&[f64]; 2], banned: u64) -> Result<SeatRows, String> {
@@ -75,7 +127,11 @@ pub fn evaluate_frozen_flop(
                         return Err("invalid frozen flop strategy row".into());
                     }
                     let mut value = zero();
-                    let mut action_values = Vec::with_capacity(children.len());
+                    let mut action_values = Vec::with_capacity(if self.trace.is_empty() {
+                        0
+                    } else {
+                        children.len()
+                    });
                     for (a, &child) in children.iter().enumerate() {
                         let w: Vec<_> =
                             reach[p].iter().zip(&rows).map(|(&w, r)| w * r[a]).collect();
@@ -83,14 +139,22 @@ pub fn evaluate_frozen_flop(
                         next[p] = &w;
                         let mut cv = self.visit(child, next, banned)?;
                         for (j, &x) in cv[p].iter().enumerate() {
-                            value[p][j] += rows[j][a] * x;
+                            if self.best == Some(p) {
+                                value[p][j] = if a == 0 { x } else { value[p][j].max(x) };
+                            } else {
+                                value[p][j] += rows[j][a] * x;
+                            }
                         }
                         for (dst, &x) in value[1 - p].iter_mut().zip(&cv[1 - p]) {
                             *dst += x;
                         }
-                        action_values.push(std::mem::take(&mut cv[p]));
+                        if !self.trace.is_empty() {
+                            action_values.push(std::mem::take(&mut cv[p]));
+                        }
                     }
-                    self.trace[i].actions = action_values;
+                    if !self.trace.is_empty() {
+                        self.trace[i].actions = action_values;
+                    }
                     value
                 }
                 Node::Chance {
@@ -155,7 +219,9 @@ pub fn evaluate_frozen_flop(
                     [values(0)?, values(1)?]
                 }
             };
-            self.trace[i].counterfactual = v.clone();
+            if !self.trace.is_empty() {
+                self.trace[i].counterfactual = v.clone();
+            }
             Ok(v)
         }
     }
@@ -164,8 +230,13 @@ pub fn evaluate_frozen_flop(
         hands,
         strategy,
         plans: HashMap::new(),
-        trace: (0..arena.0.len()).map(|_| FrozenNode::default()).collect(),
+        trace: if trace {
+            (0..arena.0.len()).map(|_| FrozenNode::default()).collect()
+        } else {
+            vec![]
+        },
+        best,
     };
-    pass.visit(root, reach, 0)?;
-    Ok(pass.trace)
+    let values = pass.visit(root, reach, 0)?;
+    Ok((values, pass.trace))
 }

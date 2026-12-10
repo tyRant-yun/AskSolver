@@ -386,7 +386,7 @@ mod factored_flop_tests {
     use super::*;
     use crate::{
         cards::{card, combo},
-        frozen_flop::evaluate_frozen_flop,
+        frozen_flop::{audit_frozen_flop, evaluate_frozen_flop},
         ir::Rules,
     };
 
@@ -451,6 +451,47 @@ mod factored_flop_tests {
             let result =
                 evaluate_frozen_flop(&model, [&h[0], &h[1]], [&w[0], &w[1]], &policy).unwrap();
             let outcome = evaluate_flop(&model, [&r[0], &r[1]], &policy, 2_000_000).unwrap();
+            let new = audit_frozen_flop(&model, [&h[0], &h[1]], [&w[0], &w[1]], &policy).unwrap();
+            for p in 0..2 {
+                close(new.ev[p], outcome.ev[p], 0);
+                close(new.best_response[p], outcome.best_response[p], 0);
+            }
+            close(new.half_nashconv, outcome.half_nashconv, 0);
+            if stack == 300 {
+                let extras = [
+                    [("AhKh", 0.6), ("ThJh", 0.4), ("5c5d", 0.8), ("4h4s", 0.8)],
+                    [("AsQs", 0.7), ("TcTd", 0.2), ("8c8d", 0.4), ("5h5s", 0.3)],
+                ];
+                let ext: [Vec<Hand>; 2] = std::array::from_fn(|p| {
+                    r[p].iter()
+                        .copied()
+                        .chain(extras[p].into_iter().map(|(s, w)| (combo(s).unwrap(), w)))
+                        .collect()
+                });
+                let hands = ext
+                    .each_ref()
+                    .map(|r| r.iter().map(|x| x.0).collect::<Vec<_>>());
+                let weights = ext
+                    .each_ref()
+                    .map(|r| r.iter().map(|x| x.1).collect::<Vec<_>>());
+                let got = audit_frozen_flop(
+                    &model,
+                    [&hands[0], &hands[1]],
+                    [&weights[0], &weights[1]],
+                    &policy,
+                )
+                .unwrap();
+                let exact = evaluate_flop(&model, [&ext[0], &ext[1]], &policy, 4_000_000).unwrap();
+                for p in 0..2 {
+                    close(got.ev[p], exact.ev[p], 0);
+                    close(got.best_response[p], exact.best_response[p], 0);
+                }
+                close(got.half_nashconv, exact.half_nashconv, 0);
+                println!(
+                    "8x8 frozen half NashConv {}, independent oracle {}",
+                    got.half_nashconv, exact.half_nashconv
+                );
+            }
             let total: f64 = r[0]
                 .iter()
                 .flat_map(|a| {

@@ -493,79 +493,10 @@ mod factored_update_tests {
     use crate::{
         cards::{card, combo},
         frozen_flop::evaluate_frozen_flop,
-        frozen_river::FrozenNode,
         ir::Rules,
     };
 
-    struct Factored<'a> {
-        nodes: &'a [Node],
-        rows: [&'a [Hand]; 2],
-        mix: &'a [Vec<f64>],
-        values: &'a [FrozenNode],
-        active: Option<usize>,
-        iteration: f64,
-        delta: &'a mut [Vec<f64>],
-        avg: &'a mut [Vec<f64>],
-    }
-    impl Factored<'_> {
-        fn visit(&mut self, i: usize, chance: f64, blocked: u64, own: [&[f64]; 2]) {
-            match &self.nodes[i] {
-                Node::Decision { seat, children, .. } => {
-                    let p = *seat;
-                    let n = children.len();
-                    if n == 1 {
-                        self.visit(children[0], chance, blocked, own);
-                        return;
-                    }
-                    let set = self.rows[p];
-                    if self.active.is_none_or(|q| p == q) {
-                        for (j, &(h, weight)) in set.iter().enumerate() {
-                            let hm = mask(h);
-                            if hm & blocked != 0 {
-                                continue;
-                            }
-                            let base_compatible: f64 = self.rows[1 - p]
-                                .iter()
-                                .filter(|(v, _)| mask(*v) & (hm | blocked) == 0)
-                                .map(|x| x.1)
-                                .sum();
-                            for a in 0..n {
-                                let offset = j * n + a;
-                                let cv = &self.values[i];
-                                self.delta[i][offset] =
-                                    weight * chance * (cv.actions[a][j] - cv.counterfactual[p][j]);
-                                self.avg[i][offset] = self.iteration
-                                    * weight
-                                    * chance
-                                    * own[p][j]
-                                    * base_compatible
-                                    * self.mix[i][offset];
-                            }
-                        }
-                    }
-                    for (a, &child) in children.iter().enumerate() {
-                        let local: Vec<_> = own[p]
-                            .iter()
-                            .enumerate()
-                            .map(|(j, &r)| r * self.mix[i][j * n + a])
-                            .collect();
-                        let mut next = own;
-                        next[p] = &local;
-                        self.visit(child, chance, blocked, next);
-                    }
-                }
-                Node::Chance {
-                    denominator,
-                    children,
-                } => {
-                    for &(c, child) in children {
-                        self.visit(child, chance / denominator, blocked | (1u64 << c), own);
-                    }
-                }
-                _ => {}
-            }
-        }
-    }
+    use crate::flop_factored_train::Factored;
 
     #[test]
     fn factored_flop_updates_match_deal_recurrence_for_each_half_step() {

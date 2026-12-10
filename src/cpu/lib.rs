@@ -315,3 +315,4 @@ pub mod terminal_mass;
 pub mod frozen_river;
 pub mod frozen_turn;
 pub mod frozen_flop;
+pub mod flop_factored_train;
