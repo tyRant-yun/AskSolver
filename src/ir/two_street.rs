@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 
 pub struct TurnTree {
     pub turn: Tree,
+    pub(crate) board: [Card; 4],
     board_mask: u64,
     // Reuse shapes where stacks and pot match. Policies still need distinct
     // keys for the full turn action path, river card and river history.
@@ -83,6 +84,7 @@ impl TurnTree {
         }
         Ok(Self {
             turn: tree,
+            board,
             board_mask,
             river_by_paid,
             expanded_nodes,
