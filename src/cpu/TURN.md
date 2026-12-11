@@ -68,7 +68,7 @@ Run these with the release-mode turn-export built above (PowerShell):
 ```powershell
 $exe = (Resolve-Path src/cpu/target/release/turn-export.exe).Path
 $python = (Get-Command python).Source
-$product = 'E:\poker_coach'
+$product = 'PATH_TO_PRODUCT_CHECKOUT'
 node benchmarks/test_turn_job_probe.mjs $exe $python
 & "$product\node_modules\.bin\tsx.cmd" benchmarks/test_turn_study_probe.mjs $product $exe $python
 node benchmarks/test_turn_cutover_matrix.mjs $product $exe $python

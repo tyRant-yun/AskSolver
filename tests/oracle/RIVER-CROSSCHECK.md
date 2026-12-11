@@ -3,8 +3,8 @@
 From task 04, with task 02 checked out separately:
 
 ```powershell
-cargo build --release --offline --manifest-path E:/riverline-task-02/src/cpu/Cargo.toml --target-dir E:/riverline-task-02/src/cpu/target --bin river-export
-python -B tests/oracle/compare_rust.py E:/riverline-task-02/src/cpu/target/release/river-export.exe
+cargo build --release --offline --manifest-path src/cpu/Cargo.toml --target-dir src/cpu/target --bin river-export
+python -B tests/oracle/compare_rust.py src/cpu/target/release/river-export.exe
 ```
 
 Rust exports a public tree and average strategy. Python independently enumerates compatible physical hands, evaluates five-card combinations, and backs up expected values and both best responses. The comparison checks root EVs, BRs, half NashConv, combo and node reach, and each action EV, including NA for impossible or zero-weight reaches. Malformed or inconsistent records are rejected. The neutral tree adapter validates terminal contributions and action legality along supplied edges; it does not derive missing legal bet sizes from the original rule menus.

@@ -8,7 +8,7 @@
 ## 本机 / 旧生产参照
 2026-12-10 实测本机：RTX 4060 Laptop 8188 MiB，驱动 596.36，i7-14700HX 20 核/28 线程，可见物理内存约 15.7 GiB。Windows 上 `nvcc`、`nsys`、`ncu` 目前不在 PATH；有 NVIDIA 驱动不等于装了 CUDA Toolkit。任务 01 验证本机 Windows/WSL 现状并给具体缺项；未经批准不安装全局工具、不启高功耗无限长跑。
 
-旧仓 E:\riverline-solver 的 c5bc01d 是历史产品 Runner 对照，不是新实现基线代码。合成全范围河牌三下注：CPU 38 ms / 旧 CUDA 639 ms；受限转牌：147 / 1067 ms，三次交错冷启动，实际均达到 ≤0.50 centibb 半 NashConv；现有记录的预建树估算不包含在耗时内。046d750 是狭义 CUDA 原型，不作为产品路线。小树的 100× 分别要 0.38 / 1.47 ms，给大树突破目标，给小树低延迟回归门。性能对照用旧实现的黑盒产物和自有合成输入。调研和实现组都可以直接读公开源码，按 [开源对照](OPEN-IMPLEMENTATIONS.md) 记录机制与独立实现边界，不把源码或构建目录带入新仓。
+旧仓 ARCHIVED_CHECKOUT 的 c5bc01d 是历史产品 Runner 对照，不是新实现基线代码。合成全范围河牌三下注：CPU 38 ms / 旧 CUDA 639 ms；受限转牌：147 / 1067 ms，三次交错冷启动，实际均达到 ≤0.50 centibb 半 NashConv；现有记录的预建树估算不包含在耗时内。046d750 是狭义 CUDA 原型，不作为产品路线。小树的 100× 分别要 0.38 / 1.47 ms，给大树突破目标，给小树低延迟回归门。性能对照用旧实现的黑盒产物和自有合成输入。调研和实现组都可以直接读公开源码，按 [开源对照](OPEN-IMPLEMENTATIONS.md) 记录机制与独立实现边界，不把源码或构建目录带入新仓。
 
 ## 同一结果合同（任务 01 定稿，02/03/04 先以合成向量并行）
 - 卡牌以 52 实体编码；范围以排序后的具体 combo 与有限非负权重表示；同卡和公共牌阻断；两方非负联合兼容质量 J。零 J 返回不可求解。公共发牌对每对兼容私牌分别条件化，从不把同花合并当成默认。稳定 ID/哈希绑定输入、规则、牌面与树。
@@ -33,7 +33,7 @@
 | G4 性能验收及接产品 | 可复现报告，短任务低延迟，大任务按同精度 E2E 核算；CPU/GPU 路由回归；构建与依赖审计 | 完成后再接工作台可选线路，保留原版运行和升级/存档兼容；不自动替换默认或发布 |
 
 ## 工作区开法
-从 E:\riverline-solver-independent 本地 main 为只读整合基线开 4 个 Codex 会话。若用终端，先建立分立 worktree，然后每会话进入自己的目录，直接贴对应文档的任务内容：
+从 ARCHIVED_CHECKOUT-independent 本地 main 为只读整合基线开 4 个 Codex 会话。若用终端，先建立分立 worktree，然后每会话进入自己的目录，直接贴对应文档的任务内容：
 ```powershell
 git worktree add -b research/architecture ../riverline-task-01
 git worktree add -b impl/cpu-oracle ../riverline-task-02
