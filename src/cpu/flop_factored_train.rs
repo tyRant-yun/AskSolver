@@ -715,10 +715,14 @@ impl<'a> FactoredFlopTrainer<'a> {
     pub fn audit_wide_progress(&mut self) -> Result<Values, String> {
         self.ensure_valid()?;
         let mix = self.mix(&self.average);
-        self.audit_wide_progress_with_mix(&mix)
+        self.audit_wide_progress_with_mix(&mix, false)
     }
 
-    fn audit_wide_progress_with_mix(&mut self, mix: &[Vec<f64>]) -> Result<Values, String> {
+    fn audit_wide_progress_with_mix(
+        &mut self,
+        mix: &[Vec<f64>],
+        swept_showdown: bool,
+    ) -> Result<Values, String> {
         let weights = [&self.weights[0][..], &self.weights[1][..]];
         let ranges = [&self.hands[0][..], &self.hands[1][..]];
         let total: f64 = weights[0]
@@ -736,19 +740,25 @@ impl<'a> FactoredFlopTrainer<'a> {
             return Err("invalid audit mass".into());
         }
         let packed = &self.packed;
+        let select = |i: usize, j: usize, row: &mut [f64]| {
+            let n = row.len();
+            if n > 1 {
+                if let Some(b) = packed.offset(i, j, n) {
+                    row.copy_from_slice(&mix[i][b..b + n]);
+                }
+            }
+        };
         let mut replay = |best| {
+            let strategy = if swept_showdown {
+                PreparedStrategy::ByIndexSweptShowdown(&select)
+            } else {
+                PreparedStrategy::ByIndex(&select)
+            };
             walk_prepared::<false, true>(
                 &self.arena,
                 ranges,
                 weights,
-                PreparedStrategy::ByIndex(&|i, j, row| {
-                    let n = row.len();
-                    if n > 1 {
-                        if let Some(b) = packed.offset(i, j, n) {
-                            row.copy_from_slice(&mix[i][b..b + n]);
-                        }
-                    }
-                }),
+                strategy,
                 best,
                 false,
                 &mut self.plans,
@@ -835,7 +845,7 @@ impl<'game> FactoredFlopTrainer<'game> {
             return Err("invalid experimental turn result request".into());
         }
         let normalized = self.mix(&self.average);
-        let values = self.audit_wide_progress_with_mix(&normalized)?;
+        let values = self.audit_wide_progress_with_mix(&normalized, true)?;
         Ok(AuditedTurnTrial {
             trainer: self,
             header,
@@ -1252,5 +1262,87 @@ mod fused_turn_tests {
             let b = fused.audit_wide_progress().unwrap();
             assert_eq!(a.half_nashconv.to_bits(), b.half_nashconv.to_bits());
         }
+    }
+}
+
+#[cfg(test)]
+mod turn_audit_sweep_tests {
+    use super::*;
+    use crate::{cards::card, ir::Rules};
+
+    fn run(with_wide_ranges: bool) {
+        let board = ["Qh", "Qd", "6h", "2s"].map(|c| card(c).unwrap());
+        let cfg = Rules {
+            pot: 2400,
+            stacks: [7200; 2],
+            minimum: 100,
+            raise_cap: 1,
+            bets: [vec![3300, 7500], vec![3300, 7500]],
+            raises: [vec![5000], vec![5000]],
+        };
+        let model = TurnTree::build(board, &cfg, &cfg, 40_000).unwrap();
+        let mut cards = vec![];
+        for a in 0..52u8 {
+            for b in a + 1..52 {
+                if !board.contains(&a) && !board.contains(&b) {
+                    cards.push([a, b]);
+                }
+            }
+        }
+        let sizes = if with_wide_ranges {
+            [352, 416]
+        } else {
+            [9, 11]
+        };
+        let rows: [_; 2] = std::array::from_fn(|p| {
+            (0..sizes[p])
+                .map(|i| {
+                    let h = cards[(i * (if p == 0 { 43 } else { 59 }) + p) % cards.len()];
+                    let w = [1., 0.75, 0.03, 1e-21][(i + p) % 4];
+                    (h, w)
+                })
+                .collect::<Vec<Hand>>()
+        });
+        let mut trainer =
+            FactoredFlopTrainer::new_turn_trial(&model, [&rows[0], &rows[1]], 1 << 30).unwrap();
+        trainer
+            .advance_turn_dcfr_fused_trial(if with_wide_ranges { 20 } else { 2 })
+            .unwrap();
+        let mix = trainer.mix(&trainer.average);
+        let measure = |v: Values| {
+            v.ev.map(f64::to_bits)
+                .into_iter()
+                .chain(v.best_response.map(f64::to_bits))
+                .chain([v.half_nashconv.to_bits()])
+                .collect::<Vec<_>>()
+        };
+        let frozen = measure(trainer.audit_wide_progress_with_mix(&mix, false).unwrap());
+        // Warm both engines with the identical frozen bank before timed pairs.
+        assert_eq!(
+            frozen,
+            measure(trainer.audit_wide_progress_with_mix(&mix, true).unwrap())
+        );
+        for i in 0..if with_wide_ranges { 6 } else { 1 } {
+            for sweep in [i % 2 == 1, i % 2 == 0] {
+                let at = std::time::Instant::now();
+                let v = trainer.audit_wide_progress_with_mix(&mix, sweep).unwrap();
+                let elapsed = at.elapsed();
+                assert_eq!(frozen, measure(v));
+                if with_wide_ranges {
+                    println!("audit-frozen\tsweep={sweep}\tus={}", elapsed.as_micros());
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn sweep_and_bucket_audits_have_identical_ev_and_both_best_responses() {
+        run(false);
+    }
+
+    #[test]
+    #[ignore = "opt-in paired audit-only timing, not a release benchmark"]
+    fn wide_frozen_audit_timing() {
+        run(true);
     }
 }

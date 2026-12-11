@@ -15,6 +15,7 @@ type IndexedStrategy<'a> = dyn Fn(usize, usize, &mut [f64]) + 'a;
 pub(crate) enum PreparedStrategy<'a> {
     ByCombo(&'a Strategy<'a>),
     ByIndex(&'a IndexedStrategy<'a>),
+    ByIndexSweptShowdown(&'a IndexedStrategy<'a>),
     Uniform,
     /// Internal alternating DCFR: action-major probabilities, local to a node.
     Training(&'a mut dyn DecisionTraining),
@@ -479,7 +480,8 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                     match &self.strategy {
                         PreparedStrategy::Uniform => {}
                         PreparedStrategy::Training(update) => update.prepare(i, width, &mut rows),
-                        PreparedStrategy::ByIndex(select) => {
+                        PreparedStrategy::ByIndex(select)
+                        | PreparedStrategy::ByIndexSweptShowdown(select) => {
                             for (j, row) in rows.chunks_exact_mut(width).enumerate() {
                                 select(i, j, row);
                             }
@@ -748,8 +750,11 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
             Ok(v)
         }
     }
-    let sweep_scratch =
-        matches!(strategy, PreparedStrategy::Training(_)).then(SweepScratch::default);
+    let sweep_scratch = matches!(
+        strategy,
+        PreparedStrategy::Training(_) | PreparedStrategy::ByIndexSweptShowdown(_)
+    )
+    .then(SweepScratch::default);
     let mut pass = Pass::<SAMPLE, FAST_FOLD> {
         nodes: &arena.0,
         hands,
