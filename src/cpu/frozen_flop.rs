@@ -386,8 +386,76 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
     sampled: &mut SampledTerminalProfile,
     focus: Option<usize>,
 ) -> Result<(SeatRows, Vec<FrozenNode>), String> {
+    walk_prepared_with_best::<SAMPLE, FAST_FOLD>(
+        arena,
+        hands,
+        reach,
+        strategy,
+        best.map_or(WalkBest::Fixed, WalkBest::Seat),
+        trace,
+        plans,
+        observer,
+        sample_salt,
+        sampled,
+        focus,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum WalkBest {
+    Fixed,
+    Seat(usize),
+    Both,
+}
+impl WalkBest {
+    fn maximizes(self, actor: usize) -> bool {
+        match self {
+            Self::Fixed => false,
+            Self::Seat(seat) => seat == actor,
+            Self::Both => true,
+        }
+    }
+}
+
+/// Two independent best responses, each against the opponent's frozen policy.
+pub(crate) fn walk_both_best_swept(
+    arena: &Arena,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    select: &IndexedStrategy<'_>,
+    plans: &mut FlopPlanCache,
+) -> Result<SeatRows, String> {
+    walk_prepared_with_best::<false, true>(
+        arena,
+        hands,
+        reach,
+        PreparedStrategy::ByIndexSweptShowdown(select),
+        WalkBest::Both,
+        false,
+        plans,
+        None,
+        0,
+        &mut Default::default(),
+        None,
+    )
+    .map(|x| x.0)
+}
+
+fn walk_prepared_with_best<const SAMPLE: bool, const FAST_FOLD: bool>(
+    arena: &Arena,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    strategy: PreparedStrategy<'_>,
+    best: WalkBest,
+    trace: bool,
+    plans: &mut FlopPlanCache,
+    observer: Option<&mut DecisionObserver<'_>>,
+    sample_salt: usize,
+    sampled: &mut SampledTerminalProfile,
+    focus: Option<usize>,
+) -> Result<(SeatRows, Vec<FrozenNode>), String> {
     if matches!(strategy, PreparedStrategy::Training(_))
-        && (focus.is_none() || best.is_some() || trace || observer.is_some())
+        && (focus.is_none() || !matches!(best, WalkBest::Fixed) || trace || observer.is_some())
     {
         return Err("local focused training cannot also audit or trace".into());
     }
@@ -398,7 +466,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
         plans: &'a mut FlopPlanCache,
         observer: Option<&'b mut DecisionObserver<'c>>,
         trace: Vec<FrozenNode>,
-        best: Option<usize>,
+        best: WalkBest,
         focus: Option<usize>,
         sample_salt: usize,
         sampled: &'b mut SampledTerminalProfile,
@@ -547,7 +615,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                         }
                         let combine_timer = (kind == 3).then(std::time::Instant::now);
                         for (j, &x) in cv[p].iter().enumerate() {
-                            if self.best == Some(p) {
+                            if self.best.maximizes(p) {
                                 value[p][j] = if a == 0 { x } else { value[p][j].max(x) };
                             } else {
                                 let index = if training {

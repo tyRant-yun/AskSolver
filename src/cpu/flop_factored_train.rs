@@ -3,8 +3,8 @@ use crate::{
     cards::{mask, Combo},
     flop_policy::{Arena, FlopSite, Node},
     frozen_flop::{
-        audit_frozen_flop, walk_prepared, walk_prepared_focus, DecisionTraining, FlopPlanCache,
-        PreparedStrategy, TrainedDecision,
+        audit_frozen_flop, walk_both_best_swept, walk_prepared, walk_prepared_focus,
+        DecisionTraining, FlopPlanCache, PreparedStrategy, TrainedDecision,
     },
     frozen_river::FrozenNode,
     ir::{three_street::FlopTree, two_street::TurnTree},
@@ -301,6 +301,14 @@ impl AuditedTurnTrial<'_, '_> {
             .write_audited_turn(self.header, &self.normalized, &self.values, out)?;
         Ok(true)
     }
+}
+
+#[derive(Clone, Copy)]
+enum TurnAuditWalks {
+    BucketReference,
+    #[cfg(test)]
+    SweepSeparate,
+    SweepDualBest,
 }
 
 pub struct FactoredFlopTrainer<'a> {
@@ -715,13 +723,13 @@ impl<'a> FactoredFlopTrainer<'a> {
     pub fn audit_wide_progress(&mut self) -> Result<Values, String> {
         self.ensure_valid()?;
         let mix = self.mix(&self.average);
-        self.audit_wide_progress_with_mix(&mix, false)
+        self.audit_wide_progress_with_mix(&mix, TurnAuditWalks::BucketReference)
     }
 
     fn audit_wide_progress_with_mix(
         &mut self,
         mix: &[Vec<f64>],
-        swept_showdown: bool,
+        walks: TurnAuditWalks,
     ) -> Result<Values, String> {
         let weights = [&self.weights[0][..], &self.weights[1][..]];
         let ranges = [&self.hands[0][..], &self.hands[1][..]];
@@ -749,7 +757,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             }
         };
         let mut replay = |best| {
-            let strategy = if swept_showdown {
+            let strategy = if !matches!(walks, TurnAuditWalks::BucketReference) {
                 PreparedStrategy::ByIndexSweptShowdown(&select)
             } else {
                 PreparedStrategy::ByIndex(&select)
@@ -773,9 +781,15 @@ impl<'a> FactoredFlopTrainer<'a> {
         };
         let value = replay(None)?;
         let ev = [marginal(0, &value[0]), marginal(1, &value[1])];
-        let b0 = replay(Some(0))?;
-        let b1 = replay(Some(1))?;
-        let best_response = [marginal(0, &b0[0]), marginal(1, &b1[1])];
+        let best_response = if matches!(walks, TurnAuditWalks::SweepDualBest) {
+            let both =
+                walk_both_best_swept(&self.arena, ranges, weights, &select, &mut self.plans)?;
+            [marginal(0, &both[0]), marginal(1, &both[1])]
+        } else {
+            let b0 = replay(Some(0))?;
+            let b1 = replay(Some(1))?;
+            [marginal(0, &b0[0]), marginal(1, &b1[1])]
+        };
         let gap: f64 = best_response.iter().sum::<f64>() / 2.;
         if !gap.is_finite()
             || gap < -1e-7
@@ -845,7 +859,8 @@ impl<'game> FactoredFlopTrainer<'game> {
             return Err("invalid experimental turn result request".into());
         }
         let normalized = self.mix(&self.average);
-        let values = self.audit_wide_progress_with_mix(&normalized, true)?;
+        let values =
+            self.audit_wide_progress_with_mix(&normalized, TurnAuditWalks::SweepDualBest)?;
         Ok(AuditedTurnTrial {
             trainer: self,
             header,
@@ -1316,20 +1331,77 @@ mod turn_audit_sweep_tests {
                 .chain([v.half_nashconv.to_bits()])
                 .collect::<Vec<_>>()
         };
-        let frozen = measure(trainer.audit_wide_progress_with_mix(&mix, false).unwrap());
+        let frozen = measure(
+            trainer
+                .audit_wide_progress_with_mix(&mix, TurnAuditWalks::BucketReference)
+                .unwrap(),
+        );
         // Warm both engines with the identical frozen bank before timed pairs.
         assert_eq!(
             frozen,
-            measure(trainer.audit_wide_progress_with_mix(&mix, true).unwrap())
+            measure(
+                trainer
+                    .audit_wide_progress_with_mix(&mix, TurnAuditWalks::SweepDualBest)
+                    .unwrap()
+            )
+        );
+        assert_eq!(
+            frozen,
+            measure(
+                trainer
+                    .audit_wide_progress_with_mix(&mix, TurnAuditWalks::SweepSeparate)
+                    .unwrap()
+            )
         );
         for i in 0..if with_wide_ranges { 6 } else { 1 } {
-            for sweep in [i % 2 == 1, i % 2 == 0] {
+            for dual in [i % 2 == 1, i % 2 == 0] {
+                let mode = if dual {
+                    TurnAuditWalks::SweepDualBest
+                } else {
+                    TurnAuditWalks::SweepSeparate
+                };
                 let at = std::time::Instant::now();
-                let v = trainer.audit_wide_progress_with_mix(&mix, sweep).unwrap();
+                let v = trainer.audit_wide_progress_with_mix(&mix, mode).unwrap();
                 let elapsed = at.elapsed();
                 assert_eq!(frozen, measure(v));
                 if with_wide_ranges {
-                    println!("audit-frozen\tsweep={sweep}\tus={}", elapsed.as_micros());
+                    println!("audit-frozen\tdual={dual}\tus={}", elapsed.as_micros());
+                }
+            }
+        }
+        if !with_wide_ranges {
+            // Compare every hand before weighted aggregation, including zeros.
+            let ranges = trainer.hands.each_ref().map(Vec::as_slice);
+            let weights = trainer.weights.each_ref().map(Vec::as_slice);
+            let packed = &trainer.packed;
+            let select = |i: usize, j: usize, row: &mut [f64]| {
+                let n = row.len();
+                if n > 1 {
+                    if let Some(b) = packed.offset(i, j, n) {
+                        row.copy_from_slice(&mix[i][b..b + n]);
+                    }
+                }
+            };
+            let both =
+                walk_both_best_swept(&trainer.arena, ranges, weights, &select, &mut trainer.plans)
+                    .unwrap();
+            for p in 0..2 {
+                let (split, _) = walk_prepared::<false, true>(
+                    &trainer.arena,
+                    ranges,
+                    weights,
+                    PreparedStrategy::ByIndexSweptShowdown(&select),
+                    Some(p),
+                    false,
+                    &mut trainer.plans,
+                    None,
+                    0,
+                    &mut Default::default(),
+                )
+                .unwrap();
+                assert_eq!(both[p].len(), split[p].len());
+                for (&got, &expected) in both[p].iter().zip(&split[p]) {
+                    assert_eq!(got.to_bits(), expected.to_bits());
                 }
             }
         }
