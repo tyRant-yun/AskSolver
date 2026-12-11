@@ -29,7 +29,7 @@ if __name__ == "__main__":
         raise RuntimeError(f"unexpected exact result: {result}")
     print(f"IP BR = {result[0]}; illegal clairvoyant BR = {result[1]} centibb")
 
-def audit_snapshot(path):
+def audit_snapshot(path, target_cbb=F(1,5)):
     """Re-open Rust truth artifact; use the five-card oracle and exact rational arithmetic."""
     from collections import defaultdict
     from functools import lru_cache
@@ -129,8 +129,8 @@ def audit_snapshot(path):
     got=ev+br+[quality]
     if max(abs(x-y) for x,y in zip(expected,got))>F(1,10**9) or abs(sum(ev))>F(1,10**9):
         raise ValueError("reopened snapshot evaluation differs")
-    if not 0<=quality<=F(1,5):
-        raise ValueError("snapshot misses 0.1% of 200 centibb")
+    if not 0<=quality<=target_cbb:
+        raise ValueError(f"snapshot misses explicit quality target {target_cbb} centibb")
     print("Turn/river snapshot: rounds =",rows["turn-policy"][0][1],
           "; EV/BR/half NashConv (cbb) =",[round(float(x),12) for x in got],
           "; independently read policy rows =",len(policies))
@@ -139,4 +139,4 @@ def audit_snapshot(path):
 if __name__=="__main__":
     import sys
     if len(sys.argv)>1:
-        audit_snapshot(sys.argv[1])
+        audit_snapshot(sys.argv[1], F(sys.argv[2]) if len(sys.argv)>2 else F(1,5))
