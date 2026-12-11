@@ -88,6 +88,7 @@ pub(crate) fn run(
         )
         .map_err(|e| e.to_string())?;
     }
+    let mut audit_passes = 0;
     while solver.rounds() < count {
         let start = std::time::Instant::now();
         let step = (count - solver.rounds()).min(20);
@@ -102,12 +103,14 @@ pub(crate) fn run(
         };
         total += start.elapsed();
         let start = std::time::Instant::now();
-        let q = solver.audit_wide_progress()?.half_nashconv;
+        let audit = solver.audit_turn_trial(goal)?;
+        audit_passes += 1;
+        let q = audit.half_nashconv();
         ver += start.elapsed();
         writeln!(
             log,
             "progress\t{}\t{q}\ttrain_ms={}\taudit_ms={}\tcfv_regret_us={}",
-            solver.rounds(),
+            audit.rounds(),
             total.as_millis(),
             ver.as_millis(),
             p.cfv_and_regret.as_micros()
@@ -117,7 +120,7 @@ pub(crate) fn run(
         if fused {
             let t = &p.terminal;
             writeln!(log, "phase\tround={}\tfold_n={}\tfold_ns={}\tshow_n={}\tshow_ns={}\tdecision_n={}\tdecision_ns={}\tnormalize_ns={}\treach_ns={}\tcombine_ns={}\tupdate_ns={}\tchance_n={}\tchance_ns={}",
-                solver.rounds(), t.fold_count, t.fold_ns, t.show_count, t.show_ns,
+                audit.rounds(), t.fold_count, t.fold_ns, t.show_count, t.show_ns,
                 t.decision_count, t.decision_ns, t.normalize_ns, t.reach_ns,
                 t.combine_ns, t.update_ns, t.chance_count, t.chance_ns)
                 .and_then(|_| log.flush())
@@ -125,12 +128,22 @@ pub(crate) fn run(
         }
         if fused {
             p.terminal
-                .write_showdown_detail(log, solver.rounds())
+                .write_showdown_detail(log, audit.rounds())
                 .and_then(|_| log.flush())
                 .map_err(|e| e.to_string())?;
         }
-        if q <= goal && solver.write_turn_trial(&model, goal, out)? {
-            return Ok(());
+        if q <= goal {
+            let round = audit.rounds();
+            let started = std::time::Instant::now();
+            if audit.write_if_attained(out)? {
+                let _ = writeln!(
+                    log,
+                    "finalize\tround={round}\taudit_passes={audit_passes}\texport_us={}",
+                    started.elapsed().as_micros()
+                )
+                .and_then(|_| log.flush());
+                return Ok(());
+            }
         }
     }
     Err("turn trial accuracy target not reached".into())

@@ -260,8 +260,52 @@ pub struct FactoredTrainingProfile {
     pub terminal: crate::frozen_flop::SampledTerminalProfile,
 }
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+struct TurnTrialHeader {
+    board: [crate::cards::Card; 4],
+    pot: u32,
+}
+impl TurnTrialHeader {
+    fn from_tree(tree: &TurnTree) -> Self {
+        Self {
+            board: tree.board,
+            pot: tree.turn.pot,
+        }
+    }
+}
+
+/// Read-only snapshot bound to the trainer state just evaluated. Holding this
+/// borrow prevents any further training before the checked bytes are written.
+pub struct AuditedTurnTrial<'policy, 'game> {
+    trainer: &'policy FactoredFlopTrainer<'game>,
+    header: TurnTrialHeader,
+    target: f64,
+    normalized: Vec<Vec<f64>>,
+    values: Values,
+}
+
+impl AuditedTurnTrial<'_, '_> {
+    pub fn rounds(&self) -> usize {
+        self.trainer.rounds()
+    }
+
+    pub fn half_nashconv(&self) -> f64 {
+        self.values.half_nashconv
+    }
+
+    pub fn write_if_attained(self, out: &mut impl std::io::Write) -> Result<bool, String> {
+        if self.half_nashconv() > self.target {
+            return Ok(false);
+        }
+        self.trainer
+            .write_audited_turn(self.header, &self.normalized, &self.values, out)?;
+        Ok(true)
+    }
+}
+
 pub struct FactoredFlopTrainer<'a> {
     model: Option<&'a FlopTree>,
+    turn_header: Option<TurnTrialHeader>,
     arena: Arena,
     rows: [Vec<Hand>; 2],
     hands: [Vec<Combo>; 2],
@@ -355,7 +399,9 @@ impl<'a> FactoredFlopTrainer<'a> {
         if arena.turn_root(model) != 0 || arena.0.len() != model.expanded_nodes {
             return Err("turn trial topology mismatch".into());
         }
-        Ok(Self::from_arena(None, arena, rows))
+        let mut trainer = Self::from_arena(None, arena, rows);
+        trainer.turn_header = Some(TurnTrialHeader::from_tree(model));
+        Ok(trainer)
     }
     fn from_arena(model: Option<&'a FlopTree>, arena: Arena, rows: [Vec<Hand>; 2]) -> Self {
         let hands = rows.each_ref().map(|r| r.iter().map(|x| x.0).collect());
@@ -382,6 +428,7 @@ impl<'a> FactoredFlopTrainer<'a> {
         let average = regret.clone();
         Self {
             model,
+            turn_header: None,
             arena,
             rows,
             hands,
@@ -667,6 +714,11 @@ impl<'a> FactoredFlopTrainer<'a> {
     /// No independent verifier yet at this scale, so it cannot publish a solution.
     pub fn audit_wide_progress(&mut self) -> Result<Values, String> {
         self.ensure_valid()?;
+        let mix = self.mix(&self.average);
+        self.audit_wide_progress_with_mix(&mix)
+    }
+
+    fn audit_wide_progress_with_mix(&mut self, mix: &[Vec<f64>]) -> Result<Values, String> {
         let weights = [&self.weights[0][..], &self.weights[1][..]];
         let ranges = [&self.hands[0][..], &self.hands[1][..]];
         let total: f64 = weights[0]
@@ -683,7 +735,6 @@ impl<'a> FactoredFlopTrainer<'a> {
         if !total.is_finite() || total <= 0. {
             return Err("invalid audit mass".into());
         }
-        let mix = self.mix(&self.average);
         let packed = &self.packed;
         let mut replay = |best| {
             walk_prepared::<false, true>(
@@ -774,26 +825,49 @@ impl<'a> FactoredFlopTrainer<'a> {
     }
 }
 
-impl FactoredFlopTrainer<'_> {
-    /// Candidate policy only, for external replay. It must not be exposed as a
-    /// production solution before a distinct audit reads the completed bytes.
+impl<'game> FactoredFlopTrainer<'game> {
+    /// Candidate policy only. The independent replay of the completed bytes
+    /// remains a separate requirement.
+    pub fn audit_turn_trial(&mut self, target: f64) -> Result<AuditedTurnTrial<'_, 'game>, String> {
+        self.ensure_valid()?;
+        let header = self.turn_header.ok_or("turn trial requires a turn root")?;
+        if self.rounds == 0 || !target.is_finite() || target < 0. {
+            return Err("invalid experimental turn result request".into());
+        }
+        let normalized = self.mix(&self.average);
+        let values = self.audit_wide_progress_with_mix(&normalized)?;
+        Ok(AuditedTurnTrial {
+            trainer: self,
+            header,
+            target,
+            normalized,
+            values,
+        })
+    }
+
     pub fn write_turn_trial(
         &mut self,
         model: &TurnTree,
         target: f64,
         out: &mut impl std::io::Write,
     ) -> Result<bool, String> {
-        if self.model.is_some() || self.rounds == 0 || !target.is_finite() || target < 0. {
-            return Err("invalid experimental turn result request".into());
+        if self.turn_header != Some(TurnTrialHeader::from_tree(model)) {
+            return Err("turn trial result header does not match the trained tree".into());
         }
-        let v = self.audit_wide_progress()?;
-        if v.half_nashconv > target {
-            return Ok(false);
-        }
+        self.audit_turn_trial(target)?.write_if_attained(out)
+    }
+
+    fn write_audited_turn(
+        &self,
+        header: TurnTrialHeader,
+        avg: &[Vec<f64>],
+        v: &Values,
+        out: &mut impl std::io::Write,
+    ) -> Result<(), String> {
         let result = (|| -> std::io::Result<()> {
             writeln!(out, "turn-policy\t2\t{}", self.rounds)?;
-            writeln!(out, "game\t{}", model.turn.pot)?;
-            for c in model.board {
+            writeln!(out, "game\t{}", header.pot)?;
+            for c in header.board {
                 writeln!(out, "board\t{c}")?;
             }
             for (p, row) in self.rows.iter().enumerate() {
@@ -801,7 +875,6 @@ impl FactoredFlopTrainer<'_> {
                     writeln!(out, "hand\t{p}\t{j}\t{}\t{w}", crate::cards::label(h))?;
                 }
             }
-            let avg = self.mix(&self.average);
             for (i, node) in self.arena.0.iter().enumerate() {
                 match node {
                     Node::Decision {
@@ -869,8 +942,7 @@ impl FactoredFlopTrainer<'_> {
             )?;
             out.flush()
         })();
-        result.map_err(|e| e.to_string())?;
-        Ok(true)
+        result.map_err(|e| e.to_string())
     }
 }
 

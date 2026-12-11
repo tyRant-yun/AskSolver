@@ -105,6 +105,8 @@ fn focused_discounted_turn_trial_preserves_policy_value_and_best_responses() {
     let mut active =
         FactoredFlopTrainer::new_turn_trial(&model, [&hands[0], &hands[1]], 256 * 1024 * 1024)
             .unwrap();
+    assert!(active.audit_turn_trial(0.).is_err());
+    assert!(active.audit_turn_trial(f64::NAN).is_err());
     for k in [1, 1, 18, 20] {
         both.advance_turn_dcfr_trial(k).unwrap();
         active.advance_turn_dcfr_focus_trial(k).unwrap();
@@ -123,6 +125,16 @@ fn focused_discounted_turn_trial_preserves_policy_value_and_best_responses() {
         assert!(active
             .write_turn_trial(&model, 100000., &mut row_b)
             .unwrap());
+        let mut proof_bytes = vec![];
+        let proof = active.audit_turn_trial(1e6).unwrap();
+        assert_eq!(proof.half_nashconv().to_bits(), b.half_nashconv.to_bits());
+        assert!(proof.write_if_attained(&mut proof_bytes).unwrap());
+        assert_eq!(row_b, proof_bytes);
+        let mut denied = vec![];
+        let proof = active.audit_turn_trial(0.).unwrap();
+        assert!(proof.half_nashconv() > 0.);
+        assert!(!proof.write_if_attained(&mut denied).unwrap());
+        assert!(denied.is_empty());
         assert_eq!(row_a, row_b);
     }
 }
