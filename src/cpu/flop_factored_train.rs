@@ -218,16 +218,21 @@ pub struct FactoredFlopTrainer<'a> {
 
 impl<'a> FactoredFlopTrainer<'a> {
     pub fn new(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
-        Self::new_bounded(model, ranges, 8)
+        Self::new_bounded(model, ranges, 8, false)
     }
     /// Intermediate research admission only, never used by the ordinary native mode.
     pub fn new_medium_review(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
-        Self::new_bounded(model, ranges, 14)
+        Self::new_bounded(model, ranges, 14, false)
+    }
+    /// Windows job-guarded wide engineering progress only; no snapshot route.
+    pub fn new_wide_progress(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
+        Self::new_bounded(model, ranges, 1_100, true)
     }
     fn new_bounded(
         model: &'a FlopTree,
         ranges: [&[Hand]; 2],
         max_width: usize,
+        wide: bool,
     ) -> Result<Self, String> {
         let board = model.board().iter().fold(0u64, |a, &c| a | (1u64 << c));
         let rows = [
@@ -238,8 +243,11 @@ impl<'a> FactoredFlopTrainer<'a> {
         // New experimental work cap in per-hand public node visits, NOT a relaxation
         // of the normal pair-node CLI cap. No simultaneous release switch.
         if rows.iter().any(|r| r.is_empty() || r.len() > max_width)
-            || model.expanded_nodes.saturating_mul(width) > 1_000_000
-            || (max_width > 8
+            || (wide && (model.expanded_nodes > 130_000 || width > 1_100))
+            || model.expanded_nodes.saturating_mul(width)
+                > if wide { 135_000_000 } else { 1_000_000 }
+            || (!wide
+                && max_width > 8
                 && model
                     .expanded_nodes
                     .saturating_mul(rows[0].len())
@@ -337,7 +345,8 @@ impl<'a> FactoredFlopTrainer<'a> {
     }
 
     pub fn advance(&mut self, rounds: usize, alternating: bool) -> Result<(), String> {
-        self.advance_impl::<false>(rounds, alternating).map(|_| ())
+        self.advance_impl::<false, false>(rounds, alternating)
+            .map(|_| ())
     }
 
     pub fn advance_profiled(
@@ -345,10 +354,20 @@ impl<'a> FactoredFlopTrainer<'a> {
         rounds: usize,
         alternating: bool,
     ) -> Result<FactoredTrainingProfile, String> {
-        self.advance_impl::<true>(rounds, alternating)
+        self.advance_impl::<true, false>(rounds, alternating)
     }
 
-    fn advance_impl<const PROFILE: bool>(
+    pub fn advance_wide_progress(
+        &mut self,
+        rounds: usize,
+    ) -> Result<FactoredTrainingProfile, String> {
+        if self.rounds.saturating_add(rounds) > 2 {
+            return Err("wide progress round ceiling exceeded".into());
+        }
+        self.advance_impl::<true, true>(rounds, true)
+    }
+
+    fn advance_impl<const PROFILE: bool, const FAST_FOLD: bool>(
         &mut self,
         rounds: usize,
         alternating: bool,
@@ -403,7 +422,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                         }
                     };
                 let at = PROFILE.then(std::time::Instant::now);
-                walk_prepared::<PROFILE, false>(
+                walk_prepared::<PROFILE, FAST_FOLD>(
                     &self.arena,
                     [&self.hands[0], &self.hands[1]],
                     [&self.weights[0], &self.weights[1]],
@@ -460,6 +479,74 @@ impl<'a> FactoredFlopTrainer<'a> {
             [&self.weights[0], &self.weights[1]],
             &|site, p, h, a| self.row(&mix, site, p, h, a.len()),
         )
+    }
+    /// Diagnostic evaluation of the trained policy with the factored pass.
+    /// No independent verifier yet at this scale, so it cannot publish a solution.
+    pub fn audit_wide_progress(&mut self) -> Result<Values, String> {
+        self.ensure_valid()?;
+        let weights = [&self.weights[0][..], &self.weights[1][..]];
+        let ranges = [&self.hands[0][..], &self.hands[1][..]];
+        let total: f64 = weights[0]
+            .iter()
+            .zip(ranges[0])
+            .flat_map(|(&w, &h)| {
+                weights[1]
+                    .iter()
+                    .zip(ranges[1])
+                    .filter(move |(_, v)| mask(h) & mask(**v) == 0)
+                    .map(move |(&w2, _)| w * w2)
+            })
+            .sum();
+        if !total.is_finite() || total <= 0. {
+            return Err("invalid audit mass".into());
+        }
+        let mix = self.mix(&self.average);
+        let (packed, sites, indices) = (&self.packed, &self.sites, &self.combo_indices);
+        let mut replay = |best| {
+            walk_prepared::<false, true>(
+                &self.arena,
+                ranges,
+                weights,
+                &|site, p, h, a| {
+                    let n = a.len();
+                    if n == 1 {
+                        return vec![1.];
+                    }
+                    let i = sites[&site];
+                    packed
+                        .offset(i, indices[p][&h], n)
+                        .map_or_else(|| vec![1. / n as f64; n], |b| mix[i][b..b + n].to_vec())
+                },
+                best,
+                false,
+                &mut self.plans,
+                None,
+                0,
+                &mut Default::default(),
+            )
+            .map(|v| v.0)
+        };
+        let marginal = |p: usize, v: &[f64]| -> f64 {
+            v.iter().zip(weights[p]).map(|(x, w)| x * w / total).sum()
+        };
+        let value = replay(None)?;
+        let ev = [marginal(0, &value[0]), marginal(1, &value[1])];
+        let b0 = replay(Some(0))?;
+        let b1 = replay(Some(1))?;
+        let best_response = [marginal(0, &b0[0]), marginal(1, &b1[1])];
+        let gap: f64 = best_response.iter().sum::<f64>() / 2.;
+        if !gap.is_finite()
+            || gap < -1e-7
+            || !ev.iter().chain(&best_response).all(|x| x.is_finite())
+            || ev.iter().sum::<f64>().abs() > 1e-7
+        {
+            return Err("wide progress audit failed accounting".into());
+        }
+        Ok(Values {
+            ev,
+            best_response,
+            half_nashconv: gap.max(0.),
+        })
     }
     /// Independent pair evaluator for a frozen strategy; not used during training.
     pub fn pair_audit(&self, budget: usize) -> Result<Values, String> {

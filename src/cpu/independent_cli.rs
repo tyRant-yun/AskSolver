@@ -22,6 +22,7 @@ fn source_commit() -> Result<&'static str, String> {
 fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<(), String> {
     let commit = source_commit()?;
     let mut memory_guard = None;
+    let mut memory_cap = 0usize;
     let args = match args {
         [flag, bytes, mode, tail @ ..]
             if flag == "--memory-limit"
@@ -35,6 +36,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                         | "flop-capacity-stdin"
                         | "flop-capacity-compact-stdin"
                         | "flop-uniform-review-stdin"
+                        | "flop-wide-progress-stdin"
                 ) =>
         {
             let limit = bytes
@@ -44,6 +46,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                 return Err("memory-limit: unsupported byte count".into());
             }
             memory_guard = Some(native_memory::Limit::install(limit)?);
+            memory_cap = limit;
             writeln!(log, "memory-limit	{limit}").map_err(|e| e.to_string())?;
             log.flush().map_err(|e| e.to_string())?;
             &args[2..2 + 1 + tail.len()]
@@ -60,6 +63,9 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         }
         [mode] if mode == "flop-uniform-review-stdin" && _hold_guard.is_some() => {
             flop_capacity_stdin::uniform(io::stdin().lock(), out)?;
+        }
+        [mode] if mode == "flop-wide-progress-stdin" && _hold_guard.is_some() => {
+            flop_capacity_stdin::wide_progress(io::stdin().lock(), out, log, memory_cap)?;
         }
         [mode] if mode == "--describe" => {
             writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1"]}}"#)

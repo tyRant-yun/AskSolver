@@ -6,7 +6,8 @@ import {readFileSync,writeFileSync,mkdtempSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-const [native,reference,uniformProfile]=process.argv.slice(2);
+const [native,reference,uniformProfile,training]=process.argv.slice(2);
+assert.ok(training===undefined||training==="--train-progress");
 assert.ok(!uniformProfile||uniformProfile==="check-flop");
 if(!native||!reference) throw Error("usage: node benchmarks/hu_3bet_full_flop_capacity.mjs NATIVE_EXE LOCAL_HU_REFERENCE_JSON");
 const sha=b=>createHash("sha256").update(b).digest("hex");
@@ -65,8 +66,9 @@ for(const [id,menus] of profiles) {
     const [name,n]=v.split("="); return [name,Number(n)];
   })):null;
   const actionBankBytes=metrics?metrics.live_actions*8:undefined;
-  const uniform=id===uniformProfile ? await probe("flop-uniform-review-stdin",frame,536870912,120_000) : undefined;
-  results[id]={menus,frameSha256:sha(frame),current,compact,metrics,uniform,
+  const uniform=id===uniformProfile && !training ? await probe("flop-uniform-review-stdin",frame,536870912,120_000) : undefined;
+  const trained=id===uniformProfile && training ? await probe("flop-wide-progress-stdin",frame,2147483648,180_000) : undefined;
+  results[id]={menus,frameSha256:sha(frame),current,compact,metrics,uniform,trained,
     packedThreeF64ActionBanksBytes:actionBankBytes===undefined?undefined:3*actionBankBytes,
     hypotheticalPackedTwoF32ActionBanksBytes:actionBankBytes===undefined?undefined:actionBankBytes};
 }
