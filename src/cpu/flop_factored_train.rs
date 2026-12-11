@@ -592,3 +592,111 @@ pub fn diagnose_factored_capacity(
     );
     Ok(out)
 }
+
+/// Exact strategy-bank census without allocating an expanded arena.
+/// A fixed legal private hand is live on 47 turn cards (49 minus two)
+/// and 47*46 ordered turn/river histories, regardless of betting history.
+pub fn diagnose_compact_capacity(
+    model: &FlopTree,
+    ranges: [&[Hand]; 2],
+) -> Result<FactoredCapacity, String> {
+    let board = model.board().iter().fold(0u64, |m, c| m | (1 << c));
+    let rows = [
+        checked_hands(ranges[0], board)?,
+        checked_hands(ranges[1], board)?,
+    ];
+    let width = rows.each_ref().map(Vec::len);
+    let hand_slots = model
+        .expanded_nodes
+        .checked_mul(width.iter().sum::<usize>())
+        .ok_or("compact hand-slot count overflow")?;
+    hand_slots
+        .checked_mul(10)
+        .ok_or("compact action-slot count overflow")?;
+    let mut out = FactoredCapacity {
+        public_nodes: model.expanded_nodes,
+        all_node_hand_slots: hand_slots,
+        forced_decisions: 0,
+        dense_action_slots: 0,
+        live_action_slots: 0,
+    };
+    let mut count = |tree: &crate::ir::Tree, public_cards: usize, unblocked_cards: usize| {
+        use crate::ir::Kind;
+        for n in tree.nodes() {
+            if let Kind::Decision(p) = n.kind {
+                if n.edges.len() == 1 {
+                    out.forced_decisions += public_cards;
+                } else {
+                    out.dense_action_slots += public_cards * width[p] * n.edges.len();
+                    out.live_action_slots += unblocked_cards * width[p] * n.edges.len();
+                }
+            }
+        }
+    };
+    count(&model.flop, 1, 1);
+    let turn_card = (0..52).find(|c| board & (1u64 << c) == 0).unwrap();
+    let river_card = (0..52)
+        .find(|&c| c != turn_card && board & (1u64 << c) == 0)
+        .unwrap();
+    for (i, node) in model.flop.nodes().iter().enumerate() {
+        if !matches!(node.kind, crate::ir::Kind::Showdown) {
+            continue;
+        }
+        if let Some(turn) = model.turn_tree(i, turn_card)? {
+            count(&turn.turn, 49, 47);
+            for (j, n) in turn.turn.nodes().iter().enumerate() {
+                if matches!(n.kind, crate::ir::Kind::Showdown) {
+                    if let Some(river) = turn.river_edge(j, river_card).and_then(|e| e.betting) {
+                        count(river, 49 * 48, 47 * 46);
+                    }
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+#[cfg(test)]
+mod compact_capacity_tests {
+    use super::*;
+    #[test]
+    fn compact_exact_counts_match_expanded_board_masks() {
+        use crate::{
+            cards::{card, combo},
+            ir::Rules,
+        };
+        let board = ["8h", "7d", "2c"].map(|s| card(s).unwrap());
+        let a = [(combo("AcAd").unwrap(), 0.8), (combo("KdAs").unwrap(), 0.2)];
+        let b = [
+            (combo("QcQd").unwrap(), 1.0),
+            (combo("AcKh").unwrap(), 0.9),
+            (combo("4s5c").unwrap(), 0.5),
+        ];
+        let wager = Rules {
+            pot: 200,
+            stacks: [150; 2],
+            minimum: 10,
+            raise_cap: 0,
+            bets: [vec![3300, 10000], vec![5000]],
+            raises: [vec![], vec![]],
+        };
+        let passive = Rules {
+            pot: 200,
+            stacks: [150; 2],
+            minimum: 10,
+            raise_cap: 0,
+            bets: [vec![], vec![]],
+            raises: [vec![], vec![]],
+        };
+        for terms in [&passive, &wager] {
+            let model = FlopTree::build(board, &wager, terms, &passive, 250_000).unwrap();
+            let full = diagnose_factored_capacity(&model, [&a, &b]).unwrap();
+            let c = diagnose_compact_capacity(&model, [&a, &b]).unwrap();
+            assert_eq!(c.public_nodes, full.public_nodes);
+            assert_eq!(c.all_node_hand_slots, full.all_node_hand_slots);
+            assert_eq!(c.forced_decisions, full.forced_decisions);
+            assert_eq!(c.live_action_slots, full.live_action_slots);
+            assert_eq!(c.dense_action_slots, full.dense_action_slots);
+        }
+    }
+}

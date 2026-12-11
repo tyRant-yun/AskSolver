@@ -2,7 +2,9 @@
 #[path = "postflop_args.rs"]
 mod postflop_args;
 use riverline_river_cpu::{
-    cards::card, flop_factored_train::diagnose_factored_capacity, ir::three_street::FlopTree,
+    cards::card,
+    flop_factored_train::{diagnose_compact_capacity, diagnose_factored_capacity},
+    ir::three_street::FlopTree,
 };
 use std::io::{Read, Write};
 
@@ -39,6 +41,14 @@ fn fields(input: impl Read) -> Result<Vec<String>, String> {
 }
 
 pub(crate) fn run(input: impl Read, out: &mut impl Write) -> Result<(), String> {
+    census(input, out, false)
+}
+
+pub(crate) fn compact(input: impl Read, out: &mut impl Write) -> Result<(), String> {
+    census(input, out, true)
+}
+
+fn census(input: impl Read, out: &mut impl Write, compact: bool) -> Result<(), String> {
     let fields = fields(input)?;
     let [board, pot, stack, minimum, oop, ip, flop, turn, river] = fields.as_slice() else {
         return Err("invalid capacity frame fields".into());
@@ -66,9 +76,13 @@ pub(crate) fn run(input: impl Read, out: &mut impl Write) -> Result<(), String> 
         &rules(flop)?,
         &rules(turn)?,
         &rules(river)?,
-        250_000,
+        if compact { 100_000_000 } else { 250_000 },
     )?;
-    let d = diagnose_factored_capacity(&tree, [&ranges[0], &ranges[1]])?;
+    let d = if compact {
+        diagnose_compact_capacity(&tree, [&ranges[0], &ranges[1]])?
+    } else {
+        diagnose_factored_capacity(&tree, [&ranges[0], &ranges[1]])?
+    };
     writeln!(out, "flop-capacity/1\toop={}\tip={}\tnodes={}\tforced={}\thand_slots={}\tdense_actions={}\tlive_actions={}",
         ranges[0].len(),ranges[1].len(),d.public_nodes,d.forced_decisions,d.all_node_hand_slots,
         d.dense_action_slots,d.live_action_slots).map_err(|e|e.to_string())
