@@ -1,0 +1,107 @@
+{
+  "train_cell_bytes": 4,
+  "cases": {
+    "original": {
+      "comparison": {
+        "action_probabilities": 5250203,
+        "deltas_ge_0p1": 11171,
+        "max_abs_probability_delta": 0.998213370598692,
+        "mean_abs_probability_delta": 0.0017717737643381214,
+        "native_gap_cbb": [
+          1.9975773135002166,
+          1.9927193698360934
+        ],
+        "policy_rows": 2033827,
+        "root_action_probabilities": 1728,
+        "root_max_abs_delta": 0.022829634259593168,
+        "root_mean_abs_delta": 0.0009147919314214097,
+        "rounds": [
+          180,
+          180
+        ]
+      },
+      "independent": {
+        "rounds": 180,
+        "nodes": 11115,
+        "ranges": [
+          576,
+          407
+        ],
+        "policy_rows": 2033827,
+        "ev": [
+          -15.203971949933795,
+          15.203971949933697
+        ],
+        "br": [
+          -12.949122442243146,
+          16.934561181915548
+        ],
+        "half_nashconv_cbb": 1.992719369836201,
+        "root": [
+          "Check",
+          "Bet(660)",
+          "Bet(1500)"
+        ],
+        "facing": [
+          "Fold",
+          "Call",
+          "Raise(1650)"
+        ]
+      },
+      "single_run_wall_ms": 38730,
+      "cap_bytes": 1073741824,
+      "frame_sha256": "17a5893681aff194e82eea24ac8d9455c18934e745fe35e6f0af2af0a498cb92"
+    },
+    "paired": {
+      "comparison": {
+        "action_probabilities": 3659520,
+        "deltas_ge_0p1": 8728,
+        "max_abs_probability_delta": 0.999585893786981,
+        "mean_abs_probability_delta": 0.0015064147985280375,
+        "native_gap_cbb": [
+          2.390782331172476,
+          2.388382563499696
+        ],
+        "policy_rows": 1441536,
+        "root_action_probabilities": 1056,
+        "root_max_abs_delta": 0.012494197410300598,
+        "root_mean_abs_delta": 0.0005405694301483796,
+        "rounds": [
+          180,
+          180
+        ]
+      },
+      "independent": {
+        "rounds": 180,
+        "nodes": 9963,
+        "ranges": [
+          352,
+          416
+        ],
+        "policy_rows": 1441536,
+        "ev": [
+          0.9697833289733218,
+          -0.9697833289734059
+        ],
+        "br": [
+          3.6342469374233857,
+          1.1425181895756533
+        ],
+        "half_nashconv_cbb": 2.3883825634995195,
+        "root": [
+          "Check",
+          "Bet(792)",
+          "Bet(1800)"
+        ],
+        "facing": [
+          "Fold",
+          "Call",
+          "Raise(1980)"
+        ]
+      },
+      "single_run_wall_ms": 27869,
+      "cap_bytes": 1073741824,
+      "frame_sha256": "d8b8ea7f66e3b565d37fd0bcde9d6b0589eb27c0b7574e5da1d90475df8807b7"
+    }
+  }
+}

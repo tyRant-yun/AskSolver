@@ -13,6 +13,7 @@
 | M13/14/15 | [去重复内审](M13-AUDIT-ONCE.md)、[审计摊牌扫描](M14-AUDIT-SHOWDOWN-SWEEP.md)、[共享最佳响应遍历](M15-DUAL-BEST-RESPONSE.md) | 区分冻结审计、整树回放和独立重算；M15 是现行研究基线。 |
 | M16/17 | [稀疏摊牌](M16-POSITIVE-SHOWDOWN-SWEEP.md)、[弃牌索引](M17-FOLD-OVERLAP-INDEX.md) | 复验或长跑未确认端到端收益，未采用。 |
 | M18 | [发牌子树并行](M18-CHANCE-PARTITION.md) | 有六组 1/2/4 worker 原始数据、逐位验算和训练状态所有权试验；未并行训练。 |
+| M20 | [双 f32 训练表](M20-F32-TRAINING-BANKS.md) | 同帧转牌对照、真实状态宽度、精度与逐动作差异；下一轮三街分片按 f32 预算。 |
 
 以上多数是 **Riverline 不同实现的消融**。Postflop Solver 的源码对照说明设计来源；没有同一三街树、范围、精度和硬件下，两边均跑完的端到端数据。已有 [benchmark 入口](../../benchmarks/README.md)、[实验协议](../../benchmarks/PROTOCOL.md)、[结果目录](../../benchmarks/results/) 和 [图表目录](../../benchmarks/figures/)。图、原始数据和一键复现尚未为每轮配齐。失败运行要保留，缺失数据不可补估。先补影响取舍的证据，再统一中英入口和术语。
 
