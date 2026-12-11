@@ -145,6 +145,21 @@ def chart_data():
                for r in read_json(name)["seats"]])
 
 
+    observations=read_csv("wide-turn-training")
+    selected={}
+    for row in observations:
+        if int(row["iteration"]) in (20,80,140,180):
+            selected.setdefault(int(row["iteration"]),[]).append((float(row["half_nashconv_cbb"]),row["rule"]))
+    yield svg("wide-turn-convergence", "Wide turn: CFR+ vs discounted regret",
+              "Half-NashConv (cbb) | target 2 cbb | same 576 x 407 shape | logarithmic bars",
+              [(f"Round {step}", readings) for step,readings in sorted(selected.items())], "log")
+    summary=read_json("wide-turn-summary")
+    yield svg("wide-turn-focus", "Wide turn: same discounted policy, less work",
+              "Seconds | sequential engineering runs | independent Python replay excluded",
+              [("Native start to saved candidate",[(summary[rule]["ms"]/1000,rule) for rule in ("dcfr","dcfr-focus")]),
+               ("Training up to 180 rounds",[(max(float(r["train_ms"]) for r in observations if r["rule"]==rule)/1000,rule) for rule in ("dcfr","dcfr-focus")])])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")

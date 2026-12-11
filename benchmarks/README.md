@@ -15,6 +15,8 @@ Start with the experiment table, not the fastest number. Each figure links to th
 | [Restricted legacy CUDA rule ablation](figures/restricted-cuda-ablation.svg) | [CSV](results/restricted-cuda-ablation.csv) | Compare wall time for DCFR and CFR+ in each restricted river/turn profile. Raw rows preserve rounds, update time, transfer volume and memory to separate convergence from overhead. This is not independent CUDA or general three-street support. |
 | [Wide HU 3-bet CUDA terminal batch](figures/hu-3bet-cuda-terminal-batch-20261211.svg) | [JSON](results/hu-3bet-cuda-terminal-batch-20261211.json) | Compare eight separate rows with one eight-row launch per seat. Seven measurements after setup on an RTX 4060 Laptop GPU; raw includes host clock, device-array bytes and numerical error. No private weights are in the file. [Harness](hu_3bet_cuda_terminal_batch.py). |
 
+| [Wide turn convergence](figures/wide-turn-convergence.svg) · [active-seat ablation](figures/wide-turn-focus.svg) | [Curve CSV](results/wide-turn-training.csv) · [summary JSON](results/wide-turn-summary.json) | Separate the update rule from the traversal. CFR+ missed the threshold; the two discounted runs emitted byte-identical snapshots, with different time spent in training. No 10× claim; independent replay and old native-format sizes have different boundaries. [Harness](hu_wide_turn_trial.mjs) · [checks](../src/cpu/TURN.md#full-two-street-turn-trial-on-576--407-intact-combinations). |
+
 ![Wide HU 3-bet terminal microbenchmark: median device time, separate vs batched launches by seat](figures/hu-3bet-cuda-terminal-batch-20261211.svg)
 
 ## Map from research questions to harnesses

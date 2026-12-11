@@ -18,12 +18,13 @@
 | Six-node frozen river, seven fresh-process pairs per target | At 0.5 cbb, solve + artifact: legacy 6.50 ms, independent 7.54 ms; first usable root: 17.38 vs 8.36 ms. | These are fixed costs on a tiny game, not full-tree throughput. The 0.2 cbb cut is slower on the new path. |
 | Separate six-node memory pilot, 0.2 cbb | Old DCFR vs independent CFR+: 5.94 vs 4.78 MiB median peak working set across seven pairs. | Solve subprocess only; no product host, query process, or full tree. |
 | Wide HU 3-bet river, 551 × 386 starting combos | Legacy about 23–30 ms vs independent about 0.54 s in the recorded comparison; reached 0.06093% vs 0.08165% of root pot respectively. | The new wide river did not beat the legacy baseline on this workload. |
+| Wide HU 3-bet turn, 576 × 407 combos | Experimental DCFR reached 0.09988% after 180 rounds; active-seat traversal gave the byte-identical candidate in 47.38 s vs 68.22 s. | The archived old engine saved in about 6.05 s on the matched request. The new 138.6 MB TSV is not a storage win or a desktop release. |
 | Three-street HU single-raised pot, 730 × 1,004 input combos | Two opening sizings per street and up to one raise: 4,929,966 nodes in the structural census. The smaller BB-first-check variant timed out before reaching the gate or writing an archive. | No complete baseline or independent solve for this workload; no speedup figure. |
 | CUDA terminal-row batch, 8 rows per seat | Median device span fell from 0.246 to 0.031 ms (seat 0) and 0.365 to 0.049 ms (seat 1) on one RTX 4060 Laptop GPU. | This times terminal batch execution, not CFR training, uploads or end-to-end solve. |
 
 ![Paired river pilot: different conclusions for solve time and first usable root across precision gates](benchmarks/figures/matched-river-pilot-20261211.svg)
 
-See the [benchmark atlas](benchmarks/README.md) for all eight raw datasets and corresponding charts, [head-to-head protocol and limitations](benchmarks/HEAD-TO-HEAD.md), and [GPU acceptance criteria](benchmarks/PERFORMANCE-GPU-ACCEPTANCE.md). The 10× and 100× targets are not achieved results.
+See the [benchmark atlas](benchmarks/README.md) for raw datasets and corresponding charts, [head-to-head protocol and limitations](benchmarks/HEAD-TO-HEAD.md), and [GPU acceptance criteria](benchmarks/PERFORMANCE-GPU-ACCEPTANCE.md). The 10× and 100× targets are not achieved results.
 
 ## Reproduce
 
