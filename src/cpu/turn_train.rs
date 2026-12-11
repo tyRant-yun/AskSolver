@@ -122,6 +122,7 @@ fn walk(
     delta: &mut [Vec<f64>],
     sum: &mut [Vec<f64>],
     t: f64,
+    active: Option<usize>,
 ) -> f64 {
     match &nodes[idx] {
         Node::Fold { seat, amount } => {
@@ -136,7 +137,18 @@ fn walk(
             .iter()
             .filter(|(card, _)| d.blocked & (1u64 << card) == 0)
             .map(|(_, next)| {
-                walk(nodes, *next, d, chance / 44., reach, profile, delta, sum, t) / 44.
+                walk(
+                    nodes,
+                    *next,
+                    d,
+                    chance / 44.,
+                    reach,
+                    profile,
+                    delta,
+                    sum,
+                    t,
+                    active,
+                ) / 44.
             })
             .sum(),
         Node::Act { actor, edges, .. } => {
@@ -149,16 +161,19 @@ fn walk(
                 let mut next_reach = reach;
                 next_reach[p] *= prob;
                 child.push(walk(
-                    nodes, next, d, chance, next_reach, profile, delta, sum, t,
+                    nodes, next, d, chance, next_reach, profile, delta, sum, t, active,
                 ));
             }
             let mean: f64 = child.iter().zip(probs).map(|(v, p)| v * p).sum();
             let sign = if p == 0 { 1. } else { -1. };
-            for a in 0..k {
-                delta[idx][off + a] += sign * d.mass * chance * reach[1 - p] * (child[a] - mean);
-                // Private/chance multiplicity at a public information set is fixed across
-                // iterations. Dividing the final row normalizes it out.
-                sum[idx][off + a] += t * d.mass * chance * reach[p] * probs[a];
+            if active.is_none_or(|seat| seat == p) {
+                for a in 0..k {
+                    delta[idx][off + a] +=
+                        sign * d.mass * chance * reach[1 - p] * (child[a] - mean);
+                    // Private/chance multiplicity is fixed across rounds and
+                    // normalizes out of the exported average policy.
+                    sum[idx][off + a] += t * d.mass * chance * reach[p] * probs[a];
+                }
             }
             mean
         }
@@ -244,36 +259,51 @@ impl<'a> TurnTrainer<'a> {
     pub fn train(&mut self, rounds: usize) {
         for _ in 0..rounds {
             self.rounds += 1;
-            let profile: Vec<Vec<f64>> = self
-                .nodes
-                .iter()
-                .enumerate()
-                .map(|(i, n)| match n {
-                    Node::Act { edges, .. } => self.regret[i]
-                        .chunks(edges.len())
-                        .flat_map(normalize)
-                        .collect(),
-                    _ => Vec::new(),
-                })
-                .collect();
-            let mut delta: Vec<_> = self.regret.iter().map(|r| vec![0.; r.len()]).collect();
-            for d in &self.deals {
-                walk(
-                    &self.nodes,
-                    0,
-                    d,
-                    1.,
-                    [1.; 2],
-                    &profile,
-                    &mut delta,
-                    &mut self.sum,
-                    self.rounds as f64,
-                );
-            }
-            for (r, d) in self.regret.iter_mut().zip(delta) {
-                for (x, y) in r.iter_mut().zip(d) {
-                    *x = (*x + y).max(0.);
-                }
+            self.advance_seat(None);
+        }
+    }
+
+    /// Research-only schedule. Rebuild the policy after one seat updates and
+    /// charge both exact-deal traversals to the same native work envelope.
+    pub fn train_alternating_reference(&mut self, rounds: usize) {
+        for _ in 0..rounds {
+            self.rounds += 1;
+            self.advance_seat(Some(0));
+            self.advance_seat(Some(1));
+        }
+    }
+
+    fn advance_seat(&mut self, active: Option<usize>) {
+        let profile: Vec<Vec<f64>> = self
+            .nodes
+            .iter()
+            .enumerate()
+            .map(|(i, n)| match n {
+                Node::Act { edges, .. } => self.regret[i]
+                    .chunks(edges.len())
+                    .flat_map(normalize)
+                    .collect(),
+                _ => Vec::new(),
+            })
+            .collect();
+        let mut delta: Vec<_> = self.regret.iter().map(|r| vec![0.; r.len()]).collect();
+        for d in &self.deals {
+            walk(
+                &self.nodes,
+                0,
+                d,
+                1.,
+                [1.; 2],
+                &profile,
+                &mut delta,
+                &mut self.sum,
+                self.rounds as f64,
+                active,
+            );
+        }
+        for (r, d) in self.regret.iter_mut().zip(delta) {
+            for (x, y) in r.iter_mut().zip(d) {
+                *x = (*x + y).max(0.);
             }
         }
     }

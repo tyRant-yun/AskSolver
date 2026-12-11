@@ -6,7 +6,9 @@ import {join} from "node:path";
 import {promisify} from "node:util";
 import assert from "node:assert/strict";
 
-const [binary,source]=process.argv.slice(2);
+const [binary,source,variant]=process.argv.slice(2);
+assert.ok(variant===undefined||variant==="--strict");
+const strict=variant==="--strict", mode=strict?"turn-alternating-review":"turn";
 if(!binary||!source) throw Error("usage: node benchmarks/hu_3bet_multisize_example.mjs NATIVE_EXE HU_PREFLOP_REFERENCE_JSON");
 const hash=b=>createHash("sha256").update(b).digest("hex");
 const input=readFileSync(source), data=JSON.parse(input.toString("utf8"));
@@ -30,7 +32,7 @@ const ranges=selected.map((side,p)=>side.map(h=>{
   assert.ok(Number.isInteger(w)&&w>0&&w<=10_000);
   return {combo:h,weight:w/10_000};
 }));
-const pot=2000, stack=9000, minimum=100, maxRounds=300, qualityCbb=10, memory=128*1024**2;
+const pot=2000, stack=9000, minimum=100, maxRounds=strict?220:300, qualityCbb=strict?2:10, memory=128*1024**2;
 const turn="0/3300,5000,7500,10000/5000,10000/-/-";
 const river="0/5000/5000/-/-";
 const args=[board.join(","),String(pot),String(stack),String(minimum),
@@ -42,7 +44,7 @@ const version=JSON.parse(identity);
 assert.ok(version.capabilities.includes("bounded-turn-tsv/2"));
 const root=mkdtempSync(join(tmpdir(),"riverline-hu-3bet-multisize-"));
 const t=performance.now();
-const {stdout,stderr}=await invoke(binary,["--memory-limit",String(memory),"turn",...args],{...options,encoding:"buffer"});
+const {stdout,stderr}=await invoke(binary,["--memory-limit",String(memory),mode,...args],{...options,encoding:"buffer"});
 const elapsedMs=Math.round(performance.now()-t);
 const trace=stderr.toString("utf8");
 assert.ok(trace.startsWith("memory-limit\t"+memory+"\n"));
@@ -54,7 +56,7 @@ assert.ok(Number.isFinite(quality)&&quality>=0&&quality<=qualityCbb);
 const receipt={root,version,inputReferenceFileSha256:hash(input),inputReferenceSourceSha256:data.sourceSha256,
   position:["BB/OOP","SB/IP"],preflop:"SB open 2.5bb, BB 3-bet 10bb, SB call",
   flopAssumption:"check/check on 8h 7d 2c; no flop strategy conditioning",board,pot,stack,minimum,ranges,
-  turn,river,maxRounds,qualityCbb,memory,elapsedMs,quality,rounds:Number(rows[0][2]),snapshotSha256:hash(stdout)};
+  turn,river,mode,maxRounds,qualityCbb,memory,elapsedMs,quality,rounds:Number(rows[0][2]),snapshotSha256:hash(stdout)};
 writeFileSync(join(root,"snapshot.tsv"),stdout,{flag:"wx"});
 writeFileSync(join(root,"native.log"),stderr,{flag:"wx"});
 writeFileSync(join(root,"receipt.json"),JSON.stringify(receipt,null,2),{flag:"wx"});

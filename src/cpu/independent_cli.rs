@@ -28,6 +28,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                 && matches!(
                     mode.as_str(),
                     "turn"
+                        | "turn-alternating-review"
                         | "flop"
                         | "flop-factored"
                         | "flop-medium-review"
@@ -57,6 +58,9 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                 .map_err(|e| e.to_string())?;
         }
         [mode, tail @ ..] if mode == "turn" => turn_export::run(tail, out, log)?,
+        [mode, tail @ ..] if mode == "turn-alternating-review" && _hold_guard.is_some() => {
+            turn_export::run_schedule(tail, out, log, true)?;
+        }
         [mode, tail @ ..] if mode == "flop" && tail.len() == 11 => {
             // Fixed production-facing boundary for now. No reference/shape switches.
             flop_export::run(tail, out, log)?;

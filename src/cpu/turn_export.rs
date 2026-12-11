@@ -10,6 +10,15 @@ pub(crate) fn run(
     out: &mut impl Write,
     log: &mut impl Write,
 ) -> Result<(), String> {
+    run_schedule(args, out, log, false)
+}
+
+pub(crate) fn run_schedule(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+    alternating: bool,
+) -> Result<(), String> {
     let [board, pot, stack, minimum, oop, ip, t, r, rounds, goal] = args else {
         return Err(
             "usage: turn-export BOARD POT STACK MIN OOP IP TURN RIVER ROUNDS TARGET_CBB".into(),
@@ -44,7 +53,8 @@ pub(crate) fn run(
         .expanded_nodes
         .saturating_mul(a.len())
         .saturating_mul(b.len());
-    if upper.saturating_mul(rounds) > 50_000_000 {
+    let charged_rounds = rounds.saturating_mul(if alternating { 2 } else { 1 });
+    if upper.saturating_mul(charged_rounds) > 50_000_000 {
         return Err("bounded turn process work budget exceeded".into());
     }
     let mut trainer = TurnTrainer::new(&tree, [&a, &b], 200_000)?;
@@ -62,7 +72,11 @@ pub(crate) fn run(
         if trainer.rounds() == rounds {
             return Err("accuracy target not reached".into());
         }
-        trainer.train((rounds - trainer.rounds()).min(100));
+        if alternating {
+            trainer.train_alternating_reference((rounds - trainer.rounds()).min(20));
+        } else {
+            trainer.train((rounds - trainer.rounds()).min(100));
+        }
     }
 }
 
