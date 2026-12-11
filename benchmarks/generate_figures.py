@@ -145,6 +145,15 @@ def chart_data():
                for r in read_json(name)["seats"]])
 
 
+    readings = read_csv("turn-chance-frozen-br")
+    yield svg("turn-chance-frozen-br", "River-deal subtrees: frozen best responses",
+              "Median wall time (ms) | same 352 x 416 frozen policy | six paired groups",
+              [("Best-response traversal only", [
+                  (median(int(r["wall_us"]) / 1000 for r in readings
+                          if int(r["workers"]) == workers), f"{workers} worker(s)")
+                  for workers in (1, 2, 4)
+              ])])
+
     observations=read_csv("wide-turn-training")
     selected={}
     for row in observations:

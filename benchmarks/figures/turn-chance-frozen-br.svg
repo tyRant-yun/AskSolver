@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="920" height="212" viewBox="0 0 920 212" role="img" aria-labelledby="t d">
+<title id="t">River-deal subtrees: frozen best responses</title><desc id="d">Median wall time (ms) | same 352 x 416 frozen policy | six paired groups. Best-response traversal only: 1 worker(s) 55.9455, 2 worker(s) 31.8605, 4 worker(s) 19.0155</desc>
+<rect width="920" height="212" fill="#f5f8f7" rx="18"/>
+<g font-family="system-ui,sans-serif" fill="#172b32">
+<text x="32" y="40" font-size="25" font-weight="700">River-deal subtrees: frozen best responses</text>
+<text x="32" y="66" font-size="14" fill="#39505a">Median wall time (ms) | same 352 x 416 frozen policy | six paired groups</text>
+<text x="32" y="102" font-size="15" font-weight="700">Best-response traversal only</text>
+<text x="32" y="131" font-size="12">1 worker(s)</text>
+<rect x="205" y="119" width="530" height="15" rx="3" fill="#116a67"/>
+<text x="745" y="131" font-size="12">55.95</text>
+<text x="32" y="155" font-size="12">2 worker(s)</text>
+<rect x="205" y="143" width="301" height="15" rx="3" fill="#ac4d23"/>
+<text x="516" y="155" font-size="12">31.86</text>
+<text x="32" y="179" font-size="12">4 worker(s)</text>
+<rect x="205" y="167" width="180" height="15" rx="3" fill="#4f62a1"/>
+<text x="395" y="179" font-size="12">19.02</text>
+</g></svg>

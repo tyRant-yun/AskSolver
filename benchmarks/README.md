@@ -1,5 +1,8 @@
 # Benchmark atlas
 
+[Windows CPU research evidence index / CPU 性能研究证据索引](../docs/research/PERFORMANCE-EVIDENCE-INDEX.md)
+
+
 Start with the experiment table, not the fastest number. Each figure links to the original machine-readable evidence. Static SVGs are generated using Python standard library only; run `python -B benchmarks/generate_figures.py` or use `--check` to detect stale figures. This rerenders the charts and never starts a solver.
 
 ## Committed measurements
