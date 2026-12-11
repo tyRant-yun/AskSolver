@@ -444,6 +444,10 @@ impl RiverTerminalPlan {
     }
 }
 
+#[path = "terminal_sweep_trial.rs"]
+mod sweep_trial;
+pub(crate) use sweep_trial::{SweepPlan, SweepScratch};
+
 #[cfg(test)]
 #[path = "tests/fixtures/hu_capacity.rs"]
 mod wide_fixture;
@@ -686,6 +690,8 @@ mod tests {
         let plans: [_; 2] = std::array::from_fn(|p| {
             RiverTerminalPlan::new(board, &hands[p], &hands[1 - p]).unwrap()
         });
+        let sweeps = plans.each_ref().map(SweepPlan::new);
+        let mut sweep_scratch = SweepScratch::default();
         let board_mask = board.into_iter().fold(0u64, |m, c| m | (1u64 << c));
         let ranked = hands.each_ref().map(|side| {
             side.iter()
@@ -711,7 +717,7 @@ mod tests {
         let mut scratch = TerminalScratch::default();
         let mut dense = [Vec::new(), Vec::new()];
         let mut max_error = 0.0f64;
-        for mode in [0, 1, 2, 0] {
+        for mode in [0, 1, 2, 0, 3] {
             for p in 0..2 {
                 let this_reach: Vec<_> = weights[1 - p]
                     .iter()
@@ -719,6 +725,8 @@ mod tests {
                     .map(|(i, &w)| {
                         if mode == 2 || (mode == 1 && i % 4 == 0) {
                             0.
+                        } else if mode == 3 && i % 7 != 0 {
+                            w * 1e-25
                         } else {
                             w
                         }
@@ -728,10 +736,21 @@ mod tests {
                 let reused = plans[p]
                     .evaluate_reusing(&this_reach, &mut scratch)
                     .unwrap();
+                let swept = sweeps[p]
+                    .evaluate(&plans[p], &this_reach, &mut sweep_scratch)
+                    .unwrap();
+                assert_eq!(
+                    reused.iter().copied().map(as_bits).collect::<Vec<_>>(),
+                    swept.iter().copied().map(as_bits).collect::<Vec<_>>()
+                );
+
                 assert_eq!(fresh.len(), hands[p].len());
                 for ((&a, &b), &(hero_mask, hero_rank)) in fresh.iter().zip(&reused).zip(&ranked[p])
                 {
                     assert_eq!(as_bits(a), as_bits(b));
+                    if mode == 3 {
+                        continue;
+                    } // centesimal oracle does not represent 1e-25
                     let mut exact = [0u32; 3];
                     if let Some(hero_rank) = hero_rank {
                         for (&(opp_mask, opp_rank), &w) in ranked[1 - p].iter().zip(&this_reach) {

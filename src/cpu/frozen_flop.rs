@@ -4,7 +4,7 @@ use crate::{
     flop_policy::{Arena, FlopSite, Node},
     frozen_river::{FrozenNode, SeatRows},
     ir::{three_street::FlopTree, Action},
-    terminal_mass::{RiverTerminalPlan, ShowdownDetail, TerminalScratch},
+    terminal_mass::{RiverTerminalPlan, ShowdownDetail, SweepPlan, SweepScratch, TerminalScratch},
     turn_policy::Values,
 };
 use std::collections::{BTreeSet, HashMap};
@@ -84,7 +84,16 @@ impl SampledTerminalProfile {
     }
 }
 
-pub(crate) type FlopPlanCache = HashMap<[Card; 2], [RiverTerminalPlan; 2]>;
+pub(crate) struct FlopPlanCache(HashMap<[Card; 2], BoardTerminal>);
+struct BoardTerminal {
+    exact: [RiverTerminalPlan; 2],
+    sweep: Option<[SweepPlan; 2]>,
+}
+impl FlopPlanCache {
+    pub(crate) fn new() -> Self {
+        Self(HashMap::new())
+    }
+}
 
 pub fn evaluate_frozen_flop(
     model: &FlopTree,
@@ -393,6 +402,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
         sample_salt: usize,
         sampled: &'b mut SampledTerminalProfile,
         terminal_scratch: TerminalScratch,
+        sweep_scratch: Option<SweepScratch>,
     }
     impl<const SAMPLE: bool, const FAST_FOLD: bool> Pass<'_, '_, '_, '_, SAMPLE, FAST_FOLD> {
         fn visit(
@@ -667,25 +677,39 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                 Node::Show { board, amount } => {
                     let mut key = [board[3], board[4]];
                     key.sort_unstable();
-                    let plans = match self.plans.entry(key) {
+                    let plans = match self.plans.0.entry(key) {
                         std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
-                        std::collections::hash_map::Entry::Vacant(e) => e.insert([
-                            RiverTerminalPlan::new(*board, self.hands[0], self.hands[1])?,
-                            RiverTerminalPlan::new(*board, self.hands[1], self.hands[0])?,
-                        ]),
+                        std::collections::hash_map::Entry::Vacant(e) => e.insert(BoardTerminal {
+                            exact: [
+                                RiverTerminalPlan::new(*board, self.hands[0], self.hands[1])?,
+                                RiverTerminalPlan::new(*board, self.hands[1], self.hands[0])?,
+                            ],
+                            sweep: None,
+                        }),
                     };
+                    let sweep = self.sweep_scratch.as_ref().map(|_| {
+                        plans
+                            .sweep
+                            .get_or_insert_with(|| plans.exact.each_ref().map(SweepPlan::new))
+                    });
                     let mut values = |p: usize| -> Result<Vec<f64>, String> {
                         if skip(p) {
                             return Ok(vec![]);
                         }
-                        let masses = if SAMPLE && kind == 2 {
-                            plans[p].evaluate_reusing_detail::<true>(
-                                reach[1 - p],
+                        let weights = reach[1 - p];
+                        let exact = &plans.exact[p];
+                        let masses = if let (Some(plan), Some(scratch)) =
+                            (&sweep, &mut self.sweep_scratch)
+                        {
+                            plan[p].evaluate(exact, weights, scratch)?
+                        } else if SAMPLE && kind == 2 {
+                            exact.evaluate_reusing_detail::<true>(
+                                weights,
                                 &mut self.terminal_scratch,
                                 &mut self.sampled.showdown,
                             )?
                         } else {
-                            plans[p].evaluate_reusing(reach[1 - p], &mut self.terminal_scratch)?
+                            exact.evaluate_reusing(weights, &mut self.terminal_scratch)?
                         };
                         Ok(masses.into_iter().map(|r| amount * r.showdown()).collect())
                     };
@@ -724,6 +748,8 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
             Ok(v)
         }
     }
+    let sweep_scratch =
+        matches!(strategy, PreparedStrategy::Training(_)).then(SweepScratch::default);
     let mut pass = Pass::<SAMPLE, FAST_FOLD> {
         nodes: &arena.0,
         hands,
@@ -740,6 +766,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
         sample_salt,
         sampled,
         terminal_scratch: TerminalScratch::default(),
+        sweep_scratch,
     };
     let values = pass.visit(0, reach, 0, 1.)?;
     Ok((values, pass.trace))
