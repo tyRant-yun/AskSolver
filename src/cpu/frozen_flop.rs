@@ -454,6 +454,74 @@ fn walk_prepared_with_best<const SAMPLE: bool, const FAST_FOLD: bool>(
     sampled: &mut SampledTerminalProfile,
     focus: Option<usize>,
 ) -> Result<(SeatRows, Vec<FrozenNode>), String> {
+    walk_prepared_inner::<SAMPLE, FAST_FOLD>(
+        arena,
+        hands,
+        reach,
+        strategy,
+        best,
+        trace,
+        plans,
+        observer,
+        sample_salt,
+        sampled,
+        focus,
+        #[cfg(test)]
+        None,
+    )
+}
+
+#[cfg(test)]
+type ParallelSelect<'a> = dyn Fn(usize, usize, &mut [f64]) + Sync + 'a;
+
+#[cfg(test)]
+pub(crate) fn walk_parallel_turn_probe(
+    arena: &Arena,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    select: &ParallelSelect<'_>,
+    warmed: &mut FlopPlanCache,
+    workers: usize,
+) -> Result<SeatRows, String> {
+    if !(2..=4).contains(&workers)
+        || arena
+            .0
+            .iter()
+            .any(|node| matches!(node, Node::Chance { denominator, .. } if *denominator != 44.))
+    {
+        return Err("probe is bounded to 2-4 workers on turn-to-river trees".into());
+    }
+    walk_prepared_inner::<false, true>(
+        arena,
+        hands,
+        reach,
+        PreparedStrategy::ByIndexSweptShowdown(select),
+        WalkBest::Both,
+        false,
+        warmed,
+        None,
+        0,
+        &mut Default::default(),
+        None,
+        Some((select, workers)),
+    )
+    .map(|x| x.0)
+}
+
+fn walk_prepared_inner<'strategy, const SAMPLE: bool, const FAST_FOLD: bool>(
+    arena: &Arena,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    strategy: PreparedStrategy<'strategy>,
+    best: WalkBest,
+    trace: bool,
+    plans: &mut FlopPlanCache,
+    observer: Option<&mut DecisionObserver<'_>>,
+    sample_salt: usize,
+    sampled: &mut SampledTerminalProfile,
+    focus: Option<usize>,
+    #[cfg(test)] parallel_probe: Option<(&'strategy ParallelSelect<'strategy>, usize)>,
+) -> Result<(SeatRows, Vec<FrozenNode>), String> {
     if matches!(strategy, PreparedStrategy::Training(_))
         && (focus.is_none() || !matches!(best, WalkBest::Fixed) || trace || observer.is_some())
     {
@@ -465,6 +533,10 @@ fn walk_prepared_with_best<const SAMPLE: bool, const FAST_FOLD: bool>(
         strategy: PreparedStrategy<'strategy>,
         plans: &'a mut FlopPlanCache,
         observer: Option<&'b mut DecisionObserver<'c>>,
+        #[cfg(test)]
+        parallel_probe: Option<(&'strategy ParallelSelect<'strategy>, usize)>,
+        #[cfg(test)]
+        warmed: Option<&'a FlopPlanCache>,
         trace: Vec<FrozenNode>,
         best: WalkBest,
         focus: Option<usize>,
@@ -474,6 +546,47 @@ fn walk_prepared_with_best<const SAMPLE: bool, const FAST_FOLD: bool>(
         sweep_scratch: Option<SweepScratch>,
     }
     impl<const SAMPLE: bool, const FAST_FOLD: bool> Pass<'_, '_, '_, '_, SAMPLE, FAST_FOLD> {
+        fn deal(
+            &mut self,
+            c: Card,
+            child: usize,
+            reach: [&[f64]; 2],
+            banned: u64,
+            child_chance: f64,
+            kind: usize,
+            child_ns: &mut u128,
+        ) -> Result<SeatRows, String> {
+            let card = 1u64 << c;
+            let w: SeatRows = std::array::from_fn(|p| {
+                if self.focus == Some(p) {
+                    vec![]
+                } else {
+                    self.hands[p]
+                        .iter()
+                        .zip(reach[p])
+                        .map(|(&h, &r)| if mask(h) & card == 0 { r } else { 0. })
+                        .collect()
+                }
+            });
+            let timer = (kind == 4).then(std::time::Instant::now);
+            let next = self.visit(
+                child,
+                std::array::from_fn(|p| {
+                    if self.focus == Some(p) {
+                        reach[p]
+                    } else {
+                        &w[p]
+                    }
+                }),
+                banned | card,
+                child_chance,
+            )?;
+            if let Some(at) = timer {
+                *child_ns += at.elapsed().as_nanos();
+            }
+            Ok(next)
+        }
+
         fn visit(
             &mut self,
             i: usize,
@@ -674,40 +787,79 @@ fn walk_prepared_with_best<const SAMPLE: bool, const FAST_FOLD: bool>(
                     children,
                 } => {
                     let mut value = zero();
-                    for &(c, child) in children {
-                        let card = 1u64 << c;
-                        let w: SeatRows = std::array::from_fn(|p| {
-                            if self.focus == Some(p) {
-                                vec![]
-                            } else {
-                                self.hands[p]
-                                    .iter()
-                                    .zip(reach[p])
-                                    .map(|(&h, &r)| if mask(h) & card == 0 { r } else { 0. })
-                                    .collect()
-                            }
-                        });
-                        let child_timer = (kind == 4).then(std::time::Instant::now);
-                        let next = self.visit(
-                            child,
-                            std::array::from_fn(|p| {
-                                if self.focus == Some(p) {
-                                    reach[p]
-                                } else {
-                                    &w[p]
-                                }
-                            }),
-                            banned | card,
-                            chance / denominator,
-                        )?;
-                        if let Some(at) = child_timer {
-                            child_ns += at.elapsed().as_nanos();
-                        }
+                    let combine = |value: &mut SeatRows, next: SeatRows| {
                         for (o, s) in value.iter_mut().zip(&next) {
                             for (dst, &x) in o.iter_mut().zip(s) {
                                 *dst += x / denominator;
                             }
                         }
+                    };
+                    #[cfg(test)]
+                    if let Some((select, workers)) = self.parallel_probe {
+                        // Use the same per-card walker and reduction order. Worker
+                        // buffers are private, while ranks and strategy are read-only.
+                        let size = children.len().div_ceil(workers).max(1);
+                        let hands = self.hands;
+                        let nodes = self.nodes;
+                        let warmed = &*self.plans;
+                        let best = self.best;
+                        return std::thread::scope(|scope| {
+                            let mut pending = Vec::with_capacity(workers);
+                            for group in children.chunks(size) {
+                                pending.push(scope.spawn(move || {
+                                    let mut empty = FlopPlanCache::new();
+                                    let mut sample = SampledTerminalProfile::default();
+                                    let mut worker = Pass::<false, true> {
+                                        nodes,
+                                        hands,
+                                        strategy: PreparedStrategy::ByIndexSweptShowdown(select),
+                                        plans: &mut empty,
+                                        observer: None,
+                                        parallel_probe: None,
+                                        warmed: Some(warmed),
+                                        trace: vec![],
+                                        best,
+                                        focus: None,
+                                        sample_salt: 0,
+                                        sampled: &mut sample,
+                                        terminal_scratch: TerminalScratch::default(),
+                                        sweep_scratch: Some(SweepScratch::default()),
+                                    };
+                                    group
+                                        .iter()
+                                        .map(|&(c, child)| {
+                                            worker.deal(
+                                                c,
+                                                child,
+                                                reach,
+                                                banned,
+                                                chance / denominator,
+                                                0,
+                                                &mut 0,
+                                            )
+                                        })
+                                        .collect::<Result<Vec<_>, String>>()
+                                }));
+                            }
+                            for job in pending {
+                                for row in job.join().map_err(|_| "subtree worker panicked")?? {
+                                    combine(&mut value, row);
+                                }
+                            }
+                            Ok(value)
+                        });
+                    }
+                    for &(c, child) in children {
+                        let next = self.deal(
+                            c,
+                            child,
+                            reach,
+                            banned,
+                            chance / denominator,
+                            kind,
+                            &mut child_ns,
+                        )?;
+                        combine(&mut value, next);
                     }
                     value
                 }
@@ -747,6 +899,21 @@ fn walk_prepared_with_best<const SAMPLE: bool, const FAST_FOLD: bool>(
                 Node::Show { board, amount } => {
                     let mut key = [board[3], board[4]];
                     key.sort_unstable();
+                    #[cfg(test)]
+                    if let Some(warmed) = self.warmed {
+                        let plan = warmed.0.get(&key).ok_or("missing warmed board")?;
+                        let sweep = plan.sweep.as_ref().ok_or("missing warmed sweeps")?;
+                        let scratch = self.sweep_scratch.as_mut().unwrap();
+                        let eval =
+                            |p: usize, scratch: &mut SweepScratch| -> Result<Vec<_>, String> {
+                                Ok(sweep[p]
+                                    .evaluate(&plan.exact[p], reach[1 - p], scratch)?
+                                    .into_iter()
+                                    .map(|r| amount * r.showdown())
+                                    .collect())
+                            };
+                        return Ok([eval(0, scratch)?, eval(1, scratch)?]);
+                    }
                     let plans = match self.plans.0.entry(key) {
                         std::collections::hash_map::Entry::Occupied(e) => e.into_mut(),
                         std::collections::hash_map::Entry::Vacant(e) => e.insert(BoardTerminal {
@@ -829,6 +996,10 @@ fn walk_prepared_with_best<const SAMPLE: bool, const FAST_FOLD: bool>(
         strategy,
         plans,
         observer,
+        #[cfg(test)]
+        parallel_probe,
+        #[cfg(test)]
+        warmed: None,
         trace: if trace {
             (0..arena.0.len()).map(|_| FrozenNode::default()).collect()
         } else {

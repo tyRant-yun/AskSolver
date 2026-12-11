@@ -1285,7 +1285,7 @@ mod turn_audit_sweep_tests {
     use super::*;
     use crate::{cards::card, ir::Rules};
 
-    fn run(with_wide_ranges: bool) {
+    fn fixture(with_wide_ranges: bool) -> (TurnTree, [Vec<Hand>; 2]) {
         let board = ["Qh", "Qd", "6h", "2s"].map(|c| card(c).unwrap());
         let cfg = Rules {
             pot: 2400,
@@ -1318,11 +1318,26 @@ mod turn_audit_sweep_tests {
                 })
                 .collect::<Vec<Hand>>()
         });
+        (model, rows)
+    }
+
+    fn trained(
+        model: &TurnTree,
+        rows: [Vec<Hand>; 2],
+        with_wide_ranges: bool,
+    ) -> FactoredFlopTrainer<'_> {
         let mut trainer =
-            FactoredFlopTrainer::new_turn_trial(&model, [&rows[0], &rows[1]], 1 << 30).unwrap();
+            FactoredFlopTrainer::new_turn_trial(model, [&rows[0], &rows[1]], 1 << 30).unwrap();
         trainer
             .advance_turn_dcfr_fused_trial(if with_wide_ranges { 20 } else { 2 })
             .unwrap();
+
+        trainer
+    }
+
+    fn run(with_wide_ranges: bool) {
+        let (model, rows) = fixture(with_wide_ranges);
+        let mut trainer = trained(&model, rows, with_wide_ranges);
         let mix = trainer.mix(&trainer.average);
         let measure = |v: Values| {
             v.ev.map(f64::to_bits)
@@ -1410,6 +1425,149 @@ mod turn_audit_sweep_tests {
     #[test]
     fn sweep_and_bucket_audits_have_identical_ev_and_both_best_responses() {
         run(false);
+    }
+
+    fn check_parallel(with_wide_ranges: bool) {
+        use crate::frozen_flop::walk_parallel_turn_probe;
+        let (model, rows) = fixture(with_wide_ranges);
+        let mut trainer = trained(&model, rows, with_wide_ranges);
+        let mix = trainer.mix(&trainer.average);
+        let hands = trainer.hands.each_ref().map(Vec::as_slice);
+        let weights = trainer.weights.each_ref().map(Vec::as_slice);
+        let packed = &trainer.packed;
+        let select = |i: usize, j: usize, row: &mut [f64]| {
+            let n = row.len();
+            if n > 1 {
+                if let Some(b) = packed.offset(i, j, n) {
+                    row.copy_from_slice(&mix[i][b..b + n]);
+                }
+            }
+        };
+        let mut run = |workers| {
+            let at = std::time::Instant::now();
+            let rows = if workers == 1 {
+                walk_both_best_swept(&trainer.arena, hands, weights, &select, &mut trainer.plans)
+            } else {
+                walk_parallel_turn_probe(
+                    &trainer.arena,
+                    hands,
+                    weights,
+                    &select,
+                    &mut trainer.plans,
+                    workers,
+                )
+            }
+            .unwrap();
+            let us = at.elapsed().as_micros();
+            (
+                rows.map(|r| r.into_iter().map(f64::to_bits).collect::<Vec<_>>()),
+                us,
+            )
+        };
+        let (expected, _) = run(1); // Warm rank plans before starting the clock.
+        for workers in [2, 4] {
+            assert_eq!(run(workers).0, expected);
+        }
+        if with_wide_ranges {
+            for pair in 0..6 {
+                for workers in if pair % 2 == 0 { [1, 2, 4] } else { [4, 2, 1] } {
+                    let (rows, us) = run(workers);
+                    assert_eq!(rows, expected);
+                    println!("chance-probe\tpair={pair}\tworkers={workers}\tus={us}");
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn chance_subtree_slices_own_only_their_own_training_cells() {
+        fn spans(nodes: &[Node], start: usize, ends: &mut [usize]) -> usize {
+            let mut next = start + 1;
+            let mut step = |child| {
+                assert_eq!(child, next, "children must be adjacent in DFS order");
+                next = spans(nodes, child, ends);
+            };
+            match &nodes[start] {
+                Node::Decision { children, .. } => children.iter().copied().for_each(&mut step),
+                Node::Chance { children, .. } => {
+                    children.iter().map(|&(_, i)| i).for_each(&mut step)
+                }
+                _ => {}
+            }
+            ends[start] = next;
+            next
+        }
+
+        let (model, rows) = fixture(true);
+        let mut trainer =
+            FactoredFlopTrainer::new_turn_trial(&model, [&rows[0], &rows[1]], 1 << 30).unwrap();
+        let nodes = &trainer.arena.0;
+        let mut ends = vec![0; nodes.len()];
+        assert_eq!(spans(nodes, 0, &mut ends), nodes.len());
+        let mut touched = vec![false; nodes.len()];
+        let mut bank_cells = 0;
+        let mut river_cells = 0;
+        let mut max_branch_cells = 0;
+        for row in &trainer.regret {
+            bank_cells += row.len();
+        }
+
+        for (i, node) in nodes.iter().enumerate() {
+            let Node::Chance { children, .. } = node else {
+                continue;
+            };
+            assert_eq!(children.len(), 48);
+            let mut regret = &mut trainer.regret[i + 1..ends[i]];
+            let mut average = &mut trainer.average[i + 1..ends[i]];
+            let mut marked = &mut touched[i + 1..ends[i]];
+            for &(_, child) in children {
+                let len = ends[child] - child;
+                let (r, r_tail) = regret.split_at_mut(len);
+                let (a, a_tail) = average.split_at_mut(len);
+                let (m, m_tail) = marked.split_at_mut(len);
+                (regret, average, marked) = (r_tail, a_tail, m_tail);
+                let mut branch_cells = 0;
+                for (j, ((regret_row, avg_row), seen)) in r.iter_mut().zip(a).zip(m).enumerate() {
+                    assert_eq!(regret_row.len(), avg_row.len());
+                    assert!(!*seen);
+                    *seen = true;
+                    branch_cells += regret_row.len();
+                    // Distinct markers check that the span index maps back to this node.
+                    if let (Some(r), Some(a)) = (regret_row.first_mut(), avg_row.first_mut()) {
+                        *r = (child + j + 1) as f64;
+                        *a = -*r;
+                    }
+                }
+                river_cells += branch_cells;
+                max_branch_cells = max_branch_cells.max(branch_cells);
+            }
+            assert!(regret.is_empty() && average.is_empty() && marked.is_empty());
+        }
+        for (i, ((r, a), marked)) in trainer
+            .regret
+            .iter()
+            .zip(&trainer.average)
+            .zip(touched)
+            .enumerate()
+        {
+            if let (Some(&r), Some(&a)) = (r.first(), a.first()) {
+                let marker = if marked { (i + 1) as f64 } else { 0. };
+                assert_eq!((r, a), (marker, -marker));
+            }
+        }
+        assert!(river_cells > 0 && river_cells < bank_cells);
+        println!("chance-bank\tcells={bank_cells}\triver_cells={river_cells}\tmax_branch_cells={max_branch_cells}");
+    }
+
+    #[test]
+    fn deterministic_turn_chance_probe_matches_serial_root_rows() {
+        check_parallel(false);
+    }
+
+    #[test]
+    #[ignore = "opt-in two-street, read-only chance probe; never used by the CLI"]
+    fn timing_turn_chance_probe() {
+        check_parallel(true);
     }
 
     #[test]
