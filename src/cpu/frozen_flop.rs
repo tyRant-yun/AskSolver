@@ -56,6 +56,17 @@ pub struct SampledTerminalProfile {
 }
 
 impl SampledTerminalProfile {
+    pub fn write_showdown_detail(
+        &self,
+        log: &mut impl std::io::Write,
+        round: usize,
+    ) -> std::io::Result<()> {
+        let t = &self.showdown;
+        writeln!(log, "show-detail\tround={round}\teval_n={}\thero_n={}\trows_n={}\tfallback_n={}\tfallback_rows={}\tscatter_ns={}\tprefix_ns={}\tcombine_ns={}\tfallback_ns={}",
+            t.eval_n, t.hero_n, t.rows_n, t.fallback_n, t.fallback_rows,
+            t.scatter_ns, t.prefix_ns, t.combine_ns, t.fallback_ns)
+    }
+
     pub fn merge(&mut self, other: Self) {
         self.fold_count += other.fold_count;
         self.show_count += other.show_count;

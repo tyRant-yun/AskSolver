@@ -124,11 +124,10 @@ pub(crate) fn run(
                 .map_err(|e| e.to_string())?;
         }
         if fused {
-            let t = &p.terminal.showdown;
-            writeln!(log, "show-detail\tround={}\teval_n={}\thero_n={}\trows_n={}\tfallback_n={}\tfallback_rows={}\tscatter_ns={}\tprefix_ns={}\tcombine_ns={}\tfallback_ns={}",
-                solver.rounds(), t.eval_n, t.hero_n, t.rows_n, t.fallback_n,
-                t.fallback_rows, t.scatter_ns, t.prefix_ns, t.combine_ns, t.fallback_ns
-            ).and_then(|_| log.flush()).map_err(|e| e.to_string())?;
+            p.terminal
+                .write_showdown_detail(log, solver.rounds())
+                .and_then(|_| log.flush())
+                .map_err(|e| e.to_string())?;
         }
         if q <= goal && solver.write_turn_trial(&model, goal, out)? {
             return Ok(());
