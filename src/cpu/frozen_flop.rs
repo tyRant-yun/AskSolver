@@ -11,6 +11,13 @@ use std::collections::{BTreeSet, HashMap};
 
 pub(crate) type Strategy<'a> = dyn Fn(FlopSite, usize, Combo, &[Action]) -> Vec<f64> + 'a;
 
+type IndexedStrategy<'a> = dyn Fn(usize, usize, &mut [f64]) + 'a;
+pub(crate) enum PreparedStrategy<'a> {
+    ByCombo(&'a Strategy<'a>),
+    ByIndex(&'a IndexedStrategy<'a>),
+    Uniform,
+}
+
 pub(crate) type DecisionObserver<'a> =
     dyn FnMut(usize, f64, u64, usize, &SeatRows, &[Vec<f64>]) + 'a;
 
@@ -120,7 +127,7 @@ pub fn audit_uniform_flop_review(
             &arena,
             [&combos[0], &combos[1]],
             [&weights[0], &weights[1]],
-            &|_, _, _, a| vec![1. / a.len() as f64; a.len()],
+            PreparedStrategy::Uniform,
             best,
             false,
             &mut plans,
@@ -194,7 +201,7 @@ fn evaluate_pass(
         &arena,
         hands,
         reach,
-        strategy,
+        PreparedStrategy::ByCombo(strategy),
         best,
         trace,
         &mut FlopPlanCache::new(),
@@ -287,7 +294,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
     arena: &Arena,
     hands: [&[Combo]; 2],
     reach: [&[f64]; 2],
-    strategy: &Strategy<'_>,
+    strategy: PreparedStrategy<'_>,
     best: Option<usize>,
     trace: bool,
     plans: &mut FlopPlanCache,
@@ -298,7 +305,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
     struct Pass<'a, 'b, 'c, const SAMPLE: bool, const FAST_FOLD: bool> {
         nodes: &'a [Node],
         hands: [&'a [Combo]; 2],
-        strategy: &'a Strategy<'a>,
+        strategy: PreparedStrategy<'a>,
         plans: &'a mut FlopPlanCache,
         observer: Option<&'b mut DecisionObserver<'c>>,
         trace: Vec<FrozenNode>,
@@ -342,16 +349,36 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                     children,
                 } => {
                     let p = *seat;
-                    let rows: Vec<_> = self.hands[p]
-                        .iter()
-                        .map(|&h| (self.strategy)(*site, p, h, actions))
-                        .collect();
-                    if rows.iter().any(|r| {
-                        r.len() != actions.len()
-                            || r.iter()
+                    let width = actions.len();
+                    if width == 0 {
+                        return Err("empty frozen decision".into());
+                    }
+                    let mut rows = vec![1. / width as f64; self.hands[p].len() * width];
+                    match &self.strategy {
+                        PreparedStrategy::Uniform => {}
+                        PreparedStrategy::ByIndex(select) => {
+                            for (j, row) in rows.chunks_exact_mut(width).enumerate() {
+                                select(i, j, row);
+                            }
+                        }
+                        PreparedStrategy::ByCombo(select) => {
+                            for (&h, row) in self.hands[p].iter().zip(rows.chunks_exact_mut(width))
+                            {
+                                let r = select(*site, p, h, actions);
+                                if r.len() != width {
+                                    return Err("invalid frozen flop strategy row".into());
+                                }
+                                row.copy_from_slice(&r);
+                            }
+                        }
+                    }
+                    if !matches!(self.strategy, PreparedStrategy::Uniform)
+                        && rows.chunks_exact(width).any(|r| {
+                            r.iter()
                                 .any(|&x| !x.is_finite() || !(0. ..=1.).contains(&x))
-                            || (r.iter().sum::<f64>() - 1.).abs() > 1e-12
-                    }) {
+                                || (r.iter().sum::<f64>() - 1.).abs() > 1e-12
+                        })
+                    {
                         return Err("invalid frozen flop strategy row".into());
                     }
                     let mut value = zero();
@@ -360,8 +387,11 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                     let mut action_values =
                         Vec::with_capacity(if collect { children.len() } else { 0 });
                     for (a, &child) in children.iter().enumerate() {
-                        let w: Vec<_> =
-                            reach[p].iter().zip(&rows).map(|(&w, r)| w * r[a]).collect();
+                        let w: Vec<_> = reach[p]
+                            .iter()
+                            .zip(rows.chunks_exact(width))
+                            .map(|(&w, r)| w * r[a])
+                            .collect();
                         let mut next = reach;
                         next[p] = &w;
                         let mut cv = self.visit(child, next, banned, chance)?;
@@ -369,7 +399,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                             if self.best == Some(p) {
                                 value[p][j] = if a == 0 { x } else { value[p][j].max(x) };
                             } else {
-                                value[p][j] += rows[j][a] * x;
+                                value[p][j] += rows[j * width + a] * x;
                             }
                         }
                         for (dst, &x) in value[1 - p].iter_mut().zip(&cv[1 - p]) {

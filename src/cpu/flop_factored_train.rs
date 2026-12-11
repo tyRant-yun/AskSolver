@@ -2,7 +2,7 @@
 use crate::{
     cards::{mask, Combo},
     flop_policy::{Arena, FlopSite, Node},
-    frozen_flop::{audit_frozen_flop, walk_prepared, FlopPlanCache},
+    frozen_flop::{audit_frozen_flop, walk_prepared, FlopPlanCache, PreparedStrategy},
     frozen_river::FrozenNode,
     ir::three_street::FlopTree,
     turn_policy::{checked_hands, Values},
@@ -394,8 +394,6 @@ impl<'a> FactoredFlopTrainer<'a> {
                 if let Some(at) = at {
                     profile.mix += at.elapsed();
                 }
-                let sites = &self.sites;
-                let indices = &self.combo_indices;
                 let rows = &self.rows;
                 let regret = &mut self.regret;
                 let packed = &self.packed;
@@ -426,16 +424,14 @@ impl<'a> FactoredFlopTrainer<'a> {
                     &self.arena,
                     [&self.hands[0], &self.hands[1]],
                     [&self.weights[0], &self.weights[1]],
-                    &|site, p, h, a| {
-                        let n = a.len();
-                        if n == 1 {
-                            return vec![1.];
+                    PreparedStrategy::ByIndex(&|i, j, row| {
+                        let n = row.len();
+                        if n > 1 {
+                            if let Some(b) = packed.offset(i, j, n) {
+                                row.copy_from_slice(&mix[i][b..b + n]);
+                            }
                         }
-                        let i = sites[&site];
-                        packed
-                            .offset(i, indices[p][&h], n)
-                            .map_or_else(|| vec![1. / n as f64; n], |b| mix[i][b..b + n].to_vec())
-                    },
+                    }),
                     None,
                     false,
                     &mut self.plans,
@@ -501,22 +497,20 @@ impl<'a> FactoredFlopTrainer<'a> {
             return Err("invalid audit mass".into());
         }
         let mix = self.mix(&self.average);
-        let (packed, sites, indices) = (&self.packed, &self.sites, &self.combo_indices);
+        let packed = &self.packed;
         let mut replay = |best| {
             walk_prepared::<false, true>(
                 &self.arena,
                 ranges,
                 weights,
-                &|site, p, h, a| {
-                    let n = a.len();
-                    if n == 1 {
-                        return vec![1.];
+                PreparedStrategy::ByIndex(&|i, j, row| {
+                    let n = row.len();
+                    if n > 1 {
+                        if let Some(b) = packed.offset(i, j, n) {
+                            row.copy_from_slice(&mix[i][b..b + n]);
+                        }
                     }
-                    let i = sites[&site];
-                    packed
-                        .offset(i, indices[p][&h], n)
-                        .map_or_else(|| vec![1. / n as f64; n], |b| mix[i][b..b + n].to_vec())
-                },
+                }),
                 best,
                 false,
                 &mut self.plans,
