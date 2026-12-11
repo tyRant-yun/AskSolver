@@ -3,6 +3,7 @@ mod flop_capacity_stdin;
 #[path = "flop_export.rs"]
 mod flop_export;
 mod native_memory;
+mod river_cpu_review;
 #[path = "turn_export.rs"]
 mod turn_export;
 use std::io::{self, BufWriter, Write};
@@ -30,6 +31,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                     mode.as_str(),
                     "turn"
                         | "turn-alternating-review"
+                        | "river-cpu-review"
                         | "flop"
                         | "flop-factored"
                         | "flop-medium-review"
@@ -71,8 +73,11 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
             flop_capacity_stdin::wide_progress(io::stdin().lock(), out, log, memory_cap, count)?;
         }
         [mode] if mode == "--describe" => {
-            writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1","alternating-turn-tsv/2"]}}"#)
+            writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1","alternating-turn-tsv/2","bounded-river-tsv/2"]}}"#)
                 .map_err(|e| e.to_string())?;
+        }
+        [mode, tail @ ..] if mode == "river-cpu-review" && _hold_guard.is_some() => {
+            river_cpu_review::run(tail, out, log)?;
         }
         [mode, tail @ ..] if mode == "turn" => turn_export::run(tail, out, log)?,
         [mode, tail @ ..] if mode == "turn-alternating-review" && _hold_guard.is_some() => {

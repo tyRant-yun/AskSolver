@@ -15,7 +15,7 @@ fn native_identity_and_no_unidentified_solve() {
             let reply = String::from_utf8(result.stdout).unwrap();
             assert!(reply.contains("riverline-independent-cli/1"));
             assert!(reply.contains(commit));
-            assert!(!reply.contains("river-tsv"));
+            assert!(reply.contains("bounded-river-tsv/2"));
         }
         _ => {
             assert!(!result.status.success());

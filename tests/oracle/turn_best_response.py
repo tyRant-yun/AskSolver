@@ -44,8 +44,16 @@ def audit_snapshot(path, target_cbb=F(1,5)):
             raise ValueError("invalid card")
         return "23456789TJQKA"[i//4]+"cdhs"[i%4]
     board=tuple(card(c[0]) for c in rows["board"])
-    if len(board)!=4 or len(set(board))!=4 or rows["turn-policy"][0][0] not in ("1","2"):
+    is_river=bool(rows["river-policy"])
+    header="river-policy" if is_river else "turn-policy"
+    version=("2",) if is_river else ("1","2")
+    size=5 if is_river else 4
+    if len(board)!=size or len(set(board))!=size or len(rows[header])!=1 or rows[header][0][0] not in version:
         raise ValueError("invalid header")
+    if is_river and (rows["turn-policy"] or rows["chance"] or rows["deal"] or
+                     any(street!="river" for _,street,_ in rows["act"]) or
+                     any(card(c)!=board[-1] for _,c,_ in rows["show"])):
+        raise ValueError("standalone river contains invalid chance, street, or board")
     hands=[[],[]]
     for p,h,name,w in rows["hand"]:
         p=int(p)
@@ -54,11 +62,12 @@ def audit_snapshot(path, target_cbb=F(1,5)):
         hands[p].append(((name[:2],name[2:]),F(w)))
     pairs={ (i,j):a+b for i,(a,_) in enumerate(hands[0])
                      for j,(b,_) in enumerate(hands[1])
-                     if len(set(board+a+b))==8 }
+                     if len(set(board+a+b))==size+4 }
     @lru_cache(None)
     def result(h0,h1,c):
         a,b=pairs[h0,h1][:2], pairs[h0,h1][2:]
-        v,w=strength(board+(c,)+a),strength(board+(c,)+b)
+        public=board if is_river else board+(c,)
+        v,w=strength(public+a),strength(public+b)
         return (v>w)-(v<w)
     actions=defaultdict(list)
     chance=defaultdict(dict)
@@ -80,7 +89,7 @@ def audit_snapshot(path, target_cbb=F(1,5)):
     for mapping in chance.values():
         if set(mapping)!=set(DECK)-set(board):
             raise ValueError("incomplete public river coverage")
-    if not all(any(street==s and len(actions[int(n)])>1 for n,street,_ in rows["act"])
+    if not is_river and not all(any(street==s and len(actions[int(n)])>1 for n,street,_ in rows["act"])
                for s in ("turn","river")):
         raise ValueError("expected betting on both streets")
     # Hero's physical hand is fixed here; the opponent posterior is a vector.
@@ -131,7 +140,7 @@ def audit_snapshot(path, target_cbb=F(1,5)):
         raise ValueError("reopened snapshot evaluation differs")
     if not 0<=quality<=target_cbb:
         raise ValueError(f"snapshot misses explicit quality target {target_cbb} centibb")
-    print("Turn/river snapshot: rounds =",rows["turn-policy"][0][1],
+    print(("Standalone river" if is_river else "Turn/river")+" snapshot: rounds =", rows[header][0][1],
           "; EV/BR/half NashConv (cbb) =",[round(float(x),12) for x in got],
           "; independently read policy rows =",len(policies))
 

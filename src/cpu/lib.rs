@@ -15,6 +15,7 @@ struct Hand {
 type Profile = Vec<Vec<Vec<f64>>>;
 pub struct Solver {
     tree: Tree,
+    board: [u8; 5],
     hands: [Vec<Hand>; 2],
     regret: Profile,
     sum: Profile,
@@ -98,6 +99,7 @@ impl Solver {
             .collect();
         Ok(Self {
             tree,
+            board,
             hands,
             sum: regret.clone(),
             regret,
@@ -346,6 +348,7 @@ impl Solver {
     }
 }
 
+mod river_reference;
 pub mod turn;
 
 pub mod turn_policy;

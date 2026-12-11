@@ -34,3 +34,19 @@ Task 04 revision f738dcc708215194bee1279e4664d818eb316b2b has a single-bet river
 Both upstreams were read for comparison after the reference implementation commit a5599f9. No upstream code, tables or dependencies were incorporated.
 
 Optional quality stop: `river-export half-pot 100000 0.5` checks every 10 updates and at the cap; it emits the first accepted policy and the actual iteration count. Unmet targets fail without a success snapshot. Independent re-open audit on task 04 still applies.
+
+## Standalone guarded river snapshot v2
+
+The independent CLI now advertises `bounded-river-tsv/2`. Windows x64 only:
+`riverline-independent --memory-limit BYTES river-cpu-review BOARD POT STACK MIN OOP IP RIVER ROUNDS TARGET_CBB`.
+The exact fifth card is part of the root; there is no turn placeholder or chance event.
+The street argument retains `cap/oop-bets/ip-bets/oop-raises/ip-raises` semantics.
+It uses alternating CFR+, checks quality after 20-round chunks, and emits no completed
+snapshot for a failed quality target, invalid input or missing verified memory guard.
+The original `river-export` research fixture and the turn/flop snapshot contracts are unchanged.
+
+Authored 2x2 case `Qh,8c,3d,6s,2c`, 1000/4000 cbb, with distinct opening sizes and an
+IP 50% raise: 160 rounds, 0.889180528943 cbb (0.0889% of pot). The independent rational
+oracle re-read 10 policy rows and reconstructed both EVs and best responses with its own
+five-card rank. This is a native snapshot only and does not yet expose a river workbench
+or imply broad tree capacity.
