@@ -79,6 +79,12 @@ pub(crate) fn run(
         b.len()
     )
     .map_err(|e| e.to_string())?;
+    writeln!(
+        log,
+        "training-bank-cell-bytes\t{}",
+        riverline_river_cpu::flop_factored_train::FACTORED_TRAINING_CELL_BYTES
+    )
+    .map_err(|e| e.to_string())?;
     let mut total = std::time::Duration::ZERO;
     let mut ver = std::time::Duration::ZERO;
     if fused {

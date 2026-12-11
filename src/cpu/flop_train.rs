@@ -139,10 +139,10 @@ pub struct FlopTrainer<'a> {
     rounds: usize,
     budget: usize,
 }
-fn normalize(row: &[f64]) -> Vec<f64> {
-    let total = row.iter().sum::<f64>();
+fn normalize<T: Copy + Into<f64>>(row: &[T]) -> Vec<f64> {
+    let total = row.iter().map(|&v| v.into()).sum::<f64>();
     if total > 0. {
-        row.iter().map(|&v| v / total).collect()
+        row.iter().map(|&v| v.into() / total).collect()
     } else {
         vec![1. / row.len() as f64; row.len()]
     }
@@ -424,11 +424,11 @@ impl FlopTrainer<'_> {
     }
 }
 
-pub(crate) fn write_flop_snapshot<'a>(
+pub(crate) fn write_flop_snapshot<'a, T: Copy + Into<f64> + 'a>(
     model: &FlopTree,
     arena: &Arena,
     rows: [&[Hand]; 2],
-    average_row: impl Fn(usize, usize, usize) -> Option<&'a [f64]>,
+    average_row: impl Fn(usize, usize, usize) -> Option<&'a [T]>,
     rounds: usize,
     v: Values,
     out: &mut impl std::io::Write,

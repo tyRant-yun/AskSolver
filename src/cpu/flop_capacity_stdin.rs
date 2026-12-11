@@ -59,7 +59,7 @@ pub(crate) fn wide_progress(
     let census = diagnose_compact_capacity(&model, [&ranges[0], &ranges[1]])?.totals;
     let banks = census
         .live_action_slots
-        .checked_mul(24)
+        .checked_mul(8 + 2 * riverline_river_cpu::flop_factored_train::FACTORED_TRAINING_CELL_BYTES)
         .ok_or("wide bank sizing overflow")?;
     if census.live_action_slots > 55_000_000 || banks.saturating_add(256 * 1024 * 1024) > cap {
         return Err("wide progress memory admission exceeded".into());

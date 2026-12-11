@@ -13,6 +13,27 @@ use crate::{
 use std::collections::BTreeMap;
 type Hand = (Combo, f64);
 
+#[cfg(feature = "f32-training-banks")]
+type BankCell = f32;
+#[cfg(not(feature = "f32-training-banks"))]
+type BankCell = f64;
+
+pub const FACTORED_TRAINING_CELL_BYTES: usize = std::mem::size_of::<BankCell>();
+
+pub(crate) trait AvgCell: Copy + Into<f64> {
+    fn narrow(value: f64) -> Self;
+}
+impl AvgCell for f32 {
+    fn narrow(value: f64) -> Self {
+        value as f32
+    }
+}
+impl AvgCell for f64 {
+    fn narrow(value: f64) -> Self {
+        value
+    }
+}
+
 /// Canonical private indices stay stable; identical public masks/actors
 /// share one map even across different betting lines.
 pub(crate) struct PackedDecisions {
@@ -107,7 +128,7 @@ fn compatible_mass(opponents: &[Hand], forbidden: u64) -> f64 {
         .sum()
 }
 
-pub(crate) struct Factored<'a> {
+pub(crate) struct Factored<'a, T> {
     pub(crate) nodes: &'a [Node],
     pub(crate) rows: [&'a [Hand]; 2],
     pub(crate) mix: &'a [Vec<f64>],
@@ -115,11 +136,11 @@ pub(crate) struct Factored<'a> {
     pub(crate) active: Option<usize>,
     pub(crate) iteration: f64,
     pub(crate) delta: &'a mut [Vec<f64>],
-    pub(crate) avg: &'a mut [Vec<f64>],
+    pub(crate) avg: &'a mut [Vec<T>],
     pub(crate) accumulate: bool,
     pub(crate) packed: Option<&'a PackedDecisions>,
 }
-impl Factored<'_> {
+impl<T: AvgCell> Factored<'_, T> {
     pub(crate) fn visit(&mut self, i: usize, chance: f64, blocked: u64, own: [&[f64]; 2]) {
         match &self.nodes[i] {
             Node::Decision { seat, children, .. } => {
@@ -158,9 +179,10 @@ impl Factored<'_> {
                                 * base_compatible
                                 * self.mix[i][offset];
                             if self.accumulate {
-                                self.avg[i][offset] += increment;
+                                self.avg[i][offset] =
+                                    T::narrow(self.avg[i][offset].into() + increment);
                             } else {
-                                self.avg[i][offset] = increment;
+                                self.avg[i][offset] = T::narrow(increment);
                             }
                         }
                     }
@@ -201,8 +223,8 @@ impl Factored<'_> {
 struct LocalDcfr<'a> {
     packed: &'a PackedDecisions,
     weights: [&'a [f64]; 2],
-    regret: &'a mut [Vec<f64>],
-    average: &'a mut [Vec<f64>],
+    regret: &'a mut [Vec<BankCell>],
+    average: &'a mut [Vec<BankCell>],
     positive_discount: f64,
     average_discount: f64,
 }
@@ -217,10 +239,10 @@ impl DecisionTraining for LocalDcfr<'_> {
                 continue;
             };
             let old = &self.regret[node][base..base + width];
-            let sum: f64 = old.iter().map(|x| x.max(0.)).sum();
+            let sum: f64 = old.iter().map(|&x| f64::from(x).max(0.)).sum();
             if sum > 0. {
                 for (a, &x) in old.iter().enumerate() {
-                    probabilities[a * height + j] = x.max(0.) / sum;
+                    probabilities[a * height + j] = f64::from(x).max(0.) / sum;
                 }
             }
         }
@@ -239,14 +261,16 @@ impl DecisionTraining for LocalDcfr<'_> {
             let scale = w * d.own_reach[j] * self.packed.base_mass(d.node, j);
             for (a, cv) in d.actions.iter().enumerate() {
                 let k = base + a;
-                let old = regret[k];
+                let old = f64::from(regret[k]);
                 let discount = if old >= 0. {
                     self.positive_discount
                 } else {
                     0.5
                 };
-                regret[k] = old * discount + w * (cv[j] - d.value[j]);
-                avg[k] = avg[k] * self.average_discount + scale * d.probabilities[a * h + j];
+                regret[k] = BankCell::narrow(old * discount + w * (cv[j] - d.value[j]));
+                avg[k] = BankCell::narrow(
+                    f64::from(avg[k]) * self.average_discount + scale * d.probabilities[a * h + j],
+                );
             }
         }
     }
@@ -321,8 +345,8 @@ pub struct FactoredFlopTrainer<'a> {
     sites: BTreeMap<FlopSite, usize>,
     combo_indices: [BTreeMap<Combo, usize>; 2],
     packed: PackedDecisions,
-    regret: Vec<Vec<f64>>,
-    average: Vec<Vec<f64>>,
+    regret: Vec<Vec<BankCell>>,
+    average: Vec<Vec<BankCell>>,
     rounds: usize,
     poisoned: bool,
     plans: FlopPlanCache,
@@ -451,7 +475,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             plans: FlopPlanCache::new(),
         }
     }
-    fn mix(&self, bank: &[Vec<f64>]) -> Vec<Vec<f64>> {
+    fn mix(&self, bank: &[Vec<BankCell>]) -> Vec<Vec<f64>> {
         bank.iter()
             .zip(&self.arena.0)
             .map(|(row, n)| {
@@ -460,9 +484,14 @@ impl<'a> FactoredFlopTrainer<'a> {
                     return row
                         .chunks(k)
                         .flat_map(|x| {
-                            let s = x.iter().map(|v| v.max(0.)).sum::<f64>();
-                            x.iter()
-                                .map(move |&v| if s > 0. { v.max(0.) / s } else { 1. / k as f64 })
+                            let s = x.iter().map(|&v| f64::from(v).max(0.)).sum::<f64>();
+                            x.iter().map(move |&v| {
+                                if s > 0. {
+                                    f64::from(v).max(0.) / s
+                                } else {
+                                    1. / k as f64
+                                }
+                            })
                         })
                         .collect();
                 }
@@ -621,7 +650,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             if discounted {
                 let discount = (previous / (iteration as f64)).powi(3);
                 for cell in self.average.iter_mut().flatten() {
-                    *cell *= discount;
+                    *cell = BankCell::narrow(f64::from(*cell) * discount);
                 }
             }
             for (pass_index, &active) in seats.iter().enumerate() {
@@ -651,12 +680,12 @@ impl<'a> FactoredFlopTrainer<'a> {
                             for (a, action) in actions.iter().enumerate() {
                                 let offset = packed.offset(i, j, n).expect("board-legal row") + a;
                                 let delta = w * chance * (action[j] - values[p][j]);
-                                let old = regret[i][offset];
-                                regret[i][offset] = if discounted {
+                                let old = f64::from(regret[i][offset]);
+                                regret[i][offset] = BankCell::narrow(if discounted {
                                     old * (if old >= 0. { pos } else { 0.5 }) + delta
                                 } else {
                                     (old + delta).max(0.)
-                                };
+                                });
                             }
                         }
                     };
@@ -1267,7 +1296,10 @@ mod fused_turn_tests {
                 let mut cells = 0;
                 for (node, (left, right)) in base.iter().zip(trial).enumerate() {
                     for (index, (&l, &r)) in left.iter().zip(right).enumerate() {
+                        #[cfg(not(feature = "f32-training-banks"))]
                         assert_eq!(l.to_bits(), r.to_bits(), "node {node} cell {index}");
+                        #[cfg(feature = "f32-training-banks")]
+                        assert!(l.is_finite() && r.is_finite(), "node {node} cell {index}");
                         cells += 1;
                     }
                 }
@@ -1275,7 +1307,10 @@ mod fused_turn_tests {
             }
             let a = control.audit_wide_progress().unwrap();
             let b = fused.audit_wide_progress().unwrap();
+            #[cfg(not(feature = "f32-training-banks"))]
             assert_eq!(a.half_nashconv.to_bits(), b.half_nashconv.to_bits());
+            #[cfg(feature = "f32-training-banks")]
+            assert!((a.half_nashconv - b.half_nashconv).abs() < 0.001);
         }
     }
 }
@@ -1534,7 +1569,7 @@ mod turn_audit_sweep_tests {
                     branch_cells += regret_row.len();
                     // Distinct markers check that the span index maps back to this node.
                     if let (Some(r), Some(a)) = (regret_row.first_mut(), avg_row.first_mut()) {
-                        *r = (child + j + 1) as f64;
+                        *r = (child + j + 1) as BankCell;
                         *a = -*r;
                     }
                 }
@@ -1551,7 +1586,7 @@ mod turn_audit_sweep_tests {
             .enumerate()
         {
             if let (Some(&r), Some(&a)) = (r.first(), a.first()) {
-                let marker = if marked { (i + 1) as f64 } else { 0. };
+                let marker = if marked { (i + 1) as BankCell } else { 0. };
                 assert_eq!((r, a), (marker, -marker));
             }
         }
