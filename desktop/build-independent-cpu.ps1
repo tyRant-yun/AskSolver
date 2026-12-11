@@ -1,0 +1,118 @@
+param(
+  [Parameter(Mandatory=$true)][string]$NativeExe,
+  [Parameter(Mandatory=$true)][string]$ExpectedNativeCommit,
+  [Parameter(Mandatory=$true)][string]$WebViewSdk,
+  [Parameter(Mandatory=$true)][string]$OfflineWebViewInstaller,
+  [Parameter(Mandatory=$true)][string]$StageRoot,
+  [Parameter(Mandatory=$true)][string]$ExpectedProductCommit,
+  [Parameter(Mandatory=$true)][string]$ChromiumExe,
+  [switch]$OriginalProductCandidate
+)
+$ErrorActionPreference='Stop'
+if(!$OriginalProductCandidate) { throw 'This path only builds the original product candidate.' }
+$project=(Resolve-Path (Join-Path $PSScriptRoot '..')).Path
+function Assert-ProductBaseline {
+  Push-Location -LiteralPath $project
+  try {
+    $receipt=node desktop/require-main-baseline.mjs $ExpectedProductCommit
+    if($LASTEXITCODE){throw 'Product baseline gate failed'}
+    return $receipt | ConvertFrom-Json
+  }finally{Pop-Location}
+}
+$baseline=Assert-ProductBaseline
+if(!(Test-Path -LiteralPath $ChromiumExe -PathType Leaf)){throw 'A verified local Chromium executable is required for rendered product acceptance'}
+if($ExpectedNativeCommit -cnotmatch '^[0-9a-f]{40}$'){throw 'Invalid trusted native source pin'}
+if(![IO.Path]::IsPathRooted($StageRoot)){throw 'Provide an absolute staging path'}
+$root=[IO.Path]::GetFullPath($StageRoot)
+if($root.Equals($project,[StringComparison]::OrdinalIgnoreCase) -or $root.StartsWith($project.TrimEnd('\')+'\',[StringComparison]::OrdinalIgnoreCase)){
+  throw 'Use an output directory outside the clean checkout'
+}
+if(Test-Path -LiteralPath $root){throw 'Use a fresh staging path'}
+$parent=Split-Path -Parent $root; if(!(Test-Path -LiteralPath $parent -PathType Container)){throw 'Stage parent absent'}
+$node=(Get-Command node).Source;
+function Require-Publisher($file,$pattern){
+  $sig=Get-AuthenticodeSignature -LiteralPath $file
+  if($sig.Status -ne 'Valid' -or $sig.SignerCertificate.Subject -notmatch $pattern){throw "Unverified dependency: $(Split-Path -Leaf $file)"}
+}
+Require-Publisher $node 'CN=OpenJS Foundation';
+Require-Publisher $OfflineWebViewInstaller 'CN=Microsoft Corporation';
+$nativePath=(Resolve-Path -LiteralPath $NativeExe).Path
+$dependencyTool=(Get-Command objdump -ErrorAction Stop).Source
+$imports=& $dependencyTool -p $nativePath | Select-String 'DLL Name'
+if($LASTEXITCODE -or !$imports -or ($imports -match 'VCRUNTIME|MSVCP|api-ms-win-crt')) {
+  throw 'Portable CPU payload must use static CRT; rebuild Rust with RUSTFLAGS=-C target-feature=+crt-static.'
+}
+$description=(& $nativePath --describe)|ConvertFrom-Json
+$requiredCapabilities=@('alternating-turn-tsv/2','factored-flop-review-tsv/1','bounded-river-tsv/2','typed-raise-menus/1')
+if($OriginalProductCandidate){$requiredCapabilities+=@('guarded-job-stdin/1')}
+if($LASTEXITCODE -or $description.sourceCommit -cne $ExpectedNativeCommit -or @($requiredCapabilities | Where-Object {-not ($description.capabilities -ccontains $_)}).Count){
+  throw 'Formal CPU candidate lacks a verified entry street or sizing capability'
+}
+$csc='C:\Windows\Microsoft.NET\Framework64\v4.0.30319\csc.exe'
+$payload=Join-Path $root 'payload'; $engine=Join-Path $payload 'native'
+New-Item -ItemType Directory -Path $engine -Force|Out-Null
+function Copy-RootFile($src,$name){ Copy-Item -LiteralPath $src -Destination (Join-Path $payload $name) }
+Copy-RootFile $node 'node.exe'
+Copy-RootFile (Join-Path (Split-Path -Parent $node) 'LICENSE') 'NODE-LICENSE.txt'
+Copy-RootFile $OfflineWebViewInstaller 'webview2-runtime-x64.exe'
+Copy-RootFile (Join-Path $WebViewSdk 'LICENSE.txt') 'WEBVIEW2-SDK-LICENSE.txt'
+$core=Join-Path $WebViewSdk 'lib\net462\Microsoft.Web.WebView2.Core.dll'
+$win=Join-Path $WebViewSdk 'lib\net462\Microsoft.Web.WebView2.WinForms.dll'
+Copy-RootFile $core 'Microsoft.Web.WebView2.Core.dll'
+Copy-RootFile $win 'Microsoft.Web.WebView2.WinForms.dll'
+Copy-RootFile (Join-Path $WebViewSdk 'runtimes\win-x64\native\WebView2Loader.dll') 'WebView2Loader.dll'
+$engineFile=Join-Path $engine 'riverline-independent.exe'
+Copy-Item -LiteralPath $nativePath -Destination $engineFile
+$manifest=@{schema='riverline-independent-distribution/1';target='x86_64-pc-windows-msvc';sourceCommit=$ExpectedNativeCommit;payload=@{file='riverline-independent.exe';bytes=(Get-Item $engineFile).Length;sha256=(Get-FileHash $engineFile).Hash.ToLower()}}|ConvertTo-Json -Compress
+$manifestFile=Join-Path $engine 'independent-solver-manifest.json';[IO.File]::WriteAllText($manifestFile,$manifest,[Text.UTF8Encoding]::new($false))
+$hash=(Get-FileHash $manifestFile).Hash.ToLower()
+$pin=Join-Path $root 'BuildPin.cs'
+[IO.File]::WriteAllText($pin,('internal static class DesktopBuildPin { public const string SourceCommit="'+$ExpectedNativeCommit+'"; public const string ManifestSha256="'+$hash+'"; }'),[Text.UTF8Encoding]::new($false))
+Push-Location $project
+try{
+  npm run build
+  if($LASTEXITCODE){throw 'Product build failed'}
+  $browserEnv=@{
+    RIVERLINE_TEST_INDEPENDENT_EXE=$nativePath
+    RIVERLINE_TEST_INDEPENDENT_COMMIT=$ExpectedNativeCommit
+    RIVERLINE_TEST_CHROMIUM=(Resolve-Path -LiteralPath $ChromiumExe).Path
+    RIVERLINE_BASELINE_QA_SCREENSHOTS=(Join-Path $root 'ui-review')
+  }
+  $saved=@{}
+  try {
+    foreach($key in $browserEnv.Keys){
+      $saved[$key]=[Environment]::GetEnvironmentVariable($key,'Process')
+      [Environment]::SetEnvironmentVariable($key,$browserEnv[$key],'Process')
+    }
+    node --import tsx --test tests/solver/independent-original-workbench.smoke.test.mjs
+    if($LASTEXITCODE -or !(Test-Path -LiteralPath "$root\ui-review\research.png") -or
+        !(Test-Path -LiteralPath "$root\ui-review\practice.png")){
+      throw 'Research/practice browser acceptance failed'
+    }
+  }finally{
+    foreach($key in $saved.Keys){ [Environment]::SetEnvironmentVariable($key,$saved[$key],'Process') }
+  }
+  node desktop/build-cpu-assets.mjs $payload --original-product
+  if($LASTEXITCODE){throw 'Independent runtime or notice packaging failed'}
+  [IO.File]::WriteAllText((Join-Path $payload 'product-build.json'),
+    ($baseline | ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
+  $finalBaseline=Assert-ProductBaseline
+  if($finalBaseline.productCommit -cne $baseline.productCommit -or $finalBaseline.productSrcTree -cne $baseline.productSrcTree){
+    throw 'Product baseline changed during packaging'
+  }
+}finally{Pop-Location}
+$desktop=Join-Path $payload 'Riverline-CPU-Workbench.exe'
+$defines=@('/define:RIVERLINE_PRODUCT')
+& $csc @defines /nologo /target:winexe /platform:x64 "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
+if($LASTEXITCODE){throw 'Native desktop compile failed'}
+$zip=Join-Path $root 'Riverline.CpuPayload.zip'
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+[IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+$zipHash=(Get-FileHash $zip).Hash.ToLower()
+$zipPin=Join-Path $root 'PayloadPin.cs'; [IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'),[Text.UTF8Encoding]::new($false))
+$candidate=Join-Path $root 'Riverline-Win64-ReleaseCandidate.exe'
+& $csc @defines /nologo /target:winexe /platform:x64 "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
+if($LASTEXITCODE){throw 'One-file candidate compile failed'}
+$report=[ordered]@{mode="original-hu";source=$baseline.productCommit;productSrcTree=$baseline.productSrcTree;nativeCommit=$ExpectedNativeCommit;nativeSha256=(Get-FileHash $engineFile).Hash.ToLower();manifestSha256=$hash;zipSha256=$zipHash;candidateSha256=(Get-FileHash $candidate).Hash.ToLower();bytes=(Get-Item $candidate).Length;webview2OfflineSha256=(Get-FileHash $OfflineWebViewInstaller).Hash.ToLower();nodeSha256=(Get-FileHash $node).Hash.ToLower()}
+$report|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $root 'build-provenance.json') -Encoding utf8
+$report|ConvertTo-Json

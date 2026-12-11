@@ -63,6 +63,10 @@ import { startEngine } from "../engines/process-runner.ts";
 import { assessCpuMemory } from "../engines/host-memory.ts";
 import { cudaWorkerFromEnvironment } from "../engines/cuda-worker.ts";
 import { cudaAlgorithm } from "../../contracts/solver/gpu-execution.ts";
+import { checkActualIndependent, independentProductAlgorithm, independentProductMedia, independentProductInstalled, independentDefaultMemoryBytes,
+  openActualIndependent, planActualIndependent, solveActualIndependent,
+  type IndependentProductConfig } from "../engines/independent-product-backend.ts";
+import type { IndependentArchiveReceipt } from "../engines/independent-schema8.mjs";
 import { validateNode, validateRealArtifacts } from "./native-projection.ts";
 import type { NativeNode } from "./native-projection.ts";
 import {
@@ -270,12 +274,12 @@ export class RealAnalysisService {
       );
     }
   }
-  private active?: { jobId: string; run: ReturnType<typeof startEngine> };
+  private active?: { jobId: string; run: {cancel():void;interrupt():void;result:Promise<unknown>} };
   private stopped = false;
   private nativeNodes = new NativeNodeCache();
   private turnNodes = new TurnNodeCache();
   private turnPages = new TurnPageCache();
-  constructor(private store: DiskStore) {
+  constructor(private store: DiskStore, private independentProduct?: IndependentProductConfig) {
     mkdirSync(join(store.directory, "real-jobs"), { recursive: true });
     mkdirSync(join(store.directory, "real-preflight"), { recursive: true });
     if (
@@ -326,14 +330,17 @@ export class RealAnalysisService {
     return {
       contract: realContract,
       dataKind: "engine-computed",
-      engineCommit,
-      installed: distribution.available,
-      distribution: distribution.available
-        ? { mode: distribution.mode, solverCommit: distribution.solverCommit }
-        : { mode: distribution.mode, reason: distribution.reason },
-      model:
-        "HU schema8: uncompressed all-street menus, 2GiB/600s; independent schema9: compressed all-street research, 4GiB/600s, not real-time qualified. Legacy schema1–7 retain their trees; no safe subgame, rake, bunching or multiplayer equilibrium",
-      models: allSolverModels(),
+      engineCommit: this.independentProduct?.pin.sourceCommit ?? engineCommit,
+      installed: this.independentProduct ? independentProductInstalled(this.independentProduct) : distribution.available,
+      distribution: this.independentProduct
+        ? { mode: "independent-cpu", solverCommit: this.independentProduct.pin.sourceCommit }
+        : distribution.available
+          ? { mode: distribution.mode, solverCommit: distribution.solverCommit }
+          : { mode: distribution.mode, reason: distribution.reason },
+      model: this.independentProduct
+        ? "Riverline independent CPU, HU bounded postflop; legacy fallback disabled."
+        : "HU schema8: uncompressed all-street menus, 2GiB/600s; independent schema9: compressed all-street research, 4GiB/600s, not real-time qualified. Legacy schema1–7 retain their trees; no safe subgame, rake, bunching or multiplayer equilibrium",
+      models: this.independentProduct ? allSolverModels().filter(model=>model.version>=8) : allSolverModels(),
       capabilities: [
         { id: "HU-preflop", status: "unsupported" },
         {
@@ -423,6 +430,18 @@ export class RealAnalysisService {
   private treeEstimates = new Map<string, number>();
   private preflight(s: RuntimeState, spec: RealSpec) {
     const input = this.input(s, spec);
+    if (this.independentProduct) {
+      try {
+        if(!independentProductInstalled(this.independentProduct))
+          return {supported:false,code:"ENGINE_UNAVAILABLE",reason:"Verified independent CPU engine is not installed."};
+        if(spec.engineCommit!==this.independentProduct.pin.sourceCommit || spec.algorithm!==independentProductAlgorithm)
+          throw Error("Create a new spec for the selected native CPU engine.");
+        const {plan}=planActualIndependent(input,{jobId:"preflight",attempt:1});
+        return {supported:true,engineAdmission:"not-checked",inputHash:spec.inputHash,timeoutMs:plan.timeoutMs,memoryLimitBytes:plan.requiredMemoryBytes};
+      } catch(error) {
+        return {supported:false,code:"UNSUPPORTED_INPUT",reason:error instanceof Error?error.message:String(error)};
+      }
+    }
     const distribution = nativeDistributionStatus();
     if (!distribution.available)
       return {
@@ -533,6 +552,7 @@ export class RealAnalysisService {
       )
         return this.execute(name, raw);
       if (name === "real_study_source_query") {
+        if(this.independentProduct) throw new RealFault("UNSUPPORTED_INPUT","This source has no independent study adapter.");
         const a = realSchemas.real_study_source_query.parse(raw);
         const data = await queryStudySource(nativeEnginePath("solver"), this.store.directory, a);
         const key = hash(raw);
@@ -544,6 +564,7 @@ export class RealAnalysisService {
         }
       }
       if (name === "real_ev_attribution") {
+        if(this.independentProduct) throw new RealFault("UNSUPPORTED_INPUT","The independent engine does not provide terminal attribution in this build.");
         demand(
           !this.store.state.independent,
           "INFORMATION_RESTRICTED",
@@ -728,6 +749,9 @@ export class RealAnalysisService {
       if (name === "real_turn_solution_query") {
         const a = parsed.data as RealInputs["real_turn_solution_query"],
           solution = this.find(this.store.state, "solutions", a.solutionId);
+        if (this.isIndependentSolution(this.store.state,solution))
+          return this.execute(name, raw, exposeResults);
+        if (this.independentProduct) throw new RealFault("UNSUPPORTED_INPUT","Legacy engine fallback is disabled.");
         demand(
           usesTurnPath(solution.queryModel),
           "UNSUPPORTED_INPUT",
@@ -1588,9 +1612,11 @@ export class RealAnalysisService {
             ),
           ),
           limits: {
-            maxIterations: a.maxIterations,
+            maxIterations: this.independentProduct && raw && typeof raw==="object" &&
+              !Object.hasOwn(raw,"maxIterations") ? (c.board.length===3?400:1000) : a.maxIterations,
             targetExploitability: (c.pot * a.targetNashConvPotFraction) / 2,
             maxMemoryBytes:
+              this.independentProduct ? independentDefaultMemoryBytes() :
               c.turn?.kind === "hu-compressed-postflop/9"
                 ? 4294967296
                 : hasStreetMenus(c.turn) ||
@@ -1667,8 +1693,8 @@ export class RealAnalysisService {
             inputHash: hash(bytes),
             treeHash: caseTreeHash(c),
             targetNashConvPotFraction: a.targetNashConvPotFraction,
-            engineCommit,
-            algorithm: "upstream-dcfr-gamma3-v1",
+            engineCommit: this.independentProduct?.pin.sourceCommit ?? engineCommit,
+            algorithm: this.independentProduct ? independentProductAlgorithm : "upstream-dcfr-gamma3-v1",
             scope:
               c.board.length === 5
                 ? ("given-range-river-subgame" as const)
@@ -1852,6 +1878,15 @@ export class RealAnalysisService {
       case "real_turn_solution_query": {
         const a = parse(name);
         const solution = this.find(s, "solutions", a.solutionId);
+        if(this.isIndependentSolution(s,solution)){
+          const spec=getFixed(state.specs,solution.spec);
+          const summary=this.artifact<{independentReceipt:IndependentArchiveReceipt}>(s,solution.summary);
+          checkActualIndependent(solution,summary.independentReceipt);
+          const study=openActualIndependent(this.input(s,spec),summary.independentReceipt,
+            this.store.getBytes(getFixed(s.artifacts,solution.native).hash));
+          return study.query(solution,a);
+        }
+        if(this.independentProduct) throw new RealFault("UNSUPPORTED_INPUT","Legacy engine fallback is disabled.");
         if (usesPagedPath(solution.queryModel)) {
           const spec = getFixed(s.real!.specs, solution.spec),
             input = this.input(s, spec),
@@ -2134,6 +2169,72 @@ export class RealAnalysisService {
       },
     };
   }
+  private isIndependentSolution(s:RuntimeState,solution:RealSolution){
+    return getFixed(s.artifacts,solution.native).mediaType===independentProductMedia;
+  }
+
+  private runIndependentJob(job:RealJob,spec:RealSpec,input:SolverInput,directory:string,config:IndependentProductConfig){
+    const controller=new AbortController();
+    mkdirSync(directory,{recursive:true});
+    let pending="";
+    const progress=(chunk:string)=>{
+      pending+=chunk;
+      const parts=pending.split(/\r?\n/);
+      pending=parts.pop()??"";
+      if (pending.length>4096) pending="";
+      for(const line of parts){
+        const match=/^progress\t(\d+)\t([^\t]+)(?:\t|$)/.exec(line);
+        if(!match||this.stopped||!Number.isFinite(Number(match[2])))continue;
+        const state=structuredClone(this.store.state);
+        const j=state.real?.jobs[job.ref.id];
+        if(!j||j.status!=="running")continue;
+        j.iterations=Number(match[1]);j.exploitabilityBb=Number(match[2])/100;
+        this.store.commit(state);
+      }
+    };
+    const result=solveActualIndependent(config,input,{jobId:job.ref.id,attempt:job.attempt},
+      directory,controller.signal,progress).then(({archive,receipt})=>{
+      if(this.stopped)return;
+      const next=structuredClone(this.store.state), state=this.state(next), j=state.jobs[job.ref.id];
+      if(controller.signal.aborted||j.status==="cancel_requested") {
+        j.status="cancelled";
+      } else {
+        demand(receipt.sourceCommit===spec.engineCommit,"ARTIFACT_INCOMPLETE","Solver build does not match its frozen request.");
+        const native=this.put(next,archive,independentProductMedia);
+        const summary=this.put(next,Buffer.from(JSON.stringify({
+          independentReceipt:receipt,privateCards:input.ranges.map(r=>Object.keys(r).filter(c=>r[c]>0)),
+        })));
+        const payload:Omit<RealSolution,"ref">={
+          spec:spec.ref,dataKind:"engine-computed",execution:"completed",coverage:"complete-supported-model",
+          availability:"available",quality:"target-met",exploitabilityBb:receipt.halfNashConvCbb/100,
+          nashConvBb:receipt.halfNashConvCbb/50,iterations:receipt.rounds,stopReason:"quality-target",
+          engineCommit:receipt.sourceCommit,algorithm:spec.algorithm,binaryHash:receipt.engineSha256,
+          native,summary,nodes:[],queryModel:"native-general-postflop-paged/8",
+          handCounts:input.ranges.map(r=>Object.values(r).filter(w=>w>0).length) as [number,number],
+          metricDefinition:{unit:"bb",origin:"current-node",invested:"sunk",uncalledRefund:"included-in-terminal-ev",
+            rake:"none",distribution:"compatible-joint-weights-conditioned-on-path",
+            quality:"unraked-nashconv-equals-two-times-native-exploitability"},
+        };
+        const solution={...payload,ref:ref("real-solution",payload)};
+        state.solutions[solution.ref.id]=solution;
+        j.result=solution.ref;j.iterations=receipt.rounds;j.exploitabilityBb=payload.exploitabilityBb;
+        j.binaryHash=receipt.engineSha256;j.status="completed";
+      }
+      j.events.push({status:j.status,at:new Date().toISOString()});
+      this.store.commit(next);
+    }).catch(error=>{
+      if(this.stopped)return;
+      const next=structuredClone(this.store.state),j=this.state(next).jobs[job.ref.id];
+      j.status=controller.signal.aborted||j.status==="cancel_requested"?"cancelled":"failed";
+      if(j.status==="failed")j.error=error instanceof Error?error.message:String(error);
+      j.events.push({status:j.status,at:new Date().toISOString()});
+      this.store.commit(next);
+    }).finally(()=>{
+      this.active=undefined;
+      if(!this.stopped)queueMicrotask(()=>this.pump());
+    });
+    this.active={jobId:job.ref.id,run:{result,cancel:()=>controller.abort(),interrupt:()=>controller.abort()}};
+  }
   private pump() {
     if (this.stopped || this.active || !this.store.state.real) return;
     const next = structuredClone(this.store.state),
@@ -2156,6 +2257,10 @@ export class RealAnalysisService {
       const spec = getFixed(state.specs, job.spec),
         input = this.input(next, spec),
         directory = join(this.store.directory, "real-jobs", job.ref.id);
+      if (this.independentProduct) {
+        this.runIndependentJob(job,spec,input,directory,this.independentProduct);
+        return;
+      }
       const run = startEngine(input, {
         directory,
         jobId: job.ref.id,

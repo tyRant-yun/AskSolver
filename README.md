@@ -1,5 +1,7 @@
 # Riverline Poker Coach
 
+Windows 候选构建先读[产品基线与发布验收](docs/product-release-baseline.md)。
+
 Riverline 是独立 Solver 研究与扑克训练产品。用户已决定以现有 Solver 为基础重建 UI 和产品组织；当前完成三仓职责与策略读取整理，新工作台尚未实现，现有数据和旧解继续保留。研究与回放统一，不新增独立复盘模块。
 
 换环境从[当前接续入口](docs/handoff-2026-12-09.md)开始，先读[三仓职责](docs/repository-boundaries.md)、[设计基线](docs/design/solver-product-foundation-2026-12-09.md)与[本轮交付](docs/task-packs/repository-organization-2026-12-09.md)。旧N01正式Bot门不阻挡独立研究；后续先核对实际计算能力，再交原型与真实研究闭环。

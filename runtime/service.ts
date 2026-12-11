@@ -6,6 +6,7 @@ import { z } from "zod";
 import { DiskStore, canonical, hash, ref, emptyState } from "./store.ts";
 import { isFilePageIndex, filePageBytes } from "./blob-file.ts";
 import { validateBackupState } from "./validation.ts";
+import type { IndependentProductConfig } from "./engines/independent-product-backend.ts";
 import { RealAnalysisService } from "./analysis/real-service.ts";
 import { GameService } from "./game/service.ts";
 import { AutoReviewService } from "./game/auto-review.ts";
@@ -128,7 +129,7 @@ export class AnalysisService {
   store: DiskStore;
   private workers = new Map<string, ChildProcess>();
   private stopped = false;
-  constructor(store: DiskStore) {
+  constructor(store: DiskStore, independentProduct?: IndependentProductConfig) {
     this.store = store;
     const next = structuredClone(store.state);
     let changed = false;
@@ -145,7 +146,7 @@ export class AnalysisService {
         changed = true;
       }
     if (changed) store.commit(next);
-    this.real = new RealAnalysisService(store);
+    this.real = new RealAnalysisService(store, independentProduct);
   }
   get state() {
     return this.store.state;

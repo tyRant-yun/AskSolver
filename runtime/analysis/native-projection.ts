@@ -15,6 +15,8 @@ import {
 } from "../../contracts/solver/model-capabilities.ts";
 
 import { validateNode } from "./native-node.ts";
+import { checkActualIndependent, independentProductAlgorithm, openActualIndependent } from "../engines/independent-product-backend.ts";
+import type { IndependentArchiveReceipt } from "../engines/independent-schema8.mjs";
 export { validateNode } from "./native-node.ts";
 export type { NativeNode } from "./native-node.ts";
 
@@ -169,7 +171,17 @@ export function validateRealArtifacts(
           nativeSha256?: string;
           nativeBytes?: number;
         };
+        independentReceipt?: IndependentArchiveReceipt;
       };
+    if(summary.independentReceipt){
+      if(spec.algorithm!==independentProductAlgorithm||solution.algorithm!==spec.algorithm||solution.engineCommit!==spec.engineCommit||
+        summary.independentReceipt.halfNashConvCbb>input.limits.targetExploitability||solution.stopReason!=="quality-target"||
+        solution.quality!=="target-met"||solution.nodes.length||solution.iterations>input.limits.maxIterations)
+        throw Error("ARTIFACT_INCOMPLETE: unsupported independent result binding");
+      checkActualIndependent(solution,summary.independentReceipt);
+      openActualIndependent(input,summary.independentReceipt,read(solution.native));
+      continue;
+    }
     const gpu = solution.gpuExecution;
     const validGpu =
       gpu &&

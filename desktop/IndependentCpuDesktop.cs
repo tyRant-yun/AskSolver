@@ -1,0 +1,215 @@
+using System;
+using System.Diagnostics;
+using System.IO;
+using System.Net;
+using System.Net.Sockets;
+using System.Text;
+using System.Threading.Tasks;
+using System.Web.Script.Serialization;
+using System.Windows.Forms;
+using Microsoft.Web.WebView2.Core;
+using Microsoft.Web.WebView2.WinForms;
+
+internal sealed class IndependentCpuDesktop : Form {
+    private readonly WebView2 view = new WebView2();
+    private readonly Label status = new Label();
+    private Process runtime;
+    private string session;
+    private bool stopping;
+    private Uri loopback;
+    private string diagnostics;
+    private string phase="not-started";
+    private string childError="";
+
+    private IndependentCpuDesktop() {
+        Text = "Riverline Workbench";
+        Width = 1140; Height = 780;
+        status.Text = "Starting local CPU workbench...";
+        status.Dock = DockStyle.Top; status.Padding = new Padding(12); status.Height = 38;
+        view.Dock = DockStyle.Fill;
+        Controls.Add(view); Controls.Add(status);
+#if RIVERLINE_QA
+        string qa = Environment.GetEnvironmentVariable("RIVERLINE_DESKTOP_QA_HOME");
+        if (!String.IsNullOrEmpty(qa) && Path.IsPathRooted(qa)) {
+            WindowState=FormWindowState.Minimized;
+            var timer=new System.Windows.Forms.Timer();
+            timer.Interval=200;
+            timer.Tick+=(sender,args)=>{
+                if(File.Exists(Path.Combine(qa,"close.qa"))) {
+                    File.Delete(Path.Combine(qa,"close.qa"));
+                    timer.Stop(); timer.Dispose(); Close();
+                }
+            };
+            timer.Start();
+        }
+#endif
+        Shown += async (sender, args) => await Welcome();
+        FormClosed += (sender, args) => StopRuntime();
+    }
+
+    [STAThread] private static void Main() {
+        Application.EnableVisualStyles();
+        Application.SetCompatibleTextRenderingDefault(false);
+        Application.Run(new IndependentCpuDesktop());
+    }
+
+    private static string Quoted(string value) {
+        if (value.IndexOf('"') >= 0 || value.EndsWith("\\")) throw new IOException("Unsafe startup path.");
+        return "\"" + value + "\"";
+    }
+    private static string RequireFile(string path) {
+        if (!File.Exists(path)) throw new FileNotFoundException("The CPU workbench payload is incomplete.");
+        return path;
+    }
+    private static string Home() {
+#if RIVERLINE_QA
+        string q = Environment.GetEnvironmentVariable("RIVERLINE_DESKTOP_QA_HOME");
+        if (!String.IsNullOrEmpty(q) && Path.IsPathRooted(q)) return Path.GetFullPath(q);
+#endif
+#if RIVERLINE_PRODUCT
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "OriginalWorkbench");
+#else
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "CPUWorkbench");
+#endif
+    }
+    private bool IsLocal(string raw) {
+        Uri uri;
+        return Uri.TryCreate(raw, UriKind.Absolute, out uri) && uri.Scheme == "http" &&
+            uri.Host == "127.0.0.1" && loopback != null && uri.Port == loopback.Port &&
+            String.IsNullOrEmpty(uri.UserInfo);
+    }
+
+    private async Task Welcome() {
+        try {
+            string app = AppDomain.CurrentDomain.BaseDirectory;
+            string home = Home();
+            Directory.CreateDirectory(home);
+            diagnostics=Path.Combine(home,"last-start.txt");
+            Mark("desktop-start");
+            string engine = Path.Combine(app, "native");
+            RequireFile(Path.Combine(engine, "riverline-independent.exe"));
+            RequireFile(Path.Combine(engine, "independent-solver-manifest.json"));
+            session = Path.Combine(home, "session-" + Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(session);
+            string ready = Path.Combine(session, "port.txt");
+            string config = Path.Combine(home, "startup-" + Guid.NewGuid().ToString("N") + ".json");
+            var doc = new { schema = "riverline-independent-review-launch/1", profile = "cpu-desktop",
+                installRoot = Path.GetFullPath(engine),
+                pin = new { sourceCommit = DesktopBuildPin.SourceCommit, manifestSha256 = DesktopBuildPin.ManifestSha256 }};
+            File.WriteAllText(config, new JavaScriptSerializer().Serialize(doc), new UTF8Encoding(false));
+#if RIVERLINE_PRODUCT
+            const string launchFlag = " --independent-product-config ";
+#else
+            const string launchFlag = " --independent-review-config ";
+#endif
+            var start = new ProcessStartInfo(RequireFile(Path.Combine(app, "node.exe")),
+                Quoted(RequireFile(Path.Combine(app, "server.mjs"))) +
+                launchFlag + Quoted(config) + " --desktop-ready-file " + Quoted(ready));
+            start.WorkingDirectory = app; start.UseShellExecute = false; start.CreateNoWindow = true;
+            start.RedirectStandardInput = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
+            foreach (string key in new[]{"NODE_OPTIONS","NODE_PATH","RIVERLINE_DATA","RIVERLINE_WORKSPACE",
+                "RIVERLINE_PORT","RIVERLINE_SOLVER_DIR","RIVERLINE_LOCAL_HU_DATA"})
+                    start.EnvironmentVariables.Remove(key);
+            runtime = Process.Start(start);
+            if (runtime == null) throw new InvalidOperationException("Could not start the local runtime.");
+            runtime.ErrorDataReceived+=(sender,args)=>{
+                if(!String.IsNullOrEmpty(args.Data)) {
+                    string next=childError + "\n" + args.Data;
+                    childError=next.Substring(Math.Max(0,next.Length-2300));
+                }
+            };
+            runtime.BeginOutputReadLine(); runtime.BeginErrorReadLine();
+            var clock = Stopwatch.StartNew();
+            int port=0;
+            while (clock.ElapsedMilliseconds < 15000) {
+                if (stopping || runtime.HasExited) throw new InvalidOperationException("The local CPU runtime exited before connecting.");
+                if (File.Exists(ready) && Int32.TryParse(File.ReadAllText(ready),out port) && port >= 1024 && port <=65535) break;
+                await Task.Delay(80);
+            }
+            if (port < 1024 || clock.ElapsedMilliseconds >= 15000) throw new TimeoutException("CPU workbench startup timed out.");
+            loopback = new Uri("http://127.0.0.1:" + port.ToString());
+            try { File.Delete(config); } catch (IOException) {}
+            // Do not inherit arbitrary WebView process/debugging overrides.
+            foreach(System.Collections.DictionaryEntry pair in Environment.GetEnvironmentVariables()) {
+                string key=(string)pair.Key;
+                if(key.StartsWith("WEBVIEW2_",StringComparison.OrdinalIgnoreCase))
+                    Environment.SetEnvironmentVariable(key,null);
+            }
+            Mark("pinned-runtime-ready; preparing WebView2");
+            await EnsureWebViewRuntime(app);
+            Mark("webview-runtime-present");
+            if(stopping) return;
+            var options = new CoreWebView2EnvironmentOptions();
+#if RIVERLINE_QA
+            int cdpPort;
+            if (Int32.TryParse(Environment.GetEnvironmentVariable("RIVERLINE_DESKTOP_QA_CDP"),out cdpPort)
+                && cdpPort > 1024 && cdpPort <= 65535)
+                options.AdditionalBrowserArguments = "--remote-debugging-address=127.0.0.1 --remote-debugging-port=" + cdpPort;
+#endif
+            var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"webview"),options);
+            await view.EnsureCoreWebView2Async(env);
+            var core=view.CoreWebView2;
+            core.Settings.AreDevToolsEnabled = false;
+            core.Settings.AreDefaultContextMenusEnabled = false;
+            core.Settings.AreHostObjectsAllowed = false;
+            core.NavigationStarting += (o, args) => { if(!IsLocal(args.Uri)) args.Cancel = true; };
+            core.FrameNavigationStarting += (o,args) => { if(!IsLocal(args.Uri)) args.Cancel = true; };
+            core.NewWindowRequested += (o,args) => { args.Handled = true; };
+            core.PermissionRequested += (o,args) => { args.State = CoreWebView2PermissionState.Deny; };
+            core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
+            core.WebResourceRequested += (o,args) => {
+                if (!IsLocal(args.Request.Uri))
+                    args.Response = env.CreateWebResourceResponse(null,403,"Offline workbench","Content-Type: text/plain");
+            };
+            status.Visible=false;
+#if RIVERLINE_PRODUCT
+            core.NavigationCompleted += (o,args)=>Mark(args.IsSuccess?"offline-page-loaded:"+core.Source:"offline-page-failed");
+#else
+            core.NavigationCompleted += (o,args)=>Mark(args.IsSuccess?"offline-page-loaded":"offline-page-failed");
+#endif
+#if RIVERLINE_PRODUCT
+            core.Navigate(new Uri(loopback, "/solver/real").ToString());
+#else
+            core.Navigate(loopback.ToString());
+#endif
+        } catch(Exception error) {
+            Mark("startup-failed:"+phase+":"+error.GetType().Name+":"+error.Message+":"+childError);
+            status.Text="Could not start the CPU workbench. Verify its local payload and WebView2 runtime.";
+            status.Visible=true;
+            StopRuntime();
+        }
+    }
+    private void Mark(string value) {
+        phase=value;
+        if(diagnostics!=null) try { File.WriteAllText(diagnostics,value); } catch(IOException) {}
+    }
+    private static bool HasWebViewRuntime() {
+        try { return !String.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
+        catch (WebView2RuntimeNotFoundException) { return false; }
+    }
+    private static async Task EnsureWebViewRuntime(string app) {
+        if(HasWebViewRuntime()) return;
+        string installer=RequireFile(Path.Combine(app,"webview2-runtime-x64.exe"));
+        var start=new ProcessStartInfo(installer,"/silent /install"){
+            UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=app
+        };
+        using (var process=Process.Start(start)) {
+            if(process==null) throw new InvalidOperationException("WebView2 installer could not start.");
+            bool done=await Task.Run(()=>process.WaitForExit(150000));
+            if(!done || !HasWebViewRuntime()) throw new InvalidOperationException("WebView2 offline setup did not complete.");
+        }
+    }
+    private void StopRuntime() {
+        if (stopping) return;
+        stopping=true;
+        if(runtime==null) return;
+        try {
+            if(!runtime.HasExited) {
+                runtime.StandardInput.WriteLine("close");
+                runtime.StandardInput.Close();
+                if(!runtime.WaitForExit(5000)) runtime.Kill();
+            }
+        } catch (Exception) { }
+        finally { runtime.Dispose(); }
+    }
+}

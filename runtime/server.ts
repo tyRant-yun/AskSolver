@@ -1,8 +1,8 @@
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
-import { resolve } from "node:path";
+import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { existsSync, readFileSync, statSync } from "node:fs";
+import { existsSync, linkSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { extname, join, relative } from "node:path";
 import {
   fixedReferenceTools,
@@ -12,6 +12,8 @@ import {
 } from "./analysis/fixed-reference.ts";
 import { DiskStore } from "./store.ts";
 import { AnalysisService } from "./service.ts";
+import type { IndependentProductConfig } from "./engines/independent-product-backend.ts";
+import { readIndependentProductLaunch } from "./independent-product-launch.ts";
 import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
 
 export function startRuntime(
@@ -22,6 +24,7 @@ export function startRuntime(
     serve?: boolean;
     deferListen?: boolean;
     frontendDirectory?: string;
+    independentProduct?: IndependentProductConfig;
     /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
     toolAllowlist?: ReadonlySet<string>;
   } = {},
@@ -32,7 +35,11 @@ export function startRuntime(
       options.directory ??
       process.env.RIVERLINE_DATA ??
       resolve(".data/riverline-s1", workspaceId);
-  const service = new AnalysisService(new DiskStore(directory, workspaceId)),
+  if (options.independentProduct && (!options.directory || !options.workspaceId ||
+      !workspaceId.startsWith("independent-original-hu-"))) {
+    throw Error("Independent CPU requires a dedicated original-product workspace.");
+  }
+  const service = new AnalysisService(new DiskStore(directory, workspaceId), options.independentProduct),
     token = randomUUID();
   const referenceToken = randomUUID();
   let mounted:
@@ -52,7 +59,7 @@ export function startRuntime(
       try {
         const manifest = readReferenceManifest(folder);
         if (!manifest) return undefined;
-        reader = new AnalysisService(new DiskStore(folder, workspaceId));
+        reader = new AnalysisService(new DiskStore(folder, workspaceId), options.independentProduct);
         const result = await loadFixedReference(reader, manifest);
         const query = new URLSearchParams({
           reference: referenceId,
@@ -292,19 +299,67 @@ export function startRuntime(
       }),
   };
 }
-if (
-  process.argv[1] &&
-  resolve(process.argv[1]) === fileURLToPath(import.meta.url)
-) {
-  const runtime = startRuntime({ serve: process.argv.includes("--serve") });
+function requestedDesktopReadyFile(args: string[]) {
+  const indices=args.flatMap((v,i)=>v.startsWith("--desktop-ready-file")?[i]:[]);
+  if(!indices.length) return undefined;
+  const i=indices[0],path=args[i+1];
+  if(indices.length!==1 || args[i]!=="--desktop-ready-file" || !args.includes("--independent-product-config") ||
+      !path || !isAbsolute(path) || basename(path)!=="port.txt")
+    throw Error("Invalid independent desktop ready file");
+  const parent=dirname(path);
+  const actual=realpathSync(parent), expected=resolve(parent);
+  if((process.platform==="win32"?actual.toLowerCase()!==expected.toLowerCase():actual!==expected) || existsSync(path))
+    throw Error("Unsafe or already used desktop ready file");
+  return path;
+}
+function commitDesktopReady(path:string,port:number) {
+  const tmp=path+"."+randomUUID()+".pending";
+  writeFileSync(tmp,String(port),{flag:"wx",encoding:"ascii",mode:0o600});
+  try {linkSync(tmp,path);} finally {unlinkSync(tmp);}
+}
+
+export async function runProductCli(args:string[], requireIndependent=false) {
+  const readyFile=requestedDesktopReadyFile(args);
+  if(args.some(arg=>arg.startsWith("--independent-review"))) throw Error("QA launch is not a product route.");
+  const selection=await readIndependentProductLaunch(args);
+  if(requireIndependent && !selection) throw Error("The desktop payload requires a pinned independent product launcher.");
+  const runtime = startRuntime({ ...selection, ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
-    if (address && typeof address !== "string")
+    if (!address || typeof address==="string") return;
+    try {
+      if(readyFile) commitDesktopReady(readyFile,address.port);
       process.send?.({ ready: true, port: address.port });
+    }catch(error){
+      console.error(error instanceof Error?error.message:"Desktop startup handoff failed");
+      void runtime.close().then(()=>process.exit(1));
+    }
   });
   console.log("Riverline 本地分析运行时已启动");
-  for (const signal of ["SIGTERM", "SIGINT"] as const)
-    process.on(signal, () => {
-      void runtime.close().then(() => process.exit(0));
+  let closing=false;
+  const shutdown=()=>{
+    if(closing) return;
+    closing=true;
+    if(readyFile) process.stdin.pause();
+    void runtime.close().then(()=>process.exit(0));
+  };
+  for (const signal of ["SIGTERM", "SIGINT"] as const) process.on(signal, shutdown);
+  if(readyFile&&!process.send){
+    // The verified native parent owns this inherited anonymous pipe.
+    // EOF also releases the workspace if its parent exits unexpectedly.
+    let command="";
+    process.stdin.setEncoding("utf8").on("data",(chunk:string)=>{
+      command=(command+chunk).slice(-24);
+      if(command==="close\n" || command==="close\r\n") shutdown();
     });
+    process.stdin.once("end",shutdown);
+    process.stdin.resume();
+  }
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  void runProductCli(process.argv.slice(2)).catch(error => {
+    console.error(error instanceof Error ? error.message : "Riverline runtime failed to start");
+    process.exitCode = 1;
+  });
 }
