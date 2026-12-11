@@ -64,8 +64,11 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         [mode] if mode == "flop-uniform-review-stdin" && _hold_guard.is_some() => {
             flop_capacity_stdin::uniform(io::stdin().lock(), out)?;
         }
-        [mode] if mode == "flop-wide-progress-stdin" && _hold_guard.is_some() => {
-            flop_capacity_stdin::wide_progress(io::stdin().lock(), out, log, memory_cap)?;
+        [mode, rounds] if mode == "flop-wide-progress-stdin" && _hold_guard.is_some() => {
+            let count = rounds
+                .parse::<usize>()
+                .map_err(|_| "invalid wide progress rounds")?;
+            flop_capacity_stdin::wide_progress(io::stdin().lock(), out, log, memory_cap, count)?;
         }
         [mode] if mode == "--describe" => {
             writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1"]}}"#)

@@ -6,7 +6,8 @@ import {readFileSync,writeFileSync,mkdtempSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-const [native,reference,uniformProfile,training]=process.argv.slice(2);
+const [native,reference,uniformProfile,training,rounds="2"]=process.argv.slice(2);
+assert.ok(/^(?:[2-9]|1[0-2])$/.test(rounds));
 assert.ok(training===undefined||training==="--train-progress");
 assert.ok(!uniformProfile||uniformProfile==="check-flop");
 if(!native||!reference) throw Error("usage: node benchmarks/hu_3bet_full_flop_capacity.mjs NATIVE_EXE LOCAL_HU_REFERENCE_JSON");
@@ -42,9 +43,9 @@ const profiles=[
 ];
 const root=mkdtempSync(join(tmpdir(),"riverline-hu-3bet-full-capacity-"));
 const memory=128*1024**2;
-function probe(mode,frame,bytes=memory,timeboxMs=20_000) {
+function probe(mode,frame,bytes=memory,timeboxMs=20_000,tail=[]) {
   return new Promise((resolve,reject)=>{
-    const cp=spawn(native,["--memory-limit",String(bytes),mode],{stdio:"pipe",windowsHide:true,shell:false});
+    const cp=spawn(native,["--memory-limit",String(bytes),mode,...tail],{stdio:"pipe",windowsHide:true,shell:false});
     let stdout="",stderr="";
     const started=performance.now();
     const timer=setTimeout(()=>cp.kill(),timeboxMs);
@@ -67,7 +68,7 @@ for(const [id,menus] of profiles) {
   })):null;
   const actionBankBytes=metrics?metrics.live_actions*8:undefined;
   const uniform=id===uniformProfile && !training ? await probe("flop-uniform-review-stdin",frame,536870912,120_000) : undefined;
-  const trained=id===uniformProfile && training ? await probe("flop-wide-progress-stdin",frame,2147483648,180_000) : undefined;
+  const trained=id===uniformProfile && training ? await probe("flop-wide-progress-stdin",frame,2147483648,180_000,[rounds]) : undefined;
   results[id]={menus,frameSha256:sha(frame),current,compact,metrics,uniform,trained,
     packedThreeF64ActionBanksBytes:actionBankBytes===undefined?undefined:3*actionBankBytes,
     hypotheticalPackedTwoF32ActionBanksBytes:actionBankBytes===undefined?undefined:actionBankBytes};

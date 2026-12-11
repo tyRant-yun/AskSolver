@@ -361,7 +361,7 @@ impl<'a> FactoredFlopTrainer<'a> {
         &mut self,
         rounds: usize,
     ) -> Result<FactoredTrainingProfile, String> {
-        if self.rounds.saturating_add(rounds) > 2 {
+        if self.rounds.saturating_add(rounds) > 12 {
             return Err("wide progress round ceiling exceeded".into());
         }
         self.advance_impl::<true, true>(rounds, true)

@@ -49,7 +49,11 @@ pub(crate) fn wide_progress(
     out: &mut impl Write,
     log: &mut impl Write,
     cap: usize,
+    rounds: usize,
 ) -> Result<(), String> {
+    if !(2..=12).contains(&rounds) {
+        return Err("wide progress round ceiling exceeded".into());
+    }
     let fields = fields(input)?;
     let (model, ranges) = review_input(&fields)?;
     let census = diagnose_compact_capacity(&model, [&ranges[0], &ranges[1]])?.totals;
@@ -76,7 +80,7 @@ pub(crate) fn wide_progress(
     .map_err(|e| e.to_string())?;
     log.flush().map_err(|e| e.to_string())?;
     let start = std::time::Instant::now();
-    let p = s.advance_wide_progress(2)?;
+    let p = s.advance_wide_progress(rounds)?;
     let elapsed = start.elapsed();
     writeln!(
         log,
@@ -218,10 +222,15 @@ mod tests {
     fn wide_progress_rejects_memory_before_training_and_reports_no_solution() {
         let mut out = Vec::new();
         let mut log = Vec::new();
-        let bad = wide_progress(VALID.as_bytes(), &mut out, &mut log, 64 * 1024 * 1024);
+        let bad = wide_progress(VALID.as_bytes(), &mut out, &mut log, 64 * 1024 * 1024, 2);
         assert!(bad.unwrap_err().contains("memory admission"));
         assert!(out.is_empty() && log.is_empty());
-        wide_progress(VALID.as_bytes(), &mut out, &mut log, 512 * 1024 * 1024).unwrap();
+        assert!(
+            wide_progress(VALID.as_bytes(), &mut out, &mut log, 512 * 1024 * 1024, 13)
+                .unwrap_err()
+                .contains("round ceiling")
+        );
+        wide_progress(VALID.as_bytes(), &mut out, &mut log, 512 * 1024 * 1024, 2).unwrap();
         let line = std::str::from_utf8(&out).unwrap().trim();
         assert!(line.starts_with("flop-wide-progress/1\tnodes=19165\toop=1\tip=1\trounds=2\t"));
         assert_eq!(line.lines().count(), 1);
