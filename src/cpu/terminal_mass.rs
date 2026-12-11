@@ -379,6 +379,10 @@ impl RiverTerminalPlan {
 }
 
 #[cfg(test)]
+#[path = "tests/fixtures/hu_capacity.rs"]
+mod wide_fixture;
+
+#[cfg(test)]
 mod tests {
     use super::*;
     use crate::cards::{card, combo};
@@ -595,6 +599,157 @@ mod tests {
             "one full river terminal batch: 1081 x 1081, paired medians per 12 jobs: {:?} us",
             [times[0][3], times[1][3]]
         );
+    }
+
+    #[test]
+    #[ignore = "opt-in matched wide frozen-terminal correctness and microtiming"]
+    fn benchmark_frozen_498x712_terminal() {
+        use std::hint::black_box;
+        use std::io::{BufWriter, Write};
+        use std::time::Instant;
+
+        let board = b(["8h", "7d", "2c", "9s", "Jc"]);
+        let ranges = super::wide_fixture::synthetic_ranges([board[0], board[1], board[2]]);
+        assert_eq!(ranges.each_ref().map(Vec::len), [498, 712]);
+        let hands = ranges
+            .each_ref()
+            .map(|side| side.iter().map(|x| x.0).collect::<Vec<_>>());
+        let weights = ranges
+            .each_ref()
+            .map(|side| side.iter().map(|x| x.1).collect::<Vec<_>>());
+        let plans: [_; 2] = std::array::from_fn(|p| {
+            RiverTerminalPlan::new(board, &hands[p], &hands[1 - p]).unwrap()
+        });
+        let board_mask = board.into_iter().fold(0u64, |m, c| m | (1u64 << c));
+        let ranked = hands.each_ref().map(|side| {
+            side.iter()
+                .map(|&h| {
+                    let m = mask(h);
+                    (m, (m & board_mask == 0).then(|| rank(board, h)))
+                })
+                .collect::<Vec<_>>()
+        });
+        let counts = ranked
+            .each_ref()
+            .map(|row| row.iter().filter(|r| r.1.is_some()).count());
+        let compatible_pairs = ranked[0]
+            .iter()
+            .filter(|l| l.1.is_some())
+            .flat_map(|l| {
+                ranked[1]
+                    .iter()
+                    .filter(move |r| r.1.is_some() && l.0 & r.0 == 0)
+            })
+            .count();
+        let as_bits = |m: TerminalMass| [m.compatible.to_bits(), m.win.to_bits(), m.loss.to_bits()];
+        let mut scratch = TerminalScratch::default();
+        let mut dense = [Vec::new(), Vec::new()];
+        let mut max_error = 0.0f64;
+        for mode in [0, 1, 2, 0] {
+            for p in 0..2 {
+                let this_reach: Vec<_> = weights[1 - p]
+                    .iter()
+                    .enumerate()
+                    .map(|(i, &w)| {
+                        if mode == 2 || (mode == 1 && i % 4 == 0) {
+                            0.
+                        } else {
+                            w
+                        }
+                    })
+                    .collect();
+                let fresh = plans[p].evaluate(&this_reach).unwrap();
+                let reused = plans[p]
+                    .evaluate_reusing(&this_reach, &mut scratch)
+                    .unwrap();
+                assert_eq!(fresh.len(), hands[p].len());
+                for ((&a, &b), &(hero_mask, hero_rank)) in fresh.iter().zip(&reused).zip(&ranked[p])
+                {
+                    assert_eq!(as_bits(a), as_bits(b));
+                    let mut exact = [0u32; 3];
+                    if let Some(hero_rank) = hero_rank {
+                        for (&(opp_mask, opp_rank), &w) in ranked[1 - p].iter().zip(&this_reach) {
+                            let Some(opp_rank) = opp_rank else { continue };
+                            if hero_mask & opp_mask != 0 {
+                                continue;
+                            }
+                            let units = (w * 100.).round() as u32;
+                            exact[0] += units;
+                            if hero_rank > opp_rank {
+                                exact[1] += units
+                            }
+                            if hero_rank < opp_rank {
+                                exact[2] += units
+                            }
+                        }
+                    }
+                    for (x, y) in [b.compatible, b.win, b.loss].into_iter().zip(exact) {
+                        let error = (x - f64::from(y) / 100.).abs();
+                        assert!(error <= 1e-10 && (y != 0 || x == 0.), "{mode} {p} {x} {y}");
+                        max_error = max_error.max(error);
+                    }
+                }
+                if mode == 0 {
+                    dense[p] = reused;
+                }
+            }
+        }
+        // Optional dump of measured dense outputs for a separate five-of-seven oracle.
+        if let Some(path) = std::env::var_os("RIVERLINE_WIDE_TERMINAL_WIRE") {
+            let mut out = BufWriter::new(
+                std::fs::OpenOptions::new()
+                    .create_new(true)
+                    .write(true)
+                    .open(path)
+                    .unwrap(),
+            );
+            writeln!(out, "wide-terminal\t1\t8h\t7d\t2c\t9s\tJc").unwrap();
+            for p in 0..2 {
+                for (((&hand, &w), &m), &(_, rank)) in hands[p]
+                    .iter()
+                    .zip(&weights[p])
+                    .zip(&dense[p])
+                    .zip(&ranked[p])
+                {
+                    let label = crate::cards::label(hand);
+                    writeln!(
+                        out,
+                        "row\t{p}\t{label}\t{w}\t{}\t{}\t{}\t{}",
+                        rank.is_some(),
+                        m.compatible,
+                        m.win,
+                        m.loss
+                    )
+                    .unwrap();
+                }
+            }
+            out.flush().unwrap();
+        }
+        const BATCH: u32 = 96;
+        let mut measurements = [Vec::new(), Vec::new()];
+        for pair in 0..9 {
+            for mode in [pair % 2, 1 - pair % 2] {
+                let t = Instant::now();
+                for _ in 0..BATCH {
+                    for p in 0..2 {
+                        let w = black_box(weights[1 - p].as_slice());
+                        black_box(if mode == 0 {
+                            plans[p].evaluate(w).unwrap()
+                        } else {
+                            plans[p].evaluate_reusing(w, &mut scratch).unwrap()
+                        });
+                    }
+                }
+                measurements[mode].push(t.elapsed().as_secs_f64() * 1e6 / f64::from(BATCH));
+            }
+        }
+        let median = measurements.each_ref().map(|r| {
+            let mut vals = r.clone();
+            vals.sort_by(f64::total_cmp);
+            vals[4]
+        });
+        println!("board 8h7d2c9sJc: fresh/reused microseconds per both-seat evaluation; 9 alternating pairs, {BATCH} jobs each");
+        println!("live {counts:?}; compatible pairs {compatible_pairs}; max exact-sum error {max_error:.12e}; samples {measurements:?}; medians {median:?}");
     }
 
     #[test]
