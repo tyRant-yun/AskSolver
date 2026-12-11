@@ -24,7 +24,7 @@
 
 本机核验收据：`.artifacts/review-navigation-audit-20261128/receipt.json`，脚本 `inspect.ts`，截图 `research-origin.png`；均为忽略目录中的开发制品。固定测试手 `c48b385e-d587-473c-9ce9-c7d6e5e67fb5`，原报告 `19d4ee38-bcc5-4049-b9cf-7e25a71a09ef`，新报告 `e33e2331-19e3-41d4-8916-8fdaa32439d9`，decision=6。两个报告复用了同一个数值解，因此验收必须断言报告身份和来源，不能只比 EV 是否相等。
 
-对应代码：[报告入口](../../src/modules/play/AutoReviewPanel.tsx)、[牌桌入口](../../src/modules/play/PlayPage.tsx)、[研究页面](../../src/modules/analysis/RealAnalysisPage.tsx)、[报告打开服务](../../runtime/game/auto-review.ts)、[研究浏览持久化](../../runtime/analysis/real-service.ts)。已有 [H05 浏览器用例](../../tests/journeys/wide-flow.spec.ts)是在返回后才选择旧版本，没有覆盖“先选旧报告，再往返”的缺口。
+对应代码：当时的报告入口 `AutoReviewPanel.tsx`（已不在当前树）、[牌桌入口](../../src/modules/play/PlayPage.tsx)、[研究页面](../../src/modules/analysis/RealAnalysisPage.tsx)、[报告打开服务](../../runtime/game/auto-review.ts)、[研究浏览持久化](../../runtime/analysis/real-service.ts)。已有 [H05 浏览器用例](../../tests/journeys/wide-flow.spec.ts)是在返回后才选择旧版本，没有覆盖“先选旧报告，再往返”的缺口。
 
 ## 统一产品语义
 

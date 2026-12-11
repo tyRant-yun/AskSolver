@@ -11,13 +11,13 @@
 - 源工作树：`E:/riverline-solver-worktrees/hu-reference-20261202`，分支`codex/hu-reference-20261202`，严格基于`1bd0fcc2c467fe263e5d99e880e486de060be7fe`；保留`7476237` utility工作树，不切共享源仓分支。
 - 本地提交：**`b56a7a6eb16d9928d6897bb513f25b997e911a46`**，12个源码/合同副本/测试/文档文件，无原始CFR、蓝图、依赖、日志或原生解入Git。
 - 本线产品写入仅本记录和`.data/reference-candidates/hu-experience-solver-20261202/`。未写runtime/UI/组件快照/锁/总状态/计划、Bot或旧CFR/证据；本轮未派子Agent、安装、推送、部署、参赛或启动共享产品服务。
-- 全部编译和重型检查在本线`compute-window.json=busy`期间进行；[计算窗口](../../.data/reference-candidates/hu-experience-solver-20261202/compute-window.json)现为`released`，释放后只整理轻量文档/交付元数据，不重跑编译、基准或求解。
+- 全部编译和重型检查在本线`compute-window.json=busy`期间进行；计算窗口（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/compute-window.json`）现为`released`，释放后只整理轻量文档/交付元数据，不重跑编译、基准或求解。
 
 原件身份沿用只读`pio-usable-20261201/full-recovery-receipt.json`的17源。既有109项Python、两包98转牌、4666权益与当前严格读器证据复用，未因等待商业Pio认证而阻止候选开发，也未重新认证原始策略或缓存行动EV。
 
 ## 可消费交付
 
-入口为[handoff.json](../../.data/reference-candidates/hu-experience-solver-20261202/handoff.json)，`status=complete`。其schemaSHA、两份蓝图绝对路径/文件SHA/treeHash经真实schema、语义、原生逐行、范围、来源和规则门后才原子发布。Bot可只读加载，不需要在线访问CFR。
+入口为handoff.json（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/handoff.json`），`status=complete`。其schemaSHA、两份蓝图绝对路径/文件SHA/treeHash经真实schema、语义、原生逐行、范围、来源和规则门后才原子发布。Bot可只读加载，不需要在线访问CFR。
 
 | 独立场景 | 原件 | 蓝图决定/动作菜单项 | 字节 | 首入菜单（centibb，原顺序） |
 | --- | --- | ---: | ---: | --- |
@@ -28,10 +28,10 @@
 
 其余发布文件：
 
-- [总manifest](../../.data/reference-candidates/hu-experience-solver-20261202/manifest.json)、[总STATUS](../../.data/reference-candidates/hu-experience-solver-20261202/STATUS.json)：固定各交付文件SHA、来源提交和S1/S2状态。
-- [17源能力目录](../../.data/reference-candidates/hu-experience-solver-20261202/s1-v1/catalog.json)：全部严格重读/SHA校验；6源可表达为v1，另外11源不强塞100BB/无费用配置。所有6份有抽水原件明确`fee-model-unsupported`；其他深度仍可原生读取，但v1拒绝。
-- [集成允许文件与精确SHA](../../.data/reference-candidates/hu-experience-solver-20261202/integration-files.json)：13项，包括原1bd0fcc的resolver依赖，防止主负责人只复制新增模块而丢失读器基线。
-- [主验收收据](../../.data/reference-candidates/hu-experience-solver-20261202/s1-v1/acceptance.json)、[索引回归](../../.data/reference-candidates/hu-experience-solver-20261202/index-cache-regression.json)、[最终二进制回验](../../.data/reference-candidates/hu-experience-solver-20261202/release-checks.json)。原件、大数据和收据均留本机忽略目录，Git不能代替备份。
+- 总manifest（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/manifest.json`）、总STATUS（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/STATUS.json`）：固定各交付文件SHA、来源提交和S1/S2状态。
+- 17源能力目录（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/s1-v1/catalog.json`）：全部严格重读/SHA校验；6源可表达为v1，另外11源不强塞100BB/无费用配置。所有6份有抽水原件明确`fee-model-unsupported`；其他深度仍可原生读取，但v1拒绝。
+- 集成允许文件与精确SHA（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/integration-files.json`）：13项，包括原1bd0fcc的resolver依赖，防止主负责人只复制新增模块而丢失读器基线。
+- 主验收收据（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/s1-v1/acceptance.json`）、索引回归（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/index-cache-regression.json`）、最终二进制回验（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/release-checks.json`）。原件、大数据和收据均留本机忽略目录，Git不能代替备份。
 
 ## 实现与不变语义
 
@@ -90,7 +90,7 @@ S1封版后按分阶段交付停止并释放窗口。**S2未启动，不记失�
 
 ## S1.1独立验收：失败open与重复open（2026-12-03）
 
-主负责人在满缓存A/B下独立复现P2：S1在load/SHA验证前预驱逐，错误SHA使entries从2变1，A被驱逐；重复open也可能误移除另一项。[主负责人原始复现](../../.data/reference-candidates/hu-reference-solver-review-20261202/acceptance.json)保持只读。本次沿用同一隔离源工作树，保留额度中断前的`indexed.rs`/工具脚本修改；不重做S1。原S1的错误SHA小回归当时未覆盖满缓存，本节补足该边界，不将原记录追写成已覆盖。
+主负责人在满缓存A/B下独立复现P2：S1在load/SHA验证前预驱逐，错误SHA使entries从2变1，A被驱逐；重复open也可能误移除另一项。主负责人原始复现（本地证据，不随源码分发：`.data/reference-candidates/hu-reference-solver-review-20261202/acceptance.json`）保持只读。本次沿用同一隔离源工作树，保留额度中断前的`indexed.rs`/工具脚本修改；不重做S1。原S1的错误SHA小回归当时未覆盖满缓存，本节补足该边界，不将原记录追写成已覆盖。
 
 **修复语义**：open先验证请求路径、文件大小、实际SHA和严格结构；失败不改已有缓存、LRU、记账或成功open计数。命中已缓存SHA也必须先验证请求文件，随后复用原不可变快照、刷新MRU；不再次编译蓝图、不驱逐另一项。只有成功准备、确定插入的新快照才在commit中按两项/640MiB记账提交驱逐；候选本身超过记账上限则原缓存不动。响应新增`validatedPathOnOpen`和`reusedSnapshot`，`opens`计成功验证的open请求数。
 
@@ -104,10 +104,10 @@ S1封版后按分阶段交付停止并释放窗口。**S2未启动，不记失�
 | 旧制品完整性 | 15份S1发布文件SHA逐一不变，含两蓝图/各自manifest和STATUS、handoff、总发布/验收文件及原compute-window；没有覆盖旧收据或重新导出 |
 | 差异/暂存与链接检查 | `git diff --check`、暂存审阅通过；本线产品文件仅更新本独占记录，源仓提交由主负责人按新清单集成 |
 
-新版本独立文件位于`s1.1-v1/`：[验收收据](../../.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/acceptance.json)、[manifest](../../.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/manifest.json)、[STATUS](../../.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/STATUS.json)、[15项集成清单与精确SHA](../../.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/integration-files.json)。清单保留S1完整依赖，另列新回归脚本与已映射构建工具；`changedFromS1`供主负责人精准更新。原13项S1清单仍固定原提交，不覆盖。
+新版本独立文件位于`s1.1-v1/`：验收收据（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/acceptance.json`）、manifest（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/manifest.json`）、STATUS（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/STATUS.json`）、15项集成清单与精确SHA（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/s1.1-v1/integration-files.json`）。清单保留S1完整依赖，另列新回归脚本与已映射构建工具；`changedFromS1`供主负责人精准更新。原13项S1清单仍固定原提交，不覆盖。
 
 中间内存：准备一份新候选时，原缓存、原件/索引及候选编译可能并存；640MiB只约束提交后缓存记账，不是硬RSS上限。真实小回归峰值工作集260124672字节，不能推广为所有原件的峰值。主负责人另指出的`compile`先展开再检查5000节点/16MiB问题已列**后续队列**，本次未修、未声称已前置；两份小蓝图不受影响。
 
-新授权窗口从12月2日额度中断处于busy恢复，使用独立[compute-window-s1.1.json](../../.data/reference-candidates/hu-experience-solver-20261202/compute-window-s1.1.json)，已在finally原子released。旧窗口未改；本窗口释放后不再重开重型工作。未重跑109项Python、全量解码、原S1逐列/范围/时延、Bot对局或强度；相关数据语义未变，复用原证据。S1.1达到门即封版，产品Solver快照仍由主负责人集成。
+新授权窗口从12月2日额度中断处于busy恢复，使用独立compute-window-s1.1.json（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-solver-20261202/compute-window-s1.1.json`），已在finally原子released。旧窗口未改；本窗口释放后不再重开重型工作。未重跑109项Python、全量解码、原S1逐列/范围/时延、Bot对局或强度；相关数据语义未变，复用原证据。S1.1达到门即封版，产品Solver快照仍由主负责人集成。
 
 主线后续：2026-12-03已将产品Solver组件及本机引擎固定到上述S1.1源提交，106项组件检查、3项真实IPC及两份蓝图CLI验证通过，详见[主线验收与接入](hu-reference-solver-review-2026-12-02.md)。产品P1界面与候选Bot注册仍待完成。

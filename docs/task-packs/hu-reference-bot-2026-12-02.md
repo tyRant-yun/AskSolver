@@ -37,7 +37,7 @@
 - 实现提交 `ff1c1a2119c52de4186effb8f5b51c08d241afad`；查询状态补齐 `d15b7a8fc61052cdc6d5c8ee868a4b1725947ce8`；实际worker PID/RSS与进程树终止修复 `4f70442b31c416b618a4b37a223524f46be532b8`。旧五文件未改。
 - 现有Python3.14.3、chipzen-bot0.4.0、PokerKit0.7.8、Windows。源码冻结相关pytest **36 passed，12.90秒**（28项新候选/8项旧核心与适配）；查询状态受影响3项复验通过；PID/进程树受影响5项复验通过。未把旧B01产品驱动spec作为当前结果。
 - S1 handoff SHA `edafb37999e3740aad01c7962bf1e3729c8aacd661ec2ee9dec7d63cbbdab2ba`。旧蓝图12节点/143576字节，新蓝图23节点/264467字节；原件身份、文件SHA、treeHash分别保留，不合并。
-- 正式包目录 `.data/reference-candidates/hu-experience-bot-20261202/packages-b1-final/`；[两场景清单](../../.data/reference-candidates/hu-experience-bot-20261202/packages-b1-final/bundles.json)固定默认old-limp及各manifest摘要。生产包均 `testOnly=false`，不包含CFR。
+- 正式包目录 `.data/reference-candidates/hu-experience-bot-20261202/packages-b1-final/`；两场景清单（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/packages-b1-final/bundles.json`）固定默认old-limp及各manifest摘要。生产包均 `testOnly=false`，不包含CFR。
 
 | 门 | 实际结果 |
 | --- | --- |
@@ -52,7 +52,7 @@
 
 资源复核发现Windows venv启动器PID与实际Python worker PID不同，初版父层峰值测到了启动器（约4.5MB）。原来的蓝图额外RSS是worker内部测量，口径正确；父层峰值现已改为ready中实际PID，并在关闭时终止整个自建进程树。5项受影响门通过后，用最终包执行同accept命令，输出改为 `B1-final`，并带 `--reuse-unchanged-evidence E:/poker_coach/.data/reference-candidates/hu-experience-bot-20261202/B1-v1/B1-receipt.json`：**passed，9.42秒**。复用前核对原manifest、蓝图/schema、策略/合同/冻结库与五核心摘要及规则helper一致，只重跑每包10000请求、实际RSS、冷启动及重启；没有宣称重新执行全覆盖/混频/整手。
 
-[最终B1收据](../../.data/reference-candidates/hu-experience-bot-20261202/B1-final/B1-receipt.json)引用[原始全门收据](../../.data/reference-candidates/hu-experience-bot-20261202/B1-v1/B1-receipt.json)。实际运行产品提交为 `27013c628816e1993f621786c7c83f0f40a9948e`，helper摘要另固定；没有锁定旧ed6 spec冒称当前通过。
+最终B1收据（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/B1-final/B1-receipt.json`）引用原始全门收据（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/B1-v1/B1-receipt.json`）。实际运行产品提交为 `27013c628816e1993f621786c7c83f0f40a9948e`，helper摘要另固定；没有锁定旧ed6 spec冒称当前通过。
 
 ## B2预注册、执行与结果
 
@@ -60,7 +60,7 @@
 
 B2工具提交 `243f3cb1b99813afba507a12f4484fdae69cd190`，仅新增pilot、独立风格worker与3项测试；**3 passed，1.11秒**。B1策略/worker生产字节没有变化。独立风格对手为 `independent-structured-style/1`，只读自己的牌和公开前缀，以独立翻前阈值与Treys牌型分值决策，不查蓝图或冻结策略；这是风格脚本，不是已认证强对手。
 
-预登记文件：[B2-registration-v1.json](../../.data/reference-candidates/hu-experience-bot-20261202/B2-registration-v1.json)。固定seed为6120201/6120203/6120207/6120211/6120213，每seed400配对牌序；对手为冻结HU与独立风格。每个配对牌序分别交换Hero物理座位，并对候选/基线各跑一手，故每对手8000手、两对手共16000手；按钮随牌序平衡，版本执行顺序交替。牌序、预算、代码/候选包/B1收据/规则helper/基线适配摘要在看结果前冻结。
+预登记文件：B2-registration-v1.json（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/B2-registration-v1.json`）。固定seed为6120201/6120203/6120207/6120211/6120213，每seed400配对牌序；对手为冻结HU与独立风格。每个配对牌序分别交换Hero物理座位，并对候选/基线各跑一手，故每对手8000手、两对手共16000手；按钮随牌序平衡，版本执行顺序交替。牌序、预算、代码/候选包/B1收据/规则helper/基线适配摘要在看结果前冻结。
 
 实际命令在源工作树执行：
 
@@ -82,13 +82,13 @@ E:/riverline-bot/.venv/Scripts/python.exe -B -m lab.hu_reference.pilot run --spe
 
 16000手均完成，76333次行动经真实规则应用；没有非法动作、超时或意外fallback。候选共17913次决定，其中7613次翻前overlay，528次预期树外回退、9772次预期翻后冻结核心；两类回退没有删除牌谱或从收益中剔除。冻结基线与独立风格的故障/回退也未被隐藏。实验中没有调参或改变翻后策略。
 
-[B2正式收据](../../.data/reference-candidates/hu-experience-bot-20261202/B2-v1/B2-receipt.json)包含每seed区间与全部计数；[冻结HU配对明细](../../.data/reference-candidates/hu-experience-bot-20261202/B2-v1/opponent-1-pairs.json)、[独立风格配对明细](../../.data/reference-candidates/hu-experience-bot-20261202/B2-v1/opponent-2-pairs.json)各2000行，保留负收益。另用独立求和/方差公式从两座位原始收益重算Δ与区间、核对seed/样本唯一性和预登记/代码摘要，通过[收尾机器核查](../../.data/reference-candidates/hu-experience-bot-20261202/delivery-verification.json)，没有重复跑对局。
+B2正式收据（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/B2-v1/B2-receipt.json`）包含每seed区间与全部计数；冻结HU配对明细（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/B2-v1/opponent-1-pairs.json`）、独立风格配对明细（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/B2-v1/opponent-2-pairs.json`）各2000行，保留负收益。另用独立求和/方差公式从两座位原始收益重算Δ与区间、核对seed/样本唯一性和预登记/代码摘要，通过收尾机器核查（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/delivery-verification.json`），没有重复跑对局。
 
 ## 离线接口、集成文件与最终边界
 
-两个真实正式包还通过 `worker.py --query` 的source-prefix、bot-ranges和树外路径检查：[query-verification.json](../../.data/reference-candidates/hu-experience-bot-20261202/query-verification.json)。每包1326个实际Bot策略因子与同一查表/回退概率接口一致；完整假设范围没有输入真实私牌，树外333筹码没有最近邻匹配。
+两个真实正式包还通过 `worker.py --query` 的source-prefix、bot-ranges和树外路径检查：query-verification.json（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/query-verification.json`）。每包1326个实际Bot策略因子与同一查表/回退概率接口一致；完整假设范围没有输入真实私牌，树外333筹码没有最近邻匹配。
 
-另直接向两个真实生产worker各发送6类不应进入策略的请求：对手牌、未来牌、答案、翻前携带翻后board、history内私牌和legal菜单内答案，均拒绝；随后合法决定与拒绝前保持一致，进程未被坏请求污染。见[input-isolation-verification.json](../../.data/reference-candidates/hu-experience-bot-20261202/input-isolation-verification.json)，没有只靠父层先拒绝而冒充worker实测。
+另直接向两个真实生产worker各发送6类不应进入策略的请求：对手牌、未来牌、答案、翻前携带翻后board、history内私牌和legal菜单内答案，均拒绝；随后合法决定与拒绝前保持一致，进程未被坏请求污染。见input-isolation-verification.json（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/input-isolation-verification.json`），没有只靠父层先拒绝而冒充worker实测。
 
 解释范围时需保留模型边界：`source-prefix`是原蓝图独立到达因子；`bot-ranges`默认均匀物理组合先验、假设双方都按所选候选策略并积分私有随机数。它不是对真实人类Hero的行为画像。产品应只将实际Bot一方的因子称为当前Bot范围，人类/独立对手范围沿产品选定模型另行处理，不能把候选双方假设直接当作真实双方私牌分布。已知运行故障有execution元数据则明确unavailable；缺执行元数据时返回“假设没有未报告故障”的声明。联合阻断另在合适聚合层应用一次。
 
@@ -111,8 +111,8 @@ E:/riverline-bot/.venv/Scripts/python.exe -B -m lab.hu_reference.pilot run --spe
 
 中断点为最终交付收尾，B1/B2已实际执行完毕，不是待续跑的对局。恢复后先只读核对最新状态/计划、主线Solver S1/S1.1验收与计算窗口；确认P1由主负责人独占，本线不进入产品runtime/UI/共享合同/组件锁或Solver路径，不启动服务、时延重测或对局。
 
-轻量[恢复核查收据](../../.data/reference-candidates/hu-experience-bot-20261202/recovery-verification-20261203.json)：两正式包各16个文件的摘要、B1/B2及交付/接口收据、预登记输入和规则helper均未变；五文件核心在本线/共享main保持原SHA；源码工作树仍干净，HEAD仍243f3cb、生产包仍4f70442。恢复时产品HEAD为 `dcdafa6cb8ec6e95ced8a7eee074b621de417223`；它包含主线S1.1接入，不能把12月2日的27013c6测试写成对今天整个产品的重新验收。S1.1缓存修复不影响蓝图，已有B1/B2证据按原版本复用。
+轻量恢复核查收据（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/recovery-verification-20261203.json`）：两正式包各16个文件的摘要、B1/B2及交付/接口收据、预登记输入和规则helper均未变；五文件核心在本线/共享main保持原SHA；源码工作树仍干净，HEAD仍243f3cb、生产包仍4f70442。恢复时产品HEAD为 `dcdafa6cb8ec6e95ced8a7eee074b621de417223`；它包含主线S1.1接入，不能把12月2日的27013c6测试写成对今天整个产品的重新验收。S1.1缓存修复不影响蓝图，已有B1/B2证据按原版本复用。
 
-补齐[机器可读接入清单](../../.data/reference-candidates/hu-experience-bot-20261202/integration-handoff-20261203.json)，列出固定生产提交的11个允许文件及SHA、两个绝对包路径/manifest摘要、默认old-limp、独立worker命令参数及B1/B2收据。清单状态为ready-for-product-integration，明确 `productIntegrated=false`、`strengthVerified=false`；它不是安装、注册或部署操作。主负责人可直接按此清单完成P1，避免重复导出/打包或误用最新工作树。
+补齐机器可读接入清单（本地证据，不随源码分发：`.data/reference-candidates/hu-experience-bot-20261202/integration-handoff-20261203.json`），列出固定生产提交的11个允许文件及SHA、两个绝对包路径/manifest摘要、默认old-limp、独立worker命令参数及B1/B2收据。清单状态为ready-for-product-integration，明确 `productIntegrated=false`、`strengthVerified=false`；它不是安装、注册或部署操作。主负责人可直接按此清单完成P1，避免重复导出/打包或误用最新工作树。
 
 本次恢复仅写本验收文件与本线隔离目录，无新源码/策略提交，没有暂存或提交另一进程文件；不派生子Agent。P1整条旅程与恢复权限门仍由主负责人执行，本线收尾完成。

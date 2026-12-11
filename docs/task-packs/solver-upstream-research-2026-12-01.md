@@ -12,7 +12,7 @@
 
 ## 开源与论文核查
 
-2026-12-01 通过已连接 GitHub 的只读 API 核对仓库、精确提交、源码树、文件和候选 releases；通过 web 检索论文及作者资料。精确提交对应的文件定位和哈希见[证据](../../.artifacts/solver-upstream-research-20261201/upstream-evidence.json)。默认分支信息是查询时观察值，不作后续自动升级依据。
+2026-12-01 通过已连接 GitHub 的只读 API 核对仓库、精确提交、源码树、文件和候选 releases；通过 web 检索论文及作者资料。精确提交对应的文件定位和哈希见证据（本地证据，不随源码分发：`.artifacts/solver-upstream-research-20261201/upstream-evidence.json`）。默认分支信息是查询时观察值，不作后续自动升级依据。
 
 | 项目 / 精确提交 | 真实适用范围 | 许可与维护证据 | 本目标的选择 |
 | --- | --- | --- | --- |
@@ -81,7 +81,7 @@ chipEV 结算和 ICM 奖金效用是不同目标。常规非赏金 MTT 的 ICM �
 | 初始 ICM equity | 985/28 | 105/4 | 130/7 |
 | A/B 等概率转移 10 筹码后的平均 ICM equity | 35 | 103/4 | 77/4 |
 
-两结果为 `[60,20,20]` 和 `[40,40,20]`，C 的平均 equity 增加 `19/28`，A/B 总和减少相同值；三人总权益始终为 80。见[精确算例记录](../../.artifacts/solver-upstream-research-20261201/icm-active-pair-review-example.json)。这证明**直接把 chipEV terminal 换成 ICM 后继续套原生 HU 零和保证不成立**；它不评价任何产品代码是否正确。
+两结果为 `[60,20,20]` 和 `[40,40,20]`，C 的平均 equity 增加 `19/28`，A/B 总和减少相同值；三人总权益始终为 80。见精确算例记录（本地证据，不随源码分发：`.artifacts/solver-upstream-research-20261201/icm-active-pair-review-example.json`）。这证明**直接把 chipEV terminal 换成 ICM 后继续套原生 HU 零和保证不成立**；它不评价任何产品代码是否正确。
 
 后续 ICM 门应独立包括：赢家全拿退化为比例 chipEV；相同筹码置换对称；所有权益和等于奖金池；小场全排列 oracle；极短/零筹码、多人同手淘汰与并列 payout；小数/大整数精度；跨桌向量与当前手终态映射；不支持抽样误差时不把估计当精确。现金金额、筹码和 $EV 不可混加；非线性效用不能事后对平均 chipEV 套 ICM 来替代对每个终态求效用再取期望。ICM 数值库通过只证明 utility 基座，不证明引擎已对该非线性目标完成策略求解。将来若支持该目标，须在同一明确效用博弈内独立检验策略与 BR 指标。
 
@@ -122,7 +122,7 @@ git -C E:\poker_coach diff --no-index --check -- NUL docs/task-packs/solver-upst
 
 `--verify-existing` 只检查已保存收据的结构/固定提交/哈希字段及重新精确计算 ICM 算例，**不会重新向 GitHub 请求文件或复测其代码**。新文档对 `NUL` 的 `--no-index --check` 无输出、退出 1 表示有新文件差异，不是空白错误；本轮还独立检查了本地链接存在和尾随空白。重新核对上游内容时，先通过连接 GitHub 读取相同精确提交的 repo/commit/tree/file（不能跟随最新 head），再交给采集脚本的 `--connector-snapshot` 输入；一般有外网的环境也可直接运行无参数 GET 模式，但本机未验证该路线可用。不要因源码校验成功而写成其测试或强度通过。
 
-机器记录见[验收收据](../../.artifacts/solver-upstream-research-20261201/review-verification.json)；脚本及哈希证据位于 [隔离目录](../../.artifacts/solver-upstream-research-20261201/README.md)。该目录处于 Git 忽略区域，不能假定远程有这些证据；本轮没有提交、改分支、更新组件锁或移动标签。本文也未修改其他 Agent 的文件。
+机器记录见验收收据（本地证据，不随源码分发：`.artifacts/solver-upstream-research-20261201/review-verification.json`）；脚本及哈希证据位于 隔离目录（本地证据，不随源码分发：`.artifacts/solver-upstream-research-20261201/README.md`）。该目录处于 Git 忽略区域，不能假定远程有这些证据；本轮没有提交、改分支、更新组件锁或移动标签。本文也未修改其他 Agent 的文件。
 
 ### 未执行与未决
 
