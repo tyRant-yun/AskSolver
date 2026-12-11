@@ -92,6 +92,32 @@ impl Default for TerminalScratch {
     }
 }
 
+#[derive(Default)]
+pub(crate) struct ShowdownDetail {
+    pub(crate) eval_n: u64,
+    pub(crate) hero_n: u64,
+    pub(crate) rows_n: u64,
+    pub(crate) fallback_n: u64,
+    pub(crate) fallback_rows: u64,
+    pub(crate) scatter_ns: u128,
+    pub(crate) prefix_ns: u128,
+    pub(crate) combine_ns: u128,
+    pub(crate) fallback_ns: u128,
+}
+impl ShowdownDetail {
+    pub(crate) fn merge(&mut self, o: Self) {
+        self.eval_n += o.eval_n;
+        self.hero_n += o.hero_n;
+        self.rows_n += o.rows_n;
+        self.fallback_n += o.fallback_n;
+        self.fallback_rows += o.fallback_rows;
+        self.scatter_ns += o.scatter_ns;
+        self.prefix_ns += o.prefix_ns;
+        self.combine_ns += o.combine_ns;
+        self.fallback_ns += o.fallback_ns;
+    }
+}
+
 pub struct RiverTerminalPlan {
     hero: Vec<(Combo, Option<u32>)>,
     opp_sorted: Vec<(u32, Combo, usize)>,
@@ -256,6 +282,15 @@ impl RiverTerminalPlan {
         weights: &[f64],
         scratch: &mut TerminalScratch,
     ) -> Result<Vec<TerminalMass>, String> {
+        self.evaluate_reusing_detail::<false>(weights, scratch, &mut ShowdownDetail::default())
+    }
+
+    pub(crate) fn evaluate_reusing_detail<const PROFILE: bool>(
+        &self,
+        weights: &[f64],
+        scratch: &mut TerminalScratch,
+        profile: &mut ShowdownDetail,
+    ) -> Result<Vec<TerminalMass>, String> {
         if weights.len() != self.opp_len
             || weights
                 .iter()
@@ -266,6 +301,7 @@ impl RiverTerminalPlan {
         if self.opp_len <= 8 {
             return Ok(self.evaluate_small(weights));
         }
+        let scatter_timer = PROFILE.then(std::time::Instant::now);
         let TerminalScratch {
             rows,
             all_rows,
@@ -289,19 +325,34 @@ impl RiverTerminalPlan {
                 card_rows[usize::from(b)].push((r, w));
             }
         }
+        if let Some(at) = scatter_timer {
+            profile.eval_n += 1;
+            profile.rows_n += rows.len() as u64;
+            profile.scatter_ns += at.elapsed().as_nanos();
+        }
+        let prefix_timer = PROFILE.then(std::time::Instant::now);
         all.replace_sorted(all_rows);
         for (bucket, entries) in by_card.iter_mut().zip(card_rows) {
             bucket.replace_sorted(entries);
         }
-        Ok(self.combine_buckets(rows, all, by_card, &lookup))
+        if let Some(at) = prefix_timer {
+            profile.prefix_ns += at.elapsed().as_nanos();
+        }
+        let combine_timer = PROFILE.then(std::time::Instant::now);
+        let out = self.combine_buckets::<PROFILE>(rows, all, by_card, &lookup, profile);
+        if let Some(at) = combine_timer {
+            profile.combine_ns += at.elapsed().as_nanos();
+        }
+        Ok(out)
     }
 
-    fn combine_buckets(
+    fn combine_buckets<const PROFILE: bool>(
         &self,
         rows: &[(u32, Combo, f64)],
         all: &Bucket,
         by_card: &[Bucket; 52],
         lookup: &[f64; MAX_COMBOS],
+        profile: &mut ShowdownDetail,
     ) -> Vec<TerminalMass> {
         let mut out = Vec::with_capacity(self.hero.len());
         let error = all.total() * (32. * f64::EPSILON * (rows.len() + 1) as f64);
@@ -310,6 +361,9 @@ impl RiverTerminalPlan {
                 out.push(TerminalMass::default());
                 continue;
             };
+            if PROFILE {
+                profile.hero_n += 1;
+            }
             let same = lookup[key(a, b)];
             let aa = &by_card[usize::from(a)];
             let bb = &by_card[usize::from(b)];
@@ -331,6 +385,7 @@ impl RiverTerminalPlan {
                 .zip(val)
                 .any(|(&count, w)| count > 0 && w <= error)
             {
+                let at = PROFILE.then(std::time::Instant::now);
                 let mut t = TerminalMass::default();
                 for &(r, hand, w) in rows {
                     if hand.contains(&a) || hand.contains(&b) {
@@ -344,6 +399,11 @@ impl RiverTerminalPlan {
                     }
                 }
                 out.push(t);
+                if let Some(at) = at {
+                    profile.fallback_n += 1;
+                    profile.fallback_rows += rows.len() as u64;
+                    profile.fallback_ns += at.elapsed().as_nanos();
+                }
             } else {
                 let z = |i: usize| if counts[i] == 0 { 0. } else { val[i] };
                 out.push(TerminalMass {
@@ -374,7 +434,13 @@ impl RiverTerminalPlan {
             card_rows[usize::from(b)].push((r, w));
         }
         let by_card = card_rows.map(|x| Bucket::from_sorted(&x));
-        self.combine_buckets(&rows, &all, &by_card, &lookup)
+        self.combine_buckets::<false>(
+            &rows,
+            &all,
+            &by_card,
+            &lookup,
+            &mut ShowdownDetail::default(),
+        )
     }
 }
 

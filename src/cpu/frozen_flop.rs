@@ -4,7 +4,7 @@ use crate::{
     flop_policy::{Arena, FlopSite, Node},
     frozen_river::{FrozenNode, SeatRows},
     ir::{three_street::FlopTree, Action},
-    terminal_mass::{RiverTerminalPlan, TerminalScratch},
+    terminal_mass::{RiverTerminalPlan, ShowdownDetail, TerminalScratch},
     turn_policy::Values,
 };
 use std::collections::{BTreeSet, HashMap};
@@ -52,6 +52,7 @@ pub struct SampledTerminalProfile {
     pub update_ns: u128,
     pub chance_count: u64,
     pub chance_ns: u128,
+    pub(crate) showdown: ShowdownDetail,
 }
 
 impl SampledTerminalProfile {
@@ -68,6 +69,7 @@ impl SampledTerminalProfile {
         self.update_ns += other.update_ns;
         self.chance_count += other.chance_count;
         self.chance_ns += other.chance_ns;
+        self.showdown.merge(other.showdown);
     }
 }
 
@@ -665,11 +667,16 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                         if skip(p) {
                             return Ok(vec![]);
                         }
-                        Ok(plans[p]
-                            .evaluate_reusing(reach[1 - p], &mut self.terminal_scratch)?
-                            .into_iter()
-                            .map(|r| amount * r.showdown())
-                            .collect())
+                        let masses = if SAMPLE && kind == 2 {
+                            plans[p].evaluate_reusing_detail::<true>(
+                                reach[1 - p],
+                                &mut self.terminal_scratch,
+                                &mut self.sampled.showdown,
+                            )?
+                        } else {
+                            plans[p].evaluate_reusing(reach[1 - p], &mut self.terminal_scratch)?
+                        };
+                        Ok(masses.into_iter().map(|r| amount * r.showdown()).collect())
                     };
                     [values(0)?, values(1)?]
                 }
