@@ -19,12 +19,29 @@ pub(crate) fn run_schedule(
     log: &mut impl Write,
     alternating: bool,
 ) -> Result<(), String> {
+    run_guarded_arguments(args, out, log, alternating, false)
+}
+
+pub(crate) fn run_guarded_arguments(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+    alternating: bool,
+    framed: bool,
+) -> Result<(), String> {
     let [board, pot, stack, minimum, oop, ip, t, r, rounds, goal] = args else {
         return Err(
             "usage: turn-export BOARD POT STACK MIN OOP IP TURN RIVER ROUNDS TARGET_CBB".into(),
         );
     };
-    if args.iter().any(|a| a.len() > 4096) {
+    if args.iter().enumerate().any(|(i, a)| {
+        a.len()
+            > if framed && [4, 5].contains(&i) {
+                24 * 1024
+            } else {
+                4096
+            }
+    }) {
         return Err("argument exceeds bounded reference limit".into());
     }
     let board: [u8; 4] = board

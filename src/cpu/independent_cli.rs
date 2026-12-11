@@ -2,6 +2,7 @@
 mod flop_capacity_stdin;
 #[path = "flop_export.rs"]
 mod flop_export;
+mod guarded_job_frame;
 mod native_memory;
 mod river_cpu_review;
 #[path = "turn_export.rs"]
@@ -30,7 +31,8 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
             if flag == "--memory-limit"
                 && matches!(
                     mode.as_str(),
-                    "turn"
+                    "guarded-job-stdin"
+                        | "turn"
                         | "turn-alternating-review"
                         | "turn-factored-trial-stdin"
                         | "river-cpu-review"
@@ -62,6 +64,9 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
     };
     let _hold_guard = memory_guard;
     match args {
+        [mode] if mode == "guarded-job-stdin" && _hold_guard.is_some() => {
+            guarded_job_frame::run(io::stdin().lock(), out, log)?;
+        }
         [mode] if mode == "turn-factored-trial-stdin" && _hold_guard.is_some() => {
             turn_factored_trial::run(io::stdin().lock(), out, log, memory_cap)?;
         }
@@ -81,7 +86,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
             flop_capacity_stdin::wide_progress(io::stdin().lock(), out, log, memory_cap, count)?;
         }
         [mode] if mode == "--describe" => {
-            writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1","alternating-turn-tsv/2","bounded-river-tsv/2","typed-raise-menus/1"]}}"#)
+            writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1","alternating-turn-tsv/2","bounded-river-tsv/2","typed-raise-menus/1","guarded-job-stdin/1"]}}"#)
                 .map_err(|e| e.to_string())?;
         }
         [mode] if mode == "river-wide-review-stdin" && _hold_guard.is_some() => {

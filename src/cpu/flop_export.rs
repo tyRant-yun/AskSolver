@@ -28,7 +28,7 @@ pub(crate) fn run_with_admission(
     log: &mut impl Write,
     factored: Option<bool>,
 ) -> Result<(), String> {
-    run_profile(args, out, log, factored, None)
+    run_profile(args, out, log, factored, None, false)
 }
 
 pub(crate) fn run_adaptive_args(
@@ -40,7 +40,7 @@ pub(crate) fn run_adaptive_args(
     if args.len() != 11 || args.iter().any(|value| value.len() > 4096) {
         return Err("adaptive flop argv field exceeds bounded reference limit".into());
     }
-    run_profile(args, out, log, Some(false), Some(memory_cap))
+    run_profile(args, out, log, Some(false), Some(memory_cap), false)
 }
 
 pub(crate) fn run_adaptive_frame(
@@ -73,7 +73,16 @@ pub(crate) fn run_adaptive_frame(
     if args.len() != 11 {
         return Err("invalid adaptive flop frame field count".into());
     }
-    run_profile(&args, out, log, Some(false), Some(memory_cap))
+    run_profile(&args, out, log, Some(false), Some(memory_cap), true)
+}
+
+pub(crate) fn run_guarded_arguments(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+    factored: bool,
+) -> Result<(), String> {
+    run_profile(args, out, log, factored.then_some(false), None, true)
 }
 
 fn run_profile(
@@ -82,6 +91,7 @@ fn run_profile(
     log: &mut impl Write,
     factored: Option<bool>,
     adaptive: Option<usize>,
+    framed: bool,
 ) -> Result<(), String> {
     let (diagnostic, args) = match args {
         [mode, rest @ ..] if mode == "--diagnose-shape" => (true, rest),
@@ -99,8 +109,8 @@ fn run_profile(
     };
     if args.iter().enumerate().any(|(i, s)| {
         s.len()
-            > if adaptive.is_some() && [4, 5].contains(&i) {
-                16_384
+            > if framed && [4, 5].contains(&i) {
+                24 * 1024
             } else {
                 4096
             }

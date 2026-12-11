@@ -45,7 +45,7 @@ pub(crate) fn run_framed(
     )
 }
 
-fn run_with_mode(
+pub(crate) fn run_with_mode(
     args: &[String],
     out: &mut impl Write,
     log: &mut impl Write,
@@ -59,7 +59,7 @@ fn run_with_mode(
     if args.iter().enumerate().any(|(i, a)| {
         a.len()
             > if framed && (i == 4 || i == 5) {
-                16_384
+                24 * 1024
             } else {
                 4096
             }
