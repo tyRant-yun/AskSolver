@@ -6,6 +6,7 @@ publish = false
 
 [features]
 f32-training-banks = []
+tiled-training-probe = ["f32-training-banks"]
 
 [lib]
 path = "lib.rs"
@@ -29,3 +30,9 @@ path = "flop_export.rs"
 [[bin]]
 name = "riverline-independent"
 path = "independent_cli.rs"
+
+
+[[bin]]
+name = "riverline-tiled-training-probe"
+path = "tiled_training_probe.rs"
+required-features = ["tiled-training-probe"]

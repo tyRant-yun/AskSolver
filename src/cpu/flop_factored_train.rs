@@ -1611,3 +1611,10 @@ mod turn_audit_sweep_tests {
         run(true);
     }
 }
+
+#[cfg(any(
+    all(test, feature = "f32-training-banks"),
+    feature = "tiled-training-probe"
+))]
+#[path = "flop_tile_probe.rs"]
+pub mod tile_probe;

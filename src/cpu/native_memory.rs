@@ -44,8 +44,24 @@ mod win {
         private_usage: usize,
     }
     const _: () = assert!(size_of::<ExtendedLimits>() == 144 && size_of::<Counters>() == 80);
+    #[cfg(feature = "tiled-training-probe")]
+    #[repr(C)]
+    #[derive(Default)]
+    struct MemoryStatus {
+        length: u32,
+        load: u32,
+        total_physical: u64,
+        available_physical: u64,
+        total_page: u64,
+        available_page: u64,
+        total_virtual: u64,
+        available_virtual: u64,
+        extended_available_virtual: u64,
+    }
     #[link(name = "kernel32")]
     extern "system" {
+        #[cfg(feature = "tiled-training-probe")]
+        fn GlobalMemoryStatusEx(status: *mut MemoryStatus) -> i32;
         fn CreateJobObjectW(attributes: *const c_void, name: *const u16) -> Handle;
         fn GetCurrentProcess() -> Handle;
         fn AssignProcessToJobObject(job: Handle, process: Handle) -> i32;
@@ -75,6 +91,38 @@ mod win {
         }
     }
     impl Limit {
+        #[cfg(feature = "tiled-training-probe")]
+        pub fn host_available() -> Result<usize, String> {
+            let mut status = MemoryStatus {
+                length: size_of::<MemoryStatus>() as u32,
+                ..Default::default()
+            };
+            // SAFETY: Windows receives an initialized, correctly sized output structure.
+            if unsafe { GlobalMemoryStatusEx(&mut status) } == 0 {
+                return Err("cannot read available host memory".into());
+            }
+            usize::try_from(status.available_physical.min(status.available_page))
+                .map_err(|_| "available host memory overflows".into())
+        }
+
+        #[cfg(feature = "tiled-training-probe")]
+        pub fn peak_commit(&self) -> Result<usize, String> {
+            let mut stats = ExtendedLimits::default();
+            // SAFETY: same documented handle and initialized buffer as installation.
+            let ok = unsafe {
+                QueryInformationJobObject(
+                    self.0,
+                    EXTENDED_LIMITS,
+                    (&mut stats as *mut ExtendedLimits).cast(),
+                    size_of::<ExtendedLimits>() as u32,
+                    std::ptr::null_mut(),
+                )
+            };
+            if ok == 0 {
+                return Err("could not query peak process commit".into());
+            }
+            Ok(stats.peak_process)
+        }
         pub fn install(bytes: usize) -> Result<Self, String> {
             let os = |stage| format!("memory-limit: {stage}: {}", std::io::Error::last_os_error());
             // SAFETY: use unnamed Win32 object, documented input/output structs,
@@ -146,6 +194,14 @@ pub use win::Limit;
 pub struct Limit;
 #[cfg(not(all(windows, target_pointer_width = "64")))]
 impl Limit {
+    #[cfg(feature = "tiled-training-probe")]
+    pub fn host_available() -> Result<usize, String> {
+        Err("no verified Windows host memory reading".into())
+    }
+    #[cfg(feature = "tiled-training-probe")]
+    pub fn peak_commit(&self) -> Result<usize, String> {
+        Err("no Windows peak commit counter".into())
+    }
     pub fn install(_: usize) -> Result<Self, String> {
         Err("memory-limit: no verified native guard on this platform".into())
     }

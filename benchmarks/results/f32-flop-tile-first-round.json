@@ -1,0 +1,83 @@
+{
+  "fixture": "HU 100bb SRP, BB check-first, two sizes and one raise",
+  "range_counts": [
+    730,
+    1004
+  ],
+  "dense_comparison": {
+    "nodes": 152258,
+    "half_rounds": 4,
+    "peak_training_value_bytes": 40576,
+    "all_rows_bitwise": true
+  },
+  "windows_runs": {
+    "real-wide-round": [
+      {
+        "probe_memory_limit_bytes": 1073741824
+      },
+      {
+        "nodes": 857466,
+        "tiles": 245,
+        "state_bytes": 4769670816,
+        "window_bytes": 20774080,
+        "prepare_ms": 1280
+      },
+      {
+        "seat": 0,
+        "elapsed_ms": 8488,
+        "read_bytes": 4769579552,
+        "write_bytes": 4769579552,
+        "read_ms": 1139,
+        "write_ms": 1814,
+        "sync_ms": 209
+      },
+      {
+        "seat": 1,
+        "elapsed_ms": 10104,
+        "read_bytes": 4769579552,
+        "write_bytes": 4769579552,
+        "read_ms": 1787,
+        "write_ms": 2178,
+        "sync_ms": 192
+      },
+      {
+        "peak_process_commit_bytes": 326479872
+      }
+    ],
+    "real-wide-dynamic": [
+      {
+        "available_bytes": 4994138112,
+        "reserve_bytes": 1248534528,
+        "probe_memory_limit_bytes": 3745579008
+      },
+      {
+        "nodes": 857466,
+        "tiles": 245,
+        "state_bytes": 4769670816,
+        "window_bytes": 20774080,
+        "prepare_ms": 1286
+      },
+      {
+        "seat": 0,
+        "elapsed_ms": 8113,
+        "read_bytes": 4769579552,
+        "write_bytes": 4769579552,
+        "read_ms": 1051,
+        "write_ms": 1489,
+        "sync_ms": 235
+      },
+      {
+        "seat": 1,
+        "elapsed_ms": 14952,
+        "read_bytes": 4769579552,
+        "write_bytes": 4769579552,
+        "read_ms": 1556,
+        "write_ms": 2516,
+        "sync_ms": 5041
+      },
+      {
+        "peak_process_commit_bytes": 326766592
+      }
+    ]
+  }
+}
