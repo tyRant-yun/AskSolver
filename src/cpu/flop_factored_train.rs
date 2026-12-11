@@ -593,13 +593,21 @@ pub fn diagnose_factored_capacity(
     Ok(out)
 }
 
+pub struct CompactCapacity {
+    pub totals: FactoredCapacity,
+    pub flop_live_actions: usize,
+    pub peak_turn_local_live_actions: usize,
+    pub peak_turn_subtree_live_actions: usize,
+    pub peak_river_tile_live_actions: usize,
+}
+
 /// Exact strategy-bank census without allocating an expanded arena.
 /// A fixed legal private hand is live on 47 turn cards (49 minus two)
 /// and 47*46 ordered turn/river histories, regardless of betting history.
 pub fn diagnose_compact_capacity(
     model: &FlopTree,
     ranges: [&[Hand]; 2],
-) -> Result<FactoredCapacity, String> {
+) -> Result<CompactCapacity, String> {
     let board = model.board().iter().fold(0u64, |m, c| m | (1 << c));
     let rows = [
         checked_hands(ranges[0], board)?,
@@ -620,20 +628,23 @@ pub fn diagnose_compact_capacity(
         dense_action_slots: 0,
         live_action_slots: 0,
     };
-    let mut count = |tree: &crate::ir::Tree, public_cards: usize, unblocked_cards: usize| {
-        use crate::ir::Kind;
-        for n in tree.nodes() {
-            if let Kind::Decision(p) = n.kind {
-                if n.edges.len() == 1 {
-                    out.forced_decisions += public_cards;
-                } else {
-                    out.dense_action_slots += public_cards * width[p] * n.edges.len();
-                    out.live_action_slots += unblocked_cards * width[p] * n.edges.len();
+    let mut stride = [[0usize; 2]; 3];
+    let mut count =
+        |tree: &crate::ir::Tree, street: usize, public_cards: usize, unblocked_cards: usize| {
+            use crate::ir::Kind;
+            for n in tree.nodes() {
+                if let Kind::Decision(p) = n.kind {
+                    if n.edges.len() == 1 {
+                        out.forced_decisions += public_cards;
+                    } else {
+                        out.dense_action_slots += public_cards * width[p] * n.edges.len();
+                        out.live_action_slots += unblocked_cards * width[p] * n.edges.len();
+                        stride[street][p] += n.edges.len();
+                    }
                 }
             }
-        }
-    };
-    count(&model.flop, 1, 1);
+        };
+    count(&model.flop, 0, 1, 1);
     let turn_card = (0..52).find(|c| board & (1u64 << c) == 0).unwrap();
     let river_card = (0..52)
         .find(|&c| c != turn_card && board & (1u64 << c) == 0)
@@ -643,17 +654,63 @@ pub fn diagnose_compact_capacity(
             continue;
         }
         if let Some(turn) = model.turn_tree(i, turn_card)? {
-            count(&turn.turn, 49, 47);
+            count(&turn.turn, 1, 49, 47);
             for (j, n) in turn.turn.nodes().iter().enumerate() {
                 if matches!(n.kind, crate::ir::Kind::Showdown) {
                     if let Some(river) = turn.river_edge(j, river_card).and_then(|e| e.betting) {
-                        count(river, 49 * 48, 47 * 46);
+                        count(river, 2, 49 * 48, 47 * 46);
                     }
                 }
             }
         }
     }
-    Ok(out)
+    let mut per_card = [[0usize; 52]; 2];
+    let mut per_pair = [[[0usize; 52]; 52]; 2];
+    for (p, row) in rows.iter().enumerate() {
+        for &([a, b], _) in row {
+            let (a, b) = (usize::from(a), usize::from(b));
+            per_card[p][a] += 1;
+            per_card[p][b] += 1;
+            per_pair[p][a][b] = 1;
+            per_pair[p][b][a] = 1;
+        }
+    }
+    let valid: Vec<usize> = (0..52).filter(|&c| board & (1u64 << c) == 0).collect();
+    let flop_actions = (0..2).map(|p| width[p] * stride[0][p]).sum();
+    let mut sum = flop_actions;
+    let mut peak_turn_local = 0;
+    let mut peak_turn_subtree = 0;
+    let mut peak_river = 0;
+    for &t in &valid {
+        let mut turn: usize = (0..2)
+            .map(|p| (width[p] - per_card[p][t]) * stride[1][p])
+            .sum();
+        peak_turn_local = peak_turn_local.max(turn);
+        for &r in &valid {
+            if r == t {
+                continue;
+            }
+            let tile = (0..2)
+                .map(|p| {
+                    (width[p] + per_pair[p][t][r] - per_card[p][t] - per_card[p][r]) * stride[2][p]
+                })
+                .sum();
+            peak_river = peak_river.max(tile);
+            turn += tile;
+        }
+        sum += turn;
+        peak_turn_subtree = peak_turn_subtree.max(turn);
+    }
+    if sum != out.live_action_slots {
+        return Err("inconsistent compact tile counts".into());
+    }
+    Ok(CompactCapacity {
+        totals: out,
+        flop_live_actions: flop_actions,
+        peak_turn_local_live_actions: peak_turn_local,
+        peak_turn_subtree_live_actions: peak_turn_subtree,
+        peak_river_tile_live_actions: peak_river,
+    })
 }
 
 #[cfg(test)]
@@ -691,7 +748,7 @@ mod compact_capacity_tests {
         for terms in [&passive, &wager] {
             let model = FlopTree::build(board, &wager, terms, &passive, 250_000).unwrap();
             let full = diagnose_factored_capacity(&model, [&a, &b]).unwrap();
-            let c = diagnose_compact_capacity(&model, [&a, &b]).unwrap();
+            let c = diagnose_compact_capacity(&model, [&a, &b]).unwrap().totals;
             assert_eq!(c.public_nodes, full.public_nodes);
             assert_eq!(c.all_node_hand_slots, full.all_node_hand_slots);
             assert_eq!(c.forced_decisions, full.forced_decisions);

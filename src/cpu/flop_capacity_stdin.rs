@@ -78,14 +78,25 @@ fn census(input: impl Read, out: &mut impl Write, compact: bool) -> Result<(), S
         &rules(river)?,
         if compact { 100_000_000 } else { 250_000 },
     )?;
-    let d = if compact {
-        diagnose_compact_capacity(&tree, [&ranges[0], &ranges[1]])?
+    let tiles = compact
+        .then(|| diagnose_compact_capacity(&tree, [&ranges[0], &ranges[1]]))
+        .transpose()?;
+    let materialized;
+    let d = if let Some(c) = &tiles {
+        &c.totals
     } else {
-        diagnose_factored_capacity(&tree, [&ranges[0], &ranges[1]])?
+        materialized = diagnose_factored_capacity(&tree, [&ranges[0], &ranges[1]])?;
+        &materialized
     };
-    writeln!(out, "flop-capacity/1\toop={}\tip={}\tnodes={}\tforced={}\thand_slots={}\tdense_actions={}\tlive_actions={}",
+    write!(out, "flop-capacity/1\toop={}\tip={}\tnodes={}\tforced={}\thand_slots={}\tdense_actions={}\tlive_actions={}",
         ranges[0].len(),ranges[1].len(),d.public_nodes,d.forced_decisions,d.all_node_hand_slots,
-        d.dense_action_slots,d.live_action_slots).map_err(|e|e.to_string())
+        d.dense_action_slots,d.live_action_slots).map_err(|e|e.to_string())?;
+    if let Some(t) = tiles {
+        write!(out, "\tflop_live_actions={}\tpeak_turn_local_live_actions={}\tpeak_turn_subtree_live_actions={}\tpeak_river_tile_live_actions={}",
+            t.flop_live_actions, t.peak_turn_local_live_actions, t.peak_turn_subtree_live_actions,
+            t.peak_river_tile_live_actions).map_err(|e|e.to_string())?;
+    }
+    writeln!(out).map_err(|e| e.to_string())
 }
 
 #[cfg(test)]
