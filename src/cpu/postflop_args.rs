@@ -1,6 +1,6 @@
 use riverline_river_cpu::{
     cards::{combo, Combo},
-    ir::Rules,
+    ir::{encode_raise_size, RaiseSize, Rules},
 };
 
 type Hand = (Combo, f64);
@@ -20,6 +20,46 @@ fn list(value: &str) -> Result<Vec<u32>, String> {
         return Err("size outside bounded reference limit".into());
     }
     Ok(values)
+}
+
+fn raise_list(value: &str, cap: u32) -> Result<Vec<u32>, String> {
+    if value == "-" {
+        return Ok(vec![]);
+    }
+    let out = value
+        .split(',')
+        .map(|entry| {
+            let (depth, size) = if let Some(rest) = entry.strip_prefix('@') {
+                let (depth, size) = rest
+                    .split_once(':')
+                    .ok_or("invalid raise depth separator")?;
+                let depth: u32 = depth.parse().map_err(|_| "invalid raise depth")?;
+                if depth == 0 || depth > cap {
+                    return Err("raise depth exceeds configured cap".into());
+                }
+                (depth, size)
+            } else {
+                (0, entry)
+            };
+            let size = if size == "jam" {
+                RaiseSize::AllIn
+            } else if let Some(multiplier) = size.strip_suffix('x') {
+                RaiseSize::Multiple(
+                    multiplier
+                        .parse()
+                        .map_err(|_| "invalid raise-to multiple")?,
+                )
+            } else {
+                RaiseSize::Fraction(size.parse().map_err(|_| "invalid raise fraction")?)
+            };
+            encode_raise_size(size, depth)
+        })
+        .collect::<Result<Vec<_>, String>>()?;
+    let unique = out.iter().collect::<std::collections::BTreeSet<_>>();
+    if out.len() > 8 || unique.len() != out.len() {
+        return Err("too many or duplicate raise sizes".into());
+    }
+    Ok(out)
 }
 
 pub fn range(value: &str) -> Result<Vec<Hand>, String> {
@@ -51,6 +91,6 @@ pub fn street(value: &str, pot: u32, stack: u32, minimum: u32) -> Result<Rules, 
         minimum,
         raise_cap,
         bets: [list(b0)?, list(b1)?],
-        raises: [list(r0)?, list(r1)?],
+        raises: [raise_list(r0, raise_cap)?, raise_list(r1, raise_cap)?],
     })
 }

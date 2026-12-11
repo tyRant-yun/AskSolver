@@ -19,6 +19,40 @@ pub struct Node {
     pub paid: [u32; 2],
     pub edges: Vec<(Action, usize)>,
 }
+// Values below 1<<17 are the original untagged fraction basis points.
+const SIZE_AMOUNT: u32 = (1 << 17) - 1;
+const SIZE_DEPTH_SHIFT: u32 = 17;
+const SIZE_KIND_SHIFT: u32 = 20;
+
+#[derive(Clone, Copy)]
+pub enum RaiseSize {
+    Fraction(u32),
+    Multiple(u32),
+    AllIn,
+}
+
+/// Encodes an optional one-based raise depth, plus typed sizing, in Rules::raises.
+pub fn encode_raise_size(size: RaiseSize, depth: u32) -> Result<u32, String> {
+    let (kind, amount) = match size {
+        RaiseSize::Fraction(n @ 1..=100_000) => (0, n),
+        RaiseSize::Multiple(n @ 10_001..=100_000) => (1, n),
+        RaiseSize::AllIn => (2, 0),
+        _ => return Err("raise size outside bounded reference limit".into()),
+    };
+    if depth > 4 {
+        return Err("invalid raise depth".into());
+    }
+    Ok((kind << SIZE_KIND_SHIFT) | (depth << SIZE_DEPTH_SHIFT) | amount)
+}
+
+fn unpack_size(value: u32) -> (u32, u32, u32) {
+    (
+        value >> SIZE_KIND_SHIFT,
+        (value >> SIZE_DEPTH_SHIFT) & 7,
+        value & SIZE_AMOUNT,
+    )
+}
+
 pub struct Rules {
     pub pot: u32,
     pub stacks: [u32; 2],
@@ -101,9 +135,18 @@ impl Tree {
             let pot = r.pot as u128 + 2 * high as u128;
             let mut targets = std::collections::BTreeSet::new();
             for &size in sizes {
-                let increment = (pot * size as u128 + 5000) / 10000;
-                let target = (high as u128 + increment).min(cap as u128) as u32;
-                if target == cap || target - high >= last {
+                let (kind, depth, amount) = unpack_size(size);
+                if depth != 0 && (!facing || depth != raises + 1) {
+                    continue;
+                }
+                let to = match kind {
+                    0 => high as u128 + (pot * amount as u128 + 5000) / 10000,
+                    1 if facing => (high as u128 * amount as u128 + 5000) / 10000,
+                    2 if facing => cap as u128,
+                    _ => return Err("invalid encoded betting size".into()),
+                };
+                let target = to.min(cap as u128) as u32;
+                if target > high && (target == cap || target - high >= last) {
                     targets.insert(target);
                 }
             }

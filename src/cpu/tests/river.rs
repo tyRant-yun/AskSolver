@@ -105,3 +105,32 @@ fn uniform_profile_short_stack_and_uncalled_return() {
     assert!((facing.node_path_mass - 1. / 6.).abs() < 1e-12);
     assert!(s.query(&[Bet(51)], combo("KcKd").unwrap()).is_err());
 }
+
+#[test]
+fn raise_to_multiples_and_depth_scoped_jam_are_exact() {
+    use riverline_river_cpu::ir::{encode_raise_size, RaiseSize::*};
+    let mut rules = rules();
+    rules.stacks = [1000, 1000];
+    rules.pot = 200;
+    rules.raise_cap = 3;
+    rules.bets = [vec![5000], vec![]];
+    rules.raises = [
+        vec![encode_raise_size(Multiple(22_000), 2).unwrap()],
+        vec![
+            encode_raise_size(Multiple(25_000), 1).unwrap(),
+            encode_raise_size(AllIn, 3).unwrap(),
+        ],
+    ];
+    let tree = Tree::build(&rules).unwrap();
+    let node = tree.nodes();
+    let child = |i: usize, a| node[i].edges.iter().find(|(act, _)| *act == a).unwrap().1;
+    let actions = |i: usize| node[i].edges.iter().map(|(a, _)| *a).collect::<Vec<_>>();
+    let open = child(0, Bet(100));
+    assert_eq!(actions(open), [Fold, Call, Raise(250)]);
+    let first = child(open, Raise(250));
+    assert_eq!(actions(first), [Fold, Call, Raise(550)]);
+    let next = child(first, Raise(550));
+    assert_eq!(actions(next), [Fold, Call, Raise(1000)]);
+    let jam = child(next, Raise(1000));
+    assert_eq!(actions(jam), [Fold, Call]);
+}
