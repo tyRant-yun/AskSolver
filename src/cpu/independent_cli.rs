@@ -36,6 +36,8 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                         | "flop"
                         | "flop-factored"
                         | "flop-medium-review"
+                        | "flop-adaptive-review-stdin"
+                        | "flop-adaptive-review"
                         | "flop-capacity-stdin"
                         | "flop-capacity-compact-stdin"
                         | "flop-uniform-review-stdin"
@@ -96,6 +98,12 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                 .chain(tail.iter().cloned())
                 .collect::<Vec<_>>();
             flop_export::run(&opts, out, log)?;
+        }
+        [mode, tail @ ..] if mode == "flop-adaptive-review" && _hold_guard.is_some() => {
+            flop_export::run_adaptive_args(tail, out, log, memory_cap)?;
+        }
+        [mode] if mode == "flop-adaptive-review-stdin" && _hold_guard.is_some() => {
+            flop_export::run_adaptive_frame(io::stdin().lock(), out, log, memory_cap)?;
         }
         [mode, tail @ ..]
             if mode == "flop-medium-review" && tail.len() == 11 && _hold_guard.is_some() =>

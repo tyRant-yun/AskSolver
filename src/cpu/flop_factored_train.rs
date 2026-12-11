@@ -224,6 +224,11 @@ impl<'a> FactoredFlopTrainer<'a> {
     pub fn new_medium_review(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
         Self::new_bounded(model, ranges, 14, false)
     }
+    /// Trial: remove arbitrary width, retain public-tree, per-hand and independent
+    /// pair-audit work boundaries. Exact Omaha/multiplayer sizes are not implied.
+    pub fn new_adaptive_review(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
+        Self::new_bounded(model, ranges, 1_176, false)
+    }
     /// Windows job-guarded wide engineering progress only; no snapshot route.
     pub fn new_wide_progress(model: &'a FlopTree, ranges: [&[Hand]; 2]) -> Result<Self, String> {
         Self::new_bounded(model, ranges, 1_100, true)

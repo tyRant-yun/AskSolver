@@ -28,6 +28,61 @@ pub(crate) fn run_with_admission(
     log: &mut impl Write,
     factored: Option<bool>,
 ) -> Result<(), String> {
+    run_profile(args, out, log, factored, None)
+}
+
+pub(crate) fn run_adaptive_args(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+    memory_cap: usize,
+) -> Result<(), String> {
+    if args.len() != 11 || args.iter().any(|value| value.len() > 4096) {
+        return Err("adaptive flop argv field exceeds bounded reference limit".into());
+    }
+    run_profile(args, out, log, Some(false), Some(memory_cap))
+}
+
+pub(crate) fn run_adaptive_frame(
+    mut input: impl std::io::BufRead,
+    out: &mut impl Write,
+    log: &mut impl Write,
+    memory_cap: usize,
+) -> Result<(), String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    input
+        .by_ref()
+        .take(65_537)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > 65_536
+        || !bytes.ends_with(b"\n")
+        || bytes
+            .iter()
+            .any(|&b| b != b'\n' && !(b'!'..=b'~').contains(&b))
+    {
+        return Err("invalid adaptive flop frame encoding".into());
+    }
+    let text = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+    let mut lines = text.strip_suffix('\n').unwrap().split('\n');
+    if lines.next() != Some("riverline-flop-adaptive-review/1") {
+        return Err("invalid adaptive flop frame identity".into());
+    }
+    let args = lines.map(str::to_owned).collect::<Vec<_>>();
+    if args.len() != 11 {
+        return Err("invalid adaptive flop frame field count".into());
+    }
+    run_profile(&args, out, log, Some(false), Some(memory_cap))
+}
+
+fn run_profile(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+    factored: Option<bool>,
+    adaptive: Option<usize>,
+) -> Result<(), String> {
     let (diagnostic, args) = match args {
         [mode, rest @ ..] if mode == "--diagnose-shape" => (true, rest),
         _ => (false, args),
@@ -42,7 +97,14 @@ pub(crate) fn run_with_admission(
                 .into(),
         );
     };
-    if args.iter().any(|s| s.len() > 4096) {
+    if args.iter().enumerate().any(|(i, s)| {
+        s.len()
+            > if adaptive.is_some() && [4, 5].contains(&i) {
+                16_384
+            } else {
+                4096
+            }
+    }) {
         return Err("argument exceeds bounded reference limit".into());
     }
     let board: [u8; 3] = board
@@ -79,7 +141,17 @@ pub(crate) fn run_with_admission(
         let mut train_total = std::time::Duration::ZERO;
         let mut train_profile = FactoredTrainingProfile::default();
         let mut audit_total = std::time::Duration::ZERO;
-        let mut trainer = if medium {
+        let mut trainer = if let Some(cap) = adaptive {
+            // Conservative preflight for this research mode; the external
+            // Job Object remains the actual enforced committed-memory limit.
+            let per_node =
+                1024usize.saturating_add(a.len().saturating_add(b.len()).saturating_mul(64));
+            let reserved = 8 * 1024 * 1024usize + tree.expanded_nodes.saturating_mul(per_node);
+            if cap < reserved {
+                return Err("memory-limit: adaptive flop preflight exceeds requested cap".into());
+            }
+            FactoredFlopTrainer::new_adaptive_review(&tree, [&a, &b])?
+        } else if medium {
             FactoredFlopTrainer::new_medium_review(&tree, [&a, &b])?
         } else {
             FactoredFlopTrainer::new(&tree, [&a, &b])?
