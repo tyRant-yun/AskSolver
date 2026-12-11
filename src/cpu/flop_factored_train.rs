@@ -2,9 +2,11 @@
 use crate::{
     cards::{mask, Combo},
     flop_policy::{Arena, FlopSite, Node},
-    frozen_flop::{audit_frozen_flop, walk_prepared, FlopPlanCache, PreparedStrategy},
+    frozen_flop::{
+        audit_frozen_flop, walk_prepared, walk_prepared_focus, FlopPlanCache, PreparedStrategy,
+    },
     frozen_river::FrozenNode,
-    ir::three_street::FlopTree,
+    ir::{three_street::FlopTree, two_street::TurnTree},
     turn_policy::{checked_hands, Values},
 };
 use std::collections::BTreeMap;
@@ -201,7 +203,7 @@ pub struct FactoredTrainingProfile {
 }
 
 pub struct FactoredFlopTrainer<'a> {
-    model: &'a FlopTree,
+    model: Option<&'a FlopTree>,
     arena: Arena,
     rows: [Vec<Hand>; 2],
     hands: [Vec<Combo>; 2],
@@ -271,6 +273,33 @@ impl<'a> FactoredFlopTrainer<'a> {
         if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
             return Err("factored training topology mismatch".into());
         }
+        Ok(Self::from_arena(Some(model), arena, rows))
+    }
+    pub fn new_turn_trial(
+        model: &TurnTree,
+        ranges: [&[Hand]; 2],
+        guard: usize,
+    ) -> Result<Self, String> {
+        let mask = model.board.iter().fold(0, |m, &c| m | (1u64 << c));
+        let rows = [
+            checked_hands(ranges[0], mask)?,
+            checked_hands(ranges[1], mask)?,
+        ];
+        let width = rows[0].len() + rows[1].len();
+        let charge = model.expanded_nodes.saturating_mul(width);
+        if width > 2256 || model.expanded_nodes > 40_000 || charge > 20_000_000 {
+            return Err("bounded turn trial shape exceeded".into());
+        }
+        if guard < 64 * 1024 * 1024usize + charge.saturating_mul(64) {
+            return Err("memory-limit: turn trial estimates exceed requested cap".into());
+        }
+        let mut arena = Arena(Vec::with_capacity(model.expanded_nodes));
+        if arena.turn_root(model) != 0 || arena.0.len() != model.expanded_nodes {
+            return Err("turn trial topology mismatch".into());
+        }
+        Ok(Self::from_arena(None, arena, rows))
+    }
+    fn from_arena(model: Option<&'a FlopTree>, arena: Arena, rows: [Vec<Hand>; 2]) -> Self {
         let hands = rows.each_ref().map(|r| r.iter().map(|x| x.0).collect());
         let weights = rows.each_ref().map(|r| r.iter().map(|x| x.1).collect());
         let combo_indices = rows
@@ -293,7 +322,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             })
             .collect();
         let average = regret.clone();
-        Ok(Self {
+        Self {
             model,
             arena,
             rows,
@@ -307,7 +336,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             rounds: 0,
             poisoned: false,
             plans: FlopPlanCache::new(),
-        })
+        }
     }
     fn mix(&self, bank: &[Vec<f64>]) -> Vec<Vec<f64>> {
         bank.iter()
@@ -318,9 +347,9 @@ impl<'a> FactoredFlopTrainer<'a> {
                     return row
                         .chunks(k)
                         .flat_map(|x| {
-                            let s = x.iter().sum::<f64>();
+                            let s = x.iter().map(|v| v.max(0.)).sum::<f64>();
                             x.iter()
-                                .map(move |&v| if s > 0. { v / s } else { 1. / k as f64 })
+                                .map(move |&v| if s > 0. { v.max(0.) / s } else { 1. / k as f64 })
                         })
                         .collect();
                 }
@@ -350,7 +379,7 @@ impl<'a> FactoredFlopTrainer<'a> {
     }
 
     pub fn advance(&mut self, rounds: usize, alternating: bool) -> Result<(), String> {
-        self.advance_impl::<false, false>(rounds, alternating)
+        self.advance_impl::<false, false>(rounds, alternating, false, false)
             .map(|_| ())
     }
 
@@ -359,9 +388,35 @@ impl<'a> FactoredFlopTrainer<'a> {
         rounds: usize,
         alternating: bool,
     ) -> Result<FactoredTrainingProfile, String> {
-        self.advance_impl::<true, false>(rounds, alternating)
+        self.advance_impl::<true, false>(rounds, alternating, false, false)
     }
 
+    pub fn advance_turn_trial(&mut self, rounds: usize) -> Result<FactoredTrainingProfile, String> {
+        if self.model.is_some() {
+            return Err("turn trial requires a turn root".into());
+        }
+        self.advance_impl::<true, true>(rounds, true, false, false)
+    }
+    /// Experimental alternating discounted regrets, alpha=1.5 beta=0
+    /// gamma=3, without the archived implementation's strategy restarts.
+    pub fn advance_turn_dcfr_trial(
+        &mut self,
+        rounds: usize,
+    ) -> Result<FactoredTrainingProfile, String> {
+        if self.model.is_some() {
+            return Err("turn trial requires a turn root".into());
+        }
+        self.advance_impl::<true, true>(rounds, true, true, false)
+    }
+    pub fn advance_turn_dcfr_focus_trial(
+        &mut self,
+        rounds: usize,
+    ) -> Result<FactoredTrainingProfile, String> {
+        if self.model.is_some() {
+            return Err("turn trial requires a turn root".into());
+        }
+        self.advance_impl::<true, true>(rounds, true, true, true)
+    }
     pub fn advance_wide_progress(
         &mut self,
         rounds: usize,
@@ -369,13 +424,15 @@ impl<'a> FactoredFlopTrainer<'a> {
         if self.rounds.saturating_add(rounds) > 12 {
             return Err("wide progress round ceiling exceeded".into());
         }
-        self.advance_impl::<true, true>(rounds, true)
+        self.advance_impl::<true, true>(rounds, true, false, false)
     }
 
     fn advance_impl<const PROFILE: bool, const FAST_FOLD: bool>(
         &mut self,
         rounds: usize,
         alternating: bool,
+        discounted: bool,
+        focused: bool,
     ) -> Result<FactoredTrainingProfile, String> {
         self.ensure_valid()?;
         let mut profile = FactoredTrainingProfile::default();
@@ -393,6 +450,14 @@ impl<'a> FactoredFlopTrainer<'a> {
         self.poisoned = true;
         for _ in 0..rounds {
             let iteration = self.rounds + 1;
+            let previous = (iteration - 1) as f64;
+            let pos = previous.powf(1.5) / (1. + previous.powf(1.5));
+            if discounted {
+                let discount = (previous / (iteration as f64)).powi(3);
+                for cell in self.average.iter_mut().flatten() {
+                    *cell *= discount;
+                }
+            }
             for (pass_index, &active) in seats.iter().enumerate() {
                 let at = PROFILE.then(std::time::Instant::now);
                 let mix = self.mix(&self.regret);
@@ -420,12 +485,17 @@ impl<'a> FactoredFlopTrainer<'a> {
                             for (a, action) in actions.iter().enumerate() {
                                 let offset = packed.offset(i, j, n).expect("board-legal row") + a;
                                 let delta = w * chance * (action[j] - values[p][j]);
-                                regret[i][offset] = (regret[i][offset] + delta).max(0.);
+                                let old = regret[i][offset];
+                                regret[i][offset] = if discounted {
+                                    old * (if old >= 0. { pos } else { 0.5 }) + delta
+                                } else {
+                                    (old + delta).max(0.)
+                                };
                             }
                         }
                     };
                 let at = PROFILE.then(std::time::Instant::now);
-                walk_prepared::<PROFILE, FAST_FOLD>(
+                walk_prepared_focus::<PROFILE, FAST_FOLD>(
                     &self.arena,
                     [&self.hands[0], &self.hands[1]],
                     [&self.weights[0], &self.weights[1]],
@@ -443,6 +513,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                     Some(&mut collect_delta),
                     iteration * 2 + pass_index,
                     &mut profile.terminal,
+                    if focused { active } else { None },
                 )?;
                 if let Some(at) = at {
                     profile.cfv_and_regret += at.elapsed();
@@ -455,7 +526,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                     mix: &mix,
                     values: None,
                     active,
-                    iteration: iteration as f64,
+                    iteration: if discounted { 1. } else { iteration as f64 },
                     delta: &mut [], // value updates were streamed during the walk
                     avg: &mut self.average,
                     accumulate: true,
@@ -475,7 +546,7 @@ impl<'a> FactoredFlopTrainer<'a> {
         self.ensure_valid()?;
         let mix = self.mix(&self.average);
         audit_frozen_flop(
-            self.model,
+            self.model.ok_or("flop audit requires a flop root")?,
             [&self.hands[0], &self.hands[1]],
             [&self.weights[0], &self.weights[1]],
             &|site, p, h, a| self.row(&mix, site, p, h, a.len()),
@@ -552,7 +623,7 @@ impl<'a> FactoredFlopTrainer<'a> {
         self.ensure_valid()?;
         let mix = self.mix(&self.average);
         crate::flop_policy::evaluate_flop(
-            self.model,
+            self.model.ok_or("flop audit requires a flop root")?,
             [&self.rows[0], &self.rows[1]],
             &|site, p, h, a| self.row(&mix, site, p, h, a.len()),
             budget,
@@ -577,7 +648,7 @@ impl<'a> FactoredFlopTrainer<'a> {
             return Err("factored snapshot failed independent accuracy audit".into());
         }
         crate::flop_train::write_flop_snapshot(
-            self.model,
+            self.model.ok_or("flop export requires a flop root")?,
             &self.arena,
             [&self.rows[0], &self.rows[1]],
             |i, j, n| {
@@ -589,6 +660,106 @@ impl<'a> FactoredFlopTrainer<'a> {
             pair,
             out,
         )
+    }
+}
+
+impl FactoredFlopTrainer<'_> {
+    /// Candidate policy only, for external replay. It must not be exposed as a
+    /// production solution before a distinct audit reads the completed bytes.
+    pub fn write_turn_trial(
+        &mut self,
+        model: &TurnTree,
+        target: f64,
+        out: &mut impl std::io::Write,
+    ) -> Result<bool, String> {
+        if self.model.is_some() || self.rounds == 0 || !target.is_finite() || target < 0. {
+            return Err("invalid experimental turn result request".into());
+        }
+        let v = self.audit_wide_progress()?;
+        if v.half_nashconv > target {
+            return Ok(false);
+        }
+        let result = (|| -> std::io::Result<()> {
+            writeln!(out, "turn-policy\t2\t{}", self.rounds)?;
+            writeln!(out, "game\t{}", model.turn.pot)?;
+            for c in model.board {
+                writeln!(out, "board\t{c}")?;
+            }
+            for (p, row) in self.rows.iter().enumerate() {
+                for (j, &(h, w)) in row.iter().enumerate() {
+                    writeln!(out, "hand\t{p}\t{j}\t{}\t{w}", crate::cards::label(h))?;
+                }
+            }
+            let avg = self.mix(&self.average);
+            for (i, node) in self.arena.0.iter().enumerate() {
+                match node {
+                    Node::Decision {
+                        site,
+                        seat,
+                        actions,
+                        children,
+                    } => {
+                        use crate::{ir::Action, turn_policy::PublicNode};
+                        let street = if matches!(
+                            site,
+                            FlopSite::AfterTurnCard {
+                                site: PublicNode::Turn(_),
+                                ..
+                            }
+                        ) {
+                            "turn"
+                        } else {
+                            "river"
+                        };
+                        writeln!(out, "act\t{i}\t{street}\t{seat}")?;
+                        for (&a, &child) in actions.iter().zip(children) {
+                            let name = match a {
+                                Action::Check => "Check".into(),
+                                Action::Fold => "Fold".into(),
+                                Action::Call => "Call".into(),
+                                Action::Bet(to) => format!("Bet({to})"),
+                                Action::Raise(to) => format!("Raise({to})"),
+                            };
+                            writeln!(out, "action\t{i}\t{child}\t{name}")?;
+                        }
+                        let n = actions.len();
+                        for j in 0..self.rows[*seat].len() {
+                            write!(out, "policy\t{i}\t{j}")?;
+                            if n == 1 {
+                                write!(out, "\t1")?;
+                            } else if let Some(offset) = self.packed.offset(i, j, n) {
+                                for q in &avg[i][offset..offset + n] {
+                                    write!(out, "\t{q}")?;
+                                }
+                            } else {
+                                for _ in 0..n {
+                                    write!(out, "\t{}", 1. / n as f64)?;
+                                }
+                            }
+                            writeln!(out)?;
+                        }
+                    }
+                    Node::Chance { children, .. } => {
+                        writeln!(out, "chance\t{i}")?;
+                        for (card, child) in children {
+                            writeln!(out, "deal\t{i}\t{card}\t{child}")?;
+                        }
+                    }
+                    Node::Fold { seat, amount } => writeln!(out, "fold\t{i}\t{seat}\t{amount}")?,
+                    Node::Show { board, amount } => {
+                        writeln!(out, "show\t{i}\t{}\t{amount}", board[4])?
+                    }
+                }
+            }
+            writeln!(
+                out,
+                "values\t{}\t{}\t{}\t{}\t{}",
+                v.ev[0], v.ev[1], v.best_response[0], v.best_response[1], v.half_nashconv
+            )?;
+            out.flush()
+        })();
+        result.map_err(|e| e.to_string())?;
+        Ok(true)
     }
 }
 

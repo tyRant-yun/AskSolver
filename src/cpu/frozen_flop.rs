@@ -302,6 +302,34 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
     sample_salt: usize,
     sampled: &mut SampledTerminalProfile,
 ) -> Result<(SeatRows, Vec<FrozenNode>), String> {
+    walk_prepared_focus::<SAMPLE, FAST_FOLD>(
+        arena,
+        hands,
+        reach,
+        strategy,
+        best,
+        trace,
+        plans,
+        observer,
+        sample_salt,
+        sampled,
+        None,
+    )
+}
+
+pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
+    arena: &Arena,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    strategy: PreparedStrategy<'_>,
+    best: Option<usize>,
+    trace: bool,
+    plans: &mut FlopPlanCache,
+    observer: Option<&mut DecisionObserver<'_>>,
+    sample_salt: usize,
+    sampled: &mut SampledTerminalProfile,
+    focus: Option<usize>,
+) -> Result<(SeatRows, Vec<FrozenNode>), String> {
     struct Pass<'a, 'b, 'c, const SAMPLE: bool, const FAST_FOLD: bool> {
         nodes: &'a [Node],
         hands: [&'a [Combo]; 2],
@@ -310,6 +338,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
         observer: Option<&'b mut DecisionObserver<'c>>,
         trace: Vec<FrozenNode>,
         best: Option<usize>,
+        focus: Option<usize>,
         sample_salt: usize,
         sampled: &'b mut SampledTerminalProfile,
         terminal_scratch: TerminalScratch,
@@ -322,7 +351,18 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
             banned: u64,
             chance: f64,
         ) -> Result<SeatRows, String> {
-            let zero = || reach.map(|r| vec![0.; r.len()]);
+            let focus = self.focus;
+            let lengths = self.hands.map(|r| r.len());
+            let skip = |p: usize| focus.is_some_and(|q| p != q);
+            let zero = || {
+                std::array::from_fn(|p| {
+                    if skip(p) {
+                        vec![]
+                    } else {
+                        vec![0.; lengths[p]]
+                    }
+                })
+            };
             // Sample one hash bin out of 64. Mix pass ordinal with node ID so
             // measurements span different histories and stages of convergence.
             let kind = if SAMPLE
@@ -353,6 +393,9 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                     if width == 0 {
                         return Err("empty frozen decision".into());
                     }
+                    if self.focus.is_some() && width == 1 && self.trace.is_empty() {
+                        return self.visit(children[0], reach, banned, chance);
+                    }
                     let mut rows = vec![1. / width as f64; self.hands[p].len() * width];
                     match &self.strategy {
                         PreparedStrategy::Uniform => {}
@@ -382,18 +425,21 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                         return Err("invalid frozen flop strategy row".into());
                     }
                     let mut value = zero();
-                    let observe = self.observer.is_some() && children.len() > 1;
+                    let observe = self.observer.is_some() && children.len() > 1 && !skip(p);
                     let collect = observe || !self.trace.is_empty();
                     let mut action_values =
                         Vec::with_capacity(if collect { children.len() } else { 0 });
                     for (a, &child) in children.iter().enumerate() {
-                        let w: Vec<_> = reach[p]
-                            .iter()
-                            .zip(rows.chunks_exact(width))
-                            .map(|(&w, r)| w * r[a])
-                            .collect();
                         let mut next = reach;
-                        next[p] = &w;
+                        let w;
+                        if self.focus != Some(p) {
+                            w = reach[p]
+                                .iter()
+                                .zip(rows.chunks_exact(width))
+                                .map(|(&w, r)| w * r[a])
+                                .collect::<Vec<_>>();
+                            next[p] = &w;
+                        }
                         let mut cv = self.visit(child, next, banned, chance)?;
                         for (j, &x) in cv[p].iter().enumerate() {
                             if self.best == Some(p) {
@@ -432,14 +478,28 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                     for &(c, child) in children {
                         let card = 1u64 << c;
                         let w: SeatRows = std::array::from_fn(|p| {
-                            self.hands[p]
-                                .iter()
-                                .zip(reach[p])
-                                .map(|(&h, &r)| if mask(h) & card == 0 { r } else { 0. })
-                                .collect()
+                            if self.focus == Some(p) {
+                                vec![]
+                            } else {
+                                self.hands[p]
+                                    .iter()
+                                    .zip(reach[p])
+                                    .map(|(&h, &r)| if mask(h) & card == 0 { r } else { 0. })
+                                    .collect()
+                            }
                         });
-                        let next =
-                            self.visit(child, [&w[0], &w[1]], banned | card, chance / denominator)?;
+                        let next = self.visit(
+                            child,
+                            std::array::from_fn(|p| {
+                                if self.focus == Some(p) {
+                                    reach[p]
+                                } else {
+                                    &w[p]
+                                }
+                            }),
+                            banned | card,
+                            chance / denominator,
+                        )?;
                         for (o, s) in value.iter_mut().zip(&next) {
                             for (dst, &x) in o.iter_mut().zip(s) {
                                 *dst += x / denominator;
@@ -449,6 +509,9 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                     value
                 }
                 Node::Fold { seat, amount } => std::array::from_fn(|p| {
+                    if skip(p) {
+                        return vec![];
+                    }
                     let signed = if *seat == p { -*amount } else { *amount };
                     if FAST_FOLD {
                         return fold_blocker_mass(
@@ -489,6 +552,9 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
                         ]),
                     };
                     let mut values = |p: usize| -> Result<Vec<f64>, String> {
+                        if skip(p) {
+                            return Ok(vec![]);
+                        }
                         Ok(plans[p]
                             .evaluate_reusing(reach[1 - p], &mut self.terminal_scratch)?
                             .into_iter()
@@ -526,6 +592,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
             vec![]
         },
         best,
+        focus,
         sample_salt,
         sampled,
         terminal_scratch: TerminalScratch::default(),

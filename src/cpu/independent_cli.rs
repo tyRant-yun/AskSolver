@@ -6,6 +6,7 @@ mod native_memory;
 mod river_cpu_review;
 #[path = "turn_export.rs"]
 mod turn_export;
+mod turn_factored_trial;
 use std::io::{self, BufWriter, Write};
 
 fn source_commit() -> Result<&'static str, String> {
@@ -31,6 +32,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                     mode.as_str(),
                     "turn"
                         | "turn-alternating-review"
+                        | "turn-factored-trial-stdin"
                         | "river-cpu-review"
                         | "river-wide-review-stdin"
                         | "flop"
@@ -60,6 +62,9 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
     };
     let _hold_guard = memory_guard;
     match args {
+        [mode] if mode == "turn-factored-trial-stdin" && _hold_guard.is_some() => {
+            turn_factored_trial::run(io::stdin().lock(), out, log, memory_cap)?;
+        }
         [mode] if mode == "flop-capacity-stdin" && _hold_guard.is_some() => {
             flop_capacity_stdin::run(io::stdin().lock(), out)?;
         }

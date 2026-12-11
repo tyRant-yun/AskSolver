@@ -121,6 +121,9 @@ impl Arena {
             }
         })
     }
+    pub(crate) fn turn_root(&mut self, model: &TurnTree) -> usize {
+        self.continuation(model, &model.turn, 0, usize::MAX, model.board, None)
+    }
     pub(crate) fn flop(&mut self, model: &FlopTree, idx: usize) -> Result<usize, String> {
         let id = self.0.len();
         self.0.push(Node::Chance {

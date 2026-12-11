@@ -364,3 +364,28 @@ to 1650 cbb after Bet(660), with no second raise in the new public tree.
   at 160 rounds for 551×386; 27 public states, all requested bet/raise actions intact.
   This is a tested native path, not product integration or a performance win over
   the archived binary. No turn/flop wide result has been implied.
+
+### Full two-street turn trial on 576 × 407 intact combinations
+
+The guarded `turn-factored-trial-stdin` research command uses a two-street arena
+and the shared reach-factored traversal, with no fake flop or discarded range.
+Match the earlier archived 3-bet workload (576 × 407; pot 20 bb; two opening
+sizes per seat; one 2.5× raise; max 220 rounds; stop at 2 cbb). Actual new
+arena has 11,115 public nodes. The following are sequential cold diagnostics,
+not paired repeated speed estimates:
+
+| CPU update rule | Last round | Half-NashConv | Native wall | Artifact |
+|---|---:|---:|---:|---|
+| Alternating CFR+ | 220 | 4.9355578631 cbb | 81.05 s | none; missed 2 cbb |
+| Alternating DCFR trial (alpha 1.5, beta 0, gamma 3, no restart) | 180 | 1.9975773135 cbb | 68.22 s | 138,638,748 B TSV; independently replayed |
+| Archived old engine on the matched request | 210 | 1.8644742966 cbb | about 6.05 s | 21,341,653 B native binary; reopened |
+
+The independent direct-pair NumPy verifier re-read 2,033,827 policy rows,
+matched both EVs and best responses, and checked the root 33%/75% bets and
+first branch's 2.5× raise. Its separate cold replay took roughly 22.25 s.
+The new research path solves the turn case, but is slower and currently writes a
+larger, non-equivalent text format; this is not a speed or space win.
+CFV/regret propagation dominates measured training. The focused traversal
+retains only the active seat's returned vector during the training pass, with
+a small paired fixture asserting byte-identical policies and matching BRs.
+This is a separate ablation. No build enables these paths in the product.

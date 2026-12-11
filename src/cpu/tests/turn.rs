@@ -72,3 +72,57 @@ fn rejects_invalid_or_empty_joint_ranges() {
     assert!(checkdown(board(), [&a, &[([53, 54], 1.)]]).is_err());
     assert!(checkdown(board(), [&a, &[(combo("KcKd").unwrap(), f64::NAN)]]).is_err());
 }
+
+#[test]
+fn focused_discounted_turn_trial_preserves_policy_value_and_best_responses() {
+    use riverline_river_cpu::{
+        cards::{card, combo},
+        flop_factored_train::FactoredFlopTrainer,
+        ir::{two_street::TurnTree, Rules},
+    };
+    let r = Rules {
+        pot: 400,
+        stacks: [600, 600],
+        minimum: 1,
+        raise_cap: 1,
+        bets: [vec![3300, 7500], vec![5000]],
+        raises: [vec![5000], vec![5000]],
+    };
+    let model = TurnTree::build(
+        ["2c", "3d", "7h", "9s"].map(|c| card(c).unwrap()),
+        &r,
+        &r,
+        20000,
+    )
+    .unwrap();
+    let hands = [
+        [(combo("AcAd").unwrap(), 1.), (combo("QdTs").unwrap(), 0.5)],
+        [(combo("KcKd").unwrap(), 1.), (combo("AcKs").unwrap(), 0.6)],
+    ];
+    let mut both =
+        FactoredFlopTrainer::new_turn_trial(&model, [&hands[0], &hands[1]], 256 * 1024 * 1024)
+            .unwrap();
+    let mut active =
+        FactoredFlopTrainer::new_turn_trial(&model, [&hands[0], &hands[1]], 256 * 1024 * 1024)
+            .unwrap();
+    for k in [1, 1, 18, 20] {
+        both.advance_turn_dcfr_trial(k).unwrap();
+        active.advance_turn_dcfr_focus_trial(k).unwrap();
+        let a = both.audit_wide_progress().unwrap();
+        let b = active.audit_wide_progress().unwrap();
+        for (x, y) in
+            a.ev.iter()
+                .chain(&a.best_response)
+                .zip(b.ev.iter().chain(&b.best_response))
+        {
+            assert!((x - y).abs() < 1e-9, "{x} vs {y}");
+        }
+        let mut row_a = vec![];
+        let mut row_b = vec![];
+        assert!(both.write_turn_trial(&model, 100000., &mut row_a).unwrap());
+        assert!(active
+            .write_turn_trial(&model, 100000., &mut row_b)
+            .unwrap());
+        assert_eq!(row_a, row_b);
+    }
+}
