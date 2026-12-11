@@ -19,6 +19,7 @@ pub struct Solver {
     regret: Profile,
     sum: Profile,
     mass: f64,
+    alternating_rounds: usize,
 }
 fn mix(row: &[f64]) -> Vec<f64> {
     let total: f64 = row.iter().map(|x| x.max(0.)).sum();
@@ -101,6 +102,7 @@ impl Solver {
             sum: regret.clone(),
             regret,
             mass,
+            alternating_rounds: 0,
         })
     }
     fn opponents(&self, p: usize, h: usize) -> Vec<f64> {
@@ -126,7 +128,7 @@ impl Solver {
         own: f64,
         pi: &Profile,
         br: bool,
-        mut update: Option<(&mut Profile, &mut Profile)>,
+        mut update: Option<(&mut Profile, &mut Profile, Option<f64>)>,
     ) -> f64 {
         let n = &self.tree.nodes[id];
         let half = self.tree.pot as f64 / 2.;
@@ -154,7 +156,9 @@ impl Solver {
             Kind::Decision(actor) => {
                 let mut values = Vec::new();
                 for (a, &(_, child)) in n.edges.iter().enumerate() {
-                    let next_update = update.as_mut().map(|(d, s)| (&mut **d, &mut **s));
+                    let next_update = update
+                        .as_mut()
+                        .map(|(d, s, plus)| (&mut **d, &mut **s, *plus));
                     let v = if actor == p {
                         self.walk(child, p, h, opp, own * pi[id][h][a], pi, br, next_update)
                     } else {
@@ -178,10 +182,13 @@ impl Solver {
                     .zip(&pi[id][h])
                     .map(|(v, s)| v * s)
                     .sum::<f64>();
-                if let Some((d, s)) = update {
+                if let Some((d, s, plus)) = update {
                     for (a, v) in values.into_iter().enumerate() {
                         d[id][h][a] += v - ev;
-                        s[id][h][a] += own * pi[id][h][a];
+                        if plus.is_some() {
+                            d[id][h][a] = d[id][h][a].max(0.);
+                        }
+                        s[id][h][a] += plus.unwrap_or(1.) * own * pi[id][h][a];
                     }
                 }
                 ev
@@ -203,12 +210,48 @@ impl Solver {
                         1.,
                         &pi,
                         false,
-                        Some((&mut regret, &mut sum)),
+                        Some((&mut regret, &mut sum, None)),
                     );
                 }
             }
             self.regret = regret;
             self.sum = sum;
+        }
+    }
+    /// Experimental alternating CFR+ with linearly weighted, own-reach averages.
+    /// Use on a fresh solver and continue with this schedule for the entire run.
+    pub fn train_plus(&mut self, iterations: usize) {
+        self.train_alternating(iterations, true);
+    }
+    /// Alternating, unclipped, uniformly averaged control run.
+    pub fn train_alternating_vanilla(&mut self, iterations: usize) {
+        self.train_alternating(iterations, false);
+    }
+    fn train_alternating(&mut self, iterations: usize, plus: bool) {
+        for _ in 0..iterations {
+            self.alternating_rounds += 1;
+            let weight = plus.then_some(self.alternating_rounds as f64);
+            for p in 0..2 {
+                // Rematch after the first seat's clipped update. For the active
+                // seat all private hands still observe one frozen profile.
+                let pi = profile(&self.regret);
+                let mut regret = std::mem::take(&mut self.regret);
+                let mut sum = std::mem::take(&mut self.sum);
+                for h in 0..self.hands[p].len() {
+                    self.walk(
+                        0,
+                        p,
+                        h,
+                        &self.opponents(p, h),
+                        1.,
+                        &pi,
+                        false,
+                        Some((&mut regret, &mut sum, weight)),
+                    );
+                }
+                self.regret = regret;
+                self.sum = sum;
+            }
         }
     }
     pub fn values(&self, best_response: bool) -> [f64; 2] {
@@ -308,11 +351,11 @@ pub mod turn;
 pub mod turn_policy;
 
 pub mod flop;
+pub mod flop_factored_train;
 pub mod flop_policy;
 pub mod flop_train;
-pub mod turn_train;
-pub mod terminal_mass;
+pub mod frozen_flop;
 pub mod frozen_river;
 pub mod frozen_turn;
-pub mod frozen_flop;
-pub mod flop_factored_train;
+pub mod terminal_mass;
+pub mod turn_train;

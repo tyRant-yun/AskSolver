@@ -63,20 +63,30 @@ fn emit_node(
 }
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
-    let (case, max_iters, target) = match args.as_slice() {
-        [case] => (case, 20_000, None),
-        [case, iterations] => (case, iterations.parse::<usize>()?, None),
-        [case, iterations, target] => (
-            case,
-            iterations.parse::<usize>()?,
-            Some(target.parse::<f64>()?),
-        ),
-        _ => {
-            return Err(
-                "usage: river-export half-pot|asymmetric [max_iters [target_centibb]]".into(),
-            )
+    let (train, args) = match args.as_slice() {
+        [flag, rest @ ..] if flag == "--cfr-plus" => {
+            (Solver::train_plus as fn(&mut Solver, usize), rest)
         }
+        [flag, rest @ ..] if flag == "--alternating-vanilla" => (
+            Solver::train_alternating_vanilla as fn(&mut Solver, usize),
+            rest,
+        ),
+        rest => (Solver::train as fn(&mut Solver, usize), rest),
     };
+    let (case, max_iters, target) =
+        match args {
+            [case] => (case, 20_000, None),
+            [case, iterations] => (case, iterations.parse::<usize>()?, None),
+            [case, iterations, target] => (
+                case,
+                iterations.parse::<usize>()?,
+                Some(target.parse::<f64>()?),
+            ),
+            _ => return Err(
+                "usage: river-export [--cfr-plus|--alternating-vanilla] half-pot|asymmetric [max_iters [target_centibb]]"
+                    .into(),
+            ),
+        };
     if !(1..=1_000_000).contains(&max_iters) {
         return Err("iterations must be in 1..=1000000".into());
     }
@@ -122,7 +132,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         let mut n = 0;
         while n < max_iters {
             let chunk = (max_iters - n).min(10);
-            solver.train(chunk);
+            train(&mut solver, chunk);
             n += chunk;
             if solver.exploitability() <= target {
                 break;
@@ -133,7 +143,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
         n
     } else {
-        solver.train(max_iters);
+        train(&mut solver, max_iters);
         max_iters
     };
     let mut out = io::BufWriter::new(io::stdout().lock());

@@ -45,7 +45,7 @@ def write_spec(dest, fixture, target):
     dest.write_text(json.dumps(spec), encoding="ascii")
 
 
-def old(binary, fixture, cwd, target):
+def old(binary, fixture, cwd, target, _rule):
     ip, report, native = (cwd / name for name in ("input.json", "report.json", "report.json.native.bin"))
     write_spec(ip, fixture, target)
     input_sha = digest(ip)
@@ -91,14 +91,15 @@ def old(binary, fixture, cwd, target):
          abs(quality-metadata["exploitability"])<1e-4 and quality<=target,
          "old independent audit failed")
     return dict(solve_artifact_ms=solved_ms, usable_root_ms=ready_ms, separate_audit_ms=stamp(audit_start),
-                quality_cbb=quality, bytes=native.stat().st_size, sha256=native_sha)
+                quality_cbb=quality, rounds=metadata.get('iterations'), bytes=native.stat().st_size, sha256=native_sha)
 
 
-def new(binary, fixture, cwd, target):
+def new(binary, fixture, cwd, target, rule):
     output = cwd / "solution.tsv"
     start = perf_counter_ns()
+    args = [] if rule == "vanilla" else ["--"+rule]
     with output.open("wb") as out:
-        subprocess.run([binary,"half-pot",str(LIMIT),str(target)], cwd=cwd, stdout=out,
+        subprocess.run([binary,*args,"half-pot",str(LIMIT),str(target)], cwd=cwd, stdout=out,
                        stderr=subprocess.PIPE, check=True, timeout=TIMEOUT)
     solved_ms = stamp(start)
     snapshot, _ = reopen(output)
@@ -117,7 +118,7 @@ def new(binary, fixture, cwd, target):
     need({r[2] for r in rows if r[0]=="edge" and r[1]=="0"}=={"check","bet-100"},
          "new root topology differs")
     return dict(solve_artifact_ms=solved_ms, usable_root_ms=ready_ms, separate_audit_ms=stamp(audit_start),
-                quality_cbb=summary[-1], bytes=output.stat().st_size, sha256=digest(output))
+                quality_cbb=summary[-1], rounds=int(rows[0][-1]), bytes=output.stat().st_size, sha256=digest(output))
 
 
 def main():
@@ -125,6 +126,7 @@ def main():
     cli.add_argument("old_exe",type=Path)
     cli.add_argument("new_exe",type=Path)
     cli.add_argument("--target",type=float,choices=(0.5,0.2),default=TARGET)
+    cli.add_argument('--new-rule',choices=('vanilla','alternating-vanilla','cfr-plus'),default='vanilla')
     opts = cli.parse_args()
     runners = {"old":(old,opts.old_exe.resolve(strict=True)), "new":(new,opts.new_exe.resolve(strict=True))}
     hashes = {name:digest(binary) for name,(_,binary) in runners.items()}
@@ -137,11 +139,11 @@ def main():
             cwd = dest / f"{i+1:02}-{name}"
             cwd.mkdir()
             runner, binary = runners[name]
-            trials.append(dict(pair=i+1, implementation=name, **runner(binary,fixture,cwd,opts.target)))
+            trials.append(dict(pair=i+1, implementation=name, **runner(binary,fixture,cwd,opts.target,opts.new_rule)))
     fields = ["solve_artifact_ms","usable_root_ms","separate_audit_ms"]
     medians = {name:{k:median(t[k] for t in trials if t["implementation"]==name) for k in fields}
                for name in runners}
-    report = dict(profile="six-node-half-pot/fresh-process",target_cbb=opts.target, fixture=fixture,
+    report = dict(profile="six-node-half-pot/fresh-process",new_rule=opts.new_rule,target_cbb=opts.target, fixture=fixture,
                   binary_sha256=hashes, order=ORDERS, trials=trials, median_ms=medians)
     receipt = dest / "receipt.json"
     receipt.write_text(json.dumps(report,indent=2),encoding="utf-8")
