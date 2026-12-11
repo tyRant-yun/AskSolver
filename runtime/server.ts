@@ -3,7 +3,13 @@ import { randomUUID } from "node:crypto";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync, readFileSync, statSync } from "node:fs";
-import { extname, relative } from "node:path";
+import { extname, join, relative } from "node:path";
+import {
+  fixedReferenceTools,
+  loadFixedReference,
+  readReferenceManifest,
+  referenceId,
+} from "./analysis/fixed-reference.ts";
 import { DiskStore } from "./store.ts";
 import { AnalysisService } from "./service.ts";
 import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
@@ -14,6 +20,10 @@ export function startRuntime(
     directory?: string;
     workspaceId?: string;
     serve?: boolean;
+    deferListen?: boolean;
+    frontendDirectory?: string;
+    /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
+    toolAllowlist?: ReadonlySet<string>;
   } = {},
 ) {
   const workspaceId =
@@ -24,6 +34,47 @@ export function startRuntime(
       resolve(".data/riverline-s1", workspaceId);
   const service = new AnalysisService(new DiskStore(directory, workspaceId)),
     token = randomUUID();
+  const referenceToken = randomUUID();
+  let mounted:
+    | Promise<
+        | {
+            service: AnalysisService;
+            catalog: { name: string; url: string; quality: number };
+          }
+        | undefined
+      >
+    | undefined;
+  const mountReference = () =>
+    (mounted ??= (async () => {
+      if (options.toolAllowlist) return undefined;
+      const folder = join(directory, "references", referenceId);
+      let reader: AnalysisService | undefined;
+      try {
+        const manifest = readReferenceManifest(folder);
+        if (!manifest) return undefined;
+        reader = new AnalysisService(new DiskStore(folder, workspaceId));
+        const result = await loadFixedReference(reader, manifest);
+        const query = new URLSearchParams({
+          reference: referenceId,
+          study: result.studyId,
+        });
+        return {
+          service: reader,
+          catalog: {
+            name: result.name,
+            url: `/solver/real?${query}`,
+            quality: result.totalNashConvPotFraction,
+          },
+        };
+      } catch (error) {
+        await reader?.close();
+        console.warn(
+          "Fixed HU reference unavailable:",
+          error instanceof Error ? error.message : error,
+        );
+        return undefined;
+      }
+    })());
   const server = createServer(async (req, res) => {
     const respond = (code: number, value: unknown) => {
       res.writeHead(code, {
@@ -52,7 +103,7 @@ export function startRuntime(
       !req.url?.startsWith("/api/")
     ) {
       try {
-        const root = resolve("dist"),
+        const root = resolve(options.frontendDirectory ?? "dist"),
           path = resolve(
             root,
             "." +
@@ -93,7 +144,16 @@ export function startRuntime(
           "Content-Security-Policy":
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
         });
-        res.end(readFileSync(target));
+        if (options.toolAllowlist && target === resolve(root, "index.html")) {
+          res.end(
+            readFileSync(target, "utf8").replace(
+              /<html(?=[\s>])/i,
+              '<html data-riverline-reference="true"',
+            ),
+          );
+        } else {
+          res.end(readFileSync(target));
+        }
         return;
       } catch {
         res.writeHead(400);
@@ -101,11 +161,34 @@ export function startRuntime(
         return;
       }
     }
-    if (req.url === "/api/analysis/session" && req.method === "GET") {
+    if (req.url === "/api/analysis/reference-catalog" && req.method === "GET") {
+      respond(200, { reference: (await mountReference())?.catalog ?? null });
+      return;
+    }
+    const isReference =
+      req.url === "/api/analysis/reference/session" ||
+      req.url === "/api/analysis/reference/call";
+    const fixed = isReference ? await mountReference() : undefined;
+    if (isReference && !fixed) {
+      respond(404, {
+        ok: false,
+        code: "NOT_FOUND",
+        message: "本机未安装可用的 HU 固定参考。",
+      });
+      return;
+    }
+    const activeService = fixed?.service ?? service;
+    const activeToken = fixed ? referenceToken : token;
+    const tools = fixed ? fixedReferenceTools : options.toolAllowlist;
+    if (
+      (req.url === "/api/analysis/session" ||
+        req.url === "/api/analysis/reference/session") &&
+      req.method === "GET"
+    ) {
       respond(200, {
         workspaceId,
-        token,
-        revision: service.state.revision,
+        token: activeToken,
+        revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),
       });
       return;
@@ -114,7 +197,7 @@ export function startRuntime(
       respond(200, { workspaceId, ready: true });
       return;
     }
-    if (req.headers["x-riverline-session"] !== token) {
+    if (req.headers["x-riverline-session"] !== activeToken) {
       respond(403, {
         ok: false,
         code: "INFORMATION_RESTRICTED",
@@ -168,7 +251,18 @@ export function startRuntime(
         respond(200, service.readResource(body.uri ?? ""));
         return;
       }
-      respond(200, await service.executeAsync(body.tool ?? "", body.input));
+      if (tools && !tools.has(body.tool ?? "")) {
+        respond(200, {
+          ok: false,
+          code: "INFORMATION_RESTRICTED",
+          message: "固定参考库仅供浏览；请在主工作台另建研究以修改或计算。",
+        });
+        return;
+      }
+      respond(
+        200,
+        await activeService.executeAsync(body.tool ?? "", body.input),
+      );
     } catch (error) {
       respond(400, {
         ok: false,
@@ -177,16 +271,24 @@ export function startRuntime(
       });
     }
   });
-  server.listen(
-    options.port ?? Number(process.env.RIVERLINE_PORT ?? 5174),
-    "127.0.0.1",
-  );
+  if (!options.deferListen)
+    server.listen(
+      options.port ?? Number(process.env.RIVERLINE_PORT ?? 5174),
+      "127.0.0.1",
+    );
   return {
     server,
     service,
     close: () =>
       new Promise<void>((resolve) => {
-        server.close(() => resolve(service.close()));
+        server.close(() =>
+          resolve(
+            Promise.all([
+              service.close(),
+              mounted?.then((value) => value?.service.close()),
+            ]).then(() => undefined),
+          ),
+        );
       }),
   };
 }

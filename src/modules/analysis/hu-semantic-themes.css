@@ -1,8 +1,9 @@
 /* HU semantic display roles, independent of engine action indices. */
 .riverline-study.riverline-hu-product[data-hu-visual] {
   --hu-action-check: #3ba88b;
-  --hu-action-call: #558bc9;
-  --hu-action-fold: #7c899e;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #558bc9;
+  --hu-comparison-secondary: #558bc9;
   --hu-action-wager-small: #e69a59;
   --hu-action-wager-large: #ba572e;
   --hu-action-allin: #ae4951;
@@ -45,8 +46,9 @@
   --hu-focus: #1e5d8a;
   --hu-selected: #d7e8f4;
   --hu-action-check: #368d77;
-  --hu-action-call: #497bb1;
-  --hu-action-fold: #798592;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #497bb1;
+  --hu-comparison-secondary: #497bb1;
   --hu-action-wager-small: #edac64;
   --hu-action-wager-large: #b84e27;
   --hu-action-allin: #98343d;
@@ -167,7 +169,7 @@
 }
 
 .riverline-study.riverline-hu-product[data-hu-visual]
-  .fisher-hu-workbench
+  .hu-research-workbench
   button.hu-action-card {
   border-block-start: 4px solid var(--hu-action-color) !important;
   background: color-mix(
@@ -177,7 +179,7 @@
   ) !important;
 }
 .riverline-study.riverline-hu-product[data-hu-visual]
-  .fisher-hu-workbench
+  .hu-research-workbench
   button.hu-action-card[aria-pressed="true"] {
   outline: 2px solid var(--hu-focus) !important;
   outline-offset: -2px !important;

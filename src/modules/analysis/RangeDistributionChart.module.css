@@ -368,3 +368,22 @@
   cursor: crosshair;
   touch-action: none;
 }
+
+.root:global(.hu-chart-compact) .tick {
+  font-size: clamp(10px, 0.7vw, 13px);
+}
+.root:global(.hu-chart-compact) .curve {
+  stroke-width: 1.5;
+}
+.root:global(.hu-chart-compact) .blueCurve .curve {
+  stroke-dasharray: 5 3;
+}
+.root:global(.hu-chart-compact) .cursor {
+  stroke-width: 1;
+}
+.root:global(.hu-chart-compact) .point {
+  stroke-width: 1.5;
+}
+.root:global(.hu-chart-compact) .heroPoint {
+  stroke-width: 1.8;
+}

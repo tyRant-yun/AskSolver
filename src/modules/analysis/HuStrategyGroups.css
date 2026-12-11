@@ -1,4 +1,4 @@
-.fisher-hu-workbench .hu-group-study {
+.hu-research-workbench .hu-group-study {
   display: flex;
   flex-direction: column;
   flex: 1;
@@ -156,36 +156,36 @@
     padding-block: 1px;
   }
 }
-.fisher-hu-workbench .hu-group-tools label {
+.hu-research-workbench .hu-group-tools label {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   white-space: nowrap;
 }
-.fisher-hu-workbench .hu-group-tools select {
+.hu-research-workbench .hu-group-tools select {
   width: auto;
   min-height: 25px;
   margin: 0;
   padding: 2px 20px 2px 6px;
 }
-.fisher-hu-workbench .hu-group-tools button {
+.hu-research-workbench .hu-group-tools button {
   min-height: 25px;
   padding: 2px 7px;
 }
-.fisher-hu-workbench .hu-group-grid table {
+.hu-research-workbench .hu-group-grid table {
   margin: 0;
 }
-.fisher-hu-workbench .hu-group-grid table th,
-.fisher-hu-workbench .hu-group-grid table td {
+.hu-research-workbench .hu-group-grid table th,
+.hu-research-workbench .hu-group-grid table td {
   height: auto;
   padding: 2px 3px;
   line-height: 1.15;
 }
-.fisher-hu-workbench .hu-group-rollup button {
+.hu-research-workbench .hu-group-rollup button {
   flex: 0 1 96px;
   max-height: 108px;
 }
-.fisher-hu-workbench .hu-group-rollup button[data-accent] {
+.hu-research-workbench .hu-group-rollup button[data-accent] {
   border-inline-start: 5px solid var(--hu-action-color);
   background: color-mix(in srgb, var(--hu-action-color) 14%, white);
 }

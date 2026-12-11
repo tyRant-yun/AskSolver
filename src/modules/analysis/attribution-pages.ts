@@ -61,12 +61,20 @@ export async function readAttributionPages(
       result.player !== first.player ||
       result.visitedNodes !== first.visitedNodes ||
       result.limit !== first.limit ||
+      result.referenceEv !== first.referenceEv ||
       Boolean(result.runout) !== Boolean(first.runout)
     )
       throw Error("EV 构成分页的固定解或查询口径不一致");
     for (const row of result.rows) {
       const k = comboKey(row.combo);
       if (seen.has(k)) throw Error("EV 构成分页返回重复手牌");
+      if (
+        row.coverage === "available" &&
+        (Boolean(result.referenceEv) !== (row.cachedNodeEv !== undefined) ||
+          (row.cachedNodeEv !== undefined &&
+            !Number.isFinite(row.cachedNodeEv)))
+      )
+        throw Error("EV 构成分页的固定策略参考与量化缓存不一致");
       seen.add(k);
       if (result.runout) {
         const weight = result.runout.eventByCombo[k];

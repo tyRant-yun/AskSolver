@@ -13,6 +13,7 @@ export function RangeInput({
   maxCombos = 200,
   inline = false,
   onFocusChange,
+  advanced,
 }: {
   label: string;
   weights: Record<string, number>;
@@ -22,6 +23,7 @@ export function RangeInput({
   maxCombos?: number;
   inline?: boolean;
   onFocusChange?: (value: boolean) => void;
+  advanced?: React.ReactNode;
 }) {
   const [focus, setFocus] = useState(false);
   const [selected, setSelected] = useState("AA"),
@@ -84,7 +86,7 @@ export function RangeInput({
   };
   return (
     <section className={s.editor} aria-label={`${label}图形范围`}>
-      <header>
+      <header hidden={inline}>
         <strong>{label}</strong>
         <span>
           输入 {summary?.inputCount ?? 0} · 公共牌排除{" "}
@@ -102,7 +104,10 @@ export function RangeInput({
         </button>
       </header>
       {(error || boardError) && <p role="alert">{error || boardError}</p>}
-      {summary && summary.excluded.length > 0 && (
+      {inline && summary && summary.effectiveCount > maxCombos && (
+        <p role="status">有效组合超过当前模型上限（{maxCombos}）</p>
+      )}
+      {!inline && summary && summary.excluded.length > 0 && (
         <details>
           <summary>
             查看{summary.excluded.length}个公牌排除组合（原始输入保留）
@@ -118,94 +123,97 @@ export function RangeInput({
           aria-label={`${label}范围编辑器`}
           onClose={() => setExpanded(false)}
         >
-          <header>
-            <h2>{label} · 当前求解起点的原始范围权重</h2>
-            <button
-              aria-pressed={focus}
-              onClick={() => {
-                setFocus(!focus);
-                onFocusChange?.(!focus);
-              }}
-            >
-              {focus ? "恢复范围详情" : "范围矩阵聚焦"}
-            </button>
-            {!inline && (
-              <button onClick={() => setExpanded(false)}>完成范围编辑</button>
-            )}
-          </header>
-          <div className={s.controls}>
-            <label>
-              <input
-                type="checkbox"
-                checked={paint}
-                onChange={(e) => setPaint(e.target.checked)}
+          <div className="study-range-tools">
+            <header>
+              {!inline && <h2>{label} · 原始范围权重</h2>}
+              <button
+                aria-pressed={focus}
+                onClick={() => {
+                  setFocus(!focus);
+                  onFocusChange?.(!focus);
+                }}
+              >
+                {focus ? "恢复范围详情" : "范围矩阵聚焦"}
+              </button>
+              {!inline && (
+                <button onClick={() => setExpanded(false)}>完成范围编辑</button>
+              )}
+            </header>
+            <div className={s.controls}>
+              <label>
+                <input
+                  type="checkbox"
+                  checked={paint}
+                  onChange={(e) => setPaint(e.target.checked)}
+                />
+                拖动批量赋权
+              </label>
+              <button
+                disabled={!history.length}
+                onClick={() => {
+                  const previous = history[history.length - 1];
+                  setHistory(history.slice(0, -1));
+                  setFuture([weights, ...future]);
+                  onChange(previous);
+                }}
+              >
+                撤销范围编辑
+              </button>
+              <button
+                disabled={!future.length}
+                onClick={() => {
+                  setHistory([...history, weights]);
+                  onChange(future[0]);
+                  setFuture(future.slice(1));
+                }}
+              >
+                重做范围编辑
+              </button>
+              <button onClick={() => commit.current({})}>清空范围</button>
+            </div>
+            <details className="study-range-import">
+              <summary>导入文本 / 我的范围预设</summary>
+              <p>
+                支持 AA、AKs:37.125、AcAd:100（百分数）；不支持 +
+                或区间语法。每次导入完整替换，错误不修改范围。
+              </p>
+              <textarea
+                aria-label={`${label}导入范围文本`}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
               />
-              拖动批量赋权
-            </label>
-            <button
-              disabled={!history.length}
-              onClick={() => {
-                const previous = history[history.length - 1];
-                setHistory(history.slice(0, -1));
-                setFuture([weights, ...future]);
-                onChange(previous);
-              }}
-            >
-              撤销范围编辑
-            </button>
-            <button
-              disabled={!future.length}
-              onClick={() => {
-                setHistory([...history, weights]);
-                onChange(future[0]);
-                setFuture(future.slice(1));
-              }}
-            >
-              重做范围编辑
-            </button>
-            <button onClick={() => commit.current({})}>清空范围</button>
-          </div>
-          <details className="study-range-import">
-            <summary>导入文本 / 我的范围预设</summary>
-            <p>
-              支持 AA、AKs:37.125、AcAd:100（百分数）；不支持 +
-              或区间语法。每次导入完整替换，错误不修改范围。
-            </p>
-            <textarea
-              aria-label={`${label}导入范围文本`}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-            <button
-              onClick={() => {
-                try {
-                  const next = parseRange(text);
+              <button
+                onClick={() => {
+                  try {
+                    const next = parseRange(text);
+                    commit.current(next);
+                    setMessage("范围文本已导入");
+                  } catch (e) {
+                    setMessage(String(e));
+                  }
+                }}
+              >
+                导入范围文本
+              </button>
+              <button
+                onClick={() => {
+                  setText(rangeText(weights));
+                  setMessage("当前范围已复制到文本框，可全选复制");
+                }}
+              >
+                复制范围到文本框
+              </button>
+              <RangePresetControls
+                weights={weights}
+                onLoad={(next) => {
                   commit.current(next);
-                  setMessage("范围文本已导入");
-                } catch (e) {
-                  setMessage(String(e));
-                }
-              }}
-            >
-              导入范围文本
-            </button>
-            <button
-              onClick={() => {
-                setText(rangeText(weights));
-                setMessage("当前范围已复制到文本框，可全选复制");
-              }}
-            >
-              复制范围到文本框
-            </button>
-            <RangePresetControls
-              weights={weights}
-              onLoad={(next) => {
-                commit.current(next);
-                setMessage("已加载命名范围预设");
-              }}
-            />
-          </details>
-          {message && <p role="status">{message}</p>}
+                  setMessage("已加载命名范围预设");
+                }}
+              />
+            </details>
+            {advanced}
+            {message && <p role="status">{message}</p>}
+          </div>
           <div className="study-range-edit-grid">
             <div className={s.matrix} aria-label={`${label}牌类`}>
               {handClasses.map((h) => {
@@ -282,7 +290,16 @@ export function RangeInput({
                   清除本牌类
                 </button>
               </div>
-              <div className={s.combos}>
+              <div
+                className={s.combos}
+                data-combo-columns={
+                  hand.combos.length === 12
+                    ? 4
+                    : hand.combos.length === 6
+                      ? 3
+                      : 2
+                }
+              >
                 {hand.combos.map((c) => (
                   <button
                     key={c}
@@ -291,13 +308,22 @@ export function RangeInput({
                     }
                     aria-label={`${label}组合 ${c}`}
                     aria-pressed={(weights[c] ?? 0) > 0}
+                    data-blocked={!legal(c) || undefined}
+                    aria-description={
+                      !legal(c) ? "被公共牌阻断，保留输入权重" : undefined
+                    }
+                    title={!legal(c) ? "被公共牌阻断，保留输入权重" : undefined}
                     onClick={() =>
                       apply([c], (weights[c] ?? 0) > 0 ? 0 : percent * 100)
                     }
                   >
                     <ComboCards combo={c} />
-                    {!legal(c) && <small>当前公牌排除</small>}
-                    <span>
+                    <span className={s.comboWeight}>
+                      {!legal(c) && (
+                        <span aria-hidden="true" className={s.blockedMark}>
+                          ⊘
+                        </span>
+                      )}
                       {((weights[c] ?? 0) / 100)
                         .toFixed(3)
                         .replace(/\.?0+$/, "")}

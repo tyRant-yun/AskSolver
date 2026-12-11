@@ -33,3 +33,18 @@
     font-size: 11px;
   }
 }
+
+.configuring {
+  min-height: 0;
+  padding-block: 3px;
+}
+.configuring strong {
+  font-size: 14px;
+}
+
+.root > .appearance {
+  flex: none;
+  width: auto;
+  margin-inline-start: auto;
+  margin-inline-end: 0;
+}

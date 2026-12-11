@@ -1,9 +1,30 @@
-import type { Ref } from "react";
+import { useId, useRef, useState, type Ref } from "react";
+import { studyBoard } from "./range-text";
 import type { StudyDraft } from "./study-templates";
 export type DraftUpdate = <K extends keyof StudyDraft>(
   key: K,
   value: StudyDraft[K],
 ) => void;
+const splitRaise = (value: string) => {
+  const prefix = /^@([0-3]):/.exec(value);
+  return prefix
+    ? { cap: prefix[1], value: value.slice(prefix[0].length) }
+    : { cap: value.startsWith("@") ? "custom" : "auto", value };
+};
+const formatRaise = (cap: string, value: string) =>
+  cap === "auto" ? value : `@${cap}:${value}`;
+
+const modelLabels: Record<string, string> = {
+  compressed: "压缩引擎",
+  general: "标准引擎",
+  postflop: "当前街自定义路径",
+  explicit: "河牌自定义路径",
+  turn: "转牌固定下注",
+  "flop-wide": "完整范围固定下注",
+  flop: "翻牌小范围",
+  simple: "河牌单尺度",
+};
+
 export function StudyTreeEditor({
   draft,
   update,
@@ -15,138 +36,328 @@ export function StudyTreeEditor({
 }) {
   const multi = ["general", "compressed"].includes(draft.model),
     fixed = ["turn", "flop", "flop-wide", "postflop"].includes(draft.model);
+  const helpId = useId();
+  const helpDialog = useRef<HTMLDialogElement>(null);
+  const [notice, setNotice] = useState("");
+  const [lastMenus, setLastMenus] = useState<StudyDraft["streetMenus"]>();
+  const streets = ["flop", "turn", "river"] as const;
+  const streetNames = ["翻牌", "转牌", "河牌"] as const;
+  let activeIndex: number | undefined;
+  try {
+    const count = studyBoard(draft.board).length;
+    if (count >= 3 && count <= 5) activeIndex = count - 3;
+  } catch {
+    /* The situation tab reports invalid cards. */
+  }
+  const changeMenus = (bet: string, raise: string, description: string) => {
+    if (activeIndex === undefined) return;
+    const next = { ...draft.streetMenus };
+    for (const street of streets.slice(activeIndex))
+      next[street] = [
+        { bet, raise },
+        { bet, raise },
+      ];
+    setLastMenus(draft.streetMenus);
+    update("streetMenus", next);
+    setNotice(
+      streetNames.slice(activeIndex).join("、") + "已套用：" + description,
+    );
+  };
+  const changeBudget = (
+    seconds: string,
+    iterations: string,
+    target: string,
+  ) => {
+    update("maxSeconds", seconds);
+    update("maxIterations", iterations);
+    update("targetQuality", target);
+  };
+  const streetMenu = (index: number) => {
+    const street = streets[index];
+    const menus = draft.streetMenus[street];
+    const a = splitRaise(menus[0].raise);
+    const b = splitRaise(menus[1].raise);
+    const cap = a.cap === b.cap ? a.cap : "custom";
+    return (
+      <fieldset
+        key={street}
+        data-street-state={
+          activeIndex !== undefined && index < activeIndex
+            ? "past"
+            : index === activeIndex
+              ? "start"
+              : "next"
+        }
+      >
+        <legend>
+          {streetNames[index]}
+          {activeIndex !== undefined && index <= activeIndex && (
+            <span className="study-tree-origin">
+              {index === activeIndex ? "起始街" : "本次不计算"}
+            </span>
+          )}
+        </legend>
+        <label className="study-tree-cap">
+          加注上限
+          <select
+            aria-label={`${streetNames[index]} 加注上限`}
+            value={cap}
+            onChange={(e) => {
+              const selected = e.target.value;
+              setLastMenus(undefined);
+              setNotice("");
+              update("streetMenus", {
+                ...draft.streetMenus,
+                [street]: menus.map((m) => ({
+                  ...m,
+                  raise: formatRaise(selected, splitRaise(m.raise).value),
+                })),
+              });
+            }}
+          >
+            <option value="auto">自动</option>
+            <option value="0">0 次</option>
+            <option value="1">1 次</option>
+            <option value="2">2 次</option>
+            <option value="3">3 次</option>
+            {cap === "custom" && (
+              <option value="custom" disabled>
+                原始设置
+              </option>
+            )}
+          </select>
+        </label>
+        <div className="study-field-grid">
+          {([0, 1] as const).flatMap((player) =>
+            (["bet", "raise"] as const).map((kind) => (
+              <label key={`${player}:${kind}`}>
+                {player === 0 ? "OOP" : "IP"}
+                {kind === "bet" ? "下注" : "加注"}
+                <input
+                  aria-label={`${["翻牌", "转牌", "河牌"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "下注" : "加注"}`}
+                  value={
+                    kind === "raise" && cap !== "custom"
+                      ? splitRaise(menus[player].raise).value
+                      : menus[player][kind]
+                  }
+                  disabled={kind === "raise" && cap === "0"}
+                  onChange={(e) => {
+                    setLastMenus(undefined);
+                    setNotice("");
+                    update("streetMenus", {
+                      ...draft.streetMenus,
+                      [street]: draft.streetMenus[street].map((v, i) =>
+                        i === player
+                          ? {
+                              ...v,
+                              [kind]:
+                                kind === "raise" && cap !== "custom"
+                                  ? formatRaise(cap, e.target.value)
+                                  : e.target.value,
+                            }
+                          : v,
+                      ),
+                    });
+                  }}
+                />
+              </label>
+            )),
+          )}
+        </div>
+      </fieldset>
+    );
+  };
   return (
     <section className="study-tree-editor" aria-label="行动树与计算">
-      <h2>行动树与计算</h2>
-      <p>
-        范围是当前求解起点的权重；下注按模型指定的街道继续，不自动套用翻后行动筛选。
-      </p>
-      <label>
-        计算模型
-        <select
-          aria-label="计算模型"
-          value={draft.model}
-          onChange={(e) => update("model", e.target.value)}
-        >
-          <optgroup label="常用模型">
-            <option value="turn">转牌→河牌 · 每街固定下注</option>
-            <option value="explicit">河牌 · 多尺度与加注</option>
-            <option value="postflop">
-              当前街多尺度 · 未来固定下注/过牌摊牌
-            </option>
-          </optgroup>
-          <optgroup label="高级模型（容量须预检）">
-            <option value="flop">翻牌三街 · 每方16组合</option>
-            <option value="flop-wide">翻牌三街 · 完整范围固定下注</option>
-            <option value="general">每街多尺度 · 分页模型</option>
-            <option value="compressed">每街多尺度 · 压缩模型4GiB</option>
-            <option value="simple">河牌 · 单一底池比例下注</option>
-          </optgroup>
-        </select>
-      </label>
-      {multi ? (
-        <>
-          <p>
-            各街尺寸按当时底池；逗号分隔多个尺寸，允许33%,75%、2.5x加注、a全下。空值表示没有主动下注/加注。
+      <div className="study-tree-actions">
+        <div className="study-tree-model-row">
+          <strong aria-label="求解起始街" className="study-tree-start">
+            {activeIndex === undefined
+              ? "待确认公共牌"
+              : multi
+                ? "从" + streetNames[activeIndex] + "计算"
+                : "公共牌 · " + streetNames[activeIndex]}
+          </strong>
+          <details className="study-tree-advanced">
+            <summary>高级 · {modelLabels[draft.model]}</summary>
+            <label>
+              计算模型
+              <select
+                aria-label="计算模型"
+                value={draft.model}
+                onChange={(e) => update("model", e.target.value)}
+              >
+                <optgroup label="每街多尺度">
+                  <option value="compressed">每街多尺度 · 压缩（默认）</option>
+                  <option value="general">每街多尺度 · 标准</option>
+                </optgroup>
+                <optgroup label="其他模型">
+                  <option value="postflop">当前街 · 自定义下注路径</option>
+                  <option value="explicit">河牌 · 自定义下注路径</option>
+                  <option value="turn">转牌→河牌 · 每街固定下注</option>
+                  <option value="flop-wide">翻牌三街 · 完整范围固定下注</option>
+                  <option value="flop">翻牌三街 · 每方16组合</option>
+                  <option value="simple">河牌 · 单一下注尺度</option>
+                </optgroup>
+              </select>
+            </label>
+          </details>
+          <button type="button" onClick={() => helpDialog.current?.showModal()}>
+            配置说明
+          </button>
+        </div>
+        {multi && activeIndex === undefined ? (
+          <p className="study-tree-invalid" role="status">
+            请在「局面」填写 3–5 张有效公共牌。
           </p>
-          {(["flop", "turn", "river"] as const).map((street, index) => (
-            <fieldset key={street}>
-              <legend>{["翻牌", "转牌", "河牌"][index]}</legend>
-              <div className="study-field-grid">
-                {([0, 1] as const).flatMap((player) =>
-                  (["bet", "raise"] as const).map((kind) => (
-                    <label key={`${player}:${kind}`}>
-                      {player === 0 ? "OOP" : "IP"}
-                      {kind === "bet" ? "下注" : "加注"}
+        ) : multi && activeIndex !== undefined ? (
+          <>
+            <div
+              className="study-tree-quick"
+              role="group"
+              aria-label="下注尺度快捷设置"
+            >
+              <span className="study-tree-preset-label">适用街预设</span>
+              <button
+                type="button"
+                onClick={() => changeMenus("50%", "@0:", "半池，不加注")}
+              >
+                半池，不加注
+              </button>
+              <button
+                type="button"
+                onClick={() =>
+                  changeMenus("33%,75%", "@1:2.5x", "33% / 75%，2.5× 加注一次")
+                }
+              >
+                33% / 75%，2.5× 加注
+              </button>
+              {lastMenus && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    update("streetMenus", lastMenus);
+                    setLastMenus(undefined);
+                    setNotice("已撤销快捷设置。");
+                  }}
+                >
+                  撤销快捷设置
+                </button>
+              )}
+            </div>
+            {notice && (
+              <p role="status" className="study-tree-notice">
+                {notice}
+              </p>
+            )}
+            <div
+              className="study-tree-streets"
+              data-active-streets={3 - activeIndex}
+            >
+              {streets
+                .slice(activeIndex)
+                .map((_, index) => streetMenu(activeIndex + index))}
+            </div>
+            {activeIndex > 0 && (
+              <details key={activeIndex} className="study-tree-earlier">
+                <summary>先前街设置 · 本次不计算</summary>
+                <div
+                  className="study-tree-streets"
+                  data-active-streets={activeIndex}
+                >
+                  {streets
+                    .slice(0, activeIndex)
+                    .map((_, index) => streetMenu(index))}
+                </div>
+              </details>
+            )}
+          </>
+        ) : (
+          <>
+            {draft.model === "explicit" || draft.model === "postflop" ? (
+              <label>
+                当前街下注与加注路径
+                <textarea
+                  aria-label="下注与加注路径"
+                  rows={4}
+                  value={draft.treeText}
+                  onChange={(e) => update("treeText", e.target.value)}
+                />
+              </label>
+            ) : draft.model === "simple" ? (
+              <label>
+                OOP下注 / 底池 %
+                <input
+                  aria-label="下注百分比"
+                  value={draft.betPercent}
+                  onChange={(e) => update("betPercent", e.target.value)}
+                />
+              </label>
+            ) : null}
+            {fixed && (
+              <fieldset>
+                <legend>后续街固定下注尺寸</legend>
+                <div className="study-field-grid">
+                  {(
+                    [
+                      ...(draft.model.startsWith("flop")
+                        ? ([
+                            ["flopOop", "翻牌 OOP"],
+                            ["flopIp", "翻牌 IP"],
+                          ] as const)
+                        : []),
+                      ...(draft.model !== "postflop" ||
+                      draft.board.trim().split(/\s+/).length === 3
+                        ? ([
+                            ["turnOop", "转牌 OOP"],
+                            ["turnIp", "转牌 IP"],
+                          ] as const)
+                        : []),
+                      ["riverOop", "河牌 OOP"],
+                      ["riverIp", "河牌 IP"],
+                    ] as const
+                  ).map(([key, title]) => (
+                    <label key={key}>
+                      {title}下注 bb
                       <input
-                        aria-label={`${["翻牌", "转牌", "河牌"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "下注" : "加注"}`}
-                        value={draft.streetMenus[street][player][kind]}
-                        onChange={(e) =>
-                          update("streetMenus", {
-                            ...draft.streetMenus,
-                            [street]: draft.streetMenus[street].map((v, i) =>
-                              i === player
-                                ? { ...v, [kind]: e.target.value }
-                                : v,
-                            ),
-                          })
-                        }
+                        aria-label={`${title} 下注 bb`}
+                        value={draft[key]}
+                        onChange={(e) => update(key, e.target.value)}
                       />
                     </label>
-                  )),
-                )}
-              </div>
-            </fieldset>
-          ))}
-        </>
-      ) : (
-        <>
-          {draft.model === "explicit" || draft.model === "postflop" ? (
-            <label>
-              当前街下注与加注路径
-              <textarea
-                aria-label="下注与加注路径"
-                rows={6}
-                value={draft.treeText}
-                onChange={(e) => update("treeText", e.target.value)}
-              />
-              <small>
-                例如：下注 50%；下注至 5 &gt; 加注至 12；过牌 &gt; 下注
-                100%。过牌/跟注/弃牌由引擎保留，不自动剪枝。
-              </small>
-            </label>
-          ) : draft.model === "simple" ? (
-            <label>
-              OOP下注 / 底池 %
-              <input
-                aria-label="下注百分比"
-                value={draft.betPercent}
-                onChange={(e) => update("betPercent", e.target.value)}
-              />
-            </label>
-          ) : null}
-          {fixed && (
-            <fieldset>
-              <legend>后续街固定下注尺寸</legend>
-              <p>
-                0表示该街该方仅过牌摊牌。当前街多尺度模型使用上面的树，后续金额按原模型固定，不承诺任意全街树。
-              </p>
-              <div className="study-field-grid">
-                {(
-                  [
-                    ...(draft.model.startsWith("flop")
-                      ? ([
-                          ["flopOop", "翻牌 OOP"],
-                          ["flopIp", "翻牌 IP"],
-                        ] as const)
-                      : []),
-                    ...(draft.model !== "postflop" ||
-                    draft.board.trim().split(/\s+/).length === 3
-                      ? ([
-                          ["turnOop", "转牌 OOP"],
-                          ["turnIp", "转牌 IP"],
-                        ] as const)
-                      : []),
-                    ["riverOop", "河牌 OOP"],
-                    ["riverIp", "河牌 IP"],
-                  ] as const
-                ).map(([key, title]) => (
-                  <label key={key}>
-                    {title}下注 bb
-                    <input
-                      aria-label={`${title} 下注 bb`}
-                      value={draft[key]}
-                      onChange={(e) => update(key, e.target.value)}
-                    />
-                  </label>
-                ))}
-              </div>
-            </fieldset>
-          )}
-        </>
-      )}
-      <fieldset>
+                  ))}
+                </div>
+              </fieldset>
+            )}
+          </>
+        )}
+      </div>
+      <fieldset className="study-tree-budget">
         <legend>计算预算与质量</legend>
+        <div
+          role="group"
+          aria-label="计算预算快捷设置"
+          className="study-tree-quick"
+        >
+          <button
+            type="button"
+            onClick={() => changeBudget("15", "2000", "0.5")}
+          >
+            快速试算
+          </button>
+          <button
+            type="button"
+            onClick={() => changeBudget("60", "10000", "0.1")}
+          >
+            常规研究
+          </button>
+          <button
+            type="button"
+            onClick={() => changeBudget("300", "50000", "0.05")}
+          >
+            更长预算
+          </button>
+        </div>
         <div className="study-field-grid">
           <label>
             时间上限 秒
@@ -172,7 +383,7 @@ export function StudyTreeEditor({
             />
           </label>
           <label>
-            目标NashConv / 底池 %
+            目标误差 · 底池 %
             <input
               aria-label="目标质量 %"
               type="number"
@@ -184,10 +395,46 @@ export function StudyTreeEditor({
             />
           </label>
         </div>
-        <p>
-          内存上限由模型固定，预检按完整有效范围与树计算；预算结束但未达标的结果会明确标注，不用于评分或Bot。
-        </p>
       </fieldset>
+      <dialog
+        ref={helpDialog}
+        className="study-config-help"
+        aria-labelledby={helpId}
+      >
+        <header>
+          <h2 id={helpId}>配置说明</h2>
+          <button type="button" onClick={() => helpDialog.current?.close()}>
+            关闭
+          </button>
+        </header>
+        <section>
+          <h3>怎么选模型？</h3>
+          <p>
+            按公共牌选择起始街：三张从翻牌、四张从转牌、五张只算河牌。默认压缩引擎支持每街多尺度，可在「高级」切换标准引擎或沿用旧模型。先预检，再决定是否收窄范围或尺寸。
+          </p>
+        </section>
+        <section>
+          <h3>下注和加注怎么填？</h3>
+          <ul>
+            <li>
+              每街多尺度：用逗号分隔，如 33%,75%。2.5x 只用于加注，a
+              是全下；留空表示不主动下注或加注。加注上限按街设置，首次下注不计数，两名玩家共享上限；0
+              次表示禁用加注，自动沿用原行动树规则。「原始设置」会原样保留两方不一致的旧文本，主动改选上限时才会统一。预设只改当前街及后续街，先前街的配置会保留，不参与本次求解。
+            </li>
+            <li>
+              当前街路径：每行一条，例如「下注至 5 &gt; 加注至 12」或「过牌 &gt;
+              下注 50%」。后续固定下注用 bb，0 表示该方不主动下注。
+            </li>
+          </ul>
+        </section>
+        <section>
+          <h3>预算和目标误差</h3>
+          <p>
+            快捷选项只填参数，不会启动解算。达到误差目标、时间上限或迭代上限之一就会停止。目标误差是
+            NashConv 占底池的比例，越低越难；预算用尽还未达标会标注。
+          </p>
+        </section>
+      </dialog>
     </section>
   );
 }

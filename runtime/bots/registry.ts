@@ -62,7 +62,7 @@ export function botCatalog() {
   } catch {
     /* A damaged bundle is unavailable before any strategy executes. */
   }
-  return [
+  const catalog = [
     {
       id: "baseline-heuristic/1",
       name: "基础对手",
@@ -130,6 +130,7 @@ export function botCatalog() {
         : "六人Bot包或Python运行环境未就绪",
     },
   ];
+  return process.env.RIVERLINE_RELEASE === "1" ? catalog.slice(0, 1) : catalog;
 }
 export class HuWorker {
   constructor(

@@ -12,6 +12,7 @@ export type HuAttribution = {
   visitedNodes: number;
   limit: number;
   unit: "bb";
+  referenceEv?: "frozen-strategy-replay";
   page?: { query: string; offset: number; total: number; next?: number };
   runout?: {
     card: string;
@@ -34,6 +35,7 @@ export type HuAttribution = {
         contributions: number[];
         totalEv: number;
         nodeEv: number;
+        cachedNodeEv?: number;
       }
   )[];
 };
@@ -470,6 +472,8 @@ export function HuAttributionView({
               : data.conditional
                 ? "仅统计固定策略中实际采用所选行动的手牌，EV 已扣回该行动的新增投入。"
                 : "当前为固定解的整节点归因。"}
+            {data.referenceEv === "frozen-strategy-replay" &&
+              "压缩解按已保存策略独立复算，不重新求解；明细显示量化缓存 EV 的差值。"}
           </p>
           {(data.runout || data.conditional) && (
             <p className="hu-ev-scope-note">
@@ -611,6 +615,15 @@ export function HuAttributionView({
                     {expanded === a.combo && a.coverage === "available" && (
                       <tr>
                         <td colSpan={5}>
+                          {a.cachedNodeEv !== undefined && (
+                            <p aria-label="固定策略与量化缓存 EV 对照">
+                              固定策略复算 {(a.nodeEv * scale).toFixed(6)} bb；
+                              量化缓存 {(a.cachedNodeEv * scale).toFixed(6)}{" "}
+                              bb； 差值{" "}
+                              {((a.nodeEv - a.cachedNodeEv) * scale).toFixed(6)}{" "}
+                              bb
+                            </p>
+                          )}
                           <table
                             className="hu-ev-exact"
                             aria-label={"归因数值 " + a.combo}

@@ -6,6 +6,10 @@ import { parseSolverInput, caseTreeHash } from "./model.ts";
 import { allCombos, legalCombo } from "../../src/modules/analysis/content.ts";
 import { hash } from "../store.ts";
 import {
+  cudaAlgorithm,
+  gpuExecutionSchema,
+} from "../../contracts/solver/gpu-execution.ts";
+import {
   solverModel,
   hasStreetMenus,
 } from "../../contracts/solver/model-capabilities.ts";
@@ -157,10 +161,30 @@ export function validateRealArtifacts(
         input?: unknown;
         valueModel?: string;
         targetModel?: string;
+        execution?: unknown;
+        gpuExecution?: unknown;
+        native?: {
+          schemaVersion?: number;
+          inputSha256?: string;
+          nativeSha256?: string;
+          nativeBytes?: number;
+        };
       };
+    const gpu = solution.gpuExecution;
+    const validGpu =
+      gpu &&
+      input.schemaVersion === 8 &&
+      input.board.length >= 4 &&
+      spec.constraints.kind === "none" &&
+      !solution.cpuExecution &&
+      gpuExecutionSchema.safeParse(gpu).success &&
+      hash(gpu) === hash(summary.gpuExecution ?? summary.execution ?? null) &&
+      summary.stopReason === "quality-target";
     if (
       summary.engineCommit !== spec.engineCommit ||
-      summary.algorithm !== spec.algorithm ||
+      (gpu && !validGpu) ||
+      summary.algorithm !== (validGpu ? cudaAlgorithm : spec.algorithm) ||
+      summary.algorithm !== solution.algorithm ||
       summary.identity.specHash !== spec.inputHash ||
       summary.iterations !== solution.iterations ||
       summary.iterations > input.limits.maxIterations ||
@@ -189,6 +213,14 @@ export function validateRealArtifacts(
       ? nativeFile?.(solution.native)
       : undefined;
     const native = file ? undefined : read(solution.native);
+    if (
+      validGpu &&
+      (summary.native?.schemaVersion !== 8 ||
+        summary.native.inputSha256 !== spec.inputHash ||
+        summary.native.nativeSha256 !== (file?.hash ?? hash(native!)) ||
+        summary.native.nativeBytes !== (file?.bytes ?? native!.length))
+    )
+      throw Error("ARTIFACT_INCOMPLETE: CUDA native fingerprint differs");
     if (
       native &&
       (native.length < 5 ||

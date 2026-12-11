@@ -5,6 +5,9 @@ import type { TurnPath } from "../../../contracts/solver/turn";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import { actionColor, ResultMatrix, type ResultRow } from "./ResultViews";
 import { actionDisplayOrder } from "./action-colors";
+import { ComboSlotMatrix } from "./ComboSlotMatrix";
+import type { ActionLineReach } from "./action-line-reach";
+import { postflopActionLineReach } from "./postflop-line-reach";
 import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
 import { HuComboSummary, HuInspectorMix } from "./HuComboSummary";
 import { HuEquityBuckets, type HuEquitySelection } from "./HuEquityBuckets";
@@ -32,11 +35,18 @@ import type { RealSolution } from "./real-domain";
 import { actorBlockerEffect } from "./hu-action-facets";
 import { HuStrategyGroups } from "./HuStrategyGroups";
 import { HuAttributionView, type HuAttribution } from "./HuAttributionView";
-import "./FisherHuWorkbench.css";
+import "./HuResearchWorkbench.css";
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition" | "report" | "ev";
 type Inspect = "combos" | "summary" | "filter" | "block";
+export type HuPriorAction = {
+  actor: 0 | 1;
+  action: string;
+  comboContributions: { combo: string; reach: number; frequency: number }[];
+};
 type Props = {
+  priorActionKey?: string;
+  loadPriorAction?: () => Promise<HuPriorAction | undefined>;
   solution?: RealSolution;
   preflop?: {
     identity: string;
@@ -48,6 +58,7 @@ type Props = {
     series?: [RangeDistributionSeries, RangeDistributionSeries];
     rangeError?: string;
     requestRanges: () => void;
+    loadActionLine?: () => Promise<ActionLineReach | undefined>;
   };
   rows: ResultRow[];
   path: number[];
@@ -102,7 +113,103 @@ var Ss = (e: 0 | 1) => (e === 0 ? `OOP` : `IP`),
     [`filter`, `筛选`],
     [`block`, `阻挡效应`],
   ];
-export function FisherHuWorkbench(e: Props) {
+function PriorActionRange({
+  load,
+}: {
+  load: () => Promise<HuPriorAction | undefined>;
+}) {
+  const [state, setState] = k.useState<
+    | { status: "idle" | "loading" | "missing" | "error" }
+    | { status: "ready"; value: HuPriorAction }
+  >({ status: "idle" });
+  const [count, setCount] = k.useState(12);
+  const loadingRef = k.useRef(false);
+  async function read() {
+    if (loadingRef.current) return;
+    loadingRef.current = true;
+    setState({ status: "loading" });
+    try {
+      const value = await load();
+      setState(value ? { status: "ready", value } : { status: "missing" });
+    } catch {
+      setState({ status: "error" });
+    } finally {
+      loadingRef.current = false;
+    }
+  }
+  const rows =
+    state.status === "ready"
+      ? state.value.comboContributions
+          .map((row) => ({ ...row, mass: row.reach * row.frequency }))
+          .filter((row) => Number.isFinite(row.mass) && row.mass > 0)
+          .sort((a, b) => b.mass - a.mass || a.combo.localeCompare(b.combo))
+      : [];
+  const total = rows.reduce((sum, row) => sum + row.mass, 0);
+  return (
+    <details
+      className="hu-prior-action"
+      onToggle={(event) => {
+        if (event.currentTarget.open && state.status === "idle") void read();
+      }}
+    >
+      <summary>上一步行动范围</summary>
+      <section aria-label="上一步行动范围">
+        {state.status === "ready" ? (
+          <>
+            <div className="hu-prior-action-title">
+              <strong>
+                {Ss(state.value.actor)} · {state.value.action}
+              </strong>
+              <span>{rows.length} 个组合</span>
+            </div>
+            {total > 0 ? (
+              <>
+                <table aria-label="上一步选中行动的组合构成">
+                  <thead>
+                    <tr>
+                      <th>组合</th>
+                      <th>行动频率</th>
+                      <th title="到达权重 × 行动频率，按本分支总和归一">
+                        分支占比
+                      </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {rows.slice(0, count).map((row) => (
+                      <tr key={row.combo}>
+                        <td>
+                          <ComboCards combo={row.combo} />
+                        </td>
+                        <td>{Cs(row.frequency)}</td>
+                        <td>{Cs(row.mass / total)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                {rows.length > count && (
+                  <button type="button" onClick={() => setCount(count + 24)}>
+                    显示更多组合
+                  </button>
+                )}
+              </>
+            ) : (
+              <small>此行动没有可达组合。</small>
+            )}
+          </>
+        ) : state.status === "loading" ? (
+          <small role="status">正在读取上一步…</small>
+        ) : state.status === "missing" ? (
+          <small>此分支没有可读取的上一步行动范围。</small>
+        ) : state.status === "error" ? (
+          <button type="button" onClick={() => void read()}>
+            重试读取上一步
+          </button>
+        ) : null}
+      </section>
+    </details>
+  );
+}
+export function HuResearchWorkbench(e: Props) {
   let t = k.useRef<HTMLDivElement>(null);
   const studyViews = Ts.filter(
     ([name]) => !e.preflop || name === "strategy" || name === "ranges",
@@ -136,6 +243,9 @@ export function FisherHuWorkbench(e: Props) {
     [o, s] = k.useState(`AA`),
     [c, l] = k.useState(!1),
     [u, d] = k.useState(!1),
+    [comboSlots, setComboSlots] = k.useState(false),
+    [showActionLine, setShowActionLine] = k.useState(false),
+    [suitThreshold, setSuitThreshold] = k.useState(5),
     [f, p] = k.useState<{ identity: string; action: string } | null>(null),
     m =
       n === `ranges` ||
@@ -196,6 +306,88 @@ export function FisherHuWorkbench(e: Props) {
         }
       );
     }, [m, C, e.loading, e.error, e.kind, x]));
+  const inspectionKey = C + ":" + e.player;
+  const postflopRoot = k.useRef<
+    | {
+        hash: string;
+        task: ReturnType<typeof readRangeComparison>;
+      }
+    | undefined
+  >(undefined);
+  const postflopSolution = e.solution;
+  const postflopSupported =
+    postflopSolution?.queryModel === "native-general-postflop-paged/8" ||
+    postflopSolution?.queryModel === "native-compressed-postflop-paged/9";
+  const loadPostflopLine = k.useCallback(async () => {
+    if (!postflopSolution) return undefined;
+    const hash = postflopSolution.ref.contentHash;
+    if (postflopRoot.current?.hash !== hash) {
+      const task = readRangeComparison({
+        solutionId: postflopSolution.ref.id,
+        fixedSolution: postflopSolution,
+        path: [],
+        turnPath: [],
+      });
+      postflopRoot.current = { hash, task };
+      void task.catch(() => {
+        if (postflopRoot.current?.task === task)
+          postflopRoot.current = undefined;
+      });
+    }
+    const root = await postflopRoot.current.task;
+    return postflopActionLineReach(
+      [root.series[0].rows, root.series[1].rows],
+      root.board,
+      e.rows,
+      e.board,
+      e.player,
+    );
+  }, [postflopSolution, e.rows, e.board, e.player]);
+  const loadActionLine =
+    e.preflop?.loadActionLine ??
+    (postflopSupported ? loadPostflopLine : undefined);
+  const [lineReach, setLineReach] = k.useState<{
+    key: string;
+    data?: ActionLineReach;
+    error?: string;
+  }>();
+  k.useEffect(() => {
+    if (
+      n !== "strategy" ||
+      !showActionLine ||
+      e.loading ||
+      e.error ||
+      !loadActionLine ||
+      e.kind !== "decision"
+    )
+      return;
+    let current = true;
+    setLineReach(undefined);
+    void loadActionLine().then(
+      (data) => {
+        if (current) setLineReach({ key: inspectionKey, data });
+      },
+      (error) => {
+        if (current) setLineReach({ key: inspectionKey, error: String(error) });
+      },
+    );
+    return () => {
+      current = false;
+    };
+  }, [
+    showActionLine,
+    n,
+    e.loading,
+    e.error,
+    e.kind,
+    loadActionLine,
+    inspectionKey,
+  ]);
+  const initializedInspection = k.useRef<string | undefined>(undefined);
+  const [defaultCombo, setDefaultCombo] = k.useState<{
+    key: string;
+    combo: string;
+  }>();
   let ee = !e.loading && !e.error,
     T = e.filters ?? emptyNodeFilters,
     E = k.useMemo(
@@ -235,6 +427,7 @@ export function FisherHuWorkbench(e: Props) {
       ? e.rows.find((t) => comboKey(t.combo) === comboKey(e.hero))
       : void 0,
     A = (e: string) => {
+      initializedInspection.current = inspectionKey;
       s(e);
       a("combos");
     },
@@ -264,6 +457,44 @@ export function FisherHuWorkbench(e: Props) {
         {t && <p>{t}</p>}
       </div>
     );
+  k.useEffect(() => {
+    if (
+      !ee ||
+      e.preflop ||
+      e.kind !== "decision" ||
+      initializedInspection.current === inspectionKey
+    )
+      return;
+    const weight = (row: ResultRow) => row.conditionalProbability ?? 0;
+    const valid = e.rows.filter(
+      (row) => Number.isFinite(weight(row)) && weight(row) > 0,
+    );
+    if (!valid.length) return;
+    initializedInspection.current = inspectionKey;
+    const saved = valid.find((row) => comboKey(row.combo) === comboKey(e.hero));
+    const masses = new Map<string, number>();
+    for (const row of valid)
+      masses.set(row.hand, (masses.get(row.hand) ?? 0) + weight(row));
+    const hand = masses.has(o)
+      ? o
+      : (saved?.hand ??
+        [...masses].sort(
+          (a, b) => b[1] - a[1] || a[0].localeCompare(b[0]),
+        )[0][0]);
+    const exemplar =
+      saved?.hand === hand
+        ? saved
+        : valid.reduce<ResultRow | undefined>(
+            (best, row) =>
+              row.hand === hand && (!best || weight(row) > weight(best))
+                ? row
+                : best,
+            undefined,
+          );
+    if (hand !== o) s(hand);
+    if (exemplar)
+      setDefaultCombo({ key: inspectionKey, combo: exemplar.combo });
+  }, [ee, e.preflop, e.kind, e.rows, e.hero, inspectionKey, o]);
   const detailScope =
     n === "ranges" &&
     detailChart !== "distribution" &&
@@ -291,16 +522,28 @@ export function FisherHuWorkbench(e: Props) {
     items: ReturnType<typeof handComboDetails>,
     title: string,
   ) => {
-    const picked = items.find(
-      (item) => comboKey(item.combo) === comboKey(e.hero),
-    )?.row;
+    const actual = items.find(
+      (item) =>
+        (item.row?.conditionalProbability ?? 0) > 0 &&
+        comboKey(item.combo) === comboKey(e.hero),
+    );
+    const fallback =
+      defaultCombo?.key === inspectionKey
+        ? items.find(
+            (item) =>
+              (item.row?.conditionalProbability ?? 0) > 0 &&
+              comboKey(item.combo) === comboKey(defaultCombo.combo),
+          )
+        : undefined;
+    const picked = actual?.row ?? fallback?.row;
+    const displayedCombo = actual?.combo ?? fallback?.combo;
     return (
       <>
         <div className="hu-inspector-label">
           <b>{title}</b>
           <small>
             {picked
-              ? `关注：${e.hero}${e.preflop ? "" : " · EQ " + Cs(picked.equity) + " · EV " + ws(picked.evBb)}`
+              ? `关注：${displayedCombo}${e.preflop ? "" : " · EQ " + Cs(picked.equity) + " · EV " + ws(picked.evBb)}`
               : "点击具体手牌查看行动"}
           </small>
         </div>
@@ -354,7 +597,10 @@ export function FisherHuWorkbench(e: Props) {
               {item.row && !item.reason && (
                 <button
                   type="button"
-                  aria-pressed={comboKey(item.combo) === comboKey(e.hero)}
+                  aria-pressed={
+                    Boolean(displayedCombo) &&
+                    comboKey(item.combo) === comboKey(displayedCombo!)
+                  }
                   onClick={() => e.onInspect(item.combo)}
                 >
                   关注{!e.preflop && " · " + ws(item.row.evBb)}
@@ -370,7 +616,7 @@ export function FisherHuWorkbench(e: Props) {
   return (
     <div
       ref={t}
-      className={`fisher-hu-workbench` + (c ? ` hu-horizontal` : ``)}
+      className={`hu-research-workbench` + (c ? ` hu-horizontal` : ``)}
       aria-label={`HU 正式研究工作台`}
     >
       {
@@ -473,23 +719,40 @@ export function FisherHuWorkbench(e: Props) {
                 <select
                   aria-label={`矩阵指标`}
                   value={
-                    !e.preflop && u && e.metric === `strategy`
-                      ? `strategy-ev`
-                      : e.metric
+                    showActionLine && loadActionLine
+                      ? "line-reach"
+                      : !e.preflop && e.metric === `strategy`
+                        ? comboSlots
+                          ? `strategy-slots`
+                          : u
+                            ? `strategy-ev`
+                            : `strategy`
+                        : e.metric
                   }
                   onChange={(t) => {
                     let n = t.target.value;
-                    (d(n === `strategy-ev`),
-                      e.onMetric(
-                        n === `strategy-ev` ? `strategy` : (n as Metric),
-                      ));
+                    setShowActionLine(n === "line-reach");
+                    if (n === "line-reach") return;
+                    d(n === `strategy-ev`);
+                    setComboSlots(n === `strategy-slots`);
+                    e.onMetric(
+                      n === `strategy-ev` || n === `strategy-slots`
+                        ? `strategy`
+                        : (n as Metric),
+                    );
                   }}
                 >
                   {<option value={`strategy`}>{`策略`}</option>}
                   {!e.preflop && (
-                    <option value={`strategy-ev`}>{`策略 + EV`}</option>
+                    <>
+                      <option value={`strategy-slots`}>策略 · 组合槽位</option>
+                      <option value={`strategy-ev`}>{`策略 + EV`}</option>
+                    </>
                   )}
                   {<option value={`weight`}>{`范围占比`}</option>}
+                  {loadActionLine && (
+                    <option value="line-reach">行动线到达率</option>
+                  )}
                   {!e.preflop && (
                     <>
                       {<option value={`equity`}>{`权益`}</option>}
@@ -498,6 +761,28 @@ export function FisherHuWorkbench(e: Props) {
                   )}
                 </select>
               )}
+              {n === "strategy" &&
+                !e.preflop &&
+                comboSlots &&
+                !showActionLine &&
+                e.metric === "strategy" && (
+                  <select
+                    aria-label="花色拆分阈值"
+                    className="hu-suit-threshold"
+                    title="到达率差或行动分布差超过阈值才按花色拆分；阻断始终保留"
+                    value={suitThreshold}
+                    onChange={(event) =>
+                      setSuitThreshold(Number(event.target.value))
+                    }
+                  >
+                    <option value={0}>始终拆分</option>
+                    {[2, 5, 10, 15, 25].map((value) => (
+                      <option key={value} value={value}>
+                        差异 &gt; {value}pp
+                      </option>
+                    ))}
+                  </select>
+                )}
               {f?.identity === C && (
                 <button
                   type={`button`}
@@ -577,18 +862,52 @@ export function FisherHuWorkbench(e: Props) {
                 <>
                   {
                     <div className={`hu-main-matrix`}>
-                      {
+                      {!e.preflop &&
+                      comboSlots &&
+                      !showActionLine &&
+                      e.metric === "strategy" ? (
+                        <ComboSlotMatrix
+                          threshold={suitThreshold / 100}
+                          rows={e.rows}
+                          visibleRows={O}
+                          board={e.board}
+                          actions={e.actions}
+                          sizeContext={e.sizeContext}
+                          ready={ee && e.kind === "decision"}
+                          selected={o}
+                          highlightAction={te}
+                          onSelect={(hand, combo) => {
+                            A(hand);
+                            if (combo) e.onInspect(combo);
+                          }}
+                        />
+                      ) : (
                         <ResultMatrix
                           rows={O}
                           classes={rangeClasses(O)}
                           actions={e.actions}
-                          metric={e.metric}
+                          metric={
+                            showActionLine && loadActionLine
+                              ? "line-reach"
+                              : e.metric
+                          }
+                          lineReachScope={e.preflop ? "preflop" : "postflop"}
+                          lineReach={
+                            lineReach?.key === inspectionKey
+                              ? lineReach?.data
+                              : undefined
+                          }
+                          onLineReachError={
+                            showActionLine && lineReach?.key === inspectionKey
+                              ? lineReach?.error
+                              : undefined
+                          }
                           selected={o}
                           onSelect={A}
                           showStrategyEv={u}
                           highlightAction={te}
                         />
-                      }
+                      )}
                     </div>
                   }
                   {
@@ -617,41 +936,64 @@ export function FisherHuWorkbench(e: Props) {
                             gridTemplateColumns: `repeat(${ne.length}, minmax(0,1fr))`,
                           }}
                         >
-                          {re.map((t) => (
-                            <button
-                              type={`button`}
-                              className={`hu-action-card`}
-                              aria-label={`高亮 ${actionLabel(t.action, e.sizeContext)}`}
-                              aria-pressed={te === t.action}
-                              onClick={() =>
-                                p(
-                                  te === t.action
-                                    ? null
-                                    : {
-                                        action: t.action,
-                                        identity: C,
-                                      },
-                                )
-                              }
-                              style={
-                                {
-                                  borderColor: actionColor(t.action, e.actions),
-                                  "--hu-action-color": actionColor(
-                                    t.action,
-                                    e.actions,
-                                  ),
-                                } as k.CSSProperties
-                              }
-                              key={t.action}
-                            >
-                              {
-                                <span>
-                                  {actionLabel(t.action, e.sizeContext)}
-                                </span>
-                              }
-                              {<b>{Cs(t.frequency)}</b>}
-                            </button>
-                          ))}
+                          {re.map((t) => {
+                            const label = actionLabel(t.action, e.sizeContext);
+                            const highlighted = te === t.action;
+                            return (
+                              <div className="hu-action-choice" key={t.action}>
+                                <button
+                                  type="button"
+                                  className="hu-action-card"
+                                  aria-label={label + " · 走这条线"}
+                                  title={label + " · 走这条线"}
+                                  disabled={e.loading || !!e.error}
+                                  onClick={() => e.onContinue(t.index)}
+                                  style={
+                                    {
+                                      borderColor: actionColor(
+                                        t.action,
+                                        e.actions,
+                                      ),
+                                      "--hu-action-color": actionColor(
+                                        t.action,
+                                        e.actions,
+                                      ),
+                                    } as k.CSSProperties
+                                  }
+                                >
+                                  <span>{label}</span>
+                                  <b>{Cs(t.frequency)}</b>
+                                </button>
+                                <button
+                                  type="button"
+                                  className="hu-action-highlight"
+                                  aria-label={"高亮 " + label}
+                                  title="查看构成（不切换节点）"
+                                  aria-pressed={highlighted}
+                                  onClick={() =>
+                                    p(
+                                      highlighted
+                                        ? null
+                                        : { action: t.action, identity: C },
+                                    )
+                                  }
+                                >
+                                  <svg
+                                    aria-hidden="true"
+                                    width="13"
+                                    height="13"
+                                    viewBox="0 0 16 16"
+                                    fill="none"
+                                    stroke="currentColor"
+                                    strokeWidth="1.5"
+                                    strokeLinecap="round"
+                                  >
+                                    <path d="M3 12V8m5 4V4m5 8V6" />
+                                  </svg>
+                                </button>
+                              </div>
+                            );
+                          })}{" "}
                         </div>
                       ) : (
                         <small>{`没有可展示的行动统计。`}</small>
@@ -1013,6 +1355,12 @@ export function FisherHuWorkbench(e: Props) {
               }
               {
                 <div className={`hu-scroll`}>
+                  {e.loadPriorAction && e.priorActionKey && (
+                    <PriorActionRange
+                      key={e.priorActionKey}
+                      load={e.loadPriorAction}
+                    />
+                  )}
                   {i === `filter` && (
                     <>
                       <ActiveNodeFilters value={T} onChange={e.onFilters} />

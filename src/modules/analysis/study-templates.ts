@@ -9,6 +9,38 @@ export type StudyTemplate = {
 };
 export const studyTemplates: StudyTemplate[] = [
   {
+    id: "guided-river",
+    name: "入门 · 河牌小范围",
+    description:
+      "手工教学输入，不是标准范围或已解策略。只研究一个河牌节点：OOP 可下注半池，IP 不主动下注，双方不加注。",
+    input: {
+      name: "入门河牌研究",
+      model: "compressed",
+      board: "2c 3d 7h 9s Jc",
+      pot: "2",
+      stack: "10",
+      oop: "AcAd:100\nQcQd:50",
+      ip: "KcKd:100",
+      streetMenus: {
+        flop: [
+          { bet: "", raise: "" },
+          { bet: "", raise: "" },
+        ],
+        turn: [
+          { bet: "", raise: "" },
+          { bet: "", raise: "" },
+        ],
+        river: [
+          { bet: "50%", raise: "@0:" },
+          { bet: "", raise: "@0:" },
+        ],
+      },
+      maxSeconds: "2",
+      maxIterations: "1000",
+      targetQuality: "0.1",
+    },
+  },
+  {
     id: "guided-turn",
     name: "入门 · 转牌小范围",
     description:

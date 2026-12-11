@@ -8,7 +8,9 @@ export function StudyToolbar({
   onSave,
   busy,
   inputAvailable = true,
+  configuring = false,
   children,
+  appearance,
 }: {
   name: string;
   phase: "preflop" | "postflop";
@@ -17,23 +19,29 @@ export function StudyToolbar({
   onSave: () => void;
   busy: boolean;
   inputAvailable?: boolean;
+  configuring?: boolean;
   children?: ReactNode;
+  appearance?: ReactNode;
 }) {
   return (
-    <header className={s.root}>
+    <header className={configuring ? s.root + " " + s.configuring : s.root}>
       <div>
         <strong>{name}</strong>
-        <small>
-          {phase === "preflop"
-            ? "HU · 来源候选 · 翻前研究"
-            : "固定解 / 自定义输入 · 翻后研究"}
-        </small>
+        {!configuring && (
+          <small>
+            {phase === "preflop"
+              ? "HU · 来源候选 · 翻前研究"
+              : "固定解 / 自定义输入 · 翻后研究"}
+          </small>
+        )}
       </div>
       <button onClick={onLibrary}>打开研究</button>
       <a href="/solver/real?new=1">新建</a>
-      <button disabled={!inputAvailable} onClick={onConfig}>
-        修改局面
-      </button>
+      {!configuring && (
+        <button disabled={!inputAvailable} onClick={onConfig}>
+          修改局面
+        </button>
+      )}
       <button
         disabled={busy || phase === "preflop" || !inputAvailable}
         onClick={onSave}
@@ -41,6 +49,7 @@ export function StudyToolbar({
         保存研究
       </button>
       {children}
+      {appearance && <div className={s.appearance}>{appearance}</div>}
     </header>
   );
 }

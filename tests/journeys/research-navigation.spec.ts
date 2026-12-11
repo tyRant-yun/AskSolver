@@ -1,3 +1,8 @@
+import type {
+  HandView,
+  LegalAction,
+  ResearchSource,
+} from "../../src/modules/play/domain";
 import { referenceSkip } from "../helpers/reference-requirements";
 import { test, expect, type APIRequestContext, type Page } from "./test";
 import { readFileSync, mkdirSync } from "node:fs";
@@ -59,9 +64,7 @@ for (const width of [1440, 390]) {
       fixture.reportId,
     );
     await page.getByText("自动范围与计算条件", { exact: true }).click();
-    await page
-      .getByRole("button", { name: "进入研究", exact: true })
-      .click();
+    await page.getByRole("button", { name: "进入研究", exact: true }).click();
     const banner = page.getByLabel("原决策与当前研究", { exact: true });
     await expect(banner.getByLabel("当前研究位置")).toContainText(
       "原决策节点",
@@ -344,3 +347,138 @@ for (const width of [1440, 390]) {
     await expect(range).toHaveValue(changedRange);
   });
 }
+
+test("HU 练习来源不需要旧报告：原事实、预检、保存重开与返回", async ({
+  page,
+  request,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 720 });
+  let hand: HandView | undefined;
+  for (let attempt = 0; attempt < 12; attempt++) {
+    hand = await call<HandView>(request, "game_create", {
+      players: 2,
+      mode: "practice",
+      botId: "baseline-heuristic/1",
+      stackBb: 100,
+    });
+    for (let n = 0; !hand.complete && n < 30; n++) {
+      const legal: LegalAction =
+        hand.legal.find((a) => a.kind === "check") ??
+        hand.legal.find((a) => a.kind === "call") ??
+        hand.legal.find((a) => a.kind === "fold")!;
+      hand = await call<HandView>(request, "game_act", {
+        handId: hand.id,
+        handRevision: hand.revision,
+        kind: legal.kind,
+      });
+    }
+    expect(hand.complete).toBe(true);
+    if (hand.events.some((e) => e.street === 3)) break;
+  }
+  const decision = hand!.events.reduce(
+    (last, e, i) => (e.street > 0 && e.street <= 3 ? i : last),
+    -1,
+  );
+  expect(decision).toBeGreaterThanOrEqual(0);
+  const source = await call<ResearchSource>(request, "game_research", {
+    handId: hand!.id,
+    decision,
+  });
+  expect(source.root).toBeTruthy();
+  await page.goto(
+    "/solver/real?from=hu-practice&source=" + encodeURIComponent(source.id),
+  );
+  const origin = page.getByRole("region", { name: "HU 练习来源" });
+  await expect(origin).toContainText("第 " + (decision + 1) + " 步");
+  const editor = page.getByLabel("研究配置面板", { exact: true });
+  await expect(editor.getByLabel("公共牌", { exact: true })).toHaveValue(
+    source.root!.board.join(" "),
+  );
+  await expect(editor.getByLabel("根底池 bb", { exact: true })).toHaveValue(
+    String(source.root!.pot / 100),
+  );
+  await expect(editor.getByLabel("有效后手 bb", { exact: true })).toHaveValue(
+    String(source.root!.stack / 100),
+  );
+  await expect(
+    editor.getByRole("button", { name: /OOP 先行动范围/ }),
+  ).toContainText("输入 0");
+  await expect(
+    editor.getByRole("button", { name: /IP 后行动范围/ }),
+  ).toContainText("输入 0");
+  const ranks = [..."AKQJT98765432"].filter(
+    (r) => !source.root!.board.some((c) => c.startsWith(r)),
+  );
+  for (const [side, rank] of [
+    ["OOP", ranks[0]],
+    ["IP", ranks[1]],
+  ]) {
+    await editor
+      .getByRole("button", { name: new RegExp("^" + side + " .*范围") })
+      .click();
+    const text = editor.getByLabel(side + " 输入范围", { exact: true });
+    const raw = editor.locator(".study-range-raw:visible > summary");
+    await raw.click();
+    await text.fill(rank + rank + ":100");
+    await raw.click();
+  }
+  await editor
+    .getByRole("button", { name: "保存输入并预检", exact: true })
+    .click();
+  await expect(editor.getByLabel("建树与内存预检")).toBeVisible();
+  await editor
+    .getByRole("button", { name: "保存研究草稿", exact: true })
+    .click();
+  await expect(page).toHaveURL(/study=/);
+  await page.reload();
+  await expect(origin).toBeVisible();
+  await expect(
+    editor.getByRole("button", { name: /OOP 先行动范围/ }),
+  ).toContainText("输入 6");
+  await expect(
+    origin.getByRole("link", { name: "返回原手牌" }),
+  ).toHaveAttribute("href", "/play?hand=" + hand!.id + "&decision=" + decision);
+  await page.screenshot({ path: testInfo.outputPath("practice-origin.png") });
+  await editor
+    .getByRole("button", { name: "保存输入并预检", exact: true })
+    .click();
+  await expect(editor.getByLabel("建树与内存预检")).toBeVisible();
+  await editor.getByRole("button", { name: "开始分析", exact: true }).click();
+  await expect(page.getByLabel("HU 行动线", { exact: true })).toBeVisible({
+    timeout: 45000,
+  });
+  await expect(origin.getByRole("link", { name: "返回原手牌" })).toBeVisible();
+});
+
+test("HU 迁移：未完旧桌可归档，不删除牌局且可以新开 HU", async ({
+  request,
+}) => {
+  const legacy = await call<HandView>(request, "game_create", {
+    players: 6,
+    mode: "practice",
+    botId: "baseline-heuristic/1",
+    stackBb: 100,
+  });
+  expect(legacy.complete).toBe(false);
+  const after = await call<HandView>(request, "game_archive_legacy", {
+    handId: legacy.id,
+    handRevision: legacy.revision,
+  });
+  expect(after.stopped).toBe(true);
+  expect(after.complete).toBe(false);
+  expect(after.events).toEqual(legacy.events);
+  const backup = await call<{
+    payload: { hands: { id: string; legacyArchived?: boolean }[] };
+  }>(request, "game_export");
+  expect(
+    backup.payload.hands.find((h) => h.id === legacy.id)?.legacyArchived,
+  ).toBe(true);
+  await call(request, "game_import", { backup });
+  const next = await call<HandView>(request, "game_create", {
+    players: 2,
+    mode: "practice",
+    botId: "baseline-heuristic/1",
+    stackBb: 100,
+  });
+  expect(next.players).toBe(2);
+});

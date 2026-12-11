@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { nativeEnginePath } from "./native-distribution.ts";
 import {
   turnPageSchema,
   turnPageQuerySchema,
@@ -43,12 +43,6 @@ export type PagedTurnContext = Omit<TurnContext, "bytes"> & {
   bytes?: Buffer;
   nativeFile?: string;
 };
-const binary = fileURLToPath(
-  new URL(
-    `../../engines/postflop/target/release/riverline-solver${process.platform === "win32" ? ".exe" : ""}`,
-    import.meta.url,
-  ),
-);
 export type PageSelection = { player: 0 | 1; indices: number[] };
 function stage(c: PagedTurnContext, path: TurnPath, selection: PageSelection) {
   const model = solverModel(c.version ?? 4);
@@ -181,7 +175,7 @@ export function verifyTurnPageRoot(c: PagedTurnContext) {
     f = stage(c, [], s);
   try {
     const r = spawnSync(
-      binary,
+      nativeEnginePath("solver"),
       ["query-turn-page", f.native, f.input, f.output],
       {
         windowsHide: true,
@@ -258,7 +252,7 @@ export class TurnPageCache {
         try {
           await new Promise<void>((yes, no) =>
             execFile(
-              binary,
+              nativeEnginePath("solver"),
               ["query-turn-page", f.native, f.input, f.output],
               {
                 windowsHide: true,

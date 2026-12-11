@@ -149,3 +149,171 @@
     font-size: 11px;
   }
 }
+
+.comboMatrix button[data-hand] {
+  --matrix-fill: var(--hu-empty-cell, #f3f6fa);
+  --matrix-ink: var(--hu-ink, #172d3b);
+  position: relative;
+  overflow: hidden;
+  background: var(--hu-empty-cell, #f3f6fa) !important;
+  color: var(--hu-ink, #172d3b) !important;
+}
+.comboMatrix button[data-hand]:focus-visible {
+  z-index: 1;
+}
+.comboHead {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1px;
+  font-style: normal;
+  padding-block: 1px;
+  z-index: 1;
+}
+.comboHead em {
+  font-size: 0.78em;
+  font-style: normal;
+  font-variant-numeric: tabular-nums;
+  color: var(--hu-inactive-ink, #526777);
+}
+.comboSlots {
+  position: absolute;
+  inset: clamp(10px, 1vw, 15px) 2px 2px;
+  display: grid;
+  align-items: stretch;
+  overflow: hidden;
+  border-block-end: 1px solid var(--hu-soft-line, #b2bfcd);
+}
+.comboSlots > i {
+  position: relative;
+  min-width: 0;
+  border-inline-end: 1px solid
+    color-mix(in srgb, var(--hu-card-line, #8294a5) 39%, transparent);
+  overflow: hidden;
+}
+.comboSlots > i:last-child {
+  border-inline-end: 0;
+}
+.comboSlots > i[data-slot-status="blocked"] {
+  background: repeating-linear-gradient(
+    135deg,
+    transparent 0 2px,
+    color-mix(in srgb, var(--hu-inactive-ink, #546573) 58%, transparent) 2px 3px
+  );
+}
+.comboSlots > i[data-slot-status="unknown"] {
+  background: radial-gradient(
+      var(--hu-inactive-ink, #546573) 0.45px,
+      transparent 0.9px
+    )
+    0 0 / 4px 4px;
+}
+.comboReach {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  flex-direction: column;
+  background: var(--hu-action-muted, #c4cdd7);
+}
+.comboReach > i {
+  display: block;
+  flex: none;
+}
+.comboSuit {
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: clamp(6px, 0.65vw, 10px);
+  background: var(--hu-ink-bg, #fff);
+  line-height: 1;
+  padding: 0 1px;
+  font-style: normal;
+  border-radius: 1px;
+  visibility: hidden;
+  pointer-events: none;
+}
+.comboSuit[data-slot-suit="s"] {
+  color: var(--hu-spade, #273743);
+}
+.comboSuit[data-slot-suit="h"] {
+  color: var(--hu-heart, #a32946);
+}
+.comboSuit[data-slot-suit="d"] {
+  color: var(--hu-diamond, #245fa4);
+}
+.comboSuit[data-slot-suit="c"] {
+  color: var(--hu-club, #1e7057);
+}
+.comboMatrix
+  button:is(:hover, :focus-visible, [aria-pressed="true"])
+  .comboSuit {
+  visibility: visible;
+}
+.comboSlots > i:is([data-slot-status="outside"], [data-slot-status="zero"]) {
+  border-inline-end-color: transparent;
+}
+.comboSlots > i[data-slot-status="blocked"] > .comboSuit {
+  opacity: 0.62;
+}
+
+.comboMatrix
+  button[data-suits-simplified]
+  .comboSlots
+  > i[data-slot-status="strategy"] {
+  border-inline-end-color: transparent;
+}
+.comboMatrix
+  button[data-suits-simplified]
+  .comboSlots
+  > i[data-slot-status="strategy"]:has(+ i[data-slot-status="strategy"]) {
+  border-inline-end-width: 0;
+}
+
+[data-reach-band] {
+  --reach-fill: var(--reach-day);
+  --reach-ink: var(--reach-day-ink, #4e6175);
+  --reach-hatch: #dce5ef;
+  --reach-ground: #f0f4f8;
+}
+:global(
+    [data-hu-visual]:not([data-hu-visual="day"]):not([data-hu-visual="classic"])
+  )
+  [data-reach-band] {
+  --reach-fill: var(--reach-night);
+  --reach-ink: var(--reach-night-ink, #a4b6ca);
+  --reach-hatch: #31445d;
+  --reach-ground: #1a2634;
+}
+.matrix button[data-reach-band="-1"],
+.reachLegend i[data-reach-band="-1"] {
+  --reach-fill: repeating-linear-gradient(
+    135deg,
+    var(--reach-ground) 0 4px,
+    var(--reach-hatch) 4px 5px
+  );
+}
+.reachLegend {
+  display: flex;
+  align-items: center;
+  gap: 3px 10px;
+  min-width: 0;
+  flex-wrap: wrap;
+  padding: 2px 0;
+  font-size: 10px;
+}
+.reachLegend > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  white-space: nowrap;
+}
+.reachLegend i {
+  display: inline-block;
+  width: 11px;
+  height: 8px;
+  background: var(--reach-fill);
+  border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
+  border-radius: 2px;
+}

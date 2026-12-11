@@ -2,7 +2,15 @@ import { z } from "zod";
 import { refSchema } from "./domain.ts";
 import { researchHypothesisSchema } from "./research-context.ts";
 
-/** Independent identity: deliberately has no hand, report or Bot fields. */
+export const practiceOriginSchema = z
+  .object({
+    sourceId: z.string().min(1).max(256),
+    handHash: z.string().regex(/^[0-9a-f]{64}$/),
+  })
+  .strict();
+export type PracticeOrigin = z.infer<typeof practiceOriginSchema>;
+
+/** Solver inputs are independent; a practice origin is a provenance link only. */
 export const studyRecordSchema = z
   .object({
     id: z.string().min(1),
@@ -12,6 +20,7 @@ export const studyRecordSchema = z
     updated: z.string().datetime(),
     input: researchHypothesisSchema,
     copiedFrom: refSchema.optional(),
+    practiceOrigin: practiceOriginSchema.optional(),
   })
   .strict();
 export type StudyRecord = z.infer<typeof studyRecordSchema>;

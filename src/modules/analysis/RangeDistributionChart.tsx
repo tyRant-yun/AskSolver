@@ -71,7 +71,13 @@ export function RangeDistributionChart({
     const xView = new DOMPoint(clientX, clientY).matrixTransform(
       transform.inverse(),
     ).x;
-    const value = Math.max(0, Math.min(100, ((xView - 88) / 604) * 100));
+    const value = Math.max(
+      0,
+      Math.min(
+        100,
+        ((xView - rect.x.baseVal.value) / rect.width.baseVal.value) * 100,
+      ),
+    );
     if (pointerFrame.current !== null)
       cancelAnimationFrame(pointerFrame.current);
     pointerFrame.current = requestAnimationFrame(() => {
@@ -114,8 +120,23 @@ export function RangeDistributionChart({
   const span = high - low;
   const minY = metric === "evBb" && span === 0 ? -1 : low;
   const maxY = metric === "evBb" && span === 0 ? 1 : high;
-  const x = (value: number) => 88 + value * 604;
-  const y = (value: number) => 274 - ((value - minY) / (maxY - minY)) * 230;
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [viewport, setViewport] = useState({ width: 720, height: 322 });
+  const width = compact ? viewport.width : 720;
+  const height = compact ? viewport.height : 322;
+  const left = compact
+    ? metric === "equity"
+      ? 31
+      : width < 380
+        ? 53
+        : 63
+    : 88;
+  const right = width - (compact ? 18 : 28);
+  const top = compact ? 12 : 44;
+  const bottom = height - (compact ? 24 : 48);
+  const x = (value: number) => left + value * (right - left);
+  const y = (value: number) =>
+    bottom - ((value - minY) / (maxY - minY)) * (bottom - top);
   const path = (segments: Segment[]) =>
     segments
       .map(
@@ -128,6 +149,23 @@ export function RangeDistributionChart({
     (segment) => comboKey(segment.combo) === comboKey(hero!.combo),
   );
   const hasCurve = data.some((item) => item.segments?.length);
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!compact || !hasCurve || !svg) return;
+    const measure = () => {
+      const box = svg.getBoundingClientRect();
+      const width = Math.round(box.width),
+        height = Math.round(box.height);
+      if (width < 100 || height < 80) return;
+      setViewport((p) =>
+        p.width === width && p.height === height ? p : { width, height },
+      );
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(svg);
+    return () => observer.disconnect();
+  }, [compact, hasCurve]);
   const street =
     board.length === 3
       ? "翻牌"
@@ -269,7 +307,8 @@ export function RangeDistributionChart({
         </p>
         {hasCurve ? (
           <svg
-            viewBox="0 0 720 322"
+            ref={svgRef}
+            viewBox={`0 0 ${width} ${height}`}
             className={s.chart}
             role="img"
             aria-labelledby={`${id}-svg-title ${id}-svg-desc`}
@@ -279,7 +318,7 @@ export function RangeDistributionChart({
             </title>
             <desc id={`${id}-svg-desc`}>
               横轴从弱到强，各方按当前指标独立排序，阶梯宽度为该组合的条件概率占比。
-              绿实线为{series[0].label}，蓝虚线为{series[1].label}。
+              实线为{series[0].label}，虚线为{series[1].label}。
               在图上点击、拖动，或用滑块读取任意分位的两方组合和数值。
             </desc>
             {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
@@ -287,15 +326,15 @@ export function RangeDistributionChart({
               return (
                 <g key={fraction}>
                   <line
-                    x1="88"
-                    x2="692"
+                    x1={left}
+                    x2={right}
                     y1={y(value)}
                     y2={y(value)}
                     className={s.grid}
                   />
                   <text
-                    x="76"
-                    y={y(value) + 7}
+                    x={left - (compact ? 7 : 12)}
+                    y={y(value) + (compact ? 4 : 7)}
                     textAnchor="end"
                     className={s.tick}
                   >
@@ -305,7 +344,7 @@ export function RangeDistributionChart({
                   </text>
                   <text
                     x={x(fraction)}
-                    y="310"
+                    y={height - (compact ? 5 : 12)}
                     textAnchor="middle"
                     className={s.tick}
                   >
@@ -315,13 +354,19 @@ export function RangeDistributionChart({
               );
             })}
             {metric === "evBb" && minY < 0 && maxY > 0 && (
-              <line x1="88" x2="692" y1={y(0)} y2={y(0)} className={s.zero} />
+              <line
+                x1={left}
+                x2={right}
+                y1={y(0)}
+                y2={y(0)}
+                className={s.zero}
+              />
             )}
             <line
               x1={x(quantile / 100)}
               x2={x(quantile / 100)}
-              y1="44"
-              y2="274"
+              y1={top}
+              y2={bottom}
               className={s.cursor}
             />
             {data.map((item, player) =>
@@ -334,7 +379,7 @@ export function RangeDistributionChart({
                   <circle
                     cx={x(quantile / 100)}
                     cy={y(atQuantile(item.segments, quantile / 100)!.value)}
-                    r="5"
+                    r={compact ? 3 : 5}
                     className={s.point}
                   />
                 </g>
@@ -345,7 +390,7 @@ export function RangeDistributionChart({
                 <circle
                   cx={x((heroSegment.x0 + heroSegment.x1) / 2)}
                   cy={y(heroSegment.value)}
-                  r="9"
+                  r={compact ? 5.5 : 9}
                   className={s.heroPoint}
                 />
                 <title>
@@ -354,10 +399,10 @@ export function RangeDistributionChart({
               </g>
             )}
             <rect
-              x="88"
-              y="44"
-              width="604"
-              height="230"
+              x={left}
+              y={top}
+              width={right - left}
+              height={bottom - top}
               fill="transparent"
               className={s.hitArea}
               data-range-plot

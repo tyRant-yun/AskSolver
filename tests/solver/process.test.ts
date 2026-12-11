@@ -65,6 +65,29 @@ test(
   },
 );
 
+test("real IPC: last-moment RAM rejection never starts a native worker", async () => {
+  const root = mkdtempSync(join(tmpdir(), "riverline-engine-admission-"));
+  try {
+    const directory = join(root, "attempt");
+    const events: string[] = [];
+    const result = await startEngine(input(), {
+      directory,
+      beforeSpawn: () => "CPU 内存不足",
+      onEvent: (event) => events.push(event.kind),
+    }).result;
+    assert.equal(result.status, "failed");
+    assert.equal(result.error, "CPU 内存不足");
+    assert.equal(existsSync(join(directory, "input.json")), false);
+    assert.deepEqual(events, []);
+    // A rejected launch must release the engine slot.
+    const retry = startEngine(input(), { directory: join(root, "retry") });
+    retry.cancel();
+    assert.equal((await retry.result).status, "cancelled");
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 test(
   "real IPC: early cancel is confirmed before publishing a solution",
   { timeout: 10000 },

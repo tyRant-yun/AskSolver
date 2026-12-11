@@ -53,7 +53,7 @@
   gap: 1px;
   height: clamp(245px, 49vh, 570px);
 }
-.fisher-hu-workbench .hu-ev-matrix button {
+.hu-research-workbench .hu-ev-matrix button {
   min-height: 0;
   text-align: left;
   padding: 1px 3px;
@@ -67,7 +67,7 @@
   min-width: 0;
 }
 
-.fisher-hu-workbench .hu-ev-out-cards {
+.hu-research-workbench .hu-ev-out-cards {
   display: flex;
   flex-wrap: wrap;
   gap: 3px;
@@ -75,7 +75,7 @@
   max-block-size: 60px;
   overflow: auto;
 }
-.fisher-hu-workbench .hu-ev-out-cards button {
+.hu-research-workbench .hu-ev-out-cards button {
   min-height: 24px;
   padding: 3px 5px;
 }
@@ -86,15 +86,15 @@
 }
 
 @media (max-height: 760px) {
-  .fisher-hu-workbench .hu-ev-attribution > p {
+  .hu-research-workbench .hu-ev-attribution > p {
     margin-block: 5px;
     line-height: 1.45;
   }
-  .fisher-hu-workbench .hu-ev-attribution .hu-ev-exact :is(th, td) {
+  .hu-research-workbench .hu-ev-attribution .hu-ev-exact :is(th, td) {
     padding-block: 3px;
     line-height: 1.35;
   }
-  .fisher-hu-workbench .hu-ev-exact {
+  .hu-research-workbench .hu-ev-exact {
     margin-block: 0;
   }
 }

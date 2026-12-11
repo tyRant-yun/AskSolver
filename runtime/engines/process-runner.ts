@@ -1,13 +1,30 @@
 import { cpuThreads } from "./cpu-execution.ts";
 import {
+  cudaAlgorithm,
+  gpuExecutionSchema,
+  type GpuExecution,
+} from "../../contracts/solver/gpu-execution.ts";
+import {
+  cudaWorkerFromEnvironment,
+  checkCudaWorker,
+  type CudaWorker,
+} from "./cuda-worker.ts";
+import { decideCpuFallback } from "./gpu-admission.ts";
+import {
   cpuExecutionSchema,
   type CpuExecution,
 } from "../../contracts/solver/cpu-execution.ts";
 import { spawn } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
-import { mkdirSync, writeFileSync, readFileSync, lstatSync } from "node:fs";
-import { resolve, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import {
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+  lstatSync,
+  existsSync,
+} from "node:fs";
+import { resolve, join, dirname } from "node:path";
+import { nativeEnginePath } from "./native-distribution.ts";
 import {
   engineCommandSchema,
   engineCommit,
@@ -26,12 +43,6 @@ import { solverModel } from "../../contracts/solver/model-capabilities.ts";
 import { takeEngineSearchSlot } from "./search-budget.ts";
 import { closeResidentQueries } from "./query-session.ts";
 
-const binary = fileURLToPath(
-  new URL(
-    `../../engines/postflop/target/release/riverline-solver${process.platform === "win32" ? ".exe" : ""}`,
-    import.meta.url,
-  ),
-);
 const digest = (bytes: Buffer) =>
   createHash("sha256").update(bytes).digest("hex");
 export type EngineRunResult = {
@@ -39,6 +50,9 @@ export type EngineRunResult = {
   status: "completed" | "cancelled" | "failed" | "interrupted";
   binaryHash: string;
   cpuExecution?: CpuExecution;
+  gpuExecution?: GpuExecution;
+  failureCode?: string;
+  fallbackReason?: string;
   error?: string;
   native?: { path: string; hash: string; bytes: number };
   summary?: { path: string; hash: string; bytes: number };
@@ -62,23 +76,113 @@ export function startEngine(
     throw error;
   }
   let run: ReturnType<typeof startEngineUnscheduled> | undefined;
-  let pending: "cancel" | "interrupt" | undefined;
+  let pending: { action: "cancel" | "interrupt"; at: number } | undefined;
+  const currentStop = () => pending;
   const result = closeResidentQueries()
-    .then(() => {
-      run = startEngineUnscheduled(parsed, { ...options, directory });
-      if (pending) run[pending]();
-      return run.result;
+    .then(async (): Promise<EngineRunResult> => {
+      const cuda =
+        options.experimentalCuda &&
+        parsed.schemaVersion === 8 &&
+        parsed.board.length >= 4 &&
+        !pending
+          ? cudaWorkerFromEnvironment()
+          : undefined;
+      let fallbackReason: string | undefined =
+        options.experimentalCuda && !pending && !cuda
+          ? "该配置没有可用的 CUDA 后端，已按原树使用 CPU"
+          : undefined;
+      const deadline = performance.now() + parsed.limits.maxSeconds * 1000;
+      if (cuda) {
+        const inputPath = join(directory, "gpu-preflight-input.json");
+        const bytes = Buffer.from(JSON.stringify(parsed));
+        writeFileSync(inputPath, bytes, { flag: "wx" });
+        const check = checkCudaWorker(
+          cuda,
+          nativeEnginePath("solver"),
+          inputPath,
+          digest(bytes),
+          parsed.limits.maxMemoryBytes,
+          Math.max(1, Math.min(5000, Math.floor(deadline - performance.now()))),
+        );
+        if (check.useCuda && performance.now() < deadline && !pending) {
+          const gpuDirectory = join(directory, "cuda-attempt");
+          mkdirSync(gpuDirectory, { recursive: false });
+          run = startEngineUnscheduled(
+            parsed,
+            { ...options, directory: gpuDirectory },
+            pending,
+            cuda,
+            deadline,
+          );
+          const gpu = await run.result;
+          if (gpu.failureCode !== "gpu-out-of-memory" || !options.beforeSpawn)
+            return gpu;
+          const stopped = currentStop();
+          if (stopped)
+            return {
+              ...gpu,
+              status: stopped.action === "cancel" ? "cancelled" : "interrupted",
+            };
+          const remaining = Math.floor(deadline - performance.now());
+          let rejection: string | undefined;
+          if (!pending && remaining > 0) {
+            try {
+              rejection = options.beforeSpawn();
+            } catch (e) {
+              rejection = String(e);
+            }
+          }
+          const fallback = decideCpuFallback({
+            failure: "cuda-out-of-memory",
+            cpuAlreadyAttempted: false,
+            cancelRequested: pending !== undefined,
+            validResultPublished: false,
+            // A typed CUDA terminal acknowledgement and a clean process close are required.
+            gpuReleased: true,
+            cpuRamAfterRelease:
+              rejection === undefined ? "fits" : "insufficient",
+            remainingMs: remaining,
+          });
+          if (fallback.action !== "retry-cpu")
+            return { ...gpu, error: rejection ?? gpu.error };
+          fallbackReason = "显存不足，已按原树和剩余时限转用 CPU";
+          const cpuDirectory = join(directory, "cpu-fallback");
+          mkdirSync(cpuDirectory, { recursive: false });
+          run = startEngineUnscheduled(
+            parsed,
+            {
+              ...options,
+              directory: cpuDirectory,
+              attempt: (options.attempt ?? 1) + 1,
+            },
+            pending,
+            undefined,
+            deadline,
+          );
+          return { ...(await run.result), fallbackReason };
+        }
+        fallbackReason =
+          "reason" in check ? check.reason : "CUDA 预检未及时完成";
+      }
+      run = startEngineUnscheduled(
+        parsed,
+        { ...options, directory },
+        pending,
+        undefined,
+        cuda ? deadline : undefined,
+      );
+      return { ...(await run.result), fallbackReason };
     })
     .finally(release);
   return {
     result,
     cancel: () => {
+      pending ??= { action: "cancel", at: performance.now() };
       if (run) run.cancel();
-      else pending = "cancel";
     },
     interrupt: () => {
+      pending ??= { action: "interrupt", at: performance.now() };
       if (run) run.interrupt();
-      else pending = "interrupt";
     },
   };
 }
@@ -89,13 +193,19 @@ function startEngineUnscheduled(
     jobId?: string;
     attempt?: number;
     onEvent?: (event: EngineEvent) => void;
+    beforeSpawn?: () => string | undefined;
+    experimentalCuda?: boolean;
   },
+  stoppedBeforeSpawn?: { action: "cancel" | "interrupt"; at: number },
+  cuda?: CudaWorker,
+  deadline?: number,
 ): {
   result: Promise<EngineRunResult>;
   cancel: () => void;
   interrupt: () => void;
 } {
   const parsed = input;
+  const binary = nativeEnginePath("solver");
   const model = solverModel(parsed.schemaVersion);
   const directory = options.directory;
   const inputBytes = Buffer.from(JSON.stringify(parsed));
@@ -111,19 +221,101 @@ function startEngineUnscheduled(
     operation: "solve",
     identity,
   });
-  const binaryHash = digest(readFileSync(binary));
+  const binaryHash = cuda
+    ? digest(
+        Buffer.from(
+          JSON.stringify(
+            [
+              cuda.script,
+              cuda.implementation,
+              cuda.verifier,
+              binary,
+              ...[
+                "physical_cards.py",
+                "solver_gpu/driver.py",
+                "solver_gpu/kernels.py",
+                "solver_gpu/prefix.py",
+                "solver_gpu/ptx.py",
+                "solver_gpu/resources.py",
+              ]
+                .map((name) => join(dirname(cuda.script), name))
+                .filter(existsSync),
+            ].map((path) => digest(readFileSync(path))),
+          ),
+        ),
+      )
+    : digest(readFileSync(binary));
+  const doNothing = () => {};
+  let rejection: string | undefined;
+  if (!stoppedBeforeSpawn && options.beforeSpawn) {
+    try {
+      rejection = options.beforeSpawn();
+    } catch (error) {
+      rejection = error instanceof Error ? error.message : String(error);
+    }
+  }
+  if (deadline !== undefined && performance.now() >= deadline)
+    rejection ??= "作业总时限已耗尽，未启动求解器。";
+  if (stoppedBeforeSpawn || rejection !== undefined)
+    return {
+      cancel: doNothing,
+      interrupt: doNothing,
+      result: Promise.resolve({
+        identity,
+        binaryHash,
+        status:
+          stoppedBeforeSpawn?.action === "cancel"
+            ? "cancelled"
+            : stoppedBeforeSpawn?.action === "interrupt"
+              ? "interrupted"
+              : "failed",
+        cancelLatencyMs:
+          stoppedBeforeSpawn?.action === "cancel"
+            ? performance.now() - stoppedBeforeSpawn.at
+            : undefined,
+        error: rejection,
+      }),
+    };
   writeFileSync(join(directory, "input.json"), inputBytes, { flag: "wx" });
-  const threads = cpuThreads();
-  const child = spawn(binary, [model.worker, directory], {
-    env: { ...process.env, RIVERLINE_SOLVER_THREADS: String(threads) },
-    stdio: ["pipe", "pipe", "pipe"],
-    windowsHide: true,
-  });
+  const threads = cuda ? 1 : cpuThreads();
+  const remainingMs =
+    deadline === undefined
+      ? undefined
+      : Math.max(1, Math.floor(deadline - performance.now()));
+  const child = spawn(
+    cuda?.python ?? binary,
+    cuda
+      ? [
+          cuda.script,
+          "worker",
+          directory,
+          "--cpu",
+          binary,
+          "--verifier",
+          cuda.verifier,
+        ]
+      : [model.worker, directory],
+    {
+      env: {
+        ...process.env,
+        RIVERLINE_SOLVER_THREADS: String(threads),
+        ...(cuda
+          ? {
+              PYTHONUTF8: "1",
+              RIVERLINE_CUDA_REMAINING_MS: String(remainingMs),
+            }
+          : {}),
+      },
+      stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
+    },
+  );
   let pending = Buffer.alloc(0),
     stderr = "",
     seq = -1,
     hello = false;
   let execution: CpuExecution | undefined;
+  let gpuExecution: GpuExecution | undefined;
   let started = false,
     terminal: EngineEvent | undefined,
     failure: string | undefined,
@@ -158,7 +350,10 @@ function startEngineUnscheduled(
   };
   const timeout = setTimeout(
     () => fail("worker wall-time budget exceeded"),
-    (parsed.limits.maxSeconds + model.publishAllowanceSeconds) * 1000,
+    Math.min(
+      (parsed.limits.maxSeconds + model.publishAllowanceSeconds) * 1000,
+      remainingMs ?? Infinity,
+    ),
   );
   const result = new Promise<EngineRunResult>((resolveResult) => {
     child.on("error", (error) => {
@@ -189,15 +384,28 @@ function startEngineUnscheduled(
               seq !== 0 ||
               event.identity !== null ||
               event.payload.engineCommit !== engineCommit ||
-              event.payload.algorithmId !== "upstream-dcfr-gamma3-v1" ||
+              event.payload.algorithmId !==
+                (cuda ? cudaAlgorithm : "upstream-dcfr-gamma3-v1") ||
               JSON.stringify(event.payload.features) !==
                 JSON.stringify(["bincode"]) ||
               event.payload.resume !== false
             )
               throw Error("engine handshake mismatch");
-            execution = cpuExecutionSchema.parse(event.payload.execution);
-            if (execution.threads !== threads)
-              throw Error("worker CPU threads differ from requested execution");
+            if (cuda) {
+              gpuExecution = gpuExecutionSchema.parse(event.payload.execution);
+              if (
+                gpuExecution.workerPid !== child.pid ||
+                (process.platform === "win32" &&
+                  gpuExecution.jobContainment !== "win32-kill-on-close")
+              )
+                throw Error("CUDA worker ownership or containment differs");
+            } else {
+              execution = cpuExecutionSchema.parse(event.payload.execution);
+              if (execution.threads !== threads)
+                throw Error(
+                  "worker CPU threads differ from requested execution",
+                );
+            }
             hello = true;
             send("solve");
             if (cancelledEarly) send("cancel");
@@ -228,6 +436,7 @@ function startEngineUnscheduled(
         identity,
         binaryHash,
         cpuExecution: execution,
+        gpuExecution,
         cancelLatencyMs: cancelRequestedAt
           ? performance.now() - cancelRequestedAt
           : undefined,
@@ -262,6 +471,12 @@ function startEngineUnscheduled(
         resolveResult({
           ...base,
           status: terminal.kind === "cancelled" ? "cancelled" : "failed",
+          failureCode:
+            cuda &&
+            terminal.payload.code === "gpu-out-of-memory" &&
+            terminal.payload.gpuReleased === true
+              ? "gpu-out-of-memory"
+              : undefined,
           error: String(
             terminal.payload.message ?? terminal.payload.code ?? "",
           ),
@@ -295,6 +510,7 @@ function startEngineUnscheduled(
           summary = inspect("summary.json");
         const report = JSON.parse(readFileSync(summary.path, "utf8")) as {
           execution?: unknown;
+          gpuExecution?: unknown;
           engineCommit?: string;
           identity?: unknown;
           nodes?: {
@@ -310,7 +526,14 @@ function startEngineUnscheduled(
             JSON.stringify(identity)
         )
           throw Error("artifact identity mismatch");
-        if (
+        if (cuda) {
+          if (
+            JSON.stringify(
+              gpuExecutionSchema.parse(report.gpuExecution ?? report.execution),
+            ) !== JSON.stringify(gpuExecution)
+          )
+            throw Error("summary CUDA execution differs from worker handshake");
+        } else if (
           JSON.stringify(cpuExecutionSchema.parse(report.execution)) !==
           JSON.stringify(execution)
         )

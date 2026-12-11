@@ -1,3 +1,4 @@
+import { practiceOriginSchema } from "./study-library.ts";
 import { preflopStudyInput } from "./preflop-study.ts";
 import { z } from "zod";
 import { baseInput, refSchema } from "./domain.ts";
@@ -142,6 +143,7 @@ export const realSchemas = {
       name: z.string().trim().min(1).max(200),
       input: researchHypothesisSchema,
       copiedFrom: refSchema.optional(),
+      practiceOrigin: practiceOriginSchema.optional(),
     })
     .strict(),
   real_research_get: baseInput.extend({ sessionId: id }).strict(),
@@ -240,7 +242,7 @@ export const realSchemas = {
     .strict(),
   real_preflight: baseInput.extend({ specId: id }).strict(),
   real_analysis_start: writeInput
-    .extend({ specId: id, reuseExisting: z.boolean().optional() })
+    .extend({ specId: id, reuseExisting: z.boolean().optional(), preferCuda: z.boolean().optional() })
     .strict(),
   real_analysis_get: baseInput.extend({ jobId: id }).strict(),
   real_analysis_cancel: writeInput.extend({ jobId: id }).strict(),
@@ -439,6 +441,9 @@ export type RealJob = {
   error?: string;
   binaryHash?: string;
   cancelLatencyMs?: number;
+  backend?: "cpu" | "cuda";
+  preferCuda?: true;
+  fallbackReason?: string;
 };
 export type RealSolution = {
   ref: Ref;
@@ -456,6 +461,7 @@ export type RealSolution = {
   algorithm: string;
   binaryHash: string;
   cpuExecution?: import("../../../contracts/solver/cpu-execution").CpuExecution;
+  gpuExecution?: import("../../../contracts/solver/gpu-execution").GpuExecution;
   native: Ref;
   summary: Ref;
   nodes: { path: number[]; artifact: Ref }[];

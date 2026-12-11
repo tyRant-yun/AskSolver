@@ -10,8 +10,8 @@ function wagerSize(value: string) {
 const passive = {
   check: { rank: 1, color: "#267f69" },
   limp: { rank: 1, color: "#267f69" },
-  call: { rank: 2, color: "#286fad" },
-  fold: { rank: 3, color: "#718195" },
+  call: { rank: 2, color: "#267f69" },
+  fold: { rank: 3, color: "#286fad" },
 } as const;
 const passiveStyle = (action: string) =>
   passive[action.toLowerCase() as keyof typeof passive];

@@ -4,6 +4,12 @@ import { handClasses } from "../study/domain";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 export { actionLabel } from "./action-label";
 import s from "./ResultViews.module.css";
+import type { ActionLineReach } from "./action-line-reach";
+import {
+  reachBandIndex,
+  reachBands,
+  reachBandVariables,
+} from "./reach-palette";
 import {
   actionPaint as actionColor,
   actionDisplayOrder,
@@ -13,6 +19,8 @@ export type ResultRow = {
   combo: string;
   hand: string;
   conditionalProbability: number | null;
+  ownReachWeight?: number;
+  compatibleMass?: number;
   allocation: number[] | null;
   equity: number | null;
   evBb: number | null;
@@ -83,11 +91,17 @@ export function ResultMatrix({
   showStrategyEv = false,
   highlightAction,
   disableEmpty = false,
+  lineReach,
+  onLineReachError,
+  lineReachScope = "preflop",
 }: {
   rows: ResultRow[];
   classes: { hand: string; probability: number | null }[];
   actions: string[];
-  metric: "strategy" | "weight" | "equity" | "ev";
+  metric: "strategy" | "weight" | "equity" | "ev" | "line-reach";
+  lineReach?: ActionLineReach;
+  onLineReachError?: string;
+  lineReachScope?: "preflop" | "postflop";
   selected: string;
   onSelect: (hand: string) => void;
   label?: string;
@@ -95,6 +109,10 @@ export function ResultMatrix({
   highlightAction?: string;
   disableEmpty?: boolean;
 }) {
+  const reachDescription =
+    lineReachScope === "postflop"
+      ? "固定当前公共牌，从本解起点持有该牌类，双方走到此节点的行动概率。不乘发牌概率。"
+      : "从翻前起点固定持有该牌类，双方按策略走到当前节点的概率。各格独立，不合计为 100%。";
   const maxEv = Math.max(0.001, ...rows.map((r) => Math.abs(r.evBb ?? 0)));
   const displayOrder = actionDisplayOrder(actions);
   return (
@@ -117,7 +135,13 @@ export function ResultMatrix({
               : null;
           const equity = mean("equity"),
             ev = mean("evBb");
+          const reach = lineReach?.[h.label] ?? null;
+          const reachLabel =
+            reach !== null && reach > 0 && reach < 0.001 ? "<0.1%" : pct(reach);
           let background: string | undefined;
+          const reachBand =
+            metric === "line-reach" ? reachBandIndex(reach) : undefined;
+          if (reachBand !== undefined) background = "var(--reach-fill)";
           if (
             metric === "strategy" &&
             weight > 0 &&
@@ -158,6 +182,12 @@ export function ResultMatrix({
           } = {
             background,
             "--matrix-fill": background,
+            ...(reachBand !== undefined
+              ? {
+                  ...reachBandVariables(reachBand),
+                  "--matrix-ink": "var(--reach-ink)",
+                }
+              : {}),
             "--hu-weight-lightness":
               metric === "weight"
                 ? String(Math.min(100, mass * 6500)) + "%"
@@ -173,9 +203,21 @@ export function ResultMatrix({
             <button
               key={h.label}
               disabled={disableEmpty && mass <= 0}
-              data-no-range={probability === 0 || undefined}
+              data-no-range={
+                metric === "line-reach"
+                  ? reach === 0 || undefined
+                  : probability === 0 || undefined
+              }
+              data-reach-band={reachBand}
+              data-line-reach={
+                metric === "line-reach" ? (reach ?? undefined) : undefined
+              }
               aria-pressed={selected === h.label}
-              title={`${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${ev === null ? "—" : ev.toFixed(4)} bb`}
+              title={
+                metric === "line-reach"
+                  ? `${h.label} · 持有此牌类时，双方走到此节点：${reachLabel}`
+                  : `${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${ev === null ? "—" : ev.toFixed(4)} bb`
+              }
               style={matrixStyle}
               onClick={() => onSelect(h.label)}
             >
@@ -186,6 +228,7 @@ export function ResultMatrix({
               >
                 {h.label}
               </span>
+              {metric === "line-reach" && <small>{reachLabel}</small>}
               {metric === "weight" && probability !== null && (
                 <small>{pct(probability)}</small>
               )}
@@ -198,14 +241,43 @@ export function ResultMatrix({
           );
         })}
       </div>
-      <div className={s.scale} aria-label="矩阵色标">
-        {metric === "strategy"
-          ? "色段宽度为行动频率。左侧橙色为下注／加注（小到大）；Limp 与过牌同为绿色。点击牌类查看组合。"
-          : metric === "weight"
-            ? "浅 → 深：当前条件分布中的牌类占比；低于0.1%为白色，原始权重保留。"
-            : metric === "equity"
-              ? "权益：0%（浅）→ 100%（深）；灰色为无数据。"
-              : `EV：红色负值 ← 0 → 绿色正值；本节点色标 ±${maxEv.toFixed(2)} bb。`}
+      <div
+        className={s.scale}
+        aria-label="矩阵色标"
+        title={metric === "line-reach" ? reachDescription : undefined}
+      >
+        {metric === "strategy" ? (
+          "色段宽度为行动频率。橙色：下注／加注（从左到右、由小到大）；绿色：Limp／过牌／跟注；蓝色：弃牌。"
+        ) : metric === "weight" ? (
+          "浅 → 深：当前条件分布中的牌类占比；低于0.1%为白色，原始权重保留。"
+        ) : metric === "line-reach" ? (
+          onLineReachError ? (
+            "未能读取行动线数据，未将未知值填成 0%。"
+          ) : !lineReach ? (
+            "正在读取行动线到达率…"
+          ) : (
+            <span className={s.reachLegend} aria-label={reachDescription}>
+              {reachBands.map(({ label }, index) => (
+                <span key={label}>
+                  <i
+                    aria-hidden="true"
+                    data-reach-band={index}
+                    style={reachBandVariables(index)}
+                  />
+                  {label}
+                </span>
+              ))}
+              <span>
+                <i aria-hidden="true" data-reach-band={-1} />
+                无值
+              </span>
+            </span>
+          )
+        ) : metric === "equity" ? (
+          "权益：0%（浅）→ 100%（深）；灰色为无数据。"
+        ) : (
+          `EV：红色负值 ← 0 → 绿色正值；本节点色标 ±${maxEv.toFixed(2)} bb。`
+        )}
       </div>
     </>
   );

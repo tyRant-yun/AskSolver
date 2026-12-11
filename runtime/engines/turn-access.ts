@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { nativeEnginePath } from "./native-distribution.ts";
 import { turnNodeSchema } from "../../contracts/solver/turn.ts";
 import type { TurnNode, TurnPath } from "../../contracts/solver/turn.ts";
 import { validateNode } from "../analysis/native-node.ts";
@@ -20,12 +20,6 @@ export type TurnContext = NativeContext & {
   board: string[];
   version?: 4 | 5 | 6 | 7 | 8 | 9;
 };
-const binary = fileURLToPath(
-  new URL(
-    `../../engines/postflop/target/release/riverline-solver${process.platform === "win32" ? ".exe" : ""}`,
-    import.meta.url,
-  ),
-);
 function stage(context: TurnContext, path: TurnPath) {
   if (
     hash(context.bytes) !== context.nativeHash ||
@@ -121,7 +115,7 @@ export function verifyTurnRoot(context: TurnContext) {
   const files = stage(context, []);
   try {
     const r = spawnSync(
-      binary,
+      nativeEnginePath("solver"),
       ["query-turn", files.native, files.request, files.output],
       { windowsHide: true, encoding: "utf8", timeout: 5000, maxBuffer: 65536 },
     );
@@ -157,7 +151,7 @@ export class TurnNodeCache {
       try {
         await new Promise<void>((resolve, reject) =>
           execFile(
-            binary,
+            nativeEnginePath("solver"),
             ["query-turn", files.native, files.request, files.output],
             { windowsHide: true, timeout: 5000, maxBuffer: 65536 },
             (error, _stdout, stderr) =>

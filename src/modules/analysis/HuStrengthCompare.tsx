@@ -1,6 +1,9 @@
 import { useMemo } from "react";
-import { classifyCombo, madeLabels } from "./hand-classification";
-import { rangeResultRows } from "./workbench-data";
+import { madeLabels } from "./hand-classification";
+import {
+  comparisonDrawLabels,
+  strengthComparisonGroups,
+} from "./strength-comparison";
 import type { RangeDistributionSeries } from "./range-distribution";
 import type { HuEquitySelection } from "./HuEquityBuckets";
 
@@ -16,99 +19,95 @@ export function HuStrengthCompare({
   onSelection: (selection?: HuEquitySelection) => void;
 }) {
   const groups = useMemo(
-    () =>
-      series.map((side) => {
-        const rows = rangeResultRows(side.rows);
-        const values = new Map<string, typeof rows>();
-        let total = 0,
-          known = true;
-        for (const row of rows) {
-          const weight = row.conditionalProbability;
-          if (weight === null || !Number.isFinite(weight) || weight < 0) {
-            known = false;
-            continue;
-          }
-          if (weight <= 0) continue;
-          total += weight;
-          const label = classifyCombo(row.combo, board)?.made;
-          if (!label) {
-            known = false;
-            continue;
-          }
-          const entries = values.get(label) ?? [];
-          entries.push(row);
-          values.set(label, entries);
-        }
-        return { values, total: known ? total : null };
-      }),
+    () => series.map((side) => strengthComparisonGroups(side.rows, board)),
     [series, board],
   );
-  const labels = [...madeLabels]
+  const made = [...madeLabels]
     .reverse()
-    .filter((name) => groups.some((side) => side.values.has(name)));
-  return (
-    <section className="hu-strength-compare" aria-label="双方成牌对照">
-      <p>占比按各自当前范围的条件权重计算。点击一侧的占比可查看具体手牌。</p>
-      <table aria-label="双方成牌占比">
-        <thead>
-          <tr>
-            <th scope="col">{series[0].label}</th>
-            <th scope="col">成牌</th>
-            <th scope="col">{series[1].label}</th>
-          </tr>
-        </thead>
-        <tbody>
-          {labels.map((name, index) => {
-            const sideCell = (player: 0 | 1) => {
-              const side = groups[player],
-                rows = side.values.get(name) ?? [];
-              const mass = rows.reduce(
-                (n, row) => n + row.conditionalProbability!,
-                0,
-              );
-              const percent =
-                side.total && side.total > 0 ? (100 * mass) / side.total : null;
-              const active =
-                selection?.index === index && selection.player === player;
-              return (
-                <td>
-                  <button
-                    type="button"
-                    aria-label={`查看 ${series[player].label} 的${name}`}
-                    aria-pressed={active}
-                    disabled={!rows.length}
-                    onClick={() =>
-                      onSelection(
-                        active
-                          ? undefined
-                          : {
-                              player,
-                              index,
-                              rows,
-                              label: series[player].label + " · " + name,
-                            },
-                      )
-                    }
-                  >
-                    {percent === null ? "—" : percent.toFixed(1) + "%"}
-                    <span
-                      aria-hidden="true"
-                      style={{ width: (percent ?? 0) + "%" }}
-                    />
-                  </button>
-                </td>
-              );
-            };
-            return (
-              <tr key={name}>
-                {sideCell(0)}
-                <th scope="row">{name}</th>
-                {sideCell(1)}
-              </tr>
+    .filter((name) => groups.some((side) => side.made.has(name)));
+  const table = (
+    kind: "made" | "draws",
+    title: string,
+    labels: readonly string[],
+  ) => (
+    <table aria-label={`双方${title}占比`}>
+      <thead>
+        <tr>
+          <th scope="col">{series[0].label}</th>
+          <th scope="col">{title}</th>
+          <th scope="col">{series[1].label}</th>
+        </tr>
+      </thead>
+      <tbody>
+        {labels.map((name, index) => {
+          const key = kind === "made" ? index : madeLabels.length + index;
+          const sideCell = (player: 0 | 1) => {
+            const side = groups[player],
+              rows = side[kind].get(name) ?? [];
+            const mass = rows.reduce(
+              (n, row) => n + row.conditionalProbability!,
+              0,
             );
-          })}
-        </tbody>
-      </table>
+            const percent =
+              side.total && side.total > 0 ? (100 * mass) / side.total : null;
+            const active =
+              selection?.index === key && selection.player === player;
+            return (
+              <td>
+                <button
+                  type="button"
+                  aria-label={`查看 ${series[player].label} 的${name}`}
+                  aria-pressed={active}
+                  disabled={!rows.length}
+                  onClick={() =>
+                    onSelection(
+                      active
+                        ? undefined
+                        : {
+                            player,
+                            index: key,
+                            rows,
+                            label: series[player].label + " · " + name,
+                          },
+                    )
+                  }
+                >
+                  {percent === null
+                    ? "—"
+                    : percent > 0 && percent < 0.05
+                      ? "<0.1%"
+                      : percent.toFixed(1) + "%"}
+                  <span
+                    aria-hidden="true"
+                    style={{ width: (percent ?? 0) + "%" }}
+                  />
+                </button>
+              </td>
+            );
+          };
+          return (
+            <tr key={name}>
+              {sideCell(0)}
+              <th scope="row">{name}</th>
+              {sideCell(1)}
+            </tr>
+          );
+        })}
+      </tbody>
+    </table>
+  );
+  return (
+    <section className="hu-strength-compare" aria-label="双方牌力对照">
+      <p>占比按各自当前范围的条件权重计算。点击一侧的占比可查看具体手牌。</p>
+      {table("made", "成牌", made)}
+      {board.length === 3 || board.length === 4 ? (
+        <>
+          {table("draws", "听牌", comparisonDrawLabels)}
+          <p className="hu-strength-draw-note">
+            同一组合可能有多种听牌；「任意直接听牌」只计一次。
+          </p>
+        </>
+      ) : null}
     </section>
   );
 }

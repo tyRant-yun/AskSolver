@@ -222,8 +222,9 @@
 /* Keep action roles fixed while tuning pigments for each material. */
 .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin="glass"][data-hu-visual="day"] {
   --hu-action-check: #3c8d79;
-  --hu-action-call: #4b7db5;
-  --hu-action-fold: #79899e;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #4b7db5;
+  --hu-comparison-secondary: #4b7db5;
   --hu-action-wager-small: #edaa68;
   --hu-action-wager-large: #b7512b;
   --hu-action-allin: #983c4a;
@@ -234,8 +235,9 @@
     [data-hu-visual="day"]
   ) {
   --hu-action-check: #6acbb1;
-  --hu-action-call: #80b3e9;
-  --hu-action-fold: #909eb4;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #80b3e9;
+  --hu-comparison-secondary: #80b3e9;
   --hu-action-wager-small: #f5b578;
   --hu-action-wager-large: #cc6f48;
   --hu-action-allin: #c75a67;
@@ -244,8 +246,9 @@
 }
 .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin="silver"][data-hu-visual="day"] {
   --hu-action-check: #397d6b;
-  --hu-action-call: #4f78b2;
-  --hu-action-fold: #768292;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #4f78b2;
+  --hu-comparison-secondary: #4f78b2;
   --hu-action-wager-small: #e6a361;
   --hu-action-wager-large: #ac4d29;
   --hu-action-allin: #943641;
@@ -256,8 +259,9 @@
     [data-hu-visual="day"]
   ) {
   --hu-action-check: #65bea5;
-  --hu-action-call: #7ca5d8;
-  --hu-action-fold: #8b99ad;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #7ca5d8;
+  --hu-comparison-secondary: #7ca5d8;
   --hu-action-wager-small: #ecaf72;
   --hu-action-wager-large: #bc623c;
   --hu-action-allin: #bb5260;
@@ -266,8 +270,9 @@
 }
 .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin="felt"][data-hu-visual="day"] {
   --hu-action-check: #4e826c;
-  --hu-action-call: #5279a0;
-  --hu-action-fold: #7f8778;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #5279a0;
+  --hu-comparison-secondary: #5279a0;
   --hu-action-wager-small: #dfa15c;
   --hu-action-wager-large: #ae532e;
   --hu-action-allin: #963840;
@@ -278,8 +283,9 @@
     [data-hu-visual="day"]
   ) {
   --hu-action-check: #79c6a4;
-  --hu-action-call: #84acd3;
-  --hu-action-fold: #98a58f;
+  --hu-action-call: var(--hu-action-check);
+  --hu-action-fold: #84acd3;
+  --hu-comparison-secondary: #84acd3;
   --hu-action-wager-small: #e8ad6b;
   --hu-action-wager-large: #c76842;
   --hu-action-allin: #c4616a;
@@ -287,9 +293,231 @@
   --hu-felt-inset: #293d2d;
 }
 
-
 /* Apply foreground and background in the same paint on palette changes.
    Keep feedback in the shadow, not a light-to-dark color fade. */
 [data-hu-skin] :is(button, a) {
   transition-property: box-shadow !important;
+}
+/* Keep a compact four-size menu readable without giving the fieldset a new row. */
+@media (min-width: 1000px) {
+  [data-hu-skin].hu-editor-mode .study-tree-streets .study-field-grid {
+    grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr);
+  }
+  .riverline-study.riverline-hu-product[data-hu-skin].hu-editor-mode
+    .study-tree-streets
+    .study-field-grid
+    input {
+    padding-inline: 5px !important;
+    font-size: 13px;
+  }
+}
+@media (1000px <= width < 1120px) {
+  [data-hu-skin].hu-editor-mode .study-tree-streets .study-field-grid {
+    grid-template-columns: minmax(0, 2.9fr) minmax(0, 1fr);
+  }
+  .riverline-study.riverline-hu-product[data-hu-skin].hu-editor-mode
+    .study-tree-streets
+    .study-field-grid
+    input {
+    padding-inline: 3px !important;
+    font-size: 11px;
+  }
+}
+
+.riverline-study[data-hu-skin] .hu-theme-switch {
+  gap: 4px;
+  border-inline-start: 1px solid var(--hu-soft-line, var(--study-line));
+  padding-inline-start: 6px;
+}
+.riverline-study[data-hu-skin] .hu-theme-switch .hu-theme-toggle {
+  display: grid;
+  place-items: center;
+  width: 27px;
+  min-width: 27px;
+  height: 25px;
+  padding: 0 !important;
+}
+.riverline-study[data-hu-skin] .hu-material-trigger {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+  justify-content: center;
+  min-width: auto;
+  min-height: 25px;
+  padding: 2px 5px !important;
+  color: var(--study-text) !important;
+  font-size: 11px;
+}
+.riverline-study[data-hu-skin] .hu-material-trigger[aria-expanded="true"] {
+  border-color: var(--hu-focus, var(--study-line)) !important;
+}
+.riverline-study[data-hu-skin] .hu-material-chevron {
+  opacity: 0.75;
+  flex: none;
+}
+
+.riverline-study[data-hu-skin] .hu-material-menu {
+  position: fixed;
+  inset: auto;
+  width: min(232px, calc(100vw - 16px));
+  box-sizing: border-box;
+  margin: 0;
+  padding: 5px;
+  border: 1px solid var(--study-line);
+  border-radius: 11px;
+  background: var(--study-panel);
+  color: var(--study-text);
+  box-shadow: 0 10px 28px rgb(9 18 29 / 26%);
+  font-size: 12px;
+}
+.riverline-study[data-hu-skin] .hu-material-menu:popover-open {
+  display: grid;
+  gap: 2px;
+}
+.riverline-study.riverline-hu-product[data-hu-skin] .hu-material-menu > button {
+  display: grid;
+  grid-template-columns: 57px minmax(0, 1fr) 16px;
+  gap: 9px;
+  align-items: center;
+  padding: 5px 7px !important;
+  min-height: 43px;
+  border-radius: 7px !important;
+  border: 1px solid transparent !important;
+  background: transparent !important;
+  color: var(--study-text) !important;
+  text-align: start;
+  font-size: inherit;
+  box-shadow: none !important;
+}
+.riverline-study.riverline-hu-product[data-hu-skin]
+  .hu-material-menu
+  > button[aria-checked="true"] {
+  background: var(--study-raised) !important;
+  border-color: var(--hu-soft-line, var(--study-line)) !important;
+}
+.riverline-study.riverline-hu-product[data-hu-skin]
+  .hu-material-menu
+  > button:hover {
+  background: var(--hu-control-hover, var(--study-raised)) !important;
+}
+.riverline-study[data-hu-skin] .hu-material-swatch {
+  display: block;
+  box-sizing: border-box;
+  width: 13px;
+  height: 14px;
+  border: 1px solid var(--sample-edge);
+  border-radius: 4px;
+  background-color: var(--sample-base);
+  background-image: var(--sample-image);
+  box-shadow: var(--sample-shadow);
+  pointer-events: none;
+  flex: none;
+}
+.riverline-study[data-hu-skin] .hu-material-menu .hu-material-swatch {
+  width: 57px;
+  height: 30px;
+  border-radius: 6px;
+}
+.riverline-study[data-hu-skin] [data-material="glass"] {
+  --sample-base: #a4cbe2;
+  --sample-edge: #7393af;
+  --sample-image:
+    linear-gradient(
+      141deg,
+      #fff9 3%,
+      #fff3 29%,
+      transparent 30% 58%,
+      #edfbffa6 72%,
+      transparent 100%
+    ),
+    linear-gradient(155deg, #dceef58f, #6699bc75);
+  --sample-shadow: inset 0 1px #ffffffc9, inset 0 -1px #3c6d9277;
+}
+.riverline-study[data-hu-skin] [data-material="silver"] {
+  --sample-base: #b8c0c8;
+  --sample-edge: #878e98;
+  --sample-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0 1px,
+      #ffffff47 1px 2px,
+      #5f6b772e 2px 3px
+    ),
+    linear-gradient(108deg, #89929d, #e8eced 38%, #b0b9c1 69%, #909aa4);
+  --sample-shadow: inset 0 1px #ffffff69;
+}
+.riverline-study[data-hu-skin] [data-material="felt"] {
+  --sample-base: #537458;
+  --sample-edge: #56775a;
+  --sample-image:
+    radial-gradient(ellipse at 29% 11%, #c6db9d36, transparent 63%),
+    repeating-linear-gradient(
+      130deg,
+      #aac59916 0 1px,
+      #182b1b21 1px 2px,
+      transparent 2px 4px
+    ),
+    linear-gradient(126deg, #698f6b, #416344);
+  --sample-shadow: inset 0 0 0 1px #10291425;
+}
+.riverline-study[data-hu-skin]:not([data-hu-visual="day"])
+  [data-material="glass"] {
+  --sample-base: #385d81;
+  --sample-edge: #6e91ac;
+  --sample-image:
+    linear-gradient(
+      141deg,
+      #cce7fb85 3%,
+      #cce7fb20 29%,
+      transparent 30% 58%,
+      #a2d3f650 72%,
+      transparent 100%
+    ),
+    linear-gradient(155deg, #5992bd88, #192e4bb0);
+  --sample-shadow: inset 0 1px #d6ecff82, inset 0 -1px #142c467e;
+}
+.riverline-study[data-hu-skin]:not([data-hu-visual="day"])
+  [data-material="silver"] {
+  --sample-base: #687480;
+  --sample-edge: #7e8c98;
+  --sample-image:
+    repeating-linear-gradient(
+      0deg,
+      transparent 0 1px,
+      #cbd3da38 1px 2px,
+      #212d3c4d 2px 3px
+    ),
+    linear-gradient(108deg, #4d5863, #9ba6ae 38%, #616d79 69%, #414d58);
+  --sample-shadow: inset 0 1px #d8e1ea69;
+}
+.riverline-study[data-hu-skin]:not([data-hu-visual="day"])
+  [data-material="felt"] {
+  --sample-base: #354d3a;
+  --sample-edge: #658367;
+  --sample-image:
+    radial-gradient(ellipse at 29% 11%, #b6d99a2b, transparent 63%),
+    repeating-linear-gradient(
+      130deg,
+      #b7d6a01f 0 1px,
+      #071c0b30 1px 2px,
+      transparent 2px 4px
+    ),
+    linear-gradient(126deg, #4f7257, #263c2c);
+  --sample-shadow: inset 0 0 0 1px #10291438;
+}
+
+.riverline-study[data-hu-skin] .hu-theme-switch button:focus-visible {
+  outline: 2px solid var(--hu-focus, var(--study-text));
+  outline-offset: 2px;
+}
+.riverline-study[data-hu-skin] .hu-material-menu button:focus-visible {
+  outline-offset: -2px;
+}
+@media (max-width: 650px) {
+  .riverline-study[data-hu-skin] .hu-theme-switch {
+    padding-inline-start: 3px;
+  }
+  .riverline-study[data-hu-skin] .hu-material-current {
+    display: none;
+  }
 }

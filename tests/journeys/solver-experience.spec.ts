@@ -12,7 +12,9 @@ import {
   parseRange,
   effectiveRange,
 } from "../../src/modules/analysis/range-text";
-import { writeFileSync } from "node:fs";
+import { existsSync, writeFileSync } from "node:fs";
+import { join, resolve } from "node:path";
+import type { Page } from "@playwright/test";
 
 test("完整Solver：原始范围自动阻断与恢复、真实求解、聚焦、保存及来源交接", async ({
   page,
@@ -77,10 +79,12 @@ test("完整Solver：原始范围自动阻断与恢复、真实求解、聚焦�
   } else {
     await page.goto("/solver/real?new=1");
     await expect(edit).toBeVisible();
-    await edit.getByText("选择研究模板 / 切换起点", { exact: true }).click();
+    await edit.getByText("研究模板", { exact: true }).click();
     await edit.getByRole("button", { name: /^入门 · 转牌小范围/ }).click();
     const oop = edit.getByLabel("OOP图形范围", { exact: true });
-    await expect(oop).toContainText("输入 7 · 公共牌排除 3 · 有效 4");
+    await expect(
+      edit.getByRole("button", { name: /OOP 先行动范围/ }),
+    ).toContainText("输入 7 · 排除 3 · 有效 4");
     await oop.getByText("导入文本 / 我的范围预设", { exact: true }).click();
     await oop
       .getByLabel("OOP导入范围文本", { exact: true })
@@ -97,13 +101,17 @@ test("完整Solver：原始范围自动阻断与恢复、真实求解、聚焦�
       .click();
     await expect(oop).toContainText("范围预设已保存至工作区");
     await edit.getByLabel("公共牌", { exact: true }).fill("2c 9h 7d 4c");
-    await expect(oop).toContainText("输入 7 · 公共牌排除 0 · 有效 7");
+    await expect(
+      edit.getByRole("button", { name: /OOP 先行动范围/ }),
+    ).toContainText("输入 7 · 排除 0 · 有效 7");
     await oop
       .getByLabel("加载范围预设", { exact: true })
       .selectOption("自动阻断原始范围");
     await expect(oop).toContainText("已加载命名范围预设");
     await edit.getByLabel("公共牌", { exact: true }).fill("Ac 9h 7d 4c");
-    await expect(oop).toContainText("输入 7 · 公共牌排除 3 · 有效 4");
+    await expect(
+      edit.getByRole("button", { name: /OOP 先行动范围/ }),
+    ).toContainText("输入 7 · 排除 3 · 有效 4");
     await oop
       .getByLabel("OOP导入范围文本", { exact: true })
       .fill("AcAd:37.125");
@@ -343,4 +351,301 @@ test("完整Solver：原始范围自动阻断与恢复、真实求解、聚焦�
     output + "/solver-experience.json",
     JSON.stringify(evidence, null, 2),
   );
+});
+
+test("研究设置布局：完整矩阵与固定花色格不需滚动", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 606 });
+  await page.goto("/solver/real?new=1");
+  const editor = page.getByLabel("研究配置面板", { exact: true });
+  const matrix = editor.getByLabel("OOP牌类", { exact: true });
+  const viewport = editor.getByLabel("研究配置内容", { exact: true });
+  const footer = editor.getByRole("button", {
+    name: "保存输入并预检",
+    exact: true,
+  });
+  await editor.getByLabel("公共牌", { exact: true }).fill("Jc Ah 6s 2d Kc");
+  await expect(matrix.getByRole("button")).toHaveCount(169);
+  for (const [name, rows, columns] of [
+    ["AA", 2, 3],
+    ["AKs", 2, 2],
+    ["J6o", 3, 4],
+  ] as const) {
+    await matrix
+      .getByRole("button", { name: "OOP " + name, exact: true })
+      .click();
+    const grid = editor.locator("[data-combo-columns]:visible");
+    const cells = grid.getByRole("button");
+    await expect(cells).toHaveCount(rows * columns);
+    const rectangles = await cells.evaluateAll((buttons) =>
+      buttons.map((el) => {
+        const { x, y, width, height } = el.getBoundingClientRect();
+        return {
+          x: Math.round(x),
+          y: Math.round(y),
+          width,
+          height,
+          blocked: el.hasAttribute("data-blocked"),
+        };
+      }),
+    );
+    expect(new Set(rectangles.map((r) => r.x)).size).toBe(columns);
+    expect(new Set(rectangles.map((r) => r.y)).size).toBe(rows);
+    expect(rectangles.some((r) => r.blocked)).toBe(true);
+    expect(rectangles.some((r) => !r.blocked)).toBe(true);
+    for (const r of rectangles) {
+      expect(r.width).toBeCloseTo(rectangles[0].width, 1);
+      expect(r.height).toBeCloseTo(rectangles[0].height, 1);
+    }
+    expect(
+      await viewport.evaluate((el) => el.scrollHeight - el.clientHeight),
+    ).toBe(0);
+    await expect(matrix.getByRole("button").last()).toBeInViewport({
+      ratio: 1,
+    });
+    await expect(cells.last()).toBeInViewport({ ratio: 1 });
+    await expect(footer).toBeInViewport({ ratio: 1 });
+  }
+  await page.screenshot({ path: testInfo.outputPath("settings-ranges.png") });
+  await editor.getByText("研究模板", { exact: true }).click();
+  await editor.getByRole("button", { name: /^入门 · 转牌小范围/ }).click();
+  await footer.click();
+  const result = editor.getByLabel("建树与内存预检", { exact: true });
+  await expect(result).toBeVisible();
+  await expect(footer).toBeInViewport({ ratio: 1 });
+  await result.getByRole("button", { name: "调整计算预算" }).click();
+  const budget = editor.getByLabel("时间上限 秒", { exact: true });
+  await expect(budget).toBeFocused();
+  await expect(budget).toBeInViewport({ ratio: 1 });
+  await expect(
+    editor.getByLabel("转牌 OOP 下注 bb", { exact: true }),
+  ).toBeInViewport({ ratio: 1 });
+  await expect(
+    editor.getByRole("button", { name: "开始分析", exact: true }),
+  ).toBeEnabled();
+  await page.screenshot({
+    path: testInfo.outputPath("settings-after-preflight.png"),
+  });
+});
+
+async function useTreeVisualBuild(page: Page) {
+  const candidate = process.env.RIVERLINE_TREE_VISUAL_DIST;
+  if (!candidate) return;
+  const directory = resolve(candidate);
+  await page.route("**/*", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.startsWith("/api/")) return route.continue();
+    const file = join(
+      directory,
+      url.pathname.startsWith("/assets/") || url.pathname === "/build.json"
+        ? url.pathname
+        : "index.html",
+    );
+    return existsSync(file) ? route.fulfill({ path: file }) : route.continue();
+  });
+}
+
+test("计算设置快捷按钮只应用当前和后续街并可撤销，不会启动解算", async ({
+  page,
+}, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 606 });
+  await useTreeVisualBuild(page);
+  await page.goto("/solver/real?new=1");
+  const editor = page.getByLabel("研究配置面板", { exact: true });
+  await editor.getByLabel("公共牌", { exact: true }).fill("Ac Kh 7d 2s");
+  await editor.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+
+  const viewport = editor.getByLabel("研究配置内容", { exact: true });
+  const flop = editor.getByRole("group", { name: /翻牌\s*本次不计算/ });
+  const flopBet = flop.getByLabel("翻牌 OOP 下注", { exact: true });
+  const earlier = editor.getByText("先前街设置 · 本次不计算", { exact: true });
+  await expect(flopBet).toBeHidden();
+  await earlier.click();
+  await flopBet.fill("20%,40%");
+  const bet = editor.getByLabel("转牌 OOP 下注", { exact: true });
+  await bet.fill("25%,75%");
+  const caps = ["翻牌", "转牌", "河牌"].map((street) =>
+    editor.getByLabel(street + " 加注上限", { exact: true }),
+  );
+  await expect(caps[0]).toHaveValue("auto");
+  await caps[1].selectOption("2");
+  await expect(caps[1]).toHaveValue("2");
+  await expect(caps[2]).toHaveValue("auto");
+  await editor
+    .getByRole("button", { name: "33% / 75%，2.5× 加注", exact: true })
+    .click();
+  await expect(bet).toHaveValue("33%,75%");
+  await expect(flopBet).toHaveValue("20%,40%");
+  await expect(caps[0]).toHaveValue("auto");
+  for (const cap of caps.slice(1)) await expect(cap).toHaveValue("1");
+  await expect(editor.getByLabel("河牌 IP 加注", { exact: true })).toHaveValue(
+    "2.5x",
+  );
+  await editor
+    .getByRole("button", { name: "撤销快捷设置", exact: true })
+    .click();
+  await expect(bet).toHaveValue("25%,75%");
+  await expect(flopBet).toHaveValue("20%,40%");
+  await expect(caps[0]).toHaveValue("auto");
+  await expect(caps[1]).toHaveValue("2");
+  await expect(caps[2]).toHaveValue("auto");
+  await earlier.click();
+  await expect(flopBet).toBeHidden();
+  await caps[2].selectOption("0");
+  await expect(
+    editor.getByLabel("河牌 IP 加注", { exact: true }),
+  ).toBeDisabled();
+  await caps[2].selectOption("auto");
+  await expect(
+    editor.getByLabel("河牌 IP 加注", { exact: true }),
+  ).toBeEnabled();
+  await editor.getByRole("button", { name: "快速试算", exact: true }).click();
+  await expect(editor.getByLabel("时间上限 秒", { exact: true })).toHaveValue(
+    "15",
+  );
+  await expect(editor.getByLabel("迭代上限", { exact: true })).toHaveValue(
+    "2000",
+  );
+  await expect(editor.getByLabel("目标质量 %", { exact: true })).toHaveValue(
+    "0.5",
+  );
+  await expect(
+    editor.getByRole("button", { name: "开始分析", exact: true }),
+  ).toBeDisabled();
+  expect(
+    await viewport.evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBe(0);
+  const help = editor.getByRole("button", { name: "配置说明", exact: true });
+  const dialog = page.getByRole("dialog", { name: "配置说明", exact: true });
+  await expect(dialog).toBeHidden();
+  await help.click();
+  await expect(dialog).toBeVisible();
+  await expect(dialog).toContainText("目标误差是 NashConv");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(help).toBeFocused();
+  await page.screenshot({
+    path: testInfo.outputPath("tree-quick-settings.png"),
+  });
+});
+
+test("新建从翻牌，河牌只露当前街并保留早街配置", async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 606 });
+  await useTreeVisualBuild(page);
+  await page.goto("/solver/real?new=1");
+  const editor = page.getByLabel("研究配置面板", { exact: true });
+  const board = editor.getByLabel("公共牌", { exact: true });
+  await expect(board).toHaveValue("2c 3d 7h");
+  await editor.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+  const model = editor.getByLabel("计算模型", { exact: true });
+  const advanced = editor.getByText(/^高级 ·/);
+  await expect(model).toBeHidden();
+  await advanced.click();
+  await expect(model).toBeVisible();
+  await expect(model).toHaveValue("compressed");
+  await advanced.click();
+  await expect(
+    editor.getByRole("group", { name: /翻牌\s*起始街/ }),
+  ).toBeVisible();
+  await expect(editor.getByLabel("翻牌 OOP 下注", { exact: true })).toHaveValue(
+    "33%,75%",
+  );
+  await expect(editor.getByLabel("河牌 IP 下注", { exact: true })).toHaveValue(
+    "50%,100%",
+  );
+  const preflight = editor.getByRole("button", {
+    name: "保存输入并预检",
+    exact: true,
+  });
+  await preflight.click();
+  await expect(editor.getByLabel("建树与内存预检")).toBeVisible();
+  await page.screenshot({ path: testInfo.outputPath("flop-default.png") });
+  await editor
+    .getByRole("tab", { name: "局面与双方范围", exact: true })
+    .click();
+  await board.fill("2c 3d 7h 9s Jc");
+  await editor.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+  await expect(
+    editor.getByRole("group", { name: /河牌\s*起始街/ }),
+  ).toBeVisible();
+  const earlier = editor.getByText("先前街设置 · 本次不计算", { exact: true });
+  const selectedBet = editor.getByLabel("河牌 OOP 下注", { exact: true });
+  const previousFlop = editor.getByLabel("翻牌 OOP 下注", { exact: true });
+  const previousTurn = editor.getByLabel("转牌 OOP 下注", { exact: true });
+  await expect(selectedBet).toBeVisible();
+  await expect(previousFlop).toBeHidden();
+  await expect(previousTurn).toBeHidden();
+  await expect(selectedBet).toBeInViewport({ ratio: 1 });
+  expect(
+    await editor
+      .getByLabel("研究配置内容", { exact: true })
+      .evaluate((el) => el.scrollHeight - el.clientHeight),
+  ).toBe(0);
+  await page.screenshot({
+    path: testInfo.outputPath("river-only-default.png"),
+  });
+  async function preflightRiver() {
+    const result = page.waitForResponse(
+      (r) =>
+        r.url().endsWith("/api/analysis/call") &&
+        r.request().postDataJSON()?.tool === "real_preflight",
+    );
+    await preflight.click();
+    const reply = await (await result).json();
+    expect(reply.ok, JSON.stringify(reply)).toBe(true);
+    expect(reply.data.supported, JSON.stringify(reply)).toBe(true);
+    await expect(editor.getByLabel("建树与内存预检")).toBeVisible();
+    return reply.data.estimatedBytes;
+  }
+  const bytes = await preflightRiver();
+  await earlier.click();
+  for (const street of ["翻牌", "转牌"]) {
+    const past = editor.getByRole("group", {
+      name: new RegExp(street + "\\s*本次不计算"),
+    });
+    await expect(past).toBeVisible();
+    await expect(
+      past.getByLabel(street + " OOP 下注", { exact: true }),
+    ).toBeEditable();
+  }
+  await previousFlop.fill("12%,25%,33%,60%");
+  await previousTurn.fill("25%,200%");
+  await expect(previousFlop).toHaveValue("12%,25%,33%,60%");
+  await expect(previousTurn).toHaveValue("25%,200%");
+  await earlier.click();
+  expect(await preflightRiver()).toBe(bytes);
+  await editor
+    .getByRole("button", { name: "半池，不加注", exact: true })
+    .click();
+  await expect(selectedBet).toHaveValue("50%");
+  await earlier.click();
+  await expect(previousFlop).toHaveValue("12%,25%,33%,60%");
+  await expect(previousTurn).toHaveValue("25%,200%");
+  await earlier.click();
+  await editor
+    .getByRole("button", { name: "撤销快捷设置", exact: true })
+    .click();
+  await expect(selectedBet).toHaveValue("50%,100%");
+  await editor
+    .getByRole("tab", { name: "局面与双方范围", exact: true })
+    .click();
+  await board.fill("2c 3d");
+  await editor.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+  await expect(editor.getByLabel("求解起始街")).toHaveText("待确认公共牌");
+  await expect(selectedBet).toBeHidden();
+  await editor
+    .getByRole("tab", { name: "局面与双方范围", exact: true })
+    .click();
+  await board.fill("2c 3d 7h");
+  await editor.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+  await expect(previousFlop).toHaveValue("12%,25%,33%,60%");
+  await expect(previousTurn).toHaveValue("25%,200%");
+  await advanced.click();
+  await model.selectOption("general");
+  await expect(model).toHaveValue("general");
+  await model.selectOption("explicit");
+  await expect(
+    editor.getByLabel("下注与加注路径", { exact: true }),
+  ).toBeVisible();
 });

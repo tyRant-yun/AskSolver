@@ -3,6 +3,7 @@ export type RangeDistributionRow = {
   availability?: string;
   allocation?: number[] | null;
   ownReachWeight?: number;
+  compatibleMass?: number;
   combo: string;
   conditionalProbability: number | null;
   equity: number | null;

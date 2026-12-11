@@ -828,6 +828,25 @@
             "kind"
           ],
           "additionalProperties": false
+        },
+        "practiceOrigin": {
+          "type": "object",
+          "properties": {
+            "sourceId": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "handHash": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "sourceId",
+            "handHash"
+          ],
+          "additionalProperties": false
         }
       },
       "required": [
@@ -3612,6 +3631,9 @@
           "minLength": 1
         },
         "reuseExisting": {
+          "type": "boolean"
+        },
+        "preferCuda": {
           "type": "boolean"
         }
       },

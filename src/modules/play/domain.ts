@@ -73,6 +73,9 @@ export const gameSchemas = {
   game_solver_resume: write
     .extend({ ...identity, handRevision: z.number().int().nonnegative() })
     .strict(),
+  game_archive_legacy: write
+    .extend({ ...identity, handRevision: z.number().int().nonnegative() })
+    .strict(),
   game_solver_stop: write
     .extend({ ...identity, handRevision: z.number().int().nonnegative() })
     .strict(),
@@ -149,6 +152,7 @@ export const gameTools: Record<GameTool, string> = {
   game_bot_list: "读取本地对手发行版本、支持桌型与实际可用状态，不返回策略答案",
   game_solver_resume:
     "在同一公开状态与策略版本重试暂停的Solver对手，不替换为启发式",
+  game_archive_legacy: "归档不再支持的未完成旧牌局，保留行动且不记胜负",
   game_solver_stop: "结束已暂停的Solver预览手牌，保留原行动且不记胜负或弃牌",
   game_list: "列出整手练习摘要，不返回私牌或未来信息",
   game_get: "读取整手练习的当前安全视角及合法行动",

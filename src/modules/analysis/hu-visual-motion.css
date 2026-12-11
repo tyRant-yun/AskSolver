@@ -18,7 +18,7 @@
 }
 [data-hu-visual]:not([data-hu-visual="classic"])
   :is(
-    .fisher-hu-workbench,
+    .hu-research-workbench,
     .hu-center,
     .hu-table,
     .hu-inspector,
@@ -138,13 +138,13 @@
   background: var(--study-bg) !important;
 }
 .riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
-  .fisher-hu-workbench
+  .hu-research-workbench
   [aria-label$="矩阵"]
   button {
   background: var(--matrix-fill, var(--hu-empty-cell)) !important;
 }
 .riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
-  .fisher-hu-workbench
+  .hu-research-workbench
   [aria-label$="矩阵"]
   button
   span {
@@ -152,7 +152,7 @@
   background: var(--hu-ink-bg) !important;
 }
 .riverline-study[data-hu-visual]:not([data-hu-visual="classic"])
-  .fisher-hu-workbench
+  .hu-research-workbench
   .hu-range-grid
   [aria-label$="矩阵"]
   button
@@ -250,7 +250,7 @@
 .riverline-study.riverline-hu-product[data-hu-visual]:not(
     [data-hu-visual="classic"]
   )
-  .fisher-hu-workbench
+  .hu-research-workbench
   .hu-range-grid
   [data-matrix-metric="weight"]
   button {
@@ -263,7 +263,7 @@
 .riverline-study.riverline-hu-product[data-hu-visual]:not(
     [data-hu-visual="classic"]
   )
-  .fisher-hu-workbench
+  .hu-research-workbench
   .hu-range-grid
   [data-matrix-metric="weight"]
   button
@@ -275,7 +275,7 @@
 .riverline-study.riverline-hu-product[data-hu-visual]:not(
     [data-hu-visual="classic"]
   )
-  .fisher-hu-workbench
+  .hu-research-workbench
   .hu-range-grid
   [data-matrix-metric="weight"]
   button[data-no-range]
@@ -319,7 +319,7 @@
 .riverline-study.riverline-hu-product[data-hu-visual]:not(
     [data-hu-visual="classic"]
   )
-  .fisher-hu-workbench
+  .hu-research-workbench
   :is(.hu-cross-flop, .hu-ev-attribution, .hu-chance-report)
   th {
   color: var(--study-muted) !important;
@@ -327,7 +327,7 @@
 .riverline-study.riverline-hu-product[data-hu-visual]:not(
     [data-hu-visual="classic"]
   )
-  .fisher-hu-workbench
+  .hu-research-workbench
   :is(.hu-cross-flop, .hu-ev-attribution, .hu-chance-report)
   :is(th, td) {
   border-color: var(--hu-soft-line) !important;
@@ -337,7 +337,7 @@
 .riverline-study.riverline-hu-product[data-hu-visual]:not(
     [data-hu-visual="classic"]
   )
-  .fisher-hu-workbench
+  .hu-research-workbench
   .hu-group-grid
   tbody
   tr:hover {
@@ -346,7 +346,7 @@
 .riverline-study.riverline-hu-product[data-hu-visual]:not(
     [data-hu-visual="classic"]
   )
-  .fisher-hu-workbench
+  .hu-research-workbench
   :is(.hu-group-grid th, .hu-group-grid td, .hu-group-status) {
   border-color: var(--hu-soft-line) !important;
 }

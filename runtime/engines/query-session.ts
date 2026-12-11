@@ -2,7 +2,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { nativeEnginePath } from "./native-distribution.ts";
 import { z } from "zod";
 import { solverModel } from "../../contracts/solver/model-capabilities.ts";
 import {
@@ -23,12 +23,6 @@ export const hasPinnedQuerySession = () =>
   );
 
 const RESERVE = 32 * 1024 ** 2;
-const binary = fileURLToPath(
-  new URL(
-    `../../engines/postflop/target/release/query-session${process.platform === "win32" ? ".exe" : ""}`,
-    import.meta.url,
-  ),
-);
 const floats = z.array(z.number().finite()).max(1176);
 const completeNodeSchema = turnNodeSchema
   .extend({
@@ -65,7 +59,7 @@ export class QuerySessionTransport {
   readonly closed: Promise<void>;
   constructor(
     budgetBytes: number,
-    executable = binary,
+    executable = nativeEnginePath("query"),
     args = [String(budgetBytes)],
   ) {
     this.child = spawn(executable, args, {
@@ -488,6 +482,7 @@ const attributionRow = z.discriminatedUnion("coverage", [
       contributions: attributionSix,
       totalEv: z.number().finite(),
       nodeEv: z.number().finite(),
+      cachedNodeEv: z.number().finite().optional(),
     })
     .strict(),
   z
@@ -522,6 +517,7 @@ const attributionSchema = z
       .length(2),
     visitedNodes: z.number().int().min(1).max(4096),
     exact: z.literal(true),
+    referenceEv: z.literal("frozen-strategy-replay").optional(),
     origin: z.literal("current-node-gross-return-minus-future-own-investment"),
     probabilityTolerance: z.literal(0.0001),
     evAbsoluteToleranceCentibb: z.literal(0.01),
@@ -551,6 +547,7 @@ export function queryNativeAttribution(
     if (
       hash(a.path) !== hash(path) ||
       a.visitedNodes > limit ||
+      Boolean(a.referenceEv) !== (c.version === 9) ||
       !([0, 1] as const).every((p) => {
         const rs = a.sides.find((s) => s.player === p)?.rows;
         if (
@@ -564,9 +561,10 @@ export function queryNativeAttribution(
         return rs.every(
           (r) =>
             r.coverage === "zero-reach" ||
-            (r.probabilities.every(
-              (n) => n >= 0 && n <= 1 + a.probabilityTolerance,
-            ) &&
+            ((r.cachedNodeEv !== undefined) === Boolean(a.referenceEv) &&
+              r.probabilities.every(
+                (n) => n >= 0 && n <= 1 + a.probabilityTolerance,
+              ) &&
               Math.abs(r.probabilities.reduce((s, x) => s + x, 0) - 1) <=
                 a.probabilityTolerance &&
               Math.abs(

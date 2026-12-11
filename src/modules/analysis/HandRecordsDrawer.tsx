@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { gameCall } from "../play/client";
 import type { HandSummary } from "../play/domain";
 import { streetNames } from "../play/domain";
+import { practiceReplayUrl } from "./practice-origin";
 import { StudyDrawer } from "./StudyDrawer";
 
 export function HandRecordsDrawer({
@@ -34,7 +35,7 @@ export function HandRecordsDrawer({
     })
       .then((v) => {
         if (active) {
-          setHands(v);
+          setHands(v.filter((hand) => hand.players === 2 && !hand.sng));
           setError("");
         }
       })
@@ -61,7 +62,7 @@ export function HandRecordsDrawer({
     }
   }
   return (
-    <StudyDrawer open={open} onClose={onClose} title="手牌记录">
+    <StudyDrawer open={open} onClose={onClose} title="HU 手牌记录">
       <div className="study-record-filters">
         <label>
           位置
@@ -69,8 +70,8 @@ export function HandRecordsDrawer({
             value={position}
             onChange={(e) => setPosition(e.target.value)}
           >
-            <option value="">全部位置</option>
-            {["BB", "BTN/SB", "SB", "UTG", "HJ", "CO", "BTN"].map((v) => (
+            <option value="">全部 HU 位置</option>
+            {["BB", "BTN/SB"].map((v) => (
               <option key={v}>{v}</option>
             ))}
           </select>
@@ -102,7 +103,7 @@ export function HandRecordsDrawer({
             key={h.id}
             onClick={() => {
               onClose();
-              navigate(`/solver/real?hand=${encodeURIComponent(h.id)}`);
+              navigate(practiceReplayUrl(h.id, 0));
             }}
           >
             <strong>
@@ -121,13 +122,13 @@ export function HandRecordsDrawer({
             </span>
           </button>
         ))}
-        {!hands.length && <p>当前筛选没有手牌。独立研究仍可直接创建。</p>}
+        {!hands.length && <p>没有符合条件的 HU 牌局。</p>}
       </div>
       <details>
         <summary>记录与导出</summary>
         <p>最近1000手中筛选，最多显示100手。原手与历史报告保留。</p>
         <button onClick={() => void exportHands()}>导出手牌记录</button>
-        <a href="/play">前往练习 / 导入练习备份</a>
+        <a href="/play">前往 HU 练习</a>
       </details>
     </StudyDrawer>
   );

@@ -75,3 +75,30 @@ test("EV pages reject partial replies, mismatched queries and duplicated hands",
     /权重/,
   );
 });
+
+test("compressed replay pages preserve cached EV separately and reject mismatches", async () => {
+  const row = ev.rows[0];
+  assert.equal(row.coverage, "available");
+  const data = {
+    ...ev,
+    referenceEv: "frozen-strategy-replay" as const,
+    rows: [{ ...row, cachedNodeEv: 18.00015 }, ev.rows[1]],
+  };
+  const load = async (offset: number) =>
+    pageAttribution(data, offset, 1, "fixed");
+  assert.deepEqual(await readAttributionPages(load), data);
+  await assert.rejects(
+    readAttributionPages(async (offset) =>
+      offset
+        ? { ...(await load(offset)), referenceEv: undefined }
+        : load(offset),
+    ),
+    /不一致/,
+  );
+  await assert.rejects(
+    readAttributionPages(async (offset) =>
+      pageAttribution({ ...data, rows: ev.rows }, offset, 1, "fixed"),
+    ),
+    /量化缓存/,
+  );
+});

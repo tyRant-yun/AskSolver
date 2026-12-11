@@ -14,6 +14,7 @@ import { HandRecordsDrawer } from "./HandRecordsDrawer";
 import { StudyDrawer } from "./StudyDrawer";
 import { initialStudyPhase } from "./study-routing";
 import { StudyToolbar } from "./StudyToolbar";
+import { HuMaterialPicker } from "./HuMaterialPicker";
 import "./study-theme.css";
 import "./study-experience.css";
 import "./hu-visual-motion.css";
@@ -22,7 +23,9 @@ import "./hu-skins.css";
 import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
+  newStudyDraft,
   restoreStudyDraft,
+  sameFixedStudyInputs,
   sameStudyDraft,
 } from "./study-draft";
 import { ChanceReport } from "./ChanceReport";
@@ -30,23 +33,41 @@ import type { ChanceReportView } from "./chance-report";
 import type { NodeFilters } from "./hand-classification";
 import { rangeText, effectiveStudyRanges } from "./range-text";
 import { StudyLibraryPanel } from "./StudyLibraryPanel";
-import { studyRecordSchema, type StudyRecord } from "./study-library";
+import {
+  studyRecordSchema,
+  type StudyRecord,
+  type PracticeOrigin,
+} from "./study-library";
+import { practiceReplayUrl, practiceSeed } from "./practice-origin";
+import { PracticeOriginStrip } from "./PracticeOriginStrip";
 import {
   usesNativeFile,
   hasStreetMenus,
 } from "../../../contracts/solver/model-capabilities.ts";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { useLocation } from "react-router-dom";
 import { returnKey, draftKey } from "../play/research-navigation";
 import type { ResearchSession, ResearchHypothesis } from "./research-context";
 import { streetNames } from "../play/domain";
-import { connectAnalysis } from "./client";
+import {
+  connectAnalysis,
+  isMountedReference,
+  readFixedReferenceCatalog,
+  type FixedReferenceEntry,
+} from "./client";
 import { Board, ComboCards } from "../../shared/ui";
 import { CardSlots } from "../../shared/CardSlots";
 import { ResearchWorkbench } from "./ResearchWorkbench";
 import type { HuAttribution } from "./HuAttributionView";
 import { attributeFixedAction } from "./hu-action-attribution";
-import { FisherHuWorkbench } from "./FisherHuWorkbench";
+import { HuResearchWorkbench } from "./HuResearchWorkbench";
 
 import { centibb, parseRiverTree } from "./river-tree-draft";
 import { scaleEvRow } from "../../shared/poker-display";
@@ -68,7 +89,7 @@ import type {
 import s from "./RealAnalysisPage.module.css";
 import { ProductNav } from "../play/ProductNav";
 import { gameCall } from "../play/client";
-import type { ResearchSource } from "../play/domain";
+import type { GameAction, HandView, ResearchSource } from "../play/domain";
 import { referenceRanges, rangeNotice } from "../play/review";
 import {
   generalPostflopProfileSchema,
@@ -83,6 +104,7 @@ const HuCrossFlopReport = lazy(() =>
 
 type Workspace = {
   browse?: ResearchView;
+  completedCaseResult?: { solution: Ref; spec: Ref };
   revision: number;
   restricted: boolean;
   cases: RealCase[];
@@ -160,6 +182,9 @@ function formatTree(tree: CaseTree) {
     )
     .join("\n");
 }
+const sameFixedRef = (a: Ref, b: Ref) =>
+  a.id === b.id && a.version === b.version && a.contentHash === b.contentHash;
+
 async function invoke<T>(
   tool:
     | RealTool
@@ -171,22 +196,25 @@ async function invoke<T>(
   attempt = 0,
 ): Promise<T> {
   const connection = await connectAnalysis();
-  const response = await fetch("/api/analysis/call", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "X-Riverline-Session": connection.token,
-    },
-    body: JSON.stringify({
-      tool,
-      input: {
-        workspaceId: connection.workspaceId,
-        requestId: crypto.randomUUID(),
-        expectedRevision: connection.revision,
-        ...input,
+  const response = await fetch(
+    `${connection.apiBase ?? "/api/analysis"}/call`,
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Riverline-Session": connection.token,
       },
-    }),
-  });
+      body: JSON.stringify({
+        tool,
+        input: {
+          workspaceId: connection.workspaceId,
+          requestId: crypto.randomUUID(),
+          expectedRevision: connection.revision,
+          ...input,
+        },
+      }),
+    },
+  );
   const reply = (await response.json()) as Reply;
   if (
     !reply.ok &&
@@ -240,10 +268,18 @@ function replaceStudyLocation(
   unused: string,
   url?: string | URL | null,
 ) {
-  if (url && new URLSearchParams(location.search).get("layout") === "fisher") {
+  const fisher =
+    new URLSearchParams(location.search).get("layout") === "fisher";
+  const mounted = isMountedReference();
+  if (url && (fisher || mounted)) {
     const target = new URL(url, location.href);
-    if (target.origin === location.origin && target.pathname === "/solver/real")
-      target.searchParams.set("layout", "fisher");
+    if (
+      target.origin === location.origin &&
+      target.pathname === "/solver/real"
+    ) {
+      if (fisher) target.searchParams.set("layout", "fisher");
+      if (mounted) target.searchParams.set("reference", "hu-v1");
+    }
     history.replaceState(data, unused, target);
   } else history.replaceState(data, unused, url);
 }
@@ -253,6 +289,10 @@ export function RealAnalysisPage() {
   return <ResearchPage key={route.pathname + route.search} />;
 }
 function ResearchPage() {
+  const mountedReference = isMountedReference();
+  const referenceOnly =
+    mountedReference ||
+    document.documentElement.dataset.riverlineReference === "true";
   const fisherLayout = true;
   const huThemeKey = "riverline.hu.theme.v1";
   const skinKey = "riverline.hu.skin.v1";
@@ -326,32 +366,43 @@ function ResearchPage() {
       /* available for this visit */
     }
   };
+  const day = huVisual === "day";
+  const themeTarget = day ? "切换到夜间" : "切换到日间";
   const themeSwitch = (
-    <div className="hu-theme-switch" role="group" aria-label="工作台配色">
-      <select
-        aria-label="界面风格"
-        value={skin}
-        onChange={(event) => chooseSkin(event.target.value)}
-      >
-        {Object.entries(skinNames).map(([id, name]) => (
-          <option key={id} value={id}>
-            {name}
-          </option>
-        ))}
-      </select>
+    <div className="hu-theme-switch" role="group" aria-label="工作台外观">
+      <HuMaterialPicker
+        selected={skin}
+        options={skinNames}
+        onSelect={chooseSkin}
+      />
       <button
         type="button"
-        aria-pressed={huVisual === "day"}
-        onClick={() => changeHuTheme("day")}
+        className="hu-theme-toggle"
+        aria-label={themeTarget}
+        title={(day ? "当前日间" : "当前夜间") + " · " + themeTarget}
+        onClick={() => changeHuTheme(day ? "matte" : "day")}
       >
-        日间
-      </button>
-      <button
-        type="button"
-        aria-pressed={huVisual !== "day"}
-        onClick={() => changeHuTheme("matte")}
-      >
-        夜间
+        <svg
+          aria-hidden="true"
+          focusable="false"
+          width="16"
+          height="16"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.65"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+        >
+          {day ? (
+            <>
+              <circle cx="12" cy="12" r="4" />
+              <path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.4 1.4m11.2 11.2L19 19M5 19l1.4-1.4m11.2-11.2L19 5" />
+            </>
+          ) : (
+            <path d="M20.9 13.34A8.5 8.5 0 0 1 10.66 3.1 8.5 8.5 0 1 0 20.9 13.34Z" />
+          )}
+        </svg>
       </button>
     </div>
   );
@@ -380,6 +431,23 @@ function ResearchPage() {
     initialStudyPhase(location.search),
   );
   const [libraryOpen, setLibraryOpen] = useState(false);
+  const [referenceEntry, setReferenceEntry] =
+    useState<FixedReferenceEntry | null>();
+  useEffect(() => {
+    if (!libraryOpen || referenceOnly || referenceEntry !== undefined) return;
+    let active = true;
+    void readFixedReferenceCatalog().then(
+      (entry) => {
+        if (active) setReferenceEntry(entry);
+      },
+      () => {
+        if (active) setReferenceEntry(null);
+      },
+    );
+    return () => {
+      active = false;
+    };
+  }, [libraryOpen, referenceOnly, referenceEntry]);
   const [preferredPreflop, setPreflopDataset] = useState<
     PreflopStudySource | undefined
   >(
@@ -425,7 +493,7 @@ function ResearchPage() {
     () =>
       studyTemplates.find(
         (t) => t.id === new URLSearchParams(location.search).get("template"),
-      )?.input.name ?? "独立研究",
+      )?.input.name ?? newStudyDraft.name,
   );
   const studyId = useRef(new URLSearchParams(location.search).get("study"));
   const studyLoading = useRef(!!studyId.current);
@@ -472,6 +540,13 @@ function ResearchPage() {
   );
   const [practiceSource, setPracticeSource] = useState<ResearchSource>();
   const [researchNote, setResearchNote] = useState("");
+  const [linkedPractice, setLinkedPractice] = useState<PracticeOrigin>();
+  const [practiceEvent, setPracticeEvent] = useState<GameAction>();
+  const [practiceError, setPracticeError] = useState("");
+  const directPractice = useRef(
+    new URLSearchParams(location.search).get("from") === "hu-practice" &&
+      new URLSearchParams(location.search).has("source"),
+  );
   const [sourceExpanded, setSourceExpanded] = useState(
     !(
       new URLSearchParams(location.search).get("case") ||
@@ -482,20 +557,25 @@ function ResearchPage() {
   const sourceId = useRef(
     new URLSearchParams(location.search).get("source") ?? "",
   );
+  const [caseSaveConflict, setCaseSaveConflict] = useState<string>();
+  const actionInFlight = useRef(false);
   const [workspace, setWorkspace] = useState<Workspace>(),
     [draft, setDraft] = useState(() => ({
-      ...initial,
+      ...newStudyDraft,
       ...studyTemplates.find(
         (t) => t.id === new URLSearchParams(location.search).get("template"),
       )?.input,
     })),
     [selected, setSelected] = useState<RealCase>(),
     [spec, setSpec] = useState<RealSpec>(),
+    [preferCuda, setPreferCuda] = useState(false),
     [builtTree, setBuiltTree] = useState<{
       draftKey: string;
       caseHash: string;
       estimatedBytes: number;
       memoryLimitBytes: number;
+      cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
+      cudaConfigured?: boolean;
     }>(),
     [solution, setSolution] = useState<RealSolution>(),
     [solutionSpec, setSolutionSpec] = useState<RealSpec>(),
@@ -516,9 +596,24 @@ function ResearchPage() {
     [queryTick, setQueryTick] = useState(0),
     [hero, setHero] = useState("AdAc");
   const activePath = usesTurnPath(solution?.queryModel) ? turnPath : path;
+  const nodeKey = solution
+    ? JSON.stringify([solution.ref.id, solution.ref.contentHash, activePath])
+    : "";
+  const resolvedSeatNode = useRef("");
+  const activeNodeKey = useRef("");
+  const nodeEpoch = useRef(0);
+  useLayoutEffect(() => {
+    activeNodeKey.current = nodeKey;
+    ++nodeEpoch.current;
+    return () => {
+      activeNodeKey.current = "";
+      ++nodeEpoch.current;
+    };
+  }, [nodeKey]);
   const query =
     resultQuery &&
     solution &&
+    resultQuery.solution.id === solution.ref.id &&
     resultQuery.solution.contentHash === solution.ref.contentHash &&
     resultQuery.player === player &&
     JSON.stringify(resultQuery.node.path) === JSON.stringify(activePath)
@@ -549,6 +644,7 @@ function ResearchPage() {
       )
         return;
       setSelected(c);
+      setCaseSaveConflict(undefined);
       if (selectedId.current !== c.ref.id) {
         ++openTicket.current;
         solutionId.current = "";
@@ -634,17 +730,28 @@ function ResearchPage() {
   }
   async function sync() {
     if (!researchReady.current || studyLoading.current) return;
+    const requestedCaseId = selectedId.current;
+    const requestedSolutionId = solutionId.current;
+    const caseTicket = loadTicket.current;
     const state = await invoke<Workspace>("real_workspace_get", {
-      ...(selectedId.current
+      ...(requestedCaseId
         ? {
             caseId: pinnedCase.current
               ? `${pinnedCase.current.id}@${pinnedCase.current.version}`
-              : selectedId.current,
+              : requestedCaseId,
           }
         : {}),
-      ...(solutionId.current ? { solutionId: solutionId.current } : {}),
+      ...(requestedSolutionId ? { solutionId: requestedSolutionId } : {}),
     });
-    if (!alive.current || !researchReady.current) return;
+    // Discard a poll that began before a save or deliberate case change.
+    if (
+      !alive.current ||
+      !researchReady.current ||
+      caseTicket !== loadTicket.current ||
+      requestedCaseId !== selectedId.current ||
+      requestedSolutionId !== solutionId.current
+    )
+      return;
     restricted.current = state.restricted;
     setWorkspace(state);
     if (state.restricted) {
@@ -684,7 +791,12 @@ function ResearchPage() {
       setMessage("该固定解不在当前恢复的工作区中，已清除旧结果显示。");
     }
     const current = state.selectedCase;
-    if (current && current.ref.contentHash !== loaded.current && !dirty.current)
+    if (
+      current &&
+      current.ref.contentHash !== loaded.current &&
+      !dirty.current &&
+      !studyId.current
+    )
       await adopt(current);
     if (
       !solutionId.current &&
@@ -692,6 +804,7 @@ function ResearchPage() {
       !dirty.current &&
       current &&
       state.browse &&
+      !studyId.current &&
       !routeSession.current &&
       loaded.current === current.ref.contentHash
     )
@@ -701,19 +814,32 @@ function ResearchPage() {
       const job = state.jobs.find((j) => j.ref.id === tracking.jobId),
         jobSpec = state.specs.find((sp) => sp.ref.id === job?.spec.id);
       if (
-        job?.result &&
-        jobSpec?.situation.id === selectedId.current &&
+        job?.status === "completed" &&
+        job.result &&
+        jobSpec &&
+        sameFixedRef(job.spec, jobSpec.ref) &&
+        jobSpec.situation.id === selectedId.current &&
         (!tracking.caseHash ||
           tracking.caseHash === jobSpec.situation.contentHash) &&
         loaded.current === jobSpec.situation.contentHash
       ) {
         tracking.opened = true;
-        await openSolution(job.result.id, jobSpec.situation.contentHash);
+        await openSolution(
+          job.result.id,
+          jobSpec.situation.contentHash,
+          studyId.current ? null : undefined,
+          {
+            solution: job.result,
+            spec: job.spec,
+            caseRef: jobSpec.situation,
+          },
+        );
       }
     }
   }
   useEffect(() => {
-    if (!sourceId.current || routeSession.current) return;
+    if (!sourceId.current || routeSession.current || directPractice.current)
+      return;
     let active = true;
     void gameCall<ResearchSource>("game_study_get", {
       studyId: sourceId.current,
@@ -804,6 +930,39 @@ function ResearchPage() {
       active = false;
     };
   }, []);
+  useEffect(() => {
+    const id =
+      linkedPractice?.sourceId ??
+      (directPractice.current ? sourceId.current : "");
+    if (!id || (practiceSource?.id === id && practiceEvent)) return;
+    let active = true;
+    setPracticeError("");
+    void (async () => {
+      const source = await gameCall<ResearchSource>("game_study_get", {
+        studyId: id,
+      });
+      const hand = await gameCall<HandView>("game_get", {
+        handId: source.handId,
+      });
+      const { draft: fromHand, event } = practiceSeed(source, hand);
+      if (linkedPractice && source.handHash !== linkedPractice.handHash)
+        throw Error("保存的来源与原牌局不一致，未替换原始事实。");
+      if (!active) return;
+      if (!linkedPractice) {
+        dirty.current = true;
+        setDraft(fromHand);
+        setStudyName(fromHand.name);
+        setInputsCollapsed(false);
+      }
+      setPracticeEvent(event);
+      setPracticeSource(source);
+    })().catch((e) => {
+      if (active) setPracticeError(String(e));
+    });
+    return () => {
+      active = false;
+    };
+  }, [linkedPractice]);
   useEffect(() => {
     alive.current = true;
     let inFlight = false;
@@ -915,7 +1074,9 @@ function ResearchPage() {
         }),
       );
       if (!active) return;
+      setMessage("正在打开已保存的研究…");
       setStudy(record);
+      setLinkedPractice(record.practiceOrigin);
       setStudyName(record.name);
       preflopSource.current = record.input.draft.preflopSource ?? "";
       if (record.input.caseRef) {
@@ -926,24 +1087,62 @@ function ResearchPage() {
       const restored = restoreStudyDraft(h.draft);
       setDraft(restored);
       dirty.current =
-        !h.caseRef || !sameStudyDraft(restored, loadedDraft.current);
-      if (h.view && !dirty.current) {
-        await openSolution(h.view.solution.id, undefined, h.view);
-        setInputsCollapsed(true);
+        !h.caseRef || !sameFixedStudyInputs(restored, loadedDraft.current);
+      let opened = false;
+      let resultError: string | undefined;
+      try {
+        if (h.caseRef && !dirty.current && active) {
+          let candidate: { solution: Ref; spec?: Ref } | undefined;
+          if (h.view) candidate = { solution: h.view.solution };
+          else if (h.jobId) {
+            // Look up this job directly; the workspace list only exposes a short tail.
+            const job = await invoke<RealJob>("real_analysis_get", {
+              jobId: h.jobId,
+            });
+            if (job.status === "completed" && job.result)
+              candidate = { solution: job.result, spec: job.spec };
+          } else if (!record.copiedFrom) {
+            const state = await invoke<Workspace>("real_workspace_get", {
+              caseId: `${h.caseRef.id}@${h.caseRef.version}`,
+            });
+            if (
+              state.selectedCase &&
+              sameFixedRef(state.selectedCase.ref, h.caseRef)
+            )
+              candidate = state.completedCaseResult;
+          }
+          if (candidate && active) {
+            opened = await openSolution(
+              candidate.solution.id,
+              h.caseRef.contentHash,
+              h.view ?? null,
+              { ...candidate, caseRef: h.caseRef },
+            );
+          }
+        }
+      } catch (error) {
+        resultError = `保留已保存输入；固定解暂未打开：${String(error)}`;
       }
+      if (!active) return;
       follow.current =
         h.jobId && h.caseRef
           ? {
               jobId: h.jobId,
               caseHash: h.caseRef.contentHash,
-              opened: !!h.view,
+              opened: opened || !!h.view || !!resultError,
             }
           : undefined;
       studyLoading.current = false;
       await sync();
-      setMessage("独立研究已恢复；保存记录与固定解均来自当前工作区。");
+      if (!active) return;
+      if (resultError) setMessage(resultError);
+      else if (!opened && !solutionId.current)
+        setMessage("已恢复研究输入；当前没有可直接打开的匹配固定解。");
     })().catch((e) => {
-      if (active) setMessage(String(e));
+      if (active) {
+        studyLoading.current = false;
+        setMessage(String(e));
+      }
     });
     return () => {
       active = false;
@@ -986,6 +1185,11 @@ function ResearchPage() {
         jobId: !dirty.current ? follow.current?.jobId : undefined,
       },
       copiedFrom: copy ? solution?.ref : study?.copiedFrom,
+      practiceOrigin:
+        linkedPractice ??
+        (directPractice.current && practiceSource
+          ? { sourceId: practiceSource.id, handHash: practiceSource.handHash }
+          : undefined),
     });
     setStudy(record);
     studyId.current = record.id;
@@ -1252,6 +1456,8 @@ function ResearchPage() {
     };
   }, []);
   const run = async (task: () => Promise<unknown>) => {
+    if (actionInFlight.current) return;
+    actionInFlight.current = true;
     setBusy(true);
     setMessage("正在处理，请稍候…");
     try {
@@ -1260,10 +1466,11 @@ function ResearchPage() {
     } catch (e) {
       setMessage(String(e));
     } finally {
+      actionInFlight.current = false;
       setBusy(false);
     }
   };
-  async function saveCase() {
+  async function saveCase(asCopy = false) {
     if (researchRef.current) {
       setResearchMode("hypothesis");
     }
@@ -1272,7 +1479,7 @@ function ResearchPage() {
     const pot = centibb(draft.pot),
       stack = centibb(draft.stack);
     const createNew =
-      !selected || !!routeSession.current || !!study?.copiedFrom;
+      asCopy || !selected || !!routeSession.current || !!study?.copiedFrom;
     const payload = {
       name: draft.name,
       board: effective.board,
@@ -1348,17 +1555,31 @@ function ResearchPage() {
           : {}),
       ranges: effective.ranges.map((r) => r.weights),
     };
-    const c = !createNew
-      ? await invoke<RealCase>("real_case_revise", {
+    let c: RealCase;
+    if (createNew) {
+      c = await invoke<RealCase>("real_case_create", payload);
+    } else {
+      try {
+        c = await invoke<RealCase>("real_case_revise", {
           ...payload,
           caseId: `${selected!.ref.id}@${selected!.ref.version}`,
-        })
-      : await invoke<RealCase>("real_case_create", payload);
+        });
+      } catch (error) {
+        if (String(error).includes("REVISION_CONFLICT · 局面版本已更新")) {
+          dirty.current = true;
+          setCaseSaveConflict(selected!.ref.id);
+          throw Error("局面已有更新。当前草稿仍在此页，未覆盖已保存的版本。");
+        }
+        throw error;
+      }
+    }
+    setCaseSaveConflict(undefined);
     dirty.current = false;
     await adopt(c);
     setDraft(rawDraft);
     if (
       !routeSession.current &&
+      !isPracticeOrigin &&
       practiceSource?.eligible &&
       practiceSource.root?.board.join() === c.board.join()
     ) {
@@ -1405,6 +1626,8 @@ function ResearchPage() {
       reason?: string;
       estimatedBytes: number;
       memoryLimitBytes: number;
+      cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
+      cudaConfigured?: boolean;
     }>("real_preflight", { specId: fixed.ref.id });
     if (check.supported)
       setBuiltTree({
@@ -1412,6 +1635,8 @@ function ResearchPage() {
         caseHash: current.ref.contentHash,
         estimatedBytes: check.estimatedBytes,
         memoryLimitBytes: check.memoryLimitBytes,
+        cpuMemory: check.cpuMemory,
+        cudaConfigured: check.cudaConfigured,
       });
     else setBuiltTree(undefined);
     setMessage(
@@ -1426,6 +1651,7 @@ function ResearchPage() {
     if (!current) throw Error("请先固定规格并预检");
     const j = await invoke<RealJob>("real_analysis_start", {
       specId: current.ref.id,
+      ...(builtTree?.cudaConfigured && preferCuda ? { preferCuda: true } : {}),
     });
     setMessage(`真实作业已保存：${statuses[j.status]}。刷新页面不会取消计算。`);
     return j;
@@ -1445,8 +1671,9 @@ function ResearchPage() {
   async function openSolution(
     id: string,
     autoCaseHash?: string,
-    explicitView?: ResearchView,
-  ) {
+    explicitView?: ResearchView | null,
+    expected?: { solution: Ref; spec?: Ref; caseRef: Ref },
+  ): Promise<boolean> {
     if (routeSession.current) {
       setBrowseStatus("正在保存研究位置与草稿…");
       desiredSave.current = "";
@@ -1458,17 +1685,28 @@ function ResearchPage() {
     const source = await invoke<RealSpec>("artifact_inspect", {
       artifactId: `${result.spec.id}@${result.spec.version}`,
     });
+    if (
+      expected &&
+      (!sameFixedRef(expected.solution, result.ref) ||
+        (expected.spec && !sameFixedRef(expected.spec, result.spec)) ||
+        !sameFixedRef(result.spec, source.ref) ||
+        !sameFixedRef(expected.caseRef, source.situation) ||
+        result.execution !== "completed" ||
+        result.availability !== "available")
+    )
+      throw Error("固定解与已保存局面不一致，未替换研究。");
     const saved =
-      explicitView ??
-      (routeSession.current
-        ? null
-        : await invoke<ResearchView | null>("real_browse_get", {
-            solutionId: id,
-          }));
+      explicitView !== undefined
+        ? explicitView
+        : routeSession.current
+          ? null
+          : await invoke<ResearchView | null>("real_browse_get", {
+              solutionId: id,
+            });
     if (!alive.current || restricted.current || ticket !== openTicket.current)
-      return;
+      return false;
     if (autoCaseHash && (dirty.current || loaded.current !== autoCaseHash))
-      return;
+      return false;
     setReportView(saved?.report);
     setNodeFilters(
       saved?.filters
@@ -1490,11 +1728,21 @@ function ResearchPage() {
     heroChosen.current = !!saved;
     lastSaved.current = saved ? JSON.stringify(saved) : "";
     setQuery(undefined);
+    // Reopening the same saved node still needs to repopulate the cleared query.
+    setQueryTick((tick) => tick + 1);
     setPath(saved?.path ?? []);
     setTurnPath(saved?.turnPath ?? []);
     setPathLabels(saved?.labels ?? []);
     setHand(saved?.hand ?? "");
     setOffset(saved?.offset ?? 0);
+    // A saved view may intentionally inspect the other seat at this exact node.
+    resolvedSeatNode.current = saved
+      ? JSON.stringify([
+          result.ref.id,
+          result.ref.contentHash,
+          usesTurnPath(result.queryModel) ? saved.turnPath : saved.path,
+        ])
+      : "";
     setPlayer(saved?.player ?? 0);
     setMatrixMetric(saved?.metric ?? "strategy");
     setShowAll(saved?.showAll ?? false);
@@ -1506,6 +1754,7 @@ function ResearchPage() {
           : "已读取固定真实解，质量目标达标。"
         : "执行已结束，但预算内未达到所请求的质量目标。请结合指标使用。",
     );
+    return true;
   }
   useEffect(() => {
     let active = true;
@@ -1520,7 +1769,41 @@ function ResearchPage() {
     const turn = usesTurnPath(solution.queryModel),
       tool = turn ? "real_turn_solution_query" : "real_solution_query",
       nodePath = turn ? turnPath : path;
+    const isCurrent = () =>
+      active &&
+      !restricted.current &&
+      activeNodeKey.current === nodeKey &&
+      solutionId.current === solution.ref.id;
+    const matches = (result: Query) =>
+      result.solution.id === solution.ref.id &&
+      result.solution.contentHash === solution.ref.contentHash &&
+      JSON.stringify(result.node.path) === JSON.stringify(nodePath) &&
+      result.player === player;
     const read = async () => {
+      if (resolvedSeatNode.current !== nodeKey) {
+        // Resolve the actual child actor before showing or fetching a matrix.
+        // Chance and terminal nodes have no actor and keep the inspected seat.
+        resolvedSeatNode.current = "";
+        const meta = await invoke<Query>(tool, {
+          solutionId: solution.ref.id,
+          path: nodePath,
+          player,
+          limit: 1,
+          inRangeOnly: true,
+        });
+        if (!isCurrent()) return;
+        if (!matches(meta)) throw Error("返回节点与目标路径不一致。");
+        resolvedSeatNode.current = nodeKey;
+        const actor =
+          meta.node.terminal || meta.node.kind === "chance"
+            ? null
+            : meta.node.actor;
+        if ((actor === 0 || actor === 1) && actor !== player) {
+          setPlayer(actor);
+          setOffset(0);
+          return;
+        }
+      }
       const [q, m] = await Promise.all([
         invoke<Query>(tool, {
           solutionId: solution.ref.id,
@@ -1539,13 +1822,11 @@ function ResearchPage() {
           inRangeOnly: true,
         }),
       ]);
+      if (!isCurrent()) return;
+      if (!matches(q) || !matches(m)) throw Error("返回节点与目标路径不一致。");
       // A wide solution's first page already contains the global aggregate.
       // Show its decision and Hero query before fetching the remaining matrix.
-      if (
-        usesNativeFile(solution.queryModel) &&
-        active &&
-        !restricted.current
-      ) {
+      if (usesNativeFile(solution.queryModel) && isCurrent()) {
         setQuery(q);
         setQueryLoading(false);
         setAggregate(q.aggregate!);
@@ -1558,8 +1839,7 @@ function ResearchPage() {
         }
       }
       while (
-        active &&
-        !restricted.current &&
+        isCurrent() &&
         m.nextOffset !== null &&
         m.nextOffset !== undefined
       ) {
@@ -1571,9 +1851,12 @@ function ResearchPage() {
           limit: turn ? 100 : 200,
           inRangeOnly: true,
         });
+        if (!isCurrent()) return;
+        if (!matches(next)) throw Error("返回矩阵与目标路径不一致。");
         m.items.push(...next.items);
         m.nextOffset = next.nextOffset;
       }
+      if (!isCurrent()) return;
       const a = turn
         ? q.aggregate!
         : await invoke<Aggregate>("real_range_aggregate", {
@@ -1584,8 +1867,9 @@ function ResearchPage() {
       return { q, m, a };
     };
     void read()
-      .then(({ q, m, a }) => {
-        if (active && !restricted.current) {
+      .then((result) => {
+        if (result && isCurrent()) {
+          const { q, m, a } = result;
           setQuery(q);
           setQueryLoading(false);
           setAggregate(a);
@@ -1602,7 +1886,7 @@ function ResearchPage() {
         }
       })
       .catch((e) => {
-        if (active) {
+        if (isCurrent()) {
           setQueryLoading(false);
           setMatrixLoading(false);
           setNodeError(
@@ -1779,11 +2063,21 @@ function ResearchPage() {
     url.searchParams.delete("job");
     replaceStudyLocation(null, "", url.pathname + url.search);
     setDraft((old) => ({ ...old, [key]: value }));
+    if (
+      key !== "name" &&
+      key !== "maxSeconds" &&
+      key !== "maxIterations" &&
+      key !== "targetQuality"
+    ) {
+      setMessage((previous) =>
+        previous.includes("预检通过") ? "输入已变更，请重新预检。" : previous,
+      );
+    }
     if (key === "name" && typeof value === "string" && !researchRef.current)
       setStudyName(value);
   };
   function loadTemplate(template: StudyTemplate) {
-    if (routeSession.current) {
+    if (routeSession.current || isPracticeOrigin) {
       window.location.assign(
         `/solver/real?new=1&template=${encodeURIComponent(template.id)}`,
       );
@@ -1792,6 +2086,10 @@ function ResearchPage() {
     preflopSource.current = "";
     follow.current = undefined;
     sourceId.current = "";
+    directPractice.current = false;
+    setLinkedPractice(undefined);
+    setPracticeEvent(undefined);
+    setPracticeError("");
     selectedId.current = "";
     loaded.current = "";
     solutionId.current = "";
@@ -1811,7 +2109,7 @@ function ResearchPage() {
     setPath([]);
     setTurnPath([]);
     setPathLabels([]);
-    setDraft({ ...initial, ...template.input });
+    setDraft({ ...newStudyDraft, ...template.input });
     setStudyName(template.input.name ?? template.name);
     setRangeContext((v) => v + 1);
     setPhase("postflop");
@@ -1835,6 +2133,10 @@ function ResearchPage() {
     const { id: _, ...example } = researchExamples[index];
     follow.current = undefined;
     sourceId.current = "";
+    directPractice.current = false;
+    setLinkedPractice(undefined);
+    setPracticeEvent(undefined);
+    setPracticeError("");
     selectedId.current = "";
     loaded.current = "";
     dirty.current = true;
@@ -1853,6 +2155,11 @@ function ResearchPage() {
     replaceStudyLocation(null, "", "/solver/real");
     setMessage("研究输入已加载。点击开始分析，由本机引擎计算结果。");
   }
+  const isPracticeOrigin = directPractice.current || !!linkedPractice;
+  const practiceBack = practiceSource
+    ? practiceReplayUrl(practiceSource.handId, practiceSource.sequence)
+    : "/play";
+  const sourcePending = directPractice.current && !practiceSource;
   const origin = research?.origin;
   const targetBoard =
     researchMode === "hypothesis" && dirty.current
@@ -1878,6 +2185,93 @@ function ResearchPage() {
     ? nodeActionSizeContext(solution?.queryModel, query.node, displayBlind)
     : undefined;
   const nodeLabel = (action: string) => label(action, sizeContext);
+  const lastStep = activePath[activePath.length - 1];
+  const previousActionIndex =
+    typeof lastStep === "number"
+      ? lastStep
+      : lastStep?.kind === "action"
+        ? lastStep.index
+        : undefined;
+  const loadPriorAction =
+    solution && previousActionIndex !== undefined
+      ? async () => {
+          const parentPath = activePath.slice(0, -1);
+          const tool = usesTurnPath(solution.queryModel)
+            ? "real_turn_solution_query"
+            : "real_solution_query";
+          const epoch = nodeEpoch.current;
+          const stillCurrent = () =>
+            !restricted.current &&
+            nodeEpoch.current === epoch &&
+            activeNodeKey.current === nodeKey &&
+            solutionId.current === solution.ref.id;
+          const read = (seat: 0 | 1, offset: number, limit: number) =>
+            invoke<Query>(tool, {
+              solutionId: solution.ref.id,
+              path: parentPath,
+              player: seat,
+              offset,
+              limit,
+              inRangeOnly: true,
+            });
+          const matchesParent = (q: Query) =>
+            q.solution.id === solution.ref.id &&
+            q.solution.contentHash === solution.ref.contentHash &&
+            JSON.stringify(q.node.path) === JSON.stringify(parentPath);
+          if (!stillCurrent()) return;
+          const parent = await read(0, 0, 1);
+          if (!stillCurrent() || !matchesParent(parent)) return;
+          const actor = parent.node.actor;
+          const action = parent.node.actions[previousActionIndex];
+          if ((actor !== 0 && actor !== 1) || !action || parent.node.terminal)
+            return;
+          const comboContributions: {
+            combo: string;
+            reach: number;
+            frequency: number;
+          }[] = [];
+          let offset: number | null = 0;
+          do {
+            const page: Query = await read(actor, offset, 100);
+            if (
+              !stillCurrent() ||
+              !matchesParent(page) ||
+              page.player !== actor
+            )
+              return;
+            for (const row of page.items) {
+              const reach = row.ownReachWeight;
+              if (!Number.isFinite(reach) || reach < 0) return;
+              if (reach === 0) continue;
+              const mix = row.allocation;
+              // Never normalize a partially available positive-reach range.
+              if (
+                row.availability !== "available" ||
+                !mix ||
+                mix.length !== parent.node.actions.length ||
+                mix.some((p) => !Number.isFinite(p) || p < 0 || p > 1)
+              )
+                return;
+              const frequency = mix[previousActionIndex];
+              if (frequency > 0)
+                comboContributions.push({ combo: row.combo, reach, frequency });
+            }
+            offset = page.nextOffset ?? null;
+          } while (offset !== null);
+          return {
+            actor,
+            action: label(
+              action,
+              nodeActionSizeContext(
+                solution.queryModel,
+                parent.node,
+                displayBlind,
+              ),
+            ),
+            comboContributions,
+          };
+        }
+      : undefined;
 
   const originalPath = origin?.original
     ? origin.original.turnPath.length
@@ -1966,10 +2360,18 @@ function ResearchPage() {
     setResearchConflict(false);
     setResearch(copy);
   }
-  const conflict =
+  const newerCase =
     workspace?.selectedCase &&
     selected &&
-    workspace.selectedCase.ref.contentHash !== selected.ref.contentHash;
+    workspace.selectedCase.ref.id === selected.ref.id &&
+    workspace.selectedCase.ref.version > selected.ref.version
+      ? workspace.selectedCase
+      : undefined;
+  const conflict =
+    !!selected &&
+    Boolean(
+      (dirty.current && newerCase) || caseSaveConflict === selected.ref.id,
+    );
   const showingDraft =
     !!research &&
     researchMode === "hypothesis" &&
@@ -2021,10 +2423,10 @@ function ResearchPage() {
               <a href="/play">练习</a>
             </nav>
             <div className="hu-nav-controls">
-              {themeSwitch}
               <button type="button" onClick={() => setRecordsOpen(true)}>
                 手牌记录
               </button>
+              {themeSwitch}
             </div>
           </header>
           <header className="hu-compact-bar" aria-label="HU 快捷工具">
@@ -2049,15 +2451,24 @@ function ResearchPage() {
               <button
                 type="button"
                 onClick={() => {
+                  if (mountedReference) {
+                    location.assign("/solver/real");
+                    return;
+                  }
                   setHuToolsOpen(false);
                   setLibraryOpen(true);
                 }}
               >
-                打开研究
+                {mountedReference ? "返回研究工作台" : "打开研究"}
               </button>
               <button
                 type="button"
-                disabled={!!handStudy.handId && !handStudy.sessionId}
+                disabled={
+                  referenceOnly || (!!handStudy.handId && !handStudy.sessionId)
+                }
+                title={
+                  referenceOnly ? "固定参考只读；修改请回主工作台" : undefined
+                }
                 onClick={() => {
                   setHuToolsOpen(false);
                   setPhase("postflop");
@@ -2069,6 +2480,7 @@ function ResearchPage() {
               <button
                 type="button"
                 disabled={
+                  referenceOnly ||
                   phase === "preflop" ||
                   busy ||
                   (!!handStudy.handId && !handStudy.sessionId)
@@ -2084,7 +2496,7 @@ function ResearchPage() {
               >
                 保存研究
               </button>
-              {phase === "postflop" && (
+              {phase === "postflop" && !referenceOnly && (
                 <button
                   type="button"
                   aria-expanded={huToolsOpen}
@@ -2103,6 +2515,7 @@ function ResearchPage() {
           <ProductNav />
 
           <StudyToolbar
+            configuring={fixedEditor}
             name={
               handStudy.hand
                 ? `原手第 ${handStudy.hand.number} 手 · 决定 ${(handStudy.decision ?? 0) + 1}`
@@ -2111,7 +2524,9 @@ function ResearchPage() {
                   : studyName || draft.name
             }
             phase={phase}
-            inputAvailable={!handStudy.handId || !!handStudy.sessionId}
+            inputAvailable={
+              !sourcePending && (!handStudy.handId || !!handStudy.sessionId)
+            }
             onLibrary={() => setLibraryOpen(true)}
             onConfig={() => {
               setPhase("postflop");
@@ -2126,12 +2541,19 @@ function ResearchPage() {
               })
             }
             busy={busy}
+            appearance={themeSwitch}
           >
-            {themeSwitch}
             <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
             {practiceSource && !research && (
               <a
-                href={`/hands?hand=${practiceSource.handId}&decision=${practiceSource.sequence}`}
+                href={
+                  isPracticeOrigin
+                    ? practiceBack
+                    : "/hands?hand=" +
+                      encodeURIComponent(practiceSource.handId) +
+                      "&decision=" +
+                      practiceSource.sequence
+                }
               >
                 返回原手牌
               </a>
@@ -2169,6 +2591,10 @@ function ResearchPage() {
             setStudy(undefined);
             studyId.current = null;
             sourceId.current = "";
+            directPractice.current = false;
+            setLinkedPractice(undefined);
+            setPracticeEvent(undefined);
+            setPracticeError("");
             selectedId.current = "";
             loaded.current = "";
             follow.current = undefined;
@@ -2206,6 +2632,19 @@ function ResearchPage() {
         title="研究库"
         label="打开研究面板"
       >
+        {!referenceOnly && referenceEntry && (
+          <section className={s.fixedReferenceCard} aria-label="预计算固定参考">
+            <div>
+              <strong>预计算固定参考</strong>
+              <small>
+                只读 · 总 NashConv {(referenceEntry.quality * 100).toFixed(3)}%
+              </small>
+            </div>
+            <a href={referenceEntry.url} target="_blank" rel="noopener">
+              {referenceEntry.name} ↗
+            </a>
+          </section>
+        )}
         <StudyLibraryTabs
           onTemplate={loadTemplate}
           onPreset={(player, weights) => {
@@ -2239,18 +2678,19 @@ function ResearchPage() {
           saved={
             <>
               {" "}
-              {!routeSession.current && !practiceSource && (
-                <StudyLibraryPanel
-                  current={study}
-                  name={studyName}
-                  onName={setStudyName}
-                  onSave={saveStudy}
-                  call={invoke}
-                  onNew={() => {
-                    location.href = "/solver/real";
-                  }}
-                />
-              )}
+              {!routeSession.current &&
+                (!practiceSource || isPracticeOrigin) && (
+                  <StudyLibraryPanel
+                    current={study}
+                    name={studyName}
+                    onName={setStudyName}
+                    onSave={saveStudy}
+                    call={invoke}
+                    onNew={() => {
+                      location.href = "/solver/real";
+                    }}
+                  />
+                )}
             </>
           }
           examples={
@@ -2490,12 +2930,50 @@ function ResearchPage() {
         {routeSession.current && !research && (
           <p role="status">{message || "正在恢复固定原决策与研究会话…"}</p>
         )}
-        {practiceSource && !research && (
+        {practiceSource && !research && !isPracticeOrigin && (
           <p className={s.warning}>
             旧入口未固定报告版本；返回原手后可从指定报告重新进入。
           </p>
         )}
-        {practiceSource && (
+        {isPracticeOrigin && practiceError && (
+          <p role="alert">
+            原牌局来源未能读取：{practiceError}{" "}
+            <a href={practiceBack}>返回练习</a>
+          </p>
+        )}
+        {sourcePending && !practiceError && (
+          <p role="status">正在核对原牌局与所选决策…</p>
+        )}
+        {isPracticeOrigin && practiceSource && practiceEvent && (
+          <PracticeOriginStrip
+            source={practiceSource}
+            event={practiceEvent}
+            back={practiceBack}
+            onReference={
+              fixedEditor && practiceSource.root?.heroPlayer !== undefined
+                ? () => {
+                    const source = practiceSource;
+                    const root = source.root!;
+                    const ranges = referenceRanges(
+                      root.board,
+                      source.snapshot.heroCards,
+                      root.heroPlayer!,
+                      "standard",
+                    );
+                    if (!draft.oop.trim()) update("oop", rangeText(ranges[0]));
+                    if (!draft.ip.trim()) update("ip", rangeText(ranges[1]));
+                    setMessage(
+                      "已为留空一方填入参考假设。它不是原手真实范围，也未按翻前行动条件化。",
+                    );
+                  }
+                : undefined
+            }
+            referenceDisabled={
+              busy || (!!draft.oop.trim() && !!draft.ip.trim())
+            }
+          />
+        )}
+        {practiceSource && !isPracticeOrigin && (
           <details
             className={s.source}
             open={sourceExpanded}
@@ -2614,28 +3092,53 @@ function ResearchPage() {
         <div
           className={`${s.layout} ${inputsCollapsed ? s.wide : ""}${fixedEditor ? " hu-editor-layout" : ""}`}
         >
-          {conflict && (
-            <p role="alert">
-              MCP或另一入口已更新输入；当前草稿保留。
+          {conflict && !inputsCollapsed && (
+            <div role="alert">
+              <p>
+                其他入口已保存新版本。当前草稿保留在此页，尚未覆盖任何版本。
+                接收最新版本会替换当前草稿。
+              </p>
               <button
-                onClick={() => {
-                  dirty.current = false;
-                  void adopt(workspace!.selectedCase!);
-                }}
+                type="button"
+                disabled={busy}
+                onClick={() =>
+                  void run(async () => {
+                    const current = await saveCase(true);
+                    await freeze(current);
+                  })
+                }
               >
-                接收最新版本
+                保留草稿另存局面并预检
               </button>
-            </p>
+              {newerCase && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  title="放弃此页未保存的改动"
+                  onClick={() =>
+                    void run(async () => {
+                      const latest = await readCase(newerCase.ref);
+                      dirty.current = false;
+                      await adopt(latest);
+                    })
+                  }
+                >
+                  接收最新版本
+                </button>
+              )}
+            </div>
           )}
           <StudyEditor
             open={
               !inputsCollapsed &&
+              !studyLoading.current &&
+              !sourcePending &&
               phase === "postflop" &&
               (!handStudy.handId || !!handStudy.sessionId)
             }
             draft={draft}
             update={update}
-            busy={busy || practiceSource?.eligible === false}
+            busy={busy || practiceSource?.eligible === false || sourcePending}
             rangeContext={JSON.stringify([
               rangeContext,
               selected?.ref.contentHash,
@@ -2651,6 +3154,8 @@ function ResearchPage() {
             }
             onAnalyze={() => void run(analyze)}
             treeCheck={treeReady ? builtTree : undefined}
+            preferCuda={preferCuda}
+            setPreferCuda={setPreferCuda}
             message={message}
           />
           <section
@@ -2709,7 +3214,14 @@ function ResearchPage() {
                   </button>
                   {practiceSource && !research && (
                     <a
-                      href={`/hands?hand=${practiceSource.handId}&decision=${practiceSource.sequence}`}
+                      href={
+                        isPracticeOrigin
+                          ? practiceBack
+                          : "/hands?hand=" +
+                            encodeURIComponent(practiceSource.handId) +
+                            "&decision=" +
+                            practiceSource.sequence
+                      }
                     >
                       返回原手牌
                     </a>
@@ -2725,8 +3237,8 @@ function ResearchPage() {
                       </p>
                       <p>
                         转牌、河牌非终局可查询 EV
-                        构成；可用手牌支持阻挡对照和打法分组。节点锁定、EQR
-                        与跨翻牌聚合未开放。
+                        构成；可用手牌支持阻挡对照和打法分组。跨翻牌聚合与 EQR
+                        只展示符合条件的已解样本。节点锁定未开放。
                       </p>
                       <p>
                         组合按当前节点条件概率计算，行动汇总按筛选后的范围加权。
@@ -2751,6 +3263,8 @@ function ResearchPage() {
                           ? `· 可利用性 ${j.exploitabilityBb.toFixed(6)} bb`
                           : ""}
                       </small>
+                      {j.backend && <small>实际后端：{j.backend === "cuda" ? "CUDA（实验）" : "CPU"}</small>}
+                      {j.fallbackReason && <small>{j.fallbackReason}</small>}
                       {j.error && <p className={s.error}>{j.error}</p>}
                     </div>
                     <div className={s.actions}>
@@ -2886,10 +3400,16 @@ function ResearchPage() {
               <>
                 {fisherLayout && (
                   <>
-                    <FisherHuWorkbench
+                    <HuResearchWorkbench
                       key={solution.ref.contentHash}
                       solution={solution}
-                      rows={matrixRows.map((row) => scaleEvRow(row, evScale))}
+                      rows={
+                        query
+                          ? matrixRows.map((row) => scaleEvRow(row, evScale))
+                          : []
+                      }
+                      priorActionKey={loadPriorAction ? nodeKey : undefined}
+                      loadPriorAction={loadPriorAction}
                       path={path}
                       turnPath={multiStreet ? turnPath : undefined}
                       pathLabels={readablePath(
@@ -3076,21 +3596,32 @@ function ResearchPage() {
                         query?.node.kind === "decision" &&
                         query.node.board.length === 3 &&
                         turnPath.every((step) => step.kind === "action") ? (
-                          <Suspense
-                            fallback={<p role="status">正在加载公共牌报告…</p>}
-                          >
-                            <HuCrossFlopReport
-                              key={
-                                solution.ref.contentHash +
-                                JSON.stringify(turnPath)
+                          referenceOnly ? (
+                            <div className="hu-empty" role="note">
+                              <strong>
+                                只有一个已解翻牌，跨翻牌聚合不可用。
+                              </strong>
+                              <p>可沿行动线读取这棵固定树的转牌和河牌报告。</p>
+                            </div>
+                          ) : (
+                            <Suspense
+                              fallback={
+                                <p role="status">正在加载公共牌报告…</p>
                               }
-                              solution={solution}
-                              evScale={evScale}
-                              currentFlopPath={turnPath}
-                              currentBoard={query.node.board}
-                              call={invoke}
-                            />
-                          </Suspense>
+                            >
+                              <HuCrossFlopReport
+                                key={
+                                  solution.ref.contentHash +
+                                  JSON.stringify(turnPath)
+                                }
+                                solution={solution}
+                                evScale={evScale}
+                                currentFlopPath={turnPath}
+                                currentBoard={query.node.board}
+                                call={invoke}
+                              />
+                            </Suspense>
+                          )
                         ) : undefined
                       }
                       report={
@@ -3192,6 +3723,9 @@ function ResearchPage() {
                           : "NashConv"}{" "}
                         {(solution.nashConvBb * evScale).toFixed(6)} bb
                       </p>
+                      {solution.gpuExecution && (
+                        <p>实际 CUDA（实验） · {solution.gpuExecution.device} · FP32</p>
+                      )}
                       {solution.cpuExecution && (
                         <p>
                           实际 CPU · {solution.cpuExecution.threads} 线程 ·{" "}

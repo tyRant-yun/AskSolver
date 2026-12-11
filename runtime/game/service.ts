@@ -82,6 +82,7 @@ type Hand = {
   solverPause?: LiveSolverPause;
   solverDecisions?: LiveSolverDecision[];
   stopped?: boolean;
+  legacyArchived?: true;
   botAudit?: {
     sequence: number;
     origin: string;
@@ -985,6 +986,7 @@ export class GameService {
             "game_mark",
             "game_solver_resume",
             "game_solver_stop",
+            "game_archive_legacy",
           ].includes(name),
           "完成当前整手后再查看历史、研究或开始下一手",
           "INFORMATION_RESTRICTED",
@@ -1271,7 +1273,30 @@ export class GameService {
         );
       } else if (name === "game_get")
         result = this.project(this.get(arg.handId));
-      else if (name === "game_solver_resume" || name === "game_solver_stop") {
+      else if (name === "game_archive_legacy") {
+        const hand = this.get(arg.handId);
+        const latest = this.db
+          .prepare("SELECT id FROM hands ORDER BY number DESC LIMIT 1")
+          .get() as { id: string };
+        demand(
+          latest.id === hand.id &&
+            !hand.state.complete &&
+            !hand.stopped &&
+            (hand.players === 6 || !!hand.sng),
+          "只能归档最近一手不再支持的未完成旧牌局",
+        );
+        demand(
+          hand.revision === arg.handRevision,
+          "该手牌已变化，请刷新后重试",
+          "REVISION_CONFLICT",
+        );
+        if (hand.solverPause) this.live?.cancel();
+        hand.stopped = true;
+        hand.legacyArchived = true;
+        hand.revision++;
+        saveHand = hand;
+        result = this.project(hand);
+      } else if (name === "game_solver_resume" || name === "game_solver_stop") {
         const hand = this.get(arg.handId),
           revision = arg.handRevision;
         demand(
@@ -1546,6 +1571,7 @@ export class GameService {
                           .max(300)
                           .optional(),
                         stopped: z.literal(true).optional(),
+                        legacyArchived: z.literal(true).optional(),
                         botAudit: z
                           .array(
                             z
@@ -1689,7 +1715,7 @@ export class GameService {
               !hand.solverSession &&
                 !hand.solverPause &&
                 !hand.solverDecisions &&
-                !hand.stopped,
+                (!hand.stopped || hand.legacyArchived),
               "旧Bot备份不能注入Solver策略状态",
             );
           demand(
@@ -1786,10 +1812,15 @@ export class GameService {
             );
           }
           demand(
-            (replayed.complete ||
+            (!hand.legacyArchived ||
               (hand.stopped &&
-                hand.seating?.botId === huSolverPreviewId &&
-                !!hand.solverPause)) &&
+                !replayed.complete &&
+                (hand.players === 6 || !!hand.sng))) &&
+              (replayed.complete ||
+                hand.legacyArchived ||
+                (hand.stopped &&
+                  hand.seating?.botId === huSolverPreviewId &&
+                  !!hand.solverPause)) &&
               hash(replayed) === hash(hand.state),
             "备份规则重放不一致或含未完成手牌",
           );

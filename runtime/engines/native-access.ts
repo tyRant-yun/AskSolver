@@ -8,19 +8,13 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { fileURLToPath } from "node:url";
+import { nativeEnginePath } from "./native-distribution.ts";
 import { hash } from "../store.ts";
 import { takeNativeQuerySlot } from "./query-budget.ts";
 import { nativePageSchema } from "../../contracts/solver/river-tree.ts";
 import { validateNode } from "../analysis/native-node.ts";
 import type { NativeNode } from "../analysis/native-node.ts";
 
-const binary = fileURLToPath(
-  new URL(
-    `../../engines/postflop/target/release/riverline-solver${process.platform === "win32" ? ".exe" : ""}`,
-    import.meta.url,
-  ),
-);
 export type NativeContext = {
   bytes: Buffer;
   nativeHash: string;
@@ -149,7 +143,7 @@ export function verifyNativeRoot(context: NativeContext) {
   try {
     for (const r of files.requests) {
       const result = spawnSync(
-        binary,
+        nativeEnginePath("solver"),
         ["query-river-tree", files.native, r.request, r.output],
         {
           windowsHide: true,
@@ -203,7 +197,7 @@ export class NativeNodeCache {
         for (const r of files.requests)
           await new Promise<void>((resolve, reject) => {
             execFile(
-              binary,
+              nativeEnginePath("solver"),
               ["query-river-tree", files.native, r.request, r.output],
               { windowsHide: true, timeout: 5000, maxBuffer: 65536 },
               (error, _stdout, stderr) =>

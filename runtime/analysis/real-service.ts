@@ -2,15 +2,15 @@ import {
   queryPreflopStudy,
   handoffPreflopStudy,
 } from "./preflop-study-source.ts";
-import { describeStudy } from "./study-catalog.ts";
+import { completedStudyResult, describeStudy } from "./study-catalog.ts";
 import { validateRangeWeights } from "../../src/modules/analysis/range-text.ts";
 import { listStudySources, queryStudySource } from "./study-sources.ts";
 import { validateStudy } from "./study-validation.ts";
 import { studyRecordSchema } from "../../src/modules/analysis/study-library.ts";
-import { mkdirSync, readFileSync, writeFileSync, existsSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
-import { fileURLToPath } from "node:url";
+import { nativeDistributionStatus, nativeEnginePath } from "../engines/native-distribution.ts";
 import { z } from "zod";
 import { researchSessionSchema } from "../../src/modules/analysis/research-context.ts";
 import { widePostflopInputSchema } from "../../contracts/solver/wide-postflop.ts";
@@ -60,6 +60,9 @@ import { exactFlopWeights, flopBoardKey } from "./flop-report-math.ts";
 import { pageAttribution } from "../../src/modules/analysis/attribution-pages.ts";
 import { explicitRiverSchema } from "../../contracts/solver/river-tree.ts";
 import { startEngine } from "../engines/process-runner.ts";
+import { assessCpuMemory } from "../engines/host-memory.ts";
+import { cudaWorkerFromEnvironment } from "../engines/cuda-worker.ts";
+import { cudaAlgorithm } from "../../contracts/solver/gpu-execution.ts";
 import { validateNode, validateRealArtifacts } from "./native-projection.ts";
 import type { NativeNode } from "./native-projection.ts";
 import {
@@ -95,12 +98,6 @@ import {
   presets,
 } from "../../src/modules/analysis/content.ts";
 
-const binary = fileURLToPath(
-  new URL(
-    `../../engines/postflop/target/release/riverline-solver${process.platform === "win32" ? ".exe" : ""}`,
-    import.meta.url,
-  ),
-);
 const terminal = new Set(["completed", "cancelled", "failed", "interrupted"]);
 const comboMap = new Map(
   allCombos.flatMap((c) => [
@@ -325,11 +322,15 @@ export class RealAnalysisService {
     return this.closing;
   }
   capabilities() {
+    const distribution = nativeDistributionStatus();
     return {
       contract: realContract,
       dataKind: "engine-computed",
       engineCommit,
-      installed: existsSync(binary),
+      installed: distribution.available,
+      distribution: distribution.available
+        ? { mode: distribution.mode, solverCommit: distribution.solverCommit }
+        : { mode: distribution.mode, reason: distribution.reason },
       model:
         "HU schema8: uncompressed all-street menus, 2GiB/600s; independent schema9: compressed all-street research, 4GiB/600s, not real-time qualified. Legacy schema1–7 retain their trees; no safe subgame, rake, bunching or multiplayer equilibrium",
       models: allSolverModels(),
@@ -419,14 +420,17 @@ export class RealAnalysisService {
     const raw = this.artifact<{ schemaVersion: number }>(s, spec.input);
     return parseSolverInput(raw);
   }
+  private treeEstimates = new Map<string, number>();
   private preflight(s: RuntimeState, spec: RealSpec) {
     const input = this.input(s, spec);
-    if (!existsSync(binary))
+    const distribution = nativeDistributionStatus();
+    if (!distribution.available)
       return {
         supported: false,
         code: "ENGINE_UNAVAILABLE",
-        reason: "请先运行 npm run solver:build",
+        reason: distribution.reason,
       };
+    const binary = distribution.solver;
     const capacity = assessSolverRangeCapacity(
       input.schemaVersion,
       input.ranges,
@@ -437,6 +441,23 @@ export class RealAnalysisService {
         code: "UNSUPPORTED_INPUT",
         reason: `当前模型上限为每方 ${capacity.limit} 个正权重组合；未删减输入`,
       };
+    const cpuCheck = (estimatedBytes: number) => {
+      const memoryLimitBytes = input.limits.maxMemoryBytes;
+      const cpuMemory = assessCpuMemory(estimatedBytes, memoryLimitBytes);
+      const cudaConfigured = input.schemaVersion === 8 && input.board.length >= 4 &&
+        cudaWorkerFromEnvironment() !== undefined;
+      const metadata = { estimatedBytes, memoryLimitBytes, cpuMemory, cudaConfigured };
+      return cpuMemory.fits
+        ? { ...metadata, supported: true as const, model: spec.scope, inputHash: spec.inputHash }
+        : { ...metadata, supported: false as const, code: "RESOURCE_LIMIT", reason: cpuMemory.reason };
+    };
+    const engine = statSync(binary);
+    const estimateKey = `${engine.size}:${engine.mtimeMs}:${spec.inputHash}`;
+    const cached = this.treeEstimates.get(estimateKey);
+    if (cached !== undefined) return cpuCheck(cached);
+    const minimum = assessCpuMemory(0, input.limits.maxMemoryBytes);
+    if (!minimum.fits)
+      return { supported: false as const, code: "RESOURCE_LIMIT", reason: minimum.reason };
     const path = join(
       this.store.directory,
       "real-preflight",
@@ -467,15 +488,14 @@ export class RealAnalysisService {
           result.stderr?.trim() || result.error?.message || "原生预检失败",
       };
     const data = z
-      .object({ ok: z.literal(true), estimatedBytes: z.number().nonnegative() })
+      .object({ ok: z.literal(true), estimatedBytes: z.number().int().nonnegative() })
       .parse(JSON.parse(result.stdout));
-    return {
-      supported: true,
-      estimatedBytes: data.estimatedBytes,
-      memoryLimitBytes: input.limits.maxMemoryBytes,
-      model: spec.scope,
-      inputHash: spec.inputHash,
-    };
+    if (this.treeEstimates.size >= 64) {
+      const oldest = this.treeEstimates.keys().next().value;
+      if (oldest !== undefined) this.treeEstimates.delete(oldest);
+    }
+    this.treeEstimates.set(estimateKey, data.estimatedBytes);
+    return cpuCheck(data.estimatedBytes);
   }
   followRanges(s: RuntimeState) {
     if (!s.real) return;
@@ -514,7 +534,7 @@ export class RealAnalysisService {
         return this.execute(name, raw);
       if (name === "real_study_source_query") {
         const a = realSchemas.real_study_source_query.parse(raw);
-        const data = await queryStudySource(binary, this.store.directory, a);
+        const data = await queryStudySource(nativeEnginePath("solver"), this.store.directory, a);
         const key = hash(raw);
         this.sourceResults.set(key, data);
         try {
@@ -618,6 +638,7 @@ export class RealAnalysisService {
               budget,
             ).then(({ rows, visitedNodes, action }) => ({
               visitedNodes,
+              referenceEv: undefined,
               rows: rows.map(({ event: _, ...row }) => row),
               runout: {
                 card: chosen[0],
@@ -634,6 +655,7 @@ export class RealAnalysisService {
           : queryNativeAttribution(context, a.path, a.limit, budget).then(
               (data) => ({
                 visitedNodes: data.visitedNodes,
+                referenceEv: data.referenceEv,
                 runout: undefined,
                 rows: data.sides
                   .find((side) => side.player === a.player)!
@@ -644,6 +666,9 @@ export class RealAnalysisService {
                           contributions: row.contributions.map((v) => v / 100),
                           totalEv: row.totalEv / 100,
                           nodeEv: row.nodeEv / 100,
+                          ...(row.cachedNodeEv === undefined
+                            ? {}
+                            : { cachedNodeEv: row.cachedNodeEv / 100 }),
                         }
                       : row,
                   ),
@@ -695,6 +720,7 @@ export class RealAnalysisService {
           unit: "bb",
           rows: data.rows,
           runout: data.runout,
+          referenceEv: data.referenceEv,
         };
         this.evSnapshot = { query: queryKey, data: result };
         return replyPage(result);
@@ -1025,6 +1051,7 @@ export class RealAnalysisService {
           updated: new Date().toISOString(),
           input: a.input,
           copiedFrom: a.copiedFrom ?? old?.copiedFrom,
+          practiceOrigin: old?.practiceOrigin ?? a.practiceOrigin,
         });
         validateStudy(state, study, s.workspaceId);
         (state.studies ??= {})[study.id] = study;
@@ -1118,8 +1145,25 @@ export class RealAnalysisService {
       }
       case "real_capabilities":
         return this.capabilities();
-      case "real_workspace_get":
+      case "real_workspace_get": {
+        const request = parse(name);
+        const exactCase = !s.independent && request.caseId
+          ? state.cases[request.caseId] ??
+            (() => {
+              const [id, version] = request.caseId.split("@");
+              const c = state.cases[id];
+              return c?.ref.version === Number(version) ? c : undefined;
+            })()
+          : undefined;
+        const finished =
+          request.caseId?.includes("@") && exactCase
+            ? completedStudyResult(state, exactCase.ref)
+            : undefined;
         return {
+          completedCaseResult: finished && {
+            solution: finished.ref,
+            spec: finished.spec,
+          },
           browse: s.independent
             ? undefined
             : Object.values(state.views ?? {})
@@ -1137,15 +1181,7 @@ export class RealAnalysisService {
           revision: s.revision,
           restricted: !!s.independent,
           totalCases: unique(state.cases).length,
-          selectedCase:
-            s.independent || !parse(name).caseId
-              ? undefined
-              : (state.cases[parse(name).caseId!] ??
-                (() => {
-                  const [id, version] = parse(name).caseId!.split("@");
-                  const c = state.cases[id];
-                  return c && c.ref.version === Number(version) ? c : undefined;
-                })()),
+          selectedCase: exactCase,
           selectedSolution:
             s.independent || !parse(name).solutionId
               ? undefined
@@ -1172,6 +1208,7 @@ export class RealAnalysisService {
                   iterations,
                 })),
         };
+      }
       case "real_flop_report_sources": {
         const a = parse(name);
         const anchor = this.find(s, "solutions", a.solutionId);
@@ -1677,11 +1714,12 @@ export class RealAnalysisService {
             .find(
               (job) =>
                 job.spec.id === fixed.ref.id &&
-                job.spec.contentHash === fixed.ref.contentHash,
+                job.spec.contentHash === fixed.ref.contentHash &&
+                Boolean(job.preferCuda) === Boolean(request.preferCuda),
             );
           if (previous) return returned(previous);
         }
-        return returned(this.newJob(s, fixed, 1));
+        return returned(this.newJob(s, fixed, 1, request.preferCuda));
       }
       case "real_analysis_retry": {
         const request = parse(name);
@@ -1693,7 +1731,7 @@ export class RealAnalysisService {
         );
         const fixed = getFixed(state.specs, old.spec);
         if (!request.budgetMode)
-          return returned(this.newJob(s, fixed, old.attempt + 1));
+          return returned(this.newJob(s, fixed, old.attempt + 1, old.preferCuda));
         demand(
           old.status === "failed" &&
             /budget-exceeded:\s*time|wall-time budget exceeded/i.test(
@@ -1735,7 +1773,7 @@ export class RealAnalysisService {
         const replacement = { ...payload, ref: ref("real-spec", payload) };
         state.specs[replacement.ref.id] = replacement;
         refs.push(inputRef);
-        return returned(this.newJob(s, replacement, old.attempt + 1));
+        return returned(this.newJob(s, replacement, old.attempt + 1, old.preferCuda));
       }
       case "real_analysis_get":
         return this.find(s, "jobs", parse(name).jobId);
@@ -1942,7 +1980,7 @@ export class RealAnalysisService {
       }
     }
   }
-  private newJob(s: RuntimeState, spec: RealSpec, attempt: number) {
+  private newJob(s: RuntimeState, spec: RealSpec, attempt: number, preferCuda?: boolean) {
     const check = this.preflight(s, spec);
     demand(
       check.supported,
@@ -1956,7 +1994,7 @@ export class RealAnalysisService {
       "RESOURCE_LIMIT",
       "真实作业队列已满",
     );
-    const payload = { spec: spec.ref, attempt };
+    const payload = { spec: spec.ref, attempt, ...(preferCuda ? { preferCuda: true as const } : {}) };
     const job: RealJob = {
       ref: ref("real-job", payload),
       ...payload,
@@ -2122,6 +2160,12 @@ export class RealAnalysisService {
         directory,
         jobId: job.ref.id,
         attempt: job.attempt,
+        experimentalCuda: job.preferCuda,
+        beforeSpawn: () => {
+          // Refresh after resident queries release memory; queued RAM readings are stale.
+          const check = this.preflight(this.store.state, spec);
+          return check.supported ? undefined : check.reason;
+        },
         onEvent: (event) => {
           if (this.stopped || event.kind !== "progress") return;
           const progress = structuredClone(this.store.state),
@@ -2141,6 +2185,9 @@ export class RealAnalysisService {
           try {
             j.binaryHash = result.binaryHash;
             j.cancelLatencyMs = result.cancelLatencyMs;
+            if (result.gpuExecution) j.backend = "cuda";
+            if (result.cpuExecution) j.backend = "cpu";
+            if (result.fallbackReason) j.fallbackReason = result.fallbackReason;
             if (result.status !== "completed") {
               j.status = result.status;
               j.error = result.error;
@@ -2164,7 +2211,7 @@ export class RealAnalysisService {
                   ? report.input.locks.length === 0
                   : hash(report.input.locks) ===
                     spec.constraints.allocationsHash) &&
-                  report.algorithm === spec.algorithm,
+                  report.algorithm === (result.gpuExecution ? cudaAlgorithm : spec.algorithm),
                 "ARTIFACT_INCOMPLETE",
                 "不支持的锁定或算法结果",
               );
@@ -2211,7 +2258,8 @@ export class RealAnalysisService {
                 engineCommit,
                 algorithm: report.algorithm,
                 binaryHash: result.binaryHash,
-                cpuExecution: result.cpuExecution,
+                ...(result.cpuExecution ? { cpuExecution: result.cpuExecution } : {}),
+                ...(result.gpuExecution ? { gpuExecution: result.gpuExecution } : {}),
                 native,
                 summary,
                 nodes,
@@ -2273,6 +2321,16 @@ export class RealAnalysisService {
             j.error = String(error);
             delete j.result;
           }
+          j.events.push({ status: j.status, at: new Date().toISOString() });
+          this.store.commit(updated);
+        })
+        .catch((error) => {
+          if (this.stopped) return;
+          const updated = structuredClone(this.store.state);
+          const j = updated.real?.jobs[job.ref.id];
+          if (!j || terminal.has(j.status)) return;
+          j.status = j.status === "cancel_requested" ? "cancelled" : "failed";
+          if (j.status === "failed") j.error = String(error);
           j.events.push({ status: j.status, at: new Date().toISOString() });
           this.store.commit(updated);
         })

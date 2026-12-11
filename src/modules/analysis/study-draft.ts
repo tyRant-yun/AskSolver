@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { streetMenuSchema } from "../../../contracts/solver/general-postflop.ts";
-import { parseRange, effectiveRange, studyBoard } from "./range-text.ts";
+import {
+  parseRange,
+  effectiveRange,
+  effectiveStudyRanges,
+  studyBoard,
+} from "./range-text.ts";
+import { centibb, parseRiverTree } from "./river-tree-draft.ts";
 export const initialStudyDraft = {
   name: "HU 河牌研究",
   preflopSource: "",
@@ -35,6 +41,28 @@ export const initialStudyDraft = {
   treeText: "下注 50%\n下注 100%\n过牌 > 下注 50%",
   oop: "AcAd:100\n5c4c:100",
   ip: "KhKd:100\n8c8d:100",
+};
+
+// New studies start at the flop. Keep the legacy baseline above for restoring partial drafts.
+export const newStudyDraft: typeof initialStudyDraft = {
+  ...initialStudyDraft,
+  name: "HU 翻牌研究",
+  board: "2c 3d 7h",
+  model: "compressed",
+  streetMenus: {
+    flop: [
+      { bet: "33%,75%", raise: "" },
+      { bet: "33%,75%", raise: "" },
+    ],
+    turn: [
+      { bet: "50%,100%", raise: "" },
+      { bet: "50%,100%", raise: "" },
+    ],
+    river: [
+      { bet: "50%,100%", raise: "" },
+      { bet: "50%,100%", raise: "" },
+    ],
+  },
 };
 
 const text = z.string().max(100000);
@@ -145,4 +173,75 @@ export function sameStudyDraft(
       }),
     )
   );
+}
+
+/** Match what standalone saveCase would freeze, not how the draft was typed. */
+export function sameFixedStudyInputs(
+  saved: typeof initialStudyDraft,
+  fixed: typeof initialStudyDraft,
+) {
+  const encode = (draft: typeof initialStudyDraft) => {
+    const pot = centibb(draft.pot),
+      stack = centibb(draft.stack);
+    const { board, ranges } = effectiveStudyRanges(
+      draft.oop,
+      draft.ip,
+      draft.board,
+    );
+    const bets = (a: string, b: string) => [centibb(a), centibb(b)];
+    let sizing: unknown;
+    switch (draft.model) {
+      case "simple":
+        if (!/^\d+(?:\.\d+)?$/.test(draft.betPercent))
+          throw Error("Invalid bet percentage");
+        sizing = Number(draft.betPercent);
+        break;
+      case "explicit":
+        sizing = parseRiverTree(draft.treeText, pot, stack).lines;
+        break;
+      case "general":
+      case "compressed":
+        sizing = draft.streetMenus;
+        break;
+      case "postflop":
+        sizing = [
+          parseRiverTree(draft.treeText, pot, stack).lines,
+          board.length === 3 ? bets(draft.turnOop, draft.turnIp) : [0, 0],
+          bets(draft.riverOop, draft.riverIp),
+        ];
+        break;
+      case "flop":
+      case "flop-wide":
+        sizing = [
+          bets(draft.flopOop, draft.flopIp),
+          bets(draft.turnOop, draft.turnIp),
+          bets(draft.riverOop, draft.riverIp),
+        ];
+        break;
+      case "turn":
+        sizing = [
+          bets(draft.turnOop, draft.turnIp),
+          bets(draft.riverOop, draft.riverIp),
+        ];
+        break;
+      default:
+        throw Error("Unknown model");
+    }
+    return JSON.stringify([
+      draft.name,
+      draft.model,
+      board,
+      pot,
+      stack,
+      sizing,
+      ranges.map(({ weights }) =>
+        Object.entries(weights).sort(([a], [b]) => a.localeCompare(b)),
+      ),
+    ]);
+  };
+  try {
+    return encode(saved) === encode(fixed);
+  } catch {
+    return false;
+  }
 }

@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { actionLineReach } from "./action-line-reach";
 import { preflopSourceNames } from "./preflop-study";
-import { FisherHuWorkbench } from "./FisherHuWorkbench";
+import { HuResearchWorkbench } from "./HuResearchWorkbench";
 import { usePreflopStudy } from "./use-preflop-study";
 import { callAnalysis, connectAnalysis } from "./client";
 import { CardSlots } from "../../shared/CardSlots";
@@ -104,6 +105,42 @@ function PreflopSourceWorkbench({
         { label: string; rows: PreflopStudyNode["items"] },
       ])
     : undefined;
+  const loadActionLine = useCallback(async () => {
+    if (!node) return undefined;
+    if (!path.length) return actionLineReach(node, node, []);
+    const connection = await connectAnalysis();
+    const read = async (prefix: number[], seat?: 0 | 1) => {
+      const { data } = await callAnalysis<PreflopStudyNode>(
+        connection,
+        "real_preflop_query",
+        {
+          path: prefix,
+          player: seat,
+          dataset,
+          limit: 1,
+        },
+      );
+      if (
+        !matches(data, dataset, prefix, seat) ||
+        data.source.blueprintHash !== node.source.blueprintHash
+      )
+        throw Error("行动线与当前翻前数据不一致");
+      return data;
+    };
+    const [root, ...parents] = await Promise.all([
+      read([], node.player),
+      ...path.map((_, i) => read(path.slice(0, i))),
+    ]);
+    return actionLineReach(
+      root,
+      node,
+      parents.map((parent, i) =>
+        parent.actor === parent.player
+          ? (parent.frequencies[path[i]]?.frequency ?? null)
+          : null,
+      ),
+    );
+  }, [node, path, dataset]);
   const useBb = (value: string) =>
     /^\d+(?:\.\d{1,2})?$/.test(value.trim()) &&
     Number(value) >= 0.01 &&
@@ -187,7 +224,7 @@ function PreflopSourceWorkbench({
   );
   return (
     <section aria-label="翻前研究工作台">
-      <FisherHuWorkbench
+      <HuResearchWorkbench
         preflop={{
           identity: node?.source.blueprintHash ?? dataset,
           rootLabel: "翻前起点",
@@ -227,6 +264,7 @@ function PreflopSourceWorkbench({
           series,
           rangeError: secondary.error,
           requestRanges: () => setWantBoth(true),
+          loadActionLine,
         }}
         rows={node?.items ?? []}
         path={path}

@@ -28,6 +28,8 @@ export function StudyEditor({
   onPreflight,
   onAnalyze,
   treeCheck,
+  preferCuda,
+  setPreferCuda,
   message,
   recent,
 }: {
@@ -41,7 +43,14 @@ export function StudyEditor({
   onSave: () => void;
   onPreflight: () => void;
   onAnalyze: () => void;
-  treeCheck?: { estimatedBytes: number; memoryLimitBytes: number };
+  preferCuda?: boolean;
+  setPreferCuda?: (value: boolean) => void;
+  treeCheck?: {
+    estimatedBytes: number;
+    memoryLimitBytes: number;
+    cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
+    cudaConfigured?: boolean;
+  };
   message: string;
   recent?: ReactNode;
 }) {
@@ -76,7 +85,9 @@ export function StudyEditor({
     const box =
       target.closest("fieldset")?.getBoundingClientRect() ??
       target.getBoundingClientRect();
-    scroller.scrollTop += box.top - scroller.getBoundingClientRect().top - 8;
+    const viewport = scroller.getBoundingClientRect();
+    if (box.top < viewport.top || box.bottom > viewport.bottom)
+      scroller.scrollTop += box.top - viewport.top - 8;
   }, [budgetJump, open, busy, tab]);
   let board: string[] = [],
     boardError = "";
@@ -103,75 +114,76 @@ export function StudyEditor({
     >
       <header>
         <div>
-          <small>当前求解起点 · 自定义研究输入</small>
           <h1>
             {rangeFocus
               ? `${player.toUpperCase()}范围 · ${draft.board} · 底池${draft.pot}bb / 后手${draft.stack}bb`
               : "配置研究输入"}
           </h1>
         </div>
-        <button onClick={onClose}>返回研究工作台</button>
-      </header>
-      <details
-        className="study-template-picker"
-        open={pickerOpen}
-        onToggle={(e) => setPickerOpen(e.currentTarget.open)}
-      >
-        <summary>选择研究模板 / 切换起点</summary>
-        <div className="study-template-cards">
-          {studyTemplates.map((t) => (
+        <nav role="tablist" aria-label="研究编辑步骤">
+          {editorTabs.map(([v, label], index) => (
             <button
-              disabled={busy}
-              key={t.id}
-              onClick={() => {
-                setPickerOpen(false);
-                setRangeFocus(false);
-                onTemplate(t);
+              key={v}
+              ref={(node) => {
+                if (node) tabButtons.current[v] = node;
+              }}
+              type="button"
+              role="tab"
+              id={editorId + "-tab-" + v}
+              aria-controls={editorId + "-panel-" + v}
+              aria-selected={tab === v}
+              tabIndex={tab === v ? 0 : -1}
+              onClick={() => setTab(v)}
+              onKeyDown={(event) => {
+                const last = editorTabs.length - 1;
+                const next =
+                  event.key === "Home"
+                    ? 0
+                    : event.key === "End"
+                      ? last
+                      : event.key === "ArrowRight"
+                        ? (index + 1) % editorTabs.length
+                        : event.key === "ArrowLeft"
+                          ? (index + last) % editorTabs.length
+                          : -1;
+                if (next < 0) return;
+                event.preventDefault();
+                const selected = editorTabs[next][0];
+                setTab(selected);
+                tabButtons.current[selected]?.focus();
               }}
             >
-              <strong>{t.name}</strong>
-              <span>{t.description}</span>
+              {label}
             </button>
           ))}
-        </div>
-      </details>
-      <nav role="tablist" aria-label="研究编辑步骤">
-        {editorTabs.map(([v, label], index) => (
-          <button
-            key={v}
-            ref={(node) => {
-              if (node) tabButtons.current[v] = node;
-            }}
-            type="button"
-            role="tab"
-            id={editorId + "-tab-" + v}
-            aria-controls={editorId + "-panel-" + v}
-            aria-selected={tab === v}
-            tabIndex={tab === v ? 0 : -1}
-            onClick={() => setTab(v)}
-            onKeyDown={(event) => {
-              const last = editorTabs.length - 1;
-              const next =
-                event.key === "Home"
-                  ? 0
-                  : event.key === "End"
-                    ? last
-                    : event.key === "ArrowRight"
-                      ? (index + 1) % editorTabs.length
-                      : event.key === "ArrowLeft"
-                        ? (index + last) % editorTabs.length
-                        : -1;
-              if (next < 0) return;
-              event.preventDefault();
-              const selected = editorTabs[next][0];
-              setTab(selected);
-              tabButtons.current[selected]?.focus();
-            }}
+        </nav>
+        <div className="study-editor-header-actions">
+          <details
+            className="study-template-picker"
+            open={pickerOpen}
+            onToggle={(e) => setPickerOpen(e.currentTarget.open)}
           >
-            {label}
-          </button>
-        ))}
-      </nav>
+            <summary>研究模板</summary>
+            <div className="study-template-cards">
+              {studyTemplates.map((t) => (
+                <button
+                  disabled={busy}
+                  key={t.id}
+                  onClick={() => {
+                    setPickerOpen(false);
+                    setRangeFocus(false);
+                    onTemplate(t);
+                  }}
+                >
+                  <strong>{t.name}</strong>
+                  <span>{t.description}</span>
+                </button>
+              ))}
+            </div>
+          </details>
+          <button onClick={onClose}>返回研究工作台</button>
+        </div>
+      </header>
       <fieldset
         ref={body}
         disabled={busy}
@@ -182,127 +194,132 @@ export function StudyEditor({
           role="tabpanel"
           id={editorId + "-panel-situation"}
           aria-labelledby={editorId + "-tab-situation"}
+          className="study-situation-panel"
           hidden={tab !== "situation"}
         >
-          <div className="study-situation-strip">
-            <label>
-              作品名称
-              <input
-                aria-label="作品名称"
-                value={draft.name}
-                onChange={(e) => update("name", e.target.value)}
-              />
-            </label>
-            <label>
-              根底池 bb
-              <input
-                aria-label="根底池 bb"
-                value={draft.pot}
-                onChange={(e) => update("pot", e.target.value)}
-              />
-            </label>
-            <label>
-              有效后手 bb
-              <input
-                aria-label="有效后手 bb"
-                value={draft.stack}
-                onChange={(e) => update("stack", e.target.value)}
-              />
-            </label>
-            <label>
-              公共牌牌码
-              <input
-                aria-label="公共牌"
-                value={draft.board}
-                onChange={(e) => update("board", e.target.value)}
-              />
-            </label>
-          </div>
-          <CardSlots
-            label="公共牌"
-            cards={board}
-            count={
-              draft.model === "turn"
-                ? 4
-                : draft.model.startsWith("flop")
-                  ? 3
-                  : 5
-            }
-            onChange={(cards) => update("board", cards.join(" "))}
-          />
-          {boardError && <p role="alert">{boardError}</p>}
-          {draft.preflopSource ? (
-            <details>
-              <summary>公开来源与范围交接</summary>
-              <p>{draft.preflopSource}</p>
-            </details>
-          ) : (
-            <p>
-              双方范围是当前求解起点的手工假设。公共牌自动派生有效范围；原始输入和预设保留，换牌后组合可恢复。
-            </p>
-          )}
-          <div
-            className="study-range-switch"
-            role="group"
-            aria-label="编辑双方范围"
-          >
-            {(["oop", "ip"] as const).map((key) => (
-              <button
-                key={key}
-                aria-pressed={player === key}
-                onClick={() => setPlayer(key)}
-              >
-                <strong>
-                  {key.toUpperCase()} {key === "oop" ? "先行动" : "后行动"}范围
-                </strong>
-                <span>{rangeStatus(draft[key], board)}</span>
-              </button>
-            ))}
-            <button
-              onClick={() => {
-                update("oop", draft.ip);
-                update("ip", draft.oop);
-              }}
-            >
-              交换双方范围
-            </button>
-          </div>
-          {(["oop", "ip"] as const).map((key) => {
-            let weights: Record<string, number> = {},
-              error = "";
-            try {
-              weights = parseRange(draft[key]);
-            } catch (e) {
-              error = String(e);
-            }
-            return (
-              <div hidden={player !== key} key={key}>
-                <RangeInput
-                  key={`${key}:${rangeContext}`}
-                  inline
-                  onFocusChange={setRangeFocus}
-                  label={key.toUpperCase()}
-                  weights={weights}
-                  board={board}
-                  error={error}
-                  maxCombos={max}
-                  onChange={(next) => update(key, rangeText(next))}
+          <div className="study-situation-about">
+            <h2>局面</h2>
+            <div className="study-situation-strip">
+              <label>
+                作品名称
+                <input
+                  aria-label="作品名称"
+                  value={draft.name}
+                  onChange={(e) => update("name", e.target.value)}
                 />
-                <details>
-                  <summary>原始范围文本（保留输入，不是有效范围）</summary>
-                  <label>
-                    原始范围文本
-                    <textarea
-                      aria-label={`${key.toUpperCase()} 输入范围`}
-                      rows={5}
-                      value={draft[key]}
-                      onChange={(e) => update(key, e.target.value)}
-                    />
-                  </label>
-                </details>
-              </div>
-            );
-          })}
+              </label>
+              <label>
+                根底池 bb
+                <input
+                  aria-label="根底池 bb"
+                  value={draft.pot}
+                  onChange={(e) => update("pot", e.target.value)}
+                />
+              </label>
+              <label>
+                有效后手 bb
+                <input
+                  aria-label="有效后手 bb"
+                  value={draft.stack}
+                  onChange={(e) => update("stack", e.target.value)}
+                />
+              </label>
+              <label>
+                公共牌牌码
+                <input
+                  aria-label="公共牌"
+                  value={draft.board}
+                  onChange={(e) => update("board", e.target.value)}
+                />
+              </label>
+            </div>
+            <CardSlots
+              label="公共牌"
+              cards={board}
+              count={
+                draft.model === "turn"
+                  ? 4
+                  : draft.model.startsWith("flop")
+                    ? 3
+                    : 5
+              }
+              onChange={(cards) => update("board", cards.join(" "))}
+            />
+            {boardError && <p role="alert">{boardError}</p>}
+            {draft.preflopSource ? (
+              <details>
+                <summary>公开来源与范围交接</summary>
+                <p>{draft.preflopSource}</p>
+              </details>
+            ) : null}
+          </div>
+          <div className="study-situation-ranges">
+            <div
+              className="study-range-switch"
+              role="group"
+              aria-label="编辑双方范围"
+            >
+              {(["oop", "ip"] as const).map((key) => (
+                <button
+                  key={key}
+                  aria-pressed={player === key}
+                  onClick={() => setPlayer(key)}
+                >
+                  <strong>
+                    {key.toUpperCase()} {key === "oop" ? "先行动" : "后行动"}
+                    范围
+                  </strong>
+                  <span>{rangeStatus(draft[key], board)}</span>
+                </button>
+              ))}
+              <button
+                onClick={() => {
+                  update("oop", draft.ip);
+                  update("ip", draft.oop);
+                }}
+              >
+                交换双方范围
+              </button>
+            </div>
+            {(["oop", "ip"] as const).map((key) => {
+              let weights: Record<string, number> = {},
+                error = "";
+              try {
+                weights = parseRange(draft[key]);
+              } catch (e) {
+                error = String(e);
+              }
+              return (
+                <div hidden={player !== key} key={key}>
+                  <RangeInput
+                    key={`${key}:${rangeContext}`}
+                    inline
+                    onFocusChange={setRangeFocus}
+                    label={key.toUpperCase()}
+                    weights={weights}
+                    board={board}
+                    advanced={
+                      <details className="study-range-raw">
+                        <summary>原始范围文本</summary>
+                        <label>
+                          原始范围文本
+                          <textarea
+                            aria-label={`${key.toUpperCase()} 输入范围`}
+                            rows={5}
+                            value={draft[key]}
+                            onChange={(e) => update(key, e.target.value)}
+                          />
+                        </label>
+                      </details>
+                    }
+                    error={error}
+                    maxCombos={max}
+                    onChange={(next) => update(key, rangeText(next))}
+                  />
+                </div>
+              );
+            })}
+          </div>
         </div>
         <div
           role="tabpanel"
@@ -320,15 +337,29 @@ export function StudyEditor({
       {treeCheck && (
         <section aria-label="建树与内存预检" className="study-preflight-result">
           <b>建树预检通过</b>
-          <span>
+          <span title="仅估算引擎存储，不代表进程峰值；预检不会启动迭代。">
             {" "}
             引擎存储估算 {(treeCheck.estimatedBytes / 1048576).toFixed(1)} MiB
             ／ 模型内存上限 {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)}{" "}
             MiB。
           </span>
-          <p>
-            预检不启动迭代，估计值也不是进程峰值。现在可以调整秒数和迭代上限；改动牌面、范围或下注树需要重新预检。
-          </p>
+          {treeCheck.cpuMemory && (
+            <span title="启动前会重新读取可用内存，不会自动删减树。">
+              CPU 含余量约 {((treeCheck.estimatedBytes + treeCheck.cpuMemory.engineOverheadBytes) / 1048576).toFixed(0)} MiB
+              ／ 预检时可用预算 {(treeCheck.cpuMemory.hostWorkingBudgetBytes / 1048576).toFixed(0)} MiB。
+            </span>
+          )}
+          {treeCheck.cudaConfigured && (
+            <label className="study-device-select">
+              计算设备{" "}
+              <select disabled={busy} aria-label="计算设备" value={preferCuda ? "cuda" : "cpu"}
+                onChange={(event) => setPreferCuda?.(event.target.value === "cuda")}
+                title="CUDA 仅限已支持的原树；不可用时会显示实际使用的 CPU。">
+                <option value="cpu">CPU</option>
+                <option value="cuda">优先 CUDA（实验）</option>
+              </select>
+            </label>
+          )}
           <button
             type="button"
             disabled={busy}
@@ -343,8 +374,15 @@ export function StudyEditor({
       )}
       <footer className="study-editor-footer">
         <div role="status">
-          {message ||
-            "先建树并预检内存，再选择计算预算和开始分析。保存草稿不启动求解。"}
+          {/failed to fetch|networkerror/i.test(message)
+            ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
+            : /action-depth bound|reachable action depth/i.test(message)
+              ? "行动树太深。先把加注上限设为 1 次再预检，下注尺度可以保留。"
+              : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
+                    message,
+                  )
+                ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
+                : message}
         </div>
         <button disabled={busy} onClick={onSave}>
           保存研究草稿
