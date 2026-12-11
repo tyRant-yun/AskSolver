@@ -10,6 +10,7 @@ import { reopenIndependentTurnWorkbench } from "./independent-turn-workbench.mjs
 
 export const independentProductMedia="application/x-riverline-independent-attempt+json";
 export const independentProductAlgorithm="riverline-independent-cpu-v1";
+export const independentFlopRoundLimit=400;
 export type IndependentProductConfig={installRoot:string;pin:{sourceCommit:string;manifestSha256:string}};
 type Identity={jobId:string;attempt:number};
 
@@ -20,16 +21,21 @@ export function independentProductInstalled(config:IndependentProductConfig){
 export function toIndependentProductInput(input:SolverInput){
   if(input.schemaVersion!==8&&input.schemaVersion!==9) throw Error("Choose the HU postflop workbench model for this CPU engine.");
   const caps: Record<string,number>={};
+  const streetMenus = {
+    flop: input.streetMenus.flop.map(seat => ({...seat,raise:seat.raise.trim() === "@0:" ? "" : seat.raise})),
+    turn: input.streetMenus.turn.map(seat => ({...seat,raise:seat.raise.trim() === "@0:" ? "" : seat.raise})),
+    river: input.streetMenus.river.map(seat => ({...seat,raise:seat.raise.trim() === "@0:" ? "" : seat.raise})),
+  };
   const streets=input.board.length===3?["flop","turn","river"] as const:
     input.board.length===4?["turn","river"] as const:["river"] as const;
   for(const s of streets){
-    const raises=input.streetMenus[s].flatMap(m=>m.raise?m.raise.split(","):[]);
+    const raises=streetMenus[s].flatMap(m=>m.raise?m.raise.split(","):[]);
     if(!raises.length)continue;
     const depth=raises.map(x=>/^@([1-4]):/.exec(x.trim()));
     if(depth.some(x=>!x))throw Error("Raise depth must be explicit (for example @1:2.5x).");
     caps[s]=Math.max(...depth.map(x=>Number(x![1])));
   }
-  return independentTurnInputSchema.parse({...input,schemaVersion:8,...(Object.keys(caps).length?{independentRaiseCaps:caps}:{})});
+  return independentTurnInputSchema.parse({...input,streetMenus,schemaVersion:8,...(Object.keys(caps).length?{independentRaiseCaps:caps}:{})});
 }
 
 export function independentDefaultMemoryBytes(){
@@ -40,7 +46,7 @@ export function independentDefaultMemoryBytes(){
 export function planActualIndependent(input:SolverInput,identity:Identity){
   const normalized=toIndependentProductInput(input);
   const plan=planIndependentProductJob(normalized,identity);
-  if(normalized.board.length===3&&normalized.limits.maxIterations>400)
+  if(normalized.board.length===3&&normalized.limits.maxIterations>independentFlopRoundLimit)
     throw Error("The current independent CPU flop build accepts at most 400 rounds.");
   if(normalized.limits.maxMemoryBytes>readIndependentCpuBudget().maximumMiB*1024**2)
     throw Error("The requested memory is above current host headroom.");

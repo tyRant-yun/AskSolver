@@ -29,10 +29,12 @@ export function StudyTreeEditor({
   draft,
   update,
   firstBudget,
+  independentFlopRoundLimit,
 }: {
   draft: StudyDraft;
   update: DraftUpdate;
   firstBudget?: Ref<HTMLInputElement>;
+  independentFlopRoundLimit?: number;
 }) {
   const multi = ["general", "compressed"].includes(draft.model),
     fixed = ["turn", "flop", "flop-wide", "postflop"].includes(draft.model);
@@ -377,8 +379,9 @@ export function StudyTreeEditor({
               aria-label="迭代上限"
               type="number"
               min={1}
-              max={100000}
-              value={draft.maxIterations}
+              max={activeIndex === 0 && independentFlopRoundLimit ? independentFlopRoundLimit : 100000}
+              value={activeIndex === 0 && independentFlopRoundLimit && Number(draft.maxIterations) > independentFlopRoundLimit
+                ? String(independentFlopRoundLimit) : draft.maxIterations}
               onChange={(e) => update("maxIterations", e.target.value)}
             />
           </label>

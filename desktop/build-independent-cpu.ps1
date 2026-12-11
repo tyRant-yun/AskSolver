@@ -72,10 +72,14 @@ Push-Location $project
 try{
   npm run build
   if($LASTEXITCODE){throw 'Product build failed'}
+  $starter=Join-Path $payload 'starter'
+  node --import tsx desktop/build-starter-reference.mjs $engine $starter
+  if($LASTEXITCODE){throw 'Starter reference generation failed'}
   $browserEnv=@{
     RIVERLINE_TEST_INDEPENDENT_EXE=$nativePath
     RIVERLINE_TEST_INDEPENDENT_COMMIT=$ExpectedNativeCommit
     RIVERLINE_TEST_CHROMIUM=(Resolve-Path -LiteralPath $ChromiumExe).Path
+    RIVERLINE_TEST_STARTER=$starter
     RIVERLINE_BASELINE_QA_SCREENSHOTS=(Join-Path $root 'ui-review')
   }
   $saved=@{}
@@ -113,6 +117,6 @@ $zipPin=Join-Path $root 'PayloadPin.cs'; [IO.File]::WriteAllText($zipPin,('inter
 $candidate=Join-Path $root 'Riverline-Win64-ReleaseCandidate.exe'
 & $csc @defines /nologo /target:winexe /platform:x64 "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
 if($LASTEXITCODE){throw 'One-file candidate compile failed'}
-$report=[ordered]@{mode="original-hu";source=$baseline.productCommit;productSrcTree=$baseline.productSrcTree;nativeCommit=$ExpectedNativeCommit;nativeSha256=(Get-FileHash $engineFile).Hash.ToLower();manifestSha256=$hash;zipSha256=$zipHash;candidateSha256=(Get-FileHash $candidate).Hash.ToLower();bytes=(Get-Item $candidate).Length;webview2OfflineSha256=(Get-FileHash $OfflineWebViewInstaller).Hash.ToLower();nodeSha256=(Get-FileHash $node).Hash.ToLower()}
+$report=[ordered]@{mode="original-hu";source=$baseline.productCommit;productSrcTree=$baseline.productSrcTree;starterManifestSha256=(Get-FileHash (Join-Path $payload "starter/starter-files.json")).Hash.ToLower();nativeCommit=$ExpectedNativeCommit;nativeSha256=(Get-FileHash $engineFile).Hash.ToLower();manifestSha256=$hash;zipSha256=$zipHash;candidateSha256=(Get-FileHash $candidate).Hash.ToLower();bytes=(Get-Item $candidate).Length;webview2OfflineSha256=(Get-FileHash $OfflineWebViewInstaller).Hash.ToLower();nodeSha256=(Get-FileHash $node).Hash.ToLower()}
 $report|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $root 'build-provenance.json') -Encoding utf8
 $report|ConvertTo-Json

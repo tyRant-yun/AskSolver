@@ -19,8 +19,10 @@ test("original /solver/real API uses pinned independent CPU: solve, query, save,
   const manifest=JSON.stringify({schema:"riverline-independent-distribution/1",target:"x86_64-pc-windows-msvc",sourceCommit,
     payload:{file,bytes:payload.length,sha256:sha(payload)}});
   writeFileSync(join(root,"independent-solver-manifest.json"),manifest);
-  const options={port:0,serve:true,directory:join(root,"data"),workspaceId:"independent-original-hu-test",
-    independentProduct:{installRoot:root,pin:{sourceCommit,manifestSha256:sha(manifest)}}};
+  const starter=process.env.RIVERLINE_TEST_STARTER;
+  const options={port:0,serve:true,directory:join(root,"data"),
+    workspaceId:starter?"independent-original-hu-cpu-desktop":"independent-original-hu-test",
+    independentProduct:{installRoot:root,pin:{sourceCommit,manifestSha256:sha(manifest)}},packagedStarter:starter};
   let server,base,browser;
   async function start(){
     server=startRuntime(options);
@@ -123,12 +125,31 @@ test("original /solver/real API uses pinned independent CPU: solve, query, save,
         mkdirSync(screenshotDirectory,{recursive:true});
         await page.screenshot({path:join(screenshotDirectory,"research.png"),fullPage:true});
       }
+      await page.goto(base+"/solver/real?new=1&template=guided-river");
+      await page.getByRole("button",{name:"保存输入并预检"}).click();
+      await page.getByText("输入检查通过",{exact:true}).waitFor({timeout:12000});
+      assert.ok(!(await page.locator("body").innerText()).includes("NaN MiB"));
+      await page.getByRole("button",{name:"开始分析",exact:true}).click();
+      await page.locator(".hu-research-workbench").waitFor({timeout:12000});
       const play=await page.goto(base+"/play");
       assert.equal(play.status(),200);
       assert.equal(new URL(page.url()).pathname,"/play");
       await page.locator('[data-players="2"]').waitFor({timeout:15000});
       await page.getByRole("heading",{name:"单挑练习"}).waitFor({timeout:15000});
       if(screenshotDirectory) await page.screenshot({path:join(screenshotDirectory,"practice.png"),fullPage:true});
+      if(starter){
+        const reference=(await (await fetch(base+"/api/analysis/reference-catalog")).json()).reference;
+        assert.ok(reference?.url,JSON.stringify(reference));
+        await page.goto(base+"/solver/real?new=1");
+        await page.getByRole("button",{name:"打开研究",exact:true}).click();
+        const referenceErrors=[]; page.on("response",async response=>{if(response.url().includes("/api/analysis/reference/call")){try{const r=await response.json(); if(!r.ok)referenceErrors.push([response.request().postDataJSON().tool,r]);}catch{}}});
+        await page.getByRole("link",{name:/入门解库/}).click();
+        await page.waitForURL(/reference=hu-v1/);
+        await page.locator(".hu-research-workbench").waitFor({timeout:7000}).catch(async error=>{throw Error(String(error)+"\n"+JSON.stringify(referenceErrors)+"\n"+(await page.locator("body").innerText()).slice(0,1800));});
+        assert.equal((await page.request.get(base+"/quick-start/index.html")).status(),200);
+        const ranges=await page.request.get(base+"/quick-start/basic-ranges.txt");
+        assert.match(await ranges.text(),/AcAd:100/);
+      }
       await page.close();
     }
   }finally{

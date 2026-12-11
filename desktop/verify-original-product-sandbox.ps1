@@ -73,6 +73,25 @@ try{
   $engine=Get-ChildItem -Path $installed -Filter 'riverline-independent.exe' -Recurse
   Require (@($engine).Count -eq 1) 'expected exactly one native solver'
   Require (((Get-FileHash -LiteralPath $engine.FullName).Hash).ToLower() -eq $expected.nativeSha256) 'installed native hash differs'
+  $receipt=Get-ChildItem -LiteralPath $installed -Filter 'product-build.json' -Recurse
+  Require (@($receipt).Count -eq 1) 'missing unique product source pin'
+  $pin=Get-Content -LiteralPath $receipt.FullName -Raw | ConvertFrom-Json
+  Require (($pin.productCommit -eq $expected.source) -and ($pin.productSrcTree -eq $expected.productSrcTree)) 'packaged product source differs'
+  $seed=Get-ChildItem -LiteralPath $installed -Filter 'starter-files.json' -Recurse
+  Require (@($seed).Count -eq 1) 'missing starter manifest'
+  Require (((Get-FileHash -LiteralPath $seed.FullName).Hash).ToLower() -eq $expected.starterManifestSha256) 'starter manifest differs'
+  $catalog=(Invoke-RestMethod -Uri "$base/api/analysis/reference-catalog" -TimeoutSec 20).reference
+  Require ($catalog.url -match '^/solver/real\?reference=hu-v1&study=([a-z0-9-]+)$') 'starter does not appear in study library'
+  $sampleStudy=$Matches[1]
+  $refSession=Invoke-RestMethod -Uri "$base/api/analysis/reference/session" -TimeoutSec 8
+  $refArgs=@{workspaceId=$refSession.workspaceId;expectedRevision=$refSession.revision;requestId=[guid]::NewGuid().ToString();studyId=$sampleStudy}
+  $request=@{tool='real_study_get';input=$refArgs}|ConvertTo-Json -Depth 10 -Compress
+  $sample=Invoke-RestMethod -Uri "$base/api/analysis/reference/call" -Method Post -ContentType 'application/json' -Headers @{'x-riverline-session'=$refSession.token} -Body $request -TimeoutSec 8
+  Require ($sample.ok -and $sample.data.input.view.solution.id) 'starter artifact cannot be read'
+  $ranges=Invoke-WebRequest -Uri "$base/quick-start/basic-ranges.txt" -UseBasicParsing -TimeoutSec 8
+  $guide=Invoke-WebRequest -Uri "$base/quick-start/index.html" -UseBasicParsing -TimeoutSec 8
+  Require (($ranges.Content -match 'AcAd:100') -and ($guide.StatusCode -eq 200)) 'offline onboarding data missing'
+  Log 'packaged starter study and guides load without network'
   $c=Call 'real_case_create' @{name='Offline original HU';board=@('2c','3d','7h');pot=200;stack=300;betPercent='50';
     turn=@{kind='hu-general-postflop/8';streetMenus=@{flop=@((Street '50%'),(Street '' '@1:50%'));turn=@((Street '25%'),(Street));river=@((Street '25%'),(Street))}};
     ranges=@(@{AcAd=10000;QcQd=5000;'9c9d'=4000;'8h8s'=9000},@{KcKd=10000;AcKs=2500;JcJd=5000;'6h6s'=6000})}
@@ -112,7 +131,7 @@ try{
   Stop-Workbench
   @{ok=$true;win=[Environment]::OSVersion.Version.ToString();packageSha256=$expected.candidateSha256;
     nativeSha256=$done.binaryHash;iterations=$done.iterations;exploitabilityBb=$done.exploitabilityBb;
-    route='/solver/real';raise=true;turnAndRiver=true;cancel=true;savedReopened=true}|ConvertTo-Json |
+    route='/solver/real';raise=$true;turnAndRiver=$true;cancel=$true;savedReopened=$true;starter=$true;productCommit=$pin.productCommit;starterManifestSha256=$expected.starterManifestSha256}|ConvertTo-Json |
     Set-Content -LiteralPath (Join-Path $out 'result.json') -Encoding utf8
 }catch{
   Log "FAILED: $($_.Exception.Message)"

@@ -5,6 +5,7 @@ export type Connection = {
   token: string;
   defaultHuPreflopSource?: "hu-v1" | "hu-open-fold" | null;
   revision: number;
+  independentFlopRoundLimit?: number;
   apiBase?: string;
 };
 export const isMountedReference = () =>

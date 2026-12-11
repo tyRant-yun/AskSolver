@@ -28,6 +28,7 @@ export function StudyEditor({
   onPreflight,
   onAnalyze,
   treeCheck,
+  independentFlopRoundLimit,
   preferCuda,
   setPreferCuda,
   message,
@@ -45,8 +46,10 @@ export function StudyEditor({
   onAnalyze: () => void;
   preferCuda?: boolean;
   setPreferCuda?: (value: boolean) => void;
+  independentFlopRoundLimit?: number;
   treeCheck?: {
-    estimatedBytes: number;
+    estimatedBytes?: number;
+    engineAdmission?: "not-checked";
     memoryLimitBytes: number;
     cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
     cudaConfigured?: boolean;
@@ -331,19 +334,24 @@ export function StudyEditor({
             draft={draft}
             update={update}
             firstBudget={firstBudget}
+            independentFlopRoundLimit={independentFlopRoundLimit}
           />
         </div>
       </fieldset>
       {treeCheck && (
         <section aria-label="建树与内存预检" className="study-preflight-result">
-          <b>建树预检通过</b>
+          <b>{treeCheck.engineAdmission==="not-checked" ? "输入检查通过" : "建树预检通过"}</b>
+          {treeCheck.estimatedBytes===undefined ? (
+            <span>启动时由 CPU 内核检查树的实际资源需求。请求预算 {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)} MiB。</span>
+          ) : (
           <span title="仅估算引擎存储，不代表进程峰值；预检不会启动迭代。">
             {" "}
             引擎存储估算 {(treeCheck.estimatedBytes / 1048576).toFixed(1)} MiB
             ／ 模型内存上限 {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)}{" "}
             MiB。
           </span>
-          {treeCheck.cpuMemory && (
+          )}
+          {treeCheck.cpuMemory && treeCheck.estimatedBytes!==undefined && (
             <span title="启动前会重新读取可用内存，不会自动删减树。">
               CPU 含余量约 {((treeCheck.estimatedBytes + treeCheck.cpuMemory.engineOverheadBytes) / 1048576).toFixed(0)} MiB
               ／ 预检时可用预算 {(treeCheck.cpuMemory.hostWorkingBudgetBytes / 1048576).toFixed(0)} MiB。

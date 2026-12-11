@@ -458,6 +458,7 @@ function ResearchPage() {
   );
   const [defaultPreflop, setDefaultPreflop] = useState<PreflopStudySource>();
   const [preflopReady, setPreflopReady] = useState(false);
+  const [independentFlopRoundLimit,setIndependentFlopRoundLimit] = useState<number>();
   const preflopDataset = preferredPreflop ?? defaultPreflop ?? "hu-v1";
   useEffect(() => {
     let current = true;
@@ -467,7 +468,10 @@ function ResearchPage() {
       setPreflopReady(true);
     };
     void connectAnalysis().then(
-      (connection) => finish(connection.defaultHuPreflopSource),
+      (connection) => {
+        if(current) setIndependentFlopRoundLimit(connection.independentFlopRoundLimit);
+        finish(connection.defaultHuPreflopSource);
+      },
       () => finish(),
     );
     return () => {
@@ -572,7 +576,8 @@ function ResearchPage() {
     [builtTree, setBuiltTree] = useState<{
       draftKey: string;
       caseHash: string;
-      estimatedBytes: number;
+      estimatedBytes?: number;
+      engineAdmission?: "not-checked";
       memoryLimitBytes: number;
       cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
       cudaConfigured?: boolean;
@@ -1084,7 +1089,11 @@ function ResearchPage() {
         await adopt(await readCase(record.input.caseRef));
       }
       const h = record.input;
-      const restored = restoreStudyDraft(h.draft);
+      // A read-only reference displays its persisted, audited case, never an editable draft.
+      // Keep the normal editable-study mismatch protection unchanged.
+      const restored = referenceOnly && h.caseRef?.contentHash === loaded.current
+        ? loadedDraft.current
+        : restoreStudyDraft(h.draft);
       setDraft(restored);
       dirty.current =
         !h.caseRef || !sameFixedStudyInputs(restored, loadedDraft.current);
@@ -1614,17 +1623,21 @@ function ResearchPage() {
       !(treeReady && builtTree?.caseHash === current.ref.contentHash)
     )
       throw Error("树或范围变更后，请重新保存输入并预检");
+    const requestedRounds=Number(draft.maxIterations);
+    const maxIterations=current.board.length===3 && independentFlopRoundLimit
+      ? Math.min(requestedRounds,independentFlopRoundLimit) : requestedRounds;
     const fixed = await invoke<RealSpec>("real_spec_create", {
       caseId: `${current.ref.id}@${current.ref.version}`,
       maxSeconds: Number(draft.maxSeconds),
-      maxIterations: Number(draft.maxIterations),
+      maxIterations,
       targetNashConvPotFraction: Number(draft.targetQuality) / 100,
     });
     setSpec(fixed);
     const check = await invoke<{
       supported: boolean;
       reason?: string;
-      estimatedBytes: number;
+      estimatedBytes?: number;
+      engineAdmission?: "not-checked";
       memoryLimitBytes: number;
       cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
       cudaConfigured?: boolean;
@@ -1634,6 +1647,7 @@ function ResearchPage() {
         draftKey: treeDraftKey(),
         caseHash: current.ref.contentHash,
         estimatedBytes: check.estimatedBytes,
+        engineAdmission: check.engineAdmission,
         memoryLimitBytes: check.memoryLimitBytes,
         cpuMemory: check.cpuMemory,
         cudaConfigured: check.cudaConfigured,
@@ -1641,7 +1655,10 @@ function ResearchPage() {
     else setBuiltTree(undefined);
     setMessage(
       check.supported
-        ? "原生引擎预检通过，可以发起真实分析。"
+        ? (check.engineAdmission === "not-checked"
+            ? "输入格式通过；启动时再检查此树的资源和容量。"
+            : "原生引擎预检通过，可以发起真实分析。") +
+          (maxIterations < requestedRounds ? ` 此 CPU 翻牌模式最多 ${maxIterations} 轮。` : "")
         : `未支持：${check.reason}`,
     );
     if (!check.supported) throw Error(`未支持：${check.reason}`);
@@ -2640,9 +2657,8 @@ function ResearchPage() {
                 只读 · 总 NashConv {(referenceEntry.quality * 100).toFixed(3)}%
               </small>
             </div>
-            <a href={referenceEntry.url} target="_blank" rel="noopener">
-              {referenceEntry.name} ↗
-            </a>
+            <a href={referenceEntry.url}>{referenceEntry.name} ↗</a>
+            <a href="/quick-start/index.html">入门指引与基础范围</a>
           </section>
         )}
         <StudyLibraryTabs
@@ -3154,6 +3170,7 @@ function ResearchPage() {
             }
             onAnalyze={() => void run(analyze)}
             treeCheck={treeReady ? builtTree : undefined}
+            independentFlopRoundLimit={independentFlopRoundLimit}
             preferCuda={preferCuda}
             setPreferCuda={setPreferCuda}
             message={message}

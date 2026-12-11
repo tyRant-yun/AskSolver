@@ -11,8 +11,9 @@ import {
   referenceId,
 } from "./analysis/fixed-reference.ts";
 import { DiskStore } from "./store.ts";
+import { installPackagedStarter } from "./analysis/packaged-starter.ts";
 import { AnalysisService } from "./service.ts";
-import type { IndependentProductConfig } from "./engines/independent-product-backend.ts";
+import { independentFlopRoundLimit, type IndependentProductConfig } from "./engines/independent-product-backend.ts";
 import { readIndependentProductLaunch } from "./independent-product-launch.ts";
 import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
 
@@ -25,6 +26,7 @@ export function startRuntime(
     deferListen?: boolean;
     frontendDirectory?: string;
     independentProduct?: IndependentProductConfig;
+    packagedStarter?: string;
     /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
     toolAllowlist?: ReadonlySet<string>;
   } = {},
@@ -57,6 +59,9 @@ export function startRuntime(
       const folder = join(directory, "references", referenceId);
       let reader: AnalysisService | undefined;
       try {
+        if (options.packagedStarter && options.independentProduct) {
+          installPackagedStarter(options.packagedStarter, directory);
+        }
         const manifest = readReferenceManifest(folder);
         if (!manifest) return undefined;
         reader = new AnalysisService(new DiskStore(folder, workspaceId), options.independentProduct);
@@ -142,6 +147,7 @@ export function startRuntime(
           ".png": "image/png",
           ".ico": "image/x-icon",
           ".woff2": "font/woff2",
+          ".txt": "text/plain; charset=utf-8",
         };
         res.writeHead(200, {
           "Content-Type": mime[extname(target)] ?? "application/octet-stream",
@@ -197,6 +203,7 @@ export function startRuntime(
         token: activeToken,
         revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),
+        ...(options.independentProduct ? { independentFlopRoundLimit } : {}),
       });
       return;
     }
@@ -318,12 +325,12 @@ function commitDesktopReady(path:string,port:number) {
   try {linkSync(tmp,path);} finally {unlinkSync(tmp);}
 }
 
-export async function runProductCli(args:string[], requireIndependent=false) {
+export async function runProductCli(args:string[], requireIndependent=false, packagedStarter?:string) {
   const readyFile=requestedDesktopReadyFile(args);
   if(args.some(arg=>arg.startsWith("--independent-review"))) throw Error("QA launch is not a product route.");
   const selection=await readIndependentProductLaunch(args);
   if(requireIndependent && !selection) throw Error("The desktop payload requires a pinned independent product launcher.");
-  const runtime = startRuntime({ ...selection, ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
+  const runtime = startRuntime({ ...selection, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
     if (!address || typeof address==="string") return;
