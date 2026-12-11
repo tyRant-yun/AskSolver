@@ -364,7 +364,9 @@ export async function runProductCli(args:string[], requireIndependent=false, pac
   }
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+const localEntry = fileURLToPath(import.meta.url);
+// The desktop bundle imports this module as server.mjs and owns startup itself.
+if (extname(localEntry) === ".ts" && process.argv[1] && resolve(process.argv[1]) === localEntry) {
   void runProductCli(process.argv.slice(2)).catch(error => {
     console.error(error instanceof Error ? error.message : "Riverline runtime failed to start");
     process.exitCode = 1;
