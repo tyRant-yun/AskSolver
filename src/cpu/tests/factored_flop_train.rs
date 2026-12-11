@@ -61,21 +61,36 @@ fn independently_advance_scalar_and_factored_four_by_four() {
         }
         let a = fact.audit().unwrap();
         let b = scalar.audit().unwrap();
+        // Cross-precision training can choose slightly different policies.
+        // The exact pair replay of the *same* f32 policy remains at 1e-8.
+        let tolerance = if cfg!(feature = "f32-training-banks") {
+            1e-4
+        } else {
+            1e-8
+        };
+        if cfg!(feature = "f32-training-banks") {
+            let pair = fact.pair_audit(4_000_000).unwrap();
+            for p in 0..2 {
+                assert!((a.ev[p] - pair.ev[p]).abs() < 1e-8);
+                assert!((a.best_response[p] - pair.best_response[p]).abs() < 1e-8);
+            }
+            assert!((a.half_nashconv - pair.half_nashconv).abs() < 1e-8);
+        }
         assert_eq!(fact.rounds(), scalar.rounds());
         for p in 0..2 {
             assert!(
-                (a.ev[p] - b.ev[p]).abs() < 1e-8,
+                (a.ev[p] - b.ev[p]).abs() < tolerance,
                 "round {} EV",
                 fact.rounds()
             );
             assert!(
-                (a.best_response[p] - b.best_response[p]).abs() < 1e-8,
+                (a.best_response[p] - b.best_response[p]).abs() < tolerance,
                 "round {} BR",
                 fact.rounds()
             );
         }
         assert!(
-            (a.half_nashconv - b.half_nashconv).abs() < 1e-8,
+            (a.half_nashconv - b.half_nashconv).abs() < tolerance,
             "round {} quality",
             fact.rounds()
         );
