@@ -16,6 +16,23 @@ pub(crate) enum PreparedStrategy<'a> {
     ByCombo(&'a Strategy<'a>),
     ByIndex(&'a IndexedStrategy<'a>),
     Uniform,
+    /// Internal alternating DCFR: action-major probabilities, local to a node.
+    Training(&'a mut dyn DecisionTraining),
+}
+
+pub(crate) trait DecisionTraining {
+    fn prepare(&self, node: usize, width: usize, probabilities: &mut [f64]);
+    fn finish(&mut self, decision: TrainedDecision<'_>);
+}
+
+pub(crate) struct TrainedDecision<'a> {
+    pub node: usize,
+    pub seat: usize,
+    pub chance: f64,
+    pub own_reach: &'a [f64],
+    pub probabilities: &'a [f64],
+    pub value: &'a [f64],
+    pub actions: &'a [Vec<f64>],
 }
 
 pub(crate) type DecisionObserver<'a> =
@@ -330,10 +347,15 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
     sampled: &mut SampledTerminalProfile,
     focus: Option<usize>,
 ) -> Result<(SeatRows, Vec<FrozenNode>), String> {
-    struct Pass<'a, 'b, 'c, const SAMPLE: bool, const FAST_FOLD: bool> {
+    if matches!(strategy, PreparedStrategy::Training(_))
+        && (focus.is_none() || best.is_some() || trace || observer.is_some())
+    {
+        return Err("local focused training cannot also audit or trace".into());
+    }
+    struct Pass<'a, 'b, 'c, 'strategy, const SAMPLE: bool, const FAST_FOLD: bool> {
         nodes: &'a [Node],
         hands: [&'a [Combo]; 2],
-        strategy: PreparedStrategy<'a>,
+        strategy: PreparedStrategy<'strategy>,
         plans: &'a mut FlopPlanCache,
         observer: Option<&'b mut DecisionObserver<'c>>,
         trace: Vec<FrozenNode>,
@@ -343,7 +365,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
         sampled: &'b mut SampledTerminalProfile,
         terminal_scratch: TerminalScratch,
     }
-    impl<const SAMPLE: bool, const FAST_FOLD: bool> Pass<'_, '_, '_, SAMPLE, FAST_FOLD> {
+    impl<const SAMPLE: bool, const FAST_FOLD: bool> Pass<'_, '_, '_, '_, SAMPLE, FAST_FOLD> {
         fn visit(
             &mut self,
             i: usize,
@@ -396,9 +418,12 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                     if self.focus.is_some() && width == 1 && self.trace.is_empty() {
                         return self.visit(children[0], reach, banned, chance);
                     }
-                    let mut rows = vec![1. / width as f64; self.hands[p].len() * width];
+                    let training = matches!(self.strategy, PreparedStrategy::Training(_));
+                    let hands = self.hands[p].len();
+                    let mut rows = vec![1. / width as f64; hands * width];
                     match &self.strategy {
                         PreparedStrategy::Uniform => {}
+                        PreparedStrategy::Training(update) => update.prepare(i, width, &mut rows),
                         PreparedStrategy::ByIndex(select) => {
                             for (j, row) in rows.chunks_exact_mut(width).enumerate() {
                                 select(i, j, row);
@@ -415,7 +440,8 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                             }
                         }
                     }
-                    if !matches!(self.strategy, PreparedStrategy::Uniform)
+                    if !training
+                        && !matches!(self.strategy, PreparedStrategy::Uniform)
                         && rows.chunks_exact(width).any(|r| {
                             r.iter()
                                 .any(|&x| !x.is_finite() || !(0. ..=1.).contains(&x))
@@ -426,13 +452,23 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                     }
                     let mut value = zero();
                     let observe = self.observer.is_some() && children.len() > 1 && !skip(p);
-                    let collect = observe || !self.trace.is_empty();
+                    let train_node = training && self.focus == Some(p);
+                    let collect = train_node || observe || !self.trace.is_empty();
                     let mut action_values =
                         Vec::with_capacity(if collect { children.len() } else { 0 });
                     for (a, &child) in children.iter().enumerate() {
                         let mut next = reach;
                         let w;
-                        if self.focus != Some(p) {
+                        if training {
+                            // The inactive seat carries counterfactual reach; the active
+                            // seat carries its own realization for strategy averaging.
+                            w = reach[p]
+                                .iter()
+                                .zip(&rows[a * hands..(a + 1) * hands])
+                                .map(|(&r, &prob)| r * prob)
+                                .collect::<Vec<_>>();
+                            next[p] = &w;
+                        } else if self.focus != Some(p) {
                             w = reach[p]
                                 .iter()
                                 .zip(rows.chunks_exact(width))
@@ -445,7 +481,12 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                             if self.best == Some(p) {
                                 value[p][j] = if a == 0 { x } else { value[p][j].max(x) };
                             } else {
-                                value[p][j] += rows[j * width + a] * x;
+                                let index = if training {
+                                    a * hands + j
+                                } else {
+                                    j * width + a
+                                };
+                                value[p][j] += rows[index] * x;
                             }
                         }
                         for (dst, &x) in value[1 - p].iter_mut().zip(&cv[1 - p]) {
@@ -454,6 +495,20 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                         if collect {
                             action_values.push(std::mem::take(&mut cv[p]));
                         }
+                    }
+                    if train_node {
+                        let PreparedStrategy::Training(update) = &mut self.strategy else {
+                            unreachable!()
+                        };
+                        update.finish(TrainedDecision {
+                            node: i,
+                            seat: p,
+                            chance,
+                            own_reach: reach[p],
+                            probabilities: &rows,
+                            value: &value[p],
+                            actions: &action_values,
+                        });
                     }
                     if observe {
                         self.observer.as_deref_mut().unwrap()(

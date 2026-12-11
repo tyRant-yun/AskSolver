@@ -36,7 +36,8 @@ pub(crate) fn run(
     else {
         return Err("invalid turn trial field count".into());
     };
-    let focused = *schema == "riverline-turn-trial-dcfr-focus/1";
+    let fused = *schema == "riverline-turn-trial-dcfr-fused/1";
+    let focused = fused || *schema == "riverline-turn-trial-dcfr-focus/1";
     let discounted = focused || *schema == "riverline-turn-trial-dcfr/1";
     if (!discounted && *schema != "riverline-turn-trial/1")
         || oop.len() > 16_384
@@ -80,10 +81,19 @@ pub(crate) fn run(
     .map_err(|e| e.to_string())?;
     let mut total = std::time::Duration::ZERO;
     let mut ver = std::time::Duration::ZERO;
+    if fused {
+        writeln!(
+            log,
+            "training=fused; cfv_regret_us includes local normalization and average"
+        )
+        .map_err(|e| e.to_string())?;
+    }
     while solver.rounds() < count {
         let start = std::time::Instant::now();
         let step = (count - solver.rounds()).min(20);
-        let p = if focused {
+        let p = if fused {
+            solver.advance_turn_dcfr_fused_trial(step)?
+        } else if focused {
             solver.advance_turn_dcfr_focus_trial(step)?
         } else if discounted {
             solver.advance_turn_dcfr_trial(step)?

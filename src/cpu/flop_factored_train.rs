@@ -3,7 +3,8 @@ use crate::{
     cards::{mask, Combo},
     flop_policy::{Arena, FlopSite, Node},
     frozen_flop::{
-        audit_frozen_flop, walk_prepared, walk_prepared_focus, FlopPlanCache, PreparedStrategy,
+        audit_frozen_flop, walk_prepared, walk_prepared_focus, DecisionTraining, FlopPlanCache,
+        PreparedStrategy, TrainedDecision,
     },
     frozen_river::FrozenNode,
     ir::{three_street::FlopTree, two_street::TurnTree},
@@ -190,6 +191,63 @@ impl Factored<'_> {
                 }
             }
             _ => {}
+        }
+    }
+}
+
+/// Update only after evaluating every child with the pre-update node policy.
+/// The packed banks stay in their existing order for an exact storage/export
+/// comparison; the local walk traverses an action-major probability buffer.
+struct LocalDcfr<'a> {
+    packed: &'a PackedDecisions,
+    weights: [&'a [f64]; 2],
+    regret: &'a mut [Vec<f64>],
+    average: &'a mut [Vec<f64>],
+    positive_discount: f64,
+    average_discount: f64,
+}
+
+impl DecisionTraining for LocalDcfr<'_> {
+    fn prepare(&self, node: usize, width: usize, probabilities: &mut [f64]) {
+        let height = probabilities.len() / width;
+        for j in 0..height {
+            let Some(base) = self.packed.offset(node, j, width) else {
+                // Returning zero for these hands cannot affect a terminal, but
+                // retain the same uniform row as the frozen reference.
+                continue;
+            };
+            let old = &self.regret[node][base..base + width];
+            let sum: f64 = old.iter().map(|x| x.max(0.)).sum();
+            if sum > 0. {
+                for (a, &x) in old.iter().enumerate() {
+                    probabilities[a * height + j] = x.max(0.) / sum;
+                }
+            }
+        }
+    }
+
+    fn finish(&mut self, d: TrainedDecision<'_>) {
+        let n = d.actions.len();
+        let h = d.own_reach.len();
+        let regret = &mut self.regret[d.node];
+        let avg = &mut self.average[d.node];
+        for j in 0..h {
+            let Some(base) = self.packed.offset(d.node, j, n) else {
+                continue;
+            };
+            let w = self.weights[d.seat][j] * d.chance;
+            let scale = w * d.own_reach[j] * self.packed.base_mass(d.node, j);
+            for (a, cv) in d.actions.iter().enumerate() {
+                let k = base + a;
+                let old = regret[k];
+                let discount = if old >= 0. {
+                    self.positive_discount
+                } else {
+                    0.5
+                };
+                regret[k] = old * discount + w * (cv[j] - d.value[j]);
+                avg[k] = avg[k] * self.average_discount + scale * d.probabilities[a * h + j];
+            }
         }
     }
 }
@@ -417,6 +475,59 @@ impl<'a> FactoredFlopTrainer<'a> {
         }
         self.advance_impl::<true, true>(rounds, true, true, true)
     }
+    /// Bounded turn DCFR with normalization and both updates inside one walk.
+    pub fn advance_turn_dcfr_fused_trial(
+        &mut self,
+        rounds: usize,
+    ) -> Result<FactoredTrainingProfile, String> {
+        self.ensure_valid()?;
+        if self.model.is_some()
+            || rounds == 0
+            || rounds > 20
+            || self.rounds.saturating_add(rounds) > 400
+        {
+            return Err("bounded fused turn training limits exceeded".into());
+        }
+        let mut profile = FactoredTrainingProfile::default();
+        let initial = self.hands.each_ref().map(|h| vec![1.; h.len()]);
+        self.poisoned = true;
+        for _ in 0..rounds {
+            let iteration = self.rounds + 1;
+            let previous = (iteration - 1) as f64;
+            let coeff = previous.powf(1.5);
+            let start = std::time::Instant::now();
+            for active in 0..2 {
+                let mut reach = [&self.weights[0][..], &self.weights[1][..]];
+                reach[active] = &initial[active];
+                let mut local = LocalDcfr {
+                    packed: &self.packed,
+                    weights: [&self.weights[0], &self.weights[1]],
+                    regret: &mut self.regret,
+                    average: &mut self.average,
+                    positive_discount: coeff / (1. + coeff),
+                    average_discount: (previous / iteration as f64).powi(3),
+                };
+                walk_prepared_focus::<true, true>(
+                    &self.arena,
+                    [&self.hands[0], &self.hands[1]],
+                    reach,
+                    PreparedStrategy::Training(&mut local),
+                    None,
+                    false,
+                    &mut self.plans,
+                    None,
+                    iteration * 2 + active,
+                    &mut profile.terminal,
+                    Some(active),
+                )?;
+            }
+            profile.cfv_and_regret += start.elapsed();
+            self.rounds = iteration;
+        }
+        self.poisoned = false;
+        Ok(profile)
+    }
+
     pub fn advance_wide_progress(
         &mut self,
         rounds: usize,
@@ -1011,6 +1122,63 @@ mod compact_capacity_tests {
             assert_eq!(c.forced_decisions, full.forced_decisions);
             assert_eq!(c.live_action_slots, full.live_action_slots);
             assert_eq!(c.dense_action_slots, full.dense_action_slots);
+        }
+    }
+}
+
+#[cfg(test)]
+mod fused_turn_tests {
+    use super::*;
+    use crate::{
+        cards::{card, combo},
+        ir::Rules,
+    };
+
+    #[test]
+    fn fused_dcfr_matches_reference_banks_after_each_batch_and_audit() {
+        let board = ["8h", "7d", "2c", "9s"].map(|s| card(s).unwrap());
+        let rules = Rules {
+            pot: 200,
+            stacks: [900; 2],
+            minimum: 10,
+            raise_cap: 1,
+            bets: [vec![3300, 7500], vec![3300, 7500]],
+            raises: [vec![5000], vec![5000]],
+        };
+        let model = TurnTree::build(board, &rules, &rules, 40_000).unwrap();
+        let hands = [
+            vec![("AcAd", 1.), ("AcKs", 0.3), ("JhTh", 0.01), ("4d5d", 0.9)],
+            vec![("KsKd", 1.), ("AcQc", 0.4), ("6d5d", 0.6)],
+        ]
+        .map(|r| {
+            r.into_iter()
+                .map(|(h, w)| (combo(h).unwrap(), w))
+                .collect::<Vec<_>>()
+        });
+        let r = [&hands[0][..], &hands[1][..]];
+        let mut control = FactoredFlopTrainer::new_turn_trial(&model, r, 1 << 30).unwrap();
+        let mut fused = FactoredFlopTrainer::new_turn_trial(&model, r, 1 << 30).unwrap();
+        assert!(fused.advance_turn_dcfr_fused_trial(0).is_err());
+        assert!(fused.advance_turn_dcfr_fused_trial(21).is_err());
+        for batch in [1, 2, 6] {
+            control.advance_turn_dcfr_focus_trial(batch).unwrap();
+            fused.advance_turn_dcfr_fused_trial(batch).unwrap();
+            for (base, trial) in [
+                (&control.regret, &fused.regret),
+                (&control.average, &fused.average),
+            ] {
+                let mut cells = 0;
+                for (node, (left, right)) in base.iter().zip(trial).enumerate() {
+                    for (index, (&l, &r)) in left.iter().zip(right).enumerate() {
+                        assert_eq!(l.to_bits(), r.to_bits(), "node {node} cell {index}");
+                        cells += 1;
+                    }
+                }
+                assert!(cells > 10_000);
+            }
+            let a = control.audit_wide_progress().unwrap();
+            let b = fused.audit_wide_progress().unwrap();
+            assert_eq!(a.half_nashconv.to_bits(), b.half_nashconv.to_bits());
         }
     }
 }

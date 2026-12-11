@@ -7,7 +7,7 @@ import {join} from "node:path";
 import {once} from "node:events";
 
 const [binary,source,rule="cfr-plus"]=process.argv.slice(2);
-assert.ok(["cfr-plus","dcfr","dcfr-focus"].includes(rule));
+assert.ok(["cfr-plus","dcfr","dcfr-focus","dcfr-fused"].includes(rule));
 assert.ok(binary&&source);
 const input=JSON.parse(readFileSync(source));
 const {board,ranges,streetMenus,pot,stack,limits}=input;
@@ -18,7 +18,7 @@ const menu=([a,b])=>{
   assert.deepEqual([a,b],[{bet:"33%,75%",raise:"@1:2.5x"},{bet:"33%,75%",raise:"@1:2.5x"}]);
   return "1/3300,7500/3300,7500/@1:25000x/@1:25000x";
 };
-const frame=[rule==="dcfr-focus"?"riverline-turn-trial-dcfr-focus/1":rule==="dcfr"?"riverline-turn-trial-dcfr/1":"riverline-turn-trial/1",board.join(","),pot,stack,100,
+const frame=[rule==="dcfr-fused"?"riverline-turn-trial-dcfr-fused/1":rule==="dcfr-focus"?"riverline-turn-trial-dcfr-focus/1":rule==="dcfr"?"riverline-turn-trial-dcfr/1":"riverline-turn-trial/1",board.join(","),pot,stack,100,
   ...ranges.map(serialize),menu(streetMenus.turn),menu(streetMenus.river),
   limits.maxIterations,limits.targetExploitability].join("\n")+"\n";
 const dir=mkdtempSync(join(tmpdir(),"riverline-factored-turn-trial-"));
