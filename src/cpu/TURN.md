@@ -299,3 +299,34 @@ Same 127,896-node 607x427 real-range flop-check-only input and 512 MiB guard: be
 Pinned 62ea964 on 127,896-node 607x427 SB-flop-check-only fixture ran two true alternating CFR+ rounds under the Windows 2 GiB guard. Total 62.565s (training 34.556s, CFV/regret 30.709s, factored replay audit 27.068s); an in-run observed peak working set was about 1.48 GiB, not a repeatable process-memory benchmark. Diagnostic half NashConv changed from uniform 1191.563839 to 958.324315 cbb, above 2 cbb target. No solution archive or public capability was produced, and the same-path factored audit is not an independent wide verifier.
 
 Pinned 5bdd64e removes per-hand map lookups and heap vectors in the hot CPU policy access path (native node/hand indices and one contiguous row bank per visited decision). Same wide two-round output matched both EVs and BRs, with total 26.525s (training 13.969s, CFV 10.120s, audit 11.702s) under the same guard; one diagnostic run each, not a broad speed claim. Locked Rust passed; separate 14x14 accepted fixture retained the same snapshot SHA 2d0bee97d378748107afa6f0f75216250c8148cdeced3ddb05ad25ba0b94ae9b. Optional 12-round research run was cancelled when direction moved to CPU day-to-day usability; it was not a benchmark error or unfinished product release gate. No resource rentals, GPU work or package were started.
+### Practical full-range CPU baseline, distinct from a wide tree stress test
+
+The formal V1 workbench can run all three postflop entry streets but its packaged
+flop uses the ≤8 combo/seat factored export. Do not interpret compile/GUI tests
+as acceptance of ordinary weighted ranges. Freeze a realistic local HU 3-bet
+case at the already defined board `8h,7d,2c`, pot 20 bb, 90 bb behind. Include
+all 607 BB / 427 SB board-compatible combinations at their supplied weights.
+Use only the explicitly chosen opening sizes 33% / 66% / 75% for BB with
+the optional SB check-when-checked-to setting on all three streets, no raises
+for this baseline. This 57,042-node minimal tree is distinct from the multi-size
+stress graphs and is not the app's universal default. No private range data is committed.
+
+Frozen local input and receipt: `benchmarks/cpu_practical_full_flop_baseline.mjs`.
+Pinned e31403a on Windows with a 1,280 MiB process cap, two alternating rounds:
+6.775 s cold process; preparation 0.580 s; training 3.519 s (CFV/regret 2.895 s);
+factored replay audit 2.635 s; half-NashConv 814.541088790 cbb versus 2 cbb target.
+Packed allocation recorded 433,932,576 bytes (not working-set peak).
+This is a diagnostic only, no independent wide best-response gate or saved result.
+The launch constraint is not simply RAM: widen the verified CPU admission and independent
+audit, avoid expanded text and quadratically paired per-click evaluation, then verify
+exact save/reopen and latency on a practical case. Keep the authored 4×4 and medium
+fixtures for regressions; no silent selection of a subset or altered tree.
+
+With the identical full-range frame, a separately launched twelve-round
+diagnostic completed in 30.026 s under the same 1,280 MiB cap. Wide factored
+replay reported 75.3969837964 cbb / 3.76985% of the 20 bb pot, still above
+the 2 cbb / 0.1% gate. Training took 25.001 s, of which 20.727 s (~83%)
+was counterfactual value/regret passes; replay took 4.393 s. Both runs are
+single cold observations, not comparative timings or certified policies.
+No archive was emitted. Exact receipt contains only input fingerprints
+and aggregate counts, never the supplied weights.
