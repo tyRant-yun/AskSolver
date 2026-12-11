@@ -114,6 +114,15 @@ pub(crate) fn run(
         )
         .and_then(|_| log.flush())
         .map_err(|e| e.to_string())?;
+        if fused {
+            let t = &p.terminal;
+            writeln!(log, "phase\tround={}\tfold_n={}\tfold_ns={}\tshow_n={}\tshow_ns={}\tdecision_n={}\tdecision_ns={}\tnormalize_ns={}\treach_ns={}\tcombine_ns={}\tupdate_ns={}\tchance_n={}\tchance_ns={}",
+                solver.rounds(), t.fold_count, t.fold_ns, t.show_count, t.show_ns,
+                t.decision_count, t.decision_ns, t.normalize_ns, t.reach_ns,
+                t.combine_ns, t.update_ns, t.chance_count, t.chance_ns)
+                .and_then(|_| log.flush())
+                .map_err(|e| e.to_string())?;
+        }
         if q <= goal && solver.write_turn_trial(&model, goal, out)? {
             return Ok(());
         }

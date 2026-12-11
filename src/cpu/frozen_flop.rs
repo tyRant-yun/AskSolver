@@ -44,6 +44,14 @@ pub struct SampledTerminalProfile {
     pub show_count: u64,
     pub fold_ns: u128,
     pub show_ns: u128,
+    pub decision_count: u64,
+    pub decision_ns: u128,
+    pub normalize_ns: u128,
+    pub reach_ns: u128,
+    pub combine_ns: u128,
+    pub update_ns: u128,
+    pub chance_count: u64,
+    pub chance_ns: u128,
 }
 
 impl SampledTerminalProfile {
@@ -52,6 +60,14 @@ impl SampledTerminalProfile {
         self.show_count += other.show_count;
         self.fold_ns += other.fold_ns;
         self.show_ns += other.show_ns;
+        self.decision_count += other.decision_count;
+        self.decision_ns += other.decision_ns;
+        self.normalize_ns += other.normalize_ns;
+        self.reach_ns += other.reach_ns;
+        self.combine_ns += other.combine_ns;
+        self.update_ns += other.update_ns;
+        self.chance_count += other.chance_count;
+        self.chance_ns += other.chance_ns;
     }
 }
 
@@ -397,12 +413,27 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                 match self.nodes[i] {
                     Node::Fold { .. } => 1,
                     Node::Show { .. } => 2,
+                    Node::Decision { .. }
+                        if matches!(self.strategy, PreparedStrategy::Training(_)) =>
+                    {
+                        3
+                    }
+                    Node::Chance { .. }
+                        if matches!(self.strategy, PreparedStrategy::Training(_)) =>
+                    {
+                        4
+                    }
                     _ => 0,
                 }
             } else {
                 0
             };
             let timer = (kind != 0).then(std::time::Instant::now);
+            let mut child_ns = 0;
+            let mut normalize_ns = 0;
+            let mut reach_ns = 0;
+            let mut combine_ns = 0;
+            let mut update_ns = 0;
             let v = match &self.nodes[i] {
                 Node::Decision {
                     site,
@@ -419,6 +450,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                         return self.visit(children[0], reach, banned, chance);
                     }
                     let training = matches!(self.strategy, PreparedStrategy::Training(_));
+                    let normalize_timer = (kind == 3).then(std::time::Instant::now);
                     let hands = self.hands[p].len();
                     let mut rows = vec![1. / width as f64; hands * width];
                     match &self.strategy {
@@ -450,6 +482,9 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                     {
                         return Err("invalid frozen flop strategy row".into());
                     }
+                    if let Some(at) = normalize_timer {
+                        normalize_ns = at.elapsed().as_nanos();
+                    }
                     let mut value = zero();
                     let observe = self.observer.is_some() && children.len() > 1 && !skip(p);
                     let train_node = training && self.focus == Some(p);
@@ -457,6 +492,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                     let mut action_values =
                         Vec::with_capacity(if collect { children.len() } else { 0 });
                     for (a, &child) in children.iter().enumerate() {
+                        let reach_timer = (kind == 3).then(std::time::Instant::now);
                         let mut next = reach;
                         let w;
                         if training {
@@ -476,7 +512,15 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                                 .collect::<Vec<_>>();
                             next[p] = &w;
                         }
+                        if let Some(at) = reach_timer {
+                            reach_ns += at.elapsed().as_nanos();
+                        }
+                        let child_timer = (kind == 3).then(std::time::Instant::now);
                         let mut cv = self.visit(child, next, banned, chance)?;
+                        if let Some(at) = child_timer {
+                            child_ns += at.elapsed().as_nanos();
+                        }
+                        let combine_timer = (kind == 3).then(std::time::Instant::now);
                         for (j, &x) in cv[p].iter().enumerate() {
                             if self.best == Some(p) {
                                 value[p][j] = if a == 0 { x } else { value[p][j].max(x) };
@@ -495,8 +539,12 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                         if collect {
                             action_values.push(std::mem::take(&mut cv[p]));
                         }
+                        if let Some(at) = combine_timer {
+                            combine_ns += at.elapsed().as_nanos();
+                        }
                     }
                     if train_node {
+                        let update_timer = (kind == 3).then(std::time::Instant::now);
                         let PreparedStrategy::Training(update) = &mut self.strategy else {
                             unreachable!()
                         };
@@ -509,6 +557,9 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                             value: &value[p],
                             actions: &action_values,
                         });
+                        if let Some(at) = update_timer {
+                            update_ns = at.elapsed().as_nanos();
+                        }
                     }
                     if observe {
                         self.observer.as_deref_mut().unwrap()(
@@ -543,6 +594,7 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                                     .collect()
                             }
                         });
+                        let child_timer = (kind == 4).then(std::time::Instant::now);
                         let next = self.visit(
                             child,
                             std::array::from_fn(|p| {
@@ -555,6 +607,9 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
                             banned | card,
                             chance / denominator,
                         )?;
+                        if let Some(at) = child_timer {
+                            child_ns += at.elapsed().as_nanos();
+                        }
                         for (o, s) in value.iter_mut().zip(&next) {
                             for (dst, &x) in o.iter_mut().zip(s) {
                                 *dst += x / denominator;
@@ -621,12 +676,28 @@ pub(crate) fn walk_prepared_focus<const SAMPLE: bool, const FAST_FOLD: bool>(
             };
             if let Some(timer) = timer {
                 let elapsed = timer.elapsed().as_nanos();
-                if kind == 1 {
-                    self.sampled.fold_count += 1;
-                    self.sampled.fold_ns += elapsed;
-                } else {
-                    self.sampled.show_count += 1;
-                    self.sampled.show_ns += elapsed;
+                match kind {
+                    1 => {
+                        self.sampled.fold_count += 1;
+                        self.sampled.fold_ns += elapsed;
+                    }
+                    2 => {
+                        self.sampled.show_count += 1;
+                        self.sampled.show_ns += elapsed;
+                    }
+                    3 => {
+                        self.sampled.decision_count += 1;
+                        self.sampled.decision_ns += elapsed.saturating_sub(child_ns);
+                        self.sampled.normalize_ns += normalize_ns;
+                        self.sampled.reach_ns += reach_ns;
+                        self.sampled.combine_ns += combine_ns;
+                        self.sampled.update_ns += update_ns;
+                    }
+                    4 => {
+                        self.sampled.chance_count += 1;
+                        self.sampled.chance_ns += elapsed.saturating_sub(child_ns);
+                    }
+                    _ => unreachable!(),
                 }
             }
             if !self.trace.is_empty() {
