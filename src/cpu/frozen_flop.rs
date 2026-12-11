@@ -81,6 +81,80 @@ pub fn audit_frozen_flop(
     })
 }
 
+/// Guarded caller only: evaluate one uniform fixed policy on a moderate whole tree.
+/// No regret/average banks and no trace output. This is not a solve.
+pub fn audit_uniform_flop_review(
+    model: &FlopTree,
+    ranges: [&[(Combo, f64)]; 2],
+) -> Result<Values, String> {
+    let width = ranges[0].len().saturating_add(ranges[1].len());
+    if model.expanded_nodes > 200_000 || model.expanded_nodes.saturating_mul(width) > 140_000_000 {
+        return Err("uniform review shape/work budget exceeded".into());
+    }
+    let board = model.board().iter().fold(0u64, |m, c| m | (1 << c));
+    let rows = [
+        crate::turn_policy::checked_hands(ranges[0], board)?,
+        crate::turn_policy::checked_hands(ranges[1], board)?,
+    ];
+    let combos: [Vec<Combo>; 2] = rows.each_ref().map(|r| r.iter().map(|h| h.0).collect());
+    let weights: [Vec<f64>; 2] = rows.each_ref().map(|r| r.iter().map(|h| h.1).collect());
+    let mass: f64 = rows[0]
+        .iter()
+        .flat_map(|&(a, w)| {
+            rows[1]
+                .iter()
+                .filter(move |(b, _)| mask(a) & mask(*b) == 0)
+                .map(move |&(_, v)| w * v)
+        })
+        .sum();
+    if !mass.is_finite() || mass <= 0. {
+        return Err("invalid uniform review mass".into());
+    }
+    let mut arena = Arena(Vec::with_capacity(model.expanded_nodes));
+    if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
+        return Err("invalid uniform review topology".into());
+    }
+    let mut plans = FlopPlanCache::new();
+    let mut pass = |best| {
+        walk_prepared::<false>(
+            &arena,
+            [&combos[0], &combos[1]],
+            [&weights[0], &weights[1]],
+            &|_, _, _, a| vec![1. / a.len() as f64; a.len()],
+            best,
+            false,
+            &mut plans,
+            None,
+            0,
+            &mut SampledTerminalProfile::default(),
+        )
+        .map(|u| u.0)
+    };
+    let marginal = |p: usize, cfv: &[f64]| -> f64 {
+        cfv.iter()
+            .zip(&weights[p])
+            .map(|(&x, &w)| x * w / mass)
+            .sum()
+    };
+    let evrows = pass(None)?;
+    let ev = [marginal(0, &evrows[0]), marginal(1, &evrows[1])];
+    let b0 = pass(Some(0))?;
+    let b1 = pass(Some(1))?;
+    let best_response = [marginal(0, &b0[0]), marginal(1, &b1[1])];
+    let gap = best_response.iter().sum::<f64>() / 2.;
+    if !ev.iter().chain(&best_response).all(|x| x.is_finite())
+        || ev.iter().sum::<f64>().abs() > 1e-7
+        || gap < -1e-7
+    {
+        return Err("uniform review accounting failed".into());
+    }
+    Ok(Values {
+        ev,
+        best_response,
+        half_nashconv: gap.max(0.),
+    })
+}
+
 fn evaluate_pass(
     model: &FlopTree,
     hands: [&[Combo]; 2],

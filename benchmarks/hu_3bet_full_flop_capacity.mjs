@@ -1,11 +1,13 @@
 import {spawn} from "node:child_process";
+import {lowConnectedThreeBetPreset,streets} from "./hu_3bet_theory_preset.mjs";
 import assert from "node:assert/strict";
 import {createHash} from "node:crypto";
 import {readFileSync,writeFileSync,mkdtempSync} from "node:fs";
 import {tmpdir} from "node:os";
 import {join} from "node:path";
 
-const [native,reference]=process.argv.slice(2);
+const [native,reference,uniformProfile]=process.argv.slice(2);
+assert.ok(!uniformProfile||uniformProfile==="check-flop");
 if(!native||!reference) throw Error("usage: node benchmarks/hu_3bet_full_flop_capacity.mjs NATIVE_EXE LOCAL_HU_REFERENCE_JSON");
 const sha=b=>createHash("sha256").update(b).digest("hex");
 const source=readFileSync(reference);
@@ -31,35 +33,40 @@ for(const [a] of rows[0]) for(const [b] of rows[1])
   if(new Set([...holdings(a),...holdings(b)]).size===4) ++compatiblePairs;
 const open="3300,5000,7500,10000";
 const profiles=[
-  ["multisize-one-raise", `1/${open}/${open}/5000,10000/5000,10000`],
-  ["multisize-no-raise-control", `0/${open}/${open}/-/-`],
+  ["multisize-one-raise", Array(3).fill(`1/${open}/${open}/5000,10000/5000,10000`)],
+  ["multisize-no-raise-control", Array(3).fill(`0/${open}/${open}/-/-`)],
+  ...[["balanced",{}],["check-flop",{defenderCheck:["flop"]}],["check-all",{defenderCheck:streets}],
+       ["check-all-river-jam-raise",{defenderCheck:streets,riverJamRaise:true}]].map(([id,opts])=>
+       [id,Object.values(lowConnectedThreeBetPreset(opts))]),
 ];
 const root=mkdtempSync(join(tmpdir(),"riverline-hu-3bet-full-capacity-"));
 const memory=128*1024**2;
-function probe(mode,frame) {
+function probe(mode,frame,bytes=memory,timeboxMs=20_000) {
   return new Promise((resolve,reject)=>{
-    const cp=spawn(native,["--memory-limit",String(memory),mode],{stdio:"pipe",windowsHide:true,shell:false});
+    const cp=spawn(native,["--memory-limit",String(bytes),mode],{stdio:"pipe",windowsHide:true,shell:false});
     let stdout="",stderr="";
-    const timer=setTimeout(()=>cp.kill(),20_000);
+    const started=performance.now();
+    const timer=setTimeout(()=>cp.kill(),timeboxMs);
     cp.stdout.setEncoding("utf8").on("data",s=>{stdout+=s;if(stdout.length>8192)cp.kill();});
     cp.stderr.setEncoding("utf8").on("data",s=>{stderr+=s;if(stderr.length>8192)cp.kill();});
     cp.stdin.on("error",e=>{if(!["EPIPE","EINVAL"].includes(e.code))reject(e);});
     cp.once("error",e=>{clearTimeout(timer);reject(e);});
-    cp.once("close",code=>{clearTimeout(timer);resolve({code,stdout:stdout.trim(),stderr:stderr.trim()});});
+    cp.once("close",code=>{clearTimeout(timer);resolve({code,elapsedMs:Math.round(performance.now()-started),stdout:stdout.trim(),stderr:stderr.trim()});});
     cp.stdin.end(frame);
   });
 }
 const results={};
-for(const [id,street] of profiles) {
+for(const [id,menus] of profiles) {
   const frame=["riverline-flop-capacity/1",board.join(","),"2000","9000","100",
-    ...serialized,street,street,street].join("\n")+"\n";
+    ...serialized,...menus].join("\n")+"\n";
   const current=await probe("flop-capacity-stdin",frame);
   const compact=await probe("flop-capacity-compact-stdin",frame);
   const metrics=compact.code===0?Object.fromEntries(compact.stdout.split("\t").slice(1).map(v=>{
     const [name,n]=v.split("="); return [name,Number(n)];
   })):null;
   const actionBankBytes=metrics?metrics.live_actions*8:undefined;
-  results[id]={street,frameSha256:sha(frame),current,compact,metrics,
+  const uniform=id===uniformProfile ? await probe("flop-uniform-review-stdin",frame,536870912,120_000) : undefined;
+  results[id]={menus,frameSha256:sha(frame),current,compact,metrics,uniform,
     packedThreeF64ActionBanksBytes:actionBankBytes===undefined?undefined:3*actionBankBytes,
     hypotheticalPackedTwoF32ActionBanksBytes:actionBankBytes===undefined?undefined:actionBankBytes};
 }

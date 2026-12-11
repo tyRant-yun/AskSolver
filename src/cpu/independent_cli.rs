@@ -34,6 +34,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                         | "flop-medium-review"
                         | "flop-capacity-stdin"
                         | "flop-capacity-compact-stdin"
+                        | "flop-uniform-review-stdin"
                 ) =>
         {
             let limit = bytes
@@ -56,6 +57,9 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         }
         [mode] if mode == "flop-capacity-compact-stdin" && _hold_guard.is_some() => {
             flop_capacity_stdin::compact(io::stdin().lock(), out)?;
+        }
+        [mode] if mode == "flop-uniform-review-stdin" && _hold_guard.is_some() => {
+            flop_capacity_stdin::uniform(io::stdin().lock(), out)?;
         }
         [mode] if mode == "--describe" => {
             writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1"]}}"#)
