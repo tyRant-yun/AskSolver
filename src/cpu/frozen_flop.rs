@@ -116,7 +116,7 @@ pub fn audit_uniform_flop_review(
     }
     let mut plans = FlopPlanCache::new();
     let mut pass = |best| {
-        walk_prepared::<false>(
+        walk_prepared::<false, true>(
             &arena,
             [&combos[0], &combos[1]],
             [&weights[0], &weights[1]],
@@ -190,7 +190,7 @@ fn evaluate_pass(
     if arena.flop(model, 0)? != 0 || arena.0.len() != model.expanded_nodes {
         return Err("inconsistent flop node count".into());
     }
-    walk_prepared::<false>(
+    walk_prepared::<false, false>(
         &arena,
         hands,
         reach,
@@ -204,7 +204,86 @@ fn evaluate_pass(
     )
 }
 
-pub(crate) fn walk_prepared<const SAMPLE: bool>(
+/// All cards remain indexed in the original physical deck. Inclusion-exclusion
+/// checks structural support; small nonzero residuals replay the direct sum.
+fn fold_blocker_mass(hero: &[Combo], villain: &[Combo], weights: &[f64], banned: u64) -> Vec<f64> {
+    const PAIRS: usize = 1326;
+    let key = |[a, b]: Combo| {
+        let big = usize::from(a.max(b));
+        big * (big - 1) / 2 + usize::from(a.min(b))
+    };
+    let mut by_card = [0.0; 52];
+    let mut counts = [0usize; 52];
+    let mut same = [0.0; PAIRS];
+    let mut total = 0.0;
+    let mut count = 0;
+    for (&hand @ [a, b], &w) in villain.iter().zip(weights) {
+        if w <= 0. {
+            continue;
+        }
+        total += w;
+        count += 1;
+        same[key(hand)] = w;
+        for c in [a, b] {
+            by_card[usize::from(c)] += w;
+            counts[usize::from(c)] += 1;
+        }
+    }
+    let cancellation = total * (32. * f64::EPSILON * (count + 1) as f64);
+    hero.iter()
+        .map(|&h @ [a, b]| {
+            if mask(h) & banned != 0 {
+                return 0.;
+            }
+            let a = usize::from(a);
+            let b = usize::from(b);
+            let overlap = same[key(h)];
+            if count + usize::from(overlap > 0.) == counts[a] + counts[b] {
+                return 0.;
+            }
+            let mass = total - by_card[a] - by_card[b] + overlap;
+            if mass > cancellation {
+                mass
+            } else {
+                villain
+                    .iter()
+                    .zip(weights)
+                    .filter(|(v, _)| mask(h) & mask(**v) == 0)
+                    .map(|(_, &w)| w)
+                    .sum()
+            }
+        })
+        .collect()
+}
+
+#[cfg(test)]
+mod fold_blocker_tests {
+    use super::*;
+    #[test]
+    fn preserves_structural_zeros_and_tiny_legal_masses() {
+        let h = [[1, 2], [0, 1], [5, 7], [8, 9]];
+        let v = [[0, 2], [1, 3], [1, 2], [4, 6], [2, 3], [7, 9]];
+        let w = [1., 1., 1., 1e-18, 1., 0.];
+        let banned = 1u64 << 8;
+        let fast = fold_blocker_mass(&h, &v, &w, banned);
+        for (&hero, &actual) in h.iter().zip(&fast) {
+            let want = if mask(hero) & banned != 0 {
+                0.
+            } else {
+                v.iter()
+                    .zip(&w)
+                    .filter(|(vill, _)| mask(hero) & mask(**vill) == 0)
+                    .map(|(_, &w)| w)
+                    .sum()
+            };
+            assert!((actual - want).abs() < 1e-12);
+        }
+        assert_eq!(fast[0], 1e-18);
+        assert_eq!(fast[3], 0.);
+    }
+}
+
+pub(crate) fn walk_prepared<const SAMPLE: bool, const FAST_FOLD: bool>(
     arena: &Arena,
     hands: [&[Combo]; 2],
     reach: [&[f64]; 2],
@@ -216,7 +295,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool>(
     sample_salt: usize,
     sampled: &mut SampledTerminalProfile,
 ) -> Result<(SeatRows, Vec<FrozenNode>), String> {
-    struct Pass<'a, 'b, 'c, const SAMPLE: bool> {
+    struct Pass<'a, 'b, 'c, const SAMPLE: bool, const FAST_FOLD: bool> {
         nodes: &'a [Node],
         hands: [&'a [Combo]; 2],
         strategy: &'a Strategy<'a>,
@@ -228,7 +307,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool>(
         sampled: &'b mut SampledTerminalProfile,
         terminal_scratch: TerminalScratch,
     }
-    impl<const SAMPLE: bool> Pass<'_, '_, '_, SAMPLE> {
+    impl<const SAMPLE: bool, const FAST_FOLD: bool> Pass<'_, '_, '_, SAMPLE, FAST_FOLD> {
         fn visit(
             &mut self,
             i: usize,
@@ -341,6 +420,17 @@ pub(crate) fn walk_prepared<const SAMPLE: bool>(
                 }
                 Node::Fold { seat, amount } => std::array::from_fn(|p| {
                     let signed = if *seat == p { -*amount } else { *amount };
+                    if FAST_FOLD {
+                        return fold_blocker_mass(
+                            self.hands[p],
+                            self.hands[1 - p],
+                            reach[1 - p],
+                            banned,
+                        )
+                        .into_iter()
+                        .map(|v| if v == 0. { 0. } else { signed * v })
+                        .collect();
+                    }
                     self.hands[p]
                         .iter()
                         .map(|&h| {
@@ -394,7 +484,7 @@ pub(crate) fn walk_prepared<const SAMPLE: bool>(
             Ok(v)
         }
     }
-    let mut pass = Pass::<SAMPLE> {
+    let mut pass = Pass::<SAMPLE, FAST_FOLD> {
         nodes: &arena.0,
         hands,
         strategy,

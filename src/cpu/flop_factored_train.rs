@@ -403,7 +403,7 @@ impl<'a> FactoredFlopTrainer<'a> {
                         }
                     };
                 let at = PROFILE.then(std::time::Instant::now);
-                walk_prepared::<PROFILE>(
+                walk_prepared::<PROFILE, false>(
                     &self.arena,
                     [&self.hands[0], &self.hands[1]],
                     [&self.weights[0], &self.weights[1]],
