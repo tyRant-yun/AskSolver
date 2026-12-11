@@ -3,7 +3,11 @@ mod native_memory;
 use std::io::Read;
 
 fn main() {
-    let args = std::env::args().skip(1).collect::<Vec<_>>();
+    let mut args = std::env::args().skip(1).collect::<Vec<_>>();
+    let hybrid = args.first().is_some_and(|a| a == "hybrid");
+    if hybrid {
+        args.remove(0);
+    }
     assert!(
         args.len() <= 2,
         "usage: PROBE [1-or-2-halves] [max-memory-bytes] < frame"
@@ -33,9 +37,12 @@ fn main() {
         frame.len() as u64 <= MAX_INPUT && frame.ends_with('\n'),
         "invalid frame size or delimiter"
     );
-    riverline_river_cpu::flop_factored_train::tile_probe::real_wide_flop_first_round(
-        &frame, halves,
-    );
+    use riverline_river_cpu::flop_factored_train::tile_probe;
+    if hybrid {
+        tile_probe::real_wide_hybrid(&frame, halves, cap);
+    } else {
+        tile_probe::real_wide_flop_first_round(&frame, halves);
+    }
     println!(
         "peak_process_commit_bytes={}",
         limit.peak_commit().expect("no peak")

@@ -1,0 +1,95 @@
+{
+  "memory": [
+    {
+      "available_bytes": 5028167680,
+      "reserve_bytes": 1257041920,
+      "probe_memory_limit_bytes": 3771072512
+    },
+    {
+      "peak_process_commit_bytes": 2720067584
+    }
+  ],
+  "real-layout": [
+    {
+      "nodes": 857466,
+      "tiles": 245,
+      "state_bytes": 4769670816,
+      "window_bytes": 20774080,
+      "prepare_ms": 1325
+    }
+  ],
+  "hybrid-half": [
+    {
+      "round": 1,
+      "seat": 0,
+      "elapsed_ms": 10050,
+      "read_bytes": 919508000,
+      "write_bytes": 919508000,
+      "read_ms": 173,
+      "write_ms": 269,
+      "sync_ms": 139
+    },
+    {
+      "round": 1,
+      "seat": 1,
+      "elapsed_ms": 12470,
+      "read_bytes": 1465281776,
+      "write_bytes": 1465281776,
+      "read_ms": 359,
+      "write_ms": 533,
+      "sync_ms": 98
+    },
+    {
+      "round": 2,
+      "seat": 0,
+      "elapsed_ms": 9384,
+      "read_bytes": 919508000,
+      "write_bytes": 919508000,
+      "read_ms": 273,
+      "write_ms": 317,
+      "sync_ms": 81
+    },
+    {
+      "round": 2,
+      "seat": 1,
+      "elapsed_ms": 12401,
+      "read_bytes": 1465281776,
+      "write_bytes": 1465281776,
+      "read_ms": 1208,
+      "write_ms": 512,
+      "sync_ms": 110
+    },
+    {
+      "round": 3,
+      "seat": 0,
+      "elapsed_ms": 7736,
+      "read_bytes": 919508000,
+      "write_bytes": 919508000,
+      "read_ms": 396,
+      "write_ms": 274,
+      "sync_ms": 107
+    },
+    {
+      "round": 3,
+      "seat": 1,
+      "elapsed_ms": 7333,
+      "read_bytes": 1465281776,
+      "write_bytes": 1465281776,
+      "read_ms": 597,
+      "write_ms": 293,
+      "sync_ms": 89
+    }
+  ],
+  "hybrid-checkpoint": [
+    {
+      "round": 1,
+      "half_nashconv_cbb": 1020.947104166655,
+      "audit_ms": 22357
+    },
+    {
+      "round": 3,
+      "half_nashconv_cbb": 1235.482680531243,
+      "audit_ms": 19675
+    }
+  ]
+}
