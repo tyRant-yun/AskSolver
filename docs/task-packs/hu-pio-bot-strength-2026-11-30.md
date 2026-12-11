@@ -234,7 +234,7 @@ E:/riverline-bot/.venv/Scripts/python.exe -B -m pytest -q --import-mode=importli
 ### 实现与所有权
 
 - 独立源仓工作树：`E:/riverline-bot-worktrees/hu-pio-b01-20261201`；分支 `codex/hu-pio-b01-20261201`；基于源仓 `f41cb6a54dcc3483d7e5079301be18f3966dd2a8`。
-- 本地提交：`b5ee8edd9d91a2d421baca58993a5fa0ffd5eeb5`，仅8个新增文件、826行：`lab/hu_pio_v1/` 与 `tests/test_hu_pio_harness.py`；[使用说明](../../../riverline-bot-worktrees/hu-pio-b01-20261201/lab/hu_pio_v1/README.md)。源仓共享main未切换、未合并；产品组件锁未更新。
+- 本地提交：`b5ee8edd9d91a2d421baca58993a5fa0ffd5eeb5`，仅8个新增文件、826行：`lab/hu_pio_v1/` 与 `tests/test_hu_pio_harness.py`；[Bot 研究用法](https://github.com/tyRant-yun/riverline-bot/blob/9f1336dbb89190f1064bdecc6a78b16bb6392b20/lab/hu_pio_v1/README.md)。源仓共享main未切换、未合并；产品组件锁未更新。
 - Python驱动通过新JSONL桥调用产品 `BotRegistry -> HuWorker -> worker.py -> V2Runtime`，合法保底、迟到拒绝与身份验证继续由产品现有父层执行。规则调用独立既有Python环境，不复制下注/结算引擎，不用旧 `Engine` 胜率脚本。
 - helper内部按钮固定在规则座位1；驱动同时映射牌序前四张的私牌、公开数组与actor到物理座位，覆盖物理按钮0/1。完整牌序只交规则权威；Bot观察从白名单重新构造并深拷贝，不传对手私牌、未来牌、参考频率或答案。保留产品服务的真实历史表示，不替Bot悄悄补写缺失call金额。
 - 固定规格同时检查产品HEAD、6份规则/父层/合同/store/依赖锁摘要、三处核心字节和5份本批输入摘要；同提交下驱动脏改也拒绝。离线诊断使用既有干净 `verified-bot`，实时决策仍用产品安装包，两者五文件逐字节一致。

@@ -74,7 +74,7 @@
 | 新真实浏览器探针 | 报告48行、跳牌、案例切换撤销、桌面/390截图；未捕获pageerror；撤销复现缺陷 |
 | 独立数据边界探针 | data-probe.mts / data-probe-result.json；预设第7项与重叠来源拒绝复现；临时工作区销毁 |
 | 既有新研究/旧复盘浏览器 | 3通过、0失败/skip/flaky；browser-regression.log；runner目录 `.artifacts/test-runs/e2e-1796701565926-0d0e9450-1dd7-4144-b1cc-0feadb04e891` |
-| 构建 | npm run build通过，既有大chunk提示保留；`.artifacts/solver-study-independent-build.log` |
+| 构建 | `npm run build` 通过，既有大chunk提示保留；`.artifacts/solver-study-independent-build.log` |
 | 组件与空白 | npm run components:check 169通过；git diff --check通过 |
 
 自编探针首轮因draft的betPercent与固定case不同而没有展示旧结果，等待策略标题超时；修正探针输入一致性后完成。这是验收脚本设置错误，同时说明脏输入没有直接套用原解，未将其记作产品失败。日志 `probe-initial-harness-error.log`保留。后续为增加真实决策截图复跑探针，不把重复行数累计成新通过数。

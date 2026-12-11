@@ -110,6 +110,6 @@ node docs/prototypes/riverline-product-design/render-check.mjs
 4. 范围文本改为当前parser支持的 `AA, KK, QQ, AKs:75, AQs:50, AKo:25`，不使用区间或加号；这次不扩充parser。
 5. 补入已实现的 `real_preflop_query` / `real_preflop_handoff` 两行完整功能对照；旧source单combo限制不适用于这两条固定翻前适配。
 
-定点验证命令 `node docs/prototypes/riverline-product-design/review-check.mjs`。记录单独保留在 [review-results.json](review-results.json)。仅覆盖这些修正触发点，未重跑全部交互检查或真实数值门。受影响策略/双方范围/编辑/原手/回放截图重拍，旧截图不再作为当前版本证据。
+定点验证命令 `node docs/prototypes/riverline-product-design/review-check.mjs`。记录单独保留在 运行生成的 `review-results.json`（不随源码分发）。仅覆盖这些修正触发点，未重跑全部交互检查或真实数值门。受影响策略/双方范围/编辑/原手/回放截图重拍，旧截图不再作为当前版本证据。
 
 补充实测：1440下每格39.84×28px（CSS client/scroll均28高、40宽），1280下43.22×28px，1280的125%放大后渲染41.72×35px（CSS client/scroll均28高、33宽）；每种338格的裁字计数均为0。窄布局把摘要移到两矩阵下方，保持矩阵可读宽度。放大的双方范围截图（截图仅原机保留）展示了该取舍。以上是浏览器格内布局与固定合法示例状态检查，仍不是数值求解验收。

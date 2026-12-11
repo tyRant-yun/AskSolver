@@ -172,7 +172,7 @@ Riverline   练习  复盘  研究   ⋯             约48高
 
 用户行为：刷新`/play`即可使用大圆角长方形毡面、沿桌座位、放大的Hero牌/公共牌、独立桌内筹码与精确本街投入。Hero仍固定屏幕下方，D与真实位置身份保留；HU/六人采用同一组件。操作区紧接牌桌，保留合法动作、加注至输入、填入全下额、标记、播放节奏、跳过和下一手。手机/平板日志默认折叠，可手动展开；设置说明改为当前筹码深度。
 
-实现入口：[PracticeTable.tsx](../../src/modules/play/PracticeTable.tsx)、[牌桌样式](../../src/modules/play/PracticeTable.module.css)、[PlayPage.tsx](../../src/modules/play/PlayPage.tsx)及其布局样式。组件整体接收既有`snapshot ?? playback.frame?.view ?? hand`安全视图；不从最终手牌补公共牌、私牌、金额或赢家。只画总底池与本街投入，不重复累加，不推算边池。下注采用220ms轻微入位效果并尊重减少动态；完整收池/退回/派彩的飞行动画尚未实现。`/hands`保留原牌桌与研究返回行为。
+实现入口：当时的 `PracticeTable.tsx` 与其样式（已不在当前树）、[PlayPage.tsx](../../src/modules/play/PlayPage.tsx)及其布局样式。组件整体接收既有`snapshot ?? playback.frame?.view ?? hand`安全视图；不从最终手牌补公共牌、私牌、金额或赢家。只画总底池与本街投入，不重复累加，不推算边池。下注采用220ms轻微入位效果并尊重减少动态；完整收池/退回/派彩的飞行动画尚未实现。`/hands`保留原牌桌与研究返回行为。
 
 | 检查 | 最终证据 |
 | --- | --- |
