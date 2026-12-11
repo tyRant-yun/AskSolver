@@ -16,6 +16,8 @@
 
 以上多数是 **Riverline 不同实现的消融**。Postflop Solver 的源码对照说明设计来源；没有同一三街树、范围、精度和硬件下，两边均跑完的端到端数据。已有 [benchmark 入口](../../benchmarks/README.md)、[实验协议](../../benchmarks/PROTOCOL.md)、[结果目录](../../benchmarks/results/) 和 [图表目录](../../benchmarks/figures/)。图、原始数据和一键复现尚未为每轮配齐。失败运行要保留，缺失数据不可补估。先补影响取舍的证据，再统一中英入口和术语。
 
+[CPU V1 宽三街与接入门槛](CPU-V1-INTEGRATION-GATE.md) 单独记录真实负载与发布证据。
+
 ## 新设计的记录要求
 
 合并影响性能或正确性的变更前，报告必须回答：
