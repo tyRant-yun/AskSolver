@@ -20,3 +20,9 @@ M21 的两表滑窗成功在低进程提交量下完成真宽树的一轮，但�
     cargo +1.85.1 build --release --offline --locked --features tiled-training-probe --manifest-path src/cpu/Cargo.toml --bin riverline-tiled-training-probe
 
 使用相同的 M21 私有 stdin 范围帧，执行诊断二进制的 hybrid 3 模式。记录三轮完整训练内每个座位用时、逻辑 I/O 和内审时间。没有做交错复跑前不把单次墙钟差归因于存储变化。
+
+## 十轮复验
+
+第 1/5/10 轮的内部 half-NashConv 为 1020.947 / 286.759 / 144.195 cbb；目标仍为 0.5 cbb。三次审计合计 56.94 秒，训练 219.00 秒（整个十轮训练中，文件读、写和同步合计 24.09 秒，约 11.0%），Windows 峰值私有提交约 2.53 GiB。文件 I/O 不再是当前主要时间来源。这里只是同案例的一条早期收敛曲线，不对照 Postflop Solver，不外推完成时间，不作为产品验收。
+
+[十轮原始指标](../../benchmarks/results/f32-flop-hybrid-ten-rounds.json)。

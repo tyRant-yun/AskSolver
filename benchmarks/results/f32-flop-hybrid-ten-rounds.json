@@ -1,0 +1,350 @@
+{
+  "summary": {
+    "checkpoints": [
+      {
+        "round": 1,
+        "half_nashconv_cbb": 1020.947104166655,
+        "audit_ms": 11565
+      },
+      {
+        "round": 5,
+        "half_nashconv_cbb": 286.759473829851,
+        "audit_ms": 22331
+      },
+      {
+        "round": 10,
+        "half_nashconv_cbb": 144.195252078081,
+        "audit_ms": 23048
+      }
+    ],
+    "training_ms": 219001,
+    "training_io_ms": 24093,
+    "audit_ms": 56944,
+    "median_round_ms": 23454.0,
+    "peak_process_commit_bytes": 2720038912,
+    "rust_passed": 60,
+    "rust_ignored": 7
+  },
+  "runs": {
+    "memory": [
+      {
+        "available_bytes": 5063467008,
+        "reserve_bytes": 1265866752,
+        "probe_memory_limit_bytes": 3797549056
+      },
+      {
+        "peak_process_commit_bytes": 2720038912
+      }
+    ],
+    "real-layout": [
+      {
+        "nodes": 857466,
+        "tiles": 245,
+        "state_bytes": 4769670816,
+        "window_bytes": 20774080,
+        "prepare_ms": 1354
+      }
+    ],
+    "hybrid-half": [
+      {
+        "round": 1,
+        "seat": 0,
+        "elapsed_ms": 10291,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 170,
+        "write_ms": 278,
+        "sync_ms": 121
+      },
+      {
+        "round": 1,
+        "seat": 1,
+        "elapsed_ms": 13672,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 332,
+        "write_ms": 2919,
+        "sync_ms": 452
+      },
+      {
+        "round": 2,
+        "seat": 0,
+        "elapsed_ms": 5458,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 143,
+        "write_ms": 199,
+        "sync_ms": 376
+      },
+      {
+        "round": 2,
+        "seat": 1,
+        "elapsed_ms": 7447,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 232,
+        "write_ms": 301,
+        "sync_ms": 417
+      },
+      {
+        "round": 3,
+        "seat": 0,
+        "elapsed_ms": 5862,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 280,
+        "write_ms": 223,
+        "sync_ms": 395
+      },
+      {
+        "round": 3,
+        "seat": 1,
+        "elapsed_ms": 12190,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 3233,
+        "write_ms": 412,
+        "sync_ms": 102
+      },
+      {
+        "round": 4,
+        "seat": 0,
+        "elapsed_ms": 9594,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 420,
+        "write_ms": 328,
+        "sync_ms": 84
+      },
+      {
+        "round": 4,
+        "seat": 1,
+        "elapsed_ms": 12396,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 747,
+        "write_ms": 535,
+        "sync_ms": 80
+      },
+      {
+        "round": 5,
+        "seat": 0,
+        "elapsed_ms": 9138,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 414,
+        "write_ms": 312,
+        "sync_ms": 82
+      },
+      {
+        "round": 5,
+        "seat": 1,
+        "elapsed_ms": 12285,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 695,
+        "write_ms": 545,
+        "sync_ms": 92
+      },
+      {
+        "round": 6,
+        "seat": 0,
+        "elapsed_ms": 10197,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 267,
+        "write_ms": 317,
+        "sync_ms": 94
+      },
+      {
+        "round": 6,
+        "seat": 1,
+        "elapsed_ms": 12748,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 515,
+        "write_ms": 547,
+        "sync_ms": 97
+      },
+      {
+        "round": 7,
+        "seat": 0,
+        "elapsed_ms": 10540,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 254,
+        "write_ms": 342,
+        "sync_ms": 94
+      },
+      {
+        "round": 7,
+        "seat": 1,
+        "elapsed_ms": 13707,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 437,
+        "write_ms": 570,
+        "sync_ms": 108
+      },
+      {
+        "round": 8,
+        "seat": 0,
+        "elapsed_ms": 11004,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 275,
+        "write_ms": 343,
+        "sync_ms": 111
+      },
+      {
+        "round": 8,
+        "seat": 1,
+        "elapsed_ms": 13858,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 453,
+        "write_ms": 581,
+        "sync_ms": 98
+      },
+      {
+        "round": 9,
+        "seat": 0,
+        "elapsed_ms": 10805,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 260,
+        "write_ms": 347,
+        "sync_ms": 94
+      },
+      {
+        "round": 9,
+        "seat": 1,
+        "elapsed_ms": 13476,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 431,
+        "write_ms": 580,
+        "sync_ms": 115
+      },
+      {
+        "round": 10,
+        "seat": 0,
+        "elapsed_ms": 10444,
+        "read_bytes": 919508000,
+        "write_bytes": 919508000,
+        "read_ms": 257,
+        "write_ms": 339,
+        "sync_ms": 109
+      },
+      {
+        "round": 10,
+        "seat": 1,
+        "elapsed_ms": 13889,
+        "read_bytes": 1465281776,
+        "write_bytes": 1465281776,
+        "read_ms": 449,
+        "write_ms": 590,
+        "sync_ms": 100
+      }
+    ],
+    "hybrid-checkpoint": [
+      {
+        "round": 1,
+        "half_nashconv_cbb": 1020.947104166655,
+        "audit_ms": 11565
+      },
+      {
+        "round": 5,
+        "half_nashconv_cbb": 286.759473829851,
+        "audit_ms": 22331
+      },
+      {
+        "round": 10,
+        "half_nashconv_cbb": 144.195252078081,
+        "audit_ms": 23048
+      }
+    ]
+  },
+  "round_totals": [
+    {
+      "elapsed_ms": 23963,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 502,
+      "write_ms": 3197,
+      "sync_ms": 573
+    },
+    {
+      "elapsed_ms": 12905,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 375,
+      "write_ms": 500,
+      "sync_ms": 793
+    },
+    {
+      "elapsed_ms": 18052,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 3513,
+      "write_ms": 635,
+      "sync_ms": 497
+    },
+    {
+      "elapsed_ms": 21990,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 1167,
+      "write_ms": 863,
+      "sync_ms": 164
+    },
+    {
+      "elapsed_ms": 21423,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 1109,
+      "write_ms": 857,
+      "sync_ms": 174
+    },
+    {
+      "elapsed_ms": 22945,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 782,
+      "write_ms": 864,
+      "sync_ms": 191
+    },
+    {
+      "elapsed_ms": 24247,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 691,
+      "write_ms": 912,
+      "sync_ms": 202
+    },
+    {
+      "elapsed_ms": 24862,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 728,
+      "write_ms": 924,
+      "sync_ms": 209
+    },
+    {
+      "elapsed_ms": 24281,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 691,
+      "write_ms": 927,
+      "sync_ms": 209
+    },
+    {
+      "elapsed_ms": 24333,
+      "read_bytes": 2384789776,
+      "write_bytes": 2384789776,
+      "read_ms": 706,
+      "write_ms": 929,
+      "sync_ms": 209
+    }
+  ]
+}
