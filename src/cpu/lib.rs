@@ -256,6 +256,90 @@ impl Solver {
             }
         }
     }
+    /// Exact factored forward/backward values for training, with independent
+    /// direct pair reference retained for the quality and saved-policy audit.
+    pub fn train_plus_factored(&mut self, rounds: usize) -> Result<(), String> {
+        use crate::{
+            frozen_river::{evaluate_with_plans, FrozenNode},
+            terminal_mass::RiverTerminalPlan,
+        };
+        let cards = self
+            .hands
+            .each_ref()
+            .map(|hs| hs.iter().map(|h| h.combo).collect::<Vec<_>>());
+        let weights = self
+            .hands
+            .each_ref()
+            .map(|hs| hs.iter().map(|h| h.weight).collect::<Vec<_>>());
+        let plans = [
+            RiverTerminalPlan::new(self.board, &cards[0], &cards[1])?,
+            RiverTerminalPlan::new(self.board, &cards[1], &cards[0])?,
+        ];
+        struct Update<'a> {
+            tree: &'a Tree,
+            profile: &'a Profile,
+            traces: &'a [FrozenNode],
+            regret: &'a mut Profile,
+            sum: &'a mut Profile,
+            seat: usize,
+            round: f64,
+        }
+        impl Update<'_> {
+            fn visit(&mut self, id: usize, own: &[f64]) {
+                let node = &self.tree.nodes()[id];
+                if let Kind::Decision(p) = node.kind {
+                    if p == self.seat {
+                        let row = &self.profile[id];
+                        let cfv = &self.traces[id].counterfactual[p];
+                        let actions = &self.traces[id].actions;
+                        for h in 0..row.len() {
+                            for a in 0..row[h].len() {
+                                let delta = actions[a][h] - cfv[h];
+                                self.regret[id][h][a] = (self.regret[id][h][a] + delta).max(0.);
+                                self.sum[id][h][a] += self.round * own[h] * row[h][a];
+                            }
+                        }
+                        for (a, &(_, child)) in node.edges.iter().enumerate() {
+                            let next = own
+                                .iter()
+                                .zip(row)
+                                .map(|(w, s)| w * s[a])
+                                .collect::<Vec<_>>();
+                            self.visit(child, &next);
+                        }
+                    } else {
+                        for &(_, child) in &node.edges {
+                            self.visit(child, own);
+                        }
+                    }
+                }
+            }
+        }
+        for _ in 0..rounds {
+            self.alternating_rounds += 1;
+            for seat in 0..2 {
+                let profile = profile(&self.regret);
+                let traces = evaluate_with_plans(
+                    &self.tree,
+                    [&cards[0], &cards[1]],
+                    [&weights[0], &weights[1]],
+                    &profile,
+                    &plans,
+                )?;
+                Update {
+                    tree: &self.tree,
+                    profile: &profile,
+                    traces: &traces,
+                    regret: &mut self.regret,
+                    sum: &mut self.sum,
+                    seat,
+                    round: self.alternating_rounds as f64,
+                }
+                .visit(0, &vec![1.; cards[seat].len()]);
+            }
+        }
+        Ok(())
+    }
     pub fn values(&self, best_response: bool) -> [f64; 2] {
         let pi = profile(&self.sum);
         std::array::from_fn(|p| {

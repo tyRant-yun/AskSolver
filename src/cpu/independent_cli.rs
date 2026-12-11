@@ -32,6 +32,7 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
                     "turn"
                         | "turn-alternating-review"
                         | "river-cpu-review"
+                        | "river-wide-review-stdin"
                         | "flop"
                         | "flop-factored"
                         | "flop-medium-review"
@@ -75,6 +76,9 @@ fn run(args: &[String], out: &mut impl Write, log: &mut impl Write) -> Result<()
         [mode] if mode == "--describe" => {
             writeln!(out, r#"{{"protocol":"riverline-independent-cli/1","sourceCommit":"{commit}","capabilities":["bounded-turn-tsv/2","bounded-flop-tsv/1","factored-flop-review-tsv/1","alternating-turn-tsv/2","bounded-river-tsv/2","typed-raise-menus/1"]}}"#)
                 .map_err(|e| e.to_string())?;
+        }
+        [mode] if mode == "river-wide-review-stdin" && _hold_guard.is_some() => {
+            river_cpu_review::run_framed(io::stdin().lock(), out, log)?;
         }
         [mode, tail @ ..] if mode == "river-cpu-review" && _hold_guard.is_some() => {
             river_cpu_review::run(tail, out, log)?;

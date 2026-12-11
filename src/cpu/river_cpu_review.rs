@@ -10,12 +10,60 @@ pub(crate) fn run(
     out: &mut impl Write,
     log: &mut impl Write,
 ) -> Result<(), String> {
+    run_with_mode(args, out, log, false)
+}
+pub(crate) fn run_framed(
+    mut input: impl std::io::BufRead,
+    out: &mut impl Write,
+    log: &mut impl Write,
+) -> Result<(), String> {
+    use std::io::Read;
+    let mut bytes = Vec::new();
+    input
+        .by_ref()
+        .take(65_537)
+        .read_to_end(&mut bytes)
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > 65_536
+        || !bytes.ends_with(b"\n")
+        || bytes
+            .iter()
+            .any(|&b| b != b'\n' && !(b'!'..=b'~').contains(&b))
+    {
+        return Err("invalid bounded river frame encoding".into());
+    }
+    let wire = std::str::from_utf8(&bytes).map_err(|e| e.to_string())?;
+    let mut lines = wire.strip_suffix('\n').unwrap().split('\n');
+    if lines.next() != Some("riverline-river-review/1") {
+        return Err("invalid river frame identity".into());
+    }
+    run_with_mode(
+        &lines.map(str::to_owned).collect::<Vec<_>>(),
+        out,
+        log,
+        true,
+    )
+}
+
+fn run_with_mode(
+    args: &[String],
+    out: &mut impl Write,
+    log: &mut impl Write,
+    framed: bool,
+) -> Result<(), String> {
     let [board, pot, stack, minimum, oop, ip, menu, rounds, goal] = args else {
         return Err(
             "usage: river-cpu-review BOARD POT STACK MIN OOP IP RIVER ROUNDS TARGET_CBB".into(),
         );
     };
-    if args.iter().any(|a| a.len() > 4096) {
+    if args.iter().enumerate().any(|(i, a)| {
+        a.len()
+            > if framed && (i == 4 || i == 5) {
+                16_384
+            } else {
+                4096
+            }
+    }) {
         return Err("argument exceeds bounded reference limit".into());
     }
     fn amount(s: &str) -> Result<u32, String> {
@@ -51,14 +99,32 @@ pub(crate) fn run(
         .len()
         .saturating_mul(ranges[0].len())
         .saturating_mul(ranges[1].len());
-    if tree.nodes().len() > 20_000 || visits.saturating_mul(rounds).saturating_mul(2) > 50_000_000 {
+    let shape = if framed {
+        tree.nodes().len() <= 8_192
+            && ranges.iter().all(|r| r.len() <= 1_176)
+            && visits <= 12_000_000
+            && tree
+                .nodes()
+                .len()
+                .saturating_mul(ranges[0].len() + ranges[1].len())
+                .saturating_mul(rounds)
+                <= 35_000_000
+    } else {
+        tree.nodes().len() <= 20_000
+            && visits.saturating_mul(rounds).saturating_mul(2) <= 50_000_000
+    };
+    if !shape {
         return Err("bounded river process work budget exceeded".into());
     }
     let mut solver = Solver::new(tree, board, ranges)?;
     let mut n = 0;
     while n < rounds {
         let chunk = (rounds - n).min(20);
-        solver.train_plus(chunk);
+        if framed {
+            solver.train_plus_factored(chunk)?;
+        } else {
+            solver.train_plus(chunk);
+        }
         n += chunk;
         let ev = solver.values(false);
         let br = solver.values(true);

@@ -1,4 +1,4 @@
-//! Research-only frozen river evaluation, not strategy training.
+//! Exact reach-factored river evaluation, including reusable terminal rank plans.
 use crate::{
     cards::{Card, Combo},
     ir::{Kind, Tree},
@@ -20,6 +20,20 @@ pub fn evaluate_frozen_river(
     hands: [&[Combo]; 2],
     reach: [&[f64]; 2],
     strategy: &[PolicyRows],
+) -> Result<Vec<FrozenNode>, String> {
+    let plans = [
+        RiverTerminalPlan::new(board, hands[0], hands[1])?,
+        RiverTerminalPlan::new(board, hands[1], hands[0])?,
+    ];
+    evaluate_with_plans(tree, hands, reach, strategy, &plans)
+}
+
+pub(crate) fn evaluate_with_plans(
+    tree: &Tree,
+    hands: [&[Combo]; 2],
+    reach: [&[f64]; 2],
+    strategy: &[PolicyRows],
+    plans: &[RiverTerminalPlan; 2],
 ) -> Result<Vec<FrozenNode>, String> {
     let n = tree.nodes().len();
     let hands_total = hands[0].len().saturating_add(hands[1].len());
@@ -52,10 +66,6 @@ pub fn evaluate_frozen_river(
             return Err("terminal cannot have strategy rows".into());
         }
     }
-    let plans = [
-        RiverTerminalPlan::new(board, hands[0], hands[1])?,
-        RiverTerminalPlan::new(board, hands[1], hands[0])?,
-    ];
     let mut traces: Vec<_> = (0..n).map(|_| FrozenNode::default()).collect();
     struct Pass<'a> {
         tree: &'a Tree,
@@ -116,7 +126,7 @@ pub fn evaluate_frozen_river(
     }
     Pass {
         tree,
-        plans: &plans,
+        plans,
         strategy,
         traces: &mut traces,
     }

@@ -134,3 +134,25 @@ fn raise_to_multiples_and_depth_scoped_jam_are_exact() {
     let jam = child(next, Raise(1000));
     assert_eq!(actions(jam), [Fold, Call]);
 }
+
+#[test]
+fn factored_alternating_train_matches_pair_reference_with_weighted_blockers() {
+    let mut scalar = game(rules());
+    let mut factored = game(rules());
+    for batch in [1, 1, 18, 20] {
+        scalar.train_plus(batch);
+        factored.train_plus_factored(batch).unwrap();
+        for is_br in [false, true] {
+            let x = scalar.values(is_br);
+            let y = factored.values(is_br);
+            for p in 0..2 {
+                assert!((x[p] - y[p]).abs() < 1e-9, "{x:?} vs {y:?}");
+            }
+        }
+        let scalar = scalar.query(&[], combo("AcAd").unwrap()).unwrap();
+        let factored = factored.query(&[], combo("AcAd").unwrap()).unwrap();
+        for (a, b) in scalar.strategy.iter().zip(factored.strategy) {
+            assert!((a - b).abs() < 1e-10);
+        }
+    }
+}

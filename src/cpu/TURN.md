@@ -330,3 +330,37 @@ was counterfactual value/regret passes; replay took 4.393 s. Both runs are
 single cold observations, not comparative timings or certified policies.
 No archive was emitted. Exact receipt contains only input fingerprints
 and aggregate counts, never the supplied weights.
+
+### Width is not equivalent to RAM: two opening sizes + one raise
+
+Same private source as the practical baseline, preserved exact weighted ranges,
+20 bb pot / 90 bb stack / 1 bb minimum, both seats 33% and 75% opening bids and
+one raise to 2.5× the facing wager, target half-NashConv 0.1% of pot, 2 GiB cap.
+The optional defender check variant removes only the defender's first bets on
+each street and retains both facing-bet raise menus. Freeze prior board plus
+9s for turn and Jh for river. The legacy archived engine's @1 syntax is a cap;
+the new engine has a separate cap plus explicit depth. Confirmed both raise
+to 1650 cbb after Bet(660), with no second raise in the new public tree.
+
+- Legacy SHA bd9205ec0b7c51456979d8fefd4de7d74535ce277f7dd2ae157309869e60ce0e:
+  wide river 551×386 achieved 1.21866 cbb, 90 rounds, reopened; wide turn
+  576×407 achieved 1.86447 cbb, 210 rounds, reopened. Observed cold runs
+  respectively ~23 ms and ~6.05 s to save, not stable comparative rates.
+- Full flop 607×427: old exact allocator reported 10,532,458,984 bytes
+  uncompressed and estimated 5,353,706,984 compressed; denied at 2 GiB.
+  Defender-check variant preflight estimated 2,142,120,556 B, then missed
+  the 90 s timeout (60 rounds, last 5.6535797 cbb), no archive.
+- New packaged solver e31403a rejected all three before building the tree:
+  per-field 4096-byte input limit. Its small flop release path also hard-caps
+  eight combos per seat. New analysis-only count of the full two-size flop
+  tree: 2,624,418 nodes, 1,161,165,456 live action cells (~25.95 GiB for three
+  f64 action banks alone). Defender-check retains 549,207 nodes and 213,224,661
+  live cells (~4.77 GiB for three banks); this is not a whole-process peak.
+- New guarded **experimental** fixed river frames carry the complete weighted
+  ranges over stdin. Exact blocker-aware per-hand propagation trains alternating
+  CFR+, and the existing direct-pair best-response audit checks its actual saved
+  policy. The separate NumPy/Python QA oracle re-read the fixed river artifact,
+  independently evaluated 4,685 rows and reproduced 1.63295753695 cbb (0.08165%)
+  at 160 rounds for 551×386; 27 public states, all requested bet/raise actions intact.
+  This is a tested native path, not product integration or a performance win over
+  the archived binary. No turn/flop wide result has been implied.
