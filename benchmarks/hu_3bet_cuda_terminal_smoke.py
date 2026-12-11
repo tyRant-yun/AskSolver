@@ -18,11 +18,7 @@ from exact import DECK, cards, strength
 BOARD=("8h","7d","2c","9s","Qs")
 N_REPEAT=128
 
-def run(module, fixture):
-    spec=importlib.util.spec_from_file_location("independent_driver_primitives",module)
-    api=importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(api)
-    call,I,U,Q,F,P,Z=api.call,api.I,api.U,api.Q,api.F,api.P,api.Z
+def reference_ranges(fixture):
     source=fixture.read_bytes()
     data=json.loads(source)
     if data["status"]!="reference-only-not-certified":
@@ -44,6 +40,15 @@ def run(module, fixture):
         ranges.append(valid)
     ordinal={r:i for i,r in enumerate(sorted({r for a in ranges for _,r,_ in a}))}
     ranges=[[(m,ordinal[r],w) for m,r,w in a] for a in ranges]
+    return source, raw, ranges
+
+
+def run(module, fixture):
+    spec=importlib.util.spec_from_file_location("independent_driver_primitives",module)
+    api=importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(api)
+    call,I,U,Q,F,P,Z=api.call,api.I,api.U,api.Q,api.F,api.P,api.Z
+    source, raw, ranges = reference_ranges(fixture)
 
     call("cuInit",[U],0)
     device,ctx,mod,fn=I(),P(),P(),P()
