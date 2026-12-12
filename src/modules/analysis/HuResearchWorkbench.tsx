@@ -541,11 +541,26 @@ export function HuResearchWorkbench(e: Props) {
       <>
         <div className="hu-inspector-label">
           <b>{title}</b>
-          <small>
-            {picked
-              ? `关注：${displayedCombo}${e.preflop ? "" : " · EQ " + Cs(picked.equity) + " · EV " + ws(picked.evBb)}`
-              : "点击具体手牌查看行动"}
-          </small>
+          {picked && displayedCombo && !e.preflop ? (
+            <div className="hu-combo-values">
+              <span>
+                <small>关注组合</small>
+                <strong>{displayedCombo}</strong>
+              </span>
+              <span>
+                <small>权益 EQ</small>
+                <strong>{Cs(picked.equity)}</strong>
+              </span>
+              <span>
+                <small>期望值 EV</small>
+                <strong>{ws(picked.evBb)}</strong>
+              </span>
+            </div>
+          ) : (
+            <small>
+              {picked ? "关注：" + displayedCombo : "点击具体手牌查看行动"}
+            </small>
+          )}
         </div>
         {D && picked && (picked.conditionalProbability ?? 0) > 0 && (
           <table
@@ -582,7 +597,11 @@ export function HuResearchWorkbench(e: Props) {
         )}
         <div className="hu-combos">
           {items.map((item) => (
-            <article key={item.combo} data-blocked={item.blocked}>
+            <article
+              key={item.combo}
+              data-blocked={item.blocked}
+              data-available={!!item.row && !item.reason}
+            >
               <ComboCards combo={item.combo} />
               <span>
                 {item.reason ?? "权重 " + Cs(item.row?.conditionalProbability)}
@@ -623,7 +642,7 @@ export function HuResearchWorkbench(e: Props) {
         <aside className={`hu-path`} aria-label={`HU 行动线`}>
           {
             <header>
-              {<strong>{`HU · 双人`}</strong>}
+              {<strong>{`行动线`}</strong>}
               {
                 <button
                   type={`button`}
@@ -665,7 +684,17 @@ export function HuResearchWorkbench(e: Props) {
                 >
                   {
                     <div>
-                      {<b>{`公共牌`}</b>}
+                      {
+                        <b>
+                          {e.board.length === 3
+                            ? "翻牌"
+                            : e.board.length === 4
+                              ? "转牌"
+                              : e.board.length === 5
+                                ? "河牌"
+                                : "公共牌"}
+                        </b>
+                      }
                       {<span>{ws(e.pot)}</span>}
                     </div>
                   }

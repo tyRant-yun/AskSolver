@@ -105,6 +105,8 @@ export function NodeFilterControls({
         {(["c", "d", "h", "s"] as const).map((v) => (
           <button
             key={v}
+            data-filter-suit={v}
+            aria-label={{ c: "梅花 ♣", d: "方片 ♦", h: "红桃 ♥", s: "黑桃 ♠" }[v]}
             aria-pressed={value.suits.includes(v)}
             onClick={() =>
               onChange({ ...value, suits: toggle(value.suits, v) })

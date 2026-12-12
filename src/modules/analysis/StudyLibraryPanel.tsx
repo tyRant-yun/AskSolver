@@ -90,13 +90,13 @@ export function StudyLibraryPanel({
         </p>
       )}
       {error && <p role="alert">{error}</p>}
-      <details>
+      <details open>
         <summary>打开研究库（{total}）</summary>
         {studies.length === 0 && (
           <p>尚无保存的独立研究。可从下方研究案例或已有固定解开始。</p>
         )}
         {studies.map((v) => (
-          <p key={v.id}>
+          <article className="hu-saved-entry" key={v.id}>
             <a href={`/solver/real?study=${encodeURIComponent(v.id)}`}>
               {v.name}
             </a>{" "}
@@ -117,15 +117,17 @@ export function StudyLibraryPanel({
                 : `有效后手 ${v.catalog.stack / 100} bb，根底池 ${v.catalog.pot! / 100} bb`}{" "}
               · {v.catalog.quality}
             </small>
-            <small style={{ display: "block", overflowWrap: "anywhere" }}>
-              输入 {v.catalog.inputHash ?? "待固定"} · 树{" "}
-              {v.catalog.treeHash ?? "待固定"} · 型号{" "}
-              {v.catalog.queryModel ?? "待计算"} · 引擎{" "}
-              {v.catalog.engineCommit ?? "待计算"}
-              <br />
-              {v.catalog.missing.join("；")}
-            </small>
-          </p>
+            <small>{v.catalog.missing.join("；")}</small>
+            <details>
+              <summary>输入、行动树与引擎版本</summary>
+              <small style={{ display: "block", overflowWrap: "anywhere" }}>
+                输入 {v.catalog.inputHash ?? "待固定"} · 树{" "}
+                {v.catalog.treeHash ?? "待固定"} · 型号{" "}
+                {v.catalog.queryModel ?? "待计算"} · 引擎{" "}
+                {v.catalog.engineCommit ?? "待计算"}
+              </small>
+            </details>
+          </article>
         ))}
         {nextOffset !== null && (
           <button
