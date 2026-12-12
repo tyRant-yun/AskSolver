@@ -12,6 +12,7 @@ import { PlayPage } from "./modules/play/PlayPage";
 import { RealAnalysisPage } from "./modules/analysis/RealAnalysisPage";
 
 import "./styles/global.css";
+import "./modules/analysis/hu-workspace.css";
 
 const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/play" replace /> },

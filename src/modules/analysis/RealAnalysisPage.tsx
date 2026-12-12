@@ -434,7 +434,7 @@ function ResearchPage() {
   const [referenceEntry, setReferenceEntry] =
     useState<FixedReferenceEntry | null>();
   useEffect(() => {
-    if (!libraryOpen || referenceOnly || referenceEntry !== undefined) return;
+    if (referenceOnly || referenceEntry !== undefined) return;
     let active = true;
     void readFixedReferenceCatalog().then(
       (entry) => {
@@ -447,7 +447,7 @@ function ResearchPage() {
     return () => {
       active = false;
     };
-  }, [libraryOpen, referenceOnly, referenceEntry]);
+  }, [referenceOnly, referenceEntry]);
   const [preferredPreflop, setPreflopDataset] = useState<
     PreflopStudySource | undefined
   >(
@@ -458,7 +458,8 @@ function ResearchPage() {
   );
   const [defaultPreflop, setDefaultPreflop] = useState<PreflopStudySource>();
   const [preflopReady, setPreflopReady] = useState(false);
-  const [independentFlopRoundLimit,setIndependentFlopRoundLimit] = useState<number>();
+  const [independentFlopRoundLimit, setIndependentFlopRoundLimit] =
+    useState<number>();
   const preflopDataset = preferredPreflop ?? defaultPreflop ?? "hu-v1";
   useEffect(() => {
     let current = true;
@@ -469,7 +470,8 @@ function ResearchPage() {
     };
     void connectAnalysis().then(
       (connection) => {
-        if(current) setIndependentFlopRoundLimit(connection.independentFlopRoundLimit);
+        if (current)
+          setIndependentFlopRoundLimit(connection.independentFlopRoundLimit);
         finish(connection.defaultHuPreflopSource);
       },
       () => finish(),
@@ -579,7 +581,10 @@ function ResearchPage() {
       estimatedBytes?: number;
       engineAdmission?: "not-checked";
       memoryLimitBytes: number;
-      cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
+      cpuMemory?: {
+        hostWorkingBudgetBytes: number;
+        engineOverheadBytes: number;
+      };
       cudaConfigured?: boolean;
     }>(),
     [solution, setSolution] = useState<RealSolution>(),
@@ -1091,9 +1096,10 @@ function ResearchPage() {
       const h = record.input;
       // A read-only reference displays its persisted, audited case, never an editable draft.
       // Keep the normal editable-study mismatch protection unchanged.
-      const restored = referenceOnly && h.caseRef?.contentHash === loaded.current
-        ? loadedDraft.current
-        : restoreStudyDraft(h.draft);
+      const restored =
+        referenceOnly && h.caseRef?.contentHash === loaded.current
+          ? loadedDraft.current
+          : restoreStudyDraft(h.draft);
       setDraft(restored);
       dirty.current =
         !h.caseRef || !sameFixedStudyInputs(restored, loadedDraft.current);
@@ -1623,9 +1629,11 @@ function ResearchPage() {
       !(treeReady && builtTree?.caseHash === current.ref.contentHash)
     )
       throw Error("树或范围变更后，请重新保存输入并预检");
-    const requestedRounds=Number(draft.maxIterations);
-    const maxIterations=current.board.length===3 && independentFlopRoundLimit
-      ? Math.min(requestedRounds,independentFlopRoundLimit) : requestedRounds;
+    const requestedRounds = Number(draft.maxIterations);
+    const maxIterations =
+      current.board.length === 3 && independentFlopRoundLimit
+        ? Math.min(requestedRounds, independentFlopRoundLimit)
+        : requestedRounds;
     const fixed = await invoke<RealSpec>("real_spec_create", {
       caseId: `${current.ref.id}@${current.ref.version}`,
       maxSeconds: Number(draft.maxSeconds),
@@ -1639,7 +1647,10 @@ function ResearchPage() {
       estimatedBytes?: number;
       engineAdmission?: "not-checked";
       memoryLimitBytes: number;
-      cpuMemory?: { hostWorkingBudgetBytes: number; engineOverheadBytes: number };
+      cpuMemory?: {
+        hostWorkingBudgetBytes: number;
+        engineOverheadBytes: number;
+      };
       cudaConfigured?: boolean;
     }>("real_preflight", { specId: fixed.ref.id });
     if (check.supported)
@@ -1658,7 +1669,9 @@ function ResearchPage() {
         ? (check.engineAdmission === "not-checked"
             ? "输入格式通过；启动时再检查此树的资源和容量。"
             : "原生引擎预检通过，可以发起真实分析。") +
-          (maxIterations < requestedRounds ? ` 此 CPU 翻牌模式最多 ${maxIterations} 轮。` : "")
+            (maxIterations < requestedRounds
+              ? ` 此 CPU 翻牌模式最多 ${maxIterations} 轮。`
+              : "")
         : `未支持：${check.reason}`,
     );
     if (!check.supported) throw Error(`未支持：${check.reason}`);
@@ -2464,7 +2477,12 @@ function ResearchPage() {
                 <span className="hu-draft-note">未应用的输入</span>
               )}
             </div>
-            <div className="hu-compact-actions">
+            <div className="hu-compact-actions" data-reference={referenceOnly}>
+              {referenceOnly && (
+                <span className="hu-reference-status">
+                  只读解库 · 选行动看下一步，选手牌看 EV
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => {
@@ -2560,6 +2578,20 @@ function ResearchPage() {
             busy={busy}
             appearance={themeSwitch}
           >
+            {referenceEntry &&
+              !dirty.current &&
+              !busy &&
+              !research &&
+              !handStudy.handId &&
+              !solution && (
+                <a
+                  className="hu-open-sample"
+                  href={referenceEntry.url}
+                  title={referenceEntry.name}
+                >
+                  打开入门解库 <span>无需计算 ↗</span>
+                </a>
+              )}
             <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
             {practiceSource && !research && (
               <a
@@ -2652,7 +2684,7 @@ function ResearchPage() {
         {!referenceOnly && referenceEntry && (
           <section className={s.fixedReferenceCard} aria-label="预计算固定参考">
             <div>
-              <strong>预计算固定参考</strong>
+              <strong>先看一手完整示例</strong>
               <small>
                 只读 · 总 NashConv {(referenceEntry.quality * 100).toFixed(3)}%
               </small>
@@ -2661,6 +2693,9 @@ function ResearchPage() {
             <a href="/quick-start/index.html">入门指引与基础范围</a>
           </section>
         )}
+        <p className="hu-library-intro">
+          继续上次研究？选择「我的研究 / 范围」，点击已保存的作品名称。
+        </p>
         <StudyLibraryTabs
           onTemplate={loadTemplate}
           onPreset={(player, weights) => {
@@ -3280,7 +3315,12 @@ function ResearchPage() {
                           ? `· 可利用性 ${j.exploitabilityBb.toFixed(6)} bb`
                           : ""}
                       </small>
-                      {j.backend && <small>实际后端：{j.backend === "cuda" ? "CUDA（实验）" : "CPU"}</small>}
+                      {j.backend && (
+                        <small>
+                          实际后端：
+                          {j.backend === "cuda" ? "CUDA（实验）" : "CPU"}
+                        </small>
+                      )}
                       {j.fallbackReason && <small>{j.fallbackReason}</small>}
                       {j.error && <p className={s.error}>{j.error}</p>}
                     </div>
@@ -3741,7 +3781,10 @@ function ResearchPage() {
                         {(solution.nashConvBb * evScale).toFixed(6)} bb
                       </p>
                       {solution.gpuExecution && (
-                        <p>实际 CUDA（实验） · {solution.gpuExecution.device} · FP32</p>
+                        <p>
+                          实际 CUDA（实验） · {solution.gpuExecution.device} ·
+                          FP32
+                        </p>
                       )}
                       {solution.cpuExecution && (
                         <p>

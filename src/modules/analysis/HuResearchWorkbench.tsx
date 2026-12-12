@@ -32,10 +32,11 @@ import {
 } from "./range-distribution";
 import { readRangeComparison } from "./range-comparison-client";
 import type { RealSolution } from "./real-domain";
-import { actorBlockerEffect } from "./hu-action-facets";
+import { HuBlockerComparison } from "./HuBlockerComparison";
 import { HuStrategyGroups } from "./HuStrategyGroups";
 import { HuAttributionView, type HuAttribution } from "./HuAttributionView";
 import "./HuResearchWorkbench.css";
+import "./hu-result-combos.css";
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition" | "report" | "ev";
 type Inspect = "combos" | "summary" | "filter" | "block";
@@ -423,9 +424,6 @@ export function HuResearchWorkbench(e: Props) {
         (item) => !item.row || item.reason || visible.has(item.row),
       );
     }, [ee, o, O, e.rows, e.board]),
-    ae = ee
-      ? e.rows.find((t) => comboKey(t.combo) === comboKey(e.hero))
-      : void 0,
     A = (e: string) => {
       initializedInspection.current = inspectionKey;
       s(e);
@@ -535,17 +533,34 @@ export function HuResearchWorkbench(e: Props) {
               comboKey(item.combo) === comboKey(defaultCombo.combo),
           )
         : undefined;
-    const picked = actual?.row ?? fallback?.row;
-    const displayedCombo = actual?.combo ?? fallback?.combo;
+    const usable = items.filter(item => !item.reason && (item.row?.conditionalProbability ?? 0) > 0);
+    const only = !e.preflop && usable.length === 1 ? usable[0] : undefined;
+    const picked = only?.row ?? actual?.row ?? fallback?.row;
+    const displayedCombo = only?.combo ?? actual?.combo ?? fallback?.combo;
     return (
       <>
         <div className="hu-inspector-label">
           <b>{title}</b>
-          <small>
-            {picked
-              ? `关注：${displayedCombo}${e.preflop ? "" : " · EQ " + Cs(picked.equity) + " · EV " + ws(picked.evBb)}`
-              : "点击具体手牌查看行动"}
-          </small>
+          {picked && displayedCombo && !e.preflop ? (
+            <div className="hu-combo-values">
+              <span>
+                <small>{only ? "唯一可达组合" : "关注组合"}</small>
+                <strong>{displayedCombo}</strong>
+              </span>
+              <span>
+                <small>权益 EQ</small>
+                <strong>{Cs(picked.equity)}</strong>
+              </span>
+              <span>
+                <small>期望值 EV</small>
+                <strong>{ws(picked.evBb)}</strong>
+              </span>
+            </div>
+          ) : (
+            <small>
+              {picked ? "关注：" + displayedCombo : "点击具体手牌查看行动"}
+            </small>
+          )}
         </div>
         {D && picked && (picked.conditionalProbability ?? 0) > 0 && (
           <table
@@ -580,9 +595,13 @@ export function HuResearchWorkbench(e: Props) {
             </tbody>
           </table>
         )}
-        <div className="hu-combos">
+        <div className="hu-combos" data-count={items.length} data-live={usable.length}>
           {items.map((item) => (
-            <article key={item.combo} data-blocked={item.blocked}>
+            <article
+              key={item.combo}
+              data-blocked={item.blocked}
+              data-available={!!item.row && !item.reason}
+            >
               <ComboCards combo={item.combo} />
               <span>
                 {item.reason ?? "权重 " + Cs(item.row?.conditionalProbability)}
@@ -623,7 +642,7 @@ export function HuResearchWorkbench(e: Props) {
         <aside className={`hu-path`} aria-label={`HU 行动线`}>
           {
             <header>
-              {<strong>{`HU · 双人`}</strong>}
+              {<strong>{`行动线`}</strong>}
               {
                 <button
                   type={`button`}
@@ -665,7 +684,17 @@ export function HuResearchWorkbench(e: Props) {
                 >
                   {
                     <div>
-                      {<b>{`公共牌`}</b>}
+                      {
+                        <b>
+                          {e.board.length === 3
+                            ? "翻牌"
+                            : e.board.length === 4
+                              ? "转牌"
+                              : e.board.length === 5
+                                ? "河牌"
+                                : "公共牌"}
+                        </b>
+                      }
                       {<span>{ws(e.pot)}</span>}
                     </div>
                   }
@@ -1385,12 +1414,6 @@ export function HuResearchWorkbench(e: Props) {
                           >{`查看非行动方`}</button>
                         }
                       </div>
-                    ) : !ae ||
-                      !(
-                        ae.conditionalProbability &&
-                        ae.conditionalProbability > 0
-                      ) ? (
-                      fe(`先在组合里选一手可达的非行动方手牌`)
                     ) : oe?.error ? (
                       <div className={`hu-empty`} role={`alert`}>
                         {oe.error}
@@ -1401,79 +1424,20 @@ export function HuResearchWorkbench(e: Props) {
                         }
                       </div>
                     ) : se ? (
-                      (() => {
-                        let t = actorBlockerEffect(
-                          se[e.actor].rows,
-                          e.hero,
-                          e.board,
-                          e.actions.length,
-                        );
-                        return t ? (
-                          <>
-                            {
-                              <div className={`hu-inspector-label`}>
-                                {
-                                  <b>
-                                    {e.hero}
-                                    {` · 对手行动变化`}
-                                  </b>
-                                }
-                                {
-                                  <small>
-                                    {`保持对手策略不变；全范围基线对比已知这手底牌。排除兼容前对手到达质量`}
-                                    {` `}
-                                    {Cs(t.rawExcludedFraction)}
-                                    {`。`}
-                                  </small>
-                                }
-                              </div>
-                            }
-                            {
-                              <table aria-label={`真实阻挡效应`}>
-                                {
-                                  <thead>
-                                    {
-                                      <tr>
-                                        {<th>{`对手行动`}</th>}
-                                        {<th>{`基线`}</th>}
-                                        {<th>{`条件后`}</th>}
-                                        {<th>{`差值`}</th>}
-                                      </tr>
-                                    }
-                                  </thead>
-                                }
-                                {
-                                  <tbody>
-                                    {t.actions.map((t, n) => (
-                                      <tr key={e.actions[n]}>
-                                        {
-                                          <td>
-                                            {actionLabel(
-                                              e.actions[n],
-                                              e.sizeContext,
-                                            )}
-                                          </td>
-                                        }
-                                        {<td>{Cs(t.baseline)}</td>}
-                                        {<td>{Cs(t.conditioned)}</td>}
-                                        {
-                                          <td>
-                                            {t.delta >= 0 ? `+` : ``}
-                                            {(100 * t.delta).toFixed(1)}
-                                            {` 点`}
-                                          </td>
-                                        }
-                                      </tr>
-                                    ))}
-                                  </tbody>
-                                }
-                              </table>
-                            }
-                          </>
-                        ) : (
-                          fe(`对手策略或兼容权重不足`, `缺失不是零频率。`)
-                        );
-                      })()
+                      <HuBlockerComparison
+                        key={inspectionKey}
+                        hands={se[e.player].rows}
+                        opponents={se[e.actor].rows}
+                        board={e.board}
+                        actions={e.actions}
+                        hero={e.hero}
+                        sizeContext={e.sizeContext}
+                        inspect={(combo) => {
+                          const row = e.rows.find(r => comboKey(r.combo) === comboKey(combo));
+                          if (row) s(row.hand);
+                          e.onInspect(combo);
+                        }}
+                      />
                     ) : (
                       fe(`正在读取对手完整范围…`)
                     ))}

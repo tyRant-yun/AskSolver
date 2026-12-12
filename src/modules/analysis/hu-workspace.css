@@ -1,0 +1,761 @@
+/* The desktop research workspace. Keep suit, strategy and range fills owned
+   by their source components. Only the neutral surfaces change per material. */
+.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
+  font-family: "Segoe UI", "Microsoft YaHei UI", sans-serif;
+  font-variant-numeric: tabular-nums;
+  color: var(--study-text);
+  --rl-hair: color-mix(in srgb, var(--hu-soft-line) 62%, var(--study-panel));
+  --rl-chrome: color-mix(in srgb, var(--study-panel) 78%, var(--study-bg));
+
+  &[data-hu-skin="glass"][data-hu-visual="day"] {
+    --study-bg: #e9eff4;
+    --study-panel: #fff;
+    --study-text: #152d42;
+    --study-muted: #4e6378;
+    --study-raised: #f2f6fa;
+    --hu-soft-line: #c1cfdb;
+    --hu-empty-cell: #eef3f7;
+    --hu-focus: #00635c;
+    --hu-selected: #d9f3ed;
+    --hu-control-hover: #dfedf3;
+    --hu-primary-bg: #00695d;
+    --hu-primary-fg: #fff;
+    --hu-card-line: #afc0cf;
+    --hu-card-bg: #fff;
+  }
+  &[data-hu-skin="glass"]:not([data-hu-visual="day"]) {
+    --study-bg: #0c1721;
+    --study-panel: #152635;
+    --study-raised: #203343;
+    --hu-empty-cell: #213444;
+    --hu-focus: #88e4cc;
+    --hu-selected: #204944;
+    --hu-primary-bg: #9ce6cd;
+    --hu-primary-fg: #102f31;
+  }
+  & :is(button, a, input, select, summary):focus-visible {
+    outline: 3px solid var(--hu-focus) !important;
+    outline-offset: -3px !important;
+  }
+}
+:is(
+  .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin],
+  main[data-tone][data-skin]
+) {
+  --rl-ink: #132b41;
+  --rl-wash: #253f55;
+  --rl-light: #94ebcf;
+  & > header:first-child {
+    min-height: 44px !important;
+    display: flex !important;
+    gap: 38px;
+    align-items: center;
+    background: var(--rl-ink) !important;
+    border: 0 !important;
+    color: #fcfdff !important;
+    padding: 0 16px !important;
+    margin: 0 -8px !important;
+    & > a:first-child {
+      display: inline-flex;
+      align-items: center;
+      gap: 9px;
+      font:
+        700 21px/1 "Segoe UI",
+        sans-serif !important;
+      letter-spacing: -0.7px;
+      color: #fff !important;
+      text-decoration: none;
+      &::before {
+        content: "";
+        width: 28px;
+        height: 28px;
+        background: url("/riverline.svg") center / contain no-repeat;
+      }
+    }
+    & nav {
+      display: flex;
+      gap: 4px;
+      align-items: stretch;
+      height: 44px;
+    }
+    & nav a {
+      color: #cbdbe8 !important;
+      font-size: 14px;
+      display: grid;
+      place-items: center;
+      padding: 0 19px;
+      text-decoration: none;
+      border: 0 !important;
+    }
+    & nav a:is(:hover, [aria-current]) {
+      color: #fff !important;
+      box-shadow: inset 0 -3px var(--rl-light);
+      background: var(--rl-wash) !important;
+    }
+    & .hu-nav-controls {
+      margin-left: auto;
+    }
+    &
+      .hu-nav-controls
+      :is(button, .hu-material-trigger):not([role="menuitemradio"]) {
+      background: var(--rl-wash) !important;
+      color: #fff !important;
+      border-color: #41576a !important;
+    }
+    & :focus-visible {
+      outline-color: var(--rl-light) !important;
+    }
+  }
+}
+.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
+  & > header:nth-child(2) {
+    min-height: 38px;
+    margin-block: 3px;
+    background: transparent !important;
+    padding-inline: 4px;
+    & :is(button, a):not([role="option"]) {
+      font-size: 13px;
+      min-height: 30px;
+      border-radius: 6px;
+    }
+    & > :is(button, a),
+    & .hu-compact-actions > button {
+      display: inline-flex;
+      align-items: center;
+      background: var(--study-panel) !important;
+      border: 1px solid var(--hu-soft-line) !important;
+      padding: 5px 12px !important;
+      text-decoration: none;
+      color: var(--study-text) !important;
+    }
+    & > :is(button, a):hover,
+    & .hu-compact-actions > button:hover {
+      background: var(--hu-control-hover) !important;
+    }
+    & .hu-compact-identity span {
+      font-weight: 600;
+      font-size: 14px;
+    }
+    & .hu-compact-identity b {
+      background: var(--hu-selected) !important;
+      color: var(--hu-focus) !important;
+      border-radius: 5px;
+      padding: 3px 7px;
+      margin-right: 3px;
+    }
+    & .hu-reference-status {
+      margin-right: 8px;
+      font-size: 12px;
+      color: var(--study-muted);
+    }
+    & .hu-compact-actions[data-reference="true"] > button:disabled {
+      display: none;
+    }
+    & > a.hu-open-sample {
+      gap: 10px;
+      color: var(--hu-primary-fg) !important;
+      background: var(--hu-primary-bg) !important;
+      border: 0 !important;
+      font-weight: 600;
+      & span {
+        font-size: 11px;
+        font-weight: 400;
+      }
+      &:hover {
+        filter: brightness(1.12);
+      }
+      &:focus-visible {
+        outline-color: var(--hu-primary-fg) !important;
+      }
+    }
+  }
+  & .study-editor {
+    background: var(--study-panel) !important;
+    border-radius: 10px;
+    & > header {
+      border-color: var(--rl-hair) !important;
+      padding-inline: 12px;
+    }
+    & > header h1 {
+      font-size: 16px;
+      letter-spacing: 0.02em;
+    }
+    &
+      :is(input, select, button):not(
+        [aria-label^="OOP "],
+        [aria-label^="IP "]
+      ) {
+      border-color: var(--hu-soft-line) !important;
+    }
+    &
+      :is(
+        .study-situation-panel,
+        .study-range-editor-inline,
+        .study-range-edit-detail
+      ) {
+      border-color: var(--rl-hair) !important;
+      border-radius: 9px !important;
+      padding: 5px;
+    }
+    & .study-situation-panel {
+      background: var(--rl-chrome) !important;
+    }
+    & .study-situation-panel label {
+      font-size: 13px;
+    }
+    & .study-situation-panel input {
+      background: var(--study-panel) !important;
+      font-size: 14px;
+    }
+    & .study-editor-body {
+      gap: 10px;
+    }
+    & .study-range-edit-grid > [aria-label$="牌类"] {
+      gap: 2px !important;
+      & button {
+        border: 0 !important;
+        border-radius: 4px !important;
+        font-weight: 500;
+        color: var(--study-muted) !important;
+      }
+      & button:not([style]) {
+        background: var(--hu-empty-cell) !important;
+      }
+      & button:nth-child(14n + 1):not([style]) {
+        background: var(--rl-hair) !important;
+        color: var(--study-text) !important;
+        font-weight: 700;
+      }
+      & button[style] {
+        font-weight: 700;
+        color: var(--study-text) !important;
+      }
+      & button:hover {
+        box-shadow: inset 0 0 0 1px var(--hu-focus) !important;
+      }
+      & button[aria-pressed="true"] {
+        box-shadow: inset 0 0 0 2px var(--hu-focus) !important;
+      }
+    }
+    & .study-editor-footer {
+      border-color: var(--rl-hair) !important;
+      padding-inline: 12px;
+      & > button:last-child:enabled,
+      & > button:nth-last-child(2):enabled:has(+ button:disabled) {
+        background: var(--hu-primary-bg) !important;
+        color: var(--hu-primary-fg) !important;
+        border: 0 !important;
+      }
+    }
+  }
+  & .hu-research-workbench {
+    gap: 9px;
+    & :is(.hu-center, .hu-table, .hu-inspector, .hu-path) {
+      background: var(--study-panel) !important;
+      border: 1px solid var(--rl-hair) !important;
+      border-radius: 10px !important;
+      box-shadow: none !important;
+    }
+    & .hu-tabs {
+      padding: 4px 6px;
+      gap: 3px;
+      background: var(--rl-chrome) !important;
+      border-bottom: 1px solid var(--rl-hair);
+      & button {
+        font-size: 13px;
+        padding: 5px 8px;
+        border-radius: 5px;
+      }
+      & button[aria-pressed="true"] {
+        background: var(--hu-selected) !important;
+        color: var(--hu-focus) !important;
+        box-shadow: none !important;
+      }
+    }
+    & .hu-active-node > button,
+    & .hu-path-steps > button {
+      white-space: normal;
+      overflow-wrap: anywhere;
+      text-overflow: clip;
+      line-height: 1.5;
+      font-size: 13px;
+    }
+    &:not(.hu-horizontal) .hu-path {
+      padding: 8px;
+      & > header {
+        background: transparent !important;
+        border: 0 !important;
+        padding: 0 4px 6px;
+        font-size: 15px;
+      }
+      & > header button {
+        min-height: 27px;
+        padding: 3px 8px;
+      }
+      & .hu-path-steps {
+        gap: 8px;
+      }
+      & .hu-path-steps > button {
+        flex: none;
+        padding: 8px;
+      }
+      & .hu-board-card {
+        border: 0 !important;
+        padding: 4px 0 8px;
+      }
+      & .hu-active-node {
+        border: 1px solid var(--hu-soft-line) !important;
+        border-radius: 8px;
+      }
+      & .hu-active-node header {
+        padding: 9px 8px;
+        color: var(--hu-focus) !important;
+        background: var(--hu-selected) !important;
+        font-size: 13px;
+      }
+      & .hu-active-node button {
+        padding: 10px 7px;
+        border-color: var(--rl-hair) !important;
+      }
+      & .hu-active-node button:hover {
+        background: var(--hu-control-hover) !important;
+      }
+    }
+    & .hu-main-matrix {
+      padding: 6px;
+    }
+    & .hu-main-matrix > [aria-label="真实结果矩阵"] {
+      background: var(--study-panel) !important;
+    }
+    & .hu-main-matrix > [aria-label="真实结果矩阵"] {
+      gap: 2px !important;
+      & button {
+        border-radius: 4px !important;
+        border: 0 !important;
+      }
+      & button[data-no-range] {
+        background: var(--hu-empty-cell) !important;
+      }
+      & button[data-no-range]:nth-child(14n + 1) {
+        background: var(--rl-hair) !important;
+      }
+      & button > span:first-child {
+        font:
+          600 clamp(12px, 1vw, 15px) / 1.15 "Segoe UI",
+          sans-serif !important;
+        border-radius: 3px;
+        padding: 1px 3px;
+      }
+      & button[data-no-range] > span:first-child {
+        background: transparent !important;
+        color: var(--study-muted) !important;
+      }
+      & button[aria-pressed="true"] {
+        outline: 2px solid var(--study-text) !important;
+        outline-offset: -2px;
+      }
+      & button:hover {
+        box-shadow: inset 0 0 0 2px var(--hu-focus) !important;
+      }
+    }
+    & .hu-main-matrix > p {
+      font-size: 11px;
+      line-height: 1.45;
+      color: var(--study-muted) !important;
+    }
+    & .hu-action-cards {
+      gap: 6px;
+    }
+    & .hu-action-card {
+      padding: 6px 24px 6px 10px;
+      border-radius: 6px;
+    }
+    & .hu-action-card b {
+      font-size: 21px;
+      line-height: 1.2;
+    }
+    & .hu-action-card span {
+      font-size: 13px;
+    }
+    & .hu-right {
+      grid-template-rows: clamp(148px, 20vh, 200px) minmax(0, 1fr) !important;
+      gap: 8px;
+    }
+    & .hu-table {
+      padding: 6px;
+      gap: 5px;
+    }
+    & .hu-felt {
+      margin: 0 !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      min-height: 0 !important;
+      border-radius: 7px !important;
+      background: radial-gradient(
+        ellipse at 50% 120%,
+        #2b5c64,
+        #16374b
+      ) !important;
+      padding: 3px !important;
+    }
+    & .hu-community {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      justify-content: center;
+    }
+    & .hu-community small {
+      color: white !important;
+      font-size: 12px;
+      background: transparent !important;
+    }
+    & .hu-seat {
+      display: none;
+    }
+    & .hu-community:has([aria-label]:nth-child(5)) {
+      flex-direction: column;
+      gap: 2px;
+    }
+    & .hu-community > [class*="board"] {
+      flex-wrap: nowrap;
+    }
+    & .hu-community [data-suit] {
+      flex-shrink: 1;
+    }
+    & .hu-board-card[data-card-count="5"] [data-suit] {
+      max-width: 17%;
+      flex-shrink: 1;
+    }
+    & .hu-board-card[data-card-count="5"] [class*="board"] {
+      flex-wrap: nowrap;
+      gap: 2px;
+    }
+    & .hu-combos article[data-available="true"] {
+      order: -1;
+    }
+    & .hu-combos article:not([data-available="true"]) {
+      align-content: center;
+    }
+    &
+      .hu-main-matrix
+      > [aria-label="真实结果矩阵"][data-matrix-metric="strategy"]
+      button {
+      align-items: center !important;
+      justify-content: center !important;
+    }
+    & .hu-players button {
+      font-size: 13px;
+      min-height: 28px;
+      padding: 5px;
+    }
+    & .hu-players button[aria-pressed="true"] {
+      background: var(--hu-selected) !important;
+      color: var(--hu-focus) !important;
+    }
+    & .hu-inspector .hu-scroll {
+      padding: 9px;
+    }
+    & .hu-inspector-label {
+      display: block;
+      margin: 0 0 9px;
+    }
+    & .hu-inspector-label > b {
+      font-size: 14px;
+    }
+    & .hu-combo-values {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1.15fr;
+      margin-top: 8px;
+      padding: 9px 10px;
+      gap: 4px;
+      background: var(--study-raised);
+      border-radius: 7px;
+      & small {
+        display: block;
+        font-size: 12px;
+        color: var(--study-muted);
+      }
+      & strong {
+        display: block;
+        font-size: clamp(15px, 1.25vw, 20px);
+        line-height: 1.5;
+      }
+      & span:last-child strong {
+        color: var(--hu-focus);
+      }
+    }
+    & .hu-inspector table[aria-label*="逐行动"] :is(th, td) {
+      font-size: 12px;
+      padding: 6px 4px;
+      white-space: normal;
+    }
+    & .hu-inspector table[aria-label*="逐行动"] :is(th, td):not(:first-child) {
+      text-align: right;
+      white-space: nowrap;
+    }
+    & .hu-combos {
+      gap: 5px;
+      margin-top: 10px;
+    }
+    & .hu-combos article {
+      border-color: var(--rl-hair) !important;
+      padding: 6px;
+      gap: 5px;
+    }
+    & .hu-combos article:has([aria-pressed="true"]) {
+      border-color: var(--hu-focus) !important;
+      background: var(--hu-selected) !important;
+    }
+    & .hu-combos article:not(:has(button)) {
+      display: flex;
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: wrap;
+      font-size: 11px;
+      color: var(--study-muted) !important;
+    }
+  }
+}
+
+.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
+  & .hu-library-intro {
+    font-size: 13px;
+    color: var(--study-muted);
+    margin: 16px 0;
+  }
+  & .study-drawer[aria-label="打开研究面板"] {
+    & header {
+      border-bottom: 0 !important;
+    }
+    & section[aria-label="预计算固定参考"] {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 9px;
+      border: 0 !important;
+      background: var(--rl-ink) !important;
+      color: white !important;
+      padding: 18px;
+      & > div {
+        grid-row: span 2;
+      }
+      & strong {
+        font-size: 17px;
+        color: white !important;
+      }
+      & small {
+        color: #d7e6ef !important;
+      }
+      & a {
+        color: var(--rl-light) !important;
+      }
+    }
+    & nav {
+      margin: 12px 0;
+    }
+    & nav + div:not([hidden]) {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    & button {
+      border-color: var(--hu-soft-line) !important;
+    }
+    & .hu-saved-entry {
+      padding: 12px;
+      background: var(--study-raised);
+      border-radius: 8px;
+      margin: 8px 0;
+      line-height: 1.65;
+    }
+    & .hu-saved-entry a {
+      font-size: 15px;
+    }
+    & .hu-saved-entry small,
+    & .hu-saved-entry summary {
+      font-size: 12px;
+      color: var(--study-muted);
+    }
+  }
+  @media (max-height: 780px) {
+    & .hu-research-workbench {
+      & .hu-inspector .hu-scroll {
+        padding: 6px;
+      }
+      & .hu-combo-values {
+        margin-top: 3px;
+        padding: 5px 7px;
+      }
+      & .hu-combos {
+        gap: 4px;
+        margin-top: 5px;
+      }
+      & .hu-combos article {
+        padding: 4px;
+        gap: 2px;
+      }
+      & .hu-combos article[data-available="false"] {
+        flex-wrap: nowrap;
+        font-size: 10px;
+      }
+      & .hu-combos article[data-available="true"] {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        align-items: center;
+      }
+      &
+        .hu-combos
+        article[data-available="true"]
+        :is(.hu-inspector-mix, button) {
+        grid-column: 1/-1;
+      }
+      & .hu-inspector table[aria-label*="逐行动"] :is(th, td) {
+        padding: 4px 3px;
+      }
+    }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .riverline-study .hu-combo-values,
+  .riverline-study .hu-active-node {
+    animation: rl-enter 0.16s ease-out both;
+  }
+  @keyframes rl-enter {
+    from {
+      opacity: 0.7;
+      transform: translateY(2px);
+    }
+  }
+}
+/* The range matrix sets the available editing height. Keep the same combo
+   order and the tested 4x3 / 3x2 / 2x2 shapes at every desktop size. */
+.riverline-study.riverline-hu-product.hu-editor-mode[data-hu-skin][data-hu-visual]
+  .study-editor
+  .study-range-edit-detail {
+  --tile: clamp(82px, calc((100cqh - 241px) / 3), 147px);
+  container-type: inline-size;
+  background: var(--rl-chrome) !important;
+  padding: clamp(7px, 1.35cqh, 12px) !important;
+  & > div:first-child {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    & b {
+      font-size: clamp(19px, 3cqh, 24px);
+      letter-spacing: -0.04em;
+    }
+    & label {
+      justify-content: flex-end;
+      white-space: nowrap;
+      font-size: 13px;
+    }
+    & input {
+      background: var(--study-panel) !important;
+      font-size: 15px;
+    }
+    & button {
+      min-height: 34px;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    & button:first-of-type {
+      background: var(--hu-selected) !important;
+      color: var(--hu-focus) !important;
+      border-color: var(--hu-focus) !important;
+    }
+    & button:hover {
+      box-shadow: inset 0 0 0 1px var(--hu-focus) !important;
+    }
+  }
+  & [data-combo-columns] {
+    grid-auto-rows: min(var(--tile), 118px);
+    gap: clamp(5px, 2cqw, 9px);
+    margin-top: clamp(9px, 2cqh, 16px);
+    & button {
+      grid-template-rows: auto auto;
+      align-content: center;
+      gap: clamp(5px, 1.5cqh, 14px);
+      border-radius: 8px;
+    }
+    & button[aria-pressed="false"] {
+      background: var(--study-panel) !important;
+    }
+    & button:hover {
+      box-shadow: inset 0 0 0 2px var(--hu-focus) !important;
+    }
+    & button[data-blocked] {
+      border-style: dashed !important;
+    }
+    & button > span:first-child {
+      gap: clamp(2px, 1cqw, 5px);
+    }
+    & [data-suit] {
+      width: clamp(22px, min(10cqw, 6cqh), 43px) !important;
+      height: clamp(33px, min(15.5cqw, 9.3cqh), 64px) !important;
+      font-size: clamp(14px, min(6cqw, 3.6cqh), 24px) !important;
+      line-height: 1.04 !important;
+    }
+    & button > span:last-child {
+      font-size: clamp(13px, 2.2cqh, 16px);
+      font-weight: 600;
+      line-height: 1.3;
+    }
+  }
+  & [data-combo-columns="4"] {
+    grid-auto-rows: var(--tile);
+  }
+}
+/* Match the card glyphs without turning a filter into a playing card. */
+.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
+  &
+    .study-editor
+    .study-range-edit-detail
+    [data-combo-columns]
+    [data-suit]
+    > :is(b, span) {
+    font-size: inherit !important;
+    line-height: 1.04 !important;
+  }
+  & button[data-filter-suit] {
+    &[data-filter-suit="c"] {
+      --suit: var(--hu-club);
+    }
+    &[data-filter-suit="d"] {
+      --suit: var(--hu-diamond);
+    }
+    &[data-filter-suit="h"] {
+      --suit: var(--hu-heart);
+    }
+    &[data-filter-suit="s"] {
+      --suit: var(--hu-spade);
+    }
+    width: 44px;
+    min-height: 36px;
+    padding: 3px !important;
+    font:
+      22px/1 Georgia,
+      "Segoe UI Symbol",
+      serif !important;
+    color: var(--suit) !important;
+    background: color-mix(
+      in srgb,
+      var(--suit) 8%,
+      var(--study-panel)
+    ) !important;
+    border: 1px solid color-mix(in srgb, var(--suit) 44%, var(--study-panel)) !important;
+    &[aria-pressed="true"] {
+      background: color-mix(
+        in srgb,
+        var(--suit) 17%,
+        var(--study-panel)
+      ) !important;
+      border-color: currentColor !important;
+      box-shadow: inset 0 0 0 2px currentColor !important;
+    }
+    &:hover {
+      border-color: currentColor !important;
+    }
+    &:focus-visible {
+      outline-offset: 2px !important;
+    }
+  }
+}
