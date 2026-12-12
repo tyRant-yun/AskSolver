@@ -1,3 +1,5 @@
+import { Card } from "../../shared/ui";
+import { comboSuitSymbols } from "./combo-slot-matrix";
 import { useState } from "react";
 import { actionPaint as actionColor } from "./action-colors";
 import type { ChanceReportRow } from "./chance-report";
@@ -64,7 +66,7 @@ export function HuReportPlot({ rows, onOpen }: Props) {
       </div>
       {focus && (
         <div className="hu-report-selection" aria-label="选中报告牌面">
-          <strong>{focus.card.toUpperCase()}</strong> · 发牌概率{" "}
+          <Card card={focus.card} small /> · 发牌概率{" "}
           {percent(focus.probability)} · OOP EQ {percent(focus.eq0)} · IP EQ{" "}
           {percent(focus.eq1)}
           {metric === "strategy" &&
@@ -86,7 +88,7 @@ export function HuReportPlot({ rows, onOpen }: Props) {
       <div
         className={"hu-report-chart" + (isEv ? " hu-report-signed" : "")}
         style={{
-          gridTemplateColumns: `repeat(${Math.max(rows.length, 1)},minmax(10px,1fr))`,
+          gridTemplateColumns: `repeat(${Math.max(rows.length, 1)},minmax(13px,1fr))`,
         }}
         aria-label={fieldLabels[metric] + "按公牌比较"}
       >
@@ -113,7 +115,12 @@ export function HuReportPlot({ rows, onOpen }: Props) {
               type="button"
               aria-label={r.card + " · " + (s === "已查询" ? description : s)}
               aria-pressed={selected === r.card}
-              title={r.card + " · " + (s === "已查询" ? description : s)}
+              title={
+                r.card[0] +
+                comboSuitSymbols[r.card[1]] +
+                " · " +
+                (s === "已查询" ? description : s)
+              }
               onClick={() => setSelected(r.card)}
             >
               <span
@@ -146,7 +153,9 @@ export function HuReportPlot({ rows, onOpen }: Props) {
                   />
                 )}
               </span>
-              <span className="hu-report-card-label">{r.card}</span>
+              <span className="hu-report-card-label">
+                <Card card={r.card} small />
+              </span>
             </button>
           );
         })}
