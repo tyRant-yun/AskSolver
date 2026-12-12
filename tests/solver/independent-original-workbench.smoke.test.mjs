@@ -143,9 +143,21 @@ test("original /solver/real API uses pinned independent CPU: solve, query, save,
         await page.goto(base+"/solver/real?new=1");
         await page.getByRole("button",{name:"打开研究",exact:true}).click();
         const referenceErrors=[]; page.on("response",async response=>{if(response.url().includes("/api/analysis/reference/call")){try{const r=await response.json(); if(!r.ok)referenceErrors.push([response.request().postDataJSON().tool,r]);}catch{}}});
-        await page.getByRole("link",{name:/入门解库/}).click();
-        await page.waitForURL(/reference=hu-v1/);
-        await page.locator(".hu-research-workbench").waitFor({timeout:7000}).catch(async error=>{throw Error(String(error)+"\n"+JSON.stringify(referenceErrors)+"\n"+(await page.locator("body").innerText()).slice(0,1800));});
+        const shortcut=()=>page.getByRole("link",{name:/^打开入门解库/});
+        const catalogLink=page.getByRole("dialog",{name:"打开研究面板"}).getByRole("link",{name:/^入门解库/});
+        await catalogLink.waitFor({timeout:10000});
+        assert.equal(await catalogLink.getAttribute("href"),reference.url);
+        const assertStarterOpened=async()=>{
+          await page.waitForURL(/reference=hu-v1/);
+          await page.locator(".hu-research-workbench").waitFor({timeout:7000}).catch(async error=>{throw Error(String(error)+"\n"+JSON.stringify(referenceErrors)+"\n"+(await page.locator("body").innerText()).slice(0,1800));});
+        };
+        await catalogLink.click();
+        await assertStarterOpened();
+        await page.goto(base+"/solver/real?new=1");
+        await shortcut().waitFor({timeout:10000});
+        assert.equal(await shortcut().getAttribute("href"),reference.url);
+        await shortcut().click();
+        await assertStarterOpened();
         assert.equal((await page.request.get(base+"/quick-start/index.html")).status(),200);
         const ranges=await page.request.get(base+"/quick-start/basic-ranges.txt");
         assert.match(await ranges.text(),/AcAd:100/);
