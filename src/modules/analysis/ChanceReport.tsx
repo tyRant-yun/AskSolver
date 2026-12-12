@@ -1,3 +1,5 @@
+import { Card } from "../../shared/ui";
+import { comboSuitSymbols } from "./combo-slot-matrix";
 import { useEffect, useRef, useState } from "react";
 import { actionPaint as actionColor } from "./action-colors";
 import type { RealSolution, RealTool } from "./real-domain";
@@ -92,7 +94,7 @@ export function ChanceReport({
       for (const item of cards) {
         if (ticket.current !== id) return;
         setProgress(
-          `读取 ${output.length + 1} / ${cards.length} · ${item.card}`,
+          `读取 ${output.length + 1} / ${cards.length} · ${item.card[0]}${comboSuitSymbols[item.card[1]]}`,
         );
         let row: ChanceReportRow;
         try {
@@ -307,15 +309,13 @@ export function ChanceReport({
                 <tr key={row.card}>
                   <td>
                     <button
+                      type="button"
+                      className="hu-report-deal"
+                      aria-label={row.card}
                       disabled={row.status !== "已查询"}
-                      onClick={() =>
-                        onNavigate(
-                          [...view.path, { kind: "deal", card: row.card }],
-                          [...view.labels, row.card],
-                        )
-                      }
+                      onClick={() => openCard(row.card)}
                     >
-                      {row.card}
+                      <Card card={row.card} small />
                     </button>
                   </td>
                   <td>{number(row.probability, true)}</td>
