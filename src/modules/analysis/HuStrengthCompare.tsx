@@ -72,12 +72,13 @@ export function HuStrengthCompare({
                     )
                   }
                 >
-                  {percent === null
+                  <strong className="hu-strength-percent">{percent === null
                     ? "—"
                     : percent > 0 && percent < 0.05
                       ? "<0.1%"
-                      : percent.toFixed(1) + "%"}
+                      : percent.toFixed(1) + "%"}</strong>
                   <span
+                    className="hu-strength-fill"
                     aria-hidden="true"
                     style={{ width: (percent ?? 0) + "%" }}
                   />
