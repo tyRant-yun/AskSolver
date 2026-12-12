@@ -23,6 +23,7 @@ internal sealed class IndependentCpuDesktop : Form {
 
     private IndependentCpuDesktop() {
         Text = "Riverline Workbench";
+        Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         Width = 1140; Height = 780;
         status.Text = "Starting local CPU workbench...";
         status.Dock = DockStyle.Top; status.Padding = new Padding(12); status.Height = 38;

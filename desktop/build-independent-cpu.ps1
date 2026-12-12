@@ -105,9 +105,12 @@ try{
     throw 'Product baseline changed during packaging'
   }
 }finally{Pop-Location}
+$icon=Join-Path $root 'Riverline.ico'
+node (Join-Path $PSScriptRoot 'build-brand-icon.mjs') $icon (Resolve-Path -LiteralPath $ChromiumExe).Path
+if($LASTEXITCODE -ne 0 -or !(Test-Path -LiteralPath $icon -PathType Leaf)){throw 'Native brand icon generation failed'}
 $desktop=Join-Path $payload 'Riverline-CPU-Workbench.exe'
 $defines=@('/define:RIVERLINE_PRODUCT')
-& $csc @defines /nologo /target:winexe /platform:x64 "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
+& $csc @defines /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
 if($LASTEXITCODE){throw 'Native desktop compile failed'}
 $zip=Join-Path $root 'Riverline.CpuPayload.zip'
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -115,8 +118,8 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zipHash=(Get-FileHash $zip).Hash.ToLower()
 $zipPin=Join-Path $root 'PayloadPin.cs'; [IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'),[Text.UTF8Encoding]::new($false))
 $candidate=Join-Path $root 'Riverline-Win64-ReleaseCandidate.exe'
-& $csc @defines /nologo /target:winexe /platform:x64 "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
+& $csc @defines /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
 if($LASTEXITCODE){throw 'One-file candidate compile failed'}
-$report=[ordered]@{mode="original-hu";source=$baseline.productCommit;productSrcTree=$baseline.productSrcTree;starterManifestSha256=(Get-FileHash (Join-Path $payload "starter/starter-files.json")).Hash.ToLower();nativeCommit=$ExpectedNativeCommit;nativeSha256=(Get-FileHash $engineFile).Hash.ToLower();manifestSha256=$hash;zipSha256=$zipHash;candidateSha256=(Get-FileHash $candidate).Hash.ToLower();bytes=(Get-Item $candidate).Length;webview2OfflineSha256=(Get-FileHash $OfflineWebViewInstaller).Hash.ToLower();nodeSha256=(Get-FileHash $node).Hash.ToLower()}
+$report=[ordered]@{mode="original-hu";source=$baseline.productCommit;productSrcTree=$baseline.productSrcTree;brandIconSha256=(Get-FileHash $icon).Hash.ToLower();starterManifestSha256=(Get-FileHash (Join-Path $payload "starter/starter-files.json")).Hash.ToLower();nativeCommit=$ExpectedNativeCommit;nativeSha256=(Get-FileHash $engineFile).Hash.ToLower();manifestSha256=$hash;zipSha256=$zipHash;candidateSha256=(Get-FileHash $candidate).Hash.ToLower();bytes=(Get-Item $candidate).Length;webview2OfflineSha256=(Get-FileHash $OfflineWebViewInstaller).Hash.ToLower();nodeSha256=(Get-FileHash $node).Hash.ToLower()}
 $report|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $root 'build-provenance.json') -Encoding utf8
 $report|ConvertTo-Json
