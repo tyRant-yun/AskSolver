@@ -1,3 +1,4 @@
+import "./hu-tree.css";
 import { useId, useRef, useState, type Ref } from "react";
 import { studyBoard } from "./range-text";
 import type { StudyDraft } from "./study-templates";

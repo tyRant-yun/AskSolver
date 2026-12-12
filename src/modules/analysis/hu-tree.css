@@ -1,0 +1,70 @@
+/* Keep the street order visible. The budget is shared across the whole solve. */
+@media (min-width: 1100px) {
+  .hu-editor-mode .study-editor:not([hidden]):has([role=tabpanel]:not([hidden]) > .study-tree-editor) {
+    --tree-gap: clamp(12px, 2dvh, 23px);
+    --tree-gutter: clamp(16px, 2vw, 32px);
+    inline-size: min(100%, 1392px);
+    margin-inline: auto;
+    align-self: center;
+    flex: 1 1 0;
+    max-block-size: 748px;
+
+    padding: 0;
+  }
+  .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > .study-editor-body {
+    flex: 1 1 0;
+    padding: var(--tree-gap) var(--tree-gutter);
+  }
+  .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > :is(header,footer) {
+    padding: 10px var(--tree-gutter);
+    margin: 0;
+  }
+  .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > footer button {min-height:36px; padding-inline:16px; font-size:14px}
+  .hu-editor-mode .study-editor-body .study-tree-editor {
+    grid-template-columns:minmax(0,1fr);
+    gap:var(--tree-gap);
+    font-size:14px;
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-actions {
+    border:0;
+    padding:0;
+    gap:var(--tree-gap);
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-start {font-size:19px; letter-spacing:.025em}
+  .hu-editor-mode .study-tree-editor .study-tree-preset-label {font-size:14px;margin-inline-end:5px}
+  .hu-editor-mode .study-tree-editor .study-tree-quick button {min-height:33px; font-size:13px;padding-inline:13px}
+  .hu-editor-mode .study-tree-editor .study-tree-streets {gap:var(--tree-gap)}
+  .hu-editor-mode .study-tree-editor .study-tree-streets > fieldset,
+  .hu-editor-mode .study-tree-editor > fieldset.study-tree-budget {
+    padding:var(--tree-gap);
+    border-radius:10px;
+    min-width:0;
+    margin:0;
+  }
+  .hu-editor-mode .study-tree-editor fieldset > legend {padding-inline:6px;font-size:16px;font-weight:700}
+  .hu-editor-mode .study-tree-editor .study-tree-origin {font-size:12px;font-weight:500}
+  .hu-editor-mode .study-tree-editor .study-tree-streets .study-tree-cap {
+    display:grid; grid-template-columns:auto minmax(80px, 37%); justify-content:space-between;
+    margin:0 0 var(--tree-gap); padding-bottom:12px; border-bottom:1px solid var(--study-line);
+  }
+  .hu-editor-mode .study-tree-editor fieldset label {
+    font-size:14px; display:grid; gap:6px; line-height:1.35;
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-streets .study-field-grid {grid-template-columns: minmax(0,1.35fr) minmax(0,1fr);gap:var(--tree-gap) 12px}
+  .riverline-study.riverline-hu-product[data-hu-skin].hu-editor-mode .study-tree-editor fieldset :is(input,select) {
+    font-size:15px;min-width:0; width:100%;min-height:38px;
+    padding-inline:9px !important; font-variant-numeric:tabular-nums;
+  }
+  .hu-editor-mode .study-editor .study-tree-editor > fieldset.study-tree-budget {
+    display:grid; grid-template-columns:minmax(300px, 1fr) 2fr; align-items:center;gap:24px;
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-budget .study-field-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0}
+  .hu-editor-mode .study-tree-budget .study-tree-quick {align-self:end}
+  @media (max-height:810px) {
+    .hu-editor-mode .study-editor:not([hidden]):has([role=tabpanel]:not([hidden]) > .study-tree-editor){--tree-gap:10px;--tree-gutter:16px}
+    .hu-editor-mode .study-tree-editor .study-tree-streets .study-tree-cap {padding-bottom:7px;margin-bottom:7px}
+    .riverline-study.riverline-hu-product[data-hu-skin].hu-editor-mode .study-tree-editor fieldset :is(input,select) {min-height:32px;font-size:14px}
+    .hu-editor-mode .study-tree-editor fieldset label {gap:3px;font-size:13px}
+    .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > :is(header,footer) {padding-block:6px}
+  }
+}

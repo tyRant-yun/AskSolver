@@ -1,0 +1,14 @@
+.hu-blocker { display:grid; gap:10px; font-variant-numeric:tabular-nums; }
+.hu-blocker .hu-inspector-label { display:grid; gap:5px; line-height:1.5; }
+.hu-blocker .hu-inspector-label small { font-size:12px; white-space:normal; }
+.hu-blocker-list {display:grid; gap:4px}
+.hu-research-workbench .hu-blocker-list button {display:grid;grid-template-columns:auto 1fr auto;align-items:center;gap:7px;padding:4px 9px;text-align:left;min-height:39px;font-size:13px}
+.hu-research-workbench .hu-blocker-list button[aria-pressed="true"] {box-shadow:inset 3px 0 currentColor;background:color-mix(in srgb, currentColor 10%, transparent)}
+.hu-blocker-options {display:flex;justify-content:center; gap:6px;flex-wrap:wrap}
+.hu-research-workbench .hu-inspector .hu-blocker > .hu-inspector-label {display:grid;gap:3px;margin:0}
+.hu-research-workbench .hu-inspector .hu-blocker > table :is(th,td){font-size:13px;white-space:normal;padding:7px 3px}
+.hu-research-workbench .hu-inspector .hu-blocker > table :is(th,td):not(:first-child){white-space:nowrap;text-align:right}
+.hu-blocker {align-content:start}
+.hu-blocker .hu-inspector-label > b, .hu-blocker .hu-inspector-label > small {display:block;margin-block:4px}
+.hu-blocker > .hu-inspector-label {height:auto!important;min-height:0!important}
+.hu-blocker button[aria-pressed] [data-suit] {font-size:16px}

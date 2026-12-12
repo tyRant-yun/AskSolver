@@ -1,0 +1,20 @@
+@media (min-height: 805px) {
+  .riverline-study .hu-research-workbench .hu-inspector .hu-scroll:has(.hu-combos[data-live]) {
+    & .hu-combos[data-live] {gap:8px; margin-top:14px}
+    & .hu-combos[data-live] article {padding:10px;gap:8px}
+    & .hu-combos[data-live] article[data-available="true"] {align-content:center;min-height:140px;font-size:14px}
+    & .hu-combos[data-live] article[data-available="true"] button {min-height:36px;font-size:14px}
+    & .hu-combos[data-live] article[data-available="true"] [data-suit] {width:32px; height:48px;font-size:19px}
+    & .hu-combos[data-live] article[data-available="false"] {font-size:12px;min-height:58px}
+    & .hu-combos[data-live="1"] article[data-available="true"] {display:grid;grid-column:1/-1;grid-template-columns:auto 1fr;align-items:center;min-height:0;column-gap:16px}
+    & .hu-combos[data-live="1"] article[data-available="true"] > :first-child {grid-row:1/4}
+    & .hu-combos[data-live="1"] article[data-available="true"] [data-suit] {width:40px;height:60px;font-size:22px}
+    & table[aria-label*="逐行动"] :is(th,td) {font-size:14px; padding:10px 5px}
+    & .hu-combo-values {padding-block:14px}
+  }
+}
+@media (min-height:805px) {
+  .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] .hu-research-workbench .hu-inspector .hu-combos[data-live] article[data-available="true"] [data-suit] > :is(b,span) {font-size:18px;line-height:1.1}
+  .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] .hu-research-workbench .hu-inspector .hu-combos[data-live="1"] article[data-available="true"] [data-suit] > :is(b,span) {font-size:22px}
+  .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] .hu-research-workbench .hu-inspector:has(.hu-combos[data-live]) table[aria-label*="逐行动"] :is(th,td) {font-size:14px;padding:10px 5px}
+}
