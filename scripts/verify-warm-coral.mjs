@@ -86,6 +86,7 @@ try {
   for (const pair of pairs)
     expect(contrast(...(await props(research, pair)))).toBeGreaterThan(4.5);
   console.log("Palette contrast and original strategy/EV roles verified");
+  await page.mouse.move(0, 0); // Check selected styling without pointer hover.
   await snap("02-research-coral.png");
   await snap("07-matrix-coral.png", page.locator(".hu-main-matrix").first());
   await expect(theme()).toHaveCSS("background-color", "rgb(245, 219, 206)");
