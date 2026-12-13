@@ -2,6 +2,12 @@ import { handClasses } from "../study/domain";
 import type { ActionLineReach } from "./action-line-reach";
 
 export type StrategyHeightMode = "range" | "normalized" | "full";
+
+export const strategyHeightPreferenceKey = "riverline.strategy-height.v1";
+
+export function preferredStrategyHeight(value: string | null): StrategyHeightMode {
+  return value === "range" || value === "full" ? value : "normalized";
+}
 export type StrategyHeightView = {
   mode: StrategyHeightMode;
   entry?: ActionLineReach;
