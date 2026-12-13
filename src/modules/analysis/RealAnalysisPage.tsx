@@ -1,3 +1,4 @@
+import { OfflineTurnWorkbenchSource } from "./OfflineTurnWorkbenchSource";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
@@ -136,6 +137,7 @@ type NodeView = {
   board: string[];
   potBb: number;
   investedBb: number[];
+  remainingStacksBb?: [number, number] | null;
   streetInvestedBb?: number[];
   returnedBb: number[];
 };
@@ -287,9 +289,16 @@ function replaceStudyLocation(
 
 export function RealAnalysisPage() {
   const route = useLocation();
+  const archiveUrl = new URLSearchParams(route.search);
+  const archiveStudy = archiveUrl.get("offlineStudy");
+  if (archiveStudy && route.pathname === "/solver/real") {
+    return <OfflineTurnWorkbenchSource key={route.search} study={archiveStudy}
+      profile={archiveUrl.get("offlineProfile")} initialPath={archiveUrl.get("offlinePath")} />;
+  }
   return <ResearchPage key={route.pathname + route.search} />;
 }
 function ResearchPage() {
+
   const mountedReference = isMountedReference();
   const referenceOnly =
     mountedReference ||
@@ -3492,6 +3501,8 @@ function ResearchPage() {
                       }
                       board={query?.node.board ?? []}
                       pot={query ? query.node.potBb * evScale : null}
+                      remainingStacksBb={query?.node.remainingStacksBb
+                        ? [query.node.remainingStacksBb[0] * evScale, query.node.remainingStacksBb[1] * evScale] : null}
                       actions={query?.node.actions ?? []}
                       sizeContext={sizeContext}
                       evScale={evScale}
@@ -3705,6 +3716,17 @@ function ResearchPage() {
                           />
                         ) : undefined
                       }
+                      publicDeal={multiStreet && query?.node.kind === "chance"
+                        ? query.node.chanceCards?.map(c => ({
+                            card: c.card, allowed: c.probability !== null && c.probability > 0,
+                            onPick: () => {
+                              setQuery(undefined);
+                              setTurnPath([...turnPath, { kind: "deal", card: c.card }]);
+                              setPathLabels([...pathLabels, `${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`]);
+                              setOffset(0);
+                            },
+                          }))
+                        : undefined}
                       chance={
                         query?.node.kind === "chance" ? (
                           <section className={s.chance} aria-label="合法公共牌">

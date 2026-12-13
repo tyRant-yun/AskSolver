@@ -317,3 +317,33 @@
   border: 1px solid color-mix(in srgb, currentColor 34%, transparent);
   border-radius: 2px;
 }
+
+
+.strategyHeightCell {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+
+.strategyHeightFill {
+  display: block;
+  position: absolute;
+  inset: auto 0 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.strategyHeightCell > :is(span,small) {
+  position: relative;
+  z-index: 1;
+}
+
+.strategyHeightCell .strategyHeightNumber {
+  align-self: center;
+  margin: 1px auto 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.comboReach[data-strategy-slot-fill="horizontal"] {
+  flex-direction: row;
+}

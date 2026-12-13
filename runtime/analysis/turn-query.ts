@@ -1,3 +1,4 @@
+import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
 import type { TurnPage, WideFlopPage } from "../../contracts/solver/turn.ts";
 import type { TurnInput } from "../../contracts/solver/turn.ts";
 import type { WidePostflopPage } from "../../contracts/solver/wide-postflop.ts";
@@ -127,6 +128,7 @@ export function projectTurnPage(
           returned[1]) /
         100,
       investedBb: n.invested.map((v) => v / 100),
+        remainingStacksBb: n.terminal ? null : remainingStacksFromCommitments(input.stack, n.invested),
       returnedBb: returned.map((v) => v / 100),
     },
     aggregate: {

@@ -12,6 +12,7 @@ import {
   massOf,
   type GroupDimension,
 } from "./strategy-group-data";
+import { strategyHeightForSubset, type StrategyHeightView } from "./strategy-range-height";
 import "./HuStrategyGroups.css";
 
 const pct = (f: number | null) =>
@@ -29,6 +30,7 @@ type Selection = { group: number; column?: string };
 
 export function HuStrategyGroups({
   rows,
+  strategyHeight,
   board,
   actions,
   sizeContext,
@@ -40,6 +42,7 @@ export function HuStrategyGroups({
   filterCount,
 }: {
   rows: ResultRow[];
+  strategyHeight?: StrategyHeightView;
   board: string[];
   actions: string[];
   sizeContext?: ActionSizeContext;
@@ -76,6 +79,7 @@ export function HuStrategyGroups({
         : (group?.rows ?? data.rows),
     [columnRows, columnSet, group, data.rows],
   );
+  const subsetHeight = useMemo(() => strategyHeightForSubset(strategyHeight, visible, board), [strategyHeight, visible, board]);
   const shares = groupActionShare(visible, actions.length);
   const order = actionDisplayOrder(actions);
   const allMass = data.coveredMass;
@@ -273,6 +277,7 @@ export function HuStrategyGroups({
             classes={rangeClasses(visible)}
             actions={actions}
             metric="strategy"
+            strategyHeight={subsetHeight}
             selected={hand}
             onSelect={onHand}
             disableEmpty
