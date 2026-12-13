@@ -89,6 +89,7 @@ import type {
 } from "./real-domain";
 import s from "./RealAnalysisPage.module.css";
 import { ProductNav } from "../play/ProductNav";
+import { ProductAppearanceToggle, useProductAppearance } from "../../app/product-appearance";
 import { gameCall } from "../play/client";
 import type { GameAction, HandView, ResearchSource } from "../play/domain";
 import { referenceRanges, rangeNotice } from "../play/review";
@@ -304,6 +305,7 @@ function ResearchPage() {
     mountedReference ||
     document.documentElement.dataset.riverlineReference === "true";
   const fisherLayout = true;
+  const { coral } = useProductAppearance();
   const huThemeKey = "riverline.hu.theme.v1";
   const skinKey = "riverline.hu.skin.v1";
   const skinNames = {
@@ -378,7 +380,7 @@ function ResearchPage() {
   };
   const day = huVisual === "day";
   const themeTarget = day ? "切换到夜间" : "切换到日间";
-  const themeSwitch = (
+  const themeSwitch = coral ? null : (
     <div className="hu-theme-switch" role="group" aria-label="工作台外观">
       <HuMaterialPicker
         selected={skin}
@@ -2450,8 +2452,8 @@ function ResearchPage() {
   return (
     <main
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
-      data-hu-visual={fisherLayout ? huVisual : undefined}
-      data-hu-skin={fisherLayout ? skin : undefined}
+      data-hu-visual={fisherLayout ? (coral ? "day" : huVisual) : undefined}
+      data-hu-skin={fisherLayout ? (coral ? "coral" : skin) : undefined}
       data-four-color={fisherLayout || undefined}
     >
       {fisherCompact ? (
@@ -2471,6 +2473,7 @@ function ResearchPage() {
                 手牌记录
               </button>
               {themeSwitch}
+              <ProductAppearanceToggle />
             </div>
           </header>
           <header className="hu-compact-bar" aria-label="HU 快捷工具">

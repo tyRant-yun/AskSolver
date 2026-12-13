@@ -13,6 +13,7 @@ import type {
 import { optimisticAction } from "./optimistic-action";
 import { usePlayback } from "./presentation";
 import { ProductNav } from "./ProductNav";
+import { useProductAppearance } from "../../app/product-appearance";
 import { canRetrySolverPause, solverPauseDescription } from "./solver-pause";
 import { trainingDepths } from "./stack-profile";
 import type { TrainingDepth } from "./stack-profile";
@@ -200,6 +201,7 @@ export function PlayPage() {
   const [needsSync, setNeedsSync] = useState(false);
   const [snap, setSnap] = useState<{ key: string; view: HandView }>();
   const [snapshotError, setSnapshotError] = useState("");
+  const { coral } = useProductAppearance();
   const [tone, setTone] = useState<"day" | "night">(() => {
     const key = readsPreference("riverline.hu.theme.v1");
     return key === "day"
@@ -522,7 +524,12 @@ export function PlayPage() {
     suggest >= 0 ? suggest : fallbackDecision >= 0 ? fallbackDecision : 0;
 
   return (
-    <main className={s.page} data-tone={tone} data-skin={skin} data-four-color>
+    <main
+      className={s.page}
+      data-tone={coral ? "day" : tone}
+      data-skin={coral ? "coral" : skin}
+      data-four-color
+    >
       <ProductNav />
       <header className={s.toolbar}>
         <div>
@@ -570,20 +577,22 @@ export function PlayPage() {
           >
             {hand?.complete ? "下一手" : "开始练习"}
           </button>
-          <div className={s.tones} role="group" aria-label="练习配色">
-            <button
-              aria-pressed={tone === "day"}
-              onClick={() => chooseTone("day")}
-            >
-              日间
-            </button>
-            <button
-              aria-pressed={tone === "night"}
-              onClick={() => chooseTone("night")}
-            >
-              夜间
-            </button>
-          </div>
+          {!coral && (
+            <div className={s.tones} role="group" aria-label="练习配色">
+              <button
+                aria-pressed={tone === "day"}
+                onClick={() => chooseTone("day")}
+              >
+                日间
+              </button>
+              <button
+                aria-pressed={tone === "night"}
+                onClick={() => chooseTone("night")}
+              >
+                夜间
+              </button>
+            </div>
+          )}
         </div>
       </header>
       {error && (

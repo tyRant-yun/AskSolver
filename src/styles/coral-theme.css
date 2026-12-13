@@ -1,0 +1,239 @@
+/* Product chrome only. Analysis/action/suit tokens retain their day palette. */
+:root {
+  --coral-swatch: #f47c61;
+  --coral-ground: #f6f0e9;
+  --coral-paper: #fffdf9;
+  --coral-raised: #f2e8df;
+  --coral-line: #cab5a8;
+  --coral-line-strong: #9f7c6e;
+  --coral-ink: #2d221f;
+  --coral-muted: #65534d;
+  --coral-accent: #a73b2b;
+  --coral-accent-strong: #872d21;
+  --coral-focus: #a43726;
+  --coral-hover: #fae7df;
+  --coral-selected: #f5dbce;
+  --coral-press: #efd0bf;
+  --coral-table: #e7e7d9;
+  --coral-table-edge: #8d8c74;
+  --coral-shadow: 0 10px 28px rgb(79 42 28 / 8%);
+}
+:root[data-product-appearance="coral"] {
+  color-scheme: light;
+  background: var(--coral-ground);
+  color: var(--coral-ink);
+}
+
+.product-appearance-slot {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+}
+button.product-appearance-toggle {
+  display: inline-flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: center;
+  min-height: 29px;
+  min-width: 0;
+  padding: 4px 9px;
+  border: 1px solid currentColor;
+  border-radius: 100px;
+  background: transparent;
+  color: inherit;
+  font-size: 12px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.product-appearance-swatch {
+  width: 9px;
+  height: 9px;
+  flex: 0 0 9px;
+  border-radius: 50%;
+  background: var(--coral-swatch);
+  box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 56%, transparent);
+}
+:root[data-product-appearance="coral"]
+  :is(
+    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+    main[data-tone="day"][data-skin="coral"]
+  )
+  > header:first-child
+  button.product-appearance-toggle[aria-pressed="true"] {
+  background: var(--coral-selected) !important;
+  border-color: var(--coral-line-strong) !important;
+  color: var(--coral-accent-strong) !important;
+  box-shadow: none;
+}
+:root[data-product-appearance="coral"]
+  :is(
+    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+    main[data-tone="day"][data-skin="coral"]
+  )
+  > header:first-child
+  button.product-appearance-toggle[aria-pressed="true"]:hover {
+  background: var(--coral-press) !important;
+}
+
+:root[data-product-appearance="coral"]
+  :is(
+    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+    main[data-tone="day"][data-skin="coral"]
+  )
+  > header:first-child {
+  background: var(--coral-paper) !important;
+  border-bottom: 1px solid var(--coral-line) !important;
+  color: var(--coral-ink) !important;
+}
+:root[data-product-appearance="coral"]
+  :is(
+    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+    main[data-tone="day"][data-skin="coral"]
+  )
+  > header:first-child
+  > a:first-child {
+  color: var(--coral-ink) !important;
+}
+:root[data-product-appearance="coral"]
+  :is(
+    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+    main[data-tone="day"][data-skin="coral"]
+  )
+  > header:first-child
+  nav
+  a {
+  color: var(--coral-muted) !important;
+}
+:root[data-product-appearance="coral"]
+  :is(
+    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+    main[data-tone="day"][data-skin="coral"]
+  )
+  > header:first-child
+  nav
+  a:is(:hover, [aria-current]) {
+  background: var(--coral-hover) !important;
+  color: var(--coral-accent-strong) !important;
+  box-shadow: inset 0 -3px var(--coral-accent);
+}
+:root[data-product-appearance="coral"]
+  :is(button, a, select, input, summary):focus-visible {
+  outline-color: var(--coral-focus);
+}
+:root[data-product-appearance="coral"] ::selection {
+  color: var(--coral-ink);
+  background: var(--coral-selected);
+}
+
+.riverline-study.riverline-hu-product[data-hu-skin="coral"][data-hu-visual="day"] {
+  --study-bg: var(--coral-ground);
+  --study-panel: var(--coral-paper);
+  --study-raised: var(--coral-raised);
+  --study-text: var(--coral-ink);
+  --study-muted: var(--coral-muted);
+  --study-line: var(--coral-line-strong);
+  --hu-soft-line: var(--coral-line);
+  --hu-ink-bg: var(--coral-paper);
+  --hu-ink: var(--coral-ink);
+  --hu-inactive-ink: var(--coral-muted);
+  --hu-empty-cell: #f3ece4;
+  --hu-focus: var(--coral-focus);
+  --hu-selected: var(--coral-selected);
+  --hu-control-hover: var(--coral-hover);
+  --hu-control-press: var(--coral-press);
+  --hu-primary-bg: var(--coral-accent);
+  --hu-primary-fg: #fffdf9;
+  --hu-disabled-bg: #eee6df;
+  --hu-disabled-fg: #705f58;
+  --hu-card-bg: #fffaf0;
+  --hu-card-line: var(--coral-line-strong);
+  --hu-felt: var(--coral-table);
+  --hu-felt-rim: var(--coral-table-edge);
+  --hu-felt-inset: #dddecf;
+  --hu-chart-grid: #d8c8bb;
+}
+main[data-tone="day"][data-skin="coral"] {
+  --canvas: var(--coral-ground);
+  --panel: var(--coral-paper);
+  --raised: var(--coral-raised);
+  --ink: var(--coral-ink);
+  --muted: var(--coral-muted);
+  --line: var(--coral-line-strong);
+  --accent: var(--coral-accent);
+  --selected: var(--coral-selected);
+  --primary: var(--coral-accent);
+  --primary-ink: #fffdf9;
+  --card: #fffaf0;
+  --felt: var(--coral-table);
+  --rim: var(--coral-table-edge);
+  --shadow: var(--coral-shadow);
+}
+
+@media (max-width: 540px) {
+  main[data-tone][data-skin] > header:first-child,
+  .riverline-study.riverline-hu-product[data-hu-skin] > header:first-child {
+    gap: 9px;
+    flex-wrap: wrap;
+  }
+  main[data-tone][data-skin] > header:first-child nav a,
+  .riverline-study.riverline-hu-product[data-hu-skin]
+    > header:first-child
+    nav
+    a {
+    padding-inline: 8px;
+  }
+}
+:root[data-product-appearance="coral"]
+  .riverline-study.riverline-hu-product[data-hu-skin="coral"]
+  > header:first-child
+  .hu-nav-controls
+  button:not(.product-appearance-toggle) {
+  background: var(--coral-paper) !important;
+  border-color: var(--coral-line-strong) !important;
+  color: var(--coral-muted) !important;
+}
+:root[data-product-appearance="coral"]
+  .riverline-study.riverline-hu-product[data-hu-skin="coral"]
+  > header:first-child
+  .hu-nav-controls
+  button:not(.product-appearance-toggle):hover {
+  background: var(--coral-hover) !important;
+}
+:root[data-product-appearance="coral"]
+  :is(
+    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+    main[data-tone="day"][data-skin="coral"]
+  )
+  > header:first-child
+  :focus-visible {
+  outline-color: var(--coral-focus) !important;
+}
+
+:root[data-product-appearance="coral"]
+  main:not([data-tone]):not([data-hu-skin]) {
+  background: var(--coral-ground);
+  color: var(--coral-ink);
+}
+
+@media (max-width: 540px) {
+  :root[data-product-appearance="coral"]
+    :is(
+      .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+      main[data-tone="day"][data-skin="coral"]
+    )
+    > header:first-child {
+    gap: 10px !important;
+    min-height: 46px !important;
+    padding-inline: 10px !important;
+  }
+  :root[data-product-appearance="coral"]
+    :is(
+      .riverline-study.riverline-hu-product[data-hu-skin="coral"],
+      main[data-tone="day"][data-skin="coral"]
+    )
+    > header:first-child
+    nav
+    a {
+    padding-inline: 8px;
+  }
+}
