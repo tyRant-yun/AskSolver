@@ -1,0 +1,6 @@
+*.py text eol=lf
+*.cpp text eol=lf
+*.json text eol=lf
+*.csv text eol=lf
+*.svg text eol=lf
+*.md text eol=lf

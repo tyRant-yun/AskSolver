@@ -1,0 +1,78 @@
+{
+  "schema": "riverline-private-replay/1",
+  "parent": "77053481f7da551a175cd1d7e4d8b6299a9a3e23",
+  "gpu_source": "aea20c36450c35f6db17004983644aff59111e01",
+  "product_base": "b75ecd60809cb3ba839369310c1df29b63f59d39",
+  "board": [
+    "8h",
+    "7d",
+    "2c",
+    "Qh"
+  ],
+  "pot_cbb": 2000,
+  "stack_cbb": 9000,
+  "menu": {
+    "betPct": [
+      20,
+      33,
+      50,
+      75,
+      100,
+      120
+    ],
+    "raisePctAfterCall": [
+      50,
+      70
+    ],
+    "maxOrdinaryRaises": 2,
+    "automaticJamSPR": 1.5
+  },
+  "turn_bet_cbb": [
+    400,
+    2400
+  ],
+  "refresh_limit": 0.2,
+  "min_score_bb": 0.000001,
+  "refresh_rounds": 60,
+  "seed_regret_pot": 0.2,
+  "reference_rounds": [
+    320,
+    640
+  ],
+  "budget_wall_s": 540,
+  "device_limit_mib": 64,
+  "repeat": 5,
+  "near_bb": 0.2,
+  "danger_bb": 0.1,
+  "tail_bb": 0.5,
+  "screen": {
+    "mean_loss_bb": 0.01,
+    "danger_mass_pct": 1,
+    "ev_tail_mass_pct": 5,
+    "reference_half_pct": 0.5,
+    "required_loss_reduction": 0.2
+  },
+  "files": {
+    "fo10-stream-04/open10.frame": "07646848abb5c8d470c6ee6f6956c456ecd3038e930aca0d229d5d0bf287f342",
+    "fo10-stream-04/nav5.json": "99a070d11aef6a66fb4642141ff2f802053f36d9f1283dceee7998adfe8b7c00",
+    "fo10-stream-04/new-turn-only.f32le": "955300f832ba9e578eb5dd26c7087f8193c6f7225ab6842d7d29aa387cfdd80c",
+    "fo10-expanded-flop50-01/open10.frame": "01ed1f57a9c663534ab3f6abb1b6a98cc37ef32c08f11a1082dc6a08dcd1c822",
+    "fo10-expanded-flop50-01/nav5.json": "479475cb9cb7ad7e4246f8f9a07698b58e8522a141be202e4ea03bb9d000707f",
+    "fo10-expanded-flop50-01/new-turn-only.f32le": "43b28ca72c1c6c5fdca7704a925421908d7650b65bf6c5bae21464f92e67689f",
+    "six-two-product-export-01/study.json": "c667032ef07ff66f6336303b93a0ab8b3aa2a6c3d2bc7084a45b22ebd531ed9b",
+    "six-two-product-export-01/strategies.f32le": "1d10fe833119e4824642bbabda24c4e6fe14c9ff156633ef64cac7eb6d1b45b6"
+  },
+  "engine": {
+    "benchmarks/gpu_river_cfr_plus.py": "c04306e2f3b08a01e8a9b2afca9284fb303e17123de356b9965dde6b31cd14ed",
+    "benchmarks/gpu_river_cfr_plus_oracle.py": "2ed178d98817d8d9487a8ee68ddd0e2953657bff2b06d2c26add3eae06c0e128",
+    "benchmarks/gpu_river_graph.py": "a626acfb7dde66091cf952bc68931e05b1d19d0300b919878a739291149297f4",
+    "benchmarks/gpu_river_replay.py": "08a72f100e942d7a55af04000ecbfd21b85d74c7fdc9e394907feee2d0ad654b",
+    "benchmarks/gpu_river_resident.py": "44e2919c315462a1c4167cecae5160929b83a7b16e7db566269727dc28fbd90e",
+    "benchmarks/hu_3bet_terminal_batch.ptx": "d2a1ef9fd08c09bc8479d1509516d55e3bcfd3275f700fec06fe0eab2c6a11d7",
+    "benchmarks/river_research_snapshot.py": "8f5db09cd40bb36f47b7ce3c8de3bf536696a35e1034e9785c82e6eda596e491",
+    "cuda/driver_audit.py": "496360ea60d0857a58d35f80e14edcda36392d621073417dd0b588f59e92bb65",
+    "cuda/resident-river-cfr-plus.ptx": "6f5728cf2d526e3a12b06000c951fa5482050afb271fe2c6211ec0a41eb8b697",
+    "cuda/resident-river-traverse.ptx": "c8b7262c1d20a97551753d7b4bf62adcf50ee6131b104c63833d3cef21eb2227",
+    "tests/oracle/exact.py": "adea0656bd6b74cb880f1986ea8cbc0d373bf43abbdf45cdf3a030e6111fb648"
+  }
+}

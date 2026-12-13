@@ -1,0 +1,62 @@
+{
+  "Serena": [
+    {
+      "text": "点 1/3 底池，再点跟注。",
+      "startMs": 200,
+      "endMs": 3333,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "下一张，选红桃 Q。",
+      "startMs": 3333,
+      "endMs": 5900,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "看左上角，口袋 A 的范围占比",
+      "startMs": 5900,
+      "endMs": 8733,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "升到了 2.4%。",
+      "startMs": 8733,
+      "endMs": 11600,
+      "timestampMs": null,
+      "confidence": null
+    }
+  ],
+  "Uncle_Fu": [
+    {
+      "text": "点 1/3 底池，再点跟注。",
+      "startMs": 200,
+      "endMs": 3333,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "下一张，选红桃 Q。",
+      "startMs": 3333,
+      "endMs": 5900,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "看左上角，口袋 A 的范围占比",
+      "startMs": 5900,
+      "endMs": 9000,
+      "timestampMs": null,
+      "confidence": null
+    },
+    {
+      "text": "升到了 2.4%。",
+      "startMs": 9000,
+      "endMs": 11600,
+      "timestampMs": null,
+      "confidence": null
+    }
+  ]
+}

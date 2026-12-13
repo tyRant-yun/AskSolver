@@ -1,0 +1,24 @@
+{
+  "name": "riverline-film",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@remotion/captions": "4.0.549",
+    "@remotion/cli": "4.0.549",
+    "@remotion/media": "4.0.549",
+    "@types/node": "24.19.5",
+    "@types/react": "19.3.3",
+    "react": "19.2.4",
+    "react-dom": "19.2.4",
+    "remotion": "4.0.549",
+    "typescript": "5.9.3"
+  },
+  "scripts": {
+    "studio": "remotion studio src/index.tsx",
+    "typecheck": "tsc --noEmit",
+    "captions": "node make-captions.mjs",
+    "a": "remotion render src/index.tsx Riverline out/Riverline-Serena.mp4 --is-production=false --concurrency=5 --crf=15 --image-format=png --audio-bitrate=256k --overwrite",
+    "b": "remotion render src/index.tsx RiverlineFu out/Riverline-Uncle_Fu.mp4 --is-production=false --concurrency=5 --crf=15 --image-format=png --audio-bitrate=256k --overwrite",
+    "proof": "npm run captions && npm run typecheck && npm run a && npm run b && node compare.mjs"
+  }
+}
