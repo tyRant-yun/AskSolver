@@ -1,0 +1,111 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const repo = "tyRant-yun/poker_coach";
+const branch = "main";
+const sha = (v) => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
+const gate = (ok, why) => { if (!ok) throw new Error(why); };
+const shell = (cmd, ...args) =>
+  execFileSync(cmd, args, { encoding: "utf8", timeout: 40_000 }).trim();
+const git = (...args) => shell("git", ...args);
+const gh = (...args) => shell("gh", ...args);
+const api = (path) => JSON.parse(gh("api", `repos/${repo}/${path}`));
+const mainCommit = () => api(`git/ref/heads/${branch}`).object.sha;
+const commitTree = (commit) => api(`git/commits/${commit}`).tree.sha;
+
+export function checkBuild(build, head, uiTree) {
+  gate(sha(head) && sha(uiTree) && build?.productCommit === head &&
+    build.uiTree === uiTree && build.dirty === false,
+    "Browser is not serving the clean candidate commit and UI tree.");
+}
+
+export function checkCandidate(receipt, pr, currentMain, remoteTree) {
+  gate(receipt.version === 1 && receipt.repo === repo && receipt.target === branch &&
+    sha(receipt.base) && sha(receipt.head) && sha(receipt.tree) &&
+    Array.isArray(receipt.scenarios) && receipt.scenarios.length > 0 &&
+    receipt.scenarios.every(s => typeof s === "string" && s.length >= 8),
+    "No valid browser acceptance receipt.");
+  gate(pr.url === `https://github.com/${repo}/pull/${receipt.pr}` &&
+    pr.state === "OPEN" && pr.baseRefName === branch,
+    "PR is not open against the product main.");
+  gate(pr.headRefOid === receipt.head && remoteTree === receipt.tree,
+    "PR head or tree changed after acceptance. Rebuild and re-accept.");
+  gate(currentMain === receipt.base,
+    "Product main advanced after acceptance. Update and re-accept the candidate.");
+  gate(pr.mergeStateStatus === "CLEAN" && Array.isArray(pr.statusCheckRollup) &&
+    pr.statusCheckRollup.every(c => c.status
+      ? c.status === "COMPLETED" && ["SUCCESS", "NEUTRAL", "SKIPPED"].includes(c.conclusion)
+      : c.state === "SUCCESS") &&
+    !["CHANGES_REQUESTED", "REVIEW_REQUIRED"].includes(pr.reviewDecision),
+    "PR is not merge-ready; failing/pending checks and review requirements cannot be bypassed.");
+}
+
+export function checkMerged(receipt, actual) {
+  gate(actual.state === "MERGED" && sha(actual.mergeCommit) &&
+    actual.main === actual.mergeCommit && actual.tree === receipt.tree,
+    "Merge is not verified on remote main with the exact accepted tree.");
+}
+
+const prInfo = (num) => JSON.parse(gh("pr", "view", num, "--repo", repo, "--json",
+  "url,state,baseRefName,headRefOid,mergeStateStatus,statusCheckRollup,reviewDecision,mergeCommit"));
+const verifyNumber = (num) => gate(/^\d+$/.test(num ?? "") && Number(num) > 0, "Provide a product PR number.");
+const originOK = () => gate([
+  `https://github.com/${repo}.git`, `git@github.com:${repo}.git`,
+  `https://github.com/${repo}`,
+].includes(git("remote", "get-url", "origin")), "Not the production product checkout.");
+
+async function seal(num, url, scenarios) {
+  originOK();
+  gate(scenarios.length > 0 && scenarios.every(s => s.length >= 8), "Provide concrete browser scenarios already exercised.");
+  const here = new URL(url);
+  gate(here.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(here.hostname) &&
+    ["/solver/real", "/play"].includes(here.pathname) && !here.username && !here.password,
+    "Acceptance must use the local normal product /solver/real or /play.");
+  gate(!git("status", "--porcelain"), "Commit candidate changes and clean the checkout first.");
+  const [head, tree, uiTree] = [git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}"), git("rev-parse", "HEAD:src")];
+  const base = mainCommit();
+  git("merge-base", "--is-ancestor", base, head);
+  const buildResponse = await fetch(new URL("/build.json", here), { redirect: "error", signal: AbortSignal.timeout(5000) });
+  gate(buildResponse.ok, "Cannot read the product build identity.");
+  checkBuild(await buildResponse.json(), head, uiTree);
+  const page = await fetch(here, { redirect: "error", signal: AbortSignal.timeout(5000) });
+  gate(page.ok, "The actual product route is not available.");
+  await page.body?.cancel();
+  const pr = prInfo(num);
+  const receipt = { version: 1, repo, target: branch, pr: Number(num), base, head, tree, uiTree,
+    route: here.pathname, scenarios, acceptedAt: new Date().toISOString() };
+  checkCandidate(receipt, pr, mainCommit(), commitTree(pr.headRefOid));
+  return receipt;
+}
+
+async function main() {
+  const [mode, num, url, ...scenarios] = process.argv.slice(2);
+  verifyNumber(num);
+  const file = resolve(".data/product-deliveries", `pr-${num}.json`);
+  if (mode === "seal" || mode === "deliver") {
+    const receipt = await seal(num, url, scenarios);
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, JSON.stringify(receipt, null, 2) + "\n");
+    console.log(`ACCEPTED_NOT_MERGED ${receipt.head} ${file}`);
+    if (mode === "seal") return;
+  }
+  gate(mode === "deliver" || (mode === "land" && url === undefined), "Use deliver, seal <PR> <URL> <tested scenario>... or land <PR>.");
+  originOK();
+  const receipt = JSON.parse(readFileSync(file, "utf8"));
+  gate(receipt.pr === Number(num) && receipt.repo === repo && receipt.target === branch && sha(receipt.tree), "Receipt belongs to a different PR or repository.");
+  let pr = prInfo(num);
+  if (pr.state !== "MERGED") {
+    checkCandidate(receipt, pr, mainCommit(), commitTree(pr.headRefOid));
+    gh("pr", "merge", num, "--repo", repo, "--merge", "--match-head-commit", receipt.head);
+    pr = prInfo(num);
+  }
+  const main = mainCommit();
+  checkMerged(receipt, { state: pr.state, mergeCommit: pr.mergeCommit?.oid, main, tree: commitTree(main) });
+  console.log(`DELIVERED_ON_MAIN ${main} ${pr.url}`);
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch(err => { console.error(err.message); process.exitCode = 1; });
+}
