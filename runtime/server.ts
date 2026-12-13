@@ -1,3 +1,6 @@
+import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
+import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
+import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
@@ -25,6 +28,8 @@ export function startRuntime(
     serve?: boolean;
     deferListen?: boolean;
     frontendDirectory?: string;
+    solutionsDirectory?: string;
+    conditionalStudyDirectory?: string;
     independentProduct?: IndependentProductConfig;
     packagedStarter?: string;
     /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
@@ -43,13 +48,53 @@ export function startRuntime(
   }
   const service = new AnalysisService(new DiskStore(directory, workspaceId), options.independentProduct),
     token = randomUUID();
-  const library=process.env.RIVERLINE_SOLVER_LIBRARY_DIR ?? join(directory,"solutions");
+  const library=options.solutionsDirectory ?? process.env.RIVERLINE_SOLVER_LIBRARY_DIR ?? join(directory,"solutions");
   if(!options.toolAllowlist && existsSync(library)){
     try {
       for(const error of service.real.discoverResidentStudies(library)) console.warn("Local solver bundle was not loaded:",error);
     } catch (error) { console.warn("Local solver library unavailable:",error instanceof Error?error.message:String(error)); }
   }
   const referenceToken = randomUUID();
+  const offlineTurn = (() => {
+    if (options.toolAllowlist) return undefined;
+    try {
+      return createOfflineTurnApi(directory, options.serve && options.independentProduct ? resolve("offline-turn-library") : undefined);
+    } catch {
+      console.warn("Invalid optional offline study catalog; regular research stays enabled.");
+      return undefined;
+    }
+  })();
+  const discoveredOfflineTurn = options.toolAllowlist
+    ? undefined
+    : createDroppedOfflineTurnApi(library);
+  const conditionalDirectory=options.conditionalStudyDirectory ?? process.env.RIVERLINE_CONDITIONAL_LIBRARY_DIR ?? join(library,"gpu-conditional");
+  let conditionalStudy: ReturnType<typeof createConditionalStudyApi>;
+  const conditional = () => {
+    if(options.toolAllowlist || conditionalStudy)return conditionalStudy;
+    try { conditionalStudy=createConditionalStudyApi(conditionalDirectory); }
+    catch { console.warn("Invalid conditional strategy archive; regular research stays enabled."); }
+    return conditionalStudy;
+  };
+  const pickOfflineSource = (params:URLSearchParams) => {
+    const profile=params.get("profile");
+    return profile===null ? offlineTurn : profile==="solutions"
+      ? params.get("board")?.startsWith("conditional-") ? conditional() : discoveredOfflineTurn
+      : undefined;
+  };
+  const offlineRiver = (() => {
+    if (!offlineTurn) return undefined;
+    try { return createOfflineRiverRunner(directory); }
+    catch {
+      console.warn("Invalid optional river worker, archived browsing stays enabled.");
+      return undefined;
+    }
+  })();
+  const offlineRiverDynamic = (() => {
+    if (!discoveredOfflineTurn) return undefined;
+    try { return createOfflineRiverRunner(directory,"river-local-request/2"); }
+    catch { console.warn("Invalid optional dynamic river worker; archive browsing stays enabled."); return undefined; }
+  })();
+
   let mounted:
     | Promise<
         | {
@@ -179,6 +224,113 @@ export function startRuntime(
         res.end();
         return;
       }
+    }
+    if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn/river") {
+      if (req.method !== "POST") {
+        respond(405, { code:"RIVER_PROVIDER_UNAVAILABLE" });
+        return;
+      }
+      if(req.headers["x-riverline-session"]!==token){
+        respond(403,{code:"RIVER_SESSION_REQUIRED"});
+        return;
+      }
+      const q = new URL(req.url ?? "/", "http://localhost").searchParams;
+      const source=pickOfflineSource(q);
+      const key = q.get("board"), path=q.get("path"), identity=q.get("identity");
+      if(!source){respond(404,{code:"RIVER_PROVIDER_UNAVAILABLE"});return;}
+      if (!key || !path || !identity || !/^[a-f0-9]{64}$/.test(identity)) {
+        respond(400, { code:"RIVER_BOUNDARY_REQUIRED" });
+        return;
+      }
+      const abort = new AbortController();
+      const close = () => abort.abort();
+      res.once("close",close);
+      try {
+        const schema=source.riverProtocol(key,path,identity);
+        const runner=schema==="river-local-request/2" && source===discoveredOfflineTurn
+          ? offlineRiverDynamic : schema==="river-local-request/1" && source===offlineTurn ? offlineRiver : undefined;
+        if(!runner){respond(404,{code:"RIVER_PROVIDER_UNAVAILABLE"});return;}
+        const frame = source.riverRequest(key,path,identity,randomUUID());
+        const result = await runner(frame,abort.signal);
+        if(!abort.signal.aborted){
+          res.setHeader("X-Riverline-Frame-SHA256",frame.riverFrameSha256);
+          respond(200,result);
+        }
+      } catch(error) {
+        const code = (error as {code?:string}).code;
+        if(!abort.signal.aborted)respond(code === "RIVER_BUSY" ? 429 : 422, { code:code ?? "RIVER_PROVIDER_FAILED" });
+      } finally {
+        res.removeListener("close",close);
+      }
+      return;
+    }
+    if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn/equity") {
+      const q = new URL(req.url ?? "/", "http://localhost").searchParams;
+      const source = pickOfflineSource(q);
+      if (req.method !== "GET" || !source) {
+        respond(404, { code:"EQUITY_NOT_AVAILABLE" });
+        return;
+      }
+      const key = q.get("board"), seat = q.get("player");
+      if (!key || (seat !== "0" && seat !== "1")) {
+        respond(400, { code:"INVALID_EQUITY_POSITION" });
+        return;
+      }
+      const abort = new AbortController();
+      const close = () => abort.abort();
+      res.once("close", close);
+      try {
+        const result = await source.equity(key, q.get("path"), seat === "0" ? 0 : 1, abort.signal);
+        if (!abort.signal.aborted) respond(200, result);
+      } catch(error) {
+        const code = (error as { code?: string }).code;
+        if (!abort.signal.aborted) {
+          respond(code === "EQUITY_BUSY" ? 429 : 422, { code: code ?? "EQUITY_FAILED" });
+        }
+      } finally {
+        res.removeListener("close", close);
+      }
+      return;
+    }
+    if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn") {
+      const q = new URL(req.url ?? "/", "http://localhost").searchParams;
+      const source = pickOfflineSource(q);
+      if (req.method !== "GET" || options.toolAllowlist || (!source && (q.has("board") || q.get("profile")!=="solutions"))) {
+        respond(404, { message: "此工作区没有挂载本机离线解库。" });
+        return;
+      }
+      try {
+        const key = q.get("board"), seat = q.get("player");
+        if (seat !== null && seat !== "0" && seat !== "1") {
+          respond(400,{code:"INVALID_PLAYER",message:"请选择 OOP 或 IP。"});
+          return;
+        }
+        if (!key) {
+          const catalog = source?.catalog() ?? {scope:"turn-only",title:"Local offline library",entries:[]};
+          const extra=q.get("profile")==="solutions"?conditional()?.catalog().entries??[]:[];
+          respond(200, extra.length ? {...catalog,entries:[...catalog.entries,...extra]} : catalog);
+        } else {
+          if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}
+          const view = source.view(key,q.get("path"),seat===null?null:seat==="0"?0:1);
+          const selected=q.get("path");
+          const schema=view.kind==="river" && selected
+            ? source.riverProtocol(key,selected,view.identity) : null;
+          const canResolveRiver=(schema==="river-local-request/1" && source===offlineTurn && !!offlineRiver) ||
+            (schema==="river-local-request/2" && source===discoveredOfflineTurn && !!offlineRiverDynamic);
+          const riverBatch = source===discoveredOfflineTurn && offlineRiverDynamic &&
+            view.kind==="chance" && view.publicBoard.length===4
+            ? source.riverBatchPlan(key,view.path.join("."),view.identity) : null;
+          respond(200, { ...view, canResolveRiver, ...(canResolveRiver?{riverProtocol:schema}:{}),
+            ...(riverBatch?{riverBatch}:{}) });
+        }
+      } catch (error) {
+        const code=(error as {code?:string}).code;
+        respond(code==="INVALID_PATH"||code==="UNKNOWN_BOARD"||code==="ZERO_REACH"?400:422,{
+          code: code??"OFFLINE_ARCHIVE_INVALID",
+          message: code==="ZERO_REACH"?"这条分支没有可达的范围。":"本机档案校验或行动线读取失败。",
+        });
+      }
+      return;
     }
     if (req.url === "/api/analysis/reference-catalog" && req.method === "GET") {
       respond(200, { reference: (await mountReference())?.catalog ?? null });

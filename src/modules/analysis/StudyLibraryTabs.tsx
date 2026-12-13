@@ -1,3 +1,4 @@
+import { OfflineTurnStudyList, useOfflineTurnCatalog } from "./OfflineTurnStudyList";
 import { useEffect, useState, type ReactNode } from "react";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
 import { callAnalysis, connectAnalysis } from "./client";
@@ -15,6 +16,7 @@ export function StudyLibraryTabs({
   onTemplate: (t: StudyTemplate) => void;
   onPreset: (player: "oop" | "ip", weights: Record<string, number>) => void;
 }) {
+  const offline = useOfflineTurnCatalog();
   const [tab, setTab] = useState("sources"),
     [presets, setPresets] = useState<RangePresetSummary[]>([]),
     [player, setPlayer] = useState<"oop" | "ip">("oop"),
@@ -54,18 +56,23 @@ export function StudyLibraryTabs({
           ["sources", "来源场景"],
           ["templates", "研究模板"],
           ["mine", "我的研究 / 范围"],
+          ...(offline.entries.length || offline.dropEnabled ? [["local-turn", "本机离线解库"]] : []),
         ].map(([v, title]) => (
           <button
             key={v}
             role="tab"
             aria-selected={tab === v}
-            onClick={() => setTab(v)}
+            onClick={() => {
+              setTab(v);
+              if(v==="local-turn") offline.reload();
+            }}
           >
             {title}
           </button>
         ))}
       </nav>
       <div hidden={tab !== "sources"}>{sources}</div>
+      {tab === "local-turn" && <OfflineTurnStudyList {...offline}/>}
       <div hidden={tab !== "templates"}>
         <p>模板只提供研究输入，策略和EV须真实求解。选择后可修改。</p>
         <div className="study-template-cards">

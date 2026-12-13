@@ -1,3 +1,4 @@
+import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
 import { createHash } from "node:crypto";
 import {
   closeSync,
@@ -485,6 +486,7 @@ export function readResidentStudy(folder: string, verifyAll = false) {
         potBb:
           (2000 + invested[0] + invested[1] - returned[0] - returned[1]) / 100,
         investedBb: invested.map((x) => x / 100),
+        remainingStacksBb: terminal ? null : remainingStacksFromCommitments(m.effectiveStackCbb, invested),
         streetInvestedBb: current.map((x) => x / 100),
         returnedBb: returned.map((x) => x / 100),
       },

@@ -3,6 +3,7 @@ import { handClasses } from "../study/domain";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import type { ResultRow } from "./ResultViews";
+import { formatEntryReach, strategyHeightFraction, type StrategyHeightView } from "./strategy-range-height";
 import {
   comboMap,
   comboMatrixSlots,
@@ -18,6 +19,7 @@ const cards = (combo: string) =>
   `${combo[0]}${comboSuitSymbols[combo[1]]}${combo[2]}${comboSuitSymbols[combo[3]]}`;
 
 export function ComboSlotMatrix({
+  strategyHeight,
   rows,
   visibleRows,
   board,
@@ -29,6 +31,7 @@ export function ComboSlotMatrix({
   highlightAction,
   threshold,
 }: {
+  strategyHeight?: StrategyHeightView;
   rows: ResultRow[];
   visibleRows: ResultRow[];
   board: string[];
@@ -60,6 +63,7 @@ export function ComboSlotMatrix({
         aria-label="真实结果矩阵"
         data-matrix-metric="strategy"
         data-matrix-presentation="combo-slots"
+        data-strategy-height={strategyHeight?.mode}
       >
         {handClasses.map(({ label, combos }) => {
           const slots = comboMatrixSlots(
@@ -133,10 +137,16 @@ export function ComboSlotMatrix({
                     displayOrder.filter(
                       ({ index }) => paint.allocation![index] > 0,
                     );
+                  const canPaint=reach!==null && reach>0 &&
+                    ["strategy","no-strategy","filtered","unreachable","unknown"].includes(status);
+                  const height=strategyHeight
+                    ? strategyHeightFraction(strategyHeight.mode,reach,strategyHeight.comboMaximum,canPaint && status !== "filtered")
+                    : canPaint ? paint.reach! : 0;
                   const description = [
                     cards(combo),
                     comboSlotStatus[status],
-                    reach !== null && `到达率 ${pct(reach)}`,
+                    reach!==null && (!strategyHeight||strategyHeight.entry) &&
+                      ("本手实际到达 " + formatEntryReach(reach)),
                     ...(segments ?? []).map(
                       ({ action, index }) =>
                         `${actionLabel(action, sizeContext)} ${pct(allocation![index])}`,
@@ -150,27 +160,19 @@ export function ComboSlotMatrix({
                       data-combo-slot={combo}
                       data-slot-status={status}
                       data-own-reach={reach ?? undefined}
+                      data-slot-height={strategyHeight?height:undefined}
                       title={description}
                     >
-                      {reach !== null &&
-                        reach > 0 &&
-                        [
-                          "strategy",
-                          "no-strategy",
-                          "filtered",
-                          "unreachable",
-                          "unknown",
-                        ].includes(status) && (
-                          <i
-                            className={s.comboReach}
-                            style={{ height: `${paint.reach! * 100}%` }}
-                          >
+                      {height>0 && (
+                          <i className={s.comboReach} data-strategy-slot-fill={strategyHeight?"horizontal":undefined}
+                            style={{ height:height*100+"%" }}>
                             {drawnSegments?.map(({ action, index }) => (
                               <i
                                 key={index}
                                 data-combo-action={action}
                                 style={{
-                                  height: `${paint.allocation![index] * 100}%`,
+                                  ...(strategyHeight ? {width:paint.allocation![index]*100+"%"}
+                                    : {height:paint.allocation![index]*100+"%"}),
                                   background:
                                     highlightAction &&
                                     highlightAction !== action
@@ -198,10 +200,11 @@ export function ComboSlotMatrix({
       <div
         className={s.scale}
         aria-label="矩阵色标"
-        title="槽位等宽：同花 ♠ ♥ ♦ ♣，对子 6 格，非同花 12 格（按较大牌花色分组）。斜纹＝公共牌阻断，空槽＝不在范围或到达率为零，灰柱＝无可展示策略。高度是本人起始权重 × 本人沿路径的行动概率，不含对手范围或发牌概率；柱内色段是该组合的条件行动频率。"
+        title="每槽是一手具体组合，斜纹表示公共牌阻断；悬停看本手实际到达和条件行动频率。"
       >
-        等宽＝组合（同花 ♠ ♥ ♦ ♣） · 高度＝自身到达率 · 色段＝行动 ·
-        斜纹＝牌面阻断
+        {strategyHeight ? strategyHeight.mode==="full" ? "每槽为一手合法组合；满格仅画正权重，横向色段仍是当前动作频率。"
+          : "每槽是一手实际组合。高度是自身到达，横向色段是当前行动频率，斜纹表示阻断。"+(strategyHeight.mode==="normalized"?" 最高 "+formatEntryReach(strategyHeight.comboMaximum)+" 满格，数值未归一化。":" 100% 满格。")
+          : "每槽是一手实际组合。高度是自身到达，横向色段是当前行动频率，斜纹表示阻断。"}
       </div>
     </>
   );

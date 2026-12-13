@@ -1,0 +1,63 @@
+import type { KeyboardEvent } from "react";
+import { useRef } from "react";
+import { Card, Dialog } from "../../shared/ui";
+import "./HuPublicCardPicker.css";
+
+const suits=[["s","黑桃","♠"],["h","红桃","♥"],["d","方片","♦"],["c","梅花","♣"]] as const;
+const ranks=[..."AKQJT98765432"];
+export type PublicDeal = { card:string; allowed:boolean; onPick:()=>void };
+export const publicDealTitle=(board:string[])=>board.length===3?"选转牌":"选河牌";
+
+export function HuPublicCardPicker({board,deals,onClose,onChosen}:{
+  board:string[];deals:PublicDeal[];onClose:()=>void;onChosen:(deal:PublicDeal)=>void;
+}) {
+  const controls=useRef(new Map<string,HTMLButtonElement>());
+  const legal=new Map(deals.filter(d=>d.allowed && !board.includes(d.card)).map(d=>[d.card,d]));
+  const move=(event:KeyboardEvent<HTMLButtonElement>,row:number,column:number)=>{
+    const key=event.key;
+    if(!["ArrowUp","ArrowDown","ArrowLeft","ArrowRight","Home","End"].includes(key))return;
+    event.preventDefault();
+    const candidates:string[]=[];
+    if(key==="Home"||key==="End") {
+      const order=key==="Home"?ranks:[...ranks].reverse();
+      candidates.push(...order.map(rank=>rank+suits[row][0]));
+    } else {
+      const horizontal=key==="ArrowLeft"||key==="ArrowRight";
+      const step=key==="ArrowLeft"||key==="ArrowUp"?-1:1;
+      const count=horizontal?ranks.length:suits.length;
+      for(let n=1;n<count;n++){
+        const next=(n*step+(horizontal?column:row)+count)%count;
+        candidates.push(horizontal?ranks[next]+suits[row][0]:ranks[column]+suits[next][0]);
+      }
+    }
+    const next=candidates.find(c=>legal.has(c));
+    if(next)controls.current.get(next)?.focus();
+  };
+  return <Dialog title={publicDealTitle(board)} onClose={onClose}>
+    <section className="hu-public-card-picker" aria-label="选择下一张公共牌">
+      <div className="hu-picker-board" aria-label="当前公共牌">
+        {board.map(card=><Card card={card} key={card}/>)}
+        <span className="hu-picker-empty" aria-hidden="true">＋</span>
+      </div>
+      <p>只显示当前树可用的发牌。已在牌面上的牌和本节点不可用的牌不能选择。</p>
+      <div className="hu-picker-deck" aria-label="四花色公共牌">
+        {suits.map(([suit,name,symbol],row)=><div key={suit} className="hu-picker-suit-row" data-picker-suit={suit}>
+          <b aria-label={name}>{symbol}</b>
+          {ranks.map((rank,column)=>{
+            const card=rank+suit,deal=legal.get(card),disabled=!deal;
+            return <button key={card} type="button" data-picker-card={card} disabled={disabled}
+              ref={el=>{if(el)controls.current.set(card,el);else controls.current.delete(card);}}
+              aria-label={"选择公共牌 "+card}
+              data-public-occupied={board.includes(card)||undefined}
+              title={board.includes(card)?"已经在公共牌中":disabled?"当前树没有该发牌分支":name+rank}
+              onKeyDown={event=>move(event,row,column)} onClick={()=>{if(deal)onChosen(deal);}}>
+              <span aria-hidden="true" className="hu-picker-tile"><Card small card={card}/></span>
+            </button>;
+          })}
+        </div>)}
+      </div>
+      {!legal.size&&<p role="status">当前节点没有可选公共牌。</p>}
+      <footer><button type="button" onClick={onClose}>取消</button></footer>
+    </section>
+  </Dialog>;
+}

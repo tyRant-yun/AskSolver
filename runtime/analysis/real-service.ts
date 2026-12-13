@@ -1,3 +1,4 @@
+import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
 import {
   queryPreflopStudy,
   handoffPreflopStudy,
@@ -2255,6 +2256,7 @@ export class RealAnalysisService {
             returned[1]) /
           100,
         investedBb: page.invested.map((v) => v / 100),
+        remainingStacksBb: page.terminal ? null : remainingStacksFromCommitments(input.stack, page.invested),
         returnedBb: returned.map((v) => v / 100),
       },
     };

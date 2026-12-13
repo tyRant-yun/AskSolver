@@ -6,6 +6,8 @@ import { actionLabel, type ActionSizeContext } from "./action-label";
 import { actionColor, ResultMatrix, type ResultRow } from "./ResultViews";
 import { actionDisplayOrder } from "./action-colors";
 import { ComboSlotMatrix } from "./ComboSlotMatrix";
+import { StrategyHeightMenu } from "./StrategyHeightMenu";
+import { strategyHeightView, type StrategyHeightMode, type StrategyHeightView } from "./strategy-range-height";
 import type { ActionLineReach } from "./action-line-reach";
 import { postflopActionLineReach } from "./postflop-line-reach";
 import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
@@ -35,6 +37,7 @@ import type { RealSolution } from "./real-domain";
 import { HuBlockerComparison } from "./HuBlockerComparison";
 import { HuStrategyGroups } from "./HuStrategyGroups";
 import { HuAttributionView, type HuAttribution } from "./HuAttributionView";
+import { HuPublicCardPicker, publicDealTitle, type PublicDeal } from "./HuPublicCardPicker";
 import "./HuResearchWorkbench.css";
 import "./hu-result-combos.css";
 type Metric = "strategy" | "weight" | "equity" | "ev";
@@ -46,6 +49,14 @@ export type HuPriorAction = {
   comboContributions: { combo: string; reach: number; frequency: number }[];
 };
 type Props = {
+  archive?: {
+    identity: string;
+    notice: string;
+    ranges?: [RangeDistributionSeries, RangeDistributionSeries];
+    rangeError?: string;
+    requestRanges: () => void;
+    lineReach?: ActionLineReach;
+  };
   priorActionKey?: string;
   loadPriorAction?: () => Promise<HuPriorAction | undefined>;
   solution?: RealSolution;
@@ -93,6 +104,8 @@ type Props = {
     actionIndex?: number,
     riverCards?: string[],
   ) => Promise<HuAttribution>;
+  publicDeal?: PublicDeal[];
+  remainingStacksBb?: [number, number] | null;
   chance?: ReactNode;
   onRefresh: () => void;
 };
@@ -212,6 +225,34 @@ function PriorActionRange({
 }
 export function HuResearchWorkbench(e: Props) {
   let t = k.useRef<HTMLDivElement>(null);
+  const dealTrigger = k.useRef<HTMLButtonElement>(null);
+  const [picker, setPicker] = k.useState<string>();
+  const pendingDeal = k.useRef<{ study: string; from: string; to: string; board: string } | null>(null);
+  const walk = JSON.stringify(e.turnPath);
+  const boardKey = e.board.join(",");
+  const study = e.archive?.identity ?? e.solution?.ref.contentHash ?? "";
+  const dealKey = JSON.stringify([study, walk, boardKey]);
+  const canDeal = e.kind === "chance" && !e.loading && !e.error &&
+    (e.board.length === 3 || e.board.length === 4) && !!e.publicDeal;
+  function followDecision(index: number) {
+    setPicker(undefined);
+    pendingDeal.current = study && e.turnPath && (e.board.length === 3 || e.board.length === 4)
+      ? { study, from: walk, to: JSON.stringify([...e.turnPath, { kind: "action", index }]), board: boardKey }
+      : null;
+    e.onContinue(index);
+  }
+  function cancelDeal() { pendingDeal.current = null; setPicker(undefined); }
+  function followHistory(depth: number) { cancelDeal(); e.onDepth(depth); }
+  k.useEffect(() => {
+    const pending = pendingDeal.current;
+    if (!pending || e.loading) return;
+    if (pending.study !== study || e.error) { pendingDeal.current = null; return; }
+    if (pending.from === walk && pending.board === boardKey) return;
+    // Removing the stale node while the next page loads must not discard intent.
+    if (e.kind === "unavailable") return;
+    pendingDeal.current = null;
+    if (canDeal && pending.to === walk && pending.board === boardKey) setPicker(dealKey);
+  }, [study, walk, boardKey, e.error, e.kind, e.loading, canDeal, dealKey]);
   const studyViews = Ts.filter(
     ([name]) => !e.preflop || name === "strategy" || name === "ranges",
   );
@@ -246,6 +287,7 @@ export function HuResearchWorkbench(e: Props) {
     [u, d] = k.useState(!1),
     [comboSlots, setComboSlots] = k.useState(false),
     [showActionLine, setShowActionLine] = k.useState(false),
+    [heightMode, setHeightMode] = k.useState<StrategyHeightMode>("full"),
     [suitThreshold, setSuitThreshold] = k.useState(5),
     [f, p] = k.useState<{ identity: string; action: string } | null>(null),
     m =
@@ -262,7 +304,7 @@ export function HuResearchWorkbench(e: Props) {
     }>(),
     [x, S] = k.useState(0),
     C = JSON.stringify([
-      e.preflop?.identity ?? e.solution?.ref.contentHash,
+      e.preflop?.identity ?? e.archive?.identity ?? e.solution?.ref.contentHash,
       e.path,
       e.turnPath,
       e.evScale,
@@ -344,9 +386,14 @@ export function HuResearchWorkbench(e: Props) {
       e.player,
     );
   }, [postflopSolution, e.rows, e.board, e.player]);
-  const loadActionLine =
-    e.preflop?.loadActionLine ??
-    (postflopSupported ? loadPostflopLine : undefined);
+  const archivedLine = e.archive?.lineReach;
+  const loadArchivedLine = k.useCallback(async () => archivedLine, [archivedLine]);
+  const loadActionLine = e.preflop?.loadActionLine ??
+    (archivedLine ? loadArchivedLine : postflopSupported ? loadPostflopLine : undefined);
+  const strategyHeight = k.useMemo<StrategyHeightView | undefined>(() => {
+    if (e.preflop || e.loading || e.error || e.kind !== "decision") return;
+    return strategyHeightView(heightMode, e.rows, e.board);
+  }, [heightMode, e.rows, e.board, e.loading, e.error, e.kind, e.preflop]);
   const [lineReach, setLineReach] = k.useState<{
     key: string;
     data?: ActionLineReach;
@@ -430,7 +477,7 @@ export function HuResearchWorkbench(e: Props) {
       a("combos");
     },
     oe = y?.identity === C ? y : void 0,
-    se = e.preflop?.series ?? oe?.data?.series,
+    se = e.preflop?.series ?? e.archive?.ranges ?? oe?.data?.series,
     le = e.preflop?.labelFor ?? Ss,
     ue = se?.map((e) =>
       e.rows.every(
@@ -638,6 +685,11 @@ export function HuResearchWorkbench(e: Props) {
       className={`hu-research-workbench` + (c ? ` hu-horizontal` : ``)}
       aria-label={`HU 正式研究工作台`}
     >
+      {canDeal && picker === dealKey && e.publicDeal && (
+        <HuPublicCardPicker board={e.board} deals={e.publicDeal}
+          onClose={() => { cancelDeal(); requestAnimationFrame(() => dealTrigger.current?.focus()); }}
+          onChosen={(choice) => { cancelDeal(); choice.onPick(); }} />
+      )}
       {
         <aside className={`hu-path`} aria-label={`HU 行动线`}>
           {
@@ -660,7 +712,7 @@ export function HuResearchWorkbench(e: Props) {
                 <button
                   type={`button`}
                   aria-current={e.pathLabels.length === 0 ? `step` : void 0}
-                  onClick={() => e.onDepth(0)}
+                  onClick={() => followHistory(0)}
                 >
                   {e.preflop?.rootLabel ?? `求解起点`}
                 </button>
@@ -669,7 +721,7 @@ export function HuResearchWorkbench(e: Props) {
                 <button
                   type={`button`}
                   aria-current={n + 1 === e.pathLabels.length ? `step` : void 0}
-                  onClick={() => e.onDepth(n + 1)}
+                  onClick={() => followHistory(n + 1)}
                   key={n}
                 >
                   {t}
@@ -717,7 +769,7 @@ export function HuResearchWorkbench(e: Props) {
                       <button
                         type={`button`}
                         disabled={e.loading || !!e.error}
-                        onClick={() => e.onContinue(n)}
+                        onClick={() => followDecision(n)}
                         key={t}
                       >
                         {
@@ -729,7 +781,9 @@ export function HuResearchWorkbench(e: Props) {
                       </button>
                     ))}
                   {e.kind === `chance` && (
-                    <p>{`用主区域的公共牌选择器前进。`}</p>
+                    canDeal ? <button type="button" ref={dealTrigger} onClick={() => setPicker(dealKey)}>
+                      {publicDealTitle(e.board)}
+                    </button> : <p>请在公共牌选择当前可用牌。</p>
                   )}
                   {e.preflop && (
                     <p className={`hu-preflop-note`}>{e.preflop.sourceNote}</p>
@@ -790,6 +844,13 @@ export function HuResearchWorkbench(e: Props) {
                   )}
                 </select>
               )}
+              {strategyHeight &&
+                (n === "composition" ||
+                  (n === "strategy" && !showActionLine && e.metric === "strategy")) && (
+                  <StrategyHeightMenu mode={strategyHeight.mode} setMode={setHeightMode}
+                    available={!!strategyHeight.entry}
+                    maximum={n === "strategy" && comboSlots ? strategyHeight.comboMaximum : strategyHeight.classMaximum} />
+                )}
               {n === "strategy" &&
                 !e.preflop &&
                 comboSlots &&
@@ -828,7 +889,7 @@ export function HuResearchWorkbench(e: Props) {
                   }}
                   aria-pressed={n === view}
                   onClick={() => {
-                    if (view === "ranges") e.preflop?.requestRanges();
+                    if (view === "ranges") (e.preflop?.requestRanges ?? e.archive?.requestRanges)?.();
                     r(view);
                   }}
                   onKeyDown={(event) => {
@@ -864,7 +925,7 @@ export function HuResearchWorkbench(e: Props) {
                 <button
                   type={`button`}
                   className={`hu-refresh`}
-                  onClick={e.onRefresh}
+                  onClick={() => { cancelDeal(); e.onRefresh(); }}
                 >{`重读`}</button>
               }
             </div>
@@ -896,6 +957,7 @@ export function HuResearchWorkbench(e: Props) {
                       !showActionLine &&
                       e.metric === "strategy" ? (
                         <ComboSlotMatrix
+                          strategyHeight={strategyHeight}
                           threshold={suitThreshold / 100}
                           rows={e.rows}
                           visibleRows={O}
@@ -912,6 +974,7 @@ export function HuResearchWorkbench(e: Props) {
                         />
                       ) : (
                         <ResultMatrix
+                          strategyHeight={strategyHeight}
                           rows={O}
                           classes={rangeClasses(O)}
                           actions={e.actions}
@@ -976,7 +1039,7 @@ export function HuResearchWorkbench(e: Props) {
                                   aria-label={label + " · 走这条线"}
                                   title={label + " · 走这条线"}
                                   disabled={e.loading || !!e.error}
-                                  onClick={() => e.onContinue(t.index)}
+                                  onClick={() => followDecision(t.index)}
                                   style={
                                     {
                                       borderColor: actionColor(
@@ -1038,9 +1101,9 @@ export function HuResearchWorkbench(e: Props) {
               {ee ? (
                 e.kind === `terminal` && !e.preflop ? (
                   fe(`终局不展示双方行动范围`)
-                ) : e.preflop?.rangeError ? (
+                ) : (e.preflop?.rangeError ?? e.archive?.rangeError) ? (
                   <div className={`hu-empty`} role={`alert`}>
-                    {e.preflop.rangeError}
+                    {e.preflop?.rangeError ?? e.archive?.rangeError}
                     {<button onClick={e.onRefresh}>{`重试读取`}</button>}
                   </div>
                 ) : oe?.error ? (
@@ -1240,6 +1303,7 @@ export function HuResearchWorkbench(e: Props) {
           )}
           {n === `composition` && ee && (
             <HuStrategyGroups
+              strategyHeight={strategyHeight}
               rows={E}
               board={e.board}
               actions={e.actions}
@@ -1353,6 +1417,10 @@ export function HuResearchWorkbench(e: Props) {
                     >
                       {le(t)}
                       {e.actor === t ? ` · 行动方` : ``}
+                      {!e.preflop && e.kind !== "terminal" && !e.loading &&
+                        e.remainingStacksBb?.[t] != null && <small className="hu-player-stack">
+                          剩余 {e.remainingStacksBb[t].toFixed(2)} bb
+                        </small>}
                     </button>
                   ))}
                 </div>
@@ -1398,6 +1466,8 @@ export function HuResearchWorkbench(e: Props) {
                         onChange={e.onFilters}
                         actions={e.actions}
                         variant="fisher"
+                        board={e.board}
+                        rows={e.rows}
                         showDraws={e.board.length < 5}
                       />
                     </>
