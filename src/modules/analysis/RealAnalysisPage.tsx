@@ -136,6 +136,7 @@ type NodeView = {
   board: string[];
   potBb: number;
   investedBb: number[];
+  streetInvestedBb?: number[];
   returnedBb: number[];
 };
 type Query = {
@@ -1777,6 +1778,10 @@ function ResearchPage() {
     setMatrixMetric(saved?.metric ?? "strategy");
     setShowAll(saved?.showAll ?? false);
     if (saved) setHero(saved.hero);
+    if (result.algorithm === "riverline-resident-cfr-plus-replay/1") {
+      setMessage("已打开真实 GPU 解库。可查策略、行动线到达率和河牌权益；此存档不含逐手 EV 或翻牌、转牌权益。");
+      return true;
+    }
     setMessage(
       result.quality === "target-met"
         ? saved

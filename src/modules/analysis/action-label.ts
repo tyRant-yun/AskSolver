@@ -35,7 +35,9 @@ export function actionLabel(action: string, context?: ActionSizeContext) {
 /** Convert the same native ledger to the current hand's BB for nodes and reports. */
 export function nodeActionSizeContext(
   model: string | undefined,
-  node: Omit<ActionSizeContext, "bigBlind">,
+  node: Omit<ActionSizeContext, "bigBlind"> & {
+    streetInvestedBb?: readonly number[];
+  },
   bigBlind = 100,
 ): ActionSizeContext {
   const sunk =
@@ -52,6 +54,8 @@ export function nodeActionSizeContext(
     actor: node.actor,
     bigBlind,
     potBb: node.potBb * scale,
-    investedBb: node.investedBb.map((v) => (v - sunk) * scale),
+    investedBb: node.streetInvestedBb
+      ? node.streetInvestedBb.map((v) => v * scale)
+      : node.investedBb.map((v) => (v - sunk) * scale),
   };
 }
