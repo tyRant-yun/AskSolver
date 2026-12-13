@@ -7,7 +7,7 @@ import { actionLabel } from "./action-label";
 import { HuResearchWorkbench } from "./HuResearchWorkbench";
 import { buildOfflineRangeDetails } from "./offline-range-details";
 import { comboHand } from "./workbench-data";
-import { entryWeightedLineReach, restoreRiverEntryWeight } from "./entry-weighted-line-reach";
+import { restoreRiverEntryWeight } from "./entry-weighted-line-reach";
 import s from "./RealAnalysisPage.module.css";
 
 type Props = ComponentProps<typeof HuResearchWorkbench>;
@@ -82,7 +82,9 @@ export function OfflineTurnWorkbenchSource({ study,profile,initialPath }: {
       .then(async (r) => {
         const data = await r.json();
         if (!r.ok) throw Error(data.message ?? "本机离线档不可用。");
-        if (data.sourceKind !== "offline-turn-policy/1")
+        if (data.sourceKind !== "offline-turn-policy/1" || data.key !== study ||
+            (pathKey !== null && data.path?.join(".") !== pathKey) ||
+            (player !== null && data.kind === "decision" && data.player !== player))
           throw Error("不支持的归档结果来源。");
         if (!a.signal.aborted)
           setState({ loading: false, view: data as OfflineTurnView });
@@ -217,15 +219,6 @@ export function OfflineTurnWorkbenchSource({ study,profile,initialPath }: {
   const river = view?.kind === "river";
   const terminal = view?.terminalEvBb;
   const prior = view?.actionHistory?.priorAction;
-  const entryReach=useMemo(()=>{
-    if (localResult) {
-      if (!view || !localNode || localEntryMass === undefined ||
-          !localNode.rows.every(row => restoreRiverEntryWeight(row.reach, localEntryMass) !== undefined)) return;
-      return entryWeightedLineReach(localRows, view.publicBoard);
-    }
-    if ((view?.conditionalStudy || view?.inputWeightOrigin === "fo10-preflop-input/1") && view.kind === "decision" && view.rows)
-      return entryWeightedLineReach(view.rows, view.publicBoard);
-  },[view,localResult,localNode,localEntryMass,localRows]);
   const lineReach = useMemo(() => {
     if (!view?.lineReachInputs) return undefined;
     const result = new Map<
@@ -387,6 +380,10 @@ export function OfflineTurnWorkbenchSource({ study,profile,initialPath }: {
       {view?.conditionalReachSummary && <p>{`从条件入口算：本方权重保留 ${reachText(view.conditionalReachSummary.ownRetention)}，双边相容到达（给定牌面） ${reachText(view.conditionalReachSummary.jointGivenBoard)}。`}</p>}
       {view?.actionHistory && <p>{`从本档入口算：行动概率 ${reachText(view.actionHistory.actionProduct)} · 含发牌 ${reachText(view.actionHistory.fullProduct)}`}</p>}
       {details&&<p>{details}</p>}
+      {localNode && localEntryMass !== undefined && localNode.rows.every(row=>
+        restoreRiverEntryWeight(row.reach,localEntryMass) !== undefined) && (
+        <p>{`当前座位从原输入尺度保留的组合权重：${localRows.reduce((sum,r)=>sum+r.ownReachWeight,0).toFixed(4)}（权重和，不是全局概率）。`}</p>
+      )}
       {requestedEquity && equityStatus === "error" && <button type="button" onClick={()=>setRefresh(n=>n+1)}>重试摊牌权益</button>}
       {requestedEquity && equityStatus === "unavailable" && <p>此档案未保存此节点的摊牌权益。</p>}
       {riverControls}
@@ -396,7 +393,7 @@ export function OfflineTurnWorkbenchSource({ study,profile,initialPath }: {
         identity, notice: view?.conditionalStudy
           ? "条件转牌与河牌；统计从本档入口算起。整棵翻牌绝对到达率未归档。"
           : "离线档案；未归档的 EV、权益不显示为零。",
-        ranges, rangeError, requestRanges: () => setWantRanges(true), lineReach: entryReach ?? lineReach,
+        ranges, rangeError, requestRanges: () => setWantRanges(true), lineReach: localResult ? undefined : lineReach,
       }}
       priorActionKey={prior ? identity + ":" + pathKey : undefined}
       loadPriorAction={
