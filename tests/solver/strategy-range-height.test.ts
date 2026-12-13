@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
   maxStrategyWeight,
+  preferredStrategyHeight,
   strategyHeightView,
   strategyHeightForSubset,
   strategyHeightFraction as height,
@@ -70,4 +71,17 @@ test("missing or duplicated runtime own-reach never pretends to be known", () =>
     ).entry,
     undefined,
   );
+});
+
+test("fresh and invalid preferences default to normalized; explicit modes win", () => {
+  assert.equal(preferredStrategyHeight(null), "normalized");
+  assert.equal(preferredStrategyHeight("invalid"), "normalized");
+  assert.equal(preferredStrategyHeight("normalized"), "normalized");
+  assert.equal(preferredStrategyHeight("range"), "range");
+  assert.equal(preferredStrategyHeight("full"), "full");
+  const unavailable = strategyHeightView(preferredStrategyHeight(null), [
+    { combo: "AsAd" },
+  ], ["8h", "7d", "2c"]);
+  assert.equal(unavailable.mode, "full");
+  assert.equal(unavailable.entry, undefined);
 });

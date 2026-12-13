@@ -7,7 +7,7 @@ import { actionColor, ResultMatrix, type ResultRow } from "./ResultViews";
 import { actionDisplayOrder } from "./action-colors";
 import { ComboSlotMatrix } from "./ComboSlotMatrix";
 import { StrategyHeightMenu } from "./StrategyHeightMenu";
-import { strategyHeightView, type StrategyHeightMode, type StrategyHeightView } from "./strategy-range-height";
+import { preferredStrategyHeight, strategyHeightPreferenceKey, strategyHeightView, type StrategyHeightMode, type StrategyHeightView } from "./strategy-range-height";
 import type { ActionLineReach } from "./action-line-reach";
 import { postflopActionLineReach } from "./postflop-line-reach";
 import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
@@ -287,7 +287,13 @@ export function HuResearchWorkbench(e: Props) {
     [u, d] = k.useState(!1),
     [comboSlots, setComboSlots] = k.useState(false),
     [showActionLine, setShowActionLine] = k.useState(false),
-    [heightMode, setHeightMode] = k.useState<StrategyHeightMode>("full"),
+    [heightMode, setHeightMode] = k.useState<StrategyHeightMode>(() => {
+      try {
+        return preferredStrategyHeight(window.localStorage.getItem(strategyHeightPreferenceKey));
+      } catch {
+        return preferredStrategyHeight(null);
+      }
+    }),
     [suitThreshold, setSuitThreshold] = k.useState(5),
     [f, p] = k.useState<{ identity: string; action: string } | null>(null),
     m =
@@ -847,7 +853,14 @@ export function HuResearchWorkbench(e: Props) {
               {strategyHeight &&
                 (n === "composition" ||
                   (n === "strategy" && !showActionLine && e.metric === "strategy")) && (
-                  <StrategyHeightMenu mode={strategyHeight.mode} setMode={setHeightMode}
+                  <StrategyHeightMenu mode={strategyHeight.mode} setMode={(next) => {
+                    setHeightMode(next);
+                    try {
+                      window.localStorage.setItem(strategyHeightPreferenceKey, next);
+                    } catch {
+                      // The selection remains usable without storage.
+                    }
+                  }}
                     available={!!strategyHeight.entry}
                     maximum={n === "strategy" && comboSlots ? strategyHeight.comboMaximum : strategyHeight.classMaximum} />
                 )}
