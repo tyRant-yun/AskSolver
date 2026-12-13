@@ -426,7 +426,11 @@ export function RangeDistributionChart({
             />
           </svg>
         ) : (
-          <div className={s.empty}>当前指标暂无可绘制的完整范围分布</div>
+                    <div className={s.empty}>
+            {data.every(item=>!item.incompleteProbability && item.summary.mass>0)
+              ? `双方范围权重已读取；此节点缺少逐手${metric==="equity"?"权益":"EV"}，不能绘制该曲线。`
+              : "当前指标暂无可绘制的完整范围分布"}
+          </div>
         )}
         <figcaption>按当前条件概率累计的范围分位（弱→强）</figcaption>
       </figure>

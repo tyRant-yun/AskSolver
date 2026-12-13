@@ -17,18 +17,23 @@ export const fisherEquityBuckets = [
   { id: "30-50", label: "30–50%" },
   { id: "0-30", label: "0–30%" },
 ] as const;
+export const fisherFineEquityBuckets = [
+  fisherEquityBuckets[0], fisherEquityBuckets[4], fisherEquityBuckets[3],
+  { id: "50-60", label: "50–60%" },
+  { id: "60-70", label: "60–70%" },
+  { id: "70-80", label: "70–80%" },
+  { id: "80-90", label: "80–90%" },
+  { id: "90-100", label: "90–100%" },
+] as const;
 export type NodeEquityFilter =
   | EquityBucket
-  | (typeof fisherEquityBuckets)[number]["id"];
-export function matchesEquityFilter(
-  equity: number | null,
-  filter: NodeEquityFilter,
-) {
+  | (typeof fisherEquityBuckets)[number]["id"]
+  | (typeof fisherFineEquityBuckets)[number]["id"];
+export function matchesEquityFilter(equity: number | null, filter: NodeEquityFilter) {
   if (filter === "all") return true;
   if (equity === null || equityBucket(equity) === "unknown") return false;
-  if (filter === "0-30") return equity < 0.3;
-  if (filter === "30-50") return equity >= 0.3 && equity < 0.5;
-  return equityBucket(equity) === filter;
+  const [low, high] = filter.split("-").map(Number);
+  return equity >= low / 100 && (high === 100 ? equity <= 1 : equity < high / 100);
 }
 type ClassifiedBucket = Exclude<EquityBucket, "all"> | "unknown";
 

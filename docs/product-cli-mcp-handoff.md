@@ -1,5 +1,7 @@
 # Riverline 换机接续与 CLI / MCP 边界
 
+本页保留 Preview 2 时期的 CLI / MCP 接续记录。当前产品入口和发布身份先看[产品工作台接续基线](workbench-baseline.md)。
+
 ## 从哪个版本继续
 
 - **产品开发**：私有 `tyRant-yun/poker_coach` 的最新 `origin/main`。Preview 2 的产品构建提交是 `9de4582e2069cd21948d97a81b599580fbcb8f57`，UI 源码树是 `a229220fc3b5526cbd834ef0529d4335892ada6e`。后续文档提交推进 main，不会改变已经发布的二进制身份。新包按[产品发布基线](product-release-baseline.md)的门禁，从验收过的最新 main 构建。

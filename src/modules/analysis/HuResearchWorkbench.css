@@ -1369,16 +1369,39 @@
   min-height: 23px;
   padding: 2px 5px;
 }
-.hu-research-workbench .hu-strength-compare td button > span {
-  position: absolute;
-  left: 0;
-  bottom: 0;
-  height: 3px;
-  background: var(--hu-action-check, #267f69);
-  border-radius: 3px;
+/* The percentage stays centered while the same range share fills its lane. */
+.hu-research-workbench .hu-strength-compare td button {
+  isolation: isolate;
+  box-sizing: border-box;
+  overflow: hidden;
 }
-.hu-research-workbench .hu-strength-compare td:last-child button > span {
+.hu-research-workbench .hu-strength-compare td button > .hu-strength-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: 0;
+  height: auto;
+  pointer-events: none;
+  background: var(--hu-action-check, #267f69);
+}
+.hu-research-workbench .hu-strength-compare td:last-child button > .hu-strength-fill {
   background: var(--hu-comparison-secondary, #286fad);
+}
+.hu-research-workbench .hu-strength-compare td button > .hu-strength-percent {
+  position: relative;
+  z-index: 1;
+  display: inline-block;
+  min-width: 36px;
+  padding: 1px 4px;
+  border-radius: 4px;
+  background: var(--study-panel,#fbfdff);
+  color: var(--study-text,#20354d);
+  font-size: 11px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+.hu-research-workbench .hu-strength-compare td button:disabled > .hu-strength-percent {
+  color: var(--study-muted,#526b7c);
 }
 
 /* Keep both hand readouts and the chart visible together in a 720px workspace. */

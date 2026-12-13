@@ -23,19 +23,33 @@ export const madeDetailLabels = [
   "明三条",
   "暗三条",
   "公牌三条",
+  "中对",
+  "底对",
+  "A高",
+  "K高",
 ] as const;
 export type MadeDetail = (typeof madeDetailLabels)[number];
+export const displayDrawFilter = (label: string) =>
+  label === "无直接听牌" ? "未成牌 · 无直接听牌" : label;
+export const flopOnlyDrawLabels = ["双手牌后门同花", "单手牌后门同花", "后门顺"] as const;
 export const drawLabels = [
   "同花听牌",
   "顺子多出路听牌",
   "卡顺听牌",
+  ...flopOnlyDrawLabels,
+  "一张高张",
+  "两张高张",
+  "带顶对听牌",
+  "带中对听牌",
+  "带底对听牌",
+  "带对子听牌",
   "无直接听牌",
 ] as const;
 export const nodeFilterSchema = z
   .object({
     made: z.array(z.enum(madeLabels)).max(9),
-    madeDetail: z.array(z.enum(madeDetailLabels)).max(8).optional(),
-    draws: z.array(z.enum(drawLabels)).max(4),
+    madeDetail: z.array(z.enum(madeDetailLabels)).max(madeDetailLabels.length).optional(),
+    draws: z.array(z.enum(drawLabels)).max(drawLabels.length),
     suits: z.array(z.enum(["c", "d", "h", "s"])).max(4),
     actions: z.array(z.string().max(80)).max(128),
     equity: z.enum([
@@ -46,6 +60,11 @@ export const nodeFilterSchema = z
       "30-50",
       "50-75",
       "75-100",
+      "50-60",
+      "60-70",
+      "70-80",
+      "80-90",
+      "90-100",
     ]),
   })
   .strict();
@@ -69,7 +88,10 @@ const straightHigh = (ranks: Set<number>) => {
 };
 /** Best five of all public/private cards. Draw tags overlap; board-only hands/draws are included. */
 export function classifyCombo(combo: string, board: string[]) {
-  const cards = [...(combo.match(/.{2}/g) ?? []), ...board];
+  if (!/^(?:[2-9TJQKA][cdhs]){2}$/.test(combo)) return null;
+  if (board.length < 3 || board.length > 5) return null;
+  const hole = [combo.slice(0, 2), combo.slice(2)];
+  const cards = [...hole, ...board];
   if (
     cards.length < 5 ||
     cards.length > 7 ||
@@ -87,6 +109,7 @@ export function classifyCombo(combo: string, board: string[]) {
     suits.set(c[1], suited);
   }
   const ranks = new Set(counts.keys());
+  const madeStraight = straightHigh(ranks);
   const groups = [...counts.values()].sort((a, b) => b - a);
   const flush = [...suits.values()].find((v) => v.size >= 5);
   const made =
@@ -98,7 +121,7 @@ export function classifyCombo(combo: string, board: string[]) {
           ? 6
           : flush
             ? 5
-            : straightHigh(ranks)
+            : madeStraight
               ? 4
               : groups[0] === 3
                 ? 3
@@ -108,20 +131,56 @@ export function classifyCombo(combo: string, board: string[]) {
                     ? 1
                     : 0;
   const draws: (typeof drawLabels)[number][] = [];
+  const rankOf = (c: string) => "23456789TJQKA".indexOf(c[0]) + 2;
+  const publicRanks = new Set(board.map(rankOf));
+  const privateRanks = hole.map(rankOf);
+  const highCard = Math.max(...ranks);
+  const topOfBoard = Math.max(...publicRanks);
+  const directStraightOuts = board.length === 5 || madeStraight ? [] :
+    Array.from({ length: 13 }, (_, i) => i + 2).filter(
+      (v) => !ranks.has(v) && straightHigh(new Set([...ranks, v])),
+    );
   if (board.length < 5) {
     if (!flush && [...suits.values()].some((v) => v.size === 4))
       draws.push("同花听牌");
-    if (!straightHigh(ranks)) {
-      const outs = Array.from({ length: 13 }, (_, i) => i + 2).filter(
-        (v) => !ranks.has(v) && straightHigh(new Set([...ranks, v])),
-      );
+    if (!madeStraight) {
+      const outs = directStraightOuts;
       if (outs.length >= 2) draws.push("顺子多出路听牌");
       else if (outs.length === 1) draws.push("卡顺听牌");
     }
   }
-  if (!draws.length) draws.push("无直接听牌");
+  if (!draws.length && made === 0 && board.length < 5) draws.push("无直接听牌");
+  if (board.length === 3) {
+    if (!flush && !draws.includes("同花听牌")) {
+      for (const [suit, values] of suits) {
+        if (values.size !== 3) continue;
+        const privateContribution = hole.filter((c) => c[1] === suit).length;
+        if (privateContribution === 2) draws.push("双手牌后门同花");
+        if (privateContribution === 1) draws.push("单手牌后门同花");
+      }
+    }
+    if (!madeStraight && directStraightOuts.length === 0) {
+      // All 10 five-rank windows; the highest-rank 5 window alone uses Ace low.
+      const hasBackdoor = Array.from({ length: 10 }, (_, i) => i + 5).some(high => {
+        const window = Array.from({ length: 5 }, (_, i) => (high - i === 1 ? 14 : high - i));
+        return window.filter(rank => ranks.has(rank)).length === 3 &&
+          privateRanks.some(rank => window.includes(rank) && !publicRanks.has(rank));
+      });
+      if (hasBackdoor) draws.push("后门顺");
+    }
+  }
+  if (board.length < 5 && privateRanks[0] !== privateRanks[1]) {
+    const n = privateRanks.filter((r) => r > topOfBoard).length;
+    if (n === 1) draws.push("一张高张");
+    if (n === 2) draws.push("两张高张");
+  }
   const holeRanks = [combo[0], combo[2]];
   let detail: MadeDetail | undefined;
+  let pairTier: MadeDetail | undefined;
+  if (made === 0 && privateRanks.includes(highCard) && !publicRanks.has(highCard)) {
+    if (highCard === 14) detail = "A高";
+    if (highCard === 13) detail = "K高";
+  }
   if (made === 1 || made === 3) {
     const repeatedRank = [...counts].find(
       ([, count]) => count === (made === 1 ? 2 : 3),
@@ -131,18 +190,26 @@ export function classifyCombo(combo: string, board: string[]) {
         ? undefined
         : "23456789TJQKA"[repeatedRank - 2];
     const holeCount = holeRanks.filter((rank) => rank === symbol).length;
-    const maxBoardRank = Math.max(
-      ...board.map((card) => "23456789TJQKA".indexOf(card[0]) + 2),
-    );
+    const maxBoardRank = topOfBoard;
     if (made === 3)
       detail =
         holeCount === 2 ? "暗三条" : holeCount === 1 ? "明三条" : "公牌三条";
     else if (!holeCount) detail = "公牌对";
     else if (holeCount === 2)
       detail = repeatedRank! > maxBoardRank ? "口袋超对" : "口袋中低对";
-    else detail = repeatedRank === maxBoardRank ? "顶对" : "中底对";
+    else {
+      detail = repeatedRank === maxBoardRank ? "顶对" : "中底对";
+      if (detail === "中底对")
+        pairTier = repeatedRank === Math.min(...publicRanks) ? "底对" : "中对";
+    }
   }
-  return { made: madeLabels[made], detail, draws, suits: [combo[1], combo[3]] };
+  if (made === 1 && detail !== undefined && detail !== "公牌对" &&
+      (directStraightOuts.length > 0 || draws.includes("同花听牌"))) {
+    draws.push(detail === "顶对" ? "带顶对听牌" :
+      pairTier === "中对" ? "带中对听牌" : pairTier === "底对" ? "带底对听牌" : "带对子听牌");
+  }
+  const details = [detail, pairTier].filter((v): v is MadeDetail => v !== undefined);
+  return { made: madeLabels[made], detail, details, draws, suits: [combo[1], combo[3]] };
 }
 /** OR within a dimension, AND across dimensions; selection never changes original row weights/EQ. */
 export function filterNodeRows<
@@ -154,8 +221,7 @@ export function filterNodeRows<
       ((!filters.made.length && !filters.madeDetail?.length) ||
         (!!category &&
           (filters.made.includes(category.made) ||
-            (category.detail !== undefined &&
-              filters.madeDetail?.includes(category.detail))))) &&
+            category.details.some((detail) => filters.madeDetail?.includes(detail))))) &&
       (!filters.draws.length ||
         (!!category &&
           category.draws.some((v) => filters.draws.includes(v)))) &&
