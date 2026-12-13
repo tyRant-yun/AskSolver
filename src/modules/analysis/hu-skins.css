@@ -220,7 +220,7 @@
 }
 
 /* Keep action roles fixed while tuning pigments for each material. */
-.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin="glass"][data-hu-visual="day"] {
+.riverline-study.riverline-hu-product[data-hu-visual]:is([data-hu-skin="glass"], [data-hu-skin="coral"])[data-hu-visual="day"] {
   --hu-action-check: #3c8d79;
   --hu-action-call: var(--hu-action-check);
   --hu-action-fold: #4b7db5;
@@ -228,6 +228,8 @@
   --hu-action-wager-small: #edaa68;
   --hu-action-wager-large: #b7512b;
   --hu-action-allin: #983c4a;
+}
+.riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin="glass"][data-hu-visual="day"] {
   --hu-felt-rim: #7695ac;
   --hu-felt-inset: #d5e4ee;
 }

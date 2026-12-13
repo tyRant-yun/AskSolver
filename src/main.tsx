@@ -11,8 +11,11 @@ import { PlayPage } from "./modules/play/PlayPage";
 
 import { RealAnalysisPage } from "./modules/analysis/RealAnalysisPage";
 
+import { ProductAppearanceProvider } from "./app/product-appearance";
+
 import "./styles/global.css";
 import "./modules/analysis/hu-workspace.css";
+import "./styles/coral-theme.css";
 
 const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/play" replace /> },
@@ -35,6 +38,8 @@ function LegacyHandRoute() {
 }
 ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
-    <RouterProvider router={router} />
+    <ProductAppearanceProvider>
+      <RouterProvider router={router} />
+    </ProductAppearanceProvider>
   </React.StrictMode>,
 );
