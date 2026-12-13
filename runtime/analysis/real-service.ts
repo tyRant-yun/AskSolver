@@ -59,6 +59,7 @@ import { aggregateRows } from "./aggregate.ts";
 import { exactFlopWeights, flopBoardKey } from "./flop-report-math.ts";
 import { pageAttribution } from "../../src/modules/analysis/attribution-pages.ts";
 import { explicitRiverSchema } from "../../contracts/solver/river-tree.ts";
+import { readResidentStudy, residentStudyCandidates, residentStudyMedia } from "../engines/resident-study.ts";
 import { startEngine } from "../engines/process-runner.ts";
 import { assessCpuMemory } from "../engines/host-memory.ts";
 import { cudaWorkerFromEnvironment } from "../engines/cuda-worker.ts";
@@ -164,7 +165,91 @@ export class RealFault extends Error {
 const demand = (condition: unknown, code: string, message: string) => {
   if (!condition) throw new RealFault(code, message);
 };
+
 export class RealAnalysisService {
+  private readonly residentStudies = new Map<string, ReturnType<typeof readResidentStudy>>();
+
+  private openResidentStudy(s: RuntimeState, solution: RealSolution) {
+    if (getFixed(s.artifacts,solution.native).mediaType !== residentStudyMedia) return undefined;
+    const { identity } = this.artifact<{identity:string}>(s,solution.native);
+    const study = this.residentStudies.get(identity);
+    if (!study) throw new RealFault("ARTIFACT_INCOMPLETE","本地解库已移动或不兼容，请恢复到配置的解库目录。");
+    return study;
+  }
+
+  discoverResidentStudies(root: string) {
+    const errors: string[] = [];
+    for (const path of residentStudyCandidates(root)) {
+      try { this.installResidentStudy(path); }
+      catch (error) { errors.push(error instanceof Error ? error.message : "Invalid resident study"); }
+    }
+    return errors;
+  }
+
+  private installResidentStudy(path: string) {
+    const book=readResidentStudy(path,true);
+    const identity=hash([book.marker.manifestSha256,book.marker.indexSha256]);
+    if(this.residentStudies.has(identity))return;
+    const next=structuredClone(this.store.state);
+    const state=this.state(next),id=`study-gpu-${identity.slice(0,32)}`;
+    if(!state.studies?.[id]){
+      const name="GPU · 8♥ 7♦ 2♣ · 三街双尺度";
+      const pack=(arr:number[])=>arr.map(x=>x+"%").join(",");
+      const menus={
+        flop:[book.manifest.flopOptions,book.manifest.flopOptions],
+        turn:[book.manifest.turnOptions,book.manifest.turnOptions],
+        river:[book.manifest.bbOptions,book.manifest.sbOptions],
+      };
+      const streetMenus=Object.fromEntries(Object.entries(menus).map(([street,pair])=>
+        [street,pair.map(x=>({bet:pack(x),raise:"@1:60%"}))]));
+      const weights=book.ranges.map(r=>Object.fromEntries(Object.entries(r)
+        .map(([c,w])=>[c,Math.round(w*10000)])));
+      const common={workspaceId:next.workspaceId,expectedRevision:next.revision,requestId:crypto.randomUUID()};
+      const nativeCase=this.dispatch(next,"real_case_create",{
+        ...common,name,board:book.board,pot:2000,stack:9000,betPercent:"33",
+        ranges:weights,turn:{kind:"hu-general-postflop/8",streetMenus},
+      },[]) as import("../../src/modules/analysis/real-domain.ts").RealCase;
+      const generated=this.dispatch(next,"real_spec_create",{
+        ...common,caseId:nativeCase.ref.id,maxIterations:256,maxSeconds:240,targetNashConvPotFraction:0.01,
+      },[]) as RealSpec;
+      const {ref:_unused,...prior}=generated;
+      const specData={...prior,engineCommit:book.marker.nativeTreeSourceCommit,algorithm:"riverline-resident-cfr-plus-replay/1"};
+      const spec={...specData,ref:ref("real-spec",specData)};
+      state.specs[spec.ref.id]=spec;
+      const commitArtifact=this.put(next,Buffer.from(JSON.stringify({identity})),residentStudyMedia);
+      const summary=this.put(next,Buffer.from(JSON.stringify({
+        privateCards:book.privateCards,origin:"resident-gpu-frozen-study", halfNashConvPct:book.manifest.halfNashConvPct,
+        storage:"fp32-banks",metrics:"strategy-reach-and-reconstructed-river-equity",
+      })));
+      const half=book.manifest.halfNashConvPct*0.2;
+      const solutionData:Omit<RealSolution,"ref">={
+        spec:spec.ref,dataKind:"engine-computed",execution:"completed",
+        coverage:"complete-supported-model",availability:"available",quality:"target-met",
+        exploitabilityBb:half,nashConvBb:2*half,iterations:256,stopReason:"fixed-iteration-validated",
+        engineCommit:spec.engineCommit,algorithm:spec.algorithm,binaryHash:book.marker.kernelSha256,
+        native:commitArtifact,summary,nodes:[],queryModel:"native-general-postflop-paged/8",
+        handCounts:book.manifest.rangeWidths,
+        metricDefinition:{unit:"bb",origin:"current-node",invested:"sunk",uncalledRefund:"included-in-terminal-ev",
+          rake:"none",distribution:"compatible-joint-weights-conditioned-on-path",quality:"unraked-nashconv-equals-two-times-native-exploitability"},
+      };
+      const solution={...solutionData,ref:ref("real-solution",solutionData)};
+      state.solutions[solution.ref.id]=solution;
+      const jobData={spec:spec.ref,attempt:1,backend:"cuda" as const,status:"completed" as const,
+        iterations:256,exploitabilityBb:half,events:[{status:"completed",at:new Date().toISOString()}],result:solution.ref};
+      const job={...jobData,ref:ref("real-job",jobData)};
+      state.jobs[job.ref.id]=job;
+      const draftWeights=weights.map(r=>Object.entries(r).map(([c,w])=>`${c}:${w/100}`).join("\n"));
+      const study=studyRecordSchema.parse({id,version:1,name,workspaceId:next.workspaceId,updated:new Date().toISOString(),
+        input:{draft:{name,board:book.board.join(" "),pot:"20",stack:"90",model:"general",
+          streetMenus:JSON.stringify(streetMenus),oop:draftWeights[0],ip:draftWeights[1]},
+          caseRef:nativeCase.ref,jobId:job.ref.id,view:{solution:solution.ref,path:[],turnPath:[],labels:[],
+            player:0,hand:"AA",hero:"AsAh",metric:"strategy",showAll:true,offset:0}}});
+      validateStudy(state,study,next.workspaceId);
+      (state.studies??={})[id]=study;
+      this.store.commit(next);
+    }
+    this.residentStudies.set(identity,book);
+  }
   private evResults = new Map<string, HuAttribution>();
   private evSnapshot?: { query: string; data: HuAttribution };
   private sourceResults = new Map<
@@ -749,6 +834,8 @@ export class RealAnalysisService {
       if (name === "real_turn_solution_query") {
         const a = parsed.data as RealInputs["real_turn_solution_query"],
           solution = this.find(this.store.state, "solutions", a.solutionId);
+        if (this.openResidentStudy(this.store.state,solution))
+          return this.execute(name,raw,exposeResults);
         if (this.isIndependentSolution(this.store.state,solution))
           return this.execute(name, raw, exposeResults);
         if (this.independentProduct) throw new RealFault("UNSUPPORTED_INPUT","Legacy engine fallback is disabled.");
@@ -1813,6 +1900,7 @@ export class RealAnalysisService {
       }
       case "real_solution_load": {
         const solution = this.find(s, "solutions", parse(name).solutionId);
+        this.openResidentStudy(s,solution);
         for (const r of [
           solution.native,
           solution.summary,
@@ -1878,6 +1966,8 @@ export class RealAnalysisService {
       case "real_turn_solution_query": {
         const a = parse(name);
         const solution = this.find(s, "solutions", a.solutionId);
+        const resident=this.openResidentStudy(s,solution);
+        if(resident)return resident.query(solution,a);
         if(this.isIndependentSolution(s,solution)){
           const spec=getFixed(state.specs,solution.spec);
           const summary=this.artifact<{independentReceipt:IndependentArchiveReceipt}>(s,solution.summary);

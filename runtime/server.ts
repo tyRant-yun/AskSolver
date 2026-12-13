@@ -43,6 +43,12 @@ export function startRuntime(
   }
   const service = new AnalysisService(new DiskStore(directory, workspaceId), options.independentProduct),
     token = randomUUID();
+  const library=process.env.RIVERLINE_SOLVER_LIBRARY_DIR ?? join(directory,"solutions");
+  if(!options.toolAllowlist && existsSync(library)){
+    try {
+      for(const error of service.real.discoverResidentStudies(library)) console.warn("Local solver bundle was not loaded:",error);
+    } catch (error) { console.warn("Local solver library unavailable:",error instanceof Error?error.message:String(error)); }
+  }
   const referenceToken = randomUUID();
   let mounted:
     | Promise<
