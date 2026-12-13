@@ -2,6 +2,8 @@
 
 ## 入口与所有权
 
+改产品前先读[产品工作台接续基线](docs/workbench-baseline.md)。产品验收绑定实际浏览器构建的提交与 UI 源码树；旧接续文件和仅本机的工作树不能作为发布基线。
+
 换环境先读[当前接续入口](docs/handoff-2026-12-09.md)、[三仓职责](docs/repository-boundaries.md)与[新产品设计基线](docs/design/solver-product-foundation-2026-12-09.md)，再查[状态](docs/current-status.md)和[计划](docs/development-plan.md)。当前整理见[任务包](docs/task-packs/repository-organization-2026-12-09.md)。旧12-04入口和旧UI任务包只按需追溯，不继续决定当前产品设计；先审计实际能力、交互原型和真实研究闭环，再切换/删除旧产品代码。接口查[架构](docs/architecture.md)，启动查[运行](docs/running.md)。未变材料不重复全文读取。
 
 - 产品拥有 UI、规则/手牌/会话、业务合同、持久化、作业和教学权限；Bot 仓拥有策略数据目录/版本/通用读取与Bot运行/适配，Solver 仓拥有算法/优化/benchmark/原生引擎/数值门；研究读策略库不依赖启动Bot。

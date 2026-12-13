@@ -1,12 +1,13 @@
 import {
   drawLabels,
+  displayDrawFilter,
   madeLabels,
   madeDetailLabels,
   type MadeDetail,
   emptyNodeFilters,
   type NodeFilters,
 } from "./hand-classification";
-import { equityBuckets, fisherEquityBuckets } from "./workbench-data";
+import { equityBuckets, fisherEquityBuckets, fisherFineEquityBuckets } from "./workbench-data";
 import { actionLabel } from "./action-label";
 const toggle = <T extends string>(values: T[], value: T) =>
   values.includes(value)
@@ -89,7 +90,7 @@ export function NodeFilterControls({
           {drawLabels.map((v) => (
             <button
               key={v}
-              aria-label={`听牌筛选 ${v}`}
+              aria-label={`听牌筛选 ${displayDrawFilter(v)}`}
               aria-pressed={value.draws.includes(v)}
               onClick={() =>
                 onChange({ ...value, draws: toggle(value.draws, v) })
@@ -132,7 +133,7 @@ export function NodeFilterControls({
       </fieldset>
       <fieldset>
         <legend>权益分档（EQ）</legend>
-        {(variant === "fisher" ? fisherEquityBuckets : equityBuckets).map(
+        {(variant === "fisher" ? fisherFineEquityBuckets : equityBuckets).map(
           (v) => (
             <button
               key={v.id}
@@ -192,7 +193,7 @@ export function ActiveNodeFilters({
         <button onClick={() => onChange({ ...value, equity: "all" })}>
           EQ{" "}
           {
-            [...equityBuckets, ...fisherEquityBuckets].find(
+            [...equityBuckets, ...fisherEquityBuckets, ...fisherFineEquityBuckets].find(
               (v) => v.id === value.equity,
             )?.label
           }{" "}

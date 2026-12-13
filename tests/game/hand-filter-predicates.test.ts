@@ -71,3 +71,13 @@ test("OR within facet and AND across facets; no weight or EQ rewriting",()=>{
     assert.equal(nodeFilterSchema.parse({...emptyNodeFilters,equity}).equity,equity);
 });
 
+
+
+test("no-direct-draw excludes made pairs and direct draws retain the made-pair label",()=>{
+  const dry=c("AdKd",["Ac","7s","2h"]);
+  assert.ok(!dry.draws.includes("无直接听牌"));
+  const flushPair=c("AhKh",["Ac","7h","2h"]);
+  assert.ok(flushPair.draws.includes("同花听牌"));
+  assert.ok(flushPair.draws.includes("带顶对听牌"));
+  assert.ok(!flushPair.draws.includes("无直接听牌"));
+});

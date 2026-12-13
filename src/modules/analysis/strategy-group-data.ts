@@ -1,5 +1,5 @@
 import type { ResultRow } from "./ResultViews";
-import { classifyCombo, madeLabels, drawLabels } from "./hand-classification";
+import { classifyCombo, madeLabels, drawLabels, displayDrawFilter } from "./hand-classification";
 import { strategyGroups } from "./hu-action-facets";
 
 export type GroupDimension = "made" | "draw" | "equity" | "fine" | "combos";
@@ -36,7 +36,11 @@ export function buildGroupStudy(
       const info = classifyCombo(row.combo, board);
       if (!info) return [];
       if (dimension === "made") return [info.made];
-      return info.draws.length > 1 ? ["复合听牌", ...info.draws] : info.draws;
+      const labels = info.draws.map(displayDrawFilter);
+      const realDraws = info.draws.filter(label =>
+        label !== "无直接听牌" && label !== "一张高张" && label !== "两张高张" && !label.startsWith("带"),
+      );
+      return realDraws.length > 1 ? ["复合听牌", ...labels] : labels;
     }
     if (!equityComplete) return [];
     const eq = row.equity! * 100;
@@ -60,7 +64,7 @@ export function buildGroupStudy(
     dimension === "made"
       ? [...madeLabels].reverse()
       : dimension === "draw"
-        ? ["复合听牌", ...drawLabels]
+        ? ["复合听牌", ...drawLabels.map(displayDrawFilter)]
         : [...byType.keys()].sort((a, b) => parseInt(b) - parseInt(a));
   return {
     ...clustered,

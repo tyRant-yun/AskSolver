@@ -29,6 +29,8 @@ export const madeDetailLabels = [
   "K高",
 ] as const;
 export type MadeDetail = (typeof madeDetailLabels)[number];
+export const displayDrawFilter = (label: string) =>
+  label === "无直接听牌" ? "未成牌 · 无直接听牌" : label;
 export const flopOnlyDrawLabels = ["双手牌后门同花", "单手牌后门同花", "后门顺"] as const;
 export const drawLabels = [
   "同花听牌",
@@ -37,6 +39,10 @@ export const drawLabels = [
   ...flopOnlyDrawLabels,
   "一张高张",
   "两张高张",
+  "带顶对听牌",
+  "带中对听牌",
+  "带底对听牌",
+  "带对子听牌",
   "无直接听牌",
 ] as const;
 export const nodeFilterSchema = z
@@ -143,7 +149,7 @@ export function classifyCombo(combo: string, board: string[]) {
       else if (outs.length === 1) draws.push("卡顺听牌");
     }
   }
-  if (!draws.length) draws.push("无直接听牌");
+  if (!draws.length && made === 0 && board.length < 5) draws.push("无直接听牌");
   if (board.length === 3) {
     if (!flush && !draws.includes("同花听牌")) {
       for (const [suit, values] of suits) {
@@ -196,6 +202,11 @@ export function classifyCombo(combo: string, board: string[]) {
       if (detail === "中底对")
         pairTier = repeatedRank === Math.min(...publicRanks) ? "底对" : "中对";
     }
+  }
+  if (made === 1 && detail !== undefined && detail !== "公牌对" &&
+      (directStraightOuts.length > 0 || draws.includes("同花听牌"))) {
+    draws.push(detail === "顶对" ? "带顶对听牌" :
+      pairTier === "中对" ? "带中对听牌" : pairTier === "底对" ? "带底对听牌" : "带对子听牌");
   }
   const details = [detail, pairTier].filter((v): v is MadeDetail => v !== undefined);
   return { made: madeLabels[made], detail, details, draws, suits: [combo[1], combo[3]] };
