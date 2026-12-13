@@ -89,14 +89,14 @@ export function NodeFilterControls({
           <legend>听牌</legend>
           {drawLabels.map((v) => (
             <button
-              key={v}
+              key={displayDrawFilter(v)}
               aria-label={`听牌筛选 ${displayDrawFilter(v)}`}
               aria-pressed={value.draws.includes(v)}
               onClick={() =>
                 onChange({ ...value, draws: toggle(value.draws, v) })
               }
             >
-              {v}
+              {displayDrawFilter(v)}
             </button>
           ))}
         </fieldset>
@@ -171,7 +171,7 @@ export function ActiveNodeFilters({
               onChange({ ...value, [key]: value[key].filter((x) => x !== v) })
             }
           >
-            {key === "actions" ? actionLabel(v) : v} ×
+            {key === "actions" ? actionLabel(v) : key === "draws" ? displayDrawFilter(v) : v} ×
           </button>
         )),
       )}
