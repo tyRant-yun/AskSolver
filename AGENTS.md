@@ -1,5 +1,8 @@
 # Riverline 开发约定
 
+正式产品验收与合并必须按 [产品交付门禁](docs/product-delivery.md) 记录。已授权合入时用 product-delivery.mjs deliver 完成远端核验；未见 DELIVERED_ON_MAIN 不报告已交付。
+
+
 ## 入口与所有权
 
 改产品前先读[产品工作台接续基线](docs/workbench-baseline.md)。产品验收绑定实际浏览器构建的提交与 UI 源码树；旧接续文件和仅本机的工作树不能作为发布基线。
