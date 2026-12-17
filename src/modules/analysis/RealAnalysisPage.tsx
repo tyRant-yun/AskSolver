@@ -250,7 +250,7 @@ async function invoke<T>(
 }
 async function readRange(reference: Ref) {
   let cursor: string | undefined;
-  const parts: string[] = [];
+  const weights: Record<string, number> = {};
   do {
     const page = await invoke<{
       items: { combo: string; weight: number }[];
@@ -260,11 +260,10 @@ async function readRange(reference: Ref) {
       limit: 200,
       cursor,
     });
-    for (const r of page.items)
-      if (r.weight > 0) parts.push(`${r.combo}:${r.weight / 100}`);
+    for (const r of page.items) weights[r.combo] = r.weight;
     cursor = page.nextCursor;
   } while (cursor);
-  return parts.join("\n");
+  return rangeText(weights);
 }
 
 function replaceStudyLocation(
