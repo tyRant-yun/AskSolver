@@ -12,10 +12,19 @@ const {
   RIVERLINE_TEST_BUILD: buildSha256,
 } = process.env;
 assert.ok(python && worker && buildSha256);
+const binary16 = process.env.RIVERLINE_TEST_RIVER_BINARY16 === "1";
 const dir = await mkdtemp(join(tmpdir(), "riverline-browser-"));
 console.log(dir);
 const config = join(dir, "gpu.json");
-await writeFile(config, JSON.stringify({ python, worker, buildSha256 }));
+await writeFile(
+  config,
+  JSON.stringify({
+    python,
+    worker,
+    buildSha256,
+    ...(binary16 ? { riverBinary16: true } : {}),
+  }),
+);
 const app = fork(
   "runtime/server.ts",
   ["--serve", "--resident-flop-config", config],
@@ -30,7 +39,12 @@ const app = fork(
   },
 );
 const ready = once(app, "message");
-const browser = await chromium.launch({ headless: true });
+const browser = await chromium.launch({
+  headless: true,
+  ...(process.env.RIVERLINE_TEST_EDGE
+    ? { executablePath: process.env.RIVERLINE_TEST_EDGE }
+    : {}),
+});
 const page = await browser.newPage({ viewport: { width: 1440, height: 960 } });
 page.setDefaultTimeout(4000);
 page.on("pageerror", (e) => console.log(e.message));
@@ -51,6 +65,7 @@ try {
     await page.request.get("http://127.0.0.1:" + port + "/api/analysis/session")
   ).json();
   assert.equal(session.residentFlop, true);
+  assert.equal(session.residentRiverBinary16, binary16 ? true : undefined);
   assert.equal(
     (
       await page.request.post(api, {
@@ -99,6 +114,14 @@ try {
   const dialog = page.getByRole("dialog", { name: "全常驻 GPU 试算" });
   const button = (name) => dialog.getByRole("button", { name, exact: true });
   await launch.click();
+  if (binary16) {
+    const opt = dialog.getByRole("checkbox", { name: "河牌均策半宽" });
+    await expect(opt).not.toBeChecked();
+    await opt.check();
+    await expect(
+      dialog.locator('input[type="number"]').first(),
+    ).toHaveAttribute("max", "256");
+  }
   await dialog.getByLabel("GPU 固定轮数").fill("4");
   await dialog.getByLabel("GPU 显存上限").fill("400");
   const solve = button("预检并用 GPU 求解");
@@ -126,6 +149,16 @@ try {
   });
   assert.deepEqual(r.handCounts, [2, 3]);
   assert.equal(r.gpu.rounds, 4);
+  if (binary16) {
+    assert.equal(r.averageStorage, "river-binary16/1");
+    assert.equal(r.gpu.state_bytes, r.residentTableBytes);
+    assert.ok(r.fp32TableBytes > r.residentTableBytes);
+    assert.equal(r.archiveAverageEncoding, "little-endian-fp32");
+    console.log({ table: r.residentTableBytes, fp32: r.fp32TableBytes });
+  } else {
+    assert.equal(r.averageStorage, undefined);
+    assert.equal(r.gpu.state_bytes, r.fp32TableBytes);
+  }
   await page.screenshot({ path: join(dir, "flop.png") });
   const bad = await page.request.post(api, {
     headers: { "X-Riverline-Session": session.token },
@@ -136,6 +169,9 @@ try {
   await launch.click();
   await button("重开上次 GPU 存档").click();
   await expect(dialog).toContainText("25.00%");
+  await expect(dialog.locator("header + div")).toContainText(
+    binary16 ? "河牌均策半宽" : "FP32",
+  );
   for (const card of ["Qh", "Jc"]) {
     await button("过牌").click();
     await expect(dialog).toContainText("IP 行动");

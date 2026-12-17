@@ -133,3 +133,23 @@
 .sheet [data-suit="h"] {
   color: #bd3538 !important;
 }
+
+.precision {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: center;
+  margin-top: 12px;
+}
+.precision label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-weight: 600;
+}
+.precision input {
+  display: inline;
+  width: auto;
+  margin: 0;
+  cursor: pointer;
+}
