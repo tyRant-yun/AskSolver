@@ -1,6 +1,7 @@
 import { OfflineTurnWorkbenchSource } from "./OfflineTurnWorkbenchSource";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
+import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
 import { PreflopStudy } from "./PreflopStudy";
@@ -1627,6 +1628,7 @@ function ResearchPage() {
       maxSeconds: _time,
       maxIterations: _iterations,
       targetQuality: _quality,
+      preflopTableContext: _context,
       ...tree
     } = draft;
     return JSON.stringify(tree);
@@ -2101,6 +2103,10 @@ function ResearchPage() {
     key: K,
     value: (typeof initial)[K],
   ) => {
+    if (key === "preflopTableContext") {
+      setDraft((old) => ({ ...old, [key]: value }));
+      return;
+    }
     if (researchRef.current) {
       setResearchMode("hypothesis");
     }
@@ -2479,7 +2485,12 @@ function ResearchPage() {
           </header>
           <header className="hu-compact-bar" aria-label="HU 快捷工具">
             <div className="hu-compact-identity">
-              <b>HU</b>
+              <b>
+                {phase === "postflop" &&
+                readPreflopTableContext(draft.preflopTableContext)?.table === "6max"
+                  ? "6-max · 两人翻后"
+                  : "HU"}
+              </b>
               <span
                 title={
                   phase === "preflop"
