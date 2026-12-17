@@ -76,6 +76,11 @@ export function WorkbenchGuide({
           ref={dialog}
           className={s.guide}
           aria-label="Riverline 使用指南"
+          onCancel={(event) => {
+            event.stopPropagation();
+            event.preventDefault();
+            dialog.current?.close();
+          }}
         >
           <header>
             <strong>使用指南</strong>
