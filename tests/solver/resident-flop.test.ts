@@ -1,0 +1,190 @@
+import { startRuntime } from "../../runtime/server.ts";
+import { once } from "node:events";
+
+import assert from "node:assert/strict";
+import test from "node:test";
+import { join } from "node:path";
+import { mkdtemp } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { z } from "zod";
+import {
+  freezeResidentFlop,
+  residentAdmission,
+  solveResidentFlop,
+} from "../../runtime/engines/resident-flop.ts";
+const menu = (bet: string) => ({ bet, raise: "@1:60%" });
+const M = 1024 ** 2;
+function sample() {
+  return {
+    profile: "resident-flop-cfr-plus/1",
+    minBetCbb: 100,
+    vramCapBytes: 1024 * M,
+    input: {
+      caseId: "adapter-2x3",
+      schemaVersion: 8,
+      board: ["8h", "7d", "2c"],
+      pot: 2000,
+      stack: 9000,
+      ranges: [
+        { KdAc: 0.25, "3d4d": 1 },
+        { AhJs: 1, "5c6c": 0.3, "4d3d": 0.1 },
+      ],
+      streetMenus: {
+        flop: [menu("33%,75%"), menu("33%,75%")],
+        turn: [menu("50%,75%"), menu("50%,75%")],
+        river: [menu("33%,75%"), menu("75%,100%")],
+      },
+      limits: {
+        maxIterations: 4,
+        maxMemoryBytes: 2048 * M,
+        maxSeconds: 60,
+        targetExploitability: 0,
+      },
+      locks: [],
+    },
+  };
+}
+test("preserve frozen product weights, money and per-seat menus; separate the GPU budget", () => {
+  const raw = sample(),
+    p = freezeResidentFlop(raw),
+    wire = JSON.parse(p.wire);
+  assert.deepEqual(wire.ranges, raw.input.ranges);
+  assert.equal(wire.streetMenus.river[1].bet, "75%,100%");
+  assert.equal(wire.streetMenus.flop[1].raise, "60%");
+  assert.equal(wire.minBet, 100);
+  assert.equal(p.vramCapBytes, 1024 * M);
+  assert.equal(raw.input.streetMenus.flop[1].raise, "@1:60%");
+});
+test("no silent conversion of locks, turn starts, multiple raises or convergence targets", () => {
+  const raw = sample();
+  assert.throws(() =>
+    freezeResidentFlop({ ...raw, input: { ...raw.input, locks: [{}] } }),
+  );
+  assert.throws(() =>
+    freezeResidentFlop({
+      ...raw,
+      input: { ...raw.input, board: [...raw.input.board, "Ac"] },
+    }),
+  );
+  raw.input.streetMenus.turn[0].raise = "@1:60%,@2:75%";
+  assert.throws(() => freezeResidentFlop(raw));
+  const next = sample();
+  next.input.limits.targetExploitability = 1;
+  assert.throws(() => freezeResidentFlop(next));
+});
+test("check both driver budgets, runtime margin, hash and user cap, not CPU budget", () => {
+  const p = freezeResidentFlop(sample());
+  const admission = {
+    inputSha256: p.inputSha256,
+    limitBytes: 1024 * M,
+    estimatedGpuBufferBytes: 640 * M,
+    runtimeMarginBytes: 384 * M,
+    reserveBytes: 512 * M,
+    publicNodes: 1,
+    device: { uuid: "card", cudaFreeBytes: 3072 * M, nvmlFreeBytes: 1536 * M },
+    admission: "estimated",
+    availableBytes: 1024 * M,
+  };
+  assert.doesNotThrow(() => residentAdmission(admission, p));
+  assert.throws(() =>
+    residentAdmission({ ...admission, inputSha256: "c".repeat(64) }, p),
+  );
+  assert.throws(() =>
+    residentAdmission(
+      { ...admission, estimatedGpuBufferBytes: 640 * M + 1 },
+      p,
+    ),
+  );
+  assert.throws(() =>
+    residentAdmission(
+      {
+        ...admission,
+        device: { ...admission.device, nvmlFreeBytes: 1536 * M - 1 },
+      },
+      p,
+    ),
+  );
+});
+const {
+  RIVERLINE_TEST_PYTHON: python,
+  RIVERLINE_TEST_CUDA: worker,
+  RIVERLINE_TEST_BUILD: buildSha256,
+} = process.env;
+test(
+  "opt-in bounded CUDA smoke: over-budget rejection, policy save/reopen, weighted flop → turn → river",
+  {
+    skip: !(python || worker || buildSha256),
+  },
+  async () => {
+    assert.ok(python && worker && buildSha256);
+    const install = { python, worker, buildSha256 },
+      dir = await mkdtemp(join(tmpdir(), "riverline-rlp-"));
+    await assert.rejects(
+      solveResidentFlop(
+        install,
+        { ...sample(), vramCapBytes: 400 * M },
+        join(dir, "reject"),
+      ),
+      /CUDA_OVER_BUDGET/,
+    );
+    const result = await solveResidentFlop(install, sample(), join(dir, "ok"));
+    const page = z.object({
+      kind: z.literal("decision"),
+      board: z.array(z.string()),
+      actions: z.array(z.object({ kind: z.string() })),
+      rows: z.array(
+        z.object({
+          reach: z.number(),
+          strategy: z.array(z.number()).nullable(),
+        }),
+      ),
+    });
+    const check = { kind: "action", index: 0 } as const;
+    const turn = [check, check, { kind: "deal" as const, card: "Qh" }];
+    const flop = page.parse(await result.query([]));
+    assert.deepEqual(flop.rows.map((r) => r.reach).sort(), [0.25, 1]);
+    assert.deepEqual(
+      flop.actions.map((a) => a.kind),
+      ["check", "bet-to", "bet-to"],
+    );
+    assert.equal(page.parse(await result.query(turn)).board.length, 4);
+    const river = page.parse(
+      await result.query([...turn, check, check, { kind: "deal", card: "Jc" }]),
+    );
+    assert.equal(river.board.length, 5);
+    assert.ok(
+      river.rows.every(
+        (r) =>
+          r.strategy &&
+          Math.abs(r.strategy.reduce((a, b) => a + b, 0) - 1) < 1e-6,
+      ),
+    );
+    console.log({
+      dir,
+      nodes: result.receipt.publicNodes,
+      rounds: result.receipt.gpu.rounds,
+      localPeak: result.receipt.memory.local_peak,
+      residentSamples: result.receipt.memory.resident_samples,
+    });
+  },
+);
+test("without an installation there is no browser capability or way to start CUDA", async () => {
+  const directory = await mkdtemp(join(tmpdir(), "riverline-no-worker-"));
+  const runtime = startRuntime({ directory, port: 0 });
+  try {
+    await once(runtime.server, "listening");
+    const address = runtime.server.address();
+    assert.ok(address && typeof address !== "string");
+    const url = "http://127.0.0.1:" + address.port + "/api/analysis/";
+    const session = await (await fetch(url + "session")).json();
+    assert.equal(session.residentFlop, undefined);
+    const res = await fetch(url + "resident-flop", {
+      method: "POST",
+      headers: { "x-riverline-session": session.token },
+      body: JSON.stringify({ op: "solve", request: sample() }),
+    });
+    assert.equal(res.status, 404);
+  } finally {
+    await runtime.close();
+  }
+});

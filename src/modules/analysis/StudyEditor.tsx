@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft, StudyTemplate } from "./study-templates";
 import { studyTemplates } from "./study-templates";
+import { ResidentFlopPanel } from "./ResidentFlopPanel";
 import { StudyTreeEditor, type DraftUpdate } from "./StudyTreeEditor";
 import { CardSlots } from "../../shared/CardSlots";
 import { RangeInput } from "./RangeInput";
@@ -31,6 +32,7 @@ export function StudyEditor({
   independentFlopRoundLimit,
   preferCuda,
   setPreferCuda,
+  residentFlop,
   message,
   recent,
 }: {
@@ -44,6 +46,7 @@ export function StudyEditor({
   onSave: () => void;
   onPreflight: () => void;
   onAnalyze: () => void;
+  residentFlop?: boolean | "driver" | "python";
   preferCuda?: boolean;
   setPreferCuda?: (value: boolean) => void;
   independentFlopRoundLimit?: number;
@@ -392,6 +395,9 @@ export function StudyEditor({
                 ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
                 : message}
         </div>
+        {residentFlop === true && open && <ResidentFlopPanel draft={draft} disabled={busy} />}
+        {residentFlop === "driver" && <span>GPU 试算需 NVIDIA 驱动与 NVML</span>}
+        {residentFlop === "python" && <span>GPU 试算需已注册的官方 Python 3.11–3.14 x64</span>}
         <button disabled={busy} onClick={onSave}>
           保存研究草稿
         </button>

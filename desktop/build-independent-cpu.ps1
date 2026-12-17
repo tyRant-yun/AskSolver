@@ -6,6 +6,7 @@ param(
   [Parameter(Mandatory=$true)][string]$StageRoot,
   [Parameter(Mandatory=$true)][string]$ExpectedProductCommit,
   [Parameter(Mandatory=$true)][string]$ChromiumExe,
+  [string]$ResidentSolverSource,
   [switch]$OriginalProductCandidate
 )
 $ErrorActionPreference='Stop'
@@ -96,7 +97,9 @@ try{
   }finally{
     foreach($key in $saved.Keys){ [Environment]::SetEnvironmentVariable($key,$saved[$key],'Process') }
   }
-  node desktop/build-cpu-assets.mjs $payload --original-product
+  $workerArgs=@()
+  if($ResidentSolverSource){$workerArgs=@('--resident-source',(Resolve-Path -LiteralPath $ResidentSolverSource).Path)}
+  node desktop/build-cpu-assets.mjs $payload --original-product @workerArgs
   if($LASTEXITCODE){throw 'Independent runtime or notice packaging failed'}
   [IO.File]::WriteAllText((Join-Path $payload 'product-build.json'),
     ($baseline | ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
@@ -121,5 +124,12 @@ $candidate=Join-Path $root 'Riverline-Win64-ReleaseCandidate.exe'
 & $csc @defines /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
 if($LASTEXITCODE){throw 'One-file candidate compile failed'}
 $report=[ordered]@{mode="original-hu";source=$baseline.productCommit;productSrcTree=$baseline.productSrcTree;brandIconSha256=(Get-FileHash $icon).Hash.ToLower();starterManifestSha256=(Get-FileHash (Join-Path $payload "starter/starter-files.json")).Hash.ToLower();nativeCommit=$ExpectedNativeCommit;nativeSha256=(Get-FileHash $engineFile).Hash.ToLower();manifestSha256=$hash;zipSha256=$zipHash;candidateSha256=(Get-FileHash $candidate).Hash.ToLower();bytes=(Get-Item $candidate).Length;webview2OfflineSha256=(Get-FileHash $OfflineWebViewInstaller).Hash.ToLower();nodeSha256=(Get-FileHash $node).Hash.ToLower()}
+if($ResidentSolverSource){
+  $gpuManifest=Join-Path $payload "gpu/resident-manifest.json"
+  $gpu=Get-Content -LiteralPath $gpuManifest -Raw|ConvertFrom-Json
+  $report["gpuSourceCommit"]=$gpu.sourceCommit
+  $report["gpuBuildSha256"]=$gpu.buildSha256
+  $report["gpuManifestSha256"]=(Get-FileHash $gpuManifest).Hash.ToLower()
+}
 $report|ConvertTo-Json|Set-Content -LiteralPath (Join-Path $root 'build-provenance.json') -Encoding utf8
 $report|ConvertTo-Json

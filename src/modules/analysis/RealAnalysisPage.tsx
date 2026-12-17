@@ -469,6 +469,7 @@ function ResearchPage() {
   );
   const [defaultPreflop, setDefaultPreflop] = useState<PreflopStudySource>();
   const [preflopReady, setPreflopReady] = useState(false);
+  const [residentFlop, setResidentFlop] = useState<boolean | "driver" | "python">(false);
   const [independentFlopRoundLimit, setIndependentFlopRoundLimit] =
     useState<number>();
   const preflopDataset = preferredPreflop ?? defaultPreflop ?? "hu-v1";
@@ -483,6 +484,7 @@ function ResearchPage() {
       (connection) => {
         if (current)
           setIndependentFlopRoundLimit(connection.independentFlopRoundLimit);
+        if (current) setResidentFlop(connection.residentIssue ?? connection.residentFlop === true);
         finish(connection.defaultHuPreflopSource);
       },
       () => finish(),
@@ -3212,6 +3214,7 @@ function ResearchPage() {
             ])}
             onClose={() => setInputsCollapsed(true)}
             onTemplate={loadTemplate}
+            residentFlop={!practiceSource && !handStudy.handId && residentFlop}
             onSave={() => void run(() => saveStudy(false))}
             onPreflight={() =>
               void run(async () => {

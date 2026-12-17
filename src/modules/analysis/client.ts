@@ -6,6 +6,8 @@ export type Connection = {
   defaultHuPreflopSource?: "hu-v1" | "hu-open-fold" | null;
   revision: number;
   independentFlopRoundLimit?: number;
+  residentFlop?: boolean;
+  residentIssue?: "python" | "driver";
   apiBase?: string;
 };
 export const isMountedReference = () =>
