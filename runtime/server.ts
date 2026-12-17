@@ -1,6 +1,7 @@
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
+import { installSchema, residentApi } from "./engines/resident-flop.ts";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
@@ -32,6 +33,7 @@ export function startRuntime(
     conditionalStudyDirectory?: string;
     independentProduct?: IndependentProductConfig;
     packagedStarter?: string;
+    residentFlop?: Parameters<typeof residentApi>[0];
     /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
     toolAllowlist?: ReadonlySet<string>;
   } = {},
@@ -54,6 +56,7 @@ export function startRuntime(
       for(const error of service.real.discoverResidentStudies(library)) console.warn("Local solver bundle was not loaded:",error);
     } catch (error) { console.warn("Local solver library unavailable:",error instanceof Error?error.message:String(error)); }
   }
+  const resident = options.residentFlop && !options.toolAllowlist ? residentApi(options.residentFlop, directory) : undefined;
   const referenceToken = randomUUID();
   const offlineTurn = (() => {
     if (options.toolAllowlist) return undefined;
@@ -359,6 +362,7 @@ export function startRuntime(
       respond(200, {
         workspaceId,
         token: activeToken,
+        ...(resident && !isReference ? {residentFlop:true}:{}),
         revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),
         ...(options.independentProduct ? { independentFlopRoundLimit } : {}),
@@ -407,6 +411,16 @@ export function startRuntime(
         input?: unknown;
         uri?: string;
       };
+      if (req.url === "/api/analysis/resident-flop") {
+        if (!resident) { respond(404,{code:"CUDA_INSTALL_REQUIRED"});return; }
+        try { respond(200,await resident(body)); }
+        catch(error) {
+          const code = error instanceof Error && /^CUDA_[A-Z_]+$/.test(error.message)
+            ? error.message : "CUDA_INVALID_REQUEST";
+          respond(code === "CUDA_BUSY" ? 429 : 422,{code});
+        }
+        return;
+      }
       if (strategyImport && body.tool !== "game_strategy_import") {
         respond(400, {
           ok: false,
@@ -488,7 +502,16 @@ export async function runProductCli(args:string[], requireIndependent=false, pac
   if(args.some(arg=>arg.startsWith("--independent-review"))) throw Error("QA launch is not a product route.");
   const selection=await readIndependentProductLaunch(args);
   if(requireIndependent && !selection) throw Error("The desktop payload requires a pinned independent product launcher.");
-  const runtime = startRuntime({ ...selection, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
+  // Local browser preview only. The signed desktop launcher must own a separate install pin.
+  const flags=args.flatMap((arg,i)=>arg.startsWith("--resident-flop")?[i]:[]);
+  let residentFlop;
+  if(flags.length) {
+    const i=flags[0], config=args[i+1];
+    if(requireIndependent || flags.length!==1 || args[i]!=="--resident-flop-config" ||
+        !config || !isAbsolute(config) || statSync(config).size>8192) throw Error("Invalid local resident configuration.");
+    residentFlop=installSchema.parse(JSON.parse(readFileSync(config,"utf8")));
+  }
+  const runtime = startRuntime({ ...selection, residentFlop, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
     if (!address || typeof address==="string") return;

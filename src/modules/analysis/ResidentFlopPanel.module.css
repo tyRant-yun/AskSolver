@@ -1,0 +1,135 @@
+.sheet {
+  box-sizing: border-box;
+  width: min(94vw, 790px);
+  max-height: 90vh;
+  overflow: auto;
+  padding: 24px;
+  background: #fbfaf6;
+  color: #193938;
+  border: 1px solid #e1dcd0;
+  border-radius: 20px;
+  font:
+    14px/1.65 system-ui,
+    sans-serif;
+  box-shadow: 0 22px 80px #17292833;
+  font-variant-numeric: tabular-nums;
+}
+.sheet::backdrop {
+  background: #0a202771;
+}
+.sheet header,
+.bar,
+.actions,
+.options {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.sheet header,
+.bar {
+  justify-content: space-between;
+}
+.sheet header strong {
+  font-size: 20px;
+}
+.sheet small {
+  color: #ae421b;
+  font-size: 13px;
+}
+.sheet button,
+.sheet input {
+  cursor: pointer;
+  font: inherit;
+  border: 1px solid #d6dcd4;
+  background: #fff;
+  color: #183b3d;
+  border-radius: 8px;
+  padding: 6px 12px;
+}
+.sheet button:hover:enabled {
+  border-color: #c4471d;
+  color: #a43716;
+}
+.sheet button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+.sheet button.primary {
+  background: #ad3a17;
+  color: white;
+  border: none;
+}
+.sheet button.primary:hover:enabled {
+  background: #933312;
+  color: white;
+}
+.sheet input {
+  cursor: text;
+  display: block;
+  width: 130px;
+}
+.sheet footer,
+.bar {
+  border-top: 1px solid #ddded7;
+  padding-top: 14px;
+  margin-top: 16px;
+  color: #506360;
+  font-size: 13px;
+}
+.options {
+  align-items: flex-end;
+}
+.actions {
+  margin: 14px 0;
+}
+.grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
+  gap: 6px;
+}
+.grid button {
+  padding: 4px 0;
+}
+.scroll {
+  overflow: auto;
+  max-height: 42vh;
+}
+.scroll table {
+  min-width: 100%;
+  text-align: right;
+  border-collapse: collapse;
+}
+.scroll th {
+  position: sticky;
+  top: 0;
+  background: #f2f1eb;
+  white-space: nowrap;
+}
+.scroll td,
+.scroll th {
+  padding: 7px 10px;
+  border-bottom: 1px solid #e6e7de;
+}
+.scroll td:first-child,
+.scroll th:first-child {
+  text-align: left;
+}
+.status {
+  padding: 10px;
+  background: #fbeee3;
+  color: #933312;
+  border-radius: 8px;
+}
+.sheet [data-suit="c"] {
+  color: #167254 !important;
+}
+.sheet [data-suit="d"] {
+  color: #265eb7 !important;
+}
+.sheet [data-suit="s"] {
+  color: #24384a !important;
+}
+.sheet [data-suit="h"] {
+  color: #bd3538 !important;
+}
