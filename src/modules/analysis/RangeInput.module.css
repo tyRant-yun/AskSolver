@@ -151,9 +151,9 @@
   margin: 6px 0;
   font-size: 12px;
 }
-.studio input[type="file"] {
+.studio .fileName {
   max-width: 15rem;
-}
-.studio input::file-selector-button {
-  cursor: pointer;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
 }

@@ -3,12 +3,13 @@ import { handClasses } from "../study/domain.ts";
 
 // A Studio export describes one action's absolute reach, not a conditional
 // strategy or a complete job. Never consume the editor's settings as input.
-const snapshot = z.object({
+const snapshot = z.strictObject({
   format: z.literal("preflop-range-demo-v1"),
   synthetic: z.literal(true),
   unit: z.literal("probability_0_to_1"),
   kind: z.enum(["linear", "polar", "call", "raise", "trim", "fold"]),
   weights: z.record(z.string(), z.number().min(0).max(1)),
+  settings: z.unknown().optional(),
   combos: z.number(),
   coveragePercent: z.number(),
 });

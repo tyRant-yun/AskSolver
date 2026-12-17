@@ -39,6 +39,7 @@ export function RangeInput({
   current.current = weights;
   const commit = useRef<(next: Record<string, number>) => void>(() => {});
   commit.current = (next) => {
+    setMessage("");
     setHistory((old) => [...old.slice(-49), current.current]);
     setFuture([]);
     onChange(next);
@@ -155,6 +156,7 @@ export function RangeInput({
                   const previous = history[history.length - 1];
                   setHistory(history.slice(0, -1));
                   setFuture([weights, ...future]);
+                  setMessage("");
                   onChange(previous);
                 }}
               >
@@ -164,6 +166,7 @@ export function RangeInput({
                 disabled={!future.length}
                 onClick={() => {
                   setHistory([...history, weights]);
+                  setMessage("");
                   onChange(future[0]);
                   setFuture(future.slice(1));
                 }}

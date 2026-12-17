@@ -13,6 +13,7 @@ export function RangeStudioImport({
   onApply: (next: Record<string, number>) => void;
 }) {
   const [preview, setPreview] = useState<ReturnType<typeof readRangeStudio>>();
+  const [fileName, setFileName] = useState("");
   const [error, setError] = useState("");
   const request = useRef(0);
   const picker = useRef<HTMLInputElement>(null);
@@ -20,6 +21,7 @@ export function RangeStudioImport({
   async function read(file: File) {
     const current = ++request.current;
     setPreview(undefined);
+    setFileName(file.name);
     setError("");
     try {
       if (file.size > 1024 * 1024) throw Error("范围 JSON 不能超过 1 MiB");
@@ -36,14 +38,23 @@ export function RangeStudioImport({
     <details className={s.studio}>
       <summary>导入 Range Studio</summary>
       <div>
+        <button type="button" onClick={() => picker.current?.click()}>
+          选择范围 JSON
+        </button>
+        {fileName && (
+          <span className={s.fileName} title={fileName}>
+            {fileName}
+          </span>
+        )}
         <input
+          hidden
           type="file"
           ref={picker}
           aria-label={label + " Range Studio JSON"}
           accept=".json,application/json"
           onChange={(event) => {
             const file = event.target.files?.[0];
-
+            event.target.value = "";
             if (file) void read(file);
           }}
         />
@@ -62,7 +73,7 @@ export function RangeStudioImport({
                 onClick={() => {
                   onApply(preview.weights);
                   setPreview(undefined);
-                  if (picker.current) picker.current.value = "";
+                  setFileName("");
                 }}
               >
                 应用到 {label}

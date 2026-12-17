@@ -49,6 +49,7 @@ test("reject malformed snapshots, stale summaries, zero reach, folds and non-ran
     { format: "riverline-range-studio-presets/1" },
     { unit: "percent" },
     { weights: { AA: 1 } },
+    { exactCombos: { AcAd: 0.1 } },
     { weights: { ...classes, AA: 1.1 } },
     { weights: { ...classes, KK: -1 } },
     { weights: { ...sample.weights, extra: 0 } },
