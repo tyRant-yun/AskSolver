@@ -1,4 +1,5 @@
 import { parseRange, rangeText, effectiveRange } from "./range-text";
+import { WorkbenchGuide } from "./WorkbenchGuide";
 import { RangeStudioImport } from "./RangeStudioImport";
 import { RangePresetControls } from "./RangePresetControls";
 import { useState, useRef, useEffect, type CSSProperties } from "react";
@@ -177,12 +178,10 @@ export function RangeInput({
             </div>
             <details className="study-range-import">
               <summary>导入文本 / 我的范围预设</summary>
-              <p>
-                支持 AA、AKs:37.125、AcAd:100（百分数）；不支持 +
-                或区间语法。每次导入完整替换，错误不修改范围。
-              </p>
+
               <textarea
                 aria-label={`${label}导入范围文本`}
+                placeholder="AA, AKs:37.125, AcAd:100"
                 value={text}
                 onChange={(e) => setText(e.target.value)}
               />
@@ -207,6 +206,7 @@ export function RangeInput({
               >
                 复制范围到文本框
               </button>
+              <WorkbenchGuide topic="ranges" label="范围格式" />
               <RangePresetControls
                 weights={weights}
                 onLoad={(next) => {

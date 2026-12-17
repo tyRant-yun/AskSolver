@@ -58,10 +58,6 @@ export function StudyLibraryPanel({
   return (
     <section className={s.panel} aria-label="独立研究目录">
       <h2>独立研究</h2>
-      <p>
-        自行配置双方范围与树，真实求解并保存。研究结果不会自动用于 Bot
-        或训练评分。
-      </p>
       <div className={s.controls}>
         <button onClick={onNew}>新建研究</button>
         <label>
@@ -93,7 +89,7 @@ export function StudyLibraryPanel({
       <details open>
         <summary>打开研究库（{total}）</summary>
         {studies.length === 0 && (
-          <p>尚无保存的独立研究。可从下方研究案例或已有固定解开始。</p>
+          <p>还没有保存的研究。</p>
         )}
         {studies.map((v) => (
           <article className="hu-saved-entry" key={v.id}>

@@ -518,11 +518,6 @@
 }
 
 .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
-  & .hu-library-intro {
-    font-size: 13px;
-    color: var(--study-muted);
-    margin: 16px 0;
-  }
   & .study-drawer[aria-label="打开研究面板"] {
     & header {
       border-bottom: 0 !important;
@@ -535,9 +530,6 @@
       background: var(--rl-ink) !important;
       color: white !important;
       padding: 18px;
-      & > div {
-        grid-row: span 2;
-      }
       & strong {
         font-size: 17px;
         color: white !important;

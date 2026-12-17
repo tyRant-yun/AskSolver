@@ -1,4 +1,5 @@
 import { useRef, useState } from "react";
+import { WorkbenchGuide } from "./WorkbenchGuide";
 import { readRangeStudio } from "./range-studio";
 import { effectiveRange } from "./range-text";
 import s from "./RangeInput.module.css";
@@ -41,6 +42,7 @@ export function RangeStudioImport({
         <button type="button" onClick={() => picker.current?.click()}>
           选择范围 JSON
         </button>
+        <WorkbenchGuide topic="ranges" label="范围格式" />
         {fileName && (
           <span className={s.fileName} title={fileName}>
             {fileName}
