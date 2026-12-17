@@ -31,10 +31,18 @@ export function parseRange(text: string): Record<string, number> {
   }
   return result;
 }
+// The manual range grammar intentionally accepts decimal percentages only.
+// Serialize tiny mixed weights in that grammar, not JS exponent notation.
+function percentText(weight: number) {
+  const [mantissa, exponent] = String(weight / 100).split("e-");
+  return exponent
+    ? "0." + "0".repeat(Number(exponent) - 1) + mantissa.replace(".", "")
+    : mantissa;
+}
 export function rangeText(weights: Record<string, number>): string {
   return Object.entries(weights)
     .filter(([, w]) => w > 0)
-    .map(([c, w]) => `${c}:${w / 100}`)
+    .map(([c, w]) => `${c}:${percentText(w)}`)
     .join("\n");
 }
 export function validateRangeWeights(weights: Record<string, number>) {

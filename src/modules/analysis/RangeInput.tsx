@@ -1,4 +1,5 @@
 import { parseRange, rangeText, effectiveRange } from "./range-text";
+import { RangeStudioImport } from "./RangeStudioImport";
 import { RangePresetControls } from "./RangePresetControls";
 import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { handClasses } from "../study/domain";
@@ -38,6 +39,7 @@ export function RangeInput({
   current.current = weights;
   const commit = useRef<(next: Record<string, number>) => void>(() => {});
   commit.current = (next) => {
+    setMessage("");
     setHistory((old) => [...old.slice(-49), current.current]);
     setFuture([]);
     onChange(next);
@@ -154,6 +156,7 @@ export function RangeInput({
                   const previous = history[history.length - 1];
                   setHistory(history.slice(0, -1));
                   setFuture([weights, ...future]);
+                  setMessage("");
                   onChange(previous);
                 }}
               >
@@ -163,6 +166,7 @@ export function RangeInput({
                 disabled={!future.length}
                 onClick={() => {
                   setHistory([...history, weights]);
+                  setMessage("");
                   onChange(future[0]);
                   setFuture(future.slice(1));
                 }}
@@ -211,6 +215,14 @@ export function RangeInput({
                 }}
               />
             </details>
+            <RangeStudioImport
+              label={label}
+              board={board.filter(Boolean)}
+              onApply={(next) => {
+                commit.current(next);
+                setMessage(`已导入 ${label} 模拟范围 · Range Studio`);
+              }}
+            />
             {advanced}
             {message && <p role="status">{message}</p>}
           </div>
