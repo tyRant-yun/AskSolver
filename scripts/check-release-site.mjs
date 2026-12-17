@@ -5,9 +5,9 @@ import { join } from 'node:path';
 
 const base = 'https://tyrant-yun.github.io/poker_coach/';
 const repo = 'https://github.com/tyRant-yun/poker_coach';
-const release = 'https://github.com/tyRant-yun/riverline-releases/releases';
-const version = 'v0.1.0-preview.3';
-const zip = release + '/download/' + version + '/Riverline-' + version + '-Windows-x64.zip';
+const release = repo + '/releases';
+const version = 'v0.1.0-preview.4';
+const zip = release + '/download/' + version + '/Riverline-Windows-x64-GPU-Beta.zip';
 const notes = release + '/tag/' + version;
 const read = path => readFileSync(join('site', path), 'utf8');
 
@@ -34,6 +34,9 @@ for (const path of allowed) assert(lstatSync(join('site', path)).isFile(), path)
 for (const language of ['', 'en/']) {
   const path = language + 'index.html';
   const page = read(path);
+  assert(!page.includes('riverline-releases/releases/download/'), path + ' links to an archived binary');
+  assert.equal(page.split(zip).length - 1, 2, path + ' must link both CTAs to the exact asset');
+  for (const warning of ['GPU Beta', 'NVIDIA', 'CPython', 'FP32']) assert(page.includes(warning), path + ' missing ' + warning);
   for (const target of [
     'rel="canonical" href="' + base + language + '"', zip, notes,
     repo + '/blob/main/site/quick-start.md', repo + '/blob/main/site/windows-installation.md',
@@ -58,4 +61,4 @@ assert(read('windows-installation.md').includes(zip));
 for (const id of ['bug', 'collaboration']) {
   assert(lstatSync('.github/ISSUE_TEMPLATE/' + id + '.yml').isFile());
 }
-console.log('Release site: bilingual pages, local assets, preview links and feedback forms verified.');
+console.log('Release site: bilingual pages, local assets, Preview 4 GPU Beta links and feedback forms verified locally (no remote availability implied).');

@@ -4,6 +4,10 @@
 
 ## Windows 预览包 / Windows previews
 
+[预览版 4 / Preview 4](https://github.com/tyRant-yun/poker_coach/releases/tag/v0.1.0-preview.4) · [Windows x64 GPU Beta ZIP](https://github.com/tyRant-yun/poker_coach/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip)。ZIP 与哈希以该发布页实物为准。
+
+### 历史 CPU 预览 / Archived CPU previews
+
 | 版本 · 原始说明及校验文件 | ZIP 字节数 | ZIP SHA-256 |
 | --- | ---: | --- |
 | [Preview 3](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.3) | 334,939,868 | `85eb98d8503e9bc3184c447bc63cf8f26671753209468356240098e086f20038` |

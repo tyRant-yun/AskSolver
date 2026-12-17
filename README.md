@@ -4,7 +4,7 @@ Windows 候选构建先读[产品基线与发布验收](docs/product-release-bas
 
 Riverline 是用于单挑（HU）翻后研究与练习的 Windows 工作台。本仓维护产品源码、[中英文官网](site/index.html)、[上手示例](site/quick-start.md)和[发布流程](docs/site-release.md)。
 
-- **下载 Windows x64 离线预览：** [Preview 3 和 SHA-256](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.3) · [安装说明](site/windows-installation.md)。这是未签名的 CPU 历史预览版，不包含此后合入主分支的功能。
+- **下载 Windows x64 · GPU Beta：** [预览版 4、下载与 SHA-256](https://github.com/tyRant-yun/poker_coach/releases/tag/v0.1.0-preview.4) · [安装与 GPU 依赖](site/windows-installation.md)。含 HU / 6-max 翻前位置与双方范围编辑，翻后求解仍限两人。默认仍可使用 CPU；GPU Beta 需要兼容的 NVIDIA 驱动和受信任的 64 位 CPython。
 - **开发此仓：** 从[运行与使用](docs/running.md)和[架构与组件边界](docs/repository-boundaries.md)开始。源码主分支、公开发布包和本地候选是不同的版本线；不要用本地候选的验收结果说明主分支或用户下载的版本。
 
 | 仓库 | 职责 |
