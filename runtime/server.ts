@@ -364,7 +364,7 @@ export function startRuntime(
       respond(200, {
         workspaceId,
         token: activeToken,
-        ...(resident && !isReference ? {residentFlop:true}:{}),
+        ...(resident && !isReference ? {residentFlop:true, ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {})}:{}),
         ...(options.residentIssue && !isReference && !tools ? {residentIssue:options.residentIssue}:{}),
         revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),

@@ -3,7 +3,10 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { basename, dirname, join, isAbsolute } from "node:path";
 
-const sourceCommit = "5f607c8ac395f92c765003d02bb5747c076c3b79";
+import {
+  residentWorkerSource as sourceCommit,
+  riverBinary16Storage,
+} from "../contracts/solver/resident-worker-pin.ts";
 const sha = (bytes) => createHash("sha256").update(bytes).digest();
 
 // Export exact tracked bytes, not another checkout's generated DLL or fixtures.
@@ -84,6 +87,7 @@ export function stageResident(source, target) {
     schema: "riverline-resident-distribution/1",
     sourceCommit,
     protocol: "riverline-cuda-worker/1",
+    averageStorageOptions: ["fp32", riverBinary16Storage],
     buildSha256,
     files,
   });

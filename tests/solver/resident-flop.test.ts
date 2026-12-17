@@ -105,6 +105,63 @@ test("check both driver budgets, runtime margin, hash and user cap, not CPU budg
     ),
   );
 });
+test("binary16 admission binds a trusted mixed byte plan and refuses unexpected modes", async () => {
+  const binary = { ...sample(), averageStorage: "river-binary16/1" };
+  const full = sample();
+  binary.input.limits.maxIterations = 256;
+  full.input.limits.maxIterations = 512;
+  const p = freezeResidentFlop(binary);
+  assert.equal(p.averageStorage, "river-binary16/1");
+  assert.equal(freezeResidentFlop(full).averageStorage, undefined);
+  binary.input.limits.maxIterations = 257;
+  assert.throws(
+    () => freezeResidentFlop(binary),
+    /CUDA_BINARY_SIXTEEN_ROUND_LIMIT/,
+  );
+  binary.input.limits.maxIterations = 256;
+  await assert.rejects(
+    solveResidentFlop(
+      { python: "", worker: "", buildSha256: "a".repeat(64) },
+      binary,
+      "",
+    ),
+    /CUDA_AVERAGE_STORAGE_UNAVAILABLE/,
+  );
+  const a = {
+    inputSha256: p.inputSha256,
+    limitBytes: 1024 * M,
+    estimatedGpuBufferBytes: 500 * M,
+    runtimeMarginBytes: 384 * M,
+    reserveBytes: 512 * M,
+    publicNodes: 1,
+    device: { uuid: "x", cudaFreeBytes: 2048 * M, nvmlFreeBytes: 2048 * M },
+    admission: "estimated",
+    availableBytes: 1024 * M,
+    averageStorage: "river-binary16/1",
+    residentTableBytes: 800,
+    residentAverageBytes: 288,
+    fp32TableBytes: 1024,
+    archiveAverageEncoding: "little-endian-fp32",
+    maxAverageRounds: 256,
+  };
+  assert.doesNotThrow(() => residentAdmission(a, p));
+  assert.throws(
+    () => residentAdmission({ ...a, averageStorage: undefined }, p),
+    /CUDA_AVERAGE_STORAGE_MISMATCH/,
+  );
+  assert.throws(
+    () => residentAdmission({ ...a, residentTableBytes: 832 }, p),
+    /CUDA_AVERAGE_STORAGE_MISMATCH/,
+  );
+  assert.throws(
+    () =>
+      residentAdmission(
+        { ...a, inputSha256: freezeResidentFlop(full).inputSha256 },
+        freezeResidentFlop(full),
+      ),
+    /CUDA_AVERAGE_STORAGE_MISMATCH/,
+  );
+});
 const {
   RIVERLINE_TEST_PYTHON: python,
   RIVERLINE_TEST_CUDA: worker,

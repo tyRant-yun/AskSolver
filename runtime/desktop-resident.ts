@@ -2,6 +2,10 @@ import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, readdirSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
+import {
+  residentWorkerSource,
+  riverBinary16Storage,
+} from "../contracts/solver/resident-worker-pin.ts";
 import type { residentApi } from "./engines/resident-flop.ts";
 export type ResidentPin = {
   sourceCommit: string;
@@ -75,6 +79,9 @@ export function desktopResident(
     info.schema !== "riverline-resident-distribution/1" ||
     info.protocol !== "riverline-cuda-worker/1" ||
     info.sourceCommit !== pin.sourceCommit ||
+    pin.sourceCommit !== residentWorkerSource ||
+    JSON.stringify(info.averageStorageOptions) !==
+      JSON.stringify(["fp32", riverBinary16Storage]) ||
     info.buildSha256 !== pin.buildSha256
   )
     throw Error("CUDA_MANIFEST_MISMATCH");
@@ -103,6 +110,7 @@ export function desktopResident(
           python,
           worker: join(base, "cuda/worker/worker.py"),
           buildSha256: pin.buildSha256,
+          riverBinary16: true,
         },
       }
     : { residentIssue: "python" };

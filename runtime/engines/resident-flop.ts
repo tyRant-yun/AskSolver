@@ -11,6 +11,10 @@ import {
 import { isAbsolute, join, dirname, basename } from "node:path";
 import { promisify } from "node:util";
 import { z } from "zod";
+import {
+  riverBinary16Storage,
+  riverBinary16MaxRounds,
+} from "../../contracts/solver/resident-worker-pin.ts";
 import { generalPostflopInputSchema } from "../../contracts/solver/general-postflop.ts";
 
 // Separate opt-in profile. Never route this to the legacy DCFR or CPU entry point.
@@ -24,6 +28,7 @@ const request = z
     profile: z.literal("resident-flop-cfr-plus/1"),
     minBetCbb: positive.max(1_000_000),
     vramCapBytes: positive.max(10240 * MiB),
+    averageStorage: z.literal(riverBinary16Storage).optional(),
     input: generalPostflopInputSchema,
   })
   .strict();
@@ -45,7 +50,7 @@ function menu({ bet, raise }: { bet: string; raise: string }) {
 }
 
 export function freezeResidentFlop(raw: unknown) {
-  const { input, minBetCbb, vramCapBytes } = request.parse(raw);
+  const { input, minBetCbb, vramCapBytes, averageStorage } = request.parse(raw);
   const { board, pot, stack, ranges, streetMenus, limits } = input;
   if (
     board.length !== 3 ||
@@ -53,6 +58,8 @@ export function freezeResidentFlop(raw: unknown) {
     limits.targetExploitability !== 0
   )
     throw Error("CUDA_REQUIRES_FLOP_FIXED_ROUNDS");
+  if (averageStorage && limits.maxIterations > riverBinary16MaxRounds)
+    throw Error("CUDA_BINARY_SIXTEEN_ROUND_LIMIT");
   const wire = JSON.stringify({
     format: "riverline-resident-flop/1",
     board,
@@ -71,6 +78,7 @@ export function freezeResidentFlop(raw: unknown) {
     wire,
     inputSha256: hash(wire),
     vramCapBytes,
+    averageStorage,
     rounds: limits.maxIterations,
     timeout: limits.maxSeconds,
   };
@@ -83,6 +91,12 @@ const preflight = z.object({
   runtimeMarginBytes: z.literal(384 * MiB),
   reserveBytes: z.literal(512 * MiB),
   publicNodes: positive,
+  fp32TableBytes: positive.optional(),
+  averageStorage: z.literal(riverBinary16Storage).optional(),
+  residentTableBytes: positive.optional(),
+  residentAverageBytes: positive.optional(),
+  archiveAverageEncoding: z.literal("little-endian-fp32").optional(),
+  maxAverageRounds: z.literal(riverBinary16MaxRounds).optional(),
   device: z.object({
     uuid: z.string().min(1),
     cudaFreeBytes: positive,
@@ -90,10 +104,55 @@ const preflight = z.object({
   }),
 });
 type Frozen = ReturnType<typeof freezeResidentFlop>;
+type Storage = Pick<
+  z.infer<typeof preflight>,
+  | "averageStorage"
+  | "fp32TableBytes"
+  | "residentTableBytes"
+  | "residentAverageBytes"
+  | "archiveAverageEncoding"
+  | "maxAverageRounds"
+>;
+function checkStorage(
+  data: Storage,
+  expected?: Frozen["averageStorage"],
+  stateBytes?: number,
+) {
+  if (data.averageStorage !== expected)
+    throw Error("CUDA_AVERAGE_STORAGE_MISMATCH");
+  if (!expected) {
+    if (
+      data.residentTableBytes !== undefined ||
+      data.residentAverageBytes !== undefined ||
+      data.archiveAverageEncoding !== undefined ||
+      data.maxAverageRounds !== undefined
+    )
+      throw Error("CUDA_AVERAGE_STORAGE_MISMATCH");
+    return;
+  }
+  const fp32 = data.fp32TableBytes,
+    physical = data.residentTableBytes,
+    average = data.residentAverageBytes;
+  if (
+    fp32 === undefined ||
+    physical === undefined ||
+    average === undefined ||
+    physical > fp32 ||
+    average !== physical - fp32 / 2 ||
+    fp32 % 8 !== 0 ||
+    physical % 4 !== 0 ||
+    average % 4 !== 0 ||
+    data.archiveAverageEncoding !== "little-endian-fp32" ||
+    data.maxAverageRounds !== riverBinary16MaxRounds ||
+    (stateBytes !== undefined && physical !== stateBytes)
+  )
+    throw Error("CUDA_AVERAGE_STORAGE_MISMATCH");
+}
 export function residentAdmission(raw: unknown, plan: Frozen) {
   const data = preflight
     .extend({ admission: z.literal("estimated"), availableBytes: positive })
     .parse(raw);
+  checkStorage(data, plan.averageStorage);
   const available = Math.min(
     plan.vramCapBytes,
     Math.min(data.device.cudaFreeBytes, data.device.nvmlFreeBytes) -
@@ -121,6 +180,7 @@ const receiptSchema = preflight.extend({
     nodes: positive,
     rounds: positive,
     owned: positive,
+    state_bytes: positive,
     bb_ev: z.number(),
     sb_ev: z.number(),
     half_pct: z.number(),
@@ -135,7 +195,12 @@ const receiptSchema = preflight.extend({
 });
 
 export const installSchema = z
-  .object({ python: z.string(), worker: z.string(), buildSha256: digest })
+  .object({
+    python: z.string(),
+    worker: z.string(),
+    buildSha256: digest,
+    riverBinary16: z.literal(true).optional(),
+  })
   .strict();
 type Installation = z.infer<typeof installSchema>;
 const run = promisify(execFile);
@@ -301,6 +366,8 @@ export async function solveResidentFlop(
   directory: string,
 ) {
   const plan = freezeResidentFlop(raw);
+  if (plan.averageStorage && !install.riverBinary16)
+    throw Error("CUDA_AVERAGE_STORAGE_UNAVAILABLE");
   if (!isAbsolute(directory)) throw Error("CUDA_INSTALL_REQUIRED");
   await verifyInstall(install);
   await mkdir(directory, { recursive: false });
@@ -313,6 +380,7 @@ export async function solveResidentFlop(
     String(plan.timeout),
     "--cancel",
     join(directory, "cancel"),
+    ...(plan.averageStorage ? ["--river-average", "binary16"] : []),
   ];
   await writeFile(input, plan.wire, { flag: "wx" });
   let check;
@@ -338,6 +406,7 @@ export async function solveResidentFlop(
   );
   const r = receiptSchema.parse(solved),
     m = r.memory;
+  checkStorage(r, plan.averageStorage, r.gpu.state_bytes);
   const available = Math.min(
     plan.vramCapBytes,
     Math.min(r.device.cudaFreeBytes, r.device.nvmlFreeBytes) - r.reserveBytes,
@@ -351,6 +420,9 @@ export async function solveResidentFlop(
     r.publicNodes !== check.publicNodes ||
     r.publicNodes !== r.gpu.nodes ||
     r.estimatedGpuBufferBytes !== check.estimatedGpuBufferBytes ||
+    r.residentTableBytes !== check.residentTableBytes ||
+    r.residentAverageBytes !== check.residentAverageBytes ||
+    r.fp32TableBytes !== check.fp32TableBytes ||
     r.estimatedGpuBufferBytes + r.runtimeMarginBytes > available ||
     r.gpu.owned > r.estimatedGpuBufferBytes ||
     m.nonlocal_peak > m.nonlocal_base ||
@@ -401,6 +473,7 @@ function view(id: string, r: Receipt, page: z.infer<typeof pageResult>) {
     rounds: r.gpu.rounds,
     nodes: r.publicNodes,
     peak: r.memory.local_peak,
+    averageStorage: r.averageStorage ?? "fp32",
     page,
   };
 }
@@ -430,7 +503,9 @@ export function residentApi(install: Installation, workspace: string) {
       const r = receiptSchema.parse(
         JSON.parse(await readFile(join(dir, "receipt.json"), "utf8")),
       );
+      checkStorage(r, r.averageStorage, r.gpu.state_bytes);
       if (
+        (r.averageStorage && !install.riverBinary16) ||
         r.manifestSha256 !== cmd.manifest ||
         r.buildSha256 !== install.buildSha256 ||
         r.inputSha256 !== hash(await readFile(join(dir, "frozen.json")))

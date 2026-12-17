@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ResidentView } from "../../../runtime/engines/resident-flop";
 import { Board, Card, ComboCards } from "../../shared/ui";
@@ -6,6 +6,10 @@ import { connectAnalysis } from "./client";
 import { effectiveStudyRanges } from "./range-text";
 import { centibb } from "./river-tree-draft";
 import type { StudyDraft } from "./study-templates";
+import {
+  riverBinary16Storage,
+  riverBinary16MaxRounds,
+} from "../../../contracts/solver/resident-worker-pin";
 import s from "./ResidentFlopPanel.module.css";
 
 const key = "riverline.resident.archive.v1";
@@ -23,6 +27,11 @@ const failures: Record<string, string> = {
   CUDA_BUSY: "本地 GPU 正在处理其他请求，请稍后重试。",
   CUDA_UNSUPPORTED_RAISE:
     "请将各街加注设为不加注或一次普通加注（例如 60%）。不支持按深度指定全下。",
+  CUDA_AVERAGE_STORAGE_UNAVAILABLE:
+    "当前 GPU 工作进程不支持河牌均策半宽，未开始求解。",
+  CUDA_AVERAGE_STORAGE_MISMATCH:
+    "GPU 返回的存储模式或字节数不一致，未接受结果。",
+  CUDA_BINARY_SIXTEEN_ROUND_LIMIT: "河牌均策半宽最多 256 轮。",
   CUDA_BUILD_MISMATCH: "本机 GPU 组件版本与配置不一致，已停止。",
   CUDA_WORKER_FAILED:
     "GPU 任务失败。请核对驱动、行动树或存档完整性。未切换为 CPU。",
@@ -31,7 +40,13 @@ const failures: Record<string, string> = {
 const fmt = (p: number) =>
   p > 0 && p < 0.0001 ? "<0.01%" : (p * 100).toFixed(2) + "%";
 type Path = ResidentView["page"]["path"];
-function settings(draft: StudyDraft, rounds: number, cap: number) {
+function settings(
+  draft: StudyDraft,
+  rounds: number,
+  cap: number,
+  binary16: boolean,
+) {
+  const roundLimit = binary16 ? riverBinary16MaxRounds : 512;
   const { board, ranges } = effectiveStudyRanges(
     draft.oop,
     draft.ip,
@@ -42,15 +57,16 @@ function settings(draft: StudyDraft, rounds: number, cap: number) {
   if (
     !Number.isInteger(rounds) ||
     rounds < 1 ||
-    rounds > 512 ||
+    rounds > roundLimit ||
     !Number.isInteger(cap) ||
     cap < 1 ||
     cap > 10240
   )
-    throw Error("请输入 1–512 轮、1–10240 MiB 整数预算。");
+    throw Error(`请输入 1–${roundLimit} 轮、1–10240 MiB 的预算。`);
   return {
     profile: "resident-flop-cfr-plus/1",
     minBetCbb: 100,
+    ...(binary16 ? { averageStorage: riverBinary16Storage } : {}),
     vramCapBytes: cap * 1048576,
     input: {
       schemaVersion: 8,
@@ -84,11 +100,24 @@ export function ResidentFlopPanel({
   const dialog = useRef<HTMLDialogElement>(null);
   const [view, setView] = useState<ResidentView>(),
     [cap, setCap] = useState("4096"),
+    [binary16Available, setBinary16Available] = useState(false),
+    [binary16, setBinary16] = useState(false),
     [rounds, setRounds] = useState("64"),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
     [offset, setOffset] = useState(0),
     [latest, setLatest] = useState(lastArchive);
+  useEffect(() => {
+    let current = true;
+    void connectAnalysis()
+      .then((c) => {
+        if (current) setBinary16Available(c.residentRiverBinary16 === true);
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, []);
   const page = view?.page;
   async function submit(
     op: "solve" | "query",
@@ -109,7 +138,10 @@ export function ResidentFlopPanel({
       const saved = reopen ? JSON.parse(latest ?? "null") : view;
       const body =
         op === "solve"
-          ? { op, request: settings(draft, Number(rounds), Number(cap)) }
+          ? {
+              op,
+              request: settings(draft, Number(rounds), Number(cap), binary16),
+            }
           : { op, id: saved?.id, manifest: saved?.manifest, path, start };
       const res = await fetch("/api/analysis/resident-flop", {
         method: "POST",
@@ -192,7 +224,7 @@ export function ResidentFlopPanel({
                     type="number"
                     aria-label="GPU 固定轮数"
                     min={1}
-                    max={512}
+                    max={binary16 ? riverBinary16MaxRounds : 512}
                     value={rounds}
                     onChange={(e) => setRounds(e.target.value)}
                   />
@@ -210,6 +242,23 @@ export function ResidentFlopPanel({
                 </label>
                 <span>限时 {draft.maxSeconds} 秒</span>
               </section>
+              {binary16Available && (
+                <div className={s.precision}>
+                  <label>
+                    <input
+                      type="checkbox"
+                      checked={binary16}
+                      disabled={busy}
+                      onChange={(e) => setBinary16(e.target.checked)}
+                    />
+                    河牌均策半宽
+                  </label>
+                  <small>
+                    降低训练显存 · 最多 {riverBinary16MaxRounds} 轮 ·
+                    存档格式不变
+                  </small>
+                </div>
+              )}
               <div className={s.actions}>
                 <button
                   disabled={busy}
@@ -235,7 +284,10 @@ export function ResidentFlopPanel({
                 <Board cards={page.board} small />
                 <span>
                   {view.rounds} 轮 · {view.nodes.toLocaleString()} 节点 · 峰值{" "}
-                  {(view.peak / 1048576).toFixed(1)} MiB
+                  {(view.peak / 1048576).toFixed(1)} MiB ·{" "}
+                  {view.averageStorage === riverBinary16Storage
+                    ? "河牌均策半宽"
+                    : "FP32"}
                 </span>
               </div>
               <div className={s.actions}>

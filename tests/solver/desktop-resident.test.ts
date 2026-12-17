@@ -5,6 +5,10 @@ import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { desktopResident } from "../../runtime/desktop-resident.ts";
+import {
+  residentWorkerSource,
+  riverBinary16Storage,
+} from "../../contracts/solver/resident-worker-pin.ts";
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
 function fixture() {
   const root = mkdtempSync(join(tmpdir(), "resident-native-")),
@@ -12,11 +16,12 @@ function fixture() {
     system = join(root, "system");
   mkdirSync(gpu);
   mkdirSync(system);
-  const sourceCommit = "e".repeat(40),
+  const sourceCommit = residentWorkerSource,
     buildSha256 = "a".repeat(64);
   const data = JSON.stringify({
     schema: "riverline-resident-distribution/1",
     protocol: "riverline-cuda-worker/1",
+    averageStorageOptions: ["fp32", riverBinary16Storage],
     sourceCommit,
     buildSha256,
     files: [{ file: "proof", bytes: 4, sha256: hash("good") }],
