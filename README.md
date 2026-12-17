@@ -1,16 +1,18 @@
-# Riverline HU Solver · Windows 德州扑克单挑求解器
+# Riverline 历史发布档案
+
+这里保留早期发布与实物校验值。最新版本与源码请到 [Poker Coach](https://github.com/tyRant-yun/poker_coach)。
 
 Riverline 是一个本地 **HU NLHE（无限注德州扑克单挑）** 研究工作台。输入公共牌、双方范围和下注树，求解一个翻后局面，沿行动线查看每手牌的频率、权益和 EV。也能和基础电脑对手打虚拟筹码牌局，把结束手牌中的翻后节点送入研究。
 
-**Windows 下载：** [v0.1.0-preview.3 ZIP](https://github.com/tyRant-yun/riverline-releases/releases/download/v0.1.0-preview.3/Riverline-v0.1.0-preview.3-Windows-x64.zip) · [发布说明及 SHA-256](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.3). Windows 11 x64 · 未签名. 解压后运行 EXE。附入门指引、两套教学范围，程序内置一份可直接打开的解库。
+**历史 Windows 预览下载：** [v0.1.0-preview.3 ZIP](https://github.com/tyRant-yun/riverline-releases/releases/download/v0.1.0-preview.3/Riverline-v0.1.0-preview.3-Windows-x64.zip) · [发布说明及 SHA-256](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.3). Windows 11 x64 · 未签名. 解压后运行 EXE。附入门指引、两套教学范围，程序内置一份可直接打开的解库。
 
-[中文版官网](https://tyrant-yun.github.io/riverline-releases/) · [第一次解算](docs/quick-start.md) · [Windows 安装与排错](docs/windows-installation.md) · [English](README.en.md) · [报告问题](https://github.com/tyRant-yun/riverline-releases/issues/new/choose)
+[新官网](https://tyrant-yun.github.io/poker_coach/) · [预览版 4 · GPU Beta](https://github.com/tyRant-yun/poker_coach/releases/tag/v0.1.0-preview.4) · [第一次解算](docs/quick-start.md) · [Windows 安装与排错](docs/windows-installation.md) · [English](README.en.md) · [报告问题](https://github.com/tyRant-yun/poker_coach/issues/new/choose)
 
 ![Riverline HU 河牌求解示例：左侧为行动树，中间为策略矩阵，右侧为选中组合的权益和行动 EV](docs/media/river-workbench-preview3.png)
 
 ## 这个仓库负责什么
 
-- **下载和反馈**：[发布记录](https://github.com/tyRant-yun/riverline-releases/releases) · [报告问题](https://github.com/tyRant-yun/riverline-releases/issues/new/choose)
+- **下载和反馈**：[发布记录](https://github.com/tyRant-yun/riverline-releases/releases) · [报告问题](https://github.com/tyRant-yun/poker_coach/issues/new/choose)
 - **从示例开始**：[快速上手](docs/quick-start.md) · [安装与排错](docs/windows-installation.md)
 - **研究和复现**：[Riverline Solver](https://github.com/tyRant-yun/riverline-solver) 提供独立求解内核源码与实验基准。它不是这个 Windows 工作台的源码仓。
 - **历史版本**：[历史 RC3 说明](archive/rc3/windows-installation.md)仅供查阅，不用于当前安装。
