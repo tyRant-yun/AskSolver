@@ -1,0 +1,13 @@
+Riverline 原创教学示例 / Synthetic teaching example
+Board: 2c 3d 7h 9s Jc
+Pot: 2 bb
+Effective stack: 10 bb
+
+OOP (copy the next line):
+AcAd:100, QcQd:50
+
+IP (copy the next line):
+KcKd:100
+
+Actions: one 50% pot OOP river bet; no IP lead; no raises.
+Input weights only. Not GTO preflop charts or betting recommendations.
