@@ -139,3 +139,21 @@
 .blockedMark {
   color: var(--study-muted, #526478);
 }
+
+.studio summary {
+  cursor: pointer;
+}
+.studio > div {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.studio input[type="file"] {
+  max-width: 15rem;
+}
+.studio input::file-selector-button {
+  cursor: pointer;
+}

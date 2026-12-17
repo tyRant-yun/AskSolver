@@ -1,4 +1,5 @@
 import { parseRange, rangeText, effectiveRange } from "./range-text";
+import { RangeStudioImport } from "./RangeStudioImport";
 import { RangePresetControls } from "./RangePresetControls";
 import { useState, useRef, useEffect, type CSSProperties } from "react";
 import { handClasses } from "../study/domain";
@@ -211,6 +212,14 @@ export function RangeInput({
                 }}
               />
             </details>
+            <RangeStudioImport
+              label={label}
+              board={board.filter(Boolean)}
+              onApply={(next) => {
+                commit.current(next);
+                setMessage(`已导入 ${label} 模拟范围 · Range Studio`);
+              }}
+            />
             {advanced}
             {message && <p role="status">{message}</p>}
           </div>

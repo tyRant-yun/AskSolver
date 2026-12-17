@@ -1,0 +1,76 @@
+import { useRef, useState } from "react";
+import { readRangeStudio } from "./range-studio";
+import { effectiveRange } from "./range-text";
+import s from "./RangeInput.module.css";
+
+export function RangeStudioImport({
+  label,
+  board,
+  onApply,
+}: {
+  label: string;
+  board: string[];
+  onApply: (next: Record<string, number>) => void;
+}) {
+  const [preview, setPreview] = useState<ReturnType<typeof readRangeStudio>>();
+  const [error, setError] = useState("");
+  const request = useRef(0);
+  const picker = useRef<HTMLInputElement>(null);
+
+  async function read(file: File) {
+    const current = ++request.current;
+    setPreview(undefined);
+    setError("");
+    try {
+      if (file.size > 1024 * 1024) throw Error("范围 JSON 不能超过 1 MiB");
+      const next = readRangeStudio(await file.text());
+      if (current === request.current) setPreview(next);
+    } catch (e) {
+      if (current === request.current)
+        setError(e instanceof Error ? e.message : "文件读取失败");
+    }
+  }
+
+  const effective = preview && effectiveRange(preview.weights, board);
+  return (
+    <details className={s.studio}>
+      <summary>导入 Range Studio</summary>
+      <div>
+        <input
+          type="file"
+          ref={picker}
+          aria-label={label + " Range Studio JSON"}
+          accept=".json,application/json"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+
+            if (file) void read(file);
+          }}
+        />
+        {error && <span role="alert">{error}</span>}
+        {preview && effective && (
+          <>
+            <span role="status">
+              模拟 · {preview.kind} {preview.coverage.toFixed(2)}% · 有效组合{" "}
+              {effective.effectiveCount} / {effective.inputCount}
+            </span>
+            {effective.effectiveCount === 0 ? (
+              <span role="alert">当前公共牌已排除全部组合</span>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  onApply(preview.weights);
+                  setPreview(undefined);
+                  if (picker.current) picker.current.value = "";
+                }}
+              >
+                应用到 {label}
+              </button>
+            )}
+          </>
+        )}
+      </div>
+    </details>
+  );
+}
