@@ -6,10 +6,12 @@ import {
   effectiveStudyRanges,
   studyBoard,
 } from "./range-text.ts";
+import { readPreflopTableContext } from "./preflop-table-context.ts";
 import { centibb, parseRiverTree } from "./river-tree-draft.ts";
 export const initialStudyDraft = {
   name: "HU 河牌研究",
   preflopSource: "",
+  preflopTableContext: "",
   maxSeconds: "30",
   maxIterations: "10000",
   targetQuality: "0.1",
@@ -70,6 +72,13 @@ export const studyDraftSchema = z
   .object({
     name: text,
     preflopSource: text,
+    preflopTableContext: z
+      .string()
+      .max(512)
+      .refine(
+        (value) => value === "" || !!readPreflopTableContext(value),
+        "无效翻前座位设定",
+      ),
     maxSeconds: text,
     maxIterations: text,
     targetQuality: text,
@@ -154,6 +163,7 @@ export function sameStudyDraft(
       normalize({
         ...a,
         preflopSource: "",
+        preflopTableContext: "",
         maxSeconds: "",
         maxIterations: "",
         targetQuality: "",
@@ -165,6 +175,7 @@ export function sameStudyDraft(
       normalize({
         ...b,
         preflopSource: "",
+        preflopTableContext: "",
         maxSeconds: "",
         maxIterations: "",
         targetQuality: "",

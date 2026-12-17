@@ -892,3 +892,29 @@
     inset-inline: 0 auto;
   }
 }
+
+.study-preflop-table {
+  margin-top: 10px;
+  font-size: 12px;
+}
+.study-preflop-table summary {
+  cursor: pointer;
+  color: var(--study-text);
+}
+.study-preflop-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 5px;
+  margin: 8px 0;
+}
+.study-preflop-fields label {
+  min-width: 0;
+  margin: 0;
+}
+.study-preflop-fields select {
+  min-height: 30px;
+  width: 100%;
+}
+.study-preflop-table p {
+  margin: 5px 0 0;
+}

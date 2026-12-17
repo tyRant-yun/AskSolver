@@ -1,4 +1,5 @@
 import { handClasses } from "../study/domain";
+import { makePreflopContext } from "./preflop-table-context";
 import { initialStudyDraft } from "./study-draft";
 export type StudyDraft = typeof initialStudyDraft;
 export type StudyTemplate = {
@@ -60,6 +61,36 @@ export const studyTemplates: StudyTemplate[] = [
       maxSeconds: "2",
       maxIterations: "100",
       targetQuality: "0.1",
+    },
+  },
+  {
+    id: "6max-btn-bb",
+    name: "6-max · BTN 开池 / BB 跟注",
+    description:
+      "仅设座位与行动线，双方范围留空。输入自己的翻后范围、底池和有效后手。",
+    input: {
+      name: "6-max BTN vs BB · 单次加注底池",
+      preflopTableContext: JSON.stringify({
+        ...makePreflopContext("6max"),
+        line: "open-call",
+      }),
+      oop: "",
+      ip: "",
+    },
+  },
+  {
+    id: "6max-btn-sb-3bet",
+    name: "6-max · BTN 开池 / SB 3-bet / BTN 跟注",
+    description: "仅设座位与行动线，双方范围留空。SB 翻前主动、翻后先行动。",
+    input: {
+      name: "6-max BTN vs SB · 3-bet 底池",
+      preflopTableContext: JSON.stringify({
+        ...makePreflopContext("6max"),
+        seats: ["BTN", "SB"],
+        line: "open-3bet-call",
+      }),
+      oop: "",
+      ip: "",
     },
   },
   {

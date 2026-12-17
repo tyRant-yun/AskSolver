@@ -4,6 +4,11 @@ import { studyTemplates } from "./study-templates";
 import { ResidentFlopPanel } from "./ResidentFlopPanel";
 import { StudyTreeEditor, type DraftUpdate } from "./StudyTreeEditor";
 import { CardSlots } from "../../shared/CardSlots";
+import { PreflopTableSetup } from "./PreflopTableSetup";
+import {
+  preflopSeatRoles,
+  readPreflopTableContext,
+} from "./preflop-table-context";
 import { RangeInput } from "./RangeInput";
 import {
   parseRange,
@@ -102,6 +107,8 @@ export function StudyEditor({
   } catch (e) {
     boardError = String(e);
   }
+  const preflopContext = readPreflopTableContext(draft.preflopTableContext);
+  const roles = preflopContext && preflopSeatRoles(preflopContext);
   const max =
     draft.model === "turn"
       ? 128
@@ -252,6 +259,14 @@ export function StudyEditor({
               onChange={(cards) => update("board", cards.join(" "))}
             />
             {boardError && <p role="alert">{boardError}</p>}
+            {!draft.preflopSource && (
+              <PreflopTableSetup
+                context={preflopContext}
+                onChange={(context) =>
+                  update("preflopTableContext", JSON.stringify(context))
+                }
+              />
+            )}
             {draft.preflopSource ? (
               <details>
                 <summary>公开来源与范围交接</summary>
@@ -272,8 +287,8 @@ export function StudyEditor({
                   onClick={() => setPlayer(key)}
                 >
                   <strong>
-                    {key.toUpperCase()} {key === "oop" ? "先行动" : "后行动"}
-                    范围
+                    {key.toUpperCase()}{" "}
+                    {roles ? roles[key] + " 范围" : key === "oop" ? "先行动范围" : "后行动范围"}
                   </strong>
                   <span>{rangeStatus(draft[key], board)}</span>
                 </button>
