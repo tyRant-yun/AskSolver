@@ -1,0 +1,25 @@
+WEBVTT
+
+00:00:00.467 --> 00:00:05.600
+Riverline is a Windows app for reviewing Texas Hold’em hands offline.
+
+00:00:06.133 --> 00:00:13.000
+New to Riverline? Open the starter library to explore a solved hand without running a solve.
+
+00:00:13.533 --> 00:00:21.767
+To study your own spot, enter the board and both ranges, set the bet sizes, and start the analysis after the input check.
+
+00:00:22.267 --> 00:00:28.733
+Select a hand to compare how often it folds, calls, or raises, along with the expected value of each action.
+
+00:00:29.267 --> 00:00:36.233
+Open the equity distribution to compare the two ranges, from the lowest-equity hands to the highest.
+
+00:00:36.733 --> 00:00:44.367
+Switch to Strategy Groups to see how straights, two pair, and other hand classes tend to play.
+
+00:00:44.900 --> 00:00:51.800
+The Board Report puts the possible turn cards side by side, so you can see which cards lead to more betting.
+
+00:00:52.333 --> 00:00:56.833
+Save the study and reopen it whenever you want to pick up where you left off.

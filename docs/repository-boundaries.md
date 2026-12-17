@@ -6,8 +6,8 @@
 | --- | --- | --- |
 | riverline-solver | 算法、CPU/GPU优化、benchmark、数值核、原生解格式、计算/取消/质量/节点查询、策略生成与导出工具 | UI、工作区、用户牌谱和 Bot 行为选择 |
 | riverline-bot | 策略数据的目录/版本/来源/覆盖、翻前表与预制包组织、供研究和 Bot 共用的读取、Bot运行/适配/强度评估 | 产品页面和用户数据库、Solver 原生数值格式 |
-| poker_coach（私有） | 产品组织、用户旅程、设计、功能模块、规则/金额映射、业务作业、权限、工作区与用户数据 | 第二套求解算法或偷偷改变策略包来源/质量 |
-| [riverline-releases](https://github.com/tyRant-yun/riverline-releases)（公开） | 下载、发布说明、校验和和官网 | 私有产品源码、工作区、私人数据 |
+| poker_coach | [官网与发行流程](site-release.md)、产品组织、用户旅程、设计、功能模块、规则/金额映射、业务作业、权限、工作区与用户数据 | 第二套求解算法或偷偷改变策略包来源/质量 |
+| [riverline-releases](https://github.com/tyRant-yun/riverline-releases)（公开） | 保留已发布预览版、原始校验和及既有链接 | 产品源码、工作区、私人数据 |
 
 ## 策略库独立于运行 Bot
 

@@ -1,0 +1,18 @@
+name: 使用问题 / Bug report
+description: Report a problem using Riverline
+title: "[Bug] "
+body:
+  - type: input
+    id: platform
+    attributes:
+      label: Riverline 版本和 Windows 版本
+      placeholder: "Riverline 版本、Windows 10/11、x64"
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: 复现步骤与结果
+      description: 请写实际和预期结果。如能复现，优先使用公开的合成河牌示例。请不要附私有范围、完整日志或本地研究库。
+    validations:
+      required: true

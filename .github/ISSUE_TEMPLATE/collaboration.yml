@@ -1,0 +1,24 @@
+name: "功能建议与协作 / Feature ideas & collaboration"
+description: "Suggest a feature, propose documentation, or discuss contribution scope."
+title: "[Idea] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        欢迎提交文档、教程和网站的 PR。改动工作台行为之前，请说明目标和验收步骤。
+
+        Documentation and website PRs are welcome. For changes to workbench behavior, describe the goal and acceptance steps first.
+  - type: textarea
+    id: purpose
+    attributes:
+      label: "使用场景或协作目标 / Use case or collaboration goal"
+      description: "你希望解决什么问题？What problem would this address?"
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: "拟议改动或贡献 / Proposed change or contribution"
+      description: "如果可能，请附一个合成示例和验收步骤。不要贴私有范围、牌谱、存档、完整日志或个人信息。 If possible, include a synthetic example and acceptance steps, but no private hands, ranges, saved data, full logs or personal information."
+    validations:
+      required: true

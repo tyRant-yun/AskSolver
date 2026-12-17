@@ -2,17 +2,17 @@
 
 Windows 候选构建先读[产品基线与发布验收](docs/product-release-baseline.md)。
 
-这是 Riverline 的私有产品源码仓，负责单挑（HU）研究工作台、练习、研究与牌谱存档。不提供公开源码或安装包。
+Riverline 是用于单挑（HU）翻后研究与练习的 Windows 工作台。本仓维护产品源码、[中英文官网](site/index.html)、[上手示例](site/quick-start.md)和[发布流程](docs/site-release.md)。
 
-- **下载 Windows x64 离线预览：** 前往 [Riverline Releases](https://github.com/tyRant-yun/riverline-releases/releases)。支持范围、已知限制和 SHA-256 以对应发布说明为准。
+- **下载 Windows x64 离线预览：** [Preview 3 和 SHA-256](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.3) · [安装说明](site/windows-installation.md)。这是未签名的 CPU 历史预览版，不包含此后合入主分支的功能。
 - **开发此仓：** 从[运行与使用](docs/running.md)和[架构与组件边界](docs/repository-boundaries.md)开始。源码主分支、公开发布包和本地候选是不同的版本线；不要用本地候选的验收结果说明主分支或用户下载的版本。
 
 | 仓库 | 职责 |
 | --- | --- |
-| poker_coach（此仓） | 私有产品源码：UI、用户旅程、业务作业、工作区及存档 |
+| poker_coach（此仓） | 工作台 UI、业务作业、工作区及存档、官网与发布说明 |
 | [riverline-solver](https://github.com/tyRant-yun/riverline-solver) | Solver 源码、算法、原生解格式、求解与查询、基准 |
 | [riverline-bot](https://github.com/tyRant-yun/riverline-bot) | Bot、策略包格式与读取、翻前数据组织及评估 |
-| [riverline-releases](https://github.com/tyRant-yun/riverline-releases) | 公开下载、发布说明、校验和与官网；不保存产品源码 |
+| [riverline-releases](https://github.com/tyRant-yun/riverline-releases) | 兼容既有预览版下载、校验和及历史链接 |
 
 产品使用[组件锁](components.lock.json)固定依赖，不随源仓更新自动切换。更换 Solver 是后端变更：保持原产品入口、工作台、业务作业和存档，分别验证预检、求解与取消、查询、保存和重开。此仓 [Solver 合同](contracts/solver/README.md)记录现有接口；这不代表通用 Solver Provider 或中立合同已接入。测试工作台不能代替原产品路径的验收。
 
