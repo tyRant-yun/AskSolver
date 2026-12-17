@@ -59,8 +59,8 @@ export function PreflopTableSetup({
             }}
           >
             <option value="manual">自定义</option>
-            <option value="open-call">开池 → 跟注</option>
-            <option value="open-3bet-call">开池 → 3-bet → 跟注</option>
+            <option value="open-call">单次加注</option>
+            <option value="open-3bet-call">3-bet</option>
           </select>
         </label>
         {draft.table === "6max" &&
