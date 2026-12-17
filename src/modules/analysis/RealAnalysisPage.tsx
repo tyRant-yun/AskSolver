@@ -13,6 +13,7 @@ import {
 import { useHandStudy } from "./use-hand-study";
 import { HandStudyContext } from "./HandStudyContext";
 import { HandRecordsDrawer } from "./HandRecordsDrawer";
+import { WorkbenchGuide } from "./WorkbenchGuide";
 import { StudyDrawer } from "./StudyDrawer";
 import { initialStudyPhase } from "./study-routing";
 import { StudyToolbar } from "./StudyToolbar";
@@ -2169,7 +2170,7 @@ function ResearchPage() {
     setInputsCollapsed(false);
     setLibraryOpen(false);
     setMessage(
-      "研究输入模板已加载，尚未求解；原始范围保留，公牌自动派生有效范围。",
+      "已载入模板 · 尚未求解。",
     );
     replaceStudyLocation(null, "", "/solver/real?new=1");
   }
@@ -2509,7 +2510,7 @@ function ResearchPage() {
             <div className="hu-compact-actions" data-reference={referenceOnly}>
               {referenceOnly && (
                 <span className="hu-reference-status">
-                  只读解库 · 选行动看下一步，选手牌看 EV
+                  只读解库
                 </span>
               )}
               <button
@@ -2618,7 +2619,7 @@ function ResearchPage() {
                   href={referenceEntry.url}
                   title={referenceEntry.name}
                 >
-                  打开入门解库 <span>无需计算 ↗</span>
+                  打开入门解库 ↗
                 </a>
               )}
             <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
@@ -2709,22 +2710,19 @@ function ResearchPage() {
         onClose={() => setLibraryOpen(false)}
         title="研究库"
         label="打开研究面板"
+        headerActions={<WorkbenchGuide />}
       >
         {!referenceOnly && referenceEntry && (
           <section className={s.fixedReferenceCard} aria-label="预计算固定参考">
             <div>
-              <strong>先看一手完整示例</strong>
+              <strong>入门解库</strong>
               <small>
                 只读 · 总 NashConv {(referenceEntry.quality * 100).toFixed(3)}%
               </small>
             </div>
             <a href={referenceEntry.url}>{referenceEntry.name} ↗</a>
-            <a href="/quick-start/index.html">入门指引与基础范围</a>
           </section>
         )}
-        <p className="hu-library-intro">
-          继续上次研究？选择「我的研究 / 范围」，点击已保存的作品名称。
-        </p>
         <StudyLibraryTabs
           onTemplate={loadTemplate}
           onPreset={(player, weights) => {
@@ -2791,7 +2789,6 @@ function ResearchPage() {
                     {example.name}
                   </button>
                 ))}
-                <span>加载输入后，点击“开始分析”计算。</span>
               </section>
             </>
           }

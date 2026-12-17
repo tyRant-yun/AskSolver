@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { WorkbenchGuide } from "./WorkbenchGuide";
 import { createPortal } from "react-dom";
 import type { ResidentView } from "../../../runtime/engines/resident-flop";
 import { Board, Card, ComboCards } from "../../shared/ui";
@@ -213,10 +214,7 @@ export function ResidentFlopPanel({
           </header>
           {!view ? (
             <>
-              <p>
-                使用当前研究的翻牌、双方范围和三街菜单。无抽水，最小下注 1
-                bb，每街最多一次普通加注，跟平后 SPR ≤ 1.5 另提供全下。
-              </p>
+              <p>翻牌起算 · 无抽水 · 每街最多一次普通加注</p>
               <section className={s.options}>
                 <label>
                   固定轮数
@@ -254,8 +252,7 @@ export function ResidentFlopPanel({
                     河牌均策半宽
                   </label>
                   <small>
-                    降低训练显存 · 最多 {riverBinary16MaxRounds} 轮 ·
-                    存档格式不变
+                    最多 {riverBinary16MaxRounds} 轮
                   </small>
                 </div>
               )}
@@ -275,6 +272,7 @@ export function ResidentFlopPanel({
                     重开上次 GPU 存档
                   </button>
                 )}
+                <WorkbenchGuide topic="gpu" label="试算说明" />
               </div>
             </>
           ) : null}
@@ -422,7 +420,7 @@ export function ResidentFlopPanel({
             </p>
           )}
           <footer>
-            仅保存策略和到达权重，暂不提供逐手 EV / EQ。固定轮数不代表已收敛。
+            固定轮数不代表已收敛 · 暂无逐手 EV / EQ
           </footer>
         </dialog>,
         document.body,

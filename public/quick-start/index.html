@@ -1,11 +1,41 @@
 <!doctype html>
-<html lang="zh-Hans"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Riverline 入门指引</title><main>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Riverline 入门指引</title>
+<style>
+  body { margin: 2rem auto; max-width: 42rem; padding: 0 1rem; background: #fbfaf6; color: #172e32; font: 1rem / 1.65 system-ui, sans-serif; }
+  h2 { margin-top: 1.5rem; font-size: 1.15rem; }
+  a { color: #a73c20; }
+</style>
+</head>
+<body>
+<main>
 <h1>Riverline 入门指引</h1>
-<p>这组素材是手工构造的教学样例，不是实战范围、GTO 表或外部平台数据。</p>
-<h2>先看已解研究</h2>
-<ol><li>打开工作台，点「打开研究」，在「预计算固定参考」里打开「入门解库 · 翻牌到河牌」。</li><li>在 2♣ 3♦ 7♥ 上看下注、加注以及单组合 EV。试试双方过牌，再选 4♠；双方再过牌后选 5♠，就能查到示例河牌。</li><li>这份参考只读，不占求解队列。不需要重新计算，也不会覆盖你自己的研究。</li></ol>
-<h2>再做一份自己的</h2>
-<p>从 <a href="/quick-start/basic-ranges.txt" download>基础范围样例</a> 选一个局面，分别在 OOP、IP 的「导入文本」粘贴，确认牌面没有挡掉想用的组合。先用一个下注尺度做小树，再逐步开加注。</p>
-<p>范围里的数字是进入当前局面的输入权重，不是每个动作的下注频率。示例只覆盖写明的牌面、底池、后手、下注菜单和范围。</p>
-<p><a href="/solver/real">返回 Riverline 研究</a></p></main></html>
+<section id="start">
+<h2>从模板或已解研究开始</h2>
+<p>在「打开研究」选「入门解库 · 翻牌到河牌」可直接看只读示例。双方过牌后依次选择 4♠、5♠，看行动、范围和单组合 EV 如何变化。教学样例不是 GTO 建议。</p>
+<p>也可在「研究模板」载入小范围河牌或转牌输入。模板不是已求解策略，需「保存输入并预检」，再「开始分析」。完整范围模板只为当前街设下注路径，后续街过牌摊牌。研究不会自动用于 Bot 或训练评分。</p>
+<p>用「保存研究」保留自己的草稿或已解研究；从「打开研究 → 我的研究 / 范围」重开。</p>
+</section>
+<section id="ranges">
+<h2>导入范围与入场权重</h2>
+<p>先选 OOP 或 IP。「导入文本」支持牌类 <code>AA</code>、带百分比的 <code>AKs:37.125</code> 或具体组合 <code>AcAd:100</code>，不支持加号或区间语法。可下载 <a href="/quick-start/basic-ranges.txt" download>基础范围样例</a>。</p>
+<p>「导入 Range Studio」接受范围 JSON，不接受参数预设。先确认模拟范围、覆盖率和公牌筛选后的组合，再应用到所选座位。导入只替换该座位，能撤销；错误输入不替换范围，也不会自动求解。</p>
+<p>范围权重表示入场概率，不是下注频率；公共牌只排除组合，不修改保留组合的权重。</p>
+</section>
+<section id="positions">
+<h2>翻前桌型与翻后座位</h2>
+<p>「翻前座位」可选两个在局座位，以及单次加注或 3-bet 行动线。6-max 只对仍在局的两方做翻后求解，不支持三人及以上。修改位置或行动线不会改动已有范围。</p>
+<p>HU 的 BTN/SB 翻后是 IP；6-max 的 SB 对 BB 翻后是 OOP。最后一位翻前加注者不一定是翻后的 IP。6-max 座位模板不自带策略范围。</p>
+</section>
+<section id="gpu">
+<h2>GPU 试算 · Beta</h2>
+<p>从翻牌开始，使用当前研究的双方范围和三街下注菜单。无抽水，最小下注 1 bb，每街最多一次普通加注，跟平后 SPR ≤ 1.5 另提供全下。显存不足会停止，不会自动转 CPU。</p>
+<p>默认 FP32；兼容的 GPU 后端可选择「河牌均策半宽」，只降低河牌均策的训练显存，最多 256 轮，存档格式不变。固定轮数不代表已收敛；GPU 试算只保存策略及到达权重，暂不提供逐手 EV / EQ。</p>
+</section>
+<p><a href="/solver/real">返回 Riverline 研究</a></p>
+</main>
+</body>
+</html>

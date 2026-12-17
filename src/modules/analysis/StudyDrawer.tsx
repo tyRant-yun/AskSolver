@@ -4,6 +4,7 @@ export function StudyDrawer({
   onClose,
   title,
   children,
+  headerActions,
   label = title,
 }: {
   open: boolean;
@@ -11,6 +12,7 @@ export function StudyDrawer({
   title: string;
   label?: string;
   children: ReactNode;
+  headerActions?: ReactNode;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
@@ -42,9 +44,12 @@ export function StudyDrawer({
     >
       <header>
         <h2>{title}</h2>
-        <button autoFocus onClick={onClose}>
-          关闭{title}
-        </button>
+        <div className="study-drawer-actions">
+          {headerActions}
+          <button autoFocus onClick={onClose}>
+            关闭{title}
+          </button>
+        </div>
       </header>
       {children}
     </dialog>

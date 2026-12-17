@@ -74,7 +74,6 @@ export function StudyLibraryTabs({
       <div hidden={tab !== "sources"}>{sources}</div>
       {tab === "local-turn" && <OfflineTurnStudyList {...offline}/>}
       <div hidden={tab !== "templates"}>
-        <p>模板只提供研究输入，策略和EV须真实求解。选择后可修改。</p>
         <div className="study-template-cards">
           {studyTemplates.map((t) => (
             <button key={t.id} onClick={() => onTemplate(t)}>
@@ -108,7 +107,7 @@ export function StudyLibraryTabs({
             </button>
           ))
         ) : (
-          <p>尚无个人范围；可直接使用研究模板，在范围编辑中保存自己的预设。</p>
+          <p>还没有范围预设。</p>
         )}
         {error && <p role="alert">{error}</p>}
         {saved}

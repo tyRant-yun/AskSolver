@@ -690,3 +690,10 @@
 .study-report-actions select {
   max-width: 230px;
 }
+
+.study-drawer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 5px;
+}

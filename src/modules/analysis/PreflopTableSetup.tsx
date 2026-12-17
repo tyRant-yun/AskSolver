@@ -7,6 +7,8 @@ import {
   type TableSeat,
 } from "./preflop-table-context";
 
+import { WorkbenchGuide } from "./WorkbenchGuide";
+
 export function PreflopTableSetup({
   context,
   onChange,
@@ -88,7 +90,10 @@ export function PreflopTableSetup({
         {oop} OOP · {ip} IP{aggressor && ` · ${aggressor} 翻前主动`}
       </p>
       {draft.line !== "manual" && <p>{scenarioLabel(draft)}</p>}
-      <p>仅两人进入翻后。切换座位或行动线不会改动双方范围。</p>
+      <div className="study-preflop-help">
+        <span>仅两人翻后</span>
+        <WorkbenchGuide topic="positions" label="座位说明" />
+      </div>
     </details>
   );
 }
