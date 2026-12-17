@@ -288,8 +288,7 @@ export function StudyEditor({
                 >
                   <strong>
                     {key.toUpperCase()}{" "}
-                    {roles ? roles[key] : key === "oop" ? "先行动" : "后行动"}
-                    范围
+                    {roles ? roles[key] + " 范围" : key === "oop" ? "先行动范围" : "后行动范围"}
                   </strong>
                   <span>{rangeStatus(draft[key], board)}</span>
                 </button>
