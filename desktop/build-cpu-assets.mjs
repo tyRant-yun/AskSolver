@@ -39,6 +39,7 @@ for(const key of Object.keys(node.metafile.inputs)) {
 // Original runtime startup reads this public-in-repo catalog identity.
 // Include policies needed by /play, never the local third-party dataset registry.
 if(original){
+  copyFileSync(resolve("components.lock.json"),join(target,"components.lock.json"));
   mkdirSync(join(target,"config"),{recursive:true});
   for(const name of ["practical-policy.json","solver-policy.json"])
     copyFileSync(resolve("config",name),join(target,"config",name));
