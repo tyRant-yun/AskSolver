@@ -1,0 +1,96 @@
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { basename, dirname, join, isAbsolute } from "node:path";
+
+const sourceCommit = "5f607c8ac395f92c765003d02bb5747c076c3b79";
+const sha = (bytes) => createHash("sha256").update(bytes).digest();
+
+// Export exact tracked bytes, not another checkout's generated DLL or fixtures.
+export function stageResident(source, target) {
+  if (
+    process.platform !== "win32" ||
+    !isAbsolute(source) ||
+    !isAbsolute(target) ||
+    existsSync(target)
+  )
+    throw Error("Use a fresh Windows stage and an absolute solver checkout.");
+  const run = (command, args) =>
+    execFileSync(command, args, { windowsHide: true, timeout: 60000 });
+  const sourceFile = (name) =>
+    run("git", [
+      "-C",
+      source,
+      "show",
+      "--no-textconv",
+      sourceCommit + ":" + name,
+    ]);
+  const py = [
+    "audit",
+    "build",
+    "driver",
+    "game",
+    "monitor",
+    "reader",
+    "training",
+    "worker",
+  ].map((x) => "cuda/worker/" + x + ".py");
+  const kernels = [
+    "audit",
+    "fold",
+    "packed",
+    "resident-flop-fixed",
+    "resident-river-cfr-plus",
+    "resident-river-traverse",
+    "resident-turn-traverse",
+    "tile",
+  ].map((x) => "cuda/worker/kernels/" + x + ".ptx");
+  const cpp = "cuda/worker/native.cpp",
+    dll = "target/resident/resident.dll",
+    stamp = "target/resident/resident.sha256";
+  for (const name of [...py, ...kernels, cpp]) {
+    const path = join(target, name);
+    mkdirSync(dirname(path), { recursive: true });
+    writeFileSync(path, sourceFile(name), { flag: "wx" });
+  }
+  run("python", ["-I", "-S", "-B", join(target, "cuda/worker/build.py")]);
+  const imports = run("objdump", ["-p", join(target, dll)])
+    .toString()
+    .match(/DLL Name:\s*\S+/gi);
+  if (
+    !imports?.length ||
+    imports.some((i) => !/^DLL Name:\s*(?:kernel32|msvcrt)\.dll$/i.test(i))
+  )
+    throw Error("Resident DLL has unreviewed dependencies");
+  const files = [...py, ...kernels, cpp, dll, stamp].sort().map((file) => {
+    const data = readFileSync(join(target, file));
+    return { file, sha256: sha(data).toString("hex"), bytes: data.length };
+  });
+  const build = createHash("sha256");
+  for (const f of files)
+    if (f.file !== cpp && f.file !== stamp)
+      build
+        .update(basename(f.file) + "\0")
+        .update(Buffer.from(f.sha256, "hex"));
+  const buildSha256 = build.digest("hex");
+  if (
+    readFileSync(join(target, stamp), "utf8").trim() !==
+    [cpp, dll]
+      .map((file) => files.find((f) => f.file === file).sha256)
+      .join(" ")
+  )
+    throw Error("Resident native checksum mismatch");
+  const bytes = JSON.stringify({
+    schema: "riverline-resident-distribution/1",
+    sourceCommit,
+    protocol: "riverline-cuda-worker/1",
+    buildSha256,
+    files,
+  });
+  writeFileSync(join(target, "resident-manifest.json"), bytes, { flag: "wx" });
+  return {
+    sourceCommit,
+    manifestSha256: sha(bytes).toString("hex"),
+    buildSha256,
+  };
+}

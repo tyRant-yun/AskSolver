@@ -1,6 +1,7 @@
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
+import type { ResidentOption } from "./desktop-resident.ts";
 import { installSchema, residentApi } from "./engines/resident-flop.ts";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
@@ -34,6 +35,7 @@ export function startRuntime(
     independentProduct?: IndependentProductConfig;
     packagedStarter?: string;
     residentFlop?: Parameters<typeof residentApi>[0];
+    residentIssue?: ResidentOption["residentIssue"];
     /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
     toolAllowlist?: ReadonlySet<string>;
   } = {},
@@ -363,6 +365,7 @@ export function startRuntime(
         workspaceId,
         token: activeToken,
         ...(resident && !isReference ? {residentFlop:true}:{}),
+        ...(options.residentIssue && !isReference && !tools ? {residentIssue:options.residentIssue}:{}),
         revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),
         ...(options.independentProduct ? { independentFlopRoundLimit } : {}),
@@ -497,21 +500,21 @@ function commitDesktopReady(path:string,port:number) {
   try {linkSync(tmp,path);} finally {unlinkSync(tmp);}
 }
 
-export async function runProductCli(args:string[], requireIndependent=false, packagedStarter?:string) {
+export async function runProductCli(args:string[], requireIndependent=false, packagedStarter?:string, desktopGpu:ResidentOption={}) {
   const readyFile=requestedDesktopReadyFile(args);
   if(args.some(arg=>arg.startsWith("--independent-review"))) throw Error("QA launch is not a product route.");
   const selection=await readIndependentProductLaunch(args);
   if(requireIndependent && !selection) throw Error("The desktop payload requires a pinned independent product launcher.");
   // Local browser preview only. The signed desktop launcher must own a separate install pin.
   const flags=args.flatMap((arg,i)=>arg.startsWith("--resident-flop")?[i]:[]);
-  let residentFlop;
+  let residentFlop=desktopGpu.residentFlop;
   if(flags.length) {
     const i=flags[0], config=args[i+1];
     if(requireIndependent || flags.length!==1 || args[i]!=="--resident-flop-config" ||
         !config || !isAbsolute(config) || statSync(config).size>8192) throw Error("Invalid local resident configuration.");
     residentFlop=installSchema.parse(JSON.parse(readFileSync(config,"utf8")));
   }
-  const runtime = startRuntime({ ...selection, residentFlop, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
+  const runtime = startRuntime({ ...selection, residentFlop, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
     if (!address || typeof address==="string") return;
