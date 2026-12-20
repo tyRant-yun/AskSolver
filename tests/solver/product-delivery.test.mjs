@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { checkBuild, checkCandidate, checkMerged } from "../../scripts/product-delivery.mjs";
 const [base,head,tree,uiTree,merge] = ["a","b","c","d","e"].map(x=>x.repeat(40));
-const receipt={version:1,repo:"tyRant-yun/poker_coach",target:"main",pr:10,base,head,tree,
+const receipt={version:1,repo:"tyRant-yun/riverline",target:"main",pr:10,base,head,tree,
   scenarios:["Loaded real study, followed bet-call and saved the turn"]};
-const pr={url:"https://github.com/tyRant-yun/poker_coach/pull/10",state:"OPEN",baseRefName:"main",headRefOid:head,
+const pr={url:"https://github.com/tyRant-yun/riverline/pull/10",state:"OPEN",baseRefName:"main",headRefOid:head,
   mergeStateStatus:"CLEAN",statusCheckRollup:[{status:"COMPLETED",conclusion:"SUCCESS"}],reviewDecision:""};
 test("build must be a clean browser build of the exact candidate",()=>{
   checkBuild({productCommit:head,uiTree,dirty:false},head,uiTree);
