@@ -874,7 +874,9 @@ export function HuResearchWorkbench(e: Props) {
                   key={t}
                 >
                   {<i style={{ background: actionColor(t, e.actions) }} />}
-                  {actionLabel(t, e.sizeContext)}
+                  <span className="rl-path-move">
+                    {actionLabel(t, e.sizeContext)}
+                  </span>
                 </button>
               ))}
             {e.kind === `chance` &&

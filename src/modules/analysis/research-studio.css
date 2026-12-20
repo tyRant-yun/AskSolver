@@ -479,6 +479,16 @@
         border-top: 1px solid var(--rl-rule) !important;
         font-weight: 600 !important;
       }
+      & .hu-active-node .rl-path-move {
+        word-break: keep-all;
+        overflow-wrap: anywhere;
+        text-wrap: balance;
+      }
+      @media (max-width: 1250px) {
+        & .hu-active-node .rl-path-move {
+          font-size: 12px !important;
+        }
+      }
       & .hu-active-node {
         display: flex !important;
         flex: none !important;
@@ -1625,6 +1635,34 @@
       font-size: 12px !important;
       color: var(--study-muted) !important;
       margin-top: 4px;
+    }
+    & .hu-combo-summary :is(td, th) {
+      text-align: right !important;
+      white-space: nowrap !important;
+      padding-inline: 4px !important;
+    }
+    & .hu-combo-summary :is(td, th):first-child {
+      text-align: left !important;
+      width: 1% !important;
+    }
+    & .hu-combo-summary th:not([aria-sort]) {
+      text-align: center !important;
+    }
+    & .hu-combo-summary thead button {
+      background: transparent !important;
+      border: 0 !important;
+      font-size: clamp(11px, 0.81vw, 14px) !important;
+      color: var(--study-muted) !important;
+      padding: 4px 0 !important;
+      white-space: nowrap !important;
+    }
+    & .hu-combo-summary thead button:hover,
+    & .hu-combo-summary th[aria-sort="descending"] button,
+    & .hu-combo-summary th[aria-sort="ascending"] button {
+      color: var(--hu-focus) !important;
+    }
+    & .hu-combo-summary .hu-inspector-mix {
+      height: 7px !important;
     }
     & .hu-combo-summary {
       font-size: clamp(12px, 0.84vw, 15px) !important;
