@@ -445,13 +445,15 @@ export function StudyEditor({
         <div role="status">
           {/failed to fetch|networkerror/i.test(message)
             ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
-            : /action-depth bound|reachable action depth/i.test(message)
-              ? "行动树太深。先把加注上限设为 1 次再预检，下注尺度可以保留。"
-              : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
-                    message,
-                  )
-                ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
-                : message}
+            : /invalid bet size:\s*@[1-4]:/i.test(message)
+              ? "当前引擎不支持指定加注次数。已保留原设置。可在「行动树与计算」选择「33% / 75%，不加注」后重新预检。"
+              : /action-depth bound|reachable action depth/i.test(message)
+                ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
+                : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
+                      message,
+                    )
+                  ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
+                  : message}
         </div>
         {residentFlop === true && open && (
           <ResidentFlopPanel draft={draft} disabled={busy} />

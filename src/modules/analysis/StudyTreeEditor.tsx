@@ -230,6 +230,14 @@ export function StudyTreeEditor({
               <button
                 type="button"
                 onClick={() =>
+                  changeMenus("33%,75%", "@0:", "33% / 75%，不加注")
+                }
+              >
+                33% / 75%，不加注
+              </button>
+              <button
+                type="button"
+                onClick={() =>
                   changeMenus("33%,75%", "@1:2.5x", "33% / 75%，2.5× 加注一次")
                 }
               >

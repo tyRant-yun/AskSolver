@@ -30,6 +30,7 @@ import {
   studyDraftSchema,
   restoreStudyDraft,
   sameFixedStudyInputs,
+  solverStreetMenus,
   sameStudyDraft,
 } from "./study-draft";
 import { ChanceReport } from "./ChanceReport";
@@ -1600,7 +1601,7 @@ function ResearchPage() {
                 draft.model === "compressed"
                   ? "hu-compressed-postflop/9"
                   : "hu-general-postflop/8",
-              streetMenus: draft.streetMenus,
+              streetMenus: solverStreetMenus(draft),
             }),
           }
         : draft.model === "postflop"
@@ -3445,7 +3446,13 @@ function ResearchPage() {
                         </small>
                       )}
                       {j.fallbackReason && <small>{j.fallbackReason}</small>}
-                      {j.error && <p className={s.error}>{j.error}</p>}
+                      {j.error && (
+                        <p className={s.error}>
+                          {/public node budget exceeded/i.test(j.error)
+                            ? "行动树超过此 CPU 引擎的节点上限。请在「修改局面」中减少下注尺度或加注次数，再重新预检。延长时间无法扩大节点上限。"
+                            : j.error}
+                        </p>
+                      )}
                     </div>
                     <div className={s.actions}>
                       {j.result && (

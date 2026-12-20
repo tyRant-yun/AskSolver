@@ -619,6 +619,7 @@ test("新建从翻牌，河牌只露当前街并保留早街配置", async ({ pa
     .getByRole("button", { name: "半池，不加注", exact: true })
     .click();
   await expect(selectedBet).toHaveValue("50%");
+  await preflightRiver();
   await earlier.click();
   await expect(previousFlop).toHaveValue("12%,25%,33%,60%");
   await expect(previousTurn).toHaveValue("25%,200%");
