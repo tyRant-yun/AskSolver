@@ -7,7 +7,14 @@ import { join } from "node:path";
 import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { z } from "zod";
+import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 import {
+  checkpoints,
+  dcfr,
+  verifyTraining,
+} from "../../runtime/engines/resident-schedule.ts";
+import {
+  installSchema,
   freezeResidentFlop,
   residentAdmission,
   solveResidentFlop,
@@ -44,6 +51,77 @@ function sample() {
     },
   };
 }
+test("mainline DCFR requires the pinned worker and FP32 and supports an explicit GPU goal", async () => {
+  const legacy = { python: "", worker: "", buildSha256: "a".repeat(64) };
+  const raw = {
+    ...sample(),
+    profile: "resident-flop-dcfr/1",
+    targetHalfPct: 0.05,
+  };
+  raw.input.limits.maxIterations = 4096;
+  const plan = freezeResidentFlop(raw);
+  assert.equal(plan.algorithm, dcfr);
+  assert.equal(checkpoints(plan.rounds, plan.targetHalfPct).length, 64);
+  assert.throws(() => freezeResidentFlop({ ...raw, targetHalfPct: 0 }));
+  assert.throws(() =>
+    freezeResidentFlop({ ...raw, averageStorage: "river-binary16/1" }),
+  );
+  assert.throws(() =>
+    installSchema.parse({
+      ...legacy,
+      sourceCommit: mainlineWorkerSource,
+      riverBinary16: true,
+    }),
+  );
+  await assert.rejects(
+    solveResidentFlop(legacy, raw, ""),
+    /CUDA_SCHEDULE_UNAVAILABLE/,
+  );
+  raw.input.limits.maxIterations++;
+  assert.throws(() => freezeResidentFlop(raw));
+});
+test("bind the first successful checkpoint, end point, units and actual rounds", () => {
+  const plan = { algorithm: dcfr, rounds: 60, targetHalfPct: 0.05 };
+  const first = { rounds: 25, half_pct: 0.06 },
+    last = { rounds: 50, half_pct: 0.05 };
+  const s = {
+    delay: 0 as const,
+    limit: 60,
+    targetHalfPct: 0.05,
+    checkpoints: [25, 50, 60],
+    curve: [first, last],
+  };
+  const r = {
+    algorithm: dcfr,
+    schedule: s,
+    gpu: last,
+    stopReason: "gpu-checkpoint-target",
+  };
+  verifyTraining(r, plan);
+  assert.throws(() => verifyTraining({ ...r, algorithm: "other" }, plan));
+  assert.throws(() =>
+    verifyTraining({ ...r, stopReason: "iteration-limit" }, plan),
+  );
+  assert.throws(() =>
+    verifyTraining({ ...r, schedule: { ...s, targetHalfPct: 0.0005 } }, plan),
+  );
+  assert.throws(() =>
+    verifyTraining(
+      { ...r, schedule: { ...s, curve: [{ ...first, half_pct: 0.04 }, last] } },
+      plan,
+    ),
+  );
+  const end = { rounds: 60, half_pct: 0.07 };
+  verifyTraining(
+    {
+      ...r,
+      stopReason: "iteration-limit",
+      gpu: end,
+      schedule: { ...s, curve: [first, { ...last, half_pct: -0.01 }, end] },
+    },
+    plan,
+  );
+});
 test("preserve frozen product weights, money and per-seat menus; separate the GPU budget", () => {
   const raw = sample(),
     p = freezeResidentFlop(raw),
@@ -174,7 +252,12 @@ test(
   },
   async () => {
     assert.ok(python && worker && buildSha256);
-    const install = { python, worker, buildSha256 },
+    const install = installSchema.parse({
+        python,
+        worker,
+        buildSha256,
+        sourceCommit: process.env.RIVERLINE_TEST_CUDA_SOURCE,
+      }),
       dir = await mkdtemp(join(tmpdir(), "riverline-rlp-"));
     await assert.rejects(
       solveResidentFlop(

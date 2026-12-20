@@ -22,6 +22,7 @@ await writeFile(
     python,
     worker,
     buildSha256,
+    sourceCommit: process.env.RIVERLINE_TEST_CUDA_SOURCE,
     ...(binary16 ? { riverBinary16: true } : {}),
   }),
 );
@@ -65,6 +66,8 @@ try {
     await page.request.get("http://127.0.0.1:" + port + "/api/analysis/session")
   ).json();
   assert.equal(session.residentFlop, true);
+  const mainline = !!process.env.RIVERLINE_TEST_CUDA_SOURCE;
+  assert.equal(session.residentDcfr, mainline ? true : undefined);
   assert.equal(session.residentRiverBinary16, binary16 ? true : undefined);
   assert.equal(
     (
@@ -125,6 +128,11 @@ try {
   await dialog.getByLabel("GPU 固定轮数").fill("4");
   await dialog.getByLabel("GPU 显存上限").fill("400");
   const solve = button("预检并用 GPU 求解");
+  if (mainline) {
+    await button("仅估算显存").click();
+    await expect(dialog).toContainText("超过当前显存上限");
+    assert.deepEqual(await readdir(join(dir, "data", "resident-flop-v1")), []);
+  }
   await solve.click();
   await expect(dialog).toContainText("显存不足", { timeout: 15000 });
   assert.equal(calls.includes("real_analysis_start"), false);
@@ -189,6 +197,22 @@ try {
   await button("加至 26.52 bb").click();
   await expect(dialog).toContainText("跟注");
   await page.screenshot({ path: join(dir, "raise.png") });
+  if (mainline) {
+    await button("关闭").click();
+    await launch.click();
+    await dialog.getByLabel("GPU 求解算法").selectOption("DCFR");
+    await dialog.getByLabel("GPU 固定轮数").fill("60");
+    await dialog.getByLabel("GPU 半 NashConv 目标").fill("100");
+    await solve.click();
+    await expect(dialog).toContainText("检查点达到目标", { timeout: 30000 });
+    await expect(dialog).toContainText("25 / 60");
+    await page.reload();
+    await launch.click();
+    await button("重开上次 GPU 存档").click();
+    await expect(dialog).toContainText("DCFR");
+    await expect(dialog).toContainText("25 / 60");
+    assert.equal(calls.includes("real_analysis_start"), false);
+  }
   console.log("PASS");
 } catch (e) {
   console.log((await page.locator("body").innerText()).slice(-640));

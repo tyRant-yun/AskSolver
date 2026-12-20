@@ -4,15 +4,30 @@
   max-height: 90vh;
   overflow: auto;
   padding: 24px;
-  background: #fbfaf6;
-  color: #193938;
-  border: 1px solid #e1dcd0;
+  --panel: #fffefc;
+  --ink: #252729;
+  --muted: #62666b;
+  --soft: #f4f4f2;
+  --edge: #dedfdf;
+  --accent: #b53e1d;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--edge);
   border-radius: 20px;
   font:
     14px/1.65 system-ui,
     sans-serif;
   box-shadow: 0 22px 80px #17292833;
   font-variant-numeric: tabular-nums;
+}
+.sheet[data-night] {
+  color-scheme: dark;
+  --panel: #222427;
+  --ink: #f2f3f5;
+  --muted: #b5b8bf;
+  --soft: #303236;
+  --edge: #44464a;
+  --accent: #ff987b;
 }
 .sheet::backdrop {
   background: #0a202771;
@@ -34,29 +49,30 @@
   font-size: 20px;
 }
 .sheet small {
-  color: #ae421b;
+  color: var(--accent);
   font-size: 13px;
 }
 .sheet button,
+.sheet select,
 .sheet input {
   cursor: pointer;
   font: inherit;
-  border: 1px solid #d6dcd4;
-  background: #fff;
-  color: #183b3d;
+  border: 1px solid var(--edge);
+  background: var(--panel);
+  color: var(--ink);
   border-radius: 8px;
   padding: 6px 12px;
 }
 .sheet button:hover:enabled {
   border-color: #c4471d;
-  color: #a43716;
+  color: var(--accent);
 }
 .sheet button:disabled {
   cursor: default;
   opacity: 0.45;
 }
 .sheet button.primary {
-  background: #ad3a17;
+  background: #c64522;
   color: white;
   border: none;
 }
@@ -64,21 +80,34 @@
   background: #933312;
   color: white;
 }
+.sheet select,
 .sheet input {
+  box-sizing: border-box;
+  height: 38px;
   cursor: text;
   display: block;
   width: 130px;
 }
 .sheet footer,
 .bar {
-  border-top: 1px solid #ddded7;
+  border-top: 1px solid var(--edge);
   padding-top: 14px;
   margin-top: 16px;
-  color: #506360;
+  color: var(--muted);
   font-size: 13px;
 }
 .options {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  min-width: 0;
   align-items: flex-end;
+}
+.options select {
+  cursor: pointer;
+}
+.options label:last-child input {
+  width: 158px;
 }
 .actions {
   margin: 14px 0;
@@ -103,13 +132,13 @@
 .scroll th {
   position: sticky;
   top: 0;
-  background: #f2f1eb;
+  background: var(--soft);
   white-space: nowrap;
 }
 .scroll td,
 .scroll th {
   padding: 7px 10px;
-  border-bottom: 1px solid #e6e7de;
+  border-bottom: 1px solid var(--edge);
 }
 .scroll td:first-child,
 .scroll th:first-child {
@@ -117,8 +146,8 @@
 }
 .status {
   padding: 10px;
-  background: #fbeee3;
-  color: #933312;
+  background: var(--soft);
+  color: var(--ink);
   border-radius: 8px;
 }
 .sheet [data-suit="c"] {

@@ -7,21 +7,22 @@ import { join } from "node:path";
 import { desktopResident } from "../../runtime/desktop-resident.ts";
 import {
   residentWorkerSource,
+  mainlineWorkerSource,
   riverBinary16Storage,
 } from "../../contracts/solver/resident-worker-pin.ts";
 const hash = (s: string) => createHash("sha256").update(s).digest("hex");
-function fixture() {
+function fixture(mainline = false) {
   const root = mkdtempSync(join(tmpdir(), "resident-native-")),
     gpu = join(root, "gpu"),
     system = join(root, "system");
   mkdirSync(gpu);
   mkdirSync(system);
-  const sourceCommit = residentWorkerSource,
+  const sourceCommit = mainline ? mainlineWorkerSource : residentWorkerSource,
     buildSha256 = "a".repeat(64);
   const data = JSON.stringify({
     schema: "riverline-resident-distribution/1",
     protocol: "riverline-cuda-worker/1",
-    averageStorageOptions: ["fp32", riverBinary16Storage],
+    averageStorageOptions: mainline ? ["fp32"] : ["fp32", riverBinary16Storage],
     sourceCommit,
     buildSha256,
     files: [{ file: "proof", bytes: 4, sha256: hash("good") }],
@@ -37,6 +38,22 @@ function fixture() {
     pin: { sourceCommit, buildSha256, manifestSha256: hash(data) },
   };
 }
+test("only the mainline inventory advertises DCFR and it cannot claim legacy binary16", () => {
+  for (const mainline of [true, false]) {
+    const { root, pin, system } = fixture(mainline);
+    for (const name of ["nvml.dll", "nvcuda.dll"])
+      writeFileSync(join(system, name), "");
+    const worker = desktopResident(root, pin, system, () =>
+      join(system, "python.exe"),
+    ).residentFlop;
+    assert.ok(worker);
+    assert.equal(
+      worker.sourceCommit,
+      mainline ? mainlineWorkerSource : undefined,
+    );
+    assert.equal(worker.riverBinary16, mainline ? undefined : true);
+  }
+});
 test("missing driver or CPython exposes no CUDA capability, CPU stays independent", () => {
   const { root, pin, system } = fixture();
   const missing = () => {

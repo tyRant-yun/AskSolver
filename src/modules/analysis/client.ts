@@ -8,6 +8,7 @@ export type Connection = {
   independentFlopRoundLimit?: number;
   residentFlop?: boolean;
   residentRiverBinary16?: boolean;
+  residentDcfr?: boolean;
   residentIssue?: "python" | "driver";
   apiBase?: string;
 };

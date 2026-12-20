@@ -3,10 +3,7 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { basename, dirname, join, isAbsolute } from "node:path";
 
-import {
-  residentWorkerSource as sourceCommit,
-  riverBinary16Storage,
-} from "../contracts/solver/resident-worker-pin.ts";
+import { mainlineWorkerSource as sourceCommit } from "../contracts/solver/resident-worker-pin.ts";
 const sha = (bytes) => createHash("sha256").update(bytes).digest();
 
 // Export exact tracked bytes, not another checkout's generated DLL or fixtures.
@@ -31,6 +28,7 @@ export function stageResident(source, target) {
   const py = [
     "audit",
     "build",
+    "discount",
     "driver",
     "game",
     "monitor",
@@ -42,10 +40,12 @@ export function stageResident(source, target) {
     "audit",
     "fold",
     "packed",
+    "propagate_w4",
     "resident-flop-fixed",
     "resident-river-cfr-plus",
     "resident-river-traverse",
     "resident-turn-traverse",
+    "showdown",
     "tile",
   ].map((x) => "cuda/worker/kernels/" + x + ".ptx");
   const cpp = "cuda/worker/native.cpp",
@@ -87,7 +87,7 @@ export function stageResident(source, target) {
     schema: "riverline-resident-distribution/1",
     sourceCommit,
     protocol: "riverline-cuda-worker/1",
-    averageStorageOptions: ["fp32", riverBinary16Storage],
+    averageStorageOptions: ["fp32"],
     buildSha256,
     files,
   });
