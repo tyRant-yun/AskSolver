@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { allCombos, handClasses, type RangeWeights } from "../study/domain";
 import { parseRange, rangeText } from "./range-text";
 import { WorkbenchGuide } from "./WorkbenchGuide";
@@ -79,7 +79,8 @@ export function RangeInput({
   const [stroke, setStroke] = useState<BrushPreview>();
   const [generating, setGenerating] = useState(false);
   const reportPreview = studio?.onPreviewChange;
-  useEffect(() => {
+  // The handoff button must be disabled in the first frame of a preview.
+  useLayoutEffect(() => {
     reportPreview?.(generating);
     return () => reportPreview?.(false);
   }, [reportPreview, generating]);
