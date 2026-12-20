@@ -47,6 +47,8 @@ export function RangeInput({
     constrain: (value: RangeWeights) => RangeWeights;
     generate: (settings: GeneratorSettings) => RangeWeights;
     generatorHint: string;
+    fitCount?: number;
+    maximum: number;
     anchorPreview?: RangeWeights;
     mix?: {
       call: RangeWeights;
@@ -154,9 +156,11 @@ export function RangeInput({
           issue:
             shape === "band" ? "截取上限须大于排除前段" : "目标覆盖率须大于 0%",
         };
-      const next = studio
-        ? studio.constrain(studio.generate(settings))
-        : generateRange(shape, Number(upper), weights, Number(lower));
+      if (studio)
+        return { next: studio.constrain(studio.generate(settings)), issue: "" };
+      if (shape === "fit" || shape === "tune")
+        throw Error("仅翻前范围支持此模式");
+      const next = generateRange(shape, Number(upper), weights, Number(lower));
       return { next, issue: "" };
     } catch (e) {
       return {
@@ -189,6 +193,10 @@ export function RangeInput({
     }
   }, [visible, board]);
   const currentMass = useMemo(() => weightedCombos(weights), [weights]);
+  const originalCount = useMemo(
+    () => Object.values(weights).filter((w) => w > 0).length,
+    [weights],
+  );
   const over = summary && summary.effectiveCount > maxCombos;
   const brush =
     generating || tool === "select"
@@ -293,6 +301,11 @@ export function RangeInput({
                 aria-pressed={generating}
                 onClick={() => {
                   changeFocus(false);
+                  if (
+                    !generating &&
+                    (settings.shape === "tune" || settings.shape === "fit")
+                  )
+                    setSettings({ shape: "linear", upper: "15", lower: "0" });
                   setGenerating(true);
                   setMessage("");
                 }}
@@ -421,6 +434,9 @@ export function RangeInput({
             {generating ? (
               <GeneratorControls
                 studioHint={studio?.generatorHint}
+                maximum={studio?.maximum}
+                originalCount={originalCount}
+                fitCount={studio?.fitCount}
                 label={label}
                 settings={settings}
                 onSettings={setSettings}

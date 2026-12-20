@@ -3,6 +3,77 @@ import type { HandView, HandSummary } from "../../src/modules/play/domain";
 import type { ReviewReport } from "../../src/modules/play/review";
 import { blankStudio } from "../../src/modules/analysis/studio-session";
 
+test("Range Studio 微调按当前覆盖起步，预览可取消、应用后能撤销", async ({
+  page,
+}) => {
+  await page.goto("/ranges");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const preview = page.getByLabel("应用前后覆盖率").locator("strong");
+  const opener = page.getByRole("complementary").getByRole("button").first();
+  await button("生成范围").click();
+  await button("微调").click();
+  await expect(preview).toHaveText("75%");
+  await expect(button("拟合")).toHaveCount(0);
+  await button("+0.1").click();
+  await expect(preview).toHaveText("75.1%");
+  await button("取消预览").click();
+  await expect(opener).toContainText("75%");
+  await button("生成范围").click();
+  await button("微调").click();
+  await button("-1").click();
+  await button("应用到 SB 开池").click();
+  await expect(opener).toContainText("74%");
+  await button("撤销范围编辑").click();
+  await expect(opener).toContainText("75%");
+});
+
+test("Range Studio 跟注拟合使用导入包，限制上限并可整线撤销", async ({
+  page,
+}) => {
+  const lines = (["BTN", "UTG", "HJ", "CO"] as const).map((opener) => {
+    const d = blankStudio([opener, "BB"]);
+    d.reference = "同组样本";
+    d.ranges = {
+      open: { AsAh: 10000 },
+      call: opener === "BTN" ? { QsQh: 5000 } : { KsKh: 5000 },
+      three: { KdKc: 8000 },
+      defend: { AsAh: 7000 },
+      four: { AsAh: 3000 },
+      last: { KdKc: 6000 },
+    };
+    return d;
+  });
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await page.goto("/ranges");
+  await page.getByLabel("行动线文件").setInputFiles({
+    name: "samples.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(JSON.stringify({ format: "riverline-lines/1", lines })),
+  });
+  await button("确认替换").click();
+  const rail = page.getByRole("complementary");
+  await rail.getByRole("button", { name: /^BB 3-bet/ }).click();
+  await rail.getByRole("button", { name: /^BTN 4-bet/ }).click();
+  await rail.getByRole("button", { name: /面对 4-bet/ }).click();
+  await button("生成范围").click();
+  await button("拟合").click();
+  await page.getByRole("spinbutton", { name: /目标覆盖率/ }).fill("100");
+  await expect(page.getByText(/目标超过可用上限/)).toBeVisible();
+  await button("应用到 BB 跟注").click();
+  await expect(rail.getByRole("button", { name: /面对 4-bet/ })).toContainText(
+    "0.06%",
+  );
+  await button("撤销范围编辑").click();
+  await expect(rail.getByRole("button", { name: /面对 4-bet/ })).toContainText(
+    "0.05%",
+  );
+  await page.getByLabel("4-bet 至", { exact: true }).fill("25");
+  await button("生成范围").click();
+  await expect(button("拟合")).toBeDisabled();
+});
+
 test("Range Studio 整包预览使用本席分母，确认后只替换所选位置", async ({
   page,
 }) => {

@@ -1,5 +1,6 @@
 import { StudioPositionPresets } from "./StudioPositionPresets";
 import { StudioLineImport } from "./StudioLineImport";
+import { prepareCallFit, prepareTuning } from "./studio-adjustment";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -167,6 +168,22 @@ export function RangeStudio() {
     [r, slot, redistribute],
   );
   const { draft, error } = useMemo(() => summary(data), [data]);
+  const fit = useMemo(
+    () =>
+      !redistribute && isPreview
+        ? prepareCallFit(library, {
+            pair,
+            reference: data.reference,
+            sizes,
+            slot,
+          })
+        : undefined,
+    [isPreview, redistribute, library, pair, data.reference, sizes, slot],
+  );
+  const tune = useMemo(
+    () => (isPreview ? prepareTuning(weights, limit) : undefined),
+    [isPreview, weights, limit],
+  );
   const base =
     slot === "last"
       ? r.three
@@ -768,13 +785,31 @@ export function RangeStudio() {
                     undo: past.length ? () => travel(false) : undefined,
                     redo: future.length ? () => travel(true) : undefined,
                     constrain,
-                    generate: ({ shape, upper, lower }) =>
-                      generateRange(
+                    maximum: coverage(limit),
+                    fitCount:
+                      pair?.[1] === "BB" &&
+                      (slot === "call" || slot === "defend" || slot === "last")
+                        ? (fit?.samples ?? 0)
+                        : undefined,
+                    generate: ({ shape, upper, lower }) => {
+                      if (shape === "tune") {
+                        if (!tune) throw Error("微调需要当前范围");
+                        return tune(Number(upper));
+                      }
+                      if (shape === "fit") {
+                        if (!fit)
+                          throw Error(
+                            "请恢复导入尺度并关闭重分配，或选择其他生成方式",
+                          );
+                        return fit.allocate(limit, Number(upper));
+                      }
+                      return generateRange(
                         shape,
                         Number(upper),
                         shape === "band" ? upstream : weights,
                         Number(lower),
-                      ),
+                      );
+                    },
                     generatorHint:
                       "已限制在可用份额内 · 应用后下游超额部分同步收缩，可撤销",
                   }}
