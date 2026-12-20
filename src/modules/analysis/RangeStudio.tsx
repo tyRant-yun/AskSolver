@@ -1,6 +1,7 @@
 import { StudioPositionPresets } from "./StudioPositionPresets";
 import { StudioLineImport } from "./StudioLineImport";
 import { prepareCallFit, prepareTuning } from "./studio-adjustment";
+import { useWorkspaceFit } from "./studio-workspace-fit";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -106,6 +107,8 @@ function summary(data: StudioData) {
 export function RangeStudio() {
   const { coral, night } = useProductAppearance();
   const picker = useRef<HTMLInputElement>(null);
+  const fitGuide = useRef<HTMLDialogElement>(null);
+  const [fitRequest, setFitRequest] = useState(0);
   const [isPreview, setPreview] = useState(false);
   const [incoming, setIncoming] = useState<StudioData[]>();
   const [library, setLibrary] = useState<StudioData[] | undefined>(readLibrary);
@@ -144,6 +147,7 @@ export function RangeStudio() {
   const roleName = (p: string) => (p === "BTN/SB" ? "SB" : p);
   const blocked = isPreview || anchorTarget !== undefined || !!incoming;
   function replaceLine(next: StudioData, invalid = false) {
+    setFitRequest(0);
     setData({ ...next, slot: "open" });
     setPast([]);
     setFuture([]);
@@ -168,18 +172,46 @@ export function RangeStudio() {
     [r, slot, redistribute],
   );
   const { draft, error } = useMemo(() => summary(data), [data]);
-  const fit = useMemo(
+  const workspace = useWorkspaceFit(data);
+  const fitSlot =
+    slot === "open"
+      ? "call"
+      : slot === "three"
+        ? "defend"
+        : slot === "four"
+          ? "last"
+          : slot;
+  const packFit = useMemo(
     () =>
-      !redistribute && isPreview
+      !redistribute
         ? prepareCallFit(library, {
             pair,
             reference: data.reference,
             sizes,
-            slot,
+            slot: fitSlot,
           })
         : undefined,
-    [isPreview, redistribute, library, pair, data.reference, sizes, slot],
+    [redistribute, library, pair, data.reference, sizes, fitSlot],
   );
+  const fit =
+    packFit ??
+    (!redistribute && fitSlot === "call" ? workspace.fit : undefined);
+  const fitReason =
+    !pair || pair[1] !== "BB" || Number(sizes.stack) !== 100
+      ? "请选择六人桌、100 bb，并将应对位置设为 BB。"
+      : redistribute
+        ? "请先关闭「允许重分配」，再预览跟注拟合。"
+        : fit
+          ? "将按其他开池位的 " +
+            fit.samples +
+            " 条行动线预览。应用前不会更改范围。"
+          : workspace.loading && fitSlot === "call"
+            ? "正在读取工作区的跟注和 3-bet 预设…"
+            : workspace.failed && fitSlot === "call"
+              ? "工作区预设读取失败。请检查本机服务或导入行动线包。"
+              : data.reference === "工作区位置预设" && fitSlot === "call"
+                ? "需匹配开池和 3-bet 尺度，且至少有三个其他开池位对 BB 的同源跟注和 3-bet 预设。"
+                : "请导入同来源的 100 bb 六人桌范围包并使用原尺度。需有至少三个其他开池位对 BB 的完整样本。";
   const tune = useMemo(
     () => (isPreview ? prepareTuning(weights, limit) : undefined),
     [isPreview, weights, limit],
@@ -228,8 +260,11 @@ export function RangeStudio() {
       setSaveIssue("浏览器存储不可用，当前更改未保存");
     }
   }, [data, broken]);
-  function select(key: Slot) {
+  function select(key: Slot, previewFit = false) {
+    // A pending workspace read can finish with the guide open on this very slot.
+    setFitRequest(previewFit ? fitRequest + 1 : 0);
     setData({ ...data, slot: key });
+    if (previewFit) setMixed(false);
     setAnchorTarget(undefined);
     setRedistribute(false);
     setNote("");
@@ -588,6 +623,50 @@ export function RangeStudio() {
                 导出行动线
               </button>
             </div>
+            <dialog
+              ref={fitGuide}
+              className={s.importDialog}
+              aria-labelledby="fit-guide-title"
+            >
+              <h2 id="fit-guide-title">跟注拟合</h2>
+              {slot !== fitSlot && (
+                <p>
+                  当前是 {seat} {actionText(slot)}
+                  。用「生成范围」微调当前权重。拟合只用于跟注。
+                </p>
+              )}
+              <p role="status">{fitReason}</p>
+              <footer>
+                <button onClick={() => fitGuide.current?.close()}>关闭</button>
+                {fit ? (
+                  <button
+                    onClick={() => {
+                      fitGuide.current?.close();
+                      select(fitSlot, true);
+                    }}
+                  >
+                    预览 {names[fitSlot]}{" "}
+                    {fitSlot === "call"
+                      ? "跟开池"
+                      : fitSlot === "defend"
+                        ? "跟 3-bet"
+                        : "跟 4-bet"}
+                  </button>
+                ) : (
+                  !redistribute &&
+                  !workspace.loading && (
+                    <button
+                      onClick={() => {
+                        fitGuide.current?.close();
+                        picker.current?.click();
+                      }}
+                    >
+                      导入范围包
+                    </button>
+                  )
+                )}
+              </footer>
+            </dialog>
             {library && (
               <div className={s.suggest}>
                 <button disabled={blocked} onClick={() => setIncoming(library)}>
@@ -768,7 +847,7 @@ export function RangeStudio() {
             >
               <fieldset disabled={!!anchorPreview || !!incoming}>
                 <RangeInput
-                  key={pairKey(pair) + slot}
+                  key={pairKey(pair) + slot + fitRequest}
                   inline
                   label={seat + " " + action}
                   weights={weights}
@@ -786,6 +865,8 @@ export function RangeStudio() {
                     redo: future.length ? () => travel(true) : undefined,
                     constrain,
                     maximum: coverage(limit),
+                    startFit: fitRequest > 0,
+                    showFitHelp: () => fitGuide.current?.showModal(),
                     fitCount:
                       pair?.[1] === "BB" &&
                       (slot === "call" || slot === "defend" || slot === "last")

@@ -264,11 +264,16 @@ export function GeneratorControls({
       upper: String(reset ? center : next),
     });
   }
+  const target = band
+    ? studioHint && current > 0
+      ? String(center)
+      : "15"
+    : upper;
   const start = (mode: "fit" | "tune") =>
     onSettings({
       shape: mode,
-      relative: true,
-      upper: String(center || 0),
+      relative: band || settings.relative,
+      upper: target,
       lower: "0",
     });
   return (
@@ -287,7 +292,8 @@ export function GeneratorControls({
                 onSettings({
                   shape: key,
                   lower: "0",
-                  upper: key === "band" ? "50" : band ? "15" : upper,
+                  upper: key === "band" ? "50" : target,
+                  relative: key !== "band" && (band || settings.relative),
                 });
             }}
           >
@@ -306,7 +312,7 @@ export function GeneratorControls({
             title={
               fitCount
                 ? "按同来源的其他位置拟合跟注权重"
-                : "需导入同来源的 100 bb 多位置范围包，使用原尺度并关闭重分配"
+                : "需匹配同源工作区跟开池预设或 100 bb 多位置范围包，并关闭重分配"
             }
             onClick={() => start("fit")}
           >

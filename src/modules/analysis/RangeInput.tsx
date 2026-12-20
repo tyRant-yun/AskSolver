@@ -48,6 +48,8 @@ export function RangeInput({
     generate: (settings: GeneratorSettings) => RangeWeights;
     generatorHint: string;
     fitCount?: number;
+    startFit?: boolean;
+    showFitHelp: () => void;
     maximum: number;
     anchorPreview?: RangeWeights;
     mix?: {
@@ -66,18 +68,28 @@ export function RangeInput({
   const [message, setMessage] = useState("");
   const [tool, setTool] = useState<"select" | "paint" | "erase">("select");
   const [stroke, setStroke] = useState<BrushPreview>();
-  const [generating, setGenerating] = useState(false);
+  const [generating, setGenerating] = useState(!!studio?.startFit);
   const reportPreview = studio?.onPreviewChange;
   // The handoff button must be disabled in the first frame of a preview.
   useLayoutEffect(() => {
     reportPreview?.(generating);
     return () => reportPreview?.(false);
   }, [reportPreview, generating]);
-  const [settings, setSettings] = useState<GeneratorSettings>({
-    shape: "linear",
-    upper: "15",
-    lower: "0",
-  });
+  const currentMass = useMemo(() => weightedCombos(weights), [weights]);
+  const center = (currentMass / allCombos.length) * 100;
+  function initialSettings(fit = false): GeneratorSettings {
+    if (studio && (fit || currentMass > 0))
+      return {
+        shape: fit ? "fit" : "tune",
+        upper: String(center),
+        lower: "0",
+        relative: true,
+      };
+    return { shape: "linear", upper: "15", lower: "0" };
+  }
+  const [settings, setSettings] = useState<GeneratorSettings>(() =>
+    initialSettings(studio?.startFit),
+  );
   const [previous, setHistory] = useState(() => historyFor(weights));
   const history = historyFor(weights, previous);
   if (history !== previous) {
@@ -156,6 +168,9 @@ export function RangeInput({
           issue:
             shape === "band" ? "截取上限须大于排除前段" : "目标覆盖率须大于 0%",
         };
+      // No sorting or projection on entry, including tiny suit weights.
+      if (shape === "tune" && Number(upper) === center)
+        return { next: weights, issue: "" };
       if (studio)
         return { next: studio.constrain(studio.generate(settings)), issue: "" };
       if (shape === "fit" || shape === "tune")
@@ -168,7 +183,7 @@ export function RangeInput({
         issue: e instanceof Error ? e.message : String(e),
       };
     }
-  }, [generating, settings, weights, studio]);
+  }, [generating, settings, weights, studio, center]);
   const visible = stroke
     ? (studio?.constrain(stroke.weights) ?? stroke.weights)
     : (studio?.anchorPreview ?? preview?.next ?? weights);
@@ -192,7 +207,6 @@ export function RangeInput({
       return { summary: undefined, boardError: String(e) };
     }
   }, [visible, board]);
-  const currentMass = useMemo(() => weightedCombos(weights), [weights]);
   const originalCount = useMemo(
     () => Object.values(weights).filter((w) => w > 0).length,
     [weights],
@@ -301,17 +315,29 @@ export function RangeInput({
                 aria-pressed={generating}
                 onClick={() => {
                   changeFocus(false);
-                  if (
-                    !generating &&
-                    (settings.shape === "tune" || settings.shape === "fit")
-                  )
-                    setSettings({ shape: "linear", upper: "15", lower: "0" });
+                  if (!generating && studio) setSettings(initialSettings());
                   setGenerating(true);
                   setMessage("");
                 }}
               >
                 生成范围
               </button>
+              {studio && !generating && (
+                <button
+                  onClick={() => {
+                    if (!studio.fitCount) {
+                      studio.showFitHelp();
+                      return;
+                    }
+                    changeFocus(false);
+                    setSettings(initialSettings(true));
+                    setGenerating(true);
+                    setMessage("");
+                  }}
+                >
+                  跟注拟合
+                </button>
+              )}
             </div>
             {!generating && (
               <>

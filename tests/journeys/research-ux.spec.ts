@@ -11,19 +11,46 @@ test("Range Studio 微调按当前覆盖起步，预览可取消、应用后能�
     page.getByRole("button", { name, exact: true });
   const preview = page.getByLabel("应用前后覆盖率").locator("strong");
   const opener = page.getByRole("complementary").getByRole("button").first();
+  const matrix = () =>
+    page
+      .locator("[data-range-cell]")
+      .evaluateAll((cells) =>
+        cells.map((c) => [
+          c.getAttribute("title"),
+          c.firstElementChild?.getAttribute("style"),
+        ]),
+      );
+  const original = await matrix();
+  expect(original).toHaveLength(169);
   await button("生成范围").click();
-  await button("微调").click();
+  await expect(button("微调")).toHaveAttribute("aria-pressed", "true");
+  expect(await matrix()).toEqual(original);
   await expect(preview).toHaveText("75%");
   await expect(button("拟合")).toHaveCount(0);
   await button("+0.1").click();
   await expect(preview).toHaveText("75.1%");
+  await page
+    .getByRole("slider", { name: "目标覆盖率滑块" })
+    .press("ArrowRight");
+  await expect(preview).toHaveText("75.11%");
+  await button("线性").click();
+  await button("微调").click();
+  await expect(preview).toHaveText("75.11%");
+  await button("当前").click();
+  expect(await matrix()).toEqual(original);
+  await button("+1").click();
   await button("取消预览").click();
   await expect(opener).toContainText("75%");
   await button("生成范围").click();
-  await button("微调").click();
+  await expect(preview).toHaveText("75%");
   await button("-1").click();
   await button("应用到 SB 开池").click();
   await expect(opener).toContainText("74%");
+  const applied = await matrix();
+  await button("生成范围").click();
+  await expect(preview).toHaveText("74%");
+  expect(await matrix()).toEqual(applied);
+  await button("取消预览").click();
   await button("撤销范围编辑").click();
   await expect(opener).toContainText("75%");
 });
@@ -53,6 +80,10 @@ test("Range Studio 跟注拟合使用导入包，限制上限并可整线撤销"
     buffer: Buffer.from(JSON.stringify({ format: "riverline-lines/1", lines })),
   });
   await button("确认替换").click();
+  await button("跟注拟合").click();
+  await button("预览 BB 跟开池").click();
+  await expect(button("拟合")).toHaveAttribute("aria-pressed", "true");
+  await button("取消预览").click();
   const rail = page.getByRole("complementary");
   await rail.getByRole("button", { name: /^BB 3-bet/ }).click();
   await rail.getByRole("button", { name: /^BTN 4-bet/ }).click();
@@ -389,6 +420,7 @@ test("Range Studio 滑块跨过空预览后仍可拖出轨道、折返并精确�
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   await button("生成范围").click();
+  await button("线性").click();
   const slider = page.getByRole("slider", { name: "目标覆盖率滑块" });
   const target = page.getByRole("spinbutton", { name: /目标覆盖率/ });
   const box = await slider.boundingBox();

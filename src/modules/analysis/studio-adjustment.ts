@@ -30,6 +30,11 @@ export function prepareTuning(weights: RangeWeights, limit: RangeWeights) {
 }
 
 type Context = Pick<StudioData, "pair" | "reference" | "sizes" | "slot">;
+type Observation = {
+  used: RangeWeights;
+  available: RangeWeights;
+  scale: number;
+};
 
 // Only use unique, complete lines from the active import. Hold out every
 // line sharing the opener, including matches with a different responder.
@@ -62,11 +67,7 @@ export function prepareCallFit(
     return;
   const seen = new Set<string>();
   const openers = new Set<string>();
-  const samples: {
-    used: RangeWeights;
-    available: RangeWeights;
-    scale: number;
-  }[] = [];
+  const samples: Observation[] = [];
   for (const d of pool) {
     if (!d.pair || d.pair[0] === pair[0]) continue;
     const key = d.pair.join("-");
@@ -91,6 +92,27 @@ export function prepareCallFit(
     });
   }
   if (openers.size < 3) return;
+  return fitCalls(samples);
+}
+
+// A named BB response provides both shares at the first decision. It
+// carries no information about responses to a later 3-bet or 4-bet.
+export function prepareOpeningCalls(
+  samples: Pick<StudioData["ranges"], "call" | "three">[],
+) {
+  if (samples.length < 3) return;
+  return fitCalls(
+    samples.map(({ call, three }) => ({
+      used: call,
+      available: capacity(
+        { open: {}, call, three, defend: {}, four: {}, last: {} },
+        "call",
+      ),
+      scale: 1,
+    })),
+  );
+}
+function fitCalls(samples: Observation[]) {
   const groups = handClasses.map(({ combos, row, col }) => {
     let usedMass = 0,
       availableMass = 0;

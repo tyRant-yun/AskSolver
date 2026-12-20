@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { openingPeers } from "../../src/modules/analysis/studio-workspace-fit.ts";
 import {
+  prepareOpeningCalls,
   prepareCallFit,
   prepareTuning,
 } from "../../src/modules/analysis/studio-adjustment.ts";
@@ -46,6 +48,36 @@ function sample(pair: Pair) {
   };
   return d;
 }
+test("workspace fitting requires independent, unambiguous BB responses and matching active sizes", () => {
+  const names = ["BTN", "UTG", "CO", "HJ"].flatMap((seat) => [
+    "Sample · 6M 100 · " + seat + " 首入加注 2.5",
+    "Sample · 6M 100 · BB 面对 " + seat + " 2.5 · 跟注",
+    "Sample · 6M 100 · BB 面对 " + seat + " 2.5 · 3-bet 至 11",
+  ]);
+  const peers = (list: string[]) => openingPeers(list, "BTN", "2.5", "11");
+  assert.deepEqual(
+    peers(names).map((p) => p.call),
+    [names[4], names[10], names[7]],
+  );
+  assert.deepEqual(openingPeers(names, "BTN", "2.5", "10"), []);
+  assert.deepEqual(peers([...names, "Other" + names[0]]), []);
+  assert.equal(peers([...names, names[5].replace("11", "12")]).length, 2);
+  assert.equal(
+    peers([...names.slice(0, -1), "Other" + names.at(-1)]).length,
+    2,
+  );
+  const lines = (["UTG", "CO", "HJ"] as const).map((pos) =>
+    sample([pos, "BB"]),
+  );
+  const active = sample(["BTN", "BB"]);
+  const samples = lines.map((l) => l.ranges);
+  assert.equal(prepareOpeningCalls(samples.slice(1)), undefined);
+  const max = capacity(active.ranges, "call");
+  assert.deepEqual(
+    prepareOpeningCalls(samples)?.allocate(max, 0.05),
+    prepareCallFit([...lines, active], active)!.allocate(max, 0.05),
+  );
+});
 test("call fit excludes all lines sharing the opener, preserves sibling reservations and suit limits", () => {
   const line = sample(["CO", "BB"]);
   const peers = [
