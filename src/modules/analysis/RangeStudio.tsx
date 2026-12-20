@@ -1,4 +1,5 @@
 import { StudioPositionPresets } from "./StudioPositionPresets";
+import { StudioLineImport } from "./StudioLineImport";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -21,6 +22,7 @@ import {
   lines,
   lineKeys,
   parseStudio,
+  readStudioFile,
   slots,
   sixSeats,
   type SixSeat,
@@ -43,6 +45,16 @@ import {
 import s from "./RangeStudio.module.css";
 
 const noBoard: string[] = [];
+const packKey = "riverline.rangeStudio.imported.v1";
+function readLibrary() {
+  try {
+    const text = sessionStorage.getItem(packKey);
+    if (text) return readStudioFile(text);
+  } catch {
+    // The selected line is restored independently from its local draft.
+  }
+  return undefined;
+}
 function restore(pair?: Pair) {
   try {
     const saved = localStorage.getItem(pairKey(pair));
@@ -94,7 +106,8 @@ export function RangeStudio() {
   const { coral, night } = useProductAppearance();
   const picker = useRef<HTMLInputElement>(null);
   const [isPreview, setPreview] = useState(false);
-  const [incoming, setIncoming] = useState<StudioData>();
+  const [incoming, setIncoming] = useState<StudioData[]>();
+  const [library, setLibrary] = useState<StudioData[] | undefined>(readLibrary);
   const navigate = useNavigate(),
     route = useLocation();
   const [start] = useState(() =>
@@ -286,14 +299,7 @@ export function RangeStudio() {
   async function readLine(file: File) {
     try {
       if (file.size > 4 * 1024 * 1024) throw Error();
-      const parsed = JSON.parse(await file.text());
-      const next = parseStudio(JSON.stringify(parsed.data));
-      if (
-        parsed.format !==
-        (next.pair ? "riverline-6max-line/1" : "riverline-hu-line/1")
-      )
-        throw Error();
-      setIncoming(next);
+      setIncoming(readStudioFile(await file.text()));
       setNote("");
     } catch {
       setNote("行动线文件无效或大于 4 MiB，原范围已保留");
@@ -521,7 +527,12 @@ export function RangeStudio() {
                   onApply={(ranges) => {
                     setPast([...past.slice(-49), r]);
                     setFuture([]);
-                    setData({ ...data, ranges, slot: "open" });
+                    setData({
+                      ...data,
+                      ranges,
+                      slot: "open",
+                      reference: "工作区位置预设",
+                    });
                     setNote("已载入匹配的工作区预设，其他动作留空 · 可撤销");
                   }}
                 />
@@ -560,22 +571,41 @@ export function RangeStudio() {
                 导出行动线
               </button>
             </div>
-            {incoming && (
-              <div className={s.confirm} role="alert">
-                用导入的 {incoming.sizes.stack} bb 行动线替换{" "}
-                {incoming.pair?.join(" 对 ") ?? "HU"} 的范围和锚点？
-                <div>
-                  <button
-                    onClick={() => {
-                      replaceLine(incoming);
-                      setNote("已导入行动线与锚点");
-                    }}
-                  >
-                    确认替换
-                  </button>{" "}
-                  <button onClick={() => setIncoming(undefined)}>取消</button>
-                </div>
+            {library && (
+              <div className={s.suggest}>
+                <button disabled={blocked} onClick={() => setIncoming(library)}>
+                  切换导入的行动线 · {library.length}
+                </button>
               </div>
+            )}
+            {incoming && (
+              <StudioLineImport
+                lines={incoming}
+                initial={
+                  incoming.find((x) => pairKey(x.pair) === pairKey(pair)) ??
+                  incoming[0]
+                }
+                onClose={() => setIncoming(undefined)}
+                onApply={(line) => {
+                  replaceLine(line);
+                  setNote("已导入行动线与锚点");
+                  if (incoming.length > 1 && incoming !== library) {
+                    setLibrary(incoming);
+                    try {
+                      sessionStorage.removeItem(packKey);
+                      sessionStorage.setItem(
+                        packKey,
+                        JSON.stringify({
+                          format: "riverline-lines/1",
+                          lines: incoming,
+                        }),
+                      );
+                    } catch {
+                      setNote("已导入所选行动线，刷新后需重新选择范围包");
+                    }
+                  }
+                }}
+              />
             )}
             <fieldset className={s.anchor} disabled={isPreview}>
               <div className={s.head}>
@@ -703,7 +733,7 @@ export function RangeStudio() {
                         { "--dot": "var(--mix-fold)" } as React.CSSProperties
                       }
                     >
-                      弃牌{" "}
+                      {data.reference ? "其余" : "弃牌"}{" "}
                       <b>{percent(Math.max(0, 100 - callPct - raisePct))}</b>
                     </span>
                   </>
@@ -733,7 +763,7 @@ export function RangeStudio() {
                     onPreviewChange: setPreview,
                     mix:
                       mixed && !anchorPreview
-                        ? { call, raise, base }
+                        ? { call, raise, base, partial: !!data.reference }
                         : undefined,
                     undo: past.length ? () => travel(false) : undefined,
                     redo: future.length ? () => travel(true) : undefined,
@@ -759,7 +789,9 @@ export function RangeStudio() {
                   : note ||
                     (pair && !Object.keys(weights).length
                       ? "该动作尚无范围，可手工编辑、生成或导入预设"
-                      : "模拟范围 · 非 GTO　　动作占比按本席到达量计算")}
+                      : data.reference
+                        ? "参考 " + data.reference + " · 其余含弃牌及未建模动作"
+                        : "模拟范围 · 非 GTO　　动作占比按本席到达量计算")}
               <span>
                 可分配上限 {percent(coverage(limit))} · 加权{" "}
                 {amount(weightedCombos(limit))} 组

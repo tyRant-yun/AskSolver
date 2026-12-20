@@ -30,7 +30,12 @@ export function RangeBuilderMatrix({
 }: {
   label: string;
   weights: RangeWeights;
-  mix?: { call: RangeWeights; raise: RangeWeights; base?: RangeWeights };
+  mix?: {
+    call: RangeWeights;
+    raise: RangeWeights;
+    base?: RangeWeights;
+    partial?: boolean;
+  };
   blocked: Set<string>;
   selected: number;
   onSelect: (i: number) => void;
@@ -204,6 +209,7 @@ export function RangeBuilderMatrix({
             }
             trail={preview?.visited.has(code)}
             mix={!!mix}
+            partial={mix?.partial}
             call={split?.call}
             raise={split?.raise}
           />
@@ -225,6 +231,7 @@ const HandCell = memo(function HandCell({
   mixed,
   trail,
   mix,
+  partial,
   call,
   raise,
 }: {
@@ -237,6 +244,7 @@ const HandCell = memo(function HandCell({
   mixed: boolean;
   trail?: boolean;
   mix: boolean;
+  partial?: boolean;
   call?: number;
   raise?: number;
 }) {
@@ -249,7 +257,7 @@ const HandCell = memo(function HandCell({
         amount(split.call) +
         "% · 加注 " +
         amount(split.raise) +
-        "% · 弃牌 " +
+        (partial ? "% · 其余 " : "% · 弃牌 ") +
         amount(Math.max(0, 100 - split.call - split.raise)) +
         "% · "
       : "") +

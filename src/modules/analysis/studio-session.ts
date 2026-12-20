@@ -108,6 +108,7 @@ export function describeLine(data: StudioData, end: End, includeFolds = false) {
 }
 export type StudioData = {
   pair?: Pair;
+  reference?: string;
   ranges: Ranges;
   sizes: Record<keyof Sizing, string>;
   anchors: Partial<Record<Slot, RangeWeights[]>>;
@@ -137,6 +138,7 @@ export function blankStudio(pair?: Pair): StudioData {
 const field = z.string().max(24);
 const snapshot = z.strictObject({
   pair: pairSchema.optional(),
+  reference: z.string().trim().min(1).max(64).optional(),
   sizes: z.strictObject({
     stack: field,
     open: field,
@@ -165,6 +167,32 @@ export function parseStudio(text: string): StudioData {
     }),
   );
   return { ...parsed, ranges: validateRanges(parsed.ranges) };
+}
+
+export function readStudioFile(text: string): StudioData[] {
+  const file = JSON.parse(text);
+  if (file?.format === "riverline-lines/1") {
+    const entries = z.array(z.unknown()).min(1).max(64).parse(file.lines);
+    const seen = new Set<string>();
+    return entries.map((entry) => {
+      const line = parseStudio(JSON.stringify(entry));
+      const key = JSON.stringify([
+        pairKey(line.pair),
+        line.sizes,
+        line.reference,
+      ]);
+      if (seen.has(key)) throw Error("重复行动线");
+      seen.add(key);
+      return line;
+    });
+  }
+  const line = parseStudio(JSON.stringify(file.data));
+  if (
+    file.format !==
+    (line.pair ? "riverline-6max-line/1" : "riverline-hu-line/1")
+  )
+    throw Error("行动线格式错误");
+  return [line];
 }
 export function coverage(weights: RangeWeights) {
   return (weightedCombos(weights) / allCombos.length) * 100;
@@ -206,6 +234,7 @@ export function transfer(data: StudioData, end: End) {
       " bb · " +
       describeLine(data, end, true) +
       (dead ? " · 含弃牌盲注 " + dead + " bb" : "") +
+      (data.reference ? " · 参考 " + data.reference : "") +
       " · 无前注，无抽水",
     preflopTableContext: JSON.stringify(context),
   };

@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   blankStudio,
   parseStudio,
+  readStudioFile,
   transfer,
 } from "../../src/modules/analysis/studio-session.ts";
 import {
@@ -11,6 +12,31 @@ import {
   effectiveStudyRanges,
 } from "../../src/modules/analysis/range-text.ts";
 import { studyDraftSchema } from "../../src/modules/analysis/study-draft.ts";
+
+test("line packs validate every seat, keep original anchor weights and never merge branches", () => {
+  const hu = blankStudio();
+  const six = blankStudio(["SB", "BB"]);
+  six.reference = "研究样本";
+  six.ranges.open = { AsAh: 4321 };
+  six.ranges.three = { KsKh: 10000 };
+  six.ranges.defend = { AsAh: 1100 };
+  six.anchors.defend = [{ AsAh: 1100 }];
+  const pack = (...lines: unknown[]) =>
+    JSON.stringify({ format: "riverline-lines/1", lines });
+  const parsed = readStudioFile(pack(hu, six));
+  assert.deepEqual(parsed, [hu, six]);
+  assert.match(transfer(parsed[1], "defend").preflopSource, /研究样本/);
+  assert.throws(() => transfer(parsed[1], "call"), /范围为空/);
+  assert.throws(() => readStudioFile(pack(hu, hu)));
+  assert.throws(() => readStudioFile(pack()));
+  assert.throws(() =>
+    readStudioFile(
+      JSON.stringify({ format: "riverline-hu-line/1", data: six }),
+    ),
+  );
+  six.ranges.four = { AsAh: 3222 };
+  assert.throws(() => readStudioFile(pack(hu, six)), /超限/);
+});
 
 test("HU line reopens with anchors, decimals, seats and full pre-blocker support", () => {
   const data = blankStudio();

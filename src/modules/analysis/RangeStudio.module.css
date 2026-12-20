@@ -358,14 +358,64 @@
 .chips button {
   border: none;
 }
-.confirm {
-  background: var(--tint);
-  border-radius: 8px;
-  padding: 10px;
-  font-size: 13px;
+.importDialog {
+  width: min(440px, 94vw);
+  max-height: 94dvh;
+  padding: 22px;
+  color: var(--study-text);
+  background: var(--study-panel);
+  border: 1px solid var(--hu-soft-line);
+  border-radius: 16px;
+  font-size: 14px;
+  box-shadow: 0 18px 80px #1113;
 }
-.confirm div {
-  margin-top: 6px;
+.importDialog::backdrop {
+  background: #17212d55;
+}
+.importDialog h2 {
+  margin: 0 0 14px;
+  font-size: 19px;
+}
+.importDialog p {
+  margin: 12px 0;
+  overflow-wrap: anywhere;
+}
+.importDialog select {
+  width: 100%;
+  padding: 8px;
+}
+.importDialog small,
+.importRows div:first-child {
+  color: var(--study-muted);
+  font-size: 12px;
+}
+.importRows {
+  margin: 12px 0 8px;
+}
+.importRows div {
+  display: grid;
+  grid-template-columns: 1.6fr 1fr 1fr;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--hu-soft-line);
+  text-align: right;
+}
+.importRows span:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.importDialog footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 18px;
+}
+.importDialog footer button {
+  padding: 7px 18px;
+}
+.importDialog footer button:last-child {
+  background: var(--cta);
+  color: var(--on-cta);
+  font-weight: 600;
 }
 .surface {
   min-height: 0;

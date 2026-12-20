@@ -48,7 +48,12 @@ export function RangeInput({
     generate: (settings: GeneratorSettings) => RangeWeights;
     generatorHint: string;
     anchorPreview?: RangeWeights;
-    mix?: { call: RangeWeights; raise: RangeWeights; base?: RangeWeights };
+    mix?: {
+      call: RangeWeights;
+      raise: RangeWeights;
+      base?: RangeWeights;
+      partial?: boolean;
+    };
   };
 }) {
   const [focus, setFocus] = useState(false);

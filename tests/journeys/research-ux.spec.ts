@@ -1,6 +1,52 @@
 import { test, expect } from "./test";
 import type { HandView, HandSummary } from "../../src/modules/play/domain";
 import type { ReviewReport } from "../../src/modules/play/review";
+import { blankStudio } from "../../src/modules/analysis/studio-session";
+
+test("Range Studio 整包预览使用本席分母，确认后只替换所选位置", async ({
+  page,
+}) => {
+  const hu = blankStudio();
+  const six = blankStudio(["CO", "BTN"]);
+  six.reference = "六人桌样本";
+  six.ranges.open = { AsAh: 4000 };
+  six.ranges.defend = { AsAh: 1000 };
+  six.ranges.three = { KsKh: 10000 };
+  six.anchors.defend = [six.ranges.defend];
+  const pack = {
+    name: "lines.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ format: "riverline-lines/1", lines: [six, hu] }),
+    ),
+  };
+  await page.goto("/ranges");
+  const choose = page.getByRole("combobox", { name: "选择研究行动线" });
+  const load = async () => page.getByLabel("行动线文件").setInputFiles(pack);
+  await load();
+  await expect(choose).toHaveValue("1");
+  await choose.selectOption("0");
+  await expect(page.getByRole("dialog")).toContainText("25.00%");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "SB · 开池 2.5" }),
+  ).toBeVisible();
+  await load();
+  await choose.selectOption("0");
+  await page.getByRole("button", { name: "确认替换" }).click();
+  await expect(
+    page.getByRole("heading", { name: "CO · 开池 2.5" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /^BTN 3-bet/ }).click();
+  await expect(page.getByText("其余", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: /^CO 跟注/ }).click();
+  await expect(page.getByTitle("应用锚点")).toBeVisible();
+  await page.getByRole("button", { name: "HU", exact: true }).click();
+  await expect(
+    page.getByRole("complementary").getByRole("button").first(),
+  ).toContainText("75%");
+});
 
 test("统一研究：原手记录、旧链接、真实混频与曲线、回放和同场练习", async ({
   page,
