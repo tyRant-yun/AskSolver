@@ -1019,6 +1019,7 @@
   color: var(--ink);
 }
 .page .progress input {
+  border:0 !important;
   accent-color: var(--accent);
   flex: 1;
   min-width: 65px;

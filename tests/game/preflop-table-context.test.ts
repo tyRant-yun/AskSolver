@@ -29,6 +29,10 @@ test("postflop position and preflop initiative follow independent seat orders", 
     [make("6max", ["BTN", "CO"]), ["CO", "BTN", "CO", "BTN"]],
     [make("6max", ["UTG", "SB"]), ["SB", "UTG", "UTG", "SB"]],
     [make("6max", ["BTN", "SB"], "open-3bet-call"), ["SB", "BTN", "SB", "BTN"]],
+    [
+      make("6max", ["BB", "SB"], "open-3bet-4bet-call"),
+      ["SB", "BB", "SB", "BB"],
+    ],
     [make("6max", ["BTN", "BB"], "manual"), ["BB", "BTN", null, null]],
   ] as const) {
     const { oop, ip, aggressor, caller } = preflopSeatRoles(context);
@@ -42,6 +46,10 @@ test("postflop position and preflop initiative follow independent seat orders", 
   assert.equal(
     scenarioLabel(make("6max", ["BTN", "SB"], "open-3bet-call")),
     "BTN 开池 → SB 3-bet → BTN 跟注",
+  );
+  assert.equal(
+    scenarioLabel(make("6max", ["BB", "SB"], "open-3bet-4bet-call")),
+    "SB 开池 → BB 3-bet → SB 4-bet → BB 跟注",
   );
 });
 

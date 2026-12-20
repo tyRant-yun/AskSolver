@@ -97,6 +97,7 @@ export function ResultMatrix({
   showNumbers = true,
   showMetricValues = true,
   label = "真实结果矩阵",
+  seatLabel,
   showStrategyEv = false,
   highlightAction,
   disableEmpty = false,
@@ -116,6 +117,7 @@ export function ResultMatrix({
   selected: string;
   onSelect: (hand: string) => void;
   label?: string;
+  seatLabel?: string;
   previewHand?: string;
   onPreview?: (hand?: string) => void;
   showNumbers?: boolean;
@@ -205,7 +207,10 @@ export function ResultMatrix({
           if (metric === "strategy" && h.label === previewHand && weight > 0) {
             preview = (
               <div className="rl-matrix-summary" aria-label="牌类加权汇总">
-                <b>{h.label} · 牌类均值</b>
+                <b>
+                  {seatLabel && seatLabel + " · "}
+                  {h.label} · 牌类均值
+                </b>
                 {equity != null && <> EQ {pct(equity)}</>}
                 {ev != null && <> EV {ev.toFixed(2)} bb</>}
                 {strategyMix.map(([act, percent]) => (

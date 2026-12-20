@@ -1,4 +1,4 @@
-import { useRef, type PointerEvent } from "react";
+import { memo, useRef, type PointerEvent } from "react";
 import { handClasses, type RangeWeights } from "../study/domain";
 import { amount } from "./RangeBuilderControls";
 import { strokeSegment } from "./range-builder-model";
@@ -19,6 +19,7 @@ type Stroke = BrushPreview & {
 export function RangeBuilderMatrix({
   label,
   weights,
+  mix,
   blocked,
   selected,
   onSelect,
@@ -29,6 +30,12 @@ export function RangeBuilderMatrix({
 }: {
   label: string;
   weights: RangeWeights;
+  mix?: {
+    call: RangeWeights;
+    raise: RangeWeights;
+    base?: RangeWeights;
+    partial?: boolean;
+  };
   blocked: Set<string>;
   selected: number;
   onSelect: (i: number) => void;
@@ -37,6 +44,11 @@ export function RangeBuilderMatrix({
   onPreview: (next: BrushPreview | undefined) => void;
   onCommit: (next: RangeWeights) => void;
 }) {
+  function cellAt(target: EventTarget) {
+    return target instanceof Element
+      ? target.closest<HTMLButtonElement>("button[data-range-cell]:enabled")
+      : null;
+  }
   const stroke = useRef<Stroke | null>(null);
   function paint(index: number) {
     const active = stroke.current;
@@ -87,6 +99,41 @@ export function RangeBuilderMatrix({
       onContextMenu={(e) => {
         if (brush !== undefined) e.preventDefault();
       }}
+      onPointerDown={(e) => {
+        const cell = cellAt(e.target);
+        if (!cell) return;
+        const index = Number(cell.dataset.rangeCell);
+        if (
+          brush === undefined ||
+          (e.button !== 0 && e.button !== 2) ||
+          !e.isPrimary ||
+          stroke.current
+        )
+          return;
+        e.preventDefault();
+        cell.focus({ preventScroll: true });
+        e.currentTarget.setPointerCapture(e.pointerId);
+        stroke.current = {
+          pointer: e.pointerId,
+          index,
+          weights,
+          weight: e.button === 2 ? 0 : brush,
+          origin: selected,
+          visited: new Set(),
+        };
+        paint(index);
+      }}
+      onClick={(e) => {
+        const cell = cellAt(e.target);
+        if (!cell) return;
+        const index = Number(cell.dataset.rangeCell);
+        onSelect(index);
+        if (brush !== undefined && e.detail === 0) {
+          const next = { ...weights };
+          for (const combo of handClasses[index].combos) next[combo] = brush;
+          onCommit(next);
+        }
+      }}
       onPointerMove={move}
       onPointerUp={(e) => {
         move(e);
@@ -105,92 +152,147 @@ export function RangeBuilderMatrix({
           finish(id, false);
           if (event.currentTarget.hasPointerCapture(id))
             event.currentTarget.releasePointerCapture(id);
+          return;
         }
+        const cell = cellAt(event.target);
+        if (!cell) return;
+        const index = Number(cell.dataset.rangeCell);
+        const { row, col } = handClasses[index];
+        if (event.ctrlKey || event.altKey || event.metaKey || stroke.current)
+          return;
+        const next =
+          event.key === "ArrowLeft" && col > 0
+            ? index - 1
+            : event.key === "ArrowRight" && col < 12
+              ? index + 1
+              : event.key === "ArrowUp" && row > 0
+                ? index - 13
+                : event.key === "ArrowDown" && row < 12
+                  ? index + 13
+                  : undefined;
+        if (next === undefined) return;
+        event.preventDefault();
+        onSelect(next);
+        focusCell(event.currentTarget, next, false);
       }}
     >
-      {handClasses.map(({ label: code, combos, row, col }, index) => {
+      {handClasses.map(({ label: code, combos }, index) => {
         const raw = combos.reduce((sum, c) => sum + (weights[c] ?? 0), 0);
         const mean = raw / (combos.length * 100);
         const removed = combos.filter((c) => blocked.has(c)).length;
         const mixed = combos.some(
           (c) => (weights[c] ?? 0) !== (weights[combos[0]] ?? 0),
         );
-        const hint = `${code} · 原始均重 ${amount(mean, 3)}% · 公牌阻断 ${removed}/${combos.length}${mixed ? " · 花色权重不同" : ""}`;
-        return (
-          <button
-            key={code}
-            aria-label={label + " " + code}
-            aria-pressed={selected === index}
-            aria-description={hint}
-            title={hint}
-            data-range-cell={index}
-            tabIndex={index === selected ? 0 : -1}
-            data-pair={row === col || undefined}
-            data-full-block={removed === combos.length || undefined}
-            data-removed={
-              combos.some((c) => blocked.has(c) && weights[c] > 0) || undefined
-            }
-            data-trail={preview?.visited.has(code) || undefined}
-            data-weighted={mean > 0 || undefined}
-            data-mixed={mixed || undefined}
-            onPointerDown={(e) => {
-              if (
-                brush === undefined ||
-                (e.button !== 0 && e.button !== 2) ||
-                !e.isPrimary ||
-                stroke.current
-              )
-                return;
-              e.preventDefault();
-              e.currentTarget.focus({ preventScroll: true });
-              e.currentTarget.parentElement?.setPointerCapture(e.pointerId);
-              stroke.current = {
-                pointer: e.pointerId,
-                index,
-                weights,
-                weight: e.button === 2 ? 0 : brush,
-                origin: selected,
-                visited: new Set(),
-              };
-              paint(index);
-            }}
-            onKeyDown={(e) => {
-              if (e.ctrlKey || e.altKey || e.metaKey || stroke.current) return;
-              const next =
-                e.key === "ArrowLeft" && col > 0
-                  ? index - 1
-                  : e.key === "ArrowRight" && col < 12
-                    ? index + 1
-                    : e.key === "ArrowUp" && row > 0
-                      ? index - 13
-                      : e.key === "ArrowDown" && row < 12
-                        ? index + 13
-                        : undefined;
-              if (next === undefined) return;
-              e.preventDefault();
-              onSelect(next);
-              if (e.currentTarget.parentElement)
-                focusCell(e.currentTarget.parentElement, next, false);
-            }}
-            onClick={(e) => {
-              onSelect(index);
-              if (brush !== undefined && e.detail === 0) {
-                const next = { ...weights };
-                for (const combo of combos) next[combo] = brush;
-                onCommit(next);
+        const mass = (w: RangeWeights) =>
+          combos.reduce((sum, c) => sum + (w[c] ?? 0), 0);
+        const base = mix?.base ? mass(mix.base) : combos.length * 10000;
+        const split =
+          mix && base > 0
+            ? {
+                call: (mass(mix.call) * 100) / base,
+                raise: (mass(mix.raise) * 100) / base,
               }
-            }}
-          >
-            {mean > 0 && (
-              <i style={{ height: mean + "%" }} aria-hidden="true" />
-            )}
-            <span>{code}</span>
-            {mean > 0 && mean < 100 && (
-              <small aria-hidden="true">{amount(mean, 1)}%</small>
-            )}
-          </button>
+            : undefined;
+
+        return (
+          <HandCell
+            key={code}
+            label={label}
+            index={index}
+            selected={selected === index}
+            mean={mean}
+            mixed={mixed}
+            removed={removed}
+            removedWeight={
+              removed > 0 &&
+              combos.some((c) => blocked.has(c) && weights[c] > 0)
+            }
+            trail={preview?.visited.has(code)}
+            mix={!!mix}
+            partial={mix?.partial}
+            call={split?.call}
+            raise={split?.raise}
+          />
         );
       })}
     </div>
   );
 }
+
+// Keep event handlers on the matrix. Most cells retain the same visual values
+// when the slider crosses just one boundary or the brush moves one square.
+const HandCell = memo(function HandCell({
+  label,
+  index,
+  selected,
+  mean,
+  removed,
+  removedWeight,
+  mixed,
+  trail,
+  mix,
+  partial,
+  call,
+  raise,
+}: {
+  label: string;
+  index: number;
+  selected: boolean;
+  mean: number;
+  removed: number;
+  removedWeight: boolean;
+  mixed: boolean;
+  trail?: boolean;
+  mix: boolean;
+  partial?: boolean;
+  call?: number;
+  raise?: number;
+}) {
+  const { label: code, combos, row, col } = handClasses[index];
+  const split =
+    call === undefined || raise === undefined ? undefined : { call, raise };
+  const hint =
+    (split
+      ? "跟注 " +
+        amount(split.call) +
+        "% · 加注 " +
+        amount(split.raise) +
+        (partial ? "% · 其余 " : "% · 弃牌 ") +
+        amount(Math.max(0, 100 - split.call - split.raise)) +
+        "% · "
+      : "") +
+    `${code} · 原始均重 ${amount(mean, 3)}% · 公牌阻断 ${removed}/${combos.length}${mixed ? " · 花色权重不同" : ""}`;
+  return (
+    <button
+      aria-label={label + " " + code}
+      aria-pressed={selected}
+      aria-description={hint}
+      title={hint}
+      data-range-cell={index}
+      tabIndex={selected ? 0 : -1}
+      data-pair={row === col || undefined}
+      data-full-block={removed === combos.length || undefined}
+      data-removed={removedWeight || undefined}
+      data-trail={trail || undefined}
+      data-weighted={mean > 0 || undefined}
+      data-mixed={mixed || undefined}
+    >
+      {split ? (
+        <i
+          style={{
+            height: "100%",
+            background: `linear-gradient(90deg,var(--mix-raise) ${split.raise}%,var(--mix-call) ${split.raise}% ${split.raise + split.call}%,var(--mix-fold) ${split.raise + split.call}%)`,
+          }}
+          aria-hidden="true"
+        />
+      ) : (
+        !mix &&
+        mean > 0 && <i style={{ height: mean + "%" }} aria-hidden="true" />
+      )}
+      <span>{code}</span>
+      {!mix && mean > 0 && mean < 100 && (
+        <small aria-hidden="true">{amount(mean, 1)}%</small>
+      )}
+    </button>
+  );
+});

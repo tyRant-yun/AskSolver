@@ -12,6 +12,7 @@ export function historyFor(
   weights: RangeWeights,
   previous?: RangeHistory,
 ): RangeHistory {
+  if (previous?.current === weights) return previous;
   if (
     previous &&
     allCombos.every((c) => {

@@ -9,6 +9,7 @@ import {
 import { handStudyUrl } from "./modules/analysis/study-routing";
 import { PlayPage } from "./modules/play/PlayPage";
 
+import { RangeStudio } from "./modules/analysis/RangeStudio";
 import { RealAnalysisPage } from "./modules/analysis/RealAnalysisPage";
 
 import { ProductAppearanceProvider } from "./app/product-appearance";
@@ -20,6 +21,7 @@ import "./modules/analysis/research-studio.css";
 
 const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/play" replace /> },
+  { path: "/ranges", element: <RangeStudio /> },
   { path: "/play", element: <PlayPage /> },
   { path: "/hands", element: <LegacyHandRoute /> },
   { path: "/solver/real", element: <RealAnalysisPage /> },

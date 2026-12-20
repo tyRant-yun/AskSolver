@@ -515,6 +515,7 @@ export function PlayPage() {
       navigate(
         "/solver/real?" +
           new URLSearchParams({ source: origin.id, from: "hu-practice" }),
+        { state: location.state?.fromRecords ? { viaRecords: true } : null },
       );
     }
   }

@@ -186,6 +186,22 @@ export function sameStudyDraft(
   );
 }
 
+// A zero cap hides the previous size in the editor so the user can restore
+// it. Neither that size nor the editor's prefix is a legal engine action.
+export function solverStreetMenus(draft: typeof initialStudyDraft) {
+  const seats = (pair: typeof draft.streetMenus.flop) =>
+    pair.map((seat) =>
+      /^@0:/.test(seat.raise) || /^@[1-4]:\s*$/.test(seat.raise)
+        ? { ...seat, raise: "" }
+        : seat,
+    );
+  return {
+    flop: seats(draft.streetMenus.flop),
+    turn: seats(draft.streetMenus.turn),
+    river: seats(draft.streetMenus.river),
+  };
+}
+
 /** Match what standalone saveCase would freeze, not how the draft was typed. */
 export function sameFixedStudyInputs(
   saved: typeof initialStudyDraft,
@@ -212,7 +228,7 @@ export function sameFixedStudyInputs(
         break;
       case "general":
       case "compressed":
-        sizing = draft.streetMenus;
+        sizing = solverStreetMenus(draft);
         break;
       case "postflop":
         sizing = [

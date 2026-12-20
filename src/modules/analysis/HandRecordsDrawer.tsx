@@ -17,9 +17,11 @@ import { StudyDrawer } from "./StudyDrawer";
 export function HandRecordsDrawer({
   open,
   onClose,
+  onLeaveStudy,
 }: {
   open: boolean;
   onClose: () => void;
+  onLeaveStudy?: () => void;
 }) {
   const route = useLocation();
   const navigate = useNavigate();
@@ -61,10 +63,13 @@ export function HandRecordsDrawer({
         if (ticket.current !== request) return;
         sequence = replayStart(hand, query);
       }
-      navigate(route.pathname + route.search + route.hash, {
-        replace: true,
-        state: { ...route.state, recordQuery: query },
-      });
+      onLeaveStudy?.();
+      // The editor may have replaced its URL after saving or loading a template.
+      const entry = window.history.state;
+      window.history.replaceState(
+        { ...entry, usr: { ...entry?.usr, recordQuery: query } },
+        "",
+      );
       navigate(practiceReplayUrl(row.id, sequence), {
         state: { fromRecords: true },
       });

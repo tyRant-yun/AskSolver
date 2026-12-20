@@ -18,7 +18,9 @@ export const fisherEquityBuckets = [
   { id: "0-30", label: "0–30%" },
 ] as const;
 export const fisherFineEquityBuckets = [
-  fisherEquityBuckets[0], fisherEquityBuckets[4], fisherEquityBuckets[3],
+  fisherEquityBuckets[0],
+  fisherEquityBuckets[4],
+  fisherEquityBuckets[3],
   { id: "50-60", label: "50–60%" },
   { id: "60-70", label: "60–70%" },
   { id: "70-80", label: "70–80%" },
@@ -29,11 +31,16 @@ export type NodeEquityFilter =
   | EquityBucket
   | (typeof fisherEquityBuckets)[number]["id"]
   | (typeof fisherFineEquityBuckets)[number]["id"];
-export function matchesEquityFilter(equity: number | null, filter: NodeEquityFilter) {
+export function matchesEquityFilter(
+  equity: number | null,
+  filter: NodeEquityFilter,
+) {
   if (filter === "all") return true;
   if (equity === null || equityBucket(equity) === "unknown") return false;
   const [low, high] = filter.split("-").map(Number);
-  return equity >= low / 100 && (high === 100 ? equity <= 1 : equity < high / 100);
+  return (
+    equity >= low / 100 && (high === 100 ? equity <= 1 : equity < high / 100)
+  );
 }
 type ClassifiedBucket = Exclude<EquityBucket, "all"> | "unknown";
 
@@ -112,6 +119,26 @@ export function rangeClasses(rows: RangeDistributionRow[]) {
   });
 }
 
+/** A reason can rule out actions alone. Null reach means the path is unknown. */
+function comboStatus(row: ResultRow | undefined, blocked: boolean) {
+  if (blocked) return { reachable: false, reason: "与公共牌冲突" };
+  if (!row || row.availability === "outside-input-range")
+    return { reachable: false, reason: "不在输入范围中" };
+  if (row.availability === "unreachable")
+    return { reachable: false, reason: "当前路径零到达" };
+  const nonActor =
+    row.availability === "not-actor" || row.availability === "not_actor";
+  if (
+    (!nonActor && row.availability !== "available") ||
+    !probability(row.conditionalProbability) ||
+    row.conditionalProbability > 1
+  )
+    return { reachable: null, reason: "当前组合数据未知" };
+  if (row.conditionalProbability === 0)
+    return { reachable: false, reason: "当前路径零到达" };
+  return { reachable: true, reason: nonActor ? "非当前行动方" : null };
+}
+
 /** All theoretical suits stay visible, including blocked and absent combos. */
 export function handComboDetails(
   hand: string,
@@ -126,21 +153,10 @@ export function handComboDetails(
     (combo) => {
       const row = byCombo.get(comboKey(combo));
       const blocked =
-        boardCards.has(combo.slice(0, 2)) || boardCards.has(combo.slice(2));
-      const reason =
-        blocked || row?.availability === "dead"
-          ? "与公共牌冲突"
-          : !row || row.availability === "outside-input-range"
-            ? "不在输入范围中"
-            : row.availability === "unreachable"
-              ? "当前路径零到达"
-              : row.availability === "not-actor" ||
-                  row.availability === "not_actor"
-                ? "非当前行动方"
-                : row.availability !== "available"
-                  ? "当前组合数据未知"
-                  : null;
-      return { combo, row, blocked, reason };
+        boardCards.has(combo.slice(0, 2)) ||
+        boardCards.has(combo.slice(2)) ||
+        row?.availability === "dead";
+      return { combo, row, blocked, ...comboStatus(row, blocked) };
     },
   );
 }

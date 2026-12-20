@@ -62,7 +62,13 @@ export function validateRangeWeights(weights: Record<string, number>) {
 }
 
 export function studyBoard(text: string) {
-  const board = text.trim().split(/\s+/).filter(Boolean);
+  const board = text
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .flatMap((token) =>
+      /^(?:[2-9TJQKA][cdhs]){2,5}$/.test(token) ? token.match(/../g)! : [token],
+    );
   if (
     board.length > 5 ||
     new Set(board).size !== board.length ||

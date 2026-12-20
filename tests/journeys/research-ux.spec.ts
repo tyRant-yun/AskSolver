@@ -1,6 +1,52 @@
 import { test, expect } from "./test";
 import type { HandView, HandSummary } from "../../src/modules/play/domain";
 import type { ReviewReport } from "../../src/modules/play/review";
+import { blankStudio } from "../../src/modules/analysis/studio-session";
+
+test("Range Studio 整包预览使用本席分母，确认后只替换所选位置", async ({
+  page,
+}) => {
+  const hu = blankStudio();
+  const six = blankStudio(["CO", "BTN"]);
+  six.reference = "六人桌样本";
+  six.ranges.open = { AsAh: 4000 };
+  six.ranges.defend = { AsAh: 1000 };
+  six.ranges.three = { KsKh: 10000 };
+  six.anchors.defend = [six.ranges.defend];
+  const pack = {
+    name: "lines.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ format: "riverline-lines/1", lines: [six, hu] }),
+    ),
+  };
+  await page.goto("/ranges");
+  const choose = page.getByRole("combobox", { name: "选择研究行动线" });
+  const load = async () => page.getByLabel("行动线文件").setInputFiles(pack);
+  await load();
+  await expect(choose).toHaveValue("1");
+  await choose.selectOption("0");
+  await expect(page.getByRole("dialog")).toContainText("25.00%");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await expect(
+    page.getByRole("heading", { name: "SB · 开池 2.5" }),
+  ).toBeVisible();
+  await load();
+  await choose.selectOption("0");
+  await page.getByRole("button", { name: "确认替换" }).click();
+  await expect(
+    page.getByRole("heading", { name: "CO · 开池 2.5" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: /^BTN 3-bet/ }).click();
+  await expect(page.getByText("其余", { exact: false }).first()).toBeVisible();
+  await page.getByRole("button", { name: /^CO 跟注/ }).click();
+  await expect(page.getByTitle("应用锚点")).toBeVisible();
+  await page.getByRole("button", { name: "HU", exact: true }).click();
+  await expect(
+    page.getByRole("complementary").getByRole("button").first(),
+  ).toContainText("75%");
+});
 
 test("统一研究：原手记录、旧链接、真实混频与曲线、回放和同场练习", async ({
   page,
@@ -262,4 +308,74 @@ test("统一研究：原手记录、旧链接、真实混频与曲线、回放�
     before.jobs.map((j) => j.ref.id).sort(),
   );
   expect(errors).toEqual([]);
+});
+
+test("Range Studio 滑块跨过空预览后仍可拖出轨道、折返并精确应用", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1904, height: 836 });
+  await page.goto("/ranges");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("生成范围").click();
+  const slider = page.getByRole("slider", { name: "目标覆盖率滑块" });
+  const target = page.getByRole("spinbutton", { name: /目标覆盖率/ });
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("缺少目标覆盖率滑块");
+  const { x, width } = box;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x + 1, y);
+  await page.mouse.down();
+  await expect(target).toHaveValue("0");
+  const preview = page.getByLabel("应用前后覆盖率").locator("strong");
+  await expect(preview).toHaveText("0%");
+  await expect(button("应用到 SB 开池")).toBeDisabled();
+  await page.mouse.move(x + width + 20, y - 40, { steps: 12 });
+  await expect(target).toHaveValue("100");
+  await expect(preview).toHaveText("100%");
+  await page.mouse.move(x - 30, y + 60, { steps: 8 });
+  await expect(target).toHaveValue("0");
+  await page.mouse.move(x + width / 2, y, { steps: 6 });
+  await page.mouse.up();
+  await expect(target).toHaveValue("50");
+  await slider.press("ArrowRight");
+  await expect(target).toHaveValue("50.25");
+  await expect(preview).toHaveText("50.25%");
+  await button("应用到 SB 开池").click();
+  await expect(
+    page.getByRole("complementary").getByRole("button").first(),
+  ).toContainText("50.25%");
+  await button("撤销范围编辑").click();
+  await expect(
+    page.getByRole("complementary").getByRole("button").first(),
+  ).toContainText("75%");
+});
+
+test("Range Studio 从首入展开，六人桌盲位战保留 SB 翻后先行动", async ({
+  page,
+}) => {
+  await page.goto("/ranges");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const rail = page.getByRole("complementary");
+  await expect(
+    page.getByRole("heading", { name: "SB · 开池 2.5" }),
+  ).toBeVisible();
+  await expect(rail.getByText(/面对 3-bet/)).toHaveCount(0);
+  await rail.getByRole("button", { name: /^BB 3-bet/ }).click();
+  await expect(rail.getByText(/面对 3-bet/)).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "SB · 开池 2.5" }),
+  ).toBeVisible();
+  await button("六人桌").click();
+  await page.getByLabel("开池位置").selectOption("SB");
+  await expect(page.getByLabel("应对位置")).toHaveValue("BB");
+  await button("应用到本牌类").click();
+  await rail.getByRole("button", { name: /^BB 跟注/ }).click();
+  await button("应用到本牌类").click();
+  await button("新建翻后研究　→").click();
+  await expect(page.getByLabel("根底池 bb", { exact: true })).toHaveValue("6");
+  await expect(page.getByRole("button", { name: /OOP SB 范围/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /IP BB 范围/ })).toBeVisible();
 });

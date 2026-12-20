@@ -1808,6 +1808,80 @@
         flex-basis: 100%;
       }
     }
+    &.hu-editor-mode .study-editor:has(.study-situation-panel:not([hidden])) {
+      --range-edge: clamp(8px, 1vw, 20px);
+      & > header nav[role="tablist"] {
+        background: var(--rl-wash);
+        padding: 3px;
+        border-radius: 10px;
+        gap: 2px;
+      }
+      & :is(nav[role="tablist"], .study-range-switch) button {
+        border-radius: 8px !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        color: var(--study-muted) !important;
+      }
+      & nav[role="tablist"] button[aria-selected="true"] {
+        background: var(--study-panel) !important;
+        box-shadow: 0 1px 3px #16191c1a !important;
+        color: var(--study-text) !important;
+      }
+      & .study-situation-panel {
+        gap: var(--range-edge);
+        padding-inline: var(--range-edge);
+        background: var(--study-panel) !important;
+      }
+      & .study-situation-about {
+        border: 0;
+        border-radius: 12px;
+        background: var(--rl-wash) !important;
+        padding: var(--range-edge);
+      }
+      & .study-situation-strip {
+        gap: clamp(8px, 1.4vh, 16px);
+      }
+      & .study-situation-strip input {
+        border-radius: 7px;
+        min-height: clamp(30px, 4.3vh, 42px);
+      }
+      & .study-range-switch {
+        padding: 0 6px 6px;
+        border-bottom: 1px solid var(--rl-rule);
+        align-items: center;
+        gap: clamp(6px, 0.8vw, 16px);
+      }
+      & .study-range-switch button[aria-pressed] {
+        text-align: left;
+        background: var(--rl-wash) !important;
+      }
+      & .study-range-switch button[aria-pressed="true"] {
+        box-shadow: inset 3px 0 var(--rl-accent) !important;
+        background: var(--rl-shade) !important;
+        color: var(--study-text) !important;
+      }
+      & .study-studio-link {
+        margin-left: auto;
+        text-align: right;
+      }
+      & .study-editor-footer {
+        padding-inline: var(--range-edge);
+        gap: 10px;
+      }
+      & .study-editor-footer button {
+        border-radius: 8px !important;
+      }
+      @media (max-height: 650px) {
+        & .study-range-switch {
+          padding-bottom: 2px;
+          margin-bottom: 2px;
+        }
+        & .study-situation-about {
+          padding-block: 6px;
+        }
+      }
+    }
     & .study-range-switch strong {
       font-size: clamp(13px, 0.88vw, 16px) !important;
     }

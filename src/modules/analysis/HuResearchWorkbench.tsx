@@ -53,6 +53,7 @@ import { StrategyActions } from "./StrategyActions";
 import { useStudyPreference } from "./use-study-preference";
 import "./HuResearchWorkbench.css";
 import "./hu-result-combos.css";
+import "./hu-strategy-scope.css";
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition" | "report" | "ev";
 type Inspect = "combos" | "summary" | "filter" | "block";
@@ -568,7 +569,7 @@ export function HuResearchWorkbench(e: Props) {
       if (!ee) return [];
       const visible = new Set(O);
       return handComboDetails(activeHand, e.rows, e.board).filter(
-        (item) => !item.row || item.reason || visible.has(item.row),
+        (item) => !item.row || !item.reachable || visible.has(item.row),
       );
     }, [ee, activeHand, O, e.rows, e.board]),
     A = (e: string) => {
@@ -664,44 +665,41 @@ export function HuResearchWorkbench(e: Props) {
       ? weights.reduce((sum, weight) => sum! + weight!, 0)?.toFixed(1)
       : "—";
   };
-  const showHands = (
-    items: ReturnType<typeof handComboDetails>,
-    title: string,
-  ) => {
-    const actual = items.find(
-      (item) =>
-        (item.row?.conditionalProbability ?? 0) > 0 &&
-        comboKey(item.combo) === comboKey(e.hero),
+  const seat = le(e.player);
+  const showHands = (items: ReturnType<typeof handComboDetails>) => {
+    const usable = items.filter((item) => item.reachable);
+    const unknown = items.filter((item) => item.reachable === null).length;
+    const actual = usable.find(
+      (item) => comboKey(item.combo) === comboKey(e.hero),
     );
     const fallback =
       defaultCombo?.key === inspectionKey
-        ? items.find(
-            (item) =>
-              (item.row?.conditionalProbability ?? 0) > 0 &&
-              comboKey(item.combo) === comboKey(defaultCombo.combo),
+        ? usable.find(
+            (item) => comboKey(item.combo) === comboKey(defaultCombo.combo),
           )
         : undefined;
-    const usable = items.filter(
-      (item) => !item.reason && (item.row?.conditionalProbability ?? 0) > 0,
-    );
-    const only = !e.preflop && usable.length === 1 ? usable[0] : undefined;
-    const selected = only ?? actual ?? fallback ?? usable[0];
+    const selected = actual ?? fallback ?? usable[0];
     const picked = selected?.row;
     const displayedCombo = selected?.combo;
+    const showActions = D && !selected?.reason;
     return (
       <>
         <div className="hu-inspector-label">
-          <b>{title}</b>
+          <b>
+            {seat} · {activeHand}
+          </b>
           {n === "strategy" &&
             preview?.key === inspectionKey &&
             activeHand !== o && <span className="rl-preview-hint">预览</span>}
           <small className="rl-hand-count">
-            {usable.length} / {items.length} 可达
+            {unknown
+              ? `${usable.length} 可达 · ${unknown} 未知`
+              : `${usable.length} / ${items.length} 可达`}
           </small>
           {picked && displayedCombo && !e.preflop ? (
             <div className="hu-combo-values">
               <span>
-                <small>{only ? "唯一可达组合" : "关注组合"}</small>
+                <small>{seat} · 单手</small>
                 <strong title={displayedCombo}>
                   <ComboCards combo={displayedCombo} />
                 </strong>
@@ -716,12 +714,21 @@ export function HuResearchWorkbench(e: Props) {
               </span>
             </div>
           ) : (
-            <small>
-              {picked ? "关注 · " + displayedCombo : "当前牌类没有可达组合"}
+            <small className="rl-hand-note">
+              {picked
+                ? seat + " · 单手 " + displayedCombo
+                : unknown
+                  ? "当前牌类的可达性尚未确定"
+                  : "当前牌类没有可达组合"}
+            </small>
+          )}
+          {picked && e.kind === "decision" && !showActions && (
+            <small className="rl-hand-note">
+              {seat} 非当前行动方，本节点无行动频率。
             </small>
           )}
         </div>
-        {D && picked && (picked.conditionalProbability ?? 0) > 0 && (
+        {showActions && picked && (
           <table
             aria-label={
               e.preflop ? "关注组合逐行动频率" : "关注组合逐行动频率与 EV"
@@ -730,7 +737,7 @@ export function HuResearchWorkbench(e: Props) {
             <thead>
               <tr>
                 <th>行动</th>
-                <th>频率</th>
+                <th>单手频率</th>
                 {!e.preflop && <th>行动 EV</th>}
               </tr>
             </thead>
@@ -775,11 +782,19 @@ export function HuResearchWorkbench(e: Props) {
             <article
               key={item.combo}
               data-blocked={item.blocked}
-              data-available={!!item.row && !item.reason}
+              data-available={item.reachable === true}
             >
               <ComboCards combo={item.combo} />
-              <span title={item.reason ?? "该组合在此节点的条件占比"}>
-                {item.reason ?? "占比 " + Cs(item.row?.conditionalProbability)}
+              <span
+                title={
+                  item.reachable
+                    ? "该组合在此节点的条件占比"
+                    : (item.reason ?? undefined)
+                }
+              >
+                {item.reachable
+                  ? "条件占比 " + Cs(item.row?.conditionalProbability)
+                  : item.reason}
               </span>
               {D && item.row && !item.reason && (
                 <HuInspectorMix
@@ -788,14 +803,14 @@ export function HuResearchWorkbench(e: Props) {
                   sizeContext={e.sizeContext}
                 />
               )}
-              {item.row && !item.reason && (
+              {item.row && item.reachable && (
                 <button
                   type="button"
                   aria-pressed={
                     Boolean(displayedCombo) &&
                     comboKey(item.combo) === comboKey(displayedCombo!)
                   }
-                  title={"关注 " + item.combo + "，查看逐行动频率与 EV"}
+                  title={`关注 ${seat} · ${item.combo}`}
                   aria-label={"关注 " + item.combo}
                   onClick={() => e.onInspect(item.combo)}
                 >
@@ -812,6 +827,7 @@ export function HuResearchWorkbench(e: Props) {
   const actionPanel =
     n === "strategy" && e.kind === "decision" && ee && re.length > 0 ? (
       <StrategyActions
+        seatLabel={seat}
         choices={re}
         actions={e.actions}
         sizeContext={e.sizeContext}
@@ -1150,6 +1166,7 @@ export function HuResearchWorkbench(e: Props) {
                         />
                       ) : (
                         <ResultMatrix
+                          seatLabel={seat}
                           strategyHeight={strategyHeight}
                           rows={O}
                           classes={matrixClasses}
@@ -1654,7 +1671,7 @@ export function HuResearchWorkbench(e: Props) {
                       ))}
                     {i === "combos" &&
                       (ee && ie.length
-                        ? showHands(ie, activeHand + " · 具体手牌")
+                        ? showHands(ie)
                         : fe(
                             ee ? "当前筛选下没有具体手牌" : "正在读取具体手牌",
                           ))}

@@ -3,6 +3,7 @@ import { actionPaint } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 
 export function StrategyActions({
+  seatLabel,
   choices,
   actions,
   sizeContext,
@@ -11,6 +12,7 @@ export function StrategyActions({
   onContinue,
   filtered,
 }: {
+  seatLabel: string;
   choices: { action: string; index: number; frequency: number | null }[];
   actions: string[];
   sizeContext?: ActionSizeContext;
@@ -21,10 +23,11 @@ export function StrategyActions({
 }) {
   if (!choices.length) return null;
   const known = choices.every((c) => c.frequency !== null);
+  const scope = seatLabel + (filtered ? " 筛选范围" : " 整体范围");
   return (
-    <section className="rl-actions hu-rollup" aria-label="当前筛选范围加权行动">
+    <section className="rl-actions hu-rollup" aria-label={scope + "加权行动"}>
       <header>
-        <b>{filtered ? "筛选范围" : "整体范围"}</b>
+        <b>{scope} · 行动频率</b>
         {known && (
           <div className="hu-band">
             {choices.map(({ action, frequency }) => (
@@ -66,7 +69,7 @@ export function StrategyActions({
               <button
                 className="hu-action-card"
                 type="button"
-                aria-label={"高亮 " + label}
+                aria-label={`高亮 ${label} · ${scope} ${percent}`}
                 aria-pressed={active}
                 title={active ? "取消高亮" : "高亮此行动的手牌"}
                 onClick={() => onHighlight(active ? undefined : action)}
@@ -75,7 +78,10 @@ export function StrategyActions({
                   {name}
                   {size && <small>{size}</small>}
                 </span>
-                <b>{percent}</b>
+                <span className="rl-action-frequency">
+                  <b>{percent}</b>
+                  <small>{active ? "取消高亮" : "高亮"}</small>
+                </span>
               </button>
               <button
                 type="button"
@@ -83,7 +89,8 @@ export function StrategyActions({
                 title={"继续 · " + label}
                 onClick={() => onContinue(index)}
               >
-                <Icon name="arrow" size={17} />
+                <span className="rl-follow">走线</span>
+                <Icon name="arrow" size={15} />
               </button>
             </div>
           );

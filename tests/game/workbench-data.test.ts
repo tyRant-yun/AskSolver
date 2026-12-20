@@ -193,6 +193,52 @@ test("combination detail retains all theoretical suits and identifies reversed c
   assert.equal(handComboDetails("AKo", [], []).length, 12);
 });
 
+test("non-acting 76s keeps its reach, equity and EV independently of action availability", () => {
+  for (const availability of ["not-actor", "not_actor"]) {
+    const ip = row({
+      hand: "76s",
+      combo: "6s7s",
+      availability,
+      conditionalProbability: 0.002,
+      equity: 0.665,
+      evBb: 12.55,
+      allocation: null,
+      actionEvBb: null,
+    });
+    const details = handComboDetails("76s", [ip], ["8h", "7d", "2c"]);
+    const live = details.filter((item) => item.reachable);
+    assert.deepEqual(
+      live.map((item) => item.combo),
+      ["7s6s"],
+    );
+    assert.deepEqual(live[0].row, ip);
+    assert.equal(details.filter((item) => item.blocked).length, 1);
+    assert.equal(
+      details.filter((item) => item.reason === "不在输入范围中").length,
+      2,
+    );
+  }
+});
+
+test("unknown reach is distinct from zero and explicit path exclusions", () => {
+  const status = (overrides: Partial<ResultRow>) =>
+    handComboDetails("AA", [row(overrides)], []).find((item) => item.row)!;
+  for (const conditionalProbability of [null, NaN, Infinity, -1, 1.2]) {
+    const item = status({ availability: "not-actor", conditionalProbability });
+    assert.equal(item.reachable, null);
+    assert.equal(item.reason, "当前组合数据未知");
+  }
+  assert.equal(status({ availability: "unknown" }).reachable, null);
+  for (const overrides of [
+    { availability: "not-actor", conditionalProbability: 0 },
+    { availability: "unreachable", conditionalProbability: null },
+  ]) {
+    const item = status(overrides);
+    assert.equal(item.reachable, false);
+    assert.equal(item.reason, "当前路径零到达");
+  }
+});
+
 test("range matrices infer missing hand labels without changing immutable input rows", () => {
   const rows = [
     { combo: "KhAc", conditionalProbability: 0.7, equity: 0.6, evBb: 2 },

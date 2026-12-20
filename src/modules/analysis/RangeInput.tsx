@@ -1,4 +1,4 @@
-import { useState, useRef, useEffect, useMemo } from "react";
+import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { allCombos, handClasses, type RangeWeights } from "../study/domain";
 import { parseRange, rangeText } from "./range-text";
 import { WorkbenchGuide } from "./WorkbenchGuide";
@@ -19,25 +19,6 @@ import {
 } from "./range-builder-model";
 import s from "./RangeInput.module.css";
 
-function previewRange(
-  { shape, upper, lower }: GeneratorSettings,
-  weights: RangeWeights,
-) {
-  try {
-    if (!upper || !lower || Number(upper) <= Number(lower))
-      throw Error("请输入非空范围，上限须大于下限");
-    return {
-      next: generateRange(shape, Number(upper), weights, Number(lower)),
-      issue: "",
-    };
-  } catch (e) {
-    return {
-      next: undefined,
-      issue: e instanceof Error ? e.message : String(e),
-    };
-  }
-}
-
 export function RangeInput({
   label,
   weights,
@@ -48,6 +29,7 @@ export function RangeInput({
   inline = false,
   onFocusChange,
   advanced,
+  studio,
 }: {
   label: string;
   weights: RangeWeights;
@@ -58,6 +40,21 @@ export function RangeInput({
   inline?: boolean;
   onFocusChange?: (value: boolean) => void;
   advanced?: React.ReactNode;
+  studio?: {
+    onPreviewChange: (on: boolean) => void;
+    undo?: () => void;
+    redo?: () => void;
+    constrain: (value: RangeWeights) => RangeWeights;
+    generate: (settings: GeneratorSettings) => RangeWeights;
+    generatorHint: string;
+    anchorPreview?: RangeWeights;
+    mix?: {
+      call: RangeWeights;
+      raise: RangeWeights;
+      base?: RangeWeights;
+      partial?: boolean;
+    };
+  };
 }) {
   const [focus, setFocus] = useState(false);
   const [selected, setSelected] = useState(0);
@@ -68,6 +65,12 @@ export function RangeInput({
   const [tool, setTool] = useState<"select" | "paint" | "erase">("select");
   const [stroke, setStroke] = useState<BrushPreview>();
   const [generating, setGenerating] = useState(false);
+  const reportPreview = studio?.onPreviewChange;
+  // The handoff button must be disabled in the first frame of a preview.
+  useLayoutEffect(() => {
+    reportPreview?.(generating);
+    return () => reportPreview?.(false);
+  }, [reportPreview, generating]);
   const [settings, setSettings] = useState<GeneratorSettings>({
     shape: "linear",
     upper: "15",
@@ -82,6 +85,29 @@ export function RangeInput({
     setStroke(undefined);
   }
   const sources = useRef<HTMLDivElement>(null);
+  const importPanel = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    function outside(e: PointerEvent) {
+      const node = sources.current;
+      if (!node || node.contains(e.target as Node)) return;
+      for (const item of node.querySelectorAll<HTMLDetailsElement>(
+        ":scope > details[open]",
+      ))
+        item.open = false;
+    }
+    document.addEventListener("pointerdown", outside);
+    return () => document.removeEventListener("pointerdown", outside);
+  }, []);
+  function saveRange() {
+    const panel = importPanel.current;
+    if (!panel) return;
+    for (const sibling of sources.current?.querySelectorAll<HTMLDetailsElement>(
+      ":scope > details[open]",
+    ) ?? [])
+      sibling.open = false;
+    panel.open = true;
+    panel.querySelector<HTMLInputElement>("input")?.focus();
+  }
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!expanded || inline) return;
@@ -106,14 +132,42 @@ export function RangeInput({
     onChange(next);
   }
   function step(redo: boolean) {
+    if (studio) {
+      if (!stroke && !generating) (redo ? studio.redo : studio.undo)?.();
+      return;
+    }
     const next = travelRange(history, redo);
     if (next === history || stroke || generating) return;
     setHistory(next);
     setMessage("");
     onChange(next.current);
   }
-  const preview = generating ? previewRange(settings, weights) : undefined;
-  const visible = stroke?.weights ?? preview?.next ?? weights;
+  const preview = useMemo(() => {
+    if (!generating) return;
+    const { shape, upper, lower } = settings;
+    try {
+      if (!upper || !lower) throw Error("请输入范围比例");
+      // The empty end of a drag is a preview, never a request to restore or clear the saved range.
+      if (Number(upper) <= Number(lower))
+        return {
+          next: {},
+          issue:
+            shape === "band" ? "截取上限须大于排除前段" : "目标覆盖率须大于 0%",
+        };
+      const next = studio
+        ? studio.constrain(studio.generate(settings))
+        : generateRange(shape, Number(upper), weights, Number(lower));
+      return { next, issue: "" };
+    } catch (e) {
+      return {
+        next: undefined,
+        issue: e instanceof Error ? e.message : String(e),
+      };
+    }
+  }, [generating, settings, weights, studio]);
+  const visible = stroke
+    ? (studio?.constrain(stroke.weights) ?? stroke.weights)
+    : (studio?.anchorPreview ?? preview?.next ?? weights);
   const cards = board.filter(Boolean);
   const blocked = useMemo(
     () =>
@@ -124,13 +178,17 @@ export function RangeInput({
       ),
     [board],
   );
-  let summary: ReturnType<typeof describeRange> | undefined,
-    boardError = "";
-  try {
-    summary = describeRange(visible, cards);
-  } catch (e) {
-    boardError = String(e);
-  }
+  const { summary, boardError } = useMemo(() => {
+    try {
+      return {
+        summary: describeRange(visible, board.filter(Boolean)),
+        boardError: "",
+      };
+    } catch (e) {
+      return { summary: undefined, boardError: String(e) };
+    }
+  }, [visible, board]);
+  const currentMass = useMemo(() => weightedCombos(weights), [weights]);
   const over = summary && summary.effectiveCount > maxCombos;
   const brush =
     generating || tool === "select"
@@ -280,7 +338,9 @@ export function RangeInput({
                   <button
                     aria-label="撤销范围编辑"
                     title="撤销范围编辑 (Ctrl+Z)"
-                    disabled={!history.past.length || !!stroke}
+                    disabled={
+                      (studio ? !studio.undo : !history.past.length) || !!stroke
+                    }
                     onClick={() => step(false)}
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -290,7 +350,10 @@ export function RangeInput({
                   <button
                     aria-label="重做范围编辑"
                     title="重做范围编辑 (Ctrl+Shift+Z)"
-                    disabled={!history.future.length || !!stroke}
+                    disabled={
+                      (studio ? !studio.redo : !history.future.length) ||
+                      !!stroke
+                    }
                     onClick={() => step(true)}
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -316,9 +379,11 @@ export function RangeInput({
                 <span title="公牌排除前，逐组合权重之和">
                   加权 <b>{amount(summary.raw)}</b>
                 </span>
-                <span title="剔除公牌阻断后，逐组合权重之和">
-                  有效加权 <b>{amount(summary.live)}</b>
-                </span>
+                {!studio && (
+                  <span title="剔除公牌阻断后，逐组合权重之和">
+                    有效加权 <b>{amount(summary.live)}</b>
+                  </span>
+                )}
               </div>
             )}
             {!generating && (
@@ -342,6 +407,7 @@ export function RangeInput({
           </div>
           <div className={s.workspace}>
             <RangeBuilderMatrix
+              mix={generating || stroke ? undefined : studio?.mix}
               label={label}
               weights={visible}
               blocked={blocked}
@@ -354,6 +420,7 @@ export function RangeInput({
             />
             {generating ? (
               <GeneratorControls
+                studioHint={studio?.generatorHint}
                 label={label}
                 settings={settings}
                 onSettings={setSettings}
@@ -364,11 +431,15 @@ export function RangeInput({
                     ? ""
                     : "没有有效组合，请调整范围或公共牌")
                 }
-                current={weightedCombos(weights)}
-                generated={summary?.raw ?? 0}
+                current={currentMass}
+                generated={preview?.next ? summary?.raw : undefined}
                 available={summary?.effectiveCount ?? 0}
                 onApply={() => {
-                  if (preview?.next)
+                  if (
+                    preview?.next &&
+                    !preview.issue &&
+                    summary?.effectiveCount
+                  )
                     commit(preview.next, "已应用 " + label + " 模拟范围");
                 }}
                 onCancel={() => setGenerating(false)}
@@ -434,7 +505,7 @@ export function RangeInput({
                   if (panel !== target) panel.open = false;
             }}
           >
-            <details className="study-range-import">
+            <details ref={importPanel} className="study-range-import">
               <summary>导入文本 / 我的范围预设</summary>
               <div className={s.importBody}>
                 <div>
@@ -471,10 +542,18 @@ export function RangeInput({
                 </div>
                 <RangePresetControls
                   weights={weights}
-                  onLoad={(next) => commit(next, "已加载命名范围预设")}
+                  onLoad={(next) =>
+                    commit(
+                      next,
+                      studio ? "已按行动线约束载入预设" : "已加载命名范围预设",
+                    )
+                  }
                 />
               </div>
             </details>
+            <button type="button" onClick={saveRange}>
+              保存范围预设
+            </button>
             <RangeStudioImport
               label={label}
               board={cards}
@@ -489,7 +568,9 @@ export function RangeInput({
               </span>
             ) : (
               <span className={s.legend}>
-                填充高度为原始均重 · ● 花色混合 · ／ 存在阻断
+                {studio?.mix
+                  ? "动作占到达范围比例 · ● 花色混合"
+                  : "填充高度为原始均重 · ● 花色混合 · ／ 存在阻断"}
               </span>
             )}
           </div>
