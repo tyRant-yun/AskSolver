@@ -61,6 +61,7 @@ import { exactFlopWeights, flopBoardKey } from "./flop-report-math.ts";
 import { pageAttribution } from "../../src/modules/analysis/attribution-pages.ts";
 import { explicitRiverSchema } from "../../contracts/solver/river-tree.ts";
 import { readResidentStudy, residentStudyCandidates, residentStudyMedia } from "../engines/resident-study.ts";
+import { OfflineStudies } from "./offline-study.ts";
 import { startEngine } from "../engines/process-runner.ts";
 import { assessCpuMemory } from "../engines/host-memory.ts";
 import { cudaWorkerFromEnvironment } from "../engines/cuda-worker.ts";
@@ -168,6 +169,7 @@ const demand = (condition: unknown, code: string, message: string) => {
 };
 
 export class RealAnalysisService {
+  readonly offlineStudies = new OfflineStudies(() => !this.store.state.independent && !this.stopped);
   private readonly residentStudies = new Map<string, ReturnType<typeof readResidentStudy>>();
 
   private openResidentStudy(s: RuntimeState, solution: RealSolution) {
@@ -408,6 +410,7 @@ export class RealAnalysisService {
     this.closing = Promise.allSettled([
       run?.result,
       closeResidentQueries(),
+      this.offlineStudies.close(),
     ]).then(() => {});
     return this.closing;
   }

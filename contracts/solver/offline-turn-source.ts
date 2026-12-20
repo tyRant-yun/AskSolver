@@ -28,10 +28,10 @@ export type OfflineTurnRow = {
   compatibleMass: number;
   allocation: number[] | null;
   conditionalLineReach?: number | null;
-  equity: null;
-  evBb: null;
-  actionEvBb: null;
-  availability: "available" | "unreachable" | "not-actor";
+  equity: number | null;
+  evBb: number | null;
+  actionEvBb: number[] | null;
+  availability: "available" | "unreachable" | "not-actor" | "dead";
 };
 
 export type OfflinePriorAction = {
@@ -46,7 +46,7 @@ export type OfflineActionHistory = {
   fullProduct: number | null;
   priorAction?: OfflinePriorAction;
 };
-export type OfflineTurnView = {
+type OfflinePosition = {
   sourceKind: "offline-turn-policy/1";
   fixedOopFirstCheck: boolean;
   conditionalStudy?: { rounds: number; halfNashConvCbb: number; rootPotBb: number; flopPrefix?: "check-check" };
@@ -66,7 +66,6 @@ export type OfflineTurnView = {
   kind: "decision" | "chance" | "river" | "fold" | "terminal";
   publicBoard: string[];
   potBb: number;
-  stacksBb: [number, number];
   steps: {
     action: string;
     sizeCbb: number;
@@ -82,22 +81,42 @@ export type OfflineTurnView = {
   turnPath: number[] | null;
   menu?: OfflineTurnMenu[];
   rows?: OfflineTurnRow[];
-  actor?: 0 | 1;
+  actor?: 0 | 1 | null;
   player?: 0 | 1;
   investedBb?: number[];
   reachCombos?: number | number[];
   /** Original per-seat mass, after the fifth-card blockers and all archived actions. */
   riverEntryMass?: readonly [number, number];
   code?: "RIVER_RESOLVE_REQUIRED";
-  nonterminalEv: "NOT_MATERIALIZED";
   terminalEvBb?: [number, number];
   usedNoSolver: true;
+};
+type PolicyView = OfflinePosition & {
+  nonterminalEv: "NOT_MATERIALIZED";
+  stacksBb: [number, number];
   readStats: {
     policyBlockSize: number;
     verifiedPolicyBlocks: number;
     totalBlocks: number;
   };
 };
+
+export type ArchivedStudyView = OfflinePosition & {
+  kind: "decision" | "chance" | "terminal";
+  nonterminalEv: "ARCHIVED";
+  stacksBb: [number, number] | null;
+  study: Pick<import("./offline-study").StudyMeta,
+    "gameId"|"contextId"|"scope"|"mode"|"analysis"|"units"|"provenance"|"nodeLock"> & {
+    path: (string|number)[];
+    actions: string[];
+    absoluteReach: number;
+    evBb: [number|null,number|null];
+    equity: [number|null,number|null];
+    eqr: [number|null,number|null];
+  };
+  blockedRows: OfflineTurnRow[];
+};
+export type OfflineTurnView = PolicyView | ArchivedStudyView;
 
 export type OfflineShowdownEquity = {
   identity: string;
@@ -174,7 +193,7 @@ export type OfflineTurnApi = {
     key: string,
     path: string | null,
     player?: 0 | 1 | null,
-  ) => OfflineTurnView;
+  ) => PolicyView;
 };
 
 /** Exact physical flop lookup: normalize notation and order, never rename suits. */

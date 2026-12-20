@@ -3,7 +3,7 @@ import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const repo = "tyRant-yun/poker_coach";
+const repo = "tyRant-yun/riverline";
 const branch = "main";
 const sha = (v) => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
 const gate = (ok, why) => { if (!ok) throw new Error(why); };

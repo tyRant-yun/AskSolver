@@ -82,7 +82,9 @@ export function buildOfflineRangeDetails(
   const board=views[0].publicBoard;
   const conditional=views[0].conditionalStudy!==undefined;
   if(conditional!==(views[1].conditionalStudy!==undefined))return invalid("mixed archive scope");
-  const dead=boardCards(board,conditional);
+  const archived=views[0].nonterminalEv==="ARCHIVED";
+  if(archived!==(views[1].nonterminalEv==="ARCHIVED"))return invalid("mixed archive scope");
+  const dead=boardCards(board,conditional||archived);
   const legal=classLegality(dead);
   const parsed=slots.map(seat=>parseRows(views[seat] as SideView,dead));
   const compatible=parsed.map(side=>new Float64Array(side.length));
@@ -121,14 +123,14 @@ export function buildOfflineRangeDetails(
       bin.weightedReachCombos+=r.ownReachWeight;bin.jointMass+=joint;
       weightedReachCombos+=r.ownReachWeight;cell.weightedReachCombos+=r.ownReachWeight;
       if(r.ownReachWeight>0){positiveReachCombos++;cell.positiveReachCombos++;}
-      const equity=joint>0?joined.values.get(r.key)??null:null;
+      const equity=joint>0?(archived?r.equity:joined.values.get(r.key)??null):null;
       if(joint>0){
         jointSupportCombos++;cell.jointSupportCombos++;cell.jointMass+=joint;
         if(equity!==null){eqMass+=joint;eqValue+=joint*equity;}
       }
       return {combo:r.combo,hand,ownReachWeight:r.ownReachWeight,compatibleMass:joint,
         conditionalProbability:probability,allocation:r.allocation,equity,
-        availability:r.availability,evBb:null,actionEvBb:null};
+        availability:r.availability,evBb:archived?r.evBb:null,actionEvBb:archived?r.actionEvBb:null};
     });
     for(const cell of cells.values()){
       cell.reachDensity=cell.weightedReachCombos/cell.legalCombos;
@@ -140,8 +142,8 @@ export function buildOfflineRangeDetails(
     const equitySegments=complete?distributionSegments(rows,"equity"):null;
     if(equitySegments?.length)equitySegments[equitySegments.length-1].x1=1;
     return {rows,cells:[...cells.values()],strength,positiveReachCombos,weightedReachCombos,jointSupportCombos,
-      meanEquity,equityCoverage:joined.status==="valid"&&z>0?eqMass/z:null,
-      equityStatus:complete?"ready" as const:joined.status==="valid"?"partial" as const:joined.status,equitySegments};
+      meanEquity,equityCoverage:(archived||joined.status==="valid")&&z>0?eqMass/z:null,
+      equityStatus:complete?"ready" as const:archived||joined.status==="valid"?"partial" as const:joined.status,equitySegments};
   }
   const seats=[summarize(0),summarize(1)] as const;
   if(seats[0].meanEquity!==null&&seats[1].meanEquity!==null&&
@@ -150,5 +152,7 @@ export function buildOfflineRangeDetails(
   const series:[RangeDistributionSeries,RangeDistributionSeries]=[
     {label:"OOP",rows:seats[0].rows},{label:"IP",rows:seats[1].rows},
   ];
-  return {siteKey,board:[...board],jointMass:mass[0],seats,series,evAvailable:false as const,eqrAvailable:false as const};
+  const evAvailable=archived&&mass[0]>0&&seats.every(s=>s.rows.every(r=>!r.compatibleMass||r.evBb!==null));
+  const eqrAvailable=evAvailable&&views[0].nonterminalEv==="ARCHIVED"&&views[0].study.eqr.every(v=>v!==null);
+  return {siteKey,board:[...board],jointMass:mass[0],seats,series,evAvailable,eqrAvailable};
 }
