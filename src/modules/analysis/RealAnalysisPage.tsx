@@ -442,8 +442,9 @@ function ResearchPage() {
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [huToolsOpen]);
+  const recordState = useLocation().state?.recordQuery;
   const [recordsOpen, setRecordsOpen] = useState(
-    new URLSearchParams(location.search).has("records"),
+    !!recordState || new URLSearchParams(location.search).has("records"),
   );
   const routeSession = useRef(
     new URLSearchParams(location.search).get("session"),
@@ -2643,15 +2644,13 @@ function ResearchPage() {
                 </a>
               )}
             <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
-            {practiceSource && !research && (
+            {practiceSource && !research && !isPracticeOrigin && (
               <a
                 href={
-                  isPracticeOrigin
-                    ? practiceBack
-                    : "/hands?hand=" +
-                      encodeURIComponent(practiceSource.handId) +
-                      "&decision=" +
-                      practiceSource.sequence
+                  "/hands?hand=" +
+                  encodeURIComponent(practiceSource.handId) +
+                  "&decision=" +
+                  practiceSource.sequence
                 }
               >
                 返回原手牌

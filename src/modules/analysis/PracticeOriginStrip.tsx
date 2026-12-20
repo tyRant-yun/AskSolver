@@ -44,8 +44,8 @@ export function PracticeOriginStrip({
           </span>
           <span>行动前底池 {snapshot.pot / 100} bb</span>
           <span>
-            本街起点底池 {(root?.pot ?? 0) / 100} bb · 有效后手{" "}
-            {(root?.stack ?? 0) / 100} bb
+            本街起点底池 {root ? root.pot / 100 + " bb" : "—"} · 有效后手{" "}
+            {root ? root.stack / 100 + " bb" : "—"}
           </span>
         </div>
         <p>

@@ -2,6 +2,12 @@
    Keep the older material presets available through the appearance switch. */
 .riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual] {
   --rl-accent: #ed5934;
+  --rl-oop: #1d60a5;
+  --rl-ip: #87631b;
+  &[data-hu-visual="matte"] {
+    --rl-oop: #83c6ff;
+    --rl-ip: #f6c677;
+  }
   --rl-rule: color-mix(in srgb, var(--study-text) 13%, var(--study-panel));
   --rl-wash: color-mix(in srgb, var(--study-text) 5%, var(--study-panel));
   --rl-shade: color-mix(in srgb, var(--rl-accent) 10%, var(--study-panel));
@@ -83,6 +89,7 @@
   justify-content: center;
 }
 .rl-archive {
+  box-sizing: border-box;
   padding: 0 8px;
   background: var(--study-bg);
   min-height: 100dvh;
@@ -506,34 +513,150 @@
         }
       }
 
-      /* The legacy 901–1120px layout moves the summary above the two
-         matrices. Reserve its row even in tall or scaled windows. */
+      & .hu-inspector .hu-scroll {
+        scrollbar-width: thin;
+        scrollbar-color: var(--rl-rule) transparent;
+      }
+      & .rl-preview-hint {
+        font-size: 12px;
+        padding-left: 6px;
+        color: var(--hu-focus);
+      }
+      & .rl-frequency {
+        position: relative;
+        min-width: 4.2em;
+        font-weight: 630;
+      }
+      & .rl-frequency i {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        height: 3px;
+        border-radius: 1px;
+      }
       @media (min-width: 901px) and (max-width: 1120px) {
         & .hu-combo-values {
           grid-template-columns: minmax(76px, 1fr) 0.9fr 1.25fr !important;
         }
+      }
+      /* A short window can scroll the central column. Expanded charts always use the full column. */
+      & .hu-center .hu-scroll:has(> .hu-detail-chart-switch) {
+        --rl-chart-height: 100%;
+        --rl-chart-expanded-height: 100%;
+        display: grid !important;
+        grid-template-columns: minmax(0, 1fr) !important;
+        grid-template-rows: minmax(233px, 0.94fr) auto minmax(268px, 1fr) !important;
+        gap: 0 !important;
+        padding: 4px var(--inset) var(--inset) !important;
+        scrollbar-width: thin;
+        & .rl-compare-focus {
+          margin-left: auto !important;
+        }
+        &:has(.study-chart-expanded, .rl-compare-focus[aria-pressed="true"]) {
+          grid-template-rows: auto minmax(300px, 1fr) !important;
+          & .hu-range-top {
+            display: none !important;
+          }
+        }
         & .hu-range-top {
           height: auto !important;
-          min-height: 328px !important;
-          grid-template-rows: auto minmax(250px, 1fr) !important;
+          min-height: 0 !important;
+          gap: clamp(6px, 0.66vw, 14px) !important;
+          @media (min-width: 1121px) {
+            grid-template-columns:
+              minmax(0, 1fr) clamp(144px, 11.6vw, 224px)
+              minmax(0, 1fr) !important;
+          }
         }
-      }
-      @media (max-height: 680px) {
-        & .hu-range-top {
-          height: 328px !important;
-          min-height: 328px !important;
+        & .hu-detail-chart-switch {
+          gap: 4px !important;
+          padding: 6px 0 !important;
+        }
+        & .hu-detail-chart-switch button {
+          background: transparent !important;
+          border: 0 !important;
+          box-shadow: none !important;
+          color: var(--study-muted) !important;
+          font-size: clamp(12px, 0.8vw, 14px) !important;
+          padding: 4px 10px !important;
+          border-radius: 5px !important;
+          min-height: 28px !important;
+        }
+        & .hu-detail-chart-switch button:hover {
+          background: var(--rl-wash) !important;
+        }
+        & .hu-detail-chart-switch button[aria-pressed="true"] {
+          color: var(--hu-focus) !important;
+          background: var(--rl-shade) !important;
+          font-weight: 650 !important;
+        }
+        & :is(.hu-equity-buckets, .hu-strength-compare) {
+          align-self: start;
+        }
+        @media (max-width: 1120px) {
+          grid-template-rows: minmax(256px, 0.94fr) auto minmax(254px, 1fr) !important;
+          & .hu-range-top {
+            grid-template-rows: auto minmax(201px, 1fr) !important;
+          }
         }
       }
       & .hu-range-top .hu-range-summary {
-        font-size: clamp(11px, 0.8vw, 14px) !important;
-        line-height: 1.5 !important;
-        row-gap: 6px !important;
+        font-size: clamp(11px, 0.79vw, 15px) !important;
+        line-height: 1.45 !important;
+        row-gap: 4px !important;
+        align-items: center;
+        & > * {
+          padding-block: 3px;
+          min-width: 0;
+        }
+        & b:nth-child(1) {
+          color: var(--rl-oop) !important;
+        }
+        & b:nth-child(3) {
+          color: var(--rl-ip) !important;
+        }
+        & span:nth-child(3n + 2) {
+          color: var(--study-muted) !important;
+          font-size: 0.91em !important;
+        }
+        & span:not(:nth-child(3n + 2)) {
+          font-weight: 620;
+          color: var(--study-text) !important;
+        }
+        @media (min-width: 1121px) {
+          grid-template-columns: 1fr max-content 1fr !important;
+          padding-top: 0 !important;
+          & > * {
+            border-bottom: 1px solid var(--rl-rule);
+          }
+          & b:nth-child(2) {
+            font-size: 0.85em;
+          }
+        }
+        @media (max-width: 1120px) {
+          line-height: 1.23 !important;
+          row-gap: 1px !important;
+          & > * {
+            padding: 0;
+          }
+          background: var(--rl-wash);
+          border-radius: 4px;
+          padding: 3px !important;
+        }
+      }
+      & .hu-range-grid:first-child header strong {
+        color: var(--rl-oop) !important;
+      }
+      & .hu-range-grid:nth-child(2) header strong {
+        color: var(--rl-ip) !important;
       }
       & .hu-range-grid header :is(strong, select) {
         font-size: 13px !important;
       }
       & .hu-range-grid [data-matrix-metric] button:not(:has(small)) > span {
-        font-size: clamp(10px, 0.88vw, 14px) !important;
+        font-size: clamp(10px, 0.8vw, 14px) !important;
+        letter-spacing: -0.01em !important;
+        font-weight: 580 !important;
         line-height: 1 !important;
       }
       & .hu-range-grid [data-matrix-metric] button:not(:has(small)) {
@@ -602,6 +725,7 @@
         text-shadow: 0 1px 2px #ffffff50 !important;
       }
       & .rl-matrix-summary {
+        font-size: clamp(11px, 0.81vw, 14px) !important;
         display: flex !important;
         gap: 12px !important;
         color: var(--study-text) !important;
@@ -614,7 +738,7 @@
         padding-left: 4px;
       }
       & .hu-main-matrix > [aria-label="矩阵色标"] {
-        font-size: 11px !important;
+        font-size: clamp(11px, 0.81vw, 14px) !important;
         color: var(--study-muted) !important;
         margin: 5px 0 !important;
         line-height: 1.4 !important;
@@ -818,6 +942,19 @@
       & .hu-combos[data-live] article > button {
         font-weight: 600 !important;
       }
+      & .hu-combos[data-live] article:has(button) {
+        position: relative;
+      }
+      & .hu-combos[data-live] article > button::after {
+        content: "";
+        position: absolute;
+        inset: 0;
+        border-radius: 4px;
+      }
+      & .hu-combos[data-live] article > button:focus-visible::after {
+        outline: 2px solid var(--hu-focus);
+        outline-offset: -2px;
+      }
       & .hu-combos[data-live] article > button:hover {
         text-decoration: underline !important;
       }
@@ -825,7 +962,8 @@
         margin: 0 0 7px !important;
       }
       & .hu-inspector-label > b {
-        font-size: 14px !important;
+        color: var(--study-text) !important;
+        font-size: clamp(14px, 1vw, 18px) !important;
       }
       & .hu-combo-values {
         display: grid !important;
@@ -1155,9 +1293,72 @@
         0 1px 2px #121617,
         0 0 4px #0d1214 !important;
     }
+    &.rl-archive {
+      padding-bottom: 8px !important;
+    }
     &.rl-archive .hu-research-workbench {
       height: calc(100dvh - var(--hu-y, 94px) - 8px) !important;
       min-height: 460px !important;
+    }
+    @media (min-width: 1500px) and (min-height: 780px) {
+      & .rl-source,
+      & .rl-source :is(button, strong),
+      & .rl-node-readings > span,
+      & .rl-node-readings :is(strong, b) {
+        font-size: 14px !important;
+      }
+      & .hu-research-workbench {
+        --row: clamp(36px, 4.1vh, 48px);
+        &
+          :is(.hu-tabs, .rl-table-tools, .hu-players, .hu-active-node, .rl-line)
+          button,
+        & .hu-tabs button[data-hu-view],
+        & .hu-tabs select,
+        & .rl-actions .rl-choice span {
+          font-size: clamp(14px, 0.82vw, 16px) !important;
+        }
+        &
+          :is(
+            .rl-line button > span:first-child,
+            .rl-hand-count,
+            .hu-combo-values small,
+            .hu-players button small,
+            .hu-active-node header span,
+            .rl-choice small,
+            .rl-actions header,
+            .hu-combos[data-live] article > span,
+            .hu-combos[data-live] article button
+          ) {
+          font-size: 13px !important;
+        }
+        & .hu-tabs {
+          min-height: 46px !important;
+          gap: 8px !important;
+        }
+        &
+          :is(
+            .hu-board-card > div:first-child,
+            .hu-active-node header,
+            .hu-path > header,
+            .rl-table-tools b
+          ) {
+          font-size: 16px !important;
+        }
+        & .hu-board-card [data-suit] {
+          font-size: 20px !important;
+        }
+        & .hu-inspector :is(.hu-combos, .hu-combo-values) [data-suit] {
+          font-size: 15px !important;
+          width: 34px !important;
+          height: 25px !important;
+        }
+        & .hu-inspector .hu-combos[data-live] article {
+          min-height: 34px !important;
+        }
+        & .rl-choice button:last-child {
+          width: 40px;
+        }
+      }
     }
     @media (max-width: 1250px) {
       & .hu-research-workbench {
@@ -1288,6 +1489,310 @@
           height: 580px !important;
         }
       }
+    }
+  }
+}
+
+@layer study-layout {
+  .riverline-study .study-drawer:has(.rl-record-fields) {
+    & .rl-record-fields {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      gap: 12px;
+      margin: 16px 0 8px;
+      padding: 0;
+      border: 0;
+      min-width: 0;
+    }
+    & label {
+      display: grid !important;
+      margin: 0 !important;
+      gap: 6px;
+      font-size: 13px;
+      color: var(--study-muted);
+      min-width: 0;
+    }
+    & :is(select, input[type="search"]) {
+      width: 100% !important;
+      min-width: 0 !important;
+      font-size: 14px !important;
+    }
+    & label:has([type="checkbox"]) {
+      grid-column: span 2;
+      display: flex !important;
+      flex-direction: row !important;
+      margin: 0 !important;
+      align-items: center;
+      gap: 6px;
+    }
+    & input[type="checkbox"] {
+      width: 16px !important;
+      height: 16px !important;
+      min-height: 0 !important;
+      margin: 0;
+      accent-color: var(--hu-focus);
+      display: inline-block !important;
+    }
+    & fieldset button {
+      grid-column: 4;
+      justify-self: end;
+      align-self: center;
+    }
+    & .rl-record-results {
+      margin-bottom: 18px;
+      font-variant-numeric: tabular-nums;
+      & > p {
+        color: var(--study-muted);
+        font-size: 13px;
+      }
+      & > button,
+      & .rl-record-cols {
+        display: grid !important;
+        grid-template-columns: 1.18fr 1fr 1fr 1fr 0.7fr;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px !important;
+        text-align: left !important;
+        width: 100%;
+        border: 0 !important;
+        border-radius: 0 !important;
+        border-bottom: 1px solid var(--rl-rule) !important;
+        line-height: 1.5 !important;
+      }
+      & > button {
+        background: transparent !important;
+        font-size: 14px !important;
+        height: auto !important;
+      }
+      & > button:is(:hover, :focus-visible) {
+        background: var(--rl-shade) !important;
+      }
+      & :is(time, small) {
+        display: block;
+        font-size: 12px;
+        color: var(--study-muted);
+      }
+      & [data-marked="true"],
+      & b {
+        color: var(--hu-focus) !important;
+      }
+      & [data-net],
+      & b,
+      & .rl-record-cols span:last-child {
+        text-align: right;
+      }
+      & [data-net="win"] {
+        color: light-dark(#107047, #68dc99);
+      }
+      & .rl-record-cols {
+        font-size: 12px;
+        color: var(--study-muted);
+        background: var(--rl-wash);
+      }
+    }
+    & .rl-no-records {
+      padding: 48px 12px;
+      text-align: center;
+      background: var(--rl-wash);
+      border-radius: 6px;
+    }
+    @media (max-width: 600px) {
+      & .rl-record-fields {
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+      }
+      & label:has([type="checkbox"]),
+      & fieldset button {
+        grid-column: auto;
+      }
+      & .rl-record-results :is(.rl-record-cols, button) {
+        grid-template-columns: 1fr 1fr 1fr !important;
+        gap: 6px;
+      }
+      &
+        .rl-record-results
+        > :is(.rl-record-cols, button)
+        > :is(:nth-child(3), :nth-child(5)) {
+        display: none;
+      }
+    }
+  }
+}
+
+@layer study-layout {
+  .riverline-study.riverline-hu-product {
+    & .hu-inspector-label .rl-scope-caption {
+      display: block !important;
+      font-size: 12px !important;
+      color: var(--study-muted) !important;
+      margin-top: 4px;
+    }
+    & .hu-combo-summary {
+      font-size: clamp(12px, 0.84vw, 15px) !important;
+      font-variant-numeric: tabular-nums;
+    }
+    & .hu-combo-summary tbody tr:hover {
+      background: var(--rl-wash);
+    }
+    & .hu-combo-summary tbody td:first-child button {
+      background: transparent !important;
+      border: 0 !important;
+      padding: 3px !important;
+    }
+    & .hu-combo-summary tbody td:first-child button:hover {
+      background: var(--rl-shade) !important;
+    }
+    & .hu-combo-summary tbody td {
+      font-size: inherit !important;
+      padding: 4px !important;
+      border-bottom: 1px solid var(--rl-rule) !important;
+    }
+    & .hu-combo-summary thead th {
+      position: sticky;
+      top: 0;
+      background: var(--study-panel) !important;
+      z-index: 1;
+    }
+    & .hu-practice-origin {
+      background: var(--study-panel);
+      border-radius: 6px;
+      padding: 5px 10px !important;
+      align-items: center;
+      gap: 8px;
+    }
+    & .hu-practice-origin:has(details[open]) {
+      max-height: min(30dvh, 160px);
+    }
+    & .hu-practice-origin summary {
+      font-size: 14px !important;
+      color: var(--study-text) !important;
+    }
+    & .hu-practice-origin details {
+      padding: 0 !important;
+      margin: 0 !important;
+    }
+    & .hu-practice-origin-actions a,
+    .study-hand-context > header > a {
+      font-weight: 600;
+      color: var(--hu-focus);
+    }
+    & .study-hand-context {
+      font-variant-numeric: tabular-nums;
+      font-size: clamp(13px, 0.85vw, 16px);
+      & > header strong {
+        font-size: 1.13em;
+      }
+      & .study-hand-axis {
+        padding: 12px 0;
+        scrollbar-width: thin;
+      }
+      & .study-hand-axis button {
+        min-width: max-content !important;
+        padding: 7px 12px !important;
+        gap: 5px !important;
+        font-size: 1em !important;
+        background: var(--study-panel) !important;
+      }
+      & .study-hand-axis button:is(:hover, [aria-pressed="true"]) {
+        background: var(--rl-shade) !important;
+      }
+      & .study-hand-axis small {
+        font-size: 0.92em !important;
+        color: var(--study-muted) !important;
+      }
+      & .study-hand-selection {
+        font-size: 1em;
+        gap: 8px 12px;
+      }
+      & .study-hand-selection label {
+        margin-left: auto !important;
+      }
+      & .study-hand-replay {
+        padding: 0;
+        margin-top: 10px;
+        margin-bottom: 4px;
+        border: 0;
+        gap: 12px 20px;
+      }
+      & .rl-replay-facts {
+        display: flex;
+        align-items: flex-start;
+        gap: 18px;
+        background: #203d3d;
+        border-radius: 7px;
+        color: white;
+        padding: 10px 18px;
+        flex-wrap: wrap;
+      }
+      & .rl-replay-facts small {
+        display: block;
+        color: #d4ebe3 !important;
+        font-size: 12px;
+        margin-bottom: 5px;
+      }
+      & .rl-replay-facts strong {
+        display: block;
+        color: #fff;
+        font-size: 22px;
+        line-height: 44px;
+      }
+      & .rl-replay-facts [data-suit] {
+        font-size: 17px !important;
+        width: 32px !important;
+        height: 44px !important;
+        box-shadow: none !important;
+        border: 0 !important;
+        border-radius: 4px !important;
+      }
+      & .rl-replay-stacks {
+        display: grid !important;
+        gap: 2px;
+        flex: 1;
+        min-width: 260px;
+      }
+      & .rl-replay-stacks > span {
+        display: grid;
+        grid-template-columns: 4em 1fr 1fr;
+        align-items: center;
+        border-bottom: 1px solid var(--rl-rule);
+        padding: 7px 0;
+        gap: 8px;
+      }
+      & .rl-replay-stacks > span > span {
+        text-align: right;
+      }
+      & .rl-replay-nav {
+        display: flex;
+        gap: 7px;
+        align-items: center;
+        flex-wrap: wrap;
+      }
+      & .rl-replay-nav details {
+        flex-basis: 100%;
+      }
+    }
+    & .study-range-switch strong {
+      font-size: clamp(13px, 0.88vw, 16px) !important;
+    }
+    & .study-range-switch button span {
+      font-size: clamp(11px, 0.78vw, 14px) !important;
+      color: var(--study-muted) !important;
+    }
+    & .study-situation-about {
+      background: var(--study-panel) !important;
+    }
+    & .study-situation-about :is(label, input) {
+      font-size: clamp(13px, 0.83vw, 15px) !important;
+    }
+    & .study-situation-about h3 {
+      font-size: clamp(15px, 0.95vw, 18px) !important;
+    }
+    & .study-editor > header h2 {
+      font-size: clamp(16px, 1.08vw, 20px) !important;
+    }
+    & [data-suit] > b {
+      font-family: "Segoe UI Variable", "Segoe UI", sans-serif !important;
+      font-weight: 720 !important;
+      line-height: 1 !important;
     }
   }
 }

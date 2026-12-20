@@ -4,7 +4,8 @@ import { parseRange, rangeText } from "./range-text";
 import { WorkbenchGuide } from "./WorkbenchGuide";
 import { RangeStudioImport } from "./RangeStudioImport";
 import { RangePresetControls } from "./RangePresetControls";
-import { RangeBuilderMatrix } from "./RangeBuilderMatrix";
+import { RangeBuilderMatrix, type BrushPreview } from "./RangeBuilderMatrix";
+import { historyFor, recordRange, travelRange } from "./range-builder-history";
 import {
   amount,
   BrushControls,
@@ -64,16 +65,23 @@ export function RangeInput({
   const [expanded, setExpanded] = useState(false);
   const [text, setText] = useState("");
   const [message, setMessage] = useState("");
-  const [paint, setPaint] = useState(false);
-  const [stroke, setStroke] = useState<RangeWeights>();
+  const [tool, setTool] = useState<"select" | "paint" | "erase">("select");
+  const [stroke, setStroke] = useState<BrushPreview>();
   const [generating, setGenerating] = useState(false);
   const [settings, setSettings] = useState<GeneratorSettings>({
     shape: "linear",
     upper: "15",
     lower: "0",
   });
-  const [history, setHistory] = useState<RangeWeights[]>([]);
-  const [future, setFuture] = useState<RangeWeights[]>([]);
+  const [previous, setHistory] = useState(() => historyFor(weights));
+  const history = historyFor(weights, previous);
+  if (history !== previous) {
+    setHistory(history);
+    setMessage("");
+    setGenerating(false);
+    setStroke(undefined);
+  }
+  const sources = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!expanded || inline) return;
@@ -92,22 +100,20 @@ export function RangeInput({
   function commit(next: RangeWeights, notice = "") {
     setGenerating(false);
     setMessage(notice);
-    if (!error && allCombos.every((c) => (weights[c] ?? 0) === (next[c] ?? 0)))
-      return;
-    setHistory((old) => [...old.slice(-49), weights]);
-    setFuture([]);
+    const updated = recordRange(history, next);
+    if (!error && updated === history) return;
+    setHistory(updated);
     onChange(next);
   }
   function step(redo: boolean) {
-    const next = redo ? future[0] : history.at(-1);
-    if (!next || stroke || generating) return;
-    setHistory(redo ? [...history, weights] : history.slice(0, -1));
-    setFuture(redo ? future.slice(1) : [weights, ...future]);
+    const next = travelRange(history, redo);
+    if (next === history || stroke || generating) return;
+    setHistory(next);
     setMessage("");
-    onChange(next);
+    onChange(next.current);
   }
   const preview = generating ? previewRange(settings, weights) : undefined;
-  const visible = stroke ?? preview?.next ?? weights;
+  const visible = stroke?.weights ?? preview?.next ?? weights;
   const cards = board.filter(Boolean);
   const blocked = useMemo(
     () =>
@@ -127,23 +133,44 @@ export function RangeInput({
   }
   const over = summary && summary.effectiveCount > maxCombos;
   const brush =
-    paint &&
-    !generating &&
-    percent !== "" &&
-    Number(percent) >= 0 &&
-    Number(percent) <= 100
-      ? Number(percent) * 100
-      : undefined;
+    generating || tool === "select"
+      ? undefined
+      : tool === "erase"
+        ? 0
+        : percent !== "" && Number(percent) >= 0 && Number(percent) <= 100
+          ? Number(percent) * 100
+          : undefined;
   const hand = handClasses[selected];
   return (
     <section
       className={s.editor}
       aria-label={label + "图形范围"}
       onKeyDown={(e) => {
+        if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target))
+          return;
+        if (e.defaultPrevented || e.nativeEvent.isComposing || e.altKey) return;
+        if (e.key === "Escape") {
+          const source = sources.current?.querySelector<HTMLDetailsElement>(
+            ":scope > details[open]",
+          );
+          if (generating) setGenerating(false);
+          else if (focus) changeFocus(false);
+          else if (source) {
+            source.open = false;
+            source.querySelector("summary")?.focus();
+          } else if (tool !== "select") setTool("select");
+          else return;
+          e.preventDefault();
+          e.stopPropagation();
+          return;
+        }
         if (
-          e.target instanceof HTMLInputElement ||
+          (e.target instanceof HTMLInputElement &&
+            e.target.type !== "checkbox") ||
           e.target instanceof HTMLTextAreaElement ||
-          e.target instanceof HTMLSelectElement
+          e.target instanceof HTMLSelectElement ||
+          (e.target instanceof HTMLElement && e.target.isContentEditable) ||
+          generating
         )
           return;
         if (
@@ -151,6 +178,7 @@ export function RangeInput({
           ["z", "y"].includes(e.key.toLowerCase())
         ) {
           e.preventDefault();
+          e.stopPropagation();
           step(e.shiftKey || e.key.toLowerCase() === "y");
         }
       }}
@@ -216,20 +244,43 @@ export function RangeInput({
             </div>
             {!generating && (
               <>
-                <label className={s.paint}>
-                  <input
-                    type="checkbox"
-                    aria-label="拖动批量赋权"
-                    checked={paint}
-                    onChange={(e) => setPaint(e.target.checked)}
-                  />
-                  拖绘{focus && paint ? " " + percent + "%" : ""}
-                </label>
+                <div className={s.tools}>
+                  <label
+                    className={s.paint}
+                    title="左键拖绘，右键临时擦除，Esc 取消当前笔画"
+                  >
+                    <input
+                      type="checkbox"
+                      aria-label="拖动批量赋权"
+                      checked={tool === "paint"}
+                      onChange={(e) =>
+                        setTool(e.target.checked ? "paint" : "select")
+                      }
+                    />
+                    <svg aria-hidden="true" viewBox="0 0 20 20">
+                      <path d="m4 12 9-9a2.6 2.6 0 0 1 4 4l-9 9-5 1zM11 5l4 4M4 12l4 4" />
+                    </svg>
+                    拖绘{focus && tool === "paint" ? " " + percent + "%" : ""}
+                  </label>
+                  <button
+                    aria-label="拖绘擦除"
+                    aria-pressed={tool === "erase"}
+                    title="拖动擦除牌类，再次点击退出"
+                    onClick={() =>
+                      setTool(tool === "erase" ? "select" : "erase")
+                    }
+                  >
+                    <svg aria-hidden="true" viewBox="0 0 20 20">
+                      <path d="m3 11 8-8 6 6-8 8H7l-4-4zM6 8l6 6m-4 3h9" />
+                    </svg>
+                    擦除
+                  </button>
+                </div>
                 <div className={s.history}>
                   <button
                     aria-label="撤销范围编辑"
                     title="撤销范围编辑 (Ctrl+Z)"
-                    disabled={!history.length || !!stroke}
+                    disabled={!history.past.length || !!stroke}
                     onClick={() => step(false)}
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -239,7 +290,7 @@ export function RangeInput({
                   <button
                     aria-label="重做范围编辑"
                     title="重做范围编辑 (Ctrl+Shift+Z)"
-                    disabled={!future.length || !!stroke}
+                    disabled={!history.future.length || !!stroke}
                     onClick={() => step(true)}
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -297,6 +348,7 @@ export function RangeInput({
               selected={selected}
               onSelect={setSelected}
               brush={brush}
+              preview={stroke}
               onPreview={setStroke}
               onCommit={commit}
             />
@@ -329,7 +381,12 @@ export function RangeInput({
                   hand={hand}
                   blocked={blocked}
                   value={percent}
-                  onValue={setPercent}
+                  brush={brush}
+                  stroke={stroke}
+                  onValue={(v) => {
+                    setPercent(v);
+                    if (tool === "erase") setTool("paint");
+                  }}
                   onApply={(combos, w) => {
                     const next = { ...weights };
                     for (const c of combos) next[c] = w;
@@ -345,11 +402,6 @@ export function RangeInput({
               ）
             </div>
           )}
-          {message && (
-            <div role="status" className={s.notice}>
-              {message}
-            </div>
-          )}
           {generating || focus ? (
             <div className={s.caption}>
               {hand.label} · 原始均重{" "}
@@ -363,11 +415,30 @@ export function RangeInput({
               {hand.combos.length}
             </div>
           ) : null}
-          <div className={s.sources} hidden={generating || focus}>
+          <div
+            className={s.sources}
+            ref={sources}
+            hidden={generating || focus}
+            onClickCapture={(e) => {
+              const target =
+                e.target instanceof Element
+                  ? e.target.closest("summary")?.parentElement
+                  : null;
+              if (
+                target instanceof HTMLDetailsElement &&
+                target.parentElement === e.currentTarget
+              )
+                for (const panel of e.currentTarget.querySelectorAll<HTMLDetailsElement>(
+                  ":scope > details[open]",
+                ))
+                  if (panel !== target) panel.open = false;
+            }}
+          >
             <details className="study-range-import">
               <summary>导入文本 / 我的范围预设</summary>
               <div className={s.importBody}>
                 <div>
+                  <strong>粘贴范围 · 百分比</strong>
                   <textarea
                     aria-label={label + "导入范围文本"}
                     placeholder="AA, AKs:37.125, AcAd:100"
@@ -412,9 +483,15 @@ export function RangeInput({
               }
             />
             {advanced}
-            <span className={s.legend}>
-              填充高度为原始均重 · ● 花色权重不同
-            </span>
+            {message ? (
+              <span role="status" className={s.notice}>
+                {message}
+              </span>
+            ) : (
+              <span className={s.legend}>
+                填充高度为原始均重 · ● 花色混合 · ／ 存在阻断
+              </span>
+            )}
           </div>
         </RangeEditorSurface>
       )}

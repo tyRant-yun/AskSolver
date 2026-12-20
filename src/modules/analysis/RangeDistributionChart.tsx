@@ -11,25 +11,26 @@ import {
   type RangeDistributionSeries,
 } from "./range-distribution";
 import s from "./RangeDistributionChart.module.css";
+import { comboKey } from "./workbench-data";
 import type { ChartStreet, ChartStreetOption } from "./chart-street-navigation";
-
-type Segment = NonNullable<ReturnType<typeof distributionSegments>>[number];
 
 const percent = (value: number | null) =>
   value !== null && Number.isFinite(value) ? probabilityLabel(value) : "未知";
 const bb = (value: number | null) =>
-  value !== null && Number.isFinite(value) ? `${value.toFixed(2)} bb` : "未知";
+  value !== null && Number.isFinite(value)
+    ? `${value && Math.abs(value) < 0.005 ? value.toPrecision(2) : value.toFixed(2)} bb`
+    : "未知";
 const metricValue = (value: number | null, metric: DistributionMetric) =>
   metric === "equity" ? percent(value) : bb(value);
 
-function comboKey(combo: string) {
-  const cards = combo.replace(/\s/g, "").match(/[AKQJT2-9][shdc]/gi);
-  return cards?.length === 2
-    ? cards
-        .map((card) => card[0].toUpperCase() + card[1].toLowerCase())
-        .sort()
-        .join("")
-    : combo;
+function axisLabel(value: number, span: number) {
+  if (Math.abs(value) < span * 1e-10) return "0";
+  const step = span / 4;
+  return step < 0.001 || Math.abs(value) >= 10000
+    ? value.toExponential(1)
+    : String(
+        Number(value.toFixed(Math.max(1, 1 - Math.floor(Math.log10(step))))),
+      );
 }
 
 export function RangeDistributionChart({
@@ -55,16 +56,22 @@ export function RangeDistributionChart({
 }) {
   const [expanded, setExpanded] = useState(false);
   const [metric, setMetric] = useState<DistributionMetric>("equity");
-  const [quantile, setQuantile] = useState(50);
+  const [quantile, updateQuantile] = useState(50);
+  const [pinned, setPinned] = useState(false);
+  const slider = useRef<HTMLInputElement>(null);
   const lastRepeat = useRef(0);
   const pointerFrame = useRef<number | null>(null);
-  useEffect(
-    () => () => {
-      if (pointerFrame.current !== null)
-        cancelAnimationFrame(pointerFrame.current);
-    },
-    [],
-  );
+  function cancelReading() {
+    if (pointerFrame.current !== null)
+      cancelAnimationFrame(pointerFrame.current);
+    pointerFrame.current = null;
+  }
+  useEffect(() => cancelReading, []);
+  function setQuantile(next: Parameters<typeof updateQuantile>[0]) {
+    cancelReading();
+    setPinned(true);
+    updateQuantile(next);
+  }
   function readPointer(rect: SVGRectElement, clientX: number, clientY: number) {
     const transform = rect.getScreenCTM();
     if (!transform) return;
@@ -82,7 +89,7 @@ export function RangeDistributionChart({
       cancelAnimationFrame(pointerFrame.current);
     pointerFrame.current = requestAnimationFrame(() => {
       pointerFrame.current = null;
-      setQuantile(value);
+      updateQuantile(value);
     });
   }
   const id = useId();
@@ -112,11 +119,15 @@ export function RangeDistributionChart({
       }),
     [series, metric],
   );
-  const values = data.flatMap((item) =>
-    (item.segments ?? []).map((segment) => segment.value),
-  );
-  const low = metric === "equity" ? 0 : Math.min(0, ...values);
-  const high = metric === "equity" ? 1 : Math.max(0, ...values);
+  // The endpoints are already ordered by the selected metric.
+  const low =
+    metric === "equity"
+      ? 0
+      : Math.min(0, ...data.map((d) => d.segments?.[0]?.value ?? 0));
+  const high =
+    metric === "equity"
+      ? 1
+      : Math.max(0, ...data.map((d) => d.segments?.at(-1)?.value ?? 0));
   const span = high - low;
   const minY = metric === "evBb" && span === 0 ? -1 : low;
   const maxY = metric === "evBb" && span === 0 ? 1 : high;
@@ -126,25 +137,34 @@ export function RangeDistributionChart({
   const height = compact ? viewport.height : 322;
   const left = compact
     ? metric === "equity"
-      ? 31
+      ? 39
       : width < 380
         ? 53
         : 63
     : 88;
-  const right = width - (compact ? 18 : 28);
-  const top = compact ? 12 : 44;
-  const bottom = height - (compact ? 24 : 48);
+  const right = width - (compact ? 20 : 28);
+  const top = compact ? 25 : 44;
+  const bottom = height - (compact ? 23 : 48);
   const x = (value: number) => left + value * (right - left);
   const y = (value: number) =>
     bottom - ((value - minY) / (maxY - minY)) * (bottom - top);
-  const path = (segments: Segment[]) =>
-    segments
-      .map(
-        (segment, index) =>
-          `${index === 0 ? "M" : "L"}${x(segment.x0)},${y(segment.value)} H${x(segment.x1)}`,
-      )
-      .join(" ");
-  const heroItem = hero ? data[hero.player] : undefined;
+  // Rebuild the staircase only for new data, metrics or plot sizes, never during scrubbing.
+  const paths = useMemo(
+    () =>
+      data.map(({ segments }) =>
+        segments
+          ?.map(
+            (segment, index) =>
+              `${index === 0 ? "M" : "L"}${x(segment.x0)},${y(segment.value)} H${x(segment.x1)}`,
+          )
+          .join(" "),
+      ),
+    [data, left, right, top, bottom, minY, maxY],
+  );
+  const probe = x(quantile / 100);
+  const captionX = Math.max(left + 25, Math.min(right - 25, probe));
+  const validHero = hero && /^(?:[2-9TJQKA][cdhs]){2}$/i.test(hero.combo);
+  const heroItem = validHero ? data[hero.player] : undefined;
   const heroSegment = heroItem?.segments?.find(
     (segment) => comboKey(segment.combo) === comboKey(hero!.combo),
   );
@@ -179,17 +199,38 @@ export function RangeDistributionChart({
     <section
       className={`${s.root} study-range-chart${compact ? " hu-chart-compact" : ""}${expanded ? " study-chart-expanded" : ""}`}
       aria-labelledby={`${id}-title`}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape") return;
+        if (expanded) setExpanded(false);
+        else setPinned(false);
+      }}
     >
       <div className={`${s.header} study-chart-header`}>
-        <button aria-pressed={expanded} onClick={() => setExpanded(!expanded)}>
+        <button
+          type="button"
+          className={s.expand}
+          aria-pressed={expanded}
+          onClick={() => setExpanded(!expanded)}
+        >
           {expanded ? "恢复曲线布局" : "放大曲线"}
         </button>
-        <div>
+        <div className={s.heading}>
           <p className={s.eyebrow} aria-label="曲线当前街道">
             {street} · 当前固定解节点
           </p>
           <h3 id={`${id}-title`}>双方范围分布</h3>
         </div>
+        {compact && (
+          <div className={s.legend}>
+            {data.map((item, seat) => (
+              <strong key={seat} className={s.player}>
+                <i className={seat === 0 ? s.green : s.blue} />
+                {item.label}
+              </strong>
+            ))}
+            <span>{metric === "equity" ? "权益 %" : "EV · bb"}</span>
+          </div>
+        )}
         <fieldset className={s.switch}>
           <legend className={s.srOnly}>选择分布指标</legend>
           {(["equity", "evBb"] as const).map((value) => (
@@ -302,9 +343,11 @@ export function RangeDistributionChart({
       </div>
 
       <figure className={`${s.figure} study-chart-figure`}>
-        <p className={s.axisTitle}>
-          {metric === "equity" ? "权益（%）" : "范围组合 EV（bb）"}
-        </p>
+        {!compact && (
+          <p className={s.axisTitle}>
+            {metric === "equity" ? "权益（%）" : "范围组合 EV（bb）"}
+          </p>
+        )}
         {hasCurve ? (
           <svg
             ref={svgRef}
@@ -318,13 +361,34 @@ export function RangeDistributionChart({
             </title>
             <desc id={`${id}-svg-desc`}>
               横轴从弱到强，各方按当前指标独立排序，阶梯宽度为该组合的条件概率占比。
-              实线为{series[0].label}，虚线为{series[1].label}。
+              实线为
+              {series[0].label}，虚线为{series[1].label}。
               在图上点击、拖动，或用滑块读取任意分位的两方组合和数值。
             </desc>
+            {(compact && right - left >= 540
+              ? [0.125, 0.375, 0.625, 0.875]
+              : []
+            ).map((f) => (
+              <line
+                key={f}
+                x1={x(f)}
+                x2={x(f)}
+                y1={top}
+                y2={bottom}
+                className={s.minorGrid}
+              />
+            ))}
             {[0, 0.25, 0.5, 0.75, 1].map((fraction) => {
               const value = minY + (maxY - minY) * fraction;
               return (
                 <g key={fraction}>
+                  <line
+                    x1={x(fraction)}
+                    x2={x(fraction)}
+                    y1={top}
+                    y2={bottom}
+                    className={s.minorGrid}
+                  />
                   <line
                     x1={left}
                     x2={right}
@@ -339,8 +403,8 @@ export function RangeDistributionChart({
                     className={s.tick}
                   >
                     {metric === "equity"
-                      ? `${Math.round(value * 100)}`
-                      : value.toFixed(Math.abs(value) < 10 ? 2 : 1)}
+                      ? `${Math.round(value * 100)}%`
+                      : axisLabel(value, maxY - minY)}
                   </text>
                   <text
                     x={x(fraction)}
@@ -369,19 +433,40 @@ export function RangeDistributionChart({
               y2={bottom}
               className={s.cursor}
             />
+            {compact && (
+              <g
+                className={s.probeLabel}
+                transform={`translate(${captionX} 10)`}
+              >
+                <rect x={-26} y={-9} width={52} height={18} rx={4} />
+                <text textAnchor="middle" y={4}>
+                  {quantileLabel(quantile)}
+                </text>
+              </g>
+            )}
             {data.map((item, player) =>
               item.segments ? (
                 <g
                   key={player}
                   className={player === 0 ? s.greenCurve : s.blueCurve}
                 >
-                  <path d={path(item.segments)} className={s.curve} />
-                  <circle
-                    cx={x(quantile / 100)}
-                    cy={y(atQuantile(item.segments, quantile / 100)!.value)}
-                    r={compact ? 3 : 5}
-                    className={s.point}
-                  />
+                  <path d={paths[player]} className={s.curve} />
+                  <g
+                    transform={`translate(${probe} ${y(atQuantile(item.segments, quantile / 100)!.value)})`}
+                  >
+                    {player === 0 ? (
+                      <circle r={compact ? 4.5 : 6} className={s.point} />
+                    ) : (
+                      <rect
+                        x={-4}
+                        y={-4}
+                        width={8}
+                        height={8}
+                        transform="rotate(45)"
+                        className={s.point}
+                      />
+                    )}
+                  </g>
                 </g>
               ) : null,
             )}
@@ -410,11 +495,13 @@ export function RangeDistributionChart({
               onPointerDown={(e) => {
                 if (e.button !== 0) return;
                 e.currentTarget.setPointerCapture(e.pointerId);
+                slider.current?.focus({ preventScroll: true });
+                setPinned(true);
                 readPointer(e.currentTarget, e.clientX, e.clientY);
               }}
               onPointerMove={(e) => {
                 if (
-                  e.pointerType === "mouse" ||
+                  (!pinned && e.pointerType === "mouse") ||
                   e.currentTarget.hasPointerCapture(e.pointerId)
                 )
                   readPointer(e.currentTarget, e.clientX, e.clientY);
@@ -426,20 +513,38 @@ export function RangeDistributionChart({
             />
           </svg>
         ) : (
-                    <div className={s.empty}>
-            {data.every(item=>!item.incompleteProbability && item.summary.mass>0)
-              ? `双方范围权重已读取；此节点缺少逐手${metric==="equity"?"权益":"EV"}，不能绘制该曲线。`
+          <div className={s.empty}>
+            {data.every(
+              (item) => !item.incompleteProbability && item.summary.mass > 0,
+            )
+              ? `双方范围权重已读取；此节点缺少逐手${metric === "equity" ? "权益" : "EV"}，不能绘制该曲线。`
               : "当前指标暂无可绘制的完整范围分布"}
           </div>
         )}
-        <figcaption>按当前条件概率累计的范围分位（弱→强）</figcaption>
+        <figcaption>按条件概率累计的范围分位 · 由低到高</figcaption>
       </figure>
 
       <div className={`${s.inspector} study-chart-inspector`}>
-        <label className={s.sliderLabel} htmlFor={`${id}-quantile`}>
-          查看范围分位 <strong>{quantileLabel(quantile)}</strong>
-        </label>
+        <div className={s.inspectionTitle}>
+          <label className={s.sliderLabel} htmlFor={`${id}-quantile`}>
+            {compact ? "范围分位" : "查看范围分位"}{" "}
+            <strong>{quantileLabel(quantile)}</strong>
+          </label>
+          <button
+            type="button"
+            aria-pressed={pinned}
+            disabled={!hasCurve}
+            title="单击图形固定分位，再次点此按钮可跟随指针"
+            onClick={() => {
+              cancelReading();
+              setPinned(!pinned);
+            }}
+          >
+            {pinned ? "已固定" : "跟随指针"}
+          </button>
+        </div>
         <input
+          ref={slider}
           id={`${id}-quantile`}
           className={s.slider}
           type="range"
@@ -507,7 +612,7 @@ export function RangeDistributionChart({
               )
             }
           >
-            {compact && !expanded ? "←" : "← 上一手"}
+            {compact ? "←" : "← 上一手"}
           </button>
           <button
             type="button"
@@ -524,28 +629,30 @@ export function RangeDistributionChart({
               )
             }
           >
-            {compact && !expanded ? "→" : "下一手 →"}
+            {compact ? "→" : "下一手 →"}
           </button>
           <button
             type="button"
+            aria-label={compact && !expanded ? "0%" : "最左 0%"}
             disabled={!hasCurve}
             onClick={() => setQuantile(0)}
           >
-            {compact && !expanded ? "0%" : "最左 0%"}
+            {compact ? "0%" : "最左 0%"}
           </button>
           <button
             type="button"
+            aria-label={compact && !expanded ? "100%" : "最右 100%"}
             disabled={!hasCurve}
             onClick={() => setQuantile(100)}
           >
-            {compact && !expanded ? "100%" : "最右 100%"}
+            {compact ? "100%" : "最右 100%"}
           </button>
         </div>
         <p
           id={`${id}-inspection-hint`}
           className={`${s.hint} study-chart-instructions`}
         >
-          图上点选或拖动分位；也可用方向键，Home / End 到两端。
+          悬停探查，单击固定。方向键切换组合，Home / End 到两端。
         </p>
         <div
           className={`${s.readouts} study-chart-readouts`}
@@ -558,9 +665,11 @@ export function RangeDistributionChart({
               ? item.rows.find((candidate) => candidate.combo === segment.combo)
               : undefined;
             return (
-              <div key={player} className={s.readout}>
+              <div key={player} className={s.readout} data-side={player}>
                 <strong className={s.player}>
-                  <i className={player === 0 ? s.green : s.blue} />
+                  {!compact && (
+                    <i className={player === 0 ? s.green : s.blue} />
+                  )}
                   {item.label}
                 </strong>
                 {segment && row ? (
@@ -573,11 +682,15 @@ export function RangeDistributionChart({
                       <b>{metricValue(segment.value, metric)}</b>
                       {onSelectCombo && (
                         <button
+                          type="button"
+                          aria-label={
+                            compact && !expanded ? "定位" : "定位此组合"
+                          }
                           onClick={() =>
                             onSelectCombo(player === 0 ? 0 : 1, segment.combo)
                           }
                         >
-                          {compact && !expanded ? "定位" : "定位此组合"}
+                          {compact ? "定位" : "定位此组合"}
                         </button>
                       )}
                     </span>
@@ -586,13 +699,13 @@ export function RangeDistributionChart({
                     </span>
                   </p>
                 ) : (
-                  <p>组合与指标未知</p>
+                  <p>{item.reason ?? "组合与指标未知"}</p>
                 )}
               </div>
             );
           })}
         </div>
-        {hero && (
+        {validHero && (
           <p className={`${s.hero} study-chart-hero`}>
             <strong
               className={s.comboValue}
@@ -608,16 +721,19 @@ export function RangeDistributionChart({
           </p>
         )}
       </div>
-      {quality !== "target-met" && (
+      {!compact && quality !== "target-met" && (
         <p className={s.note}>当前解的精度尚未确认，不用于确定判错。</p>
       )}
       <details className={s.note}>
-        <summary>如何理解这张图</summary>
+        <summary>
+          如何理解这张图
+          {compact && quality !== "target-met" ? " · 精度未确认" : ""}
+        </summary>
         <p>
           横轴是范围内组合的累计概率，纵轴是
           {metric === "equity" ? "对当前对手范围的权益" : "当前模型内的EV"}
-          。两方独立排序，同一分位不表示两手牌互相对战。平均值按条件概率加权；范围
-          EV 不是整手盈利。只包含当前范围中有正权重的组合。
+          。两方独立排序，同一分位不表示两手牌互相对战。平均值按当前范围中正权重组合的条件概率加权，范围
+          EV 仅描述当前节点。
         </p>
       </details>
     </section>

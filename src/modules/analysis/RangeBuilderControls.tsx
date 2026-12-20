@@ -1,5 +1,6 @@
 import { ComboCards } from "../../shared/ui";
-import { type HandClass, type RangeWeights } from "../study/domain";
+import { allCombos, type HandClass, type RangeWeights } from "../study/domain";
+import type { BrushPreview } from "./RangeBuilderMatrix";
 import { type RangeShape } from "./range-builder-model";
 import s from "./RangeInput.module.css";
 
@@ -14,6 +15,8 @@ export function BrushControls({
   hand,
   blocked,
   value,
+  brush,
+  stroke,
   onValue,
   onApply,
 }: {
@@ -22,12 +25,17 @@ export function BrushControls({
   hand: HandClass;
   blocked: Set<string>;
   value: string;
+  brush?: number;
+  stroke?: BrushPreview;
   onValue: (v: string) => void;
   onApply: (combos: string[], weight: number) => void;
 }) {
   const percent = Number(value);
   const valid = value !== "" && percent >= 0 && percent <= 100;
   const removed = hand.combos.filter((c) => blocked.has(c)).length;
+  const raw =
+    hand.combos.reduce((sum, c) => sum + (weights[c] ?? 0), 0) / 10000;
+  const erasing = (stroke?.weight ?? brush) === 0;
   const live =
     hand.combos.reduce(
       (n, c) => n + (blocked.has(c) ? 0 : (weights[c] ?? 0)),
@@ -35,25 +43,41 @@ export function BrushControls({
     ) / 10000;
   return (
     <section className={s.inspector} aria-label={label + "权重与具体组合"}>
-      <label className={s.weight}>
-        画笔权重
+      <div className={s.weight} role="group" aria-label="画笔权重">
+        <span>
+          {erasing ? "擦除" : brush !== undefined ? "拖绘" : "画笔权重"}
+        </span>
+        {stroke ? (
+          <span className={s.stroke}>{stroke.visited.size} 类 · Esc 取消</span>
+        ) : (
+          <input
+            type="range"
+            className={s.brushSlider}
+            aria-label={label + "画笔权重滑块"}
+            min={0}
+            max={100}
+            step={1}
+            value={valid && !erasing ? percent : 0}
+            onChange={(e) => onValue(e.target.value)}
+          />
+        )}
         <input
           aria-label={label + "输入权重"}
           type="number"
           min={0}
           max={100}
           step="any"
-          value={value}
+          value={erasing ? "0" : value}
           aria-invalid={!valid}
           onChange={(e) => onValue(e.target.value)}
         />{" "}
         %
-      </label>
+      </div>
       <div className={s.shortcuts}>
         {[0, 25, 50, 75, 100].map((p) => (
           <button
             key={p}
-            aria-pressed={valid && percent === p}
+            aria-pressed={erasing ? p === 0 : valid && percent === p}
             onClick={() => onValue(String(p))}
           >
             {p}%
@@ -63,7 +87,7 @@ export function BrushControls({
       <div className={s.actions}>
         <button
           className={s.primary}
-          disabled={!valid}
+          disabled={!valid || erasing}
           onClick={() => onApply(hand.combos, percent * 100)}
         >
           应用到本牌类
@@ -73,8 +97,12 @@ export function BrushControls({
 
       <div className={s.hand}>
         <strong>{hand.label}</strong>
-        <span>
-          可用 {hand.combos.length - removed} / {hand.combos.length}
+        <span className={s.mean} title="原始权重之和除以本类实体组合数">
+          均重 <b>{amount((raw / hand.combos.length) * 100)}%</b>
+        </span>
+        <span title="公共牌占用的组合也会保留在原始输入中">
+          {removed ? "阻断 " + removed : "可用 " + hand.combos.length} /{" "}
+          {hand.combos.length}
         </span>
         <span>
           有效加权 <b>{amount(live, 3)}</b>
@@ -89,10 +117,11 @@ export function BrushControls({
         {hand.combos.map((c) => {
           const w = weights[c] ?? 0;
           const dead = blocked.has(c);
+          const target = brush ?? (w > 0 ? 0 : percent * 100);
           const description = [
             dead ? "被公共牌阻断，保留输入权重" : "未阻断",
             "原始权重 " + w / 100 + "%",
-            w ? "点击清除" : "点击赋权",
+            target === 0 ? "点击清除" : "点击赋权 " + target / 100 + "%",
           ].join(" · ");
           return (
             <button
@@ -102,23 +131,32 @@ export function BrushControls({
               data-blocked={dead || undefined}
               aria-description={description}
               title={description}
-              disabled={!valid}
+              disabled={!valid && brush === undefined}
               onClick={() => {
-                onApply([c], w > 0 ? 0 : percent * 100);
+                onApply([c], target);
               }}
             >
               <ComboCards combo={c} />
-              <span className={s.comboWeight}>
-                {dead && <span aria-hidden="true">⊘ </span>}
-                {amount(w / 100, 3)}%
-              </span>
+              <span className={s.comboWeight}>{amount(w / 100, 3)}%</span>
+              {dead && (
+                <span aria-hidden="true" className={s.block}>
+                  ⊘
+                </span>
+              )}
+              {w > 0 && (
+                <i aria-hidden="true" style={{ width: w / 100 + "%" }} />
+              )}
             </button>
           );
         })}
       </div>
       <div role={valid ? undefined : "alert"} className={s.hint}>
         {valid
-          ? "点击组合赋权或清除 · ⊘ 公牌阻断，保留输入"
+          ? (erasing
+              ? "点击组合或拖动牌类擦除"
+              : brush !== undefined
+                ? "左键赋权，右键拖动擦除"
+                : "点击组合赋权或清除") + " · ⊘ 公牌阻断，保留输入"
           : "画笔权重须在 0–100% 内"}
       </div>
     </section>
@@ -251,15 +289,25 @@ export function GeneratorControls({
         <div role="alert">{issue}</div>
       ) : (
         <>
-          <div className={s.compare}>
-            原始加权组合{" "}
-            <strong>
-              {amount(current)} → {amount(generated)}
-            </strong>
+          <div className={s.compare} aria-label="应用前后覆盖率">
+            <span>当前覆盖</span>
+            <span aria-hidden="true" />
+            <span>预览覆盖</span>
+            <b>{amount((current / allCombos.length) * 100)}%</b>
+            <span aria-hidden="true">→</span>
+            <strong>{amount((generated / allCombos.length) * 100)}%</strong>
+            <div className={s.coverageBar} aria-hidden="true">
+              <i
+                style={{ width: (generated / allCombos.length) * 100 + "%" }}
+              />
+              <b style={{ left: (current / allCombos.length) * 100 + "%" }} />
+            </div>
+            <span>加权 {amount(current)}</span>
+            <span aria-hidden="true">→</span>
+            <span>加权 {amount(generated)}</span>
           </div>
           <div className={s.hint}>
-            应用后仅替换 {label} 原始范围，公牌排除后有效 {available}{" "}
-            组。可撤销。
+            仅替换 {label} · 公牌排除后有效 {available} 组 · 可撤销
           </div>
         </>
       )}

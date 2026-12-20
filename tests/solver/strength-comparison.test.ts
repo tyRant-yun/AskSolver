@@ -37,3 +37,25 @@ test("river has no active draws, missing probability does not generate a zero pe
     null,
   );
 });
+test("backdoors and overcards stay visible without inflating the direct draw union", () => {
+  const g = strengthComparisonGroups(
+    [
+      { ...rows[0], combo: "AhKs", conditionalProbability: 0.5 },
+      { ...rows[1], combo: "Ts6s", conditionalProbability: 0.5 },
+    ],
+    board.slice(0, 3),
+  );
+  assert.deepEqual(
+    g.draws.get("单手牌后门同花")?.map((row) => row.combo),
+    ["AhKs"],
+  );
+  assert.deepEqual(
+    g.draws.get("两张高张")?.map((row) => row.combo),
+    ["AhKs"],
+  );
+  assert.deepEqual(
+    g.draws.get("任意直接听牌")?.map((row) => row.combo),
+    ["Ts6s"],
+  );
+  assert.equal(g.draws.has("无直接听牌"), false);
+});

@@ -1,0 +1,195 @@
+/* Both views share the workbench's original seat and action colors. */
+@layer study-chart {
+  :is(.hu-equity-buckets, .hu-strength-compare) {
+    --comparison-rule: var(--hu-soft-line, var(--study-line));
+    --comparison-focus: var(--coral-accent, var(--hu-focus, #c95434));
+    --bucket-axis: 52px;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    padding: 8px 10px;
+    gap: 6px;
+    color: var(--study-text);
+    border: 1px solid var(--comparison-rule);
+    border-radius: 7px;
+    font-size: 12px;
+    font-variant-numeric: tabular-nums;
+  }
+  :is(.hu-equity-buckets, .hu-strength-compare) button:focus-visible {
+    outline: 2px solid var(--comparison-focus) !important;
+    outline-offset: 1px !important;
+    z-index: 2;
+  }
+  .hu-equity-buckets-tools,
+  .hu-strength-tools,
+  .hu-bucket-readout,
+  .hu-bucket-mix {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    color: var(--study-muted);
+    gap: 5px 14px !important;
+    line-height: 1.5;
+  }
+  .hu-equity-buckets-tools label {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .hu-equity-buckets-tools select,
+  .hu-strength-tools button,
+  .hu-equity-buckets-tools button {
+    width: auto !important;
+    font-size: 12px !important;
+    padding: 3px 7px !important;
+    margin: 0 !important;
+    min-height: 24px !important;
+  }
+  .hu-strength-tools {
+    justify-content: space-between;
+  }
+  .hu-bucket-readout {
+    padding-top: 6px;
+    border-top: 1px solid var(--comparison-rule);
+  }
+  .hu-bucket-readout strong,
+  .hu-bucket-readout b,
+  .hu-bucket-mix b {
+    font-weight: 650;
+    color: var(--study-text);
+  }
+  .hu-bucket-frame {
+    display: grid;
+    grid-template-columns: var(--bucket-axis) minmax(0, 1fr);
+    margin-top: 4px;
+  }
+  .hu-bucket-scale {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    text-align: end;
+    font-size: 11px;
+    color: var(--study-muted);
+    padding-right: 7px;
+    margin-block: -5px;
+    line-height: 1;
+  }
+  .hu-equity-buckets .hu-equity-buckets-plot {
+    height: clamp(100px, calc(37dvh - 158px), 340px) !important;
+    margin: 0 !important;
+    gap: 0 !important;
+    border-block: 1px solid var(--comparison-rule);
+    background: linear-gradient(
+      to bottom,
+      transparent calc(50% - 0.5px),
+      var(--comparison-rule) calc(50% - 0.5px) calc(50% + 0.5px),
+      transparent calc(50% + 0.5px)
+    );
+  }
+  .hu-equity-buckets .hu-equity-buckets-plot button {
+    padding: 0 1px !important;
+    margin: 0 !important;
+    border: 0 !important;
+    border-radius: 2px !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    min-width: 0 !important;
+  }
+  .hu-equity-buckets
+    .hu-equity-buckets-plot
+    button:is([data-preview], :focus-visible) {
+    background: color-mix(
+      in srgb,
+      var(--comparison-focus) 11%,
+      transparent
+    ) !important;
+  }
+  .hu-equity-buckets-plot button[aria-pressed="true"] {
+    outline: 2px solid var(--comparison-focus) !important;
+    outline-offset: -1px;
+    z-index: 1;
+  }
+  .hu-equity-buckets .hu-equity-bucket-fill {
+    background: var(--rl-oop, var(--hu-oop-line, #315e93)) !important;
+    pointer-events: none;
+  }
+  .hu-equity-buckets[data-side="1"] .hu-equity-bucket-fill {
+    background: var(--rl-ip, var(--hu-ip-line, #947020)) !important;
+  }
+  .hu-equity-buckets .hu-equity-bucket-fill:has(i) {
+    background: transparent !important;
+  }
+  .hu-equity-buckets-axis {
+    margin-left: var(--bucket-axis);
+    color: var(--study-muted);
+  }
+  .hu-bucket-mix span {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    white-space: nowrap;
+  }
+  .hu-bucket-mix i {
+    width: 9px;
+    height: 9px;
+    border-radius: 2px;
+  }
+  .hu-strength-compare table {
+    table-layout: fixed;
+    width: 100% !important;
+    border-collapse: separate !important;
+    border-spacing: 0 2px;
+    font-size: 12px;
+  }
+  .hu-strength-compare table :is(th, td) {
+    text-align: center !important;
+    border: 0 !important;
+    padding: 0 !important;
+    vertical-align: middle;
+    color: var(--study-text);
+  }
+  .hu-strength-compare th:nth-child(2) {
+    width: clamp(92px, 18%, 152px) !important;
+  }
+  .hu-strength-compare tr th {
+    font-weight: 500 !important;
+  }
+  .hu-strength-compare thead th {
+    font-weight: 650 !important;
+    padding: 3px 0 !important;
+    font-size: 12px !important;
+  }
+  .hu-strength-compare tr th:first-child {
+    color: var(--rl-oop, var(--hu-oop-line, #315e93)) !important;
+  }
+  .hu-strength-compare tr th:last-child {
+    color: var(--rl-ip, var(--hu-ip-line, #947020)) !important;
+  }
+  .hu-strength-compare td button {
+    width: 100% !important;
+    border: 0 !important;
+    background: var(--study-raised) !important;
+    padding: 2px 3px !important;
+    min-height: 23px !important;
+    display: grid;
+    place-items: center;
+    border-radius: 3px !important;
+  }
+  .hu-strength-compare td button .hu-strength-fill {
+    background: var(--rl-oop, var(--hu-oop-line, #315e93)) !important;
+    inset: 0 0 0 auto !important;
+  }
+  .hu-strength-compare td:last-child button .hu-strength-fill {
+    background: var(--rl-ip, var(--hu-ip-line, #947020)) !important;
+    inset: 0 auto 0 0 !important;
+  }
+  .hu-strength-compare td button .hu-strength-percent {
+    font-size: 12px !important;
+  }
+  .hu-strength-compare td button:is(:hover:enabled, [aria-pressed="true"]) {
+    outline: 2px solid var(--comparison-focus) !important;
+    outline-offset: -1px;
+  }
+  .hu-strength-compare td button:disabled {
+    opacity: 1 !important;
+  }
+}

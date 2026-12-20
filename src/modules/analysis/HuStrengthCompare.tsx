@@ -1,4 +1,6 @@
 import { useMemo } from "react";
+import { probabilityLabel } from "../play/probability-label";
+import "./study-comparison.css";
 import { madeLabels } from "./hand-classification";
 import {
   comparisonDrawLabels,
@@ -48,8 +50,8 @@ export function HuStrengthCompare({
               (n, row) => n + row.conditionalProbability!,
               0,
             );
-            const percent =
-              side.total && side.total > 0 ? (100 * mass) / side.total : null;
+            const share =
+              side.total && side.total > 0 ? mass / side.total : null;
             const active =
               selection?.index === key && selection.player === player;
             return (
@@ -58,6 +60,11 @@ export function HuStrengthCompare({
                   type="button"
                   aria-label={`查看 ${series[player].label} 的${name}`}
                   aria-pressed={active}
+                  title={
+                    share === null
+                      ? "条件权重不完整或零到达"
+                      : probabilityLabel(share) + " · " + rows.length + " 手"
+                  }
                   disabled={!rows.length}
                   onClick={() =>
                     onSelection(
@@ -72,15 +79,13 @@ export function HuStrengthCompare({
                     )
                   }
                 >
-                  <strong className="hu-strength-percent">{percent === null
-                    ? "—"
-                    : percent > 0 && percent < 0.05
-                      ? "<0.1%"
-                      : percent.toFixed(1) + "%"}</strong>
+                  <strong className="hu-strength-percent">
+                    {share === null ? "—" : probabilityLabel(share)}
+                  </strong>
                   <span
                     className="hu-strength-fill"
                     aria-hidden="true"
-                    style={{ width: (percent ?? 0) + "%" }}
+                    style={{ width: (share ?? 0) * 100 + "%" }}
                   />
                 </button>
               </td>
@@ -99,13 +104,23 @@ export function HuStrengthCompare({
   );
   return (
     <section className="hu-strength-compare" aria-label="双方牌力对照">
-      <p>占比按各自当前范围的条件权重计算。点击一侧的占比可查看具体手牌。</p>
+      <div className="hu-strength-tools">
+        <span>按各席当前范围的条件概率加权。选择占比查看组合。</span>
+        {selection && (
+          <button type="button" onClick={() => onSelection()}>
+            清除牌力选择
+          </button>
+        )}
+      </div>
+      {groups.some((side) => !side.total) && (
+        <p role="note">横线表示权重不完整或本席零到达。</p>
+      )}
       {table("made", "成牌", made)}
       {board.length === 3 || board.length === 4 ? (
         <>
           {table("draws", "听牌", comparisonDrawLabels)}
           <p className="hu-strength-draw-note">
-            同一组合可能有多种听牌；「任意直接听牌」只计一次。
+            同一组合可能有多种听牌。「任意直接听牌」对每个组合只计一次。
           </p>
         </>
       ) : null}

@@ -39,9 +39,18 @@ export function strengthComparisonGroups(
     }
     total += weight;
     add(made, group.made, row);
-    if (board.length === 5 || group.draws.includes("无直接听牌")) continue;
-    add(draws, comparisonDrawLabels[0], row);
-    for (const tag of group.draws) add(draws, tag, row);
+    if (board.length === 5) continue;
+    // Made hands can have no tags. Backdoor and overcard tags can
+    // coexist with "无直接听牌" and still need their own groups.
+    if (
+      group.draws.some(
+        (tag) =>
+          tag === "同花听牌" || tag === "顺子多出路听牌" || tag === "卡顺听牌",
+      )
+    )
+      add(draws, comparisonDrawLabels[0], row);
+    for (const tag of group.draws)
+      if (tag !== "无直接听牌") add(draws, tag, row);
   }
   return { made, draws, total: known ? total : null };
 }

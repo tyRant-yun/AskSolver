@@ -779,16 +779,334 @@
 }
 
 .page[data-skin="glass"][data-tone="day"] {
-  --canvas:#e9eff4; --panel:#fff; --raised:#f2f6fa; --ink:#152d42;
-  --muted:#4e6378; --line:#c1cfdb; --primary:#00695d;
-  --accent:#00635c; --selected:#d9f3ed;
+  --canvas: #e9eff4;
+  --panel: #fff;
+  --raised: #f2f6fa;
+  --ink: #152d42;
+  --muted: #4e6378;
+  --line: #c1cfdb;
+  --primary: #00695d;
+  --accent: #00635c;
+  --selected: #d9f3ed;
 }
 .page[data-skin="glass"] .felt {
-  border:4px solid #42616e;
-  background:radial-gradient(ellipse at 50% 55%, #2d6167, #16374b);
-  box-shadow:inset 0 0 0 3px #193446, inset 0 0 0 4px #69919b;
+  border: 4px solid #42616e;
+  background: radial-gradient(ellipse at 50% 55%, #2d6167, #16374b);
+  box-shadow:
+    inset 0 0 0 3px #193446,
+    inset 0 0 0 4px #69919b;
 }
 .page[data-skin="glass"] .community {
-  color:#fff; --muted:#d6e8ec;
+  color: #fff;
+  --muted: #d6e8ec;
 }
-.page[data-skin="glass"] .slot {background:#ffffff0d; border-color:#7c9ca4}
+.page[data-skin="glass"] .slot {
+  background: #ffffff0d;
+  border-color: #7c9ca4;
+}
+
+/* Keep the same visual hierarchy on the live and replay tables. */
+.page[data-brand] {
+  --line: color-mix(in srgb, var(--ink) 15%, var(--panel));
+  --selected: color-mix(in srgb, var(--accent) 10%, var(--panel));
+  --shadow: 0 2px 5px rgb(23 30 27 / 4%);
+  --bet: #b43846;
+  --check: #08764c;
+  --card: #fffefa;
+  --heart: #c53146;
+  --diamond: #2363b2;
+  --club: #15734d;
+  font-family:
+    "Segoe UI Variable", "Segoe UI", "Microsoft YaHei UI", sans-serif;
+}
+.page[data-brand][data-tone="night"] {
+  --canvas: #141617;
+  --panel: #1e2123;
+  --raised: #2a2e30;
+  --ink: #f4f3ee;
+  --muted: #afb8b5;
+  --accent: #ff906d;
+  --primary: #ff8865;
+  --primary-ink: #1a1c1b;
+  --bet: #ff949b;
+  --bet-bg: #502c30;
+  --check: #67e4a6;
+  --fold: #87baff;
+  --card: #fffefa;
+  --spade: #242a32;
+}
+.page[data-brand] .table {
+  --felt: #203e3c;
+  --rim: #446563;
+  background: color-mix(in srgb, var(--ink) 4%, var(--panel));
+  border-radius: 7px;
+}
+.page[data-brand] .felt {
+  inset: 7% 6%;
+  border: 4px solid var(--rim);
+  border-radius: 45% / 50%;
+  background: var(--felt);
+  box-shadow:
+    inset 0 0 0 4px var(--felt),
+    inset 0 0 0 5px #ffffff24;
+}
+.page[data-brand] .community {
+  color: #fff;
+}
+.page[data-brand] :is(.potCaption, .street) {
+  color: #d6e5e1;
+  font-size: clamp(12px, 0.84vw, 15px);
+}
+.page[data-brand] .slot {
+  background: #ffffff09;
+  border-color: #bbd1cfaa;
+}
+.page[data-brand] :is(.board, .hole) [data-suit] {
+  border: 0;
+  border-radius: 5px;
+}
+.page[data-brand] .backs i {
+  background: repeating-linear-gradient(
+    45deg,
+    #486963,
+    #486963 2px,
+    #32534d 2px,
+    #32534d 4px
+  );
+  border: 2px solid #f2f1ea;
+  border-radius: 5px;
+}
+.page[data-brand] .seatInfo {
+  min-width: clamp(134px, 10vw, 190px);
+}
+.page[data-brand] :is(.left, .right) {
+  border-radius: 9px;
+  box-shadow: none;
+}
+.page[data-brand] :is(button, select, input) {
+  border-radius: 5px;
+}
+.page[data-brand] .toolbar h1 {
+  font-size: clamp(18px, 1.3vw, 22px);
+  letter-spacing: 0.02em;
+}
+.page[data-brand] .toolbar {
+  padding: 8px 0;
+  min-height: 50px;
+}
+.page[data-brand] .switches {
+  gap: 3px;
+  padding: 6px 9px;
+}
+.page[data-brand] .switches button {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  font-weight: 600;
+  color: var(--muted);
+}
+.page[data-brand] .switches button[aria-pressed="true"] {
+  background: var(--selected);
+  color: var(--accent);
+}
+.page[data-brand] .switches button:hover {
+  color: var(--accent);
+}
+.page .steps {
+  gap: 1px;
+  padding: 0 10px 8px;
+}
+.page .streetLine {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 12px;
+  color: var(--muted);
+  height: clamp(21px, 3.2dvh, 33px);
+  padding: 0 7px;
+}
+.streetLine::after {
+  content: "";
+  height: 1px;
+  background: var(--line);
+  flex: 1;
+}
+.page .step {
+  min-height: clamp(32px, 4.7dvh, 49px);
+  padding: 4px 7px;
+  border-color: transparent;
+  border-radius: 4px;
+  background: transparent;
+  font-size: clamp(13px, 0.83vw, 15px);
+  scroll-margin: 24px;
+}
+.page .step[aria-pressed="true"] {
+  background: var(--selected);
+  border-color: transparent;
+  box-shadow: inset 3px 0 var(--accent);
+}
+.page .step:disabled {
+  opacity: 1;
+}
+.step :is(b, strong) {
+  font-size: inherit;
+  font-weight: 640;
+}
+.step small {
+  display: inline;
+  margin-left: 8px;
+  font-size: 0.91em;
+}
+.step em {
+  font-style: normal;
+  color: var(--accent);
+  margin-left: 8px;
+}
+.step strong {
+  display: flex;
+  gap: 7px;
+  align-items: center;
+  justify-content: end;
+  flex-wrap: wrap;
+}
+.step strong::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 2px;
+  background: currentColor;
+}
+.ordinal {
+  font:
+    600 12px "Segoe UI",
+    sans-serif;
+}
+.page .historyRow {
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--line);
+  padding: 9px;
+}
+.historyRow b,
+.historyRow strong {
+  font-size: 14px;
+}
+.historyRow small {
+  margin-top: 4px;
+  font-size: 12px;
+}
+.sideFoot {
+  padding: 9px 11px;
+}
+.sideFoot p {
+  text-align: center;
+  font-size: 12px;
+}
+.progress,
+.transportButtons {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+}
+.progress {
+  color: var(--muted);
+  font-size: 13px;
+  margin-bottom: 5px;
+}
+.progress b {
+  color: var(--ink);
+}
+.page .progress input {
+  accent-color: var(--accent);
+  flex: 1;
+  min-width: 65px;
+  padding: 0;
+  min-height: 20px;
+  margin: 0;
+  cursor: pointer;
+}
+.transportButtons small {
+  margin-left: auto;
+  color: var(--muted);
+}
+.transportButtons button {
+  min-width: 60px;
+  padding: 4px 10px;
+}
+@media (min-width: 1450px) and (min-height: 800px) {
+  .page[data-brand] .seatInfo {
+    padding: 8px 14px;
+  }
+  .page[data-brand] .seatInfo :is(span, small, b) {
+    font-size: 13px;
+  }
+  .page[data-brand] .seatInfo strong {
+    font-size: 19px;
+  }
+  .page[data-brand] .table .hole [data-suit] {
+    font-size: 24px;
+  }
+  .page .streetLine,
+  .ordinal,
+  .progress,
+  .panelHead span,
+  .sideFoot p {
+    font-size: 14px;
+  }
+  .controlDock {
+    padding: 12px 15px;
+  }
+  .page .transportButtons button {
+    min-width: 80px;
+  }
+}
+@media (max-width: 1119px) {
+  .transportButtons small,
+  .page[data-brand] .training {
+    display: none;
+  }
+}
+@media (max-height: 660px) {
+  .page[data-brand] .toolbar {
+    padding: 4px 0;
+    min-height: 44px;
+  }
+  .progress {
+    margin-bottom: 1px;
+  }
+  .transportButtons button {
+    min-height: 26px;
+    padding: 3px 7px;
+  }
+  .page[data-brand] .table .hole [data-suit] {
+    font-size: 15px;
+  }
+}
+.page[data-brand] .table [data-suit] > :is(b, span) {
+  font-size: inherit !important;
+  line-height: 0.99 !important;
+}
+.page[data-brand] .table .hole [data-suit] {
+  font-size: clamp(14px, 2.52dvh, 23px);
+}
+.page[data-brand] [data-suit] > b {
+  font-family: "Segoe UI Variable", "Segoe UI", sans-serif;
+  font-weight: 720;
+  line-height: 1;
+}
+.page[data-brand] .seatInfo {
+  font-variant-numeric: tabular-nums;
+}
+.page[data-brand] .seatName {
+  font-size: clamp(12px, 0.84vw, 15px);
+}
+@media (min-width: 1200px) and (min-height: 680px) {
+  .page[data-brand] .seatInfo :is(small, b) {
+    font-size: clamp(11px, 0.78vw, 14px);
+  }
+  .page[data-brand] .seatInfo strong {
+    font-size: clamp(16px, 1.1vw, 21px);
+  }
+}

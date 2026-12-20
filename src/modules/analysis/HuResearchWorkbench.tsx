@@ -301,6 +301,7 @@ export function HuResearchWorkbench(e: Props) {
     ([name]) => !e.preflop || name === "strategy" || name === "ranges",
   );
   const viewButtons = k.useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
+  const [comparisonFocus, setComparisonFocus] = k.useState(false);
   const [detailChart, setDetailChart] = k.useState<
     "distribution" | "buckets" | "strength"
   >("distribution");
@@ -691,6 +692,9 @@ export function HuResearchWorkbench(e: Props) {
       <>
         <div className="hu-inspector-label">
           <b>{title}</b>
+          {n === "strategy" &&
+            preview?.key === inspectionKey &&
+            activeHand !== o && <span className="rl-preview-hint">预览</span>}
           <small className="rl-hand-count">
             {usable.length} / {items.length} 可达
           </small>
@@ -743,7 +747,19 @@ export function HuResearchWorkbench(e: Props) {
                       {actionLabel(action, e.sizeContext)}
                     </span>
                   </td>
-                  <td>{Cs(picked.allocation?.[index])}</td>
+                  <td className="rl-frequency">
+                    {picked.allocation?.[index] != null &&
+                      Number.isFinite(picked.allocation[index]) && (
+                        <i
+                          aria-hidden="true"
+                          style={{
+                            background: actionColor(action, e.actions),
+                            width: picked.allocation[index] * 100 + "%",
+                          }}
+                        />
+                      )}
+                    {Cs(picked.allocation?.[index])}
+                  </td>
                   {!e.preflop && <td>{ws(picked.actionEvBb?.[index])}</td>}
                 </tr>
               ))}
@@ -779,6 +795,7 @@ export function HuResearchWorkbench(e: Props) {
                     Boolean(displayedCombo) &&
                     comboKey(item.combo) === comboKey(displayedCombo!)
                   }
+                  title={"关注 " + item.combo + "，查看逐行动频率与 EV"}
                   aria-label={"关注 " + item.combo}
                   onClick={() => e.onInspect(item.combo)}
                 >
@@ -1198,7 +1215,7 @@ export function HuResearchWorkbench(e: Props) {
                 ) : se ? (
                   <>
                     {
-                      <div className={`hu-range-top`}>
+                      <div className="hu-range-top">
                         {se.map((t, n) => (
                           <section className={`hu-range-grid`} key={t.label}>
                             {
@@ -1316,6 +1333,16 @@ export function HuResearchWorkbench(e: Props) {
                           >
                             牌力对照
                           </button>
+                          {detailChart !== "distribution" && (
+                            <button
+                              className="rl-compare-focus"
+                              aria-pressed={comparisonFocus}
+                              type="button"
+                              onClick={() => setComparisonFocus((v) => !v)}
+                            >
+                              {comparisonFocus ? "显示双矩阵" : "收起双矩阵"}
+                            </button>
+                          )}
                         </div>
                         {detailChart === "buckets" ? (
                           <HuEquityBuckets
@@ -1634,8 +1661,8 @@ export function HuResearchWorkbench(e: Props) {
                         {detailScope && (
                           <div className="hu-inspector-label">
                             <b>{detailScope.label}</b>
-                            <small>
-                              仅列当前子集的手牌 · {detailScope.rows.length} 手
+                            <small className="rl-scope-caption">
+                              当前子集 · {detailScope.rows.length} 手
                             </small>
                           </div>
                         )}
@@ -1651,7 +1678,7 @@ export function HuResearchWorkbench(e: Props) {
                           onInspect={(combo) => {
                             if (detailScope && detailScope.player !== e.player)
                               e.onPlayer(detailScope.player);
-                            s(comboHand(combo));
+                            A(comboHand(combo));
                             e.onInspect(combo);
                           }}
                         />

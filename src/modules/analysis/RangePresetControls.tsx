@@ -82,6 +82,7 @@ export function RangePresetControls({
   }
   return (
     <div className={s.presets}>
+      <strong>工作区预设 · {presets.length}</strong>
       <select
         aria-label="加载范围预设"
         value=""

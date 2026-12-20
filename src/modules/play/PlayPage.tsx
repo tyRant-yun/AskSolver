@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Board } from "../../shared/ui";
+import { ReplayControls } from "./ReplayControls";
+import { handResult, handTime } from "./hand-history";
 import { gameCall } from "./client";
 import { positions, streetNames } from "./domain";
 import type {
@@ -105,7 +107,11 @@ function HuPlayTable({
           )}
         </div>
         <span className={s.street}>
-          {view ? streetNames[view.street] : "等待发牌"}
+          {view
+            ? streetNames[view.street]
+            : replaying
+              ? "行动前状态待载入"
+              : "等待发牌"}
         </span>
       </div>
       {(["opponent", "hero"] as const).map((side) => {
@@ -199,6 +205,9 @@ export function PlayPage() {
     label: string;
   }>();
   const [needsSync, setNeedsSync] = useState(false);
+  const activeStep = useRef<HTMLButtonElement>(null);
+  const [retrySnapshot, setRetrySnapshot] = useState(0);
+  const reviewCache = useRef(new Map<string, HandView>());
   const [snap, setSnap] = useState<{ key: string; view: HandView }>();
   const [snapshotError, setSnapshotError] = useState("");
   const { coral, night } = useProductAppearance();
@@ -244,20 +253,20 @@ export function PlayPage() {
         newest && !isHu(newest) && unfinished(newest) ? newest : undefined;
       setBlockedLegacy(legacy);
       const activeHu = recent.find(unfinished);
-      const picked = selected
-        ? recent.find((item) => item.id === selected)
-        : undefined;
-      if (selected && !picked && list.some((item) => item.id === selected)) {
-        setNotice("这手不属于标准 HU 练习，记录仍保留。");
-      }
-      if (activeHu && picked && picked.id !== activeHu.id) {
+      // A filtered record may be older than the 100 most recent hands.
+      // game_get still enforces the active-hand restriction.
+      if (activeHu && selected && selected !== activeHu.id) {
         setNotice("请先完成正在进行的 HU 手牌，再查看历史。");
       }
-      const id =
-        activeHu?.id ?? picked?.id ?? (!selected ? recent[0]?.id : undefined);
+      const id = activeHu?.id ?? selected ?? recent[0]?.id;
       if (!id || legacy) return;
       const next = await gameCall<HandView>("game_get", { handId: id });
-      if (!alive || !isHu(next)) return;
+      if (!alive) return;
+      if (!isHu(next)) {
+        setNotice("这手不属于标准 HU 练习，记录仍保留。");
+        return;
+      }
+
       setHand(next);
       setDepth(next.stackBb ?? 100);
       setSeatChoice(
@@ -281,6 +290,17 @@ export function PlayPage() {
     };
   }, [selected, refresh]);
 
+  const seek = useCallback(
+    (sequence: number) => {
+      if (!hand?.complete) return;
+      setTimeline("actions");
+      navigate(handUrl(hand.id, hand.events[sequence] ? sequence : undefined), {
+        replace: true,
+        state: location.state,
+      });
+    },
+    [hand, navigate, location.state],
+  );
   const namedDecision =
     rawDecision !== null && /^\d+$/.test(rawDecision)
       ? Number(rawDecision)
@@ -291,28 +311,48 @@ export function PlayPage() {
       : undefined;
   const event = chosen !== undefined ? hand?.events[chosen] : undefined;
   const snapKey =
-    chosen !== undefined && hand ? hand.id + ":" + chosen : undefined;
+    chosen !== undefined && hand
+      ? [hand.id, hand.revision, chosen].join(":")
+      : undefined;
+  useEffect(() => {
+    reviewCache.current.clear();
+  }, [hand?.id, hand?.revision]);
   useEffect(() => {
     setSnapshotError("");
+    setSnap(undefined);
     if (!hand?.complete || chosen === undefined || !snapKey) return;
+    const cached = reviewCache.current.get(snapKey);
+    if (cached) {
+      setSnap({ key: snapKey, view: cached });
+      return;
+    }
     let active = true;
-    void gameCall<HandView>("game_review", {
-      handId: hand.id,
-      decision: chosen,
-    })
-      .then((value) => {
-        if (active) setSnap({ key: snapKey, view: value });
+    // Scrubbing can cross many actions before the rules engine replies.
+    const timer = window.setTimeout(() => {
+      void gameCall<HandView>("game_review", {
+        handId: hand.id,
+        decision: chosen,
       })
-      .catch((cause) => {
-        if (active)
-          setSnapshotError(
-            cause instanceof Error ? cause.message : String(cause),
-          );
-      });
+        .then((value) => {
+          if (!active) return;
+          reviewCache.current.set(snapKey, value);
+          setSnap({ key: snapKey, view: value });
+        })
+        .catch((cause) => {
+          if (active)
+            setSnapshotError(
+              cause instanceof Error ? cause.message : String(cause),
+            );
+        });
+    }, 60);
     return () => {
       active = false;
+      window.clearTimeout(timer);
     };
-  }, [snapKey, chosen, hand?.id, hand?.complete]);
+  }, [snapKey, chosen, hand?.id, hand?.complete, retrySnapshot]);
+  useEffect(() => {
+    activeStep.current?.scrollIntoView({ block: "nearest" });
+  }, [snapKey, timeline]);
 
   async function run(action: () => Promise<void>) {
     if (inFlight.current) return;
@@ -528,15 +568,20 @@ export function PlayPage() {
       className={s.page}
       data-tone={coral ? (night ? "night" : "day") : tone}
       data-skin={coral && !night ? "coral" : skin}
+      data-brand={coral ? "coral" : undefined}
       data-four-color
     >
       <ProductNav />
       <header className={s.toolbar}>
         <div>
-          <p>RIVERLINE / 练习</p>
-          <h1>单挑练习</h1>
+          <h1>{snapKey ? "手牌回放" : "单挑练习"}</h1>
         </div>
         <div className={s.options} aria-label="开局与显示设置">
+          {location.state?.fromRecords && (
+            <button disabled={busy} onClick={() => navigate(-1)}>
+              返回手牌记录
+            </button>
+          )}
           <span className={s.training}>虚拟筹码 · 0.5 / 1 bb</span>
           <label>
             筹码
@@ -659,14 +704,17 @@ export function PlayPage() {
                             : "待开局"}
             </span>
             {snapKey && hand && (
-              <button onClick={() => navigate(handUrl(hand.id))}>
+              <button disabled={busy} onClick={() => seek(hand.events.length)}>
                 查看结算
               </button>
             )}
           </div>
           {snapshotError && snapKey && (
             <p className={s.error} role="alert">
-              {snapshotError}
+              {snapshotError}{" "}
+              <button onClick={() => setRetrySnapshot((n) => n + 1)}>
+                重试读取
+              </button>
             </p>
           )}
           <HuPlayTable
@@ -678,7 +726,18 @@ export function PlayPage() {
             }
           />
           <div className={s.controlDock} aria-label="行动区">
-            {hand?.complete && !playback.playing && (
+            {hand?.complete && chosen !== undefined && !playback.playing && (
+              <ReplayControls
+                key={hand.id}
+                hand={hand}
+                index={chosen}
+                busy={busy || timeline === "hands"}
+                ready={hasSnapshot}
+                failed={!!snapshotError}
+                onSeek={seek}
+              />
+            )}
+            {hand?.complete && chosen === undefined && !playback.playing && (
               <div className={s.finished}>
                 <strong>
                   本手结果{" "}
@@ -691,7 +750,7 @@ export function PlayPage() {
                   <button
                     onClick={() => {
                       setTimeline("actions");
-                      navigate(handUrl(hand.id, preferred));
+                      seek(preferred);
                     }}
                   >
                     回看决定
@@ -863,33 +922,44 @@ export function PlayPage() {
               <div className={s.steps}>
                 {hand &&
                   timelineEvents.map((step, seq) => (
-                    <button
-                      key={seq}
-                      className={s.step}
-                      disabled={!hand.complete || busy || playback.playing}
-                      aria-pressed={chosen === seq}
-                      onClick={() =>
-                        navigate(handUrl(hand.id, seq), { replace: true })
-                      }
-                    >
-                      <span className={s.ordinal}>
-                        {String(seq + 1).padStart(2, "0")}
-                      </span>
-                      <span>
-                        <b>
-                          {streetNames[step.street]} ·{" "}
-                          {step.actor === hand.hero ? "你" : "对手"}
-                        </b>
-                        <small>
-                          {position(hand, step.actor)}
-                          {hand.marks.includes(seq) ? " · 已标记" : ""}
-                        </small>
-                      </span>
-                      <strong data-kind={step.kind}>
-                        {actionName(step.kind)}
-                        {step.amount ? " " + amount(step.amount) : ""}
-                      </strong>
-                    </button>
+                    <Fragment key={seq}>
+                      {timelineEvents[seq - 1]?.street !== step.street && (
+                        <div className={s.streetLine}>
+                          <b>{streetNames[step.street]}</b>
+                        </div>
+                      )}
+                      <button
+                        ref={chosen === seq ? activeStep : undefined}
+                        className={s.step}
+                        disabled={!hand.complete || busy || playback.playing}
+                        aria-pressed={chosen === seq}
+                        onClick={() => seek(seq)}
+                        aria-label={[
+                          seq + 1,
+                          streetNames[step.street],
+                          step.actor === hand.hero ? "你" : "对手",
+                          position(hand, step.actor),
+                          actionName(step.kind),
+                          step.amount ? amount(step.amount) : "",
+                          hand.marks.includes(seq) ? "已标记" : "",
+                        ].join(" ")}
+                      >
+                        <span className={s.ordinal}>
+                          {String(seq + 1).padStart(2, "0")}
+                        </span>
+                        <span>
+                          <b>{step.actor === hand.hero ? "你" : "对手"}</b>
+                          <small>
+                            {position(hand, step.actor)}
+                            {hand.marks.includes(seq) && <em>★ 已标记</em>}
+                          </small>
+                        </span>
+                        <strong data-kind={step.kind}>
+                          {actionName(step.kind)}
+                          {step.amount ? " " + amount(step.amount) : ""}
+                        </strong>
+                      </button>
+                    </Fragment>
                   ))}
               </div>
               <footer className={s.sideFoot}>
@@ -934,19 +1004,12 @@ export function PlayPage() {
                         第 {row.number} 手 · {row.stackBb ?? 100} bb
                       </b>
                       <small>
-                        {row.position ?? "HU"} · {row.decisions} 次决定
+                        {handTime(row.created)} · {row.position ?? "HU"} ·{" "}
+                        {row.decisions} 次决定
                         {row.marked ? " · 已标记" : ""}
                       </small>
                     </span>
-                    <strong>
-                      {row.stopped
-                        ? "已停止"
-                        : row.complete
-                          ? row.net === null
-                            ? "已结束"
-                            : (row.net > 0 ? "+" : "") + amount(row.net)
-                          : "进行中"}
-                    </strong>
+                    <strong>{handResult(row)}</strong>
                   </button>
                 ))}
               </div>

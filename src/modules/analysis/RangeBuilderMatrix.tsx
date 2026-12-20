@@ -4,11 +4,16 @@ import { amount } from "./RangeBuilderControls";
 import { strokeSegment } from "./range-builder-model";
 import s from "./RangeInput.module.css";
 
-type Stroke = {
-  pointer: number;
-  index: number;
+export type BrushPreview = {
   weights: RangeWeights;
   weight: number;
+  visited: Set<string>;
+};
+
+type Stroke = BrushPreview & {
+  pointer: number;
+  index: number;
+  origin: number;
 };
 
 export function RangeBuilderMatrix({
@@ -18,6 +23,7 @@ export function RangeBuilderMatrix({
   selected,
   onSelect,
   brush,
+  preview,
   onPreview,
   onCommit,
 }: {
@@ -27,7 +33,8 @@ export function RangeBuilderMatrix({
   selected: number;
   onSelect: (i: number) => void;
   brush?: number;
-  onPreview: (next: RangeWeights | undefined) => void;
+  preview?: BrushPreview;
+  onPreview: (next: BrushPreview | undefined) => void;
   onCommit: (next: RangeWeights) => void;
 }) {
   const stroke = useRef<Stroke | null>(null);
@@ -36,12 +43,17 @@ export function RangeBuilderMatrix({
     if (!active) return;
     const next = { ...active.weights };
     for (const hand of strokeSegment(active.index, index)) {
+      active.visited.add(hand.label);
       for (const combo of hand.combos) next[combo] = active.weight;
     }
     active.weights = next;
     active.index = index;
     onSelect(index);
-    onPreview(next);
+    onPreview({
+      weights: next,
+      weight: active.weight,
+      visited: new Set(active.visited),
+    });
   }
   function move(e: PointerEvent<HTMLDivElement>) {
     const active = stroke.current;
@@ -59,15 +71,27 @@ export function RangeBuilderMatrix({
     stroke.current = null;
     onPreview(undefined);
     if (commit) onCommit(active.weights);
+    else onSelect(active.origin);
+  }
+  function focusCell(matrix: HTMLElement, index: number, preventScroll = true) {
+    matrix
+      .querySelector<HTMLButtonElement>("[data-range-cell='" + index + "']")
+      ?.focus({ preventScroll });
   }
   return (
     <div
       className={s.matrix}
       aria-label={label + "牌类"}
       data-painting={brush !== undefined || undefined}
+      data-erasing={(preview?.weight ?? brush) === 0 || undefined}
+      onContextMenu={(e) => {
+        if (brush !== undefined) e.preventDefault();
+      }}
       onPointerMove={move}
       onPointerUp={(e) => {
         move(e);
+        if (stroke.current?.pointer === e.pointerId)
+          focusCell(e.currentTarget, stroke.current.index);
         finish(e.pointerId, true);
       }}
       onPointerCancel={(e) => finish(e.pointerId, false)}
@@ -75,7 +99,12 @@ export function RangeBuilderMatrix({
       onKeyDown={(event) => {
         if (event.key === "Escape" && stroke.current) {
           event.preventDefault();
-          finish(stroke.current.pointer, false);
+          event.stopPropagation();
+          const id = stroke.current.pointer;
+          focusCell(event.currentTarget, stroke.current.origin);
+          finish(id, false);
+          if (event.currentTarget.hasPointerCapture(id))
+            event.currentTarget.releasePointerCapture(id);
         }
       }}
     >
@@ -98,12 +127,16 @@ export function RangeBuilderMatrix({
             tabIndex={index === selected ? 0 : -1}
             data-pair={row === col || undefined}
             data-full-block={removed === combos.length || undefined}
+            data-removed={
+              combos.some((c) => blocked.has(c) && weights[c] > 0) || undefined
+            }
+            data-trail={preview?.visited.has(code) || undefined}
             data-weighted={mean > 0 || undefined}
             data-mixed={mixed || undefined}
             onPointerDown={(e) => {
               if (
                 brush === undefined ||
-                e.button !== 0 ||
+                (e.button !== 0 && e.button !== 2) ||
                 !e.isPrimary ||
                 stroke.current
               )
@@ -115,11 +148,14 @@ export function RangeBuilderMatrix({
                 pointer: e.pointerId,
                 index,
                 weights,
-                weight: brush,
+                weight: e.button === 2 ? 0 : brush,
+                origin: selected,
+                visited: new Set(),
               };
               paint(index);
             }}
             onKeyDown={(e) => {
+              if (e.ctrlKey || e.altKey || e.metaKey || stroke.current) return;
               const next =
                 e.key === "ArrowLeft" && col > 0
                   ? index - 1
@@ -133,11 +169,8 @@ export function RangeBuilderMatrix({
               if (next === undefined) return;
               e.preventDefault();
               onSelect(next);
-              e.currentTarget.parentElement
-                ?.querySelector<HTMLButtonElement>(
-                  "[data-range-cell='" + next + "']",
-                )
-                ?.focus();
+              if (e.currentTarget.parentElement)
+                focusCell(e.currentTarget.parentElement, next, false);
             }}
             onClick={(e) => {
               onSelect(index);
@@ -152,6 +185,9 @@ export function RangeBuilderMatrix({
               <i style={{ height: mean + "%" }} aria-hidden="true" />
             )}
             <span>{code}</span>
+            {mean > 0 && mean < 100 && (
+              <small aria-hidden="true">{amount(mean, 1)}%</small>
+            )}
           </button>
         );
       })}
