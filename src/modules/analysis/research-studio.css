@@ -506,6 +506,18 @@
         }
       }
 
+      /* The legacy 901–1120px layout moves the summary above the two
+         matrices. Reserve its row even in tall or scaled windows. */
+      @media (min-width: 901px) and (max-width: 1120px) {
+        & .hu-combo-values {
+          grid-template-columns: minmax(76px, 1fr) 0.9fr 1.25fr !important;
+        }
+        & .hu-range-top {
+          height: auto !important;
+          min-height: 328px !important;
+          grid-template-rows: auto minmax(250px, 1fr) !important;
+        }
+      }
       @media (max-height: 680px) {
         & .hu-range-top {
           height: 328px !important;
