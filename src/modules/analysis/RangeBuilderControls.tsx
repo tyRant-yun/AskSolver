@@ -213,6 +213,7 @@ function PercentControl({
   );
 }
 export function GeneratorControls({
+  studioHint,
   label,
   settings,
   onSettings,
@@ -224,6 +225,7 @@ export function GeneratorControls({
   generated,
 }: {
   label: string;
+  studioHint?: string;
   settings: GeneratorSettings;
   onSettings: (v: GeneratorSettings) => void;
   issue: string;
@@ -259,7 +261,11 @@ export function GeneratorControls({
           </button>
         ))}
       </div>
-      <div className={s.hint}>{modes.find(([key]) => shape === key)?.[2]}</div>
+      <div className={s.hint}>
+        {studioHint && band
+          ? "按示例牌力顺序截取本席上游到达范围的一段，保留花色比例。"
+          : modes.find(([key]) => shape === key)?.[2]}
+      </div>
       {band && (
         <PercentControl
           title="排除前段"
@@ -307,7 +313,11 @@ export function GeneratorControls({
             <span>加权 {amount(generated)}</span>
           </div>
           <div className={s.hint}>
-            仅替换 {label} · 公牌排除后有效 {available} 组 · 可撤销
+            {studioHint ?? (
+              <>
+                仅替换 {label} · 公牌排除后有效 {available} 组 · 可撤销
+              </>
+            )}
           </div>
         </>
       )}

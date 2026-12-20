@@ -29,6 +29,7 @@ export function StudyEditor({
   busy,
   rangeContext,
   onClose,
+  onStudio,
   onTemplate,
   onSave,
   onPreflight,
@@ -47,6 +48,7 @@ export function StudyEditor({
   busy: boolean;
   rangeContext: string;
   onClose: () => void;
+  onStudio?: () => void;
   onTemplate: (t: StudyTemplate) => void;
   onSave: () => void;
   onPreflight: () => void;
@@ -105,7 +107,7 @@ export function StudyEditor({
   try {
     board = studyBoard(draft.board);
   } catch (e) {
-    boardError = String(e);
+    boardError = e instanceof Error ? e.message : String(e);
   }
   const preflopContext = readPreflopTableContext(draft.preflopTableContext);
   const roles = preflopContext && preflopSeatRoles(preflopContext);
@@ -242,6 +244,11 @@ export function StudyEditor({
                 <input
                   aria-label="公共牌"
                   value={draft.board}
+                  placeholder="如 8h7d2c"
+                  onBlur={() => {
+                    if (!boardError && draft.board !== board.join(" "))
+                      update("board", board.join(" "));
+                  }}
                   onChange={(e) => update("board", e.target.value)}
                 />
               </label>
@@ -269,7 +276,11 @@ export function StudyEditor({
             )}
             {draft.preflopSource ? (
               <details>
-                <summary>公开来源与范围交接</summary>
+                <summary>
+                  {draft.preflopSource.startsWith("Range Studio")
+                    ? "Range Studio · 翻前来源"
+                    : "公开来源与范围交接"}
+                </summary>
                 <p>{draft.preflopSource}</p>
               </details>
             ) : null}
@@ -288,7 +299,11 @@ export function StudyEditor({
                 >
                   <strong>
                     {key.toUpperCase()}{" "}
-                    {roles ? roles[key] + " 范围" : key === "oop" ? "先行动范围" : "后行动范围"}
+                    {roles
+                      ? roles[key] + " 范围"
+                      : key === "oop"
+                        ? "先行动范围"
+                        : "后行动范围"}
                   </strong>
                   <span>{rangeStatus(draft[key], board)}</span>
                 </button>
@@ -301,6 +316,12 @@ export function StudyEditor({
               >
                 交换双方范围
               </button>
+              {onStudio && (
+                <button className="study-studio-link" onClick={onStudio}>
+                  <strong>Range Studio ↗</strong>
+                  <span>从翻前行动线建局</span>
+                </button>
+              )}
             </div>
             {(["oop", "ip"] as const).map((key) => {
               let weights: Record<string, number> = {},
@@ -358,29 +379,51 @@ export function StudyEditor({
       </fieldset>
       {treeCheck && (
         <section aria-label="建树与内存预检" className="study-preflight-result">
-          <b>{treeCheck.engineAdmission==="not-checked" ? "输入检查通过" : "建树预检通过"}</b>
-          {treeCheck.estimatedBytes===undefined ? (
-            <span>启动时由 CPU 内核检查树的实际资源需求。请求预算 {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)} MiB。</span>
+          <b>
+            {treeCheck.engineAdmission === "not-checked"
+              ? "输入检查通过"
+              : "建树预检通过"}
+          </b>
+          {treeCheck.estimatedBytes === undefined ? (
+            <span>
+              启动时由 CPU 内核检查树的实际资源需求。请求预算{" "}
+              {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)} MiB。
+            </span>
           ) : (
-          <span title="仅估算引擎存储，不代表进程峰值；预检不会启动迭代。">
-            {" "}
-            引擎存储估算 {(treeCheck.estimatedBytes / 1048576).toFixed(1)} MiB
-            ／ 模型内存上限 {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)}{" "}
-            MiB。
-          </span>
+            <span title="仅估算引擎存储，不代表进程峰值；预检不会启动迭代。">
+              {" "}
+              引擎存储估算 {(treeCheck.estimatedBytes / 1048576).toFixed(1)} MiB
+              ／ 模型内存上限{" "}
+              {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)} MiB。
+            </span>
           )}
-          {treeCheck.cpuMemory && treeCheck.estimatedBytes!==undefined && (
+          {treeCheck.cpuMemory && treeCheck.estimatedBytes !== undefined && (
             <span title="启动前会重新读取可用内存，不会自动删减树。">
-              CPU 含余量约 {((treeCheck.estimatedBytes + treeCheck.cpuMemory.engineOverheadBytes) / 1048576).toFixed(0)} MiB
-              ／ 预检时可用预算 {(treeCheck.cpuMemory.hostWorkingBudgetBytes / 1048576).toFixed(0)} MiB。
+              CPU 含余量约{" "}
+              {(
+                (treeCheck.estimatedBytes +
+                  treeCheck.cpuMemory.engineOverheadBytes) /
+                1048576
+              ).toFixed(0)}{" "}
+              MiB ／ 预检时可用预算{" "}
+              {(treeCheck.cpuMemory.hostWorkingBudgetBytes / 1048576).toFixed(
+                0,
+              )}{" "}
+              MiB。
             </span>
           )}
           {treeCheck.cudaConfigured && (
             <label className="study-device-select">
               计算设备{" "}
-              <select disabled={busy} aria-label="计算设备" value={preferCuda ? "cuda" : "cpu"}
-                onChange={(event) => setPreferCuda?.(event.target.value === "cuda")}
-                title="CUDA 仅限已支持的原树；不可用时会显示实际使用的 CPU。">
+              <select
+                disabled={busy}
+                aria-label="计算设备"
+                value={preferCuda ? "cuda" : "cpu"}
+                onChange={(event) =>
+                  setPreferCuda?.(event.target.value === "cuda")
+                }
+                title="CUDA 仅限已支持的原树；不可用时会显示实际使用的 CPU。"
+              >
                 <option value="cpu">CPU</option>
                 <option value="cuda">优先 CUDA（实验）</option>
               </select>
@@ -410,9 +453,15 @@ export function StudyEditor({
                 ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
                 : message}
         </div>
-        {residentFlop === true && open && <ResidentFlopPanel draft={draft} disabled={busy} />}
-        {residentFlop === "driver" && <span>GPU 试算需 NVIDIA 驱动与 NVML</span>}
-        {residentFlop === "python" && <span>GPU 试算需已注册的官方 Python 3.11–3.14 x64</span>}
+        {residentFlop === true && open && (
+          <ResidentFlopPanel draft={draft} disabled={busy} />
+        )}
+        {residentFlop === "driver" && (
+          <span>GPU 试算需 NVIDIA 驱动与 NVML</span>
+        )}
+        {residentFlop === "python" && (
+          <span>GPU 试算需已注册的官方 Python 3.11–3.14 x64</span>
+        )}
         <button disabled={busy} onClick={onSave}>
           保存研究草稿
         </button>

@@ -1,3 +1,4 @@
+import { useNavigate, useLocation } from "react-router-dom";
 import type { GameAction, ResearchSource } from "../play/domain";
 import { streetNames } from "../play/domain";
 import { Board, ComboCards } from "../../shared/ui";
@@ -16,6 +17,8 @@ export function PracticeOriginStrip({
   referenceDisabled: boolean;
 }) {
   const { root, snapshot } = source;
+  const navigate = useNavigate();
+  const viaRecords = useLocation().state?.viaRecords;
   const action =
     event.kind === "raise"
       ? root?.path.some((a) => a.kind === "raise")
@@ -62,7 +65,17 @@ export function PracticeOriginStrip({
             填入参考假设（仅空白范围）
           </button>
         )}
-        <a href={back}>返回原手牌</a>
+        <a
+          href={back}
+          onClick={(e) => {
+            if (viaRecords && !e.metaKey && !e.ctrlKey) {
+              e.preventDefault();
+              navigate(-1);
+            }
+          }}
+        >
+          返回原手牌
+        </a>
       </div>
     </section>
   );

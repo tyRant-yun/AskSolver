@@ -27,6 +27,7 @@ import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
   newStudyDraft,
+  studyDraftSchema,
   restoreStudyDraft,
   sameFixedStudyInputs,
   sameStudyDraft,
@@ -34,7 +35,7 @@ import {
 import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import type { NodeFilters } from "./hand-classification";
-import { rangeText, effectiveStudyRanges } from "./range-text";
+import { rangeText, studyBoard, effectiveStudyRanges } from "./range-text";
 import { StudyLibraryPanel } from "./StudyLibraryPanel";
 import {
   studyRecordSchema,
@@ -55,7 +56,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { returnKey, draftKey } from "../play/research-navigation";
 import type { ResearchSession, ResearchHypothesis } from "./research-context";
 import { streetNames } from "../play/domain";
@@ -442,7 +443,19 @@ function ResearchPage() {
     window.addEventListener("keydown", onEscape);
     return () => window.removeEventListener("keydown", onEscape);
   }, [huToolsOpen]);
-  const recordState = useLocation().state?.recordQuery;
+  const route = useLocation();
+  const navigate = useNavigate();
+  const recordState = route.state?.recordQuery;
+  // Keep mutable inputs on their own history entry, separate from persisted studies.
+  const [returnDraft] = useState(() => {
+    const params = new URLSearchParams(location.search);
+    if (referenceOnly || params.has("session")) return;
+    const candidate =
+      route.state?.returnDraft ??
+      (params.get("new") === "1" ? route.state?.studioDraft : undefined);
+    const parsed = studyDraftSchema.safeParse(candidate);
+    return parsed.success ? parsed.data : undefined;
+  });
   const [recordsOpen, setRecordsOpen] = useState(
     !!recordState || new URLSearchParams(location.search).has("records"),
   );
@@ -514,7 +527,7 @@ function ResearchPage() {
       setPhase("postflop");
     }
   }, [preflopReady, preferredPreflop, defaultPreflop]);
-  const preflopSource = useRef("");
+  const preflopSource = useRef(returnDraft?.preflopSource ?? "");
   const [rangeContext, setRangeContext] = useState(0);
   const [reportView, setReportView] = useState<ChanceReportView>();
   const [nodeFilters, setNodeFilters] = useState<{
@@ -526,9 +539,11 @@ function ResearchPage() {
   const [study, setStudy] = useState<StudyRecord>();
   const [studyName, setStudyName] = useState(
     () =>
+      returnDraft?.name ??
       studyTemplates.find(
         (t) => t.id === new URLSearchParams(location.search).get("template"),
-      )?.input.name ?? newStudyDraft.name,
+      )?.input.name ??
+      newStudyDraft.name,
   );
   const studyId = useRef(new URLSearchParams(location.search).get("study"));
   const studyLoading = useRef(!!studyId.current);
@@ -595,12 +610,16 @@ function ResearchPage() {
   const [caseSaveConflict, setCaseSaveConflict] = useState<string>();
   const actionInFlight = useRef(false);
   const [workspace, setWorkspace] = useState<Workspace>(),
-    [draft, setDraft] = useState(() => ({
-      ...newStudyDraft,
-      ...studyTemplates.find(
-        (t) => t.id === new URLSearchParams(location.search).get("template"),
-      )?.input,
-    })),
+    [draft, setDraft] = useState(
+      () =>
+        returnDraft ?? {
+          ...newStudyDraft,
+          ...studyTemplates.find(
+            (t) =>
+              t.id === new URLSearchParams(location.search).get("template"),
+          )?.input,
+        },
+    ),
     [selected, setSelected] = useState<RealCase>(),
     [spec, setSpec] = useState<RealSpec>(),
     [preferCuda, setPreferCuda] = useState(false),
@@ -664,11 +683,38 @@ function ResearchPage() {
     loaded = useRef(""),
     solutionId = useRef(""),
     loadedRanges = useRef<[string, string]>([initial.oop, initial.ip]),
-    dirty = useRef(!!sourceId.current && !selectedId.current),
+    dirty = useRef(
+      !!returnDraft || (!!sourceId.current && !selectedId.current),
+    ),
     restricted = useRef(false),
     loadingCase = useRef(""),
     loadTicket = useRef(0),
     alive = useRef(true);
+  function stashEditor() {
+    if (
+      referenceOnly ||
+      routeSession.current ||
+      phase !== "postflop" ||
+      !dirty.current
+    )
+      return;
+    const state = window.history.state;
+    window.history.replaceState(
+      {
+        ...state,
+        usr: {
+          ...state?.usr,
+          returnDraft: draft,
+          returnVersion: study?.version,
+        },
+      },
+      "",
+    );
+  }
+  function openStudio() {
+    stashEditor();
+    navigate("/ranges", { state: { fromEditor: true } });
+  }
   async function adopt(c: RealCase) {
     if (loadingCase.current === c.ref.contentHash) return;
     loadingCase.current = c.ref.contentHash;
@@ -887,7 +933,7 @@ function ResearchPage() {
         if (!active) return;
         setPracticeSource(source);
         setResearchNote(source.note ?? "");
-        if (selectedId.current) return;
+        if (selectedId.current || returnDraft) return;
         if (source.caseRef) {
           selectedId.current = source.caseRef.id;
           dirty.current = false;
@@ -987,7 +1033,7 @@ function ResearchPage() {
       if (linkedPractice && source.handHash !== linkedPractice.handHash)
         throw Error("保存的来源与原牌局不一致，未替换原始事实。");
       if (!active) return;
-      if (!linkedPractice) {
+      if (!linkedPractice && !returnDraft) {
         dirty.current = true;
         setDraft(fromHand);
         setStudyName(fromHand.name);
@@ -1114,6 +1160,20 @@ function ResearchPage() {
       );
       if (!active) return;
       setMessage("正在打开已保存的研究…");
+      if (returnDraft) {
+        const mismatch = route.state?.returnVersion !== record.version;
+        if (!mismatch) setStudy(record);
+        else studyId.current = null;
+        setLinkedPractice(record.practiceOrigin);
+        setInputsCollapsed(false);
+        studyLoading.current = false;
+        setMessage(
+          mismatch
+            ? "原研究已更新，保留返回前的输入，请另存。"
+            : "已恢复离开前的研究输入。",
+        );
+        return;
+      }
       setStudy(record);
       setLinkedPractice(record.practiceOrigin);
       setStudyName(record.name);
@@ -1549,7 +1609,7 @@ function ResearchPage() {
                 kind: "hu-wide-postflop/7",
                 treeLines: parseRiverTree(draft.treeText, pot, stack).lines,
                 turnBets:
-                  draft.board.trim().split(/\s+/).length === 3
+                  studyBoard(draft.board).length === 3
                     ? [centibb(draft.turnOop), centibb(draft.turnIp)]
                     : [0, 0],
                 riverBets: [centibb(draft.riverOop), centibb(draft.riverIp)],
@@ -2496,7 +2556,22 @@ function ResearchPage() {
               <a href="/solver/real" aria-current="page">
                 研究
               </a>
-              <a href="/play">练习</a>
+              <a href="/play" onClick={stashEditor}>
+                练习
+              </a>
+              {!referenceOnly && (
+                <a
+                  href="/ranges"
+                  onClick={(e) => {
+                    if (!e.ctrlKey && !e.metaKey) {
+                      e.preventDefault();
+                      openStudio();
+                    }
+                  }}
+                >
+                  Range Studio
+                </a>
+              )}
             </nav>
             <div className="hu-nav-controls">
               <button type="button" onClick={() => setRecordsOpen(true)}>
@@ -2598,7 +2673,7 @@ function ResearchPage() {
         </>
       ) : (
         <>
-          <ProductNav />
+          <ProductNav onLeaveStudy={referenceOnly ? undefined : stashEditor} />
 
           <StudyToolbar
             configuring={fixedEditor}
@@ -2667,6 +2742,7 @@ function ResearchPage() {
       )}
       <HandStudyContext value={handStudy} />
       <HandRecordsDrawer
+        onLeaveStudy={stashEditor}
         open={recordsOpen}
         onClose={() => setRecordsOpen(false)}
       />
@@ -3225,6 +3301,7 @@ function ResearchPage() {
             </div>
           )}
           <StudyEditor
+            onStudio={referenceOnly ? undefined : openStudio}
             open={
               !inputsCollapsed &&
               !studyLoading.current &&

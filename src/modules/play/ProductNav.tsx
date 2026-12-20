@@ -2,7 +2,10 @@ import { NavLink } from "react-router-dom";
 import s from "./Play.module.css";
 import { ClientUpdateNotice } from "./ClientUpdateNotice";
 import { ProductAppearanceToggle } from "../../app/product-appearance";
-export function ProductNav({ children }: React.PropsWithChildren) {
+export function ProductNav({
+  children,
+  onLeaveStudy,
+}: React.PropsWithChildren<{ onLeaveStudy?: () => void }>) {
   return (
     <>
       <header className={s.nav}>
@@ -10,8 +13,17 @@ export function ProductNav({ children }: React.PropsWithChildren) {
           riverline
         </a>
         <nav aria-label="主导航">
-          <NavLink to="/play">练习</NavLink>
+          <NavLink to="/play" onClick={onLeaveStudy}>
+            练习
+          </NavLink>
           <NavLink to="/solver/real">研究</NavLink>
+          <NavLink
+            to="/ranges"
+            onClick={onLeaveStudy}
+            state={onLeaveStudy ? { fromEditor: true } : null}
+          >
+            Range Studio
+          </NavLink>
         </nav>
         <div className="product-appearance-slot">
           {children}

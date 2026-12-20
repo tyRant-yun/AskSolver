@@ -19,6 +19,7 @@ type Stroke = BrushPreview & {
 export function RangeBuilderMatrix({
   label,
   weights,
+  mix,
   blocked,
   selected,
   onSelect,
@@ -29,6 +30,7 @@ export function RangeBuilderMatrix({
 }: {
   label: string;
   weights: RangeWeights;
+  mix?: { call: RangeWeights; raise: RangeWeights; base?: RangeWeights };
   blocked: Set<string>;
   selected: number;
   onSelect: (i: number) => void;
@@ -115,7 +117,27 @@ export function RangeBuilderMatrix({
         const mixed = combos.some(
           (c) => (weights[c] ?? 0) !== (weights[combos[0]] ?? 0),
         );
-        const hint = `${code} · 原始均重 ${amount(mean, 3)}% · 公牌阻断 ${removed}/${combos.length}${mixed ? " · 花色权重不同" : ""}`;
+        const mass = (w: RangeWeights) =>
+          combos.reduce((sum, c) => sum + (w[c] ?? 0), 0);
+        const base = mix?.base ? mass(mix.base) : combos.length * 10000;
+        const split =
+          mix && base > 0
+            ? {
+                call: (mass(mix.call) * 100) / base,
+                raise: (mass(mix.raise) * 100) / base,
+              }
+            : undefined;
+        const hint =
+          (split
+            ? "跟注 " +
+              amount(split.call) +
+              "% · 加注 " +
+              amount(split.raise) +
+              "% · 弃牌 " +
+              amount(Math.max(0, 100 - split.call - split.raise)) +
+              "% · "
+            : "") +
+          `${code} · 原始均重 ${amount(mean, 3)}% · 公牌阻断 ${removed}/${combos.length}${mixed ? " · 花色权重不同" : ""}`;
         return (
           <button
             key={code}
@@ -181,11 +203,22 @@ export function RangeBuilderMatrix({
               }
             }}
           >
-            {mean > 0 && (
-              <i style={{ height: mean + "%" }} aria-hidden="true" />
+            {split ? (
+              <i
+                style={{
+                  height: "100%",
+                  background: `linear-gradient(90deg,var(--mix-raise) ${split.raise}%,var(--mix-call) ${split.raise}% ${split.raise + split.call}%,var(--mix-fold) ${split.raise + split.call}%)`,
+                }}
+                aria-hidden="true"
+              />
+            ) : (
+              !mix &&
+              mean > 0 && (
+                <i style={{ height: mean + "%" }} aria-hidden="true" />
+              )
             )}
             <span>{code}</span>
-            {mean > 0 && mean < 100 && (
+            {!mix && mean > 0 && mean < 100 && (
               <small aria-hidden="true">{amount(mean, 1)}%</small>
             )}
           </button>

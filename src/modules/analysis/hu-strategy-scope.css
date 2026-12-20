@@ -1,0 +1,90 @@
+@layer study-layout {
+  .riverline-study.riverline-hu-product .hu-research-workbench {
+    & .hu-inspector-label .rl-hand-note {
+      display: block;
+      margin-top: 6px;
+      color: var(--study-muted);
+      line-height: 1.5;
+      font-size: 12px;
+    }
+
+    & .rl-actions header b {
+      color: var(--study-text);
+      font-weight: 650;
+    }
+    & .rl-actions .rl-choice {
+      container-type: inline-size;
+    }
+    & .rl-actions .rl-choice > button:last-child {
+      width: 40px !important;
+      align-content: center;
+      gap: 2px;
+    }
+    & .rl-actions .rl-choice .hu-action-card {
+      min-width: 0;
+      & > span {
+        white-space: normal !important;
+        overflow: visible;
+        overflow-wrap: anywhere;
+      }
+      & .rl-action-frequency {
+        flex: none;
+        text-align: right;
+        white-space: nowrap !important;
+      }
+      & .rl-action-frequency small {
+        color: var(--study-text);
+        font-weight: 500;
+      }
+    }
+
+    /* With the path above the matrix each action occupies one compact row. */
+    &.hu-horizontal .rl-actions .rl-choice > button:last-child {
+      width: 56px !important;
+      grid-auto-flow: column;
+      justify-content: center;
+    }
+
+    /* Keep the amount and pot fraction legible when four or more actions fit. */
+    @container (max-width: 213px) {
+      & .rl-actions .rl-choice > button.hu-action-card:first-child {
+        flex-direction: column !important;
+        gap: 1px;
+        padding: 3px 5px !important;
+        align-items: stretch !important;
+        & > span {
+          line-height: 1.2 !important;
+        }
+        & .rl-action-frequency {
+          display: flex;
+          align-items: center;
+          justify-content: space-between;
+        }
+        & .rl-action-frequency b {
+          font-size: 16px !important;
+        }
+      }
+    }
+  }
+}
+
+@layer study-layout {
+  @media (max-width: 1360px) {
+    .riverline-study.riverline-hu-product
+      .hu-research-workbench.hu-horizontal
+      .hu-path-steps {
+      gap: 4px !important;
+      & .rl-line {
+        gap: 1px !important;
+      }
+      & .rl-line button {
+        min-width: 40px !important;
+        padding-inline: 4px !important;
+      }
+      & .hu-active-node .rl-path-move {
+        width: auto !important;
+        padding: 4px !important;
+      }
+    }
+  }
+}
