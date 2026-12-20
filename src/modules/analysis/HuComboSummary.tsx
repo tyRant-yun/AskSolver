@@ -8,13 +8,17 @@ type SortKey = "combo" | "conditionalProbability" | "evBb" | "equity";
 const columns = [
   ["combo", "手牌"],
   ["conditionalProbability", "范围"],
-  ["evBb", "EV"],
+  ["evBb", "EV (bb)"],
   ["equity", "EQ"],
 ] as const;
 const number = (value: number | null | undefined) =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
 const pct = (value: number | null) =>
-  number(value) === null ? "—" : `${(100 * value!).toFixed(1)}%`;
+  number(value) === null
+    ? "—"
+    : value! > 0 && value! < 0.001
+      ? "<0.1%"
+      : `${(100 * value!).toFixed(1)}%`;
 
 export function HuInspectorMix({
   row,
@@ -151,7 +155,15 @@ export function HuComboSummary({
                 />
               </td>
             )}
-            <td>{pct(row.conditionalProbability)}</td>
+            <td
+              title={
+                row.conditionalProbability == null
+                  ? undefined
+                  : (row.conditionalProbability * 100).toFixed(4) + "%"
+              }
+            >
+              {pct(row.conditionalProbability)}
+            </td>
             {!preflop && <td>{number(row.evBb)?.toFixed(2) ?? "—"}</td>}
             {!preflop && <td>{pct(row.equity)}</td>}
           </tr>

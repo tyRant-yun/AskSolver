@@ -158,6 +158,7 @@ async function navigate(book: Book, requested: string | null) {
     if (!item) throw fault("INVALID_PATH");
     const probability = item.frequency ?? null;
     steps.push({
+      actor: node.actor,
       action: item.kind,
       sizeCbb: item.sizeCbb,
       card: item.card,

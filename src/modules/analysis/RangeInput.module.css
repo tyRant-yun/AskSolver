@@ -1,159 +1,755 @@
 .editor {
-  border: 1px solid #cfdae3;
+  --ink: var(--study-text, #25231f);
+  --muted: var(--study-muted, #706a63);
+  --panel: var(--study-panel, #fff);
+  --line: var(--hu-soft-line, #dedcd6);
+  --accent: var(--rl-accent, #f9663b);
+  --wash: color-mix(in srgb, var(--ink) 5%, var(--panel));
+  --tint: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  --fill: color-mix(in srgb, var(--accent) 59%, var(--panel));
+  color: var(--ink);
+  background: var(--panel);
+  min-width: 0;
   border-radius: 8px;
-  margin: 10px 0;
-  padding: 10px;
+  font-variant-numeric: tabular-nums;
+  font-size: 13px;
+  container: range / inline-size;
 }
-.dialog {
-  width: min(900px, 95vw);
+:global(.hu-editor-mode .study-editor) .editor[aria-label] {
+  border: 1px solid var(--line);
+  padding: 6px 8px;
+  margin: 0;
+}
+dialog.dialog {
+  width: min(1050px, 95vw);
   max-height: 92vh;
   overflow: auto;
-  padding: 18px;
-  border: 1px solid #a8b5c3;
+  padding: 16px;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
   border-radius: 12px;
-  background: #f7f9fb;
-  color: #172638;
 }
 .dialog::backdrop {
-  background: #152b4280;
+  background: #17141087;
 }
-.dialog header {
+.header,
+.row,
+.toolbar,
+.stats,
+.modes,
+.history,
+.shortcuts,
+.actions,
+.heading,
+.hand,
+.tools,
+.sources:not([hidden]) {
   display: flex;
   align-items: center;
-  justify-content: space-between;
-}
-.dialog .matrix button {
-  font-size: 13px !important;
-  padding: 12px 0 !important;
-}
-.dialog h2 {
-  font-size: 18px;
-}
-@media (max-width: 500px) {
-  .dialog {
-    padding: 10px;
-  }
-  .dialog .matrix {
-    gap: 2px;
-  }
-  .dialog .matrix button {
-    font-size: 9px !important;
-    padding: 9px 0 !important;
-  }
-}
-.editor header {
-  display: flex;
-  gap: 8px;
-  align-items: center;
+  gap: 6px;
   flex-wrap: wrap;
 }
-.editor header span {
-  font-size: 12px;
-  color: #526478;
-}
-.editor header button {
+.header > button,
+.stats,
+.heading span,
+.legend,
+.hand span:last-child {
   margin-left: auto;
 }
-.matrix {
-  display: grid;
-  grid-template-columns: repeat(13, minmax(0, 1fr));
-  gap: 2px;
-  margin: 12px 0;
+.dialog .toolbar {
+  gap: 9px;
+  margin-bottom: 6px;
 }
-.matrix button {
-  font-size: 10px !important;
-  padding: 5px 0 !important;
-  min-width: 0 !important;
-  border-radius: 3px !important;
+.editor[aria-label] .dialog[aria-label] button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  height: auto;
+  min-height: 27px;
+  padding: 4px 9px !important;
+  font-size: clamp(12px, 1.15cqw, 14px) !important;
+  font-weight: 550;
+  line-height: 1.25;
+  background: var(--panel) !important;
+  color: var(--ink) !important;
+  border: 1px solid var(--line) !important;
+  border-radius: 5px;
+  cursor: pointer;
 }
-.matrix button[aria-pressed="true"] {
-  outline: 2px solid #185c4e;
+.editor .dialog button:disabled {
+  opacity: 0.42;
+  cursor: default;
+}
+.editor[aria-label] .dialog[aria-label] button:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--accent) !important;
+}
+.editor[aria-label] .dialog[aria-label] button[aria-pressed="true"] {
+  background: var(--tint) !important;
+  box-shadow: inset 0 0 0 1px var(--accent) !important;
+}
+.editor[aria-label] .dialog[aria-label] button.primary {
+  background: var(--accent) !important;
+  color: #251007 !important;
+  font-weight: 700;
+  border-color: transparent !important;
+}
+.modes,
+.history,
+.actions,
+.shortcuts {
+  flex-wrap: nowrap;
+  gap: 4px;
+}
+.editor[aria-label] .dialog[aria-label] .toolbar button:has(svg) {
+  padding: 3px 5px !important;
+}
+.toolbar svg {
+  width: 16px;
+  height: 16px;
+  stroke: currentColor;
+  fill: none;
+  stroke-width: 1.65;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.editor .toolbar .paint {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  margin: 0;
+  color: var(--ink);
+  cursor: pointer;
+  position: relative;
+  border-radius: 5px;
+  padding: 3px 6px;
+  border: 1px solid var(--line);
+  min-height: 27px;
+  font-size: clamp(12px, 1.15cqw, 14px);
+  font-weight: 550;
+}
+.editor .toolbar .paint:has(input:checked) {
+  background: var(--tint);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.editor .toolbar .paint:is(:hover, :focus-within) {
+  outline: 2px solid var(--accent);
   outline-offset: -2px;
 }
-.controls {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px;
-  font-size: 12px;
+.tools {
+  flex-wrap: nowrap;
+  gap: 4px;
 }
-.controls label {
+.tools button {
+  gap: 4px;
+}
+.editor .toolbar .paint input {
+  position: absolute;
+  cursor: pointer;
+  inset: 0;
+  opacity: 0;
+  margin: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  min-height: 0;
+  accent-color: var(--accent);
+}
+.stats,
+.hand,
+.hint,
+.legend,
+.caption,
+.compare,
+.sources {
+  font-size: clamp(12px, 1.07cqw, 14px);
+  line-height: 1.4;
+  color: var(--muted);
+}
+.stats {
+  gap: clamp(6px, 1.2cqw, 20px);
+}
+.stats b,
+.hand b,
+.compare strong {
+  color: var(--ink);
+  font-size: 1.12em;
+}
+.workspace {
+  --canvas-height: clamp(
+    239px,
+    calc(100cqh - var(--range-reserve, 145px)),
+    815px
+  );
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(270px, 33%);
+  align-items: stretch;
+  gap: clamp(8px, 1cqw, 18px);
+}
+.focus .workspace {
+  grid-template-columns: minmax(0, 1fr);
+  --range-reserve: 96px;
+}
+.matrix {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(13, minmax(0, 1fr));
+  grid-template-rows: repeat(13, minmax(0, 1fr));
+  height: var(--canvas-height);
+  gap: 2px;
+  user-select: none;
+  container: matrix / inline-size;
+}
+.matrix[data-painting] {
+  touch-action: none;
+}
+.editor[aria-label] .dialog[aria-label] .matrix button[data-range-cell] {
+  background: var(--wash) !important;
+  color: var(--muted) !important;
+  padding: 0 !important;
+  min-height: 0 !important;
+  border: 0 !important;
+  font:
+    550 clamp(10px, 2.16cqw, 17px) / 1 "Segoe UI",
+    sans-serif !important;
+  border-radius: 3px !important;
+  position: relative;
+  isolation: isolate;
+}
+.editor[aria-label] .dialog[aria-label] .matrix[data-painting] button {
+  cursor: crosshair;
+}
+.editor[aria-label]
+  .dialog[aria-label]
+  .matrix
+  button[data-range-cell][data-pair] {
+  background: color-mix(in srgb, var(--ink) 12%, var(--panel)) !important;
+  font-weight: 750 !important;
+  color: var(--ink) !important;
+}
+.editor[aria-label]
+  .dialog[aria-label]
+  .matrix
+  button[data-range-cell][data-weighted] {
+  color: var(--ink) !important;
+  font-weight: 700 !important;
+}
+.matrix button i {
+  position: absolute;
+  inset: auto 0 0;
+  min-height: 2px;
+  background: var(--fill);
+  border-radius: inherit;
+  z-index: -1;
+  pointer-events: none;
+}
+.matrix button[data-mixed]::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: var(--ink);
+}
+.matrix button[data-full-block] {
+  text-decoration: line-through;
+}
+.matrix button[data-removed]::before {
+  content: "";
+  position: absolute;
+  width: 7px;
+  height: 2px;
+  transform: rotate(-45deg);
+  background: var(--ink);
+  top: 4px;
+  left: 1px;
+}
+.matrix button small {
+  display: none;
+}
+.matrix button[data-trail] {
+  outline: 1px solid var(--ink);
+  outline-offset: -2px;
+}
+.matrix[data-erasing] button[data-trail] {
+  outline-style: dashed;
+}
+.editor[aria-label] .dialog[aria-label] .matrix[data-erasing] button {
+  cursor: cell;
+}
+@container study-input (min-height:690px) {
+  .matrix button:has(small) {
+    flex-direction: column;
+    gap: 1px;
+  }
+  .matrix button small {
+    display: block;
+    font-size: 11px;
+    font-weight: 600;
+    color: inherit;
+  }
+}
+.editor[aria-label]
+  .dialog[aria-label]
+  .matrix
+  button[data-range-cell][aria-pressed="true"] {
+  box-shadow: none !important;
+  outline: 2px solid var(--ink) !important;
+  outline-offset: -2px !important;
+  color: var(--ink) !important;
+}
+.editor[aria-label] .dialog[aria-label] .matrix button[data-range-cell]:hover {
+  outline: 2px solid var(--accent) !important;
+  outline-offset: -2px !important;
+}
+.inspector,
+.generator {
+  display: flex;
+  flex-direction: column;
+  gap: clamp(5px, 1.25cqh, 11px);
+  min-width: 0;
+  padding: clamp(7px, 1cqw, 16px);
+  background: var(--wash);
+  border-radius: 6px;
+  container: tools / inline-size;
+}
+.editor .workspace .weight {
   display: flex;
   align-items: center;
   gap: 5px;
+  margin: 0;
+  font-weight: 650;
+  color: var(--ink);
 }
-.controls input {
-  width: 65px !important;
-  margin: 0 !important;
-  padding: 5px !important;
+.editor .dialog .workspace .weight input[type="number"] {
+  min-width: 0;
+  margin: 0 0 0 auto;
+  width: clamp(88px, 36cqw, 145px) !important;
+  min-height: 28px;
+  height: clamp(28px, 5cqh, 36px);
+  padding: 3px 6px !important;
+  text-align: right;
+  color: var(--ink);
+  font-weight: 650;
+  border-radius: 5px;
 }
-
-.editor > header[hidden] {
-  display: none;
+.editor .dialog .workspace .weight .brushSlider {
+  margin: 0 4px;
+  padding: 0;
+  width: 0;
+  min-width: 0;
+  min-height: 16px;
+  flex: 1;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+.stroke {
+  font-size: 11px;
+  color: var(--muted);
+}
+.editor[aria-label] .dialog[aria-label] :is(.shortcuts, .actions) button {
+  flex: 1;
+  padding: 4px 1px !important;
+  min-height: clamp(27px, 5cqh, 37px);
+  font-size: clamp(12px, 4.2cqw, 14px) !important;
+}
+.hand {
+  border-top: 1px solid var(--line);
+  padding-top: clamp(5px, 1.3cqh, 13px);
+  flex-wrap: nowrap;
+  white-space: nowrap;
+  gap: clamp(4px, 2cqw, 14px);
+  font-size: clamp(11px, 3.7cqw, 14px);
+}
+.hand strong {
+  font-size: clamp(18px, 6cqw, 24px);
+  color: var(--ink);
+  line-height: 1.15;
 }
 .combos {
   display: grid;
-  grid-template-columns: repeat(var(--combo-columns, 4), minmax(0, 1fr));
-  grid-auto-rows: minmax(53px, auto);
-  gap: 5px;
-  margin-top: 8px;
+  min-width: 0;
+  grid-template-columns: repeat(var(--columns, 4), minmax(0, 1fr));
+  gap: clamp(4px, 1.65cqw, 9px);
+  flex: 1;
+  grid-auto-rows: minmax(48px, 1fr);
 }
 .combos[data-combo-columns="2"] {
-  --combo-columns: 2;
+  --columns: 2;
 }
 .combos[data-combo-columns="3"] {
-  --combo-columns: 3;
+  --columns: 3;
 }
-.dialog .combos button {
-  display: grid !important;
-  grid-template-rows: 1fr 14px;
-  place-items: center;
-  gap: 2px;
-  min-width: 0;
+.editor[aria-label] .dialog[aria-label] .combos button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: clamp(2px, 1cqh, 8px);
+  padding: 2px 0 !important;
+  border-radius: 6px;
   min-height: 0;
-  padding: 3px 2px !important;
 }
-.combos button[aria-pressed="true"] {
-  border-color: var(--hu-check, #19715a);
-  background: color-mix(
-    in srgb,
-    var(--hu-check, #19715a) 14%,
-    var(--study-panel, #fff)
-  );
+.editor[aria-label] .dialog[aria-label] .combos button[data-blocked] {
+  border-style: dashed !important;
+  background-image: repeating-linear-gradient(
+    -45deg,
+    transparent 0 6px,
+    color-mix(in srgb, var(--ink) 5%, transparent) 6px 8px
+  ) !important;
+  box-shadow: none !important;
 }
-.combos button[data-blocked] {
-  border-style: dashed;
+.combos button i {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 3px;
+  min-width: 2px;
+  background: var(--accent);
+  border-radius: 3px;
 }
-.combos button[data-blocked] > :first-child {
-  opacity: 0.57;
+.combos button[data-blocked] i {
+  background: var(--muted);
+}
+.block {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  color: var(--ink);
+  font-size: clamp(11px, 4cqw, 17px);
+  line-height: 1;
+  font-weight: 700;
+}
+.combos button[data-blocked] > span:first-child {
+  opacity: 0.6;
+}
+.editor .dialog .combos button > span:first-child {
+  gap: clamp(1px, 1cqw, 4px);
+}
+.editor[aria-label] .dialog[aria-label] .combos button [data-suit] {
+  min-width: 0;
+  padding: 0 !important;
+  width: clamp(18px, min(9.4cqw, 5cqh), 44px) !important;
+  height: clamp(26px, min(14cqw, 7.6cqh), 65px) !important;
+  font-size: clamp(12px, min(5.8cqw, 3.1cqh), 25px) !important;
+  line-height: 1.03 !important;
+}
+.editor[aria-label] .dialog[aria-label] .combos [data-suit] > :is(b, span) {
+  font-size: inherit !important;
+  line-height: 1.03 !important;
 }
 .comboWeight {
-  display: flex;
-  gap: 3px;
-  align-items: center;
-  font-size: 11px;
-  font-variant-numeric: tabular-nums;
-  line-height: 1;
   white-space: nowrap;
+  font-size: clamp(10px, 3.65cqw, 15px);
+  font-weight: 650;
+  line-height: 1;
 }
-.blockedMark {
-  color: var(--study-muted, #526478);
+.hint {
+  font-size: clamp(11px, 4cqw, 13px);
 }
-
-.studio summary {
+.heading strong {
+  font-size: 16px;
+}
+.heading span,
+.warning,
+.generator [role="alert"] {
+  font-size: 12px;
+  font-weight: 600;
+}
+.warning,
+.notice,
+.caption {
+  margin: 5px 0;
+  overflow-wrap: anywhere;
+}
+.warning,
+.generator [role="alert"] {
+  border-left: 3px solid var(--accent);
+  padding-inline: 6px;
+}
+.editor .generator .percent input[type="range"] {
+  margin: 4px 0 0;
+  width: 100%;
+  padding: 0;
+  min-height: 18px;
+  accent-color: var(--accent);
+}
+.generator .compare {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  justify-items: center;
+  row-gap: 2px;
+  border-top: 1px solid var(--line);
+  padding: clamp(6px, 1.7cqh, 18px) 0 3px;
+  margin-top: auto;
+}
+.compare > b,
+.compare > strong {
+  color: var(--ink);
+  line-height: 1.15;
+  font-size: clamp(19px, 7.4cqw, 36px);
+  letter-spacing: -0.035em;
+}
+.compare > b {
+  color: var(--muted);
+  font-weight: 500;
+}
+.coverageBar {
+  position: relative;
+  grid-column: 1/-1;
+  width: 100%;
+  height: 5px;
+  margin: 5px 0;
+  border-radius: 4px;
+  background: var(--line);
+}
+.coverageBar i {
+  display: block;
+  min-width: 1px;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--accent);
+}
+.coverageBar b {
+  position: absolute;
+  width: 2px;
+  background: var(--ink);
+  top: -2px;
+  bottom: -2px;
+  transform: translateX(-1px);
+}
+.generator .actions {
+  margin-top: auto;
+}
+.sources:not([hidden]) {
+  position: relative;
+  margin-top: 5px;
+  gap: 5px 6px;
+}
+.editor .sources details {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+}
+.editor .sources summary {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  list-style: none;
+  background: var(--wash);
+  border: 1px solid transparent;
+  border-radius: 5px;
   cursor: pointer;
+  color: var(--ink);
+  padding: 4px 9px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 550;
+}
+.sources summary::-webkit-details-marker {
+  display: none;
+}
+.sources summary::before {
+  content: "";
+  width: 14px;
+  height: 14px;
+  background: currentColor;
+  mask: var(--glyph) center/contain no-repeat;
+}
+.sources details:first-child {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.4'%3E%3Cpath d='M2 2h5l2 2h5v9H2zM2 6h12'/%3E%3C/svg%3E");
+}
+.sources .studio {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5'%3E%3Cpath d='M8 1v9m-4-4 4 4 4-4M2 10v4h12v-4'/%3E%3C/svg%3E");
+}
+.sources :global(.study-range-raw) {
+  --glyph: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.5'%3E%3Cpath d='M5 4 1 8l4 4m6-8 4 4-4 4m-2-10L7 14'/%3E%3C/svg%3E");
+}
+.editor .sources summary:hover,
+.editor .sources details[open] > summary {
+  border-color: var(--accent);
+  background: var(--tint);
+}
+.editor .sources details[open] > :not(summary) {
+  position: absolute;
+  z-index: 2;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: 100%;
+  padding: 12px;
+  max-height: min(42dvh, 330px);
+  overflow: auto;
+  color: var(--ink);
+  background: var(--panel);
+  box-shadow: 0 8px 30px #15120c25;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.sources .notice {
+  margin: 0 0 0 auto;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.importBody {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: 12px;
+}
+.editor .sources :is(input:not([type="file"]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 6px;
+  margin: 4px 0;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  color: var(--ink);
+}
+.editor .sources textarea {
+  resize: vertical;
+  min-height: 66px;
 }
 .studio > div {
   display: flex;
   align-items: center;
   flex-wrap: wrap;
   gap: 8px;
-  margin: 6px 0;
-  font-size: 12px;
+  margin-top: 6px;
 }
 .studio .fileName {
   max-width: 15rem;
   overflow: hidden;
   white-space: nowrap;
   text-overflow: ellipsis;
+}
+@container range (max-width:850px) {
+  .dialog .toolbar {
+    gap: 4px;
+  }
+  .stats {
+    font-size: 11px;
+  }
+  .legend {
+    display: none;
+  }
+  .workspace {
+    grid-template-columns: minmax(0, 1fr) 256px;
+  }
+}
+@container tools (max-width:295px) {
+  .hand .mean {
+    display: none;
+  }
+  .editor .workspace .weight {
+    font-size: 12px;
+    gap: 3px;
+  }
+  .block {
+    font-size: 10px;
+    top: 1px;
+    right: 1px;
+  }
+}
+@container range (max-width:680px) {
+  .workspace,
+  .importBody {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .workspace {
+    --canvas-height: clamp(280px, 78cqw, 540px);
+  }
+  .stats {
+    margin-left: 0;
+  }
+}
+@container study-input (max-height:520px) {
+  .dialog .toolbar {
+    margin-bottom: 4px;
+  }
+  .inspector,
+  .generator {
+    gap: 4px;
+    padding: 5px 7px;
+  }
+  .hand {
+    padding-top: 4px;
+  }
+  .generator .compare {
+    row-gap: 0;
+    padding: 4px 0;
+  }
+  .compare > b,
+  .compare > strong {
+    font-size: 19px;
+  }
+  .coverageBar {
+    margin-block: 3px;
+    height: 4px;
+  }
+  .inspector .hint:not([role="alert"]) {
+    display: none;
+  }
+  .editor[aria-label] .dialog[aria-label] .combos button {
+    gap: 2px;
+  }
+  .editor[aria-label] .dialog[aria-label] .combos button [data-suit] {
+    height: clamp(24px, 6cqh, 32px) !important;
+    width: clamp(17px, 4.4cqh, 22px) !important;
+    font-size: clamp(11px, 2.6cqh, 15px) !important;
+  }
+}
+@container study-input (max-height:445px) {
+  .inspector,
+  .generator {
+    gap: 3px;
+    padding-block: 4px;
+  }
+  .editor[aria-label] .dialog[aria-label] :is(.shortcuts, .actions) button {
+    min-height: 23px;
+    padding: 2px 1px !important;
+  }
+  .combos {
+    grid-auto-rows: minmax(41px, 1fr);
+    gap: 3px;
+  }
+  .hand {
+    padding-top: 2px;
+  }
+  .editor[aria-label] .dialog[aria-label] .combos button {
+    gap: 1px;
+  }
+  .combos button i {
+    height: 2px;
+  }
+  .generator .compare {
+    row-gap: 1px;
+  }
+  .coverageBar {
+    display: none;
+  }
+  .generator .hint {
+    line-height: 1.25;
+  }
+  .editor .generator .percent input[type="range"] {
+    min-height: 14px;
+    margin: 0;
+  }
+  .editor .sources summary {
+    padding: 3px 6px;
+  }
+}
+.presets {
+  min-width: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-content: start;
+  align-items: center;
+  gap: 4px 6px;
+}
+.presets strong,
+.presets select,
+.presets [role="status"] {
+  grid-column: 1/-1;
 }

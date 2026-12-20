@@ -1,8 +1,20 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { callAnalysis, connectAnalysis } from "./client";
 import type { RealTool } from "./real-domain";
+import { rangeText } from "./range-text";
+import s from "./RangeInput.module.css";
+
 export type RangePresetSummary = { name: string; combos: number };
 export type RangePreset = { name: string; weights: Record<string, number> };
+
+// Both seats stay mounted. Invalidate summaries after a successful save,
+// while leaving the workspace service in charge of the preset contents.
+const changes = new EventTarget();
+
+async function call<T>(tool: RealTool, input = {}) {
+  return (await callAnalysis<T>(await connectAnalysis(), tool, input)).data;
+}
+
 export function RangePresetControls({
   weights,
   onLoad,
@@ -13,58 +25,69 @@ export function RangePresetControls({
   const [name, setName] = useState("");
   const [presets, setPresets] = useState<RangePresetSummary[]>([]);
   const [message, setMessage] = useState("");
-  async function call<T>(tool: RealTool, input = {}) {
-    return (await callAnalysis<T>(await connectAnalysis(), tool, input)).data;
-  }
+  const [saving, setSaving] = useState(false);
+  const request = useRef(0);
+  const draft = rangeText(weights);
+  useEffect(
+    () => () => {
+      request.current++;
+    },
+    [draft],
+  );
   useEffect(() => {
-    let active = true;
-    call<RangePresetSummary[]>("real_range_presets")
-      .then((v) => {
-        if (active) setPresets(v);
-      })
-      .catch((e) => {
-        if (active) setMessage(String(e));
-      });
+    let lookup = 0;
+    function refresh() {
+      const index = ++lookup;
+      void call<RangePresetSummary[]>("real_range_presets")
+        .then((list) => {
+          if (index === lookup) setPresets(list);
+        })
+        .catch((e) => {
+          if (index === lookup) setMessage(String(e));
+        });
+    }
+    refresh();
+    changes.addEventListener("saved", refresh);
     return () => {
-      active = false;
+      lookup++;
+      changes.removeEventListener("saved", refresh);
     };
   }, []);
+
+  async function save() {
+    setSaving(true);
+    setMessage("");
+    try {
+      await call<RangePresetSummary>("real_range_preset_save", {
+        name,
+        weights,
+      });
+      changes.dispatchEvent(new Event("saved"));
+      setMessage("范围预设已保存至工作区");
+    } catch (e) {
+      setMessage(String(e));
+    } finally {
+      setSaving(false);
+    }
+  }
+  async function load(name: string) {
+    const index = ++request.current;
+    setMessage("");
+    try {
+      const preset = await call<RangePreset>("real_range_preset_get", { name });
+      if (index === request.current) onLoad(preset.weights);
+    } catch (e) {
+      if (index === request.current) setMessage(String(e));
+    }
+  }
   return (
-    <div>
-      <label>
-        预设名称{" "}
-        <input
-          aria-label="范围预设名称"
-          maxLength={80}
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-        />
-      </label>
-      <button
-        disabled={!name.trim()}
-        onClick={() =>
-          void call<RangePresetSummary>("real_range_preset_save", {
-            name,
-            weights,
-          })
-            .then((v) => {
-              setPresets((old) => [...old.filter((p) => p.name !== v.name), v]);
-              setMessage("范围预设已保存至工作区");
-            })
-            .catch((e) => setMessage(String(e)))
-        }
-      >
-        保存命名范围预设
-      </button>
+    <div className={s.presets}>
+      <strong>工作区预设 · {presets.length}</strong>
       <select
         aria-label="加载范围预设"
         value=""
         onChange={(e) => {
-          const name = e.target.value;
-          if (name)
-            void call<RangePreset>("real_range_preset_get", { name })
-              .then((p) => onLoad(p.weights))
-              .catch((e) => setMessage(String(e)));
+          if (e.target.value) void load(e.target.value);
         }}
       >
         <option value="">加载命名预设</option>
@@ -72,7 +95,17 @@ export function RangePresetControls({
           <option key={v.name}>{v.name}</option>
         ))}
       </select>
-      {message && <p role="status">{message}</p>}
+      <input
+        aria-label="范围预设名称"
+        placeholder="预设名称"
+        maxLength={80}
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+      />
+      <button disabled={saving || !name.trim()} onClick={() => void save()}>
+        保存命名范围预设
+      </button>
+      {message && <div role="status">{message}</div>}
     </div>
   );
 }

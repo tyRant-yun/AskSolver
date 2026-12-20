@@ -88,12 +88,12 @@
   height: 3px;
 }
 .green {
-  background: var(--hu-oop-line, #279b76);
+  background: var(--rl-oop, var(--hu-oop-line, #279b76));
 }
 .blue {
   background: repeating-linear-gradient(
     90deg,
-    var(--hu-ip-line, #2b66a5) 0 5px,
+    var(--rl-ip, var(--hu-ip-line, #2b66a5)) 0 5px,
     transparent 5px 7px
   );
 }
@@ -154,20 +154,20 @@
   font-variant-numeric: tabular-nums;
 }
 .cursor {
-  stroke: #8b9896;
+  stroke: var(--chart-accent);
   stroke-width: 1.5;
   stroke-dasharray: 4 5;
 }
 .greenCurve {
-  color: var(--hu-oop-line, #38a784);
+  color: var(--rl-oop, var(--hu-oop-line, #38a784));
 }
 .blueCurve {
-  color: var(--hu-ip-line, #589fe1);
+  color: var(--rl-ip, var(--hu-ip-line, #589fe1));
 }
 .curve {
   fill: none;
   stroke: currentColor;
-  stroke-width: 2.5;
+  stroke-width: 2;
   vector-effect: non-scaling-stroke;
   stroke-linejoin: round;
 }
@@ -176,11 +176,11 @@
 }
 .point {
   fill: currentColor;
-  stroke: #fff;
+  stroke: var(--study-panel, #fff);
   stroke-width: 2;
 }
 .heroPoint {
-  fill: #fff;
+  fill: var(--study-panel, #fff);
   stroke: currentColor;
   stroke-width: 3;
   vector-effect: non-scaling-stroke;
@@ -221,7 +221,7 @@
   width: 100%;
   min-height: 32px;
   margin: 4px 0;
-  accent-color: var(--study-muted, #18724f);
+  accent-color: var(--chart-accent);
   cursor: pointer;
   padding: 0;
   border: 0;
@@ -369,21 +369,395 @@
   touch-action: none;
 }
 
-.root:global(.hu-chart-compact) .tick {
-  font-size: clamp(10px, 0.7vw, 13px);
+.root {
+  --chart-accent: var(--coral-accent, var(--hu-focus, #ce5839));
+  --chart-line: var(--hu-soft-line, var(--study-line, #d2d7d6));
+  --chart-muted: var(--study-muted, #596976);
+  font-variant-numeric: tabular-nums;
 }
-.root:global(.hu-chart-compact) .curve {
-  stroke-width: 1.5;
+.minorGrid {
+  stroke: var(--chart-line);
+  stroke-dasharray: 2 4;
+  opacity: 0.7;
 }
-.root:global(.hu-chart-compact) .blueCurve .curve {
-  stroke-dasharray: 5 3;
+.grid {
+  stroke: color-mix(in srgb, var(--chart-line) 90%, transparent);
 }
-.root:global(.hu-chart-compact) .cursor {
-  stroke-width: 1;
+.cursor {
+  stroke-width: 1.4;
+  stroke-dasharray: 3 3;
 }
-.root:global(.hu-chart-compact) .point {
-  stroke-width: 1.5;
+.probeLabel rect {
+  fill: var(--study-text, #1a252c);
 }
-.root:global(.hu-chart-compact) .heroPoint {
-  stroke-width: 1.8;
+.inspectionTitle,
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.inspectionTitle label {
+  flex: 1;
+}
+.inspectionTitle button {
+  white-space: nowrap;
+}
+.legend .player {
+  gap: 5px;
+}
+.player:has(.green) {
+  color: var(--rl-oop, var(--hu-oop-line, #285f99));
+}
+.player:has(.blue) {
+  color: var(--rl-ip, var(--hu-ip-line, #87631c));
+}
+.inspectionTitle button,
+.legend {
+  font-size: 12px;
+}
+.inspectionTitle strong {
+  color: var(--study-text, #1a252c);
+}
+.inspectionTitle {
+  flex-wrap: wrap;
+}
+.legend > span {
+  color: var(--chart-muted);
+}
+.inspectionTitle button:focus-visible,
+.root .slider:focus-visible,
+.switch input:focus-visible + span {
+  outline: 2px solid var(--chart-accent);
+  outline-offset: 1px;
+}
+
+@layer study-chart {
+  .root .slider {
+    padding: 0 !important;
+    border: 0 !important;
+    background: transparent !important;
+  }
+  .root .tick {
+    fill: var(--chart-muted) !important;
+  }
+  .root .probeLabel text {
+    font-size: 11px !important;
+    fill: var(--study-panel, #fff) !important;
+    font-weight: 650 !important;
+  }
+  .root .switch input:checked + span {
+    box-shadow: 0 1px 2px #25190d14;
+    background: var(--study-panel, #fff) !important;
+    color: var(--study-text, #20323d) !important;
+    border-color: var(--chart-line) !important;
+  }
+  .root:global(.hu-chart-compact) {
+    --plot-height: var(--rl-chart-height, clamp(236px, 34dvh, 400px));
+    container: weighted-chart / inline-size;
+    display: grid !important;
+    grid-template-columns: minmax(0, 1fr) clamp(206px, 26%, 288px) !important;
+    grid-template-rows: auto minmax(114px, 1fr) auto !important;
+    gap: 3px 10px !important;
+    height: max(210px, var(--plot-height)) !important;
+    min-width: 0;
+    margin: 0 !important;
+    border: 1px solid var(--chart-line) !important;
+    border-radius: 7px !important;
+    padding: 5px 9px !important;
+    color: var(--study-text);
+  }
+  .root:global(.hu-chart-compact.study-chart-expanded) {
+    --plot-height: var(--rl-chart-expanded-height, 62dvh);
+  }
+  .root:global(.hu-chart-compact)
+    :is(
+      .streets,
+      .summaries,
+      .heading,
+      .hint:not(:global(.study-chart-instructions))
+    ) {
+    position: absolute !important;
+    width: 1px !important;
+    height: 1px !important;
+    clip-path: inset(50%);
+    overflow: hidden;
+    margin: 0 !important;
+  }
+  .root:global(.hu-chart-compact) :is(.streets, .summaries) {
+    display: none !important;
+  }
+  .root:global(.hu-chart-compact) .header {
+    grid-column: 1/-1 !important;
+    grid-row: 1 !important;
+    margin: 0 !important;
+    gap: 6px !important;
+    min-height: 28px !important;
+    justify-content: start !important;
+  }
+  .legend {
+    flex: 1;
+    white-space: nowrap;
+  }
+  .root:global(.hu-chart-compact) .expand {
+    order: 1;
+    padding: 3px 8px !important;
+    min-height: 26px !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+  .root:global(.hu-chart-compact) .switch {
+    gap: 1px;
+    border-radius: 6px;
+    border-color: var(--chart-line) !important;
+    padding: 2px !important;
+    line-height: 1;
+  }
+  .root:global(.hu-chart-compact) .switch span {
+    padding: 3px 7px !important;
+    line-height: 1.25 !important;
+    font-size: 12px !important;
+    border-radius: 4px;
+  }
+  .root:global(.hu-chart-compact) .figure {
+    grid-row: 2 !important;
+    grid-column: 1 !important;
+    display: grid !important;
+    grid-template-rows: minmax(0, 1fr) 15px;
+    align-self: stretch !important;
+    min-width: 0;
+    min-height: 0;
+    margin: 0 !important;
+  }
+  .root:global(.hu-chart-compact) .figure figcaption {
+    font-size: 11px !important;
+    margin: 0 !important;
+    line-height: 15px;
+  }
+  .root:global(.hu-chart-compact) .chart {
+    width: 100% !important;
+    height: 100% !important;
+    min-height: 0 !important;
+    min-width: 0;
+    overflow: visible;
+  }
+  .root:global(.hu-chart-compact) .empty {
+    min-height: 0;
+    padding: 6px;
+  }
+  .root:global(.hu-chart-compact) .tick {
+    font-size: 11px !important;
+  }
+  .root:global(.hu-chart-compact) .point {
+    stroke-width: 1.5;
+  }
+  .root:global(.hu-chart-compact) .heroPoint {
+    stroke-width: 2;
+  }
+  .root:global(.hu-chart-compact) .inspector {
+    display: flex;
+    flex-direction: column;
+    grid-column: 2 !important;
+    grid-row: 2/-1 !important;
+    margin: 0 !important;
+    min-height: 0;
+    min-width: 0;
+    align-self: stretch !important;
+    padding: 0 0 0 10px !important;
+    border: 0 !important;
+    border-left: 1px solid var(--chart-line) !important;
+    background: transparent !important;
+    border-radius: 0 !important;
+    overflow: auto;
+  }
+  .root:global(.hu-chart-compact) .inspector > * {
+    flex-shrink: 0;
+  }
+  .root:global(.hu-chart-compact) .inspectionTitle {
+    gap: 5px;
+    flex-wrap: nowrap;
+  }
+  .root:global(.hu-chart-compact) .sliderLabel {
+    align-items: center;
+    font-size: 12px !important;
+    gap: 5px;
+    justify-content: flex-start;
+    white-space: nowrap;
+  }
+  .root:global(.hu-chart-compact) .sliderLabel strong {
+    font-size: 15px;
+    font-weight: 650;
+  }
+  .root:global(.hu-chart-compact) .inspector button {
+    min-height: 22px !important;
+    font-size: 11px !important;
+    white-space: nowrap;
+    padding: 2px 5px !important;
+    line-height: 1.2 !important;
+  }
+  .root:global(.hu-chart-compact) .slider {
+    min-height: 19px !important;
+    height: 19px !important;
+    margin: 2px 0 !important;
+    flex: none;
+  }
+  .root:global(.hu-chart-compact) .sliderControls {
+    grid-template-columns: repeat(4, minmax(0, 1fr)) !important;
+    gap: 4px !important;
+    margin: 0 !important;
+  }
+  .root:global(.hu-chart-compact) .readouts {
+    grid-template-columns: minmax(0, 1fr) !important;
+    gap: 0 !important;
+    margin: 5px 0 0;
+  }
+  .root:global(.hu-chart-compact) .readout {
+    display: grid !important;
+    grid-template-columns: 30px minmax(0, 1fr) !important;
+    align-items: start;
+    gap: 3px;
+    border-top: 1px solid var(--chart-line);
+    border-radius: 0 !important;
+    padding: 3px 0 !important;
+    background: transparent !important;
+  }
+  .root:global(.hu-chart-compact) .readout .player {
+    font-size: 12px !important;
+    line-height: 25px !important;
+    display: block !important;
+    white-space: nowrap !important;
+    overflow-wrap: normal !important;
+  }
+  .root:global(.hu-chart-compact) .readout p {
+    margin: 0 !important;
+    font-size: 12px !important;
+    line-height: 1.25 !important;
+  }
+  .root:global(.hu-chart-compact) .comboValue {
+    display: flex !important;
+    flex-wrap: nowrap !important;
+    gap: 4px !important;
+    justify-content: space-between !important;
+    font-size: 12px !important;
+    white-space: nowrap;
+  }
+  .root:global(.hu-chart-compact) .comboValue b {
+    font-variant-numeric: tabular-nums;
+  }
+  .root:global(.hu-chart-compact) .comboValue > span {
+    gap: 2px !important;
+  }
+  .root:global(.hu-chart-compact) .comboValue [data-suit] {
+    min-height: 0 !important;
+    width: 18px !important;
+    height: 25px !important;
+    padding: 0 !important;
+    border-radius: 3px !important;
+    line-height: 1 !important;
+  }
+  .root:global(.hu-chart-compact) .comboValue [data-suit] :is(b, span) {
+    font-size: 11px !important;
+    line-height: 1 !important;
+  }
+  .root:global(.hu-chart-compact) .probability {
+    font-size: 11px !important;
+    color: var(--chart-muted);
+    line-height: 13px;
+    margin: 1px 0 0;
+  }
+  .root:global(.hu-chart-compact) .inspector .hint,
+  .root:global(.hu-chart-compact) .hero {
+    color: var(--chart-muted);
+    font-size: 11px !important;
+    line-height: 1.45 !important;
+    margin: 5px 0 0 !important;
+    padding: 5px 0 0;
+    border-top: 1px solid var(--chart-line);
+  }
+  .root:global(.hu-chart-compact) .inspector .hint {
+    order: 2;
+  }
+  .root:global(.hu-chart-compact) .readout .player {
+    padding: 0 !important;
+  }
+  .root:global(.hu-chart-compact) .readout p {
+    min-width: 0;
+  }
+  .root:global(.hu-chart-compact) .hero .comboValue {
+    display: inline-flex !important;
+  }
+  .root:global(.hu-chart-compact) .note {
+    margin: 0;
+    font-size: 11px;
+    grid-column: 1 !important;
+    grid-row: 3 !important;
+    line-height: 1.3;
+    cursor: pointer;
+  }
+  .root:global(.hu-chart-compact) .note[open] {
+    max-height: 54px;
+    overflow-y: auto;
+  }
+  @container weighted-chart (min-width: 850px) {
+    .root:global(.hu-chart-compact) .tick {
+      font-size: 12px !important;
+    }
+    .root:global(.hu-chart-compact) .readout {
+      padding-block: 7px !important;
+      gap: 8px !important;
+    }
+    .root:global(.hu-chart-compact) .comboValue {
+      font-size: 15px !important;
+    }
+    .root:global(.hu-chart-compact) .readout .player {
+      font-size: 13px !important;
+    }
+    .root:global(.hu-chart-compact) .probability {
+      margin-top: 4px;
+      font-size: 12px !important;
+    }
+    .root:global(.hu-chart-compact) .inspector button {
+      font-size: 12px !important;
+    }
+    .root:global(.hu-chart-compact) .comboValue [data-suit] {
+      width: 22px !important;
+      height: 29px !important;
+    }
+    .root:global(.hu-chart-compact) .comboValue [data-suit] :is(b, span) {
+      font-size: 13px !important;
+    }
+  }
+  @container weighted-chart (max-width: 410px) {
+    .root:global(.hu-chart-compact) .figure {
+      grid-column: 1/-1 !important;
+      grid-row: 2 !important;
+    }
+    .root:global(.hu-chart-compact) .inspector {
+      grid-column: 1/-1 !important;
+      grid-row: 3 !important;
+      border: none !important;
+      padding: 0 !important;
+    }
+    .root:global(.hu-chart-compact) .legend {
+      gap: 7px;
+    }
+    .root:global(.hu-chart-compact) .note {
+      grid-column: 1/-1 !important;
+      grid-row: 4 !important;
+    }
+    .root:global(.hu-chart-compact) .readouts {
+      grid-template-columns: repeat(auto-fit, minmax(182px, 1fr)) !important;
+      gap: 6px !important;
+    }
+  }
+  @media (max-width: 900px) {
+    .root:global(.hu-chart-compact) {
+      height: auto !important;
+    }
+    .root:global(.hu-chart-compact) .chart {
+      height: 210px !important;
+    }
+    .root:global(.hu-chart-compact.study-chart-expanded) .chart {
+      height: 42dvh !important;
+    }
+  }
 }

@@ -7,7 +7,7 @@ import {
   equityBuckets, fisherEquityBuckets, fisherFineEquityBuckets,
   matchesEquityFilter,
 } from "./workbench-data";
-import { actionColor, actionDisplayOrder } from "./action-colors";
+import { actionPaint as actionColor, actionDisplayOrder } from "./action-colors";
 import { actionLabel } from "./action-label";
 import {
   filterPreview, filterPreviewWidth, knownFilterMass, type FilterPreviewRow,

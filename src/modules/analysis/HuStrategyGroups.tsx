@@ -278,6 +278,7 @@ export function HuStrategyGroups({
             actions={actions}
             metric="strategy"
             strategyHeight={subsetHeight}
+            showNumbers={false}
             selected={hand}
             onSelect={onHand}
             disableEmpty

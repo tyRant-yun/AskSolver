@@ -1,6 +1,7 @@
 import { HandReportActions } from "./HandReportActions";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { HandStudyState } from "./use-hand-study";
+import { practiceReplayUrl } from "./practice-origin";
 import { Board } from "../../shared/ui";
 import { streetNames } from "../play/domain";
 import { actionPaint as actionColor } from "./action-colors";
@@ -10,6 +11,10 @@ import { HeroRangeDetails } from "../play/HeroRangeDetails";
 import { BotRangeDetails } from "../play/BotRangeDetails";
 import { rangeStepView, rangeStepLabel } from "../play/range-step-view";
 import { heroRangeDescription } from "../play/hero-range-model";
+const reportTime = (iso: string) =>
+  Number.isNaN(Date.parse(iso))
+    ? iso
+    : new Date(iso).toLocaleString("zh-CN", { hour12: false });
 const kindLabel = (kind: string) =>
   ({ check: "过牌", call: "跟注", fold: "弃牌", raise: "加注至" })[kind] ??
   kind;
@@ -18,6 +23,18 @@ export function HandStudyContext({ value }: { value: HandStudyState }) {
     new URLSearchParams(location.search).has("replay"),
   );
   const { hand, snapshot, report, decision } = value;
+  const currentStep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    const el = currentStep.current;
+    if (el?.parentElement) {
+      const rail = el.parentElement;
+      rail.scrollLeft =
+        el.getBoundingClientRect().left -
+        rail.getBoundingClientRect().left +
+        rail.scrollLeft -
+        (rail.clientWidth - el.offsetWidth) / 2;
+    }
+  }, [decision, hand]);
   if (!value.handId) return null;
   if (!hand)
     return (
@@ -28,7 +45,7 @@ export function HandStudyContext({ value }: { value: HandStudyState }) {
       </section>
     );
   const node = report?.nodes.find((n) => n.sequence === decision),
-    before = snapshot ?? hand,
+    before = hand.complete ? snapshot : hand,
     unit = hand.sng?.bigBlind ?? 100;
   const select = (sequence: number, version?: string) =>
     value.select(sequence, version, replay);
@@ -42,16 +59,24 @@ export function HandStudyContext({ value }: { value: HandStudyState }) {
           原手 · 第 {hand.number} 手 · {hand.players}人
         </strong>
         <span>
-          {hand.complete
-            ? `结算 ${(hand.payoffs[hand.hero] / unit).toFixed(2)} bb`
-            : hand.stopped
-              ? "已停止"
-              : "本手未完成"}
+          {hand.complete && replay
+            ? "行动回放"
+            : hand.complete
+              ? `结算 ${(hand.payoffs[hand.hero] / unit).toFixed(2)} bb`
+              : hand.stopped
+                ? "已停止"
+                : "本手未完成"}
         </span>
         <button aria-expanded={replay} onClick={() => setReplay(!replay)}>
           {replay ? "收起原手回放" : "原手行动回放"}
         </button>
-        <a href={`/play?hand=${hand.id}`}>
+        <a
+          href={
+            hand.players === 2 && hand.complete && decision !== undefined
+              ? practiceReplayUrl(hand.id, decision)
+              : `/play?hand=${hand.id}`
+          }
+        >
           {hand.complete ? "返回本场练习" : "继续这手练习"}
         </a>
       </header>
@@ -59,6 +84,7 @@ export function HandStudyContext({ value }: { value: HandStudyState }) {
         {hand.events.map((e, i) => (
           <button
             key={i}
+            ref={decision === i ? currentStep : undefined}
             aria-pressed={decision === i}
             disabled={!hand.complete || value.loading}
             onClick={() => select(i)}
@@ -81,7 +107,7 @@ export function HandStudyContext({ value }: { value: HandStudyState }) {
         </strong>
         <span>
           {hand.complete
-            ? "原手行动前事实；研究路径与实际行动分别保留"
+            ? "原手行动前状态 · 研究路径单独保留"
             : "当前公开状态；返回练习继续本手"}
         </span>
         {decision !== undefined && hand.complete && (
@@ -99,13 +125,13 @@ export function HandStudyContext({ value }: { value: HandStudyState }) {
             >
               <option value="">当前报告</option>
               <option value={report.reportId}>
-                本次固定报告 · {report.updated}
+                本次固定报告 · {reportTime(report.updated)}
               </option>
               {report.previousReports
                 ?.filter((r) => r.reportId !== report.reportId)
                 .map((r) => (
                   <option key={r.reportId} value={r.reportId}>
-                    {r.updated} ·{" "}
+                    {reportTime(r.updated)} ·{" "}
                     {r.target === "bot" ? "实际Bot条件范围" : "独立参考"}
                   </option>
                 ))}
@@ -127,49 +153,77 @@ export function HandStudyContext({ value }: { value: HandStudyState }) {
       {!hand.complete && (
         <p>未完成手保留当前公开事实，返回练习继续后再查看完整历史分析。</p>
       )}
-      {replay && (
+      {replay && !before && (
+        <p role="status">
+          {value.loading ? "读取行动前状态…" : "暂无行动前快照"}
+        </p>
+      )}
+      {replay && before && (
         <div className="study-hand-replay" aria-label="原手行动前回放">
-          <Board cards={before.board} />
-          <span>
-            行动前底池 {(before.pot / unit).toFixed(2)} bb · Hero{" "}
-            <Board cards={before.heroCards} small />
-          </span>
-          <div>
+          <section className="rl-replay-facts">
+            <div>
+              <small>{streetNames[before.street]}</small>
+              {before.board.length ? (
+                <Board cards={before.board} />
+              ) : (
+                <b>尚未发公共牌</b>
+              )}
+            </div>
+            <div>
+              <small>行动前底池</small>
+              <strong>{(before.pot / unit).toFixed(2)} bb</strong>
+            </div>
+            <div>
+              <small>我的底牌</small>
+              <Board cards={before.heroCards} />
+            </div>
+          </section>
+          <div className="rl-replay-stacks">
             {before.stacks.map((v, i) => (
               <span key={i}>
-                {i === hand.hero ? "Hero" : `对手${i + 1}`}：后手{" "}
-                {(v / unit).toFixed(2)} bb · 本街{" "}
-                {(before.bets[i] / unit).toFixed(2)} bb
+                <b>
+                  {i === hand.hero
+                    ? "我"
+                    : hand.players === 2
+                      ? "对手"
+                      : `对手${i + 1}`}
+                </b>
+                <span>后手 {(v / unit).toFixed(2)} bb</span>
+                <span>本街 {(before.bets[i] / unit).toFixed(2)} bb</span>
               </span>
             ))}
           </div>
-          {hand.complete && (
-            <details>
-              <summary>手后实际底牌</summary>
-              {(hand.trainingRevealed ?? hand.revealed).map((cards, i) =>
-                cards.length === 2 ? (
-                  <span key={i}>
-                    {i === hand.hero ? "Hero" : `对手${i + 1}`}{" "}
-                    <Board cards={cards} small />
-                  </span>
-                ) : null,
-              )}
-            </details>
-          )}
-          <button
-            disabled={!hand.complete || !decision}
-            onClick={() => select((decision ?? 1) - 1)}
-          >
-            上一原手行动
-          </button>
-          <button
-            disabled={
-              decision === undefined || decision >= hand.events.length - 1
-            }
-            onClick={() => select((decision ?? 0) + 1)}
-          >
-            下一原手行动
-          </button>
+          <section className="rl-replay-nav">
+            {hand.complete && (
+              <details>
+                <summary>手后实际底牌</summary>
+                {(hand.trainingRevealed ?? hand.revealed).map((cards, i) =>
+                  cards.length === 2 ? (
+                    <span key={i}>
+                      {i === hand.hero ? "Hero" : `对手${i + 1}`}{" "}
+                      <Board cards={cards} small />
+                    </span>
+                  ) : null,
+                )}
+              </details>
+            )}
+            <button
+              disabled={!hand.complete || !decision}
+              onClick={() => select((decision ?? 1) - 1)}
+            >
+              上一原手行动
+            </button>
+            <button
+              disabled={
+                !hand.complete ||
+                decision === undefined ||
+                decision >= hand.events.length - 1
+              }
+              onClick={() => select((decision ?? 0) + 1)}
+            >
+              下一原手行动
+            </button>
+          </section>
         </div>
       )}
       {report && node && (
