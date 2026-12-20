@@ -16,11 +16,11 @@ export function StudyLibraryTabs({
   onTemplate: (t: StudyTemplate) => void;
   onPreset: (player: "oop" | "ip", weights: Record<string, number>) => void;
 }) {
-  const offline = useOfflineTurnCatalog();
   const [tab, setTab] = useState("sources"),
     [presets, setPresets] = useState<RangePresetSummary[]>([]),
     [player, setPlayer] = useState<"oop" | "ip">("oop"),
     [error, setError] = useState("");
+  const offline = useOfflineTurnCatalog(tab === "local-turn");
   useEffect(() => {
     if (tab !== "mine") return;
     let active = true;
@@ -56,7 +56,7 @@ export function StudyLibraryTabs({
           ["sources", "来源场景"],
           ["templates", "研究模板"],
           ["mine", "我的研究 / 范围"],
-          ...(offline.entries.length || offline.dropEnabled ? [["local-turn", "本机离线解库"]] : []),
+          ["local-turn", "本机离线解库"],
         ].map(([v, title]) => (
           <button
             key={v}
@@ -64,7 +64,6 @@ export function StudyLibraryTabs({
             aria-selected={tab === v}
             onClick={() => {
               setTab(v);
-              if(v==="local-turn") offline.reload();
             }}
           >
             {title}

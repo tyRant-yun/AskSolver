@@ -1,0 +1,252 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import type {
+  OfflineShowdownEquity,
+  OfflineTurnView,
+} from "../../../contracts/solver/offline-turn-source";
+import {
+  buildOfflineRangeDetails,
+  offlineDetailsPositionKey,
+} from "./offline-range-details";
+import { comboHand } from "./workbench-data";
+
+type Seat = 0 | 1;
+type Position = { study: string; profile: string | null; path: string | null };
+
+function endpoint(
+  { study, profile, path }: Position,
+  seat?: Seat,
+  equity = false,
+) {
+  const q = new URLSearchParams({ board: study });
+  if (profile !== null) q.set("profile", profile);
+  if (path !== null) q.set("path", path);
+  if (seat !== undefined) q.set("player", String(seat));
+  return "/api/analysis/offline-turn" + (equity ? "/equity?" : "?") + q;
+}
+
+export async function readArchive(
+  position: Position,
+  signal: AbortSignal,
+  first?: OfflineTurnView,
+) {
+  const seat = first ? (first.player === 0 ? 1 : 0) : undefined;
+  const path = first ? first.path.join(".") : position.path;
+  const r = await fetch(endpoint({ ...position, path }, seat), {
+    signal,
+    cache: "no-store",
+  });
+  if (!r.ok) {
+    const error = await r.json();
+    throw Error(error.message ?? "本机离线档不可用。");
+  }
+  const view: OfflineTurnView = await r.json();
+  if (
+    !view ||
+    view.sourceKind !== "offline-turn-policy/1" ||
+    view.key !== position.study ||
+    !view.identity ||
+    !["ARCHIVED", "NOT_MATERIALIZED"].includes(view.nonterminalEv) ||
+    !Array.isArray(view.steps) ||
+    !Array.isArray(view.publicBoard) ||
+    !Array.isArray(view.path) ||
+    (path !== null && view.path.join(".") !== path) ||
+    (view.kind === "decision" &&
+      (!Array.isArray(view.rows) ||
+        (view.player !== 0 && view.player !== 1))) ||
+    (view.nonterminalEv === "ARCHIVED" &&
+      (!view.study ||
+        !Array.isArray(view.blockedRows) ||
+        view.key !== "study-" + view.identity)) ||
+    (first &&
+      (view.kind !== first.kind ||
+        view.player !== seat ||
+        view.actor !== first.actor ||
+        view.nonterminalEv !== first.nonterminalEv ||
+        offlineDetailsPositionKey(view) !== offlineDetailsPositionKey(first)))
+  ) {
+    throw Error("档案或节点身份不匹配，请重读。");
+  }
+  return view;
+}
+
+async function readEquity(
+  view: OfflineTurnView,
+  profile: string | null,
+  signal: AbortSignal,
+) {
+  const position = { study: view.key, profile, path: view.path.join(".") };
+  const response = await fetch(endpoint(position, view.player, true), {
+    signal,
+    cache: "no-store",
+  });
+  if (!response.ok) throw Error("摊牌权益暂不可用。");
+  const eq: OfflineShowdownEquity = await response.json();
+  if (
+    eq.method !== "exact-showdown-reached-range/1" ||
+    eq.identity !== view.identity ||
+    eq.key !== view.key ||
+    eq.path.join(".") !== position.path ||
+    eq.board.join(",") !== view.publicBoard.join(",") ||
+    eq.player !== view.player
+  ) {
+    throw Error("权益与当前节点不匹配。");
+  }
+  return eq;
+}
+
+// Keying by the request object hides the previous response on the render before effect cleanup.
+function useRequest<T>(
+  request: ((signal: AbortSignal) => Promise<T>) | undefined,
+  enabled = true,
+) {
+  const [state, setState] = useState<{
+    request: typeof request;
+    value?: T;
+    error?: string;
+  }>();
+  const result = request && state?.request === request ? state : undefined;
+  useEffect(() => {
+    if (!request || result || !enabled) return;
+    const abort = new AbortController();
+    void request(abort.signal)
+      .then((value) => {
+        if (!abort.signal.aborted) setState({ request, value });
+      })
+      .catch((error) => {
+        if (!abort.signal.aborted)
+          setState({
+            request,
+            error: error instanceof Error ? error.message : "读取失败。",
+          });
+      });
+    return () => abort.abort();
+  }, [request, result, enabled]);
+  return result;
+}
+
+export function archiveRows(
+  view?: OfflineTurnView,
+  equity?: OfflineShowdownEquity,
+) {
+  const values = new Map(equity?.results.map((row) => [row.combo, row.equity]));
+  return (view?.rows ?? []).map((row) => ({
+    ...row,
+    hand: comboHand(row.combo),
+    equity:
+      view?.nonterminalEv === "ARCHIVED"
+        ? row.equity
+        : (values.get(row.combo) ?? null),
+  }));
+}
+
+export function needsSeparateEquity(view: OfflineTurnView) {
+  return (
+    view.kind === "decision" &&
+    !view.conditionalStudy &&
+    view.nonterminalEv !== "ARCHIVED"
+  );
+}
+
+function useLegacyEquity(
+  view: OfflineTurnView | undefined,
+  profile: string | null,
+  enabled: boolean,
+) {
+  return useRequest(
+    useMemo(
+      () =>
+        view && needsSeparateEquity(view)
+          ? (signal: AbortSignal) => readEquity(view, profile, signal)
+          : undefined,
+      [view, profile],
+    ),
+    enabled,
+  );
+}
+
+export function useArchiveQuery(
+  study: string,
+  profile: string | null,
+  path: string | null,
+  player: Seat | null,
+  refresh: number,
+  equityRequested: boolean,
+) {
+  const position = useMemo(
+    () => ({ study, profile, path }),
+    [study, profile, path, refresh],
+  );
+  const root = useRequest(
+    useMemo(
+      () => (signal: AbortSignal) => readArchive(position, signal),
+      [position],
+    ),
+  );
+  const first = root?.value;
+  const [rangePosition, request] = useState<Position>();
+  const wantsRanges = rangePosition === position && first?.kind === "decision";
+  const canSwitch =
+    first?.kind === "decision" || first?.nonterminalEv === "ARCHIVED";
+  const otherSeat =
+    canSwitch && first && player !== null && player !== first.player;
+  // Keep exactly the two seat responses for this node. Changing tabs or themes does not reread it.
+  const other = useRequest(
+    useMemo(
+      () =>
+        first && canSwitch
+          ? (signal: AbortSignal) => readArchive(position, signal, first)
+          : undefined,
+      [position, first, canSwitch],
+    ),
+    wantsRanges || otherSeat,
+  );
+  const second = other?.value;
+  const active = otherSeat ? other : root;
+  const view = active?.value;
+  // Legacy showdown requests share a single worker. Preserve ranges when that worker fails.
+  const eqFirst = useLegacyEquity(
+    first,
+    profile,
+    wantsRanges || (equityRequested && !otherSeat),
+  );
+  const eqSecond = useLegacyEquity(
+    second,
+    profile,
+    wantsRanges ? !!eqFirst : equityRequested && otherSeat,
+  );
+  const eq = otherSeat ? eqSecond : eqFirst;
+  const bilateral = useMemo(() => {
+    if (!wantsRanges || !first || !second) return;
+    try {
+      const result =
+        first.player === 0
+          ? buildOfflineRangeDetails(
+              [first, second],
+              [eqFirst?.value, eqSecond?.value],
+            )
+          : buildOfflineRangeDetails(
+              [second, first],
+              [eqSecond?.value, eqFirst?.value],
+            );
+      return { ranges: result.series };
+    } catch (error) {
+      return {
+        error: error instanceof Error ? error.message : "双方范围校验失败。",
+      };
+    }
+  }, [first, second, eqFirst, eqSecond, wantsRanges]);
+  const requestRanges = useCallback(() => request(position), [position]);
+  const rows = useMemo(() => archiveRows(view, eq?.value), [view, eq?.value]);
+  return {
+    view,
+    loading: !active,
+    error: active?.error,
+    rows,
+    equityError: eqFirst?.error ?? eqSecond?.error,
+    equityLoading:
+      !!view && needsSeparateEquity(view) && equityRequested && !eq,
+    ranges: bilateral?.ranges,
+    rangeError: other?.error ?? bilateral?.error,
+    requestRanges,
+  };
+}

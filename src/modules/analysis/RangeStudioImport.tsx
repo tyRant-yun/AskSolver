@@ -1,7 +1,8 @@
 import { useRef, useState } from "react";
 import { WorkbenchGuide } from "./WorkbenchGuide";
 import { readRangeStudio } from "./range-studio";
-import { effectiveRange } from "./range-text";
+import { describeRange } from "./range-builder-model";
+import { amount } from "./RangeBuilderControls";
 import s from "./RangeInput.module.css";
 
 export function RangeStudioImport({
@@ -34,7 +35,15 @@ export function RangeStudioImport({
     }
   }
 
-  const effective = preview && effectiveRange(preview.weights, board);
+  let effective: ReturnType<typeof describeRange> | undefined,
+    boardError = "";
+  if (preview) {
+    try {
+      effective = describeRange(preview.weights, board);
+    } catch (e) {
+      boardError = String(e);
+    }
+  }
   return (
     <details className={s.studio}>
       <summary>导入 Range Studio</summary>
@@ -60,12 +69,15 @@ export function RangeStudioImport({
             if (file) void read(file);
           }}
         />
-        {error && <span role="alert">{error}</span>}
+        {(error || boardError) && (
+          <span role="alert">{error || boardError}</span>
+        )}
         {preview && effective && (
           <>
             <span role="status">
-              模拟 · {preview.kind} {preview.coverage.toFixed(2)}% · 有效组合{" "}
-              {effective.effectiveCount} / {effective.inputCount}
+              模拟 · {preview.kind} {amount(preview.coverage)}% · 有效组合{" "}
+              {effective.effectiveCount} / {effective.inputCount} · 有效加权{" "}
+              {amount(effective.live)}
             </span>
             {effective.effectiveCount === 0 ? (
               <span role="alert">当前公共牌已排除全部组合</span>

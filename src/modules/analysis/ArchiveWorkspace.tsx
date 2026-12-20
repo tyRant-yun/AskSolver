@@ -1,0 +1,65 @@
+import { useState } from "react";
+import { useProductAppearance } from "../../app/product-appearance";
+import { ProductNav } from "../play/ProductNav";
+import { OfflineTurnWorkbenchSource } from "./OfflineTurnWorkbenchSource";
+import {
+  OfflineTurnStudyList,
+  useOfflineTurnCatalog,
+} from "./OfflineTurnStudyList";
+import { StudyDrawer } from "./StudyDrawer";
+import { useStudyPreference } from "./use-study-preference";
+
+function ArchiveList() {
+  const catalog = useOfflineTurnCatalog();
+  return <OfflineTurnStudyList {...catalog} />;
+}
+
+export function ArchiveWorkspace(
+  props: React.ComponentProps<typeof OfflineTurnWorkbenchSource>,
+) {
+  const { coral, night } = useProductAppearance();
+  const [library, setLibrary] = useState(false);
+  const [theme, change] = useStudyPreference(
+    "riverline.hu.theme.v1",
+    ["day", "matte"],
+    "day",
+  );
+  const [skin] = useStudyPreference(
+    "riverline.hu.skin.v1",
+    ["glass", "silver", "felt"],
+    "glass",
+  );
+  return (
+    <main
+      aria-label="本机离线解库研究"
+      className="riverline-study riverline-hu-product rl-archive"
+      data-hu-skin={coral ? "coral" : skin}
+      data-hu-visual={coral ? (night ? "matte" : "day") : theme}
+      data-four-color
+    >
+      <ProductNav>
+        <button type="button" onClick={() => setLibrary(true)}>
+          打开研究
+        </button>
+        {!coral && (
+          <button
+            type="button"
+            onClick={() => change(theme === "day" ? "matte" : "day")}
+          >
+            {theme === "day" ? "切换到夜间" : "切换到日间"}
+          </button>
+        )}
+      </ProductNav>
+      <OfflineTurnWorkbenchSource {...props} />
+      {library && (
+        <StudyDrawer
+          open
+          title="本机离线解库"
+          onClose={() => setLibrary(false)}
+        >
+          <ArchiveList />
+        </StudyDrawer>
+      )}
+    </main>
+  );
+}

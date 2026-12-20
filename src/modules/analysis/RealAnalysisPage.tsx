@@ -1,4 +1,4 @@
-import { OfflineTurnWorkbenchSource } from "./OfflineTurnWorkbenchSource";
+import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
 import { readPreflopTableContext } from "./preflop-table-context";
@@ -91,7 +91,10 @@ import type {
 } from "./real-domain";
 import s from "./RealAnalysisPage.module.css";
 import { ProductNav } from "../play/ProductNav";
-import { ProductAppearanceToggle, useProductAppearance } from "../../app/product-appearance";
+import {
+  ProductAppearanceToggle,
+  useProductAppearance,
+} from "../../app/product-appearance";
 import { gameCall } from "../play/client";
 import type { GameAction, HandView, ResearchSource } from "../play/domain";
 import { referenceRanges, rangeNotice } from "../play/review";
@@ -294,19 +297,24 @@ export function RealAnalysisPage() {
   const archiveUrl = new URLSearchParams(route.search);
   const archiveStudy = archiveUrl.get("offlineStudy");
   if (archiveStudy && route.pathname === "/solver/real") {
-    return <OfflineTurnWorkbenchSource key={route.search} study={archiveStudy}
-      profile={archiveUrl.get("offlineProfile")} initialPath={archiveUrl.get("offlinePath")} />;
+    return (
+      <ArchiveWorkspace
+        key={route.search}
+        study={archiveStudy}
+        profile={archiveUrl.get("offlineProfile")}
+        initialPath={archiveUrl.get("offlinePath")}
+      />
+    );
   }
   return <ResearchPage key={route.pathname + route.search} />;
 }
 function ResearchPage() {
-
   const mountedReference = isMountedReference();
   const referenceOnly =
     mountedReference ||
     document.documentElement.dataset.riverlineReference === "true";
   const fisherLayout = true;
-  const { coral } = useProductAppearance();
+  const { coral, night } = useProductAppearance();
   const huThemeKey = "riverline.hu.theme.v1";
   const skinKey = "riverline.hu.skin.v1";
   const skinNames = {
@@ -471,7 +479,9 @@ function ResearchPage() {
   );
   const [defaultPreflop, setDefaultPreflop] = useState<PreflopStudySource>();
   const [preflopReady, setPreflopReady] = useState(false);
-  const [residentFlop, setResidentFlop] = useState<boolean | "driver" | "python">(false);
+  const [residentFlop, setResidentFlop] = useState<
+    boolean | "driver" | "python"
+  >(false);
   const [independentFlopRoundLimit, setIndependentFlopRoundLimit] =
     useState<number>();
   const preflopDataset = preferredPreflop ?? defaultPreflop ?? "hu-v1";
@@ -486,7 +496,10 @@ function ResearchPage() {
       (connection) => {
         if (current)
           setIndependentFlopRoundLimit(connection.independentFlopRoundLimit);
-        if (current) setResidentFlop(connection.residentIssue ?? connection.residentFlop === true);
+        if (current)
+          setResidentFlop(
+            connection.residentIssue ?? connection.residentFlop === true,
+          );
         finish(connection.defaultHuPreflopSource);
       },
       () => finish(),
@@ -1794,7 +1807,9 @@ function ResearchPage() {
     setShowAll(saved?.showAll ?? false);
     if (saved) setHero(saved.hero);
     if (result.algorithm === "riverline-resident-cfr-plus-replay/1") {
-      setMessage("已打开真实 GPU 解库。可查策略、行动线到达率和河牌权益；此存档不含逐手 EV 或翻牌、转牌权益。");
+      setMessage(
+        "已打开真实 GPU 解库。可查策略、行动线到达率和河牌权益；此存档不含逐手 EV 或翻牌、转牌权益。",
+      );
       return true;
     }
     setMessage(
@@ -2169,9 +2184,7 @@ function ResearchPage() {
     setPhase("postflop");
     setInputsCollapsed(false);
     setLibraryOpen(false);
-    setMessage(
-      "已载入模板 · 尚未求解。",
-    );
+    setMessage("已载入模板 · 尚未求解。");
     replaceStudyLocation(null, "", "/solver/real?new=1");
   }
   function loadExample(index: number) {
@@ -2460,7 +2473,15 @@ function ResearchPage() {
   return (
     <main
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
-      data-hu-visual={fisherLayout ? (coral ? "day" : huVisual) : undefined}
+      data-hu-visual={
+        fisherLayout
+          ? coral
+            ? night
+              ? "matte"
+              : "day"
+            : huVisual
+          : undefined
+      }
       data-hu-skin={fisherLayout ? (coral ? "coral" : skin) : undefined}
       data-four-color={fisherLayout || undefined}
     >
@@ -2488,7 +2509,8 @@ function ResearchPage() {
             <div className="hu-compact-identity">
               <b>
                 {phase === "postflop" &&
-                readPreflopTableContext(draft.preflopTableContext)?.table === "6max"
+                readPreflopTableContext(draft.preflopTableContext)?.table ===
+                  "6max"
                   ? "6-max · 两人翻后"
                   : "HU"}
               </b>
@@ -2509,9 +2531,7 @@ function ResearchPage() {
             </div>
             <div className="hu-compact-actions" data-reference={referenceOnly}>
               {referenceOnly && (
-                <span className="hu-reference-status">
-                  只读解库
-                </span>
+                <span className="hu-reference-status">只读解库</span>
               )}
               <button
                 type="button"
@@ -3514,8 +3534,14 @@ function ResearchPage() {
                       }
                       board={query?.node.board ?? []}
                       pot={query ? query.node.potBb * evScale : null}
-                      remainingStacksBb={query?.node.remainingStacksBb
-                        ? [query.node.remainingStacksBb[0] * evScale, query.node.remainingStacksBb[1] * evScale] : null}
+                      remainingStacksBb={
+                        query?.node.remainingStacksBb
+                          ? [
+                              query.node.remainingStacksBb[0] * evScale,
+                              query.node.remainingStacksBb[1] * evScale,
+                            ]
+                          : null
+                      }
                       actions={query?.node.actions ?? []}
                       sizeContext={sizeContext}
                       evScale={evScale}
@@ -3729,17 +3755,27 @@ function ResearchPage() {
                           />
                         ) : undefined
                       }
-                      publicDeal={multiStreet && query?.node.kind === "chance"
-                        ? query.node.chanceCards?.map(c => ({
-                            card: c.card, allowed: c.probability !== null && c.probability > 0,
-                            onPick: () => {
-                              setQuery(undefined);
-                              setTurnPath([...turnPath, { kind: "deal", card: c.card }]);
-                              setPathLabels([...pathLabels, `${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`]);
-                              setOffset(0);
-                            },
-                          }))
-                        : undefined}
+                      publicDeal={
+                        multiStreet && query?.node.kind === "chance"
+                          ? query.node.chanceCards?.map((c) => ({
+                              card: c.card,
+                              allowed:
+                                c.probability !== null && c.probability > 0,
+                              onPick: () => {
+                                setQuery(undefined);
+                                setTurnPath([
+                                  ...turnPath,
+                                  { kind: "deal", card: c.card },
+                                ]);
+                                setPathLabels([
+                                  ...pathLabels,
+                                  `${query.node.board.length === 3 ? "转牌" : "河牌"} ${c.card}`,
+                                ]);
+                                setOffset(0);
+                              },
+                            }))
+                          : undefined
+                      }
                       chance={
                         query?.node.kind === "chance" ? (
                           <section className={s.chance} aria-label="合法公共牌">

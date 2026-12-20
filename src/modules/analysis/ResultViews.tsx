@@ -5,7 +5,11 @@ import { actionLabel, type ActionSizeContext } from "./action-label";
 export { actionLabel } from "./action-label";
 import s from "./ResultViews.module.css";
 import type { ActionLineReach } from "./action-line-reach";
-import { formatEntryReach, strategyHeightFraction, type StrategyHeightView } from "./strategy-range-height";
+import {
+  formatEntryReach,
+  strategyHeightFraction,
+  type StrategyHeightView,
+} from "./strategy-range-height";
 import {
   reachBandIndex,
   reachBands,
@@ -29,7 +33,7 @@ export type ResultRow = {
   availability: string;
 };
 const pct = (v: number | null) =>
-  v === null ? "—" : `${(v * 100).toFixed(1)}%`;
+  v === null ? "—" : v > 0 && v < 0.001 ? "<0.1%" : `${(v * 100).toFixed(1)}%`;
 export function ActionDistribution({
   values,
   sizeContext,
@@ -88,6 +92,10 @@ export function ResultMatrix({
   metric,
   selected,
   onSelect,
+  onPreview,
+  previewHand,
+  showNumbers = true,
+  showMetricValues = true,
   label = "真实结果矩阵",
   showStrategyEv = false,
   highlightAction,
@@ -108,6 +116,10 @@ export function ResultMatrix({
   selected: string;
   onSelect: (hand: string) => void;
   label?: string;
+  previewHand?: string;
+  onPreview?: (hand?: string) => void;
+  showNumbers?: boolean;
+  showMetricValues?: boolean;
   showStrategyEv?: boolean;
   highlightAction?: string;
   disableEmpty?: boolean;
@@ -119,17 +131,31 @@ export function ResultMatrix({
       : "从翻前起点固定持有该牌类，双方按策略走到当前节点的概率。各格独立，不合计为 100%。";
   const maxEv = Math.max(0.001, ...rows.map((r) => Math.abs(r.evBb ?? 0)));
   const displayOrder = actionDisplayOrder(actions);
+  const live = new Map<string, ResultRow[]>();
+  for (const row of rows) {
+    if ((row.conditionalProbability ?? 0) <= 0) continue;
+    const group = live.get(row.hand) ?? [];
+    group.push(row);
+    live.set(row.hand, group);
+  }
+  let preview: React.ReactNode;
   return (
     <>
-      <div className={s.matrix} aria-label={label} data-matrix-metric={metric}
-        data-strategy-height={heightView?.mode}>
+      <div
+        className={s.matrix}
+        aria-label={label}
+        data-matrix-metric={metric}
+        onPointerLeave={() => onPreview?.()}
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) onPreview?.();
+        }}
+        data-strategy-height={heightView?.mode}
+      >
         {handClasses.map((h) => {
           const probability =
               classes.find((c) => c.hand === h.label)?.probability ?? null,
             mass = probability ?? 0,
-            group = rows.filter(
-              (r) => r.hand === h.label && (r.conditionalProbability ?? 0) > 0,
-            ),
+            group = live.get(h.label) ?? [],
             weight = group.reduce((n, r) => n + r.conditionalProbability!, 0);
           const mean = (field: "equity" | "evBb") =>
             weight > 0 && group.every((r) => r[field] !== null)
@@ -144,7 +170,7 @@ export function ResultMatrix({
           const reachLabel =
             reach !== null && reach > 0 && reach < 0.001 ? "<0.1%" : pct(reach);
           let background: string | undefined;
-          const strategyMix:[string,number][]=[];
+          const strategyMix: [string, number][] = [];
           const reachBand =
             metric === "line-reach" ? reachBandIndex(reach) : undefined;
           if (reachBand !== undefined) background = "var(--reach-fill)";
@@ -168,7 +194,7 @@ export function ResultMatrix({
                   weight) *
                 100;
               if (end <= from) return [];
-              strategyMix.push([a,end-from]);
+              strategyMix.push([a, end - from]);
               return [
                 `${highlightAction && highlightAction !== a ? "var(--hu-action-muted, #e4edf1)" : actionColor(a, actions)} ${from}% ${end}%`,
               ];
@@ -176,12 +202,39 @@ export function ResultMatrix({
             if (stops.length)
               background = `linear-gradient(to right,${stops.join(",")})`;
           }
-          const entryWeight=heightView?.entry?.[h.label];
-          const strategyFill=heightView?background:undefined;
-          const height=heightView
-            ? strategyHeightFraction(heightView.mode,entryWeight,heightView.classMaximum,Boolean(strategyFill))
+          if (metric === "strategy" && h.label === previewHand && weight > 0) {
+            preview = (
+              <div className="rl-matrix-summary" aria-label="牌类加权汇总">
+                <b>{h.label} · 牌类均值</b>
+                {equity != null && <> EQ {pct(equity)}</>}
+                {ev != null && <> EV {ev.toFixed(2)} bb</>}
+                {strategyMix.map(([act, percent]) => (
+                  <span
+                    key={act}
+                    style={
+                      {
+                        "--rl-move": actionColor(act, actions),
+                      } as CSSProperties
+                    }
+                  >
+                    {actionLabel(act)}{" "}
+                    {percent < 0.1 ? "<0.1%" : percent.toFixed(1) + "%"}
+                  </span>
+                ))}
+              </div>
+            );
+          }
+          const entryWeight = heightView?.entry?.[h.label];
+          const strategyFill = heightView ? background : undefined;
+          const height = heightView
+            ? strategyHeightFraction(
+                heightView.mode,
+                entryWeight,
+                heightView.classMaximum,
+                Boolean(strategyFill),
+              )
             : 0;
-          if(heightView)background="var(--hu-empty-cell,#f3f6fa)";
+          if (heightView) background = "var(--hu-empty-cell,#f3f6fa)";
           if (metric === "weight")
             background = rangeWeightStyle(mass).background;
           if (metric === "equity" && equity !== null)
@@ -215,9 +268,11 @@ export function ResultMatrix({
           return (
             <button
               key={h.label}
-              className={heightView?s.strategyHeightCell:undefined}
-              data-strategy-weight={heightView?entryWeight??undefined:undefined}
-              data-strategy-height-value={heightView?height:undefined}
+              className={heightView ? s.strategyHeightCell : undefined}
+              data-strategy-weight={
+                heightView ? (entryWeight ?? undefined) : undefined
+              }
+              data-strategy-height-value={heightView ? height : undefined}
               disabled={disableEmpty && mass <= 0}
               data-no-range={
                 metric === "line-reach"
@@ -231,17 +286,67 @@ export function ResultMatrix({
               aria-pressed={selected === h.label}
               title={
                 heightView
-                  ? [h.label,heightView.entry?"当前牌类自身到达权重 "+formatEntryReach(entryWeight??null):"本节点缺少自身到达权重；仅按有策略满格。",
-                      strategyMix.length?"横向行动频率 "+strategyMix.map(([a,p])=>actionLabel(a)+" "+p.toFixed(2)+"%").join(" / "):"当前筛选下无可绘策略"].join(" · ")
+                  ? [
+                      h.label,
+                      heightView.entry
+                        ? "当前牌类自身到达权重 " +
+                          formatEntryReach(entryWeight ?? null)
+                        : "本节点缺少自身到达权重；仅按有策略满格。",
+                      strategyMix.length
+                        ? "横向行动频率 " +
+                          strategyMix
+                            .map(
+                              ([a, p]) =>
+                                actionLabel(a) + " " + p.toFixed(2) + "%",
+                            )
+                            .join(" / ")
+                        : "当前筛选下无可绘策略",
+                    ].join(" · ")
                   : metric === "line-reach"
-                  ? `${h.label} · 持有此牌类时，双方走到此节点：${reachLabel}`
-                  : `${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${ev === null ? "—" : ev.toFixed(4)} bb`
+                    ? `${h.label} · 持有此牌类时，双方走到此节点：${reachLabel}`
+                    : `${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${ev === null ? "—" : ev.toFixed(4)} bb`
               }
               style={matrixStyle}
+              onPointerEnter={(event) => {
+                if (event.pointerType === "mouse") onPreview?.(h.label);
+              }}
+              onFocus={(event) => {
+                if (event.target.matches(":focus-visible"))
+                  onPreview?.(h.label);
+              }}
+              onKeyDown={(event) => {
+                if (!onPreview) return;
+                if (event.key === "Escape") onPreview();
+                const offset = (
+                  {
+                    ArrowRight: 1,
+                    ArrowLeft: -1,
+                    ArrowUp: -13,
+                    ArrowDown: 13,
+                  } as Record<string, number>
+                )[event.key];
+                if (!offset) return;
+                event.preventDefault();
+                const cells =
+                  event.currentTarget.parentElement?.querySelectorAll("button");
+                if (cells)
+                  cells[
+                    Array.from(cells).indexOf(event.currentTarget) + offset
+                  ]?.focus();
+              }}
               onClick={() => onSelect(h.label)}
             >
-              {strategyFill && height>0 && <i aria-hidden="true" className={s.strategyHeightFill}
-                data-strategy-fill style={{height:height*100+"%",background:strategyFill}}/>}
+              {strategyFill && height > 0 && (
+                <i
+                  aria-hidden="true"
+                  className={s.strategyHeightFill}
+                  data-strategy-fill
+                  style={{
+                    height: height * 100 + "%",
+                    background: strategyFill,
+                  }}
+                />
+              )}
               <span
                 className={
                   background && metric !== "weight" ? s.handLabel : undefined
@@ -249,14 +354,28 @@ export function ResultMatrix({
               >
                 {h.label}
               </span>
-              {heightView?.entry && !showStrategyEv && entryWeight!=null && entryWeight>0 &&
-                <small className={s.strategyHeightNumber} data-entry-height-number>{formatEntryReach(entryWeight)}</small>}
+              {showNumbers &&
+                heightView?.entry &&
+                !showStrategyEv &&
+                entryWeight != null &&
+                entryWeight > 0 && (
+                  <small
+                    className={s.strategyHeightNumber}
+                    data-entry-height-number
+                  >
+                    {formatEntryReach(entryWeight)}
+                  </small>
+                )}
               {metric === "line-reach" && <small>{reachLabel}</small>}
-              {metric === "weight" && probability !== null && (
-                <small>{pct(probability)}</small>
+              {showMetricValues &&
+                metric === "weight" &&
+                probability !== null && <small>{pct(probability)}</small>}
+              {showMetricValues && metric === "equity" && mass > 0 && (
+                <small>{pct(equity)}</small>
               )}
-              {metric === "equity" && mass > 0 && <small>{pct(equity)}</small>}
-              {(metric === "ev" || (metric === "strategy" && showStrategyEv)) &&
+              {showMetricValues &&
+                (metric === "ev" ||
+                  (metric === "strategy" && showStrategyEv)) &&
                 mass > 0 && (
                   <small data-matrix-ev>{ev?.toFixed(2) ?? "—"}</small>
                 )}
@@ -269,42 +388,52 @@ export function ResultMatrix({
         aria-label="矩阵色标"
         title={metric === "line-reach" ? reachDescription : undefined}
       >
-        {metric === "strategy" ? (
-          heightView
-            ? heightView.mode==="full"
-              ? "满格高度：只给当前合法且有策略的牌绘色，横向色段仍是实际行动频率。"
-              : "高度：自身到达权重；横向：当前行动频率。"+(heightView.mode==="normalized"?" 最高 "+formatEntryReach(heightView.classMaximum)+" 满格，数值未归一化。":" 100% 满格。")
-            : "色长为行动频率。橙色下注／加注，绿色过牌／跟注，蓝色弃牌。"
-        ) : metric === "weight" ? (
-          "浅 → 深：当前条件分布中的牌类占比；低于0.1%为白色，原始权重保留。"
-        ) : metric === "line-reach" ? (
-          onLineReachError ? (
-            "未能读取行动线数据，未将未知值填成 0%。"
-          ) : !lineReach ? (
-            "正在读取行动线到达率…"
-          ) : (
-            <span className={s.reachLegend} aria-label={reachDescription}>
-              {reachBands.map(({ label }, index) => (
-                <span key={label}>
-                  <i
-                    aria-hidden="true"
-                    data-reach-band={index}
-                    style={reachBandVariables(index)}
-                  />
-                  {label}
+        {preview ??
+          (metric === "strategy" ? (
+            heightView ? (
+              heightView.mode === "full" ? (
+                "满格高度：只给当前合法且有策略的牌绘色，横向色段仍是实际行动频率。"
+              ) : (
+                "高度：自身到达权重；横向：当前行动频率。" +
+                (heightView.mode === "normalized"
+                  ? " 最高 " +
+                    formatEntryReach(heightView.classMaximum) +
+                    " 满格，数值未归一化。"
+                  : " 100% 满格。")
+              )
+            ) : (
+              "色长为行动频率。红色下注／加注，绿色过牌／跟注，蓝色弃牌。"
+            )
+          ) : metric === "weight" ? (
+            "浅 → 深：当前条件分布中的牌类占比；低于0.1%为白色，原始权重保留。"
+          ) : metric === "line-reach" ? (
+            onLineReachError ? (
+              "未能读取行动线数据，未将未知值填成 0%。"
+            ) : !lineReach ? (
+              "正在读取行动线到达率…"
+            ) : (
+              <span className={s.reachLegend} aria-label={reachDescription}>
+                {reachBands.map(({ label }, index) => (
+                  <span key={label}>
+                    <i
+                      aria-hidden="true"
+                      data-reach-band={index}
+                      style={reachBandVariables(index)}
+                    />
+                    {label}
+                  </span>
+                ))}
+                <span>
+                  <i aria-hidden="true" data-reach-band={-1} />
+                  无值
                 </span>
-              ))}
-              <span>
-                <i aria-hidden="true" data-reach-band={-1} />
-                无值
               </span>
-            </span>
-          )
-        ) : metric === "equity" ? (
-          "权益：0%（浅）→ 100%（深）；灰色为无数据。"
-        ) : (
-          `EV：红色负值 ← 0 → 绿色正值；本节点色标 ±${maxEv.toFixed(2)} bb。`
-        )}
+            )
+          ) : metric === "equity" ? (
+            "权益：0%（浅）→ 100%（深）；灰色为无数据。"
+          ) : (
+            `EV：红色负值 ← 0 → 绿色正值；本节点色标 ±${maxEv.toFixed(2)} bb。`
+          ))}
       </div>
     </>
   );

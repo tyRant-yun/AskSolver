@@ -201,7 +201,7 @@ export function PlayPage() {
   const [needsSync, setNeedsSync] = useState(false);
   const [snap, setSnap] = useState<{ key: string; view: HandView }>();
   const [snapshotError, setSnapshotError] = useState("");
-  const { coral } = useProductAppearance();
+  const { coral, night } = useProductAppearance();
   const [tone, setTone] = useState<"day" | "night">(() => {
     const key = readsPreference("riverline.hu.theme.v1");
     return key === "day"
@@ -526,8 +526,8 @@ export function PlayPage() {
   return (
     <main
       className={s.page}
-      data-tone={coral ? "day" : tone}
-      data-skin={coral ? "coral" : skin}
+      data-tone={coral ? (night ? "night" : "day") : tone}
+      data-skin={coral && !night ? "coral" : skin}
       data-four-color
     >
       <ProductNav />

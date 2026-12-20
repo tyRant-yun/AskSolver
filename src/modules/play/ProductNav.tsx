@@ -2,7 +2,7 @@ import { NavLink } from "react-router-dom";
 import s from "./Play.module.css";
 import { ClientUpdateNotice } from "./ClientUpdateNotice";
 import { ProductAppearanceToggle } from "../../app/product-appearance";
-export function ProductNav() {
+export function ProductNav({ children }: React.PropsWithChildren) {
   return (
     <>
       <header className={s.nav}>
@@ -14,6 +14,7 @@ export function ProductNav() {
           <NavLink to="/solver/real">研究</NavLink>
         </nav>
         <div className="product-appearance-slot">
+          {children}
           <ProductAppearanceToggle />
         </div>
       </header>

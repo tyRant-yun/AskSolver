@@ -3,6 +3,11 @@ export type OfflineTurnCatalogEntry = {
   key: string;
   label: string;
   board: string[];
+  hasNodeLock?: boolean;
+  gameId?: string;
+  scope?: ArchivedStudyView["study"]["scope"];
+  mode?: ArchivedStudyView["study"]["mode"];
+  analysis?: ArchivedStudyView["study"]["analysis"];
 };
 export type OfflineTurnCatalog = {
   scope: "turn-only";
@@ -49,10 +54,18 @@ export type OfflineActionHistory = {
 type OfflinePosition = {
   sourceKind: "offline-turn-policy/1";
   fixedOopFirstCheck: boolean;
-  conditionalStudy?: { rounds: number; halfNashConvCbb: number; rootPotBb: number; flopPrefix?: "check-check" };
-  conditionalReachSummary?: { ownRetention: number | null; jointGivenBoard: number | null };
+  conditionalStudy?: {
+    rounds: number;
+    halfNashConvCbb: number;
+    rootPotBb: number;
+    flopPrefix?: "check-check";
+  };
+  conditionalReachSummary?: {
+    ownRetention: number | null;
+    jointGivenBoard: number | null;
+  };
   canResolveRiver?: boolean;
-  riverBatch?: { card:string; index:number }[];
+  riverBatch?: { card: string; index: number }[];
   riverProtocol?: "river-local-request/1" | "river-local-request/2";
   inputWeightOrigin?: "fo10-preflop-input/1";
   provenance?: {
@@ -67,6 +80,7 @@ type OfflinePosition = {
   publicBoard: string[];
   potBb: number;
   steps: {
+    actor?: 0 | 1 | null;
     action: string;
     sizeCbb: number;
     card: string | null;
@@ -105,14 +119,23 @@ export type ArchivedStudyView = OfflinePosition & {
   kind: "decision" | "chance" | "terminal";
   nonterminalEv: "ARCHIVED";
   stacksBb: [number, number] | null;
-  study: Pick<import("./offline-study").StudyMeta,
-    "gameId"|"contextId"|"scope"|"mode"|"analysis"|"units"|"provenance"|"nodeLock"> & {
-    path: (string|number)[];
+  study: Pick<
+    import("./offline-study").StudyMeta,
+    | "gameId"
+    | "contextId"
+    | "scope"
+    | "mode"
+    | "analysis"
+    | "units"
+    | "provenance"
+    | "nodeLock"
+  > & {
+    path: (string | number)[];
     actions: string[];
     absoluteReach: number;
-    evBb: [number|null,number|null];
-    equity: [number|null,number|null];
-    eqr: [number|null,number|null];
+    evBb: [number | null, number | null];
+    equity: [number | null, number | null];
+    eqr: [number | null, number | null];
   };
   blockedRows: OfflineTurnRow[];
 };
@@ -163,7 +186,10 @@ export type OfflineRiverRequest = {
   riverFrameText: string;
   legacyCheckOnly: boolean;
 };
-export type OfflineRiverResult = Omit<OfflineRiverRequest,"schema"|"riverFrameText"|"legacyCheckOnly"> & {
+export type OfflineRiverResult = Omit<
+  OfflineRiverRequest,
+  "schema" | "riverFrameText" | "legacyCheckOnly"
+> & {
   schema: "river-local-result/1" | "river-local-result/2";
   ready: true;
   backend: "cuda-cfr-plus";
@@ -174,14 +200,31 @@ export type OfflineRiverResult = Omit<OfflineRiverRequest,"schema"|"riverFrameTe
   potCbb: number;
   stackCbb: number;
   rounds: 200;
-  quality: { halfNashConvCbb: number; targetCbb: number; rootEvCbb: [number,number] };
+  quality: {
+    halfNashConvCbb: number;
+    targetCbb: number;
+    rootEvCbb: [number, number];
+  };
   nodes: OfflineRiverNode[];
 };
 
 export type OfflineTurnApi = {
-  riverBatchPlan: (key:string,path:string,identity:string)=>{card:string;index:number}[] | null;
-  riverProtocol: (key:string,path:string,identity:string)=>"river-local-request/1"|"river-local-request/2"|null;
-  riverRequest: (key:string, path:string, identity:string, requestId:string) => OfflineRiverRequest;
+  riverBatchPlan: (
+    key: string,
+    path: string,
+    identity: string,
+  ) => { card: string; index: number }[] | null;
+  riverProtocol: (
+    key: string,
+    path: string,
+    identity: string,
+  ) => "river-local-request/1" | "river-local-request/2" | null;
+  riverRequest: (
+    key: string,
+    path: string,
+    identity: string,
+    requestId: string,
+  ) => OfflineRiverRequest;
   equity: (
     key: string,
     path: string | null,
@@ -189,11 +232,7 @@ export type OfflineTurnApi = {
     signal?: AbortSignal,
   ) => Promise<OfflineShowdownEquity>;
   catalog: () => OfflineTurnCatalog;
-  view: (
-    key: string,
-    path: string | null,
-    player?: 0 | 1 | null,
-  ) => PolicyView;
+  view: (key: string, path: string | null, player?: 0 | 1 | null) => PolicyView;
 };
 
 /** Exact physical flop lookup: normalize notation and order, never rename suits. */

@@ -7,7 +7,13 @@ import { actionColor, ResultMatrix, type ResultRow } from "./ResultViews";
 import { actionDisplayOrder } from "./action-colors";
 import { ComboSlotMatrix } from "./ComboSlotMatrix";
 import { StrategyHeightMenu } from "./StrategyHeightMenu";
-import { preferredStrategyHeight, strategyHeightPreferenceKey, strategyHeightView, type StrategyHeightMode, type StrategyHeightView } from "./strategy-range-height";
+import {
+  preferredStrategyHeight,
+  strategyHeightPreferenceKey,
+  strategyHeightView,
+  type StrategyHeightMode,
+  type StrategyHeightView,
+} from "./strategy-range-height";
 import type { ActionLineReach } from "./action-line-reach";
 import { postflopActionLineReach } from "./postflop-line-reach";
 import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
@@ -37,7 +43,14 @@ import type { RealSolution } from "./real-domain";
 import { HuBlockerComparison } from "./HuBlockerComparison";
 import { HuStrategyGroups } from "./HuStrategyGroups";
 import { HuAttributionView, type HuAttribution } from "./HuAttributionView";
-import { HuPublicCardPicker, publicDealTitle, type PublicDeal } from "./HuPublicCardPicker";
+import {
+  HuPublicCardPicker,
+  publicDealTitle,
+  type PublicDeal,
+} from "./HuPublicCardPicker";
+import { StudyPath } from "./StudyPath";
+import { StrategyActions } from "./StrategyActions";
+import { useStudyPreference } from "./use-study-preference";
 import "./HuResearchWorkbench.css";
 import "./hu-result-combos.css";
 type Metric = "strategy" | "weight" | "equity" | "ev";
@@ -50,6 +63,8 @@ export type HuPriorAction = {
 };
 type Props = {
   archive?: {
+    canSwitch: boolean;
+    terminalEv?: [number | null, number | null];
     identity: string;
     notice: string;
     ranges?: [RangeDistributionSeries, RangeDistributionSeries];
@@ -111,7 +126,11 @@ type Props = {
 };
 var Ss = (e: 0 | 1) => (e === 0 ? `OOP` : `IP`),
   Cs = (e: number | null | undefined) =>
-    e == null || !Number.isFinite(e) ? `—` : `${(100 * e).toFixed(1)}%`,
+    e == null || !Number.isFinite(e)
+      ? `—`
+      : e > 0 && e < 0.001
+        ? "<0.1%"
+        : `${(100 * e).toFixed(1)}%`,
   ws = (e: number | null | undefined) =>
     e == null || !Number.isFinite(e) ? `—` : `${e.toFixed(2)} bb`,
   Ts: [Tab, string][] = [
@@ -227,31 +246,56 @@ export function HuResearchWorkbench(e: Props) {
   let t = k.useRef<HTMLDivElement>(null);
   const dealTrigger = k.useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = k.useState<string>();
-  const pendingDeal = k.useRef<{ study: string; from: string; to: string; board: string } | null>(null);
+  const pendingDeal = k.useRef<{
+    study: string;
+    from: string;
+    to: string;
+    board: string;
+  } | null>(null);
   const walk = JSON.stringify(e.turnPath);
   const boardKey = e.board.join(",");
   const study = e.archive?.identity ?? e.solution?.ref.contentHash ?? "";
   const dealKey = JSON.stringify([study, walk, boardKey]);
-  const canDeal = e.kind === "chance" && !e.loading && !e.error &&
-    (e.board.length === 3 || e.board.length === 4) && !!e.publicDeal;
+  const canDeal =
+    e.kind === "chance" &&
+    !e.loading &&
+    !e.error &&
+    (e.board.length === 3 || e.board.length === 4) &&
+    !!e.publicDeal;
   function followDecision(index: number) {
     setPicker(undefined);
-    pendingDeal.current = study && e.turnPath && (e.board.length === 3 || e.board.length === 4)
-      ? { study, from: walk, to: JSON.stringify([...e.turnPath, { kind: "action", index }]), board: boardKey }
-      : null;
+    pendingDeal.current =
+      study && e.turnPath && (e.board.length === 3 || e.board.length === 4)
+        ? {
+            study,
+            from: walk,
+            to: JSON.stringify([...e.turnPath, { kind: "action", index }]),
+            board: boardKey,
+          }
+        : null;
     e.onContinue(index);
   }
-  function cancelDeal() { pendingDeal.current = null; setPicker(undefined); }
-  function followHistory(depth: number) { cancelDeal(); e.onDepth(depth); }
+  function cancelDeal() {
+    pendingDeal.current = null;
+    setPicker(undefined);
+  }
+  function followHistory(depth: number) {
+    cancelDeal();
+    e.onDepth(depth);
+  }
   k.useEffect(() => {
     const pending = pendingDeal.current;
     if (!pending || e.loading) return;
-    if (pending.study !== study || e.error) { pendingDeal.current = null; return; }
+    if (pending.study !== study || e.error) {
+      pendingDeal.current = null;
+      return;
+    }
     if (pending.from === walk && pending.board === boardKey) return;
     // Removing the stale node while the next page loads must not discard intent.
     if (e.kind === "unavailable") return;
     pendingDeal.current = null;
-    if (canDeal && pending.to === walk && pending.board === boardKey) setPicker(dealKey);
+    if (canDeal && pending.to === walk && pending.board === boardKey)
+      setPicker(dealKey);
   }, [study, walk, boardKey, e.error, e.kind, e.loading, canDeal, dealKey]);
   const studyViews = Ts.filter(
     ([name]) => !e.preflop || name === "strategy" || name === "ranges",
@@ -283,13 +327,19 @@ export function HuResearchWorkbench(e: Props) {
   let [n, r] = k.useState<Tab>(`strategy`),
     [i, a] = k.useState<Inspect>(`combos`),
     [o, s] = k.useState(`AA`),
-    [c, l] = k.useState(!1),
+    [orientation, setOrientation] = useStudyPreference(
+      "riverline.path.v1",
+      ["left", "top"],
+      "left",
+    ),
     [u, d] = k.useState(!1),
     [comboSlots, setComboSlots] = k.useState(false),
     [showActionLine, setShowActionLine] = k.useState(false),
     [heightMode, setHeightMode] = k.useState<StrategyHeightMode>(() => {
       try {
-        return preferredStrategyHeight(window.localStorage.getItem(strategyHeightPreferenceKey));
+        return preferredStrategyHeight(
+          window.localStorage.getItem(strategyHeightPreferenceKey),
+        );
       } catch {
         return preferredStrategyHeight(null);
       }
@@ -356,6 +406,37 @@ export function HuResearchWorkbench(e: Props) {
       );
     }, [m, C, e.loading, e.error, e.kind, x]));
   const inspectionKey = C + ":" + e.player;
+  const horizontal = orientation === "top";
+  const [table, setTable] = useStudyPreference(
+    "riverline.table.v1",
+    ["compact", "wide", "closed"],
+    "compact",
+  );
+  const [detailsNumbers, setDetailsNumbers] = useStudyPreference(
+    "riverline.detailsNumbers.v1",
+    ["show", "hide"],
+    "hide",
+  );
+  const [numbers, setNumbers] = useStudyPreference(
+    "riverline.entryNumbers.v1",
+    ["show", "hide"],
+    "hide",
+  );
+  const [preview, setPreview] = k.useState<{ key: string; hand: string }>();
+  const activeHand =
+    preview?.key === inspectionKey && n === "strategy" && i === "combos"
+      ? preview.hand
+      : o;
+  k.useEffect(() => {
+    setPreview(undefined);
+  }, [inspectionKey, n, i, e.metric, comboSlots]);
+  const needArchiveRanges =
+    m && !!e.archive && e.kind === "decision" && !e.loading;
+  const requestRanges = e.archive?.requestRanges;
+  k.useEffect(() => {
+    if (needArchiveRanges) requestRanges?.();
+  }, [needArchiveRanges, requestRanges]);
+
   const postflopRoot = k.useRef<
     | {
         hash: string;
@@ -393,9 +474,17 @@ export function HuResearchWorkbench(e: Props) {
     );
   }, [postflopSolution, e.rows, e.board, e.player]);
   const archivedLine = e.archive?.lineReach;
-  const loadArchivedLine = k.useCallback(async () => archivedLine, [archivedLine]);
-  const loadActionLine = e.preflop?.loadActionLine ??
-    (archivedLine ? loadArchivedLine : postflopSupported ? loadPostflopLine : undefined);
+  const loadArchivedLine = k.useCallback(
+    async () => archivedLine,
+    [archivedLine],
+  );
+  const loadActionLine =
+    e.preflop?.loadActionLine ??
+    (archivedLine
+      ? loadArchivedLine
+      : postflopSupported
+        ? loadPostflopLine
+        : undefined);
   const strategyHeight = k.useMemo<StrategyHeightView | undefined>(() => {
     if (e.preflop || e.loading || e.error || e.kind !== "decision") return;
     return strategyHeightView(heightMode, e.rows, e.board);
@@ -450,35 +539,40 @@ export function HuResearchWorkbench(e: Props) {
     ),
     D = e.kind === `decision` && e.actor === e.player,
     O = E,
-    te = f?.identity === C ? f.action : void 0,
-    ne =
-      D && ee
-        ? e.actions.map((e, t) => {
-            let n = actionComposition(O, [t]);
-            return {
-              action: e,
-              index: t,
-              frequency:
-                n.totalMass !== null &&
-                n.totalMass > 0 &&
-                n.selectedMass !== null
-                  ? n.selectedMass / n.totalMass
-                  : null,
-            };
-          })
-        : [],
+    matrixClasses = k.useMemo(() => rangeClasses(O), [O]),
+    te = f?.identity === inspectionKey ? f.action : void 0,
+    ne = k.useMemo(
+      () =>
+        D && ee
+          ? e.actions.map((e, t) => {
+              let n = actionComposition(O, [t]);
+              return {
+                action: e,
+                index: t,
+                frequency:
+                  n.totalMass !== null &&
+                  n.totalMass > 0 &&
+                  n.selectedMass !== null
+                    ? n.selectedMass / n.totalMass
+                    : null,
+              };
+            })
+          : [],
+      [D, ee, O, e.actions],
+    ),
     re = ne.length
       ? actionDisplayOrder(e.actions).map(({ index: e }) => ne[e])
       : [],
     ie = k.useMemo(() => {
       if (!ee) return [];
       const visible = new Set(O);
-      return handComboDetails(o, e.rows, e.board).filter(
+      return handComboDetails(activeHand, e.rows, e.board).filter(
         (item) => !item.row || item.reason || visible.has(item.row),
       );
-    }, [ee, o, O, e.rows, e.board]),
+    }, [ee, activeHand, O, e.rows, e.board]),
     A = (e: string) => {
       initializedInspection.current = inspectionKey;
+      setPreview(undefined);
       s(e);
       a("combos");
     },
@@ -586,19 +680,27 @@ export function HuResearchWorkbench(e: Props) {
               comboKey(item.combo) === comboKey(defaultCombo.combo),
           )
         : undefined;
-    const usable = items.filter(item => !item.reason && (item.row?.conditionalProbability ?? 0) > 0);
+    const usable = items.filter(
+      (item) => !item.reason && (item.row?.conditionalProbability ?? 0) > 0,
+    );
     const only = !e.preflop && usable.length === 1 ? usable[0] : undefined;
-    const picked = only?.row ?? actual?.row ?? fallback?.row;
-    const displayedCombo = only?.combo ?? actual?.combo ?? fallback?.combo;
+    const selected = only ?? actual ?? fallback ?? usable[0];
+    const picked = selected?.row;
+    const displayedCombo = selected?.combo;
     return (
       <>
         <div className="hu-inspector-label">
           <b>{title}</b>
+          <small className="rl-hand-count">
+            {usable.length} / {items.length} 可达
+          </small>
           {picked && displayedCombo && !e.preflop ? (
             <div className="hu-combo-values">
               <span>
                 <small>{only ? "唯一可达组合" : "关注组合"}</small>
-                <strong>{displayedCombo}</strong>
+                <strong title={displayedCombo}>
+                  <ComboCards combo={displayedCombo} />
+                </strong>
               </span>
               <span>
                 <small>权益 EQ</small>
@@ -611,7 +713,7 @@ export function HuResearchWorkbench(e: Props) {
             </div>
           ) : (
             <small>
-              {picked ? "关注：" + displayedCombo : "点击具体手牌查看行动"}
+              {picked ? "关注 · " + displayedCombo : "当前牌类没有可达组合"}
             </small>
           )}
         </div>
@@ -648,7 +750,11 @@ export function HuResearchWorkbench(e: Props) {
             </tbody>
           </table>
         )}
-        <div className="hu-combos" data-count={items.length} data-live={usable.length}>
+        <div
+          className="hu-combos"
+          data-count={items.length}
+          data-live={usable.length}
+        >
           {items.map((item) => (
             <article
               key={item.combo}
@@ -656,8 +762,8 @@ export function HuResearchWorkbench(e: Props) {
               data-available={!!item.row && !item.reason}
             >
               <ComboCards combo={item.combo} />
-              <span>
-                {item.reason ?? "权重 " + Cs(item.row?.conditionalProbability)}
+              <span title={item.reason ?? "该组合在此节点的条件占比"}>
+                {item.reason ?? "占比 " + Cs(item.row?.conditionalProbability)}
               </span>
               {D && item.row && !item.reason && (
                 <HuInspectorMix
@@ -673,9 +779,10 @@ export function HuResearchWorkbench(e: Props) {
                     Boolean(displayedCombo) &&
                     comboKey(item.combo) === comboKey(displayedCombo!)
                   }
+                  aria-label={"关注 " + item.combo}
                   onClick={() => e.onInspect(item.combo)}
                 >
-                  关注{!e.preflop && " · " + ws(item.row.evBb)}
+                  {e.preflop ? "关注" : ws(item.row.evBb)}
                 </button>
               )}
             </article>
@@ -685,120 +792,91 @@ export function HuResearchWorkbench(e: Props) {
     );
   };
 
+  const actionPanel =
+    n === "strategy" && e.kind === "decision" && ee && re.length > 0 ? (
+      <StrategyActions
+        choices={re}
+        actions={e.actions}
+        sizeContext={e.sizeContext}
+        filtered={O.length !== e.rows.length}
+        highlighted={te}
+        onHighlight={(action) =>
+          p(action ? { action, identity: inspectionKey } : null)
+        }
+        onContinue={followDecision}
+      />
+    ) : null;
+
   return (
     <div
       ref={t}
-      className={`hu-research-workbench` + (c ? ` hu-horizontal` : ``)}
+      className={"hu-research-workbench" + (horizontal ? " hu-horizontal" : "")}
+      data-table={table}
+      data-tab={n}
       aria-label={`HU 正式研究工作台`}
     >
       {canDeal && picker === dealKey && e.publicDeal && (
-        <HuPublicCardPicker board={e.board} deals={e.publicDeal}
-          onClose={() => { cancelDeal(); requestAnimationFrame(() => dealTrigger.current?.focus()); }}
-          onChosen={(choice) => { cancelDeal(); choice.onPick(); }} />
+        <HuPublicCardPicker
+          board={e.board}
+          deals={e.publicDeal}
+          onClose={() => {
+            cancelDeal();
+            requestAnimationFrame(() => dealTrigger.current?.focus());
+          }}
+          onChosen={(choice) => {
+            cancelDeal();
+            choice.onPick();
+          }}
+        />
       )}
       {
-        <aside className={`hu-path`} aria-label={`HU 行动线`}>
-          {
-            <header>
-              {<strong>{`行动线`}</strong>}
-              {
+        <StudyPath
+          labels={e.pathLabels}
+          steps={e.turnPath}
+          board={e.board}
+          pot={e.pot}
+          root={e.preflop?.rootLabel}
+          horizontal={horizontal}
+          move={() => setOrientation(horizontal ? "left" : "top")}
+          navigate={followHistory}
+        >
+          {e.preflop?.sourceControl}
+          <section className="hu-active-node" aria-label={`当前节点行动`}>
+            {
+              <header>
+                {<b>{e.preflop?.nodeTitle ?? de}</b>}
+                {<span>{e.preflop ? `参考` : `固定解`}</span>}
+              </header>
+            }
+            {e.kind === `decision` &&
+              e.actions.map((t, n) => (
                 <button
                   type={`button`}
-                  aria-label={c ? `行动线移至左侧` : `行动线移至顶部`}
-                  onClick={() => l(!c)}
+                  disabled={e.loading || !!e.error}
+                  onClick={() => followDecision(n)}
+                  key={t}
                 >
-                  {c ? `↙` : `↗`}
-                </button>
-              }
-            </header>
-          }
-          {
-            <div className={`hu-path-steps`}>
-              {
-                <button
-                  type={`button`}
-                  aria-current={e.pathLabels.length === 0 ? `step` : void 0}
-                  onClick={() => followHistory(0)}
-                >
-                  {e.preflop?.rootLabel ?? `求解起点`}
-                </button>
-              }
-              {e.pathLabels.map((t, n) => (
-                <button
-                  type={`button`}
-                  aria-current={n + 1 === e.pathLabels.length ? `step` : void 0}
-                  onClick={() => followHistory(n + 1)}
-                  key={n}
-                >
-                  {t}
+                  {<i style={{ background: actionColor(t, e.actions) }} />}
+                  {actionLabel(t, e.sizeContext)}
                 </button>
               ))}
-              {e.preflop ? (
-                e.preflop.sourceControl
+            {e.kind === `chance` &&
+              (canDeal ? (
+                <button
+                  type="button"
+                  ref={dealTrigger}
+                  onClick={() => setPicker(dealKey)}
+                >
+                  {publicDealTitle(e.board)}
+                </button>
               ) : (
-                <section
-                  className="hu-board-card"
-                  data-card-count={e.board.length}
-                >
-                  {
-                    <div>
-                      {
-                        <b>
-                          {e.board.length === 3
-                            ? "翻牌"
-                            : e.board.length === 4
-                              ? "转牌"
-                              : e.board.length === 5
-                                ? "河牌"
-                                : "公共牌"}
-                        </b>
-                      }
-                      {<span>{ws(e.pot)}</span>}
-                    </div>
-                  }
-                  {<Board cards={e.board} />}
-                </section>
-              )}
-              {
-                <section
-                  className={`hu-active-node`}
-                  aria-label={`当前节点行动`}
-                >
-                  {
-                    <header>
-                      {<b>{e.preflop?.nodeTitle ?? de}</b>}
-                      {<span>{e.preflop ? `参考` : `固定解`}</span>}
-                    </header>
-                  }
-                  {e.kind === `decision` &&
-                    e.actions.map((t, n) => (
-                      <button
-                        type={`button`}
-                        disabled={e.loading || !!e.error}
-                        onClick={() => followDecision(n)}
-                        key={t}
-                      >
-                        {
-                          <i
-                            style={{ background: actionColor(t, e.actions) }}
-                          />
-                        }
-                        {actionLabel(t, e.sizeContext)}
-                      </button>
-                    ))}
-                  {e.kind === `chance` && (
-                    canDeal ? <button type="button" ref={dealTrigger} onClick={() => setPicker(dealKey)}>
-                      {publicDealTitle(e.board)}
-                    </button> : <p>请在公共牌选择当前可用牌。</p>
-                  )}
-                  {e.preflop && (
-                    <p className={`hu-preflop-note`}>{e.preflop.sourceNote}</p>
-                  )}
-                </section>
-              }
-            </div>
-          }
-        </aside>
+                <p>请在公共牌选择当前可用牌。</p>
+              ))}
+            {e.preflop && (
+              <p className={`hu-preflop-note`}>{e.preflop.sourceNote}</p>
+            )}
+          </section>
+        </StudyPath>
       }
       {
         <section className={`hu-center`}>
@@ -852,17 +930,29 @@ export function HuResearchWorkbench(e: Props) {
               )}
               {strategyHeight &&
                 (n === "composition" ||
-                  (n === "strategy" && !showActionLine && e.metric === "strategy")) && (
-                  <StrategyHeightMenu mode={strategyHeight.mode} setMode={(next) => {
-                    setHeightMode(next);
-                    try {
-                      window.localStorage.setItem(strategyHeightPreferenceKey, next);
-                    } catch {
-                      // The selection remains usable without storage.
-                    }
-                  }}
+                  (n === "strategy" &&
+                    !showActionLine &&
+                    e.metric === "strategy")) && (
+                  <StrategyHeightMenu
+                    mode={strategyHeight.mode}
+                    setMode={(next) => {
+                      setHeightMode(next);
+                      try {
+                        window.localStorage.setItem(
+                          strategyHeightPreferenceKey,
+                          next,
+                        );
+                      } catch {
+                        // The selection remains usable without storage.
+                      }
+                    }}
                     available={!!strategyHeight.entry}
-                    maximum={n === "strategy" && comboSlots ? strategyHeight.comboMaximum : strategyHeight.classMaximum} />
+                    maximum={
+                      n === "strategy" && comboSlots
+                        ? strategyHeight.comboMaximum
+                        : strategyHeight.classMaximum
+                    }
+                  />
                 )}
               {n === "strategy" &&
                 !e.preflop &&
@@ -886,12 +976,44 @@ export function HuResearchWorkbench(e: Props) {
                     ))}
                   </select>
                 )}
-              {f?.identity === C && (
+              {strategyHeight &&
+                n === "strategy" &&
+                !u &&
+                !comboSlots &&
+                !showActionLine &&
+                e.metric === "strategy" && (
+                  <button
+                    className="rl-numbers"
+                    title="显示到达权重"
+                    aria-label="显示到达权重"
+                    aria-pressed={numbers === "show"}
+                    onClick={() =>
+                      setNumbers(numbers === "show" ? "hide" : "show")
+                    }
+                  >
+                    %
+                  </button>
+                )}
+              {f?.identity === inspectionKey && (
                 <button
                   type={`button`}
                   onClick={() => p(null)}
                   title={`取消行动高亮`}
                 >{`行动 ×`}</button>
+              )}
+              {n === "ranges" && (
+                <button
+                  type="button"
+                  aria-label="显示双席矩阵数值"
+                  aria-pressed={detailsNumbers === "show"}
+                  onClick={() =>
+                    setDetailsNumbers(
+                      detailsNumbers === "show" ? "hide" : "show",
+                    )
+                  }
+                >
+                  格内数值
+                </button>
               )}
               {studyViews.map(([view, name], index) => (
                 <button
@@ -902,7 +1024,7 @@ export function HuResearchWorkbench(e: Props) {
                   }}
                   aria-pressed={n === view}
                   onClick={() => {
-                    if (view === "ranges") (e.preflop?.requestRanges ?? e.archive?.requestRanges)?.();
+                    if (view === "ranges") e.preflop?.requestRanges();
                     r(view);
                   }}
                   onKeyDown={(event) => {
@@ -938,7 +1060,10 @@ export function HuResearchWorkbench(e: Props) {
                 <button
                   type={`button`}
                   className={`hu-refresh`}
-                  onClick={() => { cancelDeal(); e.onRefresh(); }}
+                  onClick={() => {
+                    cancelDeal();
+                    e.onRefresh();
+                  }}
                 >{`重读`}</button>
               }
             </div>
@@ -960,7 +1085,26 @@ export function HuResearchWorkbench(e: Props) {
                   {e.chance ?? fe(`当前没有可读的发牌选项`)}
                 </div>
               ) : e.kind === `terminal` ? (
-                fe(`当前路径已到终局`)
+                <div className="hu-empty rl-end">
+                  <strong>当前路径已到终局</strong>
+                  {e.archive?.terminalEv && (
+                    <div aria-label="双席终局 EV">
+                      {e.archive.terminalEv.map((ev, index) => (
+                        <span key={index}>
+                          {index ? "IP" : "OOP"} · 终局 EV <b>{ws(ev)}</b>
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                  {e.path.length > 0 && (
+                    <button
+                      type="button"
+                      onClick={() => followHistory(e.path.length - 1)}
+                    >
+                      回看上一步决策
+                    </button>
+                  )}
+                </div>
               ) : (
                 <>
                   {
@@ -989,7 +1133,7 @@ export function HuResearchWorkbench(e: Props) {
                         <ResultMatrix
                           strategyHeight={strategyHeight}
                           rows={O}
-                          classes={rangeClasses(O)}
+                          classes={matrixClasses}
                           actions={e.actions}
                           metric={
                             showActionLine && loadActionLine
@@ -1009,102 +1153,25 @@ export function HuResearchWorkbench(e: Props) {
                           }
                           selected={o}
                           onSelect={A}
+                          showNumbers={numbers === "show"}
+                          previewHand={i === "combos" ? activeHand : undefined}
+                          onPreview={
+                            i === "combos"
+                              ? (hand) =>
+                                  setPreview(
+                                    hand
+                                      ? { key: inspectionKey, hand }
+                                      : undefined,
+                                  )
+                              : undefined
+                          }
                           showStrategyEv={u}
                           highlightAction={te}
                         />
                       )}
                     </div>
                   }
-                  {
-                    <div
-                      className={`hu-rollup`}
-                      aria-label={`当前筛选范围加权行动`}
-                    >
-                      {ne.some((e) => e.frequency !== null) && (
-                        <div className={`hu-band`}>
-                          {re.map((t) => (
-                            <i
-                              title={actionLabel(t.action, e.sizeContext)}
-                              style={{
-                                width: `${100 * (t.frequency ?? 0)}%`,
-                                background: actionColor(t.action, e.actions),
-                              }}
-                              key={t.action}
-                            />
-                          ))}
-                        </div>
-                      )}
-                      {ne.length > 0 ? (
-                        <div
-                          className={`hu-action-cards`}
-                          style={{
-                            gridTemplateColumns: `repeat(${ne.length}, minmax(0,1fr))`,
-                          }}
-                        >
-                          {re.map((t) => {
-                            const label = actionLabel(t.action, e.sizeContext);
-                            const highlighted = te === t.action;
-                            return (
-                              <div className="hu-action-choice" key={t.action}>
-                                <button
-                                  type="button"
-                                  className="hu-action-card"
-                                  aria-label={label + " · 走这条线"}
-                                  title={label + " · 走这条线"}
-                                  disabled={e.loading || !!e.error}
-                                  onClick={() => followDecision(t.index)}
-                                  style={
-                                    {
-                                      borderColor: actionColor(
-                                        t.action,
-                                        e.actions,
-                                      ),
-                                      "--hu-action-color": actionColor(
-                                        t.action,
-                                        e.actions,
-                                      ),
-                                    } as k.CSSProperties
-                                  }
-                                >
-                                  <span>{label}</span>
-                                  <b>{Cs(t.frequency)}</b>
-                                </button>
-                                <button
-                                  type="button"
-                                  className="hu-action-highlight"
-                                  aria-label={"高亮 " + label}
-                                  title="查看构成（不切换节点）"
-                                  aria-pressed={highlighted}
-                                  onClick={() =>
-                                    p(
-                                      highlighted
-                                        ? null
-                                        : { action: t.action, identity: C },
-                                    )
-                                  }
-                                >
-                                  <svg
-                                    aria-hidden="true"
-                                    width="13"
-                                    height="13"
-                                    viewBox="0 0 16 16"
-                                    fill="none"
-                                    stroke="currentColor"
-                                    strokeWidth="1.5"
-                                    strokeLinecap="round"
-                                  >
-                                    <path d="M3 12V8m5 4V4m5 8V6" />
-                                  </svg>
-                                </button>
-                              </div>
-                            );
-                          })}{" "}
-                        </div>
-                      ) : (
-                        <small>{`没有可展示的行动统计。`}</small>
-                      )}
-                    </div>
-                  }
+                  {!horizontal && actionPanel}
                 </>
               )}
             </>
@@ -1166,6 +1233,7 @@ export function HuResearchWorkbench(e: Props) {
                               <ResultMatrix
                                 label={t.label + `范围矩阵`}
                                 rows={rangeResultRows(t.rows)}
+                                showMetricValues={detailsNumbers === "show"}
                                 classes={rangeClasses(t.rows)}
                                 actions={e.actions}
                                 metric={e.preflop ? "weight" : h[n]}
@@ -1353,7 +1421,9 @@ export function HuResearchWorkbench(e: Props) {
                 ) : (
                   fe(
                     `当前节点没有可用的聚合报告`,
-                    `仅支持有原始查询数据的同解机会节点；跨翻牌聚合暂不支持。`,
+                    e.archive
+                      ? "本档没有逐张公共牌的聚合数据。可在策略页沿行动线逐张查看。"
+                      : "仅支持有原始查询数据的同解机会节点。",
                   )
                 ))}
             </div>
@@ -1362,7 +1432,9 @@ export function HuResearchWorkbench(e: Props) {
             (e.board.length < 4 || e.kind === `terminal` || !e.onAttribution ? (
               fe(
                 `当前节点不支持 EV 构成`,
-                `终局 EV 构成只读取支持归因的转牌、河牌非终局解。`,
+                e.archive
+                  ? "本档没有终局归因数据。逐手 EV 和行动 EV 可在策略页查看（须有对应读数）。"
+                  : "终局 EV 构成只读取支持归因的转牌、河牌非终局解。",
               )
             ) : (
               <div className={`hu-scroll`}>
@@ -1390,6 +1462,19 @@ export function HuResearchWorkbench(e: Props) {
         <aside className={`hu-right`} aria-label={`HU 牌桌与组合检查器`}>
           {
             <section className={`hu-table`}>
+              <div className="rl-table-tools">
+                <b>{e.preflop ? "翻前" : "牌桌"}</b>
+                {(["compact", "wide", "closed"] as const).map((mode, idx) => (
+                  <button
+                    type="button"
+                    key={mode}
+                    aria-pressed={table === mode}
+                    onClick={() => setTable(mode)}
+                  >
+                    {["紧凑", "展开", "收起"][idx]}
+                  </button>
+                ))}
+              </div>
               {
                 <div className={`hu-felt`}>
                   {
@@ -1424,16 +1509,21 @@ export function HuResearchWorkbench(e: Props) {
                   {([0, 1] as const).map((t) => (
                     <button
                       type={`button`}
+                      disabled={e.loading || e.archive?.canSwitch === false}
                       aria-pressed={e.player === t}
                       onClick={() => e.onPlayer(t)}
                       key={t}
                     >
                       {le(t)}
                       {e.actor === t ? ` · 行动方` : ``}
-                      {!e.preflop && e.kind !== "terminal" && !e.loading &&
-                        e.remainingStacksBb?.[t] != null && <small className="hu-player-stack">
-                          剩余 {e.remainingStacksBb[t].toFixed(2)} bb
-                        </small>}
+                      {!e.preflop &&
+                        e.kind !== "terminal" &&
+                        !e.loading &&
+                        e.remainingStacksBb?.[t] != null && (
+                          <small className="hu-player-stack">
+                            剩余 {e.remainingStacksBb[t].toFixed(2)} bb
+                          </small>
+                        )}
                     </button>
                   ))}
                 </div>
@@ -1441,124 +1531,136 @@ export function HuResearchWorkbench(e: Props) {
             </section>
           }
           {
-            <section className={`hu-inspector`}>
-              {n === "composition" && (
-                <p className="hu-inspector-scope" role="note">
-                  右栏按当前节点与右栏筛选显示，不随中间分组缩小。
-                </p>
-              )}
-              {
-                <div className={`hu-tabs`} aria-label={`组合检查器`}>
-                  {Es.filter(
-                    ([t]) => !e.preflop || t === `combos` || t === `summary`,
-                  ).map(([e, t]) => (
-                    <button
-                      type={`button`}
-                      aria-pressed={i === e}
-                      onClick={() => a(e)}
-                      key={e}
-                    >
-                      {t}
-                    </button>
-                  ))}
-                </div>
-              }
-              {
-                <div className={`hu-scroll`}>
-                  {e.loadPriorAction && e.priorActionKey && (
-                    <PriorActionRange
-                      key={e.priorActionKey}
-                      load={e.loadPriorAction}
-                    />
-                  )}
-                  {i === `filter` && (
-                    <>
-                      <ActiveNodeFilters value={T} onChange={e.onFilters} />
-                      <NodeFilterControls
-                        value={T}
-                        onChange={e.onFilters}
-                        actions={e.actions}
-                        variant="fisher"
-                        board={e.board}
-                        rows={e.rows}
-                        showDraws={e.board.length < 5}
-                      />
-                    </>
-                  )}
-                  {i === `block` &&
-                    (e.kind !== `decision` || e.actor === null ? (
-                      fe(`此节点没有可读取的对手行动`)
-                    ) : e.actor === e.player ? (
-                      <div className={`hu-empty`}>
-                        {<strong>{`用非行动方手牌查看阻挡`}</strong>}
-                        {
-                          <button
-                            onClick={() => e.onPlayer(e.player === 0 ? 1 : 0)}
-                          >{`查看非行动方`}</button>
-                        }
-                      </div>
-                    ) : oe?.error ? (
-                      <div className={`hu-empty`} role={`alert`}>
-                        {oe.error}
-                        {
-                          <button
-                            onClick={() => S((e) => e + 1)}
-                          >{`重读双方范围`}</button>
-                        }
-                      </div>
-                    ) : se ? (
-                      <HuBlockerComparison
-                        key={inspectionKey}
-                        hands={se[e.player].rows}
-                        opponents={se[e.actor].rows}
-                        board={e.board}
-                        actions={e.actions}
-                        hero={e.hero}
-                        sizeContext={e.sizeContext}
-                        inspect={(combo) => {
-                          const row = e.rows.find(r => comboKey(r.combo) === comboKey(combo));
-                          if (row) s(row.hand);
-                          e.onInspect(combo);
-                        }}
-                      />
-                    ) : (
-                      fe(`正在读取对手完整范围…`)
+            <>
+              {horizontal && actionPanel}
+              <section className={`hu-inspector`}>
+                {n === "composition" && (
+                  <p className="hu-inspector-scope" role="note">
+                    右栏按当前节点与右栏筛选显示，不随中间分组缩小。
+                  </p>
+                )}
+                {
+                  <div className={`hu-tabs`} aria-label={`组合检查器`}>
+                    {Es.filter(
+                      ([t]) => !e.preflop || t === `combos` || t === `summary`,
+                    ).map(([e, t]) => (
+                      <button
+                        type={`button`}
+                        aria-pressed={i === e}
+                        onClick={() => a(e)}
+                        key={e}
+                      >
+                        {t}
+                      </button>
                     ))}
-                  {i === "combos" &&
-                    (ee && ie.length
-                      ? showHands(ie, o + " · 具体手牌")
-                      : fe(ee ? "当前筛选下没有具体手牌" : "正在读取具体手牌"))}
-                  {i === "summary" && ee && (
-                    <>
-                      {detailScope && (
-                        <div className="hu-inspector-label">
-                          <b>{detailScope.label}</b>
-                          <small>
-                            仅列当前子集的手牌 · {detailScope.rows.length} 手
-                          </small>
-                        </div>
-                      )}
-                      <HuComboSummary
-                        rows={detailScope?.rows ?? O}
-                        actions={
-                          (detailScope ? detailScope.player === e.actor : D)
-                            ? e.actions
-                            : []
-                        }
-                        sizeContext={e.sizeContext}
-                        preflop={Boolean(e.preflop)}
-                        onInspect={(combo) => {
-                          if (detailScope && detailScope.player !== e.player)
-                            e.onPlayer(detailScope.player);
-                          s(comboHand(combo));
-                          e.onInspect(combo);
-                        }}
+                  </div>
+                }
+                {
+                  <div className={`hu-scroll`}>
+                    {e.loadPriorAction && e.priorActionKey && (
+                      <PriorActionRange
+                        key={e.priorActionKey}
+                        load={e.loadPriorAction}
                       />
-                    </>
-                  )}
-                </div>
-              }
-            </section>
+                    )}
+                    {i === `filter` && (
+                      <>
+                        <ActiveNodeFilters value={T} onChange={e.onFilters} />
+                        <NodeFilterControls
+                          value={T}
+                          onChange={e.onFilters}
+                          actions={e.actions}
+                          variant="fisher"
+                          board={e.board}
+                          rows={e.rows}
+                          showDraws={e.board.length < 5}
+                        />
+                      </>
+                    )}
+                    {i === `block` &&
+                      (e.kind !== `decision` || e.actor === null ? (
+                        fe(`此节点没有可读取的对手行动`)
+                      ) : e.actor === e.player ? (
+                        <div className={`hu-empty`}>
+                          {<strong>{`用非行动方手牌查看阻挡`}</strong>}
+                          {
+                            <button
+                              onClick={() => e.onPlayer(e.player === 0 ? 1 : 0)}
+                            >{`查看非行动方`}</button>
+                          }
+                        </div>
+                      ) : e.archive?.rangeError ? (
+                        <div className="hu-empty" role="alert">
+                          {e.archive.rangeError}
+                          <button onClick={e.onRefresh}>重读双方范围</button>
+                        </div>
+                      ) : oe?.error ? (
+                        <div className={`hu-empty`} role={`alert`}>
+                          {oe.error}
+                          {
+                            <button
+                              onClick={() => S((e) => e + 1)}
+                            >{`重读双方范围`}</button>
+                          }
+                        </div>
+                      ) : se ? (
+                        <HuBlockerComparison
+                          key={inspectionKey}
+                          hands={se[e.player].rows}
+                          opponents={se[e.actor].rows}
+                          board={e.board}
+                          actions={e.actions}
+                          hero={e.hero}
+                          sizeContext={e.sizeContext}
+                          inspect={(combo) => {
+                            const row = e.rows.find(
+                              (r) => comboKey(r.combo) === comboKey(combo),
+                            );
+                            if (row) s(row.hand);
+                            e.onInspect(combo);
+                          }}
+                        />
+                      ) : (
+                        fe(`正在读取对手完整范围…`)
+                      ))}
+                    {i === "combos" &&
+                      (ee && ie.length
+                        ? showHands(ie, activeHand + " · 具体手牌")
+                        : fe(
+                            ee ? "当前筛选下没有具体手牌" : "正在读取具体手牌",
+                          ))}
+                    {i === "summary" && ee && (
+                      <>
+                        {detailScope && (
+                          <div className="hu-inspector-label">
+                            <b>{detailScope.label}</b>
+                            <small>
+                              仅列当前子集的手牌 · {detailScope.rows.length} 手
+                            </small>
+                          </div>
+                        )}
+                        <HuComboSummary
+                          rows={detailScope?.rows ?? O}
+                          actions={
+                            (detailScope ? detailScope.player === e.actor : D)
+                              ? e.actions
+                              : []
+                          }
+                          sizeContext={e.sizeContext}
+                          preflop={Boolean(e.preflop)}
+                          onInspect={(combo) => {
+                            if (detailScope && detailScope.player !== e.player)
+                              e.onPlayer(detailScope.player);
+                            s(comboHand(combo));
+                            e.onInspect(combo);
+                          }}
+                        />
+                      </>
+                    )}
+                  </div>
+                }
+              </section>
+            </>
           }
         </aside>
       }
