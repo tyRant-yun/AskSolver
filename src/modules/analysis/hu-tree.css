@@ -68,3 +68,36 @@
     .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > :is(header,footer) {padding-block:6px}
   }
 }
+/* A short desktop viewport still has room beside the street menus. */
+@media (min-width: 1100px) and (max-height: 770px) {
+  .hu-editor-mode .study-editor-body .study-tree-editor:has([data-active-streets]) {
+    grid-template-columns: minmax(0, 1fr) minmax(305px, 28%);
+    align-items: start;
+    gap: 16px;
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-actions:has([data-active-streets]) {
+    min-width: 0;
+    gap: 8px;
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-streets[data-active-streets="1"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .hu-editor-mode .study-editor .study-tree-editor:has([data-active-streets]) > fieldset.study-tree-budget {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+    margin-top: 4px;
+    padding: 14px;
+  }
+  .hu-editor-mode .study-tree-editor:has([data-active-streets]) .study-tree-budget .study-field-grid {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-budget .study-tree-quick {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 4px;
+  }
+  .hu-editor-mode .study-tree-editor .study-tree-budget .study-tree-quick button {
+    padding-inline: 3px;
+  }
+}
