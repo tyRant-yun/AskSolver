@@ -1,0 +1,135 @@
+import { z } from "zod";
+
+export const studyDigest = z.string().regex(/^[a-f0-9]{64}$/);
+const card = z.string().regex(/^[2-9TJQKA][cdhs]$/);
+export const studyCombo = z
+  .string()
+  .regex(/^(?:[2-9TJQKA][cdhs]){2}$/)
+  .refine((c) => c.slice(0, 2) !== c.slice(2));
+const board = card
+  .array()
+  .min(3)
+  .max(5)
+  .refine((cards) => new Set(cards).size === cards.length);
+const path = z.array(z.union([z.number().int().nonnegative(), card]));
+const seat = z.union([z.literal(0), z.literal(1)]);
+const value = z.number().nullable();
+const mass = z.number().nonnegative();
+const fraction = mass.max(1.00001);
+const frequencies = fraction.array().nullable();
+const audit = z.object({ halfNashConvPctPot: mass });
+const lockSummary = z.object({
+  mode: z.enum(["response", "equilibrium"]),
+  lockedRows: z.number().int().nonnegative().optional(),
+  targets: z.array(
+    z.object({
+      path,
+      kind: z.string(),
+      action: z.string(),
+      reference: fraction,
+      target: fraction,
+      onReference: fraction.nullable(),
+      achieved: fraction.nullable(),
+    }),
+  ),
+  restricted: audit,
+  unlocked: audit,
+});
+const stats = {
+  ev: value,
+  eq: fraction.nullable(),
+  eqr: value,
+};
+export const studyMeta = z.object({
+  analysis: z.enum([
+    "riverline-policy-evaluation/1",
+    "riverline-policy-evaluation/2",
+  ]),
+  currency: z.literal("bb"),
+  gameId: studyDigest,
+  contextId: studyDigest,
+  scope: z.enum(["complete-subtree", "complete-tree"]),
+  mode: z.enum(["fixed-policy", "response", "equilibrium"]),
+  nodeLock: lockSummary.optional(),
+  quality: z.object({ solution: lockSummary.optional() }).optional(),
+  units: z.object({
+    amount: z.literal("cbb"),
+    ev: z.literal("display-bb"),
+    quality: z.literal("centred-bb"),
+    frequency: z.literal("fraction"),
+    equity: z.literal("fraction"),
+  }),
+  game: z.object({ board, paidBb: z.tuple([mass, mass]) }),
+  spec: z.object({ stack: z.number().int().positive() }).optional(),
+  provenance: z.object({
+    prefix: path.optional(),
+    nodes: z.number().int().positive(),
+    algorithm: z.string().optional(),
+    rounds: z.number().int().nonnegative().optional(),
+    inputSha256: studyDigest.optional(),
+  }),
+});
+export const studyNode = z
+  .object({
+    gameId: studyDigest,
+    path,
+    board,
+    kind: z.enum(["decision", "chance", "terminal"]),
+    actor: seat.nullable(),
+    actions: z
+      .string()
+      .regex(/^(?:fold|call|check|(?:bet|raise)-to:[1-9][0-9]{0,9})$/)
+      .array(),
+    potBb: mass,
+    absoluteReach: fraction,
+    frequencies,
+    ev: z.tuple([value, value]),
+    eq: z.tuple([stats.eq, stats.eq]),
+    eqr: z.tuple([value, value]),
+  })
+  .refine((n) =>
+    n.kind === "decision"
+      ? n.actor !== null &&
+        n.actions.length > 0 &&
+        (n.absoluteReach === 0
+          ? n.frequencies === null
+          : n.frequencies?.length === n.actions.length)
+      : n.actor === null && !n.actions.length && n.frequencies === null,
+  );
+export const studyChance = z.object({
+  node: studyNode,
+  cards: z.object({ card, probability: fraction.nullable() }).array().max(49),
+});
+const row = z.object({
+  combo: studyCombo,
+  handClass: z.string(),
+  blocked: z.boolean(),
+  reach: mass,
+  opponentMass: mass,
+  jointMass: mass,
+  ...stats,
+  strategy: frequencies,
+  actionEv: value.array().nullable(),
+  bestEvBb: value,
+  actionLossBb: mass.array().nullable(),
+  strategyLossBb: mass.nullable(),
+});
+export const studyRange = z.object({
+  node: studyNode,
+  seat,
+  jointMass: mass,
+  rows: row.array().min(1).max(1326),
+  classes: z.record(
+    z.string(),
+    z.object({
+      ...stats,
+      combos: studyCombo.array(),
+      jointMass: mass,
+      share: fraction.nullable(),
+      frequencies,
+    }),
+  ),
+});
+export type StudyMeta = z.infer<typeof studyMeta>;
+export type StudyNode = z.infer<typeof studyNode>;
+export type StudyRow = z.infer<typeof row>;

@@ -31,6 +31,7 @@ export function startRuntime(
     deferListen?: boolean;
     frontendDirectory?: string;
     solutionsDirectory?: string;
+    studyConfig?: string;
     conditionalStudyDirectory?: string;
     independentProduct?: IndependentProductConfig;
     packagedStarter?: string;
@@ -53,6 +54,9 @@ export function startRuntime(
   const service = new AnalysisService(new DiskStore(directory, workspaceId), options.independentProduct),
     token = randomUUID();
   const library=options.solutionsDirectory ?? process.env.RIVERLINE_SOLVER_LIBRARY_DIR ?? join(directory,"solutions");
+  const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
+  const studies = service.real.offlineStudies;
+  if (!options.toolAllowlist && studyConfig) studies.register(studyConfig);
   if(!options.toolAllowlist && existsSync(library)){
     try {
       for(const error of service.real.discoverResidentStudies(library)) console.warn("Local solver bundle was not loaded:",error);
@@ -81,6 +85,7 @@ export function startRuntime(
     return conditionalStudy;
   };
   const pickOfflineSource = (params:URLSearchParams) => {
+    if (params.get("board")?.startsWith("study-")) return undefined;
     const profile=params.get("profile");
     return profile===null ? offlineTurn : profile==="solutions"
       ? params.get("board")?.startsWith("conditional-") ? conditional() : discoveredOfflineTurn
@@ -271,7 +276,8 @@ export function startRuntime(
     }
     if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn/equity") {
       const q = new URL(req.url ?? "/", "http://localhost").searchParams;
-      const source = pickOfflineSource(q);
+      const source = !options.toolAllowlist && q.get("profile")==="solutions" && q.get("board")?.startsWith("study-")
+        ? studies : pickOfflineSource(q);
       if (req.method !== "GET" || !source) {
         respond(404, { code:"EQUITY_NOT_AVAILABLE" });
         return;
@@ -300,7 +306,8 @@ export function startRuntime(
     if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn") {
       const q = new URL(req.url ?? "/", "http://localhost").searchParams;
       const source = pickOfflineSource(q);
-      if (req.method !== "GET" || options.toolAllowlist || (!source && (q.has("board") || q.get("profile")!=="solutions"))) {
+      const archived = q.get("profile")==="solutions" && q.get("board")?.startsWith("study-");
+      if (req.method !== "GET" || options.toolAllowlist || (!source && !archived && (q.has("board") || q.get("profile")!=="solutions"))) {
         respond(404, { message: "此工作区没有挂载本机离线解库。" });
         return;
       }
@@ -312,8 +319,17 @@ export function startRuntime(
         }
         if (!key) {
           const catalog = source?.catalog() ?? {scope:"turn-only",title:"Local offline library",entries:[]};
-          const extra=q.get("profile")==="solutions"?conditional()?.catalog().entries??[]:[];
-          respond(200, extra.length ? {...catalog,entries:[...catalog.entries,...extra]} : catalog);
+          if (q.get("profile") !== "solutions") { respond(200,catalog); return; }
+          const extra = conditional()?.catalog().entries ?? [];
+          const registered = await studies.catalog();
+          if (!extra.length && !registered.entries.length && !registered.skipped) {
+            respond(200,catalog);
+            return;
+          }
+          respond(200, {...catalog,entries:[...catalog.entries,...extra,...registered.entries],
+            skipped:(catalog.skipped ?? 0)+registered.skipped});
+        } else if (archived) {
+          respond(200, await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo")));
         } else {
           if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}
           const view = source.view(key,q.get("path"),seat===null?null:seat==="0"?0:1);
