@@ -740,6 +740,17 @@ dialog.dialog {
     padding: 3px 6px;
   }
 }
+@container study-input (max-height:380px) {
+  .generator .percent {
+    display: grid;
+    grid-template-columns: 64% minmax(0, 1fr);
+    align-items: center;
+    gap: 6px;
+  }
+  .generator .percent input[type="range"] {
+    min-width: 0;
+  }
+}
 .presets {
   min-width: 0;
   display: grid;
