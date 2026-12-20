@@ -374,15 +374,13 @@
   .canvas {
     --range-reserve: 85px;
   }
-  .rail .node {
-    min-height: 35px;
-  }
   .top,
   .footer,
   .title {
     padding-block: 4px;
   }
   .studio {
+    grid-template-rows: auto minmax(410px, 1fr) auto;
     gap: 4px;
   }
   .title {
@@ -450,7 +448,7 @@
     padding: 9px;
   }
   .rail .node {
-    min-height: 39px;
+    min-height: clamp(34px, 6vh, 39px);
   }
   .anchor {
     margin-top: 4px;
