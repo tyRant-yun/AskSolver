@@ -164,9 +164,10 @@ export function BrushControls({
 }
 
 export type GeneratorSettings = {
-  shape: RangeShape;
+  shape: RangeShape | "tune" | "fit";
   upper: string;
   lower: string;
+  relative?: boolean;
 };
 const modes = [
   ["linear", "线性", "按示例牌力顺序填充，边界牌类按比例分配。"],
@@ -181,10 +182,14 @@ function PercentControl({
   title,
   value,
   onValue,
+  fine = false,
+  ceiling = 100,
 }: {
   title: string;
   value: string;
   onValue: (v: string) => void;
+  fine?: boolean;
+  ceiling?: number;
 }) {
   return (
     <div className={s.percent}>
@@ -203,8 +208,8 @@ function PercentControl({
       <ScrubSlider
         aria-label={title + "滑块"}
         min={0}
-        max={100}
-        step={0.25}
+        max={ceiling}
+        step={fine ? 0.01 : 0.25}
         value={Number(value)}
         onValue={(v) => onValue(String(v))}
       />
@@ -213,6 +218,9 @@ function PercentControl({
 }
 export function GeneratorControls({
   studioHint,
+  fitCount,
+  maximum,
+  originalCount,
   label,
   settings,
   onSettings,
@@ -225,6 +233,9 @@ export function GeneratorControls({
 }: {
   label: string;
   studioHint?: string;
+  fitCount?: number;
+  maximum?: number;
+  originalCount?: number;
   settings: GeneratorSettings;
   onSettings: (v: GeneratorSettings) => void;
   issue: string;
@@ -236,11 +247,35 @@ export function GeneratorControls({
 }) {
   const { shape, upper, lower } = settings;
   const band = shape === "band";
+  const adjusting = shape === "tune" || shape === "fit";
+  const center = (current / allCombos.length) * 100;
+  const atLimit =
+    adjusting && maximum !== undefined && Number(upper) > maximum + 1e-9;
+  function nudge(delta: number) {
+    const cap = maximum ?? 100;
+    const next = Math.max(
+      0,
+      Math.min(cap, Math.min(cap, Number(upper)) + delta),
+    );
+    const reset = !delta || Math.abs(next - center) < 1e-9;
+    onSettings({
+      ...settings,
+      relative: true,
+      upper: String(reset ? center : next),
+    });
+  }
+  const start = (mode: "fit" | "tune") =>
+    onSettings({
+      shape: mode,
+      relative: true,
+      upper: String(center || 0),
+      lower: "0",
+    });
   return (
     <section className={s.generator} aria-label={label + "范围生成预览"}>
       <div className={s.heading}>
         <strong>生成预览</strong>
-        <span>模拟范围 · 非 GTO</span>
+        <span>{shape === "fit" ? "实验拟合" : "模拟范围"} · 非 GTO</span>
       </div>
       <div className={s.shortcuts}>
         {modes.map(([key, title]) => (
@@ -259,11 +294,34 @@ export function GeneratorControls({
             {title}
           </button>
         ))}
+        {studioHint && current > 0 && (
+          <button aria-pressed={shape === "tune"} onClick={() => start("tune")}>
+            微调
+          </button>
+        )}
+        {fitCount !== undefined && (
+          <button
+            aria-pressed={shape === "fit"}
+            disabled={!fitCount}
+            title={
+              fitCount
+                ? "按同来源的其他位置拟合跟注权重"
+                : "需导入同来源的 100 bb 多位置范围包，使用原尺度并关闭重分配"
+            }
+            onClick={() => start("fit")}
+          >
+            拟合
+          </button>
+        )}
       </div>
       <div className={s.hint}>
-        {studioHint && band
-          ? "按示例牌力顺序截取本席上游到达范围的一段，保留花色比例。"
-          : modes.find(([key]) => shape === key)?.[2]}
+        {shape === "tune"
+          ? "先调已有混频，再扩展或收缩牌类。"
+          : shape === "fit"
+            ? "按其他开池位的 " + fitCount + " 条线拟合，可能增加低频组合。"
+            : studioHint && band
+              ? "按示例牌力顺序截取本席上游到达范围的一段，保留花色比例。"
+              : modes.find(([key]) => shape === key)?.[2]}
       </div>
       {band && (
         <PercentControl
@@ -274,10 +332,29 @@ export function GeneratorControls({
       )}
       <PercentControl
         title={band ? "截取至" : "目标覆盖率"}
-        value={upper}
-        onValue={(upper) => onSettings({ ...settings, upper })}
+        fine={adjusting}
+        ceiling={adjusting ? maximum : 100}
+        value={
+          settings.relative && Number(upper) >= 0.0001
+            ? String(Number(Number(upper).toFixed(4)))
+            : upper
+        }
+        onValue={(upper) => onSettings({ ...settings, relative: false, upper })}
       />
-      {!band && (
+      {adjusting && (
+        <div className={s.shortcuts}>
+          {[-1, -0.1, 0, 0.1, 1].map((delta) => (
+            <button
+              key={delta}
+              title={delta ? "按全牌覆盖率调整（百分点）" : "回到当前覆盖率"}
+              onClick={() => nudge(delta)}
+            >
+              {delta === 0 ? "当前" : (delta > 0 ? "+" : "") + delta}
+            </button>
+          ))}
+        </div>
+      )}
+      {!band && !adjusting && (
         <div className={s.shortcuts}>
           {[3, 8, 15, 25, 50, 100].map((p) => (
             <button
@@ -311,11 +388,20 @@ export function GeneratorControls({
         <div role="alert">{issue}</div>
       ) : (
         <div className={s.hint}>
-          {studioHint ?? (
-            <>
-              仅替换 {label} · 公牌排除后有效 {available} 组 · 可撤销
-            </>
+          {adjusting && (
+            <div>
+              有权重组合　{originalCount} → {available} 组
+            </div>
           )}
+          {atLimit
+            ? "目标超过可用上限，将按 " + amount(maximum) + "% 应用。"
+            : adjusting
+              ? "下游超额将同步收缩 · 可撤销"
+              : (studioHint ?? (
+                  <>
+                    仅替换 {label} · 公牌排除后有效 {available} 组 · 可撤销
+                  </>
+                ))}
         </div>
       )}
       <div className={s.actions}>
