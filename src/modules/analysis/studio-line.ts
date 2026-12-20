@@ -172,8 +172,12 @@ export function interpolate(
   anchors: RangeWeights[],
   coverage: number,
 ): RangeWeights {
-  if (!anchors.length || !Number.isFinite(coverage))
-    throw Error("缺少锚点或覆盖率无效");
+  return prepareInterpolation(anchors)(coverage);
+}
+
+// Validate and sort immutable anchors once per edit, not once per pointer sample.
+export function prepareInterpolation(anchors: RangeWeights[]) {
+  if (!anchors.length) throw Error("缺少锚点或覆盖率无效");
   // Two generated ranges at the same target can accumulate slightly
   // different floating-point sums. Give the first such anchor precedence.
   const near = (a: number, b: number) =>
@@ -185,18 +189,21 @@ export function interpolate(
     if (!points.some(([y]) => near(x, y))) points.push([x, weights]);
   }
   points.sort(([a], [b]) => a - b);
-  const i = points.findIndex(([x]) => x >= coverage || near(x, coverage));
-  if (i < 0) return points[points.length - 1][1];
-  const [hi, right] = points[i];
-  if (i === 0 || near(hi, coverage)) return right;
-  const [lo, left] = points[i - 1];
-  const t = (coverage - lo) / (hi - lo);
-  const result: RangeWeights = {};
-  for (const c of allCombos) {
-    const value = (left[c] ?? 0) * (1 - t) + (right[c] ?? 0) * t;
-    if (value > 0) result[c] = Math.min(full, value);
-  }
-  return result;
+  return (coverage: number): RangeWeights => {
+    if (!Number.isFinite(coverage)) throw Error("缺少锚点或覆盖率无效");
+    const i = points.findIndex(([x]) => x >= coverage || near(x, coverage));
+    if (i < 0) return points[points.length - 1][1];
+    const [hi, right] = points[i];
+    if (i === 0 || near(hi, coverage)) return right;
+    const [lo, left] = points[i - 1];
+    const t = (coverage - lo) / (hi - lo);
+    const result: RangeWeights = {};
+    for (const c of allCombos) {
+      const value = (left[c] ?? 0) * (1 - t) + (right[c] ?? 0) * t;
+      if (value > 0) result[c] = Math.min(full, value);
+    }
+    return result;
+  };
 }
 
 export function handoff(

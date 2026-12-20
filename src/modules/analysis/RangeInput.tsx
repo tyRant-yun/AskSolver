@@ -19,25 +19,6 @@ import {
 } from "./range-builder-model";
 import s from "./RangeInput.module.css";
 
-function previewRange(
-  { shape, upper, lower }: GeneratorSettings,
-  weights: RangeWeights,
-) {
-  try {
-    if (!upper || !lower || Number(upper) <= Number(lower))
-      throw Error("请输入非空范围，上限须大于下限");
-    return {
-      next: generateRange(shape, Number(upper), weights, Number(lower)),
-      issue: "",
-    };
-  } catch (e) {
-    return {
-      next: undefined,
-      issue: e instanceof Error ? e.message : String(e),
-    };
-  }
-}
-
 export function RangeInput({
   label,
   weights,
@@ -66,6 +47,7 @@ export function RangeInput({
     constrain: (value: RangeWeights) => RangeWeights;
     generate: (settings: GeneratorSettings) => RangeWeights;
     generatorHint: string;
+    anchorPreview?: RangeWeights;
     mix?: { call: RangeWeights; raise: RangeWeights; base?: RangeWeights };
   };
 }) {
@@ -157,9 +139,20 @@ export function RangeInput({
   }
   const preview = useMemo(() => {
     if (!generating) return;
-    if (!studio) return previewRange(settings, weights);
+    const { shape, upper, lower } = settings;
     try {
-      return { next: studio.constrain(studio.generate(settings)), issue: "" };
+      if (!upper || !lower) throw Error("请输入范围比例");
+      // The empty end of a drag is a preview, never a request to restore or clear the saved range.
+      if (Number(upper) <= Number(lower))
+        return {
+          next: {},
+          issue:
+            shape === "band" ? "截取上限须大于排除前段" : "目标覆盖率须大于 0%",
+        };
+      const next = studio
+        ? studio.constrain(studio.generate(settings))
+        : generateRange(shape, Number(upper), weights, Number(lower));
+      return { next, issue: "" };
     } catch (e) {
       return {
         next: undefined,
@@ -169,7 +162,7 @@ export function RangeInput({
   }, [generating, settings, weights, studio]);
   const visible = stroke
     ? (studio?.constrain(stroke.weights) ?? stroke.weights)
-    : (preview?.next ?? weights);
+    : (studio?.anchorPreview ?? preview?.next ?? weights);
   const cards = board.filter(Boolean);
   const blocked = useMemo(
     () =>
@@ -180,13 +173,17 @@ export function RangeInput({
       ),
     [board],
   );
-  let summary: ReturnType<typeof describeRange> | undefined,
-    boardError = "";
-  try {
-    summary = describeRange(visible, cards);
-  } catch (e) {
-    boardError = String(e);
-  }
+  const { summary, boardError } = useMemo(() => {
+    try {
+      return {
+        summary: describeRange(visible, board.filter(Boolean)),
+        boardError: "",
+      };
+    } catch (e) {
+      return { summary: undefined, boardError: String(e) };
+    }
+  }, [visible, board]);
+  const currentMass = useMemo(() => weightedCombos(weights), [weights]);
   const over = summary && summary.effectiveCount > maxCombos;
   const brush =
     generating || tool === "select"
@@ -429,11 +426,15 @@ export function RangeInput({
                     ? ""
                     : "没有有效组合，请调整范围或公共牌")
                 }
-                current={weightedCombos(weights)}
-                generated={summary?.raw ?? 0}
+                current={currentMass}
+                generated={preview?.next ? summary?.raw : undefined}
                 available={summary?.effectiveCount ?? 0}
                 onApply={() => {
-                  if (preview?.next)
+                  if (
+                    preview?.next &&
+                    !preview.issue &&
+                    summary?.effectiveCount
+                  )
                     commit(preview.next, "已应用 " + label + " 模拟范围");
                 }}
                 onCancel={() => setGenerating(false)}

@@ -1,3 +1,4 @@
+import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useProductAppearance } from "../../app/product-appearance";
@@ -9,7 +10,7 @@ import { generateRange, weightedCombos } from "./range-builder-model";
 import {
   capacity,
   editSlot,
-  interpolate,
+  prepareInterpolation,
   type Ranges,
   type Slot,
 } from "./studio-line";
@@ -26,6 +27,7 @@ import {
 } from "./studio-session";
 import s from "./RangeStudio.module.css";
 
+const noBoard: string[] = [];
 function restore() {
   try {
     const saved = localStorage.getItem(storageKey);
@@ -111,10 +113,12 @@ export function RangeStudio() {
   const callPct = parent ? (100 * weightedCombos(call)) / parent : 0,
     raisePct = parent ? (100 * weightedCombos(raise)) / parent : 0;
   const onLine = path[slot];
-  const constrain = (w: RangeWeights) =>
-    Object.fromEntries(
-      Object.entries(w).map(([c, v]) => [c, Math.min(v, limit[c] ?? 0)]),
-    );
+  const upstream = useMemo(() => capacity(r, slot, true), [r, slot]);
+  const constrain = (w: RangeWeights) => {
+    const out: RangeWeights = {};
+    for (const c of Object.keys(w)) out[c] = Math.min(w[c], limit[c] ?? 0);
+    return out;
+  };
   useEffect(() => {
     if (start.broken) return;
     try {
@@ -182,8 +186,12 @@ export function RangeStudio() {
     last = coverage(anchors.at(-1) ?? {});
   const target =
     anchorTarget ?? Math.max(first, Math.min(last, coverage(weights)));
+  const interpolate = useMemo(
+    () => (anchors.length >= 2 ? prepareInterpolation(anchors) : undefined),
+    [anchors],
+  );
   const anchorPreview =
-    anchorTarget == null ? undefined : interpolate(anchors, target);
+    anchorTarget == null ? undefined : interpolate?.(target);
   function backup() {
     const blob = new Blob(
       [JSON.stringify({ format: "riverline-hu-line/1", data })],
@@ -377,18 +385,17 @@ export function RangeStudio() {
                   </span>
                 ))}
               </div>
-              {anchors.length >= 2 && (
+              {interpolate && (
                 <>
-                  <input
-                    type="range"
+                  <ScrubSlider
                     aria-label="锚点覆盖率"
                     min={first}
                     max={last}
                     step="any"
                     value={target}
-                    onChange={(e) => setAnchorTarget(Number(e.target.value))}
+                    onValue={setAnchorTarget}
                   />
-                  <button onClick={() => edit(interpolate(anchors, target))}>
+                  <button onClick={() => edit(interpolate(target))}>
                     应用插值 {percent(target)}
                   </button>
                   {anchorPreview && (
@@ -478,11 +485,12 @@ export function RangeStudio() {
                   key={slot}
                   inline
                   label={seat + " " + action}
-                  weights={anchorPreview ? constrain(anchorPreview) : weights}
-                  board={[]}
+                  weights={weights}
+                  board={noBoard}
                   onChange={edit}
                   maxCombos={1326}
                   studio={{
+                    anchorPreview: anchorPreview && constrain(anchorPreview),
                     onPreviewChange: setPreview,
                     mix:
                       mixed && !anchorPreview
@@ -491,16 +499,13 @@ export function RangeStudio() {
                     undo: past.length ? () => travel(false) : undefined,
                     redo: future.length ? () => travel(true) : undefined,
                     constrain,
-                    generate: ({ shape, upper, lower }) => {
-                      if (!upper || !lower || Number(upper) <= Number(lower))
-                        throw Error("上限须大于下限");
-                      return generateRange(
+                    generate: ({ shape, upper, lower }) =>
+                      generateRange(
                         shape,
                         Number(upper),
-                        shape === "band" ? capacity(r, slot, true) : weights,
+                        shape === "band" ? upstream : weights,
                         Number(lower),
-                      );
-                    },
+                      ),
                     generatorHint:
                       "已限制在可用份额内 · 应用后下游超额部分同步收缩，可撤销",
                   }}

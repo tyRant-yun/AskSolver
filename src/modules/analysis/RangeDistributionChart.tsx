@@ -1,3 +1,4 @@
+import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { Board, ComboCards } from "../../shared/ui";
 import { probabilityLabel } from "../play/probability-label";
@@ -507,8 +508,10 @@ export function RangeDistributionChart({
                   readPointer(e.currentTarget, e.clientX, e.clientY);
               }}
               onPointerUp={(e) => {
-                if (e.currentTarget.hasPointerCapture(e.pointerId))
+                if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                  readPointer(e.currentTarget, e.clientX, e.clientY);
                   e.currentTarget.releasePointerCapture(e.pointerId);
+                }
               }}
             />
           </svg>
@@ -543,19 +546,22 @@ export function RangeDistributionChart({
             {pinned ? "已固定" : "跟随指针"}
           </button>
         </div>
-        <input
+        <ScrubSlider
           ref={slider}
           id={`${id}-quantile`}
           className={s.slider}
-          type="range"
-          min="0"
-          max="100"
+          min={0}
+          max={100}
           step="any"
           value={quantile}
           disabled={!hasCurve}
           aria-valuetext={`${quantileLabel(quantile)} 范围分位`}
           aria-describedby={`${id}-inspection-hint`}
-          onChange={(event) => setQuantile(Number(event.currentTarget.value))}
+          onGrab={() => {
+            cancelReading();
+            setPinned(true);
+          }}
+          onValue={setQuantile}
           onKeyDown={(event) => {
             const direction = ["ArrowRight", "ArrowUp"].includes(event.key)
               ? 1

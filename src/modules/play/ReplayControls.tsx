@@ -1,3 +1,4 @@
+import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { HandView } from "./domain";
 import { streetNames } from "./domain";
@@ -82,15 +83,16 @@ export function ReplayControls({
           {streetNames[current.street]} ·{" "}
           {current.actor === hand.hero ? "你" : "对手"}行动前
         </b>
-        <input
+        <ScrubSlider
           aria-label="回放进度"
-          type="range"
+          step={1}
           min={1}
           max={count}
           value={index + 1}
           disabled={busy || count === 1}
           aria-valuetext={"第 " + (index + 1) + " 步，共 " + count + " 步"}
-          onChange={(e) => seek(Number(e.target.value) - 1)}
+          onGrab={() => setPlaying(false)}
+          onValue={(v) => seek(v - 1)}
         />
         <span>
           {index + 1} / {count}

@@ -1,3 +1,4 @@
+import { ScrubSlider } from "../../shared/ScrubSlider";
 import { ComboCards } from "../../shared/ui";
 import { allCombos, type HandClass, type RangeWeights } from "../study/domain";
 import type { BrushPreview } from "./RangeBuilderMatrix";
@@ -50,20 +51,14 @@ export function BrushControls({
         {stroke ? (
           <span className={s.stroke}>{stroke.visited.size} 类 · Esc 取消</span>
         ) : (
-          <input
-            type="range"
+          <ScrubSlider
             className={s.brushSlider}
-            style={
-              {
-                "--level": (valid && !erasing ? percent : 0) + "%",
-              } as React.CSSProperties
-            }
             aria-label={label + "画笔权重滑块"}
             min={0}
             max={100}
             step={1}
             value={valid && !erasing ? percent : 0}
-            onChange={(e) => onValue(e.target.value)}
+            onValue={(v) => onValue(String(v))}
           />
         )}
         <input
@@ -205,15 +200,13 @@ function PercentControl({
         />{" "}
         %
       </label>
-      <input
+      <ScrubSlider
         aria-label={title + "滑块"}
-        style={{ "--level": (Number(value) || 0) + "%" } as React.CSSProperties}
-        type="range"
         min={0}
         max={100}
         step={0.25}
         value={Number(value)}
-        onChange={(e) => onValue(e.target.value)}
+        onValue={(v) => onValue(String(v))}
       />
     </div>
   );
@@ -239,7 +232,7 @@ export function GeneratorControls({
   onCancel: () => void;
   available: number;
   current: number;
-  generated: number;
+  generated: number | undefined;
 }) {
   const { shape, upper, lower } = settings;
   const band = shape === "band";
@@ -297,35 +290,33 @@ export function GeneratorControls({
           ))}
         </div>
       )}
+      {generated !== undefined && (
+        <div className={s.compare} aria-label="应用前后覆盖率">
+          <span>当前覆盖</span>
+          <span aria-hidden="true" />
+          <span>预览覆盖</span>
+          <b>{amount((current / allCombos.length) * 100)}%</b>
+          <span aria-hidden="true">→</span>
+          <strong>{amount((generated / allCombos.length) * 100)}%</strong>
+          <div className={s.coverageBar} aria-hidden="true">
+            <i style={{ width: (generated / allCombos.length) * 100 + "%" }} />
+            <b style={{ left: (current / allCombos.length) * 100 + "%" }} />
+          </div>
+          <span>加权 {amount(current)}</span>
+          <span aria-hidden="true">→</span>
+          <span>加权 {amount(generated)}</span>
+        </div>
+      )}
       {issue ? (
         <div role="alert">{issue}</div>
       ) : (
-        <>
-          <div className={s.compare} aria-label="应用前后覆盖率">
-            <span>当前覆盖</span>
-            <span aria-hidden="true" />
-            <span>预览覆盖</span>
-            <b>{amount((current / allCombos.length) * 100)}%</b>
-            <span aria-hidden="true">→</span>
-            <strong>{amount((generated / allCombos.length) * 100)}%</strong>
-            <div className={s.coverageBar} aria-hidden="true">
-              <i
-                style={{ width: (generated / allCombos.length) * 100 + "%" }}
-              />
-              <b style={{ left: (current / allCombos.length) * 100 + "%" }} />
-            </div>
-            <span>加权 {amount(current)}</span>
-            <span aria-hidden="true">→</span>
-            <span>加权 {amount(generated)}</span>
-          </div>
-          <div className={s.hint}>
-            {studioHint ?? (
-              <>
-                仅替换 {label} · 公牌排除后有效 {available} 组 · 可撤销
-              </>
-            )}
-          </div>
-        </>
+        <div className={s.hint}>
+          {studioHint ?? (
+            <>
+              仅替换 {label} · 公牌排除后有效 {available} 组 · 可撤销
+            </>
+          )}
+        </div>
       )}
       <div className={s.actions}>
         <button

@@ -1,0 +1,68 @@
+input.slider[type="range"] {
+  --active: var(--chart-accent, var(--rl-accent, var(--accent, #e95e38)));
+  --rest: color-mix(in srgb, currentColor 16%, transparent);
+  --fill-track: linear-gradient(
+    to right,
+    var(--active) var(--level),
+    var(--rest) var(--level)
+  );
+  --knob-shadow: 0 1px 4px #14151833, 0 0 0 1px #16161524;
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  appearance: none;
+  background: transparent !important;
+  touch-action: none;
+  user-select: none;
+  cursor: pointer;
+  vertical-align: middle;
+}
+.slider:enabled:is(:hover, :focus-visible) {
+  --knob-shadow:
+    0 1px 4px #14151833,
+    0 0 0 4px color-mix(in srgb, var(--active) 15%, transparent);
+}
+.slider:enabled:active {
+  --knob-shadow:
+    0 1px 4px #14151833,
+    0 0 0 5px color-mix(in srgb, var(--active) 24%, transparent);
+}
+.slider:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+.slider::-webkit-slider-runnable-track {
+  background: var(--fill-track);
+  height: 4px;
+  border-radius: 4px;
+}
+.slider::-webkit-slider-thumb {
+  appearance: none;
+  width: var(--thumb);
+  height: var(--thumb);
+  border-radius: 50%;
+  margin-top: calc(2px - var(--thumb) / 2);
+  background: white;
+  box-shadow: var(--knob-shadow);
+}
+.slider::-moz-range-track {
+  background: var(--fill-track);
+  height: 4px;
+  border-radius: 4px;
+}
+.slider::-moz-range-thumb {
+  width: var(--thumb);
+  height: var(--thumb);
+  border: 0;
+  border-radius: 50%;
+  background: white;
+  box-shadow: var(--knob-shadow);
+}
+@media (forced-colors: active) {
+  input.slider[type="range"] {
+    appearance: auto;
+  }
+}

@@ -263,3 +263,44 @@ test("统一研究：原手记录、旧链接、真实混频与曲线、回放�
   );
   expect(errors).toEqual([]);
 });
+
+test("Range Studio 滑块跨过空预览后仍可拖出轨道、折返并精确应用", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1904, height: 836 });
+  await page.goto("/ranges");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  await button("生成范围").click();
+  const slider = page.getByRole("slider", { name: "目标覆盖率滑块" });
+  const target = page.getByRole("spinbutton", { name: /目标覆盖率/ });
+  const box = await slider.boundingBox();
+  if (!box) throw new Error("缺少目标覆盖率滑块");
+  const { x, width } = box;
+  const y = box.y + box.height / 2;
+  await page.mouse.move(x + 1, y);
+  await page.mouse.down();
+  await expect(target).toHaveValue("0");
+  const preview = page.getByLabel("应用前后覆盖率").locator("strong");
+  await expect(preview).toHaveText("0%");
+  await expect(button("应用到 BTN 开池")).toBeDisabled();
+  await page.mouse.move(x + width + 20, y - 40, { steps: 12 });
+  await expect(target).toHaveValue("100");
+  await expect(preview).toHaveText("100%");
+  await page.mouse.move(x - 30, y + 60, { steps: 8 });
+  await expect(target).toHaveValue("0");
+  await page.mouse.move(x + width / 2, y, { steps: 6 });
+  await page.mouse.up();
+  await expect(target).toHaveValue("50");
+  await slider.press("ArrowRight");
+  await expect(target).toHaveValue("50.25");
+  await expect(preview).toHaveText("50.25%");
+  await button("应用到 BTN 开池").click();
+  await expect(
+    page.getByRole("complementary").getByRole("button").first(),
+  ).toContainText("50.25%");
+  await button("撤销范围编辑").click();
+  await expect(
+    page.getByRole("complementary").getByRole("button").first(),
+  ).toContainText("75%");
+});
