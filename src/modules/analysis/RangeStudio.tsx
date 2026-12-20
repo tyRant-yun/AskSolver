@@ -213,16 +213,15 @@ export function RangeStudio() {
       : "");
   return (
     <div
-      className={s.root + " riverline-study riverline-hu-product"}
+      className={s.root}
       data-hu-visual={coral && !night ? "day" : "matte"}
-      data-hu-skin="coral"
       data-four-color
     >
       <ProductNav />
       <main className={s.studio}>
         <header className={s.top}>
-          <h1>Range Studio</h1>
-          <span>HU　0.5 / 1 bb</span>
+          <h1>翻前范围</h1>
+          <span>HU · 0.5 / 1 bb</span>
           {(
             [
               ["stack", "初始筹码"],
@@ -250,6 +249,12 @@ export function RangeStudio() {
           ))}
           <small>bb</small>
           <span className={s.push} role="status">
+            {!start.broken && !saveIssue && (
+              <svg viewBox="0 0 20 20" aria-hidden="true">
+                <circle cx="10" cy="10" r="8" />
+                <path d="m6.5 10 2.4 2.4 4.7-5" />
+              </svg>
+            )}
             {start.broken
               ? "本机草稿无法读取，未覆盖"
               : saveIssue || "本浏览器自动保存"}
@@ -276,7 +281,9 @@ export function RangeStudio() {
                 <span>{slots[k][0]}</span>
                 <strong>{actionText(k)}</strong>
                 <b>{percent(coverage(r[k]))}</b>
-                <i style={{ width: coverage(r[k]) + "%" }} />
+                <i aria-hidden="true">
+                  <i style={{ width: coverage(r[k]) + "%" }} />
+                </i>
               </button>
             ))}
             <div className={s.files}>
@@ -293,9 +300,15 @@ export function RangeStudio() {
                 }}
               />
               <button onClick={() => picker.current?.click()}>
+                <svg aria-hidden="true" viewBox="0 0 20 20">
+                  <path d="M3 13v3h14v-3M10 2v10m-4-4 4 4 4-4" />
+                </svg>
                 导入行动线
               </button>
               <button title="保存全部节点与锚点为 JSON" onClick={backup}>
+                <svg aria-hidden="true" viewBox="0 0 20 20">
+                  <path d="M3 13v3h14v-3M10 12V2m-4 4 4-4 4 4" />
+                </svg>
                 导出行动线
               </button>
             </div>
@@ -345,9 +358,7 @@ export function RangeStudio() {
               </div>
               <small>
                 {seat} {action} ·{" "}
-                {anchors.length < 2
-                  ? "记录两组范围后可插值"
-                  : "按原始覆盖率逐组合插值"}
+                {anchors.length < 2 ? "两个锚点可插值" : "按覆盖率插值"}
               </small>
               <div className={s.chips}>
                 {anchors.map((w, i) => (
@@ -501,7 +512,7 @@ export function RangeStudio() {
                 ? "请先应用或取消生成预览，再进入翻后研究"
                 : anchorPreview
                   ? "正在预览锚点插值 · 请应用或取消"
-                  : note || "模拟范围 · 非 GTO　 /　动作占比以本席到达量为分母"}
+                  : note || "模拟范围 · 非 GTO　　动作占比按本席到达量计算"}
               <span>
                 可分配上限 {percent(coverage(limit))} · 加权{" "}
                 {amount(weightedCombos(limit))} 组
@@ -511,14 +522,19 @@ export function RangeStudio() {
         </div>
         <footer className={s.footer}>
           <div>
-            <b>{lines[end]}底池</b>　
+            <b>{lines[end]}底池</b>
             {path[end]
               .map((k) => slots[k][0] + " " + actionText(k))
               .join(" → ")}
           </div>
           {draft ? (
             <div className={s.push}>
-              底池 <b>{draft.pot} bb</b>　有效后手 <b>{draft.stack} bb</b>
+              <span>
+                底池 <b>{draft.pot} bb</b>
+              </span>
+              <span>
+                有效后手 <b>{draft.stack} bb</b>
+              </span>
             </div>
           ) : (
             <span role="alert" className={s.push}>

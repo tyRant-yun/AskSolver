@@ -53,6 +53,11 @@ export function BrushControls({
           <input
             type="range"
             className={s.brushSlider}
+            style={
+              {
+                "--level": (valid && !erasing ? percent : 0) + "%",
+              } as React.CSSProperties
+            }
             aria-label={label + "画笔权重滑块"}
             min={0}
             max={100}
@@ -202,6 +207,7 @@ function PercentControl({
       </label>
       <input
         aria-label={title + "滑块"}
+        style={{ "--level": (Number(value) || 0) + "%" } as React.CSSProperties}
         type="range"
         min={0}
         max={100}

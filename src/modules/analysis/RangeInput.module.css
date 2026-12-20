@@ -5,7 +5,8 @@
   --line: var(--hu-soft-line, #dedcd6);
   --accent: var(--rl-accent, #f9663b);
   --wash: color-mix(in srgb, var(--ink) 5%, var(--panel));
-  --tint: color-mix(in srgb, var(--accent) 16%, var(--panel));
+  --tint: color-mix(in srgb, var(--accent) 11%, var(--panel));
+  --control-shadow: 0 1px 3px #16191c12, 0 0 0 1px #16191c08;
   --fill: color-mix(in srgb, var(--accent) 59%, var(--panel));
   color: var(--ink);
   background: var(--panel);
@@ -16,9 +17,10 @@
   container: range / inline-size;
 }
 :global(.hu-editor-mode .study-editor) .editor[aria-label] {
-  border: 1px solid var(--line);
-  padding: 6px 8px;
+  border: 0;
+  padding: 4px 6px;
   margin: 0;
+  --range-reserve: 153px;
 }
 dialog.dialog {
   width: min(1050px, 95vw);
@@ -58,8 +60,8 @@ dialog.dialog {
   margin-left: auto;
 }
 .dialog .toolbar {
-  gap: 9px;
-  margin-bottom: 6px;
+  gap: clamp(8px, 1.2cqw, 16px);
+  margin-bottom: clamp(6px, 1.5cqh, 12px);
 }
 .editor[aria-label] .dialog[aria-label] button {
   display: inline-flex;
@@ -70,12 +72,12 @@ dialog.dialog {
   min-height: 27px;
   padding: 4px 9px !important;
   font-size: clamp(12px, 1.15cqw, 14px) !important;
-  font-weight: 550;
+  font-weight: 500;
   line-height: 1.25;
   background: var(--panel) !important;
   color: var(--ink) !important;
   border: 1px solid var(--line) !important;
-  border-radius: 5px;
+  border-radius: 7px;
   cursor: pointer;
 }
 .editor .dialog button:disabled {
@@ -83,16 +85,16 @@ dialog.dialog {
   cursor: default;
 }
 .editor[aria-label] .dialog[aria-label] button:enabled:hover {
-  box-shadow: inset 0 0 0 1px var(--accent) !important;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 32%, transparent) !important;
 }
 .editor[aria-label] .dialog[aria-label] button[aria-pressed="true"] {
-  background: var(--tint) !important;
-  box-shadow: inset 0 0 0 1px var(--accent) !important;
+  background: var(--wash) !important;
+  box-shadow: var(--control-shadow) !important;
 }
 .editor[aria-label] .dialog[aria-label] button.primary {
-  background: var(--accent) !important;
-  color: #251007 !important;
-  font-weight: 700;
+  background: var(--ink) !important;
+  color: var(--panel) !important;
+  font-weight: 600;
   border-color: transparent !important;
 }
 .modes,
@@ -101,6 +103,16 @@ dialog.dialog {
 .shortcuts {
   flex-wrap: nowrap;
   gap: 4px;
+}
+@layer study-layout {
+  :global(.hu-editor-mode .study-editor)
+    .editor[aria-label]
+    .dialog[aria-label]
+    :is(.toolbar, .shortcuts, .sources)
+    button {
+    border-color: transparent !important;
+    border-radius: 7px !important;
+  }
 }
 .editor[aria-label] .dialog[aria-label] .toolbar button:has(svg) {
   padding: 3px 5px !important;
@@ -124,18 +136,58 @@ dialog.dialog {
   position: relative;
   border-radius: 5px;
   padding: 3px 6px;
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   min-height: 27px;
   font-size: clamp(12px, 1.15cqw, 14px);
   font-weight: 550;
 }
 .editor .toolbar .paint:has(input:checked) {
   background: var(--tint);
-  box-shadow: inset 0 0 0 1px var(--accent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 50%, transparent);
 }
 .editor .toolbar .paint:is(:hover, :focus-within) {
   outline: 2px solid var(--accent);
   outline-offset: -2px;
+}
+.editor[aria-label]
+  .dialog[aria-label]
+  :is(.toolbar, .shortcuts, .sources)
+  button {
+  background: transparent !important;
+  border-color: transparent !important;
+  color: var(--muted) !important;
+}
+.editor[aria-label]
+  .dialog[aria-label]
+  :is(.toolbar, .shortcuts, .sources)
+  button:enabled:hover,
+.editor .toolbar .paint:hover {
+  background: var(--wash) !important;
+  box-shadow: none !important;
+  color: var(--ink) !important;
+}
+.modes,
+.shortcuts {
+  padding: 2px;
+  border-radius: 9px;
+  background: var(--wash);
+  gap: 1px;
+}
+.editor[aria-label]
+  .dialog[aria-label]
+  :is(.modes, .shortcuts, .tools)
+  button[aria-pressed="true"] {
+  background: var(--panel) !important;
+  color: var(--ink) !important;
+  box-shadow: var(--control-shadow) !important;
+  font-weight: 600;
+}
+.editor[aria-label] .dialog[aria-label] .tools button[aria-pressed="true"] {
+  background: var(--tint) !important;
+}
+.history {
+  border-left: 1px solid var(--line);
+  padding-left: clamp(4px, 1cqw, 14px);
 }
 .tools {
   flex-wrap: nowrap;
@@ -182,9 +234,9 @@ dialog.dialog {
     815px
   );
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(270px, 33%);
+  grid-template-columns: minmax(0, 1fr) minmax(278px, 30%);
   align-items: stretch;
-  gap: clamp(8px, 1cqw, 18px);
+  gap: clamp(10px, 1.35cqw, 24px);
 }
 .focus .workspace {
   grid-template-columns: minmax(0, 1fr);
@@ -210,9 +262,9 @@ dialog.dialog {
   min-height: 0 !important;
   border: 0 !important;
   font:
-    550 clamp(10px, 2.16cqw, 17px) / 1 "Segoe UI",
+    500 clamp(10px, 2.1cqw, 17px) / 1 "Segoe UI",
     sans-serif !important;
-  border-radius: 3px !important;
+  border-radius: clamp(3px, 0.52cqw, 6px) !important;
   position: relative;
   isolation: isolate;
 }
@@ -224,15 +276,15 @@ dialog.dialog {
   .matrix
   button[data-range-cell][data-pair] {
   background: color-mix(in srgb, var(--ink) 12%, var(--panel)) !important;
-  font-weight: 750 !important;
+  font-weight: 650 !important;
   color: var(--ink) !important;
 }
 .editor[aria-label]
   .dialog[aria-label]
   .matrix
-  button[data-range-cell][data-weighted] {
+  button[data-range-cell]:is([data-weighted], :has(i)) {
   color: var(--ink) !important;
-  font-weight: 700 !important;
+  font-weight: 600 !important;
 }
 .matrix button i {
   position: absolute;
@@ -311,8 +363,8 @@ dialog.dialog {
   gap: clamp(5px, 1.25cqh, 11px);
   min-width: 0;
   padding: clamp(7px, 1cqw, 16px);
-  background: var(--wash);
-  border-radius: 6px;
+  background: color-mix(in srgb, var(--ink) 3.5%, var(--panel));
+  border-radius: 12px;
   container: tools / inline-size;
 }
 .editor .workspace .weight {
@@ -326,7 +378,7 @@ dialog.dialog {
 .editor .dialog .workspace .weight input[type="number"] {
   min-width: 0;
   margin: 0 0 0 auto;
-  width: clamp(88px, 36cqw, 145px) !important;
+  width: clamp(70px, 25cqw, 98px) !important;
   min-height: 28px;
   height: clamp(28px, 5cqh, 36px);
   padding: 3px 6px !important;
@@ -344,6 +396,42 @@ dialog.dialog {
   flex: 1;
   accent-color: var(--accent);
   cursor: pointer;
+}
+.editor .workspace input[type="range"] {
+  cursor: pointer;
+}
+@supports selector(input::-webkit-slider-thumb) {
+  .editor .workspace input[type="range"] {
+    appearance: none;
+    background: transparent !important;
+    border: 0 !important;
+    height: 20px;
+  }
+  .workspace input[type="range"]::-webkit-slider-runnable-track {
+    background: linear-gradient(
+      to right,
+      var(--accent) var(--level),
+      color-mix(in srgb, var(--ink) 16%, transparent) var(--level)
+    );
+    height: 4px;
+    border-radius: 4px;
+  }
+  .workspace input[type="range"]::-webkit-slider-thumb {
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 50%;
+    margin-top: -5.5px;
+    background: #fff;
+    box-shadow:
+      0 1px 4px #14151833,
+      0 0 0 1px #16161521;
+  }
+  .workspace input[type="range"]:active::-webkit-slider-thumb {
+    box-shadow:
+      0 0 0 4px var(--tint),
+      0 1px 4px #14151833;
+  }
 }
 .stroke {
   font-size: 11px;
@@ -388,8 +476,23 @@ dialog.dialog {
   flex-direction: column;
   gap: clamp(2px, 1cqh, 8px);
   padding: 2px 0 !important;
-  border-radius: 6px;
+  border-radius: 9px;
   min-height: 0;
+  overflow: hidden;
+  container: combination / size;
+}
+.editor[aria-label] .dialog[aria-label] .combos button[aria-pressed="true"] {
+  background: var(--panel) !important;
+  box-shadow: var(--control-shadow) !important;
+  border-color: transparent !important;
+}
+.editor[aria-label] .dialog[aria-label] .combos button[aria-pressed="false"] {
+  background: transparent !important;
+  color: var(--muted) !important;
+}
+.editor[aria-label] .dialog[aria-label] .combos button:enabled:hover {
+  border-color: var(--accent) !important;
+  background: var(--tint) !important;
 }
 .editor[aria-label] .dialog[aria-label] .combos button[data-blocked] {
   border-style: dashed !important;
@@ -425,14 +528,14 @@ dialog.dialog {
   opacity: 0.6;
 }
 .editor .dialog .combos button > span:first-child {
-  gap: clamp(1px, 1cqw, 4px);
+  gap: clamp(2px, 4cqw, 7px);
 }
 .editor[aria-label] .dialog[aria-label] .combos button [data-suit] {
   min-width: 0;
   padding: 0 !important;
-  width: clamp(18px, min(9.4cqw, 5cqh), 44px) !important;
-  height: clamp(26px, min(14cqw, 7.6cqh), 65px) !important;
-  font-size: clamp(12px, min(5.8cqw, 3.1cqh), 25px) !important;
+  width: clamp(16px, min(33cqw, 35cqh), 44px) !important;
+  height: clamp(23px, min(46cqw, 51cqh), 62px) !important;
+  font-size: clamp(11px, min(19cqw, 22cqh), 24px) !important;
   line-height: 1.03 !important;
 }
 .editor[aria-label] .dialog[aria-label] .combos [data-suit] > :is(b, span) {
@@ -441,7 +544,7 @@ dialog.dialog {
 }
 .comboWeight {
   white-space: nowrap;
-  font-size: clamp(10px, 3.65cqw, 15px);
+  font-size: clamp(10px, min(15cqw, 14cqh), 15px);
   font-weight: 650;
   line-height: 1;
 }
@@ -538,16 +641,17 @@ dialog.dialog {
   align-items: center;
   gap: 6px;
   list-style: none;
-  background: var(--wash);
+  background: transparent;
   border: 1px solid transparent;
   border-radius: 5px;
   cursor: pointer;
-  color: var(--ink);
+  color: var(--muted);
   padding: 4px 9px;
   margin: 0;
   font-size: 12px;
-  font-weight: 550;
+  font-weight: 500;
 }
+
 .sources summary::-webkit-details-marker {
   display: none;
 }
@@ -693,11 +797,6 @@ dialog.dialog {
   }
   .editor[aria-label] .dialog[aria-label] .combos button {
     gap: 2px;
-  }
-  .editor[aria-label] .dialog[aria-label] .combos button [data-suit] {
-    height: clamp(24px, 6cqh, 32px) !important;
-    width: clamp(17px, 4.4cqh, 22px) !important;
-    font-size: clamp(11px, 2.6cqh, 15px) !important;
   }
 }
 @container study-input (max-height:445px) {
