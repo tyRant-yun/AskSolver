@@ -55,7 +55,8 @@ export function PreflopTableSetup({
               if (
                 line === "manual" ||
                 line === "open-call" ||
-                line === "open-3bet-call"
+                line === "open-3bet-call" ||
+                line === "open-3bet-4bet-call"
               )
                 onChange({ ...draft, line });
             }}
@@ -63,6 +64,7 @@ export function PreflopTableSetup({
             <option value="manual">自定义</option>
             <option value="open-call">单次加注</option>
             <option value="open-3bet-call">3-bet</option>
+            <option value="open-3bet-4bet-call">4-bet</option>
           </select>
         </label>
         {draft.table === "6max" &&

@@ -1,3 +1,9 @@
+import {
+  makePreflopContext,
+  preflopSeatRoles,
+  foldedBlinds,
+  type PreflopTableContext,
+} from "./preflop-table-context.ts";
 import { allCombos, handByCombo, type RangeWeights } from "../study/domain.ts";
 import { generateRange, weightedCombos } from "./range-builder-model.ts";
 import { centibb } from "./river-tree-draft.ts";
@@ -210,6 +216,7 @@ export function handoff(
   r: Ranges,
   end: "call" | "defend" | "last",
   size: Sizing,
+  context: PreflopTableContext = makePreflopContext("hu"),
 ): { oop: RangeWeights; ip: RangeWeights; pot: number; stack: number } {
   // All sizes are raise-to, including posted blinds. Check the chosen path
   // in integer centibb so the minimum legal raise survives decimal input.
@@ -230,26 +237,38 @@ export function handoff(
     }
   }
   if (paid >= stack) throw Error("跟注后须留有翻后有效后手");
-  if (paid * 2 > 1_000_000 || stack - paid > 1_000_000)
+  const pot = paid * 2 + foldedBlinds(context) * 100;
+  if (pot > 1_000_000 || stack - paid > 1_000_000)
     throw Error("翻后底池或后手超过 10000 bb");
 
   const ranges = validateRanges(r);
-  const oop = end === "defend" ? ranges.three : ranges[end];
-  const ip =
+  const responderRange = end === "defend" ? ranges.three : ranges[end];
+  const openerRange =
     end === "call"
       ? ranges.open
       : end === "defend"
         ? ranges.defend
         : ranges.four;
-  const bb = Object.keys(oop).filter((c) => oop[c] > 0);
-  const btn = Object.keys(ip).filter((c) => ip[c] > 0);
-  if (!bb.length || !btn.length)
-    throw Error(`${!bb.length ? "BB" : "BTN"} 到达范围为空`);
+  const { oop: first } = preflopSeatRoles(context);
+  const [opener, responder] = context.seats;
+  const opens = Object.keys(openerRange).filter((c) => openerRange[c] > 0);
+  const replies = Object.keys(responderRange).filter(
+    (c) => responderRange[c] > 0,
+  );
+  if (!opens.length || !replies.length)
+    throw Error(`${!opens.length ? opener : responder} 到达范围为空`);
   if (
-    !bb.some((a) =>
-      btn.some((b) => !b.includes(a.slice(0, 2)) && !b.includes(a.slice(2))),
+    !opens.some((a) =>
+      replies.some(
+        (b) => !b.includes(a.slice(0, 2)) && !b.includes(a.slice(2)),
+      ),
     )
   )
     throw Error("双方没有相容手牌");
-  return { oop, ip, pot: (paid * 2) / 100, stack: (stack - paid) / 100 };
+  return {
+    oop: first === opener ? openerRange : responderRange,
+    ip: first === opener ? responderRange : openerRange,
+    pot: pot / 100,
+    stack: (stack - paid) / 100,
+  };
 }

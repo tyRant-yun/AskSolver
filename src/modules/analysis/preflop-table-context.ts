@@ -13,7 +13,12 @@ const contextSchema = z
     version: z.literal(1),
     table: z.enum(["hu", "6max"]),
     seats: z.tuple([allSeats, allSeats]),
-    line: z.enum(["manual", "open-call", "open-3bet-call"]),
+    line: z.enum([
+      "manual",
+      "open-call",
+      "open-3bet-call",
+      "open-3bet-4bet-call",
+    ]),
   })
   .refine(({ table, seats: [a, b] }) => {
     const list: readonly TableSeat[] = tableSeats[table];
@@ -63,9 +68,9 @@ export function preflopSeatRoles(context: PreflopTableContext) {
     caller:
       context.line === "manual"
         ? null
-        : context.line === "open-call"
-          ? second
-          : first,
+        : context.line === "open-3bet-call"
+          ? first
+          : second,
   };
 }
 
@@ -73,5 +78,12 @@ export function scenarioLabel(context: PreflopTableContext) {
   const { opener, aggressor, caller } = preflopSeatRoles(context);
   if (!opener) return "自定义";
   if (context.line === "open-call") return `${opener} 开池 → ${caller} 跟注`;
+  if (context.line === "open-3bet-4bet-call")
+    return `${opener} 开池 → ${caller} 3-bet → ${opener} 4-bet → ${caller} 跟注`;
   return `${opener} 开池 → ${aggressor} 3-bet → ${caller} 跟注`;
+}
+
+export function foldedBlinds({ table, seats }: PreflopTableContext) {
+  if (table === "hu") return 0;
+  return (seats.includes("SB") ? 0 : 0.5) + (seats.includes("BB") ? 0 : 1);
 }

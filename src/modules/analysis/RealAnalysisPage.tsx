@@ -273,6 +273,23 @@ async function readRange(reference: Ref) {
   return rangeText(weights);
 }
 
+// Fixed solver inputs carry OOP/IP ranges, but no table labels. Keep the
+// labels across refreshes of this exact case without changing its identity.
+function caseSeats(ref: Ref, save?: string) {
+  const key = "riverline.caseSeats." + ref.id + "." + ref.contentHash;
+  try {
+    if (save !== undefined) {
+      if (readPreflopTableContext(save)) sessionStorage.setItem(key, save);
+      else sessionStorage.removeItem(key);
+    }
+    const saved = sessionStorage.getItem(key);
+    if (saved && readPreflopTableContext(saved)) return saved;
+  } catch {
+    // Optional tab storage must not block solving or opening a case.
+  }
+  return "";
+}
+
 function replaceStudyLocation(
   data: unknown,
   unused: string,
@@ -714,7 +731,9 @@ function ResearchPage() {
   }
   function openStudio() {
     stashEditor();
-    navigate("/ranges", { state: { fromEditor: true } });
+    navigate("/ranges", {
+      state: { fromEditor: true, studioContext: draft.preflopTableContext },
+    });
   }
   async function adopt(c: RealCase) {
     if (loadingCase.current === c.ref.contentHash) return;
@@ -745,6 +764,7 @@ function ResearchPage() {
       const inputs = {
         ...initial,
         name: c.name,
+        preflopTableContext: caseSeats(c.ref),
         preflopSource: preflopSource.current,
         board: c.board.join(" "),
         pot: String(c.pot / 100),
@@ -1680,6 +1700,7 @@ function ResearchPage() {
     }
     setCaseSaveConflict(undefined);
     dirty.current = false;
+    caseSeats(c.ref, rawDraft.preflopTableContext);
     await adopt(c);
     setDraft(rawDraft);
     if (

@@ -283,7 +283,7 @@ test("Range Studio 滑块跨过空预览后仍可拖出轨道、折返并精确�
   await expect(target).toHaveValue("0");
   const preview = page.getByLabel("应用前后覆盖率").locator("strong");
   await expect(preview).toHaveText("0%");
-  await expect(button("应用到 BTN 开池")).toBeDisabled();
+  await expect(button("应用到 SB 开池")).toBeDisabled();
   await page.mouse.move(x + width + 20, y - 40, { steps: 12 });
   await expect(target).toHaveValue("100");
   await expect(preview).toHaveText("100%");
@@ -295,7 +295,7 @@ test("Range Studio 滑块跨过空预览后仍可拖出轨道、折返并精确�
   await slider.press("ArrowRight");
   await expect(target).toHaveValue("50.25");
   await expect(preview).toHaveText("50.25%");
-  await button("应用到 BTN 开池").click();
+  await button("应用到 SB 开池").click();
   await expect(
     page.getByRole("complementary").getByRole("button").first(),
   ).toContainText("50.25%");
@@ -303,4 +303,33 @@ test("Range Studio 滑块跨过空预览后仍可拖出轨道、折返并精确�
   await expect(
     page.getByRole("complementary").getByRole("button").first(),
   ).toContainText("75%");
+});
+
+test("Range Studio 从首入展开，六人桌盲位战保留 SB 翻后先行动", async ({
+  page,
+}) => {
+  await page.goto("/ranges");
+  const button = (name: string) =>
+    page.getByRole("button", { name, exact: true });
+  const rail = page.getByRole("complementary");
+  await expect(
+    page.getByRole("heading", { name: "SB · 开池 2.5" }),
+  ).toBeVisible();
+  await expect(rail.getByText(/面对 3-bet/)).toHaveCount(0);
+  await rail.getByRole("button", { name: /^BB 3-bet/ }).click();
+  await expect(rail.getByText(/面对 3-bet/)).toBeVisible();
+  await page.reload();
+  await expect(
+    page.getByRole("heading", { name: "SB · 开池 2.5" }),
+  ).toBeVisible();
+  await button("六人桌").click();
+  await page.getByLabel("开池位置").selectOption("SB");
+  await expect(page.getByLabel("应对位置")).toHaveValue("BB");
+  await button("应用到本牌类").click();
+  await rail.getByRole("button", { name: /^BB 跟注/ }).click();
+  await button("应用到本牌类").click();
+  await button("新建翻后研究　→").click();
+  await expect(page.getByLabel("根底池 bb", { exact: true })).toHaveValue("6");
+  await expect(page.getByRole("button", { name: /OOP SB 范围/ })).toBeVisible();
+  await expect(page.getByRole("button", { name: /IP BB 范围/ })).toBeVisible();
 });

@@ -1,3 +1,4 @@
+import { StudioPositionPresets } from "./StudioPositionPresets";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
@@ -21,21 +22,57 @@ import {
   lineKeys,
   parseStudio,
   slots,
-  storageKey,
+  sixSeats,
+  type SixSeat,
+  type Pair,
+  pairKey,
+  lastPairKey,
+  readPair,
+  positionNames,
+  tableFor,
+  describeLine,
+  path,
   transfer,
   type StudioData,
 } from "./studio-session";
+import {
+  foldedBlinds,
+  preflopSeatRoles,
+  readPreflopTableContext,
+} from "./preflop-table-context";
 import s from "./RangeStudio.module.css";
 
 const noBoard: string[] = [];
-function restore() {
+function restore(pair?: Pair) {
   try {
-    const saved = localStorage.getItem(storageKey);
-    return { data: saved ? parseStudio(saved) : blankStudio(), broken: false };
+    const saved = localStorage.getItem(pairKey(pair));
+    const data = saved ? parseStudio(saved) : blankStudio(pair);
+    if (pairKey(data.pair) !== pairKey(pair)) throw Error();
+    return { data: { ...data, slot: "open" as const }, broken: false };
   } catch {
-    return { data: blankStudio(), broken: true };
+    return { data: blankStudio(pair), broken: true };
   }
 }
+function lastPair() {
+  try {
+    return readPair(localStorage.getItem(lastPairKey));
+  } catch {
+    return undefined;
+  }
+}
+function fromEditor(text: string | undefined): Pair | undefined {
+  const context = readPreflopTableContext(text);
+  if (!context) return lastPair();
+  if (context.table === "hu") return;
+  const seats = sixSeats.filter((s) => context.seats.includes(s));
+  return [seats[0], seats[1]];
+}
+const groups: Slot[][] = [
+  ["open"],
+  ["call", "three"],
+  ["defend", "four"],
+  ["last"],
+];
 const percent = (v: number) => amount(v, 2) + "%";
 const other: Partial<Record<Slot, Slot>> = {
   three: "call",
@@ -43,17 +80,9 @@ const other: Partial<Record<Slot, Slot>> = {
   defend: "four",
   four: "defend",
 };
-const path: Record<Slot, Slot[]> = {
-  open: ["open"],
-  call: ["open", "call"],
-  three: ["open", "three"],
-  defend: ["open", "three", "defend"],
-  four: ["open", "three", "four"],
-  last: ["open", "three", "four", "last"],
-};
 function summary(data: StudioData) {
   try {
-    return { draft: transfer(data, slots[data.slot][2]), error: "" };
+    return { draft: transfer(data, slots[data.slot][1]), error: "" };
   } catch (e) {
     return {
       draft: undefined,
@@ -68,7 +97,21 @@ export function RangeStudio() {
   const [incoming, setIncoming] = useState<StudioData>();
   const navigate = useNavigate(),
     route = useLocation();
-  const [start] = useState(restore);
+  const [start] = useState(() =>
+    restore(fromEditor(route.state?.studioContext)),
+  );
+  // A study supplies the initial pairing only. A refresh must reopen the
+  // pairing the user subsequently chose in the studio.
+  useEffect(() => {
+    if (route.state?.studioContext) {
+      navigate(route.pathname + route.search, {
+        replace: true,
+        state: { ...route.state, studioContext: undefined },
+      });
+    }
+  }, [route, navigate]);
+  const [broken, setBroken] = useState(start.broken);
+  const lastSix = useRef<Pair>(start.data.pair ?? ["BTN", "BB"]);
   const [data, setData] = useState(start.data);
   const [saveIssue, setSaveIssue] = useState("");
   const [redistribute, setRedistribute] = useState(false),
@@ -78,7 +121,31 @@ export function RangeStudio() {
   const [note, setNote] = useState(""),
     [anchorTarget, setAnchorTarget] = useState<number>();
   const { ranges: r, sizes, slot } = data;
-  const [seat, action, end] = slots[slot];
+  const [action, end] = slots[slot];
+  const { pair } = data;
+  const names = positionNames(pair),
+    seat = names[slot];
+  const context = tableFor(pair, end);
+  const roles = preflopSeatRoles(context);
+  const roleName = (p: string) => (p === "BTN/SB" ? "SB" : p);
+  const blocked = isPreview || anchorTarget !== undefined || !!incoming;
+  function replaceLine(next: StudioData, invalid = false) {
+    setData({ ...next, slot: "open" });
+    setPast([]);
+    setFuture([]);
+    setMixed(false);
+    setBroken(invalid);
+    setSaveIssue("");
+    setIncoming(undefined);
+    setAnchorTarget(undefined);
+    setRedistribute(false);
+    setNote("");
+    if (next.pair) lastSix.current = next.pair;
+  }
+  function switchPair(pair?: Pair) {
+    const next = restore(pair);
+    replaceLine(next.data, next.broken);
+  }
   const weights = r[slot],
     sibling = other[slot];
   const anchors = data.anchors[slot] ?? [];
@@ -120,14 +187,17 @@ export function RangeStudio() {
     return out;
   };
   useEffect(() => {
-    if (start.broken) return;
+    if (broken) return;
     try {
-      localStorage.setItem(storageKey, JSON.stringify(data));
+      localStorage.setItem(pairKey(data.pair), JSON.stringify(data));
+      if (data.pair)
+        localStorage.setItem(lastPairKey, JSON.stringify(data.pair));
+      else localStorage.removeItem(lastPairKey);
       setSaveIssue("");
     } catch {
       setSaveIssue("浏览器存储不可用，当前更改未保存");
     }
-  }, [data, start.broken]);
+  }, [data, broken]);
   function select(key: Slot) {
     setData({ ...data, slot: key });
     setAnchorTarget(undefined);
@@ -147,7 +217,7 @@ export function RangeStudio() {
         clipped > 1e-7 ? "已按上限扣除 " + amount(clipped) + " 组" : "",
         changed.length
           ? "联动调整 " +
-            changed.map((k) => slots[k].slice(0, 2).join(" ")).join("、")
+            changed.map((k) => names[k] + " " + slots[k][0]).join("、")
           : "",
       ]
         .filter(Boolean)
@@ -194,12 +264,22 @@ export function RangeStudio() {
     anchorTarget == null ? undefined : interpolate?.(target);
   function backup() {
     const blob = new Blob(
-      [JSON.stringify({ format: "riverline-hu-line/1", data })],
+      [
+        JSON.stringify({
+          format: pair ? "riverline-6max-line/1" : "riverline-hu-line/1",
+          data,
+        }),
+      ],
       { type: "application/json" },
     );
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
-    link.download = "Riverline-HU-" + sizes.stack + "bb.json";
+    link.download =
+      "Riverline-" +
+      (pair ? "6max-" + pair.join("-") : "HU") +
+      "-" +
+      sizes.stack +
+      "bb.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
@@ -207,15 +287,20 @@ export function RangeStudio() {
     try {
       if (file.size > 4 * 1024 * 1024) throw Error();
       const parsed = JSON.parse(await file.text());
-      if (parsed.format !== "riverline-hu-line/1") throw Error();
-      setIncoming(parseStudio(JSON.stringify(parsed.data)));
+      const next = parseStudio(JSON.stringify(parsed.data));
+      if (
+        parsed.format !==
+        (next.pair ? "riverline-6max-line/1" : "riverline-hu-line/1")
+      )
+        throw Error();
+      setIncoming(next);
       setNote("");
     } catch {
       setNote("行动线文件无效或大于 4 MiB，原范围已保留");
     }
   }
   const actionText = (k: Slot) =>
-    slots[k][1] +
+    slots[k][0] +
     (k === "three" || k === "open" || k === "four"
       ? " " + (sizes[k] || "—")
       : "");
@@ -229,7 +314,68 @@ export function RangeStudio() {
       <main className={s.studio}>
         <header className={s.top}>
           <h1>翻前范围</h1>
-          <span>HU · 0.5 / 1 bb</span>
+          <div className={s.segment} role="group" aria-label="翻前桌型">
+            <button
+              disabled={blocked}
+              aria-pressed={!pair}
+              onClick={() => {
+                if (pair) switchPair();
+              }}
+            >
+              HU
+            </button>
+            <button
+              disabled={blocked}
+              aria-pressed={!!pair}
+              onClick={() => {
+                if (!pair) switchPair(lastSix.current);
+              }}
+            >
+              六人桌
+            </button>
+          </div>
+          {pair ? (
+            <div className={s.positions}>
+              <label>
+                开池
+                <select
+                  aria-label="开池位置"
+                  disabled={blocked}
+                  value={pair[0]}
+                  onChange={(e) => {
+                    const next = e.target.value as SixSeat;
+                    switchPair([
+                      next,
+                      sixSeats.indexOf(next) < sixSeats.indexOf(pair[1])
+                        ? pair[1]
+                        : "BB",
+                    ]);
+                  }}
+                >
+                  {sixSeats.slice(0, -1).map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                应对
+                <select
+                  aria-label="应对位置"
+                  disabled={blocked}
+                  value={pair[1]}
+                  onChange={(e) =>
+                    switchPair([pair[0], e.target.value as SixSeat])
+                  }
+                >
+                  {sixSeats.slice(sixSeats.indexOf(pair[0]) + 1).map((v) => (
+                    <option key={v}>{v}</option>
+                  ))}
+                </select>
+              </label>
+            </div>
+          ) : (
+            <span>SB 为按钮位 · 0.5 / 1 bb</span>
+          )}
           {(
             [
               ["stack", "初始筹码"],
@@ -257,13 +403,13 @@ export function RangeStudio() {
           ))}
           <small>bb</small>
           <span className={s.push} role="status">
-            {!start.broken && !saveIssue && (
+            {!broken && !saveIssue && (
               <svg viewBox="0 0 20 20" aria-hidden="true">
                 <circle cx="10" cy="10" r="8" />
                 <path d="m6.5 10 2.4 2.4 4.7-5" />
               </svg>
             )}
-            {start.broken
+            {broken
               ? "本机草稿无法读取，未覆盖"
               : saveIssue || "本浏览器自动保存"}
           </span>
@@ -277,23 +423,114 @@ export function RangeStudio() {
               <b>翻前行动线</b>
               <small>全牌覆盖</small>
             </div>
-            {lineKeys.map((k) => (
-              <button
-                key={k}
-                className={s.node}
-                data-call={k === "call" || k === "defend" || k === "last"}
-                data-path={onLine.includes(k)}
-                aria-pressed={slot === k}
-                onClick={() => select(k)}
+            {pair && (
+              <div
+                className={s.seatOrder}
+                title="按翻前顺序排列，仅两席进入翻后"
+                aria-label="翻前顺序"
               >
-                <span>{slots[k][0]}</span>
-                <strong>{actionText(k)}</strong>
-                <b>{percent(coverage(r[k]))}</b>
-                <i aria-hidden="true">
-                  <i style={{ width: coverage(r[k]) + "%" }} />
-                </i>
-              </button>
-            ))}
+                {sixSeats.map((pos) => (
+                  <span
+                    key={pos}
+                    data-live={pair.includes(pos)}
+                    title={
+                      pos +
+                      (pair.includes(pos)
+                        ? pos === pair[0]
+                          ? " 开池"
+                          : " 应对"
+                        : " 弃牌")
+                    }
+                  >
+                    {pos}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className={s.branches}>
+              {groups
+                .slice(
+                  0,
+                  onLine.includes("four")
+                    ? 4
+                    : onLine.includes("three")
+                      ? 3
+                      : 2,
+                )
+                .map(([first, ...rest], i) => (
+                  <div className={s.branch} key={first}>
+                    <div className={s.turn}>
+                      <b>{names[first]}</b>
+                      {
+                        [
+                          "首入",
+                          "面对开池 " + sizes.open,
+                          "面对 3-bet " + sizes.three,
+                          "面对 4-bet " + sizes.four,
+                        ][i]
+                      }
+                    </div>
+                    {[first, ...rest].map((k) => (
+                      <button
+                        key={k}
+                        aria-label={
+                          names[k] +
+                          " " +
+                          actionText(k) +
+                          " " +
+                          percent(coverage(r[k])) +
+                          (k === "last"
+                            ? " 面对 4-bet"
+                            : k === "call"
+                              ? " 面对开池"
+                              : k === "defend"
+                                ? " 面对 3-bet"
+                                : "")
+                        }
+                        className={s.node}
+                        data-call={
+                          k === "call" || k === "defend" || k === "last"
+                        }
+                        data-path={onLine.includes(k)}
+                        disabled={blocked}
+                        aria-pressed={slot === k}
+                        onClick={() => select(k)}
+                      >
+                        <strong>{actionText(k)}</strong>
+                        <b>{percent(coverage(r[k]))}</b>
+                        <i aria-hidden="true">
+                          <i style={{ width: coverage(r[k]) + "%" }} />
+                        </i>
+                      </button>
+                    ))}
+                  </div>
+                ))}
+            </div>
+            {pair && lineKeys.every((k) => Object.keys(r[k]).length === 0) && (
+              <div className={s.suggest}>
+                <StudioPositionPresets
+                  key={JSON.stringify([
+                    pair,
+                    sizes.stack,
+                    sizes.open,
+                    sizes.three,
+                  ])}
+                  pair={pair}
+                  sizes={sizes}
+                  disabled={blocked}
+                  onApply={(ranges) => {
+                    setPast([...past.slice(-49), r]);
+                    setFuture([]);
+                    setData({ ...data, ranges, slot: "open" });
+                    setNote("已载入匹配的工作区预设，其他动作留空 · 可撤销");
+                  }}
+                />
+              </div>
+            )}
+            <div className={s.order}>
+              <small>翻后顺序</small>
+              <b>{roleName(roles.oop)}</b> → <b>{roleName(roles.ip)}</b>
+            </div>
             <div className={s.files}>
               <input
                 hidden
@@ -307,7 +544,10 @@ export function RangeStudio() {
                   if (f) void readLine(f);
                 }}
               />
-              <button onClick={() => picker.current?.click()}>
+              <button
+                disabled={blocked}
+                onClick={() => picker.current?.click()}
+              >
                 <svg aria-hidden="true" viewBox="0 0 20 20">
                   <path d="M3 13v3h14v-3M10 2v10m-4-4 4 4 4-4" />
                 </svg>
@@ -322,17 +562,12 @@ export function RangeStudio() {
             </div>
             {incoming && (
               <div className={s.confirm} role="alert">
-                用导入的 {incoming.sizes.stack} bb
-                行动线替换当前全部范围和锚点？
+                用导入的 {incoming.sizes.stack} bb 行动线替换{" "}
+                {incoming.pair?.join(" 对 ") ?? "HU"} 的范围和锚点？
                 <div>
                   <button
                     onClick={() => {
-                      setPast([]);
-                      setFuture([]);
-                      setData(incoming);
-                      setIncoming(undefined);
-                      setAnchorTarget(undefined);
-                      setRedistribute(false);
+                      replaceLine(incoming);
                       setNote("已导入行动线与锚点");
                     }}
                   >
@@ -439,7 +674,11 @@ export function RangeStudio() {
                 </label>
               )}
               <div className={s.push}>
-                {parent > 0 ? (
+                {pair &&
+                !Object.keys(call).length &&
+                !Object.keys(raise).length ? (
+                  "尚未设置该节点范围"
+                ) : parent > 0 ? (
                   <>
                     {slot !== "open" && (
                       <span
@@ -482,7 +721,7 @@ export function RangeStudio() {
             >
               <fieldset disabled={!!anchorPreview || !!incoming}>
                 <RangeInput
-                  key={slot}
+                  key={pairKey(pair) + slot}
                   inline
                   label={seat + " " + action}
                   weights={weights}
@@ -517,7 +756,10 @@ export function RangeStudio() {
                 ? "请先应用或取消生成预览，再进入翻后研究"
                 : anchorPreview
                   ? "正在预览锚点插值 · 请应用或取消"
-                  : note || "模拟范围 · 非 GTO　　动作占比按本席到达量计算"}
+                  : note ||
+                    (pair && !Object.keys(weights).length
+                      ? "该动作尚无范围，可手工编辑、生成或导入预设"
+                      : "模拟范围 · 非 GTO　　动作占比按本席到达量计算")}
               <span>
                 可分配上限 {percent(coverage(limit))} · 加权{" "}
                 {amount(weightedCombos(limit))} 组
@@ -528,9 +770,12 @@ export function RangeStudio() {
         <footer className={s.footer}>
           <div>
             <b>{lines[end]}底池</b>
-            {path[end]
-              .map((k) => slots[k][0] + " " + actionText(k))
-              .join(" → ")}
+            <span title={describeLine(data, end, true)}>
+              {describeLine(data, end)}
+            </span>
+            {foldedBlinds(context) > 0 && (
+              <small>含弃牌盲注 {foldedBlinds(context)} bb</small>
+            )}
           </div>
           {draft ? (
             <div className={s.push}>

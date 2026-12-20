@@ -57,3 +57,57 @@ test("invalid line backups and ambiguous amounts cannot seed a study", () => {
   assert.throws(() => transfer(original, "defend"));
   assert.equal(transfer(original, "call").pot, "5");
 });
+
+test("all six-max pairs keep physical ranges, dead blinds and seat order through every closing action", () => {
+  const seats = ["UTG", "HJ", "CO", "BTN", "SB", "BB"] as const;
+  const after = ["SB", "BB", "UTG", "HJ", "CO", "BTN"];
+  const paid = { call: 2.5, defend: 10, last: 24 };
+  for (const [i, a] of seats.entries())
+    for (const b of seats.slice(i + 1)) {
+      const data = blankStudio([a, b]);
+      data.sizes = { stack: "100", open: "2.5", three: "10", four: "24" };
+      data.ranges = {
+        open: { AsAh: 8000 },
+        defend: { AsAh: 2200 },
+        four: { AsAh: 4200 },
+        call: { KsKh: 2500 },
+        three: { KsKh: 6300 },
+        last: { KsKh: 3050 },
+      };
+      const copy = parseStudio(JSON.stringify(data));
+      assert.deepEqual(copy, data);
+      for (const end of ["call", "defend", "last"] as const) {
+        const d = studyDraftSchema.parse(transfer(copy, end));
+        const first = after.indexOf(a) < after.indexOf(b);
+        assert.deepEqual(
+          parseRange(first ? d.oop : d.ip),
+          data.ranges[
+            end === "call" ? "open" : end === "defend" ? "defend" : "four"
+          ],
+        );
+        assert.deepEqual(
+          parseRange(first ? d.ip : d.oop),
+          data.ranges[end === "defend" ? "three" : end],
+        );
+        const dead = a === "SB" ? 0 : b === "SB" ? 1 : b === "BB" ? 0.5 : 1.5;
+        assert.equal(+d.pot, 2 * paid[end] + dead);
+        assert.equal(+d.stack, 100 - paid[end]);
+        assert.equal(d.preflopSource.match(/弃牌(?= → | · )/g)?.length, 4);
+        assert.deepEqual(JSON.parse(d.preflopTableContext).seats, [a, b]);
+      }
+    }
+});
+test("legacy HU and six-max blind battles have opposite orders and cannot share an invalid pair", () => {
+  const d = blankStudio();
+  const old = transfer(d, "call");
+  assert.match(old.preflopSource, /SB 开池 2.5 → BB 跟注/);
+  const six = transfer({ ...d, pair: ["SB", "BB"] }, "call");
+  assert.equal(old.oop, six.ip);
+  assert.equal(old.ip, six.oop);
+  for (const pair of [
+    ["SB", "SB"],
+    ["BB", "SB"],
+    ["BTN/SB", "BB"],
+  ])
+    assert.throws(() => parseStudio(JSON.stringify({ ...d, pair })));
+});

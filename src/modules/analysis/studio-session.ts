@@ -1,3 +1,8 @@
+import {
+  tableSeats,
+  foldedBlinds,
+  type PreflopTableContext,
+} from "./preflop-table-context.ts";
 import { z } from "zod";
 import { allCombos, handByCombo, type RangeWeights } from "../study/domain.ts";
 import { newStudyDraft } from "./study-draft.ts";
@@ -13,23 +18,115 @@ import {
 import { weightedCombos } from "./range-builder-model.ts";
 export type End = "call" | "defend" | "last";
 export const lines = { call: "单加注", defend: "3-bet", last: "4-bet" };
-export const slots: Record<Slot, [string, string, End]> = {
-  open: ["BTN", "开池", "call"],
-  call: ["BB", "跟注", "call"],
-  three: ["BB", "3-bet", "defend"],
-  defend: ["BTN", "跟注", "defend"],
-  four: ["BTN", "4-bet", "last"],
-  last: ["BB", "跟注", "last"],
+export const slots: Record<Slot, [string, End]> = {
+  open: ["开池", "call"],
+  call: ["跟注", "call"],
+  three: ["3-bet", "defend"],
+  defend: ["跟注", "defend"],
+  four: ["4-bet", "last"],
+  last: ["跟注", "last"],
 };
 export const lineKeys = Object.keys(slots) as Slot[];
 export const storageKey = "riverline.rangeStudio.hu.v1";
+export const sixSeats = tableSeats["6max"];
+export type SixSeat = (typeof sixSeats)[number];
+export type Pair = [SixSeat, SixSeat];
+const seat = z.enum(sixSeats);
+const pairSchema = z
+  .tuple([seat, seat])
+  .refine(([a, b]) => sixSeats.indexOf(a) < sixSeats.indexOf(b));
+export const lastPairKey = "riverline.rangeStudio.lastPair.v1";
+export function pairKey(pair?: Pair) {
+  return pair ? "riverline.rangeStudio.6max.v1." + pair.join(".") : storageKey;
+}
+export function readPair(text: string | null): Pair | undefined {
+  if (!text) return;
+  try {
+    return pairSchema.safeParse(JSON.parse(text)).data;
+  } catch {
+    return;
+  }
+}
+export function positionNames(pair?: Pair) {
+  const [first, second] = pair ?? ["SB", "BB"];
+  return {
+    open: first,
+    call: second,
+    three: second,
+    defend: first,
+    four: first,
+    last: second,
+  };
+}
+export function tableFor(
+  pair: Pair | undefined,
+  end: End,
+): PreflopTableContext {
+  return {
+    version: 1,
+    table: pair ? "6max" : "hu",
+    seats: pair ?? ["BTN/SB", "BB"],
+    line:
+      end === "call"
+        ? "open-call"
+        : end === "defend"
+          ? "open-3bet-call"
+          : "open-3bet-4bet-call",
+  };
+}
+export const path: Record<Slot, Slot[]> = {
+  open: ["open"],
+  call: ["open", "call"],
+  three: ["open", "three"],
+  defend: ["open", "three", "defend"],
+  four: ["open", "three", "four"],
+  last: ["open", "three", "four", "last"],
+};
+export function describeLine(data: StudioData, end: End, includeFolds = false) {
+  const { pair, sizes } = data,
+    seats = positionNames(pair);
+  const actions = path[end].map(
+    (k) =>
+      seats[k] +
+      " " +
+      slots[k][0] +
+      (k === "open" || k === "three" || k === "four" ? " " + sizes[k] : ""),
+  );
+  if (!includeFolds || !pair) return actions.join(" → ");
+  const a = sixSeats.indexOf(pair[0]),
+    b = sixSeats.indexOf(pair[1]);
+  const fold = (start: number, stop?: number) =>
+    sixSeats.slice(start, stop).map((p) => p + " 弃牌");
+  return [
+    ...fold(0, a),
+    actions[0],
+    ...fold(a + 1, b),
+    actions[1],
+    ...fold(b + 1),
+    ...actions.slice(2),
+  ].join(" → ");
+}
 export type StudioData = {
+  pair?: Pair;
   ranges: Ranges;
   sizes: Record<keyof Sizing, string>;
   anchors: Partial<Record<Slot, RangeWeights[]>>;
   slot: Slot;
 };
-export function blankStudio(): StudioData {
+export function blankStudio(pair?: Pair): StudioData {
+  if (pair)
+    return {
+      pair,
+      ranges: { open: {}, call: {}, three: {}, defend: {}, four: {}, last: {} },
+      sizes: {
+        stack: "100",
+        open: pair[0] === "SB" ? "3" : "2.5",
+        three: "12",
+        four: "26",
+      },
+      anchors: {},
+      slot: "open",
+    };
   return {
     ranges: initialRanges(),
     sizes: { stack: "100", open: "2.5", three: "10", four: "24" },
@@ -39,6 +136,7 @@ export function blankStudio(): StudioData {
 }
 const field = z.string().max(24);
 const snapshot = z.strictObject({
+  pair: pairSchema.optional(),
   sizes: z.strictObject({
     stack: field,
     open: field,
@@ -78,42 +176,37 @@ export function transfer(data: StudioData, end: End) {
   if (end === "last") fields.push("four");
   if (fields.some((k) => !/^\d+(?:\.\d{1,2})?$/.test(sizes[k])))
     throw Error("请输入筹码与下注额，最多两位小数");
-  const { stack, pot, ip, oop } = handoff(ranges, end, {
-    stack: Number(sizes.stack),
-    open: Number(sizes.open),
-    three: Number(sizes.three),
-    four: Number(sizes.four),
-  });
-  const path = [
-    "BTN 开池 " + sizes.open,
-    ...(end === "call" ? [] : ["BB 3-bet " + sizes.three]),
-    ...(end === "last" ? ["BTN 4-bet " + sizes.four] : []),
-    slots[end][0] + " 跟注",
-  ].join(" → ");
+  const context = tableFor(data.pair, end);
+  const { stack, pot, ip, oop } = handoff(
+    ranges,
+    end,
+    {
+      stack: Number(sizes.stack),
+      open: Number(sizes.open),
+      three: Number(sizes.three),
+      four: Number(sizes.four),
+    },
+    context,
+  );
+  const title = data.pair ? "6-max " + data.pair.join(" vs ") : "HU";
+  const dead = foldedBlinds(context);
   return {
     ...newStudyDraft,
-    name: "HU " + lines[end] + " · " + sizes.stack + " bb",
+    name: title + " " + lines[end] + " · " + sizes.stack + " bb",
     board: "",
     stack: String(stack),
     pot: String(pot),
     oop: rangeText(oop),
     ip: rangeText(ip),
     preflopSource:
-      "Range Studio v1 · 自定义模拟范围 · " +
+      "Range Studio · " +
+      title +
+      " · " +
       sizes.stack +
       " bb · " +
-      path +
+      describeLine(data, end, true) +
+      (dead ? " · 含弃牌盲注 " + dead + " bb" : "") +
       " · 无前注，无抽水",
-    preflopTableContext: JSON.stringify({
-      version: 1,
-      table: "hu",
-      seats: ["BTN/SB", "BB"],
-      line:
-        end === "call"
-          ? "open-call"
-          : end === "defend"
-            ? "open-3bet-call"
-            : "manual",
-    }),
+    preflopTableContext: JSON.stringify(context),
   };
 }
