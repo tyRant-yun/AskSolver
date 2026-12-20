@@ -14,18 +14,28 @@ import { z } from "zod";
 import {
   riverBinary16Storage,
   riverBinary16MaxRounds,
+  mainlineWorkerSource,
+  dcfrMaxRounds,
 } from "../../contracts/solver/resident-worker-pin.ts";
+import {
+  cfr,
+  dcfr,
+  target,
+  schedule,
+  trainingArgs,
+  verifyTraining,
+} from "./resident-schedule.ts";
 import { generalPostflopInputSchema } from "../../contracts/solver/general-postflop.ts";
 
 // Separate opt-in profile. Never route this to the legacy DCFR or CPU entry point.
 const protocol = "riverline-cuda-worker/1";
-const algorithm = "alternating-cfr-plus-linear-f32/1";
 const positive = z.number().int().positive();
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 const MiB = 1024 ** 2;
 const request = z
   .object({
-    profile: z.literal("resident-flop-cfr-plus/1"),
+    profile: z.enum(["resident-flop-cfr-plus/1", "resident-flop-dcfr/1"]),
+    targetHalfPct: target.optional(),
     minBetCbb: positive.max(1_000_000),
     vramCapBytes: positive.max(10240 * MiB),
     averageStorage: z.literal(riverBinary16Storage).optional(),
@@ -50,11 +60,21 @@ function menu({ bet, raise }: { bet: string; raise: string }) {
 }
 
 export function freezeResidentFlop(raw: unknown) {
-  const { input, minBetCbb, vramCapBytes, averageStorage } = request.parse(raw);
+  const {
+    input,
+    minBetCbb,
+    vramCapBytes,
+    averageStorage,
+    profile,
+    targetHalfPct,
+  } = request.parse(raw);
+  const algorithm = profile === "resident-flop-dcfr/1" ? dcfr : cfr;
+  if (averageStorage && (algorithm === dcfr || targetHalfPct !== undefined))
+    throw Error("CUDA_AVERAGE_STORAGE_UNAVAILABLE");
   const { board, pot, stack, ranges, streetMenus, limits } = input;
   if (
     board.length !== 3 ||
-    limits.maxIterations > 512 ||
+    limits.maxIterations > (algorithm === dcfr ? dcfrMaxRounds : 512) ||
     limits.targetExploitability !== 0
   )
     throw Error("CUDA_REQUIRES_FLOP_FIXED_ROUNDS");
@@ -80,6 +100,8 @@ export function freezeResidentFlop(raw: unknown) {
     vramCapBytes,
     averageStorage,
     rounds: limits.maxIterations,
+    algorithm,
+    targetHalfPct,
     timeout: limits.maxSeconds,
   };
 }
@@ -171,10 +193,11 @@ export function residentAdmission(raw: unknown, plan: Frozen) {
 const receiptSchema = preflight.extend({
   manifestSha256: digest,
   buildSha256: digest,
-  algorithm: z.literal(algorithm),
+  algorithm: z.enum([cfr, dcfr]),
+  schedule: schedule.optional(),
   contextVerified: z.literal(true),
   quality: z.literal("not-evaluated"),
-  stopReason: z.literal("iteration-limit"),
+  stopReason: z.enum(["iteration-limit", "gpu-checkpoint-target"]),
   policyValidated: z.literal(true),
   gpu: z.object({
     nodes: positive,
@@ -200,8 +223,10 @@ export const installSchema = z
     worker: z.string(),
     buildSha256: digest,
     riverBinary16: z.literal(true).optional(),
+    sourceCommit: z.literal(mainlineWorkerSource).optional(),
   })
-  .strict();
+  .strict()
+  .refine((v) => !(v.sourceCommit && v.riverBinary16));
 type Installation = z.infer<typeof installSchema>;
 const run = promisify(execFile);
 
@@ -219,6 +244,7 @@ async function verifyInstall(install: Installation) {
   const files = [
     "audit",
     "build",
+    ...(install.sourceCommit ? ["discount"] : []),
     "driver",
     "game",
     "monitor",
@@ -366,6 +392,11 @@ export async function solveResidentFlop(
   directory: string,
 ) {
   const plan = freezeResidentFlop(raw);
+  if (
+    (plan.algorithm === dcfr || plan.targetHalfPct !== undefined) &&
+    !install.sourceCommit
+  )
+    throw Error("CUDA_SCHEDULE_UNAVAILABLE");
   if (plan.averageStorage && !install.riverBinary16)
     throw Error("CUDA_AVERAGE_STORAGE_UNAVAILABLE");
   if (!isAbsolute(directory)) throw Error("CUDA_INSTALL_REQUIRED");
@@ -400,13 +431,13 @@ export async function solveResidentFlop(
     "solve",
     input,
     archive,
-    "--rounds",
-    String(plan.rounds),
+    ...trainingArgs(plan),
     ...flags,
   );
   const r = receiptSchema.parse(solved),
     m = r.memory;
   checkStorage(r, plan.averageStorage, r.gpu.state_bytes);
+  verifyTraining(r, plan);
   const available = Math.min(
     plan.vramCapBytes,
     Math.min(r.device.cudaFreeBytes, r.device.nvmlFreeBytes) - r.reserveBytes,
@@ -414,7 +445,7 @@ export async function solveResidentFlop(
   if (
     r.buildSha256 !== install.buildSha256 ||
     r.inputSha256 !== plan.inputSha256 ||
-    r.gpu.rounds !== plan.rounds ||
+    (!plan.averageStorage && r.fp32TableBytes !== r.gpu.state_bytes) ||
     r.limitBytes !== plan.vramCapBytes ||
     r.device.uuid !== check.device.uuid ||
     r.publicNodes !== check.publicNodes ||
@@ -455,6 +486,7 @@ export async function solveResidentFlop(
   };
 }
 const command = z.discriminatedUnion("op", [
+  z.object({ op: z.literal("plan"), request }).strict(),
   z.object({ op: z.literal("solve"), request }).strict(),
   z
     .object({
@@ -471,6 +503,11 @@ function view(id: string, r: Receipt, page: z.infer<typeof pageResult>) {
     id,
     manifest: r.manifestSha256,
     rounds: r.gpu.rounds,
+    algorithm: r.algorithm === dcfr ? "DCFR" : "CFR+",
+    roundLimit: r.schedule?.limit ?? r.gpu.rounds,
+    halfPct: r.gpu.half_pct,
+    targetHalfPct: r.schedule?.targetHalfPct ?? null,
+    stopReason: r.stopReason,
     nodes: r.publicNodes,
     peak: r.memory.local_peak,
     averageStorage: r.averageStorage ?? "fp32",
@@ -478,6 +515,50 @@ function view(id: string, r: Receipt, page: z.infer<typeof pageResult>) {
   };
 }
 export type ResidentView = ReturnType<typeof view>;
+
+async function estimate(install: Installation, raw: unknown, folder: string) {
+  const plan = freezeResidentFlop(raw);
+  if (!install.sourceCommit || plan.averageStorage)
+    throw Error("CUDA_SCHEDULE_UNAVAILABLE");
+  await verifyInstall(install);
+  await mkdir(folder, { recursive: true });
+  const file = join(folder, randomUUID() + ".json");
+  await writeFile(file, plan.wire, { flag: "wx" });
+  try {
+    const result = preflight
+      .omit({ device: true })
+      .extend({
+        admission: z.literal("not-evaluated"),
+        fp32TableBytes: positive,
+      })
+      .parse(
+        await call(
+          install,
+          plan.timeout,
+          "plan",
+          file,
+          "--cap",
+          String(plan.vramCapBytes),
+          "--timeout",
+          String(plan.timeout),
+        ),
+      );
+    if (
+      result.inputSha256 !== plan.inputSha256 ||
+      result.limitBytes !== plan.vramCapBytes
+    )
+      throw Error("CUDA_PREFLIGHT_REJECTED");
+    return {
+      nodes: result.publicNodes,
+      requiredMiB: Math.ceil(
+        (result.estimatedGpuBufferBytes + result.runtimeMarginBytes) / MiB,
+      ),
+      archiveMiB: Math.ceil(result.fp32TableBytes / (2 * MiB)),
+    };
+  } finally {
+    await unlink(file);
+  }
+}
 
 // Dedicated local archives. Never register incomplete policy reports as StudyBundle objects.
 export function residentApi(install: Installation, workspace: string) {
@@ -488,6 +569,8 @@ export function residentApi(install: Installation, workspace: string) {
     if (busy) throw Error("CUDA_BUSY");
     busy = true;
     try {
+      if (cmd.op === "plan")
+        return await estimate(install, cmd.request, folder);
       if (cmd.op === "solve") {
         const id = randomUUID();
         await mkdir(folder, { recursive: true });
@@ -504,7 +587,13 @@ export function residentApi(install: Installation, workspace: string) {
         JSON.parse(await readFile(join(dir, "receipt.json"), "utf8")),
       );
       checkStorage(r, r.averageStorage, r.gpu.state_bytes);
+      verifyTraining(r, {
+        algorithm: r.algorithm,
+        rounds: r.schedule?.limit ?? r.gpu.rounds,
+        targetHalfPct: r.schedule?.targetHalfPct ?? undefined,
+      });
       if (
+        (!install.sourceCommit && !!r.schedule) ||
         (r.averageStorage && !install.riverBinary16) ||
         r.manifestSha256 !== cmd.manifest ||
         r.buildSha256 !== install.buildSha256 ||

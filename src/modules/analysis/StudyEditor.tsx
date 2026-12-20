@@ -446,7 +446,9 @@ export function StudyEditor({
           {/failed to fetch|networkerror/i.test(message)
             ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
             : /invalid bet size:\s*@[1-4]:/i.test(message)
-              ? "当前引擎不支持指定加注次数。已保留原设置。可在「行动树与计算」选择「33% / 75%，不加注」后重新预检。"
+              ? residentFlop === true && board.length === 3
+                ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「GPU 试算」单独预检。"
+                : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树与计算」选择「33% / 75%，不加注」后重新预检。"
               : /action-depth bound|reachable action depth/i.test(message)
                 ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
                 : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(

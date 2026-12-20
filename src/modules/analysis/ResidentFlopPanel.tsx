@@ -1,15 +1,19 @@
 import { useEffect, useRef, useState } from "react";
 import { WorkbenchGuide } from "./WorkbenchGuide";
+import { useProductAppearance } from "../../app/product-appearance";
 import { createPortal } from "react-dom";
 import type { ResidentView } from "../../../runtime/engines/resident-flop";
 import { Board, Card, ComboCards } from "../../shared/ui";
 import { connectAnalysis } from "./client";
 import { effectiveStudyRanges } from "./range-text";
+import { solverStreetMenus } from "./study-draft";
 import { centibb } from "./river-tree-draft";
 import type { StudyDraft } from "./study-templates";
 import {
   riverBinary16Storage,
   riverBinary16MaxRounds,
+  dcfrMaxRounds,
+  checkpointStride,
 } from "../../../contracts/solver/resident-worker-pin";
 import s from "./ResidentFlopPanel.module.css";
 
@@ -22,6 +26,10 @@ function lastArchive() {
   }
 }
 const failures: Record<string, string> = {
+  CUDA_SCHEDULE_UNAVAILABLE: "当前 GPU 引擎不支持该停止方式，请重新打开配置。",
+  CUDA_SCHEDULE_MISMATCH: "实际算法、轮数或停止记录不符合请求，已拒绝结果。",
+  CUDA_REOPEN_FAILED:
+    "存档与当前引擎或原始输入不匹配，请使用创建它的版本重开。",
   CUDA_OVER_BUDGET:
     "显存不足，未转 CPU。请关闭占显存的应用、提高预算或手动缩小行动树。",
   CUDA_TIMEOUT: "超出时间上限，请调整时间或轮数。",
@@ -46,8 +54,16 @@ function settings(
   rounds: number,
   cap: number,
   binary16: boolean,
+  dcfr: boolean,
+  goal: string,
 ) {
-  const roundLimit = binary16 ? riverBinary16MaxRounds : 512;
+  const roundLimit = binary16
+    ? riverBinary16MaxRounds
+    : dcfr
+      ? dcfrMaxRounds
+      : 512;
+  if (goal && !(Number(goal) > 0 && Number(goal) <= 100))
+    throw Error("半 NashConv 目标须大于 0 且不超过 100%。");
   const { board, ranges } = effectiveStudyRanges(
     draft.oop,
     draft.ip,
@@ -65,7 +81,8 @@ function settings(
   )
     throw Error(`请输入 1–${roundLimit} 轮、1–10240 MiB 的预算。`);
   return {
-    profile: "resident-flop-cfr-plus/1",
+    profile: dcfr ? "resident-flop-dcfr/1" : "resident-flop-cfr-plus/1",
+    ...(goal ? { targetHalfPct: Number(goal) } : {}),
     minBetCbb: 100,
     ...(binary16 ? { averageStorage: riverBinary16Storage } : {}),
     vramCapBytes: cap * 1048576,
@@ -80,7 +97,7 @@ function settings(
           Object.entries(weights).map(([combo, w]) => [combo, w / 10000]),
         ),
       ),
-      streetMenus: draft.streetMenus,
+      streetMenus: solverStreetMenus(draft),
       locks: [],
       limits: {
         maxSeconds: Number(draft.maxSeconds),
@@ -99,9 +116,13 @@ export function ResidentFlopPanel({
   disabled: boolean;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const { night } = useProductAppearance();
   const [view, setView] = useState<ResidentView>(),
     [cap, setCap] = useState("4096"),
     [binary16Available, setBinary16Available] = useState(false),
+    [mainline, setMainline] = useState(false),
+    [dcfr, setDcfr] = useState(false),
+    [goal, setGoal] = useState(""),
     [binary16, setBinary16] = useState(false),
     [rounds, setRounds] = useState("64"),
     [busy, setBusy] = useState(false),
@@ -112,7 +133,10 @@ export function ResidentFlopPanel({
     let current = true;
     void connectAnalysis()
       .then((c) => {
-        if (current) setBinary16Available(c.residentRiverBinary16 === true);
+        if (current) {
+          setBinary16Available(c.residentRiverBinary16 === true);
+          setMainline(c.residentDcfr === true);
+        }
       })
       .catch(() => {});
     return () => {
@@ -121,7 +145,7 @@ export function ResidentFlopPanel({
   }, []);
   const page = view?.page;
   async function submit(
-    op: "solve" | "query",
+    op: "solve" | "query" | "plan",
     path: Path = [],
     start = 0,
     reopen = false,
@@ -129,19 +153,28 @@ export function ResidentFlopPanel({
     if (busy) return;
     setBusy(true);
     setMessage(
-      op === "solve"
-        ? "预检显存 → 全常驻计算 → 校验存档…"
-        : "正在读取已校验的策略…",
+      op === "plan"
+        ? "正在估算行动树和显存…"
+        : op === "solve"
+          ? "预检显存 → 全常驻计算 → 校验存档…"
+          : "正在读取已校验的策略…",
     );
     try {
       const { token, residentFlop } = await connectAnalysis();
       if (!residentFlop) throw Error("当前工作区没有 GPU 后端。");
       const saved = reopen ? JSON.parse(latest ?? "null") : view;
       const body =
-        op === "solve"
+        op !== "query"
           ? {
               op,
-              request: settings(draft, Number(rounds), Number(cap), binary16),
+              request: settings(
+                draft,
+                Number(rounds),
+                Number(cap),
+                binary16,
+                dcfr,
+                goal,
+              ),
             }
           : { op, id: saved?.id, manifest: saved?.manifest, path, start };
       const res = await fetch("/api/analysis/resident-flop", {
@@ -157,6 +190,20 @@ export function ResidentFlopPanel({
         throw Error(
           failures[result.code] ?? "无法完成 GPU 请求。没有切换到其他后端。",
         );
+      if (op === "plan") {
+        setMessage(
+          result.nodes.toLocaleString() +
+            " 节点 · 预计需 " +
+            result.requiredMiB.toLocaleString() +
+            " MiB 显存（含运行余量） · 策略数据约 " +
+            result.archiveMiB.toLocaleString() +
+            " MiB。" +
+            (result.requiredMiB > Number(cap)
+              ? "超过当前显存上限。"
+              : "实际可用量以启动预检为准。"),
+        );
+        return;
+      }
       setView(result);
       setOffset(start);
       setMessage("");
@@ -196,13 +243,17 @@ export function ResidentFlopPanel({
           ref={dialog}
           aria-label="全常驻 GPU 试算"
           className={s.sheet}
+          data-night={night || undefined}
           onCancel={(e) => {
             if (busy) e.preventDefault();
           }}
         >
           <header>
             <strong>
-              GPU 试算 <small>Beta · CFR+</small>
+              GPU 试算{" "}
+              <small>
+                Beta · {view?.algorithm ?? (dcfr ? "DCFR" : "CFR+")}
+              </small>
             </strong>
             <button
               disabled={busy}
@@ -214,15 +265,41 @@ export function ResidentFlopPanel({
           </header>
           {!view ? (
             <>
-              <p>翻牌起算 · 无抽水 · 每街最多一次普通加注</p>
-              <section className={s.options}>
+              <p>
+                翻牌起算 · 无抽水 · 每街最多一次普通加注 · 跟平后 SPR ≤ 1.5
+                时额外允许全下
+              </p>
+              <fieldset
+                className={s.options}
+                disabled={busy}
+                onChange={() => setMessage("")}
+              >
+                {mainline && (
+                  <label>
+                    求解算法
+                    <select
+                      aria-label="GPU 求解算法"
+                      value={dcfr ? "DCFR" : "CFR+"}
+                      onChange={(e) => setDcfr(e.target.value === "DCFR")}
+                    >
+                      <option>CFR+</option>
+                      <option>DCFR</option>
+                    </select>
+                  </label>
+                )}
                 <label>
-                  固定轮数
+                  {goal ? "轮数上限" : "固定轮数"}
                   <input
                     type="number"
-                    aria-label="GPU 固定轮数"
+                    aria-label={goal ? "GPU 轮数上限" : "GPU 固定轮数"}
                     min={1}
-                    max={binary16 ? riverBinary16MaxRounds : 512}
+                    max={
+                      binary16
+                        ? riverBinary16MaxRounds
+                        : dcfr
+                          ? dcfrMaxRounds
+                          : 512
+                    }
                     value={rounds}
                     onChange={(e) => setRounds(e.target.value)}
                   />
@@ -238,8 +315,33 @@ export function ResidentFlopPanel({
                     onChange={(e) => setCap(e.target.value)}
                   />
                 </label>
-                <span>限时 {draft.maxSeconds} 秒</span>
-              </section>
+                {mainline && (
+                  <label>
+                    半 NashConv · 底池 %
+                    <input
+                      type="number"
+                      aria-label="GPU 半 NashConv 目标"
+                      min={0}
+                      max={100}
+                      step="any"
+                      placeholder="留空跑满"
+                      value={goal}
+                      onChange={(e) => setGoal(e.target.value)}
+                    />
+                  </label>
+                )}
+              </fieldset>
+              <p>
+                限时 {draft.maxSeconds} 秒 ·{" "}
+                {goal && Number(rounds) > checkpointStride(Number(rounds))
+                  ? "每 " +
+                    checkpointStride(Number(rounds)) +
+                    " 轮及末轮检查，首次达到目标即停"
+                  : goal
+                    ? "末轮检查目标"
+                    : "按设定轮数运行"}{" "}
+                · 不自动切换 CPU
+              </p>
               {binary16Available && (
                 <div className={s.precision}>
                   <label>
@@ -251,12 +353,15 @@ export function ResidentFlopPanel({
                     />
                     河牌均策半宽
                   </label>
-                  <small>
-                    最多 {riverBinary16MaxRounds} 轮
-                  </small>
+                  <small>最多 {riverBinary16MaxRounds} 轮</small>
                 </div>
               )}
               <div className={s.actions}>
+                {mainline && (
+                  <button disabled={busy} onClick={() => void submit("plan")}>
+                    仅估算显存
+                  </button>
+                )}
                 <button
                   disabled={busy}
                   className={s.primary}
@@ -281,13 +386,26 @@ export function ResidentFlopPanel({
               <div className={s.bar}>
                 <Board cards={page.board} small />
                 <span>
-                  {view.rounds} 轮 · {view.nodes.toLocaleString()} 节点 · 峰值{" "}
+                  {view.rounds}
+                  {view.targetHalfPct != null ? " / " + view.roundLimit : ""} 轮
+                  · {view.nodes.toLocaleString()} 节点 · 峰值{" "}
                   {(view.peak / 1048576).toFixed(1)} MiB ·{" "}
                   {view.averageStorage === riverBinary16Storage
                     ? "河牌均策半宽"
                     : "FP32"}
                 </span>
               </div>
+              <p>
+                半 NashConv {Number(view.halfPct.toPrecision(5))}% 根底池 ·{" "}
+                {view.targetHalfPct == null
+                  ? "固定轮数完成"
+                  : "目标 " +
+                    view.targetHalfPct +
+                    "% · " +
+                    (view.stopReason === "gpu-checkpoint-target"
+                      ? "检查点达到目标"
+                      : "轮数用尽，未达目标")}
+              </p>
               <div className={s.actions}>
                 <button
                   disabled={busy || !page.path.length}
@@ -420,7 +538,7 @@ export function ResidentFlopPanel({
             </p>
           )}
           <footer>
-            固定轮数不代表已收敛 · 暂无逐手 EV / EQ
+            GPU 检查值未经独立复算，不能证明收敛 · 暂无逐手 EV / EQ
           </footer>
         </dialog>,
         document.body,
