@@ -1,0 +1,77 @@
+import { createInterface } from "node:readline";
+import type { Readable } from "node:stream";
+
+export type ResidentProgress = {
+  stage: "preflight" | "prepare" | "train" | "save" | "verify" | "open";
+  rounds: number;
+  limit: number;
+  nodes?: number;
+  reachedTarget?: boolean;
+};
+export type ProgressSink = (progress: ResidentProgress) => void;
+
+// The pinned worker exposes a blocking run_checkpoints. Observe its counter
+// without splitting batches or adding evaluations. Solver._advance updates
+// rounds only after cuStreamSynchronize. stdout remains the worker receipt.
+// All arguments, including the verified absolute worker path, are passed
+// separately. No game or user input is interpolated into this launcher.
+export const observeTraining = `
+import os, sys, threading
+sys.argv.pop(0)
+sys.path.insert(0, os.path.dirname(sys.argv[0]))
+import worker
+
+run = worker.run_checkpoints
+
+def observed(solver, schedule, target):
+    done = threading.Event()
+    def sample():
+        last = -1
+        while not done.is_set():
+            n = solver.rounds
+            if n != last:
+                print("rl-progress train", n, file=sys.stderr, flush=True)
+                last = n
+            done.wait(0.2)
+    thread = threading.Thread(target=sample, daemon=True)
+    thread.start()
+    try:
+        curve, reason = run(solver, schedule, target)
+    finally:
+        done.set()
+        thread.join()
+    stage = "target" if reason == "gpu-checkpoint-target" else "save"
+    print("rl-progress", stage, curve[-1]["rounds"], file=sys.stderr, flush=True)
+    return curve, reason
+
+worker.run_checkpoints = observed
+sys.exit(worker.main())
+`;
+
+// Ignore unrelated stderr and never forward arbitrary process output to a UI.
+export function watchTraining(
+  stderr: Readable,
+  limit: number,
+  nodes: number,
+  send: ProgressSink,
+) {
+  let previous = -1,
+    ended = false;
+  const lines = createInterface({ input: stderr, crlfDelay: Infinity });
+  lines.on("line", (line) => {
+    const match = /^rl-progress (train|save|target) ([0-9]{1,4})$/.exec(line);
+    if (!match || ended) return;
+    const rounds = Number(match[2]);
+    if (rounds > limit || rounds < previous) return;
+    ended = match[1] !== "train";
+    if (!ended && rounds === previous) return;
+    previous = rounds;
+    send({
+      stage: ended ? "save" : "train",
+      rounds,
+      limit,
+      nodes,
+      reachedTarget: match[1] === "target",
+    });
+  });
+}

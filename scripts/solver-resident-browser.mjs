@@ -122,6 +122,30 @@ try {
     console.log("Legacy worker blocked");
     process.exitCode = 0;
   } else {
+    const progress = page.getByRole("progressbar", { name: "GPU 迭代进度" });
+    async function solveStream() {
+      const response = page.waitForResponse(
+        (r) => r.url() === api && r.request().postDataJSON().op === "solve",
+      );
+      await solve.click();
+      await expect(progress).toBeVisible();
+      const res = await response;
+      assert.equal(res.headers()["content-type"], "application/x-ndjson");
+      const events = (await res.text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      const frames = events.filter((e) => e.progress).map((e) => e.progress);
+      assert.equal(frames[0].stage, "preflight");
+      assert.ok(
+        frames.every(
+          (frame, i) =>
+            frame.rounds <= frame.limit &&
+            (!i || frame.rounds >= frames[i - 1].rounds),
+        ),
+      );
+      return { frames, last: events.at(-1) };
+    }
     await dialog.getByLabel("GPU 固定轮数").fill("4");
     await dialog.getByLabel("GPU 显存上限").fill("400");
     const solve = button("预检并用 GPU 求解");
@@ -130,8 +154,18 @@ try {
     await expect(solve).toBeDisabled();
     assert.equal(calls.includes("real_analysis_start"), false);
     assert.deepEqual(await readdir(join(dir, "data", "resident-flop-v1")), []);
+    await dialog.getByLabel("GPU 显存上限").fill("401");
+    const denied = await solveStream();
+    assert.equal(denied.last.code, "CUDA_OVER_BUDGET");
+    await expect(progress).toHaveCount(0);
+    await expect(dialog).toContainText("显存不足");
     await dialog.getByLabel("GPU 显存上限").fill("1024");
-    await solve.click();
+    const fixed = await solveStream();
+    assert.equal(fixed.last.result.rounds, 4);
+    assert.deepEqual(
+      [...new Set(fixed.frames.map((frame) => frame.stage))],
+      ["preflight", "prepare", "train", "save", "verify", "open"],
+    );
     const study = page.locator(".hu-research-workbench");
     const current = study.locator(".spot-current");
     const move = (name) =>
@@ -219,7 +253,12 @@ try {
     await dialog.getByLabel("GPU 求解算法").selectOption("DCFR");
     await dialog.getByLabel("GPU 固定轮数").fill("60");
     await dialog.getByLabel("GPU 半 NashConv 目标").fill("100");
-    await solve.click();
+    const early = await solveStream();
+    assert.equal(early.last.result.rounds, 25);
+    assert.ok(
+      early.frames.every((frame) => frame.limit === 60 && frame.rounds <= 25),
+    );
+    assert.equal(early.frames.at(-1).reachedTarget, true);
     await expect(page.locator(".hu-compact-bar")).toContainText(
       "检查点达到目标",
       { timeout: 30000 },

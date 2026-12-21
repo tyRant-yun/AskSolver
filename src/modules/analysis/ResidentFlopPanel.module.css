@@ -115,6 +115,76 @@
   color: var(--ink);
   border-radius: 8px;
 }
+.progress {
+  background: var(--soft);
+  padding: 14px 16px;
+  border-radius: 10px;
+  color: var(--muted);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
+.progress > div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.progress strong,
+.progress b {
+  color: var(--ink);
+}
+.progress strong {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 15px;
+}
+.progress strong::before {
+  content: "";
+  width: 12px;
+  height: 12px;
+  border: 2px solid var(--edge);
+  border-right-color: var(--accent);
+  border-top-color: var(--accent);
+  border-radius: 50%;
+  animation: spin 1s linear infinite;
+}
+.track {
+  height: 7px;
+  overflow: hidden;
+  background: var(--edge);
+  margin: 11px 0 8px;
+  border-radius: 5px;
+}
+.track i {
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width 0.18s linear;
+}
+.track:not([aria-valuenow]) i {
+  width: 35%;
+  animation: sweep 1.5s ease-in-out infinite alternate;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@keyframes sweep {
+  to {
+    transform: translateX(186%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress strong::before,
+  .track:not([aria-valuenow]) i {
+    animation: none;
+  }
+  .track i {
+    transition: none;
+  }
+}
 .sheet [data-suit="c"] {
   color: #167254 !important;
 }

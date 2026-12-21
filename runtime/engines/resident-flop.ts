@@ -1,5 +1,10 @@
 import { execFile } from "node:child_process";
 import { residentReader } from "./resident-reader.ts";
+import {
+  observeTraining,
+  watchTraining,
+  type ProgressSink,
+} from "./resident-progress.ts";
 import { residentPosition } from "./resident-position.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -270,16 +275,40 @@ async function verifyInstall(install: Installation) {
 }
 
 async function call(install: Installation, timeout: number, ...args: string[]) {
-  const { stdout } = await run(
+  return runWorker(install, timeout, args);
+}
+async function runWorker(
+  install: Installation,
+  timeout: number,
+  args: string[],
+  progress?: { send: ProgressSink; limit: number; nodes: number },
+) {
+  const child = run(
     install.python,
-    ["-E", "-s", "-S", "-B", install.worker, ...args],
+    [
+      "-E",
+      "-s",
+      "-S",
+      "-B",
+      ...(progress ? ["-I", "-c", observeTraining] : []),
+      install.worker,
+      ...args,
+    ],
     {
       windowsHide: true,
       timeout: (timeout + 15) * 1000,
       maxBuffer: 512 * 1024,
       encoding: "utf8",
     },
-  ).catch((e: unknown) => {
+  );
+  if (progress && child.child.stderr)
+    watchTraining(
+      child.child.stderr,
+      progress.limit,
+      progress.nodes,
+      progress.send,
+    );
+  const { stdout } = await child.catch((e: unknown) => {
     const raw = (e as { stdout?: unknown })?.stdout;
     let reason = "";
     if (typeof raw === "string") {
@@ -405,8 +434,11 @@ export async function solveResidentFlop(
   install: Installation,
   raw: unknown,
   directory: string,
+  send?: ProgressSink,
+  openSession?: (archive: string, manifest: string) => Promise<unknown>,
 ) {
   const plan = freezeResidentFlop(raw);
+  send?.({ stage: "preflight", rounds: 0, limit: plan.rounds });
   if (
     (plan.algorithm === dcfr || plan.targetHalfPct !== undefined) &&
     !install.sourceCommit
@@ -445,14 +477,13 @@ export async function solveResidentFlop(
     await rmdir(directory);
     throw error;
   }
-  const solved = await call(
+  const stats = { nodes: check.publicNodes, limit: plan.rounds };
+  send?.({ ...stats, stage: "prepare", rounds: 0 });
+  const solved = await runWorker(
     install,
     plan.timeout,
-    "solve",
-    input,
-    archive,
-    ...trainingArgs(plan),
-    ...flags,
+    ["solve", input, archive, ...trainingArgs(plan), ...flags],
+    send && install.sourceCommit ? { send, ...stats } : undefined,
   );
   const r = receiptSchema.parse(solved),
     m = r.memory;
@@ -482,15 +513,23 @@ export async function solveResidentFlop(
     m.local_floor > m.local_peak
   )
     throw Error("CUDA_RESIDENCY_OR_IDENTITY_FAILED");
+  const final = {
+    ...stats,
+    rounds: r.gpu.rounds,
+    reachedTarget: r.stopReason === "gpu-checkpoint-target",
+  };
+  send?.({ ...final, stage: "verify" });
   const opened = receiptSchema.parse(
-    await call(
-      install,
-      plan.timeout,
-      "open",
-      archive,
-      "--manifest",
-      r.manifestSha256,
-    ),
+    openSession
+      ? await openSession(archive, r.manifestSha256)
+      : await call(
+          install,
+          plan.timeout,
+          "open",
+          archive,
+          "--manifest",
+          r.manifestSha256,
+        ),
   );
   if (
     JSON.stringify(r) !== JSON.stringify(opened) ||
@@ -500,6 +539,7 @@ export async function solveResidentFlop(
   await writeFile(join(directory, "receipt.json"), JSON.stringify(solved), {
     flag: "wx",
   });
+  send?.({ ...final, stage: "open" });
   return {
     receipt: r,
     query: (path: Step[], start = 0) => query(install, archive, r, path, start),
@@ -724,8 +764,20 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 export function residentApi(install: Installation, workspace: string) {
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
+  function sessionFor(archive: string, manifest: string) {
+    if (
+      !reader ||
+      reader.closed ||
+      reader.archive !== archive ||
+      reader.manifest !== manifest
+    ) {
+      reader?.close();
+      reader = residentReader(install, archive, manifest, protocol);
+    }
+    return reader;
+  }
   const folder = join(workspace, "resident-flop-v1");
-  const api = async (raw: unknown) => {
+  const api = async (raw: unknown, send?: ProgressSink) => {
     const cmd = command.parse(raw);
     if (cmd.op === "catalog") return catalog(folder, install);
     if (!install.sourceCommit) throw Error("CUDA_ARCHIVE_OUTDATED");
@@ -745,7 +797,14 @@ export function residentApi(install: Installation, workspace: string) {
           install,
           current,
           join(folder, id),
+          send,
+          send
+            ? (archive, manifest) => sessionFor(archive, manifest).ready
+            : undefined,
         );
+        // The workbench fetches the complete root through this same locked
+        // handle. Avoid rehashing a multi-GB archive for a discarded page.
+        if (send) return summary(id, result.receipt);
         return view(id, result.receipt, await result.query([]));
       }
       await verifyInstall(install);
@@ -771,16 +830,7 @@ export function residentApi(install: Installation, workspace: string) {
           r,
           await query(install, archive, r, cmd.path, cmd.start),
         );
-      if (
-        !reader ||
-        reader.closed ||
-        reader.archive !== archive ||
-        reader.manifest !== cmd.manifest
-      ) {
-        reader?.close();
-        reader = residentReader(install, archive, cmd.manifest, protocol);
-      }
-      const session = reader;
+      const session = sessionFor(archive, cmd.manifest);
       if (
         JSON.stringify(receiptSchema.parse(await session.ready)) !==
         JSON.stringify(r)

@@ -436,11 +436,28 @@ export function startRuntime(
       };
       if (req.url === "/api/analysis/resident-flop") {
         if (!resident) { respond(404,{code:"CUDA_INSTALL_REQUIRED"});return; }
-        try { respond(200,await resident(body)); }
+        const stream = req.headers.accept === "application/x-ndjson" && "op" in body && body.op==="solve";
+        const emit = (event:unknown) => {
+          if (res.destroyed || res.writableEnded) return;
+          if (!res.headersSent) res.writeHead(200, {
+            "Content-Type":"application/x-ndjson", "Cache-Control":"no-store",
+          });
+          res.write(JSON.stringify(event)+"\n");
+        };
+        try {
+          const result=await resident(body,stream ? progress=>emit({progress}) : undefined);
+          if(stream) {
+            emit({result});
+            res.end();
+          } else respond(200,result);
+        }
         catch(error) {
           const code = error instanceof Error && /^CUDA_[A-Z_]+$/.test(error.message)
             ? error.message : "CUDA_INVALID_REQUEST";
-          respond(code === "CUDA_BUSY" ? 429 : 422,{code});
+          if (res.headersSent) {
+            emit({code});
+            res.end();
+          } else respond(code === "CUDA_BUSY" ? 429 : 422,{code});
         }
         return;
       }

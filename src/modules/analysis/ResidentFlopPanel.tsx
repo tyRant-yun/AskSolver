@@ -1,5 +1,10 @@
 import { useEffect, useRef, useState } from "react";
 import { WorkbenchGuide } from "./WorkbenchGuide";
+import { ResidentProgressPanel } from "./ResidentProgress";
+import type {
+  ResidentProgress,
+  ProgressSink,
+} from "../../../runtime/engines/resident-progress";
 import { useProductAppearance } from "../../app/product-appearance";
 import { createPortal } from "react-dom";
 import type {
@@ -19,17 +24,48 @@ import {
 import s from "./ResidentFlopPanel.module.css";
 
 export type ResidentKey = Pick<ResidentView, "id" | "manifest">;
-export async function residentRequest<T>(body: unknown): Promise<T> {
+export async function residentRequest<T>(
+  body: unknown,
+  onProgress?: ProgressSink,
+): Promise<T> {
   const { token, residentFlop } = await connectAnalysis();
   if (!residentFlop) throw Error("当前工作区没有 GPU 后端。");
   const res = await fetch("/api/analysis/resident-flop", {
     method: "POST",
     headers: {
+      Accept: onProgress ? "application/x-ndjson" : "application/json",
       "X-Riverline-Session": token,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
   });
+  if (
+    onProgress &&
+    res.ok &&
+    res.body &&
+    res.headers.get("content-type")?.includes("application/x-ndjson")
+  ) {
+    const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+    let buffer = "";
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += value;
+        let end;
+        while ((end = buffer.indexOf("\n")) >= 0) {
+          const event = JSON.parse(buffer.slice(0, end));
+          buffer = buffer.slice(end + 1);
+          if (event.code) throw Error(failures[event.code] ?? "GPU 求解失败。");
+          if (event.progress) onProgress(event.progress);
+          if (event.result) return event.result;
+        }
+      }
+      throw Error("GPU 进度连接中断，请稍后查看研究存档。");
+    } finally {
+      reader.releaseLock();
+    }
+  }
   const result = await res.json();
   if (!res.ok)
     throw Error(
@@ -123,6 +159,10 @@ export function ResidentFlopPanel({
   onOpen: (key: ResidentKey) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [running, setRunning] = useState<{
+    started: number;
+    state: ResidentProgress;
+  }>();
   const { night } = useProductAppearance();
   const [archives, setArchives] = useState<ResidentCatalog>([]),
     [source, setSource] = useState<ResidentCatalog[number]>(),
@@ -156,11 +196,7 @@ export function ResidentFlopPanel({
   async function submit(op: "plan" | "solve") {
     if (busy) return;
     setBusy(true);
-    setMessage(
-      op === "plan"
-        ? "正在检查行动树和可用显存…"
-        : "预检显存 → 全常驻计算 → 校验存档…",
-    );
+    setMessage(op === "plan" ? "正在检查行动树和可用显存…" : "");
     try {
       const request = source
         ? {
@@ -172,14 +208,7 @@ export function ResidentFlopPanel({
             profile: dcfr ? "resident-flop-dcfr/1" : "resident-flop-cfr-plus/1",
             maxSeconds: 180,
           }
-        : settings(
-            draft,
-            Number(rounds),
-            Number(cap),
-
-            dcfr,
-            goal,
-          );
+        : settings(draft, Number(rounds), Number(cap), dcfr, goal);
       if (op === "plan") {
         const r = await residentRequest<{
           supported: boolean;
@@ -201,10 +230,17 @@ export function ResidentFlopPanel({
             r.archiveMiB +
             " MiB",
         );
-      } else open(await residentRequest<ResidentView>({ op, request }));
+      } else {
+        const started = performance.now();
+        const update = (state: ResidentProgress) =>
+          setRunning({ started, state });
+        update({ stage: "preflight", rounds: 0, limit: Number(rounds) });
+        open(await residentRequest<ResidentKey>({ op, request }, update));
+      }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "GPU 请求失败。");
     } finally {
+      setRunning(undefined);
       setBusy(false);
     }
   }
@@ -358,12 +394,13 @@ export function ResidentFlopPanel({
 
             <WorkbenchGuide topic="gpu" label="求解说明" />
           </div>
+          {running && <ResidentProgressPanel {...running} />}
           {message && (
             <p role="status" className={s.status}>
               {message}
             </p>
           )}
-          {archives.length > 0 && (
+          {!running && archives.length > 0 && (
             <section className={s.archives} aria-label="GPU 研究存档">
               <strong>GPU 研究存档</strong>
               {archives.map((a) => (
