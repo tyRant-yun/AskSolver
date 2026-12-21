@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 
 export type ResidentProgress = {
-  stage: "preflight" | "prepare" | "train" | "save" | "verify" | "open";
+  stage: "preflight" | "prepare" | "train" | "save" | "verify" | "open" | "evaluate";
   rounds: number;
   limit: number;
   nodes?: number;

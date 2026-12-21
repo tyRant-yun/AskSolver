@@ -6,6 +6,7 @@ import {
   type ProgressSink,
 } from "./resident-progress.ts";
 import { residentPosition } from "./resident-position.ts";
+import { prepareEvaluation, readEvaluation } from "./resident-evaluation.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   mkdir,
@@ -232,6 +233,7 @@ export const installSchema = z
     buildSha256: digest,
     riverBinary16: z.literal(true).optional(),
     sourceCommit: z.literal(mainlineWorkerSource).optional(),
+    evaluationRoot: z.string().refine(isAbsolute).optional(),
   })
   .strict()
   .refine((v) => !(v.sourceCommit && v.riverBinary16));
@@ -557,6 +559,13 @@ const replay = z
   })
   .strict();
 const command = z.discriminatedUnion("op", [
+  z
+    .object({
+      op: z.literal("evaluate"),
+      id: z.string().uuid(),
+      manifest: digest,
+    })
+    .strict(),
   z.object({ op: z.literal("catalog") }).strict(),
   z
     .object({
@@ -758,9 +767,11 @@ async function catalog(folder: string, install: Installation) {
 export type ResidentCatalog = Awaited<ReturnType<typeof catalog>>;
 export type ResidentStudyView = Omit<ResidentView, "page"> & {
   position: Awaited<ReturnType<typeof residentPosition>>;
+  evaluation?: Awaited<ReturnType<typeof readEvaluation>>;
+  evaluationState: "unsupported" | "available" | "ready" | "invalid";
 };
 
-// Keep archives separate from CPU solution bundles. No per-hand EV is stored.
+// RLP remains immutable. The optional fixed-policy study has its own receipt.
 export function residentApi(install: Installation, workspace: string) {
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
@@ -838,6 +849,14 @@ export function residentApi(install: Installation, workspace: string) {
         session.close();
         throw Error("CUDA_REOPEN_FAILED");
       }
+      const host = install.evaluationRoot
+        ? { python: install.python, evaluationRoot: install.evaluationRoot }
+        : undefined;
+      if (cmd.op === "evaluate") {
+        if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
+        await prepareEvaluation(host, dir, r, send);
+        return { id: cmd.id, manifest: cmd.manifest };
+      }
       const position = await residentPosition(input, cmd.path, async (path) => {
         const read = async (start: number) => {
           const page = pageResult.parse(await session.read(path, start));
@@ -861,7 +880,31 @@ export function residentApi(install: Installation, workspace: string) {
         }
         return first;
       });
-      return { ...summary(cmd.id, r), position } satisfies ResidentStudyView;
+      const base = { ...summary(cmd.id, r), position };
+      if (!host)
+        return {
+          ...base,
+          evaluationState: "unsupported",
+        } satisfies ResidentStudyView;
+      try {
+        const evaluation = await readEvaluation(
+          host,
+          dir,
+          r,
+          cmd.path,
+          position,
+        );
+        return {
+          ...base,
+          evaluation,
+          evaluationState: evaluation ? "ready" : "available",
+        } satisfies ResidentStudyView;
+      } catch {
+        return {
+          ...base,
+          evaluationState: "invalid",
+        } satisfies ResidentStudyView;
+      }
     } finally {
       busy = false;
     }

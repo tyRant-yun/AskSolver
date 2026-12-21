@@ -67,6 +67,7 @@ export type HuPriorAction = {
 type Props = {
   archive?: {
     resident?: boolean;
+    hasValues?: boolean;
     canSwitch: boolean;
     terminalEv?: [number | null, number | null];
     identity: string;
@@ -248,6 +249,7 @@ function PriorActionRange({
   );
 }
 export function HuResearchWorkbench(e: Props) {
+  const strategyOnly = e.archive?.resident && !e.archive.hasValues;
   let t = k.useRef<HTMLDivElement>(null);
   const dealTrigger = k.useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = k.useState<string>();
@@ -303,7 +305,7 @@ export function HuResearchWorkbench(e: Props) {
       setPicker(dealKey);
   }, [study, walk, boardKey, e.error, e.kind, e.loading, canDeal, dealKey]);
   const studyViews = Ts.filter(
-    ([name]) => e.archive?.resident ? name !== "ev" && name !== "report" : !e.preflop || name === "strategy" || name === "ranges",
+    ([name]) => e.archive?.resident ? name !== "ev" && (name !== "report" || !!e.report) : !e.preflop || name === "strategy" || name === "ranges",
   );
   const viewButtons = k.useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
   const [comparisonFocus, setComparisonFocus] = k.useState(false);
@@ -712,12 +714,12 @@ export function HuResearchWorkbench(e: Props) {
                 </strong>
               </span>
               <span>
-                <small>权益 EQ</small>
+                <small><span>权益 </span>EQ</small>
                 <strong>{Cs(picked.equity)}</strong>
               </span>
               <span>
-                <small>{e.archive?.resident?"自身到达":"期望值 EV"}</small>
-                <strong>{e.archive?.resident?Cs(picked.ownReachWeight):ws(picked.evBb)}</strong>
+                <small>{strategyOnly ? "自身到达" : <><span>期望值 </span>EV</>}</small>
+                <strong>{strategyOnly?Cs(picked.ownReachWeight):ws(picked.evBb)}</strong>
               </span>
             </div>
           ) : (
@@ -738,14 +740,14 @@ export function HuResearchWorkbench(e: Props) {
         {showActions && picked && (
           <table
             aria-label={
-              e.preflop || e.archive?.resident ? "关注组合逐行动频率" : "关注组合逐行动频率与 EV"
+              e.preflop || strategyOnly ? "关注组合逐行动频率" : "关注组合逐行动频率与 EV"
             }
           >
             <thead>
               <tr>
                 <th>行动</th>
                 <th>单手频率</th>
-                {!e.preflop && !e.archive?.resident && <th>行动 EV</th>}
+                {!e.preflop && !strategyOnly && <th>行动 EV</th>}
               </tr>
             </thead>
             <tbody>
@@ -774,7 +776,7 @@ export function HuResearchWorkbench(e: Props) {
                       )}
                     {Cs(picked.allocation?.[index])}
                   </td>
-                  {!e.preflop && !e.archive?.resident && <td>{ws(picked.actionEvBb?.[index])}</td>}
+                  {!e.preflop && !strategyOnly && <td>{ws(picked.actionEvBb?.[index])}</td>}
                 </tr>
               ))}
             </tbody>
@@ -832,7 +834,7 @@ export function HuResearchWorkbench(e: Props) {
                   aria-label={"关注 " + item.combo}
                   onClick={() => e.onInspect(item.combo)}
                 >
-                  {e.preflop || e.archive?.resident ? "关注" : ws(item.row.evBb)}
+                  {e.preflop || strategyOnly ? "关注" : ws(item.row.evBb)}
                 </button>
               )}
             </article>
@@ -873,6 +875,11 @@ export function HuResearchWorkbench(e: Props) {
         <HuPublicCardPicker
           board={e.board}
           deals={e.publicDeal}
+          onReport={e.archive?.resident && e.report ? () => {
+            cancelDeal();
+            e.onReport?.();
+            r("report");
+          } : undefined}
           onClose={() => {
             cancelDeal();
             requestAnimationFrame(() => dealTrigger.current?.focus());
@@ -1061,7 +1068,7 @@ export function HuResearchWorkbench(e: Props) {
                   {!e.preflop && (
                     <>
                       <option value={`strategy-slots`}>策略 · 组合槽位</option>
-                      {!e.archive?.resident && <option value={`strategy-ev`}>{`策略 + EV`}</option>}
+                      {!strategyOnly && <option value={`strategy-ev`}>{`策略 + EV`}</option>}
                     </>
                   )}
                   {<option value={`weight`}>{`范围占比`}</option>}
@@ -1071,7 +1078,7 @@ export function HuResearchWorkbench(e: Props) {
                   {!e.preflop && (
                     <>
                       {<option value={`equity`}>{`权益`}</option>}
-                      {!e.archive?.resident && <option value={`ev`}>{`EV`}</option>}
+                      {!strategyOnly && <option value={`ev`}>{`EV`}</option>}
                     </>
                   )}
                 </select>
@@ -1173,6 +1180,7 @@ export function HuResearchWorkbench(e: Props) {
                   aria-pressed={n === view}
                   onClick={() => {
                     if (view === "ranges") e.preflop?.requestRanges();
+                    if (view === "report" && e.archive?.resident) e.onReport?.();
                     r(view);
                   }}
                   onKeyDown={(event) => {
@@ -1376,7 +1384,7 @@ export function HuResearchWorkbench(e: Props) {
                                   >
                                     <option value="weight">范围占比</option>
                                     <option value="equity">权益</option>
-                                    {!e.archive?.resident&&<option value="ev">EV</option>}
+                                    {!strategyOnly&&<option value="ev">EV</option>}
                                   </select>
                                 )}
                               </header>
@@ -1512,7 +1520,7 @@ export function HuResearchWorkbench(e: Props) {
                           />
                         ) : (
                           <RangeDistributionChart
-                            equityOnly={e.archive?.resident}
+                            equityOnly={strategyOnly}
                             compact
                             series={se}
                             quality={oe?.data?.quality}

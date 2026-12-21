@@ -3,6 +3,7 @@ import type { ResidentProgress } from "../../../runtime/engines/resident-progres
 import s from "./ResidentFlopPanel.module.css";
 
 const names = {
+  evaluate: "计算固定策略 EV",
   preflight: "检查行动树和显存",
   prepare: "构建行动树，准备 GPU",
   train: "GPU 迭代中",

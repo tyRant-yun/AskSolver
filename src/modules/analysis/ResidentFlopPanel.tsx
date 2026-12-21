@@ -74,6 +74,10 @@ export async function residentRequest<T>(
   return result;
 }
 const failures: Record<string, string> = {
+  CUDA_EVAL_UNAVAILABLE: "当前运行环境缺少 GPU 研究求值组件。",
+  CUDA_EVAL_DISK: "磁盘空间不足，未生成 EV。原策略已保留。",
+  CUDA_EVAL_FAILED: "无法生成 EV，请检查求值组件和磁盘空间。原策略已保留。",
+  CUDA_EVAL_BINDING_FAILED: "EV 与原始策略不匹配，已拒绝载入。",
   CUDA_ARCHIVE_OUTDATED:
     "旧 GPU 存档未通过当前版本校验，请使用原局面重新求解。",
   CUDA_QUERY_BINDING_FAILED: "策略与节点路径不一致，已停止读取。",
@@ -431,7 +435,7 @@ export function ResidentFlopPanel({
           )}
           <footer>
             GPU 检查值不能证明收敛 ·
-            工作台按双方到达范围计算摊牌权益，存档不含逐手 EV
+            工作台按双方到达范围计算摊牌权益
           </footer>
         </dialog>,
         document.body,

@@ -23,6 +23,7 @@ await writeFile(
     worker,
     buildSha256,
     sourceCommit: process.env.RIVERLINE_TEST_CUDA_SOURCE,
+    evaluationRoot: process.env.RIVERLINE_TEST_EVALUATION_ROOT,
     ...(binary16 ? { riverBinary16: true } : {}),
   }),
 );
@@ -214,6 +215,48 @@ try {
       );
     }
     await page.setViewportSize(originalViewport);
+    if (process.env.RIVERLINE_TEST_EVALUATION_ROOT) {
+      const done = page.waitForResponse(
+        (r) => r.url() === api && r.request().postDataJSON().op === "evaluate",
+        { timeout: 30000 },
+      );
+      await page.getByRole("button", { name: "生成 EV 与报告" }).click();
+      const frames = (await (await done).text())
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      assert.deepEqual(
+        frames.filter((x) => x.progress).map((x) => x.progress.rounds),
+        Array.from({ length: 51 }, (_, i) => i),
+      );
+      assert.equal(frames.at(-1).result.manifest, r.manifestSha256);
+      await expect(study.locator(".hu-inspector")).toContainText("行动 EV", {
+        timeout: 15000,
+      });
+      await expect(study.locator('option[value="strategy-ev"]')).toHaveCount(1);
+      // A derived archive with another source digest must never provide EV.
+      const file = join(dir, "data", "resident-flop-v1", id, "values.json");
+      const saved = await readFile(file, "utf8");
+      try {
+        await writeFile(
+          file,
+          JSON.stringify({
+            ...JSON.parse(saved),
+            sourceManifestSha256: "0".repeat(64),
+          }),
+        );
+        const mismatch = await page.request.post(api, {
+          headers: { "X-Riverline-Session": session.token },
+          data: { op: "study", id, manifest: r.manifestSha256, path: [] },
+        });
+        const rejected = await mismatch.json();
+        assert.equal(rejected.evaluationState, "invalid");
+        assert.equal(rejected.evaluation, undefined);
+        assert.equal(rejected.position.kind, "decision");
+      } finally {
+        await writeFile(file, saved);
+      }
+    }
     const bad = await page.request.post(api, {
       headers: { "X-Riverline-Session": session.token },
       data: { op: "query", id, manifest: "0".repeat(64), path: [], start: 0 },
@@ -221,6 +264,8 @@ try {
     assert.equal(bad.status(), 422);
     await page.reload();
     await expect(study).toBeVisible();
+    if (process.env.RIVERLINE_TEST_EVALUATION_ROOT)
+      await expect(study.locator(".hu-inspector")).toContainText("行动 EV");
     await page.getByRole("button", { name: "返回配置" }).click();
     await launch.click();
     const reopen = () =>
@@ -251,7 +296,16 @@ try {
       assert.equal(ip.rows[1].length, 3);
       assert.ok(ip.rows[1].some((r) => r.equity !== null));
       assert.equal((await next("过牌")).kind, "chance");
-      await page.getByRole("button", { name: "选择公共牌 " + card }).click();
+      if (process.env.RIVERLINE_TEST_EVALUATION_ROOT) {
+        await page.getByRole("button", { name: "查看公共牌报告" }).click();
+        const report = study.locator(".hu-chance-report");
+        await expect(report.locator("tbody tr")).toHaveCount(
+          card === "Qh" ? 49 : 48,
+        );
+        await expect(report.locator(".report-means")).not.toContainText("—");
+        await report.getByRole("button", { name: card, exact: true }).click();
+      } else
+        await page.getByRole("button", { name: "选择公共牌 " + card }).click();
       await expect(current).toContainText("OOP");
       await page.screenshot({ path: join(dir, card + ".png") });
     }

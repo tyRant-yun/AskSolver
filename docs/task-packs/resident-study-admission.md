@@ -1,5 +1,21 @@
 # GPU 研究工作台与显存预检
 
+## 增量 · GPU 固定策略求值与公共牌报告
+
+| 已有能力 | 缺口与验收 |
+| --- | --- |
+| 直接读取 RLP 策略与到达 | 未读逐手及逐行动 EV。复用同版 Solver 的 study.stream，核对来源、路径、组合、金额与策略，保留无求值组件的浏览能力。 |
+| 可逐张发牌 | 同解公共牌报告未接入。核对真实翻牌、转牌发牌概率、EV、策略与跳转。 |
+
+范围为产品 runtime GPU 适配、研究组件与浏览器验证。独立派生档，不改原档、CPU 求解或引擎源码，不打包。
+
+*** Update File: E:/Riverline/repos/.worktrees/riverline-ui-delivery/实现与验证
+
+- 本地浏览器服务的可信 GPU 配置增加可选 `evaluationRoot`。从 Solver 的 `mainlineWorkerSource`（32e5b21）用 `git archive <commit> study cuda/worker` 导出到独立目录，保持原始字节，以该目录的绝对路径注册。运行时核对 Python 和 C++ 源文件摘要。生成需要本机 Python、NumPy 和可用的 g++，使用 Solver 自带的固定策略求值器。读取只需要 Python 标准库及同版源文件。未更改桌面发布清单。
+- 旧策略可直接使用「生成 EV 与报告」。按需产出同目录的 `values.rls` 与 `values.json`，显示 50 个分组的实际进度。原始策略仍只读。读取时核对策略来源、输入、轮数、路径对应的牌面与节点、组合、策略与行动加权 EV。机会节点额外校验发牌概率及加权 EV / EQ，数据失配只保留策略。逐行动 EV、EV 矩阵、EQR、分布及逐牌报告已接入。终局来源分类的「EV 构成」仍需要归因数据。
+- Windows Chrome 实测 J♦ T♦ 9♥，底池 20 bb，DCFR 64 轮，1,789,786 节点。首次求值和写入 36.92 秒，研究档 8,524,222,846 字节。过牌过牌的转牌报告 49 张，加权 OOP / IP 为 11.6412 / 8.3588 bb。发 A♠、过牌、下注 6.6 bb 并跟注后的河牌报告 48 张，为 14.4789 / 18.7211 bb。验证按 EV 排序、筛选不改全域均值、切换图表、点牌进入河牌和双席终局 EV。上一增量的 240 次布局检查在有实际 EV 时复测通过。
+- `npm run build` 通过。设置真实 CUDA 测试环境、Chrome 及 `RIVERLINE_TEST_EVALUATION_ROOT` 后，`node scripts/solver-resident-browser.mjs` 通过。覆盖新求解、0 到 50 生成进度、错误来源拒绝、刷新重开、49 / 48 张公牌与从报告发牌。仅浏览器验收，未合入或封装。
+
 ## 增量 · 右侧组合首屏可见
 
 | 已有能力 | 缺口与验收 |
