@@ -13,7 +13,7 @@ import type {
 } from "../../../runtime/engines/resident-flop";
 import { Board } from "../../shared/ui";
 import { connectAnalysis } from "./client";
-import { effectiveStudyRanges } from "./range-text";
+import { effectiveStudyRanges, parseRange } from "./range-text";
 import { solverStreetMenus } from "./study-draft";
 import { centibb } from "./river-tree-draft";
 import type { StudyDraft } from "./study-templates";
@@ -74,6 +74,10 @@ export async function residentRequest<T>(
   return result;
 }
 const failures: Record<string, string> = {
+  CUDA_EXPORT_FAILED: "导出未完成，请检查工作区可用空间。",
+  CUDA_ATTRIBUTION_LIMIT: "归因遍历超出节点预算。",
+  CUDA_ATTRIBUTION_EMPTY: "当前策略下没有到达该行动或河牌的组合。",
+  CUDA_ATTRIBUTION_INVALID: "终局概率或 EV 合计与固定策略不符，未显示结果。",
   CUDA_EVAL_UNAVAILABLE: "当前运行环境缺少 GPU 研究求值组件。",
   CUDA_EVAL_DISK: "磁盘空间不足，未生成 EV。原策略已保留。",
   CUDA_EVAL_FAILED: "无法生成 EV，请检查求值组件和磁盘空间。原策略已保留。",
@@ -100,7 +104,16 @@ const failures: Record<string, string> = {
     "GPU 任务失败。请核对驱动、行动树或存档完整性。未切换为 CPU。",
   CUDA_INVALID_REQUEST: "输入或存档不可用，请检查范围、下注设置和计算预算。",
 };
-function settings(
+export function residentRanges(draft: StudyDraft) {
+  return [draft.oop, draft.ip].map((text) =>
+    Object.fromEntries(
+      Object.entries(parseRange(text))
+        .filter(([, w]) => w > 0)
+        .map(([combo, w]) => [combo, w / 10000]),
+    ),
+  );
+}
+export function residentSettings(
   draft: StudyDraft,
   rounds: number,
   cap: number,
@@ -212,7 +225,7 @@ export function ResidentFlopPanel({
             profile: dcfr ? "resident-flop-dcfr/1" : "resident-flop-cfr-plus/1",
             maxSeconds: 180,
           }
-        : settings(draft, Number(rounds), Number(cap), dcfr, goal);
+        : residentSettings(draft, Number(rounds), Number(cap), dcfr, goal);
       if (op === "plan") {
         const r = await residentRequest<{
           supported: boolean;
@@ -239,7 +252,16 @@ export function ResidentFlopPanel({
         const update = (state: ResidentProgress) =>
           setRunning({ started, state });
         update({ stage: "preflight", rounds: 0, limit: Number(rounds) });
-        open(await residentRequest<ResidentKey>({ op, request }, update));
+        open(
+          await residentRequest<ResidentKey>(
+            {
+              op,
+              request,
+              originalRanges: source ? undefined : residentRanges(draft),
+            },
+            update,
+          ),
+        );
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "GPU 请求失败。");
@@ -434,8 +456,7 @@ export function ResidentFlopPanel({
             </section>
           )}
           <footer>
-            GPU 检查值不能证明收敛 ·
-            工作台按双方到达范围计算摊牌权益
+            GPU 检查值不能证明收敛 · 工作台按双方到达范围计算摊牌权益
           </footer>
         </dialog>,
         document.body,

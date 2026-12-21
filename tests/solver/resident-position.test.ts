@@ -50,6 +50,11 @@ test("GPU study preserves unequal ranges, blockers, action reach and exact equit
   assert.equal(p.rows[1].length, 2);
   assert.deepEqual(p.rows[1][1].allocation, [0.5, 0.5]);
   assert.equal(p.rows[0][0].ownReachWeight, 0.2);
+  assert.ok(Math.abs(p.rows[0][0].compatibleMass - 0.3) < 1e-12);
+  assert.ok(Math.abs(p.root[0][0].compatibleMass - 1.2) < 1e-12);
+  assert.equal(p.previous?.actor, 0);
+  assert.equal(p.previous?.comboContributions[0].reach, 0.8);
+  assert.equal(p.previous?.comboContributions[0].frequency, 0.25);
   assert.equal(p.rows[0][0].allocation, null);
   assert.equal(p.context.potBb, 26.6);
   assert.deepEqual(p.stacks, [83.4, 90]);

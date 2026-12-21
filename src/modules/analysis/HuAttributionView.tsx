@@ -69,6 +69,7 @@ const ink = (xs: number[], label: string) => (
 );
 
 export function HuAttributionView({
+  extendedBudget = false,
   identity,
   fetchAttribution,
   rows,
@@ -84,6 +85,7 @@ export function HuAttributionView({
     actionIndex?: number,
     riverCards?: string[],
   ) => Promise<HuAttribution>;
+  extendedBudget?: boolean;
   rows: ResultRow[];
   scale: number;
   actions: string[];
@@ -91,7 +93,9 @@ export function HuAttributionView({
   sizeContext?: ActionSizeContext;
   onInspect: (combo: string) => void;
 }) {
-  const [limit, setLimit] = useState(512);
+  const [limit, setLimit] = useState(
+    extendedBudget && board.length === 4 ? 32768 : 512,
+  );
   const [actionIndex, setActionIndex] = useState<number>();
   const [riverCard, setRiverCard] = useState("");
   const [riverCards, setRiverCards] = useState<string[]>([]);
@@ -114,7 +118,11 @@ export function HuAttributionView({
   });
   const epoch = useRef(0);
   const nodeBudgetExceeded = message.includes("归因遍历超出节点预算");
-  const nextBudget = limit < 2048 ? 2048 : limit < 4096 ? 4096 : undefined;
+  const nextBudget = [
+    2048,
+    4096,
+    ...(extendedBudget ? [32768, 65536] : []),
+  ].find((v) => v > limit);
   useEffect(
     () => () => {
       epoch.current++;
@@ -369,6 +377,12 @@ export function HuAttributionView({
             <option value={512}>512</option>
             <option value={2048}>2048</option>
             <option value={4096}>4096</option>
+            {extendedBudget && (
+              <>
+                <option value={32768}>32768</option>
+                <option value={65536}>65536</option>
+              </>
+            )}
           </select>
         </label>
         <StudyHelp label="节点预算与 EV 贡献">

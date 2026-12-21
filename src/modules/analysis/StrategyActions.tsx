@@ -11,6 +11,7 @@ export function StrategyActions({
   onHighlight,
   onContinue,
   filtered,
+  comparison,
 }: {
   seatLabel: string;
   choices: { action: string; index: number; frequency: number | null }[];
@@ -20,29 +21,51 @@ export function StrategyActions({
   onHighlight: (action?: string) => void;
   onContinue: (index: number) => void;
   filtered: boolean;
+  comparison?: {
+    combo?: string;
+    frequency: (index: number) => string;
+    ev?: (index: number) => string;
+  };
 }) {
   if (!choices.length) return null;
   const known = choices.every((c) => c.frequency !== null);
   const scope = seatLabel + (filtered ? " 筛选范围" : " 整体范围");
   return (
-    <section className="rl-actions hu-rollup" aria-label={scope + "加权行动"}>
+    <section
+      className="rl-actions hu-rollup"
+      aria-label={scope + "加权行动"}
+      data-comparison={comparison ? (comparison.ev ? "ev" : "freq") : undefined}
+    >
       <header>
-        <b>{scope} · 行动频率</b>
-        {known && (
-          <div className="hu-band">
-            {choices.map(({ action, frequency }) => (
-              <i
-                key={action}
-                title={actionLabel(action, sizeContext)}
-                style={{
-                  width: (frequency ?? 0) * 100 + "%",
-                  background: actionPaint(action, actions),
-                }}
-              />
-            ))}
-          </div>
+        <div className="rl-scope-band">
+          <b>
+            {comparison
+              ? seatLabel + (filtered ? " · 筛选" : "")
+              : scope + " · 行动频率"}
+          </b>
+          {known && (
+            <div className="hu-band">
+              {choices.map(({ action, frequency }) => (
+                <i
+                  key={action}
+                  title={actionLabel(action, sizeContext)}
+                  style={{
+                    width: (frequency ?? 0) * 100 + "%",
+                    background: actionPaint(action, actions),
+                  }}
+                />
+              ))}
+            </div>
+          )}
+          {!known && <span>没有可计算的行动频率</span>}
+        </div>
+        {comparison && (
+          <>
+            <span>范围频率</span>
+            <span title={comparison.combo}>单手频率</span>
+            {comparison.ev && <span>行动 EV</span>}
+          </>
         )}
-        {!known && <span>没有可计算的行动频率</span>}
       </header>
       <div className="rl-choices">
         {choices.map(({ action, index, frequency }) => {
@@ -69,7 +92,12 @@ export function StrategyActions({
               <button
                 className="hu-action-card"
                 type="button"
-                aria-label={`高亮 ${label} · ${scope} ${percent}`}
+                aria-label={
+                  `高亮 ${label} · ${scope} ${percent}` +
+                  (comparison?.combo
+                    ? ` · ${comparison.combo} ${comparison.frequency(index)} ${comparison.ev?.(index) ?? ""}`
+                    : "")
+                }
                 aria-pressed={active}
                 title={active ? "取消高亮" : "高亮此行动的手牌"}
                 onClick={() => onHighlight(active ? undefined : action)}
@@ -80,8 +108,16 @@ export function StrategyActions({
                 </span>
                 <span className="rl-action-frequency">
                   <b>{percent}</b>
-                  <small>{active ? "取消高亮" : "高亮"}</small>
+                  {!comparison && <small>{active ? "取消高亮" : "高亮"}</small>}
                 </span>
+                {comparison && (
+                  <span className="rl-hand-frequency">
+                    {comparison.frequency(index)}
+                  </span>
+                )}
+                {comparison?.ev && (
+                  <span className="rl-hand-ev">{comparison.ev(index)}</span>
+                )}
               </button>
               <button
                 type="button"

@@ -2571,8 +2571,11 @@ function ResearchPage() {
       <main className={`${s.page} riverline-study riverline-hu-product hu-compact-mode`}
         data-hu-visual={coral ? (night ? "matte" : "day") : huVisual}
         data-hu-skin={coral ? "coral" : skin} data-four-color>
-        <ResidentStudy session={residentSession} onExit={() => showResident()}
-          appearance={<>{themeSwitch}<ProductAppearanceToggle /></>} />
+        <ResidentStudy key={residentSession.id} session={residentSession} onExit={() => showResident()}
+          onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
+          onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage("已载入 GPU 存档的局面，修改后重新求解会保留原档。")}}
+          appearance={<><button onClick={()=>setRecordsOpen(true)}>手牌记录</button>{themeSwitch}<ProductAppearanceToggle /></>} />
+        <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
     );
   return (

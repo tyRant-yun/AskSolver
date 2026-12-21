@@ -1,3 +1,4 @@
+import { aggregateTerminals } from "./resident-attribution.ts";
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import {
@@ -85,7 +86,7 @@ async function invoke(
       host.python,
       [
         "-I",
-        ...(code === query ? ["-S"] : []),
+        ...(code === produce ? [] : ["-S"]),
         "-B",
         "-c",
         code,
@@ -95,7 +96,7 @@ async function invoke(
       {
         cwd: host.evaluationRoot,
         windowsHide: true,
-        timeout: code === query ? 30000 : 1800000,
+        timeout: code === produce ? 1800000 : code === query ? 30000 : 90000,
         maxBuffer: 16 * 1024 * 1024,
         encoding: "utf8",
       },
@@ -213,13 +214,7 @@ function actionName(action: string, stack: number) {
     ")"
   );
 }
-export async function readEvaluation(
-  host: Host,
-  dir: string,
-  r: Receipt,
-  path: Path,
-  p: Position,
-) {
+async function evaluationArgs(dir: string, r: Receipt, path: Path) {
   let raw: string;
   try {
     raw = await readFile(join(dir, "values.json"), "utf8");
@@ -235,19 +230,120 @@ export async function readEvaluation(
       meta.archiveBytes === (await stat(file)).size,
   );
   const route = path.map((s) => (s.kind === "deal" ? s.card : s.index));
-  const { source, node, children, rows } = payload.parse(
-    await invoke(host, query, [
-      file,
-      meta.manifestSha256,
-      JSON.stringify(route),
-    ]),
-  );
+  return [file, meta.manifestSha256, JSON.stringify(route)];
+}
+function verifySource(source: z.infer<typeof payload>["source"], r: Receipt) {
   check(
     source.manifestSha256 === r.manifestSha256 &&
       source.inputSha256 === r.inputSha256 &&
       source.rounds === r.gpu.rounds &&
       source.algorithm === r.algorithm,
   );
+}
+const six = z.array(number).length(6);
+const attributed = z.discriminatedUnion("coverage", [
+  z.object({
+    combo: z.string(),
+    coverage: z.literal("available"),
+    probabilities: six,
+    contributions: six,
+    nodeEv: number,
+    totalEv: number,
+    reach: number,
+    event: number,
+  }),
+  z.object({
+    combo: z.string(),
+    coverage: z.literal("zero-reach"),
+    probabilities: z.null(),
+    contributions: z.null(),
+  }),
+]);
+export async function readResidentAttribution(
+  host: Host,
+  dir: string,
+  r: Receipt,
+  request: {
+    path: Path;
+    player: 0 | 1;
+    limit: number;
+    id: string;
+    actionIndex?: number;
+    riverCards?: string[];
+  },
+) {
+  const args = await evaluationArgs(dir, r, request.path);
+  if (!args) throw Error("CUDA_EVAL_UNAVAILABLE");
+  const { source, node, result } = payload
+    .pick({ source: true, node: true })
+    .extend({
+      result: z.union([
+        z.object({ error: z.enum(["limit", "mass", "ev", "empty"]) }),
+        z.object({ visitedNodes: number, rows: z.array(attributed) }),
+      ]),
+    })
+    .parse(
+      await invoke(host, bootstrap + aggregateTerminals, [
+        ...args,
+        JSON.stringify(request),
+      ]),
+    );
+  verifySource(source, r);
+  if ("error" in result)
+    throw Error(
+      result.error === "limit"
+        ? "CUDA_ATTRIBUTION_LIMIT"
+        : result.error === "empty"
+          ? "CUDA_ATTRIBUTION_EMPTY"
+          : "CUDA_ATTRIBUTION_INVALID",
+    );
+  const { id, player, limit, actionIndex, riverCards } = request;
+  const action =
+    actionIndex === undefined
+      ? undefined
+      : actionName(node.actions[actionIndex], -1);
+  const weights: Record<string, number> = {};
+  const rows = result.rows.map((row) => {
+    if (row.coverage === "zero-reach") return row;
+    const { event, reach, ...rest } = row;
+    const key = [row.combo.slice(0, 2), row.combo.slice(2)].sort().join("");
+    weights[key] = riverCards ? event : reach;
+    return rest;
+  });
+  return {
+    solution: { id, contentHash: r.manifestSha256 },
+    player,
+    limit,
+    unit: "bb" as const,
+    rows,
+    visitedNodes: result.visitedNodes,
+    ...(riverCards
+      ? {
+          runout: {
+            card: riverCards[0],
+            cards: riverCards,
+            action,
+            eventByCombo: weights,
+          },
+        }
+      : action
+        ? { conditional: { action, reachByCombo: weights } }
+        : {}),
+  };
+}
+export async function readEvaluation(
+  host: Host,
+  dir: string,
+  r: Receipt,
+  path: Path,
+  p: Position,
+) {
+  const args = await evaluationArgs(dir, r, path);
+  if (!args) return;
+  const { source, node, children, rows } = payload.parse(
+    await invoke(host, query, args),
+  );
+  verifySource(source, r);
   check(
     node.board.join("") === p.board.join("") &&
       node.actor === p.actor &&

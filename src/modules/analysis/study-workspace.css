@@ -2222,6 +2222,81 @@
         border-left: 1px solid var(--rl-rule) !important;
       }
     }
+    .rl-actions .rl-scope-band {
+      display: flex;
+      align-items: center;
+      flex: 1;
+      gap: 9px;
+      min-width: 0;
+      .hu-band {
+        flex: 1;
+      }
+    }
+    .hu-right .rl-actions[data-comparison] {
+      container: action-comparison / inline-size;
+      --metrics: minmax(0, 1fr) 17% 17% 20%;
+      &[data-comparison="freq"] {
+        --metrics: minmax(0, 1fr) 21% 21%;
+      }
+      header,
+      .rl-choice > button.hu-action-card:first-child {
+        display: grid !important;
+        grid-template-columns: var(--metrics) !important;
+        align-items: center !important;
+        column-gap: 0 !important;
+        padding-inline: 8px !important;
+        font-variant-numeric: tabular-nums;
+        > span {
+          text-align: right;
+          white-space: nowrap !important;
+          justify-content: end !important;
+          font-size: 13px !important;
+        }
+      }
+      header {
+        box-sizing: border-box;
+        padding-inline: 12px 46px !important;
+        > span {
+          font-size: 12px !important;
+          color: var(--study-muted);
+        }
+        .hu-band {
+          height: 7px !important;
+          margin-right: 8px;
+        }
+      }
+      .rl-choice > button.hu-action-card:first-child {
+        > span:first-child {
+          text-align: left;
+          justify-content: start !important;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .rl-action-frequency b {
+          font-size: 14px !important;
+        }
+        .rl-hand-frequency {
+          font-weight: 650;
+        }
+        .rl-hand-ev {
+          font-weight: 500;
+        }
+      }
+      @container action-comparison (max-width: 417px) {
+        .rl-choice > button.hu-action-card:first-child > span {
+          font-size: 12px !important;
+        }
+        .rl-choice .hu-action-card > span:first-child small {
+          display: none !important;
+        }
+        .rl-choice .rl-action-frequency b {
+          font-size: 12px !important;
+        }
+        header > span {
+          font-size: 11px !important;
+        }
+      }
+    }
     /* The table must not push the inspector out of the workbench on short
        screens. In the top layout it shares the action strip's row. */
     @media (max-height: 960px) {
@@ -2382,9 +2457,7 @@
       }
       /* Three side-by-side action frequencies on very short panes. */
       @container combo-pane (max-height: 305px) {
-        > table[aria-label*="逐行动"]:not(
-            :has(tbody tr:nth-child(4))
-          ) {
+        > table[aria-label*="逐行动"]:not(:has(tbody tr:nth-child(4))) {
           display: block !important;
           thead {
             position: absolute;

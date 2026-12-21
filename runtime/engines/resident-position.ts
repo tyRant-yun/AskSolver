@@ -61,10 +61,31 @@ export async function residentPosition(
   const ranges = input.ranges.map(hands),
     board = input.board.slice();
   const history = [];
-  const initial = ranges[0].reduce(
-    (sum, h) => sum + h.w * mass(h, ranges[1]),
-    0,
+  const root = ranges.map((side, s) =>
+    side.map((h) => ({
+      combo: h.combo,
+      ownReachWeight: h.w,
+      compatibleMass: h.w * mass(h, ranges[1 - s]),
+    })),
   );
+  let previous:
+    | {
+        actor: 0 | 1;
+        action: string;
+        context: {
+          actor: 0 | 1 | null;
+          potBb: number;
+          investedBb: number[];
+          bigBlind: number;
+        };
+        comboContributions: {
+          combo: string;
+          reach: number;
+          frequency: number;
+        }[];
+      }
+    | undefined;
+  const initial = root[0].reduce((sum, h) => sum + h.compatibleMass, 0);
   const paid = [0, 0],
     street = [0, 0];
   for (let depth = 0; depth <= path.length; depth++) {
@@ -109,7 +130,8 @@ export async function residentPosition(
             {
               combo: h.combo,
               ownReachWeight: h.w,
-              compatibleMass,
+              // The worker reports opponent mass. The shared range views use joint mass.
+              compatibleMass: h.w * compatibleMass,
               conditionalProbability: h.w * compatibleMass,
               allocation: row?.strategy ?? null,
               equity: null as number | null,
@@ -204,6 +226,8 @@ export async function residentPosition(
         actions,
         context,
         history,
+        root,
+        previous,
         deals,
         absoluteReach: page.absoluteReach,
         rows,
@@ -225,6 +249,19 @@ export async function residentPosition(
         a = page.actions[step.index];
       check(a);
       history.push({ actor: s, actions, context });
+      if (depth + 1 === path.length) {
+        previous = {
+          actor: s,
+          action: actions[step.index],
+          context,
+          comboContributions: ranges[s].flatMap((h, j) => {
+            const frequency = page.rows[j].strategy?.[step.index];
+            return h.w > 0 && frequency
+              ? [{ combo: h.combo, reach: h.w, frequency }]
+              : [];
+          }),
+        };
+      }
       ranges[s].forEach(
         (h, j) => (h.w *= page.rows[j].strategy?.[step.index] ?? 0),
       );

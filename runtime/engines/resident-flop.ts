@@ -6,7 +6,21 @@ import {
   type ProgressSink,
 } from "./resident-progress.ts";
 import { residentPosition } from "./resident-position.ts";
-import { prepareEvaluation, readEvaluation } from "./resident-evaluation.ts";
+import {
+  originalRanges,
+  savedView,
+  checkRanges,
+  readSaved,
+  saveView,
+  comparison,
+  basis,
+  exportStudy,
+} from "./resident-workspace.ts";
+import {
+  prepareEvaluation,
+  readEvaluation,
+  readResidentAttribution,
+} from "./resident-evaluation.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   mkdir,
@@ -561,6 +575,36 @@ const replay = z
 const command = z.discriminatedUnion("op", [
   z
     .object({
+      op: z.literal("save"),
+      id: z.string().uuid(),
+      manifest: digest,
+      view: savedView,
+    })
+    .strict(),
+  z
+    .object({
+      op: z.literal("export"),
+      id: z.string().uuid(),
+      manifest: digest,
+    })
+    .strict(),
+  z
+    .object({ op: z.literal("flops"), id: z.string().uuid(), manifest: digest })
+    .strict(),
+  z
+    .object({
+      op: z.literal("attribute"),
+      id: z.string().uuid(),
+      manifest: digest,
+      path: pathSchema,
+      player: z.union([z.literal(0), z.literal(1)]),
+      limit: positive.max(65536),
+      actionIndex: z.number().int().min(0).max(255).optional(),
+      riverCards: z.array(card).min(1).max(48).optional(),
+    })
+    .strict(),
+  z
+    .object({
       op: z.literal("evaluate"),
       id: z.string().uuid(),
       manifest: digest,
@@ -579,7 +623,11 @@ const command = z.discriminatedUnion("op", [
     .object({ op: z.literal("plan"), request: z.union([request, replay]) })
     .strict(),
   z
-    .object({ op: z.literal("solve"), request: z.union([request, replay]) })
+    .object({
+      op: z.literal("solve"),
+      request: z.union([request, replay]),
+      originalRanges: originalRanges.optional(),
+    })
     .strict(),
   z
     .object({
@@ -675,6 +723,11 @@ async function metadata(dir: string) {
       board: z.array(card).length(3),
       pot: positive,
       stack: positive,
+      minBet: positive,
+      streetMenus: z.record(
+        z.string(),
+        z.array(z.object({ bet: z.string(), raise: z.string() })).length(2),
+      ),
       ranges: z.array(z.record(z.string(), z.number().min(0).max(1))).length(2),
     })
     .parse(JSON.parse(wire.toString()));
@@ -683,17 +736,9 @@ async function metadata(dir: string) {
 // Only the frozen input can be reused across builds. Round trip it through
 // the current validator and reject any change to the original game.
 async function replayInput(folder: string, params: z.infer<typeof replay>) {
-  const { r, input, wire } = await metadata(join(folder, params.id));
+  const { r, input } = await metadata(join(folder, params.id));
   if (r.manifestSha256 !== params.manifest) throw Error("CUDA_REOPEN_FAILED");
-  const { minBet, streetMenus } = z
-    .object({
-      minBet: positive,
-      streetMenus: z.record(
-        z.string(),
-        z.array(z.object({ bet: z.string(), raise: z.string() })).length(2),
-      ),
-    })
-    .parse(JSON.parse(wire.toString()));
+  const { minBet, streetMenus, ...game } = input;
   for (const sides of Object.values(streetMenus))
     for (const side of sides) {
       if (side.raise)
@@ -710,7 +755,7 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
     input: {
       caseId: "resident-flop",
       schemaVersion: 8,
-      ...input,
+      ...game,
       streetMenus,
       locks: [],
       limits: {
@@ -742,6 +787,10 @@ async function catalog(folder: string, install: Installation) {
       const { mtimeMs } = await stat(join(folder, entry.name, "receipt.json"));
       entries.push({
         id: entry.name,
+        saved: await readSaved(
+          join(folder, entry.name),
+          r.manifestSha256,
+        ).catch(() => undefined),
         manifest: r.manifestSha256,
         board: input.board,
         pot: input.pot,
@@ -766,6 +815,10 @@ async function catalog(folder: string, install: Installation) {
 }
 export type ResidentCatalog = Awaited<ReturnType<typeof catalog>>;
 export type ResidentStudyView = Omit<ResidentView, "page"> & {
+  configuration: Awaited<ReturnType<typeof metadata>>["input"];
+  hasOriginalRanges: boolean;
+  saved?: z.infer<typeof savedView>;
+  cap: number;
   position: Awaited<ReturnType<typeof residentPosition>>;
   evaluation?: Awaited<ReturnType<typeof readEvaluation>>;
   evaluationState: "unsupported" | "available" | "ready" | "invalid";
@@ -801,6 +854,7 @@ export function residentApi(install: Installation, workspace: string) {
             ? cmd.request
             : await replayInput(folder, cmd.request);
         if (cmd.op === "plan") return await estimate(install, current, folder);
+        if (cmd.originalRanges) checkRanges(cmd.originalRanges, current.input);
         reader?.close();
         const id = randomUUID();
         await mkdir(folder, { recursive: true });
@@ -813,6 +867,12 @@ export function residentApi(install: Installation, workspace: string) {
             ? (archive, manifest) => sessionFor(archive, manifest).ready
             : undefined,
         );
+        if (cmd.originalRanges)
+          await writeFile(
+            join(folder, id, "ranges.json"),
+            JSON.stringify(cmd.originalRanges),
+            { flag: "wx" },
+          );
         // The workbench fetches the complete root through this same locked
         // handle. Avoid rehashing a multi-GB archive for a discarded page.
         if (send) return summary(id, result.receipt);
@@ -852,6 +912,40 @@ export function residentApi(install: Installation, workspace: string) {
       const host = install.evaluationRoot
         ? { python: install.python, evaluationRoot: install.evaluationRoot }
         : undefined;
+      if (cmd.op === "save") return await saveView(dir, cmd, cmd.view);
+      if (cmd.op === "export") return await exportStudy(workspace, dir, cmd);
+      if (cmd.op === "flops") {
+        const weight = comparison(input, await basis(dir, input));
+        const entries = await catalog(folder, install),
+          seen = new Set<string>();
+        const sources = [];
+        for (const entry of entries.sort(
+          (a, b) => Number(b.id === cmd.id) - Number(a.id === cmd.id),
+        )) {
+          if (!entry.compatible) continue;
+          const next = join(folder, entry.id);
+          const m = await metadata(next);
+          if (m.r.algorithm !== r.algorithm) continue;
+          const w = weight(m.input, await basis(next, m.input));
+          if (!w || seen.has(w.key) || w.mass === 0) continue;
+          seen.add(w.key);
+          sources.push({
+            solution: { id: entry.id, contentHash: entry.manifest },
+            board: entry.board,
+            coverage: w.coverage,
+            rounds: entry.rounds,
+          });
+        }
+        return {
+          sources,
+          anchor: { id: cmd.id, contentHash: cmd.manifest },
+          scanLimit: entries.length,
+        };
+      }
+      if (cmd.op === "attribute") {
+        if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
+        return await readResidentAttribution(host, dir, r, cmd);
+      }
       if (cmd.op === "evaluate") {
         if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
         await prepareEvaluation(host, dir, r, send);
@@ -880,7 +974,15 @@ export function residentApi(install: Installation, workspace: string) {
         }
         return first;
       });
-      const base = { ...summary(cmd.id, r), position };
+      const original = await basis(dir, input);
+      const base = {
+        ...summary(cmd.id, r),
+        position,
+        configuration: { ...input, ranges: original ?? input.ranges },
+        hasOriginalRanges: !!original,
+        cap: Math.ceil(r.limitBytes / MiB),
+        saved: await readSaved(dir, cmd.manifest).catch(() => undefined),
+      };
       if (!host)
         return {
           ...base,

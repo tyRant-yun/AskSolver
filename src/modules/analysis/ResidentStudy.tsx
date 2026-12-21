@@ -7,11 +7,19 @@ import {
   type ReactNode,
 } from "react";
 import { HuResearchWorkbench } from "./HuResearchWorkbench";
+import type { HuAttribution } from "./HuAttributionView";
 import { residentRequest, type ResidentKey } from "./ResidentFlopPanel";
 import type { ResidentStudyView } from "../../../runtime/engines/resident-flop";
 import { comboHand } from "./workbench-data";
 import { actionLabel } from "./action-label";
+import { postflopActionLineReach } from "./postflop-line-reach";
 import { ArchiveDeals } from "./archive-deals";
+import { lazy, Suspense } from "react";
+const ResidentFlops = lazy(() =>
+  import("./ResidentFlops").then((m) => ({ default: m.ResidentFlops })),
+);
+import { ResidentTools } from "./ResidentTools";
+import type { StudyDraft } from "./study-templates";
 import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import s from "./RealAnalysisPage.module.css";
@@ -20,22 +28,26 @@ type Props = ComponentProps<typeof HuResearchWorkbench>;
 type Path = NonNullable<Props["turnPath"]>;
 type Loaded = { view: ResidentStudyView; path: Path };
 const noRequest = () => {};
-function restore(id: string): Path {
+function restore(id: string): Path | undefined {
   try {
     const saved = JSON.parse(
-      localStorage.getItem("riverline.gpu.path." + id) ?? "[]",
+      localStorage.getItem("riverline.gpu.path." + id) ?? "null",
     );
-    return Array.isArray(saved) ? saved : [];
+    return Array.isArray(saved) ? saved : undefined;
   } catch {
-    return [];
+    return undefined;
   }
 }
 export function ResidentStudy({
   session,
+  onEdit,
+  onOpen,
   onExit,
   appearance,
 }: {
   session: ResidentKey;
+  onEdit: (draft: StudyDraft) => void;
+  onOpen: (key: ResidentKey) => void;
   onExit: () => void;
   appearance: ReactNode;
 }) {
@@ -50,17 +62,26 @@ export function ResidentStudy({
   const [hero, setHero] = useState("");
   const [player, setPlayer] = useState<0 | 1>(0);
   const loading = useRef(false);
-  async function go(path: Path, openReport = false) {
+  async function go(requested: Path | undefined, openReport = false) {
     if (loading.current) return;
     loading.current = true;
     setPending(true);
     setError("");
     try {
-      const view = await residentRequest<ResidentStudyView>({
-        op: "study",
-        ...session,
-        path,
-      });
+      const read = (path: Path) =>
+        residentRequest<ResidentStudyView>({ op: "study", ...session, path });
+      let path = requested ?? [];
+      let view = await read(path);
+      if (requested === undefined && view.saved?.path.length) {
+        // A fresh browser has no local cursor. A stale bookmark must never
+        // prevent the verified root from opening.
+        const bookmark = view.saved.path;
+        const restored = await read(bookmark).catch(() => undefined);
+        if (restored) {
+          path = bookmark;
+          view = restored;
+        }
+      }
       setData({ view, path });
       setReportView(
         openReport
@@ -68,10 +89,20 @@ export function ResidentStudy({
           : undefined,
       );
       setEvaluationError("");
-      setPlayer(view.position.actor ?? 0);
-      setHero("");
+      const saved =
+        !data &&
+        view.saved &&
+        JSON.stringify(view.saved.path) === JSON.stringify(path)
+          ? view.saved
+          : undefined;
+      setPlayer(saved?.player ?? view.position.actor ?? 0);
+      setHero(saved?.hero ?? "");
       setFilters(undefined);
-      setMetric("strategy");
+      setMetric(
+        saved?.metric === "ev" && !view.evaluation
+          ? "strategy"
+          : (saved?.metric ?? "strategy"),
+      );
       try {
         localStorage.setItem(
           "riverline.gpu.path." + session.id,
@@ -94,6 +125,20 @@ export function ResidentStudy({
     p = view?.position,
     path = data?.path ?? [];
   const evaluation = view?.evaluation;
+  const lineReach = useMemo(
+    () =>
+      p?.kind === "decision" && p.root
+        ? postflopActionLineReach(
+            [p.root[0], p.root[1]],
+            p.board.slice(0, 3),
+            p.rows[player],
+            p.board,
+            player,
+          )
+        : undefined,
+    [p, player],
+  );
+  const previous = p?.previous;
   const lastDeal = path.map((s) => s.kind).lastIndexOf("deal");
   async function evaluate() {
     if (loading.current) return;
@@ -205,6 +250,15 @@ export function ResidentStudy({
               </small>
             )}
             {view?.evaluationState === "available" && generate}
+            {view?.configuration && (
+              <ResidentTools
+                view={view}
+                current={{ path, player, hero, metric }}
+                disabled={pending || progress !== undefined}
+                onEdit={onEdit}
+                onOpen={onOpen}
+              />
+            )}
             <button
               disabled={pending || progress !== undefined || !path.length}
               onClick={() => void go([])}
@@ -233,8 +287,20 @@ export function ResidentStudy({
           <section className={s.content + " study-content"}>
             {p && ranges && (
               <HuResearchWorkbench
+                priorActionKey={
+                  previous ? JSON.stringify([session.id, path]) : undefined
+                }
+                loadPriorAction={
+                  previous
+                    ? async () => ({
+                        ...previous,
+                        action: actionLabel(previous.action, previous.context),
+                      })
+                    : undefined
+                }
                 archive={{
                   resident: true,
+                  lineReach,
                   hasValues: !!evaluation,
                   terminalEv:
                     p.kind === "terminal" ? evaluation?.ev : undefined,
@@ -309,6 +375,20 @@ export function ResidentStudy({
                 onContinue={(index) => advance(index)}
                 onDepth={(depth) => void go(path.slice(0, depth))}
                 reportOpen={!!reportView}
+                onAttribution={
+                  evaluation && p.root
+                    ? (limit, actionIndex, riverCards) =>
+                        residentRequest<HuAttribution>({
+                          op: "attribute",
+                          ...session,
+                          path,
+                          player,
+                          limit,
+                          actionIndex,
+                          riverCards,
+                        })
+                    : undefined
+                }
                 onReport={() =>
                   setReportView({
                     path,
@@ -318,8 +398,14 @@ export function ResidentStudy({
                   })
                 }
                 report={
-                  view?.evaluationState ===
-                  "unsupported" ? undefined : evaluation?.report &&
+                  p.kind === "decision" &&
+                  p.board.length === 3 &&
+                  view?.configuration ? (
+                    <Suspense fallback={<span>正在读取翻牌报告…</span>}>
+                      <ResidentFlops view={view} path={path} />
+                    </Suspense>
+                  ) : view?.evaluationState ===
+                    "unsupported" ? undefined : evaluation?.report &&
                     reportView ? (
                     <ChanceReport
                       fixed={{
