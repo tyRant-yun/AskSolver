@@ -2,104 +2,107 @@
 <html lang="zh-Hans">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Riverline HU Solver｜Windows 单挑求解器 · GPU Beta</title>
-<meta name="description" content="在 Windows 复盘德州扑克单挑翻后决策，编辑双方翻前范围，并可在支持的 NVIDIA 显卡上启用 GPU Beta。">
-<link rel="canonical" href="https://tyrant-yun.github.io/poker_coach/">
-<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/poker_coach/">
-<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/poker_coach/en/">
-<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/poker_coach/">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riverline｜德州扑克单挑翻后研究 · Windows 本地求解</title>
+<meta name="description" content="在本地研究德州扑克单挑翻后决策。比较不同下注尺度下的跟注范围，查看每个组合的频率、权益和 EV。">
+<link rel="canonical" href="https://tyrant-yun.github.io/riverline/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/riverline/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/riverline/en/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/riverline/">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Riverline HU Solver">
+<meta property="og:site_name" content="Riverline">
+<meta property="og:title" content="Riverline｜德州扑克单挑翻后研究 · Windows 本地求解">
+<meta property="og:description" content="在本地研究德州扑克单挑翻后决策。比较不同下注尺度下的跟注范围，查看每个组合的频率、权益和 EV。">
+<meta property="og:url" content="https://tyrant-yun.github.io/riverline/">
 <meta property="og:locale" content="zh_CN">
 <meta property="og:locale:alternate" content="en_US">
-<meta property="og:title" content="Riverline HU Solver｜Windows 单挑求解器 · GPU Beta">
-<meta property="og:description" content="在 Windows 复盘德州扑克单挑翻后决策，编辑双方翻前范围，并可在支持的 NVIDIA 显卡上启用 GPU Beta。">
-<meta property="og:url" content="https://tyrant-yun.github.io/poker_coach/">
-<meta property="og:image" content="https://tyrant-yun.github.io/poker_coach/media/river-workbench-preview3.png">
-<meta property="og:image:alt" content="Riverline 预览版 3 单挑研究工作台：行动树、策略矩阵和组合详情">
-<meta property="og:image:width" content="1280">
-<meta property="og:image:height" content="720">
+<meta property="og:image" content="https://tyrant-yun.github.io/riverline/media/share.png">
+<meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="河牌工作台，左侧策略矩阵和右侧 A♣Q♣ 的各行动频率与期望值">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="https://tyrant-yun.github.io/poker_coach/media/river-workbench-preview3.png">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/riverline/media/share.png">
+<noscript><style>.choices,.switches,.chapters,.case-foot button,.zoom span,.analysis-view .link{display:none}.fallback{padding:12px 0;background:var(--sea)}.fallback a{display:inline-block;text-decoration:underline}.zoom,.montage{cursor:auto}.case #settings{color:#152942}</style></noscript>
+<meta name="theme-color" content="#faf9f5">
 <link rel="icon" href="media/riverline.svg" type="image/svg+xml">
 <link rel="stylesheet" href="site.css">
 <script defer src="site.js"></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"WebSite","name":"Riverline HU Solver","url":"https://tyrant-yun.github.io/poker_coach/","inLanguage":["zh-Hans","en"]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"Riverline","url":"https://tyrant-yun.github.io/riverline/","description":"在本地研究德州扑克单挑翻后决策。比较不同下注尺度下的跟注范围，查看每个组合的频率、权益和 EV。","operatingSystem":"Windows 11 x64","applicationCategory":"EducationalApplication","softwareVersion":"v0.1.0-preview.4","downloadUrl":"https://github.com/tyRant-yun/riverline/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip"}</script>
 </head>
-<body>
-<a href="#main" class="skip">跳到正文</a>
-<header><div class="shell bar"><a class="brand" href="#main" aria-label="Riverline"><img src="media/riverline.svg" alt="" width="28" height="28">Riverline</a>
-<nav aria-label="主导航">
-<a href="#workflow">工作台演示</a>
-<a href="#guide">快速开始</a>
-<a href="#solver">求解内核</a>
-</nav>
-<div class="tools">
-<a class="lang" href="en/index.html" lang="en" hreflang="en"><svg width="18" height="18" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9.5"/><ellipse cx="12" cy="12" rx="4.2" ry="9.5"/><path d="M2 12h20"/></svg>English</a>
-<a class="quiet" href="https://github.com/tyRant-yun/poker_coach/blob/main/site/windows-installation.md">安装指南<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a>
-</div></div></header>
-<main id="main">
-<section class="hero shell" aria-labelledby="hero-title">
+<body id="top">
+<a href="#overview" class="skip">跳到正文</a>
+<header><div class="wrap bar">
+<a class="brand" href="#top" aria-label="Riverline"><img src="media/riverline.svg" alt="" width="33" height="33">riverline</a>
+<nav id="nav" aria-label="主导航"><a href="#overview">产品介绍</a><a href="#features">功能展示</a><a href="#guide">使用指南</a></nav>
+<div class="tools"><a class="lang" href="en/index.html" hreflang="en" aria-label="Switch to English"><b>中</b> / EN</a>
+<a href="#download" class="head-cta">下载预览版<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg></a>
+<button id="menu" type="button" aria-label="菜单" aria-controls="nav" aria-expanded="false"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M2 8h20M2 16h20"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div>
+</div></header>
+<main>
+<section class="wrap hero" id="overview">
 <div class="intro">
-<p class="kicker"><span class="dot" aria-hidden="true"></span> RIVERLINE <span>/</span> HU SOLVER</p>
-<h1 id="hero-title">复盘一手牌，<br>读懂每一步<em>.</em></h1>
-<p class="lead">一款离线运行的德州扑克单挑求解器。沿着翻后行动线，逐手比较策略、权益与期望值（EV）。</p>
-<div class="actions"><a class="download" href="https://github.com/tyRant-yun/poker_coach/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 2.8 8 1.7V9H0ZM9.5 1.5 20 0v9H9.5ZM0 10.5h8v7.8l-8-1ZM9.5 10.5H20V20l-10.5-1.5Z"/></svg>下载 Windows 版 · GPU Beta</a><a class="tour-link" href="#product-tour">看产品演示<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a></div>
-<p class="status">Windows 11 x64 <b>·</b> ZIP <b>·</b> <a href="https://github.com/tyRant-yun/poker_coach/releases/tag/v0.1.0-preview.4">预览版 4 · 未签名</a></p>
+<div class="board"><span class="h">Q♥</span><span class="h">8♥</span><span class="c">5♣</span><span class="s">2♠</span><span class="d">J♦</span><small>底池 10 bb</small></div>
+<h1>这张河牌，<br>该下多大？</h1>
+<p>Riverline 是本地德州扑克单挑翻后求解器。<br>换个下注尺度，看看对手用哪些牌跟注。</p>
+<div class="actions"><a href="#download" class="primary"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 4l9-1.3v8.6H2zm10-1.5L22 1v10.3H12zM2 12.5h9v8.8L2 20zm10 0h10V23l-10-1.5z"/></svg>下载 Windows 预览版</a>
+<a class="watch" href="#demo" data-time="0"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4z"/></svg>查看演示</a></div>
+<div class="meta">Windows 11 x64 <i>·</i> Preview 4 <i>·</i> ZIP 约 336 MB <i>·</i> 未签名</div>
 </div>
-<div class="art"><img src="media/aces.svg" width="720" height="570" alt="示例手牌插画：梅花 A 和方片 A" fetchpriority="high"></div>
+<figure class="composition">
+<button class="montage" type="button" data-zoom="media/matrix.webp" aria-label="查看完整工作台">
+<span class="grid-crop"><img src="media/hero.webp" width="1720" height="1400" fetchpriority="high" alt="河牌策略矩阵"></span>
+<img class="float" src="media/combo.webp" width="1042" height="640" fetchpriority="high" alt="河牌工作台，左侧策略矩阵和右侧 A♣Q♣ 的各行动频率与期望值">
+</button><figcaption>新版工作台预览，界面与公开版有差异</figcaption></figure>
 </section>
-<section id="product-tour" class="shell product-tour" aria-labelledby="product-tour-title">
-<div class="product-tour-copy">
-<p class="kicker"><span class="dot" aria-hidden="true"></span> 产品演示 · 58 秒</p>
-<h2 id="product-tour-title">3-bet 底池，<br>怎么复盘？</h2>
-<p id="product-tour-description">用实际工作台走完一局河牌研究：输入双方范围与下注尺度，运行本地求解，再查看具体组合的行动频率和 EV。</p>
-</div>
-<figure class="product-tour-player">
-<video controls playsinline preload="none" width="1920" height="1080" poster="media/riverline-product-tour.webp" aria-labelledby="product-tour-title" aria-describedby="product-tour-caption">
-<source src="media/riverline-product-tour.mp4" type="video/mp4">
-<track kind="captions" src="media/riverline-product-tour.zh.vtt" srclang="zh-Hans" label="简体中文" default>
-<track kind="captions" src="media/riverline-product-tour.en.vtt" srclang="en" label="English">
-<a href="media/riverline-product-tour.mp4" download>浏览器无法播放？下载演示视频</a>
-</video>
-<figcaption><span id="product-tour-caption">普通话配音 · 中文字幕 · 预览版 3 录屏</span><a href="media/riverline-product-tour.mp4" download>下载 MP4</a></figcaption>
-</figure>
+<section class="case" id="case"><div class="wrap">
+<div class="case-head"><div><h2>下注变大，哪些牌还会跟？</h2>
+<p>切换下注尺度，看后行动方（IP）整个范围的跟注频率如何变化。</p></div>
+<div class="readout" aria-live="polite" aria-atomic="true"><div>跟注<strong id="call">72.8%</strong></div><div>弃牌<strong id="fold">27.2%</strong></div></div></div>
+<div class="case-tools"><div class="choices" role="group" aria-label="先行动方下注"><button data-img="media/call33.webp" data-call="72.8" data-fold="27.2" type="button" aria-pressed="true">3.3 bb <small>33%</small></button><button data-img="media/call75.webp" data-call="54.7" data-fold="45.3" type="button" aria-pressed="false">7.5 bb <small>75%</small></button><button data-img="media/call125.webp" data-call="41.5" data-fold="58.5" type="button" aria-pressed="false">12.5 bb <small>125%</small></button></div>
+<a class="link" href="#settings" id="spec-trigger"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 11v6M12 7v.3"/></svg>复现设置</a></div>
+<noscript><div class="fallback"><a href="media/call33.webp">3.3 bb · 跟注 72.8%</a>　<a href="media/call75.webp">7.5 bb · 跟注 54.7%</a>　<a href="media/call125.webp">12.5 bb · 跟注 41.5%</a></div></noscript>
+<figure class="full"><button class="zoom" type="button" data-zoom="media/call33.webp" aria-label="放大查看 · 后行动方应对"><img src="media/call33.webp" alt="IP 跟注与弃牌矩阵" loading="lazy" decoding="async" width="1440" height="900" id="response"><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button></figure>
+<div class="case-foot"><span>绿色为跟注，蓝色为弃牌。频率仅适用于本例的范围和行动树。</span><button data-zoom="media/matrix.webp">查看下注方策略 <svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></button></div>
+<details id="settings"><summary>研究参数与双方范围<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary>
+<p>原创教学局面，由本地 CPU 求解。河牌 Q♥ 8♥ 5♣ 2♠ J♦，根底池 10 bb，有效后手 30 bb，无抽水。OOP 可过牌或下注 33%、75%、125% 底池。过牌后 IP 可过牌或下注 75%，面对下注只可跟注或弃牌。</p>
+<div class="resources"><a href="media/OOP.txt" download>OOP · 377 <svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg></a><a href="media/IP.txt" download>IP · 264 <svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg></a><a href="media/case.json" download>完整参数 JSON <svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg></a></div></details>
+</div></section>
+<section class="film wrap section" id="demo"><div><h2>跟着算一手河牌</h2>
+<p>从双方范围和下注尺度开始，看看如何求解、比较打法，再保存这次研究。</p>
+<div class="chapters"><button data-time="0"><span>0:00</span>从牌面和范围开始<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4z"/></svg></button><button data-time="17"><span>0:17</span>设置下注尺度，启动求解<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4z"/></svg></button><button data-time="26"><span>0:26</span>对照组合频率与行动 EV<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4z"/></svg></button><button data-time="36"><span>0:36</span>换个尺度，看对手怎么跟<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4z"/></svg></button><button data-time="52"><span>0:52</span>看权益分布，保存研究<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path fill="currentColor" d="M10 8l6 4-6 4z"/></svg></button></div></div>
+<figure><div class="player"><video controls playsinline preload="none" width="1920" height="1080" poster="media/poster.webp" aria-label="河牌研究演示">
+<source src="media/river.mp4" type="video/mp4">
+<track kind="captions" label="简体中文" src="media/river.zh.vtt" srclang="zh-Hans" default>
+<track kind="captions" label="English" src="media/river.en.vtt" srclang="en">
+</video><button class="cover" data-time="0" aria-label="播放视频"><span></span></button></div>
+<figcaption>1:04 · 新版界面演示 · 中英字幕，无旁白 <a class="link" href="media/river.mp4" download>MP4 <svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg></a></figcaption></figure></section>
+<section class="analysis section" id="features"><div class="wrap">
+<h2>从一手牌，看清双方范围</h2>
+<div class="switches" role="group" aria-label="选择分析视图"><button aria-pressed="true" aria-controls="view-plot">双方权益</button><button aria-pressed="false" aria-controls="view-evplot">EV 分布</button><button aria-pressed="false" aria-controls="view-group">策略分组</button><button aria-pressed="false" aria-controls="view-report">公共牌报告</button><button aria-pressed="false" aria-controls="view-left">行动线</button></div>
+<div id="view-plot" class="analysis-view"><figure><button class="zoom" type="button" data-zoom="media/plot.webp" aria-label="放大查看 · 双方权益"><img src="media/plot.webp" alt="双方权益" loading="lazy" decoding="async" width="1440" height="900" ><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button></figure><div><h3>哪一方的强牌更多？</h3><p>把两边的手牌按权益从低到高排列。沿曲线比较相同位置，看看差距出现在范围的哪一段。</p><button class="link" data-zoom="media/plot.webp">放大查看<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></button></div></div><div id="view-evplot" class="analysis-view"><figure><button class="zoom" type="button" data-zoom="media/evplot.webp" aria-label="放大查看 · EV 分布"><img src="media/evplot.webp" alt="EV 分布" loading="lazy" decoding="async" width="1440" height="900" ><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button></figure><div><h3>同样的牌力，能赢多少？</h3><p>切到 EV 分布，查看双方各段手牌在当前策略下的期望收益。权益用百分比表示，这里的 EV 用大盲注（bb）表示。</p><button class="link" data-zoom="media/evplot.webp">放大查看<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></button></div></div><div id="view-group" class="analysis-view"><figure><button class="zoom" type="button" data-zoom="media/group.webp" aria-label="放大查看 · 策略分组"><img src="media/group.webp" alt="策略分组" loading="lazy" decoding="async" width="1440" height="900" ><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button></figure><div><h3>哪些手牌打法相近？</h3><p>按成牌、听牌或权益区间查看策略。选中一组，再回到矩阵，找出哪些组合更常过牌或下注。</p><button class="link" data-zoom="media/group.webp">放大查看<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></button></div></div><div id="view-report" class="analysis-view"><figure><button class="zoom" type="button" data-zoom="media/report.webp" aria-label="放大查看 · 公共牌报告"><img src="media/report.webp" alt="公共牌报告" loading="lazy" decoding="async" width="1440" height="900" ><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button></figure><div><h3>换一张转牌，策略怎么变？</h3><p>另看入门解库中的 2♣ 3♦ 7♥。翻牌双方过牌后，把同一份解里的 49 张候选转牌排在一起，比较下注频率。</p><button class="link" data-zoom="media/report.webp">放大查看<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></button></div></div><div id="view-left" class="analysis-view"><figure><button class="zoom" type="button" data-zoom="media/left.webp" aria-label="放大查看 · 行动线"><img src="media/left.webp" alt="行动线" loading="lazy" decoding="async" width="1440" height="900" ><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button></figure><div><h3>回到上一步，换条线走。</h3><p>把行动线放在顶部或左侧。点选之前的决定，直接进入这份解中另一条已计算的分支。</p><button class="link" data-zoom="media/left.webp">放大查看<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></button></div></div>
+</div></section>
+<section class="wrap section extras">
+<h2>从翻前范围或练习牌局开始</h2>
+<div class="pair"><article><button class="zoom" type="button" data-zoom="media/studio.webp" aria-label="放大查看 · 先画范围，再研究翻后"><img src="media/studio.webp" alt="先画范围，再研究翻后" loading="lazy" decoding="async" width="1440" height="900" ><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button><h3>先画范围，再研究翻后</h3><p>在 Range Studio 拖绘组合、调整权重，沿翻前行动线把两个位置的范围带入翻后研究。</p><small>新版工作台预览，界面与公开版有差异</small></article><article><button class="zoom" type="button" data-zoom="media/send.webp" aria-label="放大查看 · 把练习中的疑问带回复盘"><img src="media/send.webp" alt="把练习中的疑问带回复盘" loading="lazy" decoding="async" width="1440" height="900" ><span><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M14 4h6v6m0-6-7 7M4 14v6h6m-6 0 7-7"/></svg></span></button><h3>把练习中的疑问带回复盘</h3><p>一手虚拟筹码练习结束后，选中当时犹豫的翻后决定，带入牌面，再为双方设置范围。</p><small>开发环境演示 · 需要额外的练习规则环境，公开版暂不保证可用</small></article></div>
 </section>
-<section id="workflow" class="demo">
-<div class="shell">
-<div class="demo-title"><div><p class="kicker"><span class="dot" aria-hidden="true"></span> 工作台演示 · 预览版 3</p>
-<h2>拿到 AA，过牌还是下注？</h2></div>
-<div class="board" aria-label="公共牌"><span>2<i>♣</i></span><span>3<i>♦</i></span><span>7<i>♥</i></span><span>9<i>♠</i></span><span>J<i>♣</i></span></div></div>
-<div class="tour">
-<figure data-media data-zoom="0">
-<div class="screen" id="study-frame"><img width="1280" height="720" src="media/river-workbench-preview3.png" alt="预览版 3 · 河牌小范围：左侧选择行动，中间查看 AA，右侧对比过牌和下注的行动 EV"><div class="locator" aria-hidden="true"></div></div>
-<figcaption><span id="caption" aria-live="polite">左侧 · OOP 行动</span><a href="media/river-workbench-preview3.png" id="full">查看原图<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a></figcaption>
-</figure>
-<div class="steps" role="group" aria-label="查看示例">
-<article><h3><button type="button" aria-pressed="true" aria-controls="study-frame" data-label="左侧 · OOP 行动"><span>01</span>找到行动</button></h3><p>看左侧「OOP 行动」。先行动的一方可以过牌，或在 2 bb 底池下注 1 bb。</p></article>
-<article><h3><button type="button" aria-pressed="false" aria-controls="study-frame" data-label="中间 · 策略矩阵"><span>02</span>选中一手牌</button></h3><p>在矩阵选 AA，再看右侧「关注组合」。AdAc 代表 A♦ A♣。</p></article>
-<article><h3><button type="button" aria-pressed="false" aria-controls="study-frame" data-label="右侧 · 行动 EV"><span>03</span>比较行动 EV</button></h3><p>在右侧「行动 EV」一列，过牌是 2.00 bb，下注是 2.67 bb。它们是这组输入下的期望值，不是胜率。</p></article>
-</div>
-</div>
-<p class="note">下方下载为预览版 4；此图仍取自预览版 3 的「入门 · 河牌小范围」模板，可在下载的工作台中复现。 <a href="https://github.com/tyRant-yun/poker_coach/blob/main/site/quick-start.md">复现这手牌<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a></p>
-</div>
-</section>
-<section id="guide" class="shell guide">
-<div><p class="kicker"><span class="dot" aria-hidden="true"></span> 快速开始</p><h2>第一次打开，<br>不用等求解。</h2>
-<p class="support">打开随附的入门解库，或在 HU / 6-max 翻前位置下编辑双方范围，导入两人翻后研究。</p>
-<a class="download" href="https://github.com/tyRant-yun/poker_coach/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip"><svg width="18" height="18" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path d="M0 2.8 8 1.7V9H0ZM9.5 1.5 20 0v9H9.5ZM0 10.5h8v7.8l-8-1ZM9.5 10.5H20V20l-10.5-1.5Z"/></svg>下载 Windows 版 · GPU Beta</a>
-<p class="status"><a href="https://github.com/tyRant-yun/poker_coach/blob/main/site/windows-installation.md">安装与排错<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a></p></div>
-<ol>
-<li><h3>校验并解压 ZIP</h3><p>对照 <a href="https://github.com/tyRant-yun/poker_coach/releases/tag/v0.1.0-preview.4">发布页的 SHA256.txt</a> 校验文件，完整解压后运行 <code>Riverline-Win64-ReleaseCandidate.exe</code>。CPU 模式无需另装 Python。GPU Beta 需要兼容的 NVIDIA 驱动与受信任的 64 位 CPython。</p></li>
-<li><h3>从「打开研究」进入内置示例</h3><p>选择「入门解库 · 翻牌到河牌」，直接查看已解结果。沿左侧行动树展开任意决策，再点矩阵中的手牌查看行动 EV。</p></li>
-<li><h3>用自己的范围再算一遍</h3><p>编辑双方范围并导入研究。预检后可用 CPU 求解；兼容设备可在翻牌节点选择 GPU 试算。结果可以保存和重开。</p></li>
-</ol></section>
-<section id="solver" class="shell info">
-<div><h2>求解器与工作台</h2><p>内核源码和实验基准在 Riverline Solver 仓库公开。工作台源码和使用指南在 Poker Coach 仓库。GPU Beta 用于两人翻牌起点的试算，不支持三人及以上翻后底池。河牌平均策略半宽只在显式开启时启用，默认 FP32。</p><a href="https://github.com/tyRant-yun/riverline-solver">查看内核与基准<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a></div>
-<div id="community"><h2>用于复盘，不用于实时辅助</h2><p>支持两人翻后局面，不支持三人及以上底池。也可以完成一手虚拟筹码练习，把其中一个翻后决策送入研究。</p><a href="https://github.com/tyRant-yun/poker_coach/issues/new?template=bug.yml">报告问题<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a><a href="https://github.com/tyRant-yun/poker_coach/issues/new?template=collaboration.yml">参与协作<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a></div>
-</section>
+<section class="download" id="download"><div class="wrap section"><div class="get"><h2>下载 Riverline</h2>
+<p>Preview 4　/　2026-12-17</p><a class="primary" href="https://github.com/tyRant-yun/riverline/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path fill="currentColor" stroke="none" d="M2 4l9-1.3v8.6H2zm10-1.5L22 1v10.3H12zM2 12.5h9v8.8L2 20zm10 0h10V23l-10-1.5z"/></svg>下载 Windows 预览版 <svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M12 2v13m-5-5 5 5 5-5M4 15v6h16v-6"/></svg></a>
+<div class="meta">Windows 11 x64 <i>·</i> Preview 4 <i>·</i> ZIP 约 336 MB <i>·</i> 未签名</div>
+<div class="links"><a class="link" href="https://github.com/tyRant-yun/riverline/releases/download/v0.1.0-preview.4/SHA256.txt">SHA256.txt<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a><a class="link" href="https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0-preview.4">发布说明<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></div></div>
+<div class="system"><h3>用本地 CPU 求解</h3><p>标准 CPU 求解无需独立显卡或另装 Python。可从翻牌、转牌或河牌开始两人研究。所需内存随范围和行动树变化，请先预检。</p>
+<details><summary>GPU Beta 需要什么配置？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary>
+<p>可选的 GPU 试算仅支持两人、无抽水、等有效筹码的翻牌起点。需要支持 CUDA 和 NVML 的 NVIDIA 驱动，以及在 Windows 注册、由 Python Software Foundation 签名的 64 位 CPython 3.11–3.14。</p>
+<p>显存预检失败即停止，不会自动切换到 CPU。默认 FP32。主要用于策略和范围浏览，不提供完整的 EV 和权益报告。</p></details>
+<details><summary>官网演示和下载版有什么区别？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>页面演示使用新版工作台 7007e10。公开预览版 Preview 4 (91fdd4c) 包含翻前范围编辑和 GPU Beta。界面、菜单与报告请以下载版为准。</p></details>
+<details><summary>历史版本与更新记录<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><div class="links"><a class="link" href="https://github.com/tyRant-yun/riverline/releases">更新记录<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a><a class="link" href="https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.3">Preview 3 · CPU<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a><a class="link" href="https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.2">Preview 2 · CPU<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></div></details>
+</div></div></section>
+<section class="wrap section guide" id="guide">
+<div><h2>第一次打开</h2><p>从随附的入门解库开始，无需等待求解。</p><a class="link" href="https://github.com/tyRant-yun/riverline/blob/main/site/quick-start.md">动手算一个小例子<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></div>
+<ol><li><h3>校验文件，完整解压</h3><p>比对 ZIP 的 SHA-256 和发布页的校验值，完整解压到新目录，再核对包内的 EXE.sha256。校验不一致请勿运行。</p>
+<details><summary>查看校验值和 PowerShell 命令<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><code>ee31c0976fcdedda54608fd4f9ece1fa89af4233f242a28b93f299d6e55b5590</code><code>Get-FileHash .\Riverline-Windows-x64-GPU-Beta.zip -Algorithm SHA256</code><code>Get-FileHash .\Riverline-Win64-ReleaseCandidate.exe -Algorithm SHA256</code></details></li>
+<li><h3>启动 Windows 预览版</h3><p>核对后运行 <b>Riverline-Win64-ReleaseCandidate.exe</b>。首次启动可能需要准备 WebView2。此版本未签名，若遇到未知发布者提示，请重新核对来源与哈希，保留系统安全防护。</p><a class="link" href="https://github.com/tyRant-yun/riverline/blob/main/site/windows-installation.md">安装与排错<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></li>
+<li><h3>沿着行动线，看一手牌</h3><p>进入研究，打开入门解库。选中矩阵里有颜色的手牌，再点一个下注动作，查看另一方会怎么应对。要保留自己的计算结果，完成后记得保存研究。</p></li></ol></section>
+<section class="faq wrap section" id="faq"><h2>常见问题</h2><div><details><summary>刚开始学 GTO，应该从哪里看起？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>先打开入门解库，选一手牌，看看它在过牌和下注之间如何分配。再沿行动线走一步，观察对方的应对。最后再尝试自己设置范围。</p></details><details><summary>频率、权益和 EV 有什么区别？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>频率表示一个动作在当前策略中出现的比例。权益表示按当前范围发完牌并摊牌时，平均能分到的底池份额。EV 是沿当前策略继续时的期望收益，包含后续下注的影响。</p></details><details><summary>可以研究六人桌吗？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>可以按六人桌的翻前位置编辑范围，再选两方进入翻后研究。翻后求解限两人底池，翻前位置配置不提供多人翻后求解。</p></details><details><summary>求解时需要联网吗？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>下载软件和获取更新时需要网络。标准 CPU 求解和打开已保存的本地研究可以离线完成。分享反馈前，请移除私人牌谱和本机路径。</p></details><details><summary>如何保存研究，或者换个下注尺度重算？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>计算完成后选择「保存研究」，下次从「打开研究」找到存档。已有分支可以直接切换。要加入新的下注尺度，先复制为自定义研究，再修改输入并重新求解。</p></details><details><summary>预检通过后为什么仍可能失败？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>预检会检查输入，实际计算与读取节点还受资源预算限制。保留原研究，复制后减少下注档位或加注层数再试。改变条件后要重新算。</p></details><details><summary>怎么反馈问题？<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg></summary><p>请附上版本号、系统、复现步骤和去除私人信息的截图。<a class="link" href="https://github.com/tyRant-yun/riverline/issues/new?template=bug.yml">报告问题<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 19 19 5M6 5h13v13"/></svg></a></p></details></div></section>
 </main>
-<footer class="shell"><a class="brand" href="#main" aria-label="Riverline"><img src="media/riverline.svg" alt="" width="28" height="28">Riverline</a><a href="https://github.com/tyRant-yun/poker_coach">源码与文档<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a><a href="https://github.com/tyRant-yun/poker_coach/compare">提交文档 PR<svg class="arr" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 12h15m-6-7 7 7-7 7"/></svg></a></footer>
-</body>
-</html>
+<footer><div class="wrap"><div><a class="brand" href="#top" aria-label="Riverline"><img src="media/riverline.svg" alt="" width="33" height="33">riverline</a><p>仅供离桌研究与练习，不用于实时辅助。</p></div><div class="links"><a href="#faq">FAQ</a><a href="https://github.com/tyRant-yun/riverline">GitHub</a><a href="https://github.com/tyRant-yun/riverline/issues/new?template=bug.yml">报告问题</a><a href="https://github.com/tyRant-yun/riverline/issues/new?template=collaboration.yml">参与协作</a></div></div></footer>
+<dialog aria-label="工作台大图" id="viewer"><div class="viewer-bar"><span>新版工作台</span><button id="scale" aria-label="切换原始大小"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14M12 5v14"/></svg><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="M5 12h14"/></svg></button><button id="close" aria-label="关闭"><svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true"><path d="m5 5 14 14M19 5 5 19"/></svg></button></div><div class="viewport" tabindex="0"><img alt=""></div></dialog>
+</body></html>
