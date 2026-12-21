@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft, StudyTemplate } from "./study-templates";
 import { studyTemplates } from "./study-templates";
-import { ResidentFlopPanel } from "./ResidentFlopPanel";
+import { ResidentFlopPanel, type ResidentKey } from "./ResidentFlopPanel";
 import { StudyTreeEditor, type DraftUpdate } from "./StudyTreeEditor";
 import { CardSlots } from "../../shared/CardSlots";
 import { PreflopTableSetup } from "./PreflopTableSetup";
@@ -39,6 +39,7 @@ export function StudyEditor({
   preferCuda,
   setPreferCuda,
   residentFlop,
+  onOpenResident,
   message,
   recent,
 }: {
@@ -54,6 +55,7 @@ export function StudyEditor({
   onPreflight: () => void;
   onAnalyze: () => void;
   residentFlop?: boolean | "driver" | "python";
+  onOpenResident: (key: ResidentKey) => void;
   preferCuda?: boolean;
   setPreferCuda?: (value: boolean) => void;
   independentFlopRoundLimit?: number;
@@ -447,7 +449,7 @@ export function StudyEditor({
             ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
             : /invalid bet size:\s*@[1-4]:/i.test(message)
               ? residentFlop === true && board.length === 3
-                ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「GPU 试算」单独预检。"
+                ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「GPU 研究」单独预检。"
                 : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树与计算」选择「33% / 75%，不加注」后重新预检。"
               : /action-depth bound|reachable action depth/i.test(message)
                 ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
@@ -458,13 +460,13 @@ export function StudyEditor({
                   : message}
         </div>
         {residentFlop === true && open && (
-          <ResidentFlopPanel draft={draft} disabled={busy} />
+          <ResidentFlopPanel draft={draft} disabled={busy} onOpen={onOpenResident} />
         )}
         {residentFlop === "driver" && (
-          <span>GPU 试算需 NVIDIA 驱动与 NVML</span>
+          <span>GPU 研究需 NVIDIA 驱动与 NVML</span>
         )}
         {residentFlop === "python" && (
-          <span>GPU 试算需已注册的官方 Python 3.11–3.14 x64</span>
+          <span>GPU 研究需已注册的官方 Python 3.11–3.14 x64</span>
         )}
         <button disabled={busy} onClick={onSave}>
           保存研究草稿

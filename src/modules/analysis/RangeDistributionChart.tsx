@@ -52,6 +52,7 @@ export function RangeDistributionChart({
   onSelectCombo,
   rangeWarning,
   compact = false,
+  equityOnly = false,
 }: {
   series: [RangeDistributionSeries, RangeDistributionSeries];
   hero?: { player: 0 | 1; combo: string };
@@ -62,6 +63,7 @@ export function RangeDistributionChart({
   onSelectCombo?: (player: 0 | 1, combo: string) => void;
   rangeWarning?: string;
   compact?: boolean;
+  equityOnly?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
@@ -275,21 +277,23 @@ export function RangeDistributionChart({
             <p>圆环标记当前手牌。阶梯越宽，该组合的条件占比越高。</p>
           </StudyHelp>
         )}
-        <fieldset className={s.switch}>
-          <legend className={s.srOnly}>选择分布指标</legend>
-          {(["equity", "evBb"] as const).map((value) => (
-            <label key={value}>
-              <input
-                type="radio"
-                name={`${id}-metric`}
-                value={value}
-                checked={metric === value}
-                onChange={() => setMetric(value)}
-              />
-              <span>{value === "equity" ? "权益分布" : "EV 分布"}</span>
-            </label>
-          ))}
-        </fieldset>
+        {!equityOnly && (
+          <fieldset className={s.switch}>
+            <legend className={s.srOnly}>选择分布指标</legend>
+            {(["equity", "evBb"] as const).map((value) => (
+              <label key={value}>
+                <input
+                  type="radio"
+                  name={`${id}-metric`}
+                  value={value}
+                  checked={metric === value}
+                  onChange={() => setMetric(value)}
+                />
+                <span>{value === "equity" ? "权益分布" : "EV 分布"}</span>
+              </label>
+            ))}
+          </fieldset>
+        )}
       </div>
 
       <div

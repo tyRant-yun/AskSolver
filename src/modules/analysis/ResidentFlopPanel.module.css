@@ -33,7 +33,6 @@
   background: #0a202771;
 }
 .sheet header,
-.bar,
 .actions,
 .options {
   display: flex;
@@ -41,8 +40,7 @@
   flex-wrap: wrap;
   gap: 10px;
 }
-.sheet header,
-.bar {
+.sheet header {
   justify-content: space-between;
 }
 .sheet header strong {
@@ -88,8 +86,7 @@
   display: block;
   width: 130px;
 }
-.sheet footer,
-.bar {
+.sheet footer {
   border-top: 1px solid var(--edge);
   padding-top: 14px;
   margin-top: 16px;
@@ -112,38 +109,6 @@
 .actions {
   margin: 14px 0;
 }
-.grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(48px, 1fr));
-  gap: 6px;
-}
-.grid button {
-  padding: 4px 0;
-}
-.scroll {
-  overflow: auto;
-  max-height: 42vh;
-}
-.scroll table {
-  min-width: 100%;
-  text-align: right;
-  border-collapse: collapse;
-}
-.scroll th {
-  position: sticky;
-  top: 0;
-  background: var(--soft);
-  white-space: nowrap;
-}
-.scroll td,
-.scroll th {
-  padding: 7px 10px;
-  border-bottom: 1px solid var(--edge);
-}
-.scroll td:first-child,
-.scroll th:first-child {
-  text-align: left;
-}
 .status {
   padding: 10px;
   background: var(--soft);
@@ -163,22 +128,24 @@
   color: #bd3538 !important;
 }
 
-.precision {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  align-items: center;
-  margin-top: 12px;
-}
-.precision label {
-  display: inline-flex;
-  align-items: center;
+.archives {
+  display: grid;
   gap: 6px;
-  font-weight: 600;
+  margin-top: 16px;
+  max-height: 32vh;
+  overflow: auto;
 }
-.precision input {
-  display: inline;
-  width: auto;
-  margin: 0;
-  cursor: pointer;
+.archives button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.archives time {
+  color: var(--muted);
+  font-size: 12px;
+}
+.archives b {
+  color: var(--accent);
 }

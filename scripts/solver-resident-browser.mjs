@@ -113,107 +113,124 @@ try {
       await field(street + " " + seat + " 加注").fill("60%");
     }
   }
-  const launch = page.getByRole("button", { name: "GPU 试算 · Beta" });
-  const dialog = page.getByRole("dialog", { name: "全常驻 GPU 试算" });
+  const launch = page.getByRole("button", { name: "GPU 研究 · Beta" });
+  const dialog = page.getByRole("dialog", { name: "全常驻 GPU 研究" });
   const button = (name) => dialog.getByRole("button", { name, exact: true });
   await launch.click();
-  if (binary16) {
-    const opt = dialog.getByRole("checkbox", { name: "河牌均策半宽" });
-    await expect(opt).not.toBeChecked();
-    await opt.check();
-    await expect(
-      dialog.locator('input[type="number"]').first(),
-    ).toHaveAttribute("max", "256");
-  }
-  await dialog.getByLabel("GPU 固定轮数").fill("4");
-  await dialog.getByLabel("GPU 显存上限").fill("400");
-  const solve = button("预检并用 GPU 求解");
-  if (mainline) {
-    await button("仅估算显存").click();
-    await expect(dialog).toContainText("超过当前显存上限");
-    assert.deepEqual(await readdir(join(dir, "data", "resident-flop-v1")), []);
-  }
-  await solve.click();
-  await expect(dialog).toContainText("显存不足", { timeout: 15000 });
-  assert.equal(calls.includes("real_analysis_start"), false);
-  assert.deepEqual(await readdir(join(dir, "data", "resident-flop-v1")), []);
-  await dialog.getByLabel("GPU 显存上限").fill("1024");
-  await solve.click();
-  await expect(dialog).toContainText("25.00%", { timeout: 30000 });
-  await expect(dialog).toContainText("下注 6.6 bb");
-  const [id] = await readdir(join(dir, "data", "resident-flop-v1"));
-  const r = JSON.parse(
-    await readFile(
-      join(dir, "data", "resident-flop-v1", id, "receipt.json"),
-      "utf8",
-    ),
-  );
-  console.log({
-    nodes: r.publicNodes,
-    counts: r.handCounts,
-    samples: r.memory.resident_samples,
-    localPeak: r.memory.local_peak,
-    nlDelta: r.memory.nonlocal_peak - r.memory.nonlocal_base,
-  });
-  assert.deepEqual(r.handCounts, [2, 3]);
-  assert.equal(r.gpu.rounds, 4);
-  if (binary16) {
-    assert.equal(r.averageStorage, "river-binary16/1");
-    assert.equal(r.gpu.state_bytes, r.residentTableBytes);
-    assert.ok(r.fp32TableBytes > r.residentTableBytes);
-    assert.equal(r.archiveAverageEncoding, "little-endian-fp32");
-    console.log({ table: r.residentTableBytes, fp32: r.fp32TableBytes });
+  if (!mainline) {
+    await expect(button("预检并用 GPU 求解")).toBeDisabled();
+    console.log("Legacy worker blocked");
+    process.exitCode = 0;
   } else {
+    await dialog.getByLabel("GPU 固定轮数").fill("4");
+    await dialog.getByLabel("GPU 显存上限").fill("400");
+    const solve = button("预检并用 GPU 求解");
+    await button("预检显存").click();
+    await expect(dialog).toContainText("显存不足", { timeout: 15000 });
+    await expect(solve).toBeDisabled();
+    assert.equal(calls.includes("real_analysis_start"), false);
+    assert.deepEqual(await readdir(join(dir, "data", "resident-flop-v1")), []);
+    await dialog.getByLabel("GPU 显存上限").fill("1024");
+    await solve.click();
+    const study = page.locator(".hu-research-workbench");
+    const current = study.locator(".spot-current");
+    const move = (name) =>
+      current.getByRole("button", { name }).first().click();
+    await expect(study).toBeVisible({ timeout: 30000 });
+    await expect(current).toContainText("6.6 bb");
+    await expect(study.locator(".hu-right")).toContainText("权益 EQ");
+    await expect(study.locator(".hu-right")).not.toContainText("NaN");
+    const [id] = await readdir(join(dir, "data", "resident-flop-v1"));
+    const r = JSON.parse(
+      await readFile(
+        join(dir, "data", "resident-flop-v1", id, "receipt.json"),
+        "utf8",
+      ),
+    );
+    console.log({
+      nodes: r.publicNodes,
+      counts: r.handCounts,
+      samples: r.memory.resident_samples,
+      localPeak: r.memory.local_peak,
+      nlDelta: r.memory.nonlocal_peak - r.memory.nonlocal_base,
+    });
+    assert.deepEqual(r.handCounts, [2, 3]);
+    assert.equal(r.gpu.rounds, 4);
     assert.equal(r.averageStorage, undefined);
     assert.equal(r.gpu.state_bytes, r.fp32TableBytes);
-  }
-  await page.screenshot({ path: join(dir, "flop.png") });
-  const bad = await page.request.post(api, {
-    headers: { "X-Riverline-Session": session.token },
-    data: { op: "query", id, manifest: "0".repeat(64), path: [], start: 0 },
-  });
-  assert.equal(bad.status(), 422);
-  await page.reload();
-  await launch.click();
-  await button("重开上次 GPU 存档").click();
-  await expect(dialog).toContainText("25.00%");
-  await expect(dialog.locator("header + div")).toContainText(
-    binary16 ? "河牌均策半宽" : "FP32",
-  );
-  for (const card of ["Qh", "Jc"]) {
-    await button("过牌").click();
-    await expect(dialog).toContainText("IP 行动");
-    await button("过牌").click();
-    await button("发牌 " + card).click();
-    await expect(dialog).toContainText("OOP 行动");
-    await expect(dialog.locator("table tbody tr")).toHaveCount(2);
-    console.log((await dialog.innerText()).slice(0, 240));
-    await page.screenshot({ path: join(dir, card + ".png") });
-  }
-  assert.equal(calls.includes("real_analysis_start"), false);
-  await button("回到翻牌").click();
-  await button("下注 6.6 bb").click();
-  await expect(dialog).toContainText("加至 26.52 bb");
-  await button("加至 26.52 bb").click();
-  await expect(dialog).toContainText("跟注");
-  await page.screenshot({ path: join(dir, "raise.png") });
-  if (mainline) {
-    await button("关闭").click();
+    await page.screenshot({ path: join(dir, "flop.png") });
+    const bad = await page.request.post(api, {
+      headers: { "X-Riverline-Session": session.token },
+      data: { op: "query", id, manifest: "0".repeat(64), path: [], start: 0 },
+    });
+    assert.equal(bad.status(), 422);
+    await page.reload();
+    await expect(study).toBeVisible();
+    await page.getByRole("button", { name: "返回配置" }).click();
+    await launch.click();
+    const reopen = () =>
+      dialog
+        .getByRole("button", { name: /进入研究/ })
+        .first()
+        .click();
+    await reopen();
+    await expect(study).toBeVisible();
+    await study.getByRole("button", { name: "详情", exact: true }).click();
+    await expect(study).toContainText("权益分布");
+    await study.getByRole("button", { name: "策略分组", exact: true }).click();
+    await expect(study).toContainText("策略模式");
+    await study.getByRole("button", { name: "策略", exact: true }).click();
+    await page.getByRole("button", { name: "行动线移至左侧" }).click();
+    const next = async (name) => {
+      const response = page.waitForResponse(
+        (r) => r.url() === api && r.request().postDataJSON().op === "study",
+      );
+      await move(name);
+      const res = await response;
+      assert.equal(res.status(), 200);
+      return (await res.json()).position;
+    };
+    for (const card of ["Qh", "Jc"]) {
+      const ip = await next("过牌");
+      assert.equal(ip.actor, 1);
+      assert.equal(ip.rows[1].length, 3);
+      assert.ok(ip.rows[1].some((r) => r.equity !== null));
+      assert.equal((await next("过牌")).kind, "chance");
+      await page.getByRole("button", { name: "选择公共牌 " + card }).click();
+      await expect(current).toContainText("OOP");
+      await page.screenshot({ path: join(dir, card + ".png") });
+    }
+    const back = page.getByRole("button", { name: "回到翻牌" });
+    const reset = page.waitForResponse(
+      (r) => r.url() === api && r.request().postDataJSON()?.path?.length === 0,
+    );
+    await back.click();
+    assert.equal((await reset).status(), 200);
+    await expect(study.locator(".spot-deal")).toHaveCount(0);
+    await expect(back).toBeDisabled();
+    await expect(current).toContainText("6.6 bb");
+    const raised = await next(/6\.6 bb/);
+    assert.equal(raised.context.potBb, 26.6);
+    await next(/26\.52 bb/);
+    await expect(current).toContainText("跟注");
+    await page.screenshot({ path: join(dir, "raise.png") });
+    await page.getByRole("button", { name: "返回配置" }).click();
     await launch.click();
     await dialog.getByLabel("GPU 求解算法").selectOption("DCFR");
     await dialog.getByLabel("GPU 固定轮数").fill("60");
     await dialog.getByLabel("GPU 半 NashConv 目标").fill("100");
     await solve.click();
-    await expect(dialog).toContainText("检查点达到目标", { timeout: 30000 });
-    await expect(dialog).toContainText("25 / 60");
+    await expect(page.locator(".hu-compact-bar")).toContainText(
+      "检查点达到目标",
+      { timeout: 30000 },
+    );
+    await expect(page.locator(".hu-compact-bar")).toContainText("25 / 60");
     await page.reload();
-    await launch.click();
-    await button("重开上次 GPU 存档").click();
-    await expect(dialog).toContainText("DCFR");
-    await expect(dialog).toContainText("25 / 60");
+    await expect(study).toBeVisible();
+    await expect(page.locator(".hu-compact-bar")).toContainText("25 / 60");
     assert.equal(calls.includes("real_analysis_start"), false);
+    console.log("PASS");
   }
-  console.log("PASS");
 } catch (e) {
   console.log((await page.locator("body").innerText()).slice(-640));
   await page.screenshot({ path: join(dir, "failure.png") });

@@ -1,6 +1,7 @@
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
+import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
@@ -511,6 +512,18 @@ function ResearchPage() {
   );
   const [defaultPreflop, setDefaultPreflop] = useState<PreflopStudySource>();
   const [preflopReady, setPreflopReady] = useState(false);
+  const [residentSession, setResidentSession] = useState<ResidentKey | undefined>(() => {
+    const match = /^#gpu=([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(location.hash);
+    return match ? { id: match[1], manifest: match[2] } : undefined;
+  });
+  function showResident(key?: ResidentKey) {
+    const target = new URL(location.href);
+    target.hash = key ? `gpu=${key.id}.${key.manifest}` : "";
+    if (key) stashEditor();
+    else setInputsCollapsed(false);
+    window.history.replaceState(window.history.state, "", target);
+    setResidentSession(key);
+  }
   const [residentFlop, setResidentFlop] = useState<
     boolean | "driver" | "python"
   >(false);
@@ -2553,6 +2566,15 @@ function ResearchPage() {
         <a href={accessError ? "/play" : "/solver"}>返回作答</a>
       </main>
     );
+  if (residentSession && residentFlop === true && !practiceSource && !handStudy.handId)
+    return (
+      <main className={`${s.page} riverline-study riverline-hu-product hu-compact-mode`}
+        data-hu-visual={coral ? (night ? "matte" : "day") : huVisual}
+        data-hu-skin={coral ? "coral" : skin} data-four-color>
+        <ResidentStudy session={residentSession} onExit={() => showResident()}
+          appearance={<>{themeSwitch}<ProductAppearanceToggle /></>} />
+      </main>
+    );
   return (
     <main
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
@@ -3344,6 +3366,7 @@ function ResearchPage() {
             onClose={() => setInputsCollapsed(true)}
             onTemplate={loadTemplate}
             residentFlop={!practiceSource && !handStudy.handId && residentFlop}
+            onOpenResident={showResident}
             onSave={() => void run(() => saveStudy(false))}
             onPreflight={() =>
               void run(async () => {

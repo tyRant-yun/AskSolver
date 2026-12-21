@@ -66,6 +66,7 @@ export type HuPriorAction = {
 };
 type Props = {
   archive?: {
+    resident?: boolean;
     canSwitch: boolean;
     terminalEv?: [number | null, number | null];
     identity: string;
@@ -302,7 +303,7 @@ export function HuResearchWorkbench(e: Props) {
       setPicker(dealKey);
   }, [study, walk, boardKey, e.error, e.kind, e.loading, canDeal, dealKey]);
   const studyViews = Ts.filter(
-    ([name]) => !e.preflop || name === "strategy" || name === "ranges",
+    ([name]) => e.archive?.resident ? name !== "ev" && name !== "report" : !e.preflop || name === "strategy" || name === "ranges",
   );
   const viewButtons = k.useRef<Partial<Record<Tab, HTMLButtonElement>>>({});
   const [comparisonFocus, setComparisonFocus] = k.useState(false);
@@ -411,7 +412,7 @@ export function HuResearchWorkbench(e: Props) {
       );
     }, [m, C, e.loading, e.error, e.kind, x]));
   const inspectionKey = C + ":" + e.player;
-  const decisions = !e.preflop && !!e.solution;
+  const decisions = !e.preflop && !!(e.solution || e.archive?.resident);
   const horizontal = orientation === "top";
   const rightSummary = horizontal || decisions;
   const moveLine = () => setOrientation(horizontal ? "left" : "top");
@@ -715,8 +716,8 @@ export function HuResearchWorkbench(e: Props) {
                 <strong>{Cs(picked.equity)}</strong>
               </span>
               <span>
-                <small>期望值 EV</small>
-                <strong>{ws(picked.evBb)}</strong>
+                <small>{e.archive?.resident?"自身到达":"期望值 EV"}</small>
+                <strong>{e.archive?.resident?Cs(picked.ownReachWeight):ws(picked.evBb)}</strong>
               </span>
             </div>
           ) : (
@@ -737,14 +738,14 @@ export function HuResearchWorkbench(e: Props) {
         {showActions && picked && (
           <table
             aria-label={
-              e.preflop ? "关注组合逐行动频率" : "关注组合逐行动频率与 EV"
+              e.preflop || e.archive?.resident ? "关注组合逐行动频率" : "关注组合逐行动频率与 EV"
             }
           >
             <thead>
               <tr>
                 <th>行动</th>
                 <th>单手频率</th>
-                {!e.preflop && <th>行动 EV</th>}
+                {!e.preflop && !e.archive?.resident && <th>行动 EV</th>}
               </tr>
             </thead>
             <tbody>
@@ -773,7 +774,7 @@ export function HuResearchWorkbench(e: Props) {
                       )}
                     {Cs(picked.allocation?.[index])}
                   </td>
-                  {!e.preflop && <td>{ws(picked.actionEvBb?.[index])}</td>}
+                  {!e.preflop && !e.archive?.resident && <td>{ws(picked.actionEvBb?.[index])}</td>}
                 </tr>
               ))}
             </tbody>
@@ -828,7 +829,7 @@ export function HuResearchWorkbench(e: Props) {
                   aria-label={"关注 " + item.combo}
                   onClick={() => e.onInspect(item.combo)}
                 >
-                  {e.preflop ? "关注" : ws(item.row.evBb)}
+                  {e.preflop || e.archive?.resident ? "关注" : ws(item.row.evBb)}
                 </button>
               )}
             </article>
@@ -1057,7 +1058,7 @@ export function HuResearchWorkbench(e: Props) {
                   {!e.preflop && (
                     <>
                       <option value={`strategy-slots`}>策略 · 组合槽位</option>
-                      <option value={`strategy-ev`}>{`策略 + EV`}</option>
+                      {!e.archive?.resident && <option value={`strategy-ev`}>{`策略 + EV`}</option>}
                     </>
                   )}
                   {<option value={`weight`}>{`范围占比`}</option>}
@@ -1067,7 +1068,7 @@ export function HuResearchWorkbench(e: Props) {
                   {!e.preflop && (
                     <>
                       {<option value={`equity`}>{`权益`}</option>}
-                      {<option value={`ev`}>{`EV`}</option>}
+                      {!e.archive?.resident && <option value={`ev`}>{`EV`}</option>}
                     </>
                   )}
                 </select>
@@ -1372,7 +1373,7 @@ export function HuResearchWorkbench(e: Props) {
                                   >
                                     <option value="weight">范围占比</option>
                                     <option value="equity">权益</option>
-                                    <option value="ev">EV</option>
+                                    {!e.archive?.resident&&<option value="ev">EV</option>}
                                   </select>
                                 )}
                               </header>
@@ -1508,6 +1509,7 @@ export function HuResearchWorkbench(e: Props) {
                           />
                         ) : (
                           <RangeDistributionChart
+                            equityOnly={e.archive?.resident}
                             compact
                             series={se}
                             quality={oe?.data?.quality}

@@ -2272,6 +2272,9 @@
     .hu-center [aria-label="合法公共牌"] > div {
       display: grid !important;
       grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
+      &[data-suit-rows] {
+        grid-template-columns: repeat(13, minmax(39px, 1fr)) !important;
+      }
       gap: 4px !important;
       > button {
         min-height: 0 !important;

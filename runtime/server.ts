@@ -480,6 +480,7 @@ export function startRuntime(
       });
     }
   });
+  server.once("close", () => resident?.close());
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(process.env.RIVERLINE_PORT ?? 5174),

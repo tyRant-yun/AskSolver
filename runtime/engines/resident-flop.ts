@@ -1,7 +1,10 @@
 import { execFile } from "node:child_process";
+import { residentReader } from "./resident-reader.ts";
+import { residentPosition } from "./resident-position.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   mkdir,
+  stat,
   readFile,
   writeFile,
   readdir,
@@ -282,7 +285,11 @@ async function call(install: Installation, timeout: number, ...args: string[]) {
     if (typeof raw === "string") {
       try {
         const err = JSON.parse(raw);
-        if (err?.protocol === protocol && err.ok === false) reason = err.code;
+        if (err?.protocol === protocol && err.ok === false) {
+          reason = err.code;
+          if (args[0] === "preflight" && reason === "gpu-out-of-memory")
+            return { stdout: raw };
+        }
       } catch {
         /* untrusted output */
       }
@@ -296,6 +303,13 @@ async function call(install: Installation, timeout: number, ...args: string[]) {
     );
   });
   const reply = JSON.parse(stdout);
+  if (
+    args[0] === "preflight" &&
+    reply?.protocol === protocol &&
+    reply.ok === false &&
+    reply.code === "gpu-out-of-memory"
+  )
+    return reply;
   if (reply?.protocol !== protocol || reply.ok !== true)
     throw Error("CUDA_INVALID_REPLY");
   return reply;
@@ -347,6 +361,7 @@ const pageResult = z.discriminatedUnion("kind", [
   }),
 ]);
 type Receipt = z.infer<typeof receiptSchema>;
+export type ResidentPage = z.infer<typeof pageResult>;
 type Step = z.infer<typeof step>;
 
 async function query(
@@ -416,10 +431,15 @@ export async function solveResidentFlop(
   await writeFile(input, plan.wire, { flag: "wx" });
   let check;
   try {
-    check = residentAdmission(
-      await call(install, plan.timeout, "preflight", input, ...flags),
-      plan,
+    const admission = await call(
+      install,
+      plan.timeout,
+      "preflight",
+      input,
+      ...flags,
     );
+    if (!admission.ok) throw Error("CUDA_OVER_BUDGET");
+    check = residentAdmission(admission, plan);
   } catch (error) {
     await unlink(input);
     await rmdir(directory);
@@ -485,9 +505,33 @@ export async function solveResidentFlop(
     query: (path: Step[], start = 0) => query(install, archive, r, path, start),
   };
 }
+const replay = z
+  .object({
+    id: z.string().uuid(),
+    manifest: digest,
+    vramCapBytes: positive.max(10240 * MiB),
+    rounds: positive.max(dcfrMaxRounds),
+    profile: request.shape.profile,
+    targetHalfPct: target.optional(),
+    maxSeconds: positive,
+  })
+  .strict();
 const command = z.discriminatedUnion("op", [
-  z.object({ op: z.literal("plan"), request }).strict(),
-  z.object({ op: z.literal("solve"), request }).strict(),
+  z.object({ op: z.literal("catalog") }).strict(),
+  z
+    .object({
+      op: z.literal("study"),
+      id: z.string().uuid(),
+      manifest: digest,
+      path: pathSchema,
+    })
+    .strict(),
+  z
+    .object({ op: z.literal("plan"), request: z.union([request, replay]) })
+    .strict(),
+  z
+    .object({ op: z.literal("solve"), request: z.union([request, replay]) })
+    .strict(),
   z
     .object({
       op: z.literal("query"),
@@ -499,6 +543,9 @@ const command = z.discriminatedUnion("op", [
     .strict(),
 ]);
 function view(id: string, r: Receipt, page: z.infer<typeof pageResult>) {
+  return { ...summary(id, r), page };
+}
+function summary(id: string, r: Receipt) {
   return {
     id,
     manifest: r.manifestSha256,
@@ -511,7 +558,6 @@ function view(id: string, r: Receipt, page: z.infer<typeof pageResult>) {
     nodes: r.publicNodes,
     peak: r.memory.local_peak,
     averageStorage: r.averageStorage ?? "fp32",
-    page,
   };
 }
 export type ResidentView = ReturnType<typeof view>;
@@ -525,31 +571,40 @@ async function estimate(install: Installation, raw: unknown, folder: string) {
   const file = join(folder, randomUUID() + ".json");
   await writeFile(file, plan.wire, { flag: "wx" });
   try {
-    const result = preflight
-      .omit({ device: true })
-      .extend({
-        admission: z.literal("not-evaluated"),
-        fp32TableBytes: positive,
-      })
-      .parse(
-        await call(
-          install,
-          plan.timeout,
-          "plan",
-          file,
-          "--cap",
-          String(plan.vramCapBytes),
-          "--timeout",
-          String(plan.timeout),
-        ),
-      );
+    const rawReply = await call(
+      install,
+      plan.timeout,
+      "preflight",
+      file,
+      "--cap",
+      String(plan.vramCapBytes),
+      "--timeout",
+      String(plan.timeout),
+    );
+    const result = rawReply.ok
+      ? residentAdmission(rawReply, plan)
+      : preflight
+          .extend({
+            availableBytes: z.number().int(),
+            code: z.literal("gpu-out-of-memory"),
+          })
+          .parse(rawReply);
+    const available = Math.min(
+      plan.vramCapBytes,
+      Math.min(result.device.cudaFreeBytes, result.device.nvmlFreeBytes) -
+        result.reserveBytes,
+    );
     if (
       result.inputSha256 !== plan.inputSha256 ||
-      result.limitBytes !== plan.vramCapBytes
+      result.limitBytes !== plan.vramCapBytes ||
+      available !== result.availableBytes ||
+      !result.fp32TableBytes
     )
       throw Error("CUDA_PREFLIGHT_REJECTED");
     return {
+      supported: rawReply.ok === true,
       nodes: result.publicNodes,
+      availableMiB: Math.max(0, Math.floor(available / MiB)),
       requiredMiB: Math.ceil(
         (result.estimatedGpuBufferBytes + result.runtimeMarginBytes) / MiB,
       ),
@@ -560,53 +615,206 @@ async function estimate(install: Installation, raw: unknown, folder: string) {
   }
 }
 
-// Dedicated local archives. Never register incomplete policy reports as StudyBundle objects.
+async function metadata(dir: string) {
+  const r = receiptSchema.parse(
+    JSON.parse(await readFile(join(dir, "receipt.json"), "utf8")),
+  );
+  const wire = await readFile(join(dir, "frozen.json"));
+  if (r.inputSha256 !== hash(wire)) throw Error("CUDA_REOPEN_FAILED");
+  const input = z
+    .object({
+      board: z.array(card).length(3),
+      pot: positive,
+      stack: positive,
+      ranges: z.array(z.record(z.string(), z.number().min(0).max(1))).length(2),
+    })
+    .parse(JSON.parse(wire.toString()));
+  return { r, input, wire };
+}
+// Only the frozen input can be reused across builds. Round trip it through
+// the current validator and reject any change to the original game.
+async function replayInput(folder: string, params: z.infer<typeof replay>) {
+  const { r, input, wire } = await metadata(join(folder, params.id));
+  if (r.manifestSha256 !== params.manifest) throw Error("CUDA_REOPEN_FAILED");
+  const { minBet, streetMenus } = z
+    .object({
+      minBet: positive,
+      streetMenus: z.record(
+        z.string(),
+        z.array(z.object({ bet: z.string(), raise: z.string() })).length(2),
+      ),
+    })
+    .parse(JSON.parse(wire.toString()));
+  for (const sides of Object.values(streetMenus))
+    for (const side of sides) {
+      if (side.raise)
+        side.raise = side.raise
+          .split(",")
+          .map((token) => "@1:" + token)
+          .join(",");
+    }
+  const restored = request.parse({
+    profile: params.profile,
+    targetHalfPct: params.targetHalfPct,
+    minBetCbb: minBet,
+    vramCapBytes: params.vramCapBytes,
+    input: {
+      caseId: "resident-flop",
+      schemaVersion: 8,
+      ...input,
+      streetMenus,
+      locks: [],
+      limits: {
+        maxSeconds: params.maxSeconds,
+        maxMemoryBytes: 2147483648,
+        maxIterations: params.rounds,
+        targetExploitability: 0,
+      },
+    },
+  });
+  if (freezeResidentFlop(restored).inputSha256 !== r.inputSha256)
+    throw Error("CUDA_REOPEN_FAILED");
+  return restored;
+}
+async function catalog(folder: string, install: Installation) {
+  const ids = await readdir(folder, { withFileTypes: true }).catch((e) => {
+    if (e.code === "ENOENT") return [];
+    throw e;
+  });
+  const entries = [];
+  for (const entry of ids) {
+    if (
+      !entry.isDirectory() ||
+      !z.string().uuid().safeParse(entry.name).success
+    )
+      continue;
+    try {
+      const { r, input } = await metadata(join(folder, entry.name));
+      const { mtimeMs } = await stat(join(folder, entry.name, "receipt.json"));
+      entries.push({
+        id: entry.name,
+        manifest: r.manifestSha256,
+        board: input.board,
+        pot: input.pot,
+        stack: input.stack,
+        counts: input.ranges.map(
+          (side) => Object.values(side).filter((w) => w > 0).length,
+        ),
+        cap: Math.ceil(r.limitBytes / MiB),
+        limit: r.schedule?.limit ?? r.gpu.rounds,
+        target: r.schedule?.targetHalfPct ?? null,
+        rounds: r.gpu.rounds,
+        algorithm: r.algorithm === dcfr ? "DCFR" : "CFR+",
+        compatible:
+          !!install.sourceCommit && install.buildSha256 === r.buildSha256,
+        mtimeMs,
+      });
+    } catch {
+      /* skipped incomplete solve */
+    }
+  }
+  return entries.sort((a, b) => b.mtimeMs - a.mtimeMs);
+}
+export type ResidentCatalog = Awaited<ReturnType<typeof catalog>>;
+export type ResidentStudyView = Omit<ResidentView, "page"> & {
+  position: Awaited<ReturnType<typeof residentPosition>>;
+};
+
+// Keep archives separate from CPU solution bundles. No per-hand EV is stored.
 export function residentApi(install: Installation, workspace: string) {
   let busy = false;
+  let reader: ReturnType<typeof residentReader> | undefined;
   const folder = join(workspace, "resident-flop-v1");
-  return async (raw: unknown) => {
+  const api = async (raw: unknown) => {
     const cmd = command.parse(raw);
+    if (cmd.op === "catalog") return catalog(folder, install);
+    if (!install.sourceCommit) throw Error("CUDA_ARCHIVE_OUTDATED");
     if (busy) throw Error("CUDA_BUSY");
     busy = true;
     try {
-      if (cmd.op === "plan")
-        return await estimate(install, cmd.request, folder);
-      if (cmd.op === "solve") {
+      if (cmd.op === "plan" || cmd.op === "solve") {
+        const current =
+          "input" in cmd.request
+            ? cmd.request
+            : await replayInput(folder, cmd.request);
+        if (cmd.op === "plan") return await estimate(install, current, folder);
+        reader?.close();
         const id = randomUUID();
         await mkdir(folder, { recursive: true });
         const result = await solveResidentFlop(
           install,
-          cmd.request,
+          current,
           join(folder, id),
         );
         return view(id, result.receipt, await result.query([]));
       }
       await verifyInstall(install);
-      const dir = join(folder, cmd.id);
-      const r = receiptSchema.parse(
-        JSON.parse(await readFile(join(dir, "receipt.json"), "utf8")),
-      );
+      const dir = join(folder, cmd.id),
+        archive = join(dir, "policy.rlp");
+      const { r, input } = await metadata(dir);
       checkStorage(r, r.averageStorage, r.gpu.state_bytes);
       verifyTraining(r, {
         algorithm: r.algorithm,
         rounds: r.schedule?.limit ?? r.gpu.rounds,
         targetHalfPct: r.schedule?.targetHalfPct ?? undefined,
       });
+      if (r.buildSha256 !== install.buildSha256)
+        throw Error("CUDA_ARCHIVE_OUTDATED");
       if (
-        (!install.sourceCommit && !!r.schedule) ||
         (r.averageStorage && !install.riverBinary16) ||
-        r.manifestSha256 !== cmd.manifest ||
-        r.buildSha256 !== install.buildSha256 ||
-        r.inputSha256 !== hash(await readFile(join(dir, "frozen.json")))
+        r.manifestSha256 !== cmd.manifest
       )
         throw Error("CUDA_REOPEN_FAILED");
-      return view(
-        cmd.id,
-        r,
-        await query(install, join(dir, "policy.rlp"), r, cmd.path, cmd.start),
-      );
+      if (cmd.op === "query")
+        return view(
+          cmd.id,
+          r,
+          await query(install, archive, r, cmd.path, cmd.start),
+        );
+      if (
+        !reader ||
+        reader.closed ||
+        reader.archive !== archive ||
+        reader.manifest !== cmd.manifest
+      ) {
+        reader?.close();
+        reader = residentReader(install, archive, cmd.manifest, protocol);
+      }
+      const session = reader;
+      if (
+        JSON.stringify(receiptSchema.parse(await session.ready)) !==
+        JSON.stringify(r)
+      ) {
+        session.close();
+        throw Error("CUDA_REOPEN_FAILED");
+      }
+      const position = await residentPosition(input, cmd.path, async (path) => {
+        const read = async (start: number) => {
+          const page = pageResult.parse(await session.read(path, start));
+          if (JSON.stringify(page.path) !== JSON.stringify(path))
+            throw Error("CUDA_QUERY_BINDING_FAILED");
+          return page;
+        };
+        const first = await read(0);
+        if (first.kind === "decision") {
+          while (first.rows.length < first.counts[first.actor]) {
+            const next = await read(first.rows.length);
+            if (
+              next.kind !== "decision" ||
+              next.actor !== first.actor ||
+              !next.rows.length ||
+              JSON.stringify(first.actions) !== JSON.stringify(next.actions)
+            )
+              throw Error("CUDA_QUERY_BINDING_FAILED");
+            first.rows.push(...next.rows);
+          }
+        }
+        return first;
+      });
+      return { ...summary(cmd.id, r), position } satisfies ResidentStudyView;
     } finally {
       busy = false;
     }
   };
+  return Object.assign(api, { close: () => reader?.close() });
 }
