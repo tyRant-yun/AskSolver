@@ -1,0 +1,46 @@
+WEBVTT
+
+00:00:00.050 --> 00:00:03.940
+The river is the J♦. With A♣ Q♣, do you check or bet?
+
+00:00:04.050 --> 00:00:08.940
+Set the board, a 10 bb pot and 30 bb effective stacks.
+
+00:00:09.050 --> 00:00:12.940
+Set the out-of-position range, then switch to the player in position.
+
+00:00:13.050 --> 00:00:16.940
+In this example the two ranges contain 377 and 264 combos.
+
+00:00:17.050 --> 00:00:21.940
+Give the first player three sizes: 33%, 75% and 125% of the pot.
+
+00:00:22.050 --> 00:00:25.940
+Run preflight and start the CPU solve. The wait is edited out.
+
+00:00:26.050 --> 00:00:29.940
+Select AQs in the strategy grid to inspect each suited combo.
+
+00:00:30.050 --> 00:00:35.940
+For A♣ Q♣, compare how often each action is taken and its EV.
+
+00:00:36.050 --> 00:00:39.940
+Start with a 3.3 bb bet. How does the other player respond?
+
+00:00:40.050 --> 00:00:44.940
+The player in position calls 72.8% of the time across their range.
+
+00:00:45.050 --> 00:00:47.940
+Go back to the same decision and bet 12.5 bb instead.
+
+00:00:48.050 --> 00:00:51.940
+In this solution, the calling frequency drops to 41.5%.
+
+00:00:52.050 --> 00:00:56.940
+Return to the root and open Details to compare equity distributions.
+
+00:00:57.050 --> 00:00:59.940
+Save the study to pick it up later.
+
+00:01:00.050 --> 00:01:03.940
+Reopen this hand under My Studies and Ranges.

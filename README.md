@@ -1,15 +1,15 @@
-# Riverline Poker Coach
+# Riverline
 
 Windows 候选构建先读[产品基线与发布验收](docs/product-release-baseline.md)。
 
-Riverline 是用于单挑（HU）翻后研究与练习的 Windows 工作台。本仓维护产品源码、[中英文官网](site/index.html)、[上手示例](site/quick-start.md)和[发布流程](docs/site-release.md)。
+Riverline 是用于单挑（HU）翻后研究与练习的 Windows 工作台。本仓维护产品源码、[中文官网](https://tyrant-yun.github.io/riverline/) · [English](https://tyrant-yun.github.io/riverline/en/)、[上手示例](site/quick-start.md)和[发布流程](docs/site-release.md)。
 
-- **下载 Windows x64 · GPU Beta：** [预览版 4、下载与 SHA-256](https://github.com/tyRant-yun/poker_coach/releases/tag/v0.1.0-preview.4) · [安装与 GPU 依赖](site/windows-installation.md)。含 HU / 6-max 翻前位置与双方范围编辑，翻后求解仍限两人。默认仍可使用 CPU；GPU Beta 需要兼容的 NVIDIA 驱动和受信任的 64 位 CPython。
+- **下载 Windows 11 x64 预览版** · [预览版 4、下载与 SHA-256](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0-preview.4) · [安装与 GPU 依赖](site/windows-installation.md)。含 HU / 6-max 翻前位置与双方范围编辑，翻后求解仍限两人。默认使用 CPU。可选 GPU Beta 需要兼容的 NVIDIA 驱动和受信任的 64 位 CPython。官网演示包含新版工作台和开发环境中的练习流程，公开包以发布说明为准。
 - **开发此仓：** 从[运行与使用](docs/running.md)和[架构与组件边界](docs/repository-boundaries.md)开始。源码主分支、公开发布包和本地候选是不同的版本线；不要用本地候选的验收结果说明主分支或用户下载的版本。
 
 | 仓库 | 职责 |
 | --- | --- |
-| poker_coach（此仓） | 工作台 UI、业务作业、工作区及存档、官网与发布说明 |
+| riverline（此仓） | 工作台 UI、业务作业、工作区及存档、官网与发布说明 |
 | [riverline-solver](https://github.com/tyRant-yun/riverline-solver) | Solver 源码、算法、原生解格式、求解与查询、基准 |
 | [riverline-bot](https://github.com/tyRant-yun/riverline-bot) | Bot、策略包格式与读取、翻前数据组织及评估 |
 | [riverline-releases](https://github.com/tyRant-yun/riverline-releases) | 兼容既有预览版下载、校验和及历史链接 |
