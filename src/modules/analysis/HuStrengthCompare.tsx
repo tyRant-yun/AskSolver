@@ -1,3 +1,4 @@
+import { StudyHelp } from "./StudyHelp";
 import { useMemo } from "react";
 import { probabilityLabel } from "../play/probability-label";
 import "./study-comparison.css";
@@ -105,7 +106,12 @@ export function HuStrengthCompare({
   return (
     <section className="hu-strength-compare" aria-label="双方牌力对照">
       <div className="hu-strength-tools">
-        <span>按各席当前范围的条件概率加权。选择占比查看组合。</span>
+        <StudyHelp label="牌力占比">
+          <p>按各席当前范围的条件概率加权。点击占比查看组合。</p>
+          {board.length < 5 && (
+            <p>同一组合可有多种听牌，任意直接听牌只计一次。</p>
+          )}
+        </StudyHelp>
         {selection && (
           <button type="button" onClick={() => onSelection()}>
             清除牌力选择
@@ -117,12 +123,7 @@ export function HuStrengthCompare({
       )}
       {table("made", "成牌", made)}
       {board.length === 3 || board.length === 4 ? (
-        <>
-          {table("draws", "听牌", comparisonDrawLabels)}
-          <p className="hu-strength-draw-note">
-            同一组合可能有多种听牌。「任意直接听牌」对每个组合只计一次。
-          </p>
-        </>
+        <>{table("draws", "听牌", comparisonDrawLabels)}</>
       ) : null}
     </section>
   );

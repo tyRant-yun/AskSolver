@@ -60,8 +60,8 @@ export function HuReportPlot({ rows, onOpen }: Props) {
           </select>
         </label>
         <small>
-          {isEv ? "零线居中 · 正负 EV（bb）" : "纵轴 0–100%"} ·
-          灰纹是缺失或不适用，不等于 0。
+          {isEv ? "EV（bb）· 零线居中" : "0–100%"}
+          {rows.some((row) => status(row) !== "已查询") && " · 灰纹缺值"}
         </small>
       </div>
       {focus && (

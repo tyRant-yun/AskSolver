@@ -397,17 +397,17 @@ export function ResultMatrix({
           (metric === "strategy" ? (
             heightView ? (
               heightView.mode === "full" ? (
-                "满格高度：只给当前合法且有策略的牌绘色，横向色段仍是实际行动频率。"
+                "有策略的牌类满格显示 · 色段宽度为行动频率"
               ) : (
-                "高度：自身到达权重；横向：当前行动频率。" +
+                "高度按自身到达权重 · 宽度按行动频率 · " +
                 (heightView.mode === "normalized"
                   ? " 最高 " +
                     formatEntryReach(heightView.classMaximum) +
-                    " 满格，数值未归一化。"
+                    " 满格，保留原值"
                   : " 100% 满格。")
               )
             ) : (
-              "色长为行动频率。红色下注／加注，绿色过牌／跟注，蓝色弃牌。"
+              "红 下注或加注　绿 过牌或跟注　蓝 弃牌"
             )
           ) : metric === "weight" ? (
             "浅 → 深：当前条件分布中的牌类占比；低于0.1%为白色，原始权重保留。"

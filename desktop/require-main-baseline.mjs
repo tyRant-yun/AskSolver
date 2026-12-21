@@ -2,7 +2,10 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
-const expectedRepo = "tyRant-yun/poker_coach";
+const expectedRepo = "tyRant-yun/riverline";
+export function isProductOrigin(origin) {
+  return ["https://github.com/" + expectedRepo, "https://github.com/" + expectedRepo + ".git", "git@github.com:" + expectedRepo + ".git"].includes(origin);
+}
 const commit = /^[0-9a-f]{40}$/;
 
 export function checkProductReleaseBaseline({expected, local, remote, dirty, ignored, srcTree}) {
@@ -21,7 +24,7 @@ export function checkProductReleaseBaseline({expected, local, remote, dirty, ign
 export function readProductReleaseBaseline(root, expected) {
   const git = (...args) => execFileSync("git", args, {cwd:root,encoding:"utf8"}).trim();
   const origin = git("remote","get-url","origin");
-  if (!/^(?:https:\/\/github\.com\/|git@github\.com:)tyrant-yun\/poker_coach(?:\.git)?$/i.test(origin)) {
+  if (!isProductOrigin(origin)) {
     throw Error("Release blocked: origin is not the canonical product repository.");
   }
   const remote = execFileSync("gh",["api", "repos/"+expectedRepo+"/git/ref/heads/main","--jq",".object.sha"],

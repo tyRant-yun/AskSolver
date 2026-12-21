@@ -2569,7 +2569,7 @@ function ResearchPage() {
       data-four-color={fisherLayout || undefined}
     >
       {fisherCompact ? (
-        <>
+        <div className="study-command-row">
           <header className="hu-product-nav">
             <a href="/solver/real" className="hu-product-brand">
               riverline
@@ -2628,6 +2628,9 @@ function ResearchPage() {
               )}
             </div>
             <div className="hu-compact-actions" data-reference={referenceOnly}>
+              {fisherCompact && !fixedEditor && message?.startsWith("独立研究已保存") && (
+                <span className="study-saved" role="status" title={message}>已保存</span>
+              )}
               {referenceOnly && (
                 <span className="hu-reference-status">只读解库</span>
               )}
@@ -2692,7 +2695,7 @@ function ResearchPage() {
               )}
             </div>
           </header>
-        </>
+        </div>
       ) : (
         <>
           <ProductNav onLeaveStudy={referenceOnly ? undefined : stashEditor} />
@@ -3258,7 +3261,7 @@ function ResearchPage() {
             </div>
           </details>
         )}
-        {message && !fixedEditor && (
+        {message && !fixedEditor && !(fisherCompact && message.startsWith("独立研究已保存")) && (
           <div
             className={`${s.notice}${fisherCompact ? (/独立研究已保存|失败|错误|无法|不允许/.test(message) ? " hu-save-toast" : " hu-notice-offscreen") : ""}`}
             role="status"
@@ -3678,6 +3681,35 @@ function ResearchPage() {
                       }}
                       onInspect={setHero}
                       onRefresh={() => setQueryTick((n) => n + 1)}
+                      branch={{
+                        read: async (depth) => {
+                          const prefix = currentPath.slice(0, depth);
+                          const epoch = nodeEpoch.current;
+                          const parent = await invoke<Query>(
+                            multiStreet ? "real_turn_solution_query" : "real_solution_query",
+                            {solutionId: solution.ref.id, path: prefix, player: 0, offset: 0, limit: 1, inRangeOnly: true},
+                          );
+                          if (nodeEpoch.current !== epoch || restricted.current ||
+                              parent.solution.id !== solution.ref.id ||
+                              parent.solution.contentHash !== solution.ref.contentHash ||
+                              JSON.stringify(parent.node.path) !== JSON.stringify(prefix) ||
+                              parent.node.actor === null || parent.node.terminal ||
+                              parent.node.kind !== "decision") return;
+                          return {actor:parent.node.actor,actions:parent.node.actions,
+                            context:nodeActionSizeContext(solution.queryModel,parent.node,displayBlind)};
+                        },
+                        replace: (depth,index,actionText) => {
+                          if (!query || queryLoading || matrixLoading || nodeError ||
+                              depth < 0 || depth >= currentPath.length) return;
+                          setQuery(undefined);
+                          desiredSave.current = "";
+                          setReportView(undefined);
+                          if(multiStreet) setTurnPath([...turnPath.slice(0,depth),{kind:"action",index}]);
+                          else setPath([...path.slice(0,depth),index]);
+                          setPathLabels([...pathLabels.slice(0,depth),actionText]);
+                          setOffset(0);
+                        },
+                      }}
                       onDepth={(depth) => {
                         if (depth === currentPath.length) return;
                         setQuery(undefined);
@@ -3883,9 +3915,9 @@ function ResearchPage() {
                       chance={
                         query?.node.kind === "chance" ? (
                           <section className={s.chance} aria-label="合法公共牌">
-                            <p className={s.muted}>
-                              — 为不可读；0% 为当前范围中不可能。
-                            </p>
+                            {query.node.chanceCards?.some(c => !c.probability) && (
+                              <p className={s.muted}>— 缺少概率 · 0% 无法到达</p>
+                            )}
                             <div className={s.chanceCards}>
                               {query.node.chanceCards?.map((c) => (
                                 <button

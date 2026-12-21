@@ -256,15 +256,9 @@ export function HuEquityBuckets({
               )}
             </div>
           )}
-          <small>
-            柱高为此席范围占比。
-            {actor !== player
-              ? "非行动方仅显示权益分布。"
-              : "颜色表示桶内行动频率。"}
-            {known < total - 1e-9
-              ? ` 未知权益权重 ${pct((total - known) / total)} 未入桶。`
-              : ""}
-          </small>
+          {known < total - 1e-9 && (
+            <small>未入桶的未知权益权重 {pct((total - known) / total)}</small>
+          )}
         </>
       )}
     </section>
