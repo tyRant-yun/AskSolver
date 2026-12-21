@@ -2222,47 +2222,331 @@
         border-left: 1px solid var(--rl-rule) !important;
       }
     }
-    .hu-inspector .hu-scroll .hu-combos[data-live] {
-      align-content: start !important;
-      grid-auto-rows: minmax(min-content, 1fr) !important;
-      max-height: none !important;
-      flex: 0 0 auto !important;
-      article {
+    /* The table must not push the inspector out of the workbench on short
+       screens. In the top layout it shares the action strip's row. */
+    @media (max-height: 960px) {
+      &[data-line="top"]:is([data-table="wide"], [data-table="closed"]):has(
+          .spot-line
+        ) {
+        --table-span: clamp(396px, 34vw, 520px);
+        .hu-path.spot-line {
+          margin-right: calc(var(--table-span) + 7px) !important;
+        }
+        .hu-right .hu-table {
+          position: absolute !important;
+          inset: 0 0 auto auto !important;
+          width: var(--table-span) !important;
+          height: var(--spot-height) !important;
+        }
+      }
+      &:is([data-table="wide"], [data-table="closed"]):has(.spot-line)
+        .hu-right
+        .hu-table {
+        padding: 3px 6px !important;
+        gap: 2px !important;
+        grid-template-rows: auto auto !important;
         align-content: center !important;
-        grid-template-rows: auto !important;
-        grid-auto-rows: auto !important;
-        min-height: 0 !important;
-        row-gap: 4px !important;
-        padding: 6px !important;
+        .hu-players {
+          height: auto !important;
+          margin: 0 !important;
+        }
+        .hu-players button {
+          height: auto !important;
+          min-height: 26px !important;
+          font-size: 12px !important;
+          line-height: 15px !important;
+        }
+        .hu-felt {
+          min-height: 0 !important;
+          height: auto !important;
+          flex-direction: row !important;
+          gap: 6px !important;
+          padding: 3px !important;
+          [data-suit] {
+            height: 32px !important;
+            width: 24px !important;
+            font-size: 14px !important;
+          }
+          .hu-community small {
+            font-size: 12px !important;
+          }
+        }
       }
-      article > span:nth-child(2) .combo-eq {
-        padding-top: 0 !important;
+    }
+    @media (max-height: 710px) {
+      &:has(.spot-line) .hu-right .rl-actions {
+        padding-block: 4px !important;
+        .rl-choice,
+        .rl-choice button {
+          min-height: 27px !important;
+          height: 27px !important;
+          padding-block: 1px !important;
+        }
       }
-      article[data-available="false"] {
-        align-content: center !important;
-      }
-      &:not([data-count="12"]) article {
-        padding: clamp(6px, 1vh, 12px) 7px !important;
-        row-gap: clamp(4px, 0.85vh, 9px) !important;
-        min-height: clamp(76px, 11vh, 118px) !important;
-      }
-      &[data-count="12"] article {
-        row-gap: 2px !important;
-        padding: 4px !important;
-      }
-      @media (min-height: 740px) {
-        &:not([data-count="12"]):has(.hu-inspector-mix) article {
-          min-height: clamp(106px, 15vh, 146px) !important;
+    }
+    /* Measure the actual inspector, including the space taken by the current
+       action menu. Card rows share the remainder after the selected hand. */
+    .hu-inspector .hu-scroll:has(> .hu-combos[data-live]) {
+      container: combo-pane / size;
+      gap: 5px !important;
+      padding-block: 7px !important;
+
+      > .hu-combos[data-live] {
+        container: combo-grid / size;
+        flex: 1 1 0 !important;
+        margin-top: 0 !important;
+        grid-auto-rows: minmax(0, 1fr) !important;
+        min-height: 124px !important;
+        max-height: 302px !important;
+        &[data-count="12"] {
+          min-height: 162px !important;
+          max-height: 340px !important;
+        }
+        article {
+          align-content: center !important;
+          grid-template-rows: auto !important;
+          grid-auto-rows: auto !important;
+          min-height: 0 !important;
+          row-gap: 4px !important;
+          padding: 4px 7px !important;
+        }
+        article > span:nth-child(2) .combo-eq {
+          padding-top: 0 !important;
         }
         &[data-count="12"] article {
-          min-height: clamp(60px, 9vh, 92px) !important;
+          row-gap: 2px !important;
+          padding: 3px 5px !important;
         }
       }
-      @media (max-height: 700px) {
-        article,
-        &:not([data-count="12"]) article {
+
+      @container combo-pane (max-height: 560px) {
+        > .hu-inspector-label {
+          display: flex !important;
+          flex-direction: row !important;
+          align-items: center !important;
+          gap: 8px !important;
+          margin: 0 !important;
+          min-height: 0 !important;
+          flex-wrap: nowrap !important;
+          white-space: nowrap;
+          > b {
+            font-size: 14px !important;
+          }
+          .rl-hand-count {
+            order: 3 !important;
+            font-size: 12px !important;
+            margin-left: auto !important;
+          }
+          .hu-combo-values {
+            display: flex !important;
+            flex: 1 !important;
+            justify-content: space-between !important;
+            gap: 4px !important;
+            margin: 0 !important;
+            padding: 4px 8px !important;
+            min-height: 0 !important;
+            > span {
+              display: flex !important;
+              align-items: center !important;
+              gap: 5px !important;
+              > small {
+                font-size: 11px !important;
+              }
+              > strong {
+                font-size: 14px !important;
+              }
+              &:first-child small {
+                display: none !important;
+              }
+            }
+          }
+        }
+        > table[aria-label*="逐行动"] {
+          margin: 0 !important;
+          :is(th, td) {
+            height: 25px !important;
+            padding: 2px 5px !important;
+            font-size: 12px !important;
+            line-height: 17px !important;
+          }
+        }
+      }
+      @container combo-pane (max-height: 380px) {
+        > table[aria-label*="逐行动"] :is(th, td) {
+          height: 22px !important;
+          padding-block: 1px !important;
+        }
+        > .hu-combos[data-live] {
+          gap: 4px !important;
+        }
+      }
+      /* Three side-by-side action frequencies on very short panes. */
+      @container combo-pane (max-height: 305px) {
+        > table[aria-label*="逐行动"]:has(th:nth-child(2):last-child):not(
+            :has(tbody tr:nth-child(4))
+          ) {
+          display: block !important;
+          thead {
+            position: absolute;
+            clip-path: inset(50%);
+            height: 1px;
+            width: 1px;
+            overflow: hidden;
+          }
+          tbody {
+            display: grid;
+            grid-auto-flow: column;
+            grid-auto-columns: minmax(0, 1fr);
+            gap: 3px;
+          }
+          tr {
+            display: grid;
+          }
+          td {
+            border: 0 !important;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            font-size: 11px !important;
+            text-align: center !important;
+          }
+        }
+      }
+      @container combo-grid (max-height: 275px) {
+        > .hu-combos[data-live]:not([data-count="12"]) article {
+          padding: 4px 6px !important;
+          row-gap: 2px !important;
+          > span:nth-child(2) .combo-eq {
+            display: inline !important;
+            font-size: 11px !important;
+            padding-left: 4px !important;
+          }
+          .study-mix-labels > div {
+            font-size: 11px !important;
+            line-height: 14px !important;
+          }
+          .hu-inspector-mix {
+            height: 6px !important;
+          }
+        }
+      }
+      @container combo-grid (max-height: 228px) {
+        > .hu-combos[data-live][data-count] article {
           row-gap: 1px !important;
-          padding: 3px !important;
+          padding: 2px 5px !important;
+          > button {
+            font-size: 12px !important;
+            min-height: 19px !important;
+          }
+          > span:first-child [data-suit] {
+            height: 20px !important;
+            min-height: 0 !important;
+          }
+          > span:nth-child(2) {
+            font-size: 11px !important;
+            line-height: 15px !important;
+          }
+        }
+        > .hu-combos[data-live]:not([data-count="12"]) article {
+          row-gap: 1px !important;
+          padding-block: 2px !important;
+          .study-mix-labels > div {
+            line-height: 13px !important;
+          }
+        }
+      }
+      /* Keep the hand and focus button on one line even in the narrower
+         left-rail layout. The second line shares space with the strategy bar. */
+      @container combo-grid (max-width: 440px) {
+        > .hu-combos[data-live]:not([data-count="4"]) article {
+          grid-template-columns: minmax(0, 1fr) auto !important;
+          padding-inline: 4px !important;
+          column-gap: 2px !important;
+          > span:first-child [data-suit] {
+            width: 24px !important;
+            min-width: 0 !important;
+            font-size: 12px !important;
+          }
+          > button {
+            grid-area: 1 / 2 !important;
+            font-size: 11px !important;
+            padding: 0 !important;
+            min-height: 18px !important;
+          }
+          > span:nth-child(2) {
+            grid-area: 2 / 1 / 3 / -1 !important;
+            font-size: 11px !important;
+            .combo-eq {
+              display: none !important;
+            }
+          }
+          .study-mix-labels {
+            grid-row: 3 !important;
+          }
+          .hu-inspector-mix {
+            grid-row: 4 !important;
+          }
+        }
+        > .hu-combos[data-live][data-count="12"] article {
+          grid-template-columns: minmax(0, 1fr) 27px !important;
+          .combo-qualifier {
+            display: none;
+          }
+          > span:nth-child(2) {
+            grid-column: 1 !important;
+          }
+          > .hu-inspector-mix {
+            grid-area: 2 / 2 !important;
+          }
+        }
+      }
+      @container combo-pane (max-width: 415px) {
+        > .hu-inspector-label {
+          gap: 3px !important;
+          > b {
+            font-size: 12px !important;
+          }
+          .rl-hand-count {
+            font-size: 11px !important;
+          }
+          .hu-combo-values {
+            padding-inline: 2px !important;
+            > span {
+              gap: 2px !important;
+            }
+            > span > strong {
+              font-size: 12px !important;
+            }
+            > span > small {
+              font-size: 10px !important;
+              letter-spacing: -0.3px;
+            }
+            [data-suit] {
+              width: 22px !important;
+              min-width: 0 !important;
+            }
+          }
+        }
+      }
+      @container combo-grid (max-height: 250px) {
+        > .hu-combos[data-live][data-count="12"] article {
+          grid-template-columns: minmax(0, 1fr) min(30%, 45px) !important;
+          > span:nth-child(2) {
+            grid-area: 2 / 1 !important;
+            font-size: 11px !important;
+            line-height: 15px !important;
+          }
+          > .hu-inspector-mix {
+            grid-area: 2 / 2 !important;
+            height: 6px !important;
+          }
+        }
+      }
+      @container combo-grid (max-height: 194px) {
+        > .hu-combos[data-live]:not([data-count="12"])
+          article
+          .study-mix-labels {
+          display: none !important;
         }
       }
     }

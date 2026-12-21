@@ -193,6 +193,27 @@ try {
     assert.equal(r.averageStorage, undefined);
     assert.equal(r.gpu.state_bytes, r.fp32TableBytes);
     await page.screenshot({ path: join(dir, "flop.png") });
+    const originalViewport = page.viewportSize();
+    await page.setViewportSize({ width: 1280, height: 720 });
+    const pane = study.locator(".hu-inspector .hu-scroll");
+    const cards = pane.locator(".hu-combos article");
+    for (const [name, count] of [
+      ["43s", 4],
+      ["AA", 6],
+      ["AKo", 12],
+    ]) {
+      await study.getByRole("button", { name, exact: true }).first().click();
+      await page.mouse.move(1, 1);
+      await expect(cards).toHaveCount(count);
+      await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
+      assert.ok(
+        await pane.evaluate(
+          (el) => el.scrollTop === 0 && el.scrollHeight <= el.clientHeight + 1,
+        ),
+        name + " should fit without scrolling",
+      );
+    }
+    await page.setViewportSize(originalViewport);
     const bad = await page.request.post(api, {
       headers: { "X-Riverline-Session": session.token },
       data: { op: "query", id, manifest: "0".repeat(64), path: [], start: 0 },

@@ -799,9 +799,12 @@ export function HuResearchWorkbench(e: Props) {
                     : (item.reason ?? undefined)
                 }
               >
-                {item.reachable
-                  ? "条件占比 " + Cs(item.row?.conditionalProbability)
-                  : item.reason}
+                {item.reachable ? (
+                  <>
+                    <span className="combo-qualifier">条件</span>占比{" "}
+                    {Cs(item.row?.conditionalProbability)}
+                  </>
+                ) : item.reason}
                 {item.reachable &&
                   !e.preflop &&
                   item.row?.equity != null &&
