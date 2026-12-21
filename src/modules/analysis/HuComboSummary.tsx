@@ -37,6 +37,7 @@ export function HuInspectorMix({
     return [
       {
         value,
+        name: actionLabel(action, sizeContext).split(" · ")[0],
         label: `${actionLabel(action, sizeContext)} ${pct(value)}`,
         color: actionColor(action, actions),
       },
@@ -45,15 +46,32 @@ export function HuInspectorMix({
   if (!entries.length) return null;
   const text = entries.map(({ label }) => label).join(" / ");
   return (
-    <div className="hu-inspector-mix" role="img" aria-label={text} title={text}>
-      {entries.map(({ label, color, value }) => (
-        <span
-          key={label}
-          aria-hidden="true"
-          style={{ background: color, flexGrow: value }}
-        />
-      ))}
-    </div>
+    <>
+      <div className="study-mix-labels" aria-hidden="true">
+        {entries.map(({ name, color, label, value }) => (
+          <div key={label}>
+            <i style={{ background: color }} />
+            <span className="mix-action" title={label}>{name}</span>
+            <span className="mix-brief" title={label}>{name.replace(/\s*bb$/i,"").replace("至 "," ")}</span>
+            <b>{pct(value)}</b>
+          </div>
+        ))}
+      </div>
+      <div
+        className="hu-inspector-mix"
+        role="img"
+        aria-label={text}
+        title={text}
+      >
+        {entries.map(({ label, color, value }) => (
+          <span
+            key={label}
+            aria-hidden="true"
+            style={{ background: color, flexGrow: value }}
+          />
+        ))}
+      </div>
+    </>
   );
 }
 

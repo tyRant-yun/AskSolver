@@ -1,3 +1,5 @@
+import { RailRange, SpotLine, type BranchControl } from "./SpotLine";
+import "./study-workspace.css";
 import * as k from "react";
 import type { ReactNode } from "react";
 import { Board, ComboCards } from "../../shared/ui";
@@ -111,6 +113,7 @@ type Props = {
   onInspect: (combo: string) => void;
   onContinue: (index: number) => void;
   onDepth: (depth: number) => void;
+  branch?: BranchControl;
   onReport?: () => void;
   report?: ReactNode;
   crossFlopReport?: ReactNode;
@@ -332,7 +335,7 @@ export function HuResearchWorkbench(e: Props) {
     [orientation, setOrientation] = useStudyPreference(
       "riverline.path.v1",
       ["left", "top"],
-      "left",
+      "top",
     ),
     [u, d] = k.useState(!1),
     [comboSlots, setComboSlots] = k.useState(false),
@@ -408,7 +411,10 @@ export function HuResearchWorkbench(e: Props) {
       );
     }, [m, C, e.loading, e.error, e.kind, x]));
   const inspectionKey = C + ":" + e.player;
+  const decisions = !e.preflop && !!e.solution;
   const horizontal = orientation === "top";
+  const rightSummary = horizontal || decisions;
+  const moveLine = () => setOrientation(horizontal ? "left" : "top");
   const [table, setTable] = useStudyPreference(
     "riverline.table.v1",
     ["compact", "wide", "closed"],
@@ -699,7 +705,7 @@ export function HuResearchWorkbench(e: Props) {
           {picked && displayedCombo && !e.preflop ? (
             <div className="hu-combo-values">
               <span>
-                <small>{seat} · 单手</small>
+                <small>当前组合</small>
                 <strong title={displayedCombo}>
                   <ComboCards combo={displayedCombo} />
                 </strong>
@@ -742,7 +748,7 @@ export function HuResearchWorkbench(e: Props) {
               </tr>
             </thead>
             <tbody>
-              {e.actions.map((action, index) => (
+              {actionDisplayOrder(e.actions).map(({ action, index }) => (
                 <tr key={action}>
                   <td>
                     <span
@@ -795,6 +801,14 @@ export function HuResearchWorkbench(e: Props) {
                 {item.reachable
                   ? "条件占比 " + Cs(item.row?.conditionalProbability)
                   : item.reason}
+                {item.reachable &&
+                  !e.preflop &&
+                  item.row?.equity != null &&
+                  Number.isFinite(item.row.equity) && (
+                    <span className="combo-eq">
+                      EQ <b>{Cs(item.row.equity)}</b>
+                    </span>
+                  )}
               </span>
               {D && item.row && !item.reason && (
                 <HuInspectorMix
@@ -843,7 +857,10 @@ export function HuResearchWorkbench(e: Props) {
   return (
     <div
       ref={t}
-      className={"hu-research-workbench" + (horizontal ? " hu-horizontal" : "")}
+      className={
+        "hu-research-workbench" + (rightSummary ? " hu-horizontal" : "")
+      }
+      data-line={horizontal ? "top" : "left"}
       data-table={table}
       data-tab={n}
       aria-label={`HU 正式研究工作台`}
@@ -862,7 +879,98 @@ export function HuResearchWorkbench(e: Props) {
           }}
         />
       )}
-      {
+      {decisions ? (
+        <SpotLine
+          horizontal={horizontal}
+          overview={
+            !horizontal &&
+            e.kind === "decision" &&
+            ee &&
+            !e.loading &&
+            !e.error && (
+              <RailRange
+                rows={e.rows}
+                player={seat}
+                open={
+                  n !== "ranges"
+                    ? () => {
+                        setDetailChart("distribution");
+                        r("ranges");
+                      }
+                    : undefined
+                }
+              />
+            )
+          }
+          labels={e.pathLabels}
+          path={e.turnPath ?? e.path}
+          board={e.board}
+          pot={e.pot}
+          identity={study}
+          title={de}
+          locked={e.loading || !!e.error}
+          live={
+            e.kind === "decision" && e.actor !== null
+              ? { actor: e.actor, actions: e.actions, context: e.sizeContext }
+              : undefined
+          }
+          move={moveLine}
+          back={followHistory}
+          choose={followDecision}
+          redeal={(depth) => {
+            if (!e.turnPath) return;
+            cancelDeal();
+            const prefix = e.turnPath.slice(0, depth);
+            const count = e.turnPath
+              .slice(depth)
+              .filter((step) => step.kind === "deal").length;
+            pendingDeal.current = {
+              study,
+              from: walk,
+              to: JSON.stringify(prefix),
+              board: e.board.slice(0, e.board.length - count).join(","),
+            };
+            e.onDepth(depth);
+          }}
+          branch={
+            e.branch && {
+              read: e.branch.read,
+              replace: (depth, index, label) => {
+                cancelDeal();
+                if (e.turnPath) {
+                  const prefix = e.turnPath.slice(0, depth);
+                  const pastDeals = e.turnPath
+                    .slice(depth)
+                    .filter((step) => step.kind === "deal").length;
+                  pendingDeal.current = {
+                    study,
+                    from: walk,
+                    to: JSON.stringify([...prefix, { kind: "action", index }]),
+                    board: e.board
+                      .slice(0, e.board.length - pastDeals)
+                      .join(","),
+                  };
+                }
+                e.branch!.replace(depth, index, label);
+              },
+            }
+          }
+        >
+          {e.kind === "chance" &&
+            (canDeal ? (
+              <button
+                type="button"
+                className="spot-action"
+                ref={dealTrigger}
+                onClick={() => setPicker(dealKey)}
+              >
+                {publicDealTitle(e.board)}
+              </button>
+            ) : (
+              <small>请在公共牌选择当前可用牌。</small>
+            ))}
+        </SpotLine>
+      ) : (
         <StudyPath
           labels={e.pathLabels}
           steps={e.turnPath}
@@ -912,7 +1020,7 @@ export function HuResearchWorkbench(e: Props) {
             )}
           </section>
         </StudyPath>
-      }
+      )}
       {
         <section className={`hu-center`}>
           {
@@ -920,6 +1028,7 @@ export function HuResearchWorkbench(e: Props) {
               {n === `strategy` && (
                 <select
                   aria-label={`矩阵指标`}
+                  title="矩阵显示内容"
                   value={
                     showActionLine && loadActionLine
                       ? "line-reach"
@@ -1019,14 +1128,14 @@ export function HuResearchWorkbench(e: Props) {
                 e.metric === "strategy" && (
                   <button
                     className="rl-numbers"
-                    title="显示到达权重"
+                    title="显示或隐藏到达权重"
                     aria-label="显示到达权重"
                     aria-pressed={numbers === "show"}
                     onClick={() =>
                       setNumbers(numbers === "show" ? "hide" : "show")
                     }
                   >
-                    %
+                    权重 %
                   </button>
                 )}
               {f?.identity === inspectionKey && (
@@ -1095,6 +1204,7 @@ export function HuResearchWorkbench(e: Props) {
                 <button
                   type={`button`}
                   className={`hu-refresh`}
+                  title="重新读取当前节点"
                   onClick={() => {
                     cancelDeal();
                     e.onRefresh();
@@ -1131,10 +1241,12 @@ export function HuResearchWorkbench(e: Props) {
                       ))}
                     </div>
                   )}
-                  {e.path.length > 0 && (
+                  {(e.turnPath ?? e.path).length > 0 && (
                     <button
                       type="button"
-                      onClick={() => followHistory(e.path.length - 1)}
+                      onClick={() =>
+                        followHistory((e.turnPath ?? e.path).length - 1)
+                      }
                     >
                       回看上一步决策
                     </button>
@@ -1207,7 +1319,7 @@ export function HuResearchWorkbench(e: Props) {
                       )}
                     </div>
                   }
-                  {!horizontal && actionPanel}
+                  {!rightSummary && actionPanel}
                 </>
               )}
             </>
@@ -1460,8 +1572,7 @@ export function HuResearchWorkbench(e: Props) {
                 e.crossFlopReport ??
                 (e.onReport ? (
                   <div className={`hu-empty`}>
-                    {<b>{`读取同一固定解的公共牌报告`}</b>}
-                    <p>只比较当前节点下一张公共牌；不是跨翻牌聚合。</p>
+                    {<b>{`下一张公共牌`}</b>}
                     <button onClick={e.onReport}>打开报告</button>
                   </div>
                 ) : (
@@ -1469,7 +1580,7 @@ export function HuResearchWorkbench(e: Props) {
                     `当前节点没有可用的聚合报告`,
                     e.archive
                       ? "本档没有逐张公共牌的聚合数据。可在策略页沿行动线逐张查看。"
-                      : "仅支持有原始查询数据的同解机会节点。",
+                      : "走到发牌节点后查看公共牌报告。",
                   )
                 ))}
             </div>
@@ -1479,8 +1590,8 @@ export function HuResearchWorkbench(e: Props) {
               fe(
                 `当前节点不支持 EV 构成`,
                 e.archive
-                  ? "本档没有终局归因数据。逐手 EV 和行动 EV 可在策略页查看（须有对应读数）。"
-                  : "终局 EV 构成只读取支持归因的转牌、河牌非终局解。",
+                  ? "此存档缺少终局归因数据。"
+                  : "请在有归因数据的转牌或河牌决策节点查看。",
               )
             ) : (
               <div className={`hu-scroll`}>
@@ -1578,11 +1689,11 @@ export function HuResearchWorkbench(e: Props) {
           }
           {
             <>
-              {horizontal && actionPanel}
+              {rightSummary && actionPanel}
               <section className={`hu-inspector`}>
                 {n === "composition" && (
                   <p className="hu-inspector-scope" role="note">
-                    右栏按当前节点与右栏筛选显示，不随中间分组缩小。
+                    当前节点 · 独立筛选
                   </p>
                 )}
                 {

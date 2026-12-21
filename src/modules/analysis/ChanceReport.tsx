@@ -1,3 +1,4 @@
+import { StudyHelp } from "./StudyHelp";
 import { Card } from "../../shared/ui";
 import { comboSuitSymbols } from "./combo-slot-matrix";
 import { useEffect, useRef, useState } from "react";
@@ -50,7 +51,10 @@ export function ChanceReport({
   const [suit, setSuit] = useState("");
   const ticket = useRef(0);
   const cache = useRef(
-    new Map<string, { rows: ChanceReportRow[]; domain: number }>(),
+    new Map<
+      string,
+      { rows: ChanceReportRow[]; domain: number; publicDomain: number }
+    >(),
   );
   const identity = JSON.stringify([solution.ref.contentHash, view.path]);
   useEffect(() => {
@@ -63,6 +67,8 @@ export function ChanceReport({
     const saved = cache.current.get(identity);
     setRows(saved?.rows ?? []);
     setDomain(saved?.domain ?? 0);
+    setPublicDomain(saved?.publicDomain ?? 0);
+    if (saved) setProgress(`已查询 ${saved.rows.length} / ${saved.domain}`);
     return () => {
       ++ticket.current;
     };
@@ -71,6 +77,8 @@ export function ChanceReport({
     const id = ++ticket.current;
     setBusy(true);
     setRows([]);
+    setDomain(0);
+    setPublicDomain(0);
     setProgress("读取同解机会节点…");
     const output: ChanceReportRow[] = [];
     try {
@@ -135,10 +143,12 @@ export function ChanceReport({
       }
       if (cache.current.size >= 8)
         cache.current.delete(cache.current.keys().next().value!);
-      cache.current.set(identity, { rows: output, domain: cards.length });
-      setProgress(
-        `已查询 ${output.length} / ${cards.length} 张合法公牌；缺失单列`,
-      );
+      cache.current.set(identity, {
+        rows: output,
+        domain: cards.length,
+        publicDomain: 52 - root.node.board.length,
+      });
+      setProgress(`已查询 ${output.length} / ${cards.length}`);
     } catch (e) {
       if (ticket.current === id) setProgress(String(e));
     } finally {
@@ -169,33 +179,84 @@ export function ChanceReport({
     onNavigate([...view.path, { kind: "deal", card }], [...view.labels, card]);
   return (
     <section className="hu-chance-report" aria-label="同解公牌报告">
-      <h3>同一固定解 · 转河牌报告</h3>
-      <p>
-        当前机会节点引擎可发牌域：{rows.length} / {domain || "待查询"}
-        ；仅排除已有公牌的牌域为 {publicDomain || "待查询"} 张
-        。每行保持双方完整到达范围；发牌概率来自该节点双方私牌联合阻断。不同动作菜单按标签逐行列出。固定私牌可使部分公牌被引擎排除；未返回的牌不另填数值。本表不是任意牌面策略库。
-      </p>
-      <button disabled={busy} onClick={() => void run()}>
-        {rows.length ? "重新查询公牌报告" : "查询完整公牌报告"}
-      </button>
-      {busy && (
+      <div className="report-heading">
+        <h3>公共牌报告</h3>
+        <StudyHelp label="公共牌报告口径">
+          <p>
+            只比较同一固定解的下一张公共牌。发牌概率考虑双方到达范围和私牌阻断。
+          </p>
+          <p>
+            全域均值按发牌概率加权，筛选只改变列表和图形。未读全或有正概率缺值时不显示该项均值。
+          </p>
+          <p>灰纹表示数据缺失或不适用。各牌面的可用行动可能不同。</p>
+          {!!publicDomain && (
+            <p>
+              排除公共牌后剩余 {publicDomain} 张，引擎可发 {domain} 张。
+            </p>
+          )}
+        </StudyHelp>
+        <span role="status">{progress}</span>
         <button
-          onClick={() => {
-            ++ticket.current;
-            setBusy(false);
-            setProgress("已取消；已有行仅为子集，不计算跨牌均值");
-          }}
+          aria-label={rows.length ? "重新查询公牌报告" : "查询完整公牌报告"}
+          disabled={busy}
+          onClick={() => void run()}
         >
-          取消报告查询
+          {rows.length ? "重新查询" : "查询全部"}
         </button>
+        {busy && (
+          <button
+            onClick={() => {
+              ++ticket.current;
+              setBusy(false);
+              setProgress("已取消；已有行仅为子集，不计算跨牌均值");
+            }}
+          >
+            取消报告查询
+          </button>
+        )}
+        <button onClick={() => onNavigate(view.path, view.labels)}>
+          回到报告起点
+        </button>
+        <button aria-label="关闭公牌报告" onClick={() => onView(undefined)}>
+          关闭
+        </button>
+      </div>
+      {rows.length > 0 && (
+        <div className="report-means">
+          <b>全域均值</b>
+          {(["ev0", "ev1", "eq0", "eq1"] as const).map((metric, index) => {
+            const avg = chanceReportMean(displayRows, domain, metric);
+            return (
+              <span key={metric}>
+                {["OOP EV", "IP EV", "OOP EQ", "IP EQ"][index]}{" "}
+                <strong>
+                  {avg === null
+                    ? "—"
+                    : number(avg, index >= 2) + (index < 2 ? " bb" : "")}
+                </strong>
+              </span>
+            );
+          })}
+          {rows.some((r) => r.status !== "已查询") && (
+            <small>
+              未获数据 {rows.filter((r) => r.status !== "已查询").length} 张
+            </small>
+          )}
+        </div>
       )}
-      <button onClick={() => onNavigate(view.path, view.labels)}>
-        回到报告起点
-      </button>
-      <button onClick={() => onView(undefined)}>关闭公牌报告</button>
       <div className="hu-report-options">
+        {(["table", "chart"] as const).map((item) => (
+          <button
+            key={item}
+            type="button"
+            aria-pressed={mode === item}
+            onClick={() => setMode(item)}
+          >
+            {item === "table" ? "表格" : "图形"}
+          </button>
+        ))}
         <label>
-          报告排序
+          排序
           <select
             aria-label="报告排序"
             value={view.sort}
@@ -224,30 +285,6 @@ export function ChanceReport({
           onClick={() => onView({ ...view, descending: !view.descending })}
         >
           {view.descending ? "降序" : "升序"}
-        </button>
-      </div>
-      <p role="status">{progress}</p>
-      <p>
-        全牌域条件均值 OOP EV{" "}
-        {number(chanceReportMean(displayRows, domain, "ev0"))} bb · IP EV{" "}
-        {number(chanceReportMean(displayRows, domain, "ev1"))} bb · OOP EQ{" "}
-        {number(chanceReportMean(displayRows, domain, "eq0"), true)}
-        。未读全、失败、零到达不填零；不把此局部解称为全局GTO。
-      </p>
-      <div className="hu-report-options">
-        <button
-          type="button"
-          aria-pressed={mode === "table"}
-          onClick={() => setMode("table")}
-        >
-          表格
-        </button>
-        <button
-          type="button"
-          aria-pressed={mode === "chart"}
-          onClick={() => setMode("chart")}
-        >
-          图形
         </button>
         <label>
           牌点{" "}
@@ -282,15 +319,17 @@ export function ChanceReport({
             ))}
           </select>
         </label>
-        <small>
-          显示 {visible.length} / {rows.length} 条已读结果；汇总仍用完整牌域。
-        </small>
+        {(rank || suit) && (
+          <small>
+            筛选 {visible.length} / {rows.length}
+          </small>
+        )}
       </div>
       {rows.length > 0 && !visible.length && <p>没有符合筛选的已读牌面。</p>}
       {mode === "chart" ? (
         <HuReportPlot rows={visible} onOpen={openCard} />
       ) : (
-        <div style={{ overflow: "auto", maxHeight: 440 }}>
+        <div className="report-table">
           <table>
             <thead>
               <tr>

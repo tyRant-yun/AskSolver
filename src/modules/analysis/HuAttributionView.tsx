@@ -1,3 +1,4 @@
+import { StudyHelp } from "./StudyHelp";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ComboCards } from "../../shared/ui";
 import type { ResultRow } from "./ResultViews";
@@ -370,7 +371,18 @@ export function HuAttributionView({
             <option value={4096}>4096</option>
           </select>
         </label>
-        <button disabled={status === "busy"} onClick={() => void run()}>
+        <StudyHelp label="节点预算与 EV 贡献">
+          <p>预算限制遍历节点数，不改变精度。超出预算时可提高上限后重读。</p>
+          <p>
+            终局概率条合计为
+            100%。贡献条以当前节点为起点，负值向左，正值向右。各行独立缩放，比较金额请看明细。
+          </p>
+        </StudyHelp>
+        <button
+          className="ev-run"
+          disabled={status === "busy"}
+          onClick={() => void run()}
+        >
           {status === "done" ? "重新读取 EV 构成" : "读取 EV 构成"}
         </button>
         {data && (
@@ -408,18 +420,12 @@ export function HuAttributionView({
           <button onClick={() => setHand(undefined)}>清除 {hand} 筛选</button>
         )}
       </div>
-      {status === "idle" && (
-        <p role="status">
-          {configChanged
-            ? "查询设置已更改，请重新读取；旧结果不会沿用。"
-            : board.length === 5
-              ? "直接读取当前河牌牌面的固定策略，无需再选择出张。节点预算限制遍历量，不改变求解精度。"
-              : "访问固定解的真实终局分支；超过预算不显示部分归因。"}
+      {status === "idle" && configChanged && (
+        <p role="status" className="study-idle">
+          查询条件已更改，请重新读取。
         </p>
       )}
-      {status === "busy" && (
-        <p role="status">正在遍历当前节点对应的真实终局…</p>
-      )}
+      {status === "busy" && <p role="status">正在读取终局…</p>}
       {status === "error" && (
         <div className="hu-ev-error">
           <p role="alert">
@@ -452,38 +458,34 @@ export function HuAttributionView({
               </span>
             ))}
           </p>
-          <p aria-label="EV 构成查询口径">
-            已访问 {data.visitedNodes}/{data.limit}{" "}
-            个节点。金额列按当前节点原点（bb）；概率与收益分开。
-            {board.length === 5 && "只统计当前固定河牌，不含其他河牌出张。"}
-            {board.length === 4 &&
-              !data.runout &&
-              "包含转牌提前结束及实际发出河牌的全部终局。"}
-            {data.runout
-              ? "仅统计实际发出 " +
-                (data.runout.cards ?? [data.runout.card]).join("、") +
-                " 的分支，不含转牌就结束的路径；" +
-                (data.runout.action
-                  ? "仅用固定策略中采取「" +
-                    actionLabel(data.runout.action, sizeContext) +
-                    "」的到达权重。"
-                  : "采用当前节点的混合策略。") +
-                "没有重求解。"
-              : data.conditional
-                ? "仅统计固定策略中实际采用所选行动的手牌，EV 已扣回该行动的新增投入。"
-                : "当前为固定解的整节点归因。"}
-            {data.referenceEv === "frozen-strategy-replay" &&
-              "压缩解按已保存策略独立复算，不重新求解；明细显示量化缓存 EV 的差值。"}
-          </p>
-          {(data.runout || data.conditional) && (
-            <p className="hu-ev-scope-note">
-              右栏仍显示当前节点的完整范围值，不随这里的行动或河牌条件变化。
-            </p>
-          )}
-          {mode === "table" && (
-            <p className="hu-ev-count" aria-live="polite">
-              显示 {observed?.length ?? 0} / {data.rows.length} 个组合
-            </p>
+          <div className="ev-meta">
+            <span aria-label="EV 构成查询口径">
+              {data.runout
+                ? "仅河牌 " +
+                  (data.runout.cards ?? [data.runout.card]).join("、") +
+                  " · " +
+                  (data.runout.action
+                    ? actionLabel(data.runout.action, sizeContext)
+                    : "混合策略") +
+                  " · 不含转牌终局"
+                : data.conditional
+                  ? "所选行动 · 已扣除新增投入"
+                  : board.length === 5
+                    ? "当前河牌 · 全部终局"
+                    : "转牌及河牌 · 全部终局"}
+            </span>
+            {(data.runout || data.conditional) && <span>右栏为完整节点</span>}
+            <span title="已访问节点数 / 节点预算">
+              节点 {data.visitedNodes} / {data.limit}
+            </span>
+            {mode === "table" && (
+              <span aria-live="polite">
+                组合 {observed?.length ?? 0} / {data.rows.length}
+              </span>
+            )}
+          </div>
+          {data.referenceEv === "frozen-strategy-replay" && (
+            <p>压缩解复算 · 明细含缓存 EV 差值</p>
           )}
           {mode === "matrix" ? (
             <div className="hu-ev-matrix" aria-label="终局概率矩阵">
@@ -552,7 +554,7 @@ export function HuAttributionView({
                     </button>
                   </th>
                   <th>终局概率</th>
-                  <th>带符号贡献（bb）</th>
+                  <th>EV 贡献（bb）</th>
                 </tr>
               </thead>
               <tbody>
@@ -638,7 +640,13 @@ export function HuAttributionView({
                             <tbody>
                               {labels.map((label, i) => (
                                 <tr key={label}>
-                                  <th scope="row">{label}</th>
+                                  <th scope="row">
+                                    <i
+                                      className="ev-key"
+                                      style={{ background: colors[i] }}
+                                    />
+                                    {label}
+                                  </th>
                                   <td>{asPct(a.probabilities[i])}</td>
                                   <td>{bb(a.contributions[i] * scale)}</td>
                                 </tr>

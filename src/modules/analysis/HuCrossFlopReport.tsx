@@ -794,10 +794,7 @@ export function HuCrossFlopReport({
   }
   return (
     <section className="hu-cross-flop" aria-label="跨翻牌聚合报告">
-      <h3>跨翻牌聚合报告</h3>
-      <p>
-        仅比较相同双方范围、下注树和引擎的固定解；新牌面需要先预检，再手动开始计算。
-      </p>
+      <h3 title="相同范围、下注树和引擎的固定解">跨翻牌聚合报告</h3>
       <div className="hu-report-options">
         <button type="button" disabled={busy} onClick={() => void discover()}>
           {catalog ? "重新查找同输入的已解翻牌" : "查找同输入的已解翻牌"}

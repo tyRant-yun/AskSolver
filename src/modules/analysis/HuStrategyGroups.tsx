@@ -1,3 +1,4 @@
+import { StudyHelp } from "./StudyHelp";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ResultMatrix, type ResultRow } from "./ResultViews";
 import { rangeClasses } from "./workbench-data";
@@ -12,7 +13,10 @@ import {
   massOf,
   type GroupDimension,
 } from "./strategy-group-data";
-import { strategyHeightForSubset, type StrategyHeightView } from "./strategy-range-height";
+import {
+  strategyHeightForSubset,
+  type StrategyHeightView,
+} from "./strategy-range-height";
 import "./HuStrategyGroups.css";
 
 const pct = (f: number | null) =>
@@ -79,7 +83,10 @@ export function HuStrategyGroups({
         : (group?.rows ?? data.rows),
     [columnRows, columnSet, group, data.rows],
   );
-  const subsetHeight = useMemo(() => strategyHeightForSubset(strategyHeight, visible, board), [strategyHeight, visible, board]);
+  const subsetHeight = useMemo(
+    () => strategyHeightForSubset(strategyHeight, visible, board),
+    [strategyHeight, visible, board],
+  );
   const shares = groupActionShare(visible, actions.length);
   const order = actionDisplayOrder(actions);
   const allMass = data.coveredMass;
@@ -111,7 +118,7 @@ export function HuStrategyGroups({
     <section className="hu-group-study" aria-label="策略分组工作区">
       <div className="hu-group-tools">
         <label>
-          分类{" "}
+          分组维度{" "}
           <select
             value={dimension}
             onChange={(e) => {
@@ -138,16 +145,28 @@ export function HuStrategyGroups({
           aria-pressed={scaled}
           onClick={() => setScaled(!scaled)}
         >
-          按模式占比缩放
+          按占比缩放
         </button>
         <button type="button" onClick={onFilter}>
           手牌筛选{filterCount ? ` (${filterCount})` : ""}
         </button>
         {selection && (
           <button type="button" onClick={() => setSelection(null)}>
-            清除分组选择
+            清除选择
           </button>
         )}
+        <span className="group-measure">
+          {dimension === "combos" ? "具体组合" : "格内占比 · 按列"}
+        </span>
+        <StudyHelp label="策略模式与占比">
+          <p>
+            每一行把行动频率相近的组合归为一个模式。左侧色条表示该模式的行动构成。
+          </p>
+          <p>
+            格内百分比表示该类手牌中属于这一模式的比例。悬停查看两种占比，选择格子查看交集。
+          </p>
+          <p>右栏使用当前节点和自己的筛选条件。</p>
+        </StudyHelp>
       </div>
       <div className="hu-group-grid">
         <table aria-label="策略模式与手牌分类">
@@ -260,7 +279,7 @@ export function HuStrategyGroups({
       <div className="hu-group-status" role="status">
         <b>{selectedLabel}</b>
         <span>
-          {visible.length} 个有效组合 · 占可分组范围{" "}
+          {visible.length} 个组合 · 占可分组范围{" "}
           {pct(massOf(visible) / allMass)}
         </span>
         {!data.equityComplete && (
@@ -286,7 +305,7 @@ export function HuStrategyGroups({
           />
         </div>
         <aside className="hu-group-rollup" aria-label="当前子集行动频率">
-          <span>子集内行动</span>
+          <span>所选范围行动</span>
           {order.map(({ action, index }) => (
             <button
               type="button"

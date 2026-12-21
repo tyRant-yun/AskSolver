@@ -89,8 +89,7 @@ export function StrategyActions({
                 title={"继续 · " + label}
                 onClick={() => onContinue(index)}
               >
-                <span className="rl-follow">走线</span>
-                <Icon name="arrow" size={15} />
+                <Icon name="arrow" size={17} />
               </button>
             </div>
           );

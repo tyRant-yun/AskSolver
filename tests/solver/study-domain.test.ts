@@ -43,12 +43,12 @@ test("classification: best-five, wheel, two trips, blocked cards and overlapping
   assert.equal(classifyCombo("Ac5d", ["2c", "3d", "4h"])?.made, "顺子");
   assert.equal(
     classifyCombo("JhTh", ["9h", "8h", "2c"])?.draws.join(),
-    "同花听牌,顺子多出路听牌",
+    "同花听牌,顺子多出路听牌,两张高张",
   );
   assert.equal(classifyCombo("AcAd", ["Ac", "3d", "4h"]), null);
   assert.deepEqual(
     classifyCombo("JhTh", ["9h", "8h", "2c", "3s", "4d"])?.draws,
-    ["无直接听牌"],
+    [], // No draw tags survive the river, including the unmade-hand filter.
   );
   const rows = [
     { combo: "JhTh", equity: 0.1, allocation: [0.2, 0.8] },

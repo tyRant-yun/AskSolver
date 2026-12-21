@@ -39,7 +39,7 @@ export function HuPublicCardPicker({board,deals,onClose,onChosen}:{
         {board.map(card=><Card card={card} key={card}/>)}
         <span className="hu-picker-empty" aria-hidden="true">＋</span>
       </div>
-      <p>只显示当前树可用的发牌。已在牌面上的牌和本节点不可用的牌不能选择。</p>
+
       <div className="hu-picker-deck" aria-label="四花色公共牌">
         {suits.map(([suit,name,symbol],row)=><div key={suit} className="hu-picker-suit-row" data-picker-suit={suit}>
           <b aria-label={name}>{symbol}</b>

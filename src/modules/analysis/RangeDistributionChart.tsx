@@ -1,5 +1,13 @@
+import { StudyHelp } from "./StudyHelp";
 import { ScrubSlider } from "../../shared/ScrubSlider";
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import {
+  useLayoutEffect,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { Board, ComboCards } from "../../shared/ui";
 import { probabilityLabel } from "../play/probability-label";
 import {
@@ -56,6 +64,16 @@ export function RangeDistributionChart({
   compact?: boolean;
 }) {
   const [expanded, setExpanded] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const expandControl = useRef<HTMLButtonElement>(null);
+  const wasExpanded = useRef(false);
+  useLayoutEffect(() => {
+    if (!compact) return;
+    if (expanded) dialog.current?.showModal();
+    else if (wasExpanded.current)
+      expandControl.current?.focus({ preventScroll: true });
+    wasExpanded.current = expanded;
+  }, [compact, expanded]);
   const [metric, setMetric] = useState<DistributionMetric>("equity");
   const [quantile, updateQuantile] = useState(50);
   const [pinned, setPinned] = useState(false);
@@ -170,7 +188,7 @@ export function RangeDistributionChart({
     (segment) => comboKey(segment.combo) === comboKey(hero!.combo),
   );
   const hasCurve = data.some((item) => item.segments?.length);
-  useEffect(() => {
+  useLayoutEffect(() => {
     const svg = svgRef.current;
     if (!compact || !hasCurve || !svg) return;
     const measure = () => {
@@ -186,7 +204,7 @@ export function RangeDistributionChart({
     const observer = new ResizeObserver(measure);
     observer.observe(svg);
     return () => observer.disconnect();
-  }, [compact, hasCurve]);
+  }, [compact, hasCurve, expanded]);
   const street =
     board.length === 3
       ? "翻牌"
@@ -196,12 +214,13 @@ export function RangeDistributionChart({
           ? "河牌"
           : "街道未知";
 
-  return (
+  const chart = (
     <section
       className={`${s.root} study-range-chart${compact ? " hu-chart-compact" : ""}${expanded ? " study-chart-expanded" : ""}`}
       aria-labelledby={`${id}-title`}
       onKeyDown={(event) => {
         if (event.key !== "Escape") return;
+        if (expanded && compact) return;
         if (expanded) setExpanded(false);
         else setPinned(false);
       }}
@@ -210,8 +229,12 @@ export function RangeDistributionChart({
         <button
           type="button"
           className={s.expand}
+          ref={expandControl}
           aria-pressed={expanded}
-          onClick={() => setExpanded(!expanded)}
+          onClick={() => {
+            cancelReading();
+            setExpanded(!expanded);
+          }}
         >
           {expanded ? "恢复曲线布局" : "放大曲线"}
         </button>
@@ -221,6 +244,12 @@ export function RangeDistributionChart({
           </p>
           <h3 id={`${id}-title`}>双方范围分布</h3>
         </div>
+        {compact && expanded && (
+          <div className="rl-curve-board">
+            <b>{street}</b>
+            <Board cards={board} small />
+          </div>
+        )}
         {compact && (
           <div className={s.legend}>
             {data.map((item, seat) => (
@@ -231,6 +260,20 @@ export function RangeDistributionChart({
             ))}
             <span>{metric === "equity" ? "权益 %" : "EV · bb"}</span>
           </div>
+        )}
+        {compact && (
+          <StudyHelp label="读图与快捷键">
+            <p>
+              横轴按各自范围的条件概率累计，纵轴是
+              {metric === "equity" ? "权益" : "EV"}
+              。同一分位的两手牌分别与对方范围比较。
+            </p>
+            <p>
+              悬停查看，单击固定分位。滑块获得焦点后，方向键切换组合，Home 和
+              End 跳至两端。
+            </p>
+            <p>圆环标记当前手牌。阶梯越宽，该组合的条件占比越高。</p>
+          </StudyHelp>
         )}
         <fieldset className={s.switch}>
           <legend className={s.srOnly}>选择分布指标</legend>
@@ -524,10 +567,28 @@ export function RangeDistributionChart({
               : "当前指标暂无可绘制的完整范围分布"}
           </div>
         )}
-        <figcaption>按条件概率累计的范围分位 · 由低到高</figcaption>
+        <figcaption>范围分位（累计概率）</figcaption>
       </figure>
 
       <div className={`${s.inspector} study-chart-inspector`}>
+        {expanded && compact && (
+          <div className="rl-curve-means">
+            <strong>范围均值</strong>
+            {data.map((d, i) => (
+              <div key={i}>
+                <b>{d.label}</b>
+                <span>
+                  {percent(
+                    d.incompleteProbability ? null : d.summary.meanEquity,
+                  )}
+                </span>
+                <span>
+                  {bb(d.incompleteProbability ? null : d.summary.meanEvBb)}
+                </span>
+              </div>
+            ))}
+          </div>
+        )}
         <div className={s.inspectionTitle}>
           <label className={s.sliderLabel} htmlFor={`${id}-quantile`}>
             {compact ? "范围分位" : "查看范围分位"}{" "}
@@ -658,7 +719,7 @@ export function RangeDistributionChart({
           id={`${id}-inspection-hint`}
           className={`${s.hint} study-chart-instructions`}
         >
-          悬停探查，单击固定。方向键切换组合，Home / End 到两端。
+          悬停查看，单击固定分位。
         </p>
         <div
           className={`${s.readouts} study-chart-readouts`}
@@ -692,16 +753,17 @@ export function RangeDistributionChart({
                           aria-label={
                             compact && !expanded ? "定位" : "定位此组合"
                           }
-                          onClick={() =>
-                            onSelectCombo(player === 0 ? 0 : 1, segment.combo)
-                          }
+                          onClick={() => {
+                            onSelectCombo(player === 0 ? 0 : 1, segment.combo);
+                            if (compact && expanded) setExpanded(false);
+                          }}
                         >
                           {compact ? "定位" : "定位此组合"}
                         </button>
                       )}
                     </span>
                     <span className={s.probability}>
-                      当前条件概率 {percent(row.conditionalProbability)}
+                      条件占比 {percent(row.conditionalProbability)}
                     </span>
                   </p>
                 ) : (
@@ -717,31 +779,49 @@ export function RangeDistributionChart({
               className={s.comboValue}
               aria-label={`Hero 手牌 ${hero.combo}`}
             >
-              ○ Hero <ComboCards combo={hero.combo} />
+              当前 <ComboCards combo={hero.combo} />
             </strong>
             （{series[hero.player].label}
             ）：
             {heroSegment
-              ? `${metricValue(heroSegment.value, metric)} · 范围分位 ${quantileLabel(heroSegment.x0 * 100)}–${quantileLabel(heroSegment.x1 * 100)}（圆环）`
-              : "当前指标分位未知；组合可能不在正概率范围内，或数据不完整。"}
+              ? `${metricValue(heroSegment.value, metric)} · 范围分位 ${quantileLabel(heroSegment.x0 * 100)}–${quantileLabel(heroSegment.x1 * 100)}`
+              : "当前组合无可用分位。"}
           </p>
         )}
       </div>
       {!compact && quality !== "target-met" && (
         <p className={s.note}>当前解的精度尚未确认，不用于确定判错。</p>
       )}
-      <details className={s.note}>
-        <summary>
-          如何理解这张图
-          {compact && quality !== "target-met" ? " · 精度未确认" : ""}
-        </summary>
-        <p>
-          横轴是范围内组合的累计概率，纵轴是
-          {metric === "equity" ? "对当前对手范围的权益" : "当前模型内的EV"}
-          。两方独立排序，同一分位不表示两手牌互相对战。平均值按当前范围中正权重组合的条件概率加权，范围
-          EV 仅描述当前节点。
-        </p>
-      </details>
+      {compact && quality !== "target-met" && <p role="note">精度未确认</p>}
+      {!compact && (
+        <details className={s.note}>
+          <summary>
+            如何理解这张图
+            {compact && quality !== "target-met" ? " · 精度未确认" : ""}
+          </summary>
+          <p>
+            横轴是范围内组合的累计概率，纵轴是
+            {metric === "equity" ? "对当前对手范围的权益" : "当前模型内的EV"}
+            。两方独立排序，同一分位不表示两手牌互相对战。平均值按当前范围中正权重组合的条件概率加权，范围
+            EV 仅描述当前节点。
+          </p>
+        </details>
+      )}
     </section>
+  );
+  return compact && expanded ? (
+    <dialog
+      ref={dialog}
+      className="rl-curve-focus"
+      aria-label="双方范围分布"
+      onCancel={(e) => {
+        e.preventDefault();
+        setExpanded(false);
+      }}
+    >
+      {chart}
+    </dialog>
+  ) : (
+    chart
   );
 }
