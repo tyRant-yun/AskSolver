@@ -147,6 +147,7 @@
   margin: 5px;
 }
 .hu-research-workbench .hu-center {
+  position: relative;
   border: 1px solid #dfebf2;
   border-radius: 8px;
   display: flex;
@@ -167,13 +168,13 @@
   background: transparent;
   border: 0;
   flex: none;
+  font-weight: 600;
   padding: 4px 7px;
   border-radius: 0;
 }
 .hu-research-workbench .hu-tabs button[aria-pressed="true"] {
   box-shadow: inset 0 -1px #6a9abe;
   background: #eaf5fb;
-  font-weight: 700;
 }
 .hu-research-workbench .hu-refresh {
   margin-left: auto;
@@ -183,6 +184,22 @@
   padding: 4px;
   background: #f3f8fb;
 }
+.hu-research-workbench .hu-center > .hu-node-status {
+  position: absolute;
+  z-index: 3;
+  top: 36px;
+  right: 8px;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--rl-rule, #cedce6);
+  border-radius: 5px;
+  background: var(--study-panel, #f3f8fb);
+  color: var(--study-text, inherit);
+  font-size: 12px;
+  pointer-events: none;
+}
+
 .hu-research-workbench .hu-metric {
   display: flex;
   align-items: center;
@@ -734,35 +751,6 @@
 /* Approved first screen has a compact nav and one context row, not a diagnostic stack. */
 .riverline-study.riverline-hu-product.hu-compact-mode {
   padding: 0 8px 8px !important;
-}
-.hu-compact-mode .hu-product-nav {
-  display: grid;
-  grid-template-columns: 1fr auto 1fr;
-  align-items: center;
-  min-height: 33px;
-  border-bottom: 1px solid #edf2f6;
-  padding: 0 3px;
-  font-size: 12px;
-}
-.hu-compact-mode .hu-product-nav nav {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-.hu-compact-mode .hu-product-nav nav a[aria-current="page"] {
-  font-weight: 700;
-  text-decoration: none;
-}
-.hu-compact-mode .hu-product-nav .hu-product-brand {
-  font-size: 16px;
-  font-weight: 750;
-  text-decoration: none;
-  justify-self: start;
-}
-.hu-compact-mode .hu-product-nav > button {
-  justify-self: end;
-  padding: 3px 7px;
-  white-space: nowrap;
 }
 .hu-compact-bar {
   display: flex;

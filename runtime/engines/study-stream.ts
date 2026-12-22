@@ -4,6 +4,7 @@ import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { StudyReader } from "./offline-study-reader.ts";
 import { type StudyHost, verifySources } from "./resident-evaluation.ts";
+import { readStudyRangeAttribution } from "./study-range-attribution.ts";
 
 function stamp(file: string) {
   const s = lstatSync(file, { bigint: true });
@@ -19,6 +20,7 @@ export class StudyStream {
   private tail = Promise.resolve();
   private timer?: ReturnType<typeof setTimeout>;
   private closed = false;
+  private projecting = false;
   constructor(
     private host: StudyHost & { compact?: true },
     readonly entry: StudyReader["entry"],
@@ -30,6 +32,17 @@ export class StudyStream {
       return !this.closed && stamp(this.entry.archive) === this.stamp;
     } catch {
       return false;
+    }
+  }
+  async rangeAttribution(path: (string | number)[], seat: 0 | 1, signal?: AbortSignal) {
+    if (this.projecting || !this.available()) throw Error("Range attribution unavailable");
+    this.projecting = true;
+    try {
+      const result = await readStudyRangeAttribution(this.host, this.entry, path, seat, signal);
+      if (!this.available()) throw Error("Study changed");
+      return result;
+    } finally {
+      this.projecting = false;
     }
   }
   request<T>(schema: z.ZodType<T>, q: Parameters<StudyReader["request"]>[1]) {

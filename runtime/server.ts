@@ -347,8 +347,12 @@ export function startRuntime(
         } else if (archived) {
           await attach(key);
           if (q.has("report")) {
-            respond(200, await studies.report(key, q.get("path"), q.get("report"),
-              seat === null ? null : seat === "0" ? 0 : 1, q.get("combo")));
+            const kind = q.get("report");
+            const abort = kind === "range-contributions" ? new AbortController() : undefined;
+            if (abort) res.once("close", () => abort.abort());
+            const report = await studies.report(key, q.get("path"), kind,
+              seat === null ? null : seat === "0" ? 0 : 1, q.get("combo"), abort?.signal);
+            if (!res.destroyed) respond(200, report);
             return;
           }
           respond(200, await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo")));
@@ -367,6 +371,7 @@ export function startRuntime(
             ...(riverBatch?{riverBatch}:{}) });
         }
       } catch (error) {
+        if (res.destroyed) return;
         const code=(error as {code?:string}).code;
         respond(code==="INVALID_PATH"||code==="UNKNOWN_BOARD"||code==="ZERO_REACH"?400:422,{
           code: code??"OFFLINE_ARCHIVE_INVALID",
@@ -478,7 +483,10 @@ export function startRuntime(
 
       if (req.url === "/api/analysis/resident-flop") {
         if (!resident) { respond(404,{code:"CUDA_INSTALL_REQUIRED"});return; }
-        const stream = req.headers.accept === "application/x-ndjson" && "op" in body && (body.op==="solve" || body.op==="evaluate");
+        const stream = req.headers.accept === "application/x-ndjson" && "op" in body &&
+          (body.op === "solve" || body.op === "evaluate" || body.op === "study");
+        const study = stream && body.op === "study" ? new AbortController() : undefined;
+        if (study) res.once("close", () => study.abort());
         const emit = (event:unknown) => {
           if (res.destroyed || res.writableEnded) return;
           if (!res.headersSent) res.writeHead(200, {
@@ -487,7 +495,11 @@ export function startRuntime(
           res.write(JSON.stringify(event)+"\n");
         };
         try {
-          const result=await resident(body,stream ? progress=>emit({progress}) : undefined);
+          const result=await resident(
+            body,
+            stream && !study ? progress => emit({progress}) : undefined,
+            study && { ready: node => emit({node}), signal: study.signal },
+          );
           if(stream) {
             emit({result});
             res.end();

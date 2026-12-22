@@ -24,6 +24,7 @@ import {
 
 import { StudyS1 } from "../engines/study-s1.ts";
 import { StudyStream, residentStudyFiles } from "../engines/study-stream.ts";
+import { studyContribution } from "../engines/study-range-attribution.ts";
 import type { StudyHost } from "../engines/resident-evaluation.ts";
 import {
   closeSync,
@@ -50,15 +51,7 @@ const chanceReport = studyChance.extend({
 const contributions = z.object({
   totalEv: z.number(),
   nodeEv: z.number(),
-  parts: z
-    .object({
-      action: z.number().int().nonnegative(),
-      outcome: z.enum(["fold", "opponentFold", "showdown"]),
-      probability: z.number().min(0).max(1.00001),
-      ev: z.number(),
-    })
-    .array()
-    .min(1),
+  parts: z.array(studyContribution).min(1),
 });
 
 function assertNode(node: StudyNode, meta: StudyMeta, path: StudyNode["path"]) {
@@ -663,6 +656,7 @@ export class OfflineStudies {
     op: string | null,
     seat: Seat | null,
     combo: string | null,
+    signal?: AbortSignal,
   ) {
     await this.loading;
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
@@ -670,7 +664,8 @@ export class OfflineStudies {
     if (!book || (book.recycleMarker && existsSync(book.recycleMarker)))
       throw fault("UNKNOWN_BOARD");
     const { reader } = book;
-    if (!supportsReports(reader) || (op !== "chance" && op !== "contributions"))
+    if (!supportsReports(reader) ||
+        (op !== "chance" && op !== "contributions" && op !== "range-contributions"))
       throw fault("INVALID_PATH");
     const { node, path } = await navigate(book, requested);
     let result:
@@ -686,20 +681,34 @@ export class OfflineStudies {
         node.kind !== "decision" ||
         node.board.length < 4 ||
         seat === null ||
-        seat !== node.actor ||
-        !combo ||
-        !studyCombo.safeParse(combo).success
+        seat !== node.actor
       )
         throw fault("INVALID_PATH");
-      result = await reader.request(contributions, {
-        op,
-        path: node.path,
-        seat,
-        combo,
-      });
+      if (op === "range-contributions") {
+        if (combo !== null || !node.frequencies || node.ev[seat] === null)
+          throw fault("INVALID_PATH");
+        const range = await reader.rangeAttribution(node.path, seat, signal);
+        assertNode(range.node, book.meta, node.path);
+        if (range.node.actor !== seat || range.node.actions.join() !== node.actions.join())
+          throw fault("OFFLINE_ARCHIVE_INVALID");
+        const totalEv = range.parts.reduce((sum, part) => sum + part.ev, 0);
+        const nodeEv = node.ev[seat];
+        const actionMass = node.actions.map((_, index) =>
+          range.parts.filter((part) => part.action === index)
+            .reduce((sum, part) => sum + part.probability, 0));
+        if (Math.abs(totalEv - nodeEv) > 0.001 + Math.abs(nodeEv) * 1e-5 ||
+            actionMass.some((mass, index) => Math.abs(mass - node.frequencies![index]) > 1e-7))
+          throw fault("OFFLINE_ARCHIVE_INVALID");
+        result = { parts: range.parts, totalEv, nodeEv };
+      } else {
+        if (!combo || !studyCombo.safeParse(combo).success)
+          throw fault("INVALID_PATH");
+        result = await reader.request(contributions, { op, path: node.path, seat, combo });
+      }
       if (result.parts.some((part) => part.action >= node.actions.length))
         throw fault("OFFLINE_ARCHIVE_INVALID");
     }
+    signal?.throwIfAborted();
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
     if (book !== this.books.get(key) || !reader.available())
       throw fault("OFFLINE_ARCHIVE_INVALID");

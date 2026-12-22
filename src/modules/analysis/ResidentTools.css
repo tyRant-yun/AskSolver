@@ -44,6 +44,21 @@ dialog:has(.resident-tools) {
   user-select: text;
   overflow-wrap: anywhere;
 }
+.resident-path-probability {
+  inline-size: 106px;
+  flex: none;
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.resident-generate-slot {
+  flex: none;
+  display: inline-flex;
+  inline-size: 112px;
+}
+.resident-generate-slot > button {
+  width: 100%;
+}
 @media (max-width: 1450px) {
   .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-actions > small {
     display: none !important;

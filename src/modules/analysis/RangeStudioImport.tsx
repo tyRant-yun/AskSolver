@@ -46,7 +46,7 @@ export function RangeStudioImport({
   }
   return (
     <details className={s.studio}>
-      <summary>导入 Range Studio</summary>
+      <summary>导入单方范围 JSON</summary>
       <div>
         <button type="button" onClick={() => picker.current?.click()}>
           选择范围 JSON

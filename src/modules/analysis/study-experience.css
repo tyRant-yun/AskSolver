@@ -286,7 +286,7 @@
 .riverline-study.riverline-hu-product.hu-editor-mode {
   display: flex;
   flex-direction: column;
-  height: 100dvh;
+  height: var(--product-workspace-height, 100dvh);
   min-height: 0;
   overflow: clip;
   padding: 0 8px 8px !important;

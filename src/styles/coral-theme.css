@@ -24,11 +24,6 @@
   color: var(--coral-ink);
 }
 
-.product-appearance-slot {
-  margin-inline-start: auto;
-  display: flex;
-  align-items: center;
-}
 button.product-appearance-toggle {
   display: inline-flex;
   gap: 7px;
@@ -52,69 +47,6 @@ button.product-appearance-toggle {
   border-radius: 50%;
   background: var(--coral-swatch);
   box-shadow: 0 0 0 1px color-mix(in srgb, currentColor 56%, transparent);
-}
-:root[data-product-appearance="coral"]
-  :is(
-    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-    main[data-tone="day"][data-skin="coral"]
-  )
-  > header:first-child
-  button.product-appearance-toggle[aria-pressed="true"] {
-  background: var(--coral-selected) !important;
-  border-color: var(--coral-line-strong) !important;
-  color: var(--coral-accent-strong) !important;
-  box-shadow: none;
-}
-:root[data-product-appearance="coral"]
-  :is(
-    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-    main[data-tone="day"][data-skin="coral"]
-  )
-  > header:first-child
-  button.product-appearance-toggle[aria-pressed="true"]:hover {
-  background: var(--coral-press) !important;
-}
-
-:root[data-product-appearance="coral"]
-  :is(
-    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-    main[data-tone="day"][data-skin="coral"]
-  )
-  > header:first-child {
-  background: var(--coral-paper) !important;
-  border-bottom: 1px solid var(--coral-line) !important;
-  color: var(--coral-ink) !important;
-}
-:root[data-product-appearance="coral"]
-  :is(
-    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-    main[data-tone="day"][data-skin="coral"]
-  )
-  > header:first-child
-  > a:first-child {
-  color: var(--coral-ink) !important;
-}
-:root[data-product-appearance="coral"]
-  :is(
-    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-    main[data-tone="day"][data-skin="coral"]
-  )
-  > header:first-child
-  nav
-  a {
-  color: var(--coral-muted) !important;
-}
-:root[data-product-appearance="coral"]
-  :is(
-    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-    main[data-tone="day"][data-skin="coral"]
-  )
-  > header:first-child
-  nav
-  a:is(:hover, [aria-current]) {
-  background: var(--coral-hover) !important;
-  color: var(--coral-accent-strong) !important;
-  box-shadow: inset 0 -3px var(--coral-accent);
 }
 :root[data-product-appearance="coral"]
   :is(button, a, select, input, summary):focus-visible {
@@ -152,88 +84,8 @@ button.product-appearance-toggle {
   --hu-felt-inset: #dddecf;
   --hu-chart-grid: #d8c8bb;
 }
-main[data-tone="day"][data-skin="coral"] {
-  --canvas: var(--coral-ground);
-  --panel: var(--coral-paper);
-  --raised: var(--coral-raised);
-  --ink: var(--coral-ink);
-  --muted: var(--coral-muted);
-  --line: var(--coral-line-strong);
-  --accent: var(--coral-accent);
-  --selected: var(--coral-selected);
-  --primary: var(--coral-accent);
-  --primary-ink: #fffdf9;
-  --card: #fffaf0;
-  --felt: var(--coral-table);
-  --rim: var(--coral-table-edge);
-  --shadow: var(--coral-shadow);
-}
-
-@media (max-width: 540px) {
-  main[data-tone][data-skin] > header:first-child,
-  .riverline-study.riverline-hu-product[data-hu-skin] > header:first-child {
-    gap: 9px;
-    flex-wrap: wrap;
-  }
-  main[data-tone][data-skin] > header:first-child nav a,
-  .riverline-study.riverline-hu-product[data-hu-skin]
-    > header:first-child
-    nav
-    a {
-    padding-inline: 8px;
-  }
-}
-:root[data-product-appearance="coral"]
-  .riverline-study.riverline-hu-product[data-hu-skin="coral"]
-  > header:first-child
-  .hu-nav-controls
-  button:not(.product-appearance-toggle) {
-  background: var(--coral-paper) !important;
-  border-color: var(--coral-line-strong) !important;
-  color: var(--coral-muted) !important;
-}
-:root[data-product-appearance="coral"]
-  .riverline-study.riverline-hu-product[data-hu-skin="coral"]
-  > header:first-child
-  .hu-nav-controls
-  button:not(.product-appearance-toggle):hover {
-  background: var(--coral-hover) !important;
-}
-:root[data-product-appearance="coral"]
-  :is(
-    .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-    main[data-tone="day"][data-skin="coral"]
-  )
-  > header:first-child
-  :focus-visible {
-  outline-color: var(--coral-focus) !important;
-}
-
 :root[data-product-appearance="coral"]
   main:not([data-tone]):not([data-hu-skin]) {
   background: var(--coral-ground);
   color: var(--coral-ink);
-}
-
-@media (max-width: 540px) {
-  :root[data-product-appearance="coral"]
-    :is(
-      .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-      main[data-tone="day"][data-skin="coral"]
-    )
-    > header:first-child {
-    gap: 10px !important;
-    min-height: 46px !important;
-    padding-inline: 10px !important;
-  }
-  :root[data-product-appearance="coral"]
-    :is(
-      .riverline-study.riverline-hu-product[data-hu-skin="coral"],
-      main[data-tone="day"][data-skin="coral"]
-    )
-    > header:first-child
-    nav
-    a {
-    padding-inline: 8px;
-  }
 }

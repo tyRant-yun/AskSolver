@@ -1,25 +1,12 @@
 /* Keep the street order visible. The budget is shared across the whole solve. */
 @media (min-width: 1100px) {
-  .hu-editor-mode .study-editor:not([hidden]):has([role=tabpanel]:not([hidden]) > .study-tree-editor) {
+  .hu-editor-mode .study-tree-panel {
     --tree-gap: clamp(12px, 2dvh, 23px);
     --tree-gutter: clamp(16px, 2vw, 32px);
-    inline-size: min(100%, 1392px);
+    inline-size: min(100%, 1320px);
     margin-inline: auto;
-    align-self: center;
-    flex: 1 1 0;
-    max-block-size: 748px;
-
-    padding: 0;
-  }
-  .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > .study-editor-body {
-    flex: 1 1 0;
     padding: var(--tree-gap) var(--tree-gutter);
   }
-  .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > :is(header,footer) {
-    padding: 10px var(--tree-gutter);
-    margin: 0;
-  }
-  .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > footer button {min-height:36px; padding-inline:16px; font-size:14px}
   .hu-editor-mode .study-editor-body .study-tree-editor {
     grid-template-columns:minmax(0,1fr);
     gap:var(--tree-gap);
@@ -61,11 +48,10 @@
   .hu-editor-mode .study-tree-editor .study-tree-budget .study-field-grid {grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0}
   .hu-editor-mode .study-tree-budget .study-tree-quick {align-self:end}
   @media (max-height:810px) {
-    .hu-editor-mode .study-editor:not([hidden]):has([role=tabpanel]:not([hidden]) > .study-tree-editor){--tree-gap:10px;--tree-gutter:16px}
+    .hu-editor-mode .study-tree-panel { --tree-gap: 10px; --tree-gutter: 16px; }
     .hu-editor-mode .study-tree-editor .study-tree-streets .study-tree-cap {padding-bottom:7px;margin-bottom:7px}
     .riverline-study.riverline-hu-product[data-hu-skin].hu-editor-mode .study-tree-editor fieldset :is(input,select) {min-height:32px;font-size:14px}
     .hu-editor-mode .study-tree-editor fieldset label {gap:3px;font-size:13px}
-    .hu-editor-mode .study-editor:has([role=tabpanel]:not([hidden]) > .study-tree-editor) > :is(header,footer) {padding-block:6px}
   }
 }
 /* A short desktop viewport still has room beside the street menus. */

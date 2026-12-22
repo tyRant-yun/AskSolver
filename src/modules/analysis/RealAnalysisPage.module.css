@@ -8,6 +8,9 @@
     "Microsoft YaHei",
     sans-serif;
 }
+.page[hidden] {
+  display: none !important;
+}
 .page * {
   box-sizing: border-box;
 }

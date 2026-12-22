@@ -1,5 +1,5 @@
 import { UpdateActions } from "../../app/DesktopUpdates";
-import { StudyNav } from "./StudyNav";
+import { useBeforeWorkspaceLeave } from "../../app/ProductShell";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
@@ -7,6 +7,7 @@ import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
+import type { StudioRangeSetup } from "./RangeStudio";
 import { PreflopStudy } from "./PreflopStudy";
 import {
   preflopStudySource,
@@ -61,7 +62,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { returnKey, draftKey } from "../play/research-navigation";
 import type { ResearchSession, ResearchHypothesis } from "./research-context";
 import { streetNames } from "../play/domain";
@@ -96,11 +97,7 @@ import type {
   ResearchView,
 } from "./real-domain";
 import s from "./RealAnalysisPage.module.css";
-import { ProductNav } from "../play/ProductNav";
-import {
-  ProductAppearanceToggle,
-  useProductAppearance,
-} from "../../app/product-appearance";
+import { useProductAppearance } from "../../app/product-appearance";
 import { gameCall } from "../play/client";
 import type { GameAction, HandView, ResearchSource } from "../play/domain";
 import { referenceRanges, rangeNotice } from "../play/review";
@@ -329,7 +326,8 @@ export function RealAnalysisPage() {
       />
     );
   }
-  return <ResearchPage key={route.pathname + route.search} />;
+  const handoff = route.state?.studioDraft ? route.key : "";
+  return <ResearchPage key={route.pathname + route.search + handoff} />;
 }
 function ResearchPage() {
   const mountedReference = isMountedReference();
@@ -466,7 +464,6 @@ function ResearchPage() {
     return () => window.removeEventListener("keydown", onEscape);
   }, [huToolsOpen]);
   const route = useLocation();
-  const navigate = useNavigate();
   const recordState = route.state?.recordQuery;
   // Keep mutable inputs on their own history entry, separate from persisted studies.
   const [returnDraft] = useState(() => {
@@ -745,12 +742,7 @@ function ResearchPage() {
       "",
     );
   }
-  function openStudio() {
-    stashEditor();
-    navigate("/ranges", {
-      state: { fromEditor: true, studioContext: draft.preflopTableContext },
-    });
-  }
+  useBeforeWorkspaceLeave(stashEditor);
   async function adopt(c: RealCase) {
     if (loadingCase.current === c.ref.contentHash) return;
     loadingCase.current = c.ref.contentHash;
@@ -2283,14 +2275,7 @@ function ResearchPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMessage("已导出同一工作区备份，包含固定真实输入、原生解和节点制品。");
   }
-  const update = <K extends keyof typeof initial>(
-    key: K,
-    value: (typeof initial)[K],
-  ) => {
-    if (key === "preflopTableContext") {
-      setDraft((old) => ({ ...old, [key]: value }));
-      return;
-    }
+  function markStudyInputsChanged() {
     if (researchRef.current) {
       setResearchMode("hypothesis");
     }
@@ -2299,6 +2284,23 @@ function ResearchPage() {
     const url = new URL(location.href);
     url.searchParams.delete("job");
     replaceStudyLocation(null, "", url.pathname + url.search);
+  }
+  function applyStudioRanges(ranges: StudioRangeSetup) {
+    markStudyInputsChanged();
+    preflopSource.current = ranges.preflopSource;
+    setDraft((old) => ({ ...old, ...ranges }));
+    setRangeContext((context) => context + 1);
+    setMessage("已更新双方范围，请重新预检。");
+  }
+  const update = <K extends keyof typeof initial>(
+    key: K,
+    value: (typeof initial)[K],
+  ) => {
+    if (key === "preflopTableContext") {
+      setDraft((old) => ({ ...old, [key]: value }));
+      return;
+    }
+    markStudyInputsChanged();
     setDraft((old) => ({ ...old, [key]: value }));
     if (
       key !== "name" &&
@@ -2632,7 +2634,6 @@ function ResearchPage() {
   if (workspace?.restricted || accessError)
     return (
       <main className={s.protected}>
-        <ProductNav />
         <h1>独立作答进行中</h1>
         <p>{accessError || "请先完成作答，或登记使用参考后再进入研究。"}</p>
         <a href={accessError ? "/play" : "/solver"}>返回作答</a>
@@ -2646,7 +2647,7 @@ function ResearchPage() {
         <ResidentStudy key={residentSession.id} session={residentSession} onExit={() => showResident()}
           onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
           onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage("已载入 GPU 存档的局面，修改后重新求解会保留原档。")}}
-          appearance={<><button onClick={()=>setRecordsOpen(true)}>手牌记录</button>{themeSwitch}<ProductAppearanceToggle /></>} />
+          appearance={<><button onClick={()=>setRecordsOpen(true)}>手牌记录</button>{themeSwitch}</>} />
         <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
     );
@@ -2667,11 +2668,10 @@ function ResearchPage() {
     >
       {fisherCompact ? (
         <div className="study-command-row">
-          <StudyNav onLeave={stashEditor} openStudio={openStudio} referenceOnly={referenceOnly}>
+          <div className="hu-nav-controls">
             <button type="button" onClick={()=>setRecordsOpen(true)}>手牌记录</button>
             {themeSwitch}
-            <ProductAppearanceToggle />
-          </StudyNav>
+          </div>
           <header className="hu-compact-bar" aria-label="HU 快捷工具">
             <div className="hu-compact-identity">
               <b>
@@ -2771,16 +2771,13 @@ function ResearchPage() {
         </div>
       ) : (
         <>
-          {!fixedEditor && <ProductNav onLeaveStudy={referenceOnly ? undefined : stashEditor} />}
-
           <StudyToolbar
             configuring={fixedEditor}
             canArchive={canArchiveCpu}
-            navigation={fixedEditor && <StudyNav onLeave={stashEditor} openStudio={openStudio} referenceOnly={referenceOnly}>
+            tools={fixedEditor && <div className="hu-nav-controls">
               <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
               {themeSwitch}
-              <ProductAppearanceToggle />
-            </StudyNav>}
+            </div>}
             name={
               handStudy.hand
                 ? `原手第 ${handStudy.hand.number} 手 · 决定 ${(handStudy.decision ?? 0) + 1}`
@@ -3411,7 +3408,11 @@ function ResearchPage() {
             </div>
           )}
           <StudyEditor
-            onStudio={referenceOnly ? undefined : openStudio}
+            studio={
+              referenceOnly
+                ? undefined
+                : { onApply: applyStudioRanges, onLeave: stashEditor }
+            }
             open={
               !inputsCollapsed &&
               !studyLoading.current &&

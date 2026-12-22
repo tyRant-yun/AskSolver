@@ -89,9 +89,9 @@ function calculateShowdownEquity({ board, hero, opponent }) {
     runouts++;
     suits.fill(0);
     for (const c of board) suits[c & 3] |= 1 << (c >> 2);
-    suits[r1 & 3] |= 1 << (r1 >> 2);
+    if (r1 >= 0) suits[r1 & 3] |= 1 << (r1 >> 2);
     if (r2 >= 0) suits[r2 & 3] |= 1 << (r2 >> 2);
-    active[r1] = 1;
+    if (r1 >= 0) active[r1] = 1;
     if (r2 >= 0) active[r2] = 1;
     ordered.length = 0;
     function mark(list, side) {
@@ -134,15 +134,16 @@ function calculateShowdownEquity({ board, hero, opponent }) {
         less[b] += w;
       }
     }
-    active[r1] = 0;
+    if (r1 >= 0) active[r1] = 0;
     if (r2 >= 0) active[r2] = 0;
   }
-  for (let a = 0; a < combinations.length; a++) {
+  if (open === 0) visit(-1);
+  else for (let a = 0; a < combinations.length; a++) {
     if (open === 1) visit(combinations[a]);
     else for (let b = a + 1; b < combinations.length; b++) visit(combinations[a], combinations[b]);
   }
   const free = 52 - board.length - 4;
-  const perPair = open === 1 ? free : free * (free - 1) / 2;
+  const perPair = open === 0 ? 1 : open === 1 ? free : free * (free - 1) / 2;
   return {
     values: hero.map(([a,b], j) => {
       let mass = fullTotal - fullCard[a] - fullCard[b] + pairMass[a * 52 + b];

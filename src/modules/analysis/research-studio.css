@@ -50,10 +50,10 @@
       --hu-club: #15734d;
     }
     &:not([data-hu-visual="day"]) {
-      --study-bg: #141617;
-      --study-panel: #1e2123;
-      --study-text: #f4f3ee;
-      --study-muted: #a9b0ae;
+      --study-bg: var(--workspace-bg, #141617);
+      --study-panel: var(--workspace-panel, #1e2123);
+      --study-text: var(--workspace-text, #f4f3ee);
+      --study-muted: var(--workspace-muted, #a9b0ae);
       --hu-focus: #ff906d;
       --rl-accent: #ff805b;
       --hu-card-bg: #30363a;
@@ -79,9 +79,6 @@
   --coral-selected: #f5dbce;
   --coral-ink: #212725;
   --coral-muted: #606861;
-}
-.product-appearance-slot {
-  gap: 9px;
 }
 .rl-tone {
   display: inline-flex;
@@ -297,16 +294,6 @@
       & nav a[aria-current] {
         font-weight: 650 !important;
       }
-      & button:is(.rl-tone, .product-appearance-toggle),
-      & .product-appearance-slot > button {
-        color: var(--study-text) !important;
-        border: 1px solid var(--rl-rule) !important;
-        background: var(--study-panel) !important;
-        font-size: 12px !important;
-        min-height: 29px !important;
-        padding: 5px 10px !important;
-        border-radius: 6px !important;
-      }
       & button:hover {
         background: var(--rl-wash) !important;
       }
@@ -375,7 +362,6 @@
       & .rl-line button[aria-current] {
         background: var(--rl-shade) !important;
         color: var(--hu-focus) !important;
-        font-weight: 650 !important;
       }
       & .hu-tabs [data-hu-view] {
         order: -1 !important;
@@ -385,10 +371,17 @@
         background: transparent !important;
         border-radius: 0 !important;
         box-shadow: inset 0 -2px var(--rl-accent) !important;
-        align-self: stretch !important;
       }
-      & .hu-tabs select {
-        margin-left: auto !important;
+      & .hu-view-toolbar > .hu-matrix-metric {
+        width: 116px !important;
+        margin-inline-start: 8px !important;
+      }
+      & .hu-view-toolbar > .hu-strategy-height-toggle {
+        width: 118px;
+        white-space: nowrap;
+      }
+      & .hu-view-toolbar > .hu-refresh {
+        margin-inline-start: auto !important;
       }
       & .hu-tabs :is(select, .hu-strategy-height-toggle) {
         border: 1px solid var(--rl-rule) !important;
@@ -400,7 +393,6 @@
         padding: 2px 6px !important;
       }
       & .hu-tabs .hu-refresh {
-        margin-left: 0 !important;
         color: var(--study-muted) !important;
         font-size: 12px !important;
       }
@@ -1384,7 +1376,7 @@
           font-size: 12px !important;
           padding: 4px !important;
         }
-        & .hu-tabs select {
+        & .hu-tabs select:not(.hu-matrix-metric) {
           width: 80px !important;
           min-width: 66px !important;
         }
@@ -1808,7 +1800,7 @@
         flex-basis: 100%;
       }
     }
-    &.hu-editor-mode .study-editor:has(.study-situation-panel:not([hidden])) {
+    &.hu-editor-mode .study-editor {
       --range-edge: clamp(8px, 1vw, 20px);
       & > header nav[role="tablist"] {
         background: var(--rl-wash);
@@ -1816,7 +1808,7 @@
         border-radius: 10px;
         gap: 2px;
       }
-      & :is(nav[role="tablist"], .study-range-switch) button {
+      & nav[role="tablist"] button {
         border-radius: 8px !important;
         border-color: transparent !important;
         box-shadow: none !important;
@@ -1827,6 +1819,22 @@
         background: var(--study-panel) !important;
         box-shadow: 0 1px 3px #16191c1a !important;
         color: var(--study-text) !important;
+      }
+      & .study-editor-footer {
+        padding-inline: var(--range-edge);
+        gap: 10px;
+      }
+      & .study-editor-footer button {
+        border-radius: 8px !important;
+      }
+    }
+    &.hu-editor-mode .study-editor:has(.study-situation-panel:not([hidden])) {
+      & .study-range-switch button {
+        border-radius: 8px !important;
+        border-color: transparent !important;
+        box-shadow: none !important;
+        background: transparent !important;
+        color: var(--study-muted) !important;
       }
       & .study-situation-panel {
         gap: var(--range-edge);
@@ -1860,17 +1868,6 @@
         box-shadow: inset 3px 0 var(--rl-accent) !important;
         background: var(--rl-shade) !important;
         color: var(--study-text) !important;
-      }
-      & .study-studio-link {
-        margin-left: auto;
-        text-align: right;
-      }
-      & .study-editor-footer {
-        padding-inline: var(--range-edge);
-        gap: 10px;
-      }
-      & .study-editor-footer button {
-        border-radius: 8px !important;
       }
       @media (max-height: 650px) {
         & .study-range-switch {

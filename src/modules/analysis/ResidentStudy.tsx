@@ -1,4 +1,3 @@
-import { StudyNav } from "./StudyNav";
 import {
   useState,
   useRef,
@@ -63,26 +62,20 @@ export function ResidentStudy({
   const [hero, setHero] = useState("");
   const [player, setPlayer] = useState<0 | 1>(0);
   const loading = useRef(false);
+  const reading = useRef<AbortController | undefined>(undefined);
   async function go(requested: Path | undefined, openReport = false) {
     if (loading.current) return;
+    reading.current?.abort();
+    const request = new AbortController();
+    reading.current = request;
     loading.current = true;
     setPending(true);
     setError("");
-    try {
-      const read = (path: Path) =>
-        residentRequest<ResidentStudyView>({ op: "study", ...session, path });
-      let path = requested ?? [];
-      let view = await read(path);
-      if (requested === undefined && view.saved?.path.length) {
-        // A fresh browser has no local cursor. A stale bookmark must never
-        // prevent the verified root from opening.
-        const bookmark = view.saved.path;
-        const restored = await read(bookmark).catch(() => undefined);
-        if (restored) {
-          path = bookmark;
-          view = restored;
-        }
-      }
+    let shown = false;
+    function show(view: ResidentStudyView, path: Path) {
+      shown = true;
+      loading.current = false;
+      setPending(false);
       setData({ view, path });
       setReportView(
         openReport
@@ -99,11 +92,10 @@ export function ResidentStudy({
       setPlayer(saved?.player ?? view.position.actor ?? 0);
       setHero(saved?.hero ?? "");
       setFilters(undefined);
-      setMetric(
-        saved?.metric === "ev" && !view.evaluation
-          ? "strategy"
-          : (saved?.metric ?? "strategy"),
-      );
+      setMetric((current) => {
+        const next = saved?.metric ?? current;
+        return next === "ev" && !view.evaluation ? "strategy" : next;
+      });
       try {
         localStorage.setItem(
           "riverline.gpu.path." + session.id,
@@ -112,15 +104,60 @@ export function ResidentStudy({
       } catch {
         /* storage disabled */
       }
+    }
+    try {
+      const read = (path: Path, findBookmark: boolean) =>
+        residentRequest<ResidentStudyView>({ op: "study", ...session, path }, undefined, {
+          signal: request.signal,
+          onNode: (view) => {
+            if (reading.current !== request || request.signal.aborted) return;
+            if (!findBookmark || !view.saved?.path.length) show(view, path);
+          },
+        });
+      let path = requested ?? [];
+      let view = await read(path, requested === undefined);
+      if (reading.current !== request || request.signal.aborted) return;
+      if (requested === undefined && view.saved?.path.length) {
+        // A stale bookmark must never prevent the verified root from opening.
+        const bookmark = view.saved.path;
+        try {
+          view = await read(bookmark, false);
+          path = bookmark;
+        } catch (error) {
+          if (shown) throw error;
+        }
+      }
+      if (reading.current !== request || request.signal.aborted) return;
+      if (shown) setData({ view, path });
+      else show(view, path);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "存档读取失败");
+      if (reading.current !== request || request.signal.aborted) return;
+      if (shown) {
+        setData((current) => current && ({
+          ...current,
+          view: {
+            ...current.view,
+            equityPending: false,
+            position: { ...current.view.position, equityUnavailable: true },
+          },
+        }));
+      } else {
+        setError(e instanceof Error ? e.message : "存档读取失败");
+      }
     } finally {
-      setPending(false);
-      loading.current = false;
+      if (reading.current === request && !shown) {
+        setPending(false);
+        loading.current = false;
+      }
     }
   }
   useEffect(() => {
     void go(restore(session.id));
+    return () => {
+      reading.current?.abort();
+      reading.current = undefined;
+      loading.current = false;
+    };
   }, [session.id]);
   const view = data?.view,
     p = view?.position,
@@ -199,7 +236,7 @@ export function ResidentStudy({
   return (
     <>
       <div className="study-command-row">
-        <StudyNav>{appearance}</StudyNav>
+        <div className="hu-nav-controls">{appearance}</div>
         <header className="hu-compact-bar" aria-label="GPU 研究工具">
           <div className="hu-compact-identity">
             <b>GPU</b>
@@ -224,21 +261,29 @@ export function ResidentStudy({
                 : "读取存档…"}
             </span>
           </div>
-          <div className="hu-compact-actions">
-            {p && (
-              <small title="摊牌权益按双方到达范围计算。EV 来自当前固定策略。">
-                路径概率{" "}
-                {p.absoluteReach > 0 && p.absoluteReach < 0.00001
-                  ? "<0.001"
-                  : (100 * p.absoluteReach).toFixed(3)}
-                %{p.equityUnavailable && " · 权益暂不可用"}
-                {view?.evaluationState === "invalid" && " · EV 校验失败"}
-                {view?.evaluationState === "unsupported" && " · 无逐手 EV"}
-                {view?.stopReason === "gpu-checkpoint-target" &&
-                  " · 检查点达到目标"}
-              </small>
-            )}
-            {view?.evaluationState === "available" && generate}
+          <div className="hu-compact-actions resident-command-actions">
+            <small
+              className="resident-path-probability"
+              title={[
+                p?.equityUnavailable && "权益暂不可用",
+                view?.evaluationState === "invalid" && "EV 校验失败",
+                view?.evaluationState === "unsupported" && "无逐手 EV",
+                view?.stopReason === "gpu-checkpoint-target" && "检查点达到目标",
+                "摊牌权益按双方到达范围计算。EV 来自当前固定策略。",
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            >
+              路径概率{" "}
+              {p
+                ? p.absoluteReach > 0 && p.absoluteReach < 0.00001
+                  ? "<0.001%"
+                  : `${(100 * p.absoluteReach).toFixed(3)}%`
+                : "—"}
+            </small>
+            <span className="resident-generate-slot">
+              {view?.evaluationState === "available" && generate}
+            </span>
             {view?.configuration && (
               <ResidentTools
                 view={view}
@@ -348,6 +393,17 @@ export function ResidentStudy({
                 sizeContext={p.context}
                 evScale={1}
                 loading={pending || progress !== undefined}
+                loadingLabel={
+                  progress === undefined ? undefined : "正在生成 EV 与报告…"
+                }
+                retainNodeWhileLoading
+                equityStatus={
+                  view?.equityPending
+                    ? "正在计算权益…"
+                    : p.equityUnavailable
+                      ? "权益暂不可用"
+                      : undefined
+                }
                 error={error || undefined}
                 hero={hero}
                 metric={metric}

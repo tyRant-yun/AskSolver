@@ -172,7 +172,10 @@
           font-size: 12px !important;
           padding-inline: 5px !important;
         }
-        select {
+        &.hu-view-toolbar {
+          flex-wrap: nowrap !important;
+        }
+        select:not(.hu-matrix-metric) {
           width: 74px !important;
         }
       }

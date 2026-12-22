@@ -12,7 +12,11 @@ import {
   layoutFields,
   workerCli,
 } from "./resident-adapter.ts";
-import { residentPosition } from "./resident-position.ts";
+import {
+  readResidentEquity,
+  readResidentPosition,
+  withResidentEquity,
+} from "./resident-position.ts";
 import {
   inRecycleBin, manageResident,
   originalRanges,
@@ -834,7 +838,8 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
   hasOriginalRanges: boolean;
   saved?: z.infer<typeof savedView>;
   cap: number;
-  position: Awaited<ReturnType<typeof residentPosition>>;
+  position: Awaited<ReturnType<typeof readResidentPosition>>;
+  equityPending?: boolean;
   evaluation?: Awaited<ReturnType<typeof readEvaluation>>;
   evaluationState: "unsupported" | "available" | "ready" | "invalid";
 };
@@ -843,6 +848,9 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>) {
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
+  const pages = new Map<string, ResidentPage>();
+  const equities = new Map<string, NonNullable<Awaited<ReturnType<typeof readResidentEquity>>>>();
+  let equityJob: Promise<unknown> | undefined;
   function sessionFor(archive: string, manifest: string) {
     if (
       !reader ||
@@ -851,17 +859,24 @@ export function residentApi(install: Installation, workspace: string, registerSt
       reader.manifest !== manifest
     ) {
       reader?.close();
+      pages.clear();
+      equities.clear();
       reader = residentReader(install, archive, manifest, protocol);
     }
     return reader;
   }
   const folder = join(workspace, "resident-flop-v1");
-  const api = async (raw: unknown, send?: ProgressSink) => {
+  const api = async (
+    raw: unknown,
+    send?: ProgressSink,
+    study?: { ready: (view: ResidentStudyView) => void; signal: AbortSignal },
+  ) => {
     const cmd = command.parse(raw);
     if (cmd.op === "catalog") return catalog(folder, install);
     if (!install.sourceCommit) throw Error("CUDA_ARCHIVE_OUTDATED");
     if (busy) throw Error("CUDA_BUSY");
     busy = true;
+    let locked = true;
     try {
       if (cmd.op === "plan" || cmd.op === "solve") {
         const current =
@@ -971,7 +986,15 @@ export function residentApi(install: Installation, workspace: string, registerSt
         await registerStudy?.(dir);
         return { id: cmd.id, manifest: cmd.manifest };
       }
-      const position = await residentPosition(input, cmd.path, async (path) => {
+      const key = JSON.stringify(cmd.path);
+      const position = await readResidentPosition(input, cmd.path, async (path) => {
+        const prefix = JSON.stringify(path);
+        const cached = pages.get(prefix);
+        if (cached) {
+          pages.delete(prefix);
+          pages.set(prefix, cached);
+          return cached;
+        }
         const read = async (start: number) => {
           const page = pageResult.parse(await session.read(path, start));
           if (JSON.stringify(page.path) !== JSON.stringify(path))
@@ -992,6 +1015,8 @@ export function residentApi(install: Installation, workspace: string, registerSt
             first.rows.push(...next.rows);
           }
         }
+        if (pages.size >= 32) pages.delete(pages.keys().next().value!);
+        pages.set(prefix, first);
         return first;
       });
       const original = await basis(dir, input);
@@ -1003,32 +1028,41 @@ export function residentApi(install: Installation, workspace: string, registerSt
         cap: Math.ceil(r.limitBytes / MiB),
         saved: await readSaved(dir, cmd.manifest).catch(() => undefined),
       };
-      if (!host)
-        return {
-          ...base,
-          evaluationState: "unsupported",
-        } satisfies ResidentStudyView;
-      try {
-        const evaluation = await readEvaluation(
-          host,
-          dir,
-          r,
-          cmd.path,
-          position,
-        );
-        return {
-          ...base,
-          evaluation,
-          evaluationState: evaluation ? "ready" : "available",
-        } satisfies ResidentStudyView;
-      } catch {
-        return {
-          ...base,
-          evaluationState: "invalid",
-        } satisfies ResidentStudyView;
+      let result: ResidentStudyView = { ...base, evaluationState: "unsupported" };
+      if (host) {
+        try {
+          const evaluation = await readEvaluation(host, dir, r, cmd.path, position);
+          result = { ...base, evaluation, evaluationState: evaluation ? "ready" : "available" };
+        } catch {
+          result = { ...base, evaluationState: "invalid" };
+        }
       }
+      if (!position.hasShowdownEquity) return result;
+      const cached = equities.get(key);
+      if (cached) return { ...result, position: withResidentEquity(position, cached) };
+      if (study && position.board.length < 5) {
+        study.signal.throwIfAborted();
+        study.ready({ ...result, equityPending: true });
+        // The native reader is done. Equity runs independently and must not
+        // prevent the next node from using this same fixed policy.
+        busy = false;
+        locked = false;
+      }
+      const prior = equityJob;
+      const job = (async () => {
+        if (position.board.length < 5) await prior;
+        study?.signal.throwIfAborted();
+        return readResidentEquity(position, study?.signal);
+      })();
+      if (position.board.length < 5) equityJob = job.catch(() => undefined);
+      const equity = await job;
+      if (equity && reader === session && !session.closed) {
+        if (equities.size >= 16) equities.delete(equities.keys().next().value!);
+        equities.set(key, equity);
+      }
+      return { ...result, position: withResidentEquity(position, equity) };
     } finally {
-      busy = false;
+      if (locked) busy = false;
     }
   };
   return Object.assign(api, { close: () => reader?.close() });

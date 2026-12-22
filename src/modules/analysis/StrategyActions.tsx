@@ -12,6 +12,7 @@ export function StrategyActions({
   onContinue,
   filtered,
   comparison,
+  locked,
 }: {
   seatLabel: string;
   choices: { action: string; index: number; frequency: number | null }[];
@@ -21,6 +22,7 @@ export function StrategyActions({
   onHighlight: (action?: string) => void;
   onContinue: (index: number) => void;
   filtered: boolean;
+  locked?: boolean;
   comparison?: {
     combo?: string;
     frequency: (index: number) => string;
@@ -92,6 +94,7 @@ export function StrategyActions({
               <button
                 className="hu-action-card"
                 type="button"
+                disabled={locked}
                 aria-label={
                   `高亮 ${label} · ${scope} ${percent}` +
                   (comparison?.combo
@@ -121,6 +124,7 @@ export function StrategyActions({
               </button>
               <button
                 type="button"
+                disabled={locked}
                 aria-label={label + " · 走这条线"}
                 title={"继续 · " + label}
                 onClick={() => onContinue(index)}

@@ -86,7 +86,7 @@ export function ResidentTools({
   }
   return (
     <>
-      <button disabled={disabled || busy} onClick={() => show("open")}>
+      <button className="resident-open" disabled={disabled || busy} onClick={() => show("open")}>
         打开研究
       </button>
       <button

@@ -22,6 +22,7 @@ import {
   readPreflopTableContext,
 } from "./preflop-table-context";
 import { RangeInput } from "./RangeInput";
+import { RangeStudio, type StudioRangeSetup } from "./RangeStudio";
 import {
   parseRange,
   rangeText,
@@ -42,7 +43,7 @@ export function StudyEditor({
   busy,
   rangeContext,
   onClose,
-  onStudio,
+  studio,
   onTemplate,
   onSave,
   onPreflight,
@@ -62,7 +63,10 @@ export function StudyEditor({
   busy: boolean;
   rangeContext: string;
   onClose: () => void;
-  onStudio?: () => void;
+  studio?: {
+    onApply: (ranges: StudioRangeSetup) => void;
+    onLeave: () => void;
+  };
   onTemplate: (t: StudyTemplate) => void;
   onSave: () => void;
   onPreflight: () => void;
@@ -84,6 +88,11 @@ export function StudyEditor({
 }) {
   const [pickerOpen, setPickerOpen] = useState(false),
     [rangeFocus, setRangeFocus] = useState(false);
+  const [rangeView, setRangeView] = useState<"initial" | "ranges" | "line">(
+    "initial",
+  );
+  const editRangesButton = useRef<HTMLButtonElement>(null);
+  const editingLine = Boolean(studio && rangeView === "line");
   const [reuse] = useState(
     () => new URLSearchParams(location.search).get("reuseGpu") ?? undefined,
   );
@@ -101,8 +110,11 @@ export function StudyEditor({
   const tabButtons = useRef<Partial<Record<EditorTab, HTMLButtonElement>>>({});
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
-  }, [tab, player, rangeFocus, open]);
-  useEffect(() => setRangeFocus(false), [rangeContext]);
+  }, [tab, player, rangeFocus, rangeView, open]);
+  useEffect(() => {
+    setRangeFocus(false);
+    setRangeView("initial");
+  }, [rangeContext]);
   useEffect(() => {
     const target = firstBudget.current;
     const scroller = body.current;
@@ -149,6 +161,7 @@ export function StudyEditor({
           ? "翻牌"
           : "待选牌";
   const runBusy = busy || locked;
+  const inlineAnalysis = tab === "compute" && !gpuSelected && !compactStart;
   useEffect(() => {
     if (locked) setTab("compute");
   }, [locked]);
@@ -234,6 +247,7 @@ export function StudyEditor({
                   onClick={() => {
                     setPickerOpen(false);
                     setRangeFocus(false);
+                    setRangeView("initial");
                     onTemplate(t);
                   }}
                 >
@@ -261,7 +275,32 @@ export function StudyEditor({
           className="study-situation-panel"
           hidden={tab !== "situation"}
         >
-          <div className="study-situation-about">
+          {studio && !rangeFocus && (
+            <div className="study-range-workspace-tools">
+              <h2>Range Studio</h2>
+              <div role="group" aria-label="范围设置方式">
+                <button
+                  type="button"
+                  ref={editRangesButton}
+                  aria-pressed={!editingLine}
+                  onClick={() => {
+                    if (editingLine) setRangeView("ranges");
+                  }}
+                >
+                  编辑双方范围
+                </button>
+                <button
+                  type="button"
+                  className="study-range-line-mode"
+                  aria-pressed={editingLine}
+                  onClick={() => setRangeView("line")}
+                >
+                  从翻前行动线设置
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="study-situation-about" hidden={editingLine}>
             <h2>
               研究局面 <span>{street}</span>
             </h2>
@@ -344,7 +383,7 @@ export function StudyEditor({
               />
             )}
           </div>
-          <div className="study-situation-ranges">
+          <div className="study-situation-ranges" hidden={editingLine}>
             <div
               className="study-range-switch"
               role="group"
@@ -375,12 +414,6 @@ export function StudyEditor({
               >
                 交换双方范围
               </button>
-              {onStudio && (
-                <button className="study-studio-link" onClick={onStudio}>
-                  <strong>Range Studio ↗</strong>
-                  <span>从翻前行动线建局</span>
-                </button>
-              )}
             </div>
             {(["oop", "ip"] as const).map((key) => {
               let weights: Record<string, number> = {},
@@ -421,12 +454,29 @@ export function StudyEditor({
               );
             })}
           </div>
+          {studio && rangeView !== "initial" && (
+            <div className="study-range-line-panel" hidden={!editingLine}>
+              <RangeStudio
+                key={draft.preflopTableContext}
+                configuration={{
+                  tableContext: draft.preflopTableContext,
+                  onLeave: studio.onLeave,
+                  onApply: (ranges) => {
+                    studio.onApply(ranges);
+                    setRangeView("initial");
+                    editRangesButton.current?.focus({ preventScroll: true });
+                  },
+                }}
+              />
+            </div>
+          )}
         </div>
         <div
           role="tabpanel"
           id={editorId + "-panel-tree"}
           aria-labelledby={editorId + "-tab-tree"}
           hidden={tab !== "tree"}
+          className="study-tree-panel"
         >
           <div className="tree-summary">
             <Board cards={board} small />
@@ -657,7 +707,6 @@ export function StudyEditor({
         <button disabled={runBusy} onClick={onSave}>
           保存研究草稿
         </button>
-        <span className="step-space" />
         {tab !== "situation" && (
           <button
             disabled={runBusy}
@@ -667,32 +716,42 @@ export function StudyEditor({
             上一步
           </button>
         )}
+        {inlineAnalysis ? (
+          <div role="status" className="input-message">
+            {/failed to fetch|networkerror/i.test(message)
+              ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
+              : /invalid bet size:\s*@[1-4]:/i.test(message)
+                ? residentFlop === true && board.length === 3
+                  ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「计算」中的 GPU 单独预检。"
+                  : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树」选择「33% / 75%，不加注」后重新预检。"
+                : /action-depth bound|reachable action depth/i.test(message)
+                  ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
+                  : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
+                        message,
+                      )
+                    ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
+                    : message}
+          </div>
+        ) : (
+          message && (
+            <span role="status" className="input-message">
+              {message}
+            </span>
+          )
+        )}
+        <span className="step-space" />
         {tab !== "compute" && (
           <button
             className="input-next"
+            data-secondary={editingLine && tab === "situation" ? "" : undefined}
             disabled={runBusy}
             onClick={() => setTab(tab === "tree" ? "compute" : "tree")}
           >
             {tab === "tree" ? "计算设置" : "设置行动树"} <span>→</span>
           </button>
         )}
-        {tab === "compute" && !gpuSelected && !compactStart ? (
+        {inlineAnalysis && (
           <>
-            <div role="status">
-              {/failed to fetch|networkerror/i.test(message)
-                ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
-                : /invalid bet size:\s*@[1-4]:/i.test(message)
-                  ? residentFlop === true && board.length === 3
-                    ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「计算」中的 GPU 单独预检。"
-                    : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树」选择「33% / 75%，不加注」后重新预检。"
-                  : /action-depth bound|reachable action depth/i.test(message)
-                    ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
-                    : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
-                          message,
-                        )
-                      ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
-                      : message}
-            </div>
             <button disabled={busy} onClick={onPreflight}>
               保存输入并预检
             </button>
@@ -700,12 +759,6 @@ export function StudyEditor({
               开始分析
             </button>
           </>
-        ) : (
-          message && (
-            <span role="status" className="input-message">
-              {message}
-            </span>
-          )
         )}
       </footer>
     </section>

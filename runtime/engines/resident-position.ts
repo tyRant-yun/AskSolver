@@ -1,4 +1,5 @@
 import { runEquityWorker } from "../analysis/offline-turn-source.cjs";
+import { calculateShowdownEquity } from "../analysis/offline-showdown-equity.cjs";
 import type { ResidentPage } from "./resident-flop.ts";
 type Decision = Extract<ResidentPage, { kind: "decision" }>;
 type Path = ResidentPage["path"];
@@ -53,7 +54,7 @@ function mass(h: Hand, opp: Hand[]) {
 }
 // Replay the actor's full policy at each prefix. A player's reach does
 // not include the other player's actions or the chance denominator.
-export async function residentPosition(
+export async function readResidentPosition(
   input: Frozen,
   path: Path,
   read: (path: Path) => Promise<ResidentPage>,
@@ -187,38 +188,6 @@ export async function residentPosition(
             1,
           ),
         );
-      const live = rows.map((side) =>
-        side.filter((r) => r.conditionalProbability > 0),
-      );
-      const inputs = live.map((side) =>
-        side.map((r) => [
-          id(r.combo.slice(0, 2)),
-          id(r.combo.slice(2)),
-          r.ownReachWeight,
-        ]),
-      );
-      let equityUnavailable = false;
-      if (
-        totals[0] > 0 &&
-        !(page.kind === "terminal" && page.reason === "fold")
-      ) {
-        try {
-          const eq = await Promise.all(
-            inputs.map((hero, s) =>
-              runEquityWorker({
-                hero,
-                opponent: inputs[1 - s],
-                board: board.map(id),
-              }),
-            ),
-          );
-          live.forEach((side, s) =>
-            side.forEach((r, i) => (r.equity = eq[s].values[i])),
-          );
-        } catch {
-          equityUnavailable = true;
-        }
-      }
       return {
         board,
         kind: page.kind,
@@ -231,7 +200,9 @@ export async function residentPosition(
         deals,
         absoluteReach: page.absoluteReach,
         rows,
-        equityUnavailable,
+        equityUnavailable: false,
+        hasShowdownEquity: totals[0] > 0 &&
+          !(page.kind === "terminal" && page.reason === "fold"),
         stacks: paid.map((v) => (input.stack - v) / 100),
       };
     }
@@ -273,4 +244,52 @@ export async function residentPosition(
     }
   }
   throw Error("CUDA_QUERY_BINDING_FAILED");
+}
+
+type Position = Awaited<ReturnType<typeof readResidentPosition>>;
+
+export async function readResidentEquity(position: Position, signal?: AbortSignal) {
+  const board = position.board.map(id);
+  const live = position.rows.map((side) => side.filter((row) => row.conditionalProbability > 0));
+  const inputs = live.map((side) => side.map((row) => [
+    id(row.combo.slice(0, 2)),
+    id(row.combo.slice(2)),
+    row.ownReachWeight,
+  ]));
+  try {
+    const equity = await Promise.all(inputs.map((hero, seat) => {
+      const input = { hero, opponent: inputs[1 - seat], board };
+      // A completed board needs a single sweep and no worker startup.
+      return board.length === 5
+        ? calculateShowdownEquity(input)
+        : runEquityWorker(input, signal);
+    }));
+    return live.map((side, seat) => new Map(
+      side.map((row, index) => [row.combo, equity[seat].values[index]]),
+    ));
+  } catch (error) {
+    if (signal?.aborted) throw error;
+    return undefined;
+  }
+}
+
+export function withResidentEquity(
+  position: Position,
+  equity: Awaited<ReturnType<typeof readResidentEquity>>,
+): Position {
+  return {
+    ...position,
+    equityUnavailable: !equity,
+    rows: equity ? position.rows.map((side, seat) => side.map((row) => ({
+      ...row,
+      equity: equity[seat].get(row.combo) ?? null,
+    }))) : position.rows,
+  };
+}
+
+export async function residentPosition(...args: Parameters<typeof readResidentPosition>) {
+  const position = await readResidentPosition(...args);
+  return position.hasShowdownEquity
+    ? withResidentEquity(position, await readResidentEquity(position))
+    : position;
 }
