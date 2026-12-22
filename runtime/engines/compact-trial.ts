@@ -30,6 +30,7 @@ const source = compactWorker.sourceCommit;
 const hash = (p: string) =>
   createHash("sha256").update(readFileSync(p)).digest("hex");
 const settings = z.object({
+  audit: z.boolean().default(false),
   frame: z
     .string()
     .max(256 * 1024)

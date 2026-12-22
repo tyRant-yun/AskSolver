@@ -20,6 +20,8 @@ type Entry = {
     manifestSha256: string;
     rounds: number;
     targetMet?: boolean;
+    scoreSource?: "physical" | "training" | null;
+    audited?: boolean;
     halfCbb?: number;
     pot: number;
     archiveBytes: number;
@@ -388,10 +390,11 @@ export function TrialLibrary({
             <div className="file-subline">
               <Board cards={a.board} small /> {a.nodes.toLocaleString()} 节点 ·{" "}
               {a.rounds} 轮{" "}
+              {a.scoreSource === "training" ? "· 训练" : a.audited ? "· 存档已复核" : ""}
               {a.targetMet === false
-                ? "· 未达目标"
+                ? (a.scoreSource === "training" ? "未达目标" : "· 未达目标")
                 : a.targetMet
-                  ? "· 已达目标"
+                  ? (a.scoreSource === "training" ? "已达目标" : "· 已达目标")
                   : ""}{" "}
               {a.halfCbb != null && a.pot > 0
                 ? " · 半 NashConv " +

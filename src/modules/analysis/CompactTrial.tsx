@@ -15,6 +15,7 @@ export function CompactControls({
   onBusy: (busy: boolean) => void;
 }) {
   const [mode, setMode] = useState("compact"),
+    [audit, setAudit] = useState(false),
     [bits, setBits] = useState(16),
     [threads, setThreads] = useState(0),
     [max, maxThreads] = useState(0),
@@ -29,6 +30,7 @@ export function CompactControls({
     mode,
     bits,
     workers,
+    audit,
   ]);
   const active =
     !!s && !["idle", "planned", "saved", "failed"].includes(s.stage);
@@ -80,7 +82,7 @@ export function CompactControls({
     error("");
     set(undefined);
     try {
-      const st = await cpuRequest(action, draft, mode, bits, workers, street);
+      const st = await cpuRequest(action, draft, mode, bits, workers, street, audit);
       check(signature);
       set(st);
     } catch (e) {
@@ -183,6 +185,12 @@ export function CompactControls({
         </div>
       )}
       <div className="cs-row">
+        {!active && (
+          <label className="cpu-audit" title="额外读取存档，复核策略与 EV。耗时和内存计入预检。">
+            <input type="checkbox" disabled={disabled} checked={audit} onChange={(e) => setAudit(e.target.checked)} />
+            独立复核存档
+          </label>
+        )}
         {active ? (
           <button
             onClick={() =>

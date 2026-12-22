@@ -69,7 +69,7 @@ for wheel in sys.argv[2:]:
   if($LASTEXITCODE -or !$imports -or ($imports -match 'VCRUNTIME|MSVCP|api-ms-win-crt')){throw 'Static CRT check failed'}
 
   $modules='__init__','analysis','archive','audit_s3','average','blocks','candidate','capacity','cards','codec','compact','decoded','remaining',
-           'inspection','model','physical','public_tree','replay','reports','rlp','storage','store','stream',
+           'inspection','model','parallel_full','physical','public_tree','replay','reports','rlp','storage','store','stream',
            'stream_eval','stream_reader','system_zstd','view'
   $paths=@($modules | ForEach-Object {"study/$_.py"}) +
     @('study/stream_eval.cpp','study/policy_codec.hpp','cuda/worker/game.py','cuda/worker/native.cpp')
