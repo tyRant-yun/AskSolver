@@ -38,6 +38,10 @@ try {
     await sleep(100);
   assert(existsSync(ready), "Desktop server failed to start");
   const base = "http://127.0.0.1:" + readFileSync(ready, "utf8");
+  const { checkBuild } = await import("../scripts/product-delivery.mjs");
+  const { execFileSync } = await import("node:child_process");
+  const ref = name=>execFileSync("git",["rev-parse",name],{encoding:"utf8"}).trim();
+  checkBuild(await (await fetch(base+"/build.json")).json(),ref("HEAD"),ref("HEAD:src"));
   browser = await chromium.launch({ channel: "chrome", headless: true });
   page = await browser.newPage({ viewport: { width: 1440, height: 850 } });
   page.on("pageerror", (e) => console.error("PAGE", e.message));
@@ -157,7 +161,7 @@ try {
     console.log("LIBRARY", await page.locator(".compact-shelf").innerText());
     await image("library");
     const shelf = page.locator(".compact-shelf"),
-      sample = shelf.locator("article").filter({ hasText: "2c 3d 7h" }).first();
+      sample = shelf.locator('article[data-kind="managed"]').filter({hasText: mode==="upgrade" ? "升级回归" : /2c 3d 7h|翻牌 S3 验收|HU 翻牌研究/}).first();
     const home = join(qa, "independent-original-hu-cpu-desktop", "research");
     if (targetStudy) {
       const json = targetStudy.replace(/\.rls$/, ".json"),
@@ -349,8 +353,8 @@ try {
         }
         await image("shelf");
       }
-      if (mode === "final") {
-        for (const amount of ["2,624,418", "1,789,786"]) {
+      if (mode === "final" || mode === "upgrade") {
+        for (const amount of mode==="upgrade" ? [] : ["2,624,418", "1,789,786"]) {
           await shelf
             .locator("article")
             .filter({ hasText: amount })
@@ -367,7 +371,7 @@ try {
           await button("打开研究").click();
           await sample.waitFor();
         }
-        const external = shelf
+        const external = mode==="upgrade" ? sample : shelf
           .locator("article")
           .filter({ hasText: "191,844" })
           .first();
@@ -425,7 +429,7 @@ try {
       assert((await text()).includes("河牌") && (await text()).includes("AA"));
       await image("river");
       console.log("NAV PASS");
-      if (mode === "final") {
+      if (mode === "final" || mode === "upgrade") {
         await button("打开研究").click();
         await sample.getByText("继续上次", { exact: true }).click();
         await page.waitForURL(/offlinePath=0\.0\.0\.0\.0\.0/);

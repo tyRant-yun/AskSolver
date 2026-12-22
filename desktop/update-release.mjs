@@ -14,7 +14,7 @@ function xml(key) {
   const b64 = v => Buffer.from(v, "base64url").toString("base64");
   return "<RSAKeyValue><Modulus>" + b64(n) + "</Modulus><Exponent>" + b64(e) + "</Exponent></RSAKeyValue>";
 }
-const pem = await readFile(keyFile, "utf8");
+const pem = op === "sign" && keyFile === "-" ? await (await import("node:stream/consumers")).text(process.stdin) : await readFile(keyFile, "utf8");
 if (op === "anchor") {
   if (!pem.startsWith("-----BEGIN PUBLIC KEY-----")) throw Error("Provide ONLY the public SPKI PEM.");
   const key = xml(createPublicKey(pem));

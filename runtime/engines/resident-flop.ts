@@ -234,6 +234,7 @@ const receiptSchema = preflight.extend({
   quality: z.literal("not-evaluated"),
   stopReason: z.enum(["iteration-limit", "gpu-checkpoint-target"]),
   policyValidated: z.literal(true),
+  archiveVerified: z.boolean().optional(),
   gpu: z.object({
     nodes: positive,
     rounds: positive,
@@ -774,6 +775,15 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
     throw Error("CUDA_REOPEN_FAILED");
   return restored;
 }
+// Solver #39 changes when banks are audited, not the RLP format. Only this
+// previous pinned producer has the same reader, kernels and physical layout.
+// The worker must still authenticate the manifest, input and requested banks.
+function canReadPolicy(install: Installation, producer: string) {
+  return producer === install.buildSha256 ||
+    (install.sourceCommit === "1b76258357e59e7d560677fc1330608f7188faec" &&
+     producer === "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949");
+}
+
 async function catalog(folder: string, install: Installation) {
   const ids = await readdir(folder, { withFileTypes: true }).catch((e) => {
     if (e.code === "ENOENT") return [];
@@ -809,7 +819,7 @@ async function catalog(folder: string, install: Installation) {
         rounds: r.gpu.rounds,
         algorithm: algorithmName(r.algorithm),
         compatible:
-          !!install.sourceCommit && install.buildSha256 === r.buildSha256,
+          !!install.sourceCommit && canReadPolicy(install, r.buildSha256),
         mtimeMs,
       });
     } catch {
@@ -897,7 +907,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
         rounds: r.schedule?.limit ?? r.gpu.rounds,
         targetHalfPct: r.schedule?.targetHalfPct ?? undefined,
       });
-      if (r.buildSha256 !== install.buildSha256)
+      if (!canReadPolicy(install, r.buildSha256))
         throw Error("CUDA_ARCHIVE_OUTDATED");
       if (
         (r.averageStorage && !install.riverBinary16) ||
