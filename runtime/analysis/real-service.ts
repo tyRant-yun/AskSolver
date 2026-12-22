@@ -36,6 +36,9 @@ import { DiskStore, hash, ref } from "../store.ts";
 import { NativeNodeCache } from "../engines/native-access.ts";
 import { TurnNodeCache } from "../engines/turn-access.ts";
 import { TurnPageCache } from "../engines/turn-page-access.ts";
+import { queryCompleteNode } from "../engines/query-session.ts";
+import { writeCpuStudy } from "../engines/cpu-study.ts";
+import { turnPathSchema } from "../../contracts/solver/turn.ts";
 import type { HuAttribution } from "../../src/modules/analysis/HuAttributionView.tsx";
 import {
   closeResidentQueries,
@@ -170,6 +173,108 @@ const demand = (condition: unknown, code: string, message: string) => {
 
 export class RealAnalysisService {
   readonly offlineStudies = new OfflineStudies(() => !this.store.state.independent && !this.stopped);
+  private savingStudy = false;
+
+  async saveCpuStudy(raw: unknown, signal: AbortSignal) {
+    const a = z
+      .object({
+        solutionId: z.string().max(120),
+        contentHash: z.string().regex(/^[a-f0-9]{64}$/),
+        path: turnPathSchema,
+      })
+      .strict()
+      .parse(raw);
+    const s = this.store.state;
+    if (
+      s.independent ||
+      this.stopped ||
+      this.independentProduct ||
+      this.savingStudy
+    )
+      throw Error("当前会话无法保存 CPU 研究档");
+    const solution = this.find(s, "solutions", a.solutionId);
+    const spec = getFixed(s.real!.specs, solution.spec);
+    const input = this.input(s, spec);
+    const version = input.schemaVersion;
+    const native = getFixed(s.artifacts, solution.native);
+    if (
+      solution.ref.contentHash !== a.contentHash ||
+      solution.algorithm !== "upstream-dcfr-gamma3-v1" ||
+      spec.engineCommit !== engineCommit ||
+      native.mediaType !== "application/x-riverline-native" ||
+      !usesPagedPath(solution.queryModel) ||
+      (version !== 4 &&
+        version !== 5 &&
+        version !== 6 &&
+        version !== 7 &&
+        version !== 8 &&
+        version !== 9)
+    )
+      throw Error("请选择当前 CPU 计算的多街固定解");
+    const summary = this.artifact<{ privateCards: [string[], string[]] }>(
+      s,
+      solution.summary,
+    );
+    const prefix = a.path.slice(
+      0,
+      a.path.map((p) => p.kind).lastIndexOf("deal") + 1,
+    );
+    const context = {
+      ...(usesNativeFile(solution.queryModel)
+        ? { nativeFile: join(this.store.directory, "blobs", native.hash) }
+        : { bytes: this.store.getBytes(native.hash) }),
+      nativeHash: native.hash,
+      inputHash: spec.inputHash,
+      counts: solution.handCounts,
+      cards: summary.privateCards,
+      board: input.board,
+    };
+    const deadlineAtUnixMs = Date.now() + 120_000;
+    this.savingStudy = true;
+    try {
+      const saved = await this.offlineStudies.savedCpu(a.contentHash, prefix);
+      if (this.stopped || this.store.state.independent || signal.aborted)
+        throw Error("保存已取消");
+      if (saved) return saved;
+      const result = await writeCpuStudy(
+        join(this.store.directory, "cpu-studies"),
+        {
+          solution: a.contentHash,
+          pot: input.pot,
+          stack: input.stack,
+          algorithm: solution.algorithm,
+          rounds: solution.iterations,
+          quality: solution.quality,
+          inputSha256: spec.inputHash,
+          binaryHash: solution.binaryHash,
+          prefix,
+        },
+        async (path) => {
+          if (this.stopped || this.store.state.independent || signal.aborted)
+            throw Error("保存已取消");
+          if (Date.now() >= deadlineAtUnixMs)
+            throw Error("研究档保存超时，请在下一街保存。");
+          return queryCompleteNode({ ...context, version }, path, {
+            deadlineAtUnixMs,
+            signal,
+          });
+        },
+        signal,
+      );
+      const key = await this.offlineStudies.addCpu(
+        result.archive,
+        result.manifestSha256,
+      );
+      return {
+        key,
+        manifestSha256: result.manifestSha256,
+        nodes: result.nodes,
+      };
+    } finally {
+      this.savingStudy = false;
+    }
+  }
+
   private readonly residentStudies = new Map<string, ReturnType<typeof readResidentStudy>>();
 
   private openResidentStudy(s: RuntimeState, solution: RealSolution) {
@@ -531,6 +636,8 @@ export class RealAnalysisService {
         return {supported:false,code:"UNSUPPORTED_INPUT",reason:error instanceof Error?error.message:String(error)};
       }
     }
+    if (spec.engineCommit !== engineCommit || spec.algorithm !== "upstream-dcfr-gamma3-v1")
+      return { supported:false, code:"UNSUPPORTED_INPUT", reason:"该计算规格属于其他引擎，请从原局面新建计算。" };
     const distribution = nativeDistributionStatus();
     if (!distribution.available)
       return {
@@ -667,6 +774,8 @@ export class RealAnalysisService {
         const a = realSchemas.real_ev_attribution.parse(raw);
         const state = this.store.state;
         const solution = this.find(state, "solutions", a.solutionId);
+        if (this.isIndependentSolution(state,solution))
+          throw new RealFault("UNSUPPORTED_INPUT","此研究未保存终局归因，请从原局面重新计算。");
         const version = queryModelCapability(solution.queryModel)?.version;
         demand(
           usesTurnPath(solution.queryModel) &&
@@ -2356,6 +2465,8 @@ export class RealAnalysisService {
         this.runIndependentJob(job,spec,input,directory,this.independentProduct);
         return;
       }
+      if(spec.algorithm!=="upstream-dcfr-gamma3-v1" || spec.engineCommit!==engineCommit)
+        throw Error("此任务绑定其他 CPU 引擎，请从原局面新建计算。");
       const run = startEngine(input, {
         directory,
         jobId: job.ref.id,

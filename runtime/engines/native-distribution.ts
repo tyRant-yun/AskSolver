@@ -4,6 +4,7 @@ import { isAbsolute, join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 import { z } from "zod";
 import { engineCommit, engineProtocol } from "../../contracts/solver/engine.ts";
+import components from "../../components.lock.json";
 
 const names = ["riverline-solver.exe", "query-session.exe"] as const;
 const hash = z.string().regex(/^[0-9a-f]{64}$/);
@@ -28,10 +29,26 @@ type Status =
   | ({ available: true; mode: "development" | "external"; solverCommit?: string } & Paths)
   | { available: false; mode: "development" | "external"; reason: string };
 let cache: { key: string; value: Status } | undefined;
+type Pin = { sourceCommit: string; manifestSha256: string };
+let desktop: { root: string; pin: Pin } | undefined;
+
+// One product process owns one engine pair. Never mix a desktop solver
+// with a development query worker or an ambient RIVERLINE_SOLVER_DIR.
+export function bindParallelCpu(root: string, pin: Pin) {
+  if (desktop || pin.sourceCommit !== components.components.solver.commit)
+    throw Error("CPU component does not match the reviewed product snapshot");
+  const status = inspectDistribution(root, pin);
+  if (!status.available) throw Error("Invalid pinned CPU distribution");
+  desktop = { root, pin: { ...pin } };
+}
 
 export function nativeDistributionStatus(): Status {
-  const external = process.env.RIVERLINE_SOLVER_DIR;
-  if (process.env.RIVERLINE_RELEASE !== "1" && !external) {
+  if (desktop) return inspectDistribution(desktop.root, desktop.pin);
+  return inspectDistribution(process.env.RIVERLINE_SOLVER_DIR);
+}
+
+function inspectDistribution(external?: string, pin?: Pin): Status {
+  if (!pin && process.env.RIVERLINE_RELEASE !== "1" && !external) {
     const suffix = process.platform === "win32" ? ".exe" : "";
     const path = (name: string) =>
       fileURLToPath(new URL("../../engines/postflop/target/release/" + name + suffix, import.meta.url));
@@ -57,11 +74,13 @@ export function nativeDistributionStatus(): Status {
     if (info.stat.size > 65_536) return fail("Solver 清单大小异常。");
     const bytes = readFileSync(info.file);
     const identity = createHash("sha256").update(bytes).digest("hex");
+    if (pin && identity !== pin.manifestSha256) return fail("CPU 清单与产品版本不符。");
     const payloadFiles = names.map(locate);
-    const key = JSON.stringify([root, identity, ...payloadFiles.map(({ stat }) =>
+    const key = JSON.stringify([root, identity, pin?.sourceCommit, ...payloadFiles.map(({ stat }) =>
       [stat.ino, stat.size, stat.mtimeMs, stat.ctimeMs])]);
     if (cache?.key === key) return cache.value;
     const m = manifestSchema.parse(JSON.parse(bytes.toString("utf8").replace(/^\uFEFF/, "")));
+    if (pin && m.solverCommit !== pin.sourceCommit) return fail("CPU 组件来源与产品不符。");
     for (const [i, { file, stat }] of payloadFiles.entries()) {
       const proof = m.files[names[i]];
       if (stat.size !== proof.bytes || createHash("sha256").update(readFileSync(file)).digest("hex") !== proof.sha256)

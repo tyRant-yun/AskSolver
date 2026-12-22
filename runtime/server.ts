@@ -34,6 +34,7 @@ export function startRuntime(
     studyConfig?: string;
     conditionalStudyDirectory?: string;
     independentProduct?: IndependentProductConfig;
+    parallelProduct?: true;
     packagedStarter?: string;
     residentFlop?: Parameters<typeof residentApi>[0];
     residentIssue?: ResidentOption["residentIssue"];
@@ -57,6 +58,7 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
   const studies = service.real.offlineStudies;
   if (!options.toolAllowlist && studyConfig) studies.register(studyConfig);
+  if (!options.toolAllowlist) studies.registerCpu(join(directory,"cpu-studies"));
   if(!options.toolAllowlist && existsSync(library)){
     try {
       for(const error of service.real.discoverResidentStudies(library)) console.warn("Local solver bundle was not loaded:",error);
@@ -67,7 +69,7 @@ export function startRuntime(
   const offlineTurn = (() => {
     if (options.toolAllowlist) return undefined;
     try {
-      return createOfflineTurnApi(directory, options.serve && options.independentProduct ? resolve("offline-turn-library") : undefined);
+      return createOfflineTurnApi(directory, options.serve && (options.independentProduct || options.parallelProduct) ? resolve("offline-turn-library") : undefined);
     } catch {
       console.warn("Invalid optional offline study catalog; regular research stays enabled.");
       return undefined;
@@ -120,7 +122,7 @@ export function startRuntime(
       const folder = join(directory, "references", referenceId);
       let reader: AnalysisService | undefined;
       try {
-        if (options.packagedStarter && options.independentProduct) {
+        if (options.packagedStarter && (options.independentProduct || options.parallelProduct)) {
           installPackagedStarter(options.packagedStarter, directory);
         }
         const manifest = readReferenceManifest(folder);
@@ -434,6 +436,21 @@ export function startRuntime(
         input?: unknown;
         uri?: string;
       };
+      if (req.url === "/api/analysis/cpu-study" && !tools && !isReference) {
+        const stop = new AbortController();
+        res.once("close", () => stop.abort());
+        try {
+          respond(200, await service.real.saveCpuStudy(body, stop.signal));
+        } catch (error) {
+          const message =
+            error instanceof Error && /^[\u4e00-\u9fff]/.test(error.message)
+              ? error.message
+              : "无法保存完整研究档，请检查可用空间和求解状态。";
+          respond(422, { message });
+        }
+        return;
+      }
+
       if (req.url === "/api/analysis/resident-flop") {
         if (!resident) { respond(404,{code:"CUDA_INSTALL_REQUIRED"});return; }
         const stream = req.headers.accept === "application/x-ndjson" && "op" in body && (body.op==="solve" || body.op==="evaluate");

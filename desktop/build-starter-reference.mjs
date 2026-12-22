@@ -1,21 +1,25 @@
 import assert from "node:assert/strict";
 import { createHash, randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { startRuntime } from "../runtime/server.ts";
+import { bindParallelCpu } from "../runtime/engines/native-distribution.ts";
 
 const [installRoot, workspaceOut] = process.argv.slice(2).map(resolveArgument);
 function resolveArgument(p) { return resolve(p); }
 assert.ok(installRoot && workspaceOut && !existsSync(workspaceOut));
 const sha = bytes => createHash("sha256").update(bytes).digest("hex");
-const distribution = readFileSync(join(installRoot, "independent-solver-manifest.json"));
-const pin = { sourceCommit: JSON.parse(distribution).sourceCommit, manifestSha256: sha(distribution) };
+const parallel = existsSync(join(installRoot, "solver-manifest.json"));
+const distribution = readFileSync(join(installRoot, parallel ? "solver-manifest.json" : "independent-solver-manifest.json"));
+const pin = { sourceCommit: JSON.parse(distribution)[parallel ? "solverCommit" : "sourceCommit"], manifestSha256: sha(distribution) };
+if (parallel) bindParallelCpu(installRoot, pin);
 const work = mkdtempSync(join(tmpdir(), "riverline-synthetic-starter-"));
+try {
 const workspaceId = "independent-original-hu-cpu-desktop";
 const rawWorkspace = join(work,"raw");
-const options = {port:0, workspaceId, directory:rawWorkspace, independentProduct:{installRoot,pin}};
+const options = {port:0, workspaceId, directory:rawWorkspace, ...(parallel ? {parallelProduct:true} : {independentProduct:{installRoot,pin}})};
 const server = startRuntime(options);
 let evidence;
 try {
@@ -71,3 +75,6 @@ const files=paths.map(path=>{
 assert.ok(files.reduce((a,b)=>a+b.bytes,0)<64*1024*1024);
 writeFileSync(join(workspaceOut,"starter-files.json"),JSON.stringify({schema:"riverline-starter-reference/1",files}),{flag:"wx"});
 console.log("Generated "+files.length+" reviewed files");
+} finally {
+  rmSync(work,{recursive:true,force:true,maxRetries:3});
+}

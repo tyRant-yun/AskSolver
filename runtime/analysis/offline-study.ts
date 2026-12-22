@@ -21,7 +21,11 @@ import {
   StudyReader,
 } from "../engines/offline-study-reader.ts";
 
-type Book = { reader: StudyReader; meta: StudyMeta; root: StudyNode };
+import { StudyS1 } from "../engines/study-s1.ts";
+import { existsSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+type Reader = Pick<StudyReader,"entry"|"request"|"close"|"available">;
+type Book = { reader: Reader; meta: StudyMeta; root: StudyNode };
 type Seat = 0 | 1;
 const fault = (code: string) => Object.assign(Error(code), { code });
 
@@ -202,12 +206,62 @@ async function navigate(book: Book, requested: string | null) {
 
 export class OfflineStudies {
   private readonly books = new Map<string, Book>();
-  private readonly readers = new Set<StudyReader>();
+  private readonly readers = new Set<Reader>();
   private loading?: Promise<void>;
   private skipped = 0;
   private closed = false;
 
   constructor(private readonly allowed: () => boolean) {}
+
+  async savedCpu(solution:string,prefix:TurnPath) {
+    await this.loading;
+    const path=prefix.map(p=>p.kind==="deal"?p.card:p.index);
+    for(const [key,{meta,reader}] of this.books){
+      const source=meta.provenance;
+      if(reader instanceof StudyS1 && source.solution===solution &&
+        JSON.stringify(source.prefix)===JSON.stringify(path) && reader.available())
+        return {key,manifestSha256:reader.entry.manifestSha256,nodes:source.nodes};
+    }
+  }
+
+  async addCpu(archive: string, manifestSha256: string) {
+    const key = "study-" + manifestSha256;
+    const reader = new StudyS1({ archive, manifestSha256, label: "CPU" });
+    const meta = await reader.request(studyMeta, { op: "meta" });
+    const root = await reader.request(studyNode, { op: "node", path: [] });
+    assertNode(root, meta, []);
+    if (this.closed) throw fault("OFFLINE_ARCHIVE_INVALID");
+    reader.entry.label =
+      "CPU · " +
+      root.board.join(" ") +
+      " · " +
+      (meta.provenance.rounds ?? 0) +
+      " 轮 · " +
+      manifestSha256.slice(0, 6);
+    if (!this.books.has(key)) {
+      this.readers.add(reader);
+      this.books.set(key, { reader, meta, root });
+    }
+    return key;
+  }
+
+  registerCpu(folder: string) {
+    if (!existsSync(folder)) return;
+    const pending = this.loading;
+    this.loading = (async () => {
+      await pending;
+      for (const f of readdirSync(folder, { withFileTypes: true })) {
+        if (this.closed) return;
+        if (!f.isFile() || !/^[0-9a-f]{64}\.rls$/.test(f.name)) continue;
+        try {
+          await this.addCpu(join(folder, f.name), f.name.slice(0, 64));
+        } catch {
+          this.skipped++;
+          console.warn("Invalid CPU Study archive", f.name);
+        }
+      }
+    })();
+  }
 
   register(file: string) {
     if (this.closed || this.loading) throw fault("OFFLINE_ARCHIVE_INVALID");

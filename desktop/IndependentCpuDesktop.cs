@@ -88,13 +88,21 @@ internal sealed class IndependentCpuDesktop : Form {
             diagnostics=Path.Combine(home,"last-start.txt");
             Mark("desktop-start");
             string engine = Path.Combine(app, "native");
+#if RIVERLINE_PARALLEL_CPU
+            RequireFile(Path.Combine(engine, "riverline-solver.exe"));
+            RequireFile(Path.Combine(engine, "query-session.exe"));
+            RequireFile(Path.Combine(engine, "solver-manifest.json"));
+            const string cpuSchema = "riverline-parallel-launch/1";
+#else
             RequireFile(Path.Combine(engine, "riverline-independent.exe"));
             RequireFile(Path.Combine(engine, "independent-solver-manifest.json"));
+            const string cpuSchema = "riverline-independent-review-launch/1";
+#endif
             session = Path.Combine(home, "session-" + Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(session);
             string ready = Path.Combine(session, "port.txt");
             string config = Path.Combine(home, "startup-" + Guid.NewGuid().ToString("N") + ".json");
-            var doc = new { schema = "riverline-independent-review-launch/1", profile = "cpu-desktop",
+            var doc = new { schema = cpuSchema, profile = "cpu-desktop",
                 installRoot = Path.GetFullPath(engine),
                 pin = new { sourceCommit = DesktopBuildPin.SourceCommit, manifestSha256 = DesktopBuildPin.ManifestSha256 }};
             File.WriteAllText(config, new JavaScriptSerializer().Serialize(doc), new UTF8Encoding(false));
