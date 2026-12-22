@@ -166,10 +166,21 @@ async function navigate(book: Book, requested: string | null) {
   let closed = 0;
   let actionProduct: number | null = 1;
   for (const index of path) {
-    const item = (await menu(book, node, closed))[index];
+    const options = await menu(book, node, closed);
+    const item = options[index];
     if (!item) throw fault("INVALID_PATH");
     const probability = item.frequency ?? null;
     steps.push({
+      // Already authenticated during traversal. Return only the parent menu,
+      // never all private rows or a reconstructed guess about legal bets.
+      ...(node.kind === "decision" && node.actor !== null ? {
+        decision: {
+          actor: node.actor,
+          actions: options.map(option=>option.action),
+          potBb: node.potBb,
+          investedBb: paid.map(value=>(value-closed)/100),
+        },
+      } : {}),
       actor: node.actor,
       action: item.kind,
       sizeCbb: item.sizeCbb,

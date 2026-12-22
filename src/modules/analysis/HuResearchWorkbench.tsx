@@ -415,7 +415,7 @@ export function HuResearchWorkbench(e: Props) {
       );
     }, [m, C, e.loading, e.error, e.kind, x]));
   const inspectionKey = C + ":" + e.player;
-  const decisions = !e.preflop && !!(e.solution || e.archive?.resident);
+  const decisions = !e.preflop && !!(e.solution || e.archive?.resident || e.branch);
   const horizontal = orientation === "top";
   const rightSummary = horizontal || decisions;
   const moveLine = () => setOrientation(horizontal ? "left" : "top");

@@ -1,3 +1,4 @@
+import { StudyNav } from "./StudyNav";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
@@ -2665,39 +2666,11 @@ function ResearchPage() {
     >
       {fisherCompact ? (
         <div className="study-command-row">
-          <header className="hu-product-nav">
-            <a href="/solver/real" className="hu-product-brand">
-              riverline
-            </a>
-            <nav aria-label="主导航">
-              <a href="/solver/real" aria-current="page">
-                研究
-              </a>
-              <a href="/play" onClick={stashEditor}>
-                练习
-              </a>
-              {!referenceOnly && (
-                <a
-                  href="/ranges"
-                  onClick={(e) => {
-                    if (!e.ctrlKey && !e.metaKey) {
-                      e.preventDefault();
-                      openStudio();
-                    }
-                  }}
-                >
-                  Range Studio
-                </a>
-              )}
-            </nav>
-            <div className="hu-nav-controls">
-              <button type="button" onClick={() => setRecordsOpen(true)}>
-                手牌记录
-              </button>
-              {themeSwitch}
-              <ProductAppearanceToggle />
-            </div>
-          </header>
+          <StudyNav onLeave={stashEditor} openStudio={openStudio} referenceOnly={referenceOnly}>
+            <button type="button" onClick={()=>setRecordsOpen(true)}>手牌记录</button>
+            {themeSwitch}
+            <ProductAppearanceToggle />
+          </StudyNav>
           <header className="hu-compact-bar" aria-label="HU 快捷工具">
             <div className="hu-compact-identity">
               <b>
@@ -2797,10 +2770,15 @@ function ResearchPage() {
         </div>
       ) : (
         <>
-          <ProductNav onLeaveStudy={referenceOnly ? undefined : stashEditor} />
+          {!fixedEditor && <ProductNav onLeaveStudy={referenceOnly ? undefined : stashEditor} />}
 
           <StudyToolbar
             configuring={fixedEditor}
+            navigation={fixedEditor && <StudyNav onLeave={stashEditor} openStudio={openStudio} referenceOnly={referenceOnly}>
+              <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
+              {themeSwitch}
+              <ProductAppearanceToggle />
+            </StudyNav>}
             name={
               handStudy.hand
                 ? `原手第 ${handStudy.hand.number} 手 · 决定 ${(handStudy.decision ?? 0) + 1}`
@@ -2843,7 +2821,7 @@ function ResearchPage() {
                   打开入门解库 ↗
                 </a>
               )}
-            <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
+            {!fixedEditor && <button onClick={() => setRecordsOpen(true)}>手牌记录</button>}
             {practiceSource && !research && !isPracticeOrigin && (
               <a
                 href={

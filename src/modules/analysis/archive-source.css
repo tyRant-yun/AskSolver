@@ -1,3 +1,44 @@
+.rl-study-reader .rl-study-return {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
+  color: var(--study-text);
+  font-weight: 600;
+  font-size: 12px;
+  text-decoration: none;
+}
+.rl-study-reader .rl-study-return svg {
+  transform: rotate(180deg);
+}
+.rl-study-reader .hu-compact-identity {
+  container-type: inline-size;
+}
+.rl-study-reader .hu-compact-identity > b {
+  flex-shrink: 0;
+}
+.rl-study-reader .rl-source-status {
+  flex: 0 1 auto;
+  font-size: 12px;
+}
+.rl-study-reader .rl-node-readings {
+  font-size: 12px;
+  gap: 0;
+}
+.rl-study-reader .rl-node-readings > span {
+  padding-inline: 8px;
+  gap: 4px;
+}
+@container (width < 525px) {
+  .rl-study-reader .rl-node-readings {
+    display: none;
+  }
+}
+.rl-study-reader .hu-compact-actions > button {
+  display: inline-flex;
+  gap: 5px;
+  align-items: center;
+}
 .rl-source,
 .rl-library,
 .rl-archive-deals {

@@ -13,6 +13,7 @@ import type {
   OfflineTurnView,
 } from "../../../contracts/solver/offline-turn-source";
 import { ArchiveSource } from "./archive-source";
+import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
 import { availableDeals, cardName } from "./archive-display";
 import { ArchiveDeals } from "./archive-deals";
@@ -82,7 +83,11 @@ export function OfflineTurnWorkbenchSource({
   study,
   profile,
   initialPath,
+  navigation,
+  openLibrary,
 }: {
+  navigation?: React.ReactNode;
+  openLibrary?: () => void;
   study: string;
   profile: string | null;
   initialPath: string | null;
@@ -419,181 +424,238 @@ export function OfflineTurnWorkbenchSource({
   }, [view, state.loading]);
   return (
     <>
-      <ArchiveSource
-        view={view}
-        error={state.error}
-        controls={riverControls}
-        local={!!localResult}
-        equityLoading={state.equityLoading}
-        equityError={state.equityError}
-        retry={() => setRefresh((n) => n + 1)}
-        reset={() => {
-          setPathKey("");
-          setPlayer(null);
-          setHero("");
-          setMetric("strategy");
-          setRefresh((n) => n + 1);
-        }}
-      >
-        {details && <p>{details}</p>}
-        {localNode &&
-          localEntryMass !== undefined &&
-          localNode.rows.every(
-            (row) =>
-              restoreRiverEntryWeight(row.reach, localEntryMass) !== undefined,
-          ) && (
-            <p>{`当前座位从原输入尺度保留的组合权重：${localRows.reduce((sum, r) => sum + r.ownReachWeight, 0).toFixed(4)}（权重和，不是全局概率）。`}</p>
-          )}
-      </ArchiveSource>
-      {state.error ? (
-        <section className="rl-node-error" role="alert">
-          <h2>无法打开当前节点</h2>
-          <p>{state.error}</p>
-          <p>
-            可以在上方重试读取、回到本档入口，或从「打开研究」选择另一份存档。
-          </p>
-        </section>
-      ) : (
-        <HuResearchWorkbench
-          archive={{
-            canSwitch:
-              !localResult &&
-              (view?.kind === "decision" || view?.nonterminalEv === "ARCHIVED"),
-            terminalEv:
-              view?.nonterminalEv === "ARCHIVED" && view.kind === "terminal"
-                ? view.study.evBb
-                : undefined,
-            identity,
-            notice:
-              view?.nonterminalEv === "ARCHIVED"
-                ? view.study.scope === "complete-tree"
-                  ? "整树只读，按已存策略评估。"
-                  : "本档仅覆盖入口以下的分支。"
-                : view?.conditionalStudy
-                  ? "条件转牌与河牌；统计从本档入口算起。整棵翻牌绝对到达率未归档。"
-                  : "离线档案；未归档的 EV、权益不显示为零。",
-            ranges,
-            rangeError,
-            requestRanges,
-            lineReach: localResult ? undefined : lineReach,
-          }}
-          priorActionKey={prior ? identity + ":" + pathKey : undefined}
-          loadPriorAction={
-            prior
-              ? async () => ({ ...prior, action: actionLabel(prior.action) })
-              : undefined
-          }
-          rows={localResult ? localRows : rows}
-          path={[...(view?.path ?? []), ...trail]}
-          turnPath={
-            turnPath && [
-              ...turnPath,
-              ...trail.map((index) => ({ kind: "action" as const, index })),
-            ]
-          }
-          pathLabels={[...labels, ...localLabels]}
-          board={view?.publicBoard ?? []}
-          pot={
-            localResult
-              ? (localResult.potCbb + localPaid[0] + localPaid[1]) / 100
-              : (view?.potBb ?? null)
-          }
-          remainingStacksBb={
-            localResult
-              ? [
-                  (localResult.stackCbb - localPaid[0]) / 100,
-                  (localResult.stackCbb - localPaid[1]) / 100,
-                ]
-              : view?.stacksBb?.length === 2
-                ? [view.stacksBb[0], view.stacksBb[1]]
-                : null
-          }
-          publicDeal={deals?.map(({ card, allowed, index }) => ({
-            card,
-            allowed,
-            onPick: () => route(index),
-          }))}
-          player={selected}
-          actor={actor}
-          kind={kind}
-          actions={
-            localResult
-              ? (localNode?.actions.map((a) =>
-                  riverAction(a, localResult.stackCbb),
-                ) ?? [])
-              : view?.kind === "decision"
-                ? (view.menu ?? []).map((m) => m.action)
-                : []
-          }
-          sizeContext={
-            localResult
-              ? {
-                  actor,
-                  potBb:
-                    (localResult.potCbb + localPaid[0] + localPaid[1]) / 100,
-                  investedBb: localPaid.map((c) => c / 100),
-                  bigBlind: 100,
-                }
-              : view?.kind === "decision"
-                ? {
-                    actor,
-                    potBb: view.potBb,
-                    investedBb: view.investedBb ?? [0, 0],
-                    bigBlind: 100,
-                  }
-                : undefined
-          }
-          evScale={1}
-          loading={state.loading}
+      <div className="study-command-row">
+        {navigation}
+        <ArchiveSource
+          openLibrary={openLibrary}
+          view={view}
           error={state.error}
-          hero={hero}
-          metric={metric}
-          filters={filter?.id === currentFilter ? filter.value : undefined}
-          onFilters={(value) => setFilter({ id: currentFilter, value })}
-          onMetric={setMetric}
-          onPlayer={(p) => {
-            if (
-              !localResult &&
-              view &&
-              (view.kind === "decision" || view.nonterminalEv === "ARCHIVED") &&
-              p !== view.player
-            ) {
-              setHero("");
-              setPlayer(p);
-            }
+          controls={riverControls}
+          local={!!localResult}
+          equityLoading={state.equityLoading}
+          equityError={state.equityError}
+          retry={() => setRefresh((n) => n + 1)}
+          reset={() => {
+            setPathKey("");
+            setPlayer(null);
+            setHero("");
+            setMetric("strategy");
+            setRefresh((n) => n + 1);
           }}
-          onInspect={setHero}
-          onContinue={route}
-          onDepth={(depth) => {
-            if (
-              view &&
-              depth < view.path.length - (view.kind === "river" ? 1 : 0)
-            )
-              batch.cancel();
-            if (localResult && view && depth >= view.path.length) {
-              setLocalTrail({
-                requestId: localResult.requestId,
-                indices: trail.slice(0, depth - view.path.length),
-              });
-              setHero("");
-              setMetric("strategy");
-            } else if (view) {
-              setPathKey(view.path.slice(0, depth).join("."));
-              setMetric("strategy");
-              setPlayer(null);
-              setHero("");
-            }
-          }}
-          onRefresh={() => setRefresh((v) => v + 1)}
-          chance={
-            <>
-              {chance}
-              {batchActions}
-            </>
-          }
-          reportOpen={false}
-        />
-      )}
+        >
+          {details && <p>{details}</p>}
+          {localNode &&
+            localEntryMass !== undefined &&
+            localNode.rows.every(
+              (row) =>
+                restoreRiverEntryWeight(row.reach, localEntryMass) !==
+                undefined,
+            ) && (
+              <p>{`当前座位从原输入尺度保留的组合权重：${localRows.reduce((sum, r) => sum + r.ownReachWeight, 0).toFixed(4)}（权重和，不是全局概率）。`}</p>
+            )}
+        </ArchiveSource>
+      </div>
+      <div className="study-postflop">
+        <div className={s.layout + " " + s.wide}>
+          <section className={s.content + " study-content"}>
+            {state.error ? (
+              <section className="rl-node-error" role="alert">
+                <h2>无法打开当前节点</h2>
+                <p>{state.error}</p>
+                <p>
+                  可以在上方重试读取、回到本档入口，或从「打开研究」选择另一份存档。
+                </p>
+              </section>
+            ) : (
+              <HuResearchWorkbench
+                branch={
+                  view?.nonterminalEv === "ARCHIVED" && !localResult
+                    ? {
+                        read: async (depth) => {
+                          const parent = view.steps[depth]?.decision;
+                          if (!parent) return;
+                          const { actor, actions, potBb, investedBb } = parent;
+                          return {
+                            actor,
+                            actions,
+                            context: {
+                              actor,
+                              potBb,
+                              investedBb,
+                              bigBlind: 100,
+                            },
+                          };
+                        },
+                        replace: (depth, index) => {
+                          if (
+                            state.loading ||
+                            !view.steps[depth]?.decision?.actions[index]
+                          )
+                            return;
+                          setPathKey(
+                            [...view.path.slice(0, depth), index].join("."),
+                          );
+                          setHero("");
+                          setPlayer(null);
+                          setMetric("strategy");
+                        },
+                      }
+                    : undefined
+                }
+                archive={{
+                  canSwitch:
+                    !localResult &&
+                    (view?.kind === "decision" ||
+                      view?.nonterminalEv === "ARCHIVED"),
+                  terminalEv:
+                    view?.nonterminalEv === "ARCHIVED" &&
+                    view.kind === "terminal"
+                      ? view.study.evBb
+                      : undefined,
+                  identity,
+                  notice:
+                    view?.nonterminalEv === "ARCHIVED"
+                      ? view.study.scope === "complete-tree"
+                        ? "整树只读，按已存策略评估。"
+                        : "本档仅覆盖入口以下的分支。"
+                      : view?.conditionalStudy
+                        ? "条件转牌与河牌；统计从本档入口算起。整棵翻牌绝对到达率未归档。"
+                        : "离线档案；未归档的 EV、权益不显示为零。",
+                  ranges,
+                  rangeError,
+                  requestRanges,
+                  lineReach: localResult ? undefined : lineReach,
+                }}
+                priorActionKey={prior ? identity + ":" + pathKey : undefined}
+                loadPriorAction={
+                  prior
+                    ? async () => ({
+                        ...prior,
+                        action: actionLabel(prior.action),
+                      })
+                    : undefined
+                }
+                rows={localResult ? localRows : rows}
+                path={[...(view?.path ?? []), ...trail]}
+                turnPath={
+                  turnPath && [
+                    ...turnPath,
+                    ...trail.map((index) => ({
+                      kind: "action" as const,
+                      index,
+                    })),
+                  ]
+                }
+                pathLabels={[...labels, ...localLabels]}
+                board={view?.publicBoard ?? []}
+                pot={
+                  localResult
+                    ? (localResult.potCbb + localPaid[0] + localPaid[1]) / 100
+                    : (view?.potBb ?? null)
+                }
+                remainingStacksBb={
+                  localResult
+                    ? [
+                        (localResult.stackCbb - localPaid[0]) / 100,
+                        (localResult.stackCbb - localPaid[1]) / 100,
+                      ]
+                    : view?.stacksBb?.length === 2
+                      ? [view.stacksBb[0], view.stacksBb[1]]
+                      : null
+                }
+                publicDeal={deals?.map(({ card, allowed, index }) => ({
+                  card,
+                  allowed,
+                  onPick: () => route(index),
+                }))}
+                player={selected}
+                actor={actor}
+                kind={kind}
+                actions={
+                  localResult
+                    ? (localNode?.actions.map((a) =>
+                        riverAction(a, localResult.stackCbb),
+                      ) ?? [])
+                    : view?.kind === "decision"
+                      ? (view.menu ?? []).map((m) => m.action)
+                      : []
+                }
+                sizeContext={
+                  localResult
+                    ? {
+                        actor,
+                        potBb:
+                          (localResult.potCbb + localPaid[0] + localPaid[1]) /
+                          100,
+                        investedBb: localPaid.map((c) => c / 100),
+                        bigBlind: 100,
+                      }
+                    : view?.kind === "decision"
+                      ? {
+                          actor,
+                          potBb: view.potBb,
+                          investedBb: view.investedBb ?? [0, 0],
+                          bigBlind: 100,
+                        }
+                      : undefined
+                }
+                evScale={1}
+                loading={state.loading}
+                error={state.error}
+                hero={hero}
+                metric={metric}
+                filters={
+                  filter?.id === currentFilter ? filter.value : undefined
+                }
+                onFilters={(value) => setFilter({ id: currentFilter, value })}
+                onMetric={setMetric}
+                onPlayer={(p) => {
+                  if (
+                    !localResult &&
+                    view &&
+                    (view.kind === "decision" ||
+                      view.nonterminalEv === "ARCHIVED") &&
+                    p !== view.player
+                  ) {
+                    setHero("");
+                    setPlayer(p);
+                  }
+                }}
+                onInspect={setHero}
+                onContinue={route}
+                onDepth={(depth) => {
+                  if (
+                    view &&
+                    depth < view.path.length - (view.kind === "river" ? 1 : 0)
+                  )
+                    batch.cancel();
+                  if (localResult && view && depth >= view.path.length) {
+                    setLocalTrail({
+                      requestId: localResult.requestId,
+                      indices: trail.slice(0, depth - view.path.length),
+                    });
+                    setHero("");
+                    setMetric("strategy");
+                  } else if (view) {
+                    setPathKey(view.path.slice(0, depth).join("."));
+                    setMetric("strategy");
+                    setPlayer(null);
+                    setHero("");
+                  }
+                }}
+                onRefresh={() => setRefresh((v) => v + 1)}
+                chance={
+                  <>
+                    {chance}
+                    {batchActions}
+                  </>
+                }
+                reportOpen={false}
+              />
+            )}
+          </section>
+        </div>
+      </div>
     </>
   );
 }

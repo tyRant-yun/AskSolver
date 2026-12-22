@@ -61,8 +61,8 @@ export function StrategyActions({
         </div>
         {comparison && (
           <>
-            <span>范围频率</span>
-            <span title={comparison.combo}>单手频率</span>
+            <span aria-label="范围频率">范围<span className="rl-frequency-unit">频率</span></span>
+            <span aria-label="单手频率" title={comparison.combo}>单手<span className="rl-frequency-unit">频率</span></span>
             {comparison.ev && <span>行动 EV</span>}
           </>
         )}

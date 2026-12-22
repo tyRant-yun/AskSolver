@@ -80,6 +80,12 @@ type OfflinePosition = {
   publicBoard: string[];
   potBb: number;
   steps: {
+    decision?: {
+      actor: 0 | 1;
+      actions: string[];
+      potBb: number;
+      investedBb: number[];
+    };
     actor?: 0 | 1 | null;
     action: string;
     sizeCbb: number;

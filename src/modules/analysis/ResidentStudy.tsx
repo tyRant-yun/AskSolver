@@ -1,3 +1,4 @@
+import { StudyNav } from "./StudyNav";
 import {
   useState,
   useRef,
@@ -198,19 +199,7 @@ export function ResidentStudy({
   return (
     <>
       <div className="study-command-row">
-        <header className="hu-product-nav">
-          <a href="/solver/real" className="hu-product-brand">
-            riverline
-          </a>
-          <nav aria-label="主导航">
-            <a href="/solver/real" aria-current="page">
-              研究
-            </a>
-            <a href="/play">练习</a>
-            <a href="/ranges">Range Studio</a>
-          </nav>
-          <div className="hu-nav-controls">{appearance}</div>
-        </header>
+        <StudyNav>{appearance}</StudyNav>
         <header className="hu-compact-bar" aria-label="GPU 研究工具">
           <div className="hu-compact-identity">
             <b>GPU</b>
