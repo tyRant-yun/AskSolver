@@ -4,6 +4,7 @@ import {
   verifyStudyStepLayout,
 } from "../helpers/study-layout";
 import { expectStableControls, measureControls } from "../helpers/ui-layout";
+import { verifyStudyRangeStudio } from "../helpers/study-range-studio";
 
 for (const viewport of studyLayoutViewports) {
   test(`研究配置步骤的共用控件在 ${viewport.width}×${viewport.height} 无偏移`, async ({
@@ -14,6 +15,12 @@ for (const viewport of studyLayoutViewports) {
     await verifyStudyStepLayout(page);
   });
 }
+
+test("研究配置内切换并应用 Range Studio 行动线", async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/solver/real?new=1");
+  await verifyStudyRangeStudio(page);
+});
 
 test("切换翻前桌型时保留 Range Studio 桌型按钮位置", async ({ page }) => {
   await page.goto("/ranges");

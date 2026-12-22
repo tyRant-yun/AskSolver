@@ -7,7 +7,7 @@ import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
-import { RangeStudio, type StudioRangeSetup } from "./RangeStudio";
+import type { StudioRangeSetup } from "./RangeStudio";
 import { PreflopStudy } from "./PreflopStudy";
 import {
   preflopStudySource,
@@ -469,8 +469,6 @@ function ResearchPage() {
   }, [huToolsOpen]);
   const route = useLocation();
   const recordState = route.state?.recordQuery;
-  const [studioOpen, setStudioOpen] = useState(false);
-  const studioTrigger = useRef<HTMLElement | null>(null);
   // Keep mutable inputs on their own history entry, separate from persisted studies.
   const [returnDraft] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -747,15 +745,6 @@ function ResearchPage() {
       },
       "",
     );
-  }
-  function openStudio() {
-    studioTrigger.current =
-      document.activeElement instanceof HTMLElement ? document.activeElement : null;
-    setStudioOpen(true);
-  }
-  function closeStudio() {
-    setStudioOpen(false);
-    requestAnimationFrame(() => studioTrigger.current?.focus());
   }
   async function adopt(c: RealCase) {
     if (loadingCase.current === c.ref.contentHash) return;
@@ -2305,7 +2294,6 @@ function ResearchPage() {
     setDraft((old) => ({ ...old, ...ranges }));
     setRangeContext((context) => context + 1);
     setMessage("已更新双方范围，请重新预检。");
-    closeStudio();
   }
   const update = <K extends keyof typeof initial>(
     key: K,
@@ -2667,9 +2655,8 @@ function ResearchPage() {
         <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
     );
-  const researchPage = (
+  return (
     <main
-      hidden={studioOpen}
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
       data-hu-visual={
         fisherLayout
@@ -3429,7 +3416,11 @@ function ResearchPage() {
             </div>
           )}
           <StudyEditor
-            onStudio={referenceOnly ? undefined : openStudio}
+            studio={
+              referenceOnly
+                ? undefined
+                : { onApply: applyStudioRanges, onLeave: stashEditor }
+            }
             open={
               !inputsCollapsed &&
               !studyLoading.current &&
@@ -4616,20 +4607,5 @@ function ResearchPage() {
         </div>
       </div>
     </main>
-  );
-  return (
-    <>
-      {researchPage}
-      {studioOpen && (
-        <RangeStudio
-          configuration={{
-            tableContext: draft.preflopTableContext,
-            onClose: closeStudio,
-            onLeave: stashEditor,
-            onApply: applyStudioRanges,
-          }}
-        />
-      )}
-    </>
   );
 }

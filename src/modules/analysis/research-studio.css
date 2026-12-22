@@ -1882,10 +1882,6 @@
         background: var(--rl-shade) !important;
         color: var(--study-text) !important;
       }
-      & .study-studio-link {
-        margin-left: auto;
-        text-align: right;
-      }
       @media (max-height: 650px) {
         & .study-range-switch {
           padding-bottom: 2px;

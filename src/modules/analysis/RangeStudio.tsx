@@ -115,23 +115,18 @@ export function RangeStudio({
 }: {
   configuration?: {
     tableContext: string;
-    onClose: () => void;
     onLeave: () => void;
     onApply: (ranges: StudioRangeSetup) => void;
   };
 }) {
   const { coral, night } = useProductAppearance();
   const picker = useRef<HTMLInputElement>(null);
-  const returnButton = useRef<HTMLButtonElement>(null);
   const fitGuide = useRef<HTMLDialogElement>(null);
   const [fitRequest, setFitRequest] = useState(0);
   const [isPreview, setPreview] = useState(false);
   const [incoming, setIncoming] = useState<StudioData[]>();
   const [library, setLibrary] = useState<StudioData[] | undefined>(readLibrary);
   const navigate = useNavigate();
-  useEffect(() => {
-    returnButton.current?.focus();
-  }, []);
   const [start] = useState(() =>
     restore(initialPair(configuration?.tableContext)),
   );
@@ -370,28 +365,25 @@ export function RangeStudio({
     (k === "three" || k === "open" || k === "four"
       ? " " + (sizes[k] || "—")
       : "");
+  const Workspace = configuration ? "section" : "main";
   return (
     <div
-      className={s.root}
+      className={configuration ? `${s.root} ${s.embedded}` : s.root}
       data-hu-visual={coral && !night ? "day" : "matte"}
       data-four-color
     >
-      <ProductNav
-        onOpenStudy={configuration?.onClose}
-        onLeaveStudy={configuration?.onLeave}
-      />
-      <main className={s.studio}>
+      {!configuration && <ProductNav />}
+      <Workspace
+        className={s.studio}
+        aria-label={configuration ? "翻前行动线编辑" : undefined}
+      >
         <header className={s.top}>
-          <div className={s.configurationTitle}>
-            {configuration ? (
-              <button type="button" ref={returnButton} onClick={configuration.onClose}>
-                返回局面与双方范围
-              </button>
-            ) : (
+          {!configuration && (
+            <div className={s.configurationTitle}>
               <Link to="/solver/real?new=1">局面与双方范围</Link>
-            )}
-            <h1>Range Studio</h1>
-          </div>
+              <h1>Range Studio</h1>
+            </div>
+          )}
           <div className={s.segment} role="group" aria-label="翻前桌型">
             <button
               disabled={blocked}
@@ -959,12 +951,18 @@ export function RangeStudio({
           {configuration && (
             <button
               className={s.primary}
+              data-hu-primary
               type="button"
               disabled={!draft || !!anchorPreview || !!incoming || isPreview}
               onClick={() => {
                 if (!draft) return;
                 const { oop, ip, preflopSource, preflopTableContext } = draft;
-                configuration.onApply({ oop, ip, preflopSource, preflopTableContext });
+                configuration.onApply({
+                  oop,
+                  ip,
+                  preflopSource,
+                  preflopTableContext,
+                });
               }}
             >
               应用双方范围
@@ -979,10 +977,10 @@ export function RangeStudio({
               navigate("/solver/real?new=1", { state: { studioDraft: draft } });
             }}
           >
-            新建翻后研究　→
+            {configuration ? "另建翻后研究" : "新建翻后研究　→"}
           </button>
         </footer>
-      </main>
+      </Workspace>
     </div>
   );
 }

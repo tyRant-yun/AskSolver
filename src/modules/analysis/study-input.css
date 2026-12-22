@@ -116,6 +116,14 @@
     inline-size: 9rem;
     white-space: nowrap;
   }
+  & .study-editor-footer .input-next[data-secondary] {
+    --hu-primary-bg: var(--study-panel);
+    --hu-primary-fg: var(--study-text);
+    background: var(--study-panel) !important;
+    color: var(--study-text) !important;
+    border-color: var(--rule) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
   & .study-situation-about h2 {
     display: flex;
     justify-content: space-between;
@@ -194,6 +202,58 @@
   }
   & .study-editor-body {
     min-width: 0;
+  }
+  & .study-editor-body:has(> .study-situation-panel:not([hidden])) {
+    scrollbar-gutter: stable;
+  }
+  & .study-range-workspace-tools {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 8px 16px;
+    padding-bottom: 7px;
+    margin-bottom: 4px;
+    border-bottom: 1px solid var(--rule);
+  }
+  & .study-range-line-panel {
+    grid-column: 1 / -1;
+    min-width: 0;
+  }
+  & .study-range-workspace-tools ~ .study-situation-ranges [aria-label$="图形范围"] {
+    --range-reserve: 188px;
+  }
+  & .study-range-workspace-tools h2 {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 700;
+  }
+  & .study-range-workspace-tools [role="group"] {
+    display: flex;
+    gap: 6px;
+    flex-wrap: wrap;
+  }
+  & .study-range-workspace-tools button {
+    min-height: 32px;
+    padding: 4px 12px;
+    border: 1px solid var(--rule) !important;
+    border-radius: 6px !important;
+    background: var(--study-panel) !important;
+    color: var(--study-text) !important;
+    font-size: 13px;
+    font-weight: 650;
+    white-space: nowrap;
+  }
+  & .study-range-workspace-tools .study-range-line-mode[aria-pressed="false"] {
+    background: var(--study-text) !important;
+    color: var(--study-panel) !important;
+  }
+  & .study-range-workspace-tools button[aria-pressed="true"] {
+    background: var(--highlight) !important;
+    border-color: var(--focus) !important;
+  }
+  & .study-range-workspace-tools button:enabled:hover {
+    box-shadow: inset 0 0 0 1px var(--focus);
   }
   & .run-layout {
     display: grid;

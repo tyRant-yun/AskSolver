@@ -22,6 +22,7 @@ import {
   readPreflopTableContext,
 } from "./preflop-table-context";
 import { RangeInput } from "./RangeInput";
+import { RangeStudio, type StudioRangeSetup } from "./RangeStudio";
 import {
   parseRange,
   rangeText,
@@ -42,7 +43,7 @@ export function StudyEditor({
   busy,
   rangeContext,
   onClose,
-  onStudio,
+  studio,
   onTemplate,
   onSave,
   onPreflight,
@@ -62,7 +63,10 @@ export function StudyEditor({
   busy: boolean;
   rangeContext: string;
   onClose: () => void;
-  onStudio?: () => void;
+  studio?: {
+    onApply: (ranges: StudioRangeSetup) => void;
+    onLeave: () => void;
+  };
   onTemplate: (t: StudyTemplate) => void;
   onSave: () => void;
   onPreflight: () => void;
@@ -84,6 +88,11 @@ export function StudyEditor({
 }) {
   const [pickerOpen, setPickerOpen] = useState(false),
     [rangeFocus, setRangeFocus] = useState(false);
+  const [rangeView, setRangeView] = useState<"initial" | "ranges" | "line">(
+    "initial",
+  );
+  const editRangesButton = useRef<HTMLButtonElement>(null);
+  const editingLine = Boolean(studio && rangeView === "line");
   const [reuse] = useState(
     () => new URLSearchParams(location.search).get("reuseGpu") ?? undefined,
   );
@@ -101,8 +110,11 @@ export function StudyEditor({
   const tabButtons = useRef<Partial<Record<EditorTab, HTMLButtonElement>>>({});
   useEffect(() => {
     if (body.current) body.current.scrollTop = 0;
-  }, [tab, player, rangeFocus, open]);
-  useEffect(() => setRangeFocus(false), [rangeContext]);
+  }, [tab, player, rangeFocus, rangeView, open]);
+  useEffect(() => {
+    setRangeFocus(false);
+    setRangeView("initial");
+  }, [rangeContext]);
   useEffect(() => {
     const target = firstBudget.current;
     const scroller = body.current;
@@ -235,6 +247,7 @@ export function StudyEditor({
                   onClick={() => {
                     setPickerOpen(false);
                     setRangeFocus(false);
+                    setRangeView("initial");
                     onTemplate(t);
                   }}
                 >
@@ -262,7 +275,32 @@ export function StudyEditor({
           className="study-situation-panel"
           hidden={tab !== "situation"}
         >
-          <div className="study-situation-about">
+          {studio && !rangeFocus && (
+            <div className="study-range-workspace-tools">
+              <h2>Range Studio</h2>
+              <div role="group" aria-label="范围设置方式">
+                <button
+                  type="button"
+                  ref={editRangesButton}
+                  aria-pressed={!editingLine}
+                  onClick={() => {
+                    if (editingLine) setRangeView("ranges");
+                  }}
+                >
+                  编辑双方范围
+                </button>
+                <button
+                  type="button"
+                  className="study-range-line-mode"
+                  aria-pressed={editingLine}
+                  onClick={() => setRangeView("line")}
+                >
+                  从翻前行动线设置
+                </button>
+              </div>
+            </div>
+          )}
+          <div className="study-situation-about" hidden={editingLine}>
             <h2>
               研究局面 <span>{street}</span>
             </h2>
@@ -345,7 +383,7 @@ export function StudyEditor({
               />
             )}
           </div>
-          <div className="study-situation-ranges">
+          <div className="study-situation-ranges" hidden={editingLine}>
             <div
               className="study-range-switch"
               role="group"
@@ -376,16 +414,6 @@ export function StudyEditor({
               >
                 交换双方范围
               </button>
-              {onStudio && (
-                <button
-                  className="study-studio-link"
-                  disabled={runBusy}
-                  onClick={onStudio}
-                >
-                  <strong>Range Studio</strong>
-                  <span>从翻前行动线设置双方范围</span>
-                </button>
-              )}
             </div>
             {(["oop", "ip"] as const).map((key) => {
               let weights: Record<string, number> = {},
@@ -426,6 +454,22 @@ export function StudyEditor({
               );
             })}
           </div>
+          {studio && rangeView !== "initial" && (
+            <div className="study-range-line-panel" hidden={!editingLine}>
+              <RangeStudio
+                key={draft.preflopTableContext}
+                configuration={{
+                  tableContext: draft.preflopTableContext,
+                  onLeave: studio.onLeave,
+                  onApply: (ranges) => {
+                    studio.onApply(ranges);
+                    setRangeView("initial");
+                    editRangesButton.current?.focus({ preventScroll: true });
+                  },
+                }}
+              />
+            </div>
+          )}
         </div>
         <div
           role="tabpanel"
@@ -699,6 +743,7 @@ export function StudyEditor({
         {tab !== "compute" && (
           <button
             className="input-next"
+            data-secondary={editingLine && tab === "situation" ? "" : undefined}
             disabled={runBusy}
             onClick={() => setTab(tab === "tree" ? "compute" : "tree")}
           >
