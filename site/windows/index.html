@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Riverline Windows 下载、文件校验与版本回退</title>
+<meta name="description" content="下载 Riverline Windows x64 正式版，核对 EXE 的 SHA-256，了解从预览版迁移、离线使用、应用内更新与启动失败回退。">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/riverline/windows/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/riverline/windows/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/riverline/en/windows/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/riverline/windows/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Riverline">
+<meta property="og:url" content="https://tyrant-yun.github.io/riverline/windows/">
+<meta property="og:title" content="Riverline Windows 下载、文件校验与版本回退">
+<meta property="og:description" content="下载 Riverline Windows x64 正式版，核对 EXE 的 SHA-256，了解从预览版迁移、离线使用、应用内更新与启动失败回退。">
+<meta property="og:image" content="https://tyrant-yun.github.io/riverline/media/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/riverline/media/share.png">
+<link rel="icon" href="../media/riverline.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Riverline","item":"https://tyrant-yun.github.io/riverline/"},{"@type":"ListItem","position":2,"name":"下载与更新","item":"https://tyrant-yun.github.io/riverline/windows/"}]}</script>
+</head>
+<body class="manual">
+<header><div class="wrap bar">
+<a class="brand" href="../"><img src="../media/riverline.svg" alt="" width="33" height="33">riverline</a>
+<a class="lang" href="../en/windows/" hreflang="en">English</a>
+</div></header>
+<main class="wrap">
+<div class="trail"><a href="../">首页</a>　/　使用指南</div>
+<h1>下载与更新</h1>
+<div class="instructions">
+<aside><h2>Riverline v0.1.0</h2>
+<p>Windows 11 x64 · 358 MB</p>
+<a class="primary" href="https://github.com/tyRant-yun/riverline/releases/download/v0.1.0/Riverline-0.1.0-win-x64.exe">下载 Windows EXE ↓</a>
+<p>SHA-256</p><code>cb14b2940bc286415e8f61100e173ac569c40bcc6a62617db50a1a24a494bd7d</code>
+<a class="link" href="https://github.com/tyRant-yun/riverline/releases/download/v0.1.0/SHA256.txt">SHA256.txt</a>　<a class="link" href="https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0">发布说明</a></aside>
+<ol><li><h2>核对文件再启动</h2><p>首次安装或从 Preview 升级，请下载完整 EXE。在下载目录打开 PowerShell，执行下方命令，逐位比对发布页 SHA256.txt 中同名文件的值。</p><code>Get-FileHash .\Riverline-0.1.0-win-x64.exe -Algorithm SHA256</code><p>完整 EXE 未附 Windows 发布者签名，可能提示未知发布者。保留系统安全设置。来源存疑或哈希不符时请停止运行。</p></li><li><h2>保留原来的研究</h2><p>升级前先导出重要研究。原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。</p></li><li><h2>离线使用与更新</h2><p>用同一个 EXE 启动。断网时仍能打开本地研究和运行 CPU 求解。联网后，可在研究配置的「更多」里检查更新或关闭自动检查。确认下载后，下次启动会验证新版。</p><p>应用内更新会验证签名。发布页的 ZIP 和 .ticket 由更新器使用，无需手动解压或替换文件。</p></li><li><h2>新版启动失败怎么办？</h2><p>新版试启动失败时，程序会回到可用版本。如果升级成功后发现问题，且仍有可回退版本，可在「更多」选择「回退版本」，下次启动生效。版本回退不会帮你恢复误删的研究，请在研究库的回收区查找。</p></li></ol>
+</div>
+<div class="next"><a class="link" href="../">← 返回首页</a><a class="link" href="../quick-start/">河牌入门 →</a></div>
+</main>
+</body></html>

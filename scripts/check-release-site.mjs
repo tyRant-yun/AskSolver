@@ -1,4 +1,4 @@
-// Run from the repository root. Local checks do not imply that Pages or the ZIP are live.
+// Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -18,7 +18,7 @@ execFileSync(process.execPath, ["scripts/site/build.mjs", "--check"], {
 assert.equal(base, "https://tyrant-yun.github.io/riverline/");
 assert.equal(repo, "https://github.com/tyRant-yun/riverline");
 const dir = repo + "/releases/download/" + release.tag + "/";
-const zip = dir + release.file;
+const exe = dir + release.file;
 const notes = repo + "/releases/tag/" + release.tag;
 const read = (path) => readFileSync(join("site", path), "utf8");
 const readInputs = JSON.parse(read("media/case.json"));
@@ -78,6 +78,10 @@ const allowed = new Set([
   ".nojekyll",
   "index.html",
   "en/index.html",
+  "windows/index.html",
+  "quick-start/index.html",
+  "en/windows/index.html",
+  "en/quick-start/index.html",
   "site.css",
   "site.js",
   "robots.txt",
@@ -92,7 +96,18 @@ function checkDirectory(dir = "") {
   for (const item of readdirSync(join("site", dir), { withFileTypes: true })) {
     const path = dir + item.name;
     if (item.isDirectory()) {
-      assert(["media", "en", "examples"].includes(path), path);
+      assert(
+        [
+          "media",
+          "en",
+          "examples",
+          "windows",
+          "quick-start",
+          "en/windows",
+          "en/quick-start",
+        ].includes(path),
+        path,
+      );
       checkDirectory(path + "/");
     } else {
       assert(
@@ -117,23 +132,92 @@ const timings = (lang) =>
     .filter((line) => line.includes("-->"));
 assert(timings("zh").length > 0);
 assert.deepEqual(timings("en"), timings("zh"));
+const titles = new Set(),
+  descriptions = new Set();
+assert.match(release.file, /^Riverline-[\d.]+-win-x64\.exe$/);
+assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 6);
 for (const language of ["", "en/"]) {
+  for (const slug of ["", "windows/", "quick-start/"]) {
+    const path = language + slug + "index.html",
+      page = read(path);
+    const loc = base + language + slug;
+    const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    assert.equal(ids.length, new Set(ids).size, path);
+    titles.add(page.match(/<title>([^<]+)<\/title>/)[1]);
+    descriptions.add(page.match(/name="description" content="([^"]+)"/)[1]);
+    assert.equal((page.match(/<h1>/g) || []).length, 1);
+    for (const target of [
+      'rel="canonical" href="' + loc + '"',
+      'property="og:url" content="' + loc + '"',
+      'hreflang="zh-Hans" href="' + base + slug + '"',
+      'hreflang="en" href="' + base + "en/" + slug + '"',
+      'hreflang="x-default" href="' + base + slug + '"',
+      'name="robots" content="max-image-preview:large"',
+    ])
+      assert(page.includes(target), path + " missing " + target);
+    assert(read("sitemap.xml").includes("<loc>" + loc + "</loc>"));
+    assert(!/preview\.4|ReleaseCandidate\.exe|Download Windows ZIP/.test(page));
+    const data = [...page.matchAll(/ld\+json">([^<]+)<\/script>/g)].map((m) =>
+      JSON.parse(m[1]),
+    );
+    if (slug) {
+      assert.equal(data[0]["@type"], "BreadcrumbList");
+      assert.equal(data[0].itemListElement.at(-1).item, loc);
+      if (slug === "windows/")
+        for (const target of [exe, release.sha256, dir + "SHA256.txt"])
+          assert(page.includes(target));
+    } else {
+      assert.equal(data[1]["@type"], "VideoObject");
+      assert.equal(
+        data[1].contentUrl,
+        base + "media/" + showcase.movie + ".mp4",
+      );
+      assert.equal(data[1].duration, "PT" + showcase.duration + "S");
+      assert(Number.isFinite(Date.parse(data[1].uploadDate)));
+    }
+    for (const [, ref] of page.matchAll(
+      /(?:href|src|poster|data-zoom|data-img)="([^"]+)"/g,
+    )) {
+      const url = new URL(ref, base + path);
+      if (url.origin !== new URL(base).origin) {
+        assert(
+          url.href === repo ||
+            url.href.startsWith(repo + "/") ||
+            url.href.startsWith(
+              "https://github.com/tyRant-yun/riverline-releases/releases/tag/",
+            ),
+          ref,
+        );
+        if (ref.includes("/releases/download/"))
+          assert([exe, dir + "SHA256.txt"].includes(ref));
+        continue;
+      }
+      assert(url.href.startsWith(base), ref);
+      const asset = url.pathname.slice(new URL(base).pathname.length);
+      assert(
+        allowed.has(
+          asset.endsWith("/") || !asset ? asset + "index.html" : asset,
+        ),
+        ref,
+      );
+      if (ref.startsWith("#")) assert(ids.includes(ref.slice(1)), ref);
+    }
+  }
+
   const path = language + "index.html",
     page = read(path);
   assert.equal(
-    page.split(zip).length - 1,
-    2,
+    page.split(exe).length - 1,
+    3,
     "Download link and JSON-LD must agree",
   );
   assert.equal((page.match(/<h1>/g) || []).length, 1);
   assert(!page.includes("/releases/latest"));
   assert(!page.includes("riverline-releases/releases/download/"));
-  const ids = [...page.matchAll(/\sid="([^"]+)"/g)].map((match) => match[1]);
-  assert.equal(ids.length, new Set(ids).size, "Duplicate id");
   const social = base + "media/share" + (language ? "-en" : "") + ".png";
   const meta = JSON.parse(page.match(/ld\+json">([^<]+)<\/script>/)[1]);
   assert.equal(meta.url, base + language);
-  assert.equal(meta.downloadUrl, zip);
+  assert.equal(meta.downloadUrl, exe);
   assert.equal(meta.softwareVersion, release.tag);
   for (const target of [
     'rel="canonical" href="' + base + language + '"',
@@ -142,12 +226,12 @@ for (const language of ["", "en/"]) {
     'name="twitter:image" content="' + social + '"',
     'hreflang="en" href="' + base + 'en/"',
     'hreflang="zh-Hans" href="' + base + '"',
-    'href="' + zip + '"',
+    'href="' + exe + '"',
     notes,
     dir + "SHA256.txt",
     release.sha256,
-    repo + "/blob/main/site/quick-start.md",
-    repo + "/blob/main/site/windows-installation.md",
+    'href="quick-start/"',
+    'href="windows/"',
     'preload="none"',
     "controls playsinline",
     showcase.movie + ".zh.vtt",
@@ -162,36 +246,14 @@ for (const language of ["", "en/"]) {
     ...(release.signed ? [] : [language ? "Unsigned" : "未签名"]),
   ])
     assert(page.includes(target), path + " missing " + target);
-  for (const [, ref] of page.matchAll(
-    /(?:href|src|poster|data-zoom|data-img)="([^"]+)"/g,
-  )) {
-    const url = new URL(ref, base + path);
-    if (url.origin !== new URL(base).origin) {
-      assert(
-        url.href === repo || url.href.startsWith(repo + "/") ||
-          url.href.startsWith(
-            "https://github.com/tyRant-yun/riverline-releases/releases/tag/",
-          ),
-        ref,
-      );
-      if (ref.includes("/releases/download/"))
-        assert([zip, dir + "SHA256.txt"].includes(ref));
-      continue;
-    }
-    assert(url.href.startsWith(base), ref);
-    const asset = url.pathname.slice(new URL(base).pathname.length);
-    assert(
-      allowed.has(asset.endsWith("/") || !asset ? asset + "index.html" : asset),
-      ref,
-    );
-    if (ref.startsWith("#")) assert(ids.includes(ref.slice(1)), ref);
-  }
   assert(read("sitemap.xml").includes("<loc>" + base + language + "</loc>"));
 }
+assert.equal(titles.size, 6);
+assert.equal(descriptions.size, 6);
 for (const a of showcase.actions)
   assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));
-assert(read("windows-installation.md").includes(zip));
+assert(read("windows-installation.md").includes(exe));
 for (const id of ["bug", "collaboration"])
   assert(lstatSync(".github/ISSUE_TEMPLATE/" + id + ".yml").isFile());
 console.log(

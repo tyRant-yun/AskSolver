@@ -2,7 +2,11 @@
 
 官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/riverline-releases/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
 
-## Windows 预览包 / Windows previews
+## Windows x64
+
+[v0.1.0 正式版](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0) · [安装、校验与更新](https://tyrant-yun.github.io/riverline/windows/) · [English](https://tyrant-yun.github.io/riverline/en/windows/)。首次安装与预览版升级使用完整 EXE，ZIP 与 .ticket 是应用内更新附件。
+
+## 历史预览包 / Archived previews
 
 [预览版 4 / Preview 4](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0-preview.4) · [Windows x64 GPU Beta ZIP](https://github.com/tyRant-yun/riverline/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip)。ZIP 与哈希以该发布页实物为准。
 
@@ -21,14 +25,14 @@ These unsigned CPU previews are **not** builds of today's main branch. Download 
 
 [中文首页](https://tyrant-yun.github.io/riverline/) · [English](https://tyrant-yun.github.io/riverline/en/)
 
-GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，该提交不是 Preview 4 的源码版本。
+GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
 
 ### 如何更新内容
 
-- [内容配置](../scripts/site/content.mjs)中的 `release` 只描述已公开的安装包。修改前核对标签、日期、源码提交、平台、签名状态、文件名、字节数和 SHA-256。下载 GitHub 实物比对后，再同步双语安装指南和 README。勿使用 latest 代替预览标签。
+- [内容配置](../scripts/site/content.mjs)中的 `release` 只描述已公开的安装包。修改前核对标签、日期、源码提交、平台、签名状态、文件名、字节数和 SHA-256。下载 GitHub 实物比对后，再同步双语安装指南和 README。勿使用 latest 代替固定发布标签。
 - `showcase` 独立管理界面版本、展示图、分支读数、影片和章节。替换主案例须更新 [研究参数](../site/media/case.json)、双方输入文本、原始界面取材、文字中的牌面和行动树、图片剪裁、两份字幕和上手文档。参数文件只允许原创公开教学输入，不含可载入的研究存档。网页读数按同一固定解的 IP **整体范围**记录，不得用单个组合的频率替代。
 - `features` 与 `extras` 中可按项修改双语文案、替换图片或设置 `enabled: false`。至少保留一个分析视图。扩展功能状态用 `preview` 表示新版演示，`local` 表示开发环境演示。确认公开包可用后才改为 `public`。练习画面来自补齐 PokerKit 0.7.8 规则环境的独立副本。未承诺下载版练习依赖齐全。当前独立 CPU 引擎可查看行动 EV，未把终局 EV 归因列为可用功能。
-- [模板](../scripts/site/build.mjs)生成中英文静态 HTML、robots 和 sitemap。不要只改生成文件。样式和交互入口分别为 `site/site.css`、`site/site.js`。图片按原界面等比压缩，组合展示使用同一帧裁切。新增公开文件须检查 [站点白名单](../scripts/check-release-site.mjs)。原视频和旧图片保留历史路径。
+- [模板](../scripts/site/build.mjs)和[指南](../scripts/site/guides.mjs)生成双语首页、安装页、入门页、robots 和 sitemap。不要只改生成文件。样式和交互入口分别为 `site/site.css`、`site/site.js`。图片按原界面等比压缩，组合展示使用同一帧裁切。新增公开文件须检查 [站点白名单](../scripts/check-release-site.mjs)。原视频和旧图片保留历史路径。
 - 生成后执行以下命令。静态文件无需服务器端运行时。预览视频章节时使用支持 HTTP Range 的本地服务器。
 
 ```powershell
@@ -41,6 +45,6 @@ git diff --check
 
 1. 从最新 main 建分支。检查双语页面、窄屏导航、键盘、减少动态效果、图片缩放、各下注分支、视频字幕、章节、全屏、下载和反馈入口。脚本只核验本地内容，不能证明外部文件可用。
 2. PR 合入并确认 main 的 site 树后，在单独的 gh-pages 工作区应用该树。保留现有分支历史，检查差异和发布树，无授权不推送。若线上分支有未合回 main 的改动，先核对再操作。
-3. 发布后匿名核验两页、canonical、hreflang、社交分享图片、站点地图、视频分段请求、指南、反馈、下载和校验文件。核对线上静态文件与 main 的 site 树。发现问题时用后续提交恢复已知良好站点，避免移动历史标签或覆盖旧发行包。
+3. 发布后匿名核验中英文首页、安装与河牌指南共六页、canonical、hreflang、社交分享图片、站点地图、视频分段请求、指南、反馈、下载和校验文件。核对线上静态文件与 main 的 site 树。发现问题时用后续提交恢复已知良好站点，避免移动历史标签或覆盖旧发行包。
 
 产品版本更新另按[产品发布门禁](product-release-baseline.md)执行。
