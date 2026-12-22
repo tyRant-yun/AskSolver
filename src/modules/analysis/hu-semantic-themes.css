@@ -122,7 +122,7 @@
   background-color: var(--hu-control-press) !important;
 }
 .riverline-study.riverline-hu-product[data-hu-visual]
-  :is(.study-editor-footer > button:last-child, [data-hu-primary]):not(
+  :is(.study-editor-footer > button:last-child:not(.back-step), [data-hu-primary]):not(
     :disabled
   ) {
   background: var(--hu-primary-bg) !important;

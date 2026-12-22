@@ -65,6 +65,53 @@ export async function readSaved(dir: string, manifest: string) {
   if (state.manifest !== manifest) throw Error("CUDA_REOPEN_FAILED");
   return savedView.parse(state);
 }
+// Metadata lives beside the immutable policy. Recycling never moves the policy or Study.
+export async function inRecycleBin(dir: string, manifest: string) {
+  const marker = await optional(dir, "recycled.json");
+  if (marker === undefined) return false;
+  if (marker?.manifest !== manifest) throw Error("CUDA_REOPEN_FAILED");
+  return true;
+}
+export async function manageResident(
+  dir: string,
+  key: Identity,
+  action: "rename" | "trash" | "restore",
+  name?: string,
+) {
+  const recycled = await inRecycleBin(dir, key.manifest);
+  if (action === "rename") {
+    if (recycled) throw Error("CUDA_REOPEN_FAILED");
+    const current = await readSaved(dir, key.manifest);
+    return saveView(
+      dir,
+      key,
+      savedView.parse({
+        ...(current ?? {
+          note: "",
+          path: [],
+          player: 0,
+          hero: "",
+          metric: "strategy",
+        }),
+        name,
+      }),
+    );
+  }
+  if (action === "trash" && !recycled) {
+    const tmp = join(dir, randomUUID() + ".tmp");
+    try {
+      await writeFile(tmp, JSON.stringify({ manifest: key.manifest }), {
+        flag: "wx",
+      });
+      await rename(tmp, join(dir, "recycled.json"));
+    } finally {
+      await unlink(tmp).catch(() => {});
+    }
+  }
+  if (action === "restore" && recycled)
+    await unlink(join(dir, "recycled.json"));
+  return { saved: true };
+}
 export async function saveView(
   dir: string,
   key: Identity,

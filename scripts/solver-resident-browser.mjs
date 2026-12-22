@@ -99,7 +99,7 @@ try {
       .getByRole("button", { name: "导入范围文本", exact: true })
       .click();
   }
-  await edit.getByRole("tab", { name: "行动树与计算" }).click();
+  await edit.getByRole("tab", { name: "行动树" }).click();
   for (const [street, oop, ip] of [
     ["翻牌", "33%,75%", "33%,75%"],
     ["转牌", "50%,75%", "50%,75%"],
@@ -114,17 +114,22 @@ try {
       await field(street + " " + seat + " 加注").fill("60%");
     }
   }
-  const launch = page.getByRole("button", { name: "GPU 研究 · Beta" });
-  const dialog = page.getByRole("dialog", { name: "全常驻 GPU 研究" });
+  const launch = async () => {
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
+    await page.getByRole("button",{name:"GPU",exact:true}).click();
+  };
+  const dialog = page.locator(".run-gpu");
   const button = (name) => dialog.getByRole("button", { name, exact: true });
-  await launch.click();
+  await launch();
   if (!mainline) {
-    await expect(button("预检并用 GPU 求解")).toBeDisabled();
+    await expect(button("开始分析并保存")).toBeDisabled();
     console.log("Legacy worker blocked");
     process.exitCode = 0;
   } else {
     const progress = page.getByRole("progressbar", { name: "GPU 迭代进度" });
     async function solveStream() {
+      await button("预检资源").click();
+      await expect(solve).toBeEnabled({timeout:15000});
       const response = page.waitForResponse(
         (r) => r.url() === api && r.request().postDataJSON().op === "solve",
       );
@@ -151,17 +156,17 @@ try {
     await dialog.getByLabel("GPU 求解算法").selectOption("CFR+");
     await dialog.getByLabel("GPU 固定轮数").fill("4");
     await dialog.getByLabel("GPU 显存上限").fill("400");
-    const solve = button("预检并用 GPU 求解");
-    await button("预检显存").click();
+    const solve = button("开始分析并保存");
+    await button("预检资源").click();
     await expect(dialog).toContainText("显存不足", { timeout: 15000 });
     await expect(solve).toBeDisabled();
     assert.equal(calls.includes("real_analysis_start"), false);
     assert.deepEqual(await readdir(join(dir, "data", "resident-flop-v1")), []);
     await dialog.getByLabel("GPU 显存上限").fill("401");
-    const denied = await solveStream();
-    assert.equal(denied.last.code, "CUDA_OVER_BUDGET");
+    await button("预检资源").click();
+    await expect(dialog).toContainText("显存不足",{timeout:15000});
+    await expect(solve).toBeDisabled();
     await expect(progress).toHaveCount(0);
-    await expect(dialog).toContainText("显存不足");
     await dialog.getByLabel("GPU 显存上限").fill("1024");
     const fixed = await solveStream();
     assert.equal(fixed.last.result.rounds, 4);
@@ -314,9 +319,9 @@ try {
     if (process.env.RIVERLINE_TEST_EVALUATION_ROOT)
       await expect(study.locator(".rl-actions")).toContainText("行动 EV");
     await page.getByRole("button", { name: "返回配置" }).click();
-    await launch.click();
+    await page.getByRole("button",{name:"打开研究",exact:true}).click();
     const reopen = () =>
-      dialog
+      page.locator(".compact-shelf:visible")
         .getByRole("button", { name: /进入研究/ })
         .first()
         .click();
@@ -406,7 +411,7 @@ try {
     await expect(current).toContainText("跟注");
     await page.screenshot({ path: join(dir, "raise.png") });
     await page.getByRole("button", { name: "返回配置" }).click();
-    await launch.click();
+    await launch();
     await dialog.getByLabel("GPU 求解算法").selectOption("DCFR");
     await dialog.getByLabel("GPU 固定轮数").fill("60");
     await dialog.getByLabel("GPU 半 NashConv 目标").fill("100");

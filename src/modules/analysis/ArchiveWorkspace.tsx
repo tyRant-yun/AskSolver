@@ -1,4 +1,5 @@
-import {trial,TrialLibrary} from "./CompactTrial";
+import {trial} from "./compact-api";
+import {TrialLibrary} from "./StudyFiles";
 import { useState } from "react";
 import { useProductAppearance, ProductAppearanceToggle } from "../../app/product-appearance";
 import { StudyNav } from "./StudyNav";

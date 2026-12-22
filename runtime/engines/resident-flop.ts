@@ -14,6 +14,7 @@ import {
 } from "./resident-adapter.ts";
 import { residentPosition } from "./resident-position.ts";
 import {
+  inRecycleBin, manageResident,
   originalRanges,
   savedView,
   checkRanges,
@@ -233,6 +234,7 @@ const receiptSchema = preflight.extend({
   quality: z.literal("not-evaluated"),
   stopReason: z.enum(["iteration-limit", "gpu-checkpoint-target"]),
   policyValidated: z.literal(true),
+  archiveVerified: z.boolean().optional(),
   gpu: z.object({
     nodes: positive,
     rounds: positive,
@@ -573,6 +575,7 @@ const replay = z
   })
   .strict();
 const command = z.discriminatedUnion("op", [
+  z.object({op:z.literal("manage"), id:z.string().uuid(),manifest:digest,action:z.enum(["rename","trash","restore"]),name:z.string().trim().min(1).max(96).optional()}).strict(),
   z
     .object({
       op: z.literal("save"),
@@ -739,7 +742,7 @@ async function metadata(dir: string) {
 // the current validator and reject any change to the original game.
 async function replayInput(folder: string, params: z.infer<typeof replay>) {
   const { r, input } = await metadata(join(folder, params.id));
-  if (r.manifestSha256 !== params.manifest) throw Error("CUDA_REOPEN_FAILED");
+  if (r.manifestSha256 !== params.manifest || await inRecycleBin(join(folder,params.id),params.manifest)) throw Error("CUDA_REOPEN_FAILED");
   const { minBet, streetMenus, ...game } = input;
   for (const sides of Object.values(streetMenus))
     for (const side of sides) {
@@ -772,6 +775,15 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
     throw Error("CUDA_REOPEN_FAILED");
   return restored;
 }
+// Solver #39 changes when banks are audited, not the RLP format. Only this
+// previous pinned producer has the same reader, kernels and physical layout.
+// The worker must still authenticate the manifest, input and requested banks.
+function canReadPolicy(install: Installation, producer: string) {
+  return producer === install.buildSha256 ||
+    (install.sourceCommit === "1b76258357e59e7d560677fc1330608f7188faec" &&
+     producer === "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949");
+}
+
 async function catalog(folder: string, install: Installation) {
   const ids = await readdir(folder, { withFileTypes: true }).catch((e) => {
     if (e.code === "ENOENT") return [];
@@ -789,6 +801,7 @@ async function catalog(folder: string, install: Installation) {
       const { mtimeMs } = await stat(join(folder, entry.name, "receipt.json"));
       entries.push({
         id: entry.name,
+        trash: await inRecycleBin(join(folder,entry.name),r.manifestSha256),
         saved: await readSaved(
           join(folder, entry.name),
           r.manifestSha256,
@@ -806,7 +819,7 @@ async function catalog(folder: string, install: Installation) {
         rounds: r.gpu.rounds,
         algorithm: algorithmName(r.algorithm),
         compatible:
-          !!install.sourceCommit && install.buildSha256 === r.buildSha256,
+          !!install.sourceCommit && canReadPolicy(install, r.buildSha256),
         mtimeMs,
       });
     } catch {
@@ -884,6 +897,9 @@ export function residentApi(install: Installation, workspace: string, registerSt
       const dir = join(folder, cmd.id),
         archive = join(dir, "policy.rlp");
       const { r, input } = await metadata(dir);
+      if(r.manifestSha256!==cmd.manifest)throw Error("CUDA_REOPEN_FAILED");
+      if(cmd.op==="manage")return await manageResident(dir,cmd,cmd.action,cmd.name);
+      if(await inRecycleBin(dir,cmd.manifest))throw Error("CUDA_REOPEN_FAILED");
       checkStorage(r, r.averageStorage, r.gpu.state_bytes);
       checkLayout(r.algorithm, r, r.gpu.state_bytes);
       verifyTraining(r, {
@@ -891,7 +907,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
         rounds: r.schedule?.limit ?? r.gpu.rounds,
         targetHalfPct: r.schedule?.targetHalfPct ?? undefined,
       });
-      if (r.buildSha256 !== install.buildSha256)
+      if (!canReadPolicy(install, r.buildSha256))
         throw Error("CUDA_ARCHIVE_OUTDATED");
       if (
         (r.averageStorage && !install.riverBinary16) ||

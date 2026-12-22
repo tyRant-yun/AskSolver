@@ -9,7 +9,7 @@ import {
 } from "react";
 import { HuResearchWorkbench } from "./HuResearchWorkbench";
 import type { HuAttribution } from "./HuAttributionView";
-import { residentRequest, type ResidentKey } from "./ResidentFlopPanel";
+import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import type { ResidentStudyView } from "../../../runtime/engines/resident-flop";
 import { comboHand } from "./workbench-data";
 import { actionLabel } from "./action-label";

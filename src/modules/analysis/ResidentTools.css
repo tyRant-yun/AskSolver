@@ -61,3 +61,10 @@ dialog:has(.resident-tools) {
     display: none;
   }
 }
+
+dialog:has(.resident-tools .study-files) {
+  width: min(680px, 94vw);
+}
+.resident-tools:has(.study-files) {
+  padding: 0;
+}

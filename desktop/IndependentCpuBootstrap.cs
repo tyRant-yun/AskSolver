@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Security.Cryptography;
 using System.Windows.Forms;
 
-internal static class IndependentCpuBootstrap {
+internal static partial class IndependentCpuBootstrap {
     private static readonly string ResourceName = "Riverline.CpuPayload.zip";
     [STAThread] private static void Main() {
         try {
@@ -21,6 +21,13 @@ internal static class IndependentCpuBootstrap {
 #endif
             Directory.CreateDirectory(host);
             CheckNotRedirected(host);
+#if RIVERLINE_UPDATES
+            bool first;
+            using(var mutex=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial.Update",out first)) {
+                if(!first) {MessageBox.Show("Riverline 已经在运行。");return;}
+                LaunchCurrent(host);
+            }
+#else
             string folder=Path.Combine(host,DesktopPayloadPin.Sha256.Substring(0,24));
             using(var stream=Assembly.GetExecutingAssembly().GetManifestResourceStream(ResourceName)) {
                 if(stream==null || Hash(stream)!=DesktopPayloadPin.Sha256) throw new IOException("Installer payload verification failed.");
@@ -43,6 +50,7 @@ internal static class IndependentCpuBootstrap {
                 app.WaitForExit();
                 Environment.ExitCode=app.ExitCode;
             }
+#endif
         } catch(Exception) {
             MessageBox.Show("The local CPU workbench could not be verified or started. No study data was changed.",
                 "Riverline Workbench",MessageBoxButtons.OK,MessageBoxIcon.Error);

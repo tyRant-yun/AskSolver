@@ -51,7 +51,7 @@ export function StudyDrawer({
           </button>
         </div>
       </header>
-      {children}
+      {open && children}
     </dialog>
   );
 }

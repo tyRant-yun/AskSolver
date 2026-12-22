@@ -97,7 +97,7 @@ async function test() {
     await page.getByRole("button", { name: /IP 后行动范围/ }).click();
     await rangeDetail.click();
     await page.getByLabel("IP 输入范围", { exact: true }).fill("KcKd:100");
-    await page.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+    await page.getByRole("tab", { name: "行动树", exact: true }).click();
     await page.getByLabel("计算模型", { exact: true }).selectOption("general");
     for (const street of ["翻牌", "转牌", "河牌"])
       for (const position of ["OOP", "IP"]) {
@@ -108,8 +108,10 @@ async function test() {
           .getByLabel(street + " " + position + " 加注", { exact: true })
           .fill("");
       }
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
     await expect(btn("开始分析")).toBeDisabled();
     console.log("configured");
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
     await btn("保存输入并预检").click();
     await status("原生引擎预检通过");
     await expect(
@@ -126,7 +128,7 @@ async function test() {
       exact: true,
     });
     const treeTab = editor.getByRole("tab", {
-      name: "行动树与计算",
+      name: "行动树",
       exact: true,
     });
     for (const [width, height, theme] of [
@@ -144,22 +146,18 @@ async function test() {
       await treeTab.press("Home");
       await expect(situationTab).toBeFocused();
       await expect(
-        editor.getByRole("tabpanel", { name: "行动树与计算" }),
+        editor.getByRole("tabpanel", { name: "行动树" }),
       ).toBeHidden();
+      await page.getByRole("tab",{name:"计算",exact:true}).click();
       await budgetJump.click();
       await expect(timeLimit).toBeFocused();
       await expect(timeLimit).toBeInViewport({ ratio: 1 });
       await expect(
         page.getByRole("status").filter({ hasText: "原生引擎预检通过" }),
       ).toHaveCount(1);
-      if (height === 720)
-        assert.ok(
-          await editor
-            .locator(".study-editor-body")
-            .evaluate((e) => e.scrollTop > 0),
-        );
+      await expect(editor.getByRole("tab",{name:"计算",exact:true})).toHaveAttribute("aria-selected","true");
       await expect(btn("开始分析", editor)).toBeInViewport({ ratio: 1 });
-      await expect(btn("返回研究工作台", editor)).toBeInViewport({ ratio: 1 });
+      await expect(btn("返回工作台", editor)).toBeInViewport({ ratio: 1 });
       const viewport = await page.evaluate(() => ({
         x: document.documentElement.scrollWidth - innerWidth,
         y: document.documentElement.scrollHeight - innerHeight,
@@ -175,9 +173,13 @@ async function test() {
     await page.setViewportSize({ width: 1920, height: 912 });
     await page.getByLabel("迭代上限", { exact: true }).fill("60");
     await expect(btn("开始分析")).toBeEnabled();
+    await treeTab.click();
     await page.getByLabel("河牌 OOP 下注", { exact: true }).fill("40%");
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
     await expect(btn("开始分析")).toBeDisabled();
+    await treeTab.click();
     await page.getByLabel("河牌 OOP 下注", { exact: true }).fill("50%");
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
     await expect(btn("开始分析")).toBeEnabled();
     console.log("preflight passed");
     await btn("开始分析").click();
@@ -546,7 +548,7 @@ async function test() {
     await page.getByRole("button", { name: /IP 后行动范围/ }).click();
     await rangeDetail.click();
     await page.getByLabel("IP 输入范围", { exact: true }).fill("KcKd:100");
-    await page.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+    await page.getByRole("tab", { name: "行动树", exact: true }).click();
     await page.getByLabel("计算模型", { exact: true }).selectOption("general");
     for (const street of ["翻牌", "转牌", "河牌"])
       for (const position of ["OOP", "IP"]) {
@@ -557,6 +559,7 @@ async function test() {
           .getByLabel(street + " " + position + " 加注", { exact: true })
           .fill("");
       }
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
     await btn("保存输入并预检").click();
     await status("原生引擎预检通过");
     await btn("开始分析").click();

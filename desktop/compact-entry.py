@@ -16,7 +16,7 @@ def send(stage, **fields):
     print(json.dumps(dict(stage=stage, **fields), allow_nan=False), flush=True)
 
 
-def validate(path, digest):
+def validate(path, digest, *, fresh=False):
     with path.open("rb") as fp:
         magic = fp.read(8)
         fp.seek(-8, 2)
@@ -27,7 +27,7 @@ def validate(path, digest):
     if not version:
         raise ValueError("unknown format")
     with open_study(path, digest) as db:
-        if not db.verify():
+        if not fresh and not db.verify():
             raise ValueError("checksum")
         root = db.summary([])
         meta = db.meta
@@ -37,7 +37,8 @@ def validate(path, digest):
             raise ValueError("expected S1 subtree")
         backend = "CPU" if p.get("backend")=="compact-cpu" else "GPU" if p.get("trainingLayout") or p.get("algorithm")=="alternating-dcfr-1.5-0-2-f32/1" else "Study"
         return dict(board=root["board"], gameId=meta["gameId"], nodes=p["nodes"],
-                    source=backend,
+                    source=backend, scoreSource=p.get('scoreSource'),
+                    solverTargetMet=p.get('solverTargetMet'),
                     rounds=p.get("rounds"), bits=p.get("bits"), halfCbb=p.get("halfCbb"),
                     targetMet=p.get("targetMet"), stop=p.get("stop"),
                     pot=meta["spec"]["pot"] if "spec" in meta else None,
@@ -67,7 +68,7 @@ def main():
         output=out, library=out.parent, library_bytes=quota, archive_bytes=None,
         cancel_file=cancel, mode=q["mode"], bits=q["bits"], threads=q["threads"],
         rounds=q["rounds"], memory="auto", symmetry="iso", time_ms=q["ms"],
-        target=q["target"], interval=min(10, q["rounds"]),
+        audit=q.get('audit', False), target=q["target"], interval=min(10, q["rounds"]),
     )
 
     def emit(stage, **event):
@@ -93,12 +94,21 @@ def main():
             send("check")
         elif stage == "write":
             send("saving", done=event["completed"], total=event["total"])
+        elif stage == "publish":
+            send("publishing")
+        elif stage == "replay":
+            send("replaying")
         elif stage == "verify":
             send("verifying")
         elif stage == "saved":
             result = event["result"]
-            receipt = validate(out, result["manifestSha256"])
-            receipt.update(targetCbb=args.target, maxRootErrorCbb=result["maxRootErrorCbb"])
+            if result["audited"] is not args.audit:
+                raise ValueError("verification")
+            # Only the file just atomically published by this job may skip a second
+            # full block scan. Imports always authenticate every block.
+            receipt = validate(out, result["manifestSha256"], fresh=True)
+            receipt.update(targetCbb=args.target, audited=result['audited'],
+                           maxRootErrorCbb=result['maxRootErrorCbb'])
             send("saved", receipt=receipt)
 
     # One authenticated product bundle. Let the pinned adapter own frame normalization,

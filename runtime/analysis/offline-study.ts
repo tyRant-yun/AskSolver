@@ -1,3 +1,4 @@
+import { z } from "zod";
 import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
 import {
   studyChance,
@@ -31,16 +32,34 @@ import {
   existsSync,
   readdirSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available">;
 type Book = {
   trial?: boolean;
+  recycleMarker?: string;
   reader: Reader;
   meta: StudyMeta;
   root: StudyNode;
 };
 type Seat = 0 | 1;
 const fault = (code: string) => Object.assign(Error(code), { code });
+
+const chanceReport = studyChance.extend({
+  cards: studyNode.and(studyChance.shape.cards.element).array().min(1).max(49),
+});
+const contributions = z.object({
+  totalEv: z.number(),
+  nodeEv: z.number(),
+  parts: z
+    .object({
+      action: z.number().int().nonnegative(),
+      outcome: z.enum(["fold", "opponentFold", "showdown"]),
+      probability: z.number().min(0).max(1.00001),
+      ev: z.number(),
+    })
+    .array()
+    .min(1),
+});
 
 function assertNode(node: StudyNode, meta: StudyMeta, path: StudyNode["path"]) {
   const board = [
@@ -74,6 +93,52 @@ function action(
     card: null,
     sizeCbb: amount ? Number(amount) : -1,
     frequency: node.frequencies?.[index] ?? null,
+  };
+}
+
+function supportsReports(reader: Reader) {
+  return reader instanceof StudyStream || reader instanceof StudyS1;
+}
+
+// S1 keeps child summaries in its authenticated index, separate from the
+// chance menu. Stream readers already supply each summary with its card.
+async function indexedChance(reader: StudyS1, path: StudyNode["path"]) {
+  const { node, cards } = await reader.request(studyChance, {
+    op: "chance",
+    path,
+  });
+  const children = await Promise.all(
+    cards.map(async (deal) => {
+      const child = await reader.request(studyNode, {
+        op: "node",
+        path: [...path, deal.card],
+      });
+      return { ...deal, ...child };
+    }),
+  );
+  return { node, cards: children };
+}
+
+async function readChanceReport(book: Book, node: StudyNode) {
+  const { reader } = book;
+  const report =
+    reader instanceof StudyS1
+      ? await indexedChance(reader, node.path)
+      : await reader.request(chanceReport, { op: "chance", path: node.path });
+  assertNode(report.node, book.meta, node.path);
+  const unique = new Set(report.cards.map((c) => c.card));
+  if (
+    report.node.kind !== "chance" ||
+    unique.size !== 52 - node.board.length ||
+    unique.size !== report.cards.length
+  )
+    throw fault("OFFLINE_ARCHIVE_INVALID");
+  return {
+    cards: report.cards.map((child) => {
+      const { card, probability, ev, eq, actions, frequencies } = child;
+      assertNode(child, book.meta, [...node.path, card]);
+      return { card, probability, ev, eq, actions, frequencies };
+    }),
   };
 }
 
@@ -297,6 +362,16 @@ export class OfflineStudies {
   async addCpu(archive: string, manifestSha256: string) {
     return this.addArchive(archive, manifestSha256, "CPU");
   }
+  async hasArchive(key: string) {
+    await this.loading;
+    const book = this.books.get(key);
+    return (
+      !!book &&
+      !book.trial &&
+      !(book.recycleMarker && existsSync(book.recycleMarker)) &&
+      book.reader.available()
+    );
+  }
   async trial(
     entry: { archive: string; digest: string; label: string },
     host: StudyHost & { compact: true },
@@ -380,7 +455,15 @@ export class OfflineStudies {
         await prior.reader.close();
       }
       this.readers.add(reader);
-      this.books.set(key, { reader, meta, root, trial: !!trialHost });
+      this.books.set(key, {
+        reader,
+        meta,
+        root,
+        trial: !!trialHost,
+        recycleMarker: gpu
+          ? join(dirname(archive), "recycled.json")
+          : undefined,
+      });
       return key;
     } catch (err) {
       await reader.close();
@@ -457,7 +540,11 @@ export class OfflineStudies {
       }
     }
     const entries = Array.from(
-      [...this.books].filter(([, book]) => !book.trial),
+      [...this.books].filter(
+        ([, book]) =>
+          !book.trial &&
+          !(book.recycleMarker && existsSync(book.recycleMarker)),
+      ),
       ([key, { reader, meta, root }]) => ({
         key,
         profile: "solutions",
@@ -470,6 +557,7 @@ export class OfflineStudies {
         scope: meta.scope,
         mode: meta.mode,
         analysis: meta.analysis,
+        sourcePolicy: meta.provenance.manifestSha256,
       }),
     );
     return { entries, skipped: this.skipped };
@@ -484,7 +572,8 @@ export class OfflineStudies {
     await this.loading;
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
     const book = this.books.get(key);
-    if (!book) throw fault("UNKNOWN_BOARD");
+    if (!book || (book.recycleMarker && existsSync(book.recycleMarker)))
+      throw fault("UNKNOWN_BOARD");
     if (combo !== null && !studyCombo.safeParse(combo).success)
       throw fault("INVALID_PATH");
     const { node, closed, ...position } = await navigate(book, requested);
@@ -527,6 +616,8 @@ export class OfflineStudies {
       key,
       identity: book.reader.entry.manifestSha256,
       study: {
+        reports: supportsReports(book.reader),
+        compactPosition: !!book.trial,
         gameId,
         contextId,
         scope,
@@ -564,6 +655,55 @@ export class OfflineStudies {
       jointMass: number;
       classes: typeof report.classes;
     };
+  }
+
+  async report(
+    key: string,
+    requested: string | null,
+    op: string | null,
+    seat: Seat | null,
+    combo: string | null,
+  ) {
+    await this.loading;
+    if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
+    const book = this.books.get(key);
+    if (!book || (book.recycleMarker && existsSync(book.recycleMarker)))
+      throw fault("UNKNOWN_BOARD");
+    const { reader } = book;
+    if (!supportsReports(reader) || (op !== "chance" && op !== "contributions"))
+      throw fault("INVALID_PATH");
+    const { node, path } = await navigate(book, requested);
+    let result:
+      | Awaited<ReturnType<typeof readChanceReport>>
+      | z.infer<typeof contributions>;
+    if (op === "chance") {
+      if (node.kind !== "chance" || seat !== null || combo !== null)
+        throw fault("INVALID_PATH");
+      result = await readChanceReport(book, node);
+    } else {
+      if (
+        !(reader instanceof StudyStream) ||
+        node.kind !== "decision" ||
+        node.board.length < 4 ||
+        seat === null ||
+        seat !== node.actor ||
+        !combo ||
+        !studyCombo.safeParse(combo).success
+      )
+        throw fault("INVALID_PATH");
+      result = await reader.request(contributions, {
+        op,
+        path: node.path,
+        seat,
+        combo,
+      });
+      if (result.parts.some((part) => part.action >= node.actions.length))
+        throw fault("OFFLINE_ARCHIVE_INVALID");
+    }
+    if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
+    if (book !== this.books.get(key) || !reader.available())
+      throw fault("OFFLINE_ARCHIVE_INVALID");
+    return { key, path: path.join("."), seat, combo, ...result };
   }
 
   async equity(

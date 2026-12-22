@@ -240,8 +240,8 @@
     & .study-editor-footer {
       border-color: var(--rl-hair) !important;
       padding-inline: 12px;
-      & > button:last-child:enabled,
-      & > button:nth-last-child(2):enabled:has(+ button:disabled) {
+      & > button:last-child:enabled:not(.back-step),
+      & > button:nth-last-child(2):enabled:not(.back-step):has(+ button:disabled) {
         background: var(--hu-primary-bg) !important;
         color: var(--hu-primary-fg) !important;
         border: 0 !important;

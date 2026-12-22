@@ -1,3 +1,4 @@
+import { DesktopUpdates } from "./app/DesktopUpdates";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import {
@@ -18,6 +19,7 @@ import "./styles/global.css";
 import "./modules/analysis/hu-workspace.css";
 import "./styles/coral-theme.css";
 import "./modules/analysis/research-studio.css";
+import "./modules/analysis/study-input.css";
 
 const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/play" replace /> },
@@ -43,6 +45,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ProductAppearanceProvider>
       <RouterProvider router={router} />
+      <DesktopUpdates />
     </ProductAppearanceProvider>
   </React.StrictMode>,
 );

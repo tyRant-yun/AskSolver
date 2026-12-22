@@ -1,17 +1,12 @@
 import { spawn, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import {
-  mkdirSync,
   readFileSync,
   writeFileSync,
   existsSync,
   readdirSync,
-  renameSync,
-  lstatSync,
   rmSync,
   createWriteStream,
-  copyFileSync,
-  constants,
 } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { createInterface } from "node:readline";
@@ -22,13 +17,20 @@ import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
 
-const M = 1024 * 1024,
-  cap = 50 * 1024 * M;
+import {
+  managedStudies,
+  name,
+  folder,
+  regular,
+  json,
+  cap,
+  write,
+} from "../analysis/managed-studies.ts";
 const source = compactWorker.sourceCommit;
 const hash = (p: string) =>
   createHash("sha256").update(readFileSync(p)).digest("hex");
-const name = z.string().trim().min(1).max(100);
 const settings = z.object({
+  audit: z.boolean().default(false),
   frame: z
     .string()
     .max(256 * 1024)
@@ -41,41 +43,9 @@ const settings = z.object({
   target: z.number().min(0).max(1000000),
   name,
 });
-const receiptSchema = z
-  .object({
-    archiveBytes: z.number().int().positive(),
-    mode: z.enum(["compact", "standard", "full", "s2", "s1"]),
-    manifestSha256: studyDigest,
-    gameId: studyDigest,
-    board: z.array(z.string()),
-    nodes: z.number().int().positive(),
-  })
-  .passthrough();
 const fail = (message: string): never => {
   throw Error(message);
 };
-function json(file: string) {
-  return JSON.parse(readFileSync(file, "utf8"));
-}
-function write(file: string, obj: unknown) {
-  const tmp = file + "." + randomUUID() + ".tmp";
-  try {
-    writeFileSync(tmp, JSON.stringify(obj), { flag: "wx" });
-    renameSync(tmp, file);
-  } finally {
-    rmSync(tmp, { force: true });
-  }
-}
-function folder(path: string) {
-  mkdirSync(path, { recursive: true });
-  if (!lstatSync(path).isDirectory()) fail("研究目录无效");
-  return path;
-}
-function regular(path: string) {
-  const s = lstatSync(path);
-  if (!s.isFile()) fail("研究文件无效");
-  return s.size;
-}
 export interface TrialPin {
   root: string;
   pin: string;
@@ -105,80 +75,35 @@ export function compactTrial(config: TrialPin, data: string) {
     execFileSync(exe, ["--describe-v2"], {
       windowsHide: true,
       encoding: "utf8",
-    }).trim() !== "compact-study/2 source=" + source +
+    }).trim() !==
+    "compact-study/2 source=" +
+      source +
       " average=physical-average/2 rounds=1000 bits=8,16,32 streets=3,4,5"
   )
     fail("CPU 握手失败");
-  const nativeThreads = Number(execFileSync(exe, ["--max-threads"], {
-    windowsHide: true, encoding: "utf8", timeout: 10000,
-  }).trim());
-  if (!Number.isInteger(nativeThreads) || nativeThreads < 1 || nativeThreads > 64)
+  const nativeThreads = Number(
+    execFileSync(exe, ["--max-threads"], {
+      windowsHide: true,
+      encoding: "utf8",
+      timeout: 10000,
+    }).trim(),
+  );
+  if (
+    !Number.isInteger(nativeThreads) ||
+    nativeThreads < 1 ||
+    nativeThreads > 64
+  )
     fail("CPU 线程上限无效");
   const threadLimit = Math.min(nativeThreads, availableParallelism());
-  const home = folder(join(data, "research")),
-    jobs = folder(join(home, "jobs")),
-    library = folder(join(home, "library"));
-  const workspace = folder(join(home, "workspace"));
-  const catalog = join(home, "catalog.json"),
-    exportsDir = folder(join(home, "exports"));
   const host = {
     python,
     evaluationRoot: join(dep, "solver"),
     compact: true as const,
   };
-  type Entry = {
-    title: string;
-    created: string;
-    trash?: boolean;
-    receipt: z.infer<typeof receiptSchema>;
-  };
-  const records = new Map<string, Entry>();
-  if (existsSync(catalog)) {
-    const rows = z
-      .array(
-        z.object({
-          title: name,
-          created: z.string(),
-          trash: z.boolean().optional(),
-          receipt: receiptSchema,
-        }),
-      )
-      .parse(json(catalog));
-    for (const row of rows) records.set(row.receipt.manifestSha256, row);
-  }
-  const persist = () => write(catalog, [...records.values()]);
-  const file = (id: string) => join(library, studyDigest.parse(id) + ".rls");
-  const status = (r: Entry) => {
-    try {
-      return regular(file(r.receipt.manifestSha256)) === r.receipt.archiveBytes;
-    } catch {
-      return false;
-    }
-  };
-  const bookmark = (key: string) =>
-    join(workspace, studyDigest.parse(key) + ".json");
-  const position = (key: string) => {
-    try {
-      return z
-        .string()
-        .regex(/^\d+(\.\d+){0,95}$/)
-        .parse(json(bookmark(key)).path);
-    } catch {
-      return "";
-    }
-  };
-  const list = () => ({
-    home,
-    cap,
-    threads: threadLimit,
-    entries: [...records.values()]
-      .map((r) => ({
-        ...r,
-        path: position(r.receipt.manifestSha256),
-        available: status(r),
-      }))
-      .reverse(),
-  });
+  const catalog = managedStudies(data);
+  const { home, library } = catalog;
+  const jobs = folder(join(home, "jobs"));
+  const list = () => ({ ...catalog.list(), threads: threadLimit });
   type Event = {
     stage: string;
     data?: Record<string, string>;
@@ -187,7 +112,14 @@ export function compactTrial(config: TrialPin, data: string) {
     receipt?: unknown;
     [key: string]: unknown;
   };
-  type Job = { action: string; name: string; rounds?: number; digest?: string; threads?: number; bits?: number };
+  type Job = {
+    action: string;
+    name: string;
+    rounds?: number;
+    digest?: string;
+    threads?: number;
+    bits?: number;
+  };
   let reading = false;
   let active = false,
     current = "",
@@ -209,7 +141,9 @@ export function compactTrial(config: TrialPin, data: string) {
       });
       child.once("error", reject);
       let writeFailed = false;
-      child.stdin.on("error", () => { writeFailed = true; });
+      child.stdin.on("error", () => {
+        writeFailed = true;
+      });
       const lines = createInterface({ input: child.stdout });
       lines.on("line", (line) => {
         try {
@@ -275,37 +209,13 @@ export function compactTrial(config: TrialPin, data: string) {
         return state;
       }
       if (result.stage !== "saved") fail("计算尚未完成");
-      const receipt = receiptSchema.parse(result.receipt),
-        key = receipt.manifestSha256;
-      if (upload && key !== req.digest) fail("研究摘要不匹配");
-      if (regular(temp) !== receipt.archiveBytes) fail("档案大小不符");
-      const before = records.get(key);
-      if (before && status(before)) {
-        if (before.trash) {
-          records.set(key, { ...before, trash: false });
-          try {
-            persist();
-          } catch (e) {
-            records.set(key, before);
-            throw e;
-          }
-        }
-      } else {
-        if (existsSync(file(key))) fail("档案已存在，请先检查原档");
-        renameSync(temp, file(key));
-        records.set(key, {
-          title: req.name,
-          created: new Date().toISOString(),
-          receipt,
-        });
-        try {
-          persist();
-        } catch (e) {
-          records.delete(key);
-          renameSync(file(key), temp);
-          throw e;
-        }
-      }
+      const receipt = catalog.publish(
+        temp,
+        result.receipt,
+        req.name,
+        upload ? req.digest : undefined,
+      );
+      const key = receipt.manifestSha256;
       state = { ...state, stage: "saved", key, receipt };
       return state;
     } catch (e) {
@@ -376,27 +286,17 @@ export function compactTrial(config: TrialPin, data: string) {
     if (r.action === "plan" || r.action === "run") {
       if (active) fail("已有 CPU 作业在运行");
       const params = settings.parse(r);
-      if (params.threads > threadLimit) fail("线程数超过 CPU 引擎上限 " + threadLimit);
+      if (params.threads > threadLimit)
+        fail("线程数超过 CPU 引擎上限 " + threadLimit);
       void job({ ...params, action: r.action }).catch((e) => {
         state = { stage: "failed", message: e.message };
       });
       return state;
     }
-    const id = studyDigest.parse(r.key),
-      row = records.get(id);
-    if (!row) throw Error("未找到研究");
-    if (r.action === "position") {
-      if (row.trash) fail("研究已移至回收站");
-      const path = z
-        .string()
-        .max(400)
-        .regex(/^(\d+(\.\d+){0,95})?$/)
-        .parse(r.path);
-      write(bookmark(id), { path });
-      return { path };
-    }
     if (r.action === "report" || r.action === "parts") {
-      if (row.trash || !status(row)) fail("存档不可用");
+      const id = studyDigest.parse(r.key);
+      const row = catalog.find(id);
+      if (!row) throw Error("未找到研究");
       if (reading) fail("请等待上一次查询结束");
       const path = z
         .array(
@@ -421,7 +321,13 @@ export function compactTrial(config: TrialPin, data: string) {
       try {
         return (
           await launch(
-            { action: r.action, output: file(id), digest: id, path, ...hand },
+            {
+              action: r.action,
+              output: row.archive,
+              digest: id,
+              path,
+              ...hand,
+            },
             home,
           )
         ).result;
@@ -429,29 +335,7 @@ export function compactTrial(config: TrialPin, data: string) {
         reading = false;
       }
     }
-    if (r.action === "export") {
-      const dir = folder(join(exportsDir, randomUUID()));
-      try {
-        copyFileSync(file(id), join(dir, "study.rls"), constants.COPYFILE_EXCL);
-        write(join(dir, "receipt.json"), { ...row.receipt, title: row.title });
-      } catch (e) {
-        rmSync(dir, { recursive: true, force: true });
-        throw e;
-      }
-      return { path: dir };
-    }
-    if (r.action === "rename")
-      records.set(id, { ...row, title: name.parse(r.name) });
-    else if (r.action === "trash" || r.action === "restore")
-      records.set(id, { ...row, trash: r.action === "trash" });
-    else fail("未知操作");
-    try {
-      persist();
-    } catch (e) {
-      records.set(id, row);
-      throw e;
-    }
-    return list();
+    return catalog.manage(r);
   }
   return {
     request,
@@ -462,12 +346,6 @@ export function compactTrial(config: TrialPin, data: string) {
       while (active || reading)
         await new Promise((resolve) => setTimeout(resolve, 100));
     },
-    find(key: string) {
-      const id = key.replace(/^study-/, ""),
-        entry = records.get(id);
-      if (!entry) return;
-      if (entry.trash) fail("研究已移至回收站");
-      return { archive: file(id), digest: id, label: entry.title };
-    },
+    find: catalog.find,
   };
 }

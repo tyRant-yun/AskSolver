@@ -67,7 +67,7 @@
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.study-editor-footer > button:last-child {
+.study-editor-footer > button:last-child:not(.back-step) {
   background: #267f69 !important;
   color: #fff !important;
   border-color: #58bc97 !important;
@@ -379,7 +379,7 @@
   max-height: 3.2em;
   overflow: auto;
 }
-.hu-editor-mode .study-editor-footer > button:last-child {
+.hu-editor-mode .study-editor-footer > button:last-child:not(.back-step) {
   padding: 5px 12px;
   font-size: 13px;
 }
