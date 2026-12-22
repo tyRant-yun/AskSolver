@@ -4,7 +4,7 @@ Windows 候选构建先读[产品基线与发布验收](docs/product-release-bas
 
 Riverline 是用于单挑（HU）翻后研究与练习的 Windows 工作台。本仓维护产品源码、[中文官网](https://tyrant-yun.github.io/riverline/) · [English](https://tyrant-yun.github.io/riverline/en/)、[上手示例](site/quick-start.md)和[发布流程](docs/site-release.md)。
 
-- **下载 Windows 11 x64 预览版** · [预览版 4、下载与 SHA-256](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0-preview.4) · [安装与 GPU 依赖](site/windows-installation.md)。含 HU / 6-max 翻前位置与双方范围编辑，翻后求解仍限两人。默认使用 CPU。可选 GPU Beta 需要兼容的 NVIDIA 驱动和受信任的 64 位 CPython。官网演示包含新版工作台和开发环境中的练习流程，公开包以发布说明为准。
+- **[Windows 11 x64 正式版 v0.1.0](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0)** · [下载、校验与回退](https://tyrant-yun.github.io/riverline/windows/) · [河牌入门](https://tyrant-yun.github.io/riverline/quick-start/)。首次安装或从预览版升级请下载完整 EXE。支持离线 CPU 求解、本地研究库及应用内更新。可选 GPU Beta 需要兼容的 NVIDIA 显卡和驱动。
 - **开发此仓：** 从[运行与使用](docs/running.md)和[架构与组件边界](docs/repository-boundaries.md)开始。源码主分支、公开发布包和本地候选是不同的版本线；不要用本地候选的验收结果说明主分支或用户下载的版本。
 
 | 仓库 | 职责 |

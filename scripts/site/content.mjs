@@ -1,13 +1,13 @@
 // Change release metadata only after public asset verification.
 export const release = {
-  tag: "v0.1.0-preview.4",
-  label: "Preview 4",
-  date: "2026-12-17",
-  source: "91fdd4c",
+  tag: "v0.1.0",
+  label: "v0.1.0",
+  date: "2026-12-22",
+  source: "32157c9",
   platform: "Windows 11 x64",
-  file: "Riverline-Windows-x64-GPU-Beta.zip",
-  bytes: 335602589,
-  sha256: "ee31c0976fcdedda54608fd4f9ece1fa89af4233f242a28b93f299d6e55b5590",
+  file: "Riverline-0.1.0-win-x64.exe",
+  bytes: 358233600,
+  sha256: "cb14b2940bc286415e8f61100e173ac569c40bcc6a62617db50a1a24a494bd7d",
   signed: false,
 };
 export const base = "https://tyrant-yun.github.io/riverline/";
@@ -20,6 +20,7 @@ export const showcase = {
   combo: "combo",
   full: "matrix",
   movie: "river",
+  uploadDate: "2026-12-21T23:17:38+08:00",
   poster: "poster",
   duration: 64,
   board: ["Qh", "8h", "5c", "2s", "Jd"],

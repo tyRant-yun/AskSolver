@@ -1,4 +1,6 @@
-import { writeFileSync, readFileSync } from "node:fs";
+import { slugs, guide } from "./guides.mjs";
+import { dirname } from "node:path";
+import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import {
   release as r,
   base,
@@ -33,23 +35,23 @@ function render(en) {
     loc = base + (en ? "en/" : "");
   const t = (cn, us) => (en ? us : cn);
   const title = t(
-    "Riverline｜德州扑克单挑翻后研究 · Windows 本地求解",
-    "Riverline | Heads-up poker solver for Windows",
+    "Riverline 德州扑克 GTO 求解器｜Windows 单挑翻后分析",
+    "Riverline | Heads-up postflop GTO solver for Windows",
   );
   const desc = t(
-    "在本地研究德州扑克单挑翻后决策。比较不同下注尺度下的跟注范围，查看每个组合的频率、权益和 EV。",
-    "Solve heads-up Hold’em spots on Windows. Compare calling ranges across bet sizes, inspect combo EV and equity, and save your studies locally.",
+    "用 Riverline 在 Windows 离线研究德州扑克单挑翻后策略。从翻牌、转牌或河牌开始，比较下注尺度、组合频率、权益和 EV。下载正式版，跟着河牌案例完成第一次求解。",
+    "Solve heads-up Texas Hold’em offline on Windows. Compare calling ranges, combo EV and equity across bet sizes. Download Riverline and follow a river tutorial.",
   );
   const alt = t(
     "河牌工作台，左侧策略矩阵和右侧 A♣Q♣ 的各行动频率与期望值",
     "River strategy grid with action frequencies and EV for A♣ Q♣",
   );
   const note = t(
-    "新版工作台预览，界面与公开版有差异",
-    "New workbench preview. The public build looks different.",
+    "工作台演示 · 画面来自早期版本",
+    "Workbench demo from an earlier build.",
   );
   const brand = `<a class="brand" href="#top" aria-label="Riverline"><img src="${media}riverline.svg" alt="" width="33" height="33">riverline</a>`;
-  const status = `${r.platform} <i>·</i> ${r.label} <i>·</i> ZIP ${t("约 ", "~")}${Math.round(r.bytes / 1e6)} MB${r.signed ? "" : " <i>·</i> " + t("未签名", "Unsigned")}`;
+  const status = `${r.platform} <i>·</i> ${r.label} <i>·</i> EXE ${t("约 ", "~")}${Math.round(r.bytes / 1e6)} MB${r.signed ? "" : " <i>·</i> " + t("未签名", "Unsigned")}`;
   const board = s.board
     .map(
       (card) =>
@@ -69,8 +71,7 @@ function render(en) {
     ["features", t("功能展示", "Features")],
     ["guide", t("使用指南", "Get started")],
   ];
-  const rawUrl = dir + r.file,
-    guide = repo + "/blob/main/site/";
+  const rawUrl = dir + r.file;
   const frequently = [
     [
       t(
@@ -112,8 +113,8 @@ function render(en) {
         "How do I reopen a study or change bet sizes?",
       ),
       t(
-        "计算完成后选择「保存研究」，下次从「打开研究」找到存档。已有分支可以直接切换。要加入新的下注尺度，先复制为自定义研究，再修改输入并重新求解。",
-        "Save the study after solving, then use Open Study to return to it. Follow an existing branch directly. To add a bet size, duplicate the study, edit the tree and solve again.",
+        "选择「开始分析并保存」，完成后可从「打开研究」找到存档。研究库支持回收与恢复。已有分支可以直接切换。要加入新的下注尺度，先复制为自定义研究，再修改输入并重新求解。",
+        "Choose Solve and save, then use Open Study to return to the result. The study library also lets you recover deleted studies. Follow an existing branch directly. To add a bet size, duplicate the study, edit the tree and solve again.",
       ),
     ],
     [
@@ -145,6 +146,10 @@ function render(en) {
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>${title}</title>
 <meta name="description" content="${desc}">
+<meta name="robots" content="max-image-preview:large">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${desc}">
+<meta name="twitter:image:alt" content="${alt}">
 <link rel="canonical" href="${loc}">
 <link rel="alternate" hreflang="zh-Hans" href="${base}">
 <link rel="alternate" hreflang="en" href="${base}en/">
@@ -166,15 +171,16 @@ function render(en) {
 <link rel="icon" href="${media}riverline.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
 <script defer src="${root}site.js"></script>
-<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Riverline", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl })}</script>
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Riverline", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, screenshot: base + "media/" + s.full + ".webp", image: base + "media/share" + t("", "-en") + ".png", applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "VideoObject", name: t("河牌研究演示", "River study walkthrough"), description: t("从范围和下注尺度开始，读取行动 EV，比较跟注范围并保存研究。", "Set ranges and bet sizes, inspect action EV, compare calling ranges and save a study."), inLanguage: lang, duration: "PT" + s.duration + "S", uploadDate: s.uploadDate, thumbnailUrl: base + "media/" + s.poster + ".webp", contentUrl: base + "media/" + s.movie + ".mp4" })}</script>
 </head>
 <body id="top">
 <a href="#overview" class="skip">${t("跳到正文", "Skip to content")}</a>
 <header><div class="wrap bar">
 ${brand}
 <nav id="nav" aria-label="${t("主导航", "Main menu")}">${links.map(([id, name]) => `<a href="#${id}">${name}</a>`).join("")}</nav>
-<div class="tools"><a class="lang" href="${t("en/index.html", "../index.html")}" hreflang="${t("en", "zh-Hans")}" aria-label="${t("Switch to English", "切换到中文")}">${t("<b>中</b> / EN", "中 / <b>EN</b>")}</a>
-<a href="#download" class="head-cta">${t("下载预览版", "Download")}${ico("download")}</a>
+<div class="tools"><a class="lang" href="${t("en/", "../")}" hreflang="${t("en", "zh-Hans")}" aria-label="${t("Switch to English", "切换到中文")}">${t("<b>中</b> / EN", "中 / <b>EN</b>")}</a>
+<a href="#download" class="head-cta">${t("下载正式版", "Download")}${ico("download")}</a>
 <button id="menu" type="button" aria-label="${t("菜单", "Menu")}" aria-controls="nav" aria-expanded="false">${ico("menu")}${ico("close")}</button></div>
 </div></header>
 <main>
@@ -182,10 +188,11 @@ ${brand}
 <div class="intro">
 <div class="board">${board}<small>${t("底池", "Pot")} ${s.pot} bb</small></div>
 <h1>${t("这张河牌，<br>该下多大？", "How much would you bet on this river?")}</h1>
-<p>${t("Riverline 是本地德州扑克单挑翻后求解器。<br>换个下注尺度，看看对手用哪些牌跟注。", "Solve heads-up Hold’em spots on your PC with Riverline. Change the bet size and see which hands still call.")}</p>
-<div class="actions"><a href="#download" class="primary">${ico("win")}${t("下载 Windows 预览版", "Get it for Windows")}</a>
+<p>${t("用 Riverline 研究德州扑克单挑翻后策略。<br>换个下注尺度，看看对手用哪些牌跟注。", "Solve heads-up Hold’em spots on your PC with Riverline. Change the bet size and see which hands still call.")}</p>
+<div class="actions"><a href="${rawUrl}" class="primary">${ico("win")}${t("下载 Windows 版", "Get it for Windows")}</a>
 <a class="watch" href="#demo" data-time="0">${ico("play")}${t("查看演示", "Watch demo")}</a></div>
 <div class="meta">${status}</div>
+<a class="link install-help" href="windows/">${t("安装、校验与更新", "Install, verify and update")}${ico("arrow")}</a>
 </div>
 <figure class="composition">
 <button class="montage" type="button" data-zoom="${media}${s.full}.webp" aria-label="${t("查看完整工作台", "View the full workbench")}">
@@ -214,7 +221,7 @@ ${brand}
 <track kind="captions" label="简体中文" src="${media}${s.movie}.zh.vtt" srclang="zh-Hans"${t(" default", "")}>
 <track kind="captions" label="English" src="${media}${s.movie}.en.vtt" srclang="en"${t("", " default")}>
 </video><button class="cover" data-time="0" aria-label="${t("播放视频", "Play video")}"><span></span></button></div>
-<figcaption>${fmt(s.duration)} · ${t("新版界面演示 · 中英字幕，无旁白", "Workbench preview · EN / 中文 captions · No audio")} <a class="link" href="${media}${s.movie}.mp4" download>MP4 ${ico("download")}</a></figcaption></figure></section>
+<figcaption>${fmt(s.duration)} · ${t("河牌研究演示 · 中英字幕，无旁白", "River study · EN / 中文 captions · No audio")} <a class="link" href="${media}${s.movie}.mp4" download>MP4 ${ico("download")}</a></figcaption></figure></section>
 <section class="analysis section" id="features"><div class="wrap">
 <h2>${t("从一手牌，看清双方范围", "One hand. Two ranges.")}</h2>
 <div class="switches" role="group" aria-label="${t("选择分析视图", "Analysis views")}">${active.map((f, j) => `<button aria-pressed="${!j}" aria-controls="view-${f.shot}">${t(...f.label)}</button>`).join("")}</div>
@@ -231,38 +238,40 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
     .join("")}</div>
 </section>
 <section class="download" id="download"><div class="wrap section"><div class="get"><h2>${t("下载 Riverline", "Download Riverline")}</h2>
-<p>${r.label}　/　${r.date}</p><a class="primary" href="${rawUrl}">${ico("win")}${t("下载 Windows 预览版", "Download Windows ZIP")} ${ico("download")}</a>
+<p>${r.date}　/　${t("正式版", "Stable release")}</p><a class="primary" href="${rawUrl}">${ico("win")}${t("下载 Windows EXE", "Download Windows EXE")} ${ico("download")}</a>
 <div class="meta">${status}</div>
 <div class="links">${ext(dir + "SHA256.txt", "SHA256.txt")}${ext(notes, t("发布说明", "Release notes"))}</div></div>
-<div class="system"><h3>${t("用本地 CPU 求解", "Local solves on your CPU")}</h3><p>${t("标准 CPU 求解无需独立显卡或另装 Python。可从翻牌、转牌或河牌开始两人研究。所需内存随范围和行动树变化，请先预检。", "The CPU solver needs neither a dedicated GPU nor a separate Python installation. Start heads-up on the flop, turn or river. Memory use depends on the ranges and tree, so run preflight first.")}</p>
+<div class="system"><h3>${t("从翻牌、转牌或河牌开始", "Start on the flop, turn or river")}</h3><p>${t("设置双方范围和行动树，预检后用 CPU 在本地求解。程序内置 CPython，无需另装 Python 或独立显卡。计算结果可保存到研究库，断网后也能打开。", "Set both ranges and the betting tree, then check resources and solve locally on your CPU. CPython is bundled. A dedicated GPU is optional. Save results in the study library and revisit them offline.")}</p>
 <details><summary>${t("GPU Beta 需要什么配置？", "What does GPU Beta require?")}${ico("plus")}</summary>
-<p>${t("可选的 GPU 试算仅支持两人、无抽水、等有效筹码的翻牌起点。需要支持 CUDA 和 NVML 的 NVIDIA 驱动，以及在 Windows 注册、由 Python Software Foundation 签名的 64 位 CPython 3.11–3.14。", "GPU Beta is optional and supports heads-up, no-rake, equal-effective-stack flop starts. You need an NVIDIA driver with CUDA and NVML, plus registered, 64-bit CPython 3.11–3.14 signed by the Python Software Foundation.")}</p>
-<p>${t("显存预检失败即停止，不会自动切换到 CPU。默认 FP32。主要用于策略和范围浏览，不提供完整的 EV 和权益报告。", "If the VRAM check fails, the job stops without switching to CPU. The default is FP32. Use it to explore strategies and ranges, without the full EV and equity reports.")}</p></details>
-<details><summary>${t("官网演示和下载版有什么区别？", "How does the demo differ from this download?")}${ico("plus")}</summary><p>${t("页面演示使用新版工作台", "The demo uses workbench build")} ${s.source}${t("。公开预览版", "; the public download is")} ${r.label} (${r.source}) ${t("包含翻前范围编辑和 GPU Beta。界面、菜单与报告请以下载版为准。", "which includes preflop range editing and GPU Beta. The interface, menus and available reports may differ.")}</p></details>
-<details><summary>${t("历史版本与更新记录", "Older versions and changelog")}${ico("plus")}</summary><div class="links">${ext(repo + "/releases", t("更新记录", "All releases"))}${[3, 2].map((n) => ext("https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview." + n, "Preview " + n + " · CPU")).join("")}</div></details>
+<p>${t("需要兼容 CUDA 和 NVML 的 NVIDIA 显卡及驱动。支持两人、无抽水、等有效筹码的翻牌起点，默认 FP32。显存预检失败时不会自动切换到 CPU。", "Use an NVIDIA GPU and driver with CUDA and NVML support. GPU Beta starts on heads-up, no-rake flops with equal effective stacks. FP32 is the default. A failed VRAM check stops the job without switching to CPU.")}</p></details>
+<details><summary>${t("从预览版升级，原研究还在吗？", "What happens to my Preview studies?")}${ico("plus")}</summary>
+<p>${t("先导出重要研究，再下载完整 EXE。原 CpuS3Trial 工作区继续使用，其他独立目录保留在原处，不会自动迁移。", "Export important studies first and download the full EXE. The CpuS3Trial workspace stays in use. Other directories remain in place without automatic migration.")}</p></details>
+<details><summary>${t("演示与版本记录", "Demo and release history")}${ico("plus")}</summary><p>${t("教学画面来自版本", "Demo footage comes from build")} ${s.source} · ${t("当前下载", "Download")} ${r.label} (${r.source})</p><div class="links">${ext(repo + "/releases", t("更新记录", "All releases"))}</div></details>
 </div></div></section>
 <section class="wrap section guide" id="guide">
-<div><h2>${t("第一次打开", "Your first study")}</h2><p>${t("从随附的入门解库开始，无需等待求解。", "Open the bundled starter study without waiting for a solve.")}</p>${ext(guide + "quick-start.md" + t("", "#english-quick-start"), t("动手算一个小例子", "Try a small river solve"))}</div>
-<ol><li><h3>${t("校验文件，完整解压", "Verify and extract the ZIP")}</h3><p>${t("比对 ZIP 的 SHA-256 和发布页的校验值，完整解压到新目录，再核对包内的 EXE.sha256。校验不一致请勿运行。", "Compare the ZIP’s SHA-256 with the release checksum. Extract everything to a new folder and check EXE.sha256. Stop if either hash differs.")}</p>
-<details><summary>${t("查看校验值和 PowerShell 命令", "Show checksum and PowerShell commands")}${ico("plus")}</summary><code>${r.sha256}</code><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>Get-FileHash .\\Riverline-Win64-ReleaseCandidate.exe -Algorithm SHA256</code></details></li>
-<li><h3>${t("启动 Windows 预览版", "Launch the preview")}</h3><p>${t("核对后运行", "After verification, launch")} <b>Riverline-Win64-ReleaseCandidate.exe</b>${t("。首次启动可能需要准备 WebView2。此版本未签名，若遇到未知发布者提示，请重新核对来源与哈希，保留系统安全防护。", ". First launch may prepare WebView2. This build is unsigned. If Windows warns about an unknown publisher, recheck the source and hashes. Keep security protections on.")}</p>${ext(guide + "windows-installation.md" + t("", "#english-setup"), t("安装与排错", "Installation help"))}</li>
-<li><h3>${t("沿着行动线，看一手牌", "Follow a line")}</h3><p>${t("进入研究，打开入门解库。选中矩阵里有颜色的手牌，再点一个下注动作，查看另一方会怎么应对。要保留自己的计算结果，完成后记得保存研究。", "In Study, open the starter library (打开入门解库). Choose a colored hand in the grid, then select a bet to see the response. Save your own studies after solving.")}</p></li></ol></section>
+<div><h2>${t("第一次使用", "Getting started")}</h2><p>${t("从一手 AA 出发，看半池下注后 KK 怎么应对。", "Follow a half-pot bet with pocket aces and see how kings respond.")}</p><a class="link" href="quick-start/">${t("跟做河牌案例", "Try the river tutorial")}${ico("arrow")}</a></div>
+<ol><li><h3>${t("校验并运行 EXE", "Verify and run the EXE")}</h3><p>${t("核对下载文件与 SHA256.txt 中的校验值。此 EXE 未附 Windows 发布者签名，请保留系统安全设置，校验不一致时停止运行。", "Compare the file hash with SHA256.txt. The EXE has no Windows publisher signature. Keep system protections on and stop if the hash differs.")}</p>
+<details><summary>${t("查看 PowerShell 命令与校验值", "PowerShell command and expected hash")}${ico("plus")}</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code></details></li>
+<li><h3>${t("建立第一份研究", "Create a study")}</h3><p>${t("在「局面与双方范围」填写牌面和范围，在「行动树」选择下注尺度。到「计算」预检资源，选择「开始分析并保存」。", "Set the board and ranges, build a betting tree and check resources. Choose 开始分析并保存 to solve and save the study.")}</p></li>
+<li><h3>${t("更新与回退", "Updates and rollback")}</h3><p>${t("在「更多」里管理更新。确认下载后，仍从同一 EXE 启动。新版试启动失败时会回到可用版本，也可手动安排回退。", "Manage updates in 更多 (More). After approving a download, launch the same EXE. A failed trial start restores the working version. You can also schedule a rollback.")}</p><a class="link" href="windows/">${t("安装与更新指南", "Installation and update guide")}${ico("arrow")}</a></li></ol></section>
 <section class="faq wrap section" id="faq"><h2>${t("常见问题", "FAQ")}</h2><div>${frequently.map(([a, b]) => `<details><summary>${a}${ico("plus")}</summary><p>${b}</p></details>`).join("")}</div></section>
 </main>
 <footer><div class="wrap"><div>${brand}<p>${t("仅供离桌研究与练习，不用于实时辅助。", "For off-table study and practice only. No real-time assistance.")}</p></div><div class="links"><a href="#faq">FAQ</a><a href="${repo}">GitHub</a><a href="${repo}/issues/new?template=bug.yml">${t("报告问题", "Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("参与协作", "Contribute")}</a></div></div></footer>
-<dialog aria-label="${t("工作台大图", "Workbench image")}" id="viewer"><div class="viewer-bar"><span>${t("新版工作台", "Workbench preview")}</span><button id="scale" aria-label="${t("切换原始大小", "Toggle actual size")}">${ico("plus")}${ico("minus")}</button><button id="close" aria-label="${t("关闭", "Close")}">${ico("close")}</button></div><div class="viewport" tabindex="0"><img alt=""></div></dialog>
+<dialog aria-label="${t("工作台大图", "Workbench image")}" id="viewer"><div class="viewer-bar"><span>${t("工作台演示", "Workbench demo")}</span><button id="scale" aria-label="${t("切换原始大小", "Toggle actual size")}">${ico("plus")}${ico("minus")}</button><button id="close" aria-label="${t("关闭", "Close")}">${ico("close")}</button></div><div class="viewport" tabindex="0"><img alt=""></div></dialog>
 </body></html>
 `;
 }
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
-${["", "en/"]
-  .map(
-    (suffix) => `  <url><loc>${base}${suffix}</loc>
-    <xhtml:link rel="alternate" hreflang="zh-Hans" href="${base}"/>
-    <xhtml:link rel="alternate" hreflang="en" href="${base}en/"/>
-    <xhtml:link rel="alternate" hreflang="x-default" href="${base}"/>
+${["", ...slugs]
+  .flatMap((slug) =>
+    ["", "en/"].map(
+      (language) => `  <url><loc>${base}${language}${slug}</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="${base}${slug}"/>
+    <xhtml:link rel="alternate" hreflang="en" href="${base}en/${slug}"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="${base}${slug}"/>
   </url>`,
+    ),
   )
   .join("\n")}
 </urlset>
@@ -270,6 +279,12 @@ ${["", "en/"]
 for (const [path, content] of Object.entries({
   "index.html": render(false),
   "en/index.html": render(true),
+  ...Object.fromEntries(
+    slugs.flatMap((slug) => [
+      [slug + "index.html", guide(slug, false)],
+      ["en/" + slug + "index.html", guide(slug, true)],
+    ]),
+  ),
   "sitemap.xml": sitemap,
   "robots.txt": `User-agent: *\nAllow: /\nSitemap: ${base}sitemap.xml\n`,
 })) {
@@ -277,5 +292,8 @@ for (const [path, content] of Object.entries({
   if (process.argv.includes("--check")) {
     if (readFileSync(file, "utf8").replaceAll("\r\n", "\n") !== content)
       throw Error("Regenerate " + file);
-  } else writeFileSync(file, content);
+  } else {
+    mkdirSync(dirname(file), { recursive: true });
+    writeFileSync(file, content);
+  }
 }
