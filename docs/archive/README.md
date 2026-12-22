@@ -1,5 +1,11 @@
 # 历史文档归档
 
+## v0.1.0 正式版前的开发记录
+
+[原有能力与限制](pre-0.1.0/current-status.md) · [原有计划、问题和待办](pre-0.1.0/development-plan.md) · [按主题查找任务](../task-packs/README.md)
+
+## 早期演示和拆仓记录
+
 整理日期：2026-11-27。当前能力见[当前状态](../current-status.md)，日常入口见[文档索引](../README.md)。归档保存历轮设计、交付、失败与旧指令，描述的是当时状态，不作为当前开发任务。
 
 早期 Demo、教学、AF 和拆仓材料集中在[固定目录](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/README.md)与[原清单](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/manifest.json)。其中包含旧设计、功能验收、原视觉截图和当时的源码入口。旧文件可用 `git archive f5e1689 docs/archive/2026-11-27` 原样恢复。

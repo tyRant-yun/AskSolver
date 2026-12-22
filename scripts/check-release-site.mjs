@@ -1,4 +1,5 @@
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
+import { benchmarkLinks } from "./site/performance.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -82,6 +83,9 @@ const allowed = new Set([
   "quick-start/index.html",
   "en/windows/index.html",
   "en/quick-start/index.html",
+  "llms.txt",
+  "performance/index.html",
+  "en/performance/index.html",
   "site.css",
   "site.js",
   "robots.txt",
@@ -103,6 +107,8 @@ function checkDirectory(dir = "") {
           "examples",
           "windows",
           "quick-start",
+          "performance",
+          "en/performance",
           "en/windows",
           "en/quick-start",
         ].includes(path),
@@ -135,9 +141,9 @@ assert.deepEqual(timings("en"), timings("zh"));
 const titles = new Set(),
   descriptions = new Set();
 assert.match(release.file, /^Riverline-[\d.]+-win-x64\.exe$/);
-assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 6);
+assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 8);
 for (const language of ["", "en/"]) {
-  for (const slug of ["", "windows/", "quick-start/"]) {
+  for (const slug of ["", "windows/", "quick-start/", "performance/"]) {
     const path = language + slug + "index.html",
       page = read(path);
     const loc = base + language + slug;
@@ -160,6 +166,16 @@ for (const language of ["", "en/"]) {
     const data = [...page.matchAll(/ld\+json">([^<]+)<\/script>/g)].map((m) =>
       JSON.parse(m[1]),
     );
+    if (slug === "performance/") {
+      for (const value of [
+        ...benchmarkLinks,
+        "11.162",
+        "2.401",
+        "508.57",
+        "1,580.67",
+      ])
+        assert(page.includes(value), path + " missing " + value);
+    }
     if (slug) {
       assert.equal(data[0]["@type"], "BreadcrumbList");
       assert.equal(data[0].itemListElement.at(-1).item, loc);
@@ -180,7 +196,12 @@ for (const language of ["", "en/"]) {
     )) {
       const url = new URL(ref, base + path);
       if (url.origin !== new URL(base).origin) {
-        assert(url.href === repo || url.href.startsWith(repo + "/"), ref);
+        assert(
+          url.href === repo ||
+            url.href.startsWith(repo + "/") ||
+            (slug === "performance/" && benchmarkLinks.includes(url.href)),
+          ref,
+        );
         if (ref.includes("/releases/download/"))
           assert([exe, dir + "SHA256.txt"].includes(ref));
         continue;
@@ -221,6 +242,7 @@ for (const language of ["", "en/"]) {
     'hreflang="zh-Hans" href="' + base + '"',
     'href="' + exe + '"',
     notes,
+    'href="performance/"',
     dir + "SHA256.txt",
     release.sha256,
     'href="quick-start/"',
@@ -241,8 +263,21 @@ for (const language of ["", "en/"]) {
     assert(page.includes(target), path + " missing " + target);
   assert(read("sitemap.xml").includes("<loc>" + base + language + "</loc>"));
 }
-assert.equal(titles.size, 6);
-assert.equal(descriptions.size, 6);
+for (const [, href] of read("llms.txt").matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
+  if (href.startsWith(base))
+    assert(allowed.has(href.slice(base.length) + "index.html"), href);
+  else if (href.startsWith(repo + "/blob/main/"))
+    assert(lstatSync(href.slice((repo + "/blob/main/").length)).isFile(), href);
+  else
+    assert(
+      [repo + "/releases/latest", repo + "-bot", repo + "-solver"].includes(
+        href,
+      ),
+      href,
+    );
+}
+assert.equal(titles.size, 8);
+assert.equal(descriptions.size, 8);
 for (const a of showcase.actions)
   assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));

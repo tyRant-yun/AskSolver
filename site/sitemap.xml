@@ -30,4 +30,14 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/riverline/en/quick-start/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/riverline/quick-start/"/>
   </url>
+  <url><loc>https://tyrant-yun.github.io/riverline/performance/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/riverline/performance/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/riverline/en/performance/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/riverline/performance/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/riverline/en/performance/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/riverline/performance/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/riverline/en/performance/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/riverline/performance/"/>
+  </url>
 </urlset>

@@ -1,19 +1,30 @@
 # Riverline 文档
 
-当前文档按2026-11-27的实际实现和三仓库结构整合。能力变化先更新对应入口，批次完成后再增加带日期的验收记录；不向README或AGENTS反复追加历轮状态。
+[产品首页](../README.md) · [English](../README.en.md) · [下载正式版](https://github.com/tyRant-yun/riverline/releases/latest) · [AI 导航](../llms.txt)
 
-| 要解决的问题 | 当前入口 |
+## 我想用 Riverline
+
+| 要做什么 | 从这里开始 |
 | --- | --- |
-| 已实现什么、支持边界 | [当前状态](current-status.md) |
-| 安装、启动、练习到研究怎么用 | [运行与使用](running.md) |
-| 项目职责、状态和合同归谁 | [架构](architecture.md) |
-| 首版需求、领域对象与验收怎么对应 | [HU V1 工程规格](design/hu-v1-engineering-spec.md) |
-| 下一步做什么、哪些旧任务仍未完成 | [开发计划](development-plan.md) |
-| Solver 为什么这样设计、踩过哪些坑 | [产品决策与问题记录](design/solver-product-decisions-2026-12-09.md) |
-| 换电脑后从哪里开始、哪些本机资产不在 Git | [当前接续](handoff-2026-12-09.md) · [历史迁移快照](handoff-home-2026-12-09.md) |
-| 翻前数据、EV原点、来源 | [数据来源](data-sources.md) |
-| 哪些测试实际运行过 | [验证证据](validation.md) |
-| 分支、版本、组件升级和恢复 | [Git协作](git-workflow.md) |
-| 旧方案、交付、截图和历史指令 | [历史归档](archive/README.md) |
+| 下载、校验、升级、回退 | [Windows 指南](https://tyrant-yun.github.io/riverline/windows/) · [Install in English](https://tyrant-yun.github.io/riverline/en/windows/) |
+| 不安装软件，先看下注尺度如何影响跟注 | [在线互动示例](https://tyrant-yun.github.io/riverline/#case) · [64 秒演示](https://tyrant-yun.github.io/riverline/#demo) |
+| 第一次输入范围并求解 | [河牌入门](https://tyrant-yun.github.io/riverline/quick-start/) · [可复制的范围](../site/examples/river-ranges.txt) |
+| 选设备、读 EV、保存和找回研究 | [使用手册与排错](user/README.md) |
+| 了解速度、空间与精度取舍 | [性能与存档对照](https://tyrant-yun.github.io/riverline/performance/) · [Benchmark guide](https://tyrant-yun.github.io/riverline/en/performance/) |
 
-[合同入口](../contracts/solver/README.md)和[数值基准入口](../benchmarks/solver/README.md)保留在代码旁。`solver/validation/`的JSON是小型数值证据。当前进展以状态文档为准。
+## 我要查实现或改代码
+
+| 任务 | 首选入口 | 对照材料 |
+| --- | --- | --- |
+| 在本机运行、提交修改 | [贡献指南](../CONTRIBUTING.md) | [源码运行细节](running.md) · [Git 协作](git-workflow.md) |
+| 确认某项功能属于哪个版本 | [当前能力与版本](current-status.md) | [产品基线](workbench-baseline.md) · [原生组件升级](desktop-solver-upgrades.md) |
+| 定位页面、后端、合同与测试 | [按任务查源码](source-map.md) | [架构](architecture.md) · [仓库职责](repository-boundaries.md) |
+| 修改存档、范围或查询 | [离线研究](offline-study.md) | [Study v1 交换合同](solver-study-interchange-v1.md) · [数据来源](data-sources.md) |
+| 检查数值与质量 | [验证指南](validation.md) | [Solver 合同](../contracts/solver/README.md) · [基准夹具](../benchmarks/solver/README.md) |
+| 交付 Windows 版本或维护官网 | [交付门禁](product-delivery.md) · [Windows 发布](product-release-baseline.md) | [更新与回退](windows-release-updates.md) · [网站发布](site-release.md) |
+
+## 我要找决策或历史证据
+
+[开发工作入口](development-plan.md) · [任务记录分类索引](task-packs/README.md) · [设计与决策](design/solver-product-decisions-2026-12-09.md) · [原型](prototypes/) · [历史归档](archive/README.md) · [旧版能力与限制](archive/pre-0.1.0/current-status.md) · [旧版计划](archive/pre-0.1.0/development-plan.md)
+
+日期、平台、产品提交和引擎提交决定一份报告能说明什么。下载版功能以相应 Release 为准，源码行为以目标提交和对应测试为准。

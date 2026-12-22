@@ -167,6 +167,7 @@ function render(en) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${base}media/share${t("", "-en")}.png">
 <noscript><style>.choices,.switches,.chapters,.case-foot button,.zoom span,.analysis-view .link{display:none}.fallback{padding:12px 0;background:var(--sea)}.fallback a{display:inline-block;text-decoration:underline}.zoom,.montage{cursor:auto}.case #settings{color:#152942}</style></noscript>
+<link rel="help" type="text/plain" href="${root}llms.txt" title="Riverline documentation">
 <meta name="theme-color" content="#faf9f5">
 <link rel="icon" href="${media}riverline.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
@@ -242,6 +243,7 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
 <div class="meta">${status}</div>
 <div class="links">${ext(dir + "SHA256.txt", "SHA256.txt")}${ext(notes, t("发布说明", "Release notes"))}</div></div>
 <div class="system"><h3>${t("从翻牌、转牌或河牌开始", "Start on the flop, turn or river")}</h3><p>${t("设置双方范围和行动树，预检后用 CPU 在本地求解。程序内置 CPython，无需另装 Python 或独立显卡。计算结果可保存到研究库，断网后也能打开。", "Set both ranges and the betting tree, then check resources and solve locally on your CPU. CPython is bundled. A dedicated GPU is optional. Save results in the study library and revisit them offline.")}</p>
+<div class="links benchmark-link"><a class="link" href="performance/">${t("CPU 保存提速与存档精度实测","CPU benchmarks and archive accuracy")} ${ico("arrow")}</a></div>
 <details><summary>${t("GPU Beta 需要什么配置？", "What does GPU Beta require?")}${ico("plus")}</summary>
 <p>${t("需要兼容 CUDA 和 NVML 的 NVIDIA 显卡及驱动。支持两人、无抽水、等有效筹码的翻牌起点，默认 FP32。显存预检失败时不会自动切换到 CPU。", "Use an NVIDIA GPU and driver with CUDA and NVML support. GPU Beta starts on heads-up, no-rake flops with equal effective stacks. FP32 is the default. A failed VRAM check stops the job without switching to CPU.")}</p></details>
 <details><summary>${t("从预览版升级，原研究还在吗？", "What happens to my Preview studies?")}${ico("plus")}</summary>
@@ -256,7 +258,7 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
 <li><h3>${t("更新与回退", "Updates and rollback")}</h3><p>${t("在「更多」里管理更新。确认下载后，仍从同一 EXE 启动。新版试启动失败时会回到可用版本，也可手动安排回退。", "Manage updates in 更多 (More). After approving a download, launch the same EXE. A failed trial start restores the working version. You can also schedule a rollback.")}</p><a class="link" href="windows/">${t("安装与更新指南", "Installation and update guide")}${ico("arrow")}</a></li></ol></section>
 <section class="faq wrap section" id="faq"><h2>${t("常见问题", "FAQ")}</h2><div>${frequently.map(([a, b]) => `<details><summary>${a}${ico("plus")}</summary><p>${b}</p></details>`).join("")}</div></section>
 </main>
-<footer><div class="wrap"><div>${brand}<p>${t("仅供离桌研究与练习，不用于实时辅助。", "For off-table study and practice only. No real-time assistance.")}</p></div><div class="links"><a href="#faq">FAQ</a><a href="${repo}">GitHub</a><a href="${repo}/issues/new?template=bug.yml">${t("报告问题", "Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("参与协作", "Contribute")}</a></div></div></footer>
+<footer><div class="wrap"><div>${brand}<p>${t("仅供离桌研究与练习，不用于实时辅助。", "For off-table study and practice only. No real-time assistance.")}</p></div><div class="links"><a href="#faq">FAQ</a><a href="${repo}">GitHub</a><a href="${repo}/blob/main/docs/README.md">${t("文档","Docs")}</a><a href="${root}llms.txt">llms.txt</a><a href="${repo}/issues/new?template=bug.yml">${t("报告问题", "Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("参与协作", "Contribute")}</a></div></div></footer>
 <dialog aria-label="${t("工作台大图", "Workbench image")}" id="viewer"><div class="viewer-bar"><span>${t("工作台演示", "Workbench demo")}</span><button id="scale" aria-label="${t("切换原始大小", "Toggle actual size")}">${ico("plus")}${ico("minus")}</button><button id="close" aria-label="${t("关闭", "Close")}">${ico("close")}</button></div><div class="viewport" tabindex="0"><img alt=""></div></dialog>
 </body></html>
 `;
@@ -285,6 +287,7 @@ for (const [path, content] of Object.entries({
       ["en/" + slug + "index.html", guide(slug, true)],
     ]),
   ),
+  "llms.txt": readFileSync("llms.txt","utf8").replaceAll("\r\n","\n"),
   "sitemap.xml": sitemap,
   "robots.txt": `User-agent: *\nAllow: /\nSitemap: ${base}sitemap.xml\n`,
 })) {

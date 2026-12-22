@@ -1,6 +1,6 @@
 # 当前架构与组件边界
 
-本页运行语义保留；当前职责与重建顺序以[三仓边界](repository-boundaries.md)和[新接续入口](handoff-2026-12-09.md)为准。
+本页运行语义保留；当前职责与重建顺序以[三仓边界](repository-boundaries.md)和[组件地图](current-status.md)为准。
 
 ## 唯一业务权威
 
