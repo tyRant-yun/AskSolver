@@ -58,7 +58,9 @@ export class StudyReader {
   private closed = false;
 
   constructor(
-    config: Settings | { python: string; evaluationRoot: string },
+    config:
+      | Settings
+      | { python: string; evaluationRoot: string; compact?: true },
     readonly entry: Entry,
   ) {
     this.original = stamp(entry.archive);
@@ -75,7 +77,7 @@ export class StudyReader {
       config.python,
       [
         "-I",
-        "-S",
+        ...("viewer" in config ? ["-S"] : []),
         "-B",
         ...("viewer" in config
           ? [config.viewer]

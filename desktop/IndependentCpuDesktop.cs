@@ -22,7 +22,12 @@ internal sealed class IndependentCpuDesktop : Form {
     private string childError="";
 
     private IndependentCpuDesktop() {
+#if RIVERLINE_COMPACT_TRIAL
+        Text = "Riverline · CPU 试用版";
+        WindowState = FormWindowState.Maximized;
+#else
         Text = "Riverline Workbench";
+#endif
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         Width = 1140; Height = 780;
         status.Text = "Starting local CPU workbench...";
@@ -51,7 +56,15 @@ internal sealed class IndependentCpuDesktop : Form {
     [STAThread] private static void Main() {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
+#if RIVERLINE_COMPACT_TRIAL
+        bool first;
+        using(var single=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial",out first)){
+            if(!first) { MessageBox.Show("CPU 试用版已经在运行。"); return; }
+            Application.Run(new IndependentCpuDesktop());
+        }
+#else
         Application.Run(new IndependentCpuDesktop());
+#endif
     }
 
     private static string Quoted(string value) {
@@ -67,7 +80,9 @@ internal sealed class IndependentCpuDesktop : Form {
         string q = Environment.GetEnvironmentVariable("RIVERLINE_DESKTOP_QA_HOME");
         if (!String.IsNullOrEmpty(q) && Path.IsPathRooted(q)) return Path.GetFullPath(q);
 #endif
-#if RIVERLINE_PRODUCT
+#if RIVERLINE_COMPACT_TRIAL
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline","CpuS3Trial");
+#elif RIVERLINE_PRODUCT
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "OriginalWorkbench");
 #else
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "CPUWorkbench");
@@ -117,7 +132,7 @@ internal sealed class IndependentCpuDesktop : Form {
             start.WorkingDirectory = app; start.UseShellExecute = false; start.CreateNoWindow = true;
             start.RedirectStandardInput = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
             foreach (string key in new[]{"NODE_OPTIONS","NODE_PATH","RIVERLINE_DATA","RIVERLINE_WORKSPACE",
-                "RIVERLINE_PORT","RIVERLINE_SOLVER_DIR","RIVERLINE_LOCAL_HU_DATA"})
+                "RIVERLINE_PORT","RIVERLINE_STUDY_CONFIG","RIVERLINE_SOLVER_LIBRARY_DIR","RIVERLINE_SOLVER_DIR","RIVERLINE_LOCAL_HU_DATA"})
                     start.EnvironmentVariables.Remove(key);
             runtime = Process.Start(start);
             if (runtime == null) throw new InvalidOperationException("Could not start the local runtime.");
@@ -177,7 +192,11 @@ internal sealed class IndependentCpuDesktop : Form {
             core.NavigationCompleted += (o,args)=>Mark(args.IsSuccess?"offline-page-loaded":"offline-page-failed");
 #endif
 #if RIVERLINE_PRODUCT
+#if RIVERLINE_COMPACT_TRIAL
+            core.Navigate(new Uri(loopback, "/solver/real?new=1").ToString());
+#else
             core.Navigate(new Uri(loopback, "/solver/real").ToString());
+#endif
 #else
             core.Navigate(loopback.ToString());
 #endif
@@ -216,7 +235,11 @@ internal sealed class IndependentCpuDesktop : Form {
             if(!runtime.HasExited) {
                 runtime.StandardInput.WriteLine("close");
                 runtime.StandardInput.Close();
+#if RIVERLINE_COMPACT_TRIAL
+                if(!runtime.WaitForExit(30000)) runtime.Kill();
+#else
                 if(!runtime.WaitForExit(5000)) runtime.Kill();
+#endif
             }
         } catch (Exception) { }
         finally { runtime.Dispose(); }

@@ -5,14 +5,15 @@ import { basename, dirname, join, isAbsolute } from "node:path";
 
 import {
   mainlineWorkerSource as sourceCommit,
+  mainlineModules,
   residentEvaluationSourceSha256,
 } from "../contracts/solver/resident-worker-pin.ts";
 const sha = (bytes) => createHash("sha256").update(bytes).digest();
 
 // CPU-only installations can read and write Study archives without CUDA.
-export function stageStudy(source, target) {
-  if (!isAbsolute(source) || !isAbsolute(target) || existsSync(target))
-    throw Error("Invalid Study stage");
+export function studySources(source, revision) {
+  if (!isAbsolute(source) || !/^[a-f0-9]{40}$/.test(revision))
+    throw Error("Invalid Solver revision");
   const git = (...args) =>
     execFileSync("git", ["-C", source, ...args], {
       windowsHide: true,
@@ -21,25 +22,45 @@ export function stageStudy(source, target) {
   const hash = createHash("sha256"),
     files = [];
   for (const dir of ["study", "cuda/worker"]) {
-    const names = git("ls-tree", "--name-only", sourceCommit + ":" + dir)
+    const names = git("ls-tree", "--name-only", revision + ":" + dir)
       .toString()
       .split("\n")
-      .filter((name) => /^[\w.-]+\.(py|cpp)$/.test(name))
+      .filter((name) => /^[\w.-]+\.(py|cpp|hpp)$/.test(name))
       .sort();
     for (const name of names) {
       const path = dir + "/" + name,
-        bytes = git("show", "--no-textconv", sourceCommit + ":" + path);
+        bytes = git("show", "--no-textconv", revision + ":" + path);
       hash.update(path + "\0").update(sha(bytes));
       files.push({ path, bytes });
     }
   }
-  if (hash.digest("hex") !== residentEvaluationSourceSha256)
+  return { files, digest: hash.digest("hex") };
+}
+
+export function stageStudy(source, target) {
+  if (!isAbsolute(target) || existsSync(target))
+    throw Error("Invalid Study stage");
+  const { files, digest } = studySources(source, sourceCommit);
+  if (digest !== residentEvaluationSourceSha256)
     throw Error("Study source mismatch");
   for (const { path, bytes } of files) {
     const dest = join(target, path);
     mkdirSync(dirname(dest), { recursive: true });
     writeFileSync(dest, bytes, { flag: "wx" });
   }
+}
+
+// Compile the host evaluator once. Test the actual codec, including stdlib Zstd.
+export function stageEvaluation(python, root) {
+  execFileSync(python, ["-I", "-B", "-c", `
+import sys
+sys.path.insert(0, sys.argv[1])
+from study import codec
+from study.stream_eval import _library
+if codec.unpack(codec.pack(b"study"), 5) != b"study":
+    raise ValueError("Study compression unavailable")
+_library()
+`, root], { windowsHide: true, timeout: 90000 });
 }
 
 // Export exact tracked bytes, not another checkout's generated DLL or fixtures.
@@ -61,29 +82,13 @@ export function stageResident(source, target) {
       "--no-textconv",
       sourceCommit + ":" + name,
     ]);
-  const py = [
-    "audit",
-    "build",
-    "discount",
-    "driver",
-    "game",
-    "monitor",
-    "reader",
-    "training",
-    "worker",
-  ].map((x) => "cuda/worker/" + x + ".py");
-  const kernels = [
-    "audit",
-    "fold",
-    "packed",
-    "propagate_w4",
-    "resident-flop-fixed",
-    "resident-river-cfr-plus",
-    "resident-river-traverse",
-    "resident-turn-traverse",
-    "showdown",
-    "tile",
-  ].map((x) => "cuda/worker/kernels/" + x + ".ptx");
+  const py = mainlineModules.map((x) => "cuda/worker/" + x + ".py");
+  // worker.build_hash includes every PTX in this pinned directory.
+  const kernels = run("git", ["-C", source, "ls-tree", "--name-only",
+    sourceCommit + ":cuda/worker/kernels"]).toString().split("\n")
+    .filter((name) => /^[\w.-]+\.ptx$/.test(name))
+    .map((name) => "cuda/worker/kernels/" + name);
+  if (!kernels.length) throw Error("Missing resident kernels");
   const cpp = "cuda/worker/native.cpp",
     dll = "target/resident/resident.dll",
     stamp = "target/resident/resident.sha256";
@@ -112,6 +117,10 @@ export function stageResident(source, target) {
         .update(basename(f.file) + "\0")
         .update(Buffer.from(f.sha256, "hex"));
   const buildSha256 = build.digest("hex");
+  const workerHash = run("python", ["-I", "-S", "-B", "-c",
+    "import sys; sys.path.insert(0,sys.argv[1]); import worker; print(worker.build_hash())",
+    join(target, "cuda/worker")]).toString().trim();
+  if (workerHash !== buildSha256) throw Error("Worker runtime inventory mismatch");
   if (
     readFileSync(join(target, stamp), "utf8").trim() !==
     [cpp, dll]

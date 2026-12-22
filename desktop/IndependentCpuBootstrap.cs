@@ -12,7 +12,9 @@ internal static class IndependentCpuBootstrap {
     [STAThread] private static void Main() {
         try {
             string host=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-#if RIVERLINE_PRODUCT
+#if RIVERLINE_COMPACT_TRIAL
+                "Riverline","CpuS3Trial","versions");
+#elif RIVERLINE_PRODUCT
                 "Riverline","OriginalWorkbench","versions");
 #else
                 "Riverline","CPUWorkbench","versions");

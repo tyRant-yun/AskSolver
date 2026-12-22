@@ -1,3 +1,4 @@
+import { trial, CompactControls } from "./CompactTrial";
 import { useState, useEffect, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft, StudyTemplate } from "./study-templates";
 import { studyTemplates } from "./study-templates";
@@ -112,6 +113,8 @@ export function StudyEditor({
     boardError = e instanceof Error ? e.message : String(e);
   }
   const preflopContext = readPreflopTableContext(draft.preflopTableContext);
+  const compactStart = trial && board.length >= 3 && board.length <= 5 &&
+    (draft.model === "compressed" || draft.model === "general");
   const roles = preflopContext && preflopSeatRoles(preflopContext);
   const max =
     draft.model === "turn"
@@ -375,7 +378,9 @@ export function StudyEditor({
             draft={draft}
             update={update}
             firstBudget={firstBudget}
-            independentFlopRoundLimit={independentFlopRoundLimit}
+            independentFlopRoundLimit={
+              compactStart ? 1000 : independentFlopRoundLimit
+            }
           />
         </div>
       </fieldset>
@@ -444,23 +449,12 @@ export function StudyEditor({
         </section>
       )}
       <footer className="study-editor-footer">
-        <div role="status">
-          {/failed to fetch|networkerror/i.test(message)
-            ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
-            : /invalid bet size:\s*@[1-4]:/i.test(message)
-              ? residentFlop === true && board.length === 3
-                ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「GPU 研究」单独预检。"
-                : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树与计算」选择「33% / 75%，不加注」后重新预检。"
-              : /action-depth bound|reachable action depth/i.test(message)
-                ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
-                : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
-                      message,
-                    )
-                  ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
-                  : message}
-        </div>
         {residentFlop === true && open && (
-          <ResidentFlopPanel draft={draft} disabled={busy} onOpen={onOpenResident} />
+          <ResidentFlopPanel
+            draft={draft}
+            disabled={busy}
+            onOpen={onOpenResident}
+          />
         )}
         {residentFlop === "driver" && (
           <span>GPU 研究需 NVIDIA 驱动与 NVML</span>
@@ -468,15 +462,36 @@ export function StudyEditor({
         {residentFlop === "python" && (
           <span>GPU 研究需已注册的官方 Python 3.11–3.14 x64</span>
         )}
-        <button disabled={busy} onClick={onSave}>
-          保存研究草稿
-        </button>
-        <button disabled={busy} onClick={onPreflight}>
-          保存输入并预检
-        </button>
-        <button disabled={busy || !treeCheck} onClick={onAnalyze}>
-          开始分析
-        </button>
+        {compactStart ? (
+          <CompactControls draft={draft} boardSize={board.length} busy={busy} onSave={onSave} />
+        ) : (
+          <>
+            <div role="status">
+              {/failed to fetch|networkerror/i.test(message)
+                ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
+                : /invalid bet size:\s*@[1-4]:/i.test(message)
+                  ? residentFlop === true && board.length === 3
+                    ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「GPU 研究」单独预检。"
+                    : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树与计算」选择「33% / 75%，不加注」后重新预检。"
+                  : /action-depth bound|reachable action depth/i.test(message)
+                    ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
+                    : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
+                          message,
+                        )
+                      ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
+                      : message}
+            </div>
+            <button disabled={busy} onClick={onSave}>
+              保存研究草稿
+            </button>
+            <button disabled={busy} onClick={onPreflight}>
+              保存输入并预检
+            </button>
+            <button disabled={busy || !treeCheck} onClick={onAnalyze}>
+              开始分析
+            </button>
+          </>
+        )}
       </footer>
       {recent && (
         <details>

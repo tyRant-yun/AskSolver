@@ -1,10 +1,17 @@
 import { execFile } from "node:child_process";
 import { residentReader } from "./resident-reader.ts";
 import {
-  observeTraining,
   watchTraining,
   type ProgressSink,
 } from "./resident-progress.ts";
+import {
+  algorithmName,
+  historicalDcfr,
+  checkLayout,
+  layoutArgs,
+  layoutFields,
+  workerCli,
+} from "./resident-adapter.ts";
 import { residentPosition } from "./resident-position.ts";
 import {
   originalRanges,
@@ -32,12 +39,14 @@ import {
   rmdir,
 } from "node:fs/promises";
 import { isAbsolute, join, dirname, basename } from "node:path";
-import { promisify } from "node:util";
+import { isDeepStrictEqual, promisify } from "node:util";
 import { z } from "zod";
 import {
   riverBinary16Storage,
   riverBinary16MaxRounds,
   mainlineWorkerSource,
+  mainlineModules,
+  legacyModules,
   dcfrMaxRounds,
 } from "../../contracts/solver/resident-worker-pin.ts";
 import {
@@ -130,6 +139,7 @@ export function freezeResidentFlop(raw: unknown) {
 }
 
 const preflight = z.object({
+  ...layoutFields,
   inputSha256: digest,
   limitBytes: positive,
   estimatedGpuBufferBytes: positive,
@@ -198,6 +208,7 @@ export function residentAdmission(raw: unknown, plan: Frozen) {
     .extend({ admission: z.literal("estimated"), availableBytes: positive })
     .parse(raw);
   checkStorage(data, plan.averageStorage);
+  checkLayout(plan.algorithm, data);
   const available = Math.min(
     plan.vramCapBytes,
     Math.min(data.device.cudaFreeBytes, data.device.nvmlFreeBytes) -
@@ -216,7 +227,7 @@ export function residentAdmission(raw: unknown, plan: Frozen) {
 const receiptSchema = preflight.extend({
   manifestSha256: digest,
   buildSha256: digest,
-  algorithm: z.enum([cfr, dcfr]),
+  algorithm: z.enum([cfr, dcfr, historicalDcfr]),
   schedule: schedule.optional(),
   contextVerified: z.literal(true),
   quality: z.literal("not-evaluated"),
@@ -265,17 +276,8 @@ async function verifyInstall(install: Installation) {
     basename(install.worker) !== "worker.py"
   )
     throw Error("CUDA_INSTALL_REQUIRED");
-  const files = [
-    "audit",
-    "build",
-    ...(install.sourceCommit ? ["discount"] : []),
-    "driver",
-    "game",
-    "monitor",
-    "reader",
-    "training",
-    "worker",
-  ].map((stem) => join(root, stem + ".py"));
+  const files = (install.sourceCommit ? mainlineModules : legacyModules)
+    .map((stem) => join(root, stem + ".py"));
   for (const file of await readdir(join(root, "kernels")))
     if (file.endsWith(".ptx")) files.push(join(root, "kernels", file));
   files.push(join(root, "../../target/resident/resident.dll"));
@@ -302,12 +304,7 @@ async function runWorker(
   const child = run(
     install.python,
     [
-      "-E",
-      "-s",
-      "-S",
-      "-B",
-      ...(progress ? ["-I", "-c", observeTraining] : []),
-      install.worker,
+      ...workerCli(install.worker, !!progress, !!install.sourceCommit && args[0] === "solve"),
       ...args,
     ],
     {
@@ -468,6 +465,7 @@ export async function solveResidentFlop(
   const input = join(directory, "frozen.json"),
     archive = join(directory, "policy.rlp");
   const flags = [
+    ...layoutArgs(plan.algorithm),
     "--cap",
     String(plan.vramCapBytes),
     "--timeout",
@@ -504,6 +502,7 @@ export async function solveResidentFlop(
   const r = receiptSchema.parse(solved),
     m = r.memory;
   checkStorage(r, plan.averageStorage, r.gpu.state_bytes);
+  checkLayout(plan.algorithm, r, r.gpu.state_bytes);
   verifyTraining(r, plan);
   const available = Math.min(
     plan.vramCapBytes,
@@ -512,7 +511,8 @@ export async function solveResidentFlop(
   if (
     r.buildSha256 !== install.buildSha256 ||
     r.inputSha256 !== plan.inputSha256 ||
-    (!plan.averageStorage && r.fp32TableBytes !== r.gpu.state_bytes) ||
+    !isDeepStrictEqual(r.trainingLayout, check.trainingLayout) ||
+    (!plan.averageStorage && !r.trainingLayout && r.fp32TableBytes !== r.gpu.state_bytes) ||
     r.limitBytes !== plan.vramCapBytes ||
     r.device.uuid !== check.device.uuid ||
     r.publicNodes !== check.publicNodes ||
@@ -647,7 +647,7 @@ function summary(id: string, r: Receipt) {
     id,
     manifest: r.manifestSha256,
     rounds: r.gpu.rounds,
-    algorithm: r.algorithm === dcfr ? "DCFR" : "CFR+",
+    algorithm: algorithmName(r.algorithm),
     roundLimit: r.schedule?.limit ?? r.gpu.rounds,
     halfPct: r.gpu.half_pct,
     targetHalfPct: r.schedule?.targetHalfPct ?? null,
@@ -673,6 +673,7 @@ async function estimate(install: Installation, raw: unknown, folder: string) {
       plan.timeout,
       "preflight",
       file,
+      ...layoutArgs(plan.algorithm),
       "--cap",
       String(plan.vramCapBytes),
       "--timeout",
@@ -686,6 +687,7 @@ async function estimate(install: Installation, raw: unknown, folder: string) {
             code: z.literal("gpu-out-of-memory"),
           })
           .parse(rawReply);
+    if (!rawReply.ok) checkLayout(plan.algorithm, result);
     const available = Math.min(
       plan.vramCapBytes,
       Math.min(result.device.cudaFreeBytes, result.device.nvmlFreeBytes) -
@@ -802,7 +804,7 @@ async function catalog(folder: string, install: Installation) {
         limit: r.schedule?.limit ?? r.gpu.rounds,
         target: r.schedule?.targetHalfPct ?? null,
         rounds: r.gpu.rounds,
-        algorithm: r.algorithm === dcfr ? "DCFR" : "CFR+",
+        algorithm: algorithmName(r.algorithm),
         compatible:
           !!install.sourceCommit && install.buildSha256 === r.buildSha256,
         mtimeMs,
@@ -883,6 +885,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
         archive = join(dir, "policy.rlp");
       const { r, input } = await metadata(dir);
       checkStorage(r, r.averageStorage, r.gpu.state_bytes);
+      checkLayout(r.algorithm, r, r.gpu.state_bytes);
       verifyTraining(r, {
         algorithm: r.algorithm,
         rounds: r.schedule?.limit ?? r.gpu.rounds,

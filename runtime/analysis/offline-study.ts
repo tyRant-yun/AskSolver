@@ -33,7 +33,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available">;
-type Book = { reader: Reader; meta: StudyMeta; root: StudyNode };
+type Book = {
+  trial?: boolean;
+  reader: Reader;
+  meta: StudyMeta;
+  root: StudyNode;
+};
 type Seat = 0 | 1;
 const fault = (code: string) => Object.assign(Error(code), { code });
 
@@ -173,14 +178,16 @@ async function navigate(book: Book, requested: string | null) {
     steps.push({
       // Already authenticated during traversal. Return only the parent menu,
       // never all private rows or a reconstructed guess about legal bets.
-      ...(node.kind === "decision" && node.actor !== null ? {
-        decision: {
-          actor: node.actor,
-          actions: options.map(option=>option.action),
-          potBb: node.potBb,
-          investedBb: paid.map(value=>(value-closed)/100),
-        },
-      } : {}),
+      ...(node.kind === "decision" && node.actor !== null
+        ? {
+            decision: {
+              actor: node.actor,
+              actions: options.map((option) => option.action),
+              potBb: node.potBb,
+              investedBb: paid.map((value) => (value - closed) / 100),
+            },
+          }
+        : {}),
       actor: node.actor,
       action: item.kind,
       sizeCbb: item.sizeCbb,
@@ -290,11 +297,30 @@ export class OfflineStudies {
   async addCpu(archive: string, manifestSha256: string) {
     return this.addArchive(archive, manifestSha256, "CPU");
   }
+  async trial(
+    entry: { archive: string; digest: string; label: string },
+    host: StudyHost & { compact: true },
+  ) {
+    const key = "study-" + entry.digest;
+    const old = this.books.get(key);
+    if (old?.reader.entry.archive === entry.archive && old.reader.available()) {
+      old.reader.entry.label = entry.label;
+      return key;
+    }
+    return this.addArchive(
+      entry.archive,
+      entry.digest,
+      entry.label,
+      undefined,
+      host,
+    );
+  }
   private async addArchive(
     archive: string,
     manifestSha256: string,
     label: string,
     gpu?: ReturnType<typeof residentStudyFiles>,
+    trialHost?: StudyHost & { compact: true },
   ) {
     const key = "study-" + manifestSha256;
     const existing = this.books.get(key);
@@ -311,12 +337,13 @@ export class OfflineStudies {
     } finally {
       closeSync(fd);
     }
-    const stream = magic.toString() === "RLSTREAM";
-    if ((gpu && !stream) || (stream && !this.host))
+    const stream =
+      magic.toString() === "RLSTREAM" ||
+      ((trialHost || gpu) && magic.toString() === "RLSTUDY3");
+    const host = trialHost ?? this.host;
+    if ((gpu && !stream) || (stream && !host))
       throw fault("OFFLINE_ARCHIVE_INVALID");
-    const reader = stream
-      ? new StudyStream(this.host!, entry)
-      : new StudyS1(entry);
+    const reader = stream ? new StudyStream(host!, entry) : new StudyS1(entry);
     try {
       const meta = await reader.request(studyMeta, { op: "meta" });
       if (
@@ -338,21 +365,22 @@ export class OfflineStudies {
       const root = await reader.request(studyNode, { op: "node", path: [] });
       assertNode(root, meta, []);
       if (this.closed) throw fault("OFFLINE_ARCHIVE_INVALID");
-      reader.entry.label =
-        label +
-        (stream ? " · 整树 · " : " · 子树 · ") +
-        root.board.join(" ") +
-        " · " +
-        (meta.provenance.rounds ?? 0) +
-        " 轮 · " +
-        manifestSha256.slice(0, 6);
+      reader.entry.label = trialHost
+        ? label
+        : label +
+          (stream ? " · 整树 · " : " · 子树 · ") +
+          root.board.join(" ") +
+          " · " +
+          (meta.provenance.rounds ?? 0) +
+          " 轮 · " +
+          manifestSha256.slice(0, 6);
       const prior = this.books.get(key);
       if (prior) {
         this.readers.delete(prior.reader);
         await prior.reader.close();
       }
       this.readers.add(reader);
-      this.books.set(key, { reader, meta, root });
+      this.books.set(key, { reader, meta, root, trial: !!trialHost });
       return key;
     } catch (err) {
       await reader.close();
@@ -428,19 +456,22 @@ export class OfflineStudies {
         void book.reader.close();
       }
     }
-    const entries = Array.from(this.books, ([key, { reader, meta, root }]) => ({
-      key,
-      profile: "solutions",
-      label:
-        (meta.nodeLock || meta.quality?.solution ? "锁定 · " : "") +
-        reader.entry.label,
-      hasNodeLock: Boolean(meta.nodeLock || meta.quality?.solution),
-      board: root.board,
-      gameId: meta.gameId,
-      scope: meta.scope,
-      mode: meta.mode,
-      analysis: meta.analysis,
-    }));
+    const entries = Array.from(
+      [...this.books].filter(([, book]) => !book.trial),
+      ([key, { reader, meta, root }]) => ({
+        key,
+        profile: "solutions",
+        label:
+          (meta.nodeLock || meta.quality?.solution ? "锁定 · " : "") +
+          reader.entry.label,
+        hasNodeLock: Boolean(meta.nodeLock || meta.quality?.solution),
+        board: root.board,
+        gameId: meta.gameId,
+        scope: meta.scope,
+        mode: meta.mode,
+        analysis: meta.analysis,
+      }),
+    );
     return { entries, skipped: this.skipped };
   }
 

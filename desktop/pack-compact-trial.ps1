@@ -1,0 +1,70 @@
+param(
+ [Parameter(Mandatory=$true)][string]$Stage,
+ [Parameter(Mandatory=$true)][string]$WebViewFiles,
+ [Parameter(Mandatory=$true)][string]$OutputFile,
+ [string]$ChromiumExe='C:\Program Files\Google\Chrome\Application\chrome.exe'
+)
+# Local trial only. Never publishes or promotes a release.
+$ErrorActionPreference='Stop'
+Set-Location (Resolve-Path "$PSScriptRoot/..")
+$root=(Resolve-Path -LiteralPath $Stage).Path
+$payload=Join-Path $root 'payload'
+$build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json
+if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git rev-parse HEAD)){throw 'Rebuild clean product trial'}
+if(Test-Path $OutputFile){throw 'Fresh trial destination required'}
+$proof=Get-Content "$root/accept/final.ok" -Raw|ConvertFrom-Json -AsHashtable
+$required=@('server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
+if(Test-Path -LiteralPath "$payload/gpu"){
+ $required+='gpu/resident-manifest.json'
+ $required+='study-runtime/study/stream_eval.cpp'
+}
+foreach($item in $required){
+ if(!$proof[$item]){throw "Browser proof missing $item"}
+}
+foreach($item in $proof.Keys){
+ if((Get-FileHash -LiteralPath "$payload/$item").Hash -ne $proof[$item]){throw "Browser build changed $item"}
+}
+$web=@{
+ 'Microsoft.Web.WebView2.Core.dll'='43319ABB99F77A74CC7E05C987E8E3DC9029BFD95BB2BBB9EEF61C4976998313'
+ 'Microsoft.Web.WebView2.WinForms.dll'='AD7FA76950F997368C17E8CC83CBAA2E75F8F9B4E66AD793CED7DB82CB66CAEC'
+ 'WebView2Loader.dll'='37996D81F0F3A13E93549F74F722FCE25D70B00E93E4A470C34B75D7231BFD1D'
+ 'WEBVIEW2-SDK-LICENSE.txt'='0AF8F1B807512AAE39C2AC1AA4D0CAE65CABECB6FD554B8439A5162A0D6ECA55'
+ 'webview2-runtime-x64.exe'='E5B687C6AC28691E4D367F2F697E702F387CAC7D41C3EACB28A81AF1661AD81B'
+}
+foreach($file in $web.Keys){
+ if((Get-FileHash "$WebViewFiles/$file").Hash -ne $web[$file]){throw "WebView2 input changed $file"}
+ Copy-Item -LiteralPath "$WebViewFiles/$file" -Destination "$payload/$file"
+}
+$csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
+$core="$payload/Microsoft.Web.WebView2.Core.dll"
+$win="$payload/Microsoft.Web.WebView2.WinForms.dll"
+$legacy=(Get-Content "$payload/native/solver-manifest.json" -Raw|ConvertFrom-Json).solverCommit
+$hash=$proof['native/solver-manifest.json']
+$pin=Join-Path $root 'BuildPin.cs'
+[IO.File]::WriteAllText($pin,('internal static class DesktopBuildPin { public const string SourceCommit="'+$legacy+'"; public const string ManifestSha256="'+$hash+'"; }'))
+$icon=Join-Path $root 'Riverline.ico'
+node (Join-Path $PSScriptRoot 'build-brand-icon.mjs') $icon (Resolve-Path -LiteralPath $ChromiumExe).Path
+if($LASTEXITCODE){throw 'Icon build failed'}
+$desktop=Join-Path $payload 'Riverline-CPU-Workbench.exe'
+$defines=@('/define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_COMPACT_TRIAL')
+& $csc @defines /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
+if($LASTEXITCODE){throw 'Native desktop compile failed'}
+$zip=Join-Path $root ('CpuTrial-'+[guid]::NewGuid().ToString('N')+'.zip')
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
+try{
+ $files=Get-ChildItem -LiteralPath $payload -File -Recurse -Force
+ if($files.Count -gt 4096 -or ($files|Measure-Object Length -Sum).Sum -gt 650MB){throw 'Bootstrap size exceeded'}
+ foreach($f in $files){
+   $relative=[IO.Path]::GetRelativePath($payload,$f.FullName).Replace('\','/')
+   [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$f.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal)
+ }
+}finally{$archive.Dispose()}
+$zipHash=(Get-FileHash $zip).Hash.ToLowerInvariant()
+$zipPin=Join-Path $root 'PayloadPin.cs'
+[IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'))
+$candidate=Join-Path $root 'Riverline-CPU-S3-Trial.exe'
+& $csc @defines /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
+if($LASTEXITCODE){throw 'Trial compile failed'}
+[IO.File]::Copy($candidate,$OutputFile,$false)
+Get-FileHash -LiteralPath $OutputFile | Format-List

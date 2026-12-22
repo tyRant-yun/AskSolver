@@ -1,3 +1,5 @@
+import { trial, call as studyCall } from "./CompactTrial";
+import { CompactReport } from "./CompactReports";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
 import type { BatchItem } from "./river-card-batch";
 import {
@@ -239,6 +241,22 @@ export function OfflineTurnWorkbenchSource({
       setMetric("strategy");
     }
   };
+  const reportProps =
+    trial &&
+    study.startsWith("study-") &&
+    view?.nonterminalEv === "ARCHIVED" &&
+    !localResult
+      ? {
+          id: study,
+          seat: selected,
+          path: view.path.map((index, i) => view.steps[i]?.card ?? index),
+          actions: (view.menu ?? []).map((m) => actionLabel(m.action)),
+          combos: rows
+            .filter((r) => r.availability === "available")
+            .map((r) => r.combo)
+            .sort((a, b) => Number(b === hero) - Number(a === hero)),
+        }
+      : null;
   const river = view?.kind === "river";
   const terminal = view?.terminalEvBb;
   const prior = view?.actionHistory?.priorAction;
@@ -418,6 +436,16 @@ export function OfflineTurnWorkbenchSource({
   useEffect(() => {
     if (!view || state.loading) return;
     const next = new URL(location.href);
+    if (
+      trial &&
+      study.startsWith("study-") &&
+      view.nonterminalEv === "ARCHIVED"
+    ) {
+      void studyCall("position", {
+        key: study.slice(6),
+        path: view.path.join("."),
+      }).catch(() => console.warn("未能记住研究位置"));
+    }
     if (next.searchParams.get("offlinePath") === view.path.join(".")) return;
     next.searchParams.set("offlinePath", view.path.join("."));
     history.replaceState(history.state, "", next);
@@ -503,6 +531,25 @@ export function OfflineTurnWorkbenchSource({
                     : undefined
                 }
                 archive={{
+                  trialEv: reportProps
+                    ? (focused) =>
+                        view?.kind === "decision" &&
+                        view.publicBoard.length >= 4 &&
+                        actor === selected ? (
+                          <div className="hu-scroll">
+                            <CompactReport
+                              key={currentFilter + focused}
+                              {...reportProps}
+                              focused={focused}
+                              inspect={setHero}
+                            />
+                          </div>
+                        ) : (
+                          <div className="hu-empty">
+                            在转牌或河牌决策节点选择行动方查看 EV 构成。
+                          </div>
+                        )
+                    : undefined,
                   canSwitch:
                     !localResult &&
                     (view?.kind === "decision" ||
@@ -649,6 +696,22 @@ export function OfflineTurnWorkbenchSource({
                     {chance}
                     {batchActions}
                   </>
+                }
+                report={
+                  reportProps && view?.kind === "chance" ? (
+                    <CompactReport
+                      key={currentFilter}
+                      {...reportProps}
+                      deal={(card) => {
+                        const m = view.menu?.find((item) => item.card === card);
+                        if (m) route(m.index);
+                      }}
+                    />
+                  ) : reportProps ? (
+                    <div className="hu-empty">
+                      沿行动线进入发牌节点查看报告。
+                    </div>
+                  ) : undefined
                 }
                 reportOpen={false}
               />

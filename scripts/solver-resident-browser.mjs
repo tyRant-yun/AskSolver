@@ -147,6 +147,8 @@ try {
       );
       return { frames, last: events.at(-1) };
     }
+    // The fixed FP32 reference below exercises CFR+ even when DCFR is the default.
+    await dialog.getByLabel("GPU 求解算法").selectOption("CFR+");
     await dialog.getByLabel("GPU 固定轮数").fill("4");
     await dialog.getByLabel("GPU 显存上限").fill("400");
     const solve = button("预检并用 GPU 求解");
@@ -251,6 +253,13 @@ try {
       // A derived archive with another source digest must never provide EV.
       const file = join(dir, "data", "resident-flop-v1", id, "values.json");
       const saved = await readFile(file, "utf8");
+      const catalog = await page.request.get(
+        new URL("/api/analysis/offline-turn?profile=solutions", api).href,
+        { headers: { "X-Riverline-Session": session.token } },
+      );
+      assert.equal(catalog.status(), 200);
+      const key = "study-" + JSON.parse(saved).manifestSha256;
+      assert.ok((await catalog.json()).entries.some((entry) => entry.key === key));
       try {
         await writeFile(
           file,

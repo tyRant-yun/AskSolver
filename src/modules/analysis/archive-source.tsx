@@ -1,3 +1,4 @@
+import {trial} from "./CompactTrial";
 import { useEffect, useState, type ReactNode } from "react";
 import type {
   ArchivedStudyView,
@@ -293,7 +294,7 @@ export function ArchiveSource({
           </button>
         )}
         <a
-          href="/solver/real"
+          href={trial?"/solver/real?new=1":"/solver/real"}
           aria-label="返回研究工作台"
           className="rl-study-return"
         >

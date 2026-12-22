@@ -5,7 +5,7 @@ import {
 } from "../../contracts/solver/resident-worker-pin.ts";
 
 export const cfr = "alternating-cfr-plus-linear-f32/1";
-export const dcfr = "alternating-dcfr-1.5-0-2-f32/1";
+export { dcfr } from "./resident-adapter.ts";
 const round = z.number().int().min(1).max(dcfrMaxRounds);
 export const target = z.number().positive().max(100);
 export const schedule = z.object({
@@ -31,7 +31,6 @@ export function checkpoints(limit: number, goal?: number) {
 type Plan = { rounds: number; algorithm: string; targetHalfPct?: number };
 export function trainingArgs(plan: Plan) {
   const args = ["--rounds", String(plan.rounds)];
-  if (plan.algorithm === dcfr) args.push("--dcfr");
   if (plan.targetHalfPct !== undefined) {
     const extra = checkpoints(plan.rounds, plan.targetHalfPct).slice(0, -1);
     if (extra.length) args.push("--checkpoints", extra.join(","));

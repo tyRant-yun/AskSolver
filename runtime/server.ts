@@ -1,3 +1,4 @@
+import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
@@ -25,6 +26,7 @@ import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
 
 export function startRuntime(
   options: {
+    compact?:TrialPin;
     port?: number;
     directory?: string;
     workspaceId?: string;
@@ -59,6 +61,8 @@ export function startRuntime(
   const library=options.solutionsDirectory ?? process.env.RIVERLINE_SOLVER_LIBRARY_DIR ?? join(directory,"solutions");
   const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
   const studies = service.real.offlineStudies;
+  const cpu=options.compact?compactTrial(options.compact,directory):undefined;
+  const attach=async(key:string|null)=>{const entry=key&&cpu?.find(key);if(entry&&cpu)await studies.trial(entry,cpu.host)};
   if (!options.toolAllowlist && studyConfig) studies.register(studyConfig);
   const studyHost=options.studyHost ?? (options.residentFlop?.evaluationRoot ?
     {python:options.residentFlop.python,evaluationRoot:options.residentFlop.evaluationRoot}:undefined);
@@ -298,6 +302,7 @@ export function startRuntime(
       const close = () => abort.abort();
       res.once("close", close);
       try {
+        if(source===studies)await attach(key);
         const result = await source.equity(key, q.get("path"), seat === "0" ? 0 : 1, abort.signal);
         if (!abort.signal.aborted) respond(200, result);
       } catch(error) {
@@ -336,6 +341,7 @@ export function startRuntime(
           respond(200, {...catalog,entries:[...catalog.entries,...extra,...registered.entries],
             skipped:(catalog.skipped ?? 0)+registered.skipped});
         } else if (archived) {
+          await attach(key);
           respond(200, await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo")));
         } else {
           if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}
@@ -420,6 +426,11 @@ export function startRuntime(
       return;
     }
     try {
+      if(cpu&&!tools&&!isReference&&req.url?.startsWith("/api/compact")){
+        try {respond(200,await cpu.request(req))}
+        catch(e){respond(400,{message:e instanceof z.ZodError?"请检查研究名称、计算参数和文件摘要":e instanceof Error?e.message:"CPU 试用出错"})}
+        return;
+      }
       const strategyImport = req.url === "/api/analysis/strategy-import";
       const maxBodyBytes = strategyImport ? 8 * 1024 * 1024 : 1024 * 1024;
       const chunks: Buffer[] = [];
@@ -519,7 +530,7 @@ export function startRuntime(
       });
     }
   });
-  server.once("close", () => resident?.close());
+  server.once("close", () => {cpu?.cancel();resident?.close()});
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(process.env.RIVERLINE_PORT ?? 5174),
@@ -533,6 +544,7 @@ export function startRuntime(
         server.close(() =>
           resolve(
             Promise.all([
+              cpu?.close(),
               service.close(),
               mounted?.then((value) => value?.service.close()),
             ]).then(() => undefined),
@@ -560,7 +572,7 @@ function commitDesktopReady(path:string,port:number) {
   try {linkSync(tmp,path);} finally {unlinkSync(tmp);}
 }
 
-export async function runProductCli(args:string[], requireIndependent=false, packagedStarter?:string, desktopGpu:ResidentOption={}, cpuPreview=false) {
+export async function runProductCli(args:string[], requireIndependent=false, packagedStarter?:string, desktopGpu:ResidentOption={}, cpuPreview=false, compact?:TrialPin) {
   const readyFile=requestedDesktopReadyFile(args);
   if(args.some(arg=>arg.startsWith("--independent-review"))) throw Error("QA launch is not a product route.");
   if(cpuPreview && (requireIndependent || readyFile))throw Error("CPU preview is browser-only.");
@@ -585,7 +597,7 @@ export async function runProductCli(args:string[], requireIndependent=false, pac
     studyHost = z.object({python:absolute,evaluationRoot:absolute}).strict()
       .parse(JSON.parse(readFileSync(studyConfig,"utf8")));
   }
-  const runtime = startRuntime({ ...selection, residentFlop, studyHost, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile||cpuPreview?{port:0}:{}), serve: !!selection || args.includes("--serve") });
+  const runtime = startRuntime({ ...selection, compact, residentFlop, studyHost, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile||cpuPreview?{port:0}:{}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
     if (!address || typeof address==="string") return;
