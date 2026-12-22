@@ -9,7 +9,7 @@ HOME = Path(__file__).resolve().parent / "compact"
 sys.path.insert(0, str(HOME / "solver"))
 
 from study import candidate, compact, archive
-from study.capacity import Budget, LIMITS, MIB
+from study.capacity import Budget, MIB
 from study.store import open_study
 
 
@@ -34,8 +34,6 @@ def validate(path, digest):
         meta = db.meta
         p = meta["provenance"]
         mode = meta.get("storageMode", "standard") if version=="s3" else version
-        if path.stat().st_size > LIMITS.get(mode, 3072*MIB):
-            raise ValueError("study byte limit")
         if version == "s1" and meta.get("scope") != "complete-subtree":
             raise ValueError("expected S1 subtree")
         backend = "CPU" if p.get("backend")=="compact-cpu" else "GPU" if p.get("algorithm")=="alternating-dcfr-1.5-0-2-f32/1" else "Study"
@@ -67,9 +65,13 @@ def main():
     cancel = job / "cancel"
     frame = q["frame"].encode("ascii")
     mode = q["mode"]
+    # Per-mode size targets are advisory. The shared library and actual disk
+    # remain hard bounds for both the planner and the atomic writer.
+    quota = Budget().library_bytes
+    budget = Budget(library=out.parent, study_bytes=quota)
     args = SimpleNamespace(exe=HOME/"compact-cpu.exe", bits=q["bits"],
         threads=q["threads"], memory="auto", symmetry="iso", time_ms=q["ms"],
-        target=q["target"], interval=min(10,q["rounds"]),archive_bytes=LIMITS[mode])
+        target=q["target"], interval=min(10,q["rounds"]),archive_bytes=quota)
     def emit(stage, **kw):
         if cancel.exists():
             raise InterruptedError()
@@ -83,10 +85,8 @@ def main():
     if "nodes" not in p:
         raise ValueError("unsupported-template")
     game, tree = compact.geometry(frame)
-    budget = Budget(library=out.parent)
     estimate = archive.estimate(tree, mode)
     space = budget.plan(out, mode, estimate)
-    alternatives = {m:archive.estimate(tree,m) for m in LIMITS}
     del game, tree
     # The native process exits before encoding. Budget live planes plus the S3
     # encoder and decoder, not the discarded S2 whole-file directory.
@@ -98,12 +98,12 @@ def main():
     if local:
         disk += estimate
     room = min(candidate.available(),int(p["native"]["budget"]))
-    reasons = list(space["reasons"])
+    reasons = list(dict.fromkeys("library byte limit" if why=="study byte limit" else why
+                                 for why in space["reasons"]))
     if memory>room or p["native"]["admitted"] != "true": reasons.append("memory")
     if disk>shutil.disk_usage(job).free: reasons.append("disk")
     plan = dict(nodes=p["nodes"],ram=memory,room=room,estimate=estimate,
-                disk=disk if local else disk+estimate,limit=LIMITS[mode],blocked=reasons,
-                alternatives=alternatives)
+                disk=disk if local else disk+estimate,blocked=reasons)
     send("plan",plan=plan)
     if reasons or q["action"]=="plan":
         return

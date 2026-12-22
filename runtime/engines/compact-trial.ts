@@ -241,7 +241,7 @@ export function compactTrial(config: TrialPin, data: string) {
         if (
           !Number.isSafeInteger(size) ||
           size < 24 ||
-          size > 3 * 1024 * M ||
+          size > cap ||
           size +
             readdirSync(library).reduce(
               (n, f) => n + regular(join(library, f)),

@@ -333,7 +333,8 @@ export function TrialLibrary() {
 
 const reasons: Record<string, string> = {
   "library byte limit": "研究库容量不足",
-  "study byte limit": "预计超过单档上限，请调整存储模式或缩小行动树",
+  "study, library or disk capacity exceeded during write":
+    "写入时研究库或磁盘可用空间不足",
   memory: "可用内存不足，含独立复核",
   disk: "临时磁盘空间不足",
   "insufficient free disk": "目标磁盘空间不足",
@@ -367,12 +368,10 @@ type State = {
   plan?: {
     nodes: number;
     estimate: number;
-    limit: number;
     ram: number;
     room: number;
     disk: number;
     blocked: string[];
-    alternatives: Record<string, number>;
   };
 };
 export function CompactControls({
@@ -384,7 +383,7 @@ export function CompactControls({
   busy: boolean;
   onSave: () => void;
 }) {
-  const [mode, setMode] = useState("standard"),
+  const [mode, setMode] = useState("compact"),
     [bits, setBits] = useState(16),
     [threads, setThreads] = useState(0),
     [max, maxThreads] = useState(1),
@@ -497,9 +496,9 @@ export function CompactControls({
                 value={mode}
                 onChange={(e) => setMode(e.target.value)}
               >
-                <option value="standard">标准 · 1 GiB</option>
-                <option value="compact">精简 · 512 MiB</option>
-                <option value="full">完整 · 3 GiB</option>
+                <option value="compact">精简</option>
+                <option value="standard">标准</option>
+                <option value="full">完整</option>
               </select>
             </label>
             <label>
@@ -540,19 +539,8 @@ export function CompactControls({
               <dd>
                 {size(p.ram)} / {size(p.room)}
               </dd>
-              <dt>预计档案 / 上限</dt>
-              <dd>
-                {size(p.estimate)} / {size(p.limit)}
-              </dd>
-              {p.blocked.includes("study byte limit") &&
-                Object.entries(p.alternatives)
-                  .filter(([m]) => m !== mode)
-                  .map(([m, n]) => (
-                    <div key={m} style={{ display: "contents" }}>
-                      <dt>{modeNames[m]}模式预计</dt>
-                      <dd>{size(n)}</dd>
-                    </div>
-                  ))}
+              <dt>预计档案大小</dt>
+              <dd>{size(p.estimate)}</dd>
               <dt>临时磁盘峰值</dt>
               <dd>{size(p.disk)}</dd>
             </dl>
