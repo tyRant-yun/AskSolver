@@ -11,7 +11,7 @@ export function StudyToolbar({
   configuring = false,
   canArchive = false,
   children,
-  navigation,
+  tools,
   appearance,
 }: {
   name: string;
@@ -24,7 +24,7 @@ export function StudyToolbar({
   configuring?: boolean;
   canArchive?: boolean;
   children?: ReactNode;
-  navigation?: ReactNode;
+  tools?: ReactNode;
   appearance?: ReactNode;
 }) {
   const actions = (
@@ -36,7 +36,7 @@ export function StudyToolbar({
           修改局面
         </button>
       )}
-      {(!configuring || !navigation || canArchive) && (
+      {(!configuring || !tools || canArchive) && (
         <button
           disabled={busy || phase === "preflop" || !inputAvailable}
           onClick={onSave}
@@ -47,10 +47,10 @@ export function StudyToolbar({
       {children}
     </>
   );
-  if (configuring && navigation)
+  if (configuring && tools)
     return (
       <div className="study-command-row">
-        {navigation}
+        {tools}
         <header className="hu-compact-bar" aria-label="局面编辑工具">
           <div className="hu-compact-identity">
             <b>HU</b>

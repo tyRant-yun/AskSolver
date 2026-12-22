@@ -14,7 +14,6 @@ import type {
 } from "./domain";
 import { optimisticAction } from "./optimistic-action";
 import { usePlayback } from "./presentation";
-import { ProductNav } from "./ProductNav";
 import { useProductAppearance } from "../../app/product-appearance";
 import { canRetrySolverPause, solverPauseDescription } from "./solver-pause";
 import { trainingDepths } from "./stack-profile";
@@ -572,7 +571,6 @@ export function PlayPage() {
       data-brand={coral ? "coral" : undefined}
       data-four-color
     >
-      <ProductNav />
       <header className={s.toolbar}>
         <div>
           <h1>{snapKey ? "手牌回放" : "单挑练习"}</h1>
@@ -726,7 +724,7 @@ export function PlayPage() {
               playback.frame ? playFrameLabel(playback.frame) : pending?.label
             }
           />
-          <div className={s.controlDock} aria-label="行动区">
+          <div className={s.controlDock} role="region" aria-label="行动区">
             {hand?.complete && chosen !== undefined && !playback.playing && (
               <ReplayControls
                 key={hand.id}
@@ -800,7 +798,10 @@ export function PlayPage() {
             {hand && unfinished(hand) && !hand.solverPause && (
               <>
                 <div className={s.controlStatus}>
-                  <strong role="status">
+                  <strong
+                    role="status"
+                    aria-label={pending ? "行动确认中" : undefined}
+                  >
                     {needsSync
                       ? "尚未确认服务器状态"
                       : pending

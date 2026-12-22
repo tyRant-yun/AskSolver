@@ -1,8 +1,7 @@
 import {trial} from "./compact-api";
 import {TrialLibrary} from "./StudyFiles";
 import { useState } from "react";
-import { useProductAppearance, ProductAppearanceToggle } from "../../app/product-appearance";
-import { StudyNav } from "./StudyNav";
+import { useProductAppearance } from "../../app/product-appearance";
 import s from "./RealAnalysisPage.module.css";
 import { OfflineTurnWorkbenchSource } from "./OfflineTurnWorkbenchSource";
 import {
@@ -47,7 +46,7 @@ export function ArchiveWorkspace(
         {...props}
         openLibrary={() => setLibrary(true)}
         navigation={
-          <StudyNav>
+          <div className="hu-nav-controls">
             {!coral && (
               <button
                 type="button"
@@ -56,8 +55,7 @@ export function ArchiveWorkspace(
                 {theme === "day" ? "切换到夜间" : "切换到日间"}
               </button>
             )}
-            <ProductAppearanceToggle />
-          </StudyNav>
+          </div>
         }
       />
       {library && (

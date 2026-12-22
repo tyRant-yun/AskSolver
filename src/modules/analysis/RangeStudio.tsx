@@ -6,7 +6,6 @@ import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { useProductAppearance } from "../../app/product-appearance";
-import { ProductNav } from "../play/ProductNav";
 import type { RangeWeights } from "../study/domain";
 import type { StudyDraft } from "./study-templates";
 import { RangeInput } from "./RangeInput";
@@ -372,7 +371,6 @@ export function RangeStudio({
       data-hu-visual={coral && !night ? "day" : "matte"}
       data-four-color
     >
-      {!configuration && <ProductNav />}
       <Workspace
         className={s.studio}
         aria-label={configuration ? "翻前行动线编辑" : undefined}

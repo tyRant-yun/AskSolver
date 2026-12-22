@@ -1,4 +1,3 @@
-import { StudyNav } from "./StudyNav";
 import {
   useState,
   useRef,
@@ -237,7 +236,7 @@ export function ResidentStudy({
   return (
     <>
       <div className="study-command-row">
-        <StudyNav>{appearance}</StudyNav>
+        <div className="hu-nav-controls">{appearance}</div>
         <header className="hu-compact-bar" aria-label="GPU 研究工具">
           <div className="hu-compact-identity">
             <b>GPU</b>
