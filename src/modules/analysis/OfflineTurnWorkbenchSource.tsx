@@ -1,5 +1,6 @@
 import { call as studyCall } from "./compact-api";
-import { CompactChanceReport, CompactEvReport } from "./CompactReports";
+import { CompactChanceReport } from "./CompactReports";
+import { CompactEvReport } from "./CompactEvReport";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
 import type { BatchItem } from "./river-card-batch";
 import {
@@ -529,19 +530,13 @@ export function OfflineTurnWorkbenchSource({
                           view?.kind === "decision" &&
                           view.publicBoard.length >= 4 &&
                           actor === selected ? (
-                            <div className="hu-scroll">
-                              <CompactEvReport
-                                key={currentFilter}
-                                {...reportProps}
-                                rows={rows}
-                                actions={(view.menu ?? []).map(
-                                  (item) => item.action,
-                                )}
-                                nodeEv={view.study.evBb[selected]}
-                                focused={focused}
-                                inspect={inspect}
-                              />
-                            </div>
+                            <CompactEvReport
+                              key={currentFilter}
+                              {...reportProps}
+                              rows={rows}
+                              focused={focused}
+                              inspect={inspect}
+                            />
                           ) : (
                             <div className="hu-empty">
                               在转牌或河牌决策节点选择行动方查看 EV 构成。

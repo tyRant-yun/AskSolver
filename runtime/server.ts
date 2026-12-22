@@ -348,7 +348,9 @@ export function startRuntime(
           await attach(key);
           if (q.has("report")) {
             const kind = q.get("report");
-            const abort = kind === "range-contributions" ? new AbortController() : undefined;
+            const abort = kind === "range-contributions" || kind === "ev-breakdown"
+              ? new AbortController()
+              : undefined;
             if (abort) res.once("close", () => abort.abort());
             const report = await studies.report(key, q.get("path"), kind,
               seat === null ? null : seat === "0" ? 0 : 1, q.get("combo"), abort?.signal);
