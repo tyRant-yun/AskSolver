@@ -2,15 +2,15 @@
 
 **在 Windows 上离线复盘单挑底池，研究 GTO 策略。** 输入双方范围和下注尺度，比较每个动作的期望值（EV），再沿行动线看对手会用哪些牌继续。
 
-**[下载 Windows x64 标准版 v0.1.1](https://github.com/tyRant-yun/riverline/releases/download/v0.1.1/Riverline-0.1.1-win-x64.exe)**　[安装与校验](https://tyrant-yun.github.io/riverline/windows/)　[在线体验河牌案例](https://tyrant-yun.github.io/riverline/#case)　[English](README.en.md)
+**[下载 Windows x64 标准版 v0.1.2](https://github.com/tyRant-yun/riverline/releases/download/v0.1.2/Riverline-0.1.2-win-x64.exe)**　[安装与校验](https://tyrant-yun.github.io/riverline/windows/)　[在线体验河牌案例](https://tyrant-yun.github.io/riverline/#case)　[English](README.en.md)
 
-Windows 11 x64 · 63.38 MB · CPU 可独立运行 · NVIDIA GPU 可选 · 仅供离桌研究与练习
+Windows 11 x64 · 63.39 MB · CPU 可独立运行 · NVIDIA GPU 可选 · 仅供离桌研究与练习
 
-标准版使用电脑已有的 Microsoft Edge WebView2 运行时。未安装或准备离线装机时，下载 [完整离线版 · 358.05 MB](https://github.com/tyRant-yun/riverline/releases/download/v0.1.1/Riverline-0.1.1-win-x64-offline.exe)。两版功能相同，任选一个。
+标准版使用电脑已有的 Microsoft Edge WebView2 运行时。未安装或准备离线装机时，下载 [完整离线版 · 358.06 MB](https://github.com/tyRant-yun/riverline/releases/download/v0.1.2/Riverline-0.1.2-win-x64-offline.exe)。两版功能相同，任选一个。
 
 [![Riverline 河牌工作台，左侧为全范围策略矩阵，右侧为选中手牌的组合频率和行动 EV](site/media/matrix.webp)](https://tyrant-yun.github.io/riverline/#demo)
 
-*早期工作台实拍，点击观看 [64 秒演示](https://tyrant-yun.github.io/riverline/#demo)。[查看当前版本变更](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.1)*
+*早期工作台实拍，点击观看 [64 秒演示](https://tyrant-yun.github.io/riverline/#demo)。[查看当前版本变更](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.2)*
 
 ## 同一张河牌，下注变大，谁还会跟？
 
@@ -28,12 +28,12 @@ Windows 11 x64 · 63.38 MB · CPU 可独立运行 · NVIDIA GPU 可选 · 仅供
 
 ## 第一次使用
 
-1. **校验后启动。** 在下载目录运行下方命令（离线版请替换为实际文件名），与 [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.1.1/SHA256.txt) 中同名文件比对。EXE 未附 Windows 发布者签名，请保留系统安全防护。校验不符时停止运行。
+1. **校验后启动。** 在下载目录运行下方命令（离线版请替换为实际文件名），与 [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.1.2/SHA256.txt) 中同名文件比对。EXE 未附 Windows 发布者签名，请保留系统安全防护。校验不符时停止运行。
 2. **先打开一份现成的解。** 在「研究」中选择「打开入门解库」。点选有颜色的矩阵格，沿行动线进入下一步，再返回原节点换一个下注尺度。
 3. **自己算一手。** 按[河牌教程](https://tyrant-yun.github.io/riverline/quick-start/)输入 AA、QQ 对 KK，在「行动树」设置半池下注。到「计算」选择 CPU，预检资源后点「开始分析并保存」。以后从「打开研究」重看。
 
 ```powershell
-Get-FileHash .\Riverline-0.1.1-win-x64.exe -Algorithm SHA256
+Get-FileHash .\Riverline-0.1.2-win-x64.exe -Algorithm SHA256
 ```
 
 ## 计算和保存有什么改善？
@@ -51,7 +51,7 @@ Get-FileHash .\Riverline-0.1.1-win-x64.exe -Algorithm SHA256
 
 ## 保存研究、升级和排错
 
-已使用 v0.1.0 时，在研究配置的「更多」里检查更新，下载约 62.99 MB，关闭后重新打开原 EXE。首次安装和从预览版升级请选择上方任一 EXE。应用内更新由程序校验签名，ZIP 和 `.ticket` 供更新器使用。升级前先导出重要研究。旧版独立目录不会自动合并。
+已使用 v0.1.0 或 v0.1.1 时，在研究配置的「更多」里检查更新，下载约 62.99 MB，关闭后重新打开原 EXE。首次安装和从预览版升级请选择上方任一 EXE。应用内更新由程序校验签名，ZIP 和 `.ticket` 供更新器使用。升级前先导出重要研究。旧版独立目录不会自动合并。
 
 [研究库与常见问题](docs/user/README.md) · [离线使用、更新和回退](https://tyrant-yun.github.io/riverline/windows/) · [历史版本](https://github.com/tyRant-yun/riverline/releases) · [报告问题](https://github.com/tyRant-yun/riverline/issues/new/choose)
 
