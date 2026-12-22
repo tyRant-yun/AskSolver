@@ -26,6 +26,7 @@
     "mcp": "node scripts/mcp.mjs",
     "test:mcp": "node --import tsx --test --test-concurrency=1 tests/mcp/*.test.ts",
     "solver:build": "node scripts/solver-tool.mjs build-parallel && node scripts/solver-tool.mjs query-build",
+    "cpu:preview": "node --import tsx scripts/cpu-preview.mjs",
     "solver:build:single": "node scripts/solver-tool.mjs build",
     "test:hu-local": "node --import tsx --test tests/local/hu-*.test.ts",
     "solver:check": "npm run format:solver:check && node scripts/solver-tool.mjs fmt && node scripts/solver-tool.mjs clippy && node scripts/solver-tool.mjs test",

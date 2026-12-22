@@ -2,9 +2,15 @@
 
 ## 三个身份不要混用
 
-- **源码与集成**：只以产品仓 `tyRant-yun/poker_coach` 的实时 `origin/main` 为起点。不以文件夹名、上次启动的窗口、某个旧签出或公开 Solver 的 HEAD 作为产品基线。确认远端与工作树状态；本机目录随设备而异。
+- **源码与集成**：产品仓已更名为 [tyRant-yun/riverline](https://github.com/tyRant-yun/riverline)。以实时 `origin/main` 为起点。先核对远端与工作树状态，再检查拟验收的 PR 头提交和实际服务的构建信息。旧目录名、设计样稿和 Solver 的 HEAD 均不能表明产品版本。
 - **浏览器验收**：读取该地址的 `/build.json`，同时记录 `productCommit`、`uiTree`、`dirty`。源码身份缺失、工作树不干净、预期提交不一致，或缺少已接受行为时，不把该构建当作正式基线。必须打开真实的 `/solver/real` 和 `/play`；临时数据页不计验收。
 - **公网发布**：[官网和分发](site-release.md)与构建分开验收。既有预览标签指向历史发布仓，不是产品构建提交。2026-12-13 核对时最新公开预览为 Preview 3；合并产品 main 不会改变已发布的包。出包流程见 [产品发布门禁](product-release-baseline.md)。
+
+## 研究工作台接续
+
+- [PR #27](https://github.com/tyRant-yun/riverline/pull/27) 合入双布局，[PR #30](https://github.com/tyRant-yun/riverline/pull/30) 合入 GPU 工作台、并行 CPU 和 Study v1 适配。保留产品功能，不以单独的设计预览覆盖产品。配置页、CPU、GPU 和 Study 档案入口共用研究导航。
+- 验收必须包括普通研究页、「打开研究」中的本机离线解库及 GPU 的「更多 → 打开整树研究档」。检查顶部和左侧布局、刷新后历史菜单、从已走过的节点直接换线与重选牌、窄屏组合区。核对读数时同时确认可见界面，单独检查 API 或源码树不足以确认入口使用了新版组件。
+- CPU 后续切换见 [候选与回退流程](cpu-switch.md)。研究档由 Study 读写器打开，不依赖选中的求解进程。
 
 ## 2026-12-13 回退复盘
 

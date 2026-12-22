@@ -5,7 +5,8 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import type { IndependentProductConfig } from "./engines/independent-product-backend.ts";
 import { probeIndependentEngine } from "./engines/independent-probe.mjs";
-import { bindParallelCpu } from "./engines/native-distribution.ts";
+import { bindParallelCpu, bindPinnedPair } from "./engines/native-distribution.ts";
+import { createHash } from "node:crypto";
 
 const stateMarker = "independent-review-workspace.json";
 const hex = (length: number) =>
@@ -50,7 +51,7 @@ function readLocalJson(file: string): unknown {
 }
 
 /** An explicitly supplied local launcher is the trust boundary; never derive its pin from solver files. */
-export async function readIndependentProductLaunch(args: readonly string[]): Promise<IndependentProductLaunch | undefined> {
+export async function readIndependentProductLaunch(args: readonly string[], candidate = false): Promise<IndependentProductLaunch | undefined> {
   const prefix = "--independent-product";
   const expectedFlag = "--independent-product-config";
   const markers = args.flatMap((arg, i) => arg.startsWith(prefix) ? [i] : []);
@@ -64,19 +65,24 @@ export async function readIndependentProductLaunch(args: readonly string[]): Pro
   if (!parsed.success) throw failure("invalid launch config schema");
   const { profile, pin } = parsed.data;
   const installRoot = canonicalLocal(parsed.data.installRoot,"install root");
-  const workspaceId = "independent-original-hu-" + profile;
+  // Never let an unaccepted CPU open the release journal, even with an
+  // identical profile. A rebuilt binary also gets a fresh comparison journal.
+  const workspaceId = "independent-original-hu-" + (candidate
+    ? "candidate-" + createHash("sha256").update(JSON.stringify([profile,pin.sourceCommit,pin.manifestSha256])).digest("hex").slice(0,28)
+    : profile);
   const directory = join(dirname(configPath),workspaceId);
   if (inside(installRoot,configPath) || inside(installRoot,directory) || inside(directory,installRoot)) {
     throw failure("the trust file, dedicated workspace and native payload must be separate");
   }
   // Fail before opening a workspace or starting HTTP if identity or native handshake does not match.
   const parallel = parsed.data.schema === "riverline-parallel-launch/1";
-  if (parallel) bindParallelCpu(installRoot, pin);
+  if (parallel) (candidate ? bindPinnedPair : bindParallelCpu)(installRoot, pin);
   else {
     const engine=await probeIndependentEngine(installRoot,pin);
     if(!engine.capabilities.includes("guarded-job-stdin/1")) throw failure("missing framed CPU capability");
   }
-  const identity = JSON.stringify({ schema:"riverline-independent-review-workspace/1",workspaceId });
+  const identity = JSON.stringify({ schema:"riverline-independent-review-workspace/1",workspaceId,
+    ...(candidate ? { profile, backend: parsed.data.schema, sourceCommit:pin.sourceCommit, manifestSha256:pin.manifestSha256 } : {}) });
   const marker = join(directory,stateMarker);
   if (!existsSync(directory)) {
     mkdirSync(directory);
