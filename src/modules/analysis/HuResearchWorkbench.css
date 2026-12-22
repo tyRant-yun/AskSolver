@@ -168,13 +168,13 @@
   background: transparent;
   border: 0;
   flex: none;
+  font-weight: 600;
   padding: 4px 7px;
   border-radius: 0;
 }
 .hu-research-workbench .hu-tabs button[aria-pressed="true"] {
   box-shadow: inset 0 -1px #6a9abe;
   background: #eaf5fb;
-  font-weight: 700;
 }
 .hu-research-workbench .hu-refresh {
   margin-left: auto;

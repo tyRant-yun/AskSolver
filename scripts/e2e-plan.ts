@@ -2,6 +2,7 @@ import { readdirSync } from "node:fs";
 import { resolve, relative, isAbsolute } from "node:path";
 
 export const currentJourneys = [
+  "ui-layout",
   "af",
   "bot-review",
   "m1",

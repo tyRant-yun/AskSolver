@@ -1,0 +1,30 @@
+import { expect, test } from "./test";
+import {
+  studyLayoutViewports,
+  verifyStudyStepLayout,
+} from "../helpers/study-layout";
+import { expectStableControls, measureControls } from "../helpers/ui-layout";
+
+for (const viewport of studyLayoutViewports) {
+  test(`研究配置步骤的共用控件在 ${viewport.width}×${viewport.height} 无偏移`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/solver/real?new=1");
+    await verifyStudyStepLayout(page);
+  });
+}
+
+test("切换翻前桌型时保留 Range Studio 桌型按钮位置", async ({ page }) => {
+  await page.goto("/ranges");
+  const table = page.getByRole("group", { name: "翻前桌型", exact: true });
+  const controls = {
+    hu: table.getByRole("button", { name: "HU", exact: true }),
+    sixMax: table.getByRole("button", { name: "六人桌", exact: true }),
+  };
+  await expect(controls.hu).toHaveAttribute("aria-pressed", "true");
+  const before = await measureControls(controls);
+  await controls.sixMax.click();
+  await expect(controls.sixMax).toHaveAttribute("aria-pressed", "true");
+  await expectStableControls(controls, before, "切换到六人桌");
+});

@@ -460,6 +460,7 @@
 }
 .segment button {
   font-size: 13px;
+  font-weight: 600;
   background: transparent;
   border: 0;
   border-radius: 7px;
@@ -470,7 +471,6 @@
   background: var(--study-panel);
   box-shadow: var(--lift);
   color: var(--study-text);
-  font-weight: 600;
 }
 .title label {
   cursor: pointer;

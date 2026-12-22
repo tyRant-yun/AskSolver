@@ -1101,7 +1101,7 @@
       }
       .hu-tabs button {
         font-size: 13px !important;
-        font-weight: 500 !important;
+        font-weight: 600 !important;
         min-height: 28px !important;
         border-radius: 5px !important;
         padding: 3px 8px !important;
@@ -1572,7 +1572,6 @@
     .hu-research-workbench.hu-horizontal {
       .hu-tabs [data-hu-view][aria-pressed="true"],
       .hu-inspector .hu-tabs button[aria-pressed="true"] {
-        font-weight: 700 !important;
         background: var(--study-active) !important;
         color: var(--hu-focus) !important;
       }

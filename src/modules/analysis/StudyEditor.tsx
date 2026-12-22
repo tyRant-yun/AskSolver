@@ -149,6 +149,7 @@ export function StudyEditor({
           ? "翻牌"
           : "待选牌";
   const runBusy = busy || locked;
+  const inlineAnalysis = tab === "compute" && !gpuSelected && !compactStart;
   useEffect(() => {
     if (locked) setTab("compute");
   }, [locked]);
@@ -431,6 +432,7 @@ export function StudyEditor({
           id={editorId + "-panel-tree"}
           aria-labelledby={editorId + "-tab-tree"}
           hidden={tab !== "tree"}
+          className="study-tree-panel"
         >
           <div className="tree-summary">
             <Board cards={board} small />
@@ -661,7 +663,6 @@ export function StudyEditor({
         <button disabled={runBusy} onClick={onSave}>
           保存研究草稿
         </button>
-        <span className="step-space" />
         {tab !== "situation" && (
           <button
             disabled={runBusy}
@@ -671,6 +672,30 @@ export function StudyEditor({
             上一步
           </button>
         )}
+        {inlineAnalysis ? (
+          <div role="status" className="input-message">
+            {/failed to fetch|networkerror/i.test(message)
+              ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
+              : /invalid bet size:\s*@[1-4]:/i.test(message)
+                ? residentFlop === true && board.length === 3
+                  ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「计算」中的 GPU 单独预检。"
+                  : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树」选择「33% / 75%，不加注」后重新预检。"
+                : /action-depth bound|reachable action depth/i.test(message)
+                  ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
+                  : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
+                        message,
+                      )
+                    ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
+                    : message}
+          </div>
+        ) : (
+          message && (
+            <span role="status" className="input-message">
+              {message}
+            </span>
+          )
+        )}
+        <span className="step-space" />
         {tab !== "compute" && (
           <button
             className="input-next"
@@ -680,23 +705,8 @@ export function StudyEditor({
             {tab === "tree" ? "计算设置" : "设置行动树"} <span>→</span>
           </button>
         )}
-        {tab === "compute" && !gpuSelected && !compactStart ? (
+        {inlineAnalysis && (
           <>
-            <div role="status">
-              {/failed to fetch|networkerror/i.test(message)
-                ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
-                : /invalid bet size:\s*@[1-4]:/i.test(message)
-                  ? residentFlop === true && board.length === 3
-                    ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「计算」中的 GPU 单独预检。"
-                    : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树」选择「33% / 75%，不加注」后重新预检。"
-                  : /action-depth bound|reachable action depth/i.test(message)
-                    ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
-                    : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
-                          message,
-                        )
-                      ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
-                      : message}
-            </div>
             <button disabled={busy} onClick={onPreflight}>
               保存输入并预检
             </button>
@@ -704,12 +714,6 @@ export function StudyEditor({
               开始分析
             </button>
           </>
-        ) : (
-          message && (
-            <span role="status" className="input-message">
-              {message}
-            </span>
-          )
         )}
       </footer>
     </section>
