@@ -30,10 +30,12 @@ export function StudyTreeEditor({
   draft,
   update,
   firstBudget,
+  separateBudget,
   independentFlopRoundLimit,
 }: {
   draft: StudyDraft;
   update: DraftUpdate;
+  separateBudget?: boolean;
   firstBudget?: Ref<HTMLInputElement>;
   independentFlopRoundLimit?: number;
 }) {
@@ -65,15 +67,6 @@ export function StudyTreeEditor({
     setNotice(
       streetNames.slice(activeIndex).join("、") + "已套用：" + description,
     );
-  };
-  const changeBudget = (
-    seconds: string,
-    iterations: string,
-    target: string,
-  ) => {
-    update("maxSeconds", seconds);
-    update("maxIterations", iterations);
-    update("targetQuality", target);
   };
   const streetMenu = (index: number) => {
     const street = streets[index];
@@ -123,7 +116,9 @@ export function StudyTreeEditor({
             <option value="1">1 次</option>
             <option value="2">2 次</option>
             <option value="3">3 次</option>
-            {independentFlopRoundLimit===1000&&activeIndex===0&&<option value="4">4 次</option>}
+            {independentFlopRoundLimit === 1000 && activeIndex === 0 && (
+              <option value="4">4 次</option>
+            )}
             {cap === "custom" && (
               <option value="custom" disabled>
                 原始设置
@@ -221,7 +216,7 @@ export function StudyTreeEditor({
               role="group"
               aria-label="下注尺度快捷设置"
             >
-              <span className="study-tree-preset-label">适用街预设</span>
+              <span className="study-tree-preset-label">快捷设置</span>
               <button
                 type="button"
                 onClick={() => changeMenus("50%", "@0:", "半池，不加注")}
@@ -344,71 +339,14 @@ export function StudyTreeEditor({
           </>
         )}
       </div>
-      <fieldset className="study-tree-budget">
-        <legend>计算预算与质量</legend>
-        <div
-          role="group"
-          aria-label="计算预算快捷设置"
-          className="study-tree-quick"
-        >
-          <button
-            type="button"
-            onClick={() => changeBudget("15", "2000", "0.5")}
-          >
-            快速试算
-          </button>
-          <button
-            type="button"
-            onClick={() => changeBudget("60", "10000", "0.1")}
-          >
-            常规研究
-          </button>
-          <button
-            type="button"
-            onClick={() => changeBudget("300", "50000", "0.05")}
-          >
-            更长预算
-          </button>
-        </div>
-        <div className="study-field-grid">
-          <label>
-            时间上限 秒
-            <input
-              aria-label="时间上限 秒"
-              ref={firstBudget}
-              type="number"
-              min={1}
-              max={600}
-              value={draft.maxSeconds}
-              onChange={(e) => update("maxSeconds", e.target.value)}
-            />
-          </label>
-          <label>
-            迭代上限
-            <input
-              aria-label="迭代上限"
-              type="number"
-              min={1}
-              max={activeIndex === 0 && independentFlopRoundLimit ? independentFlopRoundLimit : 100000}
-              value={activeIndex === 0 && independentFlopRoundLimit && Number(draft.maxIterations) > independentFlopRoundLimit
-                ? String(independentFlopRoundLimit) : draft.maxIterations}
-              onChange={(e) => update("maxIterations", e.target.value)}
-            />
-          </label>
-          <label>
-            目标误差 · 底池 %
-            <input
-              aria-label="目标质量 %"
-              type="number"
-              min={0.001}
-              max={10}
-              step="any"
-              value={draft.targetQuality}
-              onChange={(e) => update("targetQuality", e.target.value)}
-            />
-          </label>
-        </div>
-      </fieldset>
+      {!separateBudget && (
+        <StudyBudget
+          draft={draft}
+          update={update}
+          firstBudget={firstBudget}
+          limit={activeIndex === 0 ? independentFlopRoundLimit : undefined}
+        />
+      )}
       <dialog
         ref={helpDialog}
         className="study-config-help"
@@ -449,5 +387,97 @@ export function StudyTreeEditor({
         </section>
       </dialog>
     </section>
+  );
+}
+
+export function StudyBudget({
+  draft,
+  update,
+  firstBudget,
+  limit,
+}: {
+  draft: StudyDraft;
+  update: DraftUpdate;
+  firstBudget?: Ref<HTMLInputElement>;
+  limit?: number;
+}) {
+  const changeBudget = (
+    seconds: string,
+    iterations: string,
+    target: string,
+  ) => {
+    update("maxSeconds", seconds);
+    update(
+      "maxIterations",
+      String(Math.min(Number(iterations), limit ?? 100000)),
+    );
+    update("targetQuality", target);
+  };
+  return (
+    <fieldset className="study-tree-budget">
+      <legend>计算预算与质量</legend>
+      <div
+        role="group"
+        aria-label="计算预算快捷设置"
+        className="study-tree-quick"
+      >
+        <button type="button" onClick={() => changeBudget("15", "2000", "0.5")}>
+          快速试算
+        </button>
+        <button
+          type="button"
+          onClick={() => changeBudget("60", "10000", "0.1")}
+        >
+          常规研究
+        </button>
+        <button
+          type="button"
+          onClick={() => changeBudget("300", "50000", "0.05")}
+        >
+          更长预算
+        </button>
+      </div>
+      <div className="study-field-grid">
+        <label>
+          时间上限 秒
+          <input
+            aria-label="时间上限 秒"
+            ref={firstBudget}
+            type="number"
+            min={1}
+            max={600}
+            value={draft.maxSeconds}
+            onChange={(e) => update("maxSeconds", e.target.value)}
+          />
+        </label>
+        <label>
+          迭代上限
+          <input
+            aria-label="迭代上限"
+            type="number"
+            min={1}
+            max={limit ? limit : 100000}
+            value={
+              limit && Number(draft.maxIterations) > limit
+                ? String(limit)
+                : draft.maxIterations
+            }
+            onChange={(e) => update("maxIterations", e.target.value)}
+          />
+        </label>
+        <label>
+          目标误差 · 底池 %
+          <input
+            aria-label="目标质量 %"
+            type="number"
+            min={0.001}
+            max={10}
+            step="any"
+            value={draft.targetQuality}
+            onChange={(e) => update("targetQuality", e.target.value)}
+          />
+        </label>
+      </div>
+    </fieldset>
   );
 }

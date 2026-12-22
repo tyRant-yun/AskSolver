@@ -62,7 +62,11 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
   const studies = service.real.offlineStudies;
   const cpu=options.compact?compactTrial(options.compact,directory):undefined;
-  const attach=async(key:string|null)=>{const entry=key&&cpu?.find(key);if(entry&&cpu)await studies.trial(entry,cpu.host)};
+  const attach = async (key: string | null) => {
+    if (!key || !cpu || await studies.hasArchive(key)) return;
+    const entry = cpu.find(key);
+    if (entry) await studies.trial(entry, cpu.host);
+  };
   if (!options.toolAllowlist && studyConfig) studies.register(studyConfig);
   const studyHost=options.studyHost ?? (options.residentFlop?.evaluationRoot ?
     {python:options.residentFlop.python,evaluationRoot:options.residentFlop.evaluationRoot}:undefined);
@@ -342,6 +346,11 @@ export function startRuntime(
             skipped:(catalog.skipped ?? 0)+registered.skipped});
         } else if (archived) {
           await attach(key);
+          if (q.has("report")) {
+            respond(200, await studies.report(key, q.get("path"), q.get("report"),
+              seat === null ? null : seat === "0" ? 0 : 1, q.get("combo")));
+            return;
+          }
           respond(200, await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo")));
         } else {
           if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}

@@ -149,11 +149,18 @@ export class StudyReader {
 
   request<T>(
     schema: z.ZodType<T>,
-    request: {
-      op: "node" | "range" | "meta" | "chance";
-      path?: (string | number)[];
-      seat?: 0 | 1;
-    },
+    request:
+      | {
+          op: "node" | "range" | "meta" | "chance";
+          path?: (string | number)[];
+          seat?: 0 | 1;
+        }
+      | {
+          op: "contributions";
+          path: (string | number)[];
+          seat: 0 | 1;
+          combo: string;
+        },
   ) {
     const result = this.pending.then(async () => {
       if (this.closed) throw Error("Offline study closed");

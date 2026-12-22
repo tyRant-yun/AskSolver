@@ -1,4 +1,4 @@
-import { trial, call as studyCall } from "./CompactTrial";
+import { call as studyCall } from "./compact-api";
 import { CompactReport } from "./CompactReports";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
 import type { BatchItem } from "./river-card-batch";
@@ -242,14 +242,11 @@ export function OfflineTurnWorkbenchSource({
     }
   };
   const reportProps =
-    trial &&
-    study.startsWith("study-") &&
-    view?.nonterminalEv === "ARCHIVED" &&
-    !localResult
+    view?.nonterminalEv === "ARCHIVED" && view.study.reports && !localResult
       ? {
-          id: study,
+          id: view.key,
           seat: selected,
-          path: view.path.map((index, i) => view.steps[i]?.card ?? index),
+          path: view.path.join("."),
           actions: (view.menu ?? []).map((m) => actionLabel(m.action)),
           combos: rows
             .filter((r) => r.availability === "available")
@@ -436,13 +433,9 @@ export function OfflineTurnWorkbenchSource({
   useEffect(() => {
     if (!view || state.loading) return;
     const next = new URL(location.href);
-    if (
-      trial &&
-      study.startsWith("study-") &&
-      view.nonterminalEv === "ARCHIVED"
-    ) {
+    if (view.nonterminalEv === "ARCHIVED" && view.study.compactPosition) {
       void studyCall("position", {
-        key: study.slice(6),
+        key: view.identity,
         path: view.path.join("."),
       }).catch(() => console.warn("未能记住研究位置"));
     }
@@ -531,25 +524,28 @@ export function OfflineTurnWorkbenchSource({
                     : undefined
                 }
                 archive={{
-                  trialEv: reportProps
-                    ? (focused) =>
-                        view?.kind === "decision" &&
-                        view.publicBoard.length >= 4 &&
-                        actor === selected ? (
-                          <div className="hu-scroll">
-                            <CompactReport
-                              key={currentFilter + focused}
-                              {...reportProps}
-                              focused={focused}
-                              inspect={setHero}
-                            />
-                          </div>
-                        ) : (
-                          <div className="hu-empty">
-                            在转牌或河牌决策节点选择行动方查看 EV 构成。
-                          </div>
-                        )
-                    : undefined,
+                  trialEv:
+                    reportProps &&
+                    view?.nonterminalEv === "ARCHIVED" &&
+                    view.study.scope === "complete-tree"
+                      ? (focused) =>
+                          view?.kind === "decision" &&
+                          view.publicBoard.length >= 4 &&
+                          actor === selected ? (
+                            <div className="hu-scroll">
+                              <CompactReport
+                                key={currentFilter + focused}
+                                {...reportProps}
+                                focused={focused}
+                                inspect={setHero}
+                              />
+                            </div>
+                          ) : (
+                            <div className="hu-empty">
+                              在转牌或河牌决策节点选择行动方查看 EV 构成。
+                            </div>
+                          )
+                      : undefined,
                   canSwitch:
                     !localResult &&
                     (view?.kind === "decision" ||

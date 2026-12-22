@@ -1,5 +1,4 @@
 import { useState, useEffect } from "react";
-import { call } from "./CompactTrial";
 type Deal = {
   card: string;
   probability: number | null;
@@ -9,16 +8,24 @@ type Deal = {
   frequencies: (number | null)[] | null;
 };
 type Result = {
-  cards?: Deal[];
-  parts?: {
-    action: number;
-    ev: number;
-    probability: number;
-    outcome: "fold" | "showdown" | "opponentFold";
-  }[];
-  totalEv: number;
-  nodeEv: number;
-};
+  key: string;
+  path: string;
+  seat: number | null;
+  combo: string | null;
+} & (
+  | { cards: Deal[]; parts?: never }
+  | {
+      cards?: never;
+      parts: {
+        action: number;
+        ev: number;
+        probability: number;
+        outcome: "fold" | "showdown" | "opponentFold";
+      }[];
+      totalEv: number;
+      nodeEv: number;
+    }
+);
 const pct = (v: number | null) =>
   v == null ? "—" : (v * 100).toFixed(2) + "%";
 const bb = (v: number | null) => (v == null ? "—" : v.toFixed(3));
@@ -45,7 +52,7 @@ type Props = {
   focused?: string;
   inspect?: (combo: string) => void;
   id: string;
-  path: (string | number)[];
+  path: string;
   seat: number;
   combos: string[];
   actions: string[];
@@ -66,29 +73,67 @@ export function CompactReport({
         (c) => c === focused || c.slice(2) + c.slice(0, 2) === focused,
       ) ?? combos[0],
     ),
-    [result, set] = useState<Result>(),
-    [error, note] = useState("");
-  const query = JSON.stringify({ key: id.slice(6), path, seat, combo });
-  const op = deal ? "report" : "parts";
+    [response, set] = useState<{
+      query: string;
+      value?: Result;
+      error?: string;
+    }>();
+  const report = deal ? "chance" : "contributions";
+  const params = new URLSearchParams({
+    profile: "solutions",
+    board: id,
+    path,
+    report,
+  });
+  if (!deal && combo) {
+    params.set("player", String(seat));
+    params.set("combo", combo);
+  }
+  const query = params.toString();
+  const current = response?.query === query ? response : undefined;
+  const result = current?.value;
+  const error = current?.error;
   useEffect(() => {
-    if (!combo && op === "parts") return;
-    let live = true;
-    set(undefined);
-    note("");
+    if (!combo && report === "contributions") return;
+    const abort = new AbortController();
     const t = setTimeout(() => {
-      call(op, JSON.parse(query))
-        .then((r) => {
-          if (live) set(r);
+      fetch("/api/analysis/offline-turn?" + query, {
+        signal: abort.signal,
+        cache: "no-store",
+      })
+        .then(async (r) => {
+          if (!r.ok)
+            throw Error(
+              report === "chance"
+                ? "无法读取当前节点的发牌报告。"
+                : "无法读取该组合的 EV 构成，请检查到达范围或尝试更深的节点。",
+            );
+          const value: Result = await r.json();
+          if (
+            value.key !== id ||
+            value.path !== path ||
+            (report === "chance"
+              ? !Array.isArray(value.cards)
+              : value.seat !== seat ||
+                value.combo !== combo ||
+                !Array.isArray(value.parts))
+          )
+            throw Error("报告与当前研究节点不匹配，请重读。");
+          if (!abort.signal.aborted) set({ query, value });
         })
         .catch((e) => {
-          if (live) note(String(e));
+          if (!abort.signal.aborted)
+            set({
+              query,
+              error: e instanceof Error ? e.message : "读取失败。",
+            });
         });
     }, 120);
     return () => {
       clearTimeout(t);
-      live = false;
+      abort.abort();
     };
-  }, [query, op, combo]);
+  }, [query, report, id, path, seat, combo]);
   if (!combo && !deal)
     return <div className="hu-empty">当前范围无可达组合</div>;
   return (

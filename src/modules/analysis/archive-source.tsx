@@ -1,4 +1,4 @@
-import {trial} from "./CompactTrial";
+import {trial} from "./compact-api";
 import { useEffect, useState, type ReactNode } from "react";
 import type {
   ArchivedStudyView,

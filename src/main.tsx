@@ -18,6 +18,7 @@ import "./styles/global.css";
 import "./modules/analysis/hu-workspace.css";
 import "./styles/coral-theme.css";
 import "./modules/analysis/research-studio.css";
+import "./modules/analysis/study-input.css";
 
 const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/play" replace /> },

@@ -1,9 +1,18 @@
-import { trial, CompactControls } from "./CompactTrial";
+import { Board } from "../../shared/ui";
+import { trial } from "./compact-api";
+import { cpuRoundLimit, supportsCpu } from "./cpu-adapter";
+import type { ResidentKey } from "./gpu-adapter";
+
+import { CompactControls } from "./CompactTrial";
 import { useState, useEffect, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft, StudyTemplate } from "./study-templates";
 import { studyTemplates } from "./study-templates";
-import { ResidentFlopPanel, type ResidentKey } from "./ResidentFlopPanel";
-import { StudyTreeEditor, type DraftUpdate } from "./StudyTreeEditor";
+import { ResidentFlopPanel } from "./ResidentFlopPanel";
+import {
+  StudyTreeEditor,
+  StudyBudget,
+  type DraftUpdate,
+} from "./StudyTreeEditor";
 import { CardSlots } from "../../shared/CardSlots";
 import { PreflopTableSetup } from "./PreflopTableSetup";
 import {
@@ -19,7 +28,8 @@ import {
 } from "./range-text";
 const editorTabs = [
   ["situation", "局面与双方范围"],
-  ["tree", "行动树与计算"],
+  ["tree", "行动树"],
+  ["compute", "计算"],
 ] as const;
 type EditorTab = (typeof editorTabs)[number][0];
 
@@ -72,7 +82,14 @@ export function StudyEditor({
 }) {
   const [pickerOpen, setPickerOpen] = useState(false),
     [rangeFocus, setRangeFocus] = useState(false);
-  const [tab, setTab] = useState<EditorTab>("situation"),
+  const [reuse] = useState(
+    () => new URLSearchParams(location.search).get("reuseGpu") ?? undefined,
+  );
+  const [cpuBusy, setCpuBusy] = useState(false),
+    [gpuBusy, setGpuBusy] = useState(false);
+  const locked = cpuBusy || gpuBusy;
+  const [device, setDevice] = useState(reuse ? "gpu" : "cpu");
+  const [tab, setTab] = useState<EditorTab>(reuse ? "compute" : "situation"),
     [player, setPlayer] = useState<"oop" | "ip">("oop");
   const body = useRef<HTMLFieldSetElement>(null);
   const firstBudget = useRef<HTMLInputElement>(null);
@@ -92,7 +109,7 @@ export function StudyEditor({
       !scroller ||
       !open ||
       busy ||
-      tab !== "tree" ||
+      tab !== "compute" ||
       fulfilledBudgetJump.current === budgetJump
     )
       return;
@@ -113,8 +130,27 @@ export function StudyEditor({
     boardError = e instanceof Error ? e.message : String(e);
   }
   const preflopContext = readPreflopTableContext(draft.preflopTableContext);
-  const compactStart = trial && board.length >= 3 && board.length <= 5 &&
-    (draft.model === "compressed" || draft.model === "general");
+  const compactStart = trial && supportsCpu(draft, board.length);
+  const gpuSupported =
+    residentFlop === true &&
+    (Boolean(reuse) ||
+      (board.length === 3 && supportsCpu(draft, board.length)));
+  const gpuSelected = device === "gpu" && gpuSupported && !cpuBusy;
+  useEffect(() => {
+    if (!gpuSupported && !reuse) setDevice("cpu");
+  }, [gpuSupported, reuse]);
+  const street =
+    board.length === 5
+      ? "河牌"
+      : board.length === 4
+        ? "转牌"
+        : board.length === 3
+          ? "翻牌"
+          : "待选牌";
+  const runBusy = busy || locked;
+  useEffect(() => {
+    if (locked) setTab("compute");
+  }, [locked]);
   const roles = preflopContext && preflopSeatRoles(preflopContext);
   const max =
     draft.model === "turn"
@@ -129,7 +165,8 @@ export function StudyEditor({
   return (
     <section
       hidden={!open}
-      className={`study-editor${rangeFocus ? " study-editor-focus" : ""}`}
+      data-stage={tab}
+      className={`study-editor input-design${rangeFocus ? " study-editor-focus" : ""}`}
       aria-label="研究配置面板"
     >
       <header>
@@ -137,7 +174,7 @@ export function StudyEditor({
           <h1>
             {rangeFocus
               ? `${player.toUpperCase()}范围 · ${draft.board} · 底池${draft.pot}bb / 后手${draft.stack}bb`
-              : "配置研究输入"}
+              : "研究配置"}
           </h1>
         </div>
         <nav role="tablist" aria-label="研究编辑步骤">
@@ -149,6 +186,7 @@ export function StudyEditor({
               }}
               type="button"
               role="tab"
+              disabled={runBusy}
               id={editorId + "-tab-" + v}
               aria-controls={editorId + "-panel-" + v}
               aria-selected={tab === v}
@@ -173,6 +211,9 @@ export function StudyEditor({
                 tabButtons.current[selected]?.focus();
               }}
             >
+              <span aria-hidden="true" className="step-id">
+                {index + 1}
+              </span>
               {label}
             </button>
           ))}
@@ -187,7 +228,7 @@ export function StudyEditor({
             <div className="study-template-cards">
               {studyTemplates.map((t) => (
                 <button
-                  disabled={busy}
+                  disabled={runBusy}
                   key={t.id}
                   onClick={() => {
                     setPickerOpen(false);
@@ -201,7 +242,9 @@ export function StudyEditor({
               ))}
             </div>
           </details>
-          <button onClick={onClose}>返回研究工作台</button>
+          <button disabled={runBusy} onClick={onClose}>
+            返回工作台
+          </button>
         </div>
       </header>
       <fieldset
@@ -218,10 +261,12 @@ export function StudyEditor({
           hidden={tab !== "situation"}
         >
           <div className="study-situation-about">
-            <h2>局面</h2>
+            <h2>
+              研究局面 <span>{street}</span>
+            </h2>
             <div className="study-situation-strip">
               <label>
-                作品名称
+                研究名称
                 <input
                   aria-label="作品名称"
                   value={draft.name}
@@ -229,7 +274,7 @@ export function StudyEditor({
                 />
               </label>
               <label>
-                根底池 bb
+                底池 · bb
                 <input
                   aria-label="根底池 bb"
                   value={draft.pot}
@@ -237,7 +282,7 @@ export function StudyEditor({
                 />
               </label>
               <label>
-                有效后手 bb
+                有效后手 · bb
                 <input
                   aria-label="有效后手 bb"
                   value={draft.stack}
@@ -245,7 +290,7 @@ export function StudyEditor({
                 />
               </label>
               <label>
-                公共牌牌码
+                公共牌
                 <input
                   aria-label="公共牌"
                   value={draft.board}
@@ -374,17 +419,161 @@ export function StudyEditor({
           aria-labelledby={editorId + "-tab-tree"}
           hidden={tab !== "tree"}
         >
+          <div className="tree-summary">
+            <Board cards={board} small />
+            <span>
+              底池 <b>{draft.pot} bb</b>
+            </span>
+            <span>
+              有效后手 <b>{draft.stack} bb</b>
+            </span>
+            {(["oop", "ip"] as const).map((k) => (
+              <span key={k}>
+                {k.toUpperCase()}{" "}
+                <b>{rangeStatus(draft[k], board).split(" · ").at(-1)}</b>
+              </span>
+            ))}
+          </div>
           <StudyTreeEditor
+            separateBudget
             draft={draft}
             update={update}
             firstBudget={firstBudget}
             independentFlopRoundLimit={
-              compactStart ? 1000 : independentFlopRoundLimit
+              compactStart ? cpuRoundLimit : independentFlopRoundLimit
             }
           />
         </div>
+        <div
+          role="tabpanel"
+          id={editorId + "-panel-compute"}
+          aria-labelledby={editorId + "-tab-compute"}
+          hidden={tab !== "compute"}
+          className="run-layout"
+        >
+          <aside className="run-context">
+            <div>
+              <span>{street}起算</span>
+              <h2>{draft.name || "未命名研究"}</h2>
+              {board.length >= 3 ? (
+                <Board cards={board} />
+              ) : (
+                <p role="alert">{boardError || "请先选择公共牌"}</p>
+              )}
+            </div>
+            <dl>
+              <div>
+                <dt>底池</dt>
+                <dd>{draft.pot} bb</dd>
+              </div>
+              <div>
+                <dt>有效后手</dt>
+                <dd>{draft.stack} bb</dd>
+              </div>
+            </dl>
+            {(["oop", "ip"] as const).map((key) => (
+              <div key={key} className="run-range">
+                <b>{key.toUpperCase()}</b> {rangeStatus(draft[key], board)}
+              </div>
+            ))}
+            {supportsCpu(draft, board.length) && (
+              <div className="run-streets">
+                <div>
+                  <b>行动树</b>
+                  <small>OOP / IP 下注</small>
+                </div>
+                {(["flop", "turn", "river"] as const)
+                  .slice(board.length - 3)
+                  .map((k, i) => (
+                    <div key={k}>
+                      <span>
+                        {["翻牌", "转牌", "河牌"][board.length - 3 + i]}
+                      </span>
+                      <strong>
+                        {draft.streetMenus[k]
+                          .map((a) => a.bet || "—")
+                          .join(" / ")}
+                      </strong>
+                    </div>
+                  ))}
+              </div>
+            )}
+          </aside>
+          <section className="run-form">
+            <div className="device-row">
+              <h2>计算设置</h2>
+              <div role="group" aria-label="计算设备">
+                <button
+                  aria-pressed={!gpuSelected}
+                  disabled={runBusy}
+                  onClick={() => setDevice("cpu")}
+                >
+                  CPU
+                </button>
+                {residentFlop && (
+                  <button
+                    aria-pressed={gpuSelected}
+                    disabled={!gpuSupported || runBusy}
+                    title={
+                      gpuSupported
+                        ? "GPU"
+                        : "支持多尺度翻牌起算，需可用 GPU 组件"
+                    }
+                    onClick={() => setDevice("gpu")}
+                  >
+                    GPU
+                  </button>
+                )}
+              </div>
+              {residentFlop && !gpuSupported && (
+                <small>
+                  {residentFlop === "driver"
+                    ? "GPU 需要 NVIDIA 驱动与 NVML"
+                    : residentFlop === "python"
+                      ? "GPU 需要已注册的 Python 3.11–3.14 x64"
+                      : "GPU 支持多尺度翻牌起算"}
+                </small>
+              )}
+            </div>
+            <div hidden={gpuSelected}>
+              <fieldset disabled={runBusy} className="run-budget">
+                <StudyBudget
+                  draft={draft}
+                  update={update}
+                  firstBudget={firstBudget}
+                  limit={
+                    compactStart
+                      ? cpuRoundLimit
+                      : board.length === 3
+                        ? independentFlopRoundLimit
+                        : undefined
+                  }
+                />
+              </fieldset>
+              {compactStart && open && (
+                <CompactControls
+                  draft={draft}
+                  boardSize={board.length}
+                  busy={busy}
+                  onBusy={setCpuBusy}
+                />
+              )}
+            </div>
+            {gpuSupported && open && (
+              <div hidden={!gpuSelected}>
+                <ResidentFlopPanel
+                  draft={draft}
+                  disabled={busy}
+                  onOpen={onOpenResident}
+                  onBusy={setGpuBusy}
+                  reuse={reuse}
+                />
+              </div>
+            )}
+          </section>
+        </div>
       </fieldset>
-      {treeCheck && (
+      {tab === "compute" && !gpuSelected && !compactStart && treeCheck && (
         <section aria-label="建树与内存预检" className="study-preflight-result">
           <b>
             {treeCheck.engineAdmission === "not-checked"
@@ -440,7 +629,7 @@ export function StudyEditor({
             type="button"
             disabled={busy}
             onClick={() => {
-              setTab("tree");
+              setTab("compute");
               requestBudgetJump((current) => current + 1);
             }}
           >
@@ -449,22 +638,33 @@ export function StudyEditor({
         </section>
       )}
       <footer className="study-editor-footer">
-        {residentFlop === true && open && (
-          <ResidentFlopPanel
-            draft={draft}
-            disabled={busy}
-            onOpen={onOpenResident}
-          />
+        {recent && (
+          <details className="version-picker">
+            <summary>已有输入版本</summary>
+            <div>{recent}</div>
+          </details>
         )}
-        {residentFlop === "driver" && (
-          <span>GPU 研究需 NVIDIA 驱动与 NVML</span>
+        <button disabled={runBusy} onClick={onSave}>
+          保存研究草稿
+        </button>
+        {tab !== "situation" && (
+          <button
+            disabled={runBusy}
+            onClick={() => setTab(tab === "tree" ? "situation" : "tree")}
+          >
+            上一步
+          </button>
         )}
-        {residentFlop === "python" && (
-          <span>GPU 研究需已注册的官方 Python 3.11–3.14 x64</span>
+        {tab !== "compute" && (
+          <button
+            className="input-next"
+            disabled={runBusy}
+            onClick={() => setTab(tab === "tree" ? "compute" : "tree")}
+          >
+            {tab === "tree" ? "计算设置" : "设置行动树"} <span>→</span>
+          </button>
         )}
-        {compactStart ? (
-          <CompactControls draft={draft} boardSize={board.length} busy={busy} onSave={onSave} />
-        ) : (
+        {tab === "compute" && !gpuSelected && !compactStart ? (
           <>
             <div role="status">
               {/failed to fetch|networkerror/i.test(message)
@@ -481,9 +681,6 @@ export function StudyEditor({
                       ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
                       : message}
             </div>
-            <button disabled={busy} onClick={onSave}>
-              保存研究草稿
-            </button>
             <button disabled={busy} onClick={onPreflight}>
               保存输入并预检
             </button>
@@ -491,14 +688,14 @@ export function StudyEditor({
               开始分析
             </button>
           </>
+        ) : (
+          message && (
+            <span role="status" className="input-message">
+              {message}
+            </span>
+          )
         )}
       </footer>
-      {recent && (
-        <details>
-          <summary>已有输入版本</summary>
-          {recent}
-        </details>
-      )}
     </section>
   );
 }

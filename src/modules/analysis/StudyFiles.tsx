@@ -1,0 +1,396 @@
+import { useState, useRef, useEffect } from "react";
+import { residentRequest, type ResidentKey } from "./gpu-adapter";
+import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
+import { connectAnalysis } from "./client";
+import { useOfflineTurnCatalog } from "./OfflineTurnStudyList";
+import { Board } from "../../shared/ui";
+import { trial, call } from "./compact-api";
+import "./compact-trial.css";
+export function size(bytes: number) {
+  if (bytes < 1024) return bytes + " B";
+  if (bytes < 2 ** 20) return (bytes / 1024).toFixed(1) + " KiB";
+  if (bytes < 2 ** 30) return (bytes / 2 ** 20).toFixed(1) + " MiB";
+  return (bytes / 2 ** 30).toFixed(2) + " GiB";
+}
+export const url = (key: string) =>
+  "/solver/real?offlineProfile=solutions&offlineStudy=study-" + key;
+type Entry = {
+  path?: string;
+  title: string;
+  trash?: boolean;
+  created: string;
+  available: boolean;
+  receipt: {
+    board: string[];
+    source: string;
+    mode: string;
+    manifestSha256: string;
+    rounds: number;
+    targetMet?: boolean;
+    halfCbb?: number;
+    pot: number;
+    archiveBytes: number;
+    nodes: number;
+  };
+};
+type Catalog = { entries: Entry[]; home: string; cap: number; threads: number };
+const modeNames: Record<string, string> = {
+  standard: "标准",
+  compact: "精简",
+  full: "完整",
+  s2: "S2",
+  s1: "S1",
+};
+export function TrialLibrary({
+  openGpu,
+}: { openGpu?: (key: ResidentKey) => void } = {}) {
+  const offline = useOfflineTurnCatalog();
+  const [gpu, setGpu] = useState<ResidentCatalog>([]),
+    [gpuError, gpuNote] = useState(""),
+    [source, selectSource] = useState("all");
+  useEffect(() => {
+    let active = true;
+    void connectAnalysis()
+      .then((c) =>
+        c.residentFlop
+          ? residentRequest<ResidentCatalog>({ op: "catalog" })
+          : [],
+      )
+      .then((list) => {
+        if (active) setGpu(list);
+      })
+      .catch(() => {
+        if (active) gpuNote("GPU 存档目录读取失败");
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const [book, set] = useState<Catalog>(),
+    [filter, search] = useState(""),
+    [trash, showTrash] = useState(false),
+    [msg, note] = useState(""),
+    [busy, wait] = useState(false),
+    [editing, edit] = useState(""),
+    [rename, type] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+  const exec = async (
+    op: string,
+    params: Record<string, unknown> = {},
+    file?: File,
+  ) => {
+    wait(true);
+    note(file ? "校验并导入中…" : "");
+    try {
+      const value = await call(op, params, file);
+      if (op === "export") note("已导出至 " + value.path);
+      else {
+        set(value);
+        if (file) {
+          showTrash(false);
+          search("");
+          note("已校验并登记，相同研究只保留一份");
+        }
+      }
+      edit("");
+    } catch (e) {
+      note(String(e));
+    } finally {
+      wait(false);
+    }
+  };
+  useEffect(() => {
+    if (trial) void exec("list");
+  }, []);
+  const all = book?.entries ?? [];
+
+  const match = (text: string) =>
+    text
+      .toLowerCase()
+      .replace(/\s/g, "")
+      .includes(filter.toLowerCase().replace(/\s/g, ""));
+  const bySource = (kind: string) => source === "all" || source === kind;
+  const rows = all.filter(
+    (r) =>
+      !!r.trash === trash &&
+      (trash || bySource(r.receipt.source === "GPU" ? "gpu" : "cpu")) &&
+      match(r.title + r.receipt.board.join("")),
+  );
+  const external = offline.entries.filter(
+    (e) =>
+      !all.some(
+        (a) =>
+          a.available &&
+          !a.trash &&
+          "study-" + a.receipt.manifestSha256 === e.key,
+      ),
+  );
+  const externalUrl = (e: (typeof external)[number]) =>
+    "/solver/real?new=1&offlineStudy=" +
+    encodeURIComponent(e.key) +
+    (e.profile ? "&offlineProfile=" + e.profile : "");
+  const policies =
+    trash || !bySource("gpu")
+      ? []
+      : gpu.filter((a) =>
+          match((a.saved?.name ?? a.algorithm) + a.board.join("")),
+        );
+  const linked = (a: ResidentCatalog[number]) =>
+    external.find(
+      (e) => e.sourcePolicy === a.manifest && e.scope === "complete-tree",
+    );
+  const mounted =
+    trash || !bySource("offline")
+      ? []
+      : external.filter(
+          (e) =>
+            !policies.some((a) => linked(a) === e) &&
+            match(e.label + e.board.join("")),
+        );
+  const total = rows.length + policies.length + mounted.length;
+  const used = all.reduce((n, x) => n + x.receipt.archiveBytes, 0);
+  return (
+    <section className="compact-shelf">
+      <div className="cs-row">
+        <a href="/solver/real?new=1">＋ 新建研究</a>
+        {trial && (
+          <>
+            <button disabled={busy} onClick={() => input.current?.click()}>
+              导入档案与回执
+            </button>
+            <input
+              hidden
+              ref={input}
+              type="file"
+              multiple
+              accept=".rls,.json"
+              onChange={async (e) => {
+                const files = Array.from(e.target.files ?? []);
+                e.target.value = "";
+                const f = files.find((x) =>
+                    x.name.toLowerCase().endsWith(".rls"),
+                  ),
+                  j = files.find((x) => x.name.toLowerCase().endsWith(".json"));
+                if (!f || !j || files.length !== 2 || j.size > 1024 * 1024) {
+                  note("请同时选择一份 .rls 研究和它的 .json 可信回执");
+                  return;
+                }
+                try {
+                  const r = JSON.parse(await j.text());
+                  await exec(
+                    "import",
+                    {
+                      digest: r.manifestSha256,
+                      name: r.title || f.name.slice(0, -4),
+                    },
+                    f,
+                  );
+                } catch {
+                  note("回执无法读取");
+                }
+              }}
+            />
+            <button
+              onClick={() => {
+                showTrash(!trash);
+                edit("");
+              }}
+            >
+              {trash
+                ? "返回研究库"
+                : "回收站 · " + all.filter((x) => x.trash).length}
+            </button>
+          </>
+        )}
+      </div>
+      <div className="cs-row">
+        {!trash && (
+          <select
+            aria-label="研究来源"
+            value={source}
+            onChange={(e) => selectSource(e.target.value)}
+          >
+            <option value="all">全部研究</option>
+            <option value="cpu">本机研究</option>
+            <option value="gpu">GPU</option>
+            <option value="offline">离线档案</option>
+          </select>
+        )}
+        <input
+          type="search"
+          value={filter}
+          placeholder="研究名称或牌面"
+          onChange={(e) => search(e.target.value)}
+        />
+        <span>
+          {total} 份{" "}
+          {book && (
+            <>
+              · 托管 {size(used)} / {size(book.cap)}
+            </>
+          )}
+        </span>
+      </div>
+      {msg && <p role="status">{msg}</p>}
+      {gpuError && <p role="alert">{gpuError}</p>}
+      {!!offline.failures.length && (
+        <p role="alert">{offline.failures.join("、")}读取失败</p>
+      )}
+      {!!offline.skipped && <p>有 {offline.skipped} 份档案未通过校验</p>}
+      {!offline.loading && !busy && !total && (
+        <p>{filter ? "未找到匹配的研究" : trash ? "回收站为空" : "暂无研究"}</p>
+      )}
+      {policies.map((a) => {
+        const tree = linked(a);
+        return (
+          <article key={a.id}>
+            <div className="cs-row">
+              <strong>{a.saved?.name || "GPU · " + a.board.join(" ")}</strong>
+              <span>
+                GPU · {a.algorithm} · {a.rounds} 轮
+              </span>
+            </div>
+            <div className="cs-row">
+              <Board cards={a.board} small />
+              {tree && <a href={externalUrl(tree)}>打开整树研究档</a>}
+              {a.compatible ? (
+                <button
+                  className="cc-primary"
+                  onClick={() => {
+                    if (a.saved)
+                      try {
+                        localStorage.setItem(
+                          "riverline.gpu.path." + a.id,
+                          JSON.stringify(a.saved.path),
+                        );
+                      } catch {}
+                    if (openGpu) openGpu({ id: a.id, manifest: a.manifest });
+                    else
+                      location.assign(
+                        "/solver/real?new=1#gpu=" + a.id + "." + a.manifest,
+                      );
+                  }}
+                >
+                  进入研究
+                </button>
+              ) : (
+                <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
+                  旧版 · 复用输入
+                </a>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      {mounted.map((e) => (
+        <article key={(e.profile ?? "") + e.key}>
+          <div className="cs-row">
+            <strong>{e.label}</strong>
+            <span>离线 · 只读</span>
+          </div>
+          <div className="cs-row">
+            <Board cards={e.board} small />
+            <a href={externalUrl(e)}>打开</a>
+          </div>
+        </article>
+      ))}
+      {rows.map((r) => {
+        const a = r.receipt,
+          k = a.manifestSha256;
+        return (
+          <article key={k}>
+            <div className="cs-row">
+              <strong>{r.title}</strong>
+              <span>
+                {a.source} · {modeNames[a.mode]} · {size(a.archiveBytes)}
+              </span>
+            </div>
+            <div>
+              {a.board.join(" ")}　{a.nodes.toLocaleString()} 节点　{a.rounds}{" "}
+              轮{" "}
+              {a.targetMet === false
+                ? "· 未达目标"
+                : a.targetMet
+                  ? "· 已达目标"
+                  : ""}{" "}
+              {a.halfCbb != null && a.pot > 0
+                ? " · 半 NashConv " +
+                  ((100 * a.halfCbb) / a.pot).toFixed(3) +
+                  "%"
+                : ""}
+            </div>
+            <div className="cs-row">
+              <small>{new Date(r.created).toLocaleString()}</small>
+              {editing === k ? (
+                <>
+                  <input
+                    aria-label="新名称"
+                    maxLength={100}
+                    value={rename}
+                    onChange={(e) => type(e.target.value)}
+                  />
+                  <button
+                    disabled={busy || !rename.trim()}
+                    onClick={() =>
+                      void exec("rename", { key: k, name: rename })
+                    }
+                  >
+                    保存名称
+                  </button>
+                  <button onClick={() => edit("")}>取消</button>
+                </>
+              ) : trash ? (
+                <button
+                  disabled={busy}
+                  onClick={() => void exec("restore", { key: k })}
+                >
+                  恢复
+                </button>
+              ) : (
+                <>
+                  {r.available ? (
+                    <>
+                      {r.path && (
+                        <a href={url(k) + "&offlinePath=" + r.path}>继续上次</a>
+                      )}
+                      <a href={url(k)}>打开</a>
+                    </>
+                  ) : (
+                    <span>档案缺失或大小不符</span>
+                  )}
+                  <button
+                    onClick={() => {
+                      edit(k);
+                      type(r.title);
+                    }}
+                  >
+                    重命名
+                  </button>
+                  <button
+                    disabled={busy || !r.available}
+                    onClick={() => void exec("export", { key: k })}
+                  >
+                    导出
+                  </button>
+                  <button
+                    disabled={busy}
+                    onClick={() => void exec("trash", { key: k })}
+                  >
+                    移到回收站
+                  </button>
+                </>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      {book && (
+        <div className="cs-row">
+          <small>{book.home}</small>
+          <button onClick={() => void exec("folder")}>打开研究目录</button>
+        </div>
+      )}
+    </section>
+  );
+}

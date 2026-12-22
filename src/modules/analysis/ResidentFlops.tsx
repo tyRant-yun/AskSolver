@@ -10,7 +10,7 @@ import {
   residentSettings,
   residentRanges,
   type ResidentKey,
-} from "./ResidentFlopPanel";
+} from "./gpu-adapter";
 import { residentDraft } from "./ResidentTools";
 import { actionComposition } from "./workbench-data";
 import { actionLabel } from "./action-label";

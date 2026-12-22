@@ -1,4 +1,4 @@
-import {trial,TrialLibrary} from "./CompactTrial";
+import {TrialLibrary} from "./StudyFiles";
 import { OfflineTurnStudyList, useOfflineTurnCatalog } from "./OfflineTurnStudyList";
 import { useEffect, useState, type ReactNode } from "react";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
@@ -17,7 +17,7 @@ export function StudyLibraryTabs({
   onTemplate: (t: StudyTemplate) => void;
   onPreset: (player: "oop" | "ip", weights: Record<string, number>) => void;
 }) {
-  const [tab, setTab] = useState(trial?"trial":"sources"),
+  const [tab, setTab] = useState("library"),
     [presets, setPresets] = useState<RangePresetSummary[]>([]),
     [player, setPlayer] = useState<"oop" | "ip">("oop"),
     [error, setError] = useState("");
@@ -54,11 +54,11 @@ export function StudyLibraryTabs({
     <>
       <nav role="tablist" aria-label="研究来源类型">
         {[
-          ...(trial?[["trial","研究库"]]:[]),
+          ["library","研究库"],
           ["sources", "来源场景"],
           ["templates", "研究模板"],
           ["mine", "我的研究 / 范围"],
-          ["local-turn", "本机离线解库"],
+          ["local-turn", "按牌面查找"],
         ].map(([v, title]) => (
           <button
             key={v}
@@ -72,7 +72,7 @@ export function StudyLibraryTabs({
           </button>
         ))}
       </nav>
-      {tab==="trial"&&<TrialLibrary/>}
+      {tab==="library"&&<TrialLibrary/>}
       <div hidden={tab !== "sources"}>{sources}</div>
       {tab === "local-turn" && <OfflineTurnStudyList {...offline}/>}
       <div hidden={tab !== "templates"}>

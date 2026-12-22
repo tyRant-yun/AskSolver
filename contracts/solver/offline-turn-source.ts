@@ -5,6 +5,7 @@ export type OfflineTurnCatalogEntry = {
   board: string[];
   hasNodeLock?: boolean;
   gameId?: string;
+  sourcePolicy?: string;
   scope?: ArchivedStudyView["study"]["scope"];
   mode?: ArchivedStudyView["study"]["mode"];
   analysis?: ArchivedStudyView["study"]["analysis"];
@@ -136,6 +137,8 @@ export type ArchivedStudyView = OfflinePosition & {
     | "provenance"
     | "nodeLock"
   > & {
+    reports?: boolean;
+    compactPosition?: boolean;
     path: (string | number)[];
     actions: string[];
     absoluteReach: number;
