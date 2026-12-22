@@ -65,7 +65,11 @@ internal sealed class IndependentCpuDesktop : Form {
 
     private IndependentCpuDesktop() {
 #if RIVERLINE_COMPACT_TRIAL
+        #if RIVERLINE_UPDATES
+        Text = "Riverline";
+#else
         Text = "Riverline · CPU 试用版";
+#endif
         WindowState = FormWindowState.Maximized;
 #else
         Text = "Riverline Workbench";
@@ -117,7 +121,7 @@ internal sealed class IndependentCpuDesktop : Form {
 #if RIVERLINE_UPDATES
                 if(probeHome!=null) return;
 #endif
-                MessageBox.Show("CPU 试用版已经在运行。"); return;
+                MessageBox.Show("Riverline 已经在运行。"); return;
             }
             Application.Run(new IndependentCpuDesktop());
         }

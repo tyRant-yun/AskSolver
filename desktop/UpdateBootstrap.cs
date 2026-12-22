@@ -61,7 +61,16 @@ internal static partial class IndependentCpuBootstrap {
                 }
                 app.WaitForExit();return app.ExitCode;
             }
-        } finally { if(temp!=null) Discard(temp); }
+        } finally {
+            // WebView2 may flush its profile after the desktop process exits.
+            if(temp!=null) {
+                for(int retry=0;retry<12;retry++) {
+                    System.Threading.Thread.Sleep(250);
+                    if(Directory.Exists(temp)) Discard(temp);
+                    if(retry>=3 && !Directory.Exists(temp)) break;
+                }
+            }
+        }
     }
     private static void Retire(string host,string wire,UpdateStore state) {
         if(wire==null || wire==state.Active || wire==state.Previous || wire==state.Pending) return;

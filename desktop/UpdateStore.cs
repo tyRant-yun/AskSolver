@@ -32,6 +32,8 @@ internal sealed class UpdateTicket {
         return result;
     }
     internal void Authenticate(Stream zip) {
+        // A just-downloaded stream is positioned at EOF. Hash the entire payload.
+        zip.Position=0;
         using(var sha=SHA256.Create()) {
             if(zip.Length!=Bytes || BitConverter.ToString(sha.ComputeHash(zip)).Replace("-","").ToLowerInvariant()!=Hash)
                 throw new InvalidDataException();

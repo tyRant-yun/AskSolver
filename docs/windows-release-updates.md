@@ -1,6 +1,6 @@
 # Windows 桌面更新与回退
 
-适用于 `desktop/pack-compact-trial.ps1` 的 Windows x64 客户端。新的自动更新通道由公开仓库 [tyRant-yun/riverline](https://github.com/tyRant-yun/riverline/releases) 分发。浏览器样稿、旧试用包和 Preview 4 都没有此更新能力。首次需手动安装带更新公钥的完整客户端。当前没有发布新版本。
+适用于 `desktop/pack-compact-trial.ps1` 的 Windows x64 客户端。新的自动更新通道由公开仓库 [tyRant-yun/riverline](https://github.com/tyRant-yun/riverline/releases) 分发。浏览器样稿、旧试用包和 Preview 4 都没有此更新能力。首次需手动安装带更新公钥的完整客户端。首次启用的客户端从序号 1 开始。
 
 ## 用户操作
 
@@ -19,7 +19,7 @@
 
 ## 发布流程
 
-此处记录后续获准发布时的操作。本次未生成密钥、打包或发布。
+发布命令需单独获得授权。更新签名验证更新附件，完整 EXE 的 Windows 发布者签名由单独流程负责。
 
 1. 发行负责人离线保存独立的 RSA 签名私钥，至少 3072 位。构建机只接收 SPKI PEM 公钥。私钥不得进入产品仓库、包、浏览器、服务或发行附件。
 2. 通过产品原有验收门禁后，给原打包命令增加 `-UpdatePublicKey <公钥路径> -UpdateSequence <递增整数>`。两项同时省略时生成原来的离线试用版。完整 EXE 内嵌公钥和序号，另在暂存目录生成更新专用 ZIP、构建绑定记录和 ReleasePin.cs。不同版本必须使用同一公钥，且序号严格增加。
@@ -29,8 +29,10 @@
 node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $ReleaseTag "$Stage/Riverline-win-x64.zip" "$Stage/ReleasePin.cs"
 ```
 
+签名命令也接受 `-` 作为私钥参数，从标准输入读取 PEM。使用 Windows 用户保护密钥时只在签名进程内存和管道中转换，不在磁盘写入明文。
+
 4. 使用形如 `v0.1.0-preview.5` 的标签，附加 `Riverline-win-x64.ticket` 和 `Riverline-win-x64.zip`。另附完整安装文件供首次安装。不得将源码压缩包、普通绿色包或外层 EXE 作为自动更新 ZIP。获得独立发布授权后才能发布 GitHub Release。
 
 ## 上线前验收范围
 
-使用一次性密钥和独立测试工作区验证正常升级、签名错误、下载截断、空间不足、断网冷启动、候选启动失败、旧版本恢复、用户取消、计算中下载、回退后新旧研究可读。对照原始研究文件和索引，确认更新器没有替换或删除用户内容。清理本次测试产生的临时包、密钥和研究，并记录磁盘变化。本轮未执行这些验收。
+使用一次性密钥、测试版更新源和独立测试工作区验证正常升级、签名错误、下载截断、空间不足、断网冷启动、候选启动失败、旧版本恢复、用户取消、计算中下载、回退后新旧研究可读。对照原始研究文件和索引，确认更新器没有替换或删除用户内容。清理本次测试产生的临时包、密钥和研究，并记录磁盘变化。不同数据代次不得通过本通道原地升级。

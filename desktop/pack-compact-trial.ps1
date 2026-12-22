@@ -6,7 +6,7 @@ param(
  [ValidateRange(0,999999999)][int]$UpdateSequence=0,
  [string]$ChromiumExe='C:\Program Files\Google\Chrome\Application\chrome.exe'
 )
-# Local trial only. Never publishes or promotes a release.
+# Produce local artifacts only. Publishing is a separate authorized operation.
 $ErrorActionPreference='Stop'
 Set-Location (Resolve-Path "$PSScriptRoot/..")
 $root=(Resolve-Path -LiteralPath $Stage).Path
@@ -62,7 +62,7 @@ node (Join-Path $PSScriptRoot 'build-brand-icon.mjs') $icon (Resolve-Path -Liter
 if($LASTEXITCODE){throw 'Icon build failed'}
 $desktop=Join-Path $payload 'Riverline-CPU-Workbench.exe'
 $defines=@('/define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_COMPACT_TRIAL')
-& $csc @defines @updates @uiUpdates /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
+& $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @updates @uiUpdates (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
 if($LASTEXITCODE){throw 'Native desktop compile failed'}
 $zip=Join-Path $root ('CpuTrial-'+[guid]::NewGuid().ToString('N')+'.zip')
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -79,7 +79,7 @@ $zipHash=(Get-FileHash $zip).Hash.ToLowerInvariant()
 $zipPin=Join-Path $root 'PayloadPin.cs'
 [IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'))
 $candidate=Join-Path $root 'Riverline-CPU-S3-Trial.exe'
-& $csc @defines @updates @bootstrapUpdates /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
+& $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" @updates @bootstrapUpdates (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
 if($LASTEXITCODE){throw 'Trial compile failed'}
 if($UpdatePublicKey){
  $updateZip=Join-Path $root 'Riverline-win-x64.zip'
