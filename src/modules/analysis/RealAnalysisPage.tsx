@@ -2774,6 +2774,7 @@ function ResearchPage() {
 
           <StudyToolbar
             configuring={fixedEditor}
+            canArchive={canArchiveCpu}
             navigation={fixedEditor && <StudyNav onLeave={stashEditor} openStudio={openStudio} referenceOnly={referenceOnly}>
               <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
               {themeSwitch}

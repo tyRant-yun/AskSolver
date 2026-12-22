@@ -67,6 +67,37 @@ export function TrialLibrary({
     [busy, wait] = useState(false),
     [editing, edit] = useState(""),
     [rename, type] = useState("");
+  async function manageGpu(
+    a: ResidentCatalog[number],
+    action: "rename" | "export" | "trash" | "restore",
+  ) {
+    wait(true);
+    note("");
+    try {
+      const key = { id: a.id, manifest: a.manifest };
+      if (action === "export") {
+        const result = await residentRequest<{ folder: string }>({
+          ...key,
+          op: "export",
+        });
+        note("已导出至 " + result.folder);
+      } else {
+        await residentRequest({
+          ...key,
+          op: "manage",
+          action,
+          name: action === "rename" ? rename : undefined,
+        });
+        setGpu(await residentRequest<ResidentCatalog>({ op: "catalog" }));
+        offline.reload();
+        edit("");
+      }
+    } catch (e) {
+      note(String(e));
+    } finally {
+      wait(false);
+    }
+  }
   const input = useRef<HTMLInputElement>(null);
   const exec = async (
     op: string,
@@ -83,6 +114,7 @@ export function TrialLibrary({
         if (file) {
           showTrash(false);
           search("");
+          selectSource("all");
           note("已校验并登记，相同研究只保留一份");
         }
       }
@@ -124,10 +156,12 @@ export function TrialLibrary({
     encodeURIComponent(e.key) +
     (e.profile ? "&offlineProfile=" + e.profile : "");
   const policies =
-    trash || !bySource("gpu")
+    !trash && !bySource("gpu")
       ? []
-      : gpu.filter((a) =>
-          match((a.saved?.name ?? a.algorithm) + a.board.join("")),
+      : gpu.filter(
+          (a) =>
+            !!a.trash === trash &&
+            match((a.saved?.name ?? a.algorithm) + a.board.join("")),
         );
   const linked = (a: ResidentCatalog[number]) =>
     external.find(
@@ -144,7 +178,7 @@ export function TrialLibrary({
   const total = rows.length + policies.length + mounted.length;
   const used = all.reduce((n, x) => n + x.receipt.archiveBytes, 0);
   return (
-    <section className="compact-shelf">
+    <section className="compact-shelf study-files">
       <div className="cs-row">
         <a href="/solver/real?new=1">＋ 新建研究</a>
         {trial && (
@@ -184,17 +218,23 @@ export function TrialLibrary({
                 }
               }}
             />
-            <button
-              onClick={() => {
-                showTrash(!trash);
-                edit("");
-              }}
-            >
-              {trash
-                ? "返回研究库"
-                : "回收站 · " + all.filter((x) => x.trash).length}
-            </button>
           </>
+        )}
+        {(trial || gpu.length > 0) && (
+          <button
+            onClick={() => {
+              showTrash(!trash);
+              search("");
+              selectSource("all");
+              edit("");
+            }}
+          >
+            {trash
+              ? "返回研究库"
+              : "回收站 · " +
+                (all.filter((x) => x.trash).length +
+                  gpu.filter((x) => x.trash).length)}
+          </button>
         )}
       </div>
       <div className="cs-row library-search">
@@ -205,7 +245,7 @@ export function TrialLibrary({
             onChange={(e) => selectSource(e.target.value)}
           >
             <option value="all">全部研究</option>
-            <option value="cpu">本机研究</option>
+            <option value="cpu">CPU 与导入</option>
             <option value="gpu">GPU</option>
             <option value="offline">离线档案</option>
           </select>
@@ -230,40 +270,93 @@ export function TrialLibrary({
       {policies.map((a) => {
         const tree = linked(a);
         return (
-          <article key={a.id}>
+          <article key={a.id} data-kind="gpu">
             <div className="cs-row">
-              <strong>{a.saved?.name || "GPU · " + a.board.join(" ")}</strong>
+              <strong>
+                {a.saved?.name || "翻牌研究 · " + a.board.join(" ")}
+              </strong>
               <span>
                 GPU · {a.algorithm} · {a.rounds} 轮
               </span>
             </div>
             <div className="cs-row">
               <Board cards={a.board} small />
-              {tree && <a href={externalUrl(tree)}>打开整树研究档</a>}
-              {a.compatible ? (
+              {editing === a.id ? (
+                <>
+                  <input
+                    aria-label="研究新名称"
+                    maxLength={96}
+                    value={rename}
+                    onChange={(e) => type(e.target.value)}
+                  />
+                  <button
+                    disabled={busy || !rename.trim()}
+                    onClick={() => void manageGpu(a, "rename")}
+                  >
+                    保存名称
+                  </button>
+                  <button onClick={() => edit("")}>取消</button>
+                </>
+              ) : trash ? (
                 <button
-                  className="cc-primary"
-                  onClick={() => {
-                    if (a.saved)
-                      try {
-                        localStorage.setItem(
-                          "riverline.gpu.path." + a.id,
-                          JSON.stringify(a.saved.path),
-                        );
-                      } catch {}
-                    if (openGpu) openGpu({ id: a.id, manifest: a.manifest });
-                    else
-                      location.assign(
-                        "/solver/real?new=1#gpu=" + a.id + "." + a.manifest,
-                      );
-                  }}
+                  disabled={busy}
+                  onClick={() => void manageGpu(a, "restore")}
                 >
-                  进入研究
+                  恢复
                 </button>
               ) : (
-                <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
-                  旧版 · 复用输入
-                </a>
+                <>
+                  {tree && <a href={externalUrl(tree)}>打开整树研究档</a>}
+                  {a.compatible ? (
+                    <button
+                      className="open-policy"
+                      onClick={() => {
+                        if (a.saved)
+                          try {
+                            localStorage.setItem(
+                              "riverline.gpu.path." + a.id,
+                              JSON.stringify(a.saved.path),
+                            );
+                          } catch {}
+                        if (openGpu)
+                          openGpu({ id: a.id, manifest: a.manifest });
+                        else
+                          location.assign(
+                            "/solver/real?new=1#gpu=" + a.id + "." + a.manifest,
+                          );
+                      }}
+                    >
+                      进入研究
+                    </button>
+                  ) : (
+                    <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
+                      旧版 · 复用输入
+                    </a>
+                  )}
+                  <button
+                    disabled={busy}
+                    onClick={() => {
+                      edit(a.id);
+                      type(a.saved?.name || "GPU · " + a.board.join(" "));
+                    }}
+                  >
+                    重命名
+                  </button>
+                  {a.compatible && (
+                    <button
+                      disabled={busy}
+                      onClick={() => void manageGpu(a, "export")}
+                    >
+                      导出
+                    </button>
+                  )}
+                  <button
+                    disabled={busy}
+                    onClick={() => void manageGpu(a, "trash")}
+                  >
+                    移到回收站
+                  </button>
+                </>
               )}
             </div>
           </article>
@@ -285,16 +378,16 @@ export function TrialLibrary({
         const a = r.receipt,
           k = a.manifestSha256;
         return (
-          <article key={k}>
+          <article key={k} data-kind="managed">
             <div className="cs-row">
               <strong>{r.title}</strong>
               <span>
                 {a.source} · {modeNames[a.mode]} · {size(a.archiveBytes)}
               </span>
             </div>
-            <div>
-              {a.board.join(" ")}　{a.nodes.toLocaleString()} 节点　{a.rounds}{" "}
-              轮{" "}
+            <div className="file-subline">
+              <Board cards={a.board} small /> {a.nodes.toLocaleString()} 节点　
+              {a.rounds} 轮{" "}
               {a.targetMet === false
                 ? "· 未达目标"
                 : a.targetMet

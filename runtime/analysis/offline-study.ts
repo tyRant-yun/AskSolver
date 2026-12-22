@@ -32,10 +32,11 @@ import {
   existsSync,
   readdirSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available">;
 type Book = {
   trial?: boolean;
+  recycleMarker?: string;
   reader: Reader;
   meta: StudyMeta;
   root: StudyNode;
@@ -364,7 +365,12 @@ export class OfflineStudies {
   async hasArchive(key: string) {
     await this.loading;
     const book = this.books.get(key);
-    return !!book && !book.trial && book.reader.available();
+    return (
+      !!book &&
+      !book.trial &&
+      !(book.recycleMarker && existsSync(book.recycleMarker)) &&
+      book.reader.available()
+    );
   }
   async trial(
     entry: { archive: string; digest: string; label: string },
@@ -449,7 +455,15 @@ export class OfflineStudies {
         await prior.reader.close();
       }
       this.readers.add(reader);
-      this.books.set(key, { reader, meta, root, trial: !!trialHost });
+      this.books.set(key, {
+        reader,
+        meta,
+        root,
+        trial: !!trialHost,
+        recycleMarker: gpu
+          ? join(dirname(archive), "recycled.json")
+          : undefined,
+      });
       return key;
     } catch (err) {
       await reader.close();
@@ -526,7 +540,11 @@ export class OfflineStudies {
       }
     }
     const entries = Array.from(
-      [...this.books].filter(([, book]) => !book.trial),
+      [...this.books].filter(
+        ([, book]) =>
+          !book.trial &&
+          !(book.recycleMarker && existsSync(book.recycleMarker)),
+      ),
       ([key, { reader, meta, root }]) => ({
         key,
         profile: "solutions",
@@ -554,7 +572,8 @@ export class OfflineStudies {
     await this.loading;
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
     const book = this.books.get(key);
-    if (!book) throw fault("UNKNOWN_BOARD");
+    if (!book || (book.recycleMarker && existsSync(book.recycleMarker)))
+      throw fault("UNKNOWN_BOARD");
     if (combo !== null && !studyCombo.safeParse(combo).success)
       throw fault("INVALID_PATH");
     const { node, closed, ...position } = await navigate(book, requested);
@@ -648,7 +667,8 @@ export class OfflineStudies {
     await this.loading;
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
     const book = this.books.get(key);
-    if (!book) throw fault("UNKNOWN_BOARD");
+    if (!book || (book.recycleMarker && existsSync(book.recycleMarker)))
+      throw fault("UNKNOWN_BOARD");
     const { reader } = book;
     if (!supportsReports(reader) || (op !== "chance" && op !== "contributions"))
       throw fault("INVALID_PATH");

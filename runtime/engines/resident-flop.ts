@@ -14,6 +14,7 @@ import {
 } from "./resident-adapter.ts";
 import { residentPosition } from "./resident-position.ts";
 import {
+  inRecycleBin, manageResident,
   originalRanges,
   savedView,
   checkRanges,
@@ -573,6 +574,7 @@ const replay = z
   })
   .strict();
 const command = z.discriminatedUnion("op", [
+  z.object({op:z.literal("manage"), id:z.string().uuid(),manifest:digest,action:z.enum(["rename","trash","restore"]),name:z.string().trim().min(1).max(96).optional()}).strict(),
   z
     .object({
       op: z.literal("save"),
@@ -739,7 +741,7 @@ async function metadata(dir: string) {
 // the current validator and reject any change to the original game.
 async function replayInput(folder: string, params: z.infer<typeof replay>) {
   const { r, input } = await metadata(join(folder, params.id));
-  if (r.manifestSha256 !== params.manifest) throw Error("CUDA_REOPEN_FAILED");
+  if (r.manifestSha256 !== params.manifest || await inRecycleBin(join(folder,params.id),params.manifest)) throw Error("CUDA_REOPEN_FAILED");
   const { minBet, streetMenus, ...game } = input;
   for (const sides of Object.values(streetMenus))
     for (const side of sides) {
@@ -789,6 +791,7 @@ async function catalog(folder: string, install: Installation) {
       const { mtimeMs } = await stat(join(folder, entry.name, "receipt.json"));
       entries.push({
         id: entry.name,
+        trash: await inRecycleBin(join(folder,entry.name),r.manifestSha256),
         saved: await readSaved(
           join(folder, entry.name),
           r.manifestSha256,
@@ -884,6 +887,9 @@ export function residentApi(install: Installation, workspace: string, registerSt
       const dir = join(folder, cmd.id),
         archive = join(dir, "policy.rlp");
       const { r, input } = await metadata(dir);
+      if(r.manifestSha256!==cmd.manifest)throw Error("CUDA_REOPEN_FAILED");
+      if(cmd.op==="manage")return await manageResident(dir,cmd,cmd.action,cmd.name);
+      if(await inRecycleBin(dir,cmd.manifest))throw Error("CUDA_REOPEN_FAILED");
       checkStorage(r, r.averageStorage, r.gpu.state_bytes);
       checkLayout(r.algorithm, r, r.gpu.state_bytes);
       verifyTraining(r, {

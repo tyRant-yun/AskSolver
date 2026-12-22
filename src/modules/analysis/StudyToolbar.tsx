@@ -9,6 +9,7 @@ export function StudyToolbar({
   busy,
   inputAvailable = true,
   configuring = false,
+  canArchive = false,
   children,
   navigation,
   appearance,
@@ -21,6 +22,7 @@ export function StudyToolbar({
   busy: boolean;
   inputAvailable?: boolean;
   configuring?: boolean;
+  canArchive?: boolean;
   children?: ReactNode;
   navigation?: ReactNode;
   appearance?: ReactNode;
@@ -34,12 +36,14 @@ export function StudyToolbar({
           修改局面
         </button>
       )}
-      <button
-        disabled={busy || phase === "preflop" || !inputAvailable}
-        onClick={onSave}
-      >
-        保存研究
-      </button>
+      {(!configuring || !navigation || canArchive) && (
+        <button
+          disabled={busy || phase === "preflop" || !inputAvailable}
+          onClick={onSave}
+        >
+          {configuring && canArchive ? "保存当前解" : "保存研究"}
+        </button>
+      )}
       {children}
     </>
   );

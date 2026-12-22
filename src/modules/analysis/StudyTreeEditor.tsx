@@ -488,7 +488,7 @@ export function StudyBudget({
       </div>
       <div className="study-field-grid">
         <label>
-          时间上限 秒
+          时间上限 · 秒
           <input
             aria-label="时间上限 秒"
             ref={firstBudget}
