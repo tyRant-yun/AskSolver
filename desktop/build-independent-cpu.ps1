@@ -8,6 +8,7 @@ param(
   [Parameter(Mandatory=$true)][string]$ExpectedProductCommit,
   [Parameter(Mandatory=$true)][string]$ChromiumExe,
   [string]$ResidentSolverSource,
+  [string]$StudySolverSource,
   [switch]$OriginalProductCandidate
 )
 $ErrorActionPreference='Stop'
@@ -154,6 +155,7 @@ try{
   }
   $workerArgs=@()
   if($ResidentSolverSource){$workerArgs=@('--resident-source',(Resolve-Path -LiteralPath $ResidentSolverSource).Path)}
+  elseif($StudySolverSource){$workerArgs=@('--study-source',(Resolve-Path -LiteralPath $StudySolverSource).Path)}
   node desktop/build-cpu-assets.mjs $payload --original-product @workerArgs
   if($LASTEXITCODE){throw 'Independent runtime or notice packaging failed'}
   [IO.File]::WriteAllText((Join-Path $payload 'product-build.json'),

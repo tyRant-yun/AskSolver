@@ -3,8 +3,44 @@ import { createHash } from "node:crypto";
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { basename, dirname, join, isAbsolute } from "node:path";
 
-import { mainlineWorkerSource as sourceCommit } from "../contracts/solver/resident-worker-pin.ts";
+import {
+  mainlineWorkerSource as sourceCommit,
+  residentEvaluationSourceSha256,
+} from "../contracts/solver/resident-worker-pin.ts";
 const sha = (bytes) => createHash("sha256").update(bytes).digest();
+
+// CPU-only installations can read and write Study archives without CUDA.
+export function stageStudy(source, target) {
+  if (!isAbsolute(source) || !isAbsolute(target) || existsSync(target))
+    throw Error("Invalid Study stage");
+  const git = (...args) =>
+    execFileSync("git", ["-C", source, ...args], {
+      windowsHide: true,
+      timeout: 60000,
+    });
+  const hash = createHash("sha256"),
+    files = [];
+  for (const dir of ["study", "cuda/worker"]) {
+    const names = git("ls-tree", "--name-only", sourceCommit + ":" + dir)
+      .toString()
+      .split("\n")
+      .filter((name) => /^[\w.-]+\.(py|cpp)$/.test(name))
+      .sort();
+    for (const name of names) {
+      const path = dir + "/" + name,
+        bytes = git("show", "--no-textconv", sourceCommit + ":" + path);
+      hash.update(path + "\0").update(sha(bytes));
+      files.push({ path, bytes });
+    }
+  }
+  if (hash.digest("hex") !== residentEvaluationSourceSha256)
+    throw Error("Study source mismatch");
+  for (const { path, bytes } of files) {
+    const dest = join(target, path);
+    mkdirSync(dirname(dest), { recursive: true });
+    writeFileSync(dest, bytes, { flag: "wx" });
+  }
+}
 
 // Export exact tracked bytes, not another checkout's generated DLL or fixtures.
 export function stageResident(source, target) {

@@ -35,7 +35,7 @@ try {
     return r.data;
   }
   const seat=(bet="",raise="")=>({bet,raise});
-  const streetMenus={flop:[seat("50%"),seat("","@1:50%")],turn:[seat("25%"),seat()],river:[seat("25%"),seat()]};
+  const streetMenus={flop:[seat("50%"),seat("",parallel?"50%":"@1:50%")],turn:[seat("25%"),seat()],river:[seat("25%"),seat()]};
   const board=["2c","3d","7h"];
   const name="入门解库 · 翻牌到河牌";
   const c=await call("real_case_create",{name,board,pot:200,stack:300,betPercent:"50",

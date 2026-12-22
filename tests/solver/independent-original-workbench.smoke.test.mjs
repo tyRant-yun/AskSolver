@@ -81,7 +81,7 @@ test("original /solver/real API uses selected desktop CPU: solve, query, save, c
     assert.equal(street.node.kind,"chance");
     assert.equal(street.node.chanceCards.length,48);
     const flop=await call("real_case_create",{name:"Original HU three street",board:["2c","3d","7h"],pot:200,stack:300,betPercent:"50",
-      turn:{kind:"hu-general-postflop/8",streetMenus:{flop:[seat("50%"),{bet:"",raise:"@1:50%"}],turn:[seat("25%"),seat()],river:[seat("25%"),seat()]}},
+      turn:{kind:"hu-general-postflop/8",streetMenus:{flop:[seat("50%"),{bet:"",raise:parallelRoot?"50%":"@1:50%"}],turn:[seat("25%"),seat()],river:[seat("25%"),seat()]}},
       ranges:[{AcAd:10000,QcQd:5000,"9c9d":4000,"8h8s":9000},{KcKd:10000,AcKs:2500,JcJd:5000,"6h6s":6000}]});
     const flopSpec=await call("real_spec_create",{caseId:flop.ref.id,targetNashConvPotFraction:0.002,maxSeconds:90});
     const flopJob=await call("real_analysis_start",{specId:flopSpec.ref.id});

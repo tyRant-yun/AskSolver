@@ -99,7 +99,7 @@ try{
   Require (($ranges.Content -match 'AcAd:100') -and ($guide.StatusCode -eq 200)) 'offline onboarding data missing'
   Log 'packaged starter study and guides load without network'
   $c=Call 'real_case_create' @{name='Offline original HU';board=@('2c','3d','7h');pot=200;stack=300;betPercent='50';
-    turn=@{kind='hu-general-postflop/8';streetMenus=@{flop=@((Street '50%'),(Street '' '@1:50%'));turn=@((Street '25%'),(Street));river=@((Street '25%'),(Street))}};
+    turn=@{kind='hu-general-postflop/8';streetMenus=@{flop=@((Street '50%'),(Street '' $(if($expected.cpuBackend -eq 'parallel-postflop'){'50%'}else{'@1:50%'})));turn=@((Street '25%'),(Street));river=@((Street '25%'),(Street))}};
     ranges=@(@{AcAd=10000;QcQd=5000;'9c9d'=4000;'8h8s'=9000},@{KcKd=10000;AcKs=2500;JcJd=5000;'6h6s'=6000})}
   $s=Call 'real_spec_create' @{caseId=$c.ref.id;targetNashConvPotFraction=0.002;maxSeconds=90}
   $expectedModel=if($expected.cpuBackend -eq 'parallel-postflop'){$expected.upstreamCommit}else{$expected.nativeCommit}

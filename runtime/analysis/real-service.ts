@@ -38,6 +38,7 @@ import { TurnNodeCache } from "../engines/turn-access.ts";
 import { TurnPageCache } from "../engines/turn-page-access.ts";
 import { queryCompleteNode } from "../engines/query-session.ts";
 import { writeCpuStudy } from "../engines/cpu-study.ts";
+import { writeCpuStream } from "../engines/cpu-stream.ts";
 import { turnPathSchema } from "../../contracts/solver/turn.ts";
 import type { HuAttribution } from "../../src/modules/analysis/HuAttributionView.tsx";
 import {
@@ -229,44 +230,63 @@ export class RealAnalysisService {
       cards: summary.privateCards,
       board: input.board,
     };
-    const deadlineAtUnixMs = Date.now() + 120_000;
+    let deadlineAtUnixMs = Date.now() + 120_000;
     this.savingStudy = true;
     try {
       const saved = await this.offlineStudies.savedCpu(a.contentHash, prefix);
       if (this.stopped || this.store.state.independent || signal.aborted)
         throw Error("保存已取消");
       if (saved) return saved;
-      const result = await writeCpuStudy(
-        join(this.store.directory, "cpu-studies"),
-        {
-          solution: a.contentHash,
-          pot: input.pot,
-          stack: input.stack,
-          algorithm: solution.algorithm,
-          rounds: solution.iterations,
-          quality: solution.quality,
-          inputSha256: spec.inputHash,
-          binaryHash: solution.binaryHash,
-          prefix,
-        },
-        async (path) => {
-          if (this.stopped || this.store.state.independent || signal.aborted)
-            throw Error("保存已取消");
-          if (Date.now() >= deadlineAtUnixMs)
-            throw Error("研究档保存超时，请在下一街保存。");
-          return queryCompleteNode({ ...context, version }, path, {
-            deadlineAtUnixMs,
-            signal,
-          });
-        },
-        signal,
-      );
+      const folder = join(this.store.directory, "cpu-studies");
+      const origin = {
+        solution: a.contentHash,
+        pot: input.pot,
+        stack: input.stack,
+        algorithm: solution.algorithm,
+        rounds: solution.iterations,
+        quality: solution.quality,
+        inputSha256: spec.inputHash,
+        binaryHash: solution.binaryHash,
+        prefix,
+      };
+      const read = async (path: TurnPath) => {
+        if (this.stopped || this.store.state.independent || signal.aborted)
+          throw Error("保存已取消");
+        if (Date.now() >= deadlineAtUnixMs)
+          throw Error("研究档保存超时，请在下一街保存。");
+        return queryCompleteNode({ ...context, version }, path, {
+          deadlineAtUnixMs,
+          signal,
+        });
+      };
+      const host = this.offlineStudies.streamHost;
+      let full;
+      if (
+        host &&
+        !prefix.length &&
+        input.board.length === 3 &&
+        (input.schemaVersion === 8 || input.schemaVersion === 9)
+      ) {
+        deadlineAtUnixMs = Date.now() + 1_800_000;
+        full = await writeCpuStream(
+          host,
+          folder,
+          origin,
+          input.streetMenus,
+          read,
+          signal,
+        );
+      }
+      deadlineAtUnixMs = Date.now() + 120_000;
+      const result =
+        full ?? (await writeCpuStudy(folder, origin, read, signal));
       const key = await this.offlineStudies.addCpu(
         result.archive,
         result.manifestSha256,
       );
       return {
         key,
+        format: full ? "S2" : "S1",
         manifestSha256: result.manifestSha256,
         nodes: result.nodes,
       };

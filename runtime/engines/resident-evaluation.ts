@@ -19,7 +19,8 @@ import type { ProgressSink } from "./resident-progress.ts";
 
 // The runtime operator installs the same Solver revision as the CUDA worker.
 // Never accept executable paths or a Study digest from a browser request.
-type Host = { python: string; evaluationRoot: string };
+export type StudyHost = { python: string; evaluationRoot: string };
+type Host = StudyHost;
 type Position = Awaited<ReturnType<typeof residentPosition>>;
 type Receipt = {
   manifestSha256: string;
@@ -58,7 +59,7 @@ with StreamStudy(sys.argv[2],sys.argv[3]) as db:
     print(json.dumps(dict(source=db.meta["provenance"],node=node,rows=rows,children=children),allow_nan=False))
 `;
 // Detect accidental version drift in the trusted browser preview installation.
-async function verifySources(root: string) {
+export async function verifySources(root: string) {
   const hash = createHash("sha256");
   for (const dir of ["study", "cuda/worker"]) {
     const names = (await readdir(join(root, dir)))
@@ -443,5 +444,5 @@ export async function readEvaluation(
       );
     }
   }
-  return { values, report, ev: node.ev };
+  return { values, report, ev: node.ev, studyDigest: args[1] };
 }

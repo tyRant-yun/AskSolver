@@ -209,6 +209,11 @@ export function ResidentTools({
                   </p>
                   <small>存档 {id}</small>
                 </section>
+                {view.evaluation?.studyDigest && (
+                  <a href={"/solver/real?offlineProfile=solutions&offlineStudy=study-" + view.evaluation.studyDigest}>
+                    打开整树研究档 · S2
+                  </a>
+                )}
                 <button
                   disabled={busy}
                   onClick={() =>

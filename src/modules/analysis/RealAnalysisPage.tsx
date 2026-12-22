@@ -2204,7 +2204,7 @@ function ResearchPage() {
   const studyWrite = useRef<AbortController | undefined>(undefined);
   useEffect(() => () => studyWrite.current?.abort(), [archiveSource]);
   useEffect(() => {
-    if (message !== "研究档已写入离线解库。") return;
+    if (!message?.startsWith("研究档已写入")) return;
     const timer = setTimeout(() => setMessage(""), 3000);
     return () => clearTimeout(timer);
   }, [message]);
@@ -2240,9 +2240,9 @@ function ResearchPage() {
       setStudyArchive({
         source,
         key: data.key,
-        message: "打开研究档 · " + data.nodes + " 节点",
+        message: "打开 " + data.format + " · " + data.nodes + " 节点",
       });
-      setMessage("研究档已写入离线解库。");
+      setMessage("研究档已写入离线解库 · " + (data.format === "S2" ? "S2 整树" : turnPath.some(p=>p.kind==="deal") ? "S1 子树" : "S1 完整分支"));
     } catch (e) {
       if (controller.signal.aborted) {
         setStudyArchive(undefined);

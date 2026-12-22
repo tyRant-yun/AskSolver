@@ -825,7 +825,7 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 };
 
 // RLP remains immutable. The optional fixed-policy study has its own receipt.
-export function residentApi(install: Installation, workspace: string) {
+export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>) {
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
   function sessionFor(archive: string, manifest: string) {
@@ -949,6 +949,7 @@ export function residentApi(install: Installation, workspace: string) {
       if (cmd.op === "evaluate") {
         if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
         await prepareEvaluation(host, dir, r, send);
+        await registerStudy?.(dir);
         return { id: cmd.id, manifest: cmd.manifest };
       }
       const position = await residentPosition(input, cmd.path, async (path) => {
