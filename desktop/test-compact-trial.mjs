@@ -460,6 +460,35 @@ try {
       await sleep(700);
       assert((await text()).includes("河牌") && (await text()).includes("AA"));
       await image("river");
+      const metric = page.getByLabel("矩阵指标");
+      const reachControls = { metric, reload: button("重读") };
+      const strategyBounds = await measureControls(reachControls);
+      const rootReads = [];
+      const countRoot = (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/api/analysis/offline-turn" &&
+            url.searchParams.get("path") === "")
+          rootReads.push(request);
+      };
+      page.on("request", countRoot);
+      try {
+        await metric.selectOption("line-reach");
+        const reach = page.locator('[data-matrix-metric="line-reach"] button[data-line-reach]');
+        await reach.first().waitFor({ timeout: 12000 });
+        const values = await reach.evaluateAll((cells) =>
+          cells.map((cell) => Number(cell.getAttribute("data-line-reach"))));
+        assert(values.some((p) => p > 0 && p < 1));
+        assert(values.every((p) => p >= 0 && p <= 1));
+        assert.equal(rootReads.length, 2);
+        await expectStableControls(reachControls, strategyBounds, "读取行动线到达率");
+        await image("cpu-line-reach");
+        await metric.selectOption("strategy");
+        await metric.selectOption("line-reach");
+        await reach.first().waitFor();
+        assert.equal(rootReads.length, 2);
+      } finally {
+        page.off("request", countRoot);
+      }
       console.log("NAV PASS");
       if (mode === "final" || mode === "upgrade") {
         await button("打开研究").click();

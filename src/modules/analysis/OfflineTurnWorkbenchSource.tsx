@@ -113,7 +113,7 @@ export function OfflineTurnWorkbenchSource({
     refresh,
     metric === "equity",
   );
-  const { view, rows, ranges, rangeError, requestRanges } = state;
+  const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const riverSolve = useLocalRiver(view, study, profile);
   const batch = useRiverCardBatch(view, state.loading, study, profile);
   const singleResult = riverSolve.current?.value;
@@ -565,6 +565,7 @@ export function OfflineTurnWorkbenchSource({
                   rangeError,
                   requestRanges,
                   lineReach: localResult ? undefined : lineReach,
+                  loadLineReach: localResult ? undefined : loadLineReach,
                 }}
                 priorActionKey={prior ? identity + ":" + pathKey : undefined}
                 loadPriorAction={
