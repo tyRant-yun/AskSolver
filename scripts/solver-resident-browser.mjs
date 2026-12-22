@@ -147,6 +147,8 @@ try {
       );
       return { frames, last: events.at(-1) };
     }
+    // The fixed FP32 reference below exercises CFR+ even when DCFR is the default.
+    await dialog.getByLabel("GPU 求解算法").selectOption("CFR+");
     await dialog.getByLabel("GPU 固定轮数").fill("4");
     await dialog.getByLabel("GPU 显存上限").fill("400");
     const solve = button("预检并用 GPU 求解");
