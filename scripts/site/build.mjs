@@ -246,7 +246,7 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
 <p>${t("需要兼容 CUDA 和 NVML 的 NVIDIA 显卡及驱动。支持两人、无抽水、等有效筹码的翻牌起点，默认 FP32。显存预检失败时不会自动切换到 CPU。", "Use an NVIDIA GPU and driver with CUDA and NVML support. GPU Beta starts on heads-up, no-rake flops with equal effective stacks. FP32 is the default. A failed VRAM check stops the job without switching to CPU.")}</p></details>
 <details><summary>${t("从预览版升级，原研究还在吗？", "What happens to my Preview studies?")}${ico("plus")}</summary>
 <p>${t("先导出重要研究，再下载完整 EXE。原 CpuS3Trial 工作区继续使用，其他独立目录保留在原处，不会自动迁移。", "Export important studies first and download the full EXE. The CpuS3Trial workspace stays in use. Other directories remain in place without automatic migration.")}</p></details>
-<details><summary>${t("演示与版本记录", "Demo and release history")}${ico("plus")}</summary><p>${t("教学画面来自版本", "Demo footage comes from build")} ${s.source} · ${t("当前下载", "Download")} ${r.label} (${r.source})</p><div class="links">${ext(repo + "/releases", t("更新记录", "All releases"))}</div></details>
+<details><summary>${t("演示与版本记录", "Demo and release history")}${ico("plus")}</summary><p>${t("教学画面来自版本", "Demo footage comes from build")} ${s.source} · ${t("当前下载", "Download")} ${r.label} (${r.source})</p><div class="links">${ext(repo + "/releases", t("全部版本", "All releases"))}${ext(repo + "/blob/main/docs/site-release.md", t("历史包校验值", "Preview checksums"))}</div></details>
 </div></div></section>
 <section class="wrap section guide" id="guide">
 <div><h2>${t("第一次使用", "Getting started")}</h2><p>${t("从一手 AA 出发，看半池下注后 KK 怎么应对。", "Follow a half-pot bet with pocket aces and see how kings respond.")}</p><a class="link" href="quick-start/">${t("跟做河牌案例", "Try the river tutorial")}${ico("arrow")}</a></div>

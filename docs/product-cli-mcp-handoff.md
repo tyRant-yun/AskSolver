@@ -6,15 +6,15 @@
 
 - **产品开发**：私有 `tyRant-yun/poker_coach` 的最新 `origin/main`。Preview 2 的产品构建提交是 `9de4582e2069cd21948d97a81b599580fbcb8f57`，UI 源码树是 `a229220fc3b5526cbd834ef0529d4335892ada6e`。后续文档提交推进 main，不会改变已经发布的二进制身份。新包按[产品发布基线](product-release-baseline.md)的门禁，从验收过的最新 main 构建。
 - **随包 CPU 内核**：私有产品仓的 `handoff/native-cpu-preview2` 固定在原生源码 `3fb73c86061ff85bda589665ecad6be6ed77ad3b`。这是内核独立历史，只在独立检出中使用，**不要合入产品 main**。公开 [riverline-solver](https://github.com/tyRant-yun/riverline-solver) 是研究仓，不能用它的 main 替代随包内核。工程复盘和图表见 [PR #7](https://github.com/tyRant-yun/riverline-solver/pull/7)。
-- **实际分发**：[Preview 2](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.2) 在独立公开发布仓。Release 标签是发布仓源码快照，不是产品提交。ZIP SHA-256：`fb1ddf3ccc4e85ca06c239d0cdfc717ad8d67a3ccaa5ba5cda73e4ee879affdc`；里面 EXE：`bd3710bcd31512aaa4abe7c43f7d4988039a9c22e2b6c7fae637d6cb720271ad`；其内核：`7afce99fdf137d9b21f708dfbab5ac698abf62f9139fc698eb8c7e3a8f7082ea`。
+- **实际分发**：[Preview 2](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0-preview.2) 最初独立发布，现已按原标签迁入产品仓。标签对应当时的发布网站快照。ZIP SHA-256：`fb1ddf3ccc4e85ca06c239d0cdfc717ad8d67a3ccaa5ba5cda73e4ee879affdc`；里面 EXE：`bd3710bcd31512aaa4abe7c43f7d4988039a9c22e2b6c7fae637d6cb720271ad`；其内核：`7afce99fdf137d9b21f708dfbab5ac698abf62f9139fc698eb8c7e3a8f7082ea`。
 
 ## 在新设备接续
 
 已有产品工作区：先运行 `git remote -v`、`git status --short`，确认远端和未提交内容，再 `git fetch origin`。只有在干净的产品 main 上才用 `git pull --ff-only origin main`；有本地改动时保留原工作树，不强制重置。首次换机可把私有产品仓检出到约定的正式目录。内核另开目录：
 
 ```powershell
-git clone --single-branch --branch main https://github.com/tyRant-yun/poker_coach.git poker_coach
-git clone --single-branch --branch handoff/native-cpu-preview2 https://github.com/tyRant-yun/poker_coach.git riverline-native-cpu-preview2
+git clone --single-branch --branch main https://github.com/tyRant-yun/riverline.git poker_coach
+git clone --single-branch --branch handoff/native-cpu-preview2 https://github.com/tyRant-yun/riverline.git riverline-native-cpu-preview2
 git -C poker_coach rev-parse HEAD
 git -C riverline-native-cpu-preview2 rev-parse HEAD
 ```
