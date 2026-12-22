@@ -12,9 +12,8 @@
 | Solver 为什么这样设计、踩过哪些坑 | [产品决策与问题记录](design/solver-product-decisions-2026-12-09.md) |
 | 换电脑后从哪里开始、哪些本机资产不在 Git | [当前接续](handoff-2026-12-09.md) · [历史迁移快照](handoff-home-2026-12-09.md) |
 | 翻前数据、EV原点、来源 | [数据来源](data-sources.md) |
-| 旧Poker Agent哪些可采用 | [采用分析](poker-agent-adoption.md) |
 | 哪些测试实际运行过 | [验证证据](validation.md) |
 | 分支、版本、组件升级和恢复 | [Git协作](git-workflow.md) |
 | 旧方案、交付、截图和历史指令 | [历史归档](archive/README.md) |
 
-[合同入口](../contracts/solver/README.md)和[数值基准入口](../benchmarks/solver/README.md)保留在代码旁。`solver/validation/`的JSON是小型数值证据，`architecture/`保存旧项目静态审计；它们不替代当前状态文档。
+[合同入口](../contracts/solver/README.md)和[数值基准入口](../benchmarks/solver/README.md)保留在代码旁。`solver/validation/`的JSON是小型数值证据。当前进展以状态文档为准。
