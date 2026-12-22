@@ -1773,3 +1773,146 @@ body:has(dialog[open]) {
     transform: none;
   }
 }
+
+.install-help {
+  margin-top: 8px;
+  font-size: 14px;
+}
+.manual .bar {
+  min-height: 62px;
+}
+.manual main {
+  max-width: 1100px;
+  background: transparent;
+}
+.manual .trail {
+  margin-top: clamp(26px, 4.5vw, 72px);
+  color: var(--muted);
+  font-size: 14px;
+}
+.manual .trail a:hover {
+  text-decoration: underline;
+}
+.manual h1 {
+  font-size: clamp(33px, 4vw, 60px);
+  margin: 12px 0 clamp(26px, 3.5vw, 52px);
+  line-height: 1.16;
+}
+.instructions {
+  display: grid;
+  gap: clamp(32px, 6vw, 84px);
+  grid-template-columns: minmax(0, 1fr) clamp(320px, 32vw, 384px);
+  align-items: start;
+}
+.instructions aside {
+  grid-column: 2;
+  grid-row: 1;
+  padding: clamp(20px, 2.4vw, 32px);
+  position: sticky;
+  top: 96px;
+  border-radius: 14px;
+  background: var(--sea);
+  color: var(--white);
+}
+.instructions aside h2 {
+  font-size: 25px;
+}
+.instructions aside p {
+  color: #d8e2ee;
+}
+.instructions .board {
+  margin: 22px 0;
+  color: var(--ink);
+  gap: 5px;
+}
+.instructions .board span {
+  font-size: 18px;
+  padding: 6px;
+}
+.instructions .primary {
+  width: 100%;
+  margin: 22px 0 6px;
+  min-height: 48px;
+  padding: 0 8px;
+}
+.instructions code {
+  display: block;
+  background: var(--quiet);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 12px;
+  margin: 12px 0;
+  font:
+    15px/1.5 Consolas,
+    monospace;
+  overflow-wrap: anywhere;
+}
+.instructions aside code {
+  background: #243e59;
+  color: white;
+  margin: 6px 0 20px;
+}
+.instructions aside .link {
+  color: #ffab8e;
+  font-size: 15px;
+}
+.instructions ol {
+  padding: 0;
+  list-style: none;
+  counter-reset: item;
+}
+.instructions li {
+  counter-increment: item;
+  padding-left: 46px;
+  position: relative;
+}
+.instructions li + li {
+  border-top: 1px solid var(--line);
+  padding-top: 26px;
+  margin-top: 26px;
+}
+.instructions li:before {
+  content: counter(item, decimal-leading-zero);
+  position: absolute;
+  left: 0;
+  color: var(--burn);
+  font-weight: 650;
+  line-height: 30px;
+}
+.instructions h2 {
+  font-size: clamp(21px, 2vw, 24px);
+  letter-spacing: -0.025em;
+  line-height: 1.3;
+}
+.instructions p {
+  color: var(--muted);
+  margin-top: 10px;
+  line-height: 1.85;
+}
+.manual .next {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  justify-content: space-between;
+  margin: 44px 0;
+  border-top: 1px solid var(--line);
+  padding-top: 24px;
+}
+@media (max-width: 860px) {
+  .instructions {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .instructions aside {
+    grid-column: 1;
+    position: static;
+  }
+  .instructions li {
+    padding-left: 0;
+  }
+  .instructions h2 {
+    padding-left: 36px;
+  }
+  .instructions aside h2 {
+    padding-left: 0;
+  }
+}

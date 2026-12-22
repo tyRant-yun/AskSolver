@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>River poker solver tutorial | Ranges, bet sizes and EV · Riverline</title>
+<meta name="description" content="Solve AA and QQ against KK on the river. Enter weighted ranges, build a half-pot bet, read action EV and compare three bet sizes in a second example.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/riverline/en/quick-start/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/riverline/quick-start/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/riverline/en/quick-start/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/riverline/quick-start/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Riverline">
+<meta property="og:url" content="https://tyrant-yun.github.io/riverline/en/quick-start/">
+<meta property="og:title" content="River poker solver tutorial | Ranges, bet sizes and EV · Riverline">
+<meta property="og:description" content="Solve AA and QQ against KK on the river. Enter weighted ranges, build a half-pot bet, read action EV and compare three bet sizes in a second example.">
+<meta property="og:image" content="https://tyrant-yun.github.io/riverline/media/share-en.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/riverline/media/share-en.png">
+<link rel="icon" href="../../media/riverline.svg" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"Riverline","item":"https://tyrant-yun.github.io/riverline/en/"},{"@type":"ListItem","position":2,"name":"Study pocket aces on the river","item":"https://tyrant-yun.github.io/riverline/en/quick-start/"}]}</script>
+</head>
+<body class="manual">
+<header><div class="wrap bar">
+<a class="brand" href="../"><img src="../../media/riverline.svg" alt="" width="33" height="33">riverline</a>
+<a class="lang" href="../../quick-start/" hreflang="zh-Hans">中文</a>
+</div></header>
+<main class="wrap">
+<div class="trail"><a href="../">Home</a>　/　Guides</div>
+<h1>Study pocket aces on the river</h1>
+<div class="instructions">
+<aside><h2>River setup</h2>
+<div class="board"><span class="c">2♣</span><span class="d">3♦</span><span class="h">7♥</span><span class="s">9♠</span><span class="c">J♣</span></div>
+<p>Pot 2 bb　Effective 10 bb</p>
+<p>OOP</p><code>AcAd:100,QcQd:50</code><p>IP</p><code>KcKd:100</code>
+<a class="link" href="../../examples/river-ranges.txt">Open range text</a></aside>
+<ol><li><h2>Enter two ranges</h2><p>Start a heads-up river study in 局面与双方范围. Set the pot to 2 bb and the effective stack to 10 bb. Enter separate ranges for the out-of-position (OOP) and in-position (IP) players.</p><p>QcQd:50 gives Q♣Q♦ half weight in the input range. You will read the betting frequency after solving.</p></li><li><h2>Allow one half-pot bet</h2><p>In 行动树 set the OOP river bet to 50% (1 bb). Leave the IP bet after a check and both raise menus empty. In 计算 choose CPU, run preflight (预检资源), then solve and save (开始分析并保存).</p></li><li><h2>Follow the bet to KK</h2><p>Select AA and QQ in the grid. Compare check and bet frequencies and the EV of each action. Follow the 1 bb bet to see how KK calls or folds. Reopen the saved result from 打开研究.</p></li><li><h2>Try three bet sizes</h2><p>Start a separate no-rake river study on Q♥ 8♥ 5♣ 2♠ J♦ with 10 bb in the pot and 30 bb effective. Use the ranges below. Allow OOP to bet 33%, 75% or 125% and IP to bet 75% after a check. Disable raises.</p><p>In the recorded CPU example, IP calls across the whole range at 72.8%, 54.7%, 41.5% respectively. These results apply only to these inputs.</p><p><a class="link" href="../../media/OOP.txt">OOP · 377</a>　<a class="link" href="../../media/IP.txt">IP · 264</a>　<a class="link" href="../../media/case.json">Inputs</a>　<a class="link" href="../#case">Compare grids</a></p></li></ol>
+</div>
+<div class="next"><a class="link" href="../">← Home</a><a class="link" href="../windows/">Install and update →</a></div>
+</main>
+</body></html>
