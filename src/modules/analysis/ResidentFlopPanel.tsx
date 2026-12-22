@@ -5,6 +5,8 @@ import { WorkbenchGuide } from "./WorkbenchGuide";
 import { ResidentProgressPanel } from "./ResidentProgress";
 import type { ResidentProgress } from "../../../runtime/engines/resident-progress";
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
+import { url } from "./study-file-info";
+import { trial } from "./compact-api";
 import { Board } from "../../shared/ui";
 import { connectAnalysis } from "./client";
 import type { StudyDraft } from "./study-templates";
@@ -43,6 +45,8 @@ export function ResidentFlopPanel({
   const [source, setSource] = useState<ResidentCatalog[number]>(),
     [cap, setCap] = useState("4096"),
     [mainline, setMainline] = useState(false),
+    [canWriteFull, setCanWriteFull] = useState(false),
+    [full, setFull] = useState(false),
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
     [rounds, setRounds] = useState("64"),
@@ -56,6 +60,7 @@ export function ResidentFlopPanel({
       .then((c) => {
         if (current) {
           setMainline(c.residentDcfr === true);
+          setCanWriteFull(trial && c.residentDirectFull === true);
           setDcfr(c.residentDcfr === true);
         }
       })
@@ -96,7 +101,16 @@ export function ResidentFlopPanel({
   function open(key: ResidentKey) {
     onOpen({ id: key.id, manifest: key.manifest });
   }
-  const config = JSON.stringify([source?.id, draft, cap, rounds, goal, dcfr]);
+  const directFull = canWriteFull && dcfr && !source && !reuse && full;
+  const config = JSON.stringify([
+    source?.id,
+    draft,
+    cap,
+    rounds,
+    goal,
+    dcfr,
+    directFull,
+  ]);
   async function submit(op: "plan" | "solve") {
     if (disabled || busy) return;
     setBusy(true);
@@ -108,7 +122,7 @@ export function ResidentFlopPanel({
     try {
       const request = gpuRequest(draft, source, rounds, cap, dcfr, goal);
       if (op === "plan") {
-        const r = await residentRequest<GpuPlan>({ op, request });
+        const r = await residentRequest<GpuPlan>({ op, request, directFull });
         setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
@@ -119,16 +133,17 @@ export function ResidentFlopPanel({
         const update = (state: ResidentProgress) =>
           setRunning({ started, state });
         update({ stage: "preflight", rounds: 0, limit: Number(rounds) });
-        open(
-          await residentRequest<ResidentKey>(
-            {
-              op,
-              request,
-              originalRanges: source ? undefined : residentRanges(draft),
-            },
-            update,
-          ),
+        const result = await residentRequest<ResidentKey | { study: string }>(
+          {
+            op,
+            request,
+            directFull,
+            originalRanges: source ? undefined : residentRanges(draft),
+          },
+          update,
         );
+        if ("study" in result) location.assign(url(result.study));
+        else open(result);
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "GPU 请求失败。");
@@ -230,6 +245,26 @@ export function ResidentFlopPanel({
           />
         </label>
       </fieldset>
+      {canWriteFull && !reuse && !source && (
+        <div className={s.output}>
+          <label>
+            保存方式
+            <select
+              aria-label="GPU 保存方式"
+              disabled={!dcfr || busy}
+              value={directFull ? "full" : "rlp"}
+              onChange={(e) => setFull(e.target.value === "full")}
+            >
+              <option value="rlp">保留策略源档 RLP</option>
+              <option value="full">直接生成研究档 S3 Full</option>
+            </select>
+          </label>
+          <small>
+            Full 直接入库。需要参考锁或 GPU 工作区时请选择
+            RLP，之后仍可生成研究档。
+          </small>
+        </div>
+      )}
       <p>
         {goal && Number(rounds) > checkpointStride(Number(rounds))
           ? "每 " +
@@ -241,26 +276,6 @@ export function ResidentFlopPanel({
       </p>
       {!mainline && <p role="alert">请更新 GPU 引擎后再求解或重算旧档。</p>}
 
-      {plan && (
-        <dl className="resource-plan">
-          <dt>公共节点</dt>
-          <dd>{plan.nodes.toLocaleString()}</dd>
-          <dt>预计显存</dt>
-          <dd>{plan.requiredMiB} MiB</dd>
-          <dt>可用显存预算</dt>
-          <dd>{plan.availableMiB} MiB</dd>
-          <dt>预计策略大小</dt>
-          <dd>{plan.archiveMiB} MiB</dd>
-        </dl>
-      )}
-      {message && (
-        <strong
-          role="status"
-          className={planned === config ? "plan-ok" : undefined}
-        >
-          {message}
-        </strong>
-      )}
       <div className="cs-row gpu-actions">
         {mainline && (
           <button
@@ -280,7 +295,39 @@ export function ResidentFlopPanel({
 
         <WorkbenchGuide topic="gpu" label="求解说明" />
       </div>
-      {running && <ResidentProgressPanel {...running} />}
+      {plan && (
+        <dl className="resource-plan">
+          <dt>公共节点</dt>
+          <dd>{plan.nodes.toLocaleString()}</dd>
+          <dt>预计显存</dt>
+          <dd>{plan.requiredMiB} MiB</dd>
+          <dt>可用显存预算</dt>
+          <dd>{plan.availableMiB} MiB</dd>
+          <dt>{directFull ? "预计 Full 大小" : "预计策略大小"}</dt>
+          <dd>{plan.archiveMiB} MiB</dd>
+        </dl>
+      )}
+      {plan && dcfr && (
+        <small>
+          私牌共享与到达缓冲
+          {plan.handSharing
+            ? "节省 " + plan.layoutSavedMiB?.toFixed(1) + " MiB"
+            : "未启用"}
+          {plan.minimumCommitMiB &&
+            " · 编码最低提交余量 " + plan.minimumCommitMiB + " MiB"}
+        </small>
+      )}
+      {message && (
+        <strong
+          role="status"
+          className={planned === config ? "plan-ok" : undefined}
+        >
+          {message}
+        </strong>
+      )}
+      {running && (
+        <ResidentProgressPanel {...running} directFull={directFull} />
+      )}
       <details>
         <summary>计算条件与质量</summary>
         <p>

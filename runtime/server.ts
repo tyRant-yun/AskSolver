@@ -77,7 +77,30 @@ export function startRuntime(
       for(const error of service.real.discoverResidentStudies(library)) console.warn("Local solver bundle was not loaded:",error);
     } catch (error) { console.warn("Local solver library unavailable:",error instanceof Error?error.message:String(error)); }
   }
-  const resident = options.residentFlop && !options.toolAllowlist ? residentApi(options.residentFlop, directory,dir=>studies.addGpu(dir)) : undefined;
+  const direct =
+    cpu &&
+    options.residentFlop?.sourceCommit &&
+    options.residentFlop.evaluationRoot
+      ? {
+          catalog: cpu.catalog,
+          host: cpu.host,
+          acquire: cpu.acquire,
+          open: async (digest: string) => {
+            const entry = cpu.find(digest);
+            if (!entry) throw Error("CUDA_REOPEN_FAILED");
+            await studies.trial(entry, cpu.host);
+          },
+        }
+      : undefined;
+  const resident =
+    options.residentFlop && !options.toolAllowlist
+      ? residentApi(
+          options.residentFlop,
+          directory,
+          (dir) => studies.addGpu(dir),
+          direct,
+        )
+      : undefined;
   const referenceToken = randomUUID();
   const offlineTurn = (() => {
     if (options.toolAllowlist) return undefined;
@@ -411,6 +434,7 @@ export function startRuntime(
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
+          ...(direct ? {residentDirectFull:true}:{}),
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),

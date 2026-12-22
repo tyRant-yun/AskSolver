@@ -36,6 +36,11 @@ def validate(path, digest, *, fresh=False):
         if version == "s1" and meta.get("scope") != "complete-subtree":
             raise ValueError("expected S1 subtree")
         backend = "CPU" if p.get("backend")=="compact-cpu" else "GPU" if p.get("trainingLayout") or p.get("algorithm")=="alternating-dcfr-1.5-0-2-f32/1" else "Study"
+        if p.get("producer") == "gpu-direct-full/1" and p.get("quality", {}).get("method") == "physical-fp64/1":
+            pct = p["quality"]["halfPct"]
+            target = p.get("targetHalfPct")
+            p = dict(p, halfCbb=pct*meta["spec"]["pot"]/100, scoreSource="physical",
+                     targetMet=None if target is None else pct <= target)
         return dict(board=root["board"], gameId=meta["gameId"], nodes=p["nodes"],
                     source=backend, scoreSource=p.get('scoreSource'),
                     solverTargetMet=p.get('solverTargetMet'),

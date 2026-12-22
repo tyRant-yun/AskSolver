@@ -120,12 +120,12 @@ export function compactTrial(config: TrialPin, data: string) {
     threads?: number;
     bits?: number;
   };
-  let reading = false;
+  let reading = false, gpuWriting = false;
   let active = false,
     current = "",
     state: Event = { stage: "idle" };
   const cancel = () => {
-    if (active && current) writeFileSync(join(current, "cancel"), "1");
+    if (active && current && existsSync(current)) writeFileSync(join(current, "cancel"), "1");
   };
   function launch(request: Record<string, unknown>, work: string) {
     return new Promise<Event>((resolveJob, reject) => {
@@ -280,7 +280,7 @@ export function compactTrial(config: TrialPin, data: string) {
     }
     if (r.action === "status") return state;
     if (r.action === "cancel") {
-      if (r.id === state.id) cancel();
+      if (!gpuWriting && r.id === state.id) cancel();
       return state;
     }
     if (r.action === "plan" || r.action === "run") {
@@ -340,6 +340,16 @@ export function compactTrial(config: TrialPin, data: string) {
   return {
     request,
     host,
+    catalog,
+    acquire(dir: string) {
+      if (active) throw Error("CUDA_BUSY");
+      gpuWriting = active = true;
+      current = dir;
+      return () => {
+        current = "";
+        gpuWriting = active = false;
+      };
+    },
     cancel,
     async close() {
       cancel();

@@ -9,6 +9,7 @@ export type Connection = {
   residentFlop?: boolean;
   residentRiverBinary16?: boolean;
   residentDcfr?: boolean;
+  residentDirectFull?: boolean;
   residentIssue?: "python" | "driver";
   apiBase?: string;
 };

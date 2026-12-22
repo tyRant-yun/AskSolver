@@ -219,3 +219,17 @@
 .archives b {
   color: var(--accent);
 }
+
+.output {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 12px;
+  align-items: center;
+}
+.output select {
+  width: 100%;
+  min-width: 0;
+}
+@media (max-width: 700px) {
+  .output { grid-template-columns: 1fr; }
+}

@@ -1,3 +1,7 @@
+import { verifySources } from "./resident-evaluation.ts";
+import { checkCapacity, fullPlan, fullFields, verifyDirect, publishFull, type FullLibrary } from "./resident-full.ts";
+import { rm } from "node:fs/promises";
+import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { residentReader } from "./resident-reader.ts";
 import {
@@ -132,7 +136,7 @@ export function freezeResidentFlop(raw: unknown) {
   });
   if (Buffer.byteLength(wire) > 512 * 1024) throw Error("CUDA_INPUT_TOO_LARGE");
   return {
-    wire,
+    wire, pot,
     inputSha256: hash(wire),
     vramCapBytes,
     averageStorage,
@@ -208,10 +212,11 @@ function checkStorage(
   )
     throw Error("CUDA_AVERAGE_STORAGE_MISMATCH");
 }
-export function residentAdmission(raw: unknown, plan: Frozen) {
+export function residentAdmission(raw: unknown, plan: Frozen, full=false) {
   const data = preflight
     .extend({ admission: z.literal("estimated"), availableBytes: positive })
     .parse(raw);
+  if ((data.policyExport==="gpu-direct-full/1")!==full) throw Error("CUDA_LAYOUT_MISMATCH");
   checkStorage(data, plan.averageStorage);
   checkLayout(plan.algorithm, data);
   const available = Math.min(
@@ -230,6 +235,7 @@ export function residentAdmission(raw: unknown, plan: Frozen) {
 }
 
 const receiptSchema = preflight.extend({
+  policyExport: z.literal("physical-pipeline/1").optional(),
   manifestSha256: digest,
   buildSha256: digest,
   algorithm: z.enum([cfr, dcfr, historicalDcfr]),
@@ -307,10 +313,20 @@ async function runWorker(
   args: string[],
   progress?: { send: ProgressSink; limit: number; nodes: number },
 ) {
+  const direct = args.includes("--direct-full");
+  if (direct) {
+    if (!install.evaluationRoot) throw Error("CUDA_EVAL_UNAVAILABLE");
+    await verifySources(install.evaluationRoot);
+  }
   const child = run(
     install.python,
     [
-      ...workerCli(install.worker, !!progress, !!install.sourceCommit && args[0] === "solve"),
+      ...workerCli(
+        install.worker,
+        !!progress,
+        direct || (!!install.sourceCommit && args[0] === "solve"),
+        direct ? install.evaluationRoot : undefined,
+      ),
       ...args,
     ],
     {
@@ -335,6 +351,12 @@ async function runWorker(
         const err = JSON.parse(raw);
         if (err?.protocol === protocol && err.ok === false) {
           reason = err.code;
+          if (direct && typeof err.message === "string") {
+            if (err.message.includes("quality target missed"))
+              reason = "quality";
+            if (err.message.includes("host commit")) reason = "commit";
+            if (/disk|byte limit/.test(err.message)) reason = "disk";
+          }
           if (args[0] === "preflight" && reason === "gpu-out-of-memory")
             return { stdout: raw };
         }
@@ -343,11 +365,17 @@ async function runWorker(
       }
     }
     throw Error(
-      reason === "gpu-out-of-memory"
-        ? "CUDA_OVER_BUDGET"
-        : reason === "timeout"
-          ? "CUDA_TIMEOUT"
-          : "CUDA_WORKER_FAILED",
+      reason === "quality"
+        ? "CUDA_FULL_QUALITY"
+        : reason === "commit"
+          ? "CUDA_FULL_MEMORY"
+          : reason === "disk"
+            ? "CUDA_FULL_DISK"
+            : reason === "gpu-out-of-memory"
+              ? "CUDA_OVER_BUDGET"
+              : reason === "timeout"
+                ? "CUDA_TIMEOUT"
+                : "CUDA_WORKER_FAILED",
     );
   });
   const reply = JSON.parse(stdout);
@@ -456,6 +484,19 @@ export async function solveResidentFlop(
   send?: ProgressSink,
   openSession?: (archive: string, manifest: string) => Promise<unknown>,
 ) {
+  const result = await solveJob(install, raw, directory, send, openSession);
+  if ("study" in result) throw Error("CUDA_INVALID_REPLY");
+  return result;
+}
+
+async function solveJob(
+  install: Installation,
+  raw: unknown,
+  directory: string,
+  send?: ProgressSink,
+  openSession?: (archive: string, manifest: string) => Promise<unknown>,
+  full?: FullLibrary,
+) {
   const plan = freezeResidentFlop(raw);
   send?.({ stage: "preflight", rounds: 0, limit: plan.rounds });
   if (
@@ -469,9 +510,12 @@ export async function solveResidentFlop(
   await verifyInstall(install);
   await mkdir(directory, { recursive: false });
   const input = join(directory, "frozen.json"),
-    archive = join(directory, "policy.rlp");
+    archive = full
+      ? join(full.catalog.library, basename(directory) + ".rls")
+      : join(directory, "policy.rlp");
   const flags = [
     ...layoutArgs(plan.algorithm),
+    ...(full ? ["--direct-full"] : []),
     "--cap",
     String(plan.vramCapBytes),
     "--timeout",
@@ -491,7 +535,12 @@ export async function solveResidentFlop(
       ...flags,
     );
     if (!admission.ok) throw Error("CUDA_OVER_BUDGET");
-    check = residentAdmission(admission, plan);
+    check = residentAdmission(admission, plan, !!full);
+    if (full) {
+      const estimate = z.object(fullPlan).parse(admission);
+      checkCapacity(full.catalog.library, estimate.fullPlan.archiveBytes);
+      check = { ...check, ...estimate };
+    }
   } catch (error) {
     await unlink(input);
     await rmdir(directory);
@@ -505,7 +554,9 @@ export async function solveResidentFlop(
     ["solve", input, archive, ...trainingArgs(plan), ...flags],
     send && install.sourceCommit ? { send, ...stats } : undefined,
   );
-  const r = receiptSchema.parse(solved),
+  const r = full
+      ? receiptSchema.extend(fullFields).parse(solved)
+      : receiptSchema.parse(solved),
     m = r.memory;
   checkStorage(r, plan.averageStorage, r.gpu.state_bytes);
   checkLayout(plan.algorithm, r, r.gpu.state_bytes);
@@ -518,7 +569,11 @@ export async function solveResidentFlop(
     r.buildSha256 !== install.buildSha256 ||
     r.inputSha256 !== plan.inputSha256 ||
     !isDeepStrictEqual(r.trainingLayout, check.trainingLayout) ||
-    (!plan.averageStorage && !r.trainingLayout && r.fp32TableBytes !== r.gpu.state_bytes) ||
+    !isDeepStrictEqual(r.layoutSelection, check.layoutSelection) ||
+    r.policyExport !== check.policyExport ||
+    (!plan.averageStorage &&
+      !r.trainingLayout &&
+      r.fp32TableBytes !== r.gpu.state_bytes) ||
     r.limitBytes !== plan.vramCapBytes ||
     r.device.uuid !== check.device.uuid ||
     r.publicNodes !== check.publicNodes ||
@@ -531,7 +586,7 @@ export async function solveResidentFlop(
     r.gpu.owned > r.estimatedGpuBufferBytes ||
     m.nonlocal_peak > m.nonlocal_base ||
     m.local_peak > plan.vramCapBytes ||
-    m.local_floor < r.gpu.owned ||
+    (!full && m.local_floor < r.gpu.owned) ||
     m.local_floor > m.local_peak
   )
     throw Error("CUDA_RESIDENCY_OR_IDENTITY_FAILED");
@@ -541,6 +596,26 @@ export async function solveResidentFlop(
     reachedTarget: r.stopReason === "gpu-checkpoint-target",
   };
   send?.({ ...final, stage: "verify" });
+  if (full) {
+    const result = verifyDirect(solved, plan.targetHalfPct);
+    const expected = z.object(fullPlan).parse(check);
+    if (
+      expected.encoderSha256 !== result.encoderSha256 ||
+      !isDeepStrictEqual(expected.fullPlan, result.fullPlan) ||
+      hash(await readFile(input)) !== plan.inputSha256
+    )
+      throw Error("CUDA_FULL_INVALID");
+    send?.({ ...final, stage: "open" });
+    return publishFull(
+      full,
+      archive,
+      result,
+      r.trainingLayout,
+      plan.pot,
+      plan.targetHalfPct,
+    );
+  }
+  const policy = receiptSchema.parse(r);
   const opened = receiptSchema.parse(
     openSession
       ? await openSession(archive, r.manifestSha256)
@@ -563,8 +638,9 @@ export async function solveResidentFlop(
   });
   send?.({ ...final, stage: "open" });
   return {
-    receipt: r,
-    query: (path: Step[], start = 0) => query(install, archive, r, path, start),
+    receipt: policy,
+    query: (path: Step[], start = 0) =>
+      query(install, archive, policy, path, start),
   };
 }
 const replay = z
@@ -627,11 +703,11 @@ const command = z.discriminatedUnion("op", [
     })
     .strict(),
   z
-    .object({ op: z.literal("plan"), request: z.union([request, replay]) })
+    .object({ op: z.literal("plan"), directFull:z.boolean().optional(), request: z.union([request, replay]) })
     .strict(),
   z
     .object({
-      op: z.literal("solve"),
+      op: z.literal("solve"), directFull:z.boolean().optional(),
       request: z.union([request, replay]),
       originalRanges: originalRanges.optional(),
     })
@@ -666,7 +742,12 @@ function summary(id: string, r: Receipt) {
 }
 export type ResidentView = ReturnType<typeof view>;
 
-async function estimate(install: Installation, raw: unknown, folder: string) {
+async function estimate(
+  install: Installation,
+  raw: unknown,
+  folder: string,
+  full?: FullLibrary,
+) {
   const plan = freezeResidentFlop(raw);
   if (!install.sourceCommit || plan.averageStorage)
     throw Error("CUDA_SCHEDULE_UNAVAILABLE");
@@ -681,13 +762,14 @@ async function estimate(install: Installation, raw: unknown, folder: string) {
       "preflight",
       file,
       ...layoutArgs(plan.algorithm),
+      ...(full ? ["--direct-full"] : []),
       "--cap",
       String(plan.vramCapBytes),
       "--timeout",
       String(plan.timeout),
     );
     const result = rawReply.ok
-      ? residentAdmission(rawReply, plan)
+      ? residentAdmission(rawReply, plan, !!full)
       : preflight
           .extend({
             availableBytes: z.number().int(),
@@ -707,14 +789,26 @@ async function estimate(install: Installation, raw: unknown, folder: string) {
       !result.fp32TableBytes
     )
       throw Error("CUDA_PREFLIGHT_REJECTED");
+    const budget = full ? z.object(fullPlan).parse(rawReply) : undefined;
+    if (full && budget)
+      checkCapacity(full.catalog.library, budget.fullPlan.archiveBytes);
     return {
       supported: rawReply.ok === true,
+      layoutSavedMiB: (result.layoutSelection?.netBytesSaved ?? 0) / MiB,
+      handSharing: !!result.trainingLayout?.riverHandMapping,
+      minimumCommitMiB: budget
+        ? Math.ceil(
+            (budget.fullPlan.taskBytes + budget.fullPlan.reserveBytes) / MiB,
+          )
+        : undefined,
       nodes: result.publicNodes,
       availableMiB: Math.max(0, Math.floor(available / MiB)),
       requiredMiB: Math.ceil(
         (result.estimatedGpuBufferBytes + result.runtimeMarginBytes) / MiB,
       ),
-      archiveMiB: Math.ceil(result.fp32TableBytes / (2 * MiB)),
+      archiveMiB: Math.ceil(
+        (budget?.fullPlan.archiveBytes ?? result.fp32TableBytes / 2) / MiB,
+      ),
     };
   } finally {
     await unlink(file);
@@ -779,13 +873,14 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
     throw Error("CUDA_REOPEN_FAILED");
   return restored;
 }
-// Solver #39 changes when banks are audited, not the RLP format. Only this
-// previous pinned producer has the same reader, kernels and physical layout.
+// Historical desktop producers with the same physical RLP reader and layout.
 // The worker must still authenticate the manifest, input and requested banks.
 function canReadPolicy(install: Installation, producer: string) {
   return producer === install.buildSha256 ||
-    (install.sourceCommit === "1b76258357e59e7d560677fc1330608f7188faec" &&
-     producer === "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949");
+    (install.sourceCommit === mainlineWorkerSource && [
+      "80ac460b47822cf00ba2d0d97e1baa1144abef57dd0f21440b84b772efaacf0a",
+      "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949",
+    ].includes(producer));
 }
 
 async function catalog(folder: string, install: Installation) {
@@ -845,7 +940,7 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 };
 
 // RLP remains immutable. The optional fixed-policy study has its own receipt.
-export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>) {
+export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>, library?:FullLibrary) {
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
   const pages = new Map<string, ResidentPage>();
@@ -883,11 +978,27 @@ export function residentApi(install: Installation, workspace: string, registerSt
           "input" in cmd.request
             ? cmd.request
             : await replayInput(folder, cmd.request);
-        if (cmd.op === "plan") return await estimate(install, current, folder);
+        const full=cmd.directFull ? library : undefined;
+        if(cmd.directFull && (!full || !("input" in cmd.request) || current.profile!=="resident-flop-dcfr/1"))
+          throw Error("CUDA_EVAL_UNAVAILABLE");
+        if (cmd.op === "plan") return await estimate(install, current, folder,full);
         if (cmd.originalRanges) checkRanges(cmd.originalRanges, current.input);
         reader?.close();
         const id = randomUUID();
         await mkdir(folder, { recursive: true });
+        if(full){
+          const job=join(full.catalog.home,"jobs",id);
+          const release=full.acquire(job);
+          try {
+            return await solveJob(install,current,job,send,undefined,full);
+          } finally {
+            try {
+              if (!existsSync(join(full.catalog.home,"gpu-publish.json")))
+                await rm(join(full.catalog.library,id+".rls"),{force:true});
+              await rm(job,{recursive:true,force:true});
+            } finally { release(); }
+          }
+        }
         const result = await solveResidentFlop(
           install,
           current,
