@@ -6,6 +6,7 @@ import { ResidentProgressPanel } from "./ResidentProgress";
 import type { ResidentProgress } from "../../../runtime/engines/resident-progress";
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
 import { url } from "./study-file-info";
+import { trial } from "./compact-api";
 import { Board } from "../../shared/ui";
 import { connectAnalysis } from "./client";
 import type { StudyDraft } from "./study-templates";
@@ -59,7 +60,7 @@ export function ResidentFlopPanel({
       .then((c) => {
         if (current) {
           setMainline(c.residentDcfr === true);
-          setCanWriteFull(c.residentDirectFull === true);
+          setCanWriteFull(trial && c.residentDirectFull === true);
           setDcfr(c.residentDcfr === true);
         }
       })
