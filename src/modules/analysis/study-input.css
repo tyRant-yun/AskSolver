@@ -602,11 +602,13 @@
   }
 }
 
-.riverline-study .study-files.compact-shelf .cs-row button.open-policy,
-.study-files.compact-shelf .cs-row button.open-policy {
+.riverline-study.riverline-hu-product[data-hu-visual]
+  .study-drawer
+  .study-files.compact-shelf
+  .cs-row
+  button.open-policy:enabled {
   background: #203047 !important;
   color: white !important;
-  -webkit-text-fill-color: white !important;
   border-color: #203047 !important;
 }
 .study-files .file-subline {
