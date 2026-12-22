@@ -13,7 +13,41 @@ import {
 import { comparison } from "../../runtime/engines/resident-workspace.ts";
 import { compactFrame } from "../../src/modules/analysis/cpu-adapter.ts";
 import { residentSettings } from "../../src/modules/analysis/gpu-adapter.ts";
-import { newStudyDraft } from "../../src/modules/analysis/study-draft.ts";
+import {
+  initialStudyDraft,
+  newStudyDraft,
+  restoreStudyDraft,
+} from "../../src/modules/analysis/study-draft.ts";
+
+test("fresh studies default to two 2.5x raises, older menus keep their original settings", () => {
+  const request = residentSettings(newStudyDraft, 4, 2048, true, "");
+  const game = JSON.parse(freezeResidentFlop(request).wire);
+  assert.deepEqual(game.raiseCaps, { flop: 2, turn: 2, river: 2 });
+  for (const street of ["flop", "turn", "river"] as const) {
+    assert.deepEqual(
+      game.streetMenus[street].map((s: { raise: string }) => s.raise),
+      ["2.5x", "2.5x"],
+    );
+  }
+  assert.deepEqual(compactFrame(newStudyDraft).split("\n").slice(7, 10), [
+    "2/3300,7500/3300,7500/25000x/25000x",
+    "2/5000,10000/5000,10000/25000x/25000x",
+    "2/5000,10000/5000,10000/25000x/25000x",
+  ]);
+  const legacy = structuredClone(initialStudyDraft.streetMenus);
+  legacy.turn[0].raise = "@1:60%";
+  legacy.turn[1].raise = "@1:3x";
+  legacy.river[0].raise = "@0:75%";
+  legacy.river[1].raise = "@0:";
+  assert.deepEqual(
+    restoreStudyDraft({ streetMenus: JSON.stringify(legacy) }).streetMenus,
+    legacy,
+  );
+  assert.deepEqual(
+    restoreStudyDraft({}).streetMenus,
+    initialStudyDraft.streetMenus,
+  );
+});
 
 function draft() {
   const study = structuredClone(newStudyDraft);
