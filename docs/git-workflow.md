@@ -20,4 +20,4 @@
 
 ## 历史与恢复
 
-旧批次、标签和此前分支约定见[历史Git记录](archive/2026-11-27/entrypoints/git-workflow.before-consolidation.md)。“demo/development为后续入口”等语句只描述当时安排。回看时优先新分支/worktree或 `git show`，不修改运行数据。
+旧批次、标签和此前分支约定见[历史Git记录](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/entrypoints/git-workflow.before-consolidation.md)。“demo/development为后续入口”等语句只描述当时安排。回看时优先新分支/worktree或 `git show`，不修改运行数据。

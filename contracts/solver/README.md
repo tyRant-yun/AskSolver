@@ -15,4 +15,4 @@
 
 `real_turn_solution_query`读取schema3–6的类型化路径；schema5显式使用 `hu-flop/5` 及三街bets；宽范围另用 `hu-flop/6`，旧模型不扩限。产品为存档兼容沿用案例 `.turn` 容器，旧数字河牌路径保持原义。只读取节点、组合页与聚合，整树不进入快照/Agent上下文。
 
-当前边界见[状态](../../docs/current-status.md)，数值门见[基准](../../benchmarks/solver/README.md)。原单下注/六节点假设和历次工具数量见[历史合同](../../docs/archive/2026-11-27/entrypoints/solver-contracts.before-consolidation.md)。
+当前边界见[状态](../../docs/current-status.md)，数值门见[基准](../../benchmarks/solver/README.md)。原单下注/六节点假设和历次工具数量见[历史合同](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/entrypoints/solver-contracts.before-consolidation.md)。

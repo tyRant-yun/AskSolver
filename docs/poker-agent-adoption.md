@@ -24,4 +24,4 @@
 
 116个受跟踪业务Python文件AST解析零语法错误；[静态审计](architecture/poker-agent-source-audit-2026-11-27.json)保留模块摘要。旧项目要求Python `>=3.13,<3.14`，机器仅列出3.14.3，本轮没有启动旧产品或重跑其测试，未读取`.env`或调用模型。
 
-原仓库、公开GitHub历史与冻结Bot来源保留，尚未整仓merge。旧项目声明AGPL-3.0-or-later，采用时保留来源和第三方记录。[完整拆仓研究](archive/2026-11-27/riverline-repository-organization-2026-11-27.md)是历史依据，当前任务由[开发计划](development-plan.md)维护。
+原仓库、公开GitHub历史与冻结Bot来源保留，尚未整仓merge。旧项目声明AGPL-3.0-or-later，采用时保留来源和第三方记录。[完整拆仓研究](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/riverline-repository-organization-2026-11-27.md)是历史依据，当前任务由[开发计划](development-plan.md)维护。
