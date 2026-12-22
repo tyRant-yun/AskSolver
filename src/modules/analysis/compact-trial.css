@@ -1,5 +1,5 @@
 .riverline-study .compact-run,
-.riverline-study .compact-shelf {
+:is(.riverline-study, .resident-tools) .compact-shelf {
   display: flex;
   flex-direction: column;
   gap: 14px;
@@ -13,7 +13,7 @@
 }
 .riverline-study .compact-run select,
 .riverline-study .compact-run input,
-.riverline-study .compact-shelf input {
+:is(.riverline-study, .resident-tools) .compact-shelf input {
   box-sizing: border-box;
   width: 100%;
   min-width: 0;
@@ -33,22 +33,22 @@
   gap: 5px;
   min-width: 0;
 }
-.riverline-study .cs-row {
+:is(.riverline-study, .resident-tools) .cs-row {
   display: flex;
   align-items: center;
   gap: 6px;
   flex-wrap: wrap;
   justify-content: flex-end;
 }
-.riverline-study .cs-row > :first-child {
+:is(.riverline-study, .resident-tools) .cs-row > :first-child {
   margin-right: auto;
 }
-.riverline-study .cs-row input {
+:is(.riverline-study, .resident-tools) .cs-row input {
   flex: 1;
   min-width: 110px;
 }
-.riverline-study .compact-shelf .cs-row a,
-.riverline-study .cs-row button.cc-primary:not(:disabled) {
+:is(.riverline-study, .resident-tools) .compact-shelf .cs-row a,
+:is(.riverline-study, .resident-tools) .cs-row button.cc-primary:not(:disabled) {
   background: #233047;
   color: white !important;
   -webkit-text-fill-color: white;
@@ -57,14 +57,14 @@
   border-radius: 6px;
   text-decoration: none;
 }
-.riverline-study .compact-shelf article {
+:is(.riverline-study, .resident-tools) .compact-shelf article {
   border: 1px solid #8196a951;
   padding: 12px;
   border-radius: 8px;
   display: grid;
   gap: 10px;
 }
-.riverline-study .compact-shelf small,
+:is(.riverline-study, .resident-tools) .compact-shelf small,
 .riverline-study .compact-run small {
   opacity: 0.8;
 }

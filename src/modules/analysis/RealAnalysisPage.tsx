@@ -2923,6 +2923,10 @@ function ResearchPage() {
           </section>
         )}
         <StudyLibraryTabs
+          openGpu={!practiceSource && !handStudy.handId ? (key) => {
+            setLibraryOpen(false);
+            showResident(key);
+          } : undefined}
           onTemplate={loadTemplate}
           onPreset={(player, weights) => {
             update(player, rangeText(weights));

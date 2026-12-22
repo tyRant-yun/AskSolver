@@ -5,12 +5,14 @@ import { studyTemplates, type StudyTemplate } from "./study-templates";
 import { callAnalysis, connectAnalysis } from "./client";
 import type { RangePreset, RangePresetSummary } from "./RangePresetControls";
 export function StudyLibraryTabs({
+  openGpu,
   sources,
   saved,
   onTemplate,
   onPreset,
   examples,
 }: {
+  openGpu?: (key: import('./gpu-adapter').ResidentKey) => void;
   sources: ReactNode;
   saved: ReactNode;
   examples: ReactNode;
@@ -72,7 +74,7 @@ export function StudyLibraryTabs({
           </button>
         ))}
       </nav>
-      {tab==="library"&&<TrialLibrary/>}
+      {tab==="library"&&<TrialLibrary openGpu={openGpu}/>}
       <div hidden={tab !== "sources"}>{sources}</div>
       {tab === "local-turn" && <OfflineTurnStudyList {...offline}/>}
       <div hidden={tab !== "templates"}>

@@ -116,10 +116,7 @@ export function ResidentTools({
         >
           <section className="resident-tools">
             {mode === "open" && (
-              <>
-                <TrialLibrary openGpu={key=>{setMode(undefined);onOpen(key)}}/>
-                <a href="/solver/real">打开其他研究</a>
-              </>
+              <TrialLibrary openGpu={key=>{setMode(undefined);onOpen(key)}}/>
             )}
             {mode === "save" && (
               <>

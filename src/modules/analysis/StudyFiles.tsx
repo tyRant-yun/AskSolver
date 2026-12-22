@@ -386,7 +386,7 @@ export function TrialLibrary({
               </span>
             </div>
             <div className="file-subline">
-              <Board cards={a.board} small /> {a.nodes.toLocaleString()} 节点　
+              <Board cards={a.board} small /> {a.nodes.toLocaleString()} 节点 ·{" "}
               {a.rounds} 轮{" "}
               {a.targetMet === false
                 ? "· 未达目标"
