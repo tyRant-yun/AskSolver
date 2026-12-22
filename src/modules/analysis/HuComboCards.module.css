@@ -1,0 +1,111 @@
+@layer study-layout {
+  .cards article[data-available="true"] {
+    isolation: isolate;
+    position: relative;
+  }
+
+  .cards article .paint {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: flex;
+    pointer-events: none;
+    border-radius: inherit;
+    overflow: hidden;
+  }
+
+  .paint > span,
+  .cards article .mix > span {
+    display: block;
+    flex: none;
+  }
+
+  .cards article .mix {
+    background: var(--rl-wash, #f1f4f7);
+    border-radius: 3px;
+    overflow: hidden !important;
+  }
+
+  .cards article .actions {
+    min-width: 0;
+    align-self: end;
+  }
+
+  .cards article .metrics,
+  .cards article .inspect {
+    font-variant-numeric: tabular-nums;
+  }
+
+  .cards article .equity {
+    display: inline-flex;
+    gap: 3px;
+    margin-inline-start: 4px;
+    white-space: nowrap;
+  }
+
+  .cards article .actions .action {
+    gap: 3px 6px;
+    align-items: baseline;
+    border-radius: 3px;
+    border-inline-start: 3px solid var(--combo-action-color);
+    padding-inline: 4px;
+    background: color-mix(
+      in srgb,
+      var(--combo-action-color) 17%,
+      var(--study-panel, #fff)
+    );
+    font-variant-numeric: tabular-nums;
+  }
+
+  .actionLabel {
+    min-width: 0;
+    white-space: normal;
+  }
+
+  .actionLabel small {
+    display: none;
+    font-size: 10px;
+    color: var(--study-muted, #536477);
+    white-space: nowrap;
+  }
+
+  .actionEv {
+    display: none;
+    font-size: 10px;
+    color: var(--study-text, #202c40);
+    white-space: nowrap;
+  }
+
+  @container combo-grid (min-width: 455px) and (min-height: 268px) {
+    .cards article .actions .action {
+      flex-wrap: wrap;
+    }
+    .cards article .actionEv {
+      display: inline;
+      margin-inline-start: auto;
+    }
+  }
+
+  @container combo-grid (min-width: 460px) and (min-height: 345px) {
+    :global(.hu-inspector) .cards:global([data-count="12"]) article .actions {
+      display: grid !important;
+    }
+  }
+
+  @container combo-grid (max-height: 439px) {
+    .cards:global([data-count="12"]) article .actions .action {
+      padding-block: 1px;
+      font-size: 11px;
+    }
+
+    .cards:global([data-count="12"]) article .actions .actionEv {
+      display: none;
+    }
+  }
+
+  @container combo-grid (min-width: 640px) and (min-height: 365px) {
+    .cards article .actionLabel small {
+      display: block;
+    }
+  }
+}

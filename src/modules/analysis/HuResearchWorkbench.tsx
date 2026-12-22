@@ -19,7 +19,9 @@ import {
 import type { ActionLineReach } from "./action-line-reach";
 import { postflopActionLineReach } from "./postflop-line-reach";
 import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
-import { HuComboSummary, HuInspectorMix } from "./HuComboSummary";
+import { HuComboSummary } from "./HuComboSummary";
+import { HuComboCards } from "./HuComboCards";
+import { formatNodeEv as ws, formatNodePercent as Cs } from "./combo-strategy";
 import { HuEquityBuckets, type HuEquitySelection } from "./HuEquityBuckets";
 import {
   emptyNodeFilters,
@@ -135,14 +137,6 @@ type Props = {
   onRefresh: () => void;
 };
 var Ss = (e: 0 | 1) => (e === 0 ? `OOP` : `IP`),
-  Cs = (e: number | null | undefined) =>
-    e == null || !Number.isFinite(e)
-      ? `—`
-      : e > 0 && e < 0.001
-        ? "<0.1%"
-        : `${(100 * e).toFixed(1)}%`,
-  ws = (e: number | null | undefined) =>
-    e == null || !Number.isFinite(e) ? `—` : `${e.toFixed(2)} bb`,
   Ts: [Tab, string][] = [
     [`strategy`, `策略`],
     ["ranges", "详情"],
@@ -838,66 +832,15 @@ export function HuResearchWorkbench(e: Props) {
           </tbody>
         </table>
       )}
-      <div
-        className="hu-combos"
-        data-count={items.length}
-        data-live={usable.length}
-      >
-        {items.map((item) => (
-          <article
-            key={item.combo}
-            data-blocked={item.blocked}
-            data-available={item.reachable === true}
-          >
-            <ComboCards combo={item.combo} />
-            <span
-              title={
-                item.reachable
-                  ? "该组合在此节点的条件占比"
-                  : (item.reason ?? undefined)
-              }
-            >
-              {item.reachable ? (
-                <>
-                  <span className="combo-qualifier">条件</span>占比{" "}
-                  {Cs(item.row?.conditionalProbability)}
-                </>
-              ) : (
-                item.reason
-              )}
-              {item.reachable &&
-                !e.preflop &&
-                item.row?.equity != null &&
-                Number.isFinite(item.row.equity) && (
-                  <span className="combo-eq">
-                    EQ <b>{Cs(item.row.equity)}</b>
-                  </span>
-                )}
-            </span>
-            {D && item.row && !item.reason && (
-              <HuInspectorMix
-                row={item.row}
-                actions={e.actions}
-                sizeContext={e.sizeContext}
-              />
-            )}
-            {item.row && item.reachable && (
-              <button
-                type="button"
-                aria-pressed={
-                  Boolean(displayedCombo) &&
-                  comboKey(item.combo) === comboKey(displayedCombo!)
-                }
-                title={`关注 ${seat} · ${item.combo}`}
-                aria-label={"关注 " + item.combo}
-                onClick={() => e.onInspect(item.combo)}
-              >
-                {e.preflop || strategyOnly ? "关注" : ws(item.row.evBb)}
-              </button>
-            )}
-          </article>
-        ))}
-      </div>
+      <HuComboCards
+        items={items}
+        selectedCombo={displayedCombo}
+        actions={D ? e.actions : []}
+        sizeContext={e.sizeContext}
+        preflop={Boolean(e.preflop)}
+        strategyOnly={Boolean(strategyOnly)}
+        onInspect={e.onInspect}
+      />
     </>
   );
 

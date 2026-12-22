@@ -1,8 +1,11 @@
 import { useMemo, useState } from "react";
 import { ComboCards } from "../../shared/ui";
-import { actionLabel, type ActionSizeContext } from "./action-label";
-import { actionDisplayOrder } from "./action-colors";
-import { actionColor, type ResultRow } from "./ResultViews";
+import type { ActionSizeContext } from "./action-label";
+import type { ResultRow } from "./ResultViews";
+import {
+  comboStrategyEntries,
+  formatNodePercent as pct,
+} from "./combo-strategy";
 
 type SortKey = "combo" | "conditionalProbability" | "evBb" | "equity";
 const columns = [
@@ -13,14 +16,7 @@ const columns = [
 ] as const;
 const number = (value: number | null | undefined) =>
   typeof value === "number" && Number.isFinite(value) ? value : null;
-const pct = (value: number | null) =>
-  number(value) === null
-    ? "—"
-    : value! > 0 && value! < 0.001
-      ? "<0.1%"
-      : `${(100 * value!).toFixed(1)}%`;
-
-export function HuInspectorMix({
+function HuInspectorMix({
   row,
   actions,
   sizeContext,
@@ -29,31 +25,24 @@ export function HuInspectorMix({
   actions: string[];
   sizeContext?: ActionSizeContext;
 }) {
-  if (!row.allocation || !actions.length) return null;
-  const entries = actionDisplayOrder(actions).flatMap(({ index }) => {
-    const value = number(row.allocation?.[index]);
-    if (value === null || value <= 0) return [];
-    const action = actions[index];
-    return [
-      {
-        value,
-        name: actionLabel(action, sizeContext).split(" · ")[0],
-        label: `${actionLabel(action, sizeContext)} ${pct(value)}`,
-        color: actionColor(action, actions),
-      },
-    ];
-  });
+  const entries = comboStrategyEntries(row, actions, sizeContext);
   if (!entries.length) return null;
-  const text = entries.map(({ label }) => label).join(" / ");
+  const text = entries
+    .map(({ label, frequency }) => `${label} ${pct(frequency)}`)
+    .join(" / ");
   return (
     <>
       <div className="study-mix-labels" aria-hidden="true">
-        {entries.map(({ name, color, label, value }) => (
-          <div key={label}>
+        {entries.map(({ action, name, color, label, frequency }) => (
+          <div key={action}>
             <i style={{ background: color }} />
-            <span className="mix-action" title={label}>{name}</span>
-            <span className="mix-brief" title={label}>{name.replace(/\s*bb$/i,"").replace("至 "," ")}</span>
-            <b>{pct(value)}</b>
+            <span className="mix-action" title={label}>
+              {name}
+            </span>
+            <span className="mix-brief" title={label}>
+              {name.replace(/\s*bb$/i, "").replace("至 ", " ")}
+            </span>
+            <b>{pct(frequency)}</b>
           </div>
         ))}
       </div>
@@ -63,11 +52,11 @@ export function HuInspectorMix({
         aria-label={text}
         title={text}
       >
-        {entries.map(({ label, color, value }) => (
+        {entries.map(({ action, color, frequency }) => (
           <span
-            key={label}
+            key={action}
             aria-hidden="true"
-            style={{ background: color, flexGrow: value }}
+            style={{ background: color, flexGrow: frequency }}
           />
         ))}
       </div>
