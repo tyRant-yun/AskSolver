@@ -188,6 +188,22 @@
   font-weight: 650;
   letter-spacing: -0.025em;
 }
+.configurationTitle {
+  white-space: nowrap;
+}
+.configurationTitle :is(a, button) {
+  display: block;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--study-muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+.configurationTitle :is(a, button):hover {
+  text-decoration: underline;
+}
 .top > span:first-of-type:not(.push) {
   margin-right: clamp(0px, 1vw, 20px);
   color: var(--study-muted);

@@ -23,7 +23,8 @@ import "./modules/analysis/study-input.css";
 
 const router = createBrowserRouter([
   { path: "/", element: <Navigate to="/play" replace /> },
-  { path: "/ranges", element: <RangeStudio /> },
+  { path: "/solver/real/range-studio", element: <RangeStudio /> },
+  { path: "/ranges", element: <LegacyRangeStudioRoute /> },
   { path: "/play", element: <PlayPage /> },
   { path: "/hands", element: <LegacyHandRoute /> },
   { path: "/solver/real", element: <RealAnalysisPage /> },
@@ -33,6 +34,10 @@ const router = createBrowserRouter([
   { path: "/review", element: <LegacyHandRoute /> },
   { path: "*", element: <Navigate to="/solver/real" replace /> },
 ]);
+function LegacyRangeStudioRoute() {
+  const { search, hash, state } = useLocation();
+  return <Navigate to={"/solver/real/range-studio" + search + hash} state={state} replace />;
+}
 function OldSolverRoute() {
   const location = useLocation();
   return <Navigate to={`/solver/real${location.search}`} replace />;

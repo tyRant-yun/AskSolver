@@ -7,6 +7,7 @@ import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
+import { RangeStudio, type StudioRangeSetup } from "./RangeStudio";
 import { PreflopStudy } from "./PreflopStudy";
 import {
   preflopStudySource,
@@ -61,7 +62,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { returnKey, draftKey } from "../play/research-navigation";
 import type { ResearchSession, ResearchHypothesis } from "./research-context";
 import { streetNames } from "../play/domain";
@@ -329,7 +330,8 @@ export function RealAnalysisPage() {
       />
     );
   }
-  return <ResearchPage key={route.pathname + route.search} />;
+  const handoff = route.state?.studioDraft ? route.key : "";
+  return <ResearchPage key={route.pathname + route.search + handoff} />;
 }
 function ResearchPage() {
   const mountedReference = isMountedReference();
@@ -466,8 +468,9 @@ function ResearchPage() {
     return () => window.removeEventListener("keydown", onEscape);
   }, [huToolsOpen]);
   const route = useLocation();
-  const navigate = useNavigate();
   const recordState = route.state?.recordQuery;
+  const [studioOpen, setStudioOpen] = useState(false);
+  const studioTrigger = useRef<HTMLElement | null>(null);
   // Keep mutable inputs on their own history entry, separate from persisted studies.
   const [returnDraft] = useState(() => {
     const params = new URLSearchParams(location.search);
@@ -746,10 +749,13 @@ function ResearchPage() {
     );
   }
   function openStudio() {
-    stashEditor();
-    navigate("/ranges", {
-      state: { fromEditor: true, studioContext: draft.preflopTableContext },
-    });
+    studioTrigger.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    setStudioOpen(true);
+  }
+  function closeStudio() {
+    setStudioOpen(false);
+    requestAnimationFrame(() => studioTrigger.current?.focus());
   }
   async function adopt(c: RealCase) {
     if (loadingCase.current === c.ref.contentHash) return;
@@ -2283,14 +2289,7 @@ function ResearchPage() {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
     setMessage("已导出同一工作区备份，包含固定真实输入、原生解和节点制品。");
   }
-  const update = <K extends keyof typeof initial>(
-    key: K,
-    value: (typeof initial)[K],
-  ) => {
-    if (key === "preflopTableContext") {
-      setDraft((old) => ({ ...old, [key]: value }));
-      return;
-    }
+  function markStudyInputsChanged() {
     if (researchRef.current) {
       setResearchMode("hypothesis");
     }
@@ -2299,6 +2298,24 @@ function ResearchPage() {
     const url = new URL(location.href);
     url.searchParams.delete("job");
     replaceStudyLocation(null, "", url.pathname + url.search);
+  }
+  function applyStudioRanges(ranges: StudioRangeSetup) {
+    markStudyInputsChanged();
+    preflopSource.current = ranges.preflopSource;
+    setDraft((old) => ({ ...old, ...ranges }));
+    setRangeContext((context) => context + 1);
+    setMessage("已更新双方范围，请重新预检。");
+    closeStudio();
+  }
+  const update = <K extends keyof typeof initial>(
+    key: K,
+    value: (typeof initial)[K],
+  ) => {
+    if (key === "preflopTableContext") {
+      setDraft((old) => ({ ...old, [key]: value }));
+      return;
+    }
+    markStudyInputsChanged();
     setDraft((old) => ({ ...old, [key]: value }));
     if (
       key !== "name" &&
@@ -2650,8 +2667,9 @@ function ResearchPage() {
         <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
     );
-  return (
+  const researchPage = (
     <main
+      hidden={studioOpen}
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
       data-hu-visual={
         fisherLayout
@@ -2667,7 +2685,7 @@ function ResearchPage() {
     >
       {fisherCompact ? (
         <div className="study-command-row">
-          <StudyNav onLeave={stashEditor} openStudio={openStudio} referenceOnly={referenceOnly}>
+          <StudyNav onLeave={stashEditor}>
             <button type="button" onClick={()=>setRecordsOpen(true)}>手牌记录</button>
             {themeSwitch}
             <ProductAppearanceToggle />
@@ -2776,7 +2794,7 @@ function ResearchPage() {
           <StudyToolbar
             configuring={fixedEditor}
             canArchive={canArchiveCpu}
-            navigation={fixedEditor && <StudyNav onLeave={stashEditor} openStudio={openStudio} referenceOnly={referenceOnly}>
+            navigation={fixedEditor && <StudyNav onLeave={stashEditor}>
               <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
               {themeSwitch}
               <ProductAppearanceToggle />
@@ -4598,5 +4616,20 @@ function ResearchPage() {
         </div>
       </div>
     </main>
+  );
+  return (
+    <>
+      {researchPage}
+      {studioOpen && (
+        <RangeStudio
+          configuration={{
+            tableContext: draft.preflopTableContext,
+            onClose: closeStudio,
+            onLeave: stashEditor,
+            onApply: applyStudioRanges,
+          }}
+        />
+      )}
+    </>
   );
 }

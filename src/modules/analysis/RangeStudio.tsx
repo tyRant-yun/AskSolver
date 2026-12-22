@@ -4,10 +4,11 @@ import { prepareCallFit, prepareTuning } from "./studio-adjustment";
 import { useWorkspaceFit } from "./studio-workspace-fit";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
-import { useLocation, useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { useProductAppearance } from "../../app/product-appearance";
 import { ProductNav } from "../play/ProductNav";
 import type { RangeWeights } from "../study/domain";
+import type { StudyDraft } from "./study-templates";
 import { RangeInput } from "./RangeInput";
 import { amount } from "./RangeBuilderControls";
 import { generateRange, weightedCombos } from "./range-builder-model";
@@ -74,10 +75,10 @@ function lastPair() {
     return undefined;
   }
 }
-function fromEditor(text: string | undefined): Pair | undefined {
+function initialPair(text: string | undefined): Pair | undefined {
+  if (text === undefined) return lastPair();
   const context = readPreflopTableContext(text);
-  if (!context) return lastPair();
-  if (context.table === "hu") return;
+  if (!context || context.table === "hu") return;
   const seats = sixSeats.filter((s) => context.seats.includes(s));
   return [seats[0], seats[1]];
 }
@@ -104,29 +105,36 @@ function summary(data: StudioData) {
     };
   }
 }
-export function RangeStudio() {
+export type StudioRangeSetup = Pick<
+  StudyDraft,
+  "oop" | "ip" | "preflopSource" | "preflopTableContext"
+>;
+
+export function RangeStudio({
+  configuration,
+}: {
+  configuration?: {
+    tableContext: string;
+    onClose: () => void;
+    onLeave: () => void;
+    onApply: (ranges: StudioRangeSetup) => void;
+  };
+}) {
   const { coral, night } = useProductAppearance();
   const picker = useRef<HTMLInputElement>(null);
+  const returnButton = useRef<HTMLButtonElement>(null);
   const fitGuide = useRef<HTMLDialogElement>(null);
   const [fitRequest, setFitRequest] = useState(0);
   const [isPreview, setPreview] = useState(false);
   const [incoming, setIncoming] = useState<StudioData[]>();
   const [library, setLibrary] = useState<StudioData[] | undefined>(readLibrary);
-  const navigate = useNavigate(),
-    route = useLocation();
-  const [start] = useState(() =>
-    restore(fromEditor(route.state?.studioContext)),
-  );
-  // A study supplies the initial pairing only. A refresh must reopen the
-  // pairing the user subsequently chose in the studio.
+  const navigate = useNavigate();
   useEffect(() => {
-    if (route.state?.studioContext) {
-      navigate(route.pathname + route.search, {
-        replace: true,
-        state: { ...route.state, studioContext: undefined },
-      });
-    }
-  }, [route, navigate]);
+    returnButton.current?.focus();
+  }, []);
+  const [start] = useState(() =>
+    restore(initialPair(configuration?.tableContext)),
+  );
   const [broken, setBroken] = useState(start.broken);
   const lastSix = useRef<Pair>(start.data.pair ?? ["BTN", "BB"]);
   const [data, setData] = useState(start.data);
@@ -368,10 +376,22 @@ export function RangeStudio() {
       data-hu-visual={coral && !night ? "day" : "matte"}
       data-four-color
     >
-      <ProductNav />
+      <ProductNav
+        onOpenStudy={configuration?.onClose}
+        onLeaveStudy={configuration?.onLeave}
+      />
       <main className={s.studio}>
         <header className={s.top}>
-          <h1>翻前范围</h1>
+          <div className={s.configurationTitle}>
+            {configuration ? (
+              <button type="button" ref={returnButton} onClick={configuration.onClose}>
+                返回局面与双方范围
+              </button>
+            ) : (
+              <Link to="/solver/real?new=1">局面与双方范围</Link>
+            )}
+            <h1>Range Studio</h1>
+          </div>
           <div className={s.segment} role="group" aria-label="翻前桌型">
             <button
               disabled={blocked}
@@ -471,9 +491,6 @@ export function RangeStudio() {
               ? "本机草稿无法读取，未覆盖"
               : saveIssue || "本浏览器自动保存"}
           </span>
-          {route.state?.fromEditor && (
-            <button onClick={() => navigate(-1)}>返回原研究</button>
-          )}
         </header>
         <div className={s.layout}>
           <aside className={s.rail}>
@@ -939,12 +956,28 @@ export function RangeStudio() {
               {error}
             </span>
           )}
+          {configuration && (
+            <button
+              className={s.primary}
+              type="button"
+              disabled={!draft || !!anchorPreview || !!incoming || isPreview}
+              onClick={() => {
+                if (!draft) return;
+                const { oop, ip, preflopSource, preflopTableContext } = draft;
+                configuration.onApply({ oop, ip, preflopSource, preflopTableContext });
+              }}
+            >
+              应用双方范围
+            </button>
+          )}
           <button
-            className={s.primary}
+            type="button"
+            className={configuration ? undefined : s.primary}
             disabled={!draft || !!anchorPreview || !!incoming || isPreview}
-            onClick={() =>
-              navigate("/solver/real?new=1", { state: { studioDraft: draft } })
-            }
+            onClick={() => {
+              configuration?.onLeave();
+              navigate("/solver/real?new=1", { state: { studioDraft: draft } });
+            }}
           >
             新建翻后研究　→
           </button>

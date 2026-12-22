@@ -4,13 +4,9 @@ import { ClientUpdateNotice } from "../play/ClientUpdateNotice";
 export function StudyNav({
   children,
   onLeave,
-  openStudio,
-  referenceOnly,
 }: {
   children: ReactNode;
   onLeave?: () => void;
-  openStudio?: () => void;
-  referenceOnly?: boolean;
 }) {
   return (
     <>
@@ -25,19 +21,6 @@ export function StudyNav({
           <a href="/play" onClick={onLeave}>
             练习
           </a>
-          {!referenceOnly && (
-            <a
-              href="/ranges"
-              onClick={(e) => {
-                if (openStudio && !e.ctrlKey && !e.metaKey) {
-                  e.preventDefault();
-                  openStudio();
-                }
-              }}
-            >
-              Range Studio
-            </a>
-          )}
         </nav>
         <div className="hu-nav-controls">{children}</div>
       </header>

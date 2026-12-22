@@ -376,9 +376,13 @@ export function StudyEditor({
                 交换双方范围
               </button>
               {onStudio && (
-                <button className="study-studio-link" onClick={onStudio}>
-                  <strong>Range Studio ↗</strong>
-                  <span>从翻前行动线建局</span>
+                <button
+                  className="study-studio-link"
+                  disabled={runBusy}
+                  onClick={onStudio}
+                >
+                  <strong>Range Studio</strong>
+                  <span>从翻前行动线设置双方范围</span>
                 </button>
               )}
             </div>

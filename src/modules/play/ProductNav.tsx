@@ -5,7 +5,11 @@ import { ProductAppearanceToggle } from "../../app/product-appearance";
 export function ProductNav({
   children,
   onLeaveStudy,
-}: React.PropsWithChildren<{ onLeaveStudy?: () => void }>) {
+  onOpenStudy,
+}: React.PropsWithChildren<{
+  onLeaveStudy?: () => void;
+  onOpenStudy?: () => void;
+}>) {
   return (
     <>
       <header className={s.nav}>
@@ -16,13 +20,19 @@ export function ProductNav({
           <NavLink to="/play" onClick={onLeaveStudy}>
             练习
           </NavLink>
-          <NavLink to="/solver/real">研究</NavLink>
           <NavLink
-            to="/ranges"
-            onClick={onLeaveStudy}
-            state={onLeaveStudy ? { fromEditor: true } : null}
+            to="/solver/real"
+            onClick={(event) => {
+              if (
+                onOpenStudy &&
+                !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey
+              ) {
+                event.preventDefault();
+                onOpenStudy();
+              }
+            }}
           >
-            Range Studio
+            研究
           </NavLink>
         </nav>
         <div className="product-appearance-slot">
