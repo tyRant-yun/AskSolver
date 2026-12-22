@@ -1,19 +1,19 @@
 // Change release metadata only after public asset verification.
 export const release = {
-  tag: "v0.1.1",
-  label: "v0.1.1",
+  tag: "v0.1.2",
+  label: "v0.1.2",
   date: "2026-12-22",
-  source: "5aace4f",
+  source: "e568f73",
   platform: "Windows 11 x64",
-  file: "Riverline-0.1.1-win-x64.exe",
-  bytes: 63384064,
-  sha256: "aeafe4342d7f6ee33f5d414d8577457afd0c637e575f7b09f74b9157c1f03e51",
+  file: "Riverline-0.1.2-win-x64.exe",
+  bytes: 63389696,
+  sha256: "00df9139ee989a1260353497419dfcc74e57cb7a7821f057dc057460b3926b1d",
   offline: {
-    file: "Riverline-0.1.1-win-x64-offline.exe",
-    bytes: 358051328,
-    sha256: "deb10641c06a9a29dcfb631ea516dc3cd964585ba8d9df2a9dc993f29feae3a7",
+    file: "Riverline-0.1.2-win-x64-offline.exe",
+    bytes: 358056960,
+    sha256: "0049bccefa48373838445d93e9a3caa7e373bd41fd0bc1dbf3256e3e28ec13ee",
   },
-  updateBytes: 62985064,
+  updateBytes: 62990620,
   signed: false,
 };
 export const base = "https://tyrant-yun.github.io/riverline/";

@@ -1,18 +1,18 @@
 # 当前能力与版本
 
-[Windows v0.1.1 发布说明](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.1) · [研究使用手册](user/README.md) · [源码定位](source-map.md)
+[Windows v0.1.2 发布说明](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.2) · [研究使用手册](user/README.md) · [源码定位](source-map.md)
 
 ## 版本该看哪里
 
 | 要确认的对象 | 依据 | 适用范围 |
 | --- | --- | --- |
-| 可公开下载的程序 | [产品 v0.1.1](https://github.com/tyRant-yun/riverline/tree/v0.1.1) · [安装文件元数据](../scripts/site/content.mjs) | 发行提交 `5aace4f`，标准版和离线版共用 v0.1.0 引入的更新通道 |
+| 可公开下载的程序 | [产品 v0.1.2](https://github.com/tyRant-yun/riverline/tree/v0.1.2) · [安装文件元数据](../scripts/site/content.mjs) | 发行提交 `e568f73`，标准版和离线版共用 v0.1.0 引入的更新通道 |
 | 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。翻牌保存 S3，转河直接起算使用无损 current-1。默认快速保存，独立复核可选 |
 | 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。保留 RLP 策略查询路径，附加 S3 研究档与训练结果分开 |
 | 源码模式与固定组件 | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot，不代表桌面所有原生组件 |
 | 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
 
-v0.1.1 的两份桌面合同均指向 [Solver 1b76258](https://github.com/tyRant-yun/riverline-solver/tree/1b76258357e59e7d560677fc1330608f7188faec)。要判断某次构建实际用到的版本，按[升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。
+v0.1.2 的两份桌面合同均指向 [Solver 1b76258](https://github.com/tyRant-yun/riverline-solver/tree/1b76258357e59e7d560677fc1330608f7188faec)。要判断某次构建实际用到的版本，按[升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。
 
 ## 支持范围
 
