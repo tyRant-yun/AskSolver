@@ -14,11 +14,20 @@ const fieldLabels = {
   ev1: "IP EV",
 } as const;
 type Metric = keyof typeof fieldLabels;
-type Props = { rows: ChanceReportRow[]; onOpen: (card: string) => void };
-export function HuReportPlot({ rows, onOpen }: Props) {
+type Props = {
+  rows: ChanceReportRow[];
+  actions: { action: string; label: string }[];
+  onOpen: (card: string) => void;
+};
+export function HuReportPlot({ rows, actions, onOpen }: Props) {
   const [selected, setSelected] = useState("");
   const [metric, setMetric] = useState<Metric>("strategy");
-  const focus = rows.find((r) => r.card === selected);
+  const focus =
+    rows.find((r) => r.card === selected) ??
+    rows.find((r) => r.status === "已查询") ??
+    rows[0];
+  const domain = actions.map(({ action }) => action);
+  const labels = new Map(actions.map(({ action, label }) => [action, label]));
   const max = Math.max(
     0.001,
     ...(metric === "ev0" || metric === "ev1"
@@ -64,6 +73,16 @@ export function HuReportPlot({ rows, onOpen }: Props) {
           {rows.some((row) => status(row) !== "已查询") && " · 灰纹缺值"}
         </small>
       </div>
+      {metric === "strategy" && actions.length > 0 && (
+        <div className="hu-report-options" aria-label="行动图例">
+          {actions.map(({ action, label }) => (
+            <span className="study-action-chip" key={action}>
+              <i style={{ background: actionColor(action, domain) }} />
+              {label}
+            </span>
+          ))}
+        </div>
+      )}
       {focus && (
         <div className="hu-report-selection" aria-label="选中报告牌面">
           <Card card={focus.card} small /> · 发牌概率{" "}
@@ -73,7 +92,7 @@ export function HuReportPlot({ rows, onOpen }: Props) {
             focus.actions.map((a) => (
               <span key={a.action}>
                 {" "}
-                · {a.action} {percent(a.frequency)}
+                · {labels.get(a.action) ?? a.action} {percent(a.frequency)}
               </span>
             ))}
           <button
@@ -88,7 +107,7 @@ export function HuReportPlot({ rows, onOpen }: Props) {
       <div
         className={"hu-report-chart" + (isEv ? " hu-report-signed" : "")}
         style={{
-          gridTemplateColumns: `repeat(${Math.max(rows.length, 1)},minmax(13px,1fr))`,
+          gridTemplateColumns: `repeat(${Math.max(rows.length, 1)},minmax(18px,1fr))`,
         }}
         aria-label={fieldLabels[metric] + "按公牌比较"}
       >
@@ -104,7 +123,12 @@ export function HuReportPlot({ rows, onOpen }: Props) {
           const description =
             metric === "strategy"
               ? r.actions
-                  .map((a) => a.action + " " + percent(a.frequency))
+                  .map(
+                    (a) =>
+                      (labels.get(a.action) ?? a.action) +
+                      " " +
+                      percent(a.frequency),
+                  )
                   .join("；")
               : isEv
                 ? value?.toFixed(3) + " bb"
@@ -114,7 +138,7 @@ export function HuReportPlot({ rows, onOpen }: Props) {
               key={r.card}
               type="button"
               aria-label={r.card + " · " + (s === "已查询" ? description : s)}
-              aria-pressed={selected === r.card}
+              aria-pressed={focus?.card === r.card}
               title={
                 r.card[0] +
                 comboSuitSymbols[r.card[1]] +
@@ -134,10 +158,7 @@ export function HuReportPlot({ rows, onOpen }: Props) {
                       key={a.action}
                       style={{
                         height: `${100 * a.frequency!}%`,
-                        background: actionColor(
-                          a.action,
-                          r.actions.map((f) => f.action),
-                        ),
+                        background: actionColor(a.action, domain),
                       }}
                     />
                   ))}

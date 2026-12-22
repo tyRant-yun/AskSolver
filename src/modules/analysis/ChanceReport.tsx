@@ -34,6 +34,8 @@ export function ChanceReport({
   onNavigate,
   call,
   fixed,
+  initialMode = "table",
+  showOrigin = true,
 }: (
   | {
       fixed: { identity: string; rows: ChanceReportRow[] };
@@ -47,6 +49,8 @@ export function ChanceReport({
     }
 ) & {
   bigBlind?: number;
+  initialMode?: "table" | "chart";
+  showOrigin?: boolean;
   view: ChanceReportView;
   onView: (v: ChanceReportView | undefined) => void;
   onNavigate: (path: TurnPath, labels: string[]) => void;
@@ -56,7 +60,7 @@ export function ChanceReport({
   const [publicDomain, setPublicDomain] = useState(0);
   const [progress, setProgress] = useState("");
   const [busy, setBusy] = useState(false);
-  const [mode, setMode] = useState<"table" | "chart">("table");
+  const [mode, setMode] = useState(initialMode);
   const [rank, setRank] = useState("");
   const [suit, setSuit] = useState("");
   const ticket = useRef(0);
@@ -76,7 +80,7 @@ export function ChanceReport({
     setProgress("");
     setRank("");
     setSuit("");
-    setMode("table");
+    setMode(initialMode);
     if (fixed) {
       setRows(fixed.rows);
       setDomain(fixed.rows.length);
@@ -180,6 +184,16 @@ export function ChanceReport({
   const displayRows = rows.map((row) =>
     displayChanceReportRow(row, solution?.queryModel, bigBlind),
   );
+  const chartActions = [
+    ...new Map(
+      displayRows.flatMap((row) =>
+        row.actions.map(
+          ({ action, label }) => [action, { action, label }] as const,
+        ),
+      ),
+    ).values(),
+  ];
+  const actionDomain = chartActions.map(({ action }) => action);
   const sorted = [...displayRows].sort((a, b) => {
     const x = a[view.sort],
       y = b[view.sort];
@@ -237,9 +251,11 @@ export function ChanceReport({
             取消报告查询
           </button>
         )}
-        <button onClick={() => onNavigate(view.path, view.labels)}>
-          回到报告起点
-        </button>
+        {showOrigin && (
+          <button onClick={() => onNavigate(view.path, view.labels)}>
+            回到报告起点
+          </button>
+        )}
         <button aria-label="关闭公牌报告" onClick={() => onView(undefined)}>
           关闭
         </button>
@@ -350,7 +366,7 @@ export function ChanceReport({
       </div>
       {rows.length > 0 && !visible.length && <p>没有符合筛选的已读牌面。</p>}
       {mode === "chart" ? (
-        <HuReportPlot rows={visible} onOpen={openCard} />
+        <HuReportPlot rows={visible} actions={chartActions} onOpen={openCard} />
       ) : (
         <div className="report-table">
           <table>
@@ -391,10 +407,7 @@ export function ChanceReport({
                           <span className="study-action-chip" key={v.action}>
                             <i
                               style={{
-                                background: actionColor(
-                                  v.action,
-                                  row.actions.map((a) => a.action),
-                                ),
+                                background: actionColor(v.action, actionDomain),
                               }}
                             />
                             {v.label} {number(v.frequency, true)}

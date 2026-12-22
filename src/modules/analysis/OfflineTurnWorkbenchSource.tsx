@@ -1,5 +1,5 @@
 import { call as studyCall } from "./compact-api";
-import { CompactReport } from "./CompactReports";
+import { CompactChanceReport, CompactEvReport } from "./CompactReports";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
 import type { BatchItem } from "./river-card-batch";
 import {
@@ -102,6 +102,7 @@ export function OfflineTurnWorkbenchSource({
     value: NonNullable<Props["filters"]>;
   }>();
   const [hero, setHero] = useState("");
+  const [reportPosition, setReportPosition] = useState<string>();
   const [refresh, setRefresh] = useState(0);
   const state = useArchiveQuery(
     study,
@@ -247,13 +248,9 @@ export function OfflineTurnWorkbenchSource({
           id: view.key,
           seat: selected,
           path: view.path.join("."),
-          actions: (view.menu ?? []).map((m) => actionLabel(m.action)),
-          combos: rows
-            .filter((r) => r.availability === "available")
-            .map((r) => r.combo)
-            .sort((a, b) => Number(b === hero) - Number(a === hero)),
         }
       : null;
+  const canReportChance = !!reportProps && view?.kind === "chance";
   const river = view?.kind === "river";
   const terminal = view?.terminalEvBb;
   const prior = view?.actionHistory?.priorAction;
@@ -528,16 +525,21 @@ export function OfflineTurnWorkbenchSource({
                     reportProps &&
                     view?.nonterminalEv === "ARCHIVED" &&
                     view.study.scope === "complete-tree"
-                      ? (focused) =>
+                      ? (focused, inspect) =>
                           view?.kind === "decision" &&
                           view.publicBoard.length >= 4 &&
                           actor === selected ? (
                             <div className="hu-scroll">
-                              <CompactReport
-                                key={currentFilter + focused}
+                              <CompactEvReport
+                                key={currentFilter}
                                 {...reportProps}
+                                rows={rows}
+                                actions={(view.menu ?? []).map(
+                                  (item) => item.action,
+                                )}
+                                nodeEv={view.study.evBb[selected]}
                                 focused={focused}
-                                inspect={setHero}
+                                inspect={inspect}
                               />
                             </div>
                           ) : (
@@ -694,10 +696,13 @@ export function OfflineTurnWorkbenchSource({
                   </>
                 }
                 report={
-                  reportProps && view?.kind === "chance" ? (
-                    <CompactReport
+                  reportProps && canReportChance ? (
+                    <CompactChanceReport
                       key={currentFilter}
-                      {...reportProps}
+                      id={reportProps.id}
+                      path={reportProps.path}
+                      steps={turnPath ?? []}
+                      onClose={() => setReportPosition(undefined)}
                       deal={(card) => {
                         const m = view.menu?.find((item) => item.card === card);
                         if (m) route(m.index);
@@ -709,7 +714,10 @@ export function OfflineTurnWorkbenchSource({
                     </div>
                   ) : undefined
                 }
-                reportOpen={false}
+                onReport={
+                  canReportChance ? () => setReportPosition(currentFilter) : undefined
+                }
+                reportOpen={canReportChance && reportPosition === currentFilter}
               />
             )}
           </section>

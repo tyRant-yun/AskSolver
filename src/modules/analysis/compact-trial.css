@@ -129,13 +129,16 @@
 }
 .cs-analysis td:first-child,
 .cs-analysis th:first-child,
-.cs-analysis td:nth-child(7) {
+.cs-analysis th[scope="row"] {
   text-align: left;
 }
-.cs-analysis th {
+.cs-analysis thead th {
   background: #8999b11c;
   position: sticky;
   top: 0;
+}
+.riverline-study .cs-analysis thead th:not(:first-child) {
+  text-align: right !important;
 }
 .cs-analysis i {
   display: inline-block;
@@ -149,4 +152,7 @@
 }
 .cs-analysis span {
   white-space: nowrap;
+}
+.cs-ev-pages {
+  margin-top: 8px;
 }

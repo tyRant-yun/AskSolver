@@ -72,7 +72,7 @@ type Props = {
     terminalEv?: [number | null, number | null];
     identity: string;
     notice: string;
-    trialEv?: (combo?: string) => ReactNode;
+    trialEv?: (combo: string | undefined, inspect: (combo: string) => void) => ReactNode;
     ranges?: [RangeDistributionSeries, RangeDistributionSeries];
     rangeError?: string;
     requestRanges: () => void;
@@ -945,11 +945,12 @@ export function HuResearchWorkbench(e: Props) {
           board={e.board}
           deals={e.publicDeal}
           onReport={
-            e.archive?.resident && e.report
+            e.onReport && (!e.archive?.resident || e.report)
               ? () => {
                   cancelDeal();
                   e.onReport?.();
                   r("report");
+                  requestAnimationFrame(() => viewButtons.current.report?.focus());
                 }
               : undefined
           }
@@ -1257,8 +1258,7 @@ export function HuResearchWorkbench(e: Props) {
                   aria-pressed={n === view}
                   onClick={() => {
                     if (view === "ranges") e.preflop?.requestRanges();
-                    if (view === "report" && e.archive?.resident)
-                      e.onReport?.();
+                    if (view === "report") e.onReport?.();
                     r(view);
                   }}
                   onKeyDown={(event) => {
@@ -1701,7 +1701,10 @@ export function HuResearchWorkbench(e: Props) {
             </div>
           )}
           {n === `ev` &&
-            (e.archive?.trialEv?.(picked?.combo ?? displayedCombo) ??
+            (e.archive?.trialEv?.(picked?.combo ?? displayedCombo, (combo) => {
+              A(comboHand(combo));
+              e.onInspect(combo);
+            }) ??
               (e.board.length < 4 ||
               e.kind === `terminal` ||
               !e.onAttribution ? (
