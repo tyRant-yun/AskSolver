@@ -153,6 +153,6 @@
 .cs-analysis span {
   white-space: nowrap;
 }
-.cs-ev-pages {
+:is(.cs-ev-pages, .cs-ev-outcomes) {
   margin-top: 8px;
 }

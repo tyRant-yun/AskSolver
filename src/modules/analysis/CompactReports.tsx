@@ -45,10 +45,14 @@ const combosPerPage = 16;
 type Position = { id: string; path: string };
 function useCompactReport(
   { id, path }: Position,
-  detail?: { seat: number; combo: string },
+  detail?: { seat: number; combo?: string },
   enabled = true,
 ) {
-  const report = detail ? "contributions" : "chance";
+  const report = detail?.combo
+    ? "contributions"
+    : detail
+      ? "range-contributions"
+      : "chance";
   const combo = detail?.combo ?? null;
   const seat = detail?.seat ?? null;
   const params = new URLSearchParams({
@@ -59,7 +63,7 @@ function useCompactReport(
   });
   if (detail) {
     params.set("player", String(detail.seat));
-    params.set("combo", detail.combo);
+    if (detail.combo) params.set("combo", detail.combo);
   }
   const query = params.toString();
   const [response, setResponse] = useState<{
@@ -70,7 +74,7 @@ function useCompactReport(
   const current = enabled && response?.query === query ? response : undefined;
 
   useEffect(() => {
-    if (!enabled) return;
+    if (!enabled || current) return;
     const abort = new AbortController();
     void fetch("/api/analysis/offline-turn?" + query, {
       signal: abort.signal,
@@ -81,7 +85,9 @@ function useCompactReport(
           throw Error(
             report === "chance"
               ? "无法读取当前节点的发牌报告。"
-              : "无法读取该组合的 EV 构成。",
+              : report === "range-contributions"
+                ? "暂时无法完成全量终局分类，请重试或查看更深的节点。"
+                : "无法读取该组合的 EV 构成。",
           );
         const value: Result = await r.json();
         if (
@@ -104,9 +110,9 @@ function useCompactReport(
           });
       });
     return () => abort.abort();
-  }, [query, enabled, report, id, path, seat, combo]);
+  }, [query, enabled, report, id, path, seat, combo, current]);
 
-  return current;
+  return { ...current, retry: () => setResponse(undefined) };
 }
 
 function chartAction(action: string) {
@@ -201,6 +207,111 @@ function rangeAction(rows: OfflineTurnRow[], index: number) {
   return { frequency: selectedMass / totalMass, contribution };
 }
 
+const outcomeOrder = ["showdown", "fold", "opponentFold"] as const;
+
+function OutcomeLabel({ kind }: { kind: Contribution["outcome"] }) {
+  return (
+    <>
+      <i style={{ background: outcome[kind][1] }} />
+      {outcome[kind][0]}
+    </>
+  );
+}
+
+function ContributionTable({
+  parts,
+  actions,
+  label,
+}: {
+  parts: Contribution[];
+  actions: string[];
+  label: string;
+}) {
+  return (
+    <table aria-label={label}>
+      <thead>
+        <tr>
+          <th>首个行动</th>
+          <th>终局来源</th>
+          <th>概率</th>
+          <th>EV 贡献 · bb</th>
+        </tr>
+      </thead>
+      <tbody>
+        {parts
+          .slice()
+          .sort(
+            (a, b) =>
+              a.action - b.action ||
+              outcomeOrder.indexOf(a.outcome) - outcomeOrder.indexOf(b.outcome),
+          )
+          .map((row) => (
+            <tr key={row.action + row.outcome}>
+              <td>{actionLabel(actions[row.action])}</td>
+              <td>
+                <OutcomeLabel kind={row.outcome} />
+              </td>
+              <td>{pct(row.probability)}</td>
+              <td>{bb(row.ev)}</td>
+            </tr>
+          ))}
+      </tbody>
+    </table>
+  );
+}
+
+function RangeOutcomes({
+  parts,
+  actions,
+}: {
+  parts: Contribution[];
+  actions: string[];
+}) {
+  const byAction = actions.flatMap((_, action) =>
+    outcomeOrder.map(
+      (outcome) =>
+        parts.find((part) => part.action === action && part.outcome === outcome) ??
+        { action, outcome, probability: 0, ev: 0 },
+    ),
+  );
+  return (
+    <>
+      <table aria-label="全量 EV 终局分类">
+        <thead>
+          <tr>
+            <th>终局来源</th>
+            <th>范围概率</th>
+            <th>EV 贡献 · bb</th>
+          </tr>
+        </thead>
+        <tbody>
+          {outcomeOrder.map((kind) => {
+            const matches = parts.filter((part) => part.outcome === kind);
+            return (
+              <tr key={kind}>
+                <th scope="row">
+                  <OutcomeLabel kind={kind} />
+                </th>
+                <td>
+                  {pct(
+                    matches.reduce((sum, part) => sum + part.probability, 0),
+                  )}
+                </td>
+                <td>{bb(matches.reduce((sum, part) => sum + part.ev, 0))}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <ContributionTable
+        parts={byAction}
+        actions={actions}
+        label="全量 EV 按行动及终局展开"
+      />
+    </>
+  );
+}
+
 export function CompactEvReport({
   id,
   path,
@@ -220,6 +331,7 @@ export function CompactEvReport({
 }) {
   const [combo, setCombo] = useState("");
   const [offset, setOffset] = useState(0);
+  const [showOutcomes, setShowOutcomes] = useState(false);
   const choices = rows
     .filter((row) => row.availability === "available")
     .sort(
@@ -233,6 +345,11 @@ export function CompactEvReport({
     !!current,
   );
   const result = response?.value?.parts ? response.value : undefined;
+  const range = useCompactReport(
+    { id, path },
+    { seat },
+    !current && showOutcomes,
+  );
   const focusedCombo =
     focused && choices.find((row) => comboKey(row.combo) === comboKey(focused));
   const choose = (next: string) => {
@@ -298,6 +415,27 @@ export function CompactEvReport({
               })}
             </tbody>
           </table>
+          <button
+            type="button"
+            className="cs-ev-outcomes"
+            aria-expanded={showOutcomes}
+            onClick={() => setShowOutcomes(!showOutcomes)}
+          >
+            {showOutcomes ? "收起全量 EV 分类" : "展开全量 EV 分类"}
+          </button>
+          {showOutcomes &&
+            (range.value?.parts ? (
+              <RangeOutcomes parts={range.value.parts} actions={actions} />
+            ) : range.error ? (
+              <p role="alert">
+                {range.error}{" "}
+                <button type="button" onClick={range.retry}>
+                  重试
+                </button>
+              </p>
+            ) : (
+              <p role="status">正在汇总全部可达组合的终局来源…</p>
+            ))}
           {choices.length > combosPerPage && (
             <div className="cs-row cs-ev-pages" aria-label="组合翻页">
               <span>
@@ -366,32 +504,11 @@ export function CompactEvReport({
             </p>
           )}
           {result && (
-            <table aria-label="组合 EV 终局明细">
-              <thead>
-                <tr>
-                  <th>行动</th>
-                  <th>终局来源</th>
-                  <th>概率</th>
-                  <th>EV 贡献 · bb</th>
-                </tr>
-              </thead>
-              <tbody>
-                {result.parts
-                  .slice()
-                  .sort((a, b) => a.action - b.action)
-                  .map((row) => (
-                    <tr key={row.action + row.outcome}>
-                      <td>{actionLabel(actions[row.action])}</td>
-                      <td>
-                        <i style={{ background: outcome[row.outcome][1] }} />
-                        {outcome[row.outcome][0]}
-                      </td>
-                      <td>{pct(row.probability)}</td>
-                      <td>{bb(row.ev)}</td>
-                    </tr>
-                  ))}
-              </tbody>
-            </table>
+            <ContributionTable
+              parts={result.parts}
+              actions={actions}
+              label="组合 EV 终局明细"
+            />
           )}
         </>
       )}

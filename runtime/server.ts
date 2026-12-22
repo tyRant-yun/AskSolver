@@ -347,8 +347,12 @@ export function startRuntime(
         } else if (archived) {
           await attach(key);
           if (q.has("report")) {
-            respond(200, await studies.report(key, q.get("path"), q.get("report"),
-              seat === null ? null : seat === "0" ? 0 : 1, q.get("combo")));
+            const kind = q.get("report");
+            const abort = kind === "range-contributions" ? new AbortController() : undefined;
+            if (abort) res.once("close", () => abort.abort());
+            const report = await studies.report(key, q.get("path"), kind,
+              seat === null ? null : seat === "0" ? 0 : 1, q.get("combo"), abort?.signal);
+            if (!res.destroyed) respond(200, report);
             return;
           }
           respond(200, await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo")));
@@ -367,6 +371,7 @@ export function startRuntime(
             ...(riverBatch?{riverBatch}:{}) });
         }
       } catch (error) {
+        if (res.destroyed) return;
         const code=(error as {code?:string}).code;
         respond(code==="INVALID_PATH"||code==="UNKNOWN_BOARD"||code==="ZERO_REACH"?400:422,{
           code: code??"OFFLINE_ARCHIVE_INVALID",
