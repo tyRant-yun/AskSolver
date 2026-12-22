@@ -149,6 +149,47 @@ export function managedStudies(data: string) {
     }
     return receipt;
   }
+  // A verified Full file may outlive the process between rename and catalog
+  // replacement. Only resume the publication recorded by this library.
+  const pending = join(home, "gpu-publish.json");
+  const journal = z.object({
+    id: z.string().uuid(),
+    receipt: receiptSchema,
+    title: name,
+  });
+  function resumePublication() {
+    const row = journal.parse(json(pending));
+    const key = row.receipt.manifestSha256;
+    const temp = join(library, row.id + ".rls");
+    const target = file(key);
+    if (existsSync(temp)) {
+      publish(temp, row.receipt, row.title, key);
+      rmSync(temp, { force: true });
+    } else if (!records.has(key)) {
+      if (regular(target) !== row.receipt.archiveBytes) fail("研究档恢复失败");
+      records.set(key, {
+        title: row.title,
+        created: new Date().toISOString(),
+        receipt: row.receipt,
+      });
+      try {
+        persist();
+      } catch (error) {
+        records.delete(key);
+        throw error;
+      }
+    }
+    rmSync(pending);
+  }
+  if (existsSync(pending)) {
+    try {
+      resumePublication();
+    } catch (error) {
+      // Keep the journal for retry without taking unrelated archives offline.
+      console.warn("GPU Study publication still pending", error);
+    }
+  }
+
   function manage(r: {
     action: string;
     key?: unknown;
@@ -197,6 +238,11 @@ export function managedStudies(data: string) {
     library,
     list,
     publish,
+    publishGpu(id: string, raw: unknown, title: string) {
+      if (existsSync(pending)) resumePublication();
+      write(pending, journal.parse({ id, receipt: raw, title }));
+      resumePublication();
+    },
     manage,
     find(key: string) {
       const id = key.replace(/^study-/, ""),

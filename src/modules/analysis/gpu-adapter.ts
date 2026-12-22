@@ -63,6 +63,11 @@ export async function residentRequest<T>(
   return result;
 }
 const failures: Record<string, string> = {
+  CUDA_FULL_INVALID: "研究档的求值、显存或身份校验失败，未登记。",
+  CUDA_FULL_MEMORY: "主机可提交内存不足以完成 Full 编码。",
+  CUDA_FULL_QUALITY: "在轮数上限内未通过目标精度复验，未发布研究档。",
+  CUDA_FULL_DISK: "研究库配额或磁盘空间不足。",
+  CUDA_FULL_SAVED: "研究档已保存，首屏打开失败。请从研究库重新打开。",
   CUDA_EXPORT_FAILED: "导出未完成，请检查工作区可用空间。",
   CUDA_ATTRIBUTION_LIMIT: "归因遍历超出节点预算。",
   CUDA_ATTRIBUTION_EMPTY: "当前策略下没有到达该行动或河牌的组合。",
@@ -185,4 +190,7 @@ export interface GpuPlan {
   requiredMiB: number;
   availableMiB: number;
   archiveMiB: number;
+  handSharing?:boolean;
+  layoutSavedMiB?:number;
+  minimumCommitMiB?:number;
 }

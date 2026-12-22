@@ -20,7 +20,9 @@ function elapsed(start: number) {
 export function ResidentProgressPanel({
   state,
   started,
+  directFull = false,
 }: {
+  directFull?: boolean;
   state: ResidentProgress;
   started: number;
 }) {
@@ -41,7 +43,11 @@ export function ResidentProgressPanel({
     >
       <div>
         <strong role="status">
-          {training && rounds === limit ? "检查末轮结果" : names[stage]}
+          {training && rounds === limit
+            ? "检查末轮结果"
+            : directFull && stage === "save"
+              ? "物理复验与写入 Full 研究档"
+              : names[stage]}
         </strong>
         <span>已用 {clock}</span>
       </div>
@@ -67,7 +73,7 @@ export function ResidentProgressPanel({
           {nodes ? nodes.toLocaleString() + " 个节点" : "正在读取设备信息"}
         </span>
         <b>
-          {reachedTarget ? "已达目标 · " : ""}
+          {reachedTarget ? "GPU 检查达标 · " : ""}
           {preparing ? "上限 " + limit + " 轮" : rounds + " / " + limit + " 轮"}
           {training && rounds < limit && " · " + percent + "%"}
         </b>

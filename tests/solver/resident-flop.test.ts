@@ -53,7 +53,7 @@ function sample() {
   };
 }
 test("compact DCFR binds resident bytes separately from physical FP32 export", () => {
-  assert.deepEqual(layoutArgs(dcfr), ["--dcfr", "--auto-layout"]);
+  assert.deepEqual(layoutArgs(dcfr), ["--dcfr", "--auto-layout-v2"]);
   assert.deepEqual(layoutArgs("legacy"), []);
   assert(!workerCli("worker.py", true, true).includes("-S"));
   const report = {

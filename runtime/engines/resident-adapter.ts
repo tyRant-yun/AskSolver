@@ -9,21 +9,30 @@ export const algorithmName = (id: string) =>
 
 // Solver selects kernels and exact orbits. Never repeat its selection rules here.
 export function layoutArgs(algorithm: string) {
-  return algorithm === dcfr ? ["--dcfr", "--auto-layout"] : [];
+  return algorithm === dcfr ? ["--dcfr", "--auto-layout-v2"] : [];
 }
 
 const count = z.number().int().positive();
-const layout = z.object({
-  version: z.literal("resident-dcfr-layout/1"),
-  turnRiverStorage: z.literal("e6m9-weyl/1"),
-  archiveAverageEncoding: z.literal("little-endian-fp32"),
-  physicalPolicyBytes: count,
-  residentTableBytes: count,
-}).passthrough();
+const layout = z
+  .object({
+    version: z.literal("resident-dcfr-layout/1"),
+    turnRiverStorage: z.literal("e6m9-weyl/1"),
+    archiveAverageEncoding: z.literal("little-endian-fp32"),
+    physicalPolicyBytes: count,
+    residentTableBytes: count,
+  })
+  .passthrough();
 
 export const layoutFields = {
   trainingLayout: layout.optional(),
-  policyExport: z.literal("physical-pipeline/1").optional(),
+  policyExport: z.enum(["physical-pipeline/1", "gpu-direct-full/1"]).optional(),
+  layoutSelection: z
+    .object({
+      reason: z.enum(["compact", "river-unavailable", "no-net-saving"]),
+      netBytesSaved: z.number().int().nonnegative(),
+    })
+    .passthrough()
+    .optional(),
 };
 type Report = {
   trainingLayout?: z.infer<typeof layout>;
@@ -34,9 +43,12 @@ type Report = {
 export function checkLayout(algorithm: string, report: Report, state?: number) {
   const plan = report.trainingLayout;
   if (algorithm === dcfr) {
-    if (!plan || !report.policyExport ||
-        plan.physicalPolicyBytes * 2 !== report.fp32TableBytes ||
-        (state !== undefined && plan.residentTableBytes !== state))
+    if (
+      !plan ||
+      !report.policyExport ||
+      plan.physicalPolicyBytes * 2 !== report.fp32TableBytes ||
+      (state !== undefined && plan.residentTableBytes !== state)
+    )
       throw Error("CUDA_LAYOUT_MISMATCH");
   } else if (plan || report.policyExport) {
     throw Error("CUDA_LAYOUT_MISMATCH");
@@ -52,7 +64,22 @@ sys.path.insert(0, os.path.dirname(sys.argv[0]))
 import worker
 sys.exit(worker.main())
 `;
-export function workerCli(worker: string, progress = false, numeric = false) {
-  return ["-I", ...(numeric ? [] : ["-S"]), "-B", "-c",
-    progress ? observeTraining : launch, worker];
+export function workerCli(
+  worker: string,
+  progress = false,
+  numeric = false,
+  studyRoot?: string,
+) {
+  const setup = studyRoot
+    ? "import sys; sys.path.insert(0,sys.argv.pop(1))\n"
+    : "";
+  return [
+    "-I",
+    ...(numeric ? [] : ["-S"]),
+    "-B",
+    "-c",
+    setup + (progress ? observeTraining : launch),
+    ...(studyRoot ? [studyRoot] : []),
+    worker,
+  ];
 }
