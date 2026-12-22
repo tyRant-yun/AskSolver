@@ -1,6 +1,10 @@
 # Riverline 官网与 Windows 分发
 
-官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/riverline-releases/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
+官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/riverline/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
+
+## 发布入口
+
+[产品 Releases](https://github.com/tyRant-yun/riverline/releases) 是安装包、更新附件和历史下载的统一入口。官网与应用使用同一个仓库。新版本只向此处发布，再同步官网配置及中英文 README。
 
 ## Windows x64
 
@@ -14,12 +18,12 @@
 
 | 版本 · 原始说明及校验文件 | ZIP 字节数 | ZIP SHA-256 |
 | --- | ---: | --- |
-| [Preview 3](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.3) | 334,939,868 | `85eb98d8503e9bc3184c447bc63cf8f26671753209468356240098e086f20038` |
-| [Preview 2](https://github.com/tyRant-yun/riverline-releases/releases/tag/v0.1.0-preview.2) | 353,196,779 | `fb1ddf3ccc4e85ca06c239d0cdfc717ad8d67a3ccaa5ba5cda73e4ee879affdc` |
+| [Preview 3](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0-preview.3) | 334,939,868 | `85eb98d8503e9bc3184c447bc63cf8f26671753209468356240098e086f20038` |
+| [Preview 2](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0-preview.2) | 353,196,779 | `fb1ddf3ccc4e85ca06c239d0cdfc717ad8d67a3ccaa5ba5cda73e4ee879affdc` |
 
-历史包是 Windows x64 未签名 CPU 预览版。表中数值来自 GitHub 资产元数据及原始 SHA256.txt；下载后仍应[计算本地文件哈希](../site/windows-installation.md)。原发布仓的标签指向网站快照，不指向产品源码。不要把它们重打在当前产品提交上，也不要使用仅适用于正式版的 latest 链接。
+历史包是 Windows x64 未签名 CPU 预览版。表中数值来自 GitHub 资产元数据及原始 SHA256.txt；下载后仍应[计算本地文件哈希](../site/windows-installation.md)。Preview 2、3 完整保留原标签指向的网站快照、ZIP 和校验文件。原站的 [19 个公开提交](https://github.com/tyRant-yun/riverline/tree/42e7524b4518519fe4528b63f04b2eb46071e9de) 已并入本仓历史。旧网址仅作兼容，构建、安装和更新均无需旧仓。不要把它们重打在当前产品提交上，也不要使用仅适用于正式版的 latest 链接。
 
-These unsigned CPU previews are **not** builds of today's main branch. Download the complete Windows ZIP, not GitHub's generated source archives. [Verify and install](../site/windows-installation.md#english-setup) · [First study](../site/quick-start.md#english-quick-start).
+Preview 2 and 3 retain their original website tags. For historical research, verify the ZIP against the SHA256.txt attached to that exact tag. For new installations use the [current Windows installer](https://tyrant-yun.github.io/riverline/en/windows/).
 
 ## 静态站点维护与发布
 

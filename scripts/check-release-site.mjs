@@ -180,14 +180,7 @@ for (const language of ["", "en/"]) {
     )) {
       const url = new URL(ref, base + path);
       if (url.origin !== new URL(base).origin) {
-        assert(
-          url.href === repo ||
-            url.href.startsWith(repo + "/") ||
-            url.href.startsWith(
-              "https://github.com/tyRant-yun/riverline-releases/releases/tag/",
-            ),
-          ref,
-        );
+        assert(url.href === repo || url.href.startsWith(repo + "/"), ref);
         if (ref.includes("/releases/download/"))
           assert([exe, dir + "SHA256.txt"].includes(ref));
         continue;
@@ -213,7 +206,7 @@ for (const language of ["", "en/"]) {
   );
   assert.equal((page.match(/<h1>/g) || []).length, 1);
   assert(!page.includes("/releases/latest"));
-  assert(!page.includes("riverline-releases/releases/download/"));
+  assert(page.includes(repo + "/blob/main/docs/site-release.md"));
   const social = base + "media/share" + (language ? "-en" : "") + ".png";
   const meta = JSON.parse(page.match(/ld\+json">([^<]+)<\/script>/)[1]);
   assert.equal(meta.url, base + language);
@@ -254,6 +247,20 @@ for (const a of showcase.actions)
   assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));
 assert(read("windows-installation.md").includes(exe));
+for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
+  const doc = readFileSync(path, "utf8");
+  assert(
+    !/github\.com\/tyRant-yun\/(?:riverline-releases|poker_coach)\b/i.test(doc),
+    path,
+  );
+  if (path.startsWith("README")) {
+    for (const link of [exe, dir + "SHA256.txt", notes])
+      assert(doc.includes(link), path + " missing " + link);
+  } else {
+    for (const n of [2, 3, 4])
+      assert(doc.includes(repo + "/releases/tag/v0.1.0-preview." + n));
+  }
+}
 for (const id of ["bug", "collaboration"])
   assert(lstatSync(".github/ISSUE_TEMPLATE/" + id + ".yml").isFile());
 console.log(

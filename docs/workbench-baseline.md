@@ -4,7 +4,7 @@
 
 - **源码与集成**：产品仓已更名为 [tyRant-yun/riverline](https://github.com/tyRant-yun/riverline)。以实时 `origin/main` 为起点。先核对远端与工作树状态，再检查拟验收的 PR 头提交和实际服务的构建信息。旧目录名、设计样稿和 Solver 的 HEAD 均不能表明产品版本。
 - **浏览器验收**：读取该地址的 `/build.json`，同时记录 `productCommit`、`uiTree`、`dirty`。源码身份缺失、工作树不干净、预期提交不一致，或缺少已接受行为时，不把该构建当作正式基线。必须打开真实的 `/solver/real` 和 `/play`；临时数据页不计验收。
-- **公网发布**：[官网和分发](site-release.md)与构建分开验收。既有预览标签指向历史发布仓，不是产品构建提交。2026-12-13 核对时最新公开预览为 Preview 3；合并产品 main 不会改变已发布的包。出包流程见 [产品发布门禁](product-release-baseline.md)。
+- **公网发布**：[官网和分发](site-release.md)与构建分开验收。正式版、预览版和更新附件统一由 [Riverline Releases](https://github.com/tyRant-yun/riverline/releases) 分发。Preview 2 和 3 保留原站快照提交。出包流程见 [产品发布门禁](product-release-baseline.md)。
 
 ## 研究工作台接续
 
