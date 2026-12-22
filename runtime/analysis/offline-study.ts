@@ -339,7 +339,7 @@ export class OfflineStudies {
     }
     const stream =
       magic.toString() === "RLSTREAM" ||
-      (trialHost && magic.toString() === "RLSTUDY3");
+      ((trialHost || gpu) && magic.toString() === "RLSTUDY3");
     const host = trialHost ?? this.host;
     if ((gpu && !stream) || (stream && !host))
       throw fault("OFFLINE_ARCHIVE_INVALID");
