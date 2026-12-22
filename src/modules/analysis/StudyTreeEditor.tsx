@@ -7,7 +7,7 @@ export type DraftUpdate = <K extends keyof StudyDraft>(
   value: StudyDraft[K],
 ) => void;
 const splitRaise = (value: string) => {
-  const prefix = /^@([0-3]):/.exec(value);
+  const prefix = /^@([0-4]):/.exec(value);
   return prefix
     ? { cap: prefix[1], value: value.slice(prefix[0].length) }
     : { cap: value.startsWith("@") ? "custom" : "auto", value };
@@ -123,6 +123,7 @@ export function StudyTreeEditor({
             <option value="1">1 次</option>
             <option value="2">2 次</option>
             <option value="3">3 次</option>
+            {independentFlopRoundLimit===1000&&activeIndex===0&&<option value="4">4 次</option>}
             {cap === "custom" && (
               <option value="custom" disabled>
                 原始设置

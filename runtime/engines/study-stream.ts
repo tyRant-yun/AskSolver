@@ -20,7 +20,7 @@ export class StudyStream {
   private timer?: ReturnType<typeof setTimeout>;
   private closed = false;
   constructor(
-    private host: StudyHost,
+    private host: StudyHost & { compact?: true },
     readonly entry: StudyReader["entry"],
   ) {
     this.stamp = stamp(entry.archive);
@@ -37,7 +37,7 @@ export class StudyStream {
       clearTimeout(this.timer);
       if (!this.available()) throw Error("Study unavailable");
       if (!this.reader) {
-        await verifySources(this.host.evaluationRoot);
+        if (!this.host.compact) await verifySources(this.host.evaluationRoot);
         if (!this.available()) throw Error("Study unavailable");
         this.reader = new StudyReader(this.host, this.entry);
         await this.reader.start();

@@ -72,6 +72,7 @@ type Props = {
     terminalEv?: [number | null, number | null];
     identity: string;
     notice: string;
+    trialEv?: (combo?: string) => ReactNode;
     ranges?: [RangeDistributionSeries, RangeDistributionSeries];
     rangeError?: string;
     requestRanges: () => void;
@@ -415,7 +416,8 @@ export function HuResearchWorkbench(e: Props) {
       );
     }, [m, C, e.loading, e.error, e.kind, x]));
   const inspectionKey = C + ":" + e.player;
-  const decisions = !e.preflop && !!(e.solution || e.archive?.resident || e.branch);
+  const decisions =
+    !e.preflop && !!(e.solution || e.archive?.resident || e.branch);
   const horizontal = orientation === "top";
   const rightSummary = horizontal || decisions;
   const moveLine = () => setOrientation(horizontal ? "left" : "top");
@@ -1678,34 +1680,37 @@ export function HuResearchWorkbench(e: Props) {
             </div>
           )}
           {n === `ev` &&
-            (e.board.length < 4 || e.kind === `terminal` || !e.onAttribution ? (
-              fe(
-                `当前节点不支持 EV 构成`,
-                e.archive && !e.onAttribution
-                  ? "此存档缺少终局归因数据。"
-                  : "请在有归因数据的转牌或河牌决策节点查看。",
-              )
-            ) : (
-              <div className={`hu-scroll`}>
-                {
-                  <HuAttributionView
-                    extendedBudget={e.archive?.resident}
-                    identity={C + `:` + e.player}
-                    fetchAttribution={e.onAttribution}
-                    rows={ee ? e.rows : []}
-                    scale={e.evScale}
-                    actions={D && ee ? e.actions : []}
-                    board={e.board}
-                    sizeContext={e.sizeContext}
-                    onInspect={(t) => {
-                      A(comboHand(t));
-                      e.onInspect(t);
-                    }}
-                    key={C + `:` + e.player}
-                  />
-                }
-              </div>
-            ))}
+            (e.archive?.trialEv?.(picked?.combo ?? displayedCombo) ??
+              (e.board.length < 4 ||
+              e.kind === `terminal` ||
+              !e.onAttribution ? (
+                fe(
+                  `当前节点不支持 EV 构成`,
+                  e.archive && !e.onAttribution
+                    ? "此存档缺少终局归因数据。"
+                    : "请在有归因数据的转牌或河牌决策节点查看。",
+                )
+              ) : (
+                <div className={`hu-scroll`}>
+                  {
+                    <HuAttributionView
+                      extendedBudget={e.archive?.resident}
+                      identity={C + `:` + e.player}
+                      fetchAttribution={e.onAttribution}
+                      rows={ee ? e.rows : []}
+                      scale={e.evScale}
+                      actions={D && ee ? e.actions : []}
+                      board={e.board}
+                      sizeContext={e.sizeContext}
+                      onInspect={(t) => {
+                        A(comboHand(t));
+                        e.onInspect(t);
+                      }}
+                      key={C + `:` + e.player}
+                    />
+                  }
+                </div>
+              )))}
         </section>
       }
       {

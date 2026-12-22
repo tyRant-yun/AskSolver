@@ -1,0 +1,341 @@
+import { createHash } from "node:crypto";
+import { chromium } from "playwright";
+import { spawn } from "node:child_process";
+import { join, resolve } from "node:path";
+import {
+  readFileSync,
+  existsSync,
+  rmSync,
+  readdirSync,
+  writeFileSync,
+} from "node:fs";
+import { setTimeout as sleep } from "node:timers/promises";
+import assert from "node:assert/strict";
+const stage = resolve(process.argv[2]),
+  payload = join(stage, "payload"),
+  qa = join(stage, "accept"),
+  ready = join(qa, "port.txt");
+const image = (label) => page.screenshot({ path: join(qa, label + ".png") });
+const runtime = spawn(
+  join(payload, "node.exe"),
+  [
+    "server.mjs",
+    "--independent-product-config",
+    join(qa, "config.json"),
+    "--desktop-ready-file",
+    ready,
+  ],
+  { cwd: payload, windowsHide: true, stdio: ["pipe", "ignore", "inherit"] },
+);
+let browser, page;
+const mode = process.argv[3] || "plan";
+try {
+  for (
+    let i = 0;
+    i < 120 && !existsSync(ready) && runtime.exitCode == null;
+    i++
+  )
+    await sleep(100);
+  assert(existsSync(ready), "Desktop server failed to start");
+  const base = "http://127.0.0.1:" + readFileSync(ready, "utf8");
+  browser = await chromium.launch({ channel: "chrome", headless: true });
+  page = await browser.newPage({ viewport: { width: 1440, height: 850 } });
+  page.on("pageerror", (e) => console.error("PAGE", e.message));
+  page.on("response", async (r) => {
+    if (r.status() >= 400)
+      console.log("HTTP", r.status(), r.url().slice(0, 145));
+  });
+  page.setDefaultTimeout(6000);
+  const button = (name) =>
+    page.getByRole("button", { name, exact: true }).first();
+  const text = () => page.locator("body").innerText();
+  const view = async () => {
+    await page.locator(".rl-study-reader .study-content").waitFor();
+    await sleep(850);
+    await image("workspace");
+    console.log("READ", (await text()).slice(0, 410));
+    assert((await text()).includes("AA"));
+  };
+  await page.goto(base + "/solver/real?new=1");
+  await button("CPU 计算").waitFor();
+  await sleep(350);
+  await image("setup");
+  if (mode === "plan" || mode === "run") {
+    await page.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+    await page.getByLabel("迭代上限", { exact: true }).fill("12");
+    await button("CPU 计算").click();
+    await button("预检资源").click();
+    await page
+      .getByText("预检完成", { exact: true })
+      .first()
+      .waitFor({ timeout: 10000 });
+    await image("plan");
+    console.log("PLAN", await page.locator(".compact-run").innerText());
+    if (mode === "run") {
+      await button("开始分析并保存").click();
+      await page.waitForURL(/offlineStudy=/, { timeout: 70000 });
+      await view();
+    }
+  } else {
+    await button("打开研究").click();
+    await page.locator(".compact-shelf").waitFor();
+    await sleep(500);
+    console.log("LIBRARY", await page.locator(".compact-shelf").innerText());
+    await image("library");
+    const shelf = page.locator(".compact-shelf"),
+      sample = shelf.locator("article").filter({ hasText: "2c 3d 7h" }).first();
+    const home = join(qa, "independent-original-hu-cpu-desktop", "research");
+    if (mode === "files") {
+      const count = await shelf.locator("article").count();
+      await sample.getByText("重命名").click();
+      await page.getByLabel("新名称").fill("翻牌 S3 验收");
+      await button("保存名称").click();
+      await sample.getByText("翻牌 S3 验收").waitFor();
+      await sample.getByText("导出").click();
+      await shelf.getByText(/已导出至/).waitFor();
+      const files = shelf.locator("input[type=file]");
+      const exported = join(
+        home,
+        "exports",
+        readdirSync(join(home, "exports"))[0],
+      );
+      await files.setInputFiles(
+        ["study.rls", "receipt.json"].map((n) => join(exported, n)),
+      );
+      await shelf.getByText(/已校验并登记/).waitFor({ timeout: 20000 });
+      assert.equal(await shelf.locator("article").count(), count);
+      await sample.getByText("移到回收站").click();
+      await sample.waitFor({ state: "hidden" });
+      await button("回收站 · 1").click();
+      await button("恢复").click();
+      await button("返回研究库").click();
+      await sample.waitFor();
+      console.log("FILE lifecycle PASS");
+      if (process.env.RIVERLINE_SAMPLE) {
+        await files.setInputFiles(
+          ["s3.rls", "s3.json"].map((n) =>
+            join(process.env.RIVERLINE_SAMPLE, n),
+          ),
+        );
+        await shelf.getByText(/已校验并登记/).waitFor({ timeout: 50000 });
+        await shelf
+          .getByText(/60.6 MiB/)
+          .first()
+          .waitFor();
+        await image("library");
+        console.log("IMPORT PASS");
+      }
+    }
+    if (mode === "capacity") {
+      const catalogDir = resolve(process.env.RIVERLINE_CATALOG);
+      const studies = JSON.parse(
+        readFileSync(join(catalogDir, "catalog.json"), "utf8"),
+      ).studies;
+      const api = (body) =>
+        page.evaluate(async (body) => {
+          const { token } = await (await fetch("/api/analysis/session")).json();
+          const res = await fetch("/api/compact", {
+            method: "POST",
+            headers: { "x-riverline-session": token },
+            body: JSON.stringify(body),
+          });
+          const data = await res.json();
+          if (!res.ok) throw Error(data.message);
+          return data;
+        }, body);
+      for (const key of ["A", "D"]) {
+        const r = studies.find((s) => s.key === key);
+        const frame = readFileSync(
+          resolve(catalogDir, r.source, "../input.frame"),
+          "ascii",
+        ).replaceAll("\r", "");
+        const opt = {
+          frame,
+          bits: 16,
+          threads: Math.min(4, (await api({ action: "list" })).threads),
+          mode: "standard",
+          rounds: 4,
+          target: 1,
+          ms: 30000,
+          name: "D · 试用",
+        };
+        let st = await api({ ...opt, action: "plan" });
+        const finish = async () => {
+          for (let i = 0; i < 600; i++) {
+            const s = await api({ action: "status" });
+            if (["planned", "saved", "failed"].includes(s.stage)) return s;
+            await sleep(250);
+          }
+          throw Error("timeout");
+        };
+        st = await finish();
+        console.log("CAPACITY", key, st.stage, st.plan ?? st.message);
+        assert.equal(st.plan.nodes, r.nodes);
+        if (key === "A") {
+          assert(st.plan.blocked.includes("study byte limit"));
+          continue;
+        }
+        if (
+          !st.plan.blocked.length &&
+          !(await api({ action: "list" })).entries.some(
+            (x) => x.title === opt.name,
+          )
+        ) {
+          await api({ ...opt, action: "run" });
+          st = await finish();
+          console.log("D SAVE", st.stage, st.receipt?.archiveBytes, st.message);
+          assert.equal(st.stage, "saved");
+        }
+      }
+      const files = shelf.locator("input[type=file]");
+      const exp = join(home, "exports", readdirSync(join(home, "exports"))[0]);
+      const bad = join(qa, "invalid.json");
+      writeFileSync(bad, JSON.stringify({ manifestSha256: "f".repeat(64) }));
+      await files.setInputFiles([join(exp, "study.rls"), bad]);
+      await shelf.getByText(/导入失败/).waitFor();
+      console.log("INVALID REJECT PASS");
+      for (const r of studies.filter((s) => ["A", "GPU"].includes(s.key))) {
+        if (
+          (await api({ action: "list" })).entries.some(
+            (x) => x.receipt.manifestSha256 === r.manifestSha256,
+          )
+        )
+          continue;
+        const posted = page.waitForResponse(
+          (res) =>
+            res
+              .url()
+              .includes("/api/compact/import?digest=" + r.manifestSha256),
+          { timeout: 90000 },
+        );
+        await files.setInputFiles([
+          resolve(catalogDir, r.source),
+          resolve(catalogDir, r.receipt),
+        ]);
+        assert.equal((await posted).status(), 200);
+        await shelf.getByText(/已校验并登记/).waitFor({ timeout: 90000 });
+        const row = (await api({ action: "list" })).entries.find(
+          (x) => x.receipt.manifestSha256 === r.manifestSha256,
+        );
+        assert.equal(row.receipt.source, r.engine);
+        console.log("LARGE IMPORT PASS", r.key, row.receipt.nodes);
+      }
+      await image("shelf");
+    }
+    if (mode === "final") {
+      for (const amount of ["2,624,418", "1,789,786"]) {
+        await shelf
+          .locator("article")
+          .filter({ hasText: amount })
+          .getByText("打开", { exact: true })
+          .click();
+        await page
+          .locator(".rl-study-reader .study-content")
+          .waitFor({ timeout: 20000 });
+        await sleep(800);
+        assert((await text()).includes("AA") && (await text()).includes("EV"));
+        console.log("REOPEN PASS", amount);
+        await button("打开研究").click();
+        await sample.waitFor();
+      }
+      const external = shelf
+        .locator("article")
+        .filter({ hasText: "191,844" })
+        .first();
+      await external.getByText("打开", { exact: true }).click();
+      await page
+        .locator(".rl-study-reader .study-content")
+        .waitFor({ timeout: 20000 });
+      await sleep(850);
+      assert((await text()).includes("AA") && (await text()).includes("EV"));
+      await image("external");
+      console.log("D READ PASS");
+      await page.getByText("策略分组", { exact: true }).first().click();
+      await page
+        .locator("table[aria-label='策略模式与手牌分类'] tbody tr")
+        .first()
+        .waitFor({ timeout: 10000 });
+      await image("groups");
+      await page.getByText("详情", { exact: true }).first().click();
+      await page
+        .getByText("权益分布", { exact: true })
+        .first()
+        .waitFor({ timeout: 10000 });
+      await sleep(750);
+      await image("details");
+      console.log("DETAILS GROUPS PASS");
+      await button("打开研究").click();
+      await sample.waitFor();
+    }
+    await sample.getByText("打开", { exact: true }).click();
+    await view();
+    const root = page.url().split("&offlinePath=")[0];
+    await page.goto(root + "&offlinePath=0.0");
+    await page.getByText("公共牌报告", { exact: true }).first().click();
+    await page
+      .locator(".cs-analysis tbody tr")
+      .first()
+      .waitFor({ timeout: 12000 });
+    assert.equal(await page.locator(".cs-analysis tbody tr").count(), 49);
+    await image("report");
+    await page.locator(".cs-analysis button").first().click();
+    await page.waitForURL(/offlinePath=0.0.0/);
+    await page.getByText("EV 构成", { exact: true }).first().click();
+    await page
+      .locator(".cs-analysis tbody tr")
+      .first()
+      .waitFor({ timeout: 15000 });
+    const vals = await page.locator(".cs-analysis b").innerText();
+    console.log("EV", vals);
+    const v = vals.match(/-?\d+\.\d+/g);
+    assert(Math.abs(+v[0] - v[1]) <= 0.0011);
+    await image("ev");
+    await page.goto(root + "&offlinePath=0.0.0.0.0.0");
+    await page.locator(".rl-study-reader .study-content").waitFor();
+    await sleep(700);
+    assert((await text()).includes("河牌") && (await text()).includes("AA"));
+    await image("river");
+    console.log("NAV PASS");
+    if (mode === "final") {
+      await button("打开研究").click();
+      await sample.getByText("继续上次", { exact: true }).click();
+      await page.waitForURL(/offlinePath=0\.0\.0\.0\.0\.0/);
+      await page.locator(".rl-study-reader .study-content").waitFor();
+      console.log("POSITION PASS");
+    }
+    assert.equal(readdirSync(join(home, "jobs")).length, 0);
+    const sha = (file) =>
+      createHash("sha256")
+        .update(readFileSync(join(payload, file)))
+        .digest("hex");
+    writeFileSync(
+      join(qa, mode + ".ok"),
+      JSON.stringify(
+        Object.fromEntries(
+          [
+            "server.mjs",
+            "compact-entry.py",
+            "dist/index.html",
+            "compact/manifest.json",
+            "native/solver-manifest.json",
+            ...readdirSync(join(payload, "dist/assets")).map(
+              (s) => "dist/assets/" + s,
+            ),
+          ].map((f) => [f, sha(f)]),
+        ),
+      ),
+    );
+  }
+} catch (e) {
+  if (page) {
+    console.log((await page.locator("body").innerText()).slice(-560));
+    await image("error");
+  }
+  throw e;
+} finally {
+  await browser?.close();
+  runtime.stdin.end("close\n");
+  for (let i = 0; i < 80 && runtime.exitCode == null; i++) await sleep(100);
+  if (runtime.exitCode == null) runtime.kill();
+  rmSync(ready, { force: true });
+}

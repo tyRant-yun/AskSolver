@@ -31,7 +31,7 @@ await bundleUi({
 });
 const node=await bundleNode({entryPoints:[original?"runtime/desktop-product-entry.ts":"runtime/desktop-cpu-entry.ts"],bundle:true,platform:"node",
   ...(original?{banner:{js:'import {createRequire as riverlineCreateRequire} from "node:module"; const require=riverlineCreateRequire(import.meta.url);'}}:null),
-  define:{__RIVERLINE_RESIDENT_PIN__:JSON.stringify(pin),__RIVERLINE_STUDY__:JSON.stringify(!!studySource)},
+  define:{__COMPACT_TRIAL__:JSON.stringify(process.env.RIVERLINE_TRIAL_PIN ? JSON.parse(process.env.RIVERLINE_TRIAL_PIN):null),__RIVERLINE_RESIDENT_PIN__:JSON.stringify(pin),__RIVERLINE_STUDY__:JSON.stringify(!!studySource)},
   format:"esm",target:"node24",metafile:true,sourcemap:false,outfile:join(target,"server.mjs")});
 for(const key of Object.keys(node.metafile.inputs)) {
   if(!original && (key==="runtime/service.ts" || key.startsWith("runtime/game/"))) throw Error("legacy service reached QA payload");

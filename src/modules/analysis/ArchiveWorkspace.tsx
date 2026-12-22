@@ -1,3 +1,4 @@
+import {trial,TrialLibrary} from "./CompactTrial";
 import { useState } from "react";
 import { useProductAppearance, ProductAppearanceToggle } from "../../app/product-appearance";
 import { StudyNav } from "./StudyNav";
@@ -64,7 +65,7 @@ export function ArchiveWorkspace(
           title="本机离线解库"
           onClose={() => setLibrary(false)}
         >
-          <ArchiveList />
+          {trial?<TrialLibrary/>:<ArchiveList/>}
         </StudyDrawer>
       )}
     </main>
