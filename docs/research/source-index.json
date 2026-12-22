@@ -102,15 +102,6 @@
       "url": "https://github.com/Wei-D-web/poker-gto-trainer/blob/main/src/renderer/App.tsx",
       "inspection": "documentation-or-selected-source-only",
       "executed": false
-    },
-    {
-      "repository": "tyRant-yun/riverline-poker-coach",
-      "path": "README.md",
-      "readLines": "1-28",
-      "fileBlobSha": "539b8b4ca1f4d772f0e04321b9f7067ea479a6be",
-      "url": "https://github.com/tyRant-yun/riverline-poker-coach/blob/main/README.md",
-      "inspection": "documentation-or-selected-source-only",
-      "executed": false
     }
   ],
   "officialPages": [
@@ -140,9 +131,5 @@
       "executed": false
     }
   ],
-  "priorChatSources": [
-    "https://github.com/tyRant-yun/riverline-poker-coach/blob/main/docs/orchestration/riverline-execution-retrospective.md",
-    "https://github.com/tyRant-yun/riverline-poker-coach/blob/main/docs/adr/0001-mvp-architecture-decisions.md",
-    "https://github.com/tyRant-yun/riverline-poker-coach/blob/main/docs/solver-integration-design.md"
-  ]
+  "priorChatSources": []
 }
