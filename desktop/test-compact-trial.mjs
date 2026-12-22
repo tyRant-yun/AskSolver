@@ -11,6 +11,7 @@ import {
 } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import assert from "node:assert/strict";
+import { expectStableControls, measureControls } from "../tests/helpers/ui-layout.ts";
 const stage = resolve(process.argv[2]),
   payload = join(stage, "payload"),
   qa = join(stage, "accept"),
@@ -405,29 +406,89 @@ try {
       const root = page.url().split("&offlinePath=")[0];
       await page.goto(root + "&offlinePath=0.0");
       await page.getByText("公共牌报告", { exact: true }).first().click();
-      await page
-        .locator(".cs-analysis tbody tr")
-        .first()
-        .waitFor({ timeout: 12000 });
-      assert.equal(await page.locator(".cs-analysis tbody tr").count(), 49);
+      await page.getByRole("region", { name: "同解公牌报告图形" })
+        .locator(".hu-report-chart button").first().waitFor({ timeout: 12000 });
+      await button("表格").click();
+      const deals = page.locator(".report-table tbody tr");
+      assert.equal(await deals.count(), 49);
       await image("report");
-      await page.locator(".cs-analysis button").first().click();
+      await deals.first().getByRole("button").click();
       await page.waitForURL(/offlinePath=0.0.0/);
+      const evResponse = page.waitForResponse((response) =>
+        response.url().includes("report=ev-breakdown"), { timeout: 25000 });
       await page.getByText("EV 构成", { exact: true }).first().click();
-      await page
-        .locator(".cs-analysis tbody tr")
-        .first()
-        .waitFor({ timeout: 15000 });
-      const vals = await page.locator(".cs-analysis b").innerText();
-      console.log("EV", vals);
-      const v = vals.match(/-?\d+\.\d+/g);
-      assert(Math.abs(+v[0] - v[1]) <= 0.0011);
+      const evPanel = page.getByRole("region", { name: "EV 构成", exact: true });
+      const controls = {
+        table: evPanel.getByRole("button", { name: "表格", exact: true }),
+        matrix: evPanel.getByRole("button", { name: "矩阵", exact: true }),
+        all: evPanel.getByRole("button", { name: "返回全量", exact: true }),
+        search: evPanel.getByRole("searchbox", { name: "搜索 EV 手牌" }),
+      };
+      const initialBounds = await measureControls(controls);
+      const ev = await evResponse;
+      assert.equal(ev.status(), 200);
+      const breakdown = await ev.json();
+      const table = page.getByRole("table", { name: "全量组合 EV 构成" });
+      await table.waitFor();
+      await expectStableControls(controls, initialBounds, "EV 构成加载完成");
+      assert(breakdown.rows.length > 1);
+      assert.equal(await table.locator("tr[data-combo]").count(), breakdown.rows.length);
+      for (const row of breakdown.rows) {
+        assert.equal(row.probabilities.length, 6);
+        assert.equal(row.contributions.length, 6);
+        assert(Math.abs(row.probabilities.reduce((a, b) => a + b, 0) - 1) < 1e-7);
+        assert(Math.abs(row.contributions.reduce((a, b) => a + b, 0) - row.totalEv) < 1e-8);
+      }
+      await table.locator("tr[data-combo]").first().getByRole("button").click();
+      const detail = page.getByRole("table", { name: /六类终局明细/ });
+      assert.equal(await detail.locator("tbody tr").count(), 6);
+      await expectStableControls(controls, initialBounds, "展开单组合明细");
+      await controls.all.click();
+      assert.equal(await detail.count(), 0);
       await image("ev");
+      await controls.matrix.click();
+      const grid = evPanel.locator(".rl-ev-matrix");
+      const summary = evPanel.locator(".rl-ev-range");
+      assert.equal(await grid.getByRole("button").count(), 169);
+      assert.equal(await summary.locator("dd").count(), 6);
+      const lastCell = await grid.getByRole("button").last().boundingBox();
+      const total = await summary.boundingBox();
+      assert(lastCell && total && lastCell.y + lastCell.height <= total.y);
+      await expectStableControls(controls, initialBounds, "切换 EV 矩阵");
       await page.goto(root + "&offlinePath=0.0.0.0.0.0");
       await page.locator(".rl-study-reader .study-content").waitFor();
       await sleep(700);
       assert((await text()).includes("河牌") && (await text()).includes("AA"));
       await image("river");
+      const metric = page.getByLabel("矩阵指标");
+      const reachControls = { metric, reload: button("重读") };
+      const strategyBounds = await measureControls(reachControls);
+      const rootReads = [];
+      const countRoot = (request) => {
+        const url = new URL(request.url());
+        if (url.pathname === "/api/analysis/offline-turn" &&
+            url.searchParams.get("path") === "")
+          rootReads.push(request);
+      };
+      page.on("request", countRoot);
+      try {
+        await metric.selectOption("line-reach");
+        const reach = page.locator('[data-matrix-metric="line-reach"] button[data-line-reach]');
+        await reach.first().waitFor({ timeout: 12000 });
+        const values = await reach.evaluateAll((cells) =>
+          cells.map((cell) => Number(cell.getAttribute("data-line-reach"))));
+        assert(values.some((p) => p > 0 && p < 1));
+        assert(values.every((p) => p >= 0 && p <= 1));
+        assert.equal(rootReads.length, 2);
+        await expectStableControls(reachControls, strategyBounds, "读取行动线到达率");
+        await image("cpu-line-reach");
+        await metric.selectOption("strategy");
+        await metric.selectOption("line-reach");
+        await reach.first().waitFor();
+        assert.equal(rootReads.length, 2);
+      } finally {
+        page.off("request", countRoot);
+      }
       console.log("NAV PASS");
       if (mode === "final" || mode === "upgrade") {
         await button("打开研究").click();

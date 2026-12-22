@@ -12,6 +12,7 @@ import {
 } from "../../contracts/solver/offline-study.ts";
 import type {
   ArchivedStudyView,
+  OfflineEvBreakdown,
   OfflineTurnMenu,
   OfflineTurnView,
   OfflineTurnRow,
@@ -665,11 +666,13 @@ export class OfflineStudies {
       throw fault("UNKNOWN_BOARD");
     const { reader } = book;
     if (!supportsReports(reader) ||
-        (op !== "chance" && op !== "contributions" && op !== "range-contributions"))
+        (op !== "chance" && op !== "contributions" &&
+         op !== "range-contributions" && op !== "ev-breakdown"))
       throw fault("INVALID_PATH");
     const { node, path } = await navigate(book, requested);
     let result:
       | Awaited<ReturnType<typeof readChanceReport>>
+      | OfflineEvBreakdown
       | z.infer<typeof contributions>;
     if (op === "chance") {
       if (node.kind !== "chance" || seat !== null || combo !== null)
@@ -684,7 +687,30 @@ export class OfflineStudies {
         seat !== node.actor
       )
         throw fault("INVALID_PATH");
-      if (op === "range-contributions") {
+      if (op === "ev-breakdown") {
+        const nodeEv = node.ev[seat];
+        if (combo !== null || nodeEv === null) throw fault("INVALID_PATH");
+        const breakdown = await reader.evBreakdown(node.path, seat, signal);
+        assertNode(breakdown.node, book.meta, node.path);
+        if (breakdown.node.actor !== seat ||
+            breakdown.node.actions.join() !== node.actions.join())
+          throw fault("OFFLINE_ARCHIVE_INVALID");
+        if ("error" in breakdown.result)
+          throw fault(breakdown.result.error === "limit"
+            ? "EV_BREAKDOWN_LIMIT"
+            : "OFFLINE_ARCHIVE_INVALID");
+        const rows = breakdown.result.rows.flatMap((row) => {
+          if (row.coverage !== "available") return [];
+          const { combo, reach, probabilities, contributions, totalEv } = row;
+          return [{ combo, reach, probabilities, contributions, totalEv }];
+        });
+        const mass = rows.reduce((sum, row) => sum + row.reach, 0);
+        const expectedEv = rows.reduce((sum, row) => sum + row.reach * row.totalEv, 0);
+        if (Math.abs(mass - 1) > 1e-7 ||
+            Math.abs(expectedEv - nodeEv) > 0.001 + Math.abs(nodeEv) * 1e-5)
+          throw fault("OFFLINE_ARCHIVE_INVALID");
+        result = { rows, nodeEv };
+      } else if (op === "range-contributions") {
         if (combo !== null || !node.frequencies || node.ev[seat] === null)
           throw fault("INVALID_PATH");
         const range = await reader.rangeAttribution(node.path, seat, signal);
@@ -705,7 +731,7 @@ export class OfflineStudies {
           throw fault("INVALID_PATH");
         result = await reader.request(contributions, { op, path: node.path, seat, combo });
       }
-      if (result.parts.some((part) => part.action >= node.actions.length))
+      if ("parts" in result && result.parts.some((part) => part.action >= node.actions.length))
         throw fault("OFFLINE_ARCHIVE_INVALID");
     }
     signal?.throwIfAborted();

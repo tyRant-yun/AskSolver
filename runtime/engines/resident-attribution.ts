@@ -1,6 +1,37 @@
+import { z } from "zod";
+import { studyCombo } from "../../contracts/solver/offline-study.ts";
+
+const six = z.array(z.number()).length(6);
+const attributed = z.discriminatedUnion("coverage", [
+  z.object({
+    combo: studyCombo,
+    coverage: z.literal("available"),
+    probabilities: six,
+    contributions: six,
+    nodeEv: z.number(),
+    totalEv: z.number(),
+    reach: z.number(),
+    event: z.number(),
+  }),
+  z.object({
+    combo: studyCombo,
+    coverage: z.literal("zero-reach"),
+    probabilities: z.null(),
+    contributions: z.null(),
+  }),
+]);
+
+export const terminalAttributionResult = z.union([
+  z.object({ error: z.enum(["limit", "mass", "ev", "empty"]) }),
+  z.object({
+    visitedNodes: z.number().int().positive(),
+    rows: z.array(attributed).min(1).max(1326),
+  }),
+]);
+
 // Executed only in the isolated, source-verified Study reader. Work is bounded
 // by a node count, not the size of the entire archive. No policy is modified.
-export const aggregateTerminals = `
+export const attributeTerminals = `
 # Aggregate the verified S2 terminal reports. The reader is pinned to the
 # worker revision and is the only source of joint weights and payouts.
 def attribute(db, route, opts):
@@ -34,6 +65,8 @@ def attribute(db, route, opts):
         if visited>limit:
             return {"error":"limit"}
         p=db._position(here)
+        if not any(p.reach[seat]):
+            continue
         n=db._node(p.index)
         if n.kind=="d":
             for i,(move,_) in enumerate(n.edges):
@@ -86,7 +119,11 @@ def attribute(db, route, opts):
         rows.append(dict(combo=combo,coverage="available",probabilities=probabilities,contributions=contributions,totalEv=value,nodeEv=ref,event=weight/base,reach=weight/total))
     if not rows: return {"error":"empty"}
     return dict(rows=rows,visitedNodes=visited)
+`;
 
+export const aggregateTerminals =
+  attributeTerminals +
+  `
 from study.stream_reader import StreamStudy
 with StreamStudy(sys.argv[2],sys.argv[3]) as db:
     path=json.loads(sys.argv[4])

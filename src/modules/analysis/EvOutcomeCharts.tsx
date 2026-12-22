@@ -1,0 +1,85 @@
+import "./HuAttributionView.css";
+
+export const evOutcomes = [
+  { label: "本方弃牌", color: "#a4b0bc" },
+  { label: "对手首次决定弃牌", color: "#3864c5" },
+  { label: "对手随后弃牌", color: "#63bad8" },
+  { label: "未新增投入摊牌", color: "#61ae86" },
+  { label: "被动投入摊牌", color: "#9c83bf" },
+  { label: "主动投入摊牌", color: "#d67f8c" },
+];
+
+export const evPercent = (value: number) =>
+  value > 0 && value < 0.0001 ? "<0.01%" : (value * 100).toFixed(2) + "%";
+export const evBb = (value: number) => value.toFixed(3);
+
+export function EvOutcomeLegend() {
+  return (
+    <div className="hu-ev-legend" aria-label="六类终局">
+      {evOutcomes.map(({ label, color }) => (
+        <span key={label}>
+          <i style={{ background: color }} />
+          {label}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+export function EvProbabilityBar({ values }: { values: number[] }) {
+  const label = evOutcomes
+    .map(({ label }, i) => label + " " + evPercent(values[i]))
+    .join("，");
+  return (
+    <div className="hu-ev-prob" role="img" aria-label={label} title={label}>
+      {evOutcomes.map(({ color, label }, i) => (
+        <i
+          key={label}
+          style={{ width: 100 * values[i] + "%", background: color }}
+        />
+      ))}
+    </div>
+  );
+}
+
+export function evContributionExtent(values: number[]) {
+  const negative = values.reduce(
+    (total, value) => total + Math.max(0, -value),
+    0,
+  );
+  const positive = values.reduce(
+    (total, value) => total + Math.max(0, value),
+    0,
+  );
+  return Math.max(negative, positive, 0.001);
+}
+
+export function EvContributionBar({
+  values,
+  extent = evContributionExtent(values),
+}: {
+  values: number[];
+  extent?: number;
+}) {
+  const label = evOutcomes
+    .map(({ label }, i) => label + " " + evBb(values[i]) + " bb")
+    .join("，");
+  let left = 50,
+    right = 50;
+  return (
+    <div className="hu-ev-signed" role="img" aria-label={label} title={label}>
+      {evOutcomes.map(({ color, label }, i) => {
+        const value = values[i];
+        const width = (50 * Math.abs(value)) / extent;
+        const start = value < 0 ? (left -= width) : right;
+        if (value >= 0) right += width;
+        return (
+          <i
+            key={label}
+            style={{ left: start + "%", width: width + "%", background: color }}
+          />
+        );
+      })}
+    </div>
+  );
+}
