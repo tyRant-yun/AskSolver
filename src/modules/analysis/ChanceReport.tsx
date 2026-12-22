@@ -33,13 +33,23 @@ export function ChanceReport({
   onView,
   onNavigate,
   call,
-}: {
-  solution: RealSolution;
+  fixed,
+}: (
+  | {
+      fixed: { identity: string; rows: ChanceReportRow[] };
+      solution?: never;
+      call?: never;
+    }
+  | {
+      solution: RealSolution;
+      fixed?: never;
+      call: <T>(tool: RealTool, input?: Record<string, unknown>) => Promise<T>;
+    }
+) & {
   bigBlind?: number;
   view: ChanceReportView;
   onView: (v: ChanceReportView | undefined) => void;
   onNavigate: (path: TurnPath, labels: string[]) => void;
-  call: <T>(tool: RealTool, input?: Record<string, unknown>) => Promise<T>;
 }) {
   const [rows, setRows] = useState<ChanceReportRow[]>([]);
   const [domain, setDomain] = useState(0);
@@ -56,7 +66,10 @@ export function ChanceReport({
       { rows: ChanceReportRow[]; domain: number; publicDomain: number }
     >(),
   );
-  const identity = JSON.stringify([solution.ref.contentHash, view.path]);
+  const identity = JSON.stringify([
+    fixed?.identity ?? solution?.ref.contentHash,
+    view.path,
+  ]);
   useEffect(() => {
     ++ticket.current;
     setBusy(false);
@@ -64,6 +77,13 @@ export function ChanceReport({
     setRank("");
     setSuit("");
     setMode("table");
+    if (fixed) {
+      setRows(fixed.rows);
+      setDomain(fixed.rows.length);
+      setPublicDomain(fixed.rows.length);
+      setProgress(`已查询 ${fixed.rows.length} / ${fixed.rows.length}`);
+      return;
+    }
     const saved = cache.current.get(identity);
     setRows(saved?.rows ?? []);
     setDomain(saved?.domain ?? 0);
@@ -74,6 +94,7 @@ export function ChanceReport({
     };
   }, [identity]);
   async function run() {
+    if (fixed) return;
     const id = ++ticket.current;
     setBusy(true);
     setRows([]);
@@ -157,7 +178,7 @@ export function ChanceReport({
   }
   // Cache native values. Changing BB re-renders these values without stale scaled entries.
   const displayRows = rows.map((row) =>
-    displayChanceReportRow(row, solution.queryModel, bigBlind),
+    displayChanceReportRow(row, solution?.queryModel, bigBlind),
   );
   const sorted = [...displayRows].sort((a, b) => {
     const x = a[view.sort],
@@ -196,13 +217,15 @@ export function ChanceReport({
           )}
         </StudyHelp>
         <span role="status">{progress}</span>
-        <button
-          aria-label={rows.length ? "重新查询公牌报告" : "查询完整公牌报告"}
-          disabled={busy}
-          onClick={() => void run()}
-        >
-          {rows.length ? "重新查询" : "查询全部"}
-        </button>
+        {!fixed && (
+          <button
+            aria-label={rows.length ? "重新查询公牌报告" : "查询完整公牌报告"}
+            disabled={busy}
+            onClick={() => void run()}
+          >
+            {rows.length ? "重新查询" : "查询全部"}
+          </button>
+        )}
         {busy && (
           <button
             onClick={() => {

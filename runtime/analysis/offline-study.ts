@@ -21,7 +21,19 @@ import {
   StudyReader,
 } from "../engines/offline-study-reader.ts";
 
-type Book = { reader: StudyReader; meta: StudyMeta; root: StudyNode };
+import { StudyS1 } from "../engines/study-s1.ts";
+import { StudyStream, residentStudyFiles } from "../engines/study-stream.ts";
+import type { StudyHost } from "../engines/resident-evaluation.ts";
+import {
+  closeSync,
+  openSync,
+  readSync,
+  existsSync,
+  readdirSync,
+} from "node:fs";
+import { join } from "node:path";
+type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available">;
+type Book = { reader: Reader; meta: StudyMeta; root: StudyNode };
 type Seat = 0 | 1;
 const fault = (code: string) => Object.assign(Error(code), { code });
 
@@ -202,12 +214,160 @@ async function navigate(book: Book, requested: string | null) {
 
 export class OfflineStudies {
   private readonly books = new Map<string, Book>();
-  private readonly readers = new Set<StudyReader>();
+  private readonly readers = new Set<Reader>();
   private loading?: Promise<void>;
   private skipped = 0;
   private closed = false;
 
   constructor(private readonly allowed: () => boolean) {}
+  private host?: StudyHost;
+  get streamHost() {
+    return this.host;
+  }
+
+  async addGpu(dir: string) {
+    if (!this.host || this.closed) return;
+    const files = residentStudyFiles(dir);
+    return this.addArchive(
+      files.archive,
+      files.receipt.manifestSha256,
+      "GPU",
+      files,
+    );
+  }
+
+  registerStreams(host: StudyHost, folder: string) {
+    this.host = host;
+    const pending = this.loading;
+    this.loading = (async () => {
+      await pending;
+      if (!existsSync(folder)) return;
+      for (const f of readdirSync(folder, { withFileTypes: true })) {
+        if (this.closed) return;
+        const dir = join(folder, f.name);
+        if (!f.isDirectory() || !existsSync(join(dir, "values.json"))) continue;
+        try {
+          await this.addGpu(dir);
+        } catch {
+          this.skipped++;
+          console.warn("Invalid GPU Study archive", f.name);
+        }
+      }
+    })();
+  }
+
+  async savedCpu(solution: string, prefix: TurnPath) {
+    await this.loading;
+    const path = prefix.map((p) => (p.kind === "deal" ? p.card : p.index));
+    for (const [key, { meta, reader }] of this.books) {
+      const source = meta.provenance;
+      if (
+        (reader instanceof StudyS1 || reader instanceof StudyStream) &&
+        source.solution === solution &&
+        JSON.stringify(source.prefix) === JSON.stringify(path) &&
+        reader.available()
+      )
+        return {
+          key,
+          manifestSha256: reader.entry.manifestSha256,
+          nodes: source.nodes,
+          format: reader instanceof StudyStream ? "S2" : "S1",
+        };
+    }
+  }
+
+  async addCpu(archive: string, manifestSha256: string) {
+    return this.addArchive(archive, manifestSha256, "CPU");
+  }
+  private async addArchive(
+    archive: string,
+    manifestSha256: string,
+    label: string,
+    gpu?: ReturnType<typeof residentStudyFiles>,
+  ) {
+    const key = "study-" + manifestSha256;
+    const existing = this.books.get(key);
+    if (
+      existing?.reader.entry.archive === archive &&
+      existing.reader.available()
+    )
+      return key;
+    const entry = { archive, manifestSha256, label };
+    const fd = openSync(archive, "r"),
+      magic = Buffer.alloc(8);
+    try {
+      readSync(fd, magic, 0, 8, 0);
+    } finally {
+      closeSync(fd);
+    }
+    const stream = magic.toString() === "RLSTREAM";
+    if ((gpu && !stream) || (stream && !this.host))
+      throw fault("OFFLINE_ARCHIVE_INVALID");
+    const reader = stream
+      ? new StudyStream(this.host!, entry)
+      : new StudyS1(entry);
+    try {
+      const meta = await reader.request(studyMeta, { op: "meta" });
+      if (
+        stream &&
+        (meta.scope !== "complete-tree" ||
+          meta.analysis !== "riverline-policy-evaluation/2")
+      )
+        throw fault("OFFLINE_ARCHIVE_INVALID");
+      if (
+        gpu &&
+        (meta.gameId !== gpu.receipt.gameId ||
+          meta.provenance.nodes !== gpu.policy.publicNodes ||
+          meta.provenance.manifestSha256 !== gpu.policy.manifestSha256 ||
+          meta.provenance.inputSha256 !== gpu.policy.inputSha256 ||
+          meta.provenance.algorithm !== gpu.policy.algorithm ||
+          meta.provenance.rounds !== gpu.policy.gpu.rounds)
+      )
+        throw fault("OFFLINE_ARCHIVE_INVALID");
+      const root = await reader.request(studyNode, { op: "node", path: [] });
+      assertNode(root, meta, []);
+      if (this.closed) throw fault("OFFLINE_ARCHIVE_INVALID");
+      reader.entry.label =
+        label +
+        (stream ? " · 整树 · " : " · 子树 · ") +
+        root.board.join(" ") +
+        " · " +
+        (meta.provenance.rounds ?? 0) +
+        " 轮 · " +
+        manifestSha256.slice(0, 6);
+      const prior = this.books.get(key);
+      if (prior) {
+        this.readers.delete(prior.reader);
+        await prior.reader.close();
+      }
+      this.readers.add(reader);
+      this.books.set(key, { reader, meta, root });
+      return key;
+    } catch (err) {
+      await reader.close();
+      throw err;
+    } finally {
+      if (reader instanceof StudyStream) await reader.release();
+    }
+  }
+
+  registerCpu(folder: string) {
+    if (!existsSync(folder)) return;
+    const pending = this.loading;
+    this.loading = (async () => {
+      await pending;
+      for (const f of readdirSync(folder, { withFileTypes: true })) {
+        if (this.closed) return;
+        if (!f.isFile() || !/^[0-9a-f]{64}\.rls$/.test(f.name)) continue;
+        try {
+          await this.addCpu(join(folder, f.name), f.name.slice(0, 64));
+        } catch {
+          this.skipped++;
+          console.warn("Invalid CPU Study archive", f.name);
+        }
+      }
+    })();
+  }
 
   register(file: string) {
     if (this.closed || this.loading) throw fault("OFFLINE_ARCHIVE_INVALID");

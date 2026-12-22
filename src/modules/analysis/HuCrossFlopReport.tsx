@@ -76,16 +76,17 @@ function savePending(key: string, value?: PendingFlop) {
   } catch {}
 }
 type Source = {
-  solution: Ref;
+  solution: Pick<Ref, "id" | "contentHash">;
+  rounds?: number;
   board: string[];
   coverage: number;
-  quality: RealSolution["quality"];
-  caseId: string;
+  quality?: RealSolution["quality"];
+  caseId?: string;
   jobId?: string;
-  exploitabilityBb: number;
+  exploitabilityBb?: number;
 };
 type Catalog = {
-  anchor: Ref;
+  anchor: Pick<Ref, "id" | "contentHash">;
   sources: Source[];
   scanLimit: number;
   candidate?: { board: string[]; coverage: number; hasSaved: boolean };
@@ -123,18 +124,32 @@ const texture = (board: string[]) => {
   };
 };
 
+export type ResidentComparison = {
+  anchor: Catalog["anchor"];
+  sources: () => Promise<Catalog>;
+  compare: (
+    keys: Source[],
+    line: boolean,
+    cancelled: () => boolean,
+  ) => Promise<Report>;
+  supplement: (refresh: () => void) => React.ReactNode;
+};
 export function HuCrossFlopReport({
+  resident,
   solution,
   evScale,
   currentFlopPath,
   currentBoard,
-  call,
+  call = async () => {
+    throw Error("此数据源不支持 CPU 作业");
+  },
 }: {
-  solution: RealSolution;
+  solution?: RealSolution;
+  resident?: ResidentComparison;
   evScale: number;
   currentFlopPath: TurnPath;
   currentBoard: string[];
-  call: <T>(
+  call?: <T>(
     tool: RealTool | "artifact_inspect" | "range_get",
     input?: Record<string, unknown>,
   ) => Promise<T>;
@@ -176,13 +191,14 @@ export function HuCrossFlopReport({
     maxSeconds: number;
   }>();
   const ticket = useRef(0);
-  const jobKey = pendingPrefix + solution.ref.contentHash;
+  const anchor = resident?.anchor ?? solution!.ref;
+  const jobKey = pendingPrefix + anchor.contentHash;
   const [pending, setPending] = useState<PendingFlop>();
   const [jobStatus, setJobStatus] = useState<RealJob["status"]>();
   const [cancelling, setCancelling] = useState(false);
   useEffect(() => {
     const cached = readPending(jobKey);
-    if (cached) resumeJob(cached);
+    if (cached && !resident) resumeJob(cached);
     return () => {
       ++ticket.current;
     };
@@ -195,11 +211,13 @@ export function HuCrossFlopReport({
     setErrors([]);
     setReport(undefined);
     try {
-      const value = await call<Catalog>("real_flop_report_sources", {
-        solutionId: solution.ref.id,
-      });
+      const value = resident
+        ? await resident.sources()
+        : await call<Catalog>("real_flop_report_sources", {
+            solutionId: anchor.id,
+          });
       if (id !== ticket.current) return;
-      if (value.anchor.contentHash !== solution.ref.contentHash)
+      if (value.anchor.contentHash !== anchor.contentHash)
         throw Error("固定解校验不匹配");
       setCatalog(value);
       setSelected(value.sources.slice(0, 2).map((item) => item.solution.id));
@@ -245,12 +263,12 @@ export function HuCrossFlopReport({
     setProgress("正在复制固定输入并预估新牌面的资源…");
     try {
       const precheck = await call<Catalog>("real_flop_report_sources", {
-        solutionId: solution.ref.id,
+        solutionId: anchor.id,
         candidateBoard: board,
       });
       if (requested !== ticket.current) return;
       if (
-        precheck.anchor.contentHash !== solution.ref.contentHash ||
+        precheck.anchor.contentHash !== anchor.contentHash ||
         !precheck.candidate ||
         boardKey(board) !== boardKey(precheck.candidate.board) ||
         !Number.isFinite(precheck.candidate.coverage) ||
@@ -294,7 +312,7 @@ export function HuCrossFlopReport({
       if (precheck.candidate.coverage === 0)
         throw Error("这张翻牌阻断了全部兼容范围，未创建局面或作业。");
       const active = () => requested === ticket.current;
-      const mother = await loadFlopMother(call, solution, active);
+      const mother = await loadFlopMother(call, solution!, active);
       const { spec, bytes } = await prepareFlopJob(
         call,
         mother,
@@ -345,13 +363,13 @@ export function HuCrossFlopReport({
         setJobStatus(job.status);
         if (job.status === "completed" && job.result) {
           const value = await call<Catalog>("real_flop_report_sources", {
-            solutionId: solution.ref.id,
+            solutionId: anchor.id,
           });
           if (current !== ticket.current) return;
           savePending(jobKey);
           setPending(undefined);
           if (
-            value.anchor.contentHash !== solution.ref.contentHash ||
+            value.anchor.contentHash !== anchor.contentHash ||
             !value.sources.some(
               (row) =>
                 row.solution.id === job.result!.id &&
@@ -366,7 +384,7 @@ export function HuCrossFlopReport({
             );
             const old = last.length
               ? last
-              : (handle.selectedIds ?? [solution.ref.id]);
+              : (handle.selectedIds ?? [anchor.id]);
             return [
               ...new Set([
                 ...old
@@ -494,16 +512,13 @@ export function HuCrossFlopReport({
     setErrors([]);
     try {
       const updated = await call<Catalog>("real_flop_report_sources", {
-        solutionId: solution.ref.id,
+        solutionId: anchor.id,
       });
       if (current !== ticket.current) return;
       const valid = updated.sources.filter((source) =>
         ids.includes(source.solution.id),
       );
-      if (
-        updated.anchor.contentHash !== solution.ref.contentHash ||
-        !valid.length
-      )
+      if (updated.anchor.contentHash !== anchor.contentHash || !valid.length)
         throw Error("未能从同输入目录核验本批固定解");
       setCatalog(updated);
       setSelected(valid.map((source) => source.solution.id));
@@ -551,6 +566,19 @@ export function HuCrossFlopReport({
     let actions: string[] = [],
       sizeContext: ActionSizeContext | undefined;
     try {
+      if (resident) {
+        const result = await resident.compare(
+          keys,
+          scope === "line",
+          cancelled,
+        );
+        if (!cancelled()) {
+          setReport(result);
+          setProgress(`已核验 ${result.rows.length} / ${keys.length} 个牌面`);
+        }
+        return;
+      }
+      if (!solution) return;
       const trace =
         scope === "line" && currentFlopPath.length
           ? await readFlopActionTrace(
@@ -568,7 +596,7 @@ export function HuCrossFlopReport({
         );
         try {
           const fixed =
-            source.solution.id === solution.ref.id
+            source.solution.id === anchor.id
               ? solution
               : await call<RealSolution>("real_solution_load", {
                   solutionId: source.solution.id,
@@ -861,7 +889,8 @@ export function HuCrossFlopReport({
         </div>
       )}
 
-      {catalog && (
+      {catalog && resident?.supplement(() => void discover())}
+      {catalog && solution && (
         <details ref={singleForm}>
           <summary>补算一个新牌面</summary>
           <div className="hu-report-options">
@@ -920,7 +949,7 @@ export function HuCrossFlopReport({
         </details>
       )}
 
-      {catalog && (
+      {catalog && solution && (
         <HuFlopBatchPreview
           solution={solution}
           call={call}
@@ -1006,8 +1035,12 @@ export function HuCrossFlopReport({
                 />
                 <Board cards={source.board} small />
                 <span>
-                  {source.quality === "target-met" ? "达标" : "预算结束"} ·{" "}
-                  {pct(source.coverage, 4)}
+                  {source.rounds !== undefined
+                    ? "GPU · " + source.rounds + " 轮"
+                    : source.quality === "target-met"
+                      ? "达标"
+                      : "预算结束"}{" "}
+                  · {pct(source.coverage, 4)}
                 </span>
               </label>
             ))}
@@ -1161,7 +1194,15 @@ export function HuCrossFlopReport({
                 {rows.map((row) => (
                   <tr key={row.solution.id}>
                     <td>
-                      {row.jobId ? (
+                      {resident ? (
+                        <a
+                          href={`/solver/real?new=1#gpu=${row.solution.id}.${row.solution.contentHash}`}
+                          target="_blank"
+                          rel="noopener"
+                        >
+                          <Board cards={row.board} small />
+                        </a>
+                      ) : row.jobId && row.caseId ? (
                         <a
                           aria-label={"打开翻牌 " + row.board.join(" ")}
                           href={
@@ -1182,12 +1223,14 @@ export function HuCrossFlopReport({
                     </td>
                     <td
                       title={
-                        (row.quality === "target-met"
-                          ? "求解达标"
-                          : "预算结束") +
-                        " · exploitability " +
-                        row.exploitabilityBb.toFixed(4) +
-                        " bb"
+                        row.rounds !== undefined
+                          ? "GPU · " + row.rounds + " 轮"
+                          : (row.quality === "target-met"
+                              ? "求解达标"
+                              : "预算结束") +
+                            " · exploitability " +
+                            row.exploitabilityBb?.toFixed(4) +
+                            " bb"
                       }
                     >
                       {pct(row.coverage, 4)}

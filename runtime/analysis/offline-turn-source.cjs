@@ -1007,4 +1007,4 @@ function createDroppedOfflineTurnApi(root) {
     equity(key,path,player,signal){openIfNeeded(key);return reader.equity(key,path,player,signal);},
   };
 }
-module.exports = { createOfflineTurnApi, createDroppedOfflineTurnApi };
+module.exports = { createOfflineTurnApi, createDroppedOfflineTurnApi, runEquityWorker };

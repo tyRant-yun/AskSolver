@@ -5,6 +5,7 @@ import type { ResidentOption } from "./desktop-resident.ts";
 import { installSchema, residentApi } from "./engines/resident-flop.ts";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { z } from "zod";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { existsSync, linkSync, readFileSync, realpathSync, statSync, unlinkSync, writeFileSync } from "node:fs";
@@ -32,8 +33,10 @@ export function startRuntime(
     frontendDirectory?: string;
     solutionsDirectory?: string;
     studyConfig?: string;
+    studyHost?: import("./engines/resident-evaluation.ts").StudyHost;
     conditionalStudyDirectory?: string;
     independentProduct?: IndependentProductConfig;
+    parallelProduct?: true;
     packagedStarter?: string;
     residentFlop?: Parameters<typeof residentApi>[0];
     residentIssue?: ResidentOption["residentIssue"];
@@ -57,17 +60,21 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
   const studies = service.real.offlineStudies;
   if (!options.toolAllowlist && studyConfig) studies.register(studyConfig);
+  const studyHost=options.studyHost ?? (options.residentFlop?.evaluationRoot ?
+    {python:options.residentFlop.python,evaluationRoot:options.residentFlop.evaluationRoot}:undefined);
+  if(!options.toolAllowlist && studyHost)studies.registerStreams(studyHost,join(directory,"resident-flop-v1"));
+  if (!options.toolAllowlist) studies.registerCpu(join(directory,"cpu-studies"));
   if(!options.toolAllowlist && existsSync(library)){
     try {
       for(const error of service.real.discoverResidentStudies(library)) console.warn("Local solver bundle was not loaded:",error);
     } catch (error) { console.warn("Local solver library unavailable:",error instanceof Error?error.message:String(error)); }
   }
-  const resident = options.residentFlop && !options.toolAllowlist ? residentApi(options.residentFlop, directory) : undefined;
+  const resident = options.residentFlop && !options.toolAllowlist ? residentApi(options.residentFlop, directory,dir=>studies.addGpu(dir)) : undefined;
   const referenceToken = randomUUID();
   const offlineTurn = (() => {
     if (options.toolAllowlist) return undefined;
     try {
-      return createOfflineTurnApi(directory, options.serve && options.independentProduct ? resolve("offline-turn-library") : undefined);
+      return createOfflineTurnApi(directory, options.serve && (options.independentProduct || options.parallelProduct) ? resolve("offline-turn-library") : undefined);
     } catch {
       console.warn("Invalid optional offline study catalog; regular research stays enabled.");
       return undefined;
@@ -120,7 +127,7 @@ export function startRuntime(
       const folder = join(directory, "references", referenceId);
       let reader: AnalysisService | undefined;
       try {
-        if (options.packagedStarter && options.independentProduct) {
+        if (options.packagedStarter && (options.independentProduct || options.parallelProduct)) {
           installPackagedStarter(options.packagedStarter, directory);
         }
         const manifest = readReferenceManifest(folder);
@@ -434,13 +441,45 @@ export function startRuntime(
         input?: unknown;
         uri?: string;
       };
+      if (req.url === "/api/analysis/cpu-study" && !tools && !isReference) {
+        const stop = new AbortController();
+        res.once("close", () => stop.abort());
+        try {
+          respond(200, await service.real.saveCpuStudy(body, stop.signal));
+        } catch (error) {
+          const message =
+            error instanceof Error && /^[\u4e00-\u9fff]/.test(error.message)
+              ? error.message
+              : "无法保存完整研究档，请检查可用空间和求解状态。";
+          respond(422, { message });
+        }
+        return;
+      }
+
       if (req.url === "/api/analysis/resident-flop") {
         if (!resident) { respond(404,{code:"CUDA_INSTALL_REQUIRED"});return; }
-        try { respond(200,await resident(body)); }
+        const stream = req.headers.accept === "application/x-ndjson" && "op" in body && (body.op==="solve" || body.op==="evaluate");
+        const emit = (event:unknown) => {
+          if (res.destroyed || res.writableEnded) return;
+          if (!res.headersSent) res.writeHead(200, {
+            "Content-Type":"application/x-ndjson", "Cache-Control":"no-store",
+          });
+          res.write(JSON.stringify(event)+"\n");
+        };
+        try {
+          const result=await resident(body,stream ? progress=>emit({progress}) : undefined);
+          if(stream) {
+            emit({result});
+            res.end();
+          } else respond(200,result);
+        }
         catch(error) {
           const code = error instanceof Error && /^CUDA_[A-Z_]+$/.test(error.message)
             ? error.message : "CUDA_INVALID_REQUEST";
-          respond(code === "CUDA_BUSY" ? 429 : 422,{code});
+          if (res.headersSent) {
+            emit({code});
+            res.end();
+          } else respond(code === "CUDA_BUSY" ? 429 : 422,{code});
         }
         return;
       }
@@ -480,6 +519,7 @@ export function startRuntime(
       });
     }
   });
+  server.once("close", () => resident?.close());
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(process.env.RIVERLINE_PORT ?? 5174),
@@ -534,7 +574,16 @@ export async function runProductCli(args:string[], requireIndependent=false, pac
         !config || !isAbsolute(config) || statSync(config).size>8192) throw Error("Invalid local resident configuration.");
     residentFlop=installSchema.parse(JSON.parse(readFileSync(config,"utf8")));
   }
-  const runtime = startRuntime({ ...selection, residentFlop, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
+  let studyHost = desktopGpu.studyHost;
+  const studyConfig = !requireIndependent && process.env.RIVERLINE_STUDY_RUNTIME;
+  if (studyConfig) {
+    if (!isAbsolute(studyConfig) || statSync(studyConfig).size > 8192)
+      throw Error("Invalid local Study runtime configuration.");
+    const absolute = z.string().refine(isAbsolute);
+    studyHost = z.object({python:absolute,evaluationRoot:absolute}).strict()
+      .parse(JSON.parse(readFileSync(studyConfig,"utf8")));
+  }
+  const runtime = startRuntime({ ...selection, residentFlop, studyHost, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
     if (!address || typeof address==="string") return;

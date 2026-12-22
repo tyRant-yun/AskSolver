@@ -58,15 +58,17 @@ export class StudyReader {
   private closed = false;
 
   constructor(
-    config: Settings,
+    config: Settings | { python: string; evaluationRoot: string },
     readonly entry: Entry,
   ) {
     this.original = stamp(entry.archive);
     if (
-      !config.viewer.endsWith(".pyz") ||
-      lstatSync(config.viewer).size > 16 * 1024 ** 2 ||
-      createHash("sha256").update(readFileSync(config.viewer)).digest("hex") !==
-        config.viewerSha256
+      "viewer" in config &&
+      (!config.viewer.endsWith(".pyz") ||
+        lstatSync(config.viewer).size > 16 * 1024 ** 2 ||
+        createHash("sha256")
+          .update(readFileSync(config.viewer))
+          .digest("hex") !== config.viewerSha256)
     )
       throw Error("Unexpected offline reader");
     this.child = spawn(
@@ -75,7 +77,13 @@ export class StudyReader {
         "-I",
         "-S",
         "-B",
-        config.viewer,
+        ...("viewer" in config
+          ? [config.viewer]
+          : [
+              "-c",
+              "import sys;sys.path.insert(0,sys.argv.pop(1));from study.view import main;raise SystemExit(main())",
+              config.evaluationRoot,
+            ]),
         entry.archive,
         entry.manifestSha256,
         "serve",

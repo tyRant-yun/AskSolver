@@ -1,0 +1,63 @@
+dialog:has(.resident-tools) {
+  width: min(520px, 94vw);
+}
+.resident-tools {
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+  max-height: 72vh;
+  overflow: auto;
+  font-size: 14px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.resident-tools label,
+.resident-tools button span {
+  display: grid;
+  gap: 5px;
+}
+.resident-tools > button {
+  display: flex;
+  gap: 14px;
+  align-items: center;
+  padding: 10px 12px;
+  text-align: left;
+  border-radius: 6px;
+  border: 1px solid var(--rl-rule, #bbb);
+}
+.resident-tools > button[aria-current="true"] {
+  border-color: #e57150;
+}
+.resident-tools input,
+.resident-tools textarea {
+  font: inherit;
+  padding: 8px;
+  border: 1px solid var(--rl-rule, #bbb);
+  border-radius: 6px;
+  background: var(--study-panel);
+  color: inherit;
+}
+.resident-tools small {
+  color: var(--study-muted);
+}
+.resident-tools [role="status"] {
+  user-select: text;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 1450px) {
+  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-actions > small {
+    display: none !important;
+  }
+}
+@media (max-width: 1190px) {
+  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-actions {
+    gap: 3px !important;
+  }
+  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-actions button {
+    padding-inline: 5px !important;
+    font-size: 12px !important;
+  }
+  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-identity span {
+    display: none;
+  }
+}

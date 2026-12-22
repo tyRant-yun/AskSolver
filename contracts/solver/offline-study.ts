@@ -67,6 +67,8 @@ export const studyMeta = z.object({
     algorithm: z.string().optional(),
     rounds: z.number().int().nonnegative().optional(),
     inputSha256: studyDigest.optional(),
+    solution: studyDigest.optional(),
+    manifestSha256: studyDigest.optional(),
   }),
 });
 export const studyNode = z

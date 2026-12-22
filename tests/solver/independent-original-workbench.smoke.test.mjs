@@ -8,21 +8,33 @@ import {join} from "node:path";
 import {test} from "node:test";
 import {chromium} from "@playwright/test";
 import {startRuntime} from "../../runtime/server.ts";
+import {bindParallelCpu} from "../../runtime/engines/native-distribution.ts";
+import {engineCommit} from "../../contracts/solver/engine.ts";
+import {rmSync} from "node:fs";
+const parallelRoot=process.env.RIVERLINE_TEST_PARALLEL_ROOT;
 const exe=process.env.RIVERLINE_TEST_INDEPENDENT_EXE, sourceCommit=process.env.RIVERLINE_TEST_INDEPENDENT_COMMIT;
 const sha=x=>createHash("sha256").update(x).digest("hex");
 
-test("original /solver/real API uses pinned independent CPU: solve, query, save, cancel, reopen",{skip:!exe||!sourceCommit,timeout:120_000},async()=>{
+test("original /solver/real API uses selected desktop CPU: solve, query, save, cancel, reopen",{skip:!exe||!sourceCommit,timeout:120_000},async(t)=>{
   const root=mkdtempSync(join(tmpdir(),"riverline-original-workbench-independent-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:3}));
+  const payload=readFileSync(exe);
+  let config;
+  if(parallelRoot){
+    bindParallelCpu(parallelRoot,{sourceCommit,manifestSha256:sha(readFileSync(join(parallelRoot,"solver-manifest.json")))});
+    config={parallelProduct:true};
+  }else{
   const file="riverline-independent.exe";
   copyFileSync(exe,join(root,file));
-  const payload=readFileSync(join(root,file));
   const manifest=JSON.stringify({schema:"riverline-independent-distribution/1",target:"x86_64-pc-windows-msvc",sourceCommit,
     payload:{file,bytes:payload.length,sha256:sha(payload)}});
   writeFileSync(join(root,"independent-solver-manifest.json"),manifest);
+  config={independentProduct:{installRoot:root,pin:{sourceCommit,manifestSha256:sha(manifest)}}};
+  }
   const starter=process.env.RIVERLINE_TEST_STARTER;
   const options={port:0,serve:true,directory:join(root,"data"),
     workspaceId:starter?"independent-original-hu-cpu-desktop":"independent-original-hu-test",
-    independentProduct:{installRoot:root,pin:{sourceCommit,manifestSha256:sha(manifest)}},packagedStarter:starter};
+    ...config,packagedStarter:starter};
   let server,base,browser;
   async function start(){
     server=startRuntime(options);
@@ -51,8 +63,8 @@ test("original /solver/real API uses pinned independent CPU: solve, query, save,
       turn:{kind:"hu-general-postflop/8",streetMenus:{flop:[seat(),seat()],turn:[seat("50%"),seat()],river:[seat("50%"),seat()]}},
       ranges:[{AcAd:10000,QcQd:5000},{KcKd:10000,AcKs:2500}]});
     const s=await call("real_spec_create",{caseId:c.ref.id,targetNashConvPotFraction:0.002,maxSeconds:30});
-    assert.equal(s.engineCommit,sourceCommit);
-    assert.equal(s.algorithm,"riverline-independent-cpu-v1");
+    assert.equal(s.engineCommit,parallelRoot?engineCommit:sourceCommit);
+    assert.equal(s.algorithm,parallelRoot?"upstream-dcfr-gamma3-v1":"riverline-independent-cpu-v1");
     const pre=await call("real_preflight",{specId:s.ref.id});
     assert.equal(pre.supported,true,JSON.stringify(pre));
     const running=await call("real_analysis_start",{specId:s.ref.id});
@@ -69,7 +81,7 @@ test("original /solver/real API uses pinned independent CPU: solve, query, save,
     assert.equal(street.node.kind,"chance");
     assert.equal(street.node.chanceCards.length,48);
     const flop=await call("real_case_create",{name:"Original HU three street",board:["2c","3d","7h"],pot:200,stack:300,betPercent:"50",
-      turn:{kind:"hu-general-postflop/8",streetMenus:{flop:[seat("50%"),{bet:"",raise:"@1:50%"}],turn:[seat("25%"),seat()],river:[seat("25%"),seat()]}},
+      turn:{kind:"hu-general-postflop/8",streetMenus:{flop:[seat("50%"),{bet:"",raise:parallelRoot?"50%":"@1:50%"}],turn:[seat("25%"),seat()],river:[seat("25%"),seat()]}},
       ranges:[{AcAd:10000,QcQd:5000,"9c9d":4000,"8h8s":9000},{KcKd:10000,AcKs:2500,JcJd:5000,"6h6s":6000}]});
     const flopSpec=await call("real_spec_create",{caseId:flop.ref.id,targetNashConvPotFraction:0.002,maxSeconds:90});
     const flopJob=await call("real_analysis_start",{specId:flopSpec.ref.id});
@@ -171,8 +183,9 @@ test("original /solver/real API uses pinned independent CPU: solve, query, save,
 });
 
 
-test("explicit original-product launcher keeps the real route, not the QA redirect",{skip:!exe||!sourceCommit,timeout:25_000},async()=>{
+test("explicit original-product launcher keeps the real route, not the QA redirect",{skip:!exe||!sourceCommit,timeout:25_000},async(t)=>{
   const root=mkdtempSync(join(tmpdir(),"riverline-product-launch-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true,maxRetries:3}));
   const install=join(root,"native");
   mkdirSync(install);
   const file="riverline-independent.exe";
@@ -182,8 +195,8 @@ test("explicit original-product launcher keeps the real route, not the QA redire
     payload:{file,bytes:raw.length,sha256:sha(raw)}});
   writeFileSync(join(install,"independent-solver-manifest.json"),manifest);
   const config=join(root,"launch.json");
-  writeFileSync(config,JSON.stringify({schema:"riverline-independent-review-launch/1",profile:"test",installRoot:install,
-    pin:{sourceCommit,manifestSha256:sha(manifest)}}));
+  writeFileSync(config,JSON.stringify({schema:parallelRoot?"riverline-parallel-launch/1":"riverline-independent-review-launch/1",profile:"test",installRoot:parallelRoot||install,
+    pin:{sourceCommit,manifestSha256:sha(parallelRoot?readFileSync(join(parallelRoot,"solver-manifest.json")):manifest)}}));
   const child=fork("runtime/server.ts",["--independent-product-config",config],{
     execArgv:["--import","tsx"],env:{...process.env,RIVERLINE_PORT:"0"},stdio:["ignore","pipe","pipe","ipc"],windowsHide:true
   });

@@ -4,7 +4,7 @@ import { once } from "node:events";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { join } from "node:path";
-import { mkdtemp } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { z } from "zod";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
@@ -250,7 +250,7 @@ test(
   {
     skip: !(python || worker || buildSha256),
   },
-  async () => {
+  async (t) => {
     assert.ok(python && worker && buildSha256);
     const install = installSchema.parse({
         python,
@@ -259,6 +259,7 @@ test(
         sourceCommit: process.env.RIVERLINE_TEST_CUDA_SOURCE,
       }),
       dir = await mkdtemp(join(tmpdir(), "riverline-rlp-"));
+    t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 3 }));
     await assert.rejects(
       solveResidentFlop(
         install,
@@ -308,8 +309,9 @@ test(
     });
   },
 );
-test("without an installation there is no browser capability or way to start CUDA", async () => {
+test("without an installation there is no browser capability or way to start CUDA", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "riverline-no-worker-"));
+  t.after(() => rm(directory, { recursive: true, force: true, maxRetries: 3 }));
   const runtime = startRuntime({ directory, port: 0 });
   try {
     await once(runtime.server, "listening");

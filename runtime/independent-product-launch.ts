@@ -5,18 +5,20 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { z } from "zod";
 import type { IndependentProductConfig } from "./engines/independent-product-backend.ts";
 import { probeIndependentEngine } from "./engines/independent-probe.mjs";
+import { bindParallelCpu } from "./engines/native-distribution.ts";
 
 const stateMarker = "independent-review-workspace.json";
 const hex = (length: number) =>
   z.string().length(length).regex(/^[a-f0-9]+$/);
 const launchSchema = z.object({
-  schema: z.literal("riverline-independent-review-launch/1"),
+  schema: z.enum(["riverline-independent-review-launch/1", "riverline-parallel-launch/1"]),
   profile: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
   installRoot: z.string(),
   pin: z.object({ sourceCommit: hex(40), manifestSha256: hex(64) }).strict(),
 }).strict();
 type IndependentProductLaunch = {
-  independentProduct: IndependentProductConfig;
+  independentProduct?: IndependentProductConfig;
+  parallelProduct?: true;
   directory: string;
   workspaceId: string;
 };
@@ -68,8 +70,12 @@ export async function readIndependentProductLaunch(args: readonly string[]): Pro
     throw failure("the trust file, dedicated workspace and native payload must be separate");
   }
   // Fail before opening a workspace or starting HTTP if identity or native handshake does not match.
-  const engine=await probeIndependentEngine(installRoot,pin);
-  if(!engine.capabilities.includes("guarded-job-stdin/1")) throw failure("missing framed CPU capability");
+  const parallel = parsed.data.schema === "riverline-parallel-launch/1";
+  if (parallel) bindParallelCpu(installRoot, pin);
+  else {
+    const engine=await probeIndependentEngine(installRoot,pin);
+    if(!engine.capabilities.includes("guarded-job-stdin/1")) throw failure("missing framed CPU capability");
+  }
   const identity = JSON.stringify({ schema:"riverline-independent-review-workspace/1",workspaceId });
   const marker = join(directory,stateMarker);
   if (!existsSync(directory)) {
@@ -81,5 +87,6 @@ export async function readIndependentProductLaunch(args: readonly string[]): Pro
       throw failure("refusing to open an unmarked or incompatible review workspace");
     }
   }
-  return { independentProduct:{ installRoot,pin },directory,workspaceId };
+  return parallel ? { parallelProduct:true, directory,workspaceId } :
+    { independentProduct:{ installRoot,pin },directory,workspaceId };
 }

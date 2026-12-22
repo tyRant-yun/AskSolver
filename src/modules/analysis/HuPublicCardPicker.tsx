@@ -8,7 +8,8 @@ const ranks=[..."AKQJT98765432"];
 export type PublicDeal = { card:string; allowed:boolean; onPick:()=>void };
 export const publicDealTitle=(board:string[])=>board.length===3?"选转牌":"选河牌";
 
-export function HuPublicCardPicker({board,deals,onClose,onChosen}:{
+export function HuPublicCardPicker({board,deals,onClose,onChosen,onReport}:{
+  onReport?:()=>void;
   board:string[];deals:PublicDeal[];onClose:()=>void;onChosen:(deal:PublicDeal)=>void;
 }) {
   const controls=useRef(new Map<string,HTMLButtonElement>());
@@ -38,6 +39,7 @@ export function HuPublicCardPicker({board,deals,onClose,onChosen}:{
       <div className="hu-picker-board" aria-label="当前公共牌">
         {board.map(card=><Card card={card} key={card}/>)}
         <span className="hu-picker-empty" aria-hidden="true">＋</span>
+        {onReport && <button type="button" style={{marginLeft:"auto"}} onClick={onReport}>查看公共牌报告</button>}
       </div>
 
       <div className="hu-picker-deck" aria-label="四花色公共牌">

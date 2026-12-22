@@ -14,6 +14,7 @@ export type ResidentPin = {
   buildSha256: string;
 };
 export type ResidentOption = {
+  studyHost?: import("./engines/resident-evaluation.ts").StudyHost;
   residentFlop?: Parameters<typeof residentApi>[0];
   residentIssue?: "driver" | "python";
 };
@@ -63,6 +64,18 @@ function registeredPython(system: string) {
   } catch {
     /* Optional dependency unavailable. Never attempt another backend for a GPU request. */
   }
+}
+
+export function desktopStudy(root: string, resident: ResidentOption): ResidentOption {
+  const python = resident.residentFlop?.python ??
+    registeredPython(join(process.env.SystemRoot ?? "C:\\Windows","System32"));
+  if(!python)return resident;
+  const evaluationRoot=resolve(root,"study-runtime");
+  return {
+    ...resident,
+    studyHost:{python,evaluationRoot},
+    ...(resident.residentFlop ? {residentFlop:{...resident.residentFlop,evaluationRoot}} : {}),
+  };
 }
 
 export function desktopResident(

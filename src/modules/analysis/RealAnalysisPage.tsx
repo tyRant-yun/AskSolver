@@ -1,6 +1,7 @@
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
+import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
 import { studyTemplates, type StudyTemplate } from "./study-templates";
@@ -47,6 +48,7 @@ import { practiceReplayUrl, practiceSeed } from "./practice-origin";
 import { PracticeOriginStrip } from "./PracticeOriginStrip";
 import {
   usesNativeFile,
+  usesPagedPath,
   hasStreetMenus,
 } from "../../../contracts/solver/model-capabilities.ts";
 import {
@@ -511,6 +513,18 @@ function ResearchPage() {
   );
   const [defaultPreflop, setDefaultPreflop] = useState<PreflopStudySource>();
   const [preflopReady, setPreflopReady] = useState(false);
+  const [residentSession, setResidentSession] = useState<ResidentKey | undefined>(() => {
+    const match = /^#gpu=([a-f0-9-]{36})\.([a-f0-9]{64})$/.exec(location.hash);
+    return match ? { id: match[1], manifest: match[2] } : undefined;
+  });
+  function showResident(key?: ResidentKey) {
+    const target = new URL(location.href);
+    target.hash = key ? `gpu=${key.id}.${key.manifest}` : "";
+    if (key) stashEditor();
+    else setInputsCollapsed(false);
+    window.history.replaceState(window.history.state, "", target);
+    setResidentSession(key);
+  }
   const [residentFlop, setResidentFlop] = useState<
     boolean | "driver" | "python"
   >(false);
@@ -2178,6 +2192,75 @@ function ResearchPage() {
     queryTick,
     query,
   ]);
+  const [studyArchive, setStudyArchive] = useState<{
+    source: string;
+    message: string;
+    key?: string;
+  }>();
+  const archiveSource = JSON.stringify([
+    solution?.ref.contentHash,
+    turnPath.slice(0, turnPath.map((p) => p.kind).lastIndexOf("deal") + 1),
+  ]);
+  const studyWrite = useRef<AbortController | undefined>(undefined);
+  useEffect(() => () => studyWrite.current?.abort(), [archiveSource]);
+  useEffect(() => {
+    if (!message?.startsWith("研究档已写入")) return;
+    const timer = setTimeout(() => setMessage(""), 3000);
+    return () => clearTimeout(timer);
+  }, [message]);
+  const canArchiveCpu =
+    solution?.algorithm === "upstream-dcfr-gamma3-v1" &&
+    usesPagedPath(solution.queryModel) &&
+    !referenceOnly;
+  async function saveArchive() {
+    if (!canArchiveCpu || !solution) return;
+    const source = archiveSource;
+    const controller = new AbortController();
+    studyWrite.current = controller;
+    setStudyArchive({ source, message: "正在保存当前街及后续完整分支…" });
+    try {
+      const session = await connectAnalysis();
+      const res = await fetch("/api/analysis/cpu-study", {
+        method: "POST",
+        signal: controller.signal,
+        headers: {
+          "content-type": "application/json",
+          "x-riverline-session": session.token,
+        },
+        body: JSON.stringify({
+          solutionId: solution.ref.id,
+          contentHash: solution.ref.contentHash,
+          path: turnPath,
+        }),
+      });
+      const data = await res.json();
+      if (controller.signal.aborted) return;
+      if (!res.ok || !/^study-[a-f0-9]{64}$/.test(data.key))
+        throw Error(data.message ?? "保存研究档失败");
+      setStudyArchive({
+        source,
+        key: data.key,
+        message: "打开 " + data.format + " · " + data.nodes + " 节点",
+      });
+      setMessage("研究档已写入离线解库 · " + (data.format === "S2" ? "S2 整树" : turnPath.some(p=>p.kind==="deal") ? "S1 子树" : "S1 完整分支"));
+    } catch (e) {
+      if (controller.signal.aborted) {
+        setStudyArchive(undefined);
+        setMessage("已停止保存研究档。");
+        return;
+      }
+      setMessage(
+        "研究档保存失败，原解保留。" + (e instanceof Error ? e.message : ""),
+      );
+      setStudyArchive({
+        source,
+        message: e instanceof Error ? e.message : "保存研究档失败",
+      });
+    } finally {
+      studyWrite.current = undefined;
+    }
+  }
+
   async function backup() {
     const item = await invoke<{ ref: Ref; pages: number }>("workspace_export");
     const chunks: Uint8Array[] = [];
@@ -2553,6 +2636,18 @@ function ResearchPage() {
         <a href={accessError ? "/play" : "/solver"}>返回作答</a>
       </main>
     );
+  if (residentSession && residentFlop === true && !practiceSource && !handStudy.handId)
+    return (
+      <main className={`${s.page} riverline-study riverline-hu-product hu-compact-mode`}
+        data-hu-visual={coral ? (night ? "matte" : "day") : huVisual}
+        data-hu-skin={coral ? "coral" : skin} data-four-color>
+        <ResidentStudy key={residentSession.id} session={residentSession} onExit={() => showResident()}
+          onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
+          onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage("已载入 GPU 存档的局面，修改后重新求解会保留原档。")}}
+          appearance={<><button onClick={()=>setRecordsOpen(true)}>手牌记录</button>{themeSwitch}<ProductAppearanceToggle /></>} />
+        <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
+      </main>
+    );
   return (
     <main
       className={`${s.page} riverline-study${fisherLayout ? " riverline-hu-product" : ""}${fisherCompact ? " hu-compact-mode" : ""}${fixedEditor ? " hu-editor-mode" : ""}`}
@@ -2677,11 +2772,15 @@ function ResearchPage() {
                       await pendingSave.current?.();
                       await researchQueue.current;
                     } else await saveStudy(false);
+                    if(canArchiveCpu)await saveArchive();
                   })
                 }
               >
-                保存研究
+                {busy && studyWrite.current ? "保存研究档…" : "保存研究"}
               </button>
+              {busy && studyWrite.current && (
+                <button type="button" onClick={()=>studyWrite.current?.abort()}>停止保存</button>
+              )}
               {phase === "postflop" && !referenceOnly && (
                 <button
                   type="button"
@@ -2724,6 +2823,7 @@ function ResearchPage() {
                   await pendingSave.current?.();
                   await researchQueue.current;
                 } else await saveStudy(false);
+                if(canArchiveCpu)await saveArchive();
               })
             }
             busy={busy}
@@ -3263,7 +3363,7 @@ function ResearchPage() {
         )}
         {message && !fixedEditor && !(fisherCompact && message.startsWith("独立研究已保存")) && (
           <div
-            className={`${s.notice}${fisherCompact ? (/独立研究已保存|失败|错误|无法|不允许/.test(message) ? " hu-save-toast" : " hu-notice-offscreen") : ""}`}
+            className={`${s.notice}${fisherCompact ? (/研究档已写入|独立研究已保存|失败|错误|无法|不允许/.test(message) ? " hu-save-toast" : " hu-notice-offscreen") : ""}`}
             role="status"
           >
             {message}
@@ -3344,6 +3444,7 @@ function ResearchPage() {
             onClose={() => setInputsCollapsed(true)}
             onTemplate={loadTemplate}
             residentFlop={!practiceSource && !handStudy.handId && residentFlop}
+            onOpenResident={showResident}
             onSave={() => void run(() => saveStudy(false))}
             onPreflight={() =>
               void run(async () => {
@@ -3396,12 +3497,18 @@ function ResearchPage() {
               {fisherCompact && (
                 <div className="hu-tool-links">
                   <a href="/solver/real?new=1">新建研究</a>
+                  {canArchiveCpu && <button type="button" disabled={busy} onClick={()=>void run(saveArchive)}>
+                    保存当前街 .rls
+                  </button>}
+                  {studyArchive?.source===archiveSource && (studyArchive.key ?
+                    <a href={"/solver/real?offlineProfile=solutions&offlineStudy="+studyArchive.key}>{studyArchive.message}</a>
+                    : <span role="status">{studyArchive.message}</span>)}
                   <button
                     type="button"
                     disabled={busy}
                     onClick={() => void run(backup)}
                   >
-                    导出研究
+                    导出工作区备份
                   </button>
                   <button
                     type="button"

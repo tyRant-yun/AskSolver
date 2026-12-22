@@ -69,8 +69,14 @@ try{
   Start-Workbench
   $installed=Join-Path $profileRoot 'versions'
   $copies=Get-ChildItem -Path $installed -Filter '*solver*.exe' -Recurse
-  Require (@($copies).Count -eq 0) 'unexpected legacy solver executable name'
-  $engine=Get-ChildItem -Path $installed -Filter 'riverline-independent.exe' -Recurse
+  if($expected.cpuBackend -eq 'parallel-postflop'){
+    $engine=Get-ChildItem -Path $installed -Filter 'riverline-solver.exe' -Recurse
+    $query=Get-ChildItem -Path $installed -Filter 'query-session.exe' -Recurse
+    Require (@($query).Count -eq 1 -and (Get-FileHash -LiteralPath $query.FullName).Hash.ToLowerInvariant() -eq $expected.querySha256) 'wrong packaged query reader'
+  }else{
+    Require (@($copies).Count -eq 0) 'unexpected legacy solver executable name'
+    $engine=Get-ChildItem -Path $installed -Filter 'riverline-independent.exe' -Recurse
+  }
   Require (@($engine).Count -eq 1) 'expected exactly one native solver'
   Require (((Get-FileHash -LiteralPath $engine.FullName).Hash).ToLower() -eq $expected.nativeSha256) 'installed native hash differs'
   $receipt=Get-ChildItem -LiteralPath $installed -Filter 'product-build.json' -Recurse
@@ -93,10 +99,11 @@ try{
   Require (($ranges.Content -match 'AcAd:100') -and ($guide.StatusCode -eq 200)) 'offline onboarding data missing'
   Log 'packaged starter study and guides load without network'
   $c=Call 'real_case_create' @{name='Offline original HU';board=@('2c','3d','7h');pot=200;stack=300;betPercent='50';
-    turn=@{kind='hu-general-postflop/8';streetMenus=@{flop=@((Street '50%'),(Street '' '@1:50%'));turn=@((Street '25%'),(Street));river=@((Street '25%'),(Street))}};
+    turn=@{kind='hu-general-postflop/8';streetMenus=@{flop=@((Street '50%'),(Street '' $(if($expected.cpuBackend -eq 'parallel-postflop'){'50%'}else{'@1:50%'})));turn=@((Street '25%'),(Street));river=@((Street '25%'),(Street))}};
     ranges=@(@{AcAd=10000;QcQd=5000;'9c9d'=4000;'8h8s'=9000},@{KcKd=10000;AcKs=2500;JcJd=5000;'6h6s'=6000})}
   $s=Call 'real_spec_create' @{caseId=$c.ref.id;targetNashConvPotFraction=0.002;maxSeconds=90}
-  Require ($s.engineCommit -eq $expected.nativeCommit) 'frozen job not bound to release native source'
+  $expectedModel=if($expected.cpuBackend -eq 'parallel-postflop'){$expected.upstreamCommit}else{$expected.nativeCommit}
+  Require ($s.engineCommit -eq $expectedModel) 'frozen job not bound to release native source'
   $pre=Call 'real_preflight' @{specId=$s.ref.id}
   Require ($pre.supported) "preflight rejected: $($pre.reason)"
   $j=Call 'real_analysis_start' @{specId=$s.ref.id}

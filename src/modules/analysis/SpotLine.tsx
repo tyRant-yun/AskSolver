@@ -137,9 +137,11 @@ export function RailRange({
           <span>
             EQ <b>{(summary.meanEquity * 100).toFixed(1)}%</b>
           </span>
-          <span>
-            EV <b>{summary.meanEvBb?.toFixed(2) ?? "—"} bb</b>
-          </span>
+          {summary.meanEvBb != null && (
+            <span>
+              EV <b>{summary.meanEvBb.toFixed(2)} bb</b>
+            </span>
+          )}
         </div>
         {open && (
           <button type="button" onClick={open}>
