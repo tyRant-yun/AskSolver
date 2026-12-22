@@ -478,7 +478,10 @@ export function startRuntime(
 
       if (req.url === "/api/analysis/resident-flop") {
         if (!resident) { respond(404,{code:"CUDA_INSTALL_REQUIRED"});return; }
-        const stream = req.headers.accept === "application/x-ndjson" && "op" in body && (body.op==="solve" || body.op==="evaluate");
+        const stream = req.headers.accept === "application/x-ndjson" && "op" in body &&
+          (body.op === "solve" || body.op === "evaluate" || body.op === "study");
+        const study = stream && body.op === "study" ? new AbortController() : undefined;
+        if (study) res.once("close", () => study.abort());
         const emit = (event:unknown) => {
           if (res.destroyed || res.writableEnded) return;
           if (!res.headersSent) res.writeHead(200, {
@@ -487,7 +490,11 @@ export function startRuntime(
           res.write(JSON.stringify(event)+"\n");
         };
         try {
-          const result=await resident(body,stream ? progress=>emit({progress}) : undefined);
+          const result=await resident(
+            body,
+            stream && !study ? progress => emit({progress}) : undefined,
+            study && { ready: node => emit({node}), signal: study.signal },
+          );
           if(stream) {
             emit({result});
             res.end();

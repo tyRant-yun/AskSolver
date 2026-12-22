@@ -13,20 +13,22 @@ export type ResidentKey = Pick<ResidentView, "id" | "manifest">;
 export async function residentRequest<T>(
   body: unknown,
   onProgress?: ProgressSink,
+  study?: { onNode: (node: T) => void; signal: AbortSignal },
 ): Promise<T> {
   const { token, residentFlop } = await connectAnalysis();
   if (!residentFlop) throw Error("当前工作区没有 GPU 后端。");
   const res = await fetch("/api/analysis/resident-flop", {
     method: "POST",
     headers: {
-      Accept: onProgress ? "application/x-ndjson" : "application/json",
+      Accept: onProgress || study ? "application/x-ndjson" : "application/json",
       "X-Riverline-Session": token,
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
+    signal: study?.signal,
   });
   if (
-    onProgress &&
+    (onProgress || study) &&
     res.ok &&
     res.body &&
     res.headers.get("content-type")?.includes("application/x-ndjson")
@@ -43,7 +45,8 @@ export async function residentRequest<T>(
           const event = JSON.parse(buffer.slice(0, end));
           buffer = buffer.slice(end + 1);
           if (event.code) throw Error(failures[event.code] ?? "GPU 求解失败。");
-          if (event.progress) onProgress(event.progress);
+          if (event.progress) onProgress?.(event.progress);
+          if (event.node) study?.onNode(event.node);
           if (event.result) return event.result;
         }
       }

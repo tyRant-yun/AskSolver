@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { ResidentPage } from "../../runtime/engines/resident-flop.ts";
 import { residentPosition } from "../../runtime/engines/resident-position.ts";
+import { calculateShowdownEquity } from "../../runtime/analysis/offline-showdown-equity.cjs";
 
 const input: Parameters<typeof residentPosition>[0] = {
   board: ["2c", "3d", "4h"],
@@ -87,4 +88,21 @@ test("GPU study refuses a mismatched reach lane, truncated page or invalid proba
       ),
       /CUDA_QUERY_BINDING_FAILED/,
     );
+});
+
+test("completed boards use one showdown with exact weighted wins and ties", () => {
+  const board = [0, 5, 10, 23, 24]; // 2c 3d 4h 7s 8c
+  const acePair = [48, 49, 1];
+  const result = calculateShowdownEquity({
+    board,
+    hero: [acePair],
+    opponent: [
+      [44, 45, 1], // kings lose
+      [50, 51, 2], // aces tie
+      [12, 17, 3], // 56 makes a straight
+      [48, 51, 9], // blocked
+    ],
+  });
+  assert.equal(result.runouts, 1);
+  assert.deepEqual(result.values, [1 / 3]);
 });

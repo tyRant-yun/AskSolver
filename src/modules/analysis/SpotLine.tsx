@@ -30,6 +30,7 @@ type Props = {
   live?: DecisionColumn;
   title: string;
   locked: boolean;
+  pendingAction?: number;
   move: () => void;
   back: (depth: number) => void;
   redeal: (depth: number) => void;
@@ -45,12 +46,14 @@ function ActionRow({
   action,
   node,
   selected,
+  pending,
   disabled,
   onClick,
 }: {
   action: string;
   node: DecisionColumn;
   selected?: boolean;
+  pending?: boolean;
   disabled: boolean;
   onClick: () => void;
 }) {
@@ -63,6 +66,7 @@ function ActionRow({
       title={label}
       aria-label={label}
       aria-pressed={selected}
+      data-pending={pending || undefined}
       disabled={disabled}
       onClick={onClick}
     >
@@ -163,6 +167,7 @@ export function SpotLine({
   live,
   title,
   locked,
+  pendingAction,
   move,
   back,
   redeal,
@@ -253,7 +258,7 @@ export function SpotLine({
       observer.disconnect();
       el.removeEventListener("scroll", locate);
     };
-  }, [key, locked, horizontal]);
+  }, [key, horizontal]);
   const moveLabel = horizontal ? "行动线移至左侧" : "行动线移至顶部";
   const returnButton = (i: number, caption: string) => (
     <button
@@ -417,6 +422,7 @@ export function SpotLine({
                     key={n}
                     node={live}
                     action={action}
+                    pending={pendingAction === n}
                     disabled={locked}
                     onClick={() => choose(n)}
                   />

@@ -302,6 +302,10 @@
       color: var(--study-text) !important;
       font-weight: 650 !important;
     }
+    .spot-line .spot-column .spot-action[data-pending="true"] {
+      box-shadow: inset 0 0 0 1px var(--spot-accent);
+      background: color-mix(in srgb, var(--spot-accent) 14%, var(--study-panel)) !important;
+    }
     .spot-line .spot-column button:enabled:hover,
     .spot-line button.spot-deal:hover {
       background: color-mix(

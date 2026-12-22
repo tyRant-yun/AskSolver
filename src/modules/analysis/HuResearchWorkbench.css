@@ -147,6 +147,7 @@
   margin: 5px;
 }
 .hu-research-workbench .hu-center {
+  position: relative;
   border: 1px solid #dfebf2;
   border-radius: 8px;
   display: flex;
@@ -183,6 +184,22 @@
   padding: 4px;
   background: #f3f8fb;
 }
+.hu-research-workbench .hu-center > .hu-node-status {
+  position: absolute;
+  z-index: 3;
+  top: 36px;
+  right: 8px;
+  max-width: calc(100% - 16px);
+  margin: 0;
+  padding: 5px 9px;
+  border: 1px solid var(--rl-rule, #cedce6);
+  border-radius: 5px;
+  background: var(--study-panel, #f3f8fb);
+  color: var(--study-text, inherit);
+  font-size: 12px;
+  pointer-events: none;
+}
+
 .hu-research-workbench .hu-metric {
   display: flex;
   align-items: center;

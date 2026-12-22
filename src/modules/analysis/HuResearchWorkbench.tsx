@@ -106,6 +106,9 @@ type Props = {
   sizeContext?: ActionSizeContext;
   evScale: number;
   loading: boolean;
+  loadingLabel?: string;
+  retainNodeWhileLoading?: boolean;
+  equityStatus?: string;
   error?: string;
   hero: string;
   metric: Metric;
@@ -259,6 +262,7 @@ export function HuResearchWorkbench(e: Props) {
     board: string;
   } | null>(null);
   const walk = JSON.stringify(e.turnPath);
+  const [pendingAction, setPendingAction] = k.useState<number>();
   const boardKey = e.board.join(",");
   const study = e.archive?.identity ?? e.solution?.ref.contentHash ?? "";
   const dealKey = JSON.stringify([study, walk, boardKey]);
@@ -269,6 +273,8 @@ export function HuResearchWorkbench(e: Props) {
     (e.board.length === 3 || e.board.length === 4) &&
     !!e.publicDeal;
   function followDecision(index: number) {
+    if (e.loading) return;
+    if (e.retainNodeWhileLoading) setPendingAction(index);
     setPicker(undefined);
     pendingDeal.current =
       study && e.turnPath && (e.board.length === 3 || e.board.length === 4)
@@ -282,13 +288,18 @@ export function HuResearchWorkbench(e: Props) {
     e.onContinue(index);
   }
   function cancelDeal() {
+    setPendingAction(undefined);
     pendingDeal.current = null;
     setPicker(undefined);
   }
   function followHistory(depth: number) {
+    if (e.loading) return;
     cancelDeal();
     e.onDepth(depth);
   }
+  k.useEffect(() => {
+    if (!e.loading) setPendingAction(undefined);
+  }, [e.loading]);
   k.useEffect(() => {
     const pending = pendingDeal.current;
     if (!pending || e.loading) return;
@@ -545,7 +556,7 @@ export function HuResearchWorkbench(e: Props) {
     key: string;
     combo: string;
   }>();
-  let ee = !e.loading && !e.error,
+  let ee = !!e.retainNodeWhileLoading || (!e.loading && !e.error),
     T = e.filters ?? emptyNodeFilters,
     E = k.useMemo(
       () => (ee ? filterNodeRows(e.rows, e.board, e.actions, T) : []),
@@ -909,6 +920,7 @@ export function HuResearchWorkbench(e: Props) {
         actions={e.actions}
         sizeContext={e.sizeContext}
         filtered={O.length !== e.rows.length}
+        locked={e.loading}
         highlighted={te}
         onHighlight={(action) =>
           p(action ? { action, identity: inspectionKey } : null)
@@ -980,7 +992,8 @@ export function HuResearchWorkbench(e: Props) {
           pot={e.pot}
           identity={study}
           title={de}
-          locked={e.loading || !!e.error}
+          locked={e.loading || (!!e.error && !e.retainNodeWhileLoading)}
+          pendingAction={e.loading && !e.loadingLabel ? pendingAction : undefined}
           live={
             e.kind === "decision" && e.actor !== null
               ? { actor: e.actor, actions: e.actions, context: e.sizeContext }
@@ -990,7 +1003,7 @@ export function HuResearchWorkbench(e: Props) {
           back={followHistory}
           choose={followDecision}
           redeal={(depth) => {
-            if (!e.turnPath) return;
+            if (!e.turnPath || e.loading) return;
             cancelDeal();
             const prefix = e.turnPath.slice(0, depth);
             const count = e.turnPath
@@ -1096,10 +1109,11 @@ export function HuResearchWorkbench(e: Props) {
       {
         <section className={`hu-center`}>
           {
-            <div className={`hu-tabs`} aria-label={`研究视图`}>
+            <div className="hu-tabs hu-view-toolbar" aria-label="研究视图">
               {n === `strategy` && (
                 <select
                   aria-label={`矩阵指标`}
+                  className="hu-matrix-metric"
                   title="矩阵显示内容"
                   value={
                     showActionLine && loadActionLine
@@ -1281,6 +1295,7 @@ export function HuResearchWorkbench(e: Props) {
                   type={`button`}
                   className={`hu-refresh`}
                   title="重新读取当前节点"
+                  disabled={e.loading}
                   onClick={() => {
                     cancelDeal();
                     e.onRefresh();
@@ -1290,13 +1305,19 @@ export function HuResearchWorkbench(e: Props) {
             </div>
           }
           {e.error ? (
-            <p className={`hu-alert`} role={`alert`}>
+            <p className="hu-alert hu-node-status" role="alert">
               {`当前节点读取失败：`}
               {e.error}
             </p>
           ) : e.loading ? (
-            <p className={`hu-alert`} role={`status`}>
-              {e.preflop ? `正在读取翻前节点…` : `正在读取当前固定解节点…`}
+            <p className="hu-alert hu-node-status" role="status">
+              {e.loadingLabel ?? (e.retainNodeWhileLoading
+                ? "正在读取目标节点 · 显示当前已载入节点"
+                : e.preflop ? "正在读取翻前节点…" : "正在读取当前固定解节点…")}
+            </p>
+          ) : e.equityStatus ? (
+            <p className="hu-alert hu-node-status" role="status">
+              {e.equityStatus}
             </p>
           ) : null}
           {n === `strategy` && (
@@ -1773,7 +1794,7 @@ export function HuResearchWorkbench(e: Props) {
                       {e.actor === t ? ` · 行动方` : ``}
                       {!e.preflop &&
                         e.kind !== "terminal" &&
-                        !e.loading &&
+                        (!e.loading || e.retainNodeWhileLoading) &&
                         e.remainingStacksBb?.[t] != null && (
                           <small className="hu-player-stack">
                             剩余 {e.remainingStacksBb[t].toFixed(2)} bb

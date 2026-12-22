@@ -832,7 +832,7 @@
       min-height: 30px !important;
       background: #fff !important;
     }
-    .hu-compact-actions > button:nth-of-type(2):enabled {
+    .hu-compact-actions:not(.resident-command-actions) > button:nth-of-type(2):enabled {
       background: #243044 !important;
       color: #fff !important;
     }
@@ -1032,7 +1032,8 @@
       border: 1px solid var(--study-line) !important;
       white-space: nowrap;
     }
-    .study-command-row .hu-compact-actions > button:nth-of-type(2):enabled {
+    .study-command-row .hu-compact-actions:not(.resident-command-actions) > button:nth-of-type(2):enabled,
+    .study-command-row .resident-command-actions > .resident-open {
       background: var(--study-text) !important;
       color: var(--study-panel) !important;
     }
@@ -2415,6 +2416,35 @@
         &[data-count="12"] article {
           row-gap: 2px !important;
           padding: 3px 5px !important;
+        }
+      }
+
+      > .hu-combos[data-live] {
+        &:is([data-table="compact"] *) {
+          max-height: none !important;
+        }
+        @container combo-grid (min-height: 420px) and (min-width: 540px) {
+          &:is([data-count="4"], [data-count="6"]) article[data-available="true"] {
+            padding: 10px 12px !important;
+            row-gap: 8px !important;
+            > span:first-child [data-suit] {
+              width: 42px !important;
+              height: 32px !important;
+            }
+            > span:first-child [data-suit] > :is(b, span) {
+              font-size: 16px !important;
+            }
+            > span:nth-child(2),
+            .combo-eq,
+            > button,
+            .study-mix-labels > div {
+              font-size: 13px !important;
+              line-height: 1.4 !important;
+            }
+            .hu-inspector-mix {
+              height: 12px !important;
+            }
+          }
         }
       }
 
