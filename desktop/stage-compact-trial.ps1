@@ -67,7 +67,7 @@ for wheel in sys.argv[2:]:
   $imports=objdump -p $exe | Select-String 'DLL Name'
   if($LASTEXITCODE -or !$imports -or ($imports -match 'VCRUNTIME|MSVCP|api-ms-win-crt')){throw 'Static CRT check failed'}
 
-  $modules='__init__','analysis','archive','average','blocks','candidate','capacity','cards','codec','compact',
+  $modules='__init__','analysis','archive','audit_s3','average','blocks','candidate','capacity','cards','codec','compact','decoded','remaining',
            'inspection','model','physical','public_tree','replay','reports','rlp','storage','store','stream',
            'stream_eval','stream_reader','system_zstd','view'
   $paths=@($modules | ForEach-Object {"study/$_.py"}) +
@@ -96,7 +96,8 @@ from study import archive, compact, candidate
 from study.stream_eval import _library
 
 native = candidate.manifest(root / 'compact-cpu.exe')
-if native['sourceCommit'] != sys.argv[2]:
+if (native['sourceCommit'] != sys.argv[2] or native['protocol'] != 'compact-study/2'
+        or native['streets'] != ['flop', 'turn', 'river'] or native['frame'] != 'riverline-current/2'):
     raise RuntimeError('Compact handshake mismatch')
 library = Path(_library()._name)
 if library.with_suffix('.sha256').read_text() != native['evaluatorSha256']:

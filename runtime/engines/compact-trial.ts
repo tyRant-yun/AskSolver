@@ -32,13 +32,13 @@ const settings = z.object({
   frame: z
     .string()
     .max(256 * 1024)
-    .regex(/^riverline-flop-capacity\/1\n[ -~\n]+\n$/),
+    .regex(/^riverline-current\/2\n[ -~\n]+\n$/),
   bits: z.union([z.literal(8), z.literal(16), z.literal(32)]),
   mode: z.enum(["compact", "standard", "full"]),
   threads: z.number().int().min(1).max(Math.min(64, availableParallelism())),
   rounds: z.number().int().min(1).max(1000),
   ms: z.number().int().min(1).max(86400000),
-  target: z.number().positive(),
+  target: z.number().min(0).max(1000000),
   name,
 });
 const receiptSchema = z
@@ -102,10 +102,11 @@ export function compactTrial(config: TrialPin, data: string) {
       fail("CPU 依赖校验失败 " + f.path);
   }
   if (
-    !execFileSync(exe, ["--describe"], {
+    execFileSync(exe, ["--describe-v2"], {
       windowsHide: true,
       encoding: "utf8",
-    }).startsWith("compact-study/1 source=" + source + " ")
+    }).trim() !== "compact-study/2 source=" + source +
+      " average=physical-average/2 rounds=1000 bits=8,16,32 streets=3,4,5"
   )
     fail("CPU 握手失败");
   const nativeThreads = Number(execFileSync(exe, ["--max-threads"], {

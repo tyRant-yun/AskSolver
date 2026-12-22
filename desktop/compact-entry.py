@@ -1,15 +1,14 @@
 """Product adapter for the pinned Compact CPU job and the shared Study S3 writer."""
 import json
 from pathlib import Path
-import shutil
 import sys
 from types import SimpleNamespace
 
 HOME = Path(__file__).resolve().parent / "compact"
 sys.path.insert(0, str(HOME / "solver"))
 
-from study import candidate, compact, archive
-from study.capacity import Budget, MIB
+from study import candidate
+from study.capacity import Budget
 from study.store import open_study
 
 
@@ -36,7 +35,7 @@ def validate(path, digest):
         mode = meta.get("storageMode", "standard") if version=="s3" else version
         if version == "s1" and meta.get("scope") != "complete-subtree":
             raise ValueError("expected S1 subtree")
-        backend = "CPU" if p.get("backend")=="compact-cpu" else "GPU" if p.get("algorithm")=="alternating-dcfr-1.5-0-2-f32/1" else "Study"
+        backend = "CPU" if p.get("backend")=="compact-cpu" else "GPU" if p.get("trainingLayout") or p.get("algorithm")=="alternating-dcfr-1.5-0-2-f32/1" else "Study"
         return dict(board=root["board"], gameId=meta["gameId"], nodes=p["nodes"],
                     source=backend,
                     rounds=p.get("rounds"), bits=p.get("bits"), halfCbb=p.get("halfCbb"),
@@ -61,72 +60,50 @@ def main():
     if q["action"] == "verify":
         send("saved", receipt=validate(out, q["digest"]))
         return
-    job = Path(q["work"])
-    cancel = job / "cancel"
-    frame = q["frame"].encode("ascii")
-    mode = q["mode"]
-    # Per-mode size targets are advisory. The shared library and actual disk
-    # remain hard bounds for both the planner and the atomic writer.
+    cancel = Path(q["work"]) / "cancel"
     quota = Budget().library_bytes
-    budget = Budget(library=out.parent, study_bytes=quota)
-    args = SimpleNamespace(exe=HOME/"compact-cpu.exe", bits=q["bits"],
-        threads=q["threads"], memory="auto", symmetry="iso", time_ms=q["ms"],
-        target=q["target"], interval=min(10,q["rounds"]),archive_bytes=quota)
-    def emit(stage, **kw):
+    args = SimpleNamespace(
+        action=q["action"], exe=HOME/"compact-cpu.exe", source=q["source"], pin=q["pin"],
+        output=out, library=out.parent, library_bytes=quota, archive_bytes=None,
+        cancel_file=cancel, mode=q["mode"], bits=q["bits"], threads=q["threads"],
+        rounds=q["rounds"], memory="auto", symmetry="iso", time_ms=q["ms"],
+        target=q["target"], interval=min(10, q["rounds"]),
+    )
+
+    def emit(stage, **event):
         if cancel.exists():
             raise InterruptedError()
-        if stage in ("quality","iteration"):
-            send(stage, **kw)
-        elif stage == "solver" and "train_s" in kw["data"]:
-            send("check", **kw)
-    preview = job/"plan"
-    preview.mkdir()
-    p = candidate.plan(args,frame,preview,emit)
-    if "nodes" not in p:
-        raise ValueError("unsupported-template")
-    game, tree = compact.geometry(frame)
-    estimate = archive.estimate(tree, mode)
-    space = budget.plan(out, mode, estimate)
-    del game, tree
-    # The native process exits before encoding. Budget live planes plus the S3
-    # encoder and decoder, not the discarded S2 whole-file directory.
-    memory = max(p["trainBytes"]+max(p["replayBytes"],p["restoreBytes"])+p["controllerBytes"],
-                 p["evaluationBytes"] + p["largestBankBytes"] + 192*MIB,
-                 p["templateBytes"] + 256*MIB)
-    disk = p["spoolBytes"] + 128*MIB
-    local = out.drive.lower()==job.drive.lower()
-    if local:
-        disk += estimate
-    room = min(candidate.available(),int(p["native"]["budget"]))
-    reasons = list(dict.fromkeys("library byte limit" if why=="study byte limit" else why
-                                 for why in space["reasons"]))
-    if memory>room or p["native"]["admitted"] != "true": reasons.append("memory")
-    if disk>shutil.disk_usage(job).free: reasons.append("disk")
-    plan = dict(nodes=p["nodes"],ram=memory,room=room,estimate=estimate,
-                disk=disk if local else disk+estimate,blocked=reasons)
-    send("plan",plan=plan)
-    if reasons or q["action"]=="plan":
-        return
-    emit("begin")
-    send("running")
-    _, stats = candidate.worker(args,frame,job,q["rounds"],emit)
-    if candidate.digest(job/"topology.tsv")!=p["topologySha256"] or (job/"policy.f32").stat().st_size!=p["spoolBytes"]:
-        raise ValueError("identity")
-    if candidate.available()<p["evaluationBytes"]+p["largestBankBytes"]+192*MIB:
-        raise ValueError("memory")
-    prov = dict(sourceCommit=q["source"],candidateSha256=q["pin"],
-                exeSha256=candidate.digest(args.exe),bits=args.bits,threads=args.threads,
-                rounds=int(stats["rounds"]),stop=stats["stop"],targetCbb=args.target,
-                evCbb=json.loads(stats["physical_ev"]),brCbb=json.loads(stats["physical_br"]),
-                halfCbb=float(stats["half_cbb"]),symmetry=args.symmetry,
-                targetMet=float(stats["half_cbb"])<=args.target)
-    send("saving",rounds=prov["rounds"],halfCbb=prov["halfCbb"])
-    receipt=compact.save_shared(frame,job,out,prov,mode=mode,budget=budget,
-        cancel=cancel.exists,progress=lambda i,n:send("saving",done=i,total=n))
-    send("verifying")
-    receipt.update(validate(out,receipt["manifestSha256"]),stop=prov["stop"],
-                   targetMet=prov["targetMet"],targetCbb=args.target)
-    send("saved",receipt=receipt)
+        if stage == "preflight":
+            p = event["result"]
+            if "nodes" not in p:
+                raise ValueError("unsupported-template")
+            reasons = [key for key in p["blocked"] if key != "library"]
+            reasons.extend(p["library"]["reasons"])
+            send("plan", plan=dict(
+                nodes=p["nodes"], ram=p["peakBytes"], room=p["checks"]["memory"]["available"],
+                estimate=p["archiveEstimate"], disk=p["temporaryPeakBytes"],
+                blocked=list(dict.fromkeys(reasons)), activeThreads=p["activeThreads"],
+                startStreet=p["startStreet"],
+            ))
+        elif stage == "allocate":
+            send("running")
+        elif stage in ("quality", "iteration"):
+            send(stage, data=event["data"])
+        elif stage == "evaluate":
+            send("check")
+        elif stage == "write":
+            send("saving", done=event["completed"], total=event["total"])
+        elif stage == "verify":
+            send("verifying")
+        elif stage == "saved":
+            result = event["result"]
+            receipt = validate(out, result["manifestSha256"])
+            receipt.update(targetCbb=args.target, maxRootErrorCbb=result["maxRootErrorCbb"])
+            send("saved", receipt=receipt)
+
+    # One authenticated product bundle. Let the pinned adapter own frame normalization,
+    # capacity, topology, independent replay and the atomic S3 publication boundary.
+    candidate.run(args, q["frame"].encode("ascii"), emit)
 
 
 if __name__=="__main__":

@@ -56,9 +56,10 @@ function amounts(value: string, raise: boolean) {
 }
 export function compactFrame(d: StudyDraft) {
   const { board, ranges } = effectiveStudyRanges(d.oop, d.ip, d.board);
-  if (board.length !== 3 || centibb(d.pot) < 1 || centibb(d.stack) < 1)
-    throw Error("请填写三张翻牌、底池及后手");
-  const streets = (["flop", "turn", "river"] as const).map((st) => {
+  if (board.length < 3 || board.length > 5 || centibb(d.pot) < 1 || centibb(d.stack) < 1)
+    throw Error("请填写 3 至 5 张公共牌、底池及后手");
+  const remaining = (["flop", "turn", "river"] as const).slice(board.length - 3);
+  const streets = remaining.map((st) => {
     const seats = d.streetMenus[st];
     const limits = seats.map((x) => x.raise.match(/^@([0-4]):/)?.[1]);
     if (limits[0] !== limits[1]) throw Error("请统一同街双方加注上限");
@@ -80,7 +81,7 @@ export function compactFrame(d: StudyDraft) {
       .join(","),
   );
   return [
-    "riverline-flop-capacity/1",
+    "riverline-current/2",
     board.join(","),
     centibb(d.pot),
     centibb(d.stack),
@@ -345,6 +346,11 @@ const reasons: Record<string, string> = {
   capacity: "行动树超过引擎容量，请减少下注尺度或加注次数",
   topology: "行动树结构校验失败，请检查行动设置",
   numerical: "计算结果未通过数值复核，已停止保存",
+  verification: "研究档案未通过独立复核，已停止保存",
+  "storage-limit": "研究库或磁盘可用空间不足",
+  "input-street": "请检查当前公共牌和剩余街的下注设置",
+  format: "行动树超出当前研究格式的容量",
+  index: "研究索引超出容量",
   disk: "临时磁盘空间不足",
   "insufficient free disk": "目标磁盘空间不足",
   "unsupported-template": "当前行动树超出完整存档支持范围",
@@ -385,10 +391,12 @@ type State = {
 };
 export function CompactControls({
   draft,
+  boardSize,
   busy,
   onSave,
 }: {
   draft: StudyDraft;
+  boardSize: number;
   busy: boolean;
   onSave: () => void;
 }) {
@@ -401,7 +409,9 @@ export function CompactControls({
     [checked, check] = useState(""),
     [open, show] = useState(false),
     [wait, lock] = useState(false);
-  const signature = JSON.stringify([draft, mode, bits, threads]);
+  const street = boardSize === 5 ? "河牌" : boardSize === 4 ? "转牌" : "翻牌";
+  const workers = boardSize === 5 ? 1 : threads;
+  const signature = JSON.stringify([draft, mode, bits, workers]);
   const active =
     !!s && !["idle", "planned", "saved", "failed"].includes(s.stage);
   const disabled = busy || active || wait;
@@ -454,11 +464,11 @@ export function CompactControls({
         frame,
         mode,
         bits,
-        threads,
+        threads: workers,
         rounds: Math.min(1000, Number(draft.maxIterations)),
         ms: Number(draft.maxSeconds) * 1000,
         target: (Number(draft.targetQuality) * centibb(draft.pot)) / 100,
-        name: draft.name.trim() || "翻牌研究",
+        name: draft.name.trim() || street + "研究",
       });
       check(signature);
       set(st);
@@ -484,7 +494,7 @@ export function CompactControls({
             ? status
             : ok
               ? "预检通过 · " + p.nodes.toLocaleString() + " 节点"
-              : "Compact CPU · 翻牌")}
+              : "Compact CPU · " + street)}
       </div>
       <button disabled={disabled} onClick={onSave}>
         保存研究草稿
@@ -527,9 +537,9 @@ export function CompactControls({
               <input
                 type="number"
                 min={1}
-                max={max}
-                disabled={disabled}
-                value={threads}
+                max={boardSize === 5 ? 1 : max}
+                disabled={disabled || boardSize === 5}
+                value={workers}
                 onChange={(e) => setThreads(Number(e.target.value))}
               />
             </label>
@@ -600,7 +610,7 @@ export function CompactControls({
             ) : (
               <>
                 <button
-                  disabled={disabled || threads < 1 || threads > max}
+                  disabled={disabled || workers < 1 || workers > max}
                   onClick={() => void act("plan")}
                 >
                   预检资源

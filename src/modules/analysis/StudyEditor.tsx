@@ -113,6 +113,8 @@ export function StudyEditor({
     boardError = e instanceof Error ? e.message : String(e);
   }
   const preflopContext = readPreflopTableContext(draft.preflopTableContext);
+  const compactStart = trial && board.length >= 3 && board.length <= 5 &&
+    (draft.model === "compressed" || draft.model === "general");
   const roles = preflopContext && preflopSeatRoles(preflopContext);
   const max =
     draft.model === "turn"
@@ -377,7 +379,7 @@ export function StudyEditor({
             update={update}
             firstBudget={firstBudget}
             independentFlopRoundLimit={
-              trial && board.length === 3 ? 1000 : independentFlopRoundLimit
+              compactStart ? 1000 : independentFlopRoundLimit
             }
           />
         </div>
@@ -460,10 +462,8 @@ export function StudyEditor({
         {residentFlop === "python" && (
           <span>GPU 研究需已注册的官方 Python 3.11–3.14 x64</span>
         )}
-        {trial &&
-        board.length === 3 &&
-        (draft.model === "compressed" || draft.model === "general") ? (
-          <CompactControls draft={draft} busy={busy} onSave={onSave} />
+        {compactStart ? (
+          <CompactControls draft={draft} boardSize={board.length} busy={busy} onSave={onSave} />
         ) : (
           <>
             <div role="status">

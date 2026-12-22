@@ -10,13 +10,16 @@ GPU worker 和读取其物理策略的 Study 模块共用 `contracts/solver/resi
 省略 `--write` 可以只查看候选版本与 Study 指纹。
 
 ```powershell
-node desktop/pin-resident.mjs ../riverline-solver 259dcd5691649756dda6809dd60100e1cd27960c --write
+node desktop/pin-resident.mjs ../riverline-solver f488f96aae4efd1fde5af2a1c93fb273c2a18457 --write
 ```
 
 脚本从提交读取源码，不读取工作树里的构建结果。检查版本差异后再提交。
 使用合并提交或 squash 后，需确保选定的提交在全新克隆中可获取。
 
 ## 协议边界
+
+- 多尺度 CPU 使用 `compact-study/2`，从当前公共牌所在街直接起算，按顺序只提交剩余街的菜单。河牌单线程。固定金额和自定义行动路径保留已有语义与入口。
+- 桌面桥接调用同版本 `candidate.run`，由 Solver 完成预检、存档和发布前复核。CPU 默认精简，翻牌使用 S3 physical-2，转牌和河牌使用无损 current-1。档位体积目标仅供参考，仍检查实际内存、磁盘和研究库配额。
 
 - `resident-worker-pin.ts` 维护运行模块清单。构建按提交枚举 PTX，并对照 Solver 自己的 `build_hash()`。新增 Python 运行模块时更新共享清单。
 - `runtime/engines/resident-adapter.ts` 定义启动方式、布局参数和回执校验。Solver 选择适用的计算路径。工作台只接收策略、进度和研究数据。
