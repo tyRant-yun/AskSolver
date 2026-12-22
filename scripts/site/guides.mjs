@@ -1,20 +1,22 @@
+import { performanceGuide } from "./performance.mjs";
 import { base, repo, release as r, showcase } from "./content.mjs";
 
-export const slugs = ["windows/", "quick-start/"];
+export const slugs = ["windows/", "quick-start/", "performance/"];
 const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 
 export function guide(slug, en) {
   const t = (zh, us) => (en ? us : zh);
+  const perf = slug === "performance/" ? performanceGuide(t, link) : null;
   const setup = slug === "windows/";
   const root = en ? "../../" : "../";
   const home = base + (en ? "en/" : "");
   const url = home + slug;
   const image = base + "media/share" + t("", "-en") + ".png";
-  const heading = setup
+  const heading = perf ? perf.heading : setup
     ? t("下载与更新", "Download and update")
     : t("用一手 AA 研究河牌", "Study pocket aces on the river");
-  const title = setup
+  const title = perf ? perf.title : setup
     ? t(
         "Riverline Windows 下载、文件校验与版本回退",
         "Riverline for Windows | Download, verify and roll back",
@@ -23,7 +25,7 @@ export function guide(slug, en) {
         "德州扑克河牌求解教程｜范围、行动树与 EV · Riverline",
         "River poker solver tutorial | Ranges, bet sizes and EV · Riverline",
       );
-  const desc = setup
+  const desc = perf ? perf.desc : setup
     ? t(
         "下载 Riverline Windows x64 正式版，核对 EXE 的 SHA-256，了解从预览版迁移、离线使用、应用内更新与启动失败回退。",
         "Download Riverline for Windows x64. Check the EXE checksum, move from Preview, keep local studies offline and roll back a desktop update.",
@@ -32,7 +34,7 @@ export function guide(slug, en) {
         "用 AA、QQ 对 KK 练习单挑河牌求解。设置带权范围和半池下注，读取组合频率和行动 EV，再用完整案例比较三种下注尺度。",
         "Solve AA and QQ against KK on the river. Enter weighted ranges, build a half-pot bet, read action EV and compare three bet sizes in a second example.",
       );
-  const steps = setup
+  const steps = perf ? perf.steps : setup
     ? [
         [
           t("核对文件再启动", "Verify the download"),
@@ -152,6 +154,9 @@ export function guide(slug, en) {
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="${image}">
+<meta name="twitter:title" content="${title}">
+<meta name="twitter:description" content="${desc}">
+<link rel="help" type="text/plain" href="${root}llms.txt" title="Riverline documentation">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${image}">
 <link rel="icon" href="${root}media/riverline.svg" type="image/svg+xml">
@@ -167,7 +172,7 @@ export function guide(slug, en) {
 <div class="trail"><a href="../">${t("首页", "Home")}</a>　/　${t("使用指南", "Guides")}</div>
 <h1>${heading}</h1>
 <div class="instructions">
-<aside>${
+<aside>${perf ? perf.aside :
     setup
       ? `<h2>Riverline ${r.tag}</h2>
 <p>${r.platform} · ${Math.round(r.bytes / 1e6)} MB</p>

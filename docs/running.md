@@ -1,4 +1,6 @@
-# 运行与使用
+# 源码工作台运行与数据
+
+使用 Windows 正式版请看[安装与回退](https://tyrant-yun.github.io/riverline/windows/)和[使用手册](user/README.md)。源码启动见[贡献指南](../CONTRIBUTING.md)。下文保留开发环境及历史路径细节，桌面 CPU 与 GPU 版本见[组件地图](current-status.md)。
 
 ## 即时行动与新版界面
 
@@ -14,7 +16,7 @@
 
 ## 环境与首次安装
 
-本机验证环境为Node24、Python3.13（本轮环境）；真实Solver固定Rust1.85.1、单线程。Windows需要MSVC x64 C++工具和Windows SDK，脚本在固定引擎目录加载构建环境。无需LLM API Key。
+本机验证环境为Node24、Python3.13（本轮环境）；源码快照固定 Rust 1.85.1，默认构建并行 worker。Windows需要MSVC x64 C++工具和Windows SDK，脚本在固定引擎目录加载构建环境。无需LLM API Key。
 
 在产品根目录执行：
 
@@ -26,7 +28,7 @@ npm run build
 npm start
 ```
 
-打开[练习](http://127.0.0.1:5174/play)。页面和API由同一本机Node服务提供；不要直接双击HTML。已运行旧服务时先结束原终端中的服务，重新构建/启动后刷新。
+打开[研究](http://127.0.0.1:5174/solver/real)或[练习](http://127.0.0.1:5174/play)。页面和API由同一本机Node服务提供；不要直接双击HTML。已运行旧服务时先结束原终端中的服务，重新构建/启动后刷新。
 
 ## 可选HU Bot与组件版本
 

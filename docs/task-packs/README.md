@@ -1,0 +1,108 @@
+# 任务记录与验收索引
+
+按主题查找历史输入、决策和验收条件。日期取自文件名。先核对[当前版本](../current-status.md)和[源码地图](../source-map.md)，再使用旧记录。
+
+更新命令为 `node scripts/task-index.mjs`。原始文件名和已有链接保持不变。
+
+## 计算引擎与原生适配（17）
+
+- 2026-12-22 · [CPU 与 Study 本地试用版](cpu-s3-trial-2026-12-22.md)
+- 2026-12-10 · [CUDA 架构接续：先缩短 GPU 迭代之外的路径](solver-cuda-recheck-2026-12-10.md)
+- 2026-12-09 · [Solver 计算路线扩展：神经网络、云端与混合求解](solver-compute-routes-2026-12-09.md)
+- 2026-12-09 · [CPU 实用加速与完整 GPU 求解](solver-cpu-gpu-2026-12-09.md)
+- 2026-12-09 · [CPU 并行加速正式产品交付](solver-cpu-product-delivery-2026-12-09.md)
+- 2026-12-09 · [Solver提升收尾：源闭环与产品接纳](solver-enablement-closeout-2026-12-09.md)
+- 2026-12-09 · [Solver 百倍性能攻关](solver-performance-100x-2026-12-09.md)
+- 2026-12-09 · [Solver 产品能力与百倍体验提升](solver-product-enablement-100x-2026-12-09.md)
+- 2026-12-09 · [Solver产品能力提升：交付审阅](solver-product-enablement-review-2026-12-09.md)
+- 2026-12-09 · [常驻查询产品适配增量](solver-query-product-adapter-2026-12-09.md)
+- 2026-12-08 · [Solver 完整配置与全屏研究体验](solver-complete-experience-2026-12-08.md)
+- 2026-12-05 · [实战反复内存暂停：诊断与修复](solver-pause-retry-2026-12-05.md)
+- 2026-12-05 · [HU Solver策略预览：本轮收尾与接续](solver-policy-preview-2026-12-05.md)
+- 2026-12-01 · [Solver 上游审查与源桌 HU 接入任务包（2026-12-01）](solver-upstream-research-2026-12-01.md)
+- [CPU 计算内核与基线适配](cpu-parallel-adapter.md)
+- [Resident GPU trial in the HU study editor](resident-flop-trial.md)
+- [GPU 研究工作台与显存预检](resident-study-admission.md)
+
+## 研究工作台与存档（15）
+
+- 2026-12-09 · [新研究工作台：设计准则落地与可操作原型](study-workbench-next-2026-12-09.md)
+- 2026-12-08 · [独立Solver正式UI与翻前策略树接入](solver-study-ui-integration-2026-12-08.md)
+- 2026-12-08 · [Solver研究工作台：Stub UI Demo任务稿](solver-study-ui-stub-demo-2026-12-08.md)
+- 2026-12-08 · [独立 Solver 研究工作台首版：执行任务](solver-study-v1-2026-12-08.md)
+- 2026-12-08 · [独立 Solver 首版验收：2026-12-08](solver-study-v1-acceptance-2026-12-08.md)
+- 2026-12-08 · [独立 Solver 首轮交付：独立验收与反馈](solver-study-v1-independent-review-2026-12-08.md)
+- 2026-12-08 · [Solver首轮修复：以真实使用验收](solver-study-v1-repairs-2026-12-08.md)
+- 2026-12-08 · [研究界面截图参考与功能放置](study-ui-screenshot-layout-2026-12-08.md)
+- 2026-12-08 · [统一研究入口与可用性修复](unified-study-ux-repair-2026-12-08.md)
+- 2026-12-03 · [翻前评价状态与 limp/check 范围筛选修复](preflop-limp-check-review-2026-12-03.md)
+- 2026-12-03 · [翻前超池全下候选与Bot价格边界修复](preflop-overbet-model-2026-12-03.md)
+- 2026-11-29 · [逐步范围、手后秀牌与范围曲线](range-timeline-showdown-2026-11-29.md)
+- [翻前桌型与两人翻后研究](preflop-table-context.md)
+- [翻前范围接入正式研究](range-studio-import.md)
+- [研究工作台视觉试验](study-pilot.md)
+
+## 练习、复盘与对手（23）
+
+- 2026-12-08 · [练习结束界面精简](practice-end-ui-2026-12-08.md)
+- 2026-12-05 · [可连续练习的 HU 理论近似 Bot](practical-bot-2026-12-05.md)
+- 2026-12-05 · [练习即时反馈与范围研究体验验收](practice-latency-research-ux-2026-12-05.md)
+- 2026-12-05 · [双方行动复盘与独立局部EV恢复](review-both-actors-local-ev-2026-12-05.md)
+- 2026-12-04 · [下一版Bot与SNG整体升级设计](bot-vnext-equilibrium-design-2026-12-04.md)
+- 2026-12-04 · [bot-vnext-plan-2026-12-04.json](bot-vnext-plan-2026-12-04.json)
+- 2026-12-04 · [复盘：逐步动作、频率与Hero可能范围](review-range-step-hero-2026-12-04.md)
+- 2026-12-04 · [复盘可信度、范围与交互：联合诊断及方案](review-trust-and-interaction-2026-12-04.md)
+- 2026-12-04 · [统一策略核心与Bot理论偏差：实施入口](unified-policy-core-2026-12-04.md)
+- 2026-12-03 · [HU Bot B3 执行与唯一验收记录](hu-bot-b3-execution-2026-12-03.md)
+- 2026-12-03 · [HU Bot B3 Q1：终局独立 oracle 验收](hu-bot-b3-oracle-2026-12-03.md)
+- 2026-12-03 · [HU Bot强度提升 B3：场景比较与河牌确定性修复](hu-bot-strength-b3-2026-12-03.md)
+- 2026-12-03 · [HU候选Bot与场景入口 P1a](hu-reference-entry-2026-12-03.md)
+- 2026-12-03 · [HU 连续筹码 SNG](hu-sng-2026-12-03.md)
+- 2026-12-02 · [HU参考蓝图候选Bot：B1/B2实施与验收](hu-reference-bot-2026-12-02.md)
+- 2026-11-29 · [Bot条件范围与多动作复盘](bot-review-actions-2026-11-29.md)
+- 2026-11-29 · [复盘具体范围、花色频率与超池尺度](review-range-frequency-2026-11-29.md)
+- 2026-11-29 · [研究工作台与Bot翻牌/转牌EV](review-workbench-postflop-2026-11-29.md)
+- 2026-11-28 · [整手练习牌桌 UI 提升任务包](practice-ui-design-2026-11-28.md)
+- 2026-11-28 · [复盘与研究往返任务包](review-research-navigation-2026-11-28.md)
+- 2026-11-28 · [复盘研究往返开发记录](review-research-navigation-acceptance-2026-11-28.md)
+- 2026-11-28 · [六人 Bot 0.2 产品练习接入](sixmax-bot-integration-2026-11-28.md)
+- [N01：合同与阈值交付、尚待关闭的准入门](bot-vnext-n01-acceptance.md)
+
+## 参考数据与数值（21）
+
+- 2026-12-10 · [HU 转牌全部终局 EV：压缩对照](hu-attribution-compression-diagnostic-2026-12-10.md)
+- 2026-12-10 · [HU 产品入口切换](hu-product-cutover-2026-12-10.md)
+- 2026-12-03 · [HU 范围、EV 与 Bot 接入修复](reference-integration-repair-2026-12-03.md)
+- 2026-12-02 · [HU参考数据驱动的体验升级：架构与执行任务](hu-reference-experience-2026-12-02.md)
+- 2026-12-02 · [HU参考体验 Solver线：S1阶段验收](hu-reference-solver-2026-12-02.md)
+- 2026-12-02 · [Solver S1 主线验收与接入分析](hu-reference-solver-review-2026-12-02.md)
+- 2026-12-02 · [CFR 花色与转牌分析：收尾及待办](pio-suit-turn-2026-12-02.md)
+- 2026-12-02 · [CFR 跨街守恒与花色先验约束](pio-turn-conservation-2026-12-02.md)
+- 2026-12-01 · [HU Solver 收尾、上游学习与数据恢复门](hu-solver-readiness-2026-12-01.md)
+- 2026-12-01 · [Pio CFR 格式研究与扑克复原：任务与验收](pio-cfr-decoder-reconstruction-2026-12-01.md)
+- 2026-12-01 · [两包CFR用于Bot/Solver开发：完整恢复与独立读取门](pio-cfr-usable-recovery-2026-12-01.md)
+- 2026-12-01 · [CFR打开与引擎兼容：持续目标](pio-engine-compatibility-2026-12-01.md)
+- 2026-12-01 · [翻前频率解释与量化误差核验](pio-frequency-hypotheses-2026-12-01.md)
+- 2026-12-01 · [从牌张阻断指纹到单手牌证据链](pio-hand-identity-2026-12-01.md)
+- 2026-12-01 · [CFR 独立解码与可验收数据](pio-independent-qualification-2026-12-01.md)
+- 2026-11-30 · [HU100BB：使用本批翻前数据改进 Bot 并验证强度](hu-pio-bot-strength-2026-11-30.md)
+- 2026-11-30 · [HU100BB Pio 研究数据：Solver/产品候选输入任务包](hu-pio-solver-data-2026-11-30.md)
+- 2026-11-27 · [HU 多深度开发任务包](hu-development-2026-11-27.md)
+- 2026-11-27 · [HU H01–H03 本机验收](hu-h01-h03-acceptance-2026-11-27.md)
+- 2026-11-27 · [H04 四档翻前模型初版验收](hu-h04-initial-2026-11-27.md)
+- 2026-11-27 · [H05 完整来源范围与三街闭环](hu-h05-initial-2026-11-27.md)
+
+## 界面、发布及工程（12）
+
+- 2026-12-13 · [暖白珊瑚产品主题](product-warm-coral-2026-12-13.md)
+- 2026-12-09 · [研究与练习的共享策略读取](repository-organization-2026-12-09.md)
+- 2026-12-08 · [待办：过时内容清理与研究阻塞](product-cleanup-research-blockers-2026-12-08.md)
+- 2026-12-08 · [独立产品视觉与交互设计](product-visual-design-2026-12-08.md)
+- 2026-12-05 · [独立压缩多街研究档与服务刷新](compressed-postflop-2026-12-05.md)
+- 2026-12-04 · [BB翻前条件范围与A65下注模型核查](bb-range-a65-audit-2026-12-04.md)
+- 2026-12-04 · [权益曲线街道按钮与固定节点切换](chart-street-navigation-2026-12-04.md)
+- 2026-12-04 · [权益曲线街道与牌面显示](equity-street-cards-2026-12-04.md)
+- 2026-12-04 · [Hero标准参考范围：接入与验收](hero-standard-reference-2026-12-04.md)
+- 2026-12-04 · [测试质量与版本漂移清理](test-quality-audit-2026-12-04.md)
+- 2026-12-03 · [研究矩阵色标与文字可读性修复](matrix-color-contrast-2026-12-03.md)
+- 2026-12-03 · [整体验收与 GTO Wizard 对比](overall-acceptance-2026-12-03.md)
