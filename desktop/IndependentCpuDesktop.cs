@@ -18,6 +18,48 @@ internal sealed class IndependentCpuDesktop : Form {
     private bool stopping;
     private Uri loopback;
     private string diagnostics;
+#if RIVERLINE_UPDATES
+    private static string probeHome;
+    private bool readyForUse;
+    private System.Windows.Forms.Timer watchdog;
+    private DesktopUpdates updates;
+
+    private void AttachUpdates(CoreWebView2 core) {
+        watchdog=new System.Windows.Forms.Timer { Interval=45000 };
+        watchdog.Tick+=(sender,e)=>{
+            watchdog.Stop();
+            if(!readyForUse && !stopping) {Environment.ExitCode=11;Close();}
+        };
+        core.WebMessageReceived+=(sender,e)=>{
+            if(stopping || !IsLocal(e.Source)) return;
+            string message;
+            try {message=e.TryGetWebMessageAsString();} catch(ArgumentException) {return;}
+            if(message=="riverline-ready") {
+                if(readyForUse) return;
+                if(runtime==null || runtime.HasExited) {Environment.ExitCode=13; Close(); return;}
+                readyForUse=true;watchdog.Stop();
+                if(probeHome!=null) {
+                    Environment.ExitCode=0;
+                    BeginInvoke((Action)(()=>Close()));return;
+                }
+                runtime.Exited+=(o,args)=>{
+                    if(stopping || IsDisposed || !IsHandleCreated) return;
+                    try {BeginInvoke((Action)(()=>{
+                        if(stopping) return;
+                        Environment.ExitCode=13;
+                        status.Text="本地服务意外退出。关闭窗口后将尝试恢复可用版本。";
+                        status.Visible=true;
+                    }));} catch(InvalidOperationException) {}
+                };
+                runtime.EnableRaisingEvents=true;
+                updates=new DesktopUpdates(this,core);
+                updates.Handle("ready");
+            } else if(updates!=null && (message=="check" || message=="offline" || message=="download" || message=="revert"))
+                updates.Handle(message);
+        };
+        watchdog.Start();
+    }
+#endif
     private string phase="not-started";
     private string childError="";
 
@@ -49,17 +91,34 @@ internal sealed class IndependentCpuDesktop : Form {
             timer.Start();
         }
 #endif
+#if RIVERLINE_UPDATES
+        if(probeHome!=null) {ShowInTaskbar=false;Opacity=0;}
+#endif
         Shown += async (sender, args) => await Welcome();
         FormClosed += (sender, args) => StopRuntime();
     }
 
     [STAThread] private static void Main() {
+#if RIVERLINE_UPDATES
+        var cmd=Environment.GetCommandLineArgs();
+        if(cmd.Length==3 && cmd[1]=="--probe" &&
+           System.Text.RegularExpressions.Regex.IsMatch(cmd[2],@"\Aprobe-[0-9a-f]{32}\z")) {
+            Environment.ExitCode=12;
+            probeHome=Path.Combine(UpdateStore.Root,cmd[2]);
+            UpdateStore.Local(probeHome);
+        }
+#endif
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 #if RIVERLINE_COMPACT_TRIAL
         bool first;
         using(var single=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial",out first)){
-            if(!first) { MessageBox.Show("CPU 试用版已经在运行。"); return; }
+            if(!first) {
+#if RIVERLINE_UPDATES
+                if(probeHome!=null) return;
+#endif
+                MessageBox.Show("CPU 试用版已经在运行。"); return;
+            }
             Application.Run(new IndependentCpuDesktop());
         }
 #else
@@ -76,6 +135,9 @@ internal sealed class IndependentCpuDesktop : Form {
         return path;
     }
     private static string Home() {
+#if RIVERLINE_UPDATES
+        if(probeHome!=null) return probeHome;
+#endif
 #if RIVERLINE_QA
         string q = Environment.GetEnvironmentVariable("RIVERLINE_DESKTOP_QA_HOME");
         if (!String.IsNullOrEmpty(q) && Path.IsPathRooted(q)) return Path.GetFullPath(q);
@@ -185,6 +247,10 @@ internal sealed class IndependentCpuDesktop : Form {
                 if (!IsLocal(args.Request.Uri))
                     args.Response = env.CreateWebResourceResponse(null,403,"Offline workbench","Content-Type: text/plain");
             };
+#if RIVERLINE_UPDATES
+            await core.AddScriptToExecuteOnDocumentCreatedAsync("window.riverlineUpdates=true;");
+            AttachUpdates(core);
+#endif
             status.Visible=false;
 #if RIVERLINE_PRODUCT
             core.NavigationCompleted += (o,args)=>Mark(args.IsSuccess?"offline-page-loaded:"+core.Source:"offline-page-failed");
@@ -205,6 +271,9 @@ internal sealed class IndependentCpuDesktop : Form {
             status.Text="Could not start the CPU workbench. Verify its local payload and WebView2 runtime.";
             status.Visible=true;
             StopRuntime();
+#if RIVERLINE_UPDATES
+            if(!readyForUse) { Environment.ExitCode=11; Close(); }
+#endif
         }
     }
     private void Mark(string value) {

@@ -2,6 +2,8 @@ param(
  [Parameter(Mandatory=$true)][string]$Stage,
  [Parameter(Mandatory=$true)][string]$WebViewFiles,
  [Parameter(Mandatory=$true)][string]$OutputFile,
+ [string]$UpdatePublicKey,
+ [ValidateRange(0,999999999)][int]$UpdateSequence=0,
  [string]$ChromiumExe='C:\Program Files\Google\Chrome\Application\chrome.exe'
 )
 # Local trial only. Never publishes or promotes a release.
@@ -9,6 +11,18 @@ $ErrorActionPreference='Stop'
 Set-Location (Resolve-Path "$PSScriptRoot/..")
 $root=(Resolve-Path -LiteralPath $Stage).Path
 $payload=Join-Path $root 'payload'
+if([bool]$UpdatePublicKey -ne ($UpdateSequence -gt 0)){throw 'Use UpdatePublicKey and UpdateSequence together'}
+$updates=@()
+$bootstrapUpdates=@()
+$uiUpdates=@()
+if($UpdatePublicKey){
+ $anchor=Join-Path $root 'ReleasePin.cs'
+ node (Join-Path $PSScriptRoot 'update-release.mjs') anchor (Resolve-Path -LiteralPath $UpdatePublicKey).Path $UpdateSequence $anchor
+ if($LASTEXITCODE){throw 'Release trust configuration failed'}
+ $updates=@('/define:RIVERLINE_UPDATES',$anchor,(Join-Path $PSScriptRoot 'UpdateStore.cs'))
+ $uiUpdates=@((Join-Path $PSScriptRoot 'DesktopUpdates.cs'))
+ $bootstrapUpdates=@('/reference:System.Web.Extensions.dll',(Join-Path $PSScriptRoot 'UpdateBootstrap.cs'))
+}
 $build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json
 if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git rev-parse HEAD)){throw 'Rebuild clean product trial'}
 if(Test-Path $OutputFile){throw 'Fresh trial destination required'}
@@ -47,7 +61,7 @@ node (Join-Path $PSScriptRoot 'build-brand-icon.mjs') $icon (Resolve-Path -Liter
 if($LASTEXITCODE){throw 'Icon build failed'}
 $desktop=Join-Path $payload 'Riverline-CPU-Workbench.exe'
 $defines=@('/define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_COMPACT_TRIAL')
-& $csc @defines /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
+& $csc @defines @updates @uiUpdates /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
 if($LASTEXITCODE){throw 'Native desktop compile failed'}
 $zip=Join-Path $root ('CpuTrial-'+[guid]::NewGuid().ToString('N')+'.zip')
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -64,7 +78,13 @@ $zipHash=(Get-FileHash $zip).Hash.ToLowerInvariant()
 $zipPin=Join-Path $root 'PayloadPin.cs'
 [IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'))
 $candidate=Join-Path $root 'Riverline-CPU-S3-Trial.exe'
-& $csc @defines /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
+& $csc @defines @updates @bootstrapUpdates /nologo /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
 if($LASTEXITCODE){throw 'Trial compile failed'}
+if($UpdatePublicKey){
+ $updateZip=Join-Path $root 'Riverline-win-x64.zip'
+ [IO.File]::Move($zip,$updateZip)
+ $binding=@{serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
+ [IO.File]::WriteAllText("$updateZip.build.json",($binding|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
+}
 [IO.File]::Copy($candidate,$OutputFile,$false)
 Get-FileHash -LiteralPath $OutputFile | Format-List

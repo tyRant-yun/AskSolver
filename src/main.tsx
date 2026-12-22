@@ -1,3 +1,4 @@
+import { DesktopUpdates } from "./app/DesktopUpdates";
 import React from "react";
 import ReactDOM from "react-dom/client";
 import {
@@ -44,6 +45,7 @@ ReactDOM.createRoot(document.getElementById("root")!).render(
   <React.StrictMode>
     <ProductAppearanceProvider>
       <RouterProvider router={router} />
+      <DesktopUpdates />
     </ProductAppearanceProvider>
   </React.StrictMode>,
 );

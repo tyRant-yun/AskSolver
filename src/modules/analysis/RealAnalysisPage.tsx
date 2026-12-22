@@ -1,3 +1,4 @@
+import { UpdateActions } from "../../app/DesktopUpdates";
 import { StudyNav } from "./StudyNav";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { readAttributionPages } from "./attribution-pages";
@@ -2837,6 +2838,7 @@ function ResearchPage() {
             )}
             <details className="study-secondary">
               <summary>更多</summary>
+              <UpdateActions />
               <button disabled={busy} onClick={() => void run(backup)}>
                 导出研究
               </button>
@@ -3480,6 +3482,7 @@ function ResearchPage() {
               {fisherCompact && (
                 <div className="hu-tool-links">
                   <a href="/solver/real?new=1">新建研究</a>
+                  <UpdateActions />
                   {canArchiveCpu && <button type="button" disabled={busy} onClick={()=>void run(saveArchive)}>
                     保存当前街 .rls
                   </button>}
