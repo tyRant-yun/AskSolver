@@ -415,3 +415,189 @@
     }
   }
 }
+
+.riverline-study.hu-editor-mode .study-editor.input-design:not([hidden]) {
+  & .step-space {
+    flex: 1;
+  }
+  & .study-editor-footer .back-step {
+    background: var(--wash) !important;
+    color: var(--study-text) !important;
+    border: 1px solid var(--rule) !important;
+    -webkit-text-fill-color: currentColor !important;
+  }
+  & .range-pair {
+    padding-top: 12px;
+    margin-top: 12px;
+    border-top: 1px solid var(--rule);
+  }
+  & .range-pair h3 {
+    font-size: 13px;
+    margin: 0 0 8px;
+  }
+  & .range-pair > div {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  & .range-pair button {
+    min-width: 0;
+    padding: 6px !important;
+    border: 1px solid var(--rule) !important;
+    background: var(--study-panel) !important;
+    border-radius: 7px;
+  }
+  & .range-pair button[aria-pressed="true"] {
+    border-color: var(--focus) !important;
+  }
+  & .range-pair button > span:first-child {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    margin-bottom: 5px;
+  }
+  & .pair-matrix {
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    gap: 1px;
+    width: 100%;
+    aspect-ratio: 1;
+  }
+  & .pair-matrix i {
+    background: var(--rule);
+    border-radius: 1px;
+  }
+  & .bet-choices {
+    display: flex;
+    gap: 4px;
+    margin-top: 7px;
+    flex-wrap: wrap;
+  }
+  & .study-tree-editor .bet-choices button {
+    flex: 1;
+    padding: 3px !important;
+    font-size: 12px;
+    min-height: 25px;
+    min-width: 30px;
+    border: 1px solid transparent !important;
+    background: var(--wash) !important;
+    box-shadow: none !important;
+    border-radius: 5px !important;
+    color: var(--study-muted) !important;
+  }
+  & .study-tree-editor .bet-choices button[aria-pressed="true"] {
+    background: var(--highlight) !important;
+    color: var(--study-text) !important;
+    font-weight: 650;
+  }
+  & .study-tree-editor .bet-choices button:hover {
+    border-color: var(--focus) !important;
+  }
+  & .study-tree-streets .study-field-grid {
+    align-items: start;
+  }
+  & .size-editor {
+    min-width: 0;
+  }
+  & .study-tree-actions .study-tree-streets .study-field-grid {
+    grid-template-columns: minmax(0, 2fr) minmax(82px, 1fr);
+  }
+  & .run-context > div:first-child > span:not(.start-chip) {
+    background: transparent;
+    padding: 0;
+  }
+  & .run-layout {
+    padding-block: 0;
+  }
+  & .run-form .compact-run {
+    padding: 0 !important;
+    margin: 0;
+    gap: 13px;
+  }
+  &
+    .run-form
+    :is(fieldset, label, .study-field-grid, .cc-options, .gpu-options) {
+    margin: 0;
+    min-width: 0;
+  }
+  & .run-form .run-budget {
+    margin-bottom: 15px;
+    padding-bottom: 16px;
+  }
+  & .run-form .study-tree-quick {
+    margin-bottom: 12px;
+  }
+  & .run-form .gpu-options {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+  & .run-form .resource-plan {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    background: var(--wash);
+    border-radius: 9px;
+    grid-auto-flow: column;
+    grid-template-rows: auto auto;
+    gap: 6px;
+    padding: 14px;
+    margin: 0;
+  }
+  & .run-form .resource-plan dt {
+    font-size: 12px;
+    color: var(--study-muted);
+  }
+  & .run-form .resource-plan dd {
+    font-size: 14px;
+    font-weight: 650;
+    text-align: left;
+    margin: 0;
+  }
+  & .plan-ok {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  & .plan-ok::before {
+    content: "";
+    height: 8px;
+    width: 8px;
+    background: #148773;
+    border-radius: 50%;
+  }
+  & .run-gpu > details {
+    font-size: 12px;
+  }
+  & .run-form .gpu-actions > :last-child {
+    order: -1;
+    margin-right: auto !important;
+  }
+  & .run-form .cs-row button:not(:disabled):not(.cc-primary) {
+    border-color: var(--rule) !important;
+  }
+}
+.compact-shelf .library-search select[aria-label] {
+  width: 125px !important;
+  min-width: 110px !important;
+  max-width: 135px;
+}
+@media (max-height: 820px) {
+  .riverline-study.hu-editor-mode .study-editor.input-design:not([hidden]) {
+    --tree-gap: 12px;
+    & .run-context {
+      gap: 13px;
+      padding: 16px;
+    }
+    & .run-form {
+      gap: 12px;
+    }
+    & .study-tree-actions {
+      gap: 12px;
+    }
+    & .study-editor-body .study-tree-editor {
+      gap: 10px;
+    }
+    & .run-form .study-tree-budget legend {
+      margin-bottom: 5px;
+    }
+  }
+}

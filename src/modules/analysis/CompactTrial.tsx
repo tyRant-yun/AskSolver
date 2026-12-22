@@ -1,13 +1,7 @@
 import { useState, useEffect } from "react";
 import { call } from "./compact-api";
-import { size, url } from "./StudyFiles";
-import {
-  cpuRequest,
-  effectiveRounds,
-  reasons,
-  stages,
-  type State,
-} from "./cpu-adapter";
+import { size, url } from "./study-file-info";
+import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
 import type { StudyDraft } from "./study-templates";
 export function CompactControls({
   draft,
@@ -142,14 +136,10 @@ export function CompactControls({
           />
         </label>
       </div>
-      <small>
-        最多 {effectiveRounds(draft)} 轮 · {draft.maxSeconds} 秒 · 半 NashConv
-        目标 {draft.targetQuality}% 底池
-      </small>
       {bits === 8 && <p>8 位会使小概率行动舍入为零，可能影响收敛。</p>}
       {err && <p role="alert">{err}</p>}
       {checked === signature && p && (
-        <dl>
+        <dl className="resource-plan">
           <dt>公共节点</dt>
           <dd>{p.nodes.toLocaleString()}</dd>
           <dt>峰值内存 / 可用</dt>
@@ -164,7 +154,7 @@ export function CompactControls({
       )}
       {(active || checked === signature) && (
         <div role="status">
-          <strong>{status}</strong>
+          <strong className={ok ? "plan-ok" : undefined}>{status}</strong>
           {active && s?.data?.iteration && (
             <span>
               　{s.data.iteration} / {s.roundsLimit} 轮

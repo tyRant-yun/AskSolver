@@ -366,7 +366,7 @@ const selected = process.argv[2] || "all";
         assert(ft && ft.y + ft.height <= height + 1, JSON.stringify(ft));
         await layout();
         await shot(selected + "-04-editor");
-        await ed.getByRole("tab", { name: "行动树与计算" }).click();
+        await ed.getByRole("tab", { name: "计算", exact:true }).click();
         await expect(ed.getByLabel("迭代上限", { exact: true })).toBeVisible();
         await layout();
       }

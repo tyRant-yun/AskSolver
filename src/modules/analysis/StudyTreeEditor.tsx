@@ -74,6 +74,23 @@ export function StudyTreeEditor({
     const a = splitRaise(menus[0].raise);
     const b = splitRaise(menus[1].raise);
     const cap = a.cap === b.cap ? a.cap : "custom";
+    const toggleBet = (player: number, token: string) => {
+      const amounts = menus[player].bet
+        .split(/[,，]/)
+        .map((v) => v.trim())
+        .filter(Boolean);
+      const bet = amounts.includes(token)
+        ? amounts.filter((v) => v !== token)
+        : [...amounts, token];
+      setLastMenus(undefined);
+      setNotice("");
+      update("streetMenus", {
+        ...draft.streetMenus,
+        [street]: menus.map((menu, i) =>
+          i === player ? { ...menu, bet: bet.join(",") } : menu,
+        ),
+      });
+    };
     return (
       <fieldset
         key={street}
@@ -129,37 +146,69 @@ export function StudyTreeEditor({
         <div className="study-field-grid">
           {([0, 1] as const).flatMap((player) =>
             (["bet", "raise"] as const).map((kind) => (
-              <label key={`${player}:${kind}`}>
-                {player === 0 ? "OOP" : "IP"}
-                {kind === "bet" ? "下注" : "加注"}
-                <input
-                  aria-label={`${["翻牌", "转牌", "河牌"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "下注" : "加注"}`}
-                  value={
-                    kind === "raise" && cap !== "custom"
-                      ? splitRaise(menus[player].raise).value
-                      : menus[player][kind]
-                  }
-                  disabled={kind === "raise" && cap === "0"}
-                  onChange={(e) => {
-                    setLastMenus(undefined);
-                    setNotice("");
-                    update("streetMenus", {
-                      ...draft.streetMenus,
-                      [street]: draft.streetMenus[street].map((v, i) =>
-                        i === player
-                          ? {
-                              ...v,
-                              [kind]:
-                                kind === "raise" && cap !== "custom"
-                                  ? formatRaise(cap, e.target.value)
-                                  : e.target.value,
-                            }
-                          : v,
-                      ),
-                    });
-                  }}
-                />
-              </label>
+              <div className="size-editor" key={`${player}:${kind}`}>
+                <label>
+                  {player === 0 ? "OOP" : "IP"}
+                  {kind === "bet" ? "下注" : "加注"}
+                  <input
+                    aria-label={`${["翻牌", "转牌", "河牌"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "下注" : "加注"}`}
+                    value={
+                      kind === "raise" && cap !== "custom"
+                        ? splitRaise(menus[player].raise).value
+                        : menus[player][kind]
+                    }
+                    placeholder={
+                      kind === "bet"
+                        ? "过牌"
+                        : cap === "0"
+                          ? "已关闭"
+                          : "如 2.5x"
+                    }
+                    disabled={kind === "raise" && cap === "0"}
+                    onChange={(e) => {
+                      setLastMenus(undefined);
+                      setNotice("");
+                      update("streetMenus", {
+                        ...draft.streetMenus,
+                        [street]: draft.streetMenus[street].map((v, i) =>
+                          i === player
+                            ? {
+                                ...v,
+                                [kind]:
+                                  kind === "raise" && cap !== "custom"
+                                    ? formatRaise(cap, e.target.value)
+                                    : e.target.value,
+                              }
+                            : v,
+                        ),
+                      });
+                    }}
+                  />
+                </label>
+                {kind === "bet" && (
+                  <div className="bet-choices">
+                    {["25%", "33%", "50%", "75%", "100%"].map((token) => (
+                      <button
+                        key={token}
+                        type="button"
+                        aria-label={
+                          streetNames[index] +
+                          " " +
+                          (player === 0 ? "OOP" : "IP") +
+                          " " +
+                          token
+                        }
+                        aria-pressed={menus[player].bet
+                          .split(/[,，]/)
+                          .some((v) => v.trim() === token)}
+                        onClick={() => toggleBet(player, token)}
+                      >
+                        {token}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
             )),
           )}
         </div>
@@ -466,7 +515,7 @@ export function StudyBudget({
           />
         </label>
         <label>
-          目标误差 · 底池 %
+          {limit === 1000 ? "半 NashConv · 底池 %" : "目标误差 · 底池 %"}
           <input
             aria-label="目标质量 %"
             type="number"

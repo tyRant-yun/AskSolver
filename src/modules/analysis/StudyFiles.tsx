@@ -6,14 +6,7 @@ import { useOfflineTurnCatalog } from "./OfflineTurnStudyList";
 import { Board } from "../../shared/ui";
 import { trial, call } from "./compact-api";
 import "./compact-trial.css";
-export function size(bytes: number) {
-  if (bytes < 1024) return bytes + " B";
-  if (bytes < 2 ** 20) return (bytes / 1024).toFixed(1) + " KiB";
-  if (bytes < 2 ** 30) return (bytes / 2 ** 20).toFixed(1) + " MiB";
-  return (bytes / 2 ** 30).toFixed(2) + " GiB";
-}
-export const url = (key: string) =>
-  "/solver/real?offlineProfile=solutions&offlineStudy=study-" + key;
+import { size, url } from "./study-file-info";
 type Entry = {
   path?: string;
   title: string;
@@ -204,7 +197,7 @@ export function TrialLibrary({
           </>
         )}
       </div>
-      <div className="cs-row">
+      <div className="cs-row library-search">
         {!trash && (
           <select
             aria-label="研究来源"
@@ -223,14 +216,7 @@ export function TrialLibrary({
           placeholder="研究名称或牌面"
           onChange={(e) => search(e.target.value)}
         />
-        <span>
-          {total} 份{" "}
-          {book && (
-            <>
-              · 托管 {size(used)} / {size(book.cap)}
-            </>
-          )}
-        </span>
+        <span>{total} 份 </span>
       </div>
       {msg && <p role="status">{msg}</p>}
       {gpuError && <p role="alert">{gpuError}</p>}
@@ -387,7 +373,9 @@ export function TrialLibrary({
       })}
       {book && (
         <div className="cs-row">
-          <small>{book.home}</small>
+          <small title={book.home}>
+            托管空间 · {size(used)} / {size(book.cap)}
+          </small>
           <button onClick={() => void exec("folder")}>打开研究目录</button>
         </div>
       )}

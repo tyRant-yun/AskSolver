@@ -1,3 +1,5 @@
+import { handClasses } from "../study/domain";
+import { supportsGpu } from "./gpu-adapter";
 import { Board } from "../../shared/ui";
 import { trial } from "./compact-api";
 import { cpuRoundLimit, supportsCpu } from "./cpu-adapter";
@@ -133,8 +135,7 @@ export function StudyEditor({
   const compactStart = trial && supportsCpu(draft, board.length);
   const gpuSupported =
     residentFlop === true &&
-    (Boolean(reuse) ||
-      (board.length === 3 && supportsCpu(draft, board.length)));
+    (Boolean(reuse) || supportsGpu(draft, board.length));
   const gpuSelected = device === "gpu" && gpuSupported && !cpuBusy;
   useEffect(() => {
     if (!gpuSupported && !reuse) setDevice("cpu");
@@ -290,7 +291,7 @@ export function StudyEditor({
                 />
               </label>
               <label>
-                公共牌
+                牌面输入
                 <input
                   aria-label="公共牌"
                   value={draft.board}
@@ -334,6 +335,14 @@ export function StudyEditor({
                 <p>{draft.preflopSource}</p>
               </details>
             ) : null}
+            {!boardError && !rangeFocus && (
+              <RangePair
+                draft={draft}
+                board={board}
+                player={player}
+                choose={setPlayer}
+              />
+            )}
           </div>
           <div className="study-situation-ranges">
             <div
@@ -453,7 +462,7 @@ export function StudyEditor({
         >
           <aside className="run-context">
             <div>
-              <span>{street}起算</span>
+              <span className="start-chip">{street}起算</span>
               <h2>{draft.name || "未命名研究"}</h2>
               {board.length >= 3 ? (
                 <Board cards={board} />
@@ -564,6 +573,7 @@ export function StudyEditor({
                 <ResidentFlopPanel
                   draft={draft}
                   disabled={busy}
+                  update={update}
                   onOpen={onOpenResident}
                   onBusy={setGpuBusy}
                   reuse={reuse}
@@ -647,9 +657,11 @@ export function StudyEditor({
         <button disabled={runBusy} onClick={onSave}>
           保存研究草稿
         </button>
+        <span className="step-space" />
         {tab !== "situation" && (
           <button
             disabled={runBusy}
+            className="back-step"
             onClick={() => setTab(tab === "tree" ? "situation" : "tree")}
           >
             上一步
@@ -671,8 +683,8 @@ export function StudyEditor({
                 ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
                 : /invalid bet size:\s*@[1-4]:/i.test(message)
                   ? residentFlop === true && board.length === 3
-                    ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「GPU 研究」单独预检。"
-                    : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树与计算」选择「33% / 75%，不加注」后重新预检。"
+                    ? "当前引擎不支持指定加注次数。已保留设置。每街至多一次普通加注时，可选择「计算」中的 GPU单独预检。"
+                    : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树」选择「33% / 75%，不加注」后重新预检。"
                   : /action-depth bound|reachable action depth/i.test(message)
                     ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
                     : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
@@ -707,4 +719,69 @@ function rangeStatus(text: string, board: string[]) {
   } catch (e) {
     return String(e);
   }
+}
+
+function RangePair({
+  draft,
+  board,
+  player,
+  choose,
+}: {
+  draft: StudyDraft;
+  board: string[];
+  player: "ip" | "oop";
+  choose: (p: "ip" | "oop") => void;
+}) {
+  return (
+    <div className="range-pair">
+      <h3>有效范围对照</h3>
+      <div>
+        {(["oop", "ip"] as const).map((side) => {
+          let live;
+          try {
+            live = effectiveRange(parseRange(draft[side]), board);
+          } catch {
+            return <span key={side}>{side.toUpperCase()} 待检查</span>;
+          }
+          return (
+            <button
+              key={side}
+              aria-label={"编辑 " + side.toUpperCase() + " 有效范围"}
+              aria-pressed={side === player}
+              onClick={() => choose(side)}
+            >
+              <span>
+                <b>{side.toUpperCase()}</b>
+                {live.effectiveCount}
+              </span>
+              <span className="pair-matrix" aria-hidden="true">
+                {handClasses.map((h) => {
+                  const w =
+                    h.combos.reduce(
+                      (sum, c) => sum + (live.weights[c] ?? 0),
+                      0,
+                    ) /
+                    (h.combos.length * 10000);
+                  return (
+                    <i
+                      key={h.label}
+                      title={h.label}
+                      style={
+                        w
+                          ? {
+                              background: "var(--focus)",
+                              opacity: 0.45 + 0.55 * w,
+                            }
+                          : undefined
+                      }
+                    />
+                  );
+                })}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
 }

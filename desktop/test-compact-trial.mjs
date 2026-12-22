@@ -57,13 +57,12 @@ try {
     assert((await text()).includes("AA"));
   };
   await page.goto(base + "/solver/real?new=1");
-  await button("CPU 计算").waitFor();
+  await page.getByLabel("作品名称", { exact: true }).waitFor();
   await sleep(350);
   await image("setup");
   if (mode === "plan" || mode === "run") {
-    await page.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
     await page.getByLabel("迭代上限", { exact: true }).fill("12");
-    await button("CPU 计算").click();
     await button("预检资源").click();
     await page
       .getByText("预检完成", { exact: true })
@@ -108,10 +107,10 @@ try {
         await raw.locator("summary").click();
       }
       await page
-        .getByRole("tab", { name: "行动树与计算", exact: true })
+        .getByRole("tab", { name: "行动树", exact: true })
         .click();
       await button("33% / 75%，2.5× 加注").click();
-      await button("CPU 计算").click();
+      await page.getByRole("tab",{name:"计算",exact:true}).click();
       const dialog = page.locator(".compact-run"),
         modeInput = dialog.locator("select").first();
       assert.equal(await modeInput.inputValue(), "compact");
@@ -150,7 +149,7 @@ try {
         console.log(storage, JSON.stringify(st.plan));
         await image("plan-" + storage);
       }
-      await button("关闭CPU 计算").click();
+      await page.getByRole("tab",{name:"局面与双方范围",exact:true}).click();
     }
     await button("打开研究").click();
     await page.locator(".compact-shelf").waitFor();

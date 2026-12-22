@@ -173,3 +173,13 @@ export function gpuRequest(
       }
     : residentSettings(draft, Number(rounds), Number(cap), dcfr, goal);
 }
+
+export const supportsGpu = (draft: StudyDraft, count: number) =>
+  count === 3 && ["general", "compressed"].includes(draft.model);
+export interface GpuPlan {
+  supported: boolean;
+  nodes: number;
+  requiredMiB: number;
+  availableMiB: number;
+  archiveMiB: number;
+}

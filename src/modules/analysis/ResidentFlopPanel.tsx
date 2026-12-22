@@ -1,3 +1,5 @@
+import type { DraftUpdate } from "./StudyTreeEditor";
+import type { GpuPlan } from "./gpu-adapter";
 import { useEffect, useState } from "react";
 import { WorkbenchGuide } from "./WorkbenchGuide";
 import { ResidentProgressPanel } from "./ResidentProgress";
@@ -21,12 +23,14 @@ import {
 export function ResidentFlopPanel({
   draft,
   disabled,
+  update,
   onOpen,
   onBusy,
   reuse,
 }: {
   draft: StudyDraft;
   disabled: boolean;
+  update: DraftUpdate;
   onOpen: (key: ResidentKey) => void;
   onBusy: (busy: boolean) => void;
   reuse?: string;
@@ -44,6 +48,7 @@ export function ResidentFlopPanel({
     [rounds, setRounds] = useState("64"),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(""),
+    [plan, setPlan] = useState<GpuPlan>(),
     [planned, setPlanned] = useState("");
   useEffect(() => {
     let current = true;
@@ -95,29 +100,19 @@ export function ResidentFlopPanel({
   async function submit(op: "plan" | "solve") {
     if (disabled || busy) return;
     setBusy(true);
+    if (op === "plan") {
+      setPlan(undefined);
+      setPlanned("");
+    }
     setMessage(op === "plan" ? "正在检查行动树和可用显存…" : "");
     try {
       const request = gpuRequest(draft, source, rounds, cap, dcfr, goal);
       if (op === "plan") {
-        const r = await residentRequest<{
-          supported: boolean;
-          nodes: number;
-          requiredMiB: number;
-          availableMiB: number;
-          archiveMiB: number;
-        }>({ op, request });
+        const r = await residentRequest<GpuPlan>({ op, request });
+        setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
-          (r.supported ? "显存预检通过" : "显存不足，请提高预算或缩小树") +
-            " · " +
-            r.nodes.toLocaleString() +
-            " 节点 · 需要 " +
-            r.requiredMiB +
-            " MiB（含运行余量） · 可用 " +
-            r.availableMiB +
-            " MiB · 策略约 " +
-            r.archiveMiB +
-            " MiB",
+          r.supported ? "显存预检通过" : "显存不足，请提高预算或缩小树",
         );
       } else {
         const started = performance.now();
@@ -144,6 +139,7 @@ export function ResidentFlopPanel({
   }
   useEffect(() => {
     setMessage("");
+    setPlan(undefined);
     setPlanned("");
   }, [config]);
   return (
@@ -221,9 +217,20 @@ export function ResidentFlopPanel({
             />
           </label>
         )}
+        <label>
+          时间上限 · 秒
+          <input
+            type="number"
+            min={1}
+            max={600}
+            disabled={!!source}
+            aria-label="GPU 时间上限"
+            value={source ? 180 : draft.maxSeconds}
+            onChange={(e) => update("maxSeconds", e.target.value)}
+          />
+        </label>
       </fieldset>
       <p>
-        限时 {source ? 180 : draft.maxSeconds} 秒 ·{" "}
         {goal && Number(rounds) > checkpointStride(Number(rounds))
           ? "每 " +
             checkpointStride(Number(rounds)) +
@@ -231,9 +238,29 @@ export function ResidentFlopPanel({
           : goal
             ? "末轮检查目标"
             : "按设定轮数运行"}{" "}
-        · 不自动切换 CPU
       </p>
       {!mainline && <p role="alert">请更新 GPU 引擎后再求解或重算旧档。</p>}
+
+      {plan && (
+        <dl className="resource-plan">
+          <dt>公共节点</dt>
+          <dd>{plan.nodes.toLocaleString()}</dd>
+          <dt>预计显存</dt>
+          <dd>{plan.requiredMiB} MiB</dd>
+          <dt>可用显存预算</dt>
+          <dd>{plan.availableMiB} MiB</dd>
+          <dt>预计策略大小</dt>
+          <dd>{plan.archiveMiB} MiB</dd>
+        </dl>
+      )}
+      {message && (
+        <strong
+          role="status"
+          className={planned === config ? "plan-ok" : undefined}
+        >
+          {message}
+        </strong>
+      )}
       <div className="cs-row gpu-actions">
         {mainline && (
           <button
@@ -254,11 +281,6 @@ export function ResidentFlopPanel({
         <WorkbenchGuide topic="gpu" label="求解说明" />
       </div>
       {running && <ResidentProgressPanel {...running} />}
-      {message && (
-        <p role="status" className="gpu-status">
-          {message}
-        </p>
-      )}
       <details>
         <summary>计算条件与质量</summary>
         <p>
