@@ -209,7 +209,7 @@ export function ResultMatrix({
               <div className="rl-matrix-summary" aria-label="牌类加权汇总">
                 <b>
                   {seatLabel && seatLabel + " · "}
-                  {h.label} · 牌类均值
+                  {h.label} · <i className="rl-mean-scope">牌类</i>均值
                 </b>
                 {equity != null && <> EQ {pct(equity)}</>}
                 {ev != null && <> EV {ev.toFixed(2)} bb</>}

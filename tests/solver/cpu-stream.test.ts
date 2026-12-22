@@ -162,6 +162,9 @@ test(
     const river = await lib.view(saved.key, "0.0.0.0.0.0", 0, "AsAh");
     assert.deepEqual(river.publicBoard, ["2c", "3d", "7h", "2d", "2h"]);
     assert.equal(river.rows[0].evBb, 1.5);
+    assert.deepEqual(river.steps.map(s=>s.decision?.actor),[0,1,undefined,0,1,undefined]);
+    assert.deepEqual(river.steps[3].decision?.actions,["Check"]);
+    assert.deepEqual(river.steps[3].decision?.investedBb,[0,0]);
     await appendFile(out.archive, "!");
     await assert.rejects(lib.view(saved.key, null, 0));
     await assert.rejects(

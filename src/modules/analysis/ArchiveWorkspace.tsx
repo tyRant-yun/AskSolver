@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { useProductAppearance } from "../../app/product-appearance";
-import { ProductNav } from "../play/ProductNav";
+import { useProductAppearance, ProductAppearanceToggle } from "../../app/product-appearance";
+import { StudyNav } from "./StudyNav";
+import s from "./RealAnalysisPage.module.css";
 import { OfflineTurnWorkbenchSource } from "./OfflineTurnWorkbenchSource";
 import {
   OfflineTurnStudyList,
@@ -32,25 +33,31 @@ export function ArchiveWorkspace(
   return (
     <main
       aria-label="本机离线解库研究"
-      className="riverline-study riverline-hu-product rl-archive"
+      className={
+        s.page +
+        " riverline-study riverline-hu-product hu-compact-mode rl-study-reader"
+      }
       data-hu-skin={coral ? "coral" : skin}
       data-hu-visual={coral ? (night ? "matte" : "day") : theme}
       data-four-color
     >
-      <ProductNav>
-        <button type="button" onClick={() => setLibrary(true)}>
-          打开研究
-        </button>
-        {!coral && (
-          <button
-            type="button"
-            onClick={() => change(theme === "day" ? "matte" : "day")}
-          >
-            {theme === "day" ? "切换到夜间" : "切换到日间"}
-          </button>
-        )}
-      </ProductNav>
-      <OfflineTurnWorkbenchSource {...props} />
+      <OfflineTurnWorkbenchSource
+        {...props}
+        openLibrary={() => setLibrary(true)}
+        navigation={
+          <StudyNav>
+            {!coral && (
+              <button
+                type="button"
+                onClick={() => change(theme === "day" ? "matte" : "day")}
+              >
+                {theme === "day" ? "切换到夜间" : "切换到日间"}
+              </button>
+            )}
+            <ProductAppearanceToggle />
+          </StudyNav>
+        }
+      />
       {library && (
         <StudyDrawer
           open

@@ -160,6 +160,7 @@ export function ArchiveSource({
   retry,
   reset,
   controls,
+  openLibrary,
   children,
   local,
   equityLoading,
@@ -170,6 +171,7 @@ export function ArchiveSource({
   retry: () => void;
   reset: () => void;
   controls?: ReactNode;
+  openLibrary?: () => void;
   children: ReactNode;
   local: boolean;
   equityLoading: boolean;
@@ -226,64 +228,79 @@ export function ArchiveSource({
               ? "河牌交接"
               : "保存至转牌";
   return (
-    <section className="rl-source" aria-label="离线档案来源">
-      <a href="/solver/real" aria-label="返回研究工作台">
-        <Icon name="arrow" size={15} />
-        <span>返回研究工作台</span>
-      </a>
-      <strong>{title}</strong>
-      <span className="rl-source-status" title={status}>
-        {status}
-      </span>
-      {study && view?.kind === "decision" && (
-        <div className="rl-node-readings" aria-label="双方节点读数摘要">
-          {(["OOP", "IP"] as const).map((seat, i) => (
-            <span key={seat}>
-              <b>{seat}</b> EQ{" "}
-              <strong>
-                {archiveNumber(
-                  study.equity[i] == null ? null : study.equity[i] * 100,
-                  "%",
-                  2,
-                )}
-              </strong>
-              EV <strong>{archiveNumber(study.evBb[i], " bb", 2)}</strong>
-            </span>
-          ))}
-        </div>
-      )}
-      {error && (
-        <>
-          <button type="button" onClick={retry}>
-            重试读取
+    <section className="rl-source hu-compact-bar" aria-label="离线档案来源">
+      <div className="hu-compact-identity">
+        <b>{title}</b>
+        <span className="rl-source-status" title={status}>
+          {study && !lock && study.mode === "fixed-policy" && !error
+            ? "只读 · 到达 " + frequency(study.absoluteReach)
+            : status}
+        </span>
+        {study && view?.kind === "decision" && (
+          <div className="rl-node-readings" aria-label="双方节点读数摘要">
+            {(["OOP", "IP"] as const).map((seat, i) => (
+              <span key={seat}>
+                <b>{seat}</b> EQ{" "}
+                <strong>
+                  {archiveNumber(
+                    study.equity[i] == null ? null : study.equity[i] * 100,
+                    "%",
+                    2,
+                  )}
+                </strong>
+                EV <strong>{archiveNumber(study.evBb[i], " bb", 2)}</strong>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+      <div className="hu-compact-actions">
+        {openLibrary && (
+          <button type="button" onClick={openLibrary}>
+            打开研究
           </button>
-          <button type="button" onClick={reset}>
-            回到入口
+        )}
+        {error && (
+          <>
+            <button type="button" onClick={retry}>
+              重试读取
+            </button>
+            <button type="button" onClick={reset}>
+              回到入口
+            </button>
+          </>
+        )}
+        {equityLoading && <span role="status">读取权益…</span>}
+        {equityError && (
+          <button type="button" title={equityError} onClick={retry}>
+            重试摊牌权益
           </button>
-        </>
-      )}
-      {equityLoading && <span role="status">读取权益…</span>}
-      {equityError && (
-        <button type="button" title={equityError} onClick={retry}>
-          重试摊牌权益
-        </button>
-      )}
-      {view && (
-        <button
-          type="button"
-          aria-haspopup="dialog"
-          onClick={() => setOpen(true)}
+        )}
+        {view && (
+          <button
+            type="button"
+            aria-haspopup="dialog"
+            onClick={() => setOpen(true)}
+          >
+            <Icon name="info" size={15} />
+            {lock
+              ? "锁定详情"
+              : controls
+                ? view.canResolveRiver
+                  ? "河牌交接与重算"
+                  : "河牌交接"
+                : "档案详情"}
+          </button>
+        )}
+        <a
+          href="/solver/real"
+          aria-label="返回研究工作台"
+          className="rl-study-return"
         >
-          <Icon name="info" size={15} />
-          {lock
-            ? "锁定详情"
-            : controls
-              ? view.canResolveRiver
-                ? "河牌交接与重算"
-                : "河牌交接"
-              : "档案详情"}
-        </button>
-      )}
+          <Icon name="arrow" size={15} />
+          返回研究
+        </a>
+      </div>
       {open && view && (
         <Dialog title={title} onClose={() => setOpen(false)}>
           <div className="rl-archive-info">

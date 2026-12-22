@@ -85,7 +85,11 @@ test("Study S1 roundtrip preserves both ranges, cbb, mixed policy, cancellation 
   assert.deepEqual(oop.rows[0].allocation, [0.5, 0.5]);
   assert.equal(oop.rows[1].evBb, null);
   assert.equal((await lib.view(key, null, 1)).rows[0].allocation, null);
-  assert.equal((await lib.view(key, "0", 1)).study.absoluteReach, 0.5);
+  const child = await lib.view(key, "0", 1);
+  assert.equal(child.study.absoluteReach, 0.5);
+  assert.deepEqual(child.steps[0].decision,{
+    actor:0,actions:["Fold","Call"],potBb:2,investedBb:[0,0]
+  });
   controller.abort();
   await assert.rejects(
     writeCpuStudy(dir, origin, async () => root, controller.signal),

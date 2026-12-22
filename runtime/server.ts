@@ -560,10 +560,12 @@ function commitDesktopReady(path:string,port:number) {
   try {linkSync(tmp,path);} finally {unlinkSync(tmp);}
 }
 
-export async function runProductCli(args:string[], requireIndependent=false, packagedStarter?:string, desktopGpu:ResidentOption={}) {
+export async function runProductCli(args:string[], requireIndependent=false, packagedStarter?:string, desktopGpu:ResidentOption={}, cpuPreview=false) {
   const readyFile=requestedDesktopReadyFile(args);
   if(args.some(arg=>arg.startsWith("--independent-review"))) throw Error("QA launch is not a product route.");
-  const selection=await readIndependentProductLaunch(args);
+  if(cpuPreview && (requireIndependent || readyFile))throw Error("CPU preview is browser-only.");
+  const selection=await readIndependentProductLaunch(args,cpuPreview);
+  if(cpuPreview && !selection)throw Error("A pinned candidate is required.");
   if(requireIndependent && !selection) throw Error("The desktop payload requires a pinned independent product launcher.");
   // Local browser preview only. The signed desktop launcher must own a separate install pin.
   const flags=args.flatMap((arg,i)=>arg.startsWith("--resident-flop")?[i]:[]);
@@ -583,11 +585,12 @@ export async function runProductCli(args:string[], requireIndependent=false, pac
     studyHost = z.object({python:absolute,evaluationRoot:absolute}).strict()
       .parse(JSON.parse(readFileSync(studyConfig,"utf8")));
   }
-  const runtime = startRuntime({ ...selection, residentFlop, studyHost, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile?{port:0}:{}), serve: !!selection || args.includes("--serve") });
+  const runtime = startRuntime({ ...selection, residentFlop, studyHost, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile||cpuPreview?{port:0}:{}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
     if (!address || typeof address==="string") return;
     try {
+      if(cpuPreview) console.log("CPU 候选验收", selection?.workspaceId, "http://127.0.0.1:"+address.port+"/solver/real");
       if(readyFile) commitDesktopReady(readyFile,address.port);
       process.send?.({ ready: true, port: address.port });
     }catch(error){

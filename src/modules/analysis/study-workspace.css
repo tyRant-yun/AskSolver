@@ -809,9 +809,7 @@
   }
 }
 @layer study-layout {
-  .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-visual="day"]:has(
-      .hu-research-workbench
-    ) {
+  .riverline-study.riverline-hu-product[data-hu-visual="day"]:is(.hu-editor-mode,.hu-compact-mode:has(.hu-research-workbench)) {
     --study-bg: #f3f5f8 !important;
     --study-panel: #fff !important;
     --study-text: #202c40 !important;
@@ -947,7 +945,7 @@
 }
 
 @layer study-layout {
-  .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual] {
+  .riverline-study.riverline-hu-product:is(.hu-compact-mode,.hu-editor-mode)[data-hu-skin][data-hu-visual] {
     --study-active: color-mix(
       in srgb,
       var(--rl-accent) 11%,
@@ -1073,6 +1071,24 @@
         height: 34px;
       }
     }
+    &.hu-editor-mode .hu-compact-actions :is(a,summary) {
+      display:inline-flex;
+      align-items:center;
+      border-radius:6px;
+      border:1px solid var(--study-line);
+      padding:0 10px;
+      height:30px;
+      cursor:pointer;
+      white-space:nowrap;
+      text-decoration:none;
+      color:var(--study-text);
+      font-size:12px;
+    }
+    &.hu-editor-mode .hu-product-nav nav { display:flex; }
+    &.hu-editor-mode .study-command-row a { color:var(--study-text) !important; }
+    &.hu-editor-mode .hu-product-brand { font-weight:750; }
+    &.hu-editor-mode .study-secondary { margin:0 !important; }
+    &.hu-editor-mode .study-secondary[open] > button { top:calc(100% + 4px); z-index:10; }
     .hu-research-workbench.hu-horizontal {
       --pad: clamp(8px, 0.75vw, 14px);
       gap: 8px !important;
@@ -2283,6 +2299,7 @@
         }
       }
       @container action-comparison (max-width: 417px) {
+        header .rl-frequency-unit { display:none; }
         .rl-choice > button.hu-action-card:first-child > span {
           font-size: 12px !important;
         }
@@ -2295,6 +2312,13 @@
         header > span {
           font-size: 11px !important;
         }
+      }
+    }
+    .rl-mean-scope { font-style:normal; }
+    @media (max-width: 1240px) {
+      &[data-line="left"] .rl-matrix-summary {
+        gap:5px !important;
+        .rl-mean-scope { display:none; }
       }
     }
     /* The table must not push the inspector out of the workbench on short

@@ -35,8 +35,16 @@ let desktop: { root: string; pin: Pin } | undefined;
 // One product process owns one engine pair. Never mix a desktop solver
 // with a development query worker or an ambient RIVERLINE_SOLVER_DIR.
 export function bindParallelCpu(root: string, pin: Pin) {
-  if (desktop || pin.sourceCommit !== components.components.solver.commit)
+  if (pin.sourceCommit !== components.components.solver.commit)
     throw Error("CPU component does not match the reviewed product snapshot");
+  bindPinnedPair(root,pin);
+}
+
+// The local comparison launcher has an independently supplied trust file.
+// It may precede components.lock promotion, but still requires the same
+// protocol, upstream model, source identity and both binary digests.
+export function bindPinnedPair(root:string,pin:Pin) {
+  if (desktop) throw Error("CPU already bound. Start a separate process.");
   const status = inspectDistribution(root, pin);
   if (!status.available) throw Error("Invalid pinned CPU distribution");
   desktop = { root, pin: { ...pin } };
