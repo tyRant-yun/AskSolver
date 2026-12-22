@@ -1,4 +1,7 @@
-import { aggregateTerminals } from "./resident-attribution.ts";
+import {
+  aggregateTerminals,
+  terminalAttributionResult,
+} from "./resident-attribution.ts";
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import {
@@ -245,25 +248,6 @@ function verifySource(source: z.infer<typeof payload>["source"], r: Receipt) {
       source.algorithm === r.algorithm,
   );
 }
-const six = z.array(number).length(6);
-const attributed = z.discriminatedUnion("coverage", [
-  z.object({
-    combo: z.string(),
-    coverage: z.literal("available"),
-    probabilities: six,
-    contributions: six,
-    nodeEv: number,
-    totalEv: number,
-    reach: number,
-    event: number,
-  }),
-  z.object({
-    combo: z.string(),
-    coverage: z.literal("zero-reach"),
-    probabilities: z.null(),
-    contributions: z.null(),
-  }),
-]);
 export async function readResidentAttribution(
   host: Host,
   dir: string,
@@ -281,12 +265,7 @@ export async function readResidentAttribution(
   if (!args) throw Error("CUDA_EVAL_UNAVAILABLE");
   const { source, node, result } = payload
     .pick({ source: true, node: true })
-    .extend({
-      result: z.union([
-        z.object({ error: z.enum(["limit", "mass", "ev", "empty"]) }),
-        z.object({ visitedNodes: number, rows: z.array(attributed) }),
-      ]),
-    })
+    .extend({ result: terminalAttributionResult })
     .parse(
       await invoke(host, bootstrap + aggregateTerminals, [
         ...args,

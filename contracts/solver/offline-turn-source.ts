@@ -150,6 +150,17 @@ export type ArchivedStudyView = OfflinePosition & {
 };
 export type OfflineTurnView = PolicyView | ArchivedStudyView;
 
+export type OfflineEvBreakdown = {
+  nodeEv: number;
+  rows: {
+    combo: string;
+    reach: number;
+    probabilities: number[];
+    contributions: number[];
+    totalEv: number;
+  }[];
+};
+
 export type OfflineShowdownEquity = {
   identity: string;
   key: string;

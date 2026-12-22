@@ -5,7 +5,12 @@ import type { ResultRow } from "./ResultViews";
 import { comboHand, comboKey } from "./workbench-data";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import { handClasses } from "../study/domain";
-import "./HuAttributionView.css";
+import {
+  EvContributionBar,
+  EvOutcomeLegend,
+  EvProbabilityBar,
+  evOutcomes,
+} from "./EvOutcomeCharts";
 
 export type HuAttribution = {
   solution: { id: string; contentHash: string };
@@ -40,33 +45,10 @@ export type HuAttribution = {
       }
   )[];
 };
-const labels = [
-  "本方弃牌",
-  "对手首次决定弃牌",
-  "对手随后弃牌",
-  "未新增投入摊牌",
-  "被动投入摊牌",
-  "主动投入摊牌",
-];
-const colors = [
-  "#a4b0bc",
-  "#3864c5",
-  "#63bad8",
-  "#61ae86",
-  "#9c83bf",
-  "#d67f8c",
-];
 const asPct = (n: number) => `${(n * 100).toFixed(1)}%`;
 const reachPct = (n: number) =>
   n > 0 && n < 0.00001 ? "<0.001%" : `${(n * 100).toFixed(n < 0.01 ? 3 : 1)}%`;
 const bb = (n: number) => n.toFixed(3);
-const ink = (xs: number[], label: string) => (
-  <div className="hu-ev-prob" aria-label={label} title={label}>
-    {xs.map((x, i) => (
-      <i key={i} style={{ width: 100 * x + "%", background: colors[i] }} />
-    ))}
-  </div>
-);
 
 export function HuAttributionView({
   extendedBudget = false,
@@ -209,44 +191,13 @@ export function HuAttributionView({
       metric,
       descending: last.metric === metric ? !last.descending : true,
     }));
-  const signs = (values: number[]) => {
-    const n = values.reduce((a, b) => a + (b < 0 ? -b : 0), 0),
-      p = values.reduce((a, b) => a + (b > 0 ? b : 0), 0);
-    const max = Math.max(n, p, 0.001);
-    let left = 50,
-      right = 50;
-    return (
-      <div
-        className="hu-ev-signed"
-        title={labels
-          .map((l, i) => l + " " + bb(values[i] * scale) + " bb")
-          .join("；")}
-      >
-        {values.map((v, i) => {
-          const w = (50 * Math.abs(v)) / max;
-          const start = v < 0 ? (left -= w) : right;
-          if (v >= 0) right += w;
-          return (
-            <i
-              key={i}
-              style={{
-                left: start + "%",
-                width: w + "%",
-                background: colors[i],
-              }}
-            />
-          );
-        })}
-      </div>
-    );
-  };
   const group = (h: string) => {
     if (!data) return null;
     const refs = rows.filter((r) => r.hand === h && (weight(r.combo) ?? 0) > 0);
     const items = new Map(data.rows.map((r) => [comboKey(r.combo), r]));
     const mass = refs.reduce((n, r) => n + (weight(r.combo) ?? 0), 0);
     if (!(mass > 0)) return null;
-    const out = colors.map(() => 0);
+    const out = evOutcomes.map(() => 0);
     for (const r of refs) {
       const a = items.get(comboKey(r.combo));
       if (!a || a.coverage !== "available") return null;
@@ -464,14 +415,7 @@ export function HuAttributionView({
       )}
       {data && (
         <>
-          <p className="hu-ev-legend" aria-label="终局类别">
-            {labels.map((l, i) => (
-              <span key={l}>
-                <i style={{ background: colors[i] }} />
-                {l}
-              </span>
-            ))}
-          </p>
+          <EvOutcomeLegend />
           <div className="ev-meta">
             <span aria-label="EV 构成查询口径">
               {data.runout
@@ -519,13 +463,7 @@ export function HuAttributionView({
                     }}
                   >
                     {label}
-                    {values &&
-                      ink(
-                        values,
-                        labels
-                          .map((l, i) => l + " " + asPct(values[i]))
-                          .join("；"),
-                      )}
+                    {values && <EvProbabilityBar values={values} />}
                   </button>
                 );
               })}
@@ -601,17 +539,14 @@ export function HuAttributionView({
                         <>
                           <td>{bb(a.totalEv * scale)}</td>
                           <td>
-                            {ink(
-                              a.probabilities,
-                              labels
-                                .map(
-                                  (l, i) => l + " " + asPct(a.probabilities[i]),
-                                )
-                                .join("；"),
-                            )}
+                            <EvProbabilityBar values={a.probabilities} />
                           </td>
                           <td>
-                            {signs(a.contributions)}
+                            <EvContributionBar
+                              values={a.contributions.map(
+                                (value) => value * scale,
+                              )}
+                            />
                             <button
                               type="button"
                               aria-expanded={expanded === a.combo}
@@ -652,12 +587,12 @@ export function HuAttributionView({
                               </tr>
                             </thead>
                             <tbody>
-                              {labels.map((label, i) => (
+                              {evOutcomes.map(({ label, color }, i) => (
                                 <tr key={label}>
                                   <th scope="row">
                                     <i
                                       className="ev-key"
-                                      style={{ background: colors[i] }}
+                                      style={{ background: color }}
                                     />
                                     {label}
                                   </th>

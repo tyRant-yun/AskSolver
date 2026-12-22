@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type {
+  ArchivedStudyView,
   OfflineShowdownEquity,
+  OfflineTurnRow,
   OfflineTurnView,
 } from "../../../contracts/solver/offline-turn-source";
 import {
@@ -8,6 +10,7 @@ import {
   offlineDetailsPositionKey,
 } from "./offline-range-details";
 import { comboHand } from "./workbench-data";
+import { postflopActionLineReach } from "./postflop-line-reach";
 
 type Seat = 0 | 1;
 type Position = { study: string; profile: string | null; path: string | null };
@@ -67,6 +70,53 @@ export async function readArchive(
     throw Error("档案或节点身份不匹配，请重读。");
   }
   return view;
+}
+
+type ArchiveRootRanges = {
+  board: string[];
+  rows: [OfflineTurnRow[], OfflineTurnRow[]];
+};
+
+function archiveRootReader(position: Position) {
+  let pending:
+    | { abort: AbortController; task: Promise<ArchiveRootRanges> }
+    | undefined;
+  return {
+    read(view: ArchivedStudyView) {
+      if (pending) return pending.task;
+      const abort = new AbortController();
+      const task = (async (): Promise<ArchiveRootRanges> => {
+        const first = view.path.length
+          ? await readArchive(position, abort.signal)
+          : view;
+        if (
+          first.nonterminalEv !== "ARCHIVED" ||
+          first.identity !== view.identity ||
+          first.kind !== "decision" ||
+          !first.rows
+        )
+          throw Error("行动线起点与当前存档不匹配。");
+        const other = await readArchive(position, abort.signal, first);
+        if (!other.rows) throw Error("行动线起点缺少一方范围。");
+        return {
+          board: first.publicBoard,
+          rows:
+            first.player === 0
+              ? [first.rows, other.rows]
+              : [other.rows, first.rows],
+        };
+      })();
+      pending = { abort, task };
+      void task.catch(() => {
+        if (pending?.task === task) pending = undefined;
+      });
+      return task;
+    },
+    close() {
+      pending?.abort.abort();
+      pending = undefined;
+    },
+  };
 }
 
 async function readEquity(
@@ -237,6 +287,32 @@ export function useArchiveQuery(
   }, [first, second, eqFirst, eqSecond, wantsRanges]);
   const requestRanges = useCallback(() => request(position), [position]);
   const rows = useMemo(() => archiveRows(view, eq?.value), [view, eq?.value]);
+  const rootReader = useMemo(
+    () => archiveRootReader({ study, profile, path: "" }),
+    [study, profile, refresh],
+  );
+  useEffect(() => () => rootReader.close(), [rootReader]);
+  const loadLineReach = useMemo(() => {
+    if (
+      view?.kind !== "decision" ||
+      view.nonterminalEv !== "ARCHIVED" ||
+      !view.study.reports ||
+      view.study.scope !== "complete-tree" ||
+      view.player === undefined
+    )
+      return;
+    const player = view.player;
+    return async () => {
+      const root = await rootReader.read(view);
+      return postflopActionLineReach(
+        root.rows,
+        root.board,
+        rows,
+        view.publicBoard,
+        player,
+      );
+    };
+  }, [rootReader, rows, view]);
   return {
     view,
     loading: !active,
@@ -248,5 +324,6 @@ export function useArchiveQuery(
     ranges: bilateral?.ranges,
     rangeError: other?.error ?? bilateral?.error,
     requestRanges,
+    loadLineReach,
   };
 }

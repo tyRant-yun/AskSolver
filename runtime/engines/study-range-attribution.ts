@@ -4,6 +4,10 @@ import { z } from "zod";
 import { studyNode } from "../../contracts/solver/offline-study.ts";
 import type { StudyReader } from "./offline-study-reader.ts";
 import { verifySources, type StudyHost } from "./resident-evaluation.ts";
+import {
+  attributeTerminals,
+  terminalAttributionResult,
+} from "./resident-attribution.ts";
 
 export const studyContribution = z.object({
   action: z.number().int().nonnegative(),
@@ -72,6 +76,56 @@ with open_study(sys.argv[2],sys.argv[3]) as db:
 `;
 
 const run = promisify(execFile);
+const breakdownLimit = 50000;
+const breakdown = z.object({
+  node: studyNode,
+  result: terminalAttributionResult,
+});
+const breakdownProject =
+  `
+import json, sys
+sys.path.insert(0, sys.argv[1])
+from study.store import open_study
+from study.reports import node as report_node
+` +
+  attributeTerminals +
+  `
+path=tuple(json.loads(sys.argv[4]))
+seat=int(sys.argv[5])
+with open_study(sys.argv[2],sys.argv[3]) as db:
+    node=report_node(db,path)
+    if node["kind"]!="decision" or node["actor"]!=seat:
+        raise ValueError("expected acting player")
+    result=attribute(db,path,dict(player=seat,limit=${breakdownLimit}))
+    print(json.dumps(dict(node=node,result=result),allow_nan=False,separators=(",",":")))
+`;
+
+export async function readStudyEvBreakdown(
+  host: StudyHost & { compact?: true },
+  entry: StudyReader["entry"],
+  path: (string | number)[],
+  seat: 0 | 1,
+  signal?: AbortSignal,
+) {
+  if (!host.compact) await verifySources(host.evaluationRoot);
+  const { stdout } = await run(
+    host.python,
+    [
+      "-I",
+      "-B",
+      "-c",
+      breakdownProject,
+      host.evaluationRoot,
+      entry.archive,
+      entry.manifestSha256,
+      JSON.stringify(path),
+      String(seat),
+    ],
+    { windowsHide: true, signal, timeout: 45000, maxBuffer: 1024 * 1024 },
+  );
+  return breakdown.parse(JSON.parse(stdout));
+}
+
 const result = z.object({
   node: studyNode,
   parts: z.array(studyContribution).min(1),

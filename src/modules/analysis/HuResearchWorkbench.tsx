@@ -79,6 +79,7 @@ type Props = {
     rangeError?: string;
     requestRanges: () => void;
     lineReach?: ActionLineReach;
+    loadLineReach?: () => Promise<ActionLineReach>;
   };
   priorActionKey?: string;
   loadPriorAction?: () => Promise<HuPriorAction | undefined>;
@@ -499,11 +500,8 @@ export function HuResearchWorkbench(e: Props) {
   );
   const loadActionLine =
     e.preflop?.loadActionLine ??
-    (archivedLine
-      ? loadArchivedLine
-      : postflopSupported
-        ? loadPostflopLine
-        : undefined);
+    (archivedLine ? loadArchivedLine : e.archive?.loadLineReach) ??
+    (postflopSupported ? loadPostflopLine : undefined);
   const strategyHeight = k.useMemo<StrategyHeightView | undefined>(() => {
     if (e.preflop || e.loading || e.error || e.kind !== "decision") return;
     return strategyHeightView(heightMode, e.rows, e.board);
