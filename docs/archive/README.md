@@ -5,3 +5,9 @@
 本次保留80份记录/资产；[完整目录](2026-11-27/README.md)与[来源及哈希清单](2026-11-27/manifest.json)。整理前来源提交为 `f416438`，可通过原始Git历史恢复完全原文。
 
 旧入口中的历轮状态已从当前README/AGENTS/开发计划移出；正文只增加历史标识和调整相对链接，原始数值/事实不改写。数值证据JSON仍在原 `docs/solver/validation`，冻结输入、算法、许可原文与运行数据未清理。
+
+## 练习界面静态原型
+
+2026-11-28 的原型用于确认 HU 和 6-max 牌桌、操作区和响应式日志在四种视口和四种界面状态下如何排布。单 HTML 文件用手写牌局数据做布局对照，已批准的布局随后进入正式练习 UI。它没有为规则、会话、数值或运行效果提供验证；维护者现在在 `/play` 查看真实流程。交付边界与当时验收见[设计任务](../task-packs/practice-ui-design-2026-11-28.md)。
+
+查看[固定提交上的原型](https://github.com/tyRant-yun/riverline/blob/483fd53794bab54869aa478d8d24d01945b1bd2a/docs/prototypes/practice-ui.html)。离线取回可执行 `git show 483fd53794bab54869aa478d8d24d01945b1bd2a:docs/prototypes/practice-ui.html | Set-Content -Encoding utf8 practice-ui.html`，再用浏览器打开并调整窗口宽度。旧文件路径的链接可改用该固定提交。
