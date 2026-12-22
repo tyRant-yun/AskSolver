@@ -447,6 +447,19 @@ export function StudyEditor({
         </section>
       )}
       <footer className="study-editor-footer">
+        {residentFlop === true && open && (
+          <ResidentFlopPanel
+            draft={draft}
+            disabled={busy}
+            onOpen={onOpenResident}
+          />
+        )}
+        {residentFlop === "driver" && (
+          <span>GPU 研究需 NVIDIA 驱动与 NVML</span>
+        )}
+        {residentFlop === "python" && (
+          <span>GPU 研究需已注册的官方 Python 3.11–3.14 x64</span>
+        )}
         {trial &&
         board.length === 3 &&
         (draft.model === "compressed" || draft.model === "general") ? (
@@ -468,19 +481,6 @@ export function StudyEditor({
                       ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
                       : message}
             </div>
-            {residentFlop === true && open && (
-              <ResidentFlopPanel
-                draft={draft}
-                disabled={busy}
-                onOpen={onOpenResident}
-              />
-            )}
-            {residentFlop === "driver" && (
-              <span>GPU 研究需 NVIDIA 驱动与 NVML</span>
-            )}
-            {residentFlop === "python" && (
-              <span>GPU 研究需已注册的官方 Python 3.11–3.14 x64</span>
-            )}
             <button disabled={busy} onClick={onSave}>
               保存研究草稿
             </button>

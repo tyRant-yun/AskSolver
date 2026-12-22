@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { createInterface } from "node:readline";
 import { randomUUID } from "node:crypto";
+import { workerCli } from "./resident-adapter.ts";
 
 // The worker rehashes once and holds an immutable Windows file handle. Only
 // one request can be outstanding; never match a late response to a new path.
@@ -13,11 +14,7 @@ export function residentReader(
   const child = spawn(
     install.python,
     [
-      "-E",
-      "-s",
-      "-S",
-      "-B",
-      install.worker,
+      ...workerCli(install.worker),
       "serve",
       archive,
       "--manifest",

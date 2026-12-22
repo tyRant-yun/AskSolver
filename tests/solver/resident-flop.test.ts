@@ -8,6 +8,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { z } from "zod";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
+import { checkLayout, layoutArgs, workerCli } from "../../runtime/engines/resident-adapter.ts";
 import {
   checkpoints,
   dcfr,
@@ -51,7 +52,28 @@ function sample() {
     },
   };
 }
-test("mainline DCFR requires the pinned worker and FP32 and supports an explicit GPU goal", async () => {
+test("compact DCFR binds resident bytes separately from physical FP32 export", () => {
+  assert.deepEqual(layoutArgs(dcfr), ["--dcfr", "--auto-layout"]);
+  assert.deepEqual(layoutArgs("legacy"), []);
+  assert(!workerCli("worker.py", true, true).includes("-S"));
+  const report = {
+    trainingLayout: {
+      version: "resident-dcfr-layout/1",
+      turnRiverStorage: "e6m9-weyl/1",
+      archiveAverageEncoding: "little-endian-fp32",
+      residentTableBytes: 384,
+      physicalPolicyBytes: 512,
+    },
+    policyExport: "physical-pipeline/1",
+    fp32TableBytes: 1024,
+  } as const;
+  checkLayout(dcfr, report, 384);
+  assert.throws(() => checkLayout(dcfr, report, 1024));
+  assert.throws(() => checkLayout(dcfr, { ...report, fp32TableBytes: 384 }));
+  assert.throws(() => checkLayout(dcfr, {}));
+  assert.throws(() => checkLayout("legacy", report));
+});
+test("mainline DCFR requires the pinned worker and supports an explicit GPU goal", async () => {
   const legacy = { python: "", worker: "", buildSha256: "a".repeat(64) };
   const raw = {
     ...sample(),

@@ -197,6 +197,7 @@ export function ResidentFlopPanel({
       .then((c) => {
         if (current) {
           setMainline(c.residentDcfr === true);
+          setDcfr(c.residentDcfr === true);
         }
       })
       .catch(() => {});

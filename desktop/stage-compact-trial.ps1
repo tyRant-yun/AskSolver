@@ -6,7 +6,8 @@ param(
 # Windows x64 build host: Git, Rust 1.85.1 MSVC, MinGW g++ and objdump.
 # An optional offline archive directory contains the three original filenames below.
 $ErrorActionPreference='Stop'
-$commit='bb1ab27cf4445aa8779f048d2339e4095168eff9'
+$commit=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../contracts/solver/compact-worker.json" | ConvertFrom-Json).sourceCommit
+if($commit -notmatch '^[0-9a-f]{40}$'){throw 'Invalid Compact CPU revision'}
 $solver=(Resolve-Path -LiteralPath $SolverSource).Path
 if(![IO.Path]::IsPathRooted($StageRoot)){throw 'Provide an absolute staging path'}
 $stage=[IO.Path]::GetFullPath($StageRoot)

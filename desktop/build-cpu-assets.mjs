@@ -3,7 +3,7 @@ import { build as bundleUi } from "vite";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-import {stageResident,stageStudy} from "./stage-resident.mjs";
+import {stageResident,stageStudy,stageEvaluation} from "./stage-resident.mjs";
 const target=process.argv[2];
 const original=process.argv[3]==="--original-product";
 const gpuSource=original&&process.argv[4]==="--resident-source"?process.argv[5]:undefined;
@@ -12,6 +12,10 @@ if(process.argv.length!==3 && !(process.argv.length===4&&original) && !(process.
 if(!target || !isAbsolute(target)) throw Error("provide an absolute CPU payload folder");
 const pin=gpuSource?stageResident(gpuSource,join(target,"gpu")):null;
 if(studySource)stageStudy(studySource,join(target,"study-runtime"));
+if(gpuSource) {
+  const python=process.env.RIVERLINE_TRIAL_PIN?join(target,"compact/python/python.exe"):"python";
+  stageEvaluation(python,join(target,"study-runtime"));
+}
 const bundled=new Set();
 function record(input) {
   const normalized=resolve(input.replace(/^\u0000/,"").split("?")[0]).replaceAll("\\","/");

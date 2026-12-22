@@ -4,16 +4,21 @@ param(
  [Parameter(Mandatory=$true)][string]$OutputFile,
  [string]$ChromiumExe='C:\Program Files\Google\Chrome\Application\chrome.exe'
 )
-# Local CPU trial only. Never publishes or promotes a release.
+# Local trial only. Never publishes or promotes a release.
 $ErrorActionPreference='Stop'
 Set-Location (Resolve-Path "$PSScriptRoot/..")
 $root=(Resolve-Path -LiteralPath $Stage).Path
 $payload=Join-Path $root 'payload'
 $build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json
 if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git rev-parse HEAD)){throw 'Rebuild clean product trial'}
-if((Test-Path $OutputFile) -or (Test-Path "$payload/gpu")){throw 'Fresh CPU-only trial required'}
+if(Test-Path $OutputFile){throw 'Fresh trial destination required'}
 $proof=Get-Content "$root/accept/final.ok" -Raw|ConvertFrom-Json -AsHashtable
-foreach($item in 'server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json'){
+$required=@('server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json')
+if(Test-Path -LiteralPath "$payload/gpu"){
+ $required+='gpu/resident-manifest.json'
+ $required+='study-runtime/study/stream_eval.cpp'
+}
+foreach($item in $required){
  if(!$proof[$item]){throw "Browser proof missing $item"}
 }
 foreach($item in $proof.Keys){

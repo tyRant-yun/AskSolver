@@ -11,6 +11,10 @@ const resident =
     ? desktopResident(
         fileURLToPath(new URL(".", import.meta.url)),
         __RIVERLINE_RESIDENT_PIN__,
+        undefined,
+        typeof __COMPACT_TRIAL__ !== "undefined" && __COMPACT_TRIAL__
+          ? () => fileURLToPath(new URL("./compact/python/python.exe", import.meta.url))
+          : undefined,
       )
     : {};
 void runProductCli(

@@ -77,7 +77,7 @@ export class StudyReader {
       config.python,
       [
         "-I",
-        ...("compact" in config && config.compact ? [] : ["-S"]),
+        ...("viewer" in config ? ["-S"] : []),
         "-B",
         ...("viewer" in config
           ? [config.viewer]

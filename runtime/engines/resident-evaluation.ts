@@ -37,9 +37,13 @@ const produce =
   bootstrap +
   `
 from study.stream import produce
+from study.capacity import Budget
+# This sidecar is compared against the original physical RLP at each query.
+# Quantized river policies cannot satisfy the FP32 binding checks.
 def progress(group):
     print(group or 50, file=sys.stderr, flush=True)
-print(json.dumps(produce(sys.argv[2], sys.argv[3], sys.argv[4], progress=progress), allow_nan=False))
+print(json.dumps(produce(sys.argv[2], sys.argv[3], sys.argv[4], progress=progress,
+    mode="full", budget=Budget(study_bytes=Budget().library_bytes)), allow_nan=False))
 `;
 const query =
   bootstrap +
@@ -63,7 +67,7 @@ export async function verifySources(root: string) {
   const hash = createHash("sha256");
   for (const dir of ["study", "cuda/worker"]) {
     const names = (await readdir(join(root, dir)))
-      .filter((n) => /\.(py|cpp)$/.test(n))
+      .filter((n) => /\.(py|cpp|hpp)$/.test(n))
       .sort();
     for (const name of names)
       hash.update(dir + "/" + name + "\0").update(
@@ -87,7 +91,6 @@ async function invoke(
       host.python,
       [
         "-I",
-        ...(code === produce ? [] : ["-S"]),
         "-B",
         "-c",
         code,
@@ -125,6 +128,7 @@ async function invoke(
   });
 }
 const receipt = z.object({
+  gameId: z.string().min(1),
   sourceManifestSha256: z.string(),
   manifestSha256: z.string().regex(/^[0-9a-f]{64}$/),
   nodes: z.number(),

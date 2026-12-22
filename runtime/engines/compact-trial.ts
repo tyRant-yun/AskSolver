@@ -20,10 +20,11 @@ import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
+import compactWorker from "../../contracts/solver/compact-worker.json";
 
 const M = 1024 * 1024,
   cap = 50 * 1024 * M;
-const source = "bb1ab27cf4445aa8779f048d2339e4095168eff9";
+const source = compactWorker.sourceCommit;
 const hash = (p: string) =>
   createHash("sha256").update(readFileSync(p)).digest("hex");
 const name = z.string().trim().min(1).max(100);
@@ -107,6 +108,12 @@ export function compactTrial(config: TrialPin, data: string) {
     }).startsWith("compact-study/1 source=" + source + " ")
   )
     fail("CPU 握手失败");
+  const nativeThreads = Number(execFileSync(exe, ["--max-threads"], {
+    windowsHide: true, encoding: "utf8", timeout: 10000,
+  }).trim());
+  if (!Number.isInteger(nativeThreads) || nativeThreads < 1 || nativeThreads > 64)
+    fail("CPU 线程上限无效");
+  const threadLimit = Math.min(nativeThreads, availableParallelism());
   const home = folder(join(data, "research")),
     jobs = folder(join(home, "jobs")),
     library = folder(join(home, "library"));
@@ -162,7 +169,7 @@ export function compactTrial(config: TrialPin, data: string) {
   const list = () => ({
     home,
     cap,
-    threads: Math.min(64, availableParallelism()),
+    threads: threadLimit,
     entries: [...records.values()]
       .map((r) => ({
         ...r,
@@ -179,7 +186,7 @@ export function compactTrial(config: TrialPin, data: string) {
     receipt?: unknown;
     [key: string]: unknown;
   };
-  type Job = { action: string; name: string; rounds?: number; digest?: string };
+  type Job = { action: string; name: string; rounds?: number; digest?: string; threads?: number; bits?: number };
   let reading = false;
   let active = false,
     current = "",
@@ -200,7 +207,8 @@ export function compactTrial(config: TrialPin, data: string) {
         err = (err + data.toString()).slice(-640);
       });
       child.once("error", reject);
-      child.stdin.on("error", () => {});
+      let writeFailed = false;
+      child.stdin.on("error", () => { writeFailed = true; });
       const lines = createInterface({ input: child.stdout });
       lines.on("line", (line) => {
         try {
@@ -220,8 +228,9 @@ export function compactTrial(config: TrialPin, data: string) {
         }
       });
       child.on("close", (code) => {
-        if (code !== 0 || !last) reject(Error("CPU 进程异常 " + err));
-        else if (last.stage === "error") reject(Error(last.message));
+        if (last?.stage === "error") reject(Error(last.message));
+        else if (writeFailed) reject(Error("worker-pipe"));
+        else if (code !== 0 || !last) reject(Error("CPU 进程异常 " + err));
         else resolveJob(last);
       });
       child.stdin.end(JSON.stringify(request));
@@ -309,6 +318,11 @@ export function compactTrial(config: TrialPin, data: string) {
           id,
           name: req.name,
           time: new Date().toISOString(),
+          action: req.action,
+          threads: req.threads,
+          threadLimit,
+          bits: req.bits,
+          source,
           message: state.message,
         });
       }
@@ -360,7 +374,9 @@ export function compactTrial(config: TrialPin, data: string) {
     }
     if (r.action === "plan" || r.action === "run") {
       if (active) fail("已有 CPU 作业在运行");
-      void job({ ...settings.parse(r), action: r.action }).catch((e) => {
+      const params = settings.parse(r);
+      if (params.threads > threadLimit) fail("线程数超过 CPU 引擎上限 " + threadLimit);
+      void job({ ...params, action: r.action }).catch((e) => {
         state = { stage: "failed", message: e.message };
       });
       return state;

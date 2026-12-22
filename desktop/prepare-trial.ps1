@@ -1,8 +1,11 @@
-param([Parameter(Mandatory=$true)][string]$Stage,[Parameter(Mandatory=$true)][string]$Compact,[switch]$UpdateCode)
+param([Parameter(Mandatory=$true)][string]$Stage,[Parameter(Mandatory=$true)][string]$Compact,[switch]$UpdateCode,[string]$ResidentSolverSource)
 $ErrorActionPreference='Stop'
 $project=(Resolve-Path "$PSScriptRoot/..").Path
 Set-Location $project
 $payload=Join-Path $Stage payload
+if($UpdateCode -and ($ResidentSolverSource -or (Test-Path "$payload/gpu"))){
+  throw 'Use a fresh stage for a pinned GPU trial'
+}
 $native=Join-Path $payload native
 $legacy=(Get-Content components.lock.json -Raw|ConvertFrom-Json).components.solver.commit
 function Get-AssetProof($f) { @{bytes=(Get-Item -LiteralPath $f).Length;sha256=(Get-FileHash -LiteralPath $f).Hash.ToLowerInvariant()} }
@@ -42,5 +45,9 @@ if($UpdateCode){
    if(Test-Path -LiteralPath "$payload/$name"){Remove-Item -LiteralPath "$payload/$name"}
  }
 }
-node desktop/build-cpu-assets.mjs $payload --original-product
+$extra=@()
+if($ResidentSolverSource){
+  $extra=@('--resident-source',(Resolve-Path -LiteralPath $ResidentSolverSource).Path)
+}
+node desktop/build-cpu-assets.mjs $payload --original-product @extra
 if($LASTEXITCODE){throw 'Bundle failed'}
