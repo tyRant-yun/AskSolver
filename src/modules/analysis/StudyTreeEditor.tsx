@@ -32,12 +32,14 @@ export function StudyTreeEditor({
   firstBudget,
   separateBudget,
   independentFlopRoundLimit,
+  allowFourRaises,
 }: {
   draft: StudyDraft;
   update: DraftUpdate;
   separateBudget?: boolean;
   firstBudget?: Ref<HTMLInputElement>;
   independentFlopRoundLimit?: number;
+  allowFourRaises?: boolean;
 }) {
   const multi = ["general", "compressed"].includes(draft.model),
     fixed = ["turn", "flop", "flop-wide", "postflop"].includes(draft.model);
@@ -117,13 +119,16 @@ export function StudyTreeEditor({
             value={cap}
             onChange={(e) => {
               const selected = e.target.value;
+              const fill = Number(selected) >= 2 && !a.value.trim() && !b.value.trim();
               setLastMenus(undefined);
-              setNotice("");
+              setNotice(fill
+                ? `${streetNames[index]}双方加注已填入 2.5x，可修改。首次下注不计入上限。`
+                : "");
               update("streetMenus", {
                 ...draft.streetMenus,
                 [street]: menus.map((m) => ({
                   ...m,
-                  raise: formatRaise(selected, splitRaise(m.raise).value),
+                  raise: formatRaise(selected, fill ? "2.5x" : splitRaise(m.raise).value),
                 })),
               });
             }}
@@ -133,7 +138,7 @@ export function StudyTreeEditor({
             <option value="1">1 次</option>
             <option value="2">2 次</option>
             <option value="3">3 次</option>
-            {independentFlopRoundLimit === 1000 && activeIndex === 0 && (
+            {(allowFourRaises || cap === "4") && (
               <option value="4">4 次</option>
             )}
             {cap === "custom" && (
@@ -143,6 +148,9 @@ export function StudyTreeEditor({
             )}
           </select>
         </label>
+        {Number(cap) >= 2 && (!a.value.trim() || !b.value.trim()) && (
+          <p className="study-tree-notice">连续加注需要双方都填写加注尺度。</p>
+        )}
         <div className="study-field-grid">
           {([0, 1] as const).flatMap((player) =>
             (["bet", "raise"] as const).map((kind) => (
@@ -417,9 +425,13 @@ export function StudyTreeEditor({
           <h3>下注和加注怎么填？</h3>
           <ul>
             <li>
-              每街多尺度：用逗号分隔，如 33%,75%。2.5x 只用于加注，a
-              是全下；留空表示不主动下注或加注。加注上限按街设置，首次下注不计数，两名玩家共享上限；0
-              次表示禁用加注，自动沿用原行动树规则。「原始设置」会原样保留两方不一致的旧文本，主动改选上限时才会统一。预设只改当前街及后续街，先前街的配置会保留，不参与本次求解。
+              同一街双方共享加注上限，首次下注不计数。选 2 次可走「下注 → 加注 → 再加注」。换街后重新计数。筹码用尽或没有合法尺度时会提前结束。
+            </li>
+            <li>
+              用逗号分隔多个尺度，如 33%,75%。2.5x 表示加注到对方本街投入的 2.5 倍。留空表示该方不主动下注或加注。双方都未填加注时，选择 2–4 次会填入 2.5x，可修改。
+            </li>
+            <li>
+              桌面 CPU 和 GPU 选「自动」时，填写尺度后最多普通加注一次。0 次关闭普通加注。GPU 在跟平后 SPR ≤ 1.5 时仍可全下。原始设置保留两方不一致的旧文本，改选上限时才会统一。快捷设置只修改当前街及后续街。
             </li>
             <li>
               当前街路径：每行一条，例如「下注至 5 &gt; 加注至 12」或「过牌 &gt;

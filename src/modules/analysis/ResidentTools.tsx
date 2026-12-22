@@ -1,3 +1,4 @@
+import { restoreMenus } from "../../../contracts/solver/resident-menus";
 import { useState } from "react";
 import {TrialLibrary} from "./StudyFiles";
 import { Dialog } from "../../shared/ui";
@@ -13,16 +14,6 @@ import "./ResidentTools.css";
 type Saved = NonNullable<ResidentStudyView["saved"]>;
 export function residentDraft(view: ResidentStudyView): StudyDraft {
   const c = view.configuration;
-  const menu = (street: string) =>
-    c.streetMenus[street].map(({ bet, raise }) => ({
-      bet,
-      raise: raise
-        ? raise
-            .split(",")
-            .map((token) => "@1:" + token)
-            .join(",")
-        : "",
-    }));
   const range = (s: number) =>
     rangeText(
       Object.fromEntries(
@@ -37,11 +28,7 @@ export function residentDraft(view: ResidentStudyView): StudyDraft {
     stack: String(c.stack / 100),
     oop: range(0),
     ip: range(1),
-    streetMenus: {
-      flop: menu("flop"),
-      turn: menu("turn"),
-      river: menu("river"),
-    },
+    streetMenus: restoreMenus(c),
     maxIterations: String(view.roundLimit),
     maxSeconds: "180",
   };

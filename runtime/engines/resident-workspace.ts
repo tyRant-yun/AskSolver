@@ -28,6 +28,7 @@ type Inputs = {
   ranges: Record<string, number>[];
   streetMenus: Record<string, { bet: string; raise: string }[]>;
   minBet: number;
+  raiseCaps?: { flop: number; turn: number; river: number };
 };
 type Identity = { id: string; manifest: string };
 export const savedView = z.object({
@@ -165,6 +166,7 @@ export function comparison(input: Inputs, original?: Inputs["ranges"]) {
       i.pot,
       i.minBet,
       i.streetMenus,
+      i.raiseCaps,
       r.map((x) => canonical(x)),
     ]);
   const anchor = identity(input, ranges);

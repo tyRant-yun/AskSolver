@@ -155,7 +155,7 @@ test("preserve frozen product weights, money and per-seat menus; separate the GP
   assert.equal(p.vramCapBytes, 1024 * M);
   assert.equal(raw.input.streetMenus.flop[1].raise, "@1:60%");
 });
-test("no silent conversion of locks, turn starts, multiple raises or convergence targets", () => {
+test("no silent conversion of locks, turn starts, mixed raise depths or convergence targets", () => {
   const raw = sample();
   assert.throws(() =>
     freezeResidentFlop({ ...raw, input: { ...raw.input, locks: [{}] } }),
