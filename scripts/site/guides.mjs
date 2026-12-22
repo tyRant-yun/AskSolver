@@ -39,13 +39,14 @@ export function guide(slug, en) {
         [
           t("核对文件再启动", "Verify the download"),
           t(
-            "首次安装或从 Preview 升级，请下载完整 EXE。在下载目录打开 PowerShell，执行下方命令，逐位比对发布页 SHA256.txt 中同名文件的值。",
-            "For a first install or a move from Preview, download the full EXE. Run this command in PowerShell in the download folder and compare the result with the matching filename in SHA256.txt.",
+            "已安装 Microsoft Edge WebView2 运行时，选标准版。缺少运行时或要离线装机，选完整离线版，内含微软 x64 安装器。两版任选一个。在下载目录打开 PowerShell，按所选文件名执行命令，与 SHA256.txt 中同名文件比对。",
+            "Choose the standard EXE if Microsoft Edge WebView2 is installed. Otherwise choose the offline EXE, which includes the Microsoft x64 runtime installer. Run the matching command in PowerShell in the download folder and compare it with SHA256.txt.",
           ),
           `<code>Get-FileHash .\\${r.file} -Algorithm SHA256</code>`,
+          `<code>Get-FileHash .\\${r.offline.file} -Algorithm SHA256</code>`,
           t(
-            "完整 EXE 未附 Windows 发布者签名，可能提示未知发布者。保留系统安全设置。来源存疑或哈希不符时请停止运行。",
-            "The EXE has no Windows publisher signature. Windows may show an unknown publisher. Keep security protections enabled. Stop if you cannot verify the source or the hash.",
+            "两版 EXE 均未附 Windows 发布者签名，可能提示未知发布者。保留系统安全设置。来源存疑或哈希不符时请停止运行。",
+            "Neither EXE has a Windows publisher signature. Windows may show an unknown publisher. Keep security protections enabled. Stop if you cannot verify the source or the hash.",
           ),
         ],
         [
@@ -58,12 +59,12 @@ export function guide(slug, en) {
         [
           t("离线使用与更新", "Work offline and get updates"),
           t(
-            "用同一个 EXE 启动。断网时仍能打开本地研究和运行 CPU 求解。联网后，可在研究配置的「更多」里检查更新或关闭自动检查。确认下载后，下次启动会验证新版。",
-            "Keep launching the same EXE. Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, Riverline verifies the update on the next launch.",
+            "已有 v0.1.0 可直接更新，无需重下 EXE。断网时仍能打开本地研究和运行 CPU 求解。联网后，可在研究配置的「更多」里检查更新或关闭自动检查。确认下载后，下次启动会验证新版。",
+            "On v0.1.0 you can update in place. Keep launching the same EXE. Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, Riverline verifies the update on the next launch.",
           ),
           t(
-            "应用内更新会验证签名。发布页的 ZIP 和 .ticket 由更新器使用，无需手动解压或替换文件。",
-            "The updater checks the signed update. It handles the ZIP and .ticket from GitHub Releases automatically.",
+            `更新包约 ${(r.updateBytes / 1e6).toFixed(2)} MB。程序会验证签名，自动处理 ZIP 和 .ticket。原 EXE 保留用于回退，大小不变。`,
+            `The ${(r.updateBytes / 1e6).toFixed(2)} MB update is verified automatically. The updater handles the ZIP and .ticket. Your original EXE stays the same size and remains available for recovery.`,
           ),
         ],
         [
@@ -175,9 +176,11 @@ export function guide(slug, en) {
 <aside>${perf ? perf.aside :
     setup
       ? `<h2>Riverline ${r.tag}</h2>
-<p>${r.platform} · ${Math.round(r.bytes / 1e6)} MB</p>
-<a class="primary" href="${dir}${r.file}">${t("下载 Windows EXE", "Download Windows EXE")} ↓</a>
+<p>${r.platform} · ${(r.bytes / 1e6).toFixed(2)} MB</p>
+<a class="primary" href="${dir}${r.file}">${t("下载标准版", "Standard EXE")} ↓</a>
 <p>SHA-256</p><code>${r.sha256}</code>
+<p>${link(dir + r.offline.file, t("完整离线版", "Offline EXE") + " · " + (r.offline.bytes / 1e6).toFixed(2) + " MB")}</p>
+<p>SHA-256</p><code>${r.offline.sha256}</code>
 ${link(dir + "SHA256.txt", "SHA256.txt")}　${link(repo + "/releases/tag/" + r.tag, t("发布说明", "Release notes"))}`
       : `<h2>${t("河牌设置", "River setup")}</h2>
 <div class="board"><span class="c">2♣</span><span class="d">3♦</span><span class="h">7♥</span><span class="s">9♠</span><span class="c">J♣</span></div>
