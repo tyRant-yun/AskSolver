@@ -290,7 +290,15 @@ internal sealed class IndependentCpuDesktop : Form {
     }
     private static async Task EnsureWebViewRuntime(string app) {
         if(HasWebViewRuntime()) return;
-        string installer=RequireFile(Path.Combine(app,"webview2-runtime-x64.exe"));
+        string installer=Path.Combine(app,"webview2-runtime-x64.exe");
+        if (!File.Exists(installer)) {
+#if RIVERLINE_UPDATES
+            if (probeHome == null)
+#endif
+                MessageBox.Show("未检测到 Microsoft Edge WebView2 运行时。请安装微软 WebView2 Evergreen x64 后重新打开，或从 Riverline 发布页下载文件名含 offline 的完整离线版。\n\nhttps://github.com/tyRant-yun/riverline/releases/latest",
+                    "Riverline · 需要 WebView2", MessageBoxButtons.OK, MessageBoxIcon.Information);
+            throw new FileNotFoundException("WebView2 runtime required.");
+        }
         var start=new ProcessStartInfo(installer,"/silent /install"){
             UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=app
         };
