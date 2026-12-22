@@ -20,6 +20,14 @@ assert.equal(base, "https://tyrant-yun.github.io/riverline/");
 assert.equal(repo, "https://github.com/tyRant-yun/riverline");
 const dir = repo + "/releases/download/" + release.tag + "/";
 const exe = dir + release.file;
+const offline = dir + release.offline.file;
+assert.equal(release.file, "Riverline-" + release.tag.slice(1) + "-win-x64.exe");
+assert.equal(release.offline.file, release.file.replace(".exe", "-offline.exe"));
+assert.match(release.offline.sha256, /^[a-f0-9]{64}$/);
+assert.notEqual(release.offline.sha256, release.sha256);
+assert(release.offline.bytes > release.bytes);
+assert(release.updateBytes > 0 && release.updateBytes <= 64000000);
+assert(release.bytes <= 64000000);
 const notes = repo + "/releases/tag/" + release.tag;
 const read = (path) => readFileSync(join("site", path), "utf8");
 const readInputs = JSON.parse(read("media/case.json"));
@@ -180,7 +188,7 @@ for (const language of ["", "en/"]) {
       assert.equal(data[0]["@type"], "BreadcrumbList");
       assert.equal(data[0].itemListElement.at(-1).item, loc);
       if (slug === "windows/")
-        for (const target of [exe, release.sha256, dir + "SHA256.txt"])
+        for (const target of [exe, offline, "WebView2", release.sha256, release.offline.sha256, dir + "SHA256.txt"])
           assert(page.includes(target));
     } else {
       assert.equal(data[1]["@type"], "VideoObject");
@@ -203,7 +211,7 @@ for (const language of ["", "en/"]) {
           ref,
         );
         if (ref.includes("/releases/download/"))
-          assert([exe, dir + "SHA256.txt"].includes(ref));
+          assert([exe, offline, dir + "SHA256.txt"].includes(ref));
         continue;
       }
       assert(url.href.startsWith(base), ref);
@@ -245,6 +253,9 @@ for (const language of ["", "en/"]) {
     'href="performance/"',
     dir + "SHA256.txt",
     release.sha256,
+    offline,
+    release.offline.sha256,
+    "WebView2",
     'href="quick-start/"',
     'href="windows/"',
     'preload="none"',
@@ -281,7 +292,8 @@ assert.equal(descriptions.size, 8);
 for (const a of showcase.actions)
   assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));
-assert(read("windows-installation.md").includes(exe));
+for (const target of [exe, offline, "WebView2"])
+  assert(read("windows-installation.md").includes(target));
 for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
   const doc = readFileSync(path, "utf8");
   assert(
@@ -289,7 +301,7 @@ for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
     path,
   );
   if (path.startsWith("README")) {
-    for (const link of [exe, dir + "SHA256.txt", notes])
+    for (const link of [exe, offline, dir + "SHA256.txt", notes])
       assert(doc.includes(link), path + " missing " + link);
   } else {
     for (const n of [2, 3, 4])

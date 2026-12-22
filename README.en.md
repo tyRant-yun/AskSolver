@@ -2,13 +2,15 @@
 
 **Study postflop GTO strategies offline on Windows.** Enter two ranges and a betting tree, compare the expected value (EV) of each action, then follow a bet to see which hands call.
 
-**[Download v0.1.0 for Windows x64](https://github.com/tyRant-yun/riverline/releases/download/v0.1.0/Riverline-0.1.0-win-x64.exe)** · [Verify and install](https://tyrant-yun.github.io/riverline/en/windows/) · [Try the river example](https://tyrant-yun.github.io/riverline/en/#case) · [简体中文](README.md)
+**[Windows x64 standard EXE · v0.1.1](https://github.com/tyRant-yun/riverline/releases/download/v0.1.1/Riverline-0.1.1-win-x64.exe)** · [Verify and install](https://tyrant-yun.github.io/riverline/en/windows/) · [Try the river example](https://tyrant-yun.github.io/riverline/en/#case) · [简体中文](README.md)
 
-Windows 11 x64 · 358 MB · CPU only or optional NVIDIA GPU · Chinese app interface · Off-table study only
+Windows 11 x64 · 63.38 MB · CPU only or optional NVIDIA GPU · Chinese app interface · Off-table study only
+
+The standard EXE uses your installed Microsoft Edge WebView2 Runtime. If it is missing or you are setting up an offline PC, choose the [offline EXE · 358.05 MB](https://github.com/tyRant-yun/riverline/releases/download/v0.1.1/Riverline-0.1.1-win-x64-offline.exe). Both editions have the same features.
 
 [![Riverline strategy grid and the selected combo’s action frequencies and EV](site/media/matrix.webp)](https://tyrant-yun.github.io/riverline/en/#demo)
 
-*Earlier workbench build. [Watch the 64-second walkthrough with English captions](https://tyrant-yun.github.io/riverline/en/#demo) · [Current release notes](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.0)*
+*Earlier workbench build. [Watch the 64-second walkthrough with English captions](https://tyrant-yun.github.io/riverline/en/#demo) · [Current release notes](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.1)*
 
 ## Who calls a bigger river bet?
 
@@ -24,12 +26,12 @@ Calling frequency falls by **31.3 percentage points**. Which size should A♣Q�
 
 ## Your first session
 
-1. **Verify the full EXE.** In PowerShell, run the command below in the download folder. Compare the matching filename in [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.1.0/SHA256.txt). The EXE has no Windows publisher signature. Keep security protections on and stop if the hash differs.
+1. **Verify your EXE.** In PowerShell, run the command below in the download folder. Substitute the offline filename if needed. Compare the result with the hash for that filename in [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.1.1/SHA256.txt). The EXE has no Windows publisher signature. Keep security protections on and stop if the hash differs.
 2. **Start with a saved solution.** In Study (研究), open the starter library (打开入门解库). Select a colored cell, follow a bet and step back to try another size.
 3. **Solve AA and QQ against KK.** Use the [river tutorial](https://tyrant-yun.github.io/riverline/en/quick-start/). Set a half-pot bet in 行动树, choose CPU in 计算, run 预检资源, then click 开始分析并保存. Reopen the result with 打开研究.
 
 ```powershell
-Get-FileHash .\Riverline-0.1.0-win-x64.exe -Algorithm SHA256
+Get-FileHash .\Riverline-0.1.1-win-x64.exe -Algorithm SHA256
 ```
 
 ## How long until I can inspect a strategy?
@@ -47,7 +49,7 @@ Each time covers job dispatch through the first strategy query after reopening t
 
 - Start on the flop, turn or river with CPU. GPU Beta is optional for supported flop spots. Check resources before solving and offer fewer bet sizes or limit raises if the tree exceeds your budget.
 - Start with Compact for everyday CPU studies. Consider Standard or Full when quantization matters. Reopen your saved studies offline.
-- Use the full EXE when installing or moving from Preview. Export important studies first. Separate older folders stay in place. The updater verifies signed updates and handles the ZIP and `.ticket` files.
+- On v0.1.0, check for updates under 更多 (More), approve the 62.99 MB download and restart the same EXE. For a first install or a move from Preview, choose either EXE. Export important studies first. Separate older folders stay in place. The updater verifies signed updates and handles the ZIP and `.ticket` files.
 
 [Installation and rollback](https://tyrant-yun.github.io/riverline/en/windows/) · [Releases](https://github.com/tyRant-yun/riverline/releases) · [Report an issue](https://github.com/tyRant-yun/riverline/issues/new/choose)
 

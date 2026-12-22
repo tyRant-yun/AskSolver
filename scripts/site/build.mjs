@@ -51,7 +51,7 @@ function render(en) {
     "Workbench demo from an earlier build.",
   );
   const brand = `<a class="brand" href="#top" aria-label="Riverline"><img src="${media}riverline.svg" alt="" width="33" height="33">riverline</a>`;
-  const status = `${r.platform} <i>·</i> ${r.label} <i>·</i> EXE ${t("约 ", "~")}${Math.round(r.bytes / 1e6)} MB${r.signed ? "" : " <i>·</i> " + t("未签名", "Unsigned")}`;
+  const status = `${r.platform} <i>·</i> ${r.label} <i>·</i> EXE ${t("约 ", "~")}${(r.bytes / 1e6).toFixed(2)} MB${r.signed ? "" : " <i>·</i> " + t("未签名", "Unsigned")}`;
   const board = s.board
     .map(
       (card) =>
@@ -239,21 +239,23 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
     .join("")}</div>
 </section>
 <section class="download" id="download"><div class="wrap section"><div class="get"><h2>${t("下载 Riverline", "Download Riverline")}</h2>
-<p>${r.date}　/　${t("正式版", "Stable release")}</p><a class="primary" href="${rawUrl}">${ico("win")}${t("下载 Windows EXE", "Download Windows EXE")} ${ico("download")}</a>
+<p>${r.date}　/　${t("正式版", "Stable release")}</p><a class="primary" href="${rawUrl}">${ico("win")}${t("下载 Windows 标准版", "Download standard EXE")} ${ico("download")}</a>
 <div class="meta">${status}</div>
+<p>${t("标准版使用已安装的 WebView2。缺少运行时或要离线装机，请选择完整离线版。两版功能相同。", "The standard EXE uses your installed WebView2 Runtime. If it is missing or you are setting up offline, choose the offline EXE. Both have the same features.")}</p>
+<div class="links">${ext(dir + r.offline.file, t("完整离线版", "Offline EXE") + " · " + (r.offline.bytes / 1e6).toFixed(2) + " MB")}</div>
 <div class="links">${ext(dir + "SHA256.txt", "SHA256.txt")}${ext(notes, t("发布说明", "Release notes"))}</div></div>
 <div class="system"><h3>${t("从翻牌、转牌或河牌开始", "Start on the flop, turn or river")}</h3><p>${t("设置双方范围和行动树，预检后用 CPU 在本地求解。程序内置 CPython，无需另装 Python 或独立显卡。计算结果可保存到研究库，断网后也能打开。", "Set both ranges and the betting tree, then check resources and solve locally on your CPU. CPython is bundled. A dedicated GPU is optional. Save results in the study library and revisit them offline.")}</p>
 <div class="links benchmark-link"><a class="link" href="performance/">${t("CPU 保存提速与存档精度实测","CPU benchmarks and archive accuracy")} ${ico("arrow")}</a></div>
 <details><summary>${t("GPU Beta 需要什么配置？", "What does GPU Beta require?")}${ico("plus")}</summary>
 <p>${t("需要兼容 CUDA 和 NVML 的 NVIDIA 显卡及驱动。支持两人、无抽水、等有效筹码的翻牌起点，默认 FP32。显存预检失败时不会自动切换到 CPU。", "Use an NVIDIA GPU and driver with CUDA and NVML support. GPU Beta starts on heads-up, no-rake flops with equal effective stacks. FP32 is the default. A failed VRAM check stops the job without switching to CPU.")}</p></details>
 <details><summary>${t("从预览版升级，原研究还在吗？", "What happens to my Preview studies?")}${ico("plus")}</summary>
-<p>${t("先导出重要研究，再下载完整 EXE。原 CpuS3Trial 工作区继续使用，其他独立目录保留在原处，不会自动迁移。", "Export important studies first and download the full EXE. The CpuS3Trial workspace stays in use. Other directories remain in place without automatic migration.")}</p></details>
+<p>${t("先导出重要研究，再选择标准版或完整离线版。原 CpuS3Trial 工作区继续使用，其他独立目录保留在原处，不会自动迁移。", "Export important studies first and choose either EXE. The CpuS3Trial workspace stays in use. Other directories remain in place without automatic migration.")}</p></details>
 <details><summary>${t("演示与版本记录", "Demo and release history")}${ico("plus")}</summary><p>${t("教学画面来自版本", "Demo footage comes from build")} ${s.source} · ${t("当前下载", "Download")} ${r.label} (${r.source})</p><div class="links">${ext(repo + "/releases", t("全部版本", "All releases"))}${ext(repo + "/blob/main/docs/site-release.md", t("历史包校验值", "Preview checksums"))}</div></details>
 </div></div></section>
 <section class="wrap section guide" id="guide">
 <div><h2>${t("第一次使用", "Getting started")}</h2><p>${t("从一手 AA 出发，看半池下注后 KK 怎么应对。", "Follow a half-pot bet with pocket aces and see how kings respond.")}</p><a class="link" href="quick-start/">${t("跟做河牌案例", "Try the river tutorial")}${ico("arrow")}</a></div>
 <ol><li><h3>${t("校验并运行 EXE", "Verify and run the EXE")}</h3><p>${t("核对下载文件与 SHA256.txt 中的校验值。此 EXE 未附 Windows 发布者签名，请保留系统安全设置，校验不一致时停止运行。", "Compare the file hash with SHA256.txt. The EXE has no Windows publisher signature. Keep system protections on and stop if the hash differs.")}</p>
-<details><summary>${t("查看 PowerShell 命令与校验值", "PowerShell command and expected hash")}${ico("plus")}</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code></details></li>
+<details><summary>${t("查看 PowerShell 命令与校验值", "PowerShell command and expected hash")}${ico("plus")}</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code><code>Get-FileHash .\\${r.offline.file} -Algorithm SHA256</code><code>${r.offline.sha256}</code></details></li>
 <li><h3>${t("建立第一份研究", "Create a study")}</h3><p>${t("在「局面与双方范围」填写牌面和范围，在「行动树」选择下注尺度。到「计算」预检资源，选择「开始分析并保存」。", "Set the board and ranges, build a betting tree and check resources. Choose 开始分析并保存 to solve and save the study.")}</p></li>
 <li><h3>${t("更新与回退", "Updates and rollback")}</h3><p>${t("在「更多」里管理更新。确认下载后，仍从同一 EXE 启动。新版试启动失败时会回到可用版本，也可手动安排回退。", "Manage updates in 更多 (More). After approving a download, launch the same EXE. A failed trial start restores the working version. You can also schedule a rollback.")}</p><a class="link" href="windows/">${t("安装与更新指南", "Installation and update guide")}${ico("arrow")}</a></li></ol></section>
 <section class="faq wrap section" id="faq"><h2>${t("常见问题", "FAQ")}</h2><div>${frequently.map(([a, b]) => `<details><summary>${a}${ico("plus")}</summary><p>${b}</p></details>`).join("")}</div></section>

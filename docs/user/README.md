@@ -2,6 +2,8 @@
 
 [安装与校验](https://tyrant-yun.github.io/riverline/windows/) · [第一次求解](https://tyrant-yun.github.io/riverline/quick-start/) · [回到文档首页](../README.md)
 
+已安装 Microsoft Edge WebView2 运行时的电脑可用标准版。没有运行时、需要离线装机时，下载[完整离线版](https://tyrant-yun.github.io/riverline/windows/)。两版使用同一个研究库。
+
 ## 先决定要回答什么
 
 | 问题 | 建议操作 | 读数时留意 |
