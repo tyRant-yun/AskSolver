@@ -36,3 +36,13 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 ## 上线前验收范围
 
 使用一次性密钥、测试版更新源和独立测试工作区验证正常升级、签名错误、下载截断、空间不足、断网冷启动、候选启动失败、旧版本恢复、用户取消、计算中下载、回退后新旧研究可读。对照原始研究文件和索引，确认更新器没有替换或删除用户内容。清理本次测试产生的临时包、密钥和研究，并记录磁盘变化。不同数据代次不得通过本通道原地升级。
+
+## 标准版与完整离线版
+
+同一轮验收、同一公钥与序号。标准 EXE 和应用内 ZIP 都包含 WebView2 加载器、托管库与许可，使用系统已装的 Evergreen 运行时。缺少时提示安装或改用离线版，启动器不主动联网下载依赖。两个标准文件分别限制在 64,000,000 字节内。完整离线 EXE 只额外内置经 SHA-256 固定的微软 x64 独立安装器。仅当未检测到运行时才调用它。两版共享研究库与后续更新通道。
+
+在干净暂存目录执行，WebView2 文件单独放在 WebViewFiles 目录中。省略 OfflineOutputFile 时只生成标准版，无需提供独立安装器。正式发布同时保留两个 EXE，更新只签标准 ZIP。
+
+```powershell
+./desktop/pack-compact-trial.ps1 -Stage $Stage -WebViewFiles $WebViewFiles -OutputFile $StandardExe -OfflineOutputFile $OfflineExe -UpdatePublicKey $PublicPem -UpdateSequence $Sequence
+```

@@ -2,6 +2,7 @@ param(
  [Parameter(Mandatory=$true)][string]$Stage,
  [Parameter(Mandatory=$true)][string]$WebViewFiles,
  [Parameter(Mandatory=$true)][string]$OutputFile,
+ [string]$OfflineOutputFile,
  [string]$UpdatePublicKey,
  [ValidateRange(0,999999999)][int]$UpdateSequence=0,
  [string]$ChromiumExe='C:\Program Files\Google\Chrome\Application\chrome.exe'
@@ -25,7 +26,9 @@ if($UpdatePublicKey){
 }
 $build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json
 if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git rev-parse HEAD)){throw 'Rebuild clean product trial'}
-if(Test-Path $OutputFile){throw 'Fresh trial destination required'}
+if(Test-Path -LiteralPath $OutputFile){throw 'Fresh trial destination required'}
+if($OfflineOutputFile -and ((Test-Path -LiteralPath $OfflineOutputFile) -or
+  [IO.Path]::GetFullPath($OfflineOutputFile) -eq [IO.Path]::GetFullPath($OutputFile))){throw 'Separate fresh offline destination required'}
 $proofName=if($UpdatePublicKey){"upgrade.ok"}else{"final.ok"}
 $proof=Get-Content "$root/accept/$proofName" -Raw|ConvertFrom-Json -AsHashtable
 $required=@('server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
@@ -44,7 +47,13 @@ $web=@{
  'Microsoft.Web.WebView2.WinForms.dll'='AD7FA76950F997368C17E8CC83CBAA2E75F8F9B4E66AD793CED7DB82CB66CAEC'
  'WebView2Loader.dll'='37996D81F0F3A13E93549F74F722FCE25D70B00E93E4A470C34B75D7231BFD1D'
  'WEBVIEW2-SDK-LICENSE.txt'='0AF8F1B807512AAE39C2AC1AA4D0CAE65CABECB6FD554B8439A5162A0D6ECA55'
- 'webview2-runtime-x64.exe'='E5B687C6AC28691E4D367F2F697E702F387CAC7D41C3EACB28A81AF1661AD81B'
+}
+$runtime='webview2-runtime-x64.exe'
+if(Get-ChildItem -LiteralPath $payload -Filter $runtime -Recurse -Force){throw 'Use a fresh payload without the WebView2 installer'}
+if($OfflineOutputFile){
+ $installer=Join-Path $WebViewFiles $runtime
+ $expected='E5B687C6AC28691E4D367F2F697E702F387CAC7D41C3EACB28A81AF1661AD81B'
+ if((Get-FileHash -LiteralPath $installer).Hash -ne $expected){throw 'WebView2 offline installer changed'}
 }
 foreach($file in $web.Keys){
  if((Get-FileHash "$WebViewFiles/$file").Hash -ne $web[$file]){throw "WebView2 input changed $file"}
@@ -64,6 +73,18 @@ $desktop=Join-Path $payload 'Riverline-CPU-Workbench.exe'
 $defines=@('/define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_COMPACT_TRIAL')
 & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @updates @uiUpdates (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
 if($LASTEXITCODE){throw 'Native desktop compile failed'}
+function Write-Launcher([string]$zip,[string]$variant,[string]$destination) {
+ $zipHash=(Get-FileHash $zip).Hash.ToLowerInvariant()
+ $zipPin=Join-Path $root "$variant-PayloadPin.cs"
+ [IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'))
+ $candidate=Join-Path $root "Riverline-$variant.exe"
+ & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" @updates @bootstrapUpdates (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
+ if($LASTEXITCODE){throw 'Trial compile failed'}
+ if($variant -eq 'standard' -and (Get-Item $candidate).Length -gt 64000000){throw 'Standard EXE exceeds 64 MB'}
+ [IO.File]::Copy($candidate,$destination,$false)
+ Get-FileHash -LiteralPath $destination | Format-List
+}
+
 $zip=Join-Path $root ('CpuTrial-'+[guid]::NewGuid().ToString('N')+'.zip')
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
@@ -75,17 +96,26 @@ try{
    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$f.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal)
  }
 }finally{$archive.Dispose()}
-$zipHash=(Get-FileHash $zip).Hash.ToLowerInvariant()
-$zipPin=Join-Path $root 'PayloadPin.cs'
-[IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'))
-$candidate=Join-Path $root 'Riverline-CPU-S3-Trial.exe'
-& $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" @updates @bootstrapUpdates (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
-if($LASTEXITCODE){throw 'Trial compile failed'}
+if((Get-Item $zip).Length -gt 64000000){throw 'Standard update exceeds 64 MB'}
+Write-Launcher $zip standard $OutputFile
+# Copy the exact standard archive before appending the pinned runtime. Never sign
+# or stage the larger archive as an in-app update.
+if($OfflineOutputFile){
+ $offline=Join-Path $root 'offline-payload.zip'
+ [IO.File]::Copy($zip,$offline,$false)
+ try{
+  $archive=[IO.Compression.ZipFile]::Open($offline,[IO.Compression.ZipArchiveMode]::Update)
+  try{
+   if($files.Count -ge 4096 -or (($files|Measure-Object Length -Sum).Sum + (Get-Item $installer).Length) -gt 650MB){throw 'Offline bootstrap size exceeded'}
+   [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$installer,$runtime,[IO.Compression.CompressionLevel]::NoCompression)
+  }finally{$archive.Dispose()}
+  Write-Launcher $offline offline $OfflineOutputFile
+ }finally{[IO.File]::Delete($offline)}
+}
 if($UpdatePublicKey){
  $updateZip=Join-Path $root 'Riverline-win-x64.zip'
  [IO.File]::Move($zip,$updateZip)
+ $zipHash=(Get-FileHash $updateZip).Hash.ToLowerInvariant()
  $binding=@{serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
  [IO.File]::WriteAllText("$updateZip.build.json",($binding|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
 }
-[IO.File]::Copy($candidate,$OutputFile,$false)
-Get-FileHash -LiteralPath $OutputFile | Format-List
