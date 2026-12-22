@@ -10,7 +10,7 @@
 
 独立兼容组合/行动EV/BR重算与三组权益抽检通过了有限核验，[证据](solver/validation/af-preflop-candidate-evidence-2026-11-27.json)不等于整个权益矩阵的独立认证。它不能评价当前100BB raise/limp/call练习，未安装为评分来源。
 
-此前阶段检查的100BB开源候选只有频率，缺少行动EV和足够设置/来源依据，未接纳或分发。供应方目录发现不等于取得策略数据。完整过程见[历史获取报告](archive/2026-11-27/riverline-preflop-data-acquisition-2026-11-27.md)。
+此前阶段检查的100BB开源候选只有频率，缺少行动EV和足够设置/来源依据，未接纳或分发。供应方目录发现不等于取得策略数据。完整过程见[历史获取报告](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/riverline-preflop-data-acquisition-2026-11-27.md)。
 
 ## 产品接纳规则
 

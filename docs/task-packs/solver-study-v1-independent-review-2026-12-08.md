@@ -96,6 +96,6 @@
 - 同一旅程复现跨案例切换，撤销隔离且当前案例撤销/重做可用；延迟旧真实来源回复并制造一次读取忙，最终显示最新KhKs，离开后无后续请求。
 - 证据位于 `.artifacts/solver-delivery-review-20261208/repairs-focused.log`、`journey-result.json`及`journey.log`。没有重打升盲SNG；金额适配由小型显示检查及代码核对支持，不将其说成新跑了完整升盲兼容。
 
-UI Demo另行验收：直接打开本地HTML，一次主要点击旅程通过；1440×900与1280×800下矩阵169格和主要行动位于首屏，无整页横向溢出，无页面/控制台错误。证据 `.artifacts/solver-demo-review.log`，五张画面位于 `docs/prototypes/solver-study-ui/`。用户已实际看过并认可总体方向；它仍使用示例数据，不代表正式页面已改版。用户新增要求：正式UI过牌为绿色，所有策略视图统一；现有共享actionColor已满足该语义，集成时复用。
+UI Demo另行验收：直接打开本地HTML，一次主要点击旅程通过；1440×900与1280×800下矩阵169格和主要行动位于首屏，无整页横向溢出，无页面/控制台错误。原实验日志为 `.artifacts/solver-demo-review.log`；[固定版本的样机说明](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/prototypes/solver-study-ui/README.md)记录五张画面及其生成入口。用户已实际看过并认可总体方向；它仍使用示例数据，不代表正式页面已改版。用户新增要求：正式UI过牌为绿色，所有策略视图统一；现有共享actionColor已满足该语义，集成时复用。
 
 后续转入正式UI整合讨论，不重开本轮算法/质量/覆盖工作。此前记录的来源统一入口、战略分类细分仍为产品增量，不作为四项修复的遗留缺陷。

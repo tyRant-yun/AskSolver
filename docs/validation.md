@@ -61,8 +61,8 @@ H04阶段的历史回归：105状态、49规则/报告/Bot、9真实MCP（包含
 
 | 范围           | 实际结果                                                                          | 来源                                                                                      |
 | -------------- | --------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| 产品AF基线     | 105状态、20规则/报告/Bot、17 TS/CLI Solver、14 Rust、6真实MCP（86工具）、61浏览器 | `7e0f9af`；[AF交付](archive/2026-11-27/riverline-auto-feedback-delivery-2026-11-27.md)    |
-| 三仓库接入     | 产品构建/类型、20规则/报告/Bot；新仓安装/旧ZIP/损坏拒绝                           | `f416438`；[拆仓记录](archive/2026-11-27/riverline-repository-organization-2026-11-27.md) |
+| 产品AF基线     | 105状态、20规则/报告/Bot、17 TS/CLI Solver、14 Rust、6真实MCP（86工具）、61浏览器 | `7e0f9af`；[AF交付](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/riverline-auto-feedback-delivery-2026-11-27.md)    |
+| 三仓库接入     | 产品构建/类型、20规则/报告/Bot；新仓安装/旧ZIP/损坏拒绝                           | `f416438`；[拆仓记录](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/riverline-repository-organization-2026-11-27.md) |
 | Bot独立基线    | 381 passed、2 skipped，固定核心验证                                               | `276cfe9`；Bot仓库历史验收                                                                |
 | Solver独立基线 | 构建、14 Rust、12 schema，10河牌/6转牌/4翻牌数值门                                | `6569a01`；Solver仓库历史验收                                                             |
 

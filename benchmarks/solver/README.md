@@ -21,4 +21,4 @@ py -m venv .artifacts/solver/oracle-venv
 
 容量采样保留超预算失败；1176组合简化树不等于全范围三街通过。短筹码公开数据核验见[数据边界](../../docs/data-sources.md)，不能证明100BB评分。
 
-固定Rust1.85.1、上游commit、单线程和依赖锁。构建通过不等于扑克正确；旧单下注R1说明见[历史基准](../../docs/archive/2026-11-27/entrypoints/solver-benchmarks.before-consolidation.md)。
+固定Rust1.85.1、上游commit、单线程和依赖锁。构建通过不等于扑克正确；旧单下注R1说明见[历史基准](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/archive/2026-11-27/entrypoints/solver-benchmarks.before-consolidation.md)。

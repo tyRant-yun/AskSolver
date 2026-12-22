@@ -10,7 +10,7 @@
 
 ## 交付形式与边界
 
-- 单名执行者，仅写 `docs/prototypes/solver-study-ui/`，建议 `index.html`、`styles.css`、`demo.js`及简短README。普通HTML/CSS/JS，无新依赖、CDN或框架；双击HTML可运行。
+- 当时单名执行者只编辑[该样机目录](https://github.com/tyRant-yun/riverline/tree/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/prototypes/solver-study-ui)，交付 `index.html`、`styles.css`、`demo.js` 及简短 README。普通 HTML/CSS/JS，无新依赖、CDN 或框架；还原后打开 HTML 可运行。
 - 不修改正式路由、现有研究页面、共享组件、业务合同、数据库、Bot或Solver；不调用API、读取CFR、计算真实策略或写用户工作区。正式产品只作为阅读参考，不重复审计仓库。
 - 示例数据明确集中在Demo数据文件/区段；常驻小标签“交互样机 · 示例策略”。不把示例解称作真实GTO，也不把模拟计算/保存写成正式业务成功。
 - 只做一个推荐布局，一种深色主题：深灰背景、清晰层次、适量绿色品牌强调；行动颜色固定一致，按钮强调色与策略颜色分开。借鉴GTO Wizard的信息密度，保留Riverline名称和中文表达，不追求像素复制。
