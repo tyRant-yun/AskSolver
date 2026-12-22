@@ -449,6 +449,7 @@ try {
             "dist/index.html",
             "compact/manifest.json",
             "native/solver-manifest.json",
+            "engines/rules/helper.py",
             ...(existsSync(join(payload, "gpu"))
               ? ["gpu/resident-manifest.json", "study-runtime/study/stream_eval.cpp"]
               : []),

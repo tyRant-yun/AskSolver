@@ -4,7 +4,7 @@ param(
   [string]$ArchiveDirectory
 )
 # Windows x64 build host: Git, Rust 1.85.1 MSVC, MinGW g++ and objdump.
-# An optional offline archive directory contains the three original filenames below.
+# An optional offline archive directory contains the four original filenames below.
 $ErrorActionPreference='Stop'
 $commit=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../contracts/solver/compact-worker.json" | ConvertFrom-Json).sourceCommit
 if($commit -notmatch '^[0-9a-f]{40}$'){throw 'Invalid Compact CPU revision'}
@@ -40,6 +40,7 @@ try{
   $embed=Get-PinnedArchive 'https://www.python.org/ftp/python/3.14.3/python-3.14.3-embed-amd64.zip' 'ad4961a479dedbeb7c7d113253f8db1b1935586b73c27488712beec4f2c894e6'
   $numpy=Get-PinnedArchive 'https://files.pythonhosted.org/packages/fa/22/4cc31a62a6c7b74a8730e31a4274c5dc80e005751e277a2ce38e675e4923/numpy-2.4.4-cp314-cp314-win_amd64.whl' '715d1c092715954784bc79e1174fc2a90093dc4dc84ea15eb14dad8abdcdeb74'
   $zstd=Get-PinnedArchive 'https://files.pythonhosted.org/packages/3a/43/241f9615bcf8ba8903b3f0432da069e857fc4fd1783bd26183db53c4804b/zstandard-0.25.0-cp314-cp314-win_amd64.whl' 'c19bcdd826e95671065f8692b5a4aa95c52dc7a02a4c5a0cac46deb879a017a2'
+  $rules=Get-PinnedArchive 'https://files.pythonhosted.org/packages/f2/0b/2dee0450dd4bcd373d049ec5abb169b5f5840262b5a81aa373125558a13d/pokerkit-0.7.8-py3-none-any.whl' 'e95fbe6b4aac97ac90511e622be6040fd26bbee082b29d64c633834bac1a1779'
   [IO.Compression.ZipFile]::ExtractToDirectory($embed,$runtime)
   # The stock python314._pth keeps both the standard library and wheels local.
   @'
@@ -49,7 +50,7 @@ for wheel in sys.argv[2:]:
         for item in archive.namelist():
             if '/tests/' not in item and not item.endswith(('.pyi', '.lib')):
                 archive.extract(item, sys.argv[1])
-'@ | & $python -I -B - $runtime $numpy $zstd
+'@ | & $python -I -B - $runtime $numpy $zstd $rules
   if($LASTEXITCODE){throw 'Python wheel extraction failed'}
 
   # Compile the exact Git objects, independent of the checkout and its build cache.
@@ -89,6 +90,8 @@ import json
 from pathlib import Path
 import sys
 import numpy, zstandard
+from importlib.metadata import version
+from pokerkit import Automation, Mode, NoLimitTexasHoldem
 
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root / 'solver'))
@@ -108,7 +111,8 @@ for path in sorted(root.rglob('*')):
         with path.open('rb') as fp:
             digest = file_digest(fp, 'sha256').hexdigest()
         files.append(dict(path=path.relative_to(root).as_posix(), bytes=path.stat().st_size, sha256=digest))
-runtime = dict(python=sys.version.split()[0], numpy=numpy.__version__, zstandard=zstandard.__version__)
+runtime = dict(python=sys.version.split()[0], numpy=numpy.__version__, zstandard=zstandard.__version__,
+               pokerkit=version("pokerkit"))
 payload = dict(schema='riverline-compact-trial/1', sourceCommit=sys.argv[2], runtime=runtime, files=files)
 (root / 'manifest.json').write_bytes(json.dumps(payload, indent=2).encode('utf-8'))
 '@ | Set-Content -LiteralPath $check -Encoding Ascii

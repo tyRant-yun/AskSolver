@@ -51,6 +51,8 @@ if(original){
     copyFileSync(resolve("config",name),join(target,"config",name));
   mkdirSync(join(target,"engines","bot"),{recursive:true});
   copyFileSync(resolve("engines/bot/source.json"),join(target,"engines","bot","source.json"));
+  mkdirSync(join(target,"engines","rules"),{recursive:true});
+  copyFileSync(resolve("engines/rules/helper.py"),join(target,"engines","rules","helper.py"));
 }
 if(!bundled.size) throw Error("no verified JavaScript dependency inventory");
 const entries=[...bundled].map(root=>{

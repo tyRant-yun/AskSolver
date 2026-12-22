@@ -13,7 +13,7 @@ $build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json
 if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git rev-parse HEAD)){throw 'Rebuild clean product trial'}
 if(Test-Path $OutputFile){throw 'Fresh trial destination required'}
 $proof=Get-Content "$root/accept/final.ok" -Raw|ConvertFrom-Json -AsHashtable
-$required=@('server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json')
+$required=@('server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
 if(Test-Path -LiteralPath "$payload/gpu"){
  $required+='gpu/resident-manifest.json'
  $required+='study-runtime/study/stream_eval.cpp'
