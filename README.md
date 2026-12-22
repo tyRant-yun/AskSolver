@@ -32,7 +32,7 @@ npm start
 
 ## 文档
 
-- [文档索引](docs/README.md) · [本地运行与数据位置](docs/running.md) · [仓库职责](docs/repository-boundaries.md)
+- [源码与验证入口](docs/source-map.md) · [文档索引](docs/README.md) · [本地运行与数据位置](docs/running.md) · [仓库职责](docs/repository-boundaries.md)
 - [验证记录](docs/validation.md) · [Git 协作](docs/git-workflow.md) · [历史归档](docs/archive/README.md)
 
 带日期的交接、原型和基准记录按当时版本阅读，不作为当前发布包的功能承诺。
