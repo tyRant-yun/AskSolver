@@ -67,7 +67,7 @@ const call = (name, input) => ({
 });
 const mixedAnswer = [
   "## 面对小注，IP 怎么加注？",
-  "**已核对** AcAd。对照全范围和本手策略。  ",
+  "**已核对：**对照 AcAd 和全范围策略。  ",
   "示例牌面 A♥7♠4♦，比较 `AcAd` 与 *同花听牌*。",
   "",
   "| 手牌 | 行动 | 依据 | 位置 | 备注 | 下一步 |",
@@ -277,6 +277,7 @@ async function inspectAnswer() {
     0,
   );
   assert((await answer.locator("pre").innerText()).startsWith("AcAd"));
+  assert.equal(await answer.locator("strong").first().innerText(), "已核对：");
   assert.equal(await answer.locator("table th").count(), 6);
   assert.equal(await answer.locator("table tbody tr").count(), 2);
   const wide = await resize("nw", -260, -24);
@@ -287,6 +288,16 @@ async function inspectAnswer() {
   const small = await resize("nw", wide.width - 320, wide.height - 380);
   assert.equal(small.width, 320);
   assert.equal(small.height, 380);
+  assert(
+    await answer
+      .locator("tbody tr:first-child .rl-card-seq [data-suit]")
+      .evaluateAll(
+        (cards) =>
+          cards.length === 2 &&
+          cards[0].getBoundingClientRect().top ===
+            cards[1].getBoundingClientRect().top,
+      ),
+  );
   await fits();
   for (const item of [".rl-answer-table", "pre"]) {
     assert(

@@ -81,7 +81,12 @@
     background: transparent;
     padding: 0;
   }
+  & table .rl-card-seq {
+    flex-wrap: nowrap;
+    min-width: max-content;
+  }
   & table {
+    margin: 0;
     border-collapse: collapse;
     width: 100%;
     color: inherit;

@@ -1,7 +1,33 @@
 import { Fragment, memo, type ReactNode } from "react";
-import { Lexer, type MarkedToken, type Token, type Tokens } from "marked";
+import { Marked, type MarkedToken, type Token, type Tokens } from "marked";
 import { CardText } from "./AgentCards";
 import "./agent-answer.css";
+
+// CommonMark requires a boundary after closing punctuation. Chinese prose
+// frequently has none, as in "**范围：**先看价值牌".
+const markdown = new Marked({
+  gfm: true,
+  breaks: true,
+  extensions: [
+    {
+      name: "cjkStrong",
+      level: "inline",
+      tokenizer(src) {
+        const found =
+          /^\*\*([^\n*]*[\p{P}\p{S}]\uFE0F?)\*\*(?=[\p{Script=Han}A-Za-z0-9])/u.exec(
+            src,
+          );
+        if (found)
+          return {
+            type: "strong",
+            raw: found[0],
+            text: found[1],
+            tokens: this.lexer.inlineTokens(found[1]),
+          };
+      },
+    },
+  ],
+});
 
 // Model text is untrusted. Only render these React elements, never model HTML,
 // navigation targets or remote media. Fenced code is kept verbatim.
@@ -58,7 +84,7 @@ function render(tokens: Token[], depth = 0): ReactNode {
         return <blockquote>{children(t.tokens)}</blockquote>;
       case "list":
         return t.ordered ? (
-          <ol start={t.start || 1}>{children(t.items)}</ol>
+          <ol start={t.start === "" ? 1 : t.start}>{children(t.items)}</ol>
         ) : (
           <ul>{children(t.items)}</ul>
         );
@@ -104,7 +130,7 @@ function render(tokens: Token[], depth = 0): ReactNode {
 }
 export const Answer = memo(function Answer({ text }: { text: string }) {
   try {
-    const tokens = Lexer.lex(text, { gfm: true, breaks: true });
+    const tokens = markdown.lexer(text);
     return <div className="rl-answer-body">{render(tokens)}</div>;
   } catch {
     return <CardText text={text} />;
