@@ -433,70 +433,10 @@
         [aria-label*="分位手牌"] {
         margin: 0 !important;
       }
-      .hu-inspector .hu-scroll:has(.hu-combos) {
-        gap: 1px !important;
-      }
-      .hu-inspector .hu-scroll:has(.hu-combos) table {
-        margin: 1px 0 !important;
-      }
-      .hu-inspector .hu-scroll:has(.hu-combos) table :is(th, td) {
-        height: 23px !important;
-        padding-block: 1px !important;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article[data-available="true"] {
-        padding: 3px !important;
-        row-gap: 0 !important;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article
-        .study-mix-labels
-        > div {
-        line-height: 1.2 !important;
-      }
     }
     @media (max-width: 1200px) {
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live]
-        article
-        > span:nth-child(2)
-        .combo-eq {
-        display: none !important;
-      }
       .spot-track[data-long="true"] .spot-column .spot-action {
         font-size: 11px !important;
-      }
-    }
-  }
-}
-@layer study-layout {
-  @media (min-height: 740px) and (min-width: 1250px) {
-    .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual]
-      .hu-research-workbench.hu-horizontal[data-tab="strategy"]:has(
-        .spot-line
-      ) {
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article[data-available="true"] {
-        padding: 7px 9px !important;
-        row-gap: 4px !important;
-        > span:nth-child(2) {
-          display: flex !important;
-          flex-wrap: wrap !important;
-          align-items: baseline !important;
-          justify-content: space-between !important;
-          gap: 2px 5px;
-        }
-        > span:nth-child(2) .combo-eq {
-          padding: 0 !important;
-          font-size: 12px !important;
-        }
-        .study-mix-labels > div {
-          line-height: 1.4 !important;
-        }
       }
     }
   }

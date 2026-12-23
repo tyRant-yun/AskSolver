@@ -1,4 +1,3 @@
-import { type CSSProperties } from "react";
 import { ComboCards } from "../../shared/ui";
 import type { ActionSizeContext } from "./action-label";
 import {
@@ -29,9 +28,9 @@ export function HuComboCards({
   const selectedKey = selectedCombo ? comboKey(selectedCombo) : undefined;
   return (
     <div
-      className={`hu-combos ${s.cards}`}
+      className={s.cards}
+      aria-label="手牌组合"
       data-count={items.length}
-      data-live={items.filter((item) => item.reachable).length}
     >
       {items.map(({ combo, row, blocked, reachable, reason }) => {
         const entries =
@@ -79,72 +78,15 @@ export function HuComboCards({
               )}
             </span>
             {!!entries.length && (
-              <>
-                <div className={s.paint} aria-hidden="true">
-                  {entries.map(({ action, frequency, color }) => (
-                    <span
-                      key={action}
-                      style={{
-                        background: `color-mix(in srgb, ${color} 22%, transparent)`,
-                        inlineSize: `${frequency * 100}%`,
-                      }}
-                    />
-                  ))}
-                </div>
-                <div
-                  className={`study-mix-labels ${s.actions}`}
-                  aria-hidden="true"
-                >
-                  {entries.map(
-                    ({
-                      action,
-                      label,
-                      name,
-                      potSize,
-                      color,
-                      frequency,
-                      evBb,
-                    }) => (
-                      <div
-                        className={s.action}
-                        key={action}
-                        title={label}
-                        style={
-                          { "--combo-action-color": color } as CSSProperties
-                        }
-                      >
-                        <span className={s.actionLabel}>
-                          {name}
-                          {potSize && <small>{potSize}</small>}
-                        </span>
-                        <b>{formatNodePercent(frequency)}</b>
-                        {hasEv && evBb != null && Number.isFinite(evBb) && (
-                          <small className={s.actionEv}>
-                            EV {formatNodeEv(evBb)}
-                          </small>
-                        )}
-                      </div>
-                    ),
-                  )}
-                </div>
-                <div
-                  className={`hu-inspector-mix ${s.mix}`}
-                  role="img"
-                  aria-label={details}
-                  title={details}
-                >
-                  {entries.map(({ action, frequency, color }) => (
-                    <span
-                      key={action}
-                      aria-hidden="true"
-                      style={{
-                        background: color,
-                        flex: `0 0 ${frequency * 100}%`,
-                      }}
-                    />
-                  ))}
-                </div>
-              </>
+              <div className={s.mix} role="img" aria-label={details} title={details}>
+                {entries.map(({ action, frequency, color }) => (
+                  <span
+                    key={action}
+                    aria-hidden="true"
+                    style={{ background: color, flexBasis: String(frequency * 100) + "%" }}
+                  />
+                ))}
+              </div>
             )}
             {row && reachable && (
               <button

@@ -5,8 +5,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
 import { dcfr } from "../../runtime/engines/resident-adapter.ts";
-import { verifyDirect } from "../../runtime/engines/resident-full.ts";
-import { managedStudies } from "../../runtime/analysis/managed-studies.ts";
+import { gpuResourcesFit } from "../../contracts/solver/gpu-preflight.ts";
+import { fullResources, verifyDirect } from "../../runtime/engines/resident-full.ts";
+import { cap, managedStudies } from "../../runtime/analysis/managed-studies.ts";
 
 const digest = "a".repeat(64);
 const fixture = () => {
@@ -104,5 +105,28 @@ test("GPU catalog recovers interrupted publication before and after rename exact
     assert.equal(managedStudies(root).list().entries[0].available, true);
     assert.equal(managedStudies(root).list().entries.length, 1);
     assert(!existsSync(join(home, "gpu-publish.json")));
+  }
+});
+
+test("Full preflight keeps every resource and identifies a byte over any limit", (t) => {
+  const temp = mkdtempSync(join(tmpdir(), "full-resource-"));
+  t.after(() => rmSync(temp, { recursive: true, force: true }));
+  const { library } = managedStudies(temp);
+  writeFileSync(join(library, "example.rls"), Buffer.alloc(12));
+  const resources = [
+    { kind: "vram" as const, requiredBytes: 512, availableBytes: 512 },
+    ...fullResources({ archiveBytes: 64, taskBytes: 8, reserveBytes: 16 }, 24, library),
+  ];
+  assert.deepEqual(resources.map(row => row.kind), ["vram", "commit", "encoding", "disk", "library"]);
+  assert.deepEqual(resources[1], { kind: "commit", requiredBytes: 24, availableBytes: 24 });
+  assert.equal(resources[2].requiredBytes, 8);
+  assert.equal(resources[3].requiredBytes, 64);
+  assert.equal(resources[4].availableBytes, cap - 12);
+  assert.equal(gpuResourcesFit(resources), true);
+  for (const row of resources) {
+    const blocked = resources.map(resource => resource.kind === row.kind
+      ? { ...resource, requiredBytes: resource.availableBytes + 1 } : resource);
+    assert.equal(gpuResourcesFit(blocked), false, row.kind);
+    assert.deepEqual(blocked.filter(resource => !gpuResourcesFit([resource])).map(resource => resource.kind), [row.kind]);
   }
 });

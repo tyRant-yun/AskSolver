@@ -389,25 +389,6 @@
   gap: 3px;
   padding: 3px;
 }
-.hu-research-workbench .hu-combos {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 3px;
-}
-.hu-research-workbench .hu-combos article {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-  padding: 4px;
-  border: 1px solid #e0ebf2;
-  border-radius: 5px;
-  min-width: 0;
-  font-size: 11px;
-}
-.hu-research-workbench .hu-combos article[data-blocked="true"] {
-  background: repeating-linear-gradient(135deg, #fff 0 4px, #f4f6f8 4px 8px);
-  color: #627889;
-}
 .hu-research-workbench .hu-table-scroll table,
 .hu-research-workbench .hu-inspector table {
   width: 100%;

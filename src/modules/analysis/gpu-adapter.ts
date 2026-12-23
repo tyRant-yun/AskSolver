@@ -184,13 +184,4 @@ export function gpuRequest(
 
 export const supportsGpu = (draft: StudyDraft, count: number) =>
   count === 3 && ["general", "compressed"].includes(draft.model);
-export interface GpuPlan {
-  supported: boolean;
-  nodes: number;
-  requiredMiB: number;
-  availableMiB: number;
-  archiveMiB: number;
-  handSharing?:boolean;
-  layoutSavedMiB?:number;
-  minimumCommitMiB?:number;
-}
+export type { GpuPlan } from "../../../contracts/solver/gpu-preflight";

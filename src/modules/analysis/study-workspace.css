@@ -158,50 +158,6 @@
         height: 32px !important;
         padding: 4px 6px !important;
       }
-      .hu-combos[data-live] {
-        display: grid !important;
-        grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
-        gap: 6px !important;
-        margin-top: 12px !important;
-      }
-      .hu-combos[data-count="4"] {
-        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-      }
-      .hu-combos[data-live] article {
-        display: grid !important;
-        grid-column: auto !important;
-        grid-row: auto !important;
-        grid-template-columns: 1fr auto !important;
-        align-content: center !important;
-        order: 0 !important;
-        gap: 6px !important;
-        padding: 8px !important;
-        background: var(--rl-wash) !important;
-        border: 1px solid var(--rl-rule) !important;
-        border-radius: 6px !important;
-        min-height: 76px !important;
-      }
-      .hu-combos article[data-available="true"] {
-        background: var(--study-panel) !important;
-      }
-      .hu-combos article:has(button[aria-pressed="true"]) {
-        box-shadow: inset 0 0 0 2px var(--study-text) !important;
-      }
-      .hu-combos[data-live] article > span:nth-child(2) {
-        grid-row: 2;
-        grid-column: 1/-1;
-        font-size: 12px !important;
-        color: var(--study-muted) !important;
-      }
-      .hu-combos article button {
-        grid-row: 1;
-        grid-column: 2;
-      }
-      .hu-combos article .hu-inspector-mix {
-        grid-column: 1/-1;
-        grid-row: 4;
-        width: 100% !important;
-      }
       &:has(.hu-range-top) {
         grid-template-columns: minmax(0, 1fr) 24% !important;
       }
@@ -307,36 +263,6 @@
       .hu-table .hu-players button {
         width: 100% !important;
         flex-direction: row !important;
-      }
-      .hu-inspector .hu-scroll:has(.hu-combos) {
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 4px !important;
-      }
-      .hu-inspector .hu-scroll:has(.hu-combos) > * {
-        flex-shrink: 0 !important;
-      }
-      .hu-combos[data-live] {
-        flex: 1 0 auto !important;
-        grid-auto-rows: 1fr !important;
-        max-height: 485px;
-        align-content: stretch !important;
-      }
-      .hu-combos[data-live] article {
-        align-content: space-between !important;
-        min-height: 82px !important;
-      }
-      .hu-combos[data-live] article[data-available="true"] {
-        background: var(--study-panel) !important;
-      }
-      .hu-combos[data-live] article .hu-inspector-mix {
-        height: 10px !important;
-      }
-      .hu-combos[data-live] article button {
-        font-size: 14px !important;
-      }
-      .hu-combos[data-live] article:has(button[aria-pressed="true"]) {
-        background: var(--rl-wash) !important;
       }
       .hu-range-summary {
         align-items: center !important;
@@ -447,46 +373,6 @@
           grid-template-columns: minmax(0, 1fr) 164px !important;
           padding: 6px !important;
         }
-        .hu-combos[data-live] article {
-          padding: 5px !important;
-          gap: 3px !important;
-        }
-        .hu-combos[data-live] article button {
-          font-size: 12px !important;
-        }
-        .hu-combos[data-live] article > span:nth-child(2) {
-          font-size: 11px !important;
-        }
-      }
-
-      .hu-combos[data-live] article > :first-child {
-        grid-row: 1 !important;
-        grid-column: 1 !important;
-        min-width: 0 !important;
-      }
-      .hu-combos[data-live] article {
-        min-width: 0 !important;
-        grid-template-columns: minmax(0, 1fr) auto !important;
-      }
-      .hu-combos[data-live] article button {
-        padding-inline: 0 !important;
-        font-size: 12px !important;
-      }
-      .hu-combos[data-live][data-count="12"] article {
-        min-height: 65px !important;
-        padding: 5px 7px !important;
-        gap: 3px !important;
-      }
-      .hu-combos[data-count="12"] article .hu-inspector-mix {
-        height: 7px !important;
-      }
-      .hu-combos[data-live]:not([data-count="12"]) article .hu-inspector-mix {
-        position: relative !important;
-        overflow: visible !important;
-        margin-top: 0;
-      }
-      .hu-combos[data-live] article > span:nth-child(2) {
-        align-self: start !important;
       }
       .hu-players button {
         font-size: 13px !important;
@@ -540,23 +426,6 @@
         .hu-table .hu-players {
           height: 47px !important;
         }
-        &:has(.hu-range-top) .hu-combos[data-live] article {
-          grid-template-columns: auto !important;
-          grid-template-rows: auto auto auto auto !important;
-        }
-        &:has(.hu-range-top) .hu-combos[data-live] article button {
-          grid-row: 2 !important;
-          grid-column: 1 !important;
-          margin-left: 0 !important;
-          justify-self: start !important;
-        }
-        &:has(.hu-range-top) .hu-combos[data-live] article > span:nth-child(2) {
-          grid-row: 3 !important;
-        }
-        &:has(.hu-range-top) .hu-combos[data-live] article .hu-inspector-mix {
-          grid-row: 4 !important;
-          margin: 0 !important;
-        }
       }
       @media (max-height: 820px) {
         .hu-range-top:has(~ .hu-detail-chart-switch) {
@@ -569,9 +438,6 @@
         .study-range-chart:not(.study-chart-expanded) {
           min-height: 460px !important;
         }
-        .hu-combos[data-live] article .hu-inspector-mix {
-          margin-top: 0 !important;
-        }
         .hu-inspector .hu-scroll {
           padding: 5px 8px !important;
         }
@@ -582,17 +448,6 @@
         .hu-inspector :is(th, td) {
           height: 25px !important;
         }
-        .hu-combos[data-live] {
-          margin-top: 2px !important;
-        }
-      }
-
-      .hu-combos article .study-mix-labels {
-        grid-column: 1/-1;
-        grid-row: 3;
-        align-self: end;
-        font-size: 13px;
-        line-height: 1.45;
       }
       .study-mix-labels > div {
         display: flex;
@@ -611,19 +466,6 @@
       }
       .ev-key {
         margin-right: 8px;
-      }
-      .hu-combos[data-count="12"] .study-mix-labels {
-        display: none;
-      }
-      .hu-combos[data-live] article {
-        gap: 3px !important;
-        min-width: 0 !important;
-      }
-      .hu-combos[data-live] article[data-available="false"] {
-        align-content: center !important;
-      }
-      .hu-combos[data-live] article[data-available="false"] > * {
-        opacity: 0.8;
       }
       .hu-group-tools {
         display: flex !important;
@@ -878,66 +720,6 @@
   .study-saved:before {
     content: "✓";
     margin-right: 4px;
-  }
-}
-@layer study-layout {
-  @media (max-height: 850px) {
-    .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-visual="day"]
-      .hu-research-workbench.hu-horizontal[data-tab="strategy"] {
-      .hu-combos[data-live][data-count="12"] {
-        gap: 4px !important;
-      }
-      .hu-combos[data-live][data-count="12"] article {
-        grid-template-columns: minmax(0, 1fr) 46px !important;
-        min-height: 48px !important;
-        padding: 3px 6px !important;
-        align-content: center !important;
-        gap: 1px 5px !important;
-      }
-      .hu-combos[data-live][data-count="12"] article button {
-        min-height: 20px !important;
-        font-size: 11px !important;
-        line-height: 17px !important;
-        padding: 0 !important;
-      }
-      .hu-combos[data-live][data-count="12"]
-        article[data-available="true"]
-        > span:nth-child(2) {
-        grid-column: 1 !important;
-        font-size: 11px !important;
-        line-height: 16px !important;
-      }
-      .hu-combos[data-live][data-count="12"] article > .hu-inspector-mix {
-        grid-row: 2 !important;
-        grid-column: 2 !important;
-        height: 6px !important;
-      }
-      .hu-inspector .hu-scroll:has(.hu-combos[data-count="12"]) {
-        gap: 1px !important;
-      }
-      .hu-inspector .hu-scroll:has(.hu-combos[data-count="12"]) table {
-        margin-block: 0 !important;
-      }
-    }
-  }
-}
-@layer study-layout {
-  .hu-research-workbench.hu-horizontal .hu-combos[data-live] article {
-    container-type: inline-size;
-  }
-  @container (max-width: 156px) {
-    .hu-research-workbench.hu-horizontal
-      .hu-combos[data-live]
-      article
-      .study-mix-labels
-      > div {
-      font-size: 11px !important;
-      gap: 2px !important;
-      white-space: nowrap;
-    }
-    .hu-combos .study-mix-labels > div > i {
-      display: none;
-    }
   }
 }
 
@@ -1315,18 +1097,9 @@
         margin-top: 4px !important;
         line-height: 1.4 !important;
       }
-      .hu-combos[data-live] article {
-        align-content: space-evenly !important;
-      }
-      .hu-combos[data-live] article > button {
-        padding: 0 2px !important;
-      }
       @media (max-height: 760px) {
         .hu-inspector .hu-scroll {
           padding: 5px 7px !important;
-        }
-        .hu-combos[data-live] article {
-          min-height: 60px !important;
         }
         .hu-group-tools {
           padding-block: 3px !important;
@@ -1590,125 +1363,7 @@
       .rl-curve-focus .rl-curve-means div:last-of-type b {
         color: #c4561a !important;
       }
-      .hu-inspector .hu-combos[data-live] {
-        container-type: inline-size;
-        container-name: combo-grid;
-      }
-      .hu-inspector .hu-combos[data-live] article {
-        align-content: space-between !important;
-      }
-      .hu-inspector .hu-combos[data-live]:not([data-count="12"]) article {
-        padding: 7px !important;
-        row-gap: 4px !important;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article
-        .study-mix-labels {
-        display: grid !important;
-        gap: 1px;
-        grid-row: 3 !important;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article
-        .hu-inspector-mix {
-        height: 7px !important;
-        grid-row: 4 !important;
-      }
-      .hu-inspector .hu-combos[data-live] article[data-available="false"] {
-        align-content: center !important;
-      }
-      .hu-inspector .hu-combos[data-live] article .study-mix-labels > div {
-        line-height: 1.3 !important;
-      }
-      .hu-inspector .hu-combos[data-live] article > button {
-        white-space: nowrap !important;
-      }
-      @container combo-grid (max-width:380px) {
-        .hu-inspector .hu-combos[data-live]:not([data-count="4"]) article {
-          grid-template-columns: 1fr !important;
-          grid-template-rows: auto auto auto auto auto !important;
-          align-content: space-evenly !important;
-          padding: 5px !important;
-          row-gap: 2px !important;
-        }
-        .hu-inspector
-          .hu-combos[data-live]:not([data-count="4"])
-          article
-          > button {
-          grid-row: 2 !important;
-          grid-column: 1 !important;
-          justify-self: start !important;
-          margin: 0 !important;
-          font-size: 12px !important;
-          padding: 0 !important;
-          min-height: 16px !important;
-        }
-        .hu-inspector
-          .hu-combos[data-live]:not([data-count="4"])
-          article
-          > span:nth-child(2) {
-          grid-row: 3 !important;
-          font-size: 11px !important;
-        }
-        .hu-inspector
-          .hu-combos[data-live]:not([data-count="4"])
-          article
-          .study-mix-labels {
-          grid-row: 4 !important;
-        }
-        .hu-inspector
-          .hu-combos[data-live]:not([data-count="4"])
-          article
-          .hu-inspector-mix {
-          grid-row: 5 !important;
-          height: 6px !important;
-        }
-        .hu-inspector .hu-combos[data-live] article .study-mix-labels > div {
-          font-size: 10px !important;
-          white-space: normal !important;
-          gap: 1px !important;
-        }
-        .hu-inspector
-          .hu-combos[data-live]
-          article
-          .study-mix-labels
-          > div
-          > b {
-          white-space: nowrap;
-        }
-      }
-      @container combo-grid (min-width:381px) {
-        .hu-inspector .hu-combos[data-live]:not([data-count="12"]) article {
-          grid-template-columns: minmax(0, 1fr) auto !important;
-          grid-template-rows: auto auto minmax(0, 1fr) auto !important;
-        }
-        .hu-inspector
-          .hu-combos[data-live]:not([data-count="12"])
-          article
-          > button {
-          grid-row: 1 !important;
-          grid-column: 2 !important;
-        }
-        .hu-inspector
-          .hu-combos[data-live]:not([data-count="12"])
-          article
-          > span:nth-child(2) {
-          grid-row: 2 !important;
-        }
-        .hu-inspector .hu-combos[data-live] article[data-available="false"] {
-          grid-template-rows: auto auto !important;
-        }
-      }
       @media (max-height: 680px) {
-        .hu-inspector .hu-combos[data-live]:not([data-count="12"]) article {
-          padding: 4px !important;
-          row-gap: 1px !important;
-        }
-        .hu-inspector .hu-combos[data-live] article .study-mix-labels > div {
-          font-size: 11px !important;
-        }
         .hu-center
           > .hu-scroll:has(.study-range-chart:not(.study-chart-expanded)) {
           padding-block: 3px !important;
@@ -1718,13 +1373,6 @@
         }
       }
       @media (min-width: 1551px) {
-        .hu-inspector
-          .hu-combos[data-live]
-          article[data-available="true"]
-          .study-mix-labels
-          > div {
-          font-size: 13px !important;
-        }
         .hu-group-grid .hu-group-mode > span:first-child,
         .hu-group-grid .hu-group-cell > b {
           font-size: 12px !important;
@@ -1740,15 +1388,6 @@
 @layer study-layout {
   .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual]
     .hu-research-workbench.hu-horizontal {
-    .hu-inspector
-      .hu-combos[data-live]:not([data-count="12"])
-      article
-      .study-mix-labels {
-      align-self: center !important;
-    }
-    .hu-inspector .hu-combos[data-live] article .study-mix-labels > div {
-      line-height: 1.45 !important;
-    }
     @container (max-width: 125px) {
       .study-mix-labels .mix-action,
       .study-mix-labels > div > i {
@@ -1759,127 +1398,9 @@
         white-space: nowrap;
       }
     }
-    @media (min-height: 700px) {
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article
-        > span:nth-child(2)
-        .combo-eq {
-        display: block !important;
-        padding-top: 4px;
-        color: var(--study-text) !important;
-        font-size: 12px;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article[data-available="true"] {
-        padding: 8px !important;
-        row-gap: 5px !important;
-      }
-    }
     @media (min-height: 830px) {
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article[data-available="true"] {
-        padding: 12px !important;
-        row-gap: 10px !important;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article
-        > span:nth-child(2)
-        .combo-eq {
-        padding-top: 9px;
-        font-size: 14px;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article
-        .study-mix-labels
-        > div {
-        font-size: 13px !important;
-        line-height: 1.65 !important;
-      }
-      .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article
-        .hu-inspector-mix {
-        height: 10px !important;
-      }
       .hu-main-matrix > [data-matrix-metric] button {
         font-size: clamp(13px, 1vw, 17px) !important;
-      }
-    }
-    @media (max-height: 680px) and (min-width: 1060px) {
-      &[data-tab="strategy"] .hu-inspector .hu-scroll:has(.hu-combos) {
-        padding: 4px 7px !important;
-        gap: 2px !important;
-        .hu-inspector-label {
-          display: flex !important;
-          flex-direction: row !important;
-          gap: 6px !important;
-          align-items: center !important;
-          flex-wrap: wrap !important;
-          min-height: 0 !important;
-        }
-        .hu-inspector-label > b {
-          font-size: 13px !important;
-          white-space: nowrap;
-        }
-        .rl-hand-count {
-          order: 3 !important;
-          font-size: 11px !important;
-          margin-left: auto !important;
-        }
-        .hu-combo-values {
-          display: flex !important;
-          flex: 1 0 auto !important;
-          align-items: center !important;
-          justify-content: space-between !important;
-          gap: 4px !important;
-          height: 34px !important;
-          min-height: 0 !important;
-          padding: 2px 6px !important;
-        }
-        .hu-combo-values > span {
-          display: flex !important;
-          align-items: center !important;
-          gap: 4px !important;
-        }
-        .hu-combo-values > span:first-child small {
-          display: none !important;
-        }
-        .hu-combo-values > span > strong {
-          font-size: 13px !important;
-        }
-        .hu-combo-values > span > small {
-          font-size: 10px !important;
-        }
-        table {
-          margin: 0 !important;
-        }
-        table :is(th, td) {
-          padding: 1px 4px !important;
-          height: 22px !important;
-          font-size: 12px !important;
-        }
-      }
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live][data-count="12"]
-        article {
-        min-height: 42px !important;
-        padding: 2px 6px !important;
-        gap: 0 4px !important;
-      }
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live][data-count="12"]
-        article
-        > span:first-child
-        [data-suit] {
-        height: 19px !important;
-        min-height: 0 !important;
       }
     }
   }
@@ -1887,53 +1408,6 @@
 @layer study-layout {
   .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual]
     .hu-research-workbench.hu-horizontal {
-    @media (max-height: 805px) {
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article[data-available="true"] {
-        padding: 5px !important;
-        row-gap: 2px !important;
-      }
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live]
-        article
-        > span:nth-child(2)
-        .combo-eq {
-        display: inline !important;
-        padding: 0 0 0 6px !important;
-        font-size: 11px !important;
-      }
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live]
-        article
-        .study-mix-labels
-        > div {
-        font-size: 11px !important;
-        line-height: 1.22 !important;
-      }
-    }
-    @media (max-height: 740px) {
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live]
-        article
-        > span:nth-child(2)
-        .combo-eq {
-        display: none !important;
-      }
-    }
-    @media (max-height: 670px) {
-      &[data-tab="strategy"]
-        .hu-inspector
-        .hu-combos[data-live]:not([data-count="12"])
-        article[data-available="true"] {
-        row-gap: 1px !important;
-        padding: 3px 5px !important;
-      }
-    }
     .hu-group-grid
       table
       td
@@ -2004,9 +1478,6 @@
     }
     .rl-curve-focus .rl-curve-means div:last-of-type b {
       color: var(--rl-ip) !important;
-    }
-    .hu-inspector .hu-combos[data-live] article {
-      border-color: var(--rl-rule) !important;
     }
     .hu-main-matrix
       [data-matrix-metric="strategy"]
@@ -2137,9 +1608,6 @@
     .study-chart-readouts > [data-side="1"] > strong {
       color: var(--rl-ip) !important;
     }
-    .hu-inspector .hu-combos[data-live] article .study-mix-labels {
-      min-width: 0;
-    }
     .hu-group-grid .hu-group-mode:focus-visible,
     .hu-group-grid .hu-group-cell:focus-visible {
       outline: 2px solid var(--hu-focus) !important;
@@ -2153,18 +1621,6 @@
     .hu-group-detail .hu-main-matrix [aria-label="矩阵色标"] {
       font-size: 11px !important;
       color: var(--study-muted) !important;
-    }
-  }
-}
-@layer study-layout {
-  @container combo-grid (max-width: 380px) {
-    .riverline-study.riverline-hu-product.hu-compact-mode[data-hu-skin][data-hu-visual]
-      .hu-research-workbench.hu-horizontal
-      .hu-inspector
-      .hu-combos[data-live][data-count="12"]
-      article {
-      padding-block: 3px !important;
-      row-gap: 1px !important;
     }
   }
 }
@@ -2331,323 +1787,6 @@
     }
     /* Measure the actual inspector, including the space taken by the current
        action menu. Card rows share the remainder after the selected hand. */
-    .hu-inspector .hu-scroll:has(> .hu-combos[data-live]) {
-      container: combo-pane / size;
-      gap: 5px !important;
-      padding-block: 7px !important;
-
-      > .hu-combos[data-live] {
-        container: combo-grid / size;
-        flex: 1 1 0 !important;
-        margin-top: 0 !important;
-        grid-auto-rows: minmax(0, 1fr) !important;
-        min-height: 124px !important;
-        max-height: 302px !important;
-        &[data-count="12"] {
-          min-height: 162px !important;
-          max-height: 340px !important;
-        }
-        article {
-          align-content: center !important;
-          grid-template-rows: auto !important;
-          grid-auto-rows: auto !important;
-          min-height: 0 !important;
-          row-gap: 4px !important;
-          padding: 4px 7px !important;
-        }
-        article > span:nth-child(2) .combo-eq {
-          padding-top: 0 !important;
-        }
-        &[data-count="12"] article {
-          row-gap: 2px !important;
-          padding: 3px 5px !important;
-        }
-      }
-
-      > .hu-combos[data-live] {
-        &:is([data-table="compact"] *) {
-          max-height: none !important;
-        }
-        @container combo-grid (min-height: 420px) and (min-width: 540px) {
-          &:is([data-count="4"], [data-count="6"]) article[data-available="true"] {
-            padding: 10px 12px !important;
-            row-gap: 8px !important;
-            > span:first-child [data-suit] {
-              width: 42px !important;
-              height: 32px !important;
-            }
-            > span:first-child [data-suit] > :is(b, span) {
-              font-size: 16px !important;
-            }
-            > span:nth-child(2),
-            .combo-eq,
-            > button,
-            .study-mix-labels > div {
-              font-size: 13px !important;
-              line-height: 1.4 !important;
-            }
-            .hu-inspector-mix {
-              height: 12px !important;
-            }
-          }
-        }
-      }
-
-      @container combo-pane (max-height: 560px) {
-        > .hu-inspector-label {
-          display: flex !important;
-          flex-direction: row !important;
-          align-items: center !important;
-          gap: 8px !important;
-          margin: 0 !important;
-          min-height: 0 !important;
-          flex-wrap: nowrap !important;
-          white-space: nowrap;
-          > b {
-            font-size: 14px !important;
-          }
-          .rl-hand-count {
-            order: 3 !important;
-            font-size: 12px !important;
-            margin-left: auto !important;
-          }
-          .hu-combo-values {
-            display: flex !important;
-            flex: 1 !important;
-            justify-content: space-between !important;
-            gap: 4px !important;
-            margin: 0 !important;
-            padding: 4px 8px !important;
-            min-height: 0 !important;
-            > span {
-              display: flex !important;
-              align-items: center !important;
-              gap: 5px !important;
-              > small {
-                font-size: 11px !important;
-              }
-              > strong {
-                font-size: 14px !important;
-              }
-              &:first-child small {
-                display: none !important;
-              }
-            }
-          }
-        }
-        > table[aria-label*="逐行动"] {
-          margin: 0 !important;
-          :is(th, td) {
-            height: 25px !important;
-            padding: 2px 5px !important;
-            font-size: 12px !important;
-            line-height: 17px !important;
-          }
-        }
-      }
-      @container combo-pane (max-height: 380px) {
-        > table[aria-label*="逐行动"] :is(th, td) {
-          height: 22px !important;
-          padding-block: 1px !important;
-        }
-        > .hu-combos[data-live] {
-          gap: 4px !important;
-        }
-      }
-      /* Three side-by-side action frequencies on very short panes. */
-      @container combo-pane (max-height: 305px) {
-        > table[aria-label*="逐行动"]:not(:has(tbody tr:nth-child(4))) {
-          display: block !important;
-          thead {
-            position: absolute;
-            clip-path: inset(50%);
-            height: 1px;
-            width: 1px;
-            overflow: hidden;
-          }
-          tbody {
-            display: grid;
-            grid-auto-flow: column;
-            grid-auto-columns: minmax(0, 1fr);
-            gap: 3px;
-          }
-          tr {
-            display: grid;
-            grid-template-columns: minmax(0, 1fr);
-          }
-          td:nth-child(3)::before {
-            content: "EV ";
-          }
-          td {
-            height: 20px !important;
-            border: 0 !important;
-            white-space: nowrap;
-            overflow: hidden;
-            text-overflow: ellipsis;
-            font-size: 11px !important;
-            text-align: center !important;
-          }
-        }
-      }
-      @container combo-grid (max-height: 275px) {
-        > .hu-combos[data-live]:not([data-count="12"]) article {
-          padding: 4px 6px !important;
-          row-gap: 2px !important;
-          > span:nth-child(2) .combo-eq {
-            display: inline !important;
-            font-size: 11px !important;
-            padding-left: 4px !important;
-          }
-          .study-mix-labels > div {
-            font-size: 11px !important;
-            line-height: 14px !important;
-          }
-          .hu-inspector-mix {
-            height: 6px !important;
-          }
-        }
-      }
-      @container combo-grid (max-height: 228px) {
-        > .hu-combos[data-live][data-count] article {
-          row-gap: 1px !important;
-          padding: 2px 5px !important;
-          > button {
-            font-size: 12px !important;
-            min-height: 19px !important;
-          }
-          > span:first-child [data-suit] {
-            height: 20px !important;
-            min-height: 0 !important;
-          }
-          > span:nth-child(2) {
-            font-size: 11px !important;
-            line-height: 15px !important;
-          }
-        }
-        > .hu-combos[data-live]:not([data-count="12"]) article {
-          row-gap: 1px !important;
-          padding-block: 2px !important;
-          .study-mix-labels > div {
-            line-height: 13px !important;
-          }
-        }
-      }
-      /* Keep the hand and focus button on one line even in the narrower
-         left-rail layout. The second line shares space with the strategy bar. */
-      @container combo-grid (max-width: 440px) {
-        > .hu-combos[data-live]:not([data-count="4"]) article {
-          grid-template-columns: minmax(0, 1fr) auto !important;
-          padding-inline: 4px !important;
-          column-gap: 2px !important;
-          > span:first-child [data-suit] {
-            width: 24px !important;
-            min-width: 0 !important;
-            font-size: 12px !important;
-          }
-          > button {
-            grid-area: 1 / 2 !important;
-            font-size: 11px !important;
-            padding: 0 !important;
-            min-height: 18px !important;
-          }
-          > span:nth-child(2) {
-            grid-area: 2 / 1 / 3 / -1 !important;
-            font-size: 11px !important;
-            .combo-eq {
-              display: none !important;
-            }
-          }
-          .study-mix-labels {
-            grid-row: 3 !important;
-          }
-          .hu-inspector-mix {
-            grid-row: 4 !important;
-          }
-        }
-        > .hu-combos[data-live][data-count="12"] article {
-          grid-template-columns: minmax(0, 1fr) 27px !important;
-          .combo-qualifier {
-            display: none;
-          }
-          > span:nth-child(2) {
-            grid-column: 1 !important;
-          }
-          > .hu-inspector-mix {
-            grid-area: 2 / 2 !important;
-          }
-        }
-      }
-      @container combo-pane (max-width: 415px) {
-        > .hu-inspector-label {
-          gap: 3px !important;
-          > b {
-            font-size: 12px !important;
-          }
-          .rl-hand-count {
-            font-size: 11px !important;
-            letter-spacing: -0.4px;
-          }
-          .hu-combo-values {
-            padding-inline: 2px !important;
-            > span {
-              gap: 2px !important;
-            }
-            > span > strong {
-              font-size: 12px !important;
-            }
-            > span > small {
-              font-size: 10px !important;
-              letter-spacing: -0.3px;
-            }
-            [data-suit] {
-              width: 22px !important;
-              min-width: 0 !important;
-            }
-          }
-        }
-      }
-      @container combo-grid (max-height: 250px) {
-        > .hu-combos[data-live][data-count="12"] article {
-          grid-template-columns: minmax(0, 1fr) min(30%, 45px) !important;
-          > span:nth-child(2) {
-            grid-area: 2 / 1 !important;
-            font-size: 11px !important;
-            line-height: 15px !important;
-          }
-          > .hu-inspector-mix {
-            grid-area: 2 / 2 !important;
-            height: 6px !important;
-          }
-        }
-      }
-      @container combo-grid (max-height: 194px) {
-        > .hu-combos[data-live]:not([data-count="12"])
-          article
-          .study-mix-labels {
-          display: none !important;
-        }
-      }
-      > .hu-combos[data-live][data-count="12"] article > button {
-        grid-area: 1 / 1 / 2 / -1 !important;
-        justify-self: end !important;
-        padding-inline: 0 !important;
-      }
-      @container combo-grid (max-width: 355px) {
-        > .hu-combos[data-live]:not([data-count="4"]) article {
-          > span:first-child [data-suit] {
-            width: 21px !important;
-          }
-          > button {
-            font-size: 10.5px !important;
-          }
-        }
-      }
-      @container combo-pane (max-width: 350px) {
-        > .hu-inspector-label .hu-combo-values > span > small > span {
-          display: none !important;
-        }
-      }
-    }
     .hu-center > .hu-scroll:has(.hu-chance-report) {
       padding: 9px !important;
     }

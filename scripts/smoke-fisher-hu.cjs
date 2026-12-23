@@ -278,16 +278,17 @@ async function test() {
     const matrix = shell.locator('.hu-main-matrix [aria-label="真实结果矩阵"]');
     await matrix.locator('button[title^="AA"]').click();
     await shell
-      .getByRole("button", { name: /^关注 ·/ })
+      .getByRole("button", { name: /^关注 [2-9TJQKA]/ })
       .first()
       .click();
+    await shell.getByText("关注组合 · 逐行动详情", { exact: true }).click();
     await expect(
       shell.getByRole("table", { name: "关注组合逐行动频率与 EV" }),
     ).toBeVisible();
     await btn("IP", shell).click();
     await matrix.locator('button[title^="KK"]').click();
     await shell
-      .getByRole("button", { name: /^关注 ·/ })
+      .getByRole("button", { name: /^关注 [2-9TJQKA]/ })
       .first()
       .click();
     await btn("阻挡效应", shell).click();

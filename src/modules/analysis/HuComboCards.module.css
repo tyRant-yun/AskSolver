@@ -1,111 +1,141 @@
 @layer study-layout {
-  .cards article[data-available="true"] {
-    isolation: isolate;
-    position: relative;
+  .cards {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    grid-auto-rows: minmax(min-content, 1fr);
+    align-content: start;
+    flex: 0 0 auto;
+    gap: 6px;
+    min-inline-size: 0;
   }
 
-  .cards article .paint {
-    position: absolute;
-    inset: 0;
-    z-index: -1;
+  .cards[data-count="4"] {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .cards > article {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    align-content: start;
+    gap: 4px;
+    padding: 5px;
+    min-inline-size: 0;
+    border: 1px solid var(--study-line, #d8e0eb);
+    border-radius: 6px;
+    background: var(--study-panel, #fff);
+  }
+
+  .cards > article[data-available="false"] {
+    background: var(--rl-wash, #f1f4f7);
+  }
+
+  .cards > article[data-blocked="true"] {
+    background: repeating-linear-gradient(
+      135deg, var(--study-panel, #fff) 0 4px, var(--rl-wash, #f1f4f7) 4px 8px
+    );
+  }
+
+  .cards > article:has(.inspect[aria-pressed="true"]) {
+    border-color: var(--hu-focus, #3478b8);
+    box-shadow: inset 0 0 0 1px var(--hu-focus, #3478b8);
+  }
+
+  .metrics {
+    grid-column: 1 / -1;
+    grid-row: 2;
     display: flex;
-    pointer-events: none;
-    border-radius: inherit;
+    flex-wrap: wrap;
+    gap: 0 6px;
+    align-items: baseline;
+    font-size: 11px;
+    line-height: 1.4;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .equity {
+    white-space: nowrap;
+  }
+
+  .mix {
+    grid-column: 1 / -1;
+    grid-row: 3;
+    display: flex;
+    min-block-size: 6px;
+    background: var(--rl-wash, #f1f4f7);
+    border-radius: 3px;
     overflow: hidden;
   }
 
-  .paint > span,
-  .cards article .mix > span {
-    display: block;
-    flex: none;
+  .mix > span {
+    flex: 0 0 auto;
   }
 
-  .cards article .mix {
-    background: var(--rl-wash, #f1f4f7);
-    border-radius: 3px;
-    overflow: hidden !important;
-  }
-
-  .cards article .actions {
-    min-width: 0;
-    align-self: end;
-  }
-
-  .cards article .metrics,
-  .cards article .inspect {
+  .inspect {
+    grid-column: 2;
+    grid-row: 1;
+    justify-self: end;
+    padding: 2px 3px;
+    min-inline-size: 0;
+    font-size: 11px;
+    line-height: 1.2;
     font-variant-numeric: tabular-nums;
-  }
-
-  .cards article .equity {
-    display: inline-flex;
-    gap: 3px;
-    margin-inline-start: 4px;
     white-space: nowrap;
   }
 
-  .cards article .actions .action {
-    gap: 3px 6px;
-    align-items: baseline;
-    border-radius: 3px;
-    border-inline-start: 3px solid var(--combo-action-color);
-    padding-inline: 4px;
-    background: color-mix(
-      in srgb,
-      var(--combo-action-color) 17%,
-      var(--study-panel, #fff)
-    );
-    font-variant-numeric: tabular-nums;
+  .cards > article > :first-child {
+    grid-column: 1;
+    grid-row: 1;
   }
 
-  .actionLabel {
-    min-width: 0;
-    white-space: normal;
+  .cards > article [data-suit] {
+    inline-size: 22px;
+    block-size: 22px;
+    min-inline-size: 0;
+    font-size: 13px;
   }
 
-  .actionLabel small {
-    display: none;
-    font-size: 10px;
-    color: var(--study-muted, #536477);
-    white-space: nowrap;
+  :global(.hu-inspector .hu-scroll):has(> .cards) {
+    container: combo-inspector / inline-size;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    overflow: auto;
   }
 
-  .actionEv {
-    display: none;
-    font-size: 10px;
-    color: var(--study-text, #202c40);
-    white-space: nowrap;
+  :global(.hu-inspector .hu-scroll):has(> .cards) > * {
+    flex-shrink: 0;
   }
 
-  @container combo-grid (min-width: 455px) and (min-height: 268px) {
-    .cards article .actions .action {
-      flex-wrap: wrap;
-    }
-    .cards article .actionEv {
-      display: inline;
-      margin-inline-start: auto;
-    }
+  :global(.hu-focused-actions) > summary {
+    padding: 4px 0;
+    cursor: pointer;
+    font-size: 12px;
   }
 
-  @container combo-grid (min-width: 460px) and (min-height: 345px) {
-    :global(.hu-inspector) .cards:global([data-count="12"]) article .actions {
-      display: grid !important;
-    }
-  }
-
-  @container combo-grid (max-height: 439px) {
-    .cards:global([data-count="12"]) article .actions .action {
-      padding-block: 1px;
-      font-size: 11px;
+  @container combo-inspector (max-width: 420px) {
+    .cards > article {
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .cards:global([data-count="12"]) article .actions .actionEv {
-      display: none;
+    .inspect {
+      grid-column: 1;
+      grid-row: 2;
+      justify-self: start;
+    }
+
+    .metrics {
+      grid-row: 3;
+    }
+
+    .mix {
+      grid-row: 4;
     }
   }
 
-  @container combo-grid (min-width: 640px) and (min-height: 365px) {
-    .cards article .actionLabel small {
-      display: block;
+  @container combo-inspector (max-width: 290px) {
+    .cards {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 }

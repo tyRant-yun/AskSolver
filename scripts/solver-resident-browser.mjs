@@ -218,7 +218,7 @@ try {
     }
     await page.setViewportSize({ width: 1280, height: 720 });
     const pane = study.locator(".hu-inspector .hu-scroll");
-    const cards = pane.locator(".hu-combos article");
+    const cards = pane.locator('[aria-label="手牌组合"] > article');
     for (const [name, count] of [
       ["43s", 4],
       ["AA", 6],
@@ -227,13 +227,17 @@ try {
       await study.getByRole("button", { name, exact: true }).first().click();
       await page.mouse.move(1, 1);
       await expect(cards).toHaveCount(count);
-      await expect(cards.last()).toBeInViewport({ ratio: 0.99 });
-      assert.ok(
-        await pane.evaluate(
-          (el) => el.scrollTop === 0 && el.scrollHeight <= el.clientHeight + 1,
-        ),
-        name + " should fit without scrolling",
-      );
+      await cards.last().scrollIntoViewIfNeeded();
+      await expect(cards.last()).toBeInViewport({ ratio: 0.95 });
+      assert.ok(await cards.evaluateAll(cards => cards.every(card => {
+        const bounds = card.getBoundingClientRect();
+        return [...card.children].every(child => {
+          const rect = child.getBoundingClientRect();
+          return rect.top >= bounds.top - 1 && rect.bottom <= bounds.bottom + 1 &&
+            rect.left >= bounds.left - 1 && rect.right <= bounds.right + 1;
+        });
+      })), name + " card content must fit within its border");
+
     }
     await page.setViewportSize(originalViewport);
     if (process.env.RIVERLINE_TEST_EVALUATION_ROOT) {

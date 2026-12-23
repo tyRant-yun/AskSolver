@@ -41,6 +41,7 @@
     "benchmark:review:cache": "node --import tsx scripts/af-review-benchmark.ts",
     "components:check": "node scripts/components-check.mjs",
     "e2e:all": "npm run build && node scripts/test-first-round.mjs --suite=all",
+    "e2e:combo-full-preflight": "node --import tsx scripts/check-combo-full-preflight.ts",
     "e2e:compatibility": "npm run build && node scripts/test-first-round.mjs --suite=compatibility",
     "test:pio": "node scripts/test-pio.mjs",
     "test:solver-policy": "node --import tsx --test --test-concurrency=1 tests/policy-live/*.test.ts"

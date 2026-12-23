@@ -59,7 +59,6 @@ import { usePresentationResult, type Presentation } from "./presentation";
 import { usePublishFocus, type Focus } from "./research-focus";
 import { PresentationComparison } from "./PresentationComparison";
 import "./HuResearchWorkbench.css";
-import "./hu-result-combos.css";
 import "./hu-strategy-scope.css";
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition" | "report" | "ev";
@@ -827,54 +826,57 @@ export function HuResearchWorkbench(e: Props) {
           </small>
         )}
       </div>
-      {showActions && picked && !combined && (
-        <table
-          aria-label={
-            e.preflop || strategyOnly
-              ? "关注组合逐行动频率"
-              : "关注组合逐行动频率与 EV"
-          }
-        >
-          <thead>
-            <tr>
-              <th>行动</th>
-              <th>单手频率</th>
-              {!e.preflop && !strategyOnly && <th>行动 EV</th>}
-            </tr>
-          </thead>
-          <tbody>
-            {actionDisplayOrder(e.actions).map(({ action, index }) => (
-              <tr key={action}>
-                <td>
-                  <span
-                    style={{
-                      borderLeft: `4px solid ${actionColor(action, e.actions)}`,
-                      paddingLeft: 4,
-                    }}
-                  >
-                    {actionLabel(action, e.sizeContext)}
-                  </span>
-                </td>
-                <td className="rl-frequency">
-                  {picked.allocation?.[index] != null &&
-                    Number.isFinite(picked.allocation[index]) && (
-                      <i
-                        aria-hidden="true"
-                        style={{
-                          background: actionColor(action, e.actions),
-                          width: picked.allocation[index] * 100 + "%",
-                        }}
-                      />
-                    )}
-                  {Cs(picked.allocation?.[index])}
-                </td>
-                {!e.preflop && !strategyOnly && (
-                  <td>{ws(picked.actionEvBb?.[index])}</td>
-                )}
+      {showActions && picked && (
+        <details className="hu-focused-actions">
+          <summary>关注组合 · 逐行动详情</summary>
+          <table
+            aria-label={
+              e.preflop || strategyOnly
+                ? "关注组合逐行动频率"
+                : "关注组合逐行动频率与 EV"
+            }
+          >
+            <thead>
+              <tr>
+                <th>行动</th>
+                <th>单手频率</th>
+                {!e.preflop && !strategyOnly && <th>行动 EV</th>}
               </tr>
-            ))}
-          </tbody>
-        </table>
+            </thead>
+            <tbody>
+              {actionDisplayOrder(e.actions).map(({ action, index }) => (
+                <tr key={action}>
+                  <td>
+                    <span
+                      style={{
+                        borderLeft: `4px solid ${actionColor(action, e.actions)}`,
+                        paddingLeft: 4,
+                      }}
+                    >
+                      {actionLabel(action, e.sizeContext)}
+                    </span>
+                  </td>
+                  <td className="rl-frequency">
+                    {picked.allocation?.[index] != null &&
+                      Number.isFinite(picked.allocation[index]) && (
+                        <i
+                          aria-hidden="true"
+                          style={{
+                            background: actionColor(action, e.actions),
+                            width: picked.allocation[index] * 100 + "%",
+                          }}
+                        />
+                      )}
+                    {Cs(picked.allocation?.[index])}
+                  </td>
+                  {!e.preflop && !strategyOnly && (
+                    <td>{ws(picked.actionEvBb?.[index])}</td>
+                  )}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </details>
       )}
       <HuComboCards
         items={items}

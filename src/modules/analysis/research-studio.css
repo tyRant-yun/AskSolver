@@ -938,28 +938,6 @@
       & .hu-players button small {
         font-size: 12px !important;
       }
-      & .hu-combos[data-live] article > span {
-        font-size: 12px !important;
-      }
-      & .hu-combos[data-live] article > button {
-        font-weight: 600 !important;
-      }
-      & .hu-combos[data-live] article:has(button) {
-        position: relative;
-      }
-      & .hu-combos[data-live] article > button::after {
-        content: "";
-        position: absolute;
-        inset: 0;
-        border-radius: 4px;
-      }
-      & .hu-combos[data-live] article > button:focus-visible::after {
-        outline: 2px solid var(--hu-focus);
-        outline-offset: -2px;
-      }
-      & .hu-combos[data-live] article > button:hover {
-        text-decoration: underline !important;
-      }
       & .hu-inspector-label {
         margin: 0 0 7px !important;
       }
@@ -999,7 +977,7 @@
           font-weight: 500 !important;
         }
       }
-      & .hu-inspector :is(.hu-combos, .hu-combo-values) [data-suit] {
+      & .hu-inspector .hu-combo-values [data-suit] {
         width: 29px !important;
         height: 23px !important;
         font-size: 13px !important;
@@ -1014,59 +992,6 @@
         & > * {
           font: inherit !important;
           font-weight: 700 !important;
-        }
-      }
-      & .hu-combos[data-live] {
-        display: flex !important;
-        flex-direction: column !important;
-        gap: 2px !important;
-        & article {
-          display: flex !important;
-          align-items: center !important;
-          min-height: 32px !important;
-          padding: 3px 5px !important;
-          gap: 7px !important;
-          flex-wrap: nowrap !important;
-          flex-direction: row !important;
-          font-size: 11px !important;
-          border: 0 !important;
-          background: transparent !important;
-          border-radius: 4px !important;
-          & > :first-child {
-            flex: none !important;
-            display: flex !important;
-            gap: 2px !important;
-          }
-          & > span:nth-child(2) {
-            white-space: nowrap !important;
-          }
-          & .hu-inspector-mix {
-            flex: 1 !important;
-            height: 7px !important;
-            min-width: 22px !important;
-          }
-          & button {
-            margin-left: auto !important;
-            width: auto !important;
-            min-height: 24px !important;
-            font-size: 12px !important;
-            padding: 3px !important;
-            background: transparent !important;
-            color: var(--study-text) !important;
-            box-shadow: none !important;
-            border: 0 !important;
-            white-space: nowrap !important;
-          }
-        }
-        & article[data-available="true"] {
-          order: -1 !important;
-        }
-        &
-          article[data-available="true"]:is(
-            :hover,
-            :has(button[aria-pressed="true"])
-          ) {
-          background: var(--rl-shade) !important;
         }
       }
       &.hu-horizontal {
@@ -1327,9 +1252,7 @@
             .hu-players button small,
             .hu-active-node header span,
             .rl-choice small,
-            .rl-actions header,
-            .hu-combos[data-live] article > span,
-            .hu-combos[data-live] article button
+            .rl-actions header
           ) {
           font-size: 13px !important;
         }
@@ -1349,13 +1272,10 @@
         & .hu-board-card [data-suit] {
           font-size: 20px !important;
         }
-        & .hu-inspector :is(.hu-combos, .hu-combo-values) [data-suit] {
+        & .hu-inspector .hu-combo-values [data-suit] {
           font-size: 15px !important;
           width: 34px !important;
           height: 25px !important;
-        }
-        & .hu-inspector .hu-combos[data-live] article {
-          min-height: 34px !important;
         }
         & .rl-choice button:last-child {
           width: 40px;
@@ -1402,9 +1322,6 @@
         }
         & .rl-choice button {
           padding: 4px !important;
-        }
-        & .hu-combos article {
-          gap: 3px !important;
         }
       }
     }

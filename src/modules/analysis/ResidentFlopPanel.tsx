@@ -1,5 +1,7 @@
 import type { DraftUpdate } from "./StudyTreeEditor";
 import type { GpuPlan } from "./gpu-adapter";
+import type { GpuResource } from "../../../contracts/solver/gpu-preflight";
+import { size } from "./study-file-info";
 import { useEffect, useState } from "react";
 import { WorkbenchGuide } from "./WorkbenchGuide";
 import { ResidentProgressPanel } from "./ResidentProgress";
@@ -22,6 +24,14 @@ import {
   residentRanges,
   type ResidentKey,
 } from "./gpu-adapter";
+const resourceLabel: Record<GpuResource["kind"], string> = {
+  vram: "显存预算",
+  commit: "主机可提交内存",
+  encoding: "单个编码任务内存",
+  disk: "目标盘空间",
+  library: "研究库剩余配额",
+};
+
 export function ResidentFlopPanel({
   draft,
   disabled,
@@ -126,7 +136,7 @@ export function ResidentFlopPanel({
         setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
-          r.supported ? "显存预检通过" : "显存不足，请提高预算或缩小树",
+          r.supported ? "预检通过" : "预检未通过",
         );
       } else {
         const started = performance.now();
@@ -299,23 +309,38 @@ export function ResidentFlopPanel({
         <dl className="resource-plan">
           <dt>公共节点</dt>
           <dd>{plan.nodes.toLocaleString()}</dd>
-          <dt>预计显存</dt>
-          <dd>{plan.requiredMiB} MiB</dd>
-          <dt>可用显存预算</dt>
-          <dd>{plan.availableMiB} MiB</dd>
           <dt>{directFull ? "预计 Full 大小" : "预计策略大小"}</dt>
-          <dd>{plan.archiveMiB} MiB</dd>
+          <dd>{size(plan.archiveBytes)}</dd>
         </dl>
       )}
-      {plan && dcfr && (
-        <small>
-          私牌共享与到达缓冲
-          {plan.handSharing
-            ? "节省 " + plan.layoutSavedMiB?.toFixed(1) + " MiB"
-            : "未启用"}
-          {plan.minimumCommitMiB &&
-            " · 编码最低提交余量 " + plan.minimumCommitMiB + " MiB"}
-        </small>
+      {plan && (
+        <table className={s.resources} aria-label="GPU 预检资源">
+          <thead>
+            <tr><th scope="col">资源</th><th scope="col">需要</th><th scope="col">可用 / 上限</th><th scope="col">结果</th></tr>
+          </thead>
+          <tbody>
+            {plan.resources.map(({ kind, requiredBytes, availableBytes }) => {
+              const blocked = requiredBytes > availableBytes;
+              return (
+                <tr key={kind} data-blocked={blocked}>
+                  <th scope="row">{resourceLabel[kind]}</th>
+                  <td title={requiredBytes.toLocaleString() + " B"}>{size(requiredBytes)}</td>
+                  <td title={availableBytes.toLocaleString() + " B"}>{size(availableBytes)}</td>
+                  <td>{blocked ? "不足" : "通过"}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {plan?.workerCommitRejected && !plan.resources.some(
+        (row) => (row.kind === "commit" || row.kind === "encoding") &&
+          row.requiredBytes > row.availableBytes,
+      ) && (
+        <p role="alert">引擎曾因编码内存不足拒绝，本次复测已恢复。请重新预检。</p>
+      )}
+      {plan?.handSharing && dcfr && (
+        <small>私牌共享与到达缓冲节省 {plan.layoutSavedMiB.toFixed(1)} MiB</small>
       )}
       {message && (
         <strong
