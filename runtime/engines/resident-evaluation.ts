@@ -1,7 +1,9 @@
 import {
   aggregateTerminals,
+  attributeTerminals,
   terminalAttributionResult,
 } from "./resident-attribution.ts";
+import { liveStudy } from "./resident-live-values.ts";
 import { execFile } from "node:child_process";
 import { createInterface } from "node:readline";
 import {
@@ -46,14 +48,11 @@ from study.capacity import Budget
 def progress(group):
     print(group or 50, file=sys.stderr, flush=True)
 print(json.dumps(produce(sys.argv[2], sys.argv[3], sys.argv[4], progress=progress,
-    mode="full", budget=Budget(study_bytes=Budget().library_bytes)), allow_nan=False))
+    mode="full", fast_full=True, workers=4,
+    budget=Budget(study_bytes=Budget().library_bytes)), allow_nan=False))
 `;
-const query =
-  bootstrap +
-  `
-from study.stream_reader import StreamStudy
-with StreamStudy(sys.argv[2],sys.argv[3]) as db:
-    path=json.loads(sys.argv[4])
+const queryBody = `
+def query_values(db, path):
     node=db.summary(path)
     rows=[[],[]]
     for seat in (0,1):
@@ -63,7 +62,28 @@ with StreamStudy(sys.argv[2],sys.argv[3]) as db:
             if len(rows[seat])>=part["total"]: break
             if not part["rows"]: raise ValueError("empty page")
     children=db.children(path) if node["kind"]=="chance" else []
-    print(json.dumps(dict(source=db.meta["provenance"],node=node,rows=rows,children=children),allow_nan=False))
+    return dict(source=db.meta["provenance"],node=node,rows=rows,children=children)
+`;
+const query = bootstrap + queryBody + `
+from study.stream_reader import StreamStudy
+with StreamStudy(sys.argv[2], sys.argv[3]) as db:
+    print(json.dumps(query_values(db, json.loads(sys.argv[4])), allow_nan=False))
+`;
+const queryLive = bootstrap + liveStudy + queryBody + `
+with LiveStudy(sys.argv[2], sys.argv[3]) as db:
+    path = json.loads(sys.argv[4])
+    db.prepare_chance_children(path)
+    result = query_values(db, path)
+    db.check_source()
+    print(json.dumps(result, allow_nan=False))
+`;
+const attributeLive = bootstrap + liveStudy + attributeTerminals + `
+with LiveStudy(sys.argv[2], sys.argv[3]) as db:
+    path = json.loads(sys.argv[4])
+    result = attribute(db, path, json.loads(sys.argv[5]))
+    node = db.summary(path)
+    db.check_source()
+    print(json.dumps(dict(source=db.meta["provenance"], node=node, result=result), allow_nan=False))
 `;
 // Detect accidental version drift in the trusted browser preview installation.
 export async function verifySources(root: string) {
@@ -87,8 +107,10 @@ async function invoke(
   code: string,
   args: string[],
   send?: ProgressSink,
+  signal?: AbortSignal,
 ): Promise<unknown> {
   await verifySources(host.evaluationRoot);
+  signal?.throwIfAborted();
   return new Promise((resolve, reject) => {
     const child = execFile(
       host.python,
@@ -103,7 +125,8 @@ async function invoke(
       {
         cwd: host.evaluationRoot,
         windowsHide: true,
-        timeout: code === produce ? 1800000 : code === query ? 30000 : 90000,
+        signal,
+        timeout: code === produce ? 1800000 : code === query ? 30000 : 120000,
         maxBuffer: 16 * 1024 * 1024,
         encoding: "utf8",
       },
@@ -146,6 +169,9 @@ export async function prepareEvaluation(
   r: Receipt,
   send?: ProgressSink,
 ) {
+  // If publication succeeded on an earlier attempt, the caller can still
+  // register the existing archive without rebuilding or overwriting it.
+  if (await evaluationArgs(dir, r, [])) return;
   const temp = join(dir, randomUUID() + ".json");
   const file = join(dir, "values.rls");
   send?.({ stage: "evaluate", rounds: 0, limit: 50 });
@@ -203,6 +229,64 @@ const payload = z.object({
   rows: z.tuple([side, side]),
 });
 type Path = ResidentPage["path"];
+
+// Only wire-sized node reports are kept, never solver planes or derived files.
+// One live evaluator runs at a time per workbench, even across navigation.
+export class ResidentEvCache {
+  private readonly entries = new Map<string, Buffer>();
+  private readonly controller = new AbortController();
+  private bytes = 0;
+  private tail = Promise.resolve();
+  private static readonly budget = 16 * 1024 ** 2;
+  private static readonly maxEntries = 32;
+
+  async read<T>(
+    host: Host, args: string[], kind: "node" | "attribution", schema: z.ZodType<T>,
+    signal?: AbortSignal,
+  ): Promise<T> {
+    signal = signal ? AbortSignal.any([signal, this.controller.signal]) : this.controller.signal;
+    const result = this.tail.then(async () => {
+      signal?.throwIfAborted();
+      const stamp = async () => {
+        const s = await stat(args[0], { bigint: true });
+        check(s.isFile());
+        return [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(":");
+      };
+      const before = await stamp();
+      const key = JSON.stringify([kind, before, ...args]);
+      const cached = this.entries.get(key);
+      if (cached) {
+        this.entries.delete(key);
+        this.entries.set(key, cached);
+        return schema.parse(JSON.parse(cached.toString("utf8")));
+      }
+      const value = schema.parse(await invoke(host, kind === "node" ? queryLive : attributeLive,
+        args, undefined, signal));
+      signal?.throwIfAborted();
+      check(await stamp() === before);
+      const entry = Buffer.from(JSON.stringify(value));
+      if (entry.length <= ResidentEvCache.budget) {
+        while (this.entries.size >= ResidentEvCache.maxEntries ||
+               this.bytes + entry.length > ResidentEvCache.budget) {
+          const oldest = this.entries.entries().next().value!;
+          this.entries.delete(oldest[0]);
+          this.bytes -= oldest[1].length;
+        }
+        this.entries.set(key, entry);
+        this.bytes += entry.length;
+      }
+      return value;
+    });
+    this.tail = result.then(() => {}, () => {});
+    return result;
+  }
+
+  close() {
+    this.controller.abort();
+    this.entries.clear();
+    this.bytes = 0;
+  }
+}
 function close(a: number, b: number) {
   return Math.abs(a - b) <= 2e-5 * Math.max(1, Math.abs(b));
 }
@@ -237,8 +321,13 @@ async function evaluationArgs(dir: string, r: Receipt, path: Path) {
       meta.nodes === r.publicNodes &&
       meta.archiveBytes === (await stat(file)).size,
   );
-  const route = path.map((s) => (s.kind === "deal" ? s.card : s.index));
-  return [file, meta.manifestSha256, JSON.stringify(route)];
+  return [file, meta.manifestSha256, routeArgument(path)];
+}
+function routeArgument(path: Path) {
+  return JSON.stringify(path.map((s) => (s.kind === "deal" ? s.card : s.index)));
+}
+function liveArgs(dir: string, r: Receipt, path: Path) {
+  return [join(dir, "policy.rlp"), r.manifestSha256, routeArgument(path)];
 }
 function verifySource(source: z.infer<typeof payload>["source"], r: Receipt) {
   check(
@@ -260,18 +349,17 @@ export async function readResidentAttribution(
     actionIndex?: number;
     riverCards?: string[];
   },
+  cache: ResidentEvCache,
 ) {
   const args = await evaluationArgs(dir, r, request.path);
-  if (!args) throw Error("CUDA_EVAL_UNAVAILABLE");
-  const { source, node, result } = payload
+  const schema = payload
     .pick({ source: true, node: true })
-    .extend({ result: terminalAttributionResult })
-    .parse(
-      await invoke(host, bootstrap + aggregateTerminals, [
-        ...args,
-        JSON.stringify(request),
-      ]),
-    );
+    .extend({ result: terminalAttributionResult });
+  const options = JSON.stringify({ player: request.player, limit: request.limit,
+    actionIndex: request.actionIndex, riverCards: request.riverCards });
+  const { source, node, result } = args
+    ? schema.parse(await invoke(host, bootstrap + aggregateTerminals, [...args, options]))
+    : await cache.read(host, [...liveArgs(dir, r, request.path), options], "attribution", schema);
   verifySource(source, r);
   if ("error" in result)
     throw Error(
@@ -321,12 +409,15 @@ export async function readEvaluation(
   r: Receipt,
   path: Path,
   p: Position,
+  live?: { cache: ResidentEvCache; signal?: AbortSignal },
 ) {
   const args = await evaluationArgs(dir, r, path);
-  if (!args) return;
-  const { source, node, children, rows } = payload.parse(
-    await invoke(host, query, args),
-  );
+  const { source, node, children, rows } = args
+    ? payload.parse(await invoke(host, query, args, undefined, live?.signal))
+    : live
+      ? await live.cache.read(host, liveArgs(dir, r, path), "node", payload, live.signal)
+      : {};
+  if (!source || !node || !children || !rows) return;
   verifySource(source, r);
   check(
     node.board.join("") === p.board.join("") &&
@@ -427,5 +518,5 @@ export async function readEvaluation(
       );
     }
   }
-  return { values, report, ev: node.ev, studyDigest: args[1] };
+  return { values, report, ev: node.ev, studyDigest: args?.[1] };
 }

@@ -241,26 +241,35 @@ try {
     }
     await page.setViewportSize(originalViewport);
     if (process.env.RIVERLINE_TEST_EVALUATION_ROOT) {
-      const done = page.waitForResponse(
-        (r) => r.url() === api && r.request().postDataJSON().op === "evaluate",
+      const framesOf = async (response) => (await response.text()).trim().split("\n").map((line) => JSON.parse(line));
+      const live = page.waitForResponse(
+        (r) => r.url() === api && r.request().postDataJSON().includeEv === true,
         { timeout: 30000 },
       );
-      await page.getByRole("button", { name: "生成 EV 与报告" }).click();
-      const frames = (await (await done).text())
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line));
+      await page.getByRole("button", { name: "查看节点 EV", exact: true }).first().click();
+      assert.equal((await framesOf(await live)).at(-1).result.evaluationState, "ready");
+      const folder = join(dir, "data", "resident-flop-v1", id);
+      assert.ok(!(await readdir(folder)).some((name) => /^values\.(json|rls)$/.test(name)));
+      const done = page.waitForResponse(
+        (r) => r.url() === api && r.request().postDataJSON().op === "archive",
+        { timeout: 30000 },
+      );
+      await page.getByRole("button", { name: "更多", exact: true }).click();
+      await page.getByRole("button", { name: "归档整树 · S3 Full", exact: true }).click();
+      const frames = await framesOf(await done);
       assert.deepEqual(
         frames.filter((x) => x.progress).map((x) => x.progress.rounds),
         Array.from({ length: 51 }, (_, i) => i),
       );
       assert.equal(frames.at(-1).result.manifest, r.manifestSha256);
+      await expect(page.getByRole("dialog")).toContainText("整树研究档已保存");
+      await page.keyboard.press("Escape");
       await expect(study.locator(".rl-actions")).toContainText("行动 EV", {
         timeout: 15000,
       });
       await expect(study.locator('option[value="strategy-ev"]')).toHaveCount(1);
       // A derived archive with another source digest must never provide EV.
-      const file = join(dir, "data", "resident-flop-v1", id, "values.json");
+      const file = join(folder, "values.json");
       const saved = await readFile(file, "utf8");
       const catalog = await page.request.get(
         new URL("/api/analysis/offline-turn?profile=solutions", api).href,
@@ -344,6 +353,10 @@ try {
       await move(name);
       const res = await response;
       assert.equal(res.status(), 200);
+      if ((res.headers()["content-type"] ?? "").includes("ndjson")) {
+        const events = (await res.text()).trim().split("\n").map((line) => JSON.parse(line));
+        return events.at(-1).result.position;
+      }
       return (await res.json()).position;
     };
     for (const card of ["Qh", "Jc"]) {

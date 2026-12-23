@@ -37,12 +37,14 @@ export function ResidentTools({
   view,
   onOpen,
   onEdit,
+  onArchived,
   current,
   disabled,
 }: {
   view: ResidentStudyView;
   onOpen: (key: ResidentKey) => void;
   onEdit: (draft: StudyDraft) => void;
+  onArchived: () => void;
   current: Omit<Saved, "name" | "note">;
   disabled: boolean;
 }) {
@@ -164,6 +166,23 @@ export function ResidentTools({
                     打开整树研究档
                   </a>
                 )}
+                {!view.evaluation?.studyDigest && view.evaluationState !== "unsupported" && (
+                  <>
+                    <button
+                      disabled={busy}
+                      onClick={() => void run(async () => {
+                        await residentRequest({ op: "archive", id, manifest }, ({ rounds, limit }) =>
+                          setMessage(rounds === limit ? "正在校验并登记整树研究档…" :
+                            `正在归档整树 · ${rounds} / ${limit}`));
+                        onArchived();
+                        return "整树研究档已保存";
+                      })}
+                    >
+                      归档整树 · S3 Full
+                    </button>
+                    <small>创建独立研究档，大树可能新增数 GiB。日常查看 EV 可直接使用节点求值。</small>
+                  </>
+                )}
                 <button
                   disabled={busy}
                   onClick={() =>
@@ -176,7 +195,7 @@ export function ResidentTools({
                     })
                   }
                 >
-                  {busy ? "正在复制研究档…" : "导出研究到本地工作区"}
+                  导出研究到本地工作区
                 </button>
                 <small>
                   包含原始策略和已生成的求值档，可能占用数 GiB 空间。

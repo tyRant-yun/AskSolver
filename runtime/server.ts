@@ -570,7 +570,7 @@ export function startRuntime(
       if (req.url === "/api/analysis/resident-flop") {
         if (!resident) { respond(404,{code:"CUDA_INSTALL_REQUIRED"});return; }
         const stream = req.headers.accept === "application/x-ndjson" && "op" in body &&
-          (body.op === "solve" || body.op === "evaluate" || body.op === "study");
+          (body.op === "solve" || body.op === "evaluate" || body.op === "archive" || body.op === "study");
         const study = stream && body.op === "study" ? new AbortController() : undefined;
         if (study) res.once("close", () => study.abort());
         const emit = (event:unknown) => {

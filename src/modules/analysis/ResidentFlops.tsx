@@ -29,7 +29,6 @@ function ExtraBoards({
   const [busy, setBusy] = useState(false),
     [message, setMessage] = useState("");
   const [prepared, setPrepared] = useState(false);
-  const [values, setValues] = useState(false);
   async function run() {
     setBusy(true);
     let completed = 0;
@@ -69,21 +68,13 @@ function ExtraBoards({
         if (!plan.supported) throw Error(board.join(" ") + " 显存不足");
         info.push(board.join(" ") + " · " + Math.ceil(plan.resources.find(resource => resource.kind === "vram")!.requiredBytes / 2 ** 20) + " MiB");
         if (!prepared) continue;
-        const session = await residentRequest<ResidentKey>(
+        await residentRequest<ResidentKey>(
           { op: "solve", request, originalRanges },
           (p) =>
             setMessage(
               board.join(" ") + " · 求解 " + p.rounds + " / " + p.limit,
             ),
         );
-        if (values)
-          await residentRequest(
-            { op: "evaluate", id: session.id, manifest: session.manifest },
-            (p) =>
-              setMessage(
-                board.join(" ") + " · EV " + p.rounds + " / " + p.limit,
-              ),
-          );
         completed++;
       }
       setMessage(
@@ -112,15 +103,6 @@ function ExtraBoards({
             setText(e.target.value);
           }}
         />
-        <label>
-          <input
-            type="checkbox"
-            checked={values}
-            disabled={busy}
-            onChange={(e) => setValues(e.target.checked)}
-          />
-          同时生成 EV 与报告
-        </label>
         <button disabled={!text.trim() || busy} onClick={() => void run()}>
           {prepared ? "按顺序补算" : "预检牌面"}
         </button>
@@ -146,6 +128,7 @@ export function ResidentFlops({ view, path }: Context) {
           id: item.solution.id,
           manifest: item.solution.contentHash,
           path: route,
+          includeEv: true,
         });
         const p = v.position,
           actor = p.actor;

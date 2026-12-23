@@ -37,6 +37,7 @@ import {
   prepareEvaluation,
   readEvaluation,
   readResidentAttribution,
+  ResidentEvCache,
 } from "./resident-evaluation.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -673,11 +674,12 @@ const command = z.discriminatedUnion("op", [
     .strict(),
   z
     .object({
-      op: z.literal("evaluate"),
+      op: z.literal("archive"),
       id: z.string().uuid(),
       manifest: digest,
     })
     .strict(),
+  z.object({ op: z.literal("evaluate"), id: z.string().uuid(), manifest: digest }).strict(),
   z.object({ op: z.literal("catalog") }).strict(),
   z
     .object({
@@ -685,6 +687,7 @@ const command = z.discriminatedUnion("op", [
       id: z.string().uuid(),
       manifest: digest,
       path: pathSchema,
+      includeEv: z.boolean().optional(),
     })
     .strict(),
   z
@@ -947,6 +950,7 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
   equityPending?: boolean;
   evaluation?: Awaited<ReturnType<typeof readEvaluation>>;
   evaluationState: "unsupported" | "available" | "ready" | "invalid";
+  evaluationPending?: true;
 };
 
 // RLP remains immutable. The optional fixed-policy study has its own receipt.
@@ -955,6 +959,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
   let reader: ReturnType<typeof residentReader> | undefined;
   const pages = new Map<string, ResidentPage>();
   const equities = new Map<string, NonNullable<Awaited<ReturnType<typeof readResidentEquity>>>>();
+  const liveEv = new ResidentEvCache();
   let equityJob: Promise<unknown> | undefined;
   function sessionFor(archive: string, manifest: string) {
     if (
@@ -1099,9 +1104,9 @@ export function residentApi(install: Installation, workspace: string, registerSt
       }
       if (cmd.op === "attribute") {
         if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
-        return await readResidentAttribution(host, dir, r, cmd);
+        return await readResidentAttribution(host, dir, r, cmd, liveEv);
       }
-      if (cmd.op === "evaluate") {
+      if (cmd.op === "archive" || cmd.op === "evaluate") {
         if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
         await prepareEvaluation(host, dir, r, send);
         await registerStudy?.(dir);
@@ -1152,16 +1157,28 @@ export function residentApi(install: Installation, workspace: string, registerSt
       let result: ResidentStudyView = { ...base, evaluationState: "unsupported" };
       if (host) {
         try {
-          const evaluation = await readEvaluation(host, dir, r, cmd.path, position);
+          let evaluation = await readEvaluation(host, dir, r, cmd.path, position);
+          if (!evaluation && cmd.includeEv) {
+            if (study) {
+              study.signal.throwIfAborted();
+              study.ready({ ...base, evaluationState: "available", evaluationPending: true,
+                ...(position.hasShowdownEquity ? { equityPending: true } : {}) });
+              busy = false;
+              locked = false;
+            }
+            evaluation = await readEvaluation(host, dir, r, cmd.path, position,
+              { cache: liveEv, signal: study?.signal });
+          }
           result = { ...base, evaluation, evaluationState: evaluation ? "ready" : "available" };
         } catch {
+          study?.signal.throwIfAborted();
           result = { ...base, evaluationState: "invalid" };
         }
       }
       if (!position.hasShowdownEquity) return result;
       const cached = equities.get(key);
       if (cached) return { ...result, position: withResidentEquity(position, cached) };
-      if (study && position.board.length < 5) {
+      if (study && locked && position.board.length < 5) {
         study.signal.throwIfAborted();
         study.ready({ ...result, equityPending: true });
         // The native reader is done. Equity runs independently and must not
@@ -1186,5 +1203,8 @@ export function residentApi(install: Installation, workspace: string, registerSt
       if (locked) busy = false;
     }
   };
-  return Object.assign(api, { close: () => reader?.close() });
+  return Object.assign(api, { close: () => {
+    liveEv.close();
+    return reader?.close();
+  } });
 }
