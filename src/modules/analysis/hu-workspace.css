@@ -363,12 +363,6 @@
       flex-wrap: nowrap;
       gap: 2px;
     }
-    & .hu-combos article[data-available="true"] {
-      order: -1;
-    }
-    & .hu-combos article:not([data-available="true"]) {
-      align-content: center;
-    }
     &
       .hu-main-matrix
       > [aria-label="真实结果矩阵"][data-matrix-metric="strategy"]
@@ -425,27 +419,6 @@
     & .hu-inspector table[aria-label*="逐行动"] :is(th, td):not(:first-child) {
       text-align: right;
       white-space: nowrap;
-    }
-    & .hu-combos {
-      gap: 5px;
-      margin-top: 10px;
-    }
-    & .hu-combos article {
-      border-color: var(--rl-hair) !important;
-      padding: 6px;
-      gap: 5px;
-    }
-    & .hu-combos article:has([aria-pressed="true"]) {
-      border-color: var(--hu-focus) !important;
-      background: var(--hu-selected) !important;
-    }
-    & .hu-combos article:not(:has(button)) {
-      display: flex;
-      flex-direction: row;
-      align-items: center;
-      flex-wrap: wrap;
-      font-size: 11px;
-      color: var(--study-muted) !important;
     }
   }
 }
@@ -509,29 +482,6 @@
       & .hu-combo-values {
         margin-top: 3px;
         padding: 5px 7px;
-      }
-      & .hu-combos {
-        gap: 4px;
-        margin-top: 5px;
-      }
-      & .hu-combos article {
-        padding: 4px;
-        gap: 2px;
-      }
-      & .hu-combos article[data-available="false"] {
-        flex-wrap: nowrap;
-        font-size: 10px;
-      }
-      & .hu-combos article[data-available="true"] {
-        display: grid;
-        grid-template-columns: auto 1fr;
-        align-items: center;
-      }
-      &
-        .hu-combos
-        article[data-available="true"]
-        :is(.hu-inspector-mix, button) {
-        grid-column: 1/-1;
       }
       & .hu-inspector table[aria-label*="逐行动"] :is(th, td) {
         padding: 4px 3px;

@@ -162,7 +162,7 @@ const selected = process.argv[2] || "all";
         await expect(
           inspector.getByText("AKs · 具体手牌", { exact: true }),
         ).toBeVisible();
-        await expect(inspector.locator(".hu-combos article")).toHaveCount(4);
+        await expect(inspector.locator('[aria-label="手牌组合"] > article')).toHaveCount(4);
         await expect(
           inspector.locator(".hu-inspector-mix").first(),
         ).toBeVisible();
@@ -248,7 +248,7 @@ const selected = process.argv[2] || "all";
 
         assert.equal(await shell.locator(".hu-path").innerText(), beforePath);
         await right("组合").click();
-        await expect(inspector.locator(".hu-combos article")).toHaveCount(4);
+        await expect(inspector.locator('[aria-label="手牌组合"] > article')).toHaveCount(4);
         await layout();
       }
       if (["all", "range", "visual"].includes(selected)) {

@@ -233,3 +233,24 @@
 @media (max-width: 700px) {
   .output { grid-template-columns: 1fr; }
 }
+
+.resources {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.resources :is(th, td) {
+  padding: 4px;
+  text-align: right;
+}
+
+.resources th:first-child {
+  text-align: left;
+}
+
+.resources tr[data-blocked="true"] > :is(th, td:last-child) {
+  color: var(--study-danger, #b44723);
+  font-weight: 700;
+}

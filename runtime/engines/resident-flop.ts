@@ -1,5 +1,6 @@
+import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { verifySources } from "./resident-evaluation.ts";
-import { checkCapacity, fullPlan, fullFields, verifyDirect, publishFull, type FullLibrary } from "./resident-full.ts";
+import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, publishFull, type FullLibrary } from "./resident-full.ts";
 import { rm } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
@@ -731,7 +732,7 @@ async function estimate(
   raw: unknown,
   folder: string,
   full?: FullLibrary,
-) {
+): Promise<GpuPlan> {
   const plan = freezeResidentFlop(raw);
   if (!install.sourceCommit || plan.averageStorage)
     throw Error("CUDA_SCHEDULE_UNAVAILABLE");
@@ -740,20 +741,47 @@ async function estimate(
   const file = join(folder, randomUUID() + ".json");
   await writeFile(file, plan.wire, { flag: "wx" });
   try {
-    const rawReply = await call(
-      install,
-      plan.timeout,
-      "preflight",
-      file,
-      ...layoutArgs(plan.algorithm),
-      ...(full ? ["--direct-full"] : []),
-      "--cap",
-      String(plan.vramCapBytes),
-      "--timeout",
-      String(plan.timeout),
-    );
+    const probe = (operation: "preflight" | "plan", direct: boolean) =>
+      call(
+        install, plan.timeout, operation, file,
+        ...layoutArgs(plan.algorithm),
+        ...(direct ? ["--direct-full"] : []),
+        "--cap", String(plan.vramCapBytes),
+        "--timeout", String(plan.timeout),
+      );
+    let rawReply;
+    let rejectedCommit: { budget: z.infer<typeof fullBudget>; available: number } | undefined;
+    try {
+      rawReply = await probe("preflight", !!full);
+    } catch (error) {
+      if (!full || !(error instanceof Error) || error.message !== "CUDA_FULL_MEMORY") throw error;
+      // The pinned worker checks host commit before opening CUDA and returns
+      // no measurements on this branch. Measure the same training layout
+      // using RLP admission and recover the Full estimate without training.
+      const diagnostic = z.object({
+        fullPlan: fullBudget,
+        inputSha256: digest,
+        publicNodes: positive,
+        estimatedGpuBufferBytes: positive,
+      }).parse(await probe("plan", true));
+      rawReply = await probe("preflight", false);
+      if (
+        diagnostic.inputSha256 !== plan.inputSha256 ||
+        diagnostic.publicNodes !== rawReply.publicNodes ||
+        diagnostic.estimatedGpuBufferBytes !== rawReply.estimatedGpuBufferBytes
+      ) throw Error("CUDA_PREFLIGHT_REJECTED");
+      const { stdout } = await run(install.python, [
+        "-I", "-B", "-c",
+        "import sys; sys.path.insert(0, sys.argv[1]); from monitor import memory; print(memory()['commit'])",
+        dirname(install.worker),
+      ], { windowsHide: true, timeout: 5000, encoding: "utf8" });
+      rejectedCommit = {
+        budget: diagnostic.fullPlan,
+        available: z.number().int().nonnegative().parse(Number(stdout.trim())),
+      };
+    }
     const result = rawReply.ok
-      ? residentAdmission(rawReply, plan, !!full)
+      ? residentAdmission(rawReply, plan, !!full && !rejectedCommit)
       : preflight
           .extend({
             availableBytes: z.number().int(),
@@ -773,26 +801,27 @@ async function estimate(
       !result.fp32TableBytes
     )
       throw Error("CUDA_PREFLIGHT_REJECTED");
-    const budget = full ? z.object(fullPlan).parse(rawReply) : undefined;
-    if (full && budget)
-      checkCapacity(full.catalog.library, budget.fullPlan.archiveBytes);
+    const measured = full && !rejectedCommit ? z.object(fullPlan).parse(rawReply) : undefined;
+    const budget = rejectedCommit?.budget ?? measured?.fullPlan;
+    const resources: GpuResource[] = [{
+      kind: "vram",
+      requiredBytes: result.estimatedGpuBufferBytes + result.runtimeMarginBytes,
+      availableBytes: Math.max(0, available),
+    }];
+    if (full && budget) resources.push(...fullResources(
+      budget,
+      rejectedCommit?.available ?? measured!.hostAvailable.commit,
+      full.catalog.library,
+    ));
     return {
-      supported: rawReply.ok === true,
+      supported: rawReply.ok === true && !rejectedCommit &&
+        gpuResourcesFit(resources),
       layoutSavedMiB: (result.layoutSelection?.netBytesSaved ?? 0) / MiB,
       handSharing: !!result.trainingLayout?.riverHandMapping,
-      minimumCommitMiB: budget
-        ? Math.ceil(
-            (budget.fullPlan.taskBytes + budget.fullPlan.reserveBytes) / MiB,
-          )
-        : undefined,
       nodes: result.publicNodes,
-      availableMiB: Math.max(0, Math.floor(available / MiB)),
-      requiredMiB: Math.ceil(
-        (result.estimatedGpuBufferBytes + result.runtimeMarginBytes) / MiB,
-      ),
-      archiveMiB: Math.ceil(
-        (budget?.fullPlan.archiveBytes ?? result.fp32TableBytes / 2) / MiB,
-      ),
+      resources,
+      archiveBytes: budget?.archiveBytes ?? result.fp32TableBytes / 2,
+      ...(rejectedCommit ? { workerCommitRejected: true } : {}),
     };
   } finally {
     await unlink(file);

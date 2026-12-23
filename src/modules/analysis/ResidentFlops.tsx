@@ -1,3 +1,4 @@
+import type { GpuPlan } from "../../../contracts/solver/gpu-preflight";
 import { useState } from "react";
 import type { ResidentStudyView } from "../../../runtime/engines/resident-flop";
 import type { TurnPath } from "../../../contracts/solver/turn";
@@ -64,12 +65,9 @@ function ExtraBoards({
           view.algorithm === "DCFR",
           view.targetHalfPct?.toString() ?? "",
         );
-        const plan = await residentRequest<{
-          supported: boolean;
-          requiredMiB: number;
-        }>({ op: "plan", request });
+        const plan = await residentRequest<GpuPlan>({ op: "plan", request });
         if (!plan.supported) throw Error(board.join(" ") + " 显存不足");
-        info.push(board.join(" ") + " · " + plan.requiredMiB + " MiB");
+        info.push(board.join(" ") + " · " + Math.ceil(plan.resources.find(resource => resource.kind === "vram")!.requiredBytes / 2 ** 20) + " MiB");
         if (!prepared) continue;
         const session = await residentRequest<ResidentKey>(
           { op: "solve", request, originalRanges },

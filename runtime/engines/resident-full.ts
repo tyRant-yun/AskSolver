@@ -1,3 +1,4 @@
+import { gpuResourcesFit, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { isDeepStrictEqual } from "node:util";
 import { basename, join } from "node:path";
 import { readdirSync, statfsSync } from "node:fs";
@@ -33,12 +34,13 @@ const phase = z.object({
   localPeak: count,
   nonlocalPeak: bytes,
 });
+export const fullBudget = z.object({
+  archiveBytes: count,
+  reserveBytes: count,
+  taskBytes: count,
+});
 export const fullPlan = {
-  fullPlan: z.object({
-    archiveBytes: count,
-    reserveBytes: count,
-    taskBytes: count,
-  }),
+  fullPlan: fullBudget,
   encoderSha256: studyDigest,
   hostAvailable: z.object({ commit: bytes, ram: bytes }),
 };
@@ -140,13 +142,33 @@ export type FullLibrary = {
   acquire: (dir: string) => () => void;
   open: (digest: string) => Promise<void>;
 };
-export function checkCapacity(library: string, estimate: number) {
+function archiveResources(library: string, requiredBytes: number): GpuResource[] {
   const disk = statfsSync(library);
   const used = readdirSync(library).reduce(
-    (n, f) => n + regular(join(library, f)),
+    (total, file) => total + regular(join(library, file)),
     0,
   );
-  if (estimate > Math.min(cap - used, disk.bavail * disk.bsize))
+  return [
+    { kind: "disk", requiredBytes, availableBytes: disk.bavail * disk.bsize },
+    { kind: "library", requiredBytes, availableBytes: Math.max(0, cap - used) },
+  ];
+}
+
+export function fullResources(
+  budget: z.infer<typeof fullBudget>,
+  availableCommit: number,
+  library: string,
+): GpuResource[] {
+  return [
+    { kind: "commit", requiredBytes: budget.taskBytes + budget.reserveBytes, availableBytes: availableCommit },
+    // Matches the worker admission limit for a single export task.
+    { kind: "encoding", requiredBytes: budget.taskBytes, availableBytes: 5632 * 2 ** 20 },
+    ...archiveResources(library, budget.archiveBytes),
+  ];
+}
+
+export function checkCapacity(library: string, estimate: number) {
+  if (!gpuResourcesFit(archiveResources(library, estimate)))
     throw Error("CUDA_FULL_DISK");
 }
 
