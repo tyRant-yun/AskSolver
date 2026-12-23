@@ -718,7 +718,7 @@ export async function runProductCli(args:string[], requireIndependent=false, pac
       void runtime.close().then(()=>process.exit(1));
     }
   });
-  console.log("Riverline 本地分析运行时已启动");
+  console.log("AskSolver 本地分析运行时已启动");
   let closing=false;
   const shutdown=()=>{
     if(closing) return;
@@ -744,7 +744,7 @@ const localEntry = fileURLToPath(import.meta.url);
 // The desktop bundle imports this module as server.mjs and owns startup itself.
 if (extname(localEntry) === ".ts" && process.argv[1] && resolve(process.argv[1]) === localEntry) {
   void runProductCli(process.argv.slice(2)).catch(error => {
-    console.error(error instanceof Error ? error.message : "Riverline runtime failed to start");
+    console.error(error instanceof Error ? error.message : "AskSolver runtime failed to start");
     process.exitCode = 1;
   });
 }

@@ -525,7 +525,7 @@ export function PlayPage() {
     );
     const link = document.createElement("a");
     link.href = url;
-    link.download = "riverline-hands-backup.json";
+    link.download = "asksolver-hands-backup.json";
     link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }

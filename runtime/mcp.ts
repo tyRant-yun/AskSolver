@@ -1,3 +1,4 @@
+import { projectEnv } from "./project-env.ts";
 import { Server } from "@modelcontextprotocol/sdk/server/index.js";
 import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js";
 import {
@@ -14,7 +15,7 @@ import {
   gameTools,
   type GameTool,
 } from "../src/modules/play/domain.ts";
-const address = process.env.RIVERLINE_RUNTIME ?? "http://127.0.0.1:5174";
+const address = projectEnv("RUNTIME") ?? "http://127.0.0.1:5174";
 if (!/^http:\/\/127\.0\.0\.1:\d+$/.test(address))
   throw Error("只允许连接本机分析运行时");
 async function request(path: string, body: unknown) {
@@ -42,7 +43,7 @@ async function request(path: string, body: unknown) {
   }
 }
 const server = new Server(
-  { name: "riverline-analysis", version: "0.4.0" },
+  { name: "asksolver-analysis", version: "0.4.0" },
   { capabilities: { tools: {}, resources: {} } },
 );
 server.setRequestHandler(ListToolsRequestSchema, async () => ({

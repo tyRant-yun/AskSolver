@@ -36,7 +36,7 @@ internal sealed class DesktopUpdates {
                uri.Host!="release-assets.githubusercontent.com" && uri.Host!="objects.githubusercontent.com"))
                 throw new InvalidDataException();
             var request=(HttpWebRequest)WebRequest.Create(uri);
-            request.UserAgent="Riverline-Windows-Update/1";
+            request.UserAgent="AskSolver-Windows-Update/1";
             request.AllowAutoRedirect=false;
             request.Timeout=12000;request.ReadWriteTimeout=15000;
             using(var response=(HttpWebResponse)request.GetResponse()) {

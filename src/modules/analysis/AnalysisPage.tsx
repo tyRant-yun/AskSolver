@@ -547,7 +547,7 @@ export function AnalysisPage() {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "riverline-s1-backup.json";
+    a.download = "asksolver-s1-backup.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
@@ -662,7 +662,7 @@ export function AnalysisPage() {
       <aside className={s.sidebar}>
         <a className={s.brand} href="/solver">
           <img src="/asksolver.svg" alt="" />
-          riverline<span>ANALYSIS LAB · S1</span>
+          AskSolver<span>ANALYSIS LAB · S1</span>
         </a>
         <span className={s.eyebrow}>研究 · 范围与 Solver</span>
         <h2>

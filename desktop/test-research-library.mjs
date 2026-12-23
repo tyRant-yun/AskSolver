@@ -108,7 +108,7 @@ try {
     .waitFor();
   const conf = JSON.parse(
     await page.getByLabel("MCP 配置", { exact: true }).inputValue(),
-  ).mcpServers.riverline;
+  ).mcpServers.asksolver;
   assert.equal(
     resolve(conf.command).toLowerCase(),
     join(payload, "node.exe").toLowerCase(),

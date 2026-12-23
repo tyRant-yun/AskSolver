@@ -115,7 +115,7 @@ export function HandRecordsDrawer({
       );
       const a = document.createElement("a");
       a.href = url;
-      a.download = "riverline-hands.json";
+      a.download = "asksolver-hands.json";
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
