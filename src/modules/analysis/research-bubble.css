@@ -197,19 +197,17 @@
   }
   &#rl-research-assistant button.rl-tutor-launch:enabled {
     position: relative;
-    background: radial-gradient(
-      circle at 70% 20%,
-      #109988,
-      #10374d 75%
-    ) !important;
-    color: white !important;
-    border: 2px solid var(--study-panel) !important;
-    box-shadow: 0 4px 18px #05273544;
-    & .rl-brand {
-      width: 41px;
-      height: 41px;
-      padding: 0;
-      background: none;
+    background: light-dark(#fff2ed, #412b2a) !important;
+    color: light-dark(#b84430, #ff9b86) !important;
+    border: 1px solid light-dark(#e7b3a9, #80564f) !important;
+    box-shadow: 0 3px 10px light-dark(#6d302323, #0005);
+    &:hover {
+      background: light-dark(#f9e2da, #54332f) !important;
+      border-color: currentColor !important;
+    }
+    & .rl-coach-mark {
+      width: 34px;
+      height: 34px;
     }
     & span {
       position: absolute;
