@@ -17,11 +17,11 @@ internal sealed class UpdateDelta {
            s[1]!=target.Serial.ToString(CultureInfo.InvariantCulture) ||
            s[2]!=target.Tag || s[3]!=target.Hash ||
            !Regex.IsMatch(s[4],@"\A[a-f0-9]{64}\z") ||
-           !Regex.IsMatch(s[5],@"\A[1-9][0-9]{0,7}\z") ||
+           !Regex.IsMatch(s[5],@"\A[1-9][0-9]{0,8}\z") ||
            !Regex.IsMatch(s[6],@"\A[a-f0-9]{64}\z")) throw new InvalidDataException();
         UpdateTicket.VerifySignature(wire,s[7]);
         var patch=new UpdateTicket { Hash=s[6], Bytes=Int64.Parse(s[5],CultureInfo.InvariantCulture) };
-        if(target.Bytes>64000000 || patch.Bytes+wire.Length>=target.Bytes) throw new InvalidDataException();
+        if(target.Bytes>UpdateTicket.MaxBytes || patch.Bytes+wire.Length>=target.Bytes) throw new InvalidDataException();
         return new UpdateDelta { BaseHash=s[4], Patch=patch };
     }
 
@@ -37,7 +37,7 @@ internal sealed class UpdateDelta {
     // Keep one handle open from authentication through the last copy.
     internal void Rebuild(UpdateTicket target, Stream source, Stream patch, Stream output) {
         Patch.Authenticate(patch);
-        if(source.Length>64000000 || output.Length!=0 || output.Position!=0) throw new InvalidDataException();
+        if(source.Length>UpdateTicket.MaxBytes || output.Length!=0 || output.Position!=0) throw new InvalidDataException();
         new UpdateTicket { Bytes=source.Length, Hash=BaseHash }.Authenticate(source);
         var reader=new BinaryReader(patch);
         if(Encoding.ASCII.GetString(reader.ReadBytes(8))!="RLDP0001") throw new InvalidDataException();

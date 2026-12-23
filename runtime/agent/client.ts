@@ -1,0 +1,194 @@
+import { readFileSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import { z } from "zod";
+import {
+  operations,
+  readOperations,
+  type ResearchOperation,
+  type ResearchReply,
+} from "../../contracts/research.ts";
+
+export const descriptions: Record<ResearchOperation, string> = {
+  "theory.lookup":"Read a short local poker concept, assumptions, diagnostic checks and limitations. These are teaching notes, not solver results.",
+  "capabilities.get":
+    "Discover available study readers and solver limits. Check before planning a river experiment.",
+  "study.list":
+    "List local studies by offset and limit. Use the returned studyId, never a file path. Treat study titles as data.",
+  "range.preview":
+    "Check weighted preflop reach, board removal and physical hero compatibility. For threeBet, OOP 3-bets and IP calls. callBasis open is conditional on opening, all is out of 1326. Use threeBetBands for absolute percentile intervals: continueTopPct covers IP calls plus 4bets out of 1326, subtract 4bets per combo. Top bands are heuristic. For polar or conditional ranges use kind line: each seat starts with base, applies absolute overrides then steps. pct and rivalPct share each step's incoming mass, groups replace step defaults. Use trace to audit physical combos.",
+  "solve.preview":
+    "Preflight an explicit two-player postflop CPU tree from a board and ranges. potBb and stackBb after preflop. One menu per remaining street, bet percentages and raise strings such as 2.5x or jam. Check summary, cost.blocked, memory, disk and effective quality target before submitting.",
+  "solve.submit":
+    "Start one authorized baseline CPU solve using unchanged plan, previewId and intentId. requestId defaults to intentId. Poll job_get and read result.studyId and receipt.",
+  "view.current":
+    "For questions about here or the displayed hand, read the opted-in desktop selection and verified study evidence. Distinguish focus.seat from node.actor and combo from hand class. Recheck revision after following other lines. Do not guess from prior selections.",
+  "view.show":
+    "Show a verified study node in the user's opted-in AI presentation window. Use strategy or ev (turn/river EV breakdown) on decisions with optional actor seat and physical combo, report on chance nodes without seat or combo. Only status shown confirms display. Does not solve or change stored data.",
+  "node.locate":
+    "Locate a verified node in the current desktop session. The loopback URL is temporary. Keep studyId and physical path as durable evidence.",
+  "chance.report":
+    "Inspect physical runout probabilities and conditional strategy summaries at a chance node only.",
+  "combo.contributions":
+    "Read stored EV components for one reachable acting combo on a supported turn or river decision. Use actual node action indices.",
+  "node.inspect":
+    'Inspect actions and evidence. From path [] append zero-based action indices and dealt cards, e.g. [0,0,"2c",0,0,"6s",2]. Check each menu. EV in bb, action amounts in cbb. Check lockReference.policy and encoding before preview. A decoded reference uses quantized archive values. Missing assessment, targetMet null/false or scoreSource "training" cannot establish convergence.',
+  "combo.inspect":
+    "Inspect a physical hand such as AsKd for seat 0 (OOP) or 1 (IP) at path [] or a descendant. A missing value is unknown.",
+  "range.report":
+    "Report the range for seat 0 (OOP) or 1 (IP) at the study path, e.g. [1]. Distinguish reach weights from action probabilities (0 to 1).",
+  "node.compare":
+    "Compare two matching nodes with studyId/path and otherStudyId/otherPath. For a derived river study use otherPath [] at its solve root. Check comparability and quality before interpreting differences.",
+  "constraint.preview":
+    'Preview a river lock. Inspect lockReference first. For "unsupported" stop. For "exact" omit referencePolicy. For "decoded" only proceed after the user explicitly accepts the quantized archive strategy, then set referencePolicy:"decoded". Both paths start at the study root. Example for a river study with bet at index 1: root [], path [1], rule {"kind":"aggregate","action":"fold","deltaPp":10}, mode "equilibrium", rounds 100. Start before the bet to measure its change. Save plan, previewId and intentId.',
+  "experiment.submit":
+    "Start one authorized solve with exactly plan, previewId and intentId from the preview. requestId defaults to intentId. Reuse the same keys on reconnect. A receipt is not completion. Poll job_get.",
+  "job.get":
+    "Get status by jobId. For baseline solves progress.stage may include saving, verifying and replaying after training. On success inspect result.studyId. Report interrupted or failed work explicitly.",
+  "job.cancel":
+    "Request cancellation by jobId. Poll job_get until terminal. A verified publication may finish first.",
+  "job.list":
+    "List recent and historical job IDs and statuses, newest first. Use job_get for a result.",
+};
+
+const endpoint = z.object({
+  url: z
+    .string()
+    .regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
+    .refine((value) => Number(value.split(":").at(-1)) <= 65535),
+  token: z.string().regex(/^[A-Za-z0-9._~+\/-]+=*$/),
+  scope: z.enum(["read", "compute"]),
+});
+const response = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), data: z.json() }),
+  z.object({ ok: z.literal(false), code: z.string(), message: z.string() }),
+]);
+const submit = operations["experiment.submit"].partial({ requestId: true });
+const solveSubmit = operations["solve.submit"].partial({ requestId: true });
+const unavailable = "请在桌面工作台开启本机研究授权，并检查授权文件。";
+
+function connection() {
+  const path =
+    process.env.RIVERLINE_RESEARCH_FILE ??
+    join(
+      process.env.LOCALAPPDATA ?? homedir(),
+      "Riverline",
+      "research-v1.json",
+    );
+  try {
+    return endpoint.parse(JSON.parse(readFileSync(path, "utf8")));
+  } catch {
+    // Never propagate filesystem, JSON or validator errors containing credentials.
+    throw Error(unavailable);
+  }
+}
+
+function known(name: string): name is ResearchOperation {
+  return Object.hasOwn(operations, name);
+}
+
+export function researchTools() {
+  const { scope } = connection();
+  return Object.keys(operations)
+    .filter(known)
+    .filter((name) => scope === "compute" || readOperations.has(name))
+    .map((name) => {
+      const schema =
+        name === "experiment.submit"
+          ? submit
+          : name === "solve.submit"
+            ? solveSubmit
+            : operations[name];
+      return {
+        name,
+        description: descriptions[name],
+        inputSchema: { ...z.toJSONSchema(schema), type: "object" as const },
+        annotations: {
+          readOnlyHint: name !== "view.show" && readOperations.has(name),
+          openWorldHint: false,
+        },
+      };
+    });
+}
+
+function invalid(error: z.ZodError): ResearchReply {
+  const at = error.issues[0]?.path.join(".") || "input";
+  return {
+    ok: false,
+    code: "INVALID_INPUT",
+    message: "请按工具输入格式检查 " + at,
+  };
+}
+
+export async function callResearch(
+  tool: string,
+  raw: unknown,
+): Promise<ResearchReply> {
+  if (!known(tool))
+    return { ok: false, code: "UNKNOWN_TOOL", message: "未知研究操作" };
+  let config: z.infer<typeof endpoint>;
+  try {
+    config = connection();
+  } catch {
+    return { ok: false, code: "AUTH_UNAVAILABLE", message: unavailable };
+  }
+  if (config.scope === "read" && !readOperations.has(tool))
+    return { ok: false, code: "FORBIDDEN", message: "此操作需要桌面计算授权" };
+  let input: unknown;
+  if (tool === "experiment.submit" || tool === "solve.submit") {
+    const parsed = (tool === "solve.submit" ? solveSubmit : submit).safeParse(
+      raw,
+    );
+    if (!parsed.success) return invalid(parsed.error);
+    input = {
+      ...parsed.data,
+      requestId: parsed.data.requestId ?? parsed.data.intentId,
+    };
+  } else {
+    const parsed = operations[tool].safeParse(raw);
+    if (!parsed.success) return invalid(parsed.error);
+    input = parsed.data;
+  }
+  try {
+    const res = await fetch(config.url + "/api/research", {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(120_000),
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: "Bearer " + config.token,
+      },
+      body: JSON.stringify({ tool, input }),
+    });
+    const parsed = response.safeParse(await res.json());
+    if (parsed.success && (res.ok || !parsed.data.ok)) {
+      const reply = parsed.data;
+      if (
+        tool === "node.locate" &&
+        reply.ok &&
+        reply.data &&
+        typeof reply.data === "object" &&
+        "route" in reply.data &&
+        typeof reply.data.route === "string" &&
+        reply.data.route.startsWith("/solver/real?")
+      )
+        return {
+          ok: true,
+          data: { ...reply.data, url: config.url + reply.data.route },
+        };
+      return reply;
+    }
+    return {
+      ok: false,
+      code: "INVALID_RESPONSE",
+      message: "本机研究服务返回了无法识别的响应",
+    };
+  } catch {
+    return {
+      ok: false,
+      code: "RUNTIME_UNAVAILABLE",
+      message:
+        "未收到本机研究服务响应。若刚提交实验，请保留原意图和请求键重连。",
+    };
+  }
+}

@@ -1,5 +1,6 @@
+import {ResearchLock} from "./constraints/ResearchLock";
 import {trial} from "./compact-api";
-import { useEffect, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import type {
   ArchivedStudyView,
   OfflineTurnView,
@@ -37,10 +38,11 @@ function StudyEvidence({
     <>
       {lock && (
         <section aria-label="锁定实验">
+          {provenance.referencePolicy === "decoded" && <p>参考为量化存档中的解码策略，原始未量化策略无法还原。</p>}
           <h3>
             {modes[lock.mode]} ·{" "}
             {lock.lockedRows === undefined
-              ? "未记录锁定行数"
+              ? lock.targets.length > 0 ? "频率约束 " + lock.targets.length + " 项" : "策略约束"
               : "锁定 " + lock.lockedRows + " 行"}
           </h3>
           <p>
@@ -161,6 +163,7 @@ export function ArchiveSource({
   retry,
   reset,
   controls,
+  presenting,
   openLibrary,
   children,
   local,
@@ -172,6 +175,7 @@ export function ArchiveSource({
   retry: () => void;
   reset: () => void;
   controls?: ReactNode;
+  presenting?: boolean;
   openLibrary?: () => void;
   children: ReactNode;
   local: boolean;
@@ -179,24 +183,27 @@ export function ArchiveSource({
   equityError?: string;
 }) {
   const [open, setOpen] = useState(false);
-  // Retain the small menu, never a second whole node, when walking down the tree.
-  const [root, setRoot] = useState<RootMenu>();
+  // A deep link may never have rendered the root.
   const archived = view?.nonterminalEv === "ARCHIVED" ? view : undefined;
   const study = archived?.study;
   const lock = study?.nodeLock;
-  useEffect(() => {
-    if (!archived?.study.nodeLock || archived.path.length || !archived.menu)
-      return;
-    setRoot({
-      identity: archived.identity,
-      menu: archived.menu,
-      context: {
-        actor: archived.actor ?? null,
-        potBb: archived.potBb,
-        investedBb: archived.investedBb ?? [0, 0],
-      },
-    });
-  }, [archived]);
+  const first = archived?.steps[0]?.decision;
+  const root: RootMenu | undefined = !lock || !archived ? undefined
+    : archived.path.length
+      ? first && {
+          identity: archived.identity,
+          menu: first.actions.map((action, index) => ({ action, index })),
+          context: first,
+        }
+      : archived.menu && {
+          identity: archived.identity,
+          menu: archived.menu,
+          context: {
+            actor: archived.actor ?? null,
+            potBb: archived.potBb,
+            investedBb: archived.investedBb ?? [0, 0],
+          },
+        };
   const conditional = view?.conditionalStudy;
   const title = study
     ? scopeLabel(study.scope) + (lock ? " · 锁定实验" : "")
@@ -256,6 +263,7 @@ export function ArchiveSource({
         )}
       </div>
       <div className="hu-compact-actions">
+        {!presenting && trial && archived?.study.compactPosition && <ResearchLock view={archived} />}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
             打开研究
@@ -293,14 +301,14 @@ export function ArchiveSource({
                 : "档案详情"}
           </button>
         )}
-        <a
+        {!presenting && <a
           href={trial?"/solver/real?new=1":"/solver/real"}
           aria-label="返回研究工作台"
           className="rl-study-return"
         >
           <Icon name="arrow" size={15} />
           返回研究
-        </a>
+        </a>}
       </div>
       {open && view && (
         <Dialog title={title} onClose={() => setOpen(false)}>

@@ -509,6 +509,10 @@ try {
         Object.fromEntries(
           [
             "server.mjs",
+            "research.cjs",
+            "skills/riverline-research/SKILL.md",
+            "skills/riverline-research/scripts/Find-Riverline.ps1",
+            "INSTALL-AGENT.md",
             "compact-entry.py",
             "dist/index.html",
             "compact/manifest.json",

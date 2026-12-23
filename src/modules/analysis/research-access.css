@@ -1,0 +1,59 @@
+.rl-research-access {
+  display: grid;
+  gap: 10px;
+  max-width: 560px;
+  min-width: 0;
+  padding: 14px 22px 18px;
+  overflow-y: auto;
+  max-height: calc(100dvh - 120px);
+  line-height: 1.6;
+  font-size: 14px;
+}
+.rl-research-access p {
+  margin: 0 !important;
+}
+.rl-research-access [role="group"] {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.rl-research-access button {
+  min-height: 34px;
+}
+.rl-research-access button[aria-pressed="true"] {
+  background: #146655;
+  color: white;
+  border-color: #28947f;
+}
+.rl-research-access textarea {
+  font:
+    12px/1.55 Consolas,
+    monospace;
+  min-width: 0;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid #72869166;
+  border-radius: 8px;
+  color: inherit;
+  background: #75889c12;
+  resize: vertical;
+  overflow-wrap: anywhere;
+}
+.rl-research-access > span {
+  min-height: 0;
+}
+.rl-research-access > span:empty {
+  display: none;
+}
+.rl-present-entry {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding-block: 12px;
+  border-block: 1px solid #72869144;
+}
+.rl-present-entry button {
+  flex: none;
+  white-space: nowrap;
+}

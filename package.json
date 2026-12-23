@@ -24,6 +24,7 @@
     "e2e": "npm run build && node scripts/test-first-round.mjs",
     "runtime": "node --import tsx runtime/server.ts",
     "mcp": "node scripts/mcp.mjs",
+    "research": "node --import tsx runtime/agent/cli.ts",
     "test:mcp": "node --import tsx --test --test-concurrency=1 tests/mcp/*.test.ts",
     "solver:build": "node scripts/solver-tool.mjs build-parallel && node scripts/solver-tool.mjs query-build",
     "cpu:preview": "node --import tsx scripts/cpu-preview.mjs",

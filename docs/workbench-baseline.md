@@ -1,5 +1,7 @@
 # 产品工作台接续基线
 
+研究接入详见 [AI 安装](../INSTALL-AGENT.md)、[研究服务](research-agent.md) 和 [交付验收](task-packs/release-020.md)。
+
 ## 三个身份不要混用
 
 - **源码与集成**：产品仓已更名为 [tyRant-yun/riverline](https://github.com/tyRant-yun/riverline)。以实时 `origin/main` 为起点。先核对远端与工作树状态，再检查拟验收的 PR 头提交和实际服务的构建信息。旧目录名、设计样稿和 Solver 的 HEAD 均不能表明产品版本。

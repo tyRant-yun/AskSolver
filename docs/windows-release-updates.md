@@ -41,9 +41,9 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $ReleaseTag "$Stage/Riverline-win-x64.zip" "$Stage/ReleasePin.cs" $PreviousReleaseDir
 ```
 
-完整 ZIP 和 v1 票据始终保留。签名工具按 ZIP 内已经压缩的文件内容复用数据，输出各模块复用与发送字节数。两版标准 ZIP 各限 64,000,000 字节。只有增量连同额外票据更小时，才同时生成 `Riverline-win-x64.delta`、`Riverline-win-x64.delta.ticket`。发布时将两者一起附在同一发行版中。若没有可验证的上一版本，省略可选目录，按原流程签完整包。
+完整 ZIP 和 v1 票据始终保留。签名工具按 ZIP 内已经压缩的文件内容复用数据，输出各模块复用与发送字节数。新版本按更新协议校验完整 ZIP，最大 650 MiB。只有增量连同额外票据更小时，才同时生成 `Riverline-win-x64.delta`、`Riverline-win-x64.delta.ticket`。发布时将两者一起附在同一发行版中。若没有可验证的上一版本，省略可选目录，按原流程签完整包。
 
-- 旧客户端继续下载完整包。新客户端仅在本地当前签名 ZIP 或启动器缓存的内置标准 ZIP 精确匹配时使用增量。新版外层启动器会按可用空间缓存一份 `updates-v1/embedded.zip`，最多额外占用 64 MB。完整离线安装器不作为基线。跨版本缺少匹配基线时直接提示完整包大小。
+- 旧客户端继续下载完整包。新客户端仅在本地当前签名 ZIP 或启动器缓存的内置标准 ZIP 精确匹配时使用增量。新版外层启动器会按可用空间缓存一份 `updates-v1/embedded.zip`，额外空间约为一个标准 ZIP 的大小。完整离线安装器不作为基线。跨版本缺少匹配基线时直接提示完整包大小。
 - 增量票据绑定来源和目标摘要、版本、通道、增量长度与摘要。客户端验证后从原包复制未变的压缩数据，在临时文件中重建完整 ZIP，再按原票据校验。仍需完整包落盘与解压空间，不能单独安装或回退某个模块。
 - 增量下载或重建失败后，需再次确认才下载完整包。取消则保持当前版本。启动探测与回退沿用原流程。初次部署新外层启动器遵守上述独立安装要求。保留 v1 附件格式不能保证旧程序可以读取新版研究数据。
 
@@ -53,7 +53,7 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 
 ## 标准版与完整离线版
 
-同一轮验收、同一公钥与序号。标准 EXE 和应用内 ZIP 都包含 WebView2 加载器、托管库与许可，使用系统已装的 Evergreen 运行时。缺少时提示安装或改用离线版，启动器不主动联网下载依赖。两个标准文件分别限制在 64,000,000 字节内。完整离线 EXE 只额外内置经 SHA-256 固定的微软 x64 独立安装器。仅当未检测到运行时才调用它。两版共享研究库与后续更新通道。
+同一轮验收、同一公钥与序号。标准 EXE 和应用内 ZIP 都包含 WebView2 加载器、托管库与许可，使用系统已装的 Evergreen 运行时。缺少时提示安装或改用离线版，启动器不主动联网下载依赖。标准版不设 64 MB 门槛，保留更新协议与解压安全检查。完整离线 EXE 只额外内置经 SHA-256 固定的微软 x64 独立安装器。仅当未检测到运行时才调用它。两版共享研究库与后续更新通道。
 
 在干净暂存目录执行，WebView2 文件单独放在 WebViewFiles 目录中。省略 OfflineOutputFile 时只生成标准版，无需提供独立安装器。正式发布同时保留两个 EXE，更新只签标准 ZIP。
 

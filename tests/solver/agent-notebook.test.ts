@@ -1,0 +1,171 @@
+import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import {
+  mkdtempSync,
+  rmSync,
+  writeFileSync,
+  readFileSync,
+  readdirSync,
+} from "node:fs";
+import assert from "node:assert/strict";
+import { notebooks } from "../../runtime/research/notebook.ts";
+import {
+  resolveLine,
+  labelEvidence,
+} from "../../runtime/research/agent-line.ts";
+import {
+  lockMetrics,
+  comboMetrics,
+} from "../../runtime/research/agent-result.ts";
+import {
+  history,
+  restore,
+  savedTurns,
+} from "../../src/modules/analysis/agent-history.ts";
+import { notebook } from "../../contracts/research-notebook.ts";
+test("saved chat survives restart, isolated by endpoint and CAS, corrupt data is preserved", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "riverline-book-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const scope = "https://api.deepseek.com/chat/completions";
+  const writer = notebooks(root);
+  const read = (endpoint = scope) => {
+    const r = notebooks(root)({ scope: endpoint });
+    assert("data" in r);
+    return notebook.parse(r.data);
+  };
+  const data = {
+    ...read(),
+    memory: "偏好 sk-abcdefghijklmno",
+    useMemory: true,
+    chats: [
+      { title: "session", id: randomUUID(), updated: Date.now(), turns: [] },
+    ],
+  };
+  assert(writer({ scope, data }).ok);
+  assert(!writer({ scope, data }).ok);
+  assert.equal(read().revision, 1);
+  assert(!read().memory.includes("abcdefghijklmno"));
+  assert.equal(
+    read("https://api.openai.com/v1/chat/completions").chats.length,
+    0,
+  );
+  const dir = join(root, "research-conversations"),
+    file = join(dir, readdirSync(dir)[0]);
+  const raw = readFileSync(file, "utf8").replace("session", "changed");
+  writeFileSync(file, raw);
+  assert(!writer({ scope }).ok);
+  assert(!writer({ scope, data: { ...data, revision: 1 } }).ok);
+  assert.equal(readFileSync(file, "utf8"), raw);
+});
+test("eight recent exchanges plus bounded summary; never restore approvals", () => {
+  const turns = Array.from({ length: 14 }, (_, i) =>
+    restore(
+      {
+        question: "q" + i,
+        answer: "a" + i,
+        steps: [],
+        context: "job",
+        source: "DeepSeek",
+        snapshot: "root",
+      },
+      i,
+    ),
+  );
+  const context = history(turns);
+  assert.equal(context.history.length, 8);
+  assert.equal(context.history[0].question, "q6");
+  assert(context.digest?.includes("q0"));
+  const turn = turns[0];
+  assert(turn.outcome);
+  turn.outcome.proposal = {
+    id: randomUUID(),
+    plan: null,
+    kind: "cancel",
+    description: "",
+    expires: 999999,
+    decoded: false,
+    cost: null,
+  };
+  assert(!JSON.stringify(savedTurns(turns)).includes(turn.outcome.proposal.id));
+});
+test("a check-call must never resolve to bet-call even at the same pot", async () => {
+  const visit = async ({ path }: { path: (number | string)[] }) => {
+    const branch = path.join(".");
+    if (branch === "0.1.1" || branch === "1.1")
+      return {
+        ok: true as const,
+        data: { kind: "chance", actor: null, actions: [] },
+      };
+    return {
+      ok: true as const,
+      data: {
+        actor: path.length % 2,
+        kind: "decision",
+        actions:
+          branch === "0.1" || branch === "1"
+            ? ["fold", "call"]
+            : ["check", "bet-to:743"],
+      },
+    };
+  };
+  const cc = await resolveLine(
+    "study",
+    ["OOP:check", "IP:bet-to:743", "OOP:call", "8s"],
+    visit,
+  );
+  assert(cc.ok);
+  assert.deepEqual(cc.path, [0, 1, 1, "8s"]);
+  const bc = await resolveLine("study", [1, 1, "8s"], visit);
+  assert(bc.ok);
+  assert.deepEqual(bc.line, ["OOP:bet-to:743", "IP:call", "8s"]);
+  assert(!(await resolveLine("study", ["IP:bet-to:743"], visit)).ok);
+  assert.deepEqual(labelEvidence({ ev: [3, 4], actionEv: [2, 4] }), {
+    evBySeat: { OOP: 3, IP: 4 },
+    actionEv: [2, 4],
+  });
+  const report = lockMetrics({
+    targets: [
+      {
+        action: "fold",
+        kind: "aggregate",
+        reference: 0.43,
+        target: 0.48,
+        onReference: 0.48,
+        achieved: 0.46,
+      },
+    ],
+    restricted: { halfNashConvPctPot: 1 },
+    unlocked: { halfNashConvPctPot: 2 },
+  });
+  assert.match(report[1], /先换策略.*\+5.000 pp.*再换到达权重.*-2.000 pp/);
+  assert.match(report[0], /原权重下实现 48.000%，新到达下 46.000%.*\+3.000 pp/);
+});
+test("combo evidence separates range, individual strategy and terminal buckets", () => {
+  const row = {
+    node: {
+      board: ["9c", "6s", "2d", "8s"],
+      potBb: 37.36,
+      actions: ["check", "bet-to:2503"],
+      actor: 0,
+      frequencies: [0.991, 0.009],
+    },
+    combo: "7h7c",
+    seat: 0,
+    jointMass: 1,
+    ev: 26.17,
+    strategy: [0.988, 0.012],
+    actionEv: [26.19, 24.56],
+  };
+  const metrics = comboMetrics(row, {
+    totalEv: 26.17,
+    parts: [
+      { action: 0, outcome: "showdown", probability: 0.55, ev: 19.2 },
+      { action: 1, outcome: "opponentFold", probability: 0.002, ev: 0.02 },
+    ],
+  });
+  assert.match(metrics!, /过牌 · 范围 99.100% · 单手 98.800% · 动作 EV 26.190/);
+  assert.match(metrics!, /摊牌（含输赢）/);
+  assert.equal(comboMetrics({ ...row, jointMass: 0 }), undefined);
+});

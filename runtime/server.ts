@@ -1,3 +1,5 @@
+import { notebooks } from "./research/notebook.ts";
+import { researchService } from "./research/service.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
@@ -62,6 +64,8 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
   const studies = service.real.offlineStudies;
   const cpu=options.compact?compactTrial(options.compact,directory):undefined;
+  const research = options.toolAllowlist ? undefined :
+    researchService(studies,()=>!service.state.independent,cpu);
   const attach = async (key: string | null) => {
     if (!key || !cpu || await studies.hasArchive(key)) return;
     const entry = cpu.find(key);
@@ -186,6 +190,7 @@ export function startRuntime(
         return undefined;
       }
     })());
+  const notebook = notebooks(directory);
   const server = createServer(async (req, res) => {
     const respond = (code: number, value: unknown) => {
       res.writeHead(code, {
@@ -449,7 +454,10 @@ export function startRuntime(
       respond(200, { workspaceId, ready: true });
       return;
     }
-    if (req.headers["x-riverline-session"] !== activeToken) {
+    const isResearch=req.url==="/api/research";
+    const grant=isResearch && research ? research.access.authorize(req.headers.authorization) : "off";
+    const ui=req.headers["x-riverline-session"]===activeToken;
+    if (!ui && grant==="off") {
       respond(403, {
         ok: false,
         code: "INFORMATION_RESTRICTED",
@@ -472,7 +480,7 @@ export function startRuntime(
         return;
       }
       const strategyImport = req.url === "/api/analysis/strategy-import";
-      const maxBodyBytes = strategyImport ? 8 * 1024 * 1024 : 1024 * 1024;
+      const maxBodyBytes = ui && req.url==="/api/research/notebook" ? 13*1024*1024 : strategyImport ? 8 * 1024 * 1024 : 1024 * 1024;
       const chunks: Buffer[] = [];
       let length = 0;
       for await (const chunk of req) {
@@ -492,6 +500,51 @@ export function startRuntime(
         input?: unknown;
         uri?: string;
       };
+      if(isResearch || req.url==="/api/research/notebook" || req.url==="/api/research/agent" || req.url==="/api/research/context" || req.url==="/api/research/tutor" || req.url==="/api/research/access" || req.url==="/api/research/presentation"){
+        if(!research||service.state.independent||!body||typeof body!=="object"){
+          respond(403,{ok:false,code:"INFORMATION_RESTRICTED",message:"当前研究入口未开放"});
+          return;
+        }
+        if(isResearch){
+          if (!ui && research.access.authorize(req.headers.authorization) !== grant) {
+            respond(403,{ok:false,code:"INFORMATION_RESTRICTED",message:"授权已更改"});
+            return;
+          }
+          respond(200,await research.call(body.tool??"",body.input,ui||grant==="compute"));
+        }else{
+          if(!ui||origin!=="http://"+req.headers.host){
+            respond(403,{ok:false,code:"INFORMATION_RESTRICTED"});return;
+          }
+          if(req.url==="/api/research/notebook"){
+            respond(200,notebook(body));
+            return;
+          }
+          if(req.url==="/api/research/agent"){
+            await research.agent.serve(body,res);
+            return;
+          }
+          if(req.url==="/api/research/context"){
+            respond(200,research.context.desktop(body,research.access.enabled()));
+            return;
+          }
+          if(req.url==="/api/research/tutor"){
+            const controller=new AbortController();
+            res.once("close",()=>controller.abort());
+            const result=await research.tutor(body,controller.signal);
+            if(!res.destroyed)respond(200,result);
+            return;
+          }
+          if(req.url==="/api/research/presentation"){
+            respond(200,research.viewer.desktop(body,research.access.enabled()));
+            return;
+          }
+          const scope=(body as {scope?:unknown}).scope;
+          const access=research.access.set(scope,req.socket.localPort!);
+          if(scope!==undefined) {research.viewer.reset(); research.context.reset();}
+          respond(200,access);
+        }
+        return;
+      }
       if (req.url === "/api/analysis/cpu-study" && !tools && !isReference) {
         const stop = new AbortController();
         res.once("close", () => stop.abort());
@@ -577,7 +630,7 @@ export function startRuntime(
       });
     }
   });
-  server.once("close", () => {cpu?.cancel();resident?.close()});
+  server.once("close", () => {research?.access.close();cpu?.cancel();resident?.close()});
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(process.env.RIVERLINE_PORT ?? 5174),
@@ -592,7 +645,7 @@ export function startRuntime(
           resolve(
             Promise.all([
               cpu?.close(),
-              service.close(),
+              research?.close().then(()=>service.close()) ?? service.close(),
               mounted?.then((value) => value?.service.close()),
             ]).then(() => undefined),
           ),

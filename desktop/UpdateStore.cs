@@ -12,6 +12,7 @@ internal sealed class UpdateTicket {
     internal string Wire, Tag, Hash;
     internal int Serial;
     internal long Bytes;
+    internal const long MaxBytes=650L*1024*1024;
     internal const string Protocol="riverline/tyRant-yun/riverline/win-x64/cpu-s3/1";
     internal static UpdateTicket Parse(string wire) {
         if(String.IsNullOrEmpty(wire) || wire.Length>8192) throw new InvalidDataException();
@@ -24,7 +25,7 @@ internal sealed class UpdateTicket {
         VerifySignature(wire,s[5]);
         var result=new UpdateTicket { Wire=wire,Serial=Int32.Parse(s[1],CultureInfo.InvariantCulture),
             Tag=s[2],Bytes=Int64.Parse(s[3],CultureInfo.InvariantCulture),Hash=s[4] };
-        if(result.Bytes>650L*1024*1024) throw new InvalidDataException();
+        if(result.Bytes>MaxBytes) throw new InvalidDataException();
         return result;
     }
     internal static void VerifySignature(string wire,string signature) {

@@ -18,9 +18,9 @@ internal static partial class IndependentCpuBootstrap {
             else {
                 if(stream==null || Hash(stream)!=digest) throw new IOException();
                 stream.Position=0;
-                CacheEmbedded(stream,digest);
             }
             using(var archive=new ZipArchive(stream,ZipArchiveMode.Read)) {
+                if(t==null) CacheEmbedded(stream,archive,digest);
                 if(!Directory.Exists(folder)) {
                     string stage=Path.Combine(host,"stage-"+Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(stage);
@@ -38,8 +38,8 @@ internal static partial class IndependentCpuBootstrap {
     }
     // Only standard installations need a base before their first in-app
     // upgrade. Never cache an offline installer or depend on this copy to boot.
-    private static void CacheEmbedded(Stream stream,string digest) {
-        if(stream.Length>64000000) return;
+    private static void CacheEmbedded(Stream stream,ZipArchive archive,string digest) {
+        if(stream.Length>UpdateTicket.MaxBytes || archive.GetEntry("webview2-runtime-x64.exe")!=null) return;
         string temp=Path.Combine(UpdateStore.Root,Guid.NewGuid().ToString("N")+".part");
         try {
             UpdateStore.Local(UpdateStore.Root);
@@ -51,6 +51,7 @@ internal static partial class IndependentCpuBootstrap {
             }
             if(new DriveInfo(Path.GetPathRoot(temp)).AvailableFreeSpace<stream.Length+850L*1024*1024) return;
             using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                stream.Position=0;
                 stream.CopyTo(output);
                 output.Flush(true);
             }

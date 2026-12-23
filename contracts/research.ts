@@ -1,0 +1,124 @@
+import { z } from "zod";
+import { spot, solvePlan } from "./research-solve.ts";
+
+export const researchVersion = "riverline-research/1";
+const digest = z.string().regex(/^[a-f0-9]{64}$/);
+const id = z.string().uuid();
+const seat = z.union([z.literal(0), z.literal(1)]);
+const combo = z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/);
+const path = z
+  .array(
+    z.union([
+      z.number().int().min(0).max(255),
+      z.string().regex(/^[2-9TJQKA][cdhs]$/),
+    ]),
+  )
+  .max(96);
+const node = { studyId: digest, path };
+export const researchFocus = z.strictObject({
+  ...node,
+  seat,
+  panel: z.string().regex(/^[a-zA-Z-]{1,32}$/),
+  combo: combo.optional(),
+  hand: z
+    .string()
+    .regex(/^[2-9TJQKA]{2}[so]?$/)
+    .optional(),
+});
+export type ResearchFocus = z.infer<typeof researchFocus>;
+const delta = {
+  action: z.string().min(1).max(32),
+  deltaPp: z.number().min(-100).max(100),
+};
+export const lockRule = z.discriminatedUnion("kind", [
+  z
+    .object({
+      kind: z.literal("manual"),
+      rows: z.record(
+        combo,
+        z.record(z.string().min(1).max(32), z.number().min(0).max(1)),
+      ),
+    })
+    .strict(),
+  z
+    .object({
+      kind: z.literal("ev"),
+      ...delta,
+      temperature: z.number().positive().max(100),
+    })
+    .strict(),
+  z.object({ kind: z.literal("aggregate"), ...delta }).strict(),
+]);
+export const lockPlan = z
+  .object({
+    ...node,
+    root: path,
+    referencePolicy: z.literal("decoded").optional(),
+    rule: lockRule,
+    mode: z.enum(["response", "equilibrium"]),
+    rounds: z.number().int().min(1).max(1000),
+  })
+  .strict();
+export type LockPlan = z.infer<typeof lockPlan>;
+const theoryTopic=z.enum(["ev","mixing","pot-odds","defense","blockers","realization","sizing","reach","node-lock"]);
+export type TheoryTopic=z.infer<typeof theoryTopic>;
+export const operations = {
+  "theory.lookup":z.strictObject({topic:theoryTopic}),
+  "capabilities.get": z.object({}).strict(),
+  "study.list": z
+    .object({
+      offset: z.number().int().nonnegative().optional(),
+      limit: z.number().int().min(1).max(100).optional(),
+    })
+    .strict(),
+  "node.inspect": z.object(node).strict(),
+  "node.locate": z.strictObject(node),
+  "view.current": z.strictObject({}),
+  "view.show": z.strictObject({
+    ...node,
+    panel: z.enum(["strategy", "ev", "report"]),
+    seat: seat.optional(),
+    combo: combo.optional(),
+  }),
+  "chance.report": z.strictObject(node),
+  "combo.contributions": z.strictObject({ ...node, seat, combo }),
+  "combo.inspect": z.object({ ...node, seat, combo }).strict(),
+  "range.report": z.object({ ...node, seat }).strict(),
+  "node.compare": z
+    .object({ ...node, otherStudyId: digest, otherPath: path })
+    .strict(),
+  "range.preview": spot,
+  "solve.preview": solvePlan,
+  "solve.submit": z.strictObject({
+    plan: solvePlan,
+    previewId: digest,
+    intentId: id,
+    requestId: id,
+  }),
+  "constraint.preview": lockPlan,
+  "experiment.submit": z
+    .object({ plan: lockPlan, previewId: digest, intentId: id, requestId: id })
+    .strict(),
+  "job.get": z.object({ jobId: id }).strict(),
+  "job.cancel": z.object({ jobId: id }).strict(),
+  "job.list": z.object({}).strict(),
+};
+export type ResearchOperation = keyof typeof operations;
+export const readOperations = new Set<ResearchOperation>([
+  "theory.lookup",
+  "capabilities.get",
+  "study.list",
+  "node.inspect",
+  "node.locate",
+  "view.current",
+  "view.show",
+  "chance.report",
+  "combo.contributions",
+  "combo.inspect",
+  "range.report",
+  "range.preview",
+  "node.compare",
+]);
+export type ResearchReply =
+  | { ok: true; data: unknown }
+  | { ok: false; code: string; message: string };

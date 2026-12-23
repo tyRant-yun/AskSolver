@@ -29,6 +29,9 @@ const settings = z
 type Settings = z.infer<typeof settings>;
 type Entry = Settings["archives"][number];
 
+const limits = { node: 24, chance: 4, range: 2 };
+type Cached<T = unknown> = { line: string; schema: z.ZodType<T>; value: T };
+
 function stamp(file: string) {
   const s = lstatSync(file, { bigint: true });
   if (!s.isFile() || !s.size) throw Error("Invalid offline study file");
@@ -56,6 +59,11 @@ export class StudyReader {
   private readonly original;
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
+  private readonly recent: Record<keyof typeof limits, Cached[]> = {
+    node: [],
+    chance: [],
+    range: [],
+  };
 
   constructor(
     config:
@@ -94,7 +102,7 @@ export class StudyReader {
     );
     this.exited = new Promise<void>((resolve) =>
       this.child.once("close", () => {
-        this.closed = true;
+        this.invalidate();
         resolve();
       }),
     );
@@ -162,10 +170,36 @@ export class StudyReader {
           combo: string;
         },
   ) {
+    // Snapshot the full physical path and seat before entering the serial queue.
+    const op = request.op;
+    const kind = op === "meta" || op === "contributions" ? undefined : op;
+    const line = JSON.stringify(request, Object.keys(request).sort());
     const result = this.pending.then(async () => {
       if (this.closed) throw Error("Offline study closed");
-      this.child.stdin.write(JSON.stringify(request) + "\n");
-      return schema.parse(await this.receive());
+      // Look up inside the queue so concurrent requests reuse the first verified
+      // result. A chance menu and a full report parse one wire format differently.
+      if (kind) {
+        const entries = this.recent[kind];
+        const hit = entries.find(
+          (item): item is Cached<T> =>
+            item.schema === schema && item.line === line,
+        );
+        if (hit) {
+          if (!this.available())
+            throw Error("Offline study unavailable or changed");
+          entries.splice(entries.indexOf(hit), 1);
+          entries.push(hit);
+          return structuredClone(hit.value);
+        }
+      }
+      this.child.stdin.write(line + "\n");
+      const value = schema.parse(await this.receive());
+      if (kind && !this.closed) {
+        const entries = this.recent[kind];
+        entries.push({ line, schema, value: structuredClone(value) });
+        if (entries.length > limits[kind]) entries.shift();
+      }
+      return value;
     });
     this.pending = result.then(
       () => {},
@@ -174,9 +208,14 @@ export class StudyReader {
     return result;
   }
 
+  private invalidate() {
+    this.closed = true;
+    for (const entries of Object.values(this.recent)) entries.length = 0;
+  }
+
   close() {
     if (!this.closed) {
-      this.closed = true;
+      this.invalidate();
       this.child.kill();
     }
     return this.exited;

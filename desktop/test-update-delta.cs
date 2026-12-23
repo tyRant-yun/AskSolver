@@ -5,6 +5,7 @@
 using System;
 using System.Diagnostics;
 using System.IO;
+using System.IO.Compression;
 using System.Threading;
 
 internal static partial class IndependentCpuBootstrap {
@@ -53,6 +54,16 @@ internal static partial class IndependentCpuBootstrap {
         s.WriteByte((byte)(b^1));
     }
     static void Negative(string ticket) {
+        // A tiny offline fixture must never replace the cached standard base.
+        using(var stream=new MemoryStream()) {
+            using(var zip=new ZipArchive(stream,ZipArchiveMode.Create,true))
+                zip.CreateEntry("webview2-runtime-x64.exe");
+            stream.Position=0;
+            var digest=Hash(stream);
+            stream.Position=0;
+            using(var zip=new ZipArchive(stream,ZipArchiveMode.Read)) CacheEmbedded(stream,zip,digest);
+            using(var cached=File.OpenRead(UpdateStore.Embedded)) Require(Hash(cached)==DesktopPayloadPin.Sha256);
+        }
         Reject(()=>UpdateDelta.Parse(ticket.Replace(Target.Tag,"v0.0.0"),Target));
         Reject(()=>UpdateDelta.Parse(ticket.Substring(0,ticket.LastIndexOf('\n')+1)+"AAAA",Target));
         Reject(()=>UpdateTicket.Parse(Target.Wire.Replace(Target.Tag,"v0.0.0")));
