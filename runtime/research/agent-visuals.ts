@@ -177,7 +177,11 @@ export function selectionError(
     })
     .parse(input);
   const target = r.hero ?? r;
-  if (s.board && r.board && !sameBoard(r.board, s.board))
+  if (
+    s.board &&
+    r.board &&
+    (r.board.length !== s.board.length || !sameBoard(r.board, s.board))
+  )
     return "请使用用户本轮指定的公共牌，核对转河牌顺序。";
   if (
     s.combo &&

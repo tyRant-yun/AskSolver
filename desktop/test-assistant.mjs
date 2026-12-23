@@ -211,6 +211,10 @@ async function select() {
   assert(await button("选择梅花A").isDisabled());
   await label("输入牌码").fill("Ad2c7dJh9s4c");
   await button("填入").click();
+  if (process.env.RL_ASSISTANT_SCREEN === "1")
+    console.log(
+      "IMAGE picker " + (await picker.screenshot()).toString("base64"),
+    );
   await button("带入问题").click();
   const colors = await page
     .locator(".rl-attached [data-suit]")
@@ -254,7 +258,19 @@ try {
   browser = await chromium.launch();
   await start();
   const launchButton = button("AI 研究助手");
+  await shot("launcher");
   await drag(launchButton, 90, 8);
+  assert(
+    await launchButton.evaluate((el) => {
+      const rect = el.getBoundingClientRect();
+      return (
+        rect.y < 24 &&
+        el.contains(
+          document.elementFromPoint(rect.x + rect.width / 2, rect.y + 10),
+        )
+      );
+    }),
+  );
   await launchButton.click();
   await drag(page.locator(".rl-tutor-bar strong"), 510, 4);
   await button("收起研究助手").click();
@@ -365,10 +381,10 @@ try {
   );
   if (process.env.RL_ASSISTANT_HOLD === "1") {
     console.log("Delivery URL", base + "/solver/real");
-    await Promise.race([
-      once(process.stdin, "data"),
-      sleep(300000, undefined, { ref: false }),
-    ]);
+    const done = join(root, "finish.flag");
+    console.log("Finish flag", done);
+    const until = Date.now() + 300000;
+    while (!existsSync(done) && Date.now() < until) await sleep(500);
   }
 } catch (e) {
   console.error("QA errors", errors);

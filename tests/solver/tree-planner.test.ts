@@ -152,3 +152,14 @@ test("manual review checks raise-to arithmetic, unreachable menus and resource p
     { oopBetsPct: [10], ipBetsPct: [10], raiseCap: 0, raises: [] },
   ]);
 });
+
+test("deep river includes a pot-sized bet alongside a large all-in", () => {
+  const spot = { ...base, board: [...base.board, "5d", "Ks"], stackBb: 40 };
+  for (const tier of ["standard", "quick"] as const) {
+    const [river] = planTree(spot, tier, "srp-ip").streets;
+    for (const menu of [river.oopBetsPct, river.ipBetsPct]) {
+      assert.ok(menu.some((size) => size >= 75 && size <= 150));
+      if (tier === "standard") assert.ok(menu.includes(400));
+    }
+  }
+});

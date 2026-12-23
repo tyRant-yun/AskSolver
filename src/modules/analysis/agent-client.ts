@@ -72,6 +72,7 @@ export async function locate(
   if (
     !shown ||
     shown.studyId !== command.study.slice(6) ||
+    shown.path.join(".") !== command.initialPath ||
     shown.panel !== command.panel ||
     (command.seat !== undefined && shown.seat !== command.seat) ||
     (command.combo &&

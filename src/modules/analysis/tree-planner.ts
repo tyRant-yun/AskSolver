@@ -216,16 +216,19 @@ function propose(ctx: Context, tier: Tier) {
         (kind === "SRP" && left === 1 ? 25 : 0);
       // Follow one bet/call line for future SPR. Later streets have no known runout.
       const first = !i && here > 0.5 ? (pressure || rich ? large : probe) : geo;
+      const deepRiver = left === 1 && here > 2;
       const candidates =
         tier === "quick"
-          ? [Math.min(first, 125)]
+          ? [Math.min(deepRiver ? large : first, 125)]
           : tier === "standard"
-            ? [
-                geo,
-                ...(focus || !lead || i || seat === "IP"
-                  ? [first === geo ? probe : first, large, probe]
-                  : []),
-              ]
+            ? deepRiver
+              ? [large, geo]
+              : [
+                  geo,
+                  ...(focus || !lead || i || seat === "IP"
+                    ? [first === geo ? probe : first, large, probe]
+                    : []),
+                ]
             : [geo, probe, large, 150, 50];
       const chosen: number[] = [];
       for (const size of candidates) {

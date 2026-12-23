@@ -189,6 +189,7 @@ export function ResearchBubble({
   }
   return (
     <aside
+      id="rl-research-assistant"
       className="rl-tutor"
       aria-label="研究问答"
       ref={root}

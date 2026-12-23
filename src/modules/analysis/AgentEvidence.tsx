@@ -1,8 +1,22 @@
-import { useState, useEffect, useRef } from "react";
+import { memo, useState, useEffect, useRef } from "react";
 import { type Visual } from "../../../contracts/research-agent";
 import { type Display, locate } from "./agent-client";
 import { CardText } from "./AgentCards";
-import { lockAction, frequency, archiveNumber } from "./archive-display";
+import {
+  lockAction,
+  frequency as percent,
+  archiveNumber as formatNumber,
+} from "./archive-display";
+function frequency(value: number | null | undefined) {
+  return value != null && value > 0 && value < 0.00001
+    ? "<0.001%"
+    : percent(value);
+}
+function archiveNumber(value: number | null | undefined, unit = "") {
+  if (value && Math.abs(value) < 0.001)
+    return (value < 0 ? "−0.001 < 值 < 0" : "<0.001") + unit;
+  return formatNumber(value, unit);
+}
 const ranks = [..."AKQJT98765432"];
 const outcomes = {
   fold: "本方弃牌",
@@ -71,7 +85,9 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
               <span>
                 {lockAction(v.actions[r.action] ?? "")} → {outcomes[r.outcome]}
               </span>
-              <span>
+              <span
+                title={`频率 ${percent(r.probability)} · 贡献 ${formatNumber(r.ev, " bb")}`}
+              >
                 {frequency(r.probability)} · {archiveNumber(r.ev, " bb")}
               </span>
             </div>
@@ -81,7 +97,11 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
     </>
   );
 }
-function Range({ v }: { v: Extract<Visual, { kind: "range" }> }) {
+const Range = memo(function Range({
+  v,
+}: {
+  v: Extract<Visual, { kind: "range" }>;
+}) {
   const [selected, pick] = useState(
     Object.keys(v.classes).sort(
       (a, b) => (v.classes[b].share ?? 0) - (v.classes[a].share ?? 0),
@@ -123,7 +143,7 @@ function Range({ v }: { v: Extract<Visual, { kind: "range" }> }) {
       )}
     </>
   );
-}
+});
 export function AgentEvidence({
   v,
   display,

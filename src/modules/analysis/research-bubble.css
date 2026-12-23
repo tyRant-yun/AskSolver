@@ -47,8 +47,9 @@
     outline: 2px solid var(--hu-focus);
     outline-offset: 1px;
   }
-  & button.rl-tutor-primary,
-  & button[aria-pressed="true"] {
+  &#rl-research-assistant button.rl-tutor-primary:enabled,
+  &#rl-research-assistant
+    button[aria-pressed="true"]:not(.rl-deck button, .rl-range-grid button) {
     background: var(--hu-primary-bg) !important;
     color: var(--hu-primary-fg) !important;
     border-color: transparent !important;
@@ -126,7 +127,10 @@
       padding: 0;
     }
   }
-  & button.rl-tutor-launch {
+  & .rl-deck button[aria-pressed="true"] {
+    outline: 2px solid var(--tone);
+  }
+  &#rl-research-assistant button.rl-tutor-launch:enabled {
     position: relative;
     background: radial-gradient(
       circle at 70% 20%,
