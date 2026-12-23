@@ -7,7 +7,7 @@ export async function verifyProductShell(page: Page) {
   const study = nav.getByRole("link", { name: "研究", exact: true });
   const practice = nav.getByRole("link", { name: "练习", exact: true });
   const controls = {
-    brand: header.getByRole("link", { name: "riverline", exact: true }),
+    brand: header.getByRole("link", { name: "AskSolver", exact: true }),
     study,
     practice,
     theme: header.getByRole("button", { name: "暖白珊瑚主题", exact: true }),

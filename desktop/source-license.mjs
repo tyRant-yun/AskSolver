@@ -85,7 +85,24 @@ export function stageSourceNotices(payload, product = resolve(".")) {
   verifySourceNotices(payload, product);
 }
 
+export function verifyCoachArtwork(payload, product = resolve(".")) {
+  // A code-only distribution may omit the optional portraits. If distributed,
+  // their notice and the exact licensed files must travel together.
+  const prefix = "dist/coach-skins";
+  const art = ["deepseek-whale.png", "gpt-dragon.png"].filter(
+    (file) => existsSync(join(payload, prefix, file)),
+  );
+  if (art.length === 0) return;
+  for (const file of [...art, "NOTICE.txt"]) {
+    const staged = join(payload, prefix, file);
+    if (!existsSync(staged) || !readFileSync(staged).equals(
+      readFileSync(join(product, "public/coach-skins", file)),
+    )) throw Error("Missing or incorrect optional coach artwork or license notice: " + file);
+  }
+}
+
 export function verifySourceNotices(payload, product = resolve(".")) {
+  verifyCoachArtwork(payload, product);
   for (const file of ["LICENSE", "LICENSE-SCOPE.md", "skills/asksolver-research/LICENSE"]) {
     if (!readFileSync(join(payload, file)).equals(readFileSync(join(product, file))))
       throw Error("Incorrect package license notice: " + file);
