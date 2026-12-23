@@ -205,6 +205,7 @@ export function ResearchBubble({
         hidden={open}
         ref={button}
         {...handle}
+        title="AI教练"
         className="rl-tutor-launch rl-tutor-primary"
         aria-label={sharing ? "AI 研究助手，正在共享" : "AI 研究助手"}
         onClick={(e) => {
@@ -213,8 +214,24 @@ export function ResearchBubble({
           requestAnimationFrame(() => minimize.current?.focus());
         }}
       >
-        {mark}
-        <span>{sharing ? "共享中" : "AI"}</span>
+        <svg className="rl-coach-mark" viewBox="0 0 32 32" aria-hidden="true">
+          <g
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="1.9"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <path d="M9 16h5m4-7h-4v14h7" />
+            <circle cx="6.5" cy="16" r="2.4" />
+            <circle cx="23.5" cy="23" r="2.4" />
+          </g>
+          <path
+            fill="currentColor"
+            d="M24 2.5c.8 3.4 2.1 4.7 5.5 5.5-3.4.8-4.7 2.1-5.5 5.5-.8-3.4-2.1-4.7-5.5-5.5 3.4-.8 4.7-2.1 5.5-5.5Z"
+          />
+        </svg>
+        {sharing && <span>共享中</span>}
       </button>
       <div className="rl-tutor-panel" hidden={!open}>
         <div className="rl-tutor-row rl-tutor-bar">
