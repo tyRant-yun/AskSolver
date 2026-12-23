@@ -552,7 +552,7 @@ export class RealAnalysisService {
           ? { mode: distribution.mode, solverCommit: distribution.solverCommit }
           : { mode: distribution.mode, reason: distribution.reason },
       model: this.independentProduct
-        ? "Riverline independent CPU, HU bounded postflop; legacy fallback disabled."
+        ? "AskSolver independent CPU, HU bounded postflop; legacy fallback disabled."
         : "HU schema8: uncompressed all-street menus, 2GiB/600s; independent schema9: compressed all-street research, 4GiB/600s, not real-time qualified. Legacy schema1–7 retain their trees; no safe subgame, rake, bunching or multiplayer equilibrium",
       models: this.independentProduct ? allSolverModels().filter(model=>model.version>=8) : allSolverModels(),
       capabilities: [

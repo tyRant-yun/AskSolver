@@ -662,7 +662,7 @@ export function AnalysisPage() {
       <aside className={s.sidebar}>
         <a className={s.brand} href="/solver">
           <img src="/asksolver.svg" alt="" />
-          riverline<span>ANALYSIS LAB · S1</span>
+          AskSolver<span>ANALYSIS LAB · S1</span>
         </a>
         <span className={s.eyebrow}>研究 · 范围与 Solver</span>
         <h2>

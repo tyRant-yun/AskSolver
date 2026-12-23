@@ -24,7 +24,7 @@ const manifestSchema = z.object({
   }),
 });
 
-const hint = "请解压单独的 Windows x64 Solver 包，在 Riverline 托盘选择「设置解算器目录」，然后重启。";
+const hint = "请解压单独的 Windows x64 Solver 包，在 AskSolver 托盘选择「设置解算器目录」，然后重启。";
 type Paths = { solver: string; query: string };
 type Status =
   | ({ available: true; mode: "development" | "external"; solverCommit?: string } & Paths)

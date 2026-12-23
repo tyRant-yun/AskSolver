@@ -28,7 +28,7 @@ function Start-Workbench {
   throw "timed out waiting for packaged workbench: $diagnostic"
 }
 function Stop-Workbench {
-  $shell=Get-Process Riverline-CPU-Workbench -ErrorAction SilentlyContinue
+  $shell=Get-Process AskSolver-Workbench -ErrorAction SilentlyContinue
   if(!$shell){throw 'expected real desktop child'}
   if(@($shell).Count -ne 1){throw 'unexpected duplicate desktop process'}
   Require ($shell.CloseMainWindow()) 'could not close the packaged window'
