@@ -2,6 +2,8 @@
 
 正式产品验收与合并必须按 [产品交付门禁](docs/product-delivery.md) 记录。已授权合入时用 product-delivery.mjs deliver 完成远端核验；未见 DELIVERED_ON_MAIN 不报告已交付。
 
+Windows 正式发行必须在同一 GitHub Release 附上签名票据和完整更新 ZIP。在公开发行前按[更新发布门禁](docs/windows-release-updates.md#发布流程)验证正式签名、附件及升级回退。门禁未通过时保留草稿。
+
 
 ## 入口与所有权
 
