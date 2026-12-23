@@ -9,8 +9,14 @@ import { connectAnalysis } from "./client";
 
 export function notebookScope(config: AgentConfig): string {
   try {
-    return new URL(agentEndpoint({ ...config, key: "unused", model: "unused" }))
-      .href;
+    return new URL(
+      agentEndpoint({
+        ...config,
+        profileId: undefined,
+        key: "unused",
+        model: "unused",
+      }),
+    ).href;
   } catch {
     return "";
   }

@@ -1,3 +1,6 @@
+import { CardText } from "./AgentCards";
+import { AgentTree } from "./AgentTree";
+import type { SolvePlan } from "../../../contracts/research-solve";
 import { useEffect, useEffectEvent, useState } from "react";
 import type { Proposal, TaskState } from "../../../contracts/research-agent";
 import { jobState } from "./agent-client";
@@ -96,6 +99,8 @@ export function JobProgress({
 
 type Props = {
   proposal: Proposal;
+  onPreview: (plan: SolvePlan) => Promise<void>;
+  revising: boolean;
   decision?: Decision;
   accept: (decoded: boolean) => void;
   reject: () => void;
@@ -106,12 +111,15 @@ type Props = {
 
 export function AgentProposal({
   proposal,
+  onPreview,
+  revising,
   decision,
   accept,
   reject,
   ...job
 }: Props) {
   const { kind, description, cost, plan, decoded, expires } = proposal;
+  const [dirty, setDirty] = useState(false);
   const [expanded, setExpanded] = useState(false);
   const [checked, setChecked] = useState(false);
   const [expired, setExpired] = useState(() => Date.now() >= expires);
@@ -138,7 +146,22 @@ export function AgentProposal({
                 ? "方案已过期"
                 : "待你确认"}
       </strong>
-      <div>{description}</div>
+      <div>
+        <CardText text={description} />
+      </div>
+      {kind === "solve" && !decision && (
+        <AgentTree
+          scenario={proposal.scenario}
+          key={proposal.id}
+          plan={plan}
+          disabled={revising || expired}
+          onPreview={onPreview}
+          onDirtyChange={setDirty}
+        />
+      )}
+      {dirty && !decision && (
+        <div role="status">方案有修改，请先重新预检。</div>
+      )}
       <details onToggle={(e) => setExpanded(e.currentTarget.open)}>
         <summary>完整方案与预检成本</summary>
         {expanded && (
@@ -174,13 +197,19 @@ export function AgentProposal({
             前有效。发送新问题会放弃此方案。
           </div>
           <div className="rl-tutor-row">
-            <button type="button" disabled={!!decision} onClick={reject}>
+            <button
+              type="button"
+              disabled={!!decision || revising}
+              onClick={reject}
+            >
               拒绝
             </button>
             <button
               type="button"
               className="rl-tutor-primary"
-              disabled={!!decision || (decoded && !checked)}
+              disabled={
+                dirty || revising || !!decision || (decoded && !checked)
+              }
               onClick={() => accept(decoded && checked)}
             >
               {decision

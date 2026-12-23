@@ -1,6 +1,8 @@
 import { z } from "zod";
 import {
   agentConfig,
+  proposal,
+  type CardSelection,
   outcome,
   taskState,
   type AgentConfig,
@@ -51,6 +53,34 @@ async function control(input: unknown) {
   if (!data.ok) throw Error(data.message);
   return data.data;
 }
+export async function replan(id: string, plan: unknown) {
+  return proposal.parse(await control({ action: "replan", id, plan }));
+}
+export async function locate(
+  targetNode: unknown,
+  display: Display,
+  signal: AbortSignal,
+) {
+  const before = display.current();
+  const command = target.parse(
+    await control({ action: "locate", target: targetNode }),
+  );
+  signal.throwIfAborted();
+  if (JSON.stringify(before) !== JSON.stringify(display.current()))
+    throw Error("画面已切换，请重新定位。");
+  const shown = await display.show(command, signal);
+  if (
+    !shown ||
+    shown.studyId !== command.study.slice(6) ||
+    shown.path.join(".") !== command.initialPath ||
+    shown.panel !== command.panel ||
+    (command.seat !== undefined && shown.seat !== command.seat) ||
+    (command.combo &&
+      shown.combo?.match(/../g)?.sort().join("") !==
+        command.combo.match(/../g)?.sort().join(""))
+  )
+    throw Error("未确认目标画面，请重试。");
+}
 export async function confirmAgent(id: string, acceptDecoded: boolean) {
   return taskState.parse(
     await control({ action: "confirm", id, acceptDecoded }),
@@ -83,6 +113,7 @@ const labels: Record<string, string> = {
 export async function askAgent(
   input: {
     config: AgentConfig;
+    selection?: CardSelection;
     focus: Focus | null;
     question: string;
     resultJobId?: string;

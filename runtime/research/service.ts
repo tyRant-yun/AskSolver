@@ -21,6 +21,7 @@ export function researchService(
   studies: OfflineStudies,
   allowed: () => boolean,
   cpu?: Cpu,
+  resolveProfile?: Parameters<typeof embeddedAgent>[3],
 ) {
   const access = researchAccess();
   const viewer = presentation();
@@ -388,7 +389,7 @@ export function researchService(
       };
     }
   }
-  const agent = embeddedAgent(call, allowed);
+  const agent = embeddedAgent(call, allowed, undefined, resolveProfile);
   return {
     access,
     context,
