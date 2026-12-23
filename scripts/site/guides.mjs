@@ -38,6 +38,10 @@ export function guide(slug, en) {
     ? [
         [
           t("核对文件再启动", "Verify the download"),
+          ...(r.manualInstall ? [t(
+            "本次升级请手动下载 EXE。先导出重要研究并关闭旧程序。旧版可能无法读取新版多次加注研究。",
+            "For this upgrade, download the EXE manually. Export important studies and close the older app first. Older versions may not open new studies with multiple raises.",
+          )] : []),
           t(
             "已安装 Microsoft Edge WebView2 运行时，选标准版。缺少运行时或要离线装机，选完整离线版，内含微软 x64 安装器。两版任选一个。在下载目录打开 PowerShell，按所选文件名执行命令，与 SHA256.txt 中同名文件比对。",
             "Choose the standard EXE if Microsoft Edge WebView2 is installed. Otherwise choose the offline EXE, which includes the Microsoft x64 runtime installer. Run the matching command in PowerShell in the download folder and compare it with SHA256.txt.",
@@ -52,19 +56,19 @@ export function guide(slug, en) {
         [
           t("保留原来的研究", "Keep your studies"),
           t(
-            "升级前先导出重要研究。原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。",
-            "Export important studies first. The CpuS3Trial workspace stays in use. Separate directories from other previews stay in place without automatic migration. Check Open Study (打开研究) before removing any old files.",
+            "原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。",
+            "The CpuS3Trial workspace stays in use. Separate directories from other previews stay in place without automatic migration. Check Open Study (打开研究) before removing any old files.",
           ),
         ],
         [
           t("离线使用与更新", "Work offline and get updates"),
           t(
-            "已有 v0.1.0 可直接更新，无需重下 EXE。断网时仍能打开本地研究和运行 CPU 求解。联网后，可在研究配置的「更多」里检查更新或关闭自动检查。确认下载后，下次启动会验证新版。",
-            "On v0.1.0 you can update in place. Keep launching the same EXE. Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, Riverline verifies the update on the next launch.",
+            "断网时仍能打开本地研究和运行 CPU 求解。联网后，可在研究配置的「更多」里检查更新或关闭自动检查。确认下载后，下次启动会验证新版。",
+            "Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, Riverline verifies the update on the next launch.",
           ),
           t(
-            `更新包约 ${(r.updateBytes / 1e6).toFixed(2)} MB。程序会验证签名，自动处理 ZIP 和 .ticket。原 EXE 保留用于回退，大小不变。`,
-            `The ${(r.updateBytes / 1e6).toFixed(2)} MB update is verified automatically. The updater handles the ZIP and .ticket. Your original EXE stays the same size and remains available for recovery.`,
+            "本版支持后续增量更新。匹配当前版本时，程序只下载变化的内容，校验签名并还原完整包。离线版首次更新可能需要完整包。增量失败后，可选择改下完整包。",
+            "This version supports future delta updates. When a match is available, Riverline downloads only the changes, verifies the signature and rebuilds the full package. The offline edition may need a full first update. If a delta fails, you can choose the full download.",
           ),
         ],
         [
