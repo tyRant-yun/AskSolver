@@ -3,6 +3,7 @@ import { dirname } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import {
   release as r,
+  agentSetup,
   base,
   repo,
   showcase as s,
@@ -172,6 +173,7 @@ function render(en) {
 <link rel="icon" href="${media}riverline.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
 <script defer src="${root}site.js"></script>
+<script defer src="${root}install.js"></script>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Riverline", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, screenshot: base + "media/" + s.full + ".webp", image: base + "media/share" + t("", "-en") + ".png", applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "VideoObject", name: t("河牌研究演示", "River study walkthrough"), description: t("从范围和下注尺度开始，读取行动 EV，比较跟注范围并保存研究。", "Set ranges and bet sizes, inspect action EV, compare calling ranges and save a study."), inLanguage: lang, duration: "PT" + s.duration + "S", uploadDate: s.uploadDate, thumbnailUrl: base + "media/" + s.poster + ".webp", contentUrl: base + "media/" + s.movie + ".mp4" })}</script>
 </head>
@@ -241,10 +243,11 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
 <section class="download" id="download"><div class="wrap section"><div class="get"><h2>${t("下载 Riverline", "Download Riverline")}</h2>
 <p>${r.date}　/　${t("正式版", "Stable release")}</p><a class="primary" href="${rawUrl}">${ico("win")}${t("下载 Windows 标准版", "Download standard EXE")} ${ico("download")}</a>
 <div class="meta">${status}</div>
-${r.manualInstall ? `<p>${t("本次升级请手动下载 EXE。新建局面默认每街可加注两次，GPU 研究可直存 S3 Full。本版支持后续增量更新。", "For this upgrade, download the EXE manually. New studies default to two raises per street. GPU studies can save directly to S3 Full. This version supports future delta updates.")}</p>` : ""}
+${r.manualInstall ? `<p>${t("本次升级请手动下载 EXE。升级前请导出重要研究并关闭旧版。本版支持后续增量更新。", "For this upgrade, download the EXE manually. Export important studies and close the older app first. This version supports future delta updates.")}</p>` : ""}
 <p>${t("标准版使用已安装的 WebView2。缺少运行时或要离线装机，请选择完整离线版。两版功能相同。", "The standard EXE uses your installed WebView2 Runtime. If it is missing or you are setting up offline, choose the offline EXE. Both have the same features.")}</p>
 <div class="links">${ext(dir + r.offline.file, t("完整离线版", "Offline EXE") + " · " + (r.offline.bytes / 1e6).toFixed(2) + " MB")}</div>
-<div class="links">${ext(dir + "SHA256.txt", "SHA256.txt")}${ext(notes, t("发布说明", "Release notes"))}</div></div>
+<div class="links">${ext(dir + "SHA256.txt", "SHA256.txt")}${ext(notes, t("发布说明", "Release notes"))}</div>
+${agentSetup(t)}</div>
 <div class="system"><h3>${t("从翻牌、转牌或河牌开始", "Start on the flop, turn or river")}</h3><p>${t("设置双方范围和行动树，预检后用 CPU 在本地求解。程序内置 CPython，无需另装 Python 或独立显卡。计算结果可保存到研究库，断网后也能打开。", "Set both ranges and the betting tree, then check resources and solve locally on your CPU. CPython is bundled. A dedicated GPU is optional. Save results in the study library and revisit them offline.")}</p>
 <div class="links benchmark-link"><a class="link" href="performance/">${t("CPU 保存提速与存档精度实测","CPU benchmarks and archive accuracy")} ${ico("arrow")}</a></div>
 <details><summary>${t("GPU Beta 需要什么配置？", "What does GPU Beta require?")}${ico("plus")}</summary>
