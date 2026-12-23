@@ -1,70 +1,115 @@
-# Riverline · Heads-up Texas Hold’em postflop solver
+<div align="center">
 
-**Study postflop GTO strategies offline on Windows.** Enter two ranges and a betting tree, compare the expected value (EV) of each action, then follow a bet to see which hands call.
+<img src="site/media/riverline.svg" alt="" width="48">
 
-**[Windows x64 standard EXE · v0.2.0](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/Riverline-0.2.0-win-x64.exe)** · [Verify and install](https://tyrant-yun.github.io/riverline/en/windows/) · [Try the river example](https://tyrant-yun.github.io/riverline/en/#case) · [简体中文](README.md)
+# Riverline
 
-Windows 11 x64 · 63.73 MB · CPU only or optional NVIDIA GPU · Chinese app interface · Off-table study only
+**Solve heads-up postflop spots in Texas Hold’em on your PC. Review each decision with your AI.**
 
-The standard EXE uses your installed Microsoft Edge WebView2 Runtime. If it is missing or you are setting up an offline PC, choose the [offline EXE · 358.40 MB](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/Riverline-0.2.0-win-x64-offline.exe). Both editions have the same features.
+[**Download for Windows · v0.2.0**](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/Riverline-0.2.0-win-x64.exe) · [Ask your AI to install](#install) · [First solve](https://tyrant-yun.github.io/riverline/en/quick-start/) · [Website](https://tyrant-yun.github.io/riverline/en/) · [简体中文](README.md)
 
-## Ask your AI to install Riverline
+Windows 11 x64 · Chinese interface · CPU or optional NVIDIA GPU · Off-table study only
 
-Send this to an agent that can download files and run local programs.
+</div>
+
+![The assistant reads 7♠7♥ on Q♠ 8♥ 4♦. The right panel compares the selected combo with the entire big blind range.](docs/media/v0.2.0/shared.png)
+
+[Download the 22-second demo · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [Full strategy grid](docs/media/v0.2.0/flop-77.png) · [Release notes](https://github.com/tyRant-yun/riverline/releases/tag/v0.2.0)
+
+## How much does bet size matter with pocket sevens?
+
+Six-handed, 100 bb deep. BTN opens to 2.5 bb. You hold **7♠7♥** in the big blind, 3-bet to 11 bb and get called. The flop comes **Q♠ 8♥ 4♦** with 22.5 bb in the pot and 89 bb behind.
+
+Select **77** in the grid, then **7♠7♥**. The big blind’s range favors the larger bet, yet this combo bets small **92.2%** of the time.
+
+| BB action | Range frequency | 7♠7♥ frequency | 7♠7♥ action EV |
+| --- | ---: | ---: | ---: |
+| Check | 1.9% | 1.3% | 3.9474 bb |
+| Bet 5.63 bb | 40.1% | **92.2%** | 3.9656 bb |
+| Bet 16.88 bb | 58.0% | 6.6% | 3.9618 bb |
+
+Using unrounded expected values (EVs), the two bets differ by just **0.0037 bb**. The frequency gap can make the cost of switching sizes look larger than it is. This example uses hand-picked ranges and a specific betting tree. [Reproduce the solve and check its accuracy](docs/examples/bb-77.md#english)
+
+### Ask about the hand on screen
+
+> Why does this combo bet small so often? Compare both bet sizes with 7♠7♦. Then show me the turn report if both players check.
+
+Open the **AI 研究助手** bubble to check the selected combo against the solver. Switch to 7♠7♦ and the small-bet frequency drops to **77.2%**. Follow check → check to compare 49 possible turns for the two ranges. Conditioning on a specific hand such as 7♠7♥ removes additional cards.
+
+![Turn report after check–check. Each column shows BB’s check and bet frequencies on one turn card.](docs/media/v0.2.0/report.png)
+
+### Should I bet more if my opponent overfolds?
+
+In a separate river study on **J♠ 7♦ 2♣ 9♥ 4♠**, the pot is 20 bb with 80 bb behind. Use **Node Lock** to raise the in-position player’s (IP) fold frequency against a 15 bb bet by 10 percentage points. Solve again from **before** the out-of-position player (OOP) bets.
+
+| Metric | Original | Locked |
+| --- | ---: | ---: |
+| OOP opening bet frequency | 22.482% | **52.012%** |
+| OOP range EV at the river root | 9.1804 bb | **9.6363 bb** |
+| IP fold frequency under each solution’s reach weights | 45.433% | 53.529% |
+
+**Why did folds rise by only 8.096 percentage points?** The lock hits 55.433% under the original weights. OOP now bets a different mix of hands. Card removal changes how often each IP combo faces that bet, bringing the new weighted average to 53.529%.
+
+![River Node Lock comparison showing the original strategy, the constrained solution and the change in EV and frequencies.](docs/media/v0.2.0/river-lock.png)
+
+This version supports local experiments on fully reconstructable river trees. The ranges entering the experiment stay fixed. [Reproduce the experiment](docs/examples/river-lock.md#english) · [View the resulting strategy](docs/media/v0.2.0/river-strategy.png)
+
+## Install
+
+**Ask your own AI.** Send this to an agent that can download files and run local programs.
 
 > Follow https://github.com/tyRant-yun/riverline/blob/v0.2.0/INSTALL-AGENT.md to install Riverline and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
 
-[Installation steps](https://github.com/tyRant-yun/riverline/blob/v0.2.0/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/riverline-research-0.2.0.zip) · [CLI and MCP](docs/research-agent.md)
+[Setup guide](https://github.com/tyRant-yun/riverline/blob/v0.2.0/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/riverline-research-0.2.0.zip)
 
-Once you share the current view, ask about the selected hand or compare river Node Lock results. The in-app assistant accepts your own API key. Cloud providers may receive study data. Review settings before confirming a solve.
+**Install manually.** Choose the standard EXE (63.73 MB) with Microsoft Edge WebView2 or the [offline EXE (358.40 MB)](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/Riverline-0.2.0-win-x64-offline.exe) to include the runtime. Both have the same features.
 
-[![Riverline strategy grid and the selected combo’s action frequencies and EV](site/media/matrix.webp)](https://tyrant-yun.github.io/riverline/en/#demo)
+<details>
+<summary>Verify your download or upgrade an older version</summary>
 
-*Earlier workbench build. [Watch the 64-second walkthrough with English captions](https://tyrant-yun.github.io/riverline/en/#demo) · [Current release notes](https://github.com/tyRant-yun/riverline/releases/tag/v0.2.0)*
-
-## Who calls a bigger river bet?
-
-The board is **Q♥ 8♥ 5♣ 2♠ J♦** with 10 bb in the pot and 30 bb effective. Here is how the in-position player (IP) responds across the entire range after the out-of-position player (OOP) bets.
-
-| OOP bet | IP calls | IP folds | Inspect the response |
-| --- | ---: | ---: | --- |
-| 3.3 bb · 33% pot | 72.8% | 27.2% | [Small bet](site/media/call33.webp) |
-| 7.5 bb · 75% pot | 54.7% | 45.3% | [Larger bet](site/media/call75.webp) |
-| 12.5 bb · 125% pot | 41.5% | 58.5% | [Overbet](site/media/call125.webp) |
-
-Calling frequency falls by **31.3 percentage points**. Which size should A♣Q♣ choose? Select AQs, pick the exact suits, and compare the EV of checking and betting at each size. The example uses fixed ranges, no rake and no raises. [View ranges and tree](https://tyrant-yun.github.io/riverline/en/#settings) · [Raw inputs](site/media/case.json)
-
-## Your first session
-
-1. **Verify your EXE.** In PowerShell, run the command below in the download folder. Substitute the offline filename if needed. Compare the result with the hash for that filename in [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/SHA256.txt). The EXE has no Windows publisher signature. Keep security protections on and stop if the hash differs.
-2. **Start with a saved solution.** In Study (研究), open the starter library (打开入门解库). Select a colored cell, follow a bet and step back to try another size.
-3. **Solve AA and QQ against KK.** Use the [river tutorial](https://tyrant-yun.github.io/riverline/en/quick-start/). Set a half-pot bet in 行动树, choose CPU in 计算, run 预检资源, then click 开始分析并保存. Reopen the result with 打开研究.
+Both EXEs are unsigned. Keep Windows protections enabled. Run this command in the download folder, substituting the offline filename if necessary. Stop if the hash differs from the matching entry in [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.2.0/SHA256.txt).
 
 ```powershell
 Get-FileHash .\Riverline-0.2.0-win-x64.exe -Algorithm SHA256
 ```
 
-## How long until I can inspect a strategy?
+Upgrade manually for this release. Export important studies and close the old app first. Compatibility with new Standard archives in older versions is unverified. [Installation and rollback](https://tyrant-yun.github.io/riverline/en/windows/)
 
-CPU fast save writes Full flop archives in parallel and skips the extra evaluation and replay by default. Select 独立复核存档 before solving if you need an independent check of the saved strategy.
+</details>
 
-| CPU example | Before | Fast save | Save stage alone |
-| --- | ---: | ---: | ---: |
-| Single-raised pot | 80.643 s | **11.162 s** | 71.994 → 2.749 s |
-| 3-bet pot | 15.651 s | **2.401 s** | 13.871 → 0.661 s |
+## Choose how to study
 
-Each time covers job dispatch through the first strategy query after reopening the archive. One Solver run per configuration on an i7-14700HX, 318,852 nodes, S3 Full. Desktop UI time is excluded. The app defaults to Compact. Other trees and devices will vary. [Measurement details and storage trade-offs](https://tyrant-yun.github.io/riverline/en/performance/) · [Original results](https://github.com/tyRant-yun/riverline-solver/blob/1b76258357e59e7d560677fc1330608f7188faec/benchmarks/flop_save/README.md)
+- **On your own.** Open 研究 → 打开入门解库 to explore a starter solution. Follow the action to inspect frequencies, equity and EV. Set your own ranges and bet sizes, check resources and save a solve. Local solving and review work offline without an API key.
+- **Built-in assistant.** Configure a provider and key in 模型设置. Ask follow-ups, start or branch conversations and opt into saved preferences. Confirm solves, locks and cancellations in the app.
+- **External agent.** Use the [research skill](skills/riverline-research/SKILL.md) with [CLI or MCP](docs/research-agent.md). In 打开研究 → AI 接入 choose 只读 (read-only). Open the AI bubble in a study and select 共享当前视图 to share your selection. In AI 接入, choose 进入 AI 演示 to allow navigation. Previewing or submitting a solve or lock requires 读写与计算. Stopping view sharing leaves library access active. Choose 关闭 in AI 接入 to revoke it.
 
-## Compute, save and update
+Cloud providers may receive questions, ranges and strategies. Regular chats are stored unencrypted on this PC. Temporary chats stay out of history but still send data to the model. Check AI explanations against the solver.
 
-- Start on the flop, turn or river with CPU. GPU Beta is optional for supported flop spots. Check resources before solving and offer fewer bet sizes or limit raises if the tree exceeds your budget.
-- Start with Compact for everyday CPU studies. Consider Standard or Full when quantization matters. Reopen your saved studies offline.
-- Export important studies, close the older app and download either EXE manually for this upgrade. Older versions may not open new Standard studies. Check 更多 (More) for future signed delta updates.
+## Compute and storage
 
-[Installation and rollback](https://tyrant-yun.github.io/riverline/en/windows/) · [Releases](https://github.com/tyRant-yun/riverline/releases) · [Report an issue](https://github.com/tyRant-yun/riverline/issues/new/choose)
+CPU solves can start on any postflop street. NVIDIA GPU Beta supports selected flop spots with a VRAM check. CPU flop studies default to Compact, with Standard and Full also available.
 
-## Explore the project
+The flop example had **395,892 public nodes**. After 220 CPU iterations the archive audit measured half NashConv at **0.0872%** of the pot. The Full archive took **166.69 MB**. [Hardware, save times and storage accuracy](https://tyrant-yun.github.io/riverline/en/performance/)
 
-[Website](https://tyrant-yun.github.io/riverline/en/) · [Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Source map](docs/source-map.md) · [AI navigation](llms.txt)
+## Development
 
-This repository owns the Windows app, website and releases. [Solver](https://github.com/tyRant-yun/riverline-solver) owns the algorithms and native archives. [Bot](https://github.com/tyRant-yun/riverline-bot) owns practice opponents. See the [component map](docs/current-status.md) for integration versions.
+This repository covers the desktop app, research services, AI and releases. [Solver](https://github.com/tyRant-yun/riverline-solver) maintains algorithms and native archives. [Bot](https://github.com/tyRant-yun/riverline-bot) maintains practice opponents.
+
+<details>
+<summary>How the desktop and both AI options access the solver</summary>
+
+```mermaid
+flowchart TD
+    App["Desktop"] --> Core["Research services"]
+    Chat["Built-in assistant"] --> Core
+    Agent["External agent"] --> Tools["CLI / MCP"] --> Core
+    Core --> Model["Ranges and bet sizing"]
+    Core --> Data["Library and analysis"]
+    Core --> Job["Solve and Node Lock jobs"]
+    Job --> CPU["CPU Solver"]
+    Job --> GPU["GPU Solver · Beta"]
+```
+
+</details>
+
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Components](docs/current-status.md) · [Data sources](docs/data-sources.md) · [Agent guide](llms.txt) · [Report an issue](https://github.com/tyRant-yun/riverline/issues/new/choose)
