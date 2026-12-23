@@ -7,16 +7,7 @@ import {
   frequency as percent,
   archiveNumber as formatNumber,
 } from "./archive-display";
-function frequency(value: number | null | undefined) {
-  return value != null && value > 0 && value < 0.00001
-    ? "<0.001%"
-    : percent(value);
-}
-function archiveNumber(value: number | null | undefined, unit = "") {
-  if (value && Math.abs(value) < 0.001)
-    return (value < 0 ? "−0.001 < 值 < 0" : "<0.001") + unit;
-  return formatNumber(value, unit);
-}
+import { resultEv, resultFrequency as frequency } from "./result-display";
 const ranks = [..."AKQJT98765432"];
 const outcomes = {
   fold: "本方弃牌",
@@ -46,7 +37,7 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
               {v.combo && (
                 <>
                   <b>{frequency(v.strategy?.[i])}</b>
-                  <span>{archiveNumber(v.actionEv?.[i])}</span>
+                  <span>{resultEv(v.actionEv?.[i])}</span>
                 </>
               )}
             </div>
@@ -69,11 +60,11 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
         );
       })}
       <div className="rl-tutor-muted">
-        底池 {archiveNumber(v.potBb, " bb")}
+        底池 {formatNumber(v.potBb, " bb")}
         {v.combo && (
           <>
             {" "}
-            · EQ {frequency(v.eq)} · EV {archiveNumber(v.ev, " bb")}
+            · EQ {frequency(v.eq)} · EV {resultEv(v.ev, undefined, " bb")}
           </>
         )}
       </div>
@@ -88,7 +79,7 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
               <span
                 title={`频率 ${percent(r.probability)} · 贡献 ${formatNumber(r.ev, " bb")}`}
               >
-                {frequency(r.probability)} · {archiveNumber(r.ev, " bb")}
+                {frequency(r.probability)} · {resultEv(r.ev, undefined, " bb")}
               </span>
             </div>
           ))}
@@ -138,7 +129,7 @@ const Range = memo(function Range({
       {row && (
         <div aria-live="polite">
           {selected} · 范围占比 {frequency(row.share)} · EQ {frequency(row.eq)}{" "}
-          · EV {archiveNumber(row.ev, " bb")}
+          · EV {resultEv(row.ev, undefined, " bb")}
         </div>
       )}
     </>
@@ -167,8 +158,8 @@ export function AgentEvidence({
           <div key={i} className="rl-tutor-row">
             <span>{i ? "IP" : "OOP"} 加权组合</span>
             <b>
-              {archiveNumber(s.inputWeightedCombos)} →{" "}
-              {archiveNumber(s.effectiveWeightedCombos)}
+              {formatNumber(s.inputWeightedCombos)} →{" "}
+              {formatNumber(s.effectiveWeightedCombos)}
             </b>
           </div>
         ))}

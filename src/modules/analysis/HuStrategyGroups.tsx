@@ -1,3 +1,4 @@
+import { formatNodePercent as pct } from "./result-display";
 import { StudyHelp } from "./StudyHelp";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ResultMatrix, type ResultRow } from "./ResultViews";
@@ -19,8 +20,6 @@ import {
 } from "./strategy-range-height";
 import "./HuStrategyGroups.css";
 
-const pct = (f: number | null) =>
-  f == null ? "—" : `${(f * 100).toFixed(1)}%`;
 const symbols: Record<string, string> = { c: "♣", d: "♦", h: "♥", s: "♠" };
 const display = (combo: string) => combo.replace(/[cdhs]/g, (c) => symbols[c]);
 const dimensions: [GroupDimension, string][] = [

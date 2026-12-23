@@ -355,6 +355,11 @@ try {
   assert((await page.locator(".rl-chart-row").count()) > 0);
   await page.getByText("按动作和终局拆分 EV").waitFor();
   await page.locator(".rl-evidence").last().scrollIntoViewIfNeeded();
+  const parts = page.locator(".rl-evidence details").last();
+  const labels = await parts.innerText();
+  assert.match(labels, /\b0% · 0 bb/);
+  assert.doesNotMatch(labels, /<0\.0|< 值|[eE]-\d+|−0 bb|-0 bb/);
+  assert.match(labels, /\d+\.\d+% · [1-9]\d*\.\d+ bb/);
   await shot("evidence");
   await button("工作台定位 ↗").click();
   await page
