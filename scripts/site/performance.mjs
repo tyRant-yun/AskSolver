@@ -1,6 +1,6 @@
 // Frozen benchmark references. Update only with comparable inputs and timing endpoints.
 const source =
-  "https://github.com/tyRant-yun/riverline-solver/blob/1b76258357e59e7d560677fc1330608f7188faec/";
+  "https://github.com/tyRant-yun/asksolver-core/blob/1b76258357e59e7d560677fc1330608f7188faec/";
 export const benchmarkLinks = [
   source + "benchmarks/flop_save/README.md",
   source + "study/S3-RESULTS.md",
@@ -13,8 +13,8 @@ export function performanceGuide(t, link) {
       "How long until the first strategy query?",
     ),
     title: t(
-      "Riverline 性能实测｜CPU 求解、快速保存与 S3 存档精度",
-      "Riverline benchmarks | CPU time, fast saves and S3 accuracy",
+      "AskSolver 性能实测｜CPU 求解、快速保存与 S3 存档精度",
+      "AskSolver benchmarks | CPU time, fast saves and S3 accuracy",
     ),
     desc: t(
       "对照两组翻牌任务的求解、保存和重开用时。了解 CPU 与 GPU 选择、独立复核成本，以及 S3 精简、标准和完整档的空间与误差。",

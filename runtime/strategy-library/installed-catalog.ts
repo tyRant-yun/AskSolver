@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { z } from "zod";
@@ -25,7 +26,7 @@ const installation = z
 
 /** Installation locations only. The package's own manifest remains its source authority. */
 export function studyPreflopPackage(
-  catalogFile = process.env.RIVERLINE_STRATEGY_CATALOG ??
+  catalogFile = projectEnv("STRATEGY_CATALOG") ??
     "config/strategy-library.json",
 ) {
   const file = resolve(catalogFile);

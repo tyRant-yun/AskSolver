@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
 import { dirname, join } from "node:path";
@@ -14,7 +15,7 @@ const permission = z.enum(["read", "compute", "off"]);
 type Scope = z.infer<typeof permission>;
 /** Private to one live runtime. No credential from the general analysis API leaves this boundary. */
 export function researchAccess(
-  file = process.env.RIVERLINE_RESEARCH_FILE ??
+  file = projectEnv("RESEARCH_FILE") ??
     join(
       process.env.LOCALAPPDATA ?? homedir(),
       "Riverline",

@@ -1,6 +1,6 @@
 # 通过 CLI 或 MCP 研究本机解
 
-在 Riverline 桌面工作台开启本机研究授权，并保持桌面运行。第一次使用建议选 `read`，先定位真实研究档和节点。范围预览可只读。求解预检、约束预览、提交、查询作业和取消都需要 `compute`。服务端会再次检查权限和研究档是否适用。
+在 AskSolver 桌面工作台开启本机研究授权，并保持桌面运行。第一次使用建议选 `read`，先定位真实研究档和节点。范围预览可只读。求解预检、约束预览、提交、查询作业和取消都需要 `compute`。服务端会再次检查权限和研究档是否适用。
 
 ## 接入
 
@@ -21,8 +21,8 @@ MCP 客户端选择 **stdio** 并将下面的两个路径换成实际绝对路�
 {
   "mcpServers": {
     "riverline": {
-      "command": "C:\\Riverline\\node.exe",
-      "args": ["C:\\Riverline\\research.cjs", "mcp"]
+      "command": "C:\\AskSolver\\node.exe",
+      "args": ["C:\\AskSolver\\research.cjs", "mcp"]
     }
   }
 }
@@ -32,11 +32,11 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 ## 从一手牌新建研究
 
-[Riverline Skill](../skills/riverline-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。开启只读时有 13 项操作，启用计算并安装相应模块后共 20 项，实时清单以 capabilities.get 为准。
+[AskSolver Skill](../skills/asksolver-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。开启只读时有 13 项操作，启用计算并安装相应模块后共 20 项，实时清单以 capabilities.get 为准。
 
-1. 按[范围和预算示例](../skills/riverline-research/references/build.md)确定双方到达、牌面、位置、底池和后手。range.preview 不建树。结果同时给出带权组合数、去除公共牌后的数量和起手牌模型假设。
+1. 按[范围和预算示例](../skills/asksolver-research/references/build.md)确定双方到达、牌面、位置、底池和后手。range.preview 不建树。结果同时给出带权组合数、去除公共牌后的数量和起手牌模型假设。
 2. solve.preview 接收完整计划。比较多个预检，受阻计划不能提交。返回的 cost 以字节计内存与磁盘，targetCbb 为实际阈值。solve.submit 只传选定的 plan、previewId、intentId，可额外指定 requestId。它与 experiment.submit 共用单写者、作业查询、取消和恢复机制。基础解可由 job.get 取回原始计划。授权计算会让受信任客户端能看到这些计划。
-3. 成功回执 result.studyId 用来查询节点。node.locate 可定位当前本机会话的工作台。chance.report 只在发牌节点使用，combo.contributions 仅适用于受支持档案里行动席有到达的转牌或河牌组合。参考[证据和单位](../skills/riverline-research/references/evidence.md)。不要把全范围发牌概率当作给定某个英雄组合后的条件概率。
+3. 成功回执 result.studyId 用来查询节点。node.locate 可定位当前本机会话的工作台。chance.report 只在发牌节点使用，combo.contributions 仅适用于受支持档案里行动席有到达的转牌或河牌组合。参考[证据和单位](../skills/asksolver-research/references/evidence.md)。不要把全范围发牌概率当作给定某个英雄组合后的条件概率。
 
 ## 实时工作台
 
@@ -44,9 +44,9 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 桌面进入「打开研究 → AI 接入」，选择权限并点击「进入 AI 演示」。建议先保存编辑。文档中的只读权限允许浏览已有研究和在主动开启的演示窗口切换视图。view.show 会切换当前画面，MCP 的 readOnlyHint 为 false。退出演示即可停止展示，关闭授权可撤销后续接口调用。演示窗口不持久化接收到的手牌和历史列表。
 
-- 先查 capabilities.get 的 presentation.active。在用户开启的专用窗口显示证据，用 view.show 传 studyId、path、panel。决策节点的 strategy、转牌和河牌决策的 ev 可指定行动席 combo。发牌节点使用 report，省略 seat 和 combo。只有窗口确认数据已显示，工具才会返回 status 为 shown。返回 VIEW_UNAVAILABLE 时回到 node.locate 或告知文字路径。参见 [展示流程](../skills/riverline-research/references/show.md)。
+- 先查 capabilities.get 的 presentation.active。在用户开启的专用窗口显示证据，用 view.show 传 studyId、path、panel。决策节点的 strategy、转牌和河牌决策的 ev 可指定行动席 combo。发牌节点使用 report，省略 seat 和 combo。只有窗口确认数据已显示，工具才会返回 status 为 shown。返回 VIEW_UNAVAILABLE 时回到 node.locate 或告知文字路径。参见 [展示流程](../skills/asksolver-research/references/show.md)。
 - 在可核验的派生根 strategy 视图中，referenceComparison 表示是否有对应原档对照。注意零偏差重算档与原档的区别。
-- [复杂范围](../skills/riverline-research/references/line.md) 使用 ranges.kind 为 line，每席各自给起点、绝对覆盖、条件分配与 trace。range.preview 和求解共用转换。新版本 Standard 三街档使用 physical-3 修正步长，旧档仍按原布局读取。较早的客户端需要升级才能读此类新档。
+- [复杂范围](../skills/asksolver-research/references/line.md) 使用 ranges.kind 为 line，每席各自给起点、绝对覆盖、条件分配与 trace。range.preview 和求解共用转换。新版本 Standard 三街档使用 physical-3 修正步长，旧档仍按原布局读取。较早的客户端需要升级才能读此类新档。
 
 ## 从观察到实验
 
@@ -127,7 +127,7 @@ if ($job.status -eq 'succeeded') {
 
 - 首次提交前保存原计划、`previewId` 和 `intentId`。省略 `requestId` 时客户端使用 `intentId`。若自定义请求键也要保存。超时后原样重发 `$submission`，用返回的 `jobId` 查询。重放同一意图不重复开算，改动内容会引发冲突。只有明确决定独立重复或改计划时才重新预览并使用新意图。
 - 断开客户端不取消计算。可用 `job.list` 查回作业，用 `job.cancel` 传入 `jobId` 并继续查询终态。取消时若结果已发布，仍可能成功。桌面退出可能导致 `interrupted`，不保证断点续算。
-- 每次调用从 `RIVERLINE_RESEARCH_FILE` 指定的文件读取授权，默认读取 `%LOCALAPPDATA%\Riverline\research-v1.json`，缺失该环境变量时用用户主目录代替。仅接受桌面提供的 `http://127.0.0.1:端口` 地址，拒绝重定向。不要复制授权文件、输出令牌或把工作区和私有路径交给模型。
+- 每次调用从 `ASKSOLVER_RESEARCH_FILE` 指定的文件读取授权，默认读取 `%LOCALAPPDATA%\AskSolver\research-v1.json`，缺失该环境变量时用用户主目录代替。仅接受桌面提供的 `http://127.0.0.1:端口` 地址，拒绝重定向。不要复制授权文件、输出令牌或把工作区和私有路径交给模型。
 - 内置模型接入时可复用 `runtime/agent/client.ts` 的 `researchTools()` 和 `callResearch(tool, input)`。模型只需工具及其获准返回的数据。标题和外部研究内容按数据处理。MCP 宿主可能把范围、策略和结果传给外部模型，授权前核对宿主隐私设置和允许共享的数据范围。
 
 ## 内置会话与记忆

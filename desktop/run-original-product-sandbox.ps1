@@ -3,7 +3,7 @@ $ErrorActionPreference='Stop'
 $stage=(Resolve-Path -LiteralPath $StageRoot).Path
 $pre=Get-Content -LiteralPath (Join-Path $stage 'build-provenance.json') -Raw|ConvertFrom-Json
 if($pre.mode -ne 'original-hu'){throw 'not an original product build'}
-$exe=Join-Path $stage 'Riverline-Win64-ReleaseCandidate.exe'
+$exe=Join-Path $stage 'AskSolver-Win64-ReleaseCandidate.exe'
 if((Get-FileHash -LiteralPath $exe).Hash.ToLower() -ne $pre.candidateSha256){throw 'candidate digest differs'}
 if(Get-Process -Name WindowsSandbox -ErrorAction SilentlyContinue){throw 'Another sandbox is already running; do not duplicate'}
 $root=Join-Path $env:TEMP ('riverline-original-offline-'+[guid]::NewGuid().ToString().Substring(0,8))

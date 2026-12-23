@@ -1,6 +1,6 @@
 # 开发工作入口
 
-先确定用户遇到的问题、影响的产品版本和操作路径。当前工作以已确认的任务、[开放问题](https://github.com/tyRant-yun/riverline/issues)和[进行中的 PR](https://github.com/tyRant-yun/riverline/pulls)为准。
+先确定用户遇到的问题、影响的产品版本和操作路径。当前工作以已确认的任务、[开放问题](https://github.com/tyRant-yun/asksolver/issues)和[进行中的 PR](https://github.com/tyRant-yun/asksolver/pulls)为准。
 
 | 工作方向 | 开始前 | 验收依据 |
 | --- | --- | --- |

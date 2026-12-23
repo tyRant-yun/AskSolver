@@ -661,7 +661,7 @@ export function AnalysisPage() {
       </a>
       <aside className={s.sidebar}>
         <a className={s.brand} href="/solver">
-          <img src="/riverline.svg" alt="" />
+          <img src="/asksolver.svg" alt="" />
           riverline<span>ANALYSIS LAB · S1</span>
         </a>
         <span className={s.eyebrow}>研究 · 范围与 Solver</span>
@@ -1822,7 +1822,7 @@ export function AnalysisPage() {
           )}
         </section>
         <footer>
-          Riverline S1 · 实际本地编辑/版本/MCP · 作者合成策略与数值 · 没有真实
+          AskSolver S1 · 实际本地编辑/版本/MCP · 作者合成策略与数值 · 没有真实
           Solver 或 LLM
         </footer>
       </main>

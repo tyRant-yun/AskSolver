@@ -1,3 +1,4 @@
+import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
@@ -50,10 +51,10 @@ export function startRuntime(
   } = {},
 ) {
   const workspaceId =
-      options.workspaceId ?? process.env.RIVERLINE_WORKSPACE ?? "local",
+      options.workspaceId ?? projectEnv("WORKSPACE") ?? "local",
     directory =
       options.directory ??
-      process.env.RIVERLINE_DATA ??
+      projectEnv("DATA") ??
       resolve(".data/riverline-s1", workspaceId);
   if (options.independentProduct && (!options.directory || !options.workspaceId ||
       !workspaceId.startsWith("independent-original-hu-"))) {
@@ -61,8 +62,8 @@ export function startRuntime(
   }
   const service = new AnalysisService(new DiskStore(directory, workspaceId), options.independentProduct),
     token = randomUUID();
-  const library=options.solutionsDirectory ?? process.env.RIVERLINE_SOLVER_LIBRARY_DIR ?? join(directory,"solutions");
-  const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
+  const library=options.solutionsDirectory ?? projectEnv("SOLVER_LIBRARY_DIR") ?? join(directory,"solutions");
+  const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
   const cpu=options.compact?compactTrial(options.compact,directory):undefined;
   const vault=profiles(directory);
@@ -120,7 +121,7 @@ export function startRuntime(
   const discoveredOfflineTurn = options.toolAllowlist
     ? undefined
     : createDroppedOfflineTurnApi(library);
-  const conditionalDirectory=options.conditionalStudyDirectory ?? process.env.RIVERLINE_CONDITIONAL_LIBRARY_DIR ?? join(library,"gpu-conditional");
+  const conditionalDirectory=options.conditionalStudyDirectory ?? projectEnv("CONDITIONAL_LIBRARY_DIR") ?? join(library,"gpu-conditional");
   let conditionalStudy: ReturnType<typeof createConditionalStudyApi>;
   const conditional = () => {
     if(options.toolAllowlist || conditionalStudy)return conditionalStudy;
@@ -640,7 +641,7 @@ export function startRuntime(
   server.once("close", () => {research?.access.close();cpu?.cancel();resident?.close()});
   if (!options.deferListen)
     server.listen(
-      options.port ?? Number(process.env.RIVERLINE_PORT ?? 5174),
+      options.port ?? Number(projectEnv("PORT") ?? 5174),
       "127.0.0.1",
     );
   return {

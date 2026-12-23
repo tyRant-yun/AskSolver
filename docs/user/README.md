@@ -1,8 +1,8 @@
 # 从一手牌到一份可重开的研究
 
-[安装与校验](https://tyrant-yun.github.io/riverline/windows/) · [第一次求解](https://tyrant-yun.github.io/riverline/quick-start/) · [回到文档首页](../README.md)
+[安装与校验](https://tyrant-yun.github.io/asksolver/windows/) · [第一次求解](https://tyrant-yun.github.io/asksolver/quick-start/) · [回到文档首页](../README.md)
 
-已安装 Microsoft Edge WebView2 运行时的电脑可用标准版。没有运行时、需要离线装机时，下载[完整离线版](https://tyrant-yun.github.io/riverline/windows/)。两版使用同一个研究库。
+已安装 Microsoft Edge WebView2 运行时的电脑可用标准版。没有运行时、需要离线装机时，下载[完整离线版](https://tyrant-yun.github.io/asksolver/windows/)。两版使用同一个研究库。
 
 ## 先决定要回答什么
 
@@ -13,7 +13,7 @@
 | 一张转牌会改变谁的优势？ | 从发牌节点进入公共牌报告，按可用指标对照后续牌 | 缺失、不可达与数值 0 含义不同 |
 | 牌力领先是否适合继续下注？ | 在「详情」对照双方权益分布，再查看可选行动的 EV | 权益只描述摊牌份额，行动 EV 还受下注与弃牌影响 |
 
-**例子**　在[官网河牌案例](https://tyrant-yun.github.io/riverline/#case)里，IP 面对 75% 底池下注时整体跟注 54.7%。这个比例按到达范围统计。要知道某一手牌的策略，请选中具体组合。想增加原树没有的下注尺度，需要修改输入重新计算。
+**例子**　在[官网河牌案例](https://tyrant-yun.github.io/asksolver/#case)里，IP 面对 75% 底池下注时整体跟注 54.7%。这个比例按到达范围统计。要知道某一手牌的策略，请选中具体组合。想增加原树没有的下注尺度，需要修改输入重新计算。
 
 ## 选择计算方式
 
@@ -25,7 +25,7 @@
 ## 存档与研究库
 
 - **日常复盘**　CPU 翻牌从「精简」开始。对细微频率差异敏感时考虑「标准」或「完整」。体积目标只供估算，实际档案受局面影响。转牌与河牌直接起算走无损路径。
-- **校对策略**　需要对存下来的策略另做检验时，在开始计算前勾选「独立复核存档」。留意额外时间和内存。训练误差不能证明量化后的存档达到同一精度。[查看实测与局限](https://tyrant-yun.github.io/riverline/performance/)
+- **校对策略**　需要对存下来的策略另做检验时，在开始计算前勾选「独立复核存档」。留意额外时间和内存。训练误差不能证明量化后的存档达到同一精度。[查看实测与局限](https://tyrant-yun.github.io/asksolver/performance/)
 - **重开、导出与找回**　从「打开研究」按名称寻找结果。为重要研究重命名并导出，确认备份可读后再清理。误移到回收站时从回收站恢复。回收站和导出副本都可能继续占用磁盘。
 - **升级**　先备份，升级后从同一个 EXE 启动。原 CpuS3Trial 工作区继续使用，其他独立目录保留在原处。升级或回退后找不到研究时先核对工作区，保留原文件。
 
@@ -38,4 +38,4 @@
 | 更新后异常 | 在有可用旧版本时，从「更多」安排「回退版本」，下次启动生效。断网可继续离线操作 |
 | 算出的频率与教程不同 | 对照[完整输入](../../site/media/case.json)，核对范围权重、行动树、抽水、迭代与精度。该 JSON 是示例参数记录 |
 
-仍有问题时请[提交反馈](https://github.com/tyRant-yun/riverline/issues/new/choose)。附上版本、系统、设备、起始街、复现步骤和已脱敏的错误提示。请移除私人牌谱、账号、本机路径及密钥。
+仍有问题时请[提交反馈](https://github.com/tyRant-yun/asksolver/issues/new/choose)。附上版本、系统、设备、起始街、复现步骤和已脱敏的错误提示。请移除私人牌谱、账号、本机路径及密钥。

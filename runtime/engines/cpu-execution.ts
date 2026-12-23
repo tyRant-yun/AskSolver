@@ -1,6 +1,7 @@
+import { projectEnv } from "../project-env.ts";
 import { availableParallelism } from "node:os";
 export function cpuThreads(
-  text = process.env.RIVERLINE_SOLVER_THREADS,
+  text = projectEnv("SOLVER_THREADS"),
   available = availableParallelism(),
 ) {
   const threads =
@@ -11,7 +12,7 @@ export function cpuThreads(
         : NaN;
   if (!Number.isInteger(threads) || threads < 1 || threads > available)
     throw Error(
-      `RIVERLINE_SOLVER_THREADS must be an integer in 1..${available}; use 1 for single-thread execution`,
+      `ASKSOLVER_SOLVER_THREADS must be an integer in 1..${available}; use 1 for single-thread execution`,
     );
   return threads;
 }

@@ -1,4 +1,0 @@
-interface:
-  display_name: "Riverline Poker Research"
-  short_description: "从口述牌局建立范围和行动树，用本机求解和对照实验回答策略问题"
-  default_prompt: "Use $riverline-research to study my hand with Riverline and show the evidence behind your conclusions."

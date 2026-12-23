@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { readFileSync, readdirSync, lstatSync } from "node:fs";
 import { join, resolve, relative, isAbsolute } from "node:path";
 import { hash } from "../store.ts";
@@ -84,12 +85,12 @@ export function verifyReferencePackage(identity: ReferenceIdentity) {
   const fixed = validateReferenceIdentity(identity);
   const directory = resolve(
     referenceProvider(identity) === huSngReferenceId
-      ? (process.env.RIVERLINE_HU_PRICE_REFERENCE_DIRECTORY ??
+      ? (projectEnv("HU_PRICE_REFERENCE_DIRECTORY") ??
           ".data/reference-candidates/hu-price-bot-v05-20261203")
       : referenceProvider(identity) === huLegacySngReferenceId
-        ? (process.env.RIVERLINE_HU_SNG_REFERENCE_DIRECTORY ??
+        ? (projectEnv("HU_SNG_REFERENCE_DIRECTORY") ??
           ".data/reference-candidates/hu-effective-bot-v04-20261203")
-        : (process.env.RIVERLINE_HU_REFERENCE_DIRECTORY ??
+        : (projectEnv("HU_REFERENCE_DIRECTORY") ??
           ".data/reference-candidates/hu-experience-bot-20261202/packages-b1-final"),
     identity.scenarioId,
   );

@@ -18,12 +18,12 @@ import {
 execFileSync(process.execPath, ["scripts/site/build.mjs", "--check"], {
   stdio: "inherit",
 });
-assert.equal(base, "https://tyrant-yun.github.io/riverline/");
-assert.equal(repo, "https://github.com/tyRant-yun/riverline");
+assert.equal(base, "https://tyrant-yun.github.io/asksolver/");
+assert.equal(repo, "https://github.com/tyRant-yun/asksolver");
 const dir = repo + "/releases/download/" + release.tag + "/";
 const exe = dir + release.file;
 const offline = dir + release.offline.file;
-assert.equal(release.file, "Riverline-" + release.tag.slice(1) + "-win-x64.exe");
+assert.equal(release.file, (release.legacyBrand ? "Riverline-" : "AskSolver-") + release.tag.slice(1) + "-win-x64.exe");
 assert.equal(release.offline.file, release.file.replace(".exe", "-offline.exe"));
 assert.match(release.offline.sha256, /^[a-f0-9]{64}$/);
 assert.notEqual(release.offline.sha256, release.sha256);
@@ -58,7 +58,7 @@ for (const [i, seat] of readInputs.rangeOrder.entries()) {
 }
 const mediaNames = [
   "aces.svg",
-  "riverline.svg",
+  "asksolver.svg",
   "guided-river.png",
   "hu-workbench-preview-2.png",
   "river-workbench-preview3.png",
@@ -151,7 +151,7 @@ assert(timings("zh").length > 0);
 assert.deepEqual(timings("en"), timings("zh"));
 const titles = new Set(),
   descriptions = new Set();
-assert.match(release.file, /^Riverline-[\d.]+-win-x64\.exe$/);
+assert.match(release.file, /^(AskSolver|Riverline)-[\d.]+-win-x64\.exe$/);
 assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 8);
 for (const language of ["", "en/"]) {
   for (const slug of ["", "windows/", "quick-start/", "performance/"]) {
@@ -242,7 +242,8 @@ for (const language of ["", "en/"]) {
   for (const html of [page, read(language + "windows/index.html")]) {
     for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
     const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
-    assert(readFileSync("INSTALL-AGENT.md", "utf8").includes("> " + prompt));
+    if (!release.legacyBrand)
+      assert(readFileSync("INSTALL-AGENT.md", "utf8").includes("> " + prompt));
     assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes("> " + prompt));
   }
   if (release.manualInstall) {
@@ -296,7 +297,7 @@ for (const [, href] of read("llms.txt").matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
     assert(lstatSync(href.slice((repo + "/blob/main/").length)).isFile(), href);
   else
     assert(
-      [agentGuide, repo + "/releases/latest", repo + "-bot", repo + "-solver"].includes(
+      [agentGuide, repo + "/releases/latest", repo + "-bot", repo + "-core"].includes(
         href,
       ),
       href,

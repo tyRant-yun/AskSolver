@@ -8,8 +8,8 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
 internal sealed class DesktopUpdates {
-    private const string Feed="https://api.github.com/repos/tyRant-yun/riverline/releases?per_page=15";
-    private const string Assets="https://github.com/tyRant-yun/riverline/releases/download/";
+    private const string Feed="https://api.github.com/repos/tyRant-yun/asksolver/releases?per_page=15";
+    private const string Assets="https://github.com/tyRant-yun/asksolver/releases/download/";
     private readonly Form owner;
     private readonly CoreWebView2 web;
     private bool busy;
@@ -135,7 +135,7 @@ internal sealed class DesktopUpdates {
                 string description=delta==null ? "完整包 "+size :
                     "增量包 "+(delta.Patch.Bytes/1048576.0).ToString("0.00")+" MiB，完整包 "+size;
                 if(MessageBox.Show(owner,"从 GitHub 下载 "+t.Tag+"（"+description+"）？\n下次启动时更新，当前工作不受影响。",
-                    "Riverline 更新",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
+                    "AskSolver 更新",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
                 Notify("正在下载 "+t.Tag+"，可以继续使用。");
                 bool retryFull=false;
                 try {await Task.Run(()=>Stage(t,delta));}
@@ -143,7 +143,7 @@ internal sealed class DesktopUpdates {
                     if(delta==null || owner.IsDisposed || owner.Disposing) throw;
                     hasDelta=false;
                     if(MessageBox.Show(owner,"增量更新未完成，改为下载已签名的完整包（"+size+"）？",
-                        "Riverline 更新",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) {
+                        "AskSolver 更新",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) {
                         Notify("未切换版本。下次可重新检查更新。");return;
                     }
                     retryFull=true;

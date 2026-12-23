@@ -1,4 +1,4 @@
-# Riverline 开发约定
+# AskSolver 开发约定
 
 正式产品验收与合并必须按 [产品交付门禁](docs/product-delivery.md) 记录。已授权合入时用 product-delivery.mjs deliver 完成远端核验；未见 DELIVERED_ON_MAIN 不报告已交付。
 

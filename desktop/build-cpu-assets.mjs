@@ -49,9 +49,9 @@ if(original && process.env.RIVERLINE_TRIAL_PIN){
     metafile:true,outfile:join(target,"research.cjs")});
   for(const key of Object.keys(agent.metafile.inputs))record(key);
   // Distribute the same tracked files as the Skill release. Exclude local overrides.
-  const files=execFileSync("git",["ls-files","-z","--","skills/riverline-research"],{encoding:"utf8"}).split("\0").filter(Boolean);
-  for(const name of ["SKILL.md","scripts/Find-Riverline.ps1","references/build.md"])
-    if(!files.includes("skills/riverline-research/"+name)) throw Error("Missing research skill file "+name);
+  const files=execFileSync("git",["ls-files","-z","--","skills/asksolver-research"],{encoding:"utf8"}).split("\0").filter(Boolean);
+  for(const name of ["SKILL.md","scripts/Find-AskSolver.ps1","references/build.md"])
+    if(!files.includes("skills/asksolver-research/"+name)) throw Error("Missing research skill file "+name);
   for (const file of files) {
     const dest=join(target,file);
     mkdirSync(dirname(dest),{recursive:true});
@@ -79,7 +79,7 @@ const entries=[...bundled].map(root=>{
   return {package:pkg.name,version:pkg.version,license:pkg.license,
     notes:names.map(n=>({file:n,text:readFileSync(join(root,n),"utf8").trim()}))};
 }).sort((a,b)=>a.package.localeCompare(b.package));
-const notice=["Riverline CPU workbench — bundled JavaScript dependency notices",
+const notice=["AskSolver CPU workbench — bundled JavaScript dependency notices",
   "Node and WebView2 SDK notices are included in separate files.",...entries.map(e=>
     "\n=== "+e.package+" "+e.version+" ("+e.license+") ===\n"+e.notes.map(n=>n.file+"\n"+n.text).join("\n\n"))].join("\n");
 writeFileSync(join(target,"JAVASCRIPT-NOTICES.txt"),notice,{flag:"wx"});

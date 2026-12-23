@@ -31,7 +31,7 @@ if($OfflineOutputFile -and ((Test-Path -LiteralPath $OfflineOutputFile) -or
   [IO.Path]::GetFullPath($OfflineOutputFile) -eq [IO.Path]::GetFullPath($OutputFile))){throw 'Separate fresh offline destination required'}
 $proofName=if($UpdatePublicKey){"upgrade.ok"}else{"final.ok"}
 $proof=Get-Content "$root/accept/$proofName" -Raw|ConvertFrom-Json -AsHashtable
-$required=@('research.cjs','skills/riverline-research/SKILL.md','skills/riverline-research/scripts/Find-Riverline.ps1','INSTALL-AGENT.md','server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
+$required=@('research.cjs','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','INSTALL-AGENT.md','server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
 if(Test-Path -LiteralPath "$payload/gpu"){
  $required+='gpu/resident-manifest.json'
  $required+='study-runtime/study/stream_eval.cpp'
@@ -66,18 +66,20 @@ $legacy=(Get-Content "$payload/native/solver-manifest.json" -Raw|ConvertFrom-Jso
 $hash=$proof['native/solver-manifest.json']
 $pin=Join-Path $root 'BuildPin.cs'
 [IO.File]::WriteAllText($pin,('internal static class DesktopBuildPin { public const string SourceCommit="'+$legacy+'"; public const string ManifestSha256="'+$hash+'"; }'))
-$icon=Join-Path $root 'Riverline.ico'
+$icon=Join-Path $root 'AskSolver.ico'
 node (Join-Path $PSScriptRoot 'build-brand-icon.mjs') $icon (Resolve-Path -LiteralPath $ChromiumExe).Path
 if($LASTEXITCODE){throw 'Icon build failed'}
-$desktop=Join-Path $payload 'Riverline-CPU-Workbench.exe'
+$desktop=Join-Path $payload 'AskSolver-Workbench.exe'
 $defines=@('/define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_COMPACT_TRIAL')
 & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @updates @uiUpdates (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
 if($LASTEXITCODE){throw 'Native desktop compile failed'}
+# Old signed launchers require this exact inner executable filename.
+Copy-Item -LiteralPath $desktop -Destination (Join-Path $payload 'Riverline-CPU-Workbench.exe')
 function Write-Launcher([string]$zip,[string]$variant,[string]$destination) {
  $zipHash=(Get-FileHash $zip).Hash.ToLowerInvariant()
  $zipPin=Join-Path $root "$variant-PayloadPin.cs"
  [IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'))
- $candidate=Join-Path $root "Riverline-$variant.exe"
+ $candidate=Join-Path $root "AskSolver-$variant.exe"
  & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" @updates @bootstrapUpdates (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
  if($LASTEXITCODE){throw 'Trial compile failed'}
  [IO.File]::Copy($candidate,$destination,$false)

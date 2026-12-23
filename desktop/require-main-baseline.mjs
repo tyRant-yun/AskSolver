@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
-const expectedRepo = "tyRant-yun/riverline";
+const expectedRepo = "tyRant-yun/asksolver";
 export function isProductOrigin(origin) {
   return ["https://github.com/" + expectedRepo, "https://github.com/" + expectedRepo + ".git", "git@github.com:" + expectedRepo + ".git"].includes(origin);
 }

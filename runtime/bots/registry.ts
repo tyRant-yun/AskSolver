@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve, join } from "node:path";
@@ -33,7 +34,7 @@ const source = JSON.parse(
   files: Record<string, string>;
 };
 const python = () =>
-  process.env.RIVERLINE_BOT_PYTHON ??
+  projectEnv("BOT_PYTHON") ??
   resolve(
     process.platform === "win32"
       ? ".venv-bot/Scripts/python.exe"

@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { checkProductReleaseBaseline, isProductOrigin } from "../../desktop/require-main-baseline.mjs";
 
 test("desktop packaging accepts only the canonical Riverline repository", () => {
-  for (const url of ["https://github.com/tyRant-yun/riverline.git", "git@github.com:tyRant-yun/riverline.git", "https://github.com/tyRant-yun/riverline"]) assert.ok(isProductOrigin(url));
+  for (const url of ["https://github.com/tyRant-yun/asksolver.git", "git@github.com:tyRant-yun/asksolver.git", "https://github.com/tyRant-yun/asksolver"]) assert.ok(isProductOrigin(url));
   for (const url of ["https://github.com/tyRant-yun/poker_coach.git", "https://github.com/other/riverline.git", "https://github.com/tyRant-yun/riverline-copy.git"]) assert.ok(!isProductOrigin(url));
 });
 

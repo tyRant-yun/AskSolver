@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { createHash } from "node:crypto";
@@ -84,7 +85,7 @@ const sourceFiles = {
 } as const;
 type CandidateId = keyof typeof sourceFiles;
 function sourceLocation(id: CandidateId) {
-  const directory = process.env.RIVERLINE_LOCAL_HU_DATA;
+  const directory = projectEnv("LOCAL_HU_DATA");
   return directory
     ? resolve(directory, sourceFiles[id].file.split("/").at(-1)!)
     : new URL(sourceFiles[id].file, import.meta.url);

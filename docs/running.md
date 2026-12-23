@@ -1,6 +1,6 @@
 # 源码工作台运行与数据
 
-使用 Windows 正式版请看[安装与回退](https://tyrant-yun.github.io/riverline/windows/)和[使用手册](user/README.md)。源码启动见[贡献指南](../CONTRIBUTING.md)。下文保留开发环境及历史路径细节，桌面 CPU 与 GPU 版本见[组件地图](current-status.md)。
+使用 Windows 正式版请看[安装与回退](https://tyrant-yun.github.io/asksolver/windows/)和[使用手册](user/README.md)。源码启动见[贡献指南](../CONTRIBUTING.md)。下文保留开发环境及历史路径细节，桌面 CPU 与 GPU 版本见[组件地图](current-status.md)。
 
 ## 即时行动与新版界面
 
@@ -32,16 +32,16 @@ npm start
 
 ## 可选HU Bot与组件版本
 
-将 `riverline-bot` 克隆到产品旁边，按 `components.lock.json` 的Bot提交检出，再执行：
+将 `asksolver-bot` 克隆到产品旁边，按 `components.lock.json` 的 Bot 提交检出，再执行：
 
 ```powershell
-npm run bot:setup -- ../riverline-bot
+npm run bot:setup -- ../asksolver-bot
 npm run components:check
 ```
 
 安装器只接受固定五文件核心指纹，也会检测相邻Bot仓库；旧冻结ZIP路径仍兼容。升级按[组件流程](git-workflow.md)处理。产品已包含Solver快照，可直接构建。
 
-六人0.2固定包已随产品附带，复用已有 `.venv-bot` Python，或设置 `RIVERLINE_BOT_PYTHON` 为已有Python3.12+可执行文件的绝对路径；六人无需额外第三方依赖。选择“6人桌”→展开“位置与对手”→“六人 Bot 0.2 · 实验候选”即可练习，保持100BB。运行环境或包校验失败时选项不可用。源仓升级按组件锁的 `sixmax` 项处理，能力与测试见[接入记录](task-packs/sixmax-bot-integration-2026-11-28.md)。
+六人0.2固定包已随产品附带，复用已有 `.venv-bot` Python，或设置 `ASKSOLVER_BOT_PYTHON` 为已有Python3.12+可执行文件的绝对路径；六人无需额外第三方依赖。选择“6人桌”→展开“位置与对手”→“六人 Bot 0.2 · 实验候选”即可练习，保持100BB。运行环境或包校验失败时选项不可用。源仓升级按组件锁的 `sixmax` 项处理，能力与测试见[接入记录](task-packs/sixmax-bot-integration-2026-11-28.md)。
 
 ## 主流程
 
@@ -68,11 +68,11 @@ npm run components:check
 
 `npm run dev`使用Vite5173＋Node5174；日常体验推荐构建后同端口模式。常用检查见[验证](validation.md)。`npm run e2e`只运行隔离的当前浏览器门，完整保留功能使用`npm run e2e:all`；测试不再复用日常5174工作区。
 
-默认业务目录为 `.data/riverline-s1/local`，可用 `RIVERLINE_DATA`、`RIVERLINE_WORKSPACE`、`RIVERLINE_PORT` 选择隔离目录/工作区/端口。手牌与自动报告在 `hands.sqlite`，策略在 `strategies.sqlite`，研究使用业务journal与原生制品仓；旧教学/示例数据还使用浏览器IndexedDB。
+默认业务目录为 `.data/riverline-s1/local`，可用 `ASKSOLVER_DATA`、`ASKSOLVER_WORKSPACE`、`ASKSOLVER_PORT` 选择隔离目录/工作区/端口。手牌与自动报告在 `hands.sqlite`，策略在 `strategies.sqlite`，研究使用业务journal与原生制品仓；旧教学/示例数据还使用浏览器IndexedDB。
 
 Git备份不包含运行数据。策略库尚未纳入整手/研究导出，原始规范包与核验记录需另存；数据迁移须另行备份/干跑。大型原生结果采用文件分页；超出容量的完整JSON研究导出会明确拒绝，但不影响分页读取。请保留本机整个数据目录。恢复开发不重置工作区。新journal使用带校验的状态差分，达到8MiB或128条时建立原子检查点并保留不可变原日志归档；启动校验归档哈希。首次旧日志迁移仍需完整验证一次，归档不会自动删除。
 
-当前恢复环境缺少已接纳四档初版包及Leafnet模型资产，不显示为已安装，也不以新频率包冒充旧EV来源。持有固定原包的隔离工作区可设置 `RIVERLINE_REFERENCE_DIRECTORY` 后运行 `node --import tsx scripts/install-initial-references.ts 数据目录`，脚本使用统一业务接纳门并核对 H04 的四个固定哈希，不覆盖已有接纳记录。来源与宽范围实际验收见 [H05 收据](task-packs/hu-h05-initial-2026-11-27.md)。
+当前恢复环境缺少已接纳四档初版包及Leafnet模型资产，不显示为已安装，也不以新频率包冒充旧EV来源。持有固定原包的隔离工作区可设置 `ASKSOLVER_REFERENCE_DIRECTORY` 后运行 `node --import tsx scripts/install-initial-references.ts 数据目录`，脚本使用统一业务接纳门并核对 H04 的四个固定哈希，不覆盖已有接纳记录。来源与宽范围实际验收见 [H05 收据](task-packs/hu-h05-initial-2026-11-27.md)。
 
 
 ## Solver预览与压缩研究
@@ -97,14 +97,14 @@ Git备份不包含运行数据。策略库尚未纳入整手/研究导出，原�
 
 ## CPU执行配置
 
-`npm run solver:build`构建支持parallel的正式worker；`npm run solver:build:single`保留单线程构建入口。产品启动求解默认选择`min(16, max(1, 可用逻辑核-2))`个线程，仍只有一个原生求解槽，不增加同时作业数。启动服务前可在当前PowerShell设置`$env:RIVERLINE_SOLVER_THREADS='1'`（单线程）或其他不超过可用逻辑核的正整数；移除该进程环境覆盖用`Remove-Item Env:RIVERLINE_SOLVER_THREADS`。无效配置明确失败，单线程构建请求多线程也明确失败，不会静默回退并宣称加速。
+`npm run solver:build`构建支持parallel的正式worker；`npm run solver:build:single`保留单线程构建入口。产品启动求解默认选择`min(16, max(1, 可用逻辑核-2))`个线程，仍只有一个原生求解槽，不增加同时作业数。启动服务前可在当前PowerShell设置`$env:ASKSOLVER_SOLVER_THREADS='1'`（单线程）或其他不超过可用逻辑核的正整数；移除该进程环境覆盖用`Remove-Item Env:ASKSOLVER_SOLVER_THREADS`。无效配置明确失败，单线程构建请求多线程也明确失败，不会静默回退并宣称加速。
 
 真实结果“计算质量与模型范围”显示已验证的实际CPU线程和执行后端；历史解无执行字段时不补猜测值。协议/模型/原生身份不变。源切片、实测与隔离体验地址见[CPU产品交付](task-packs/solver-cpu-product-delivery-2026-12-09.md)。
 
 
 ## 翻前策略数据安装登记
 
-研究读取翻前候选不需要启动 Bot。默认使用 `config/strategy-library.json` 的 `studyPreflop` ID/版本查找安装目录，路径相对于登记文件所在目录；启动服务前可用 `RIVERLINE_STRATEGY_CATALOG` 指定另一份登记。现版适配仅支持既有 HU100 `new-no-rake` 候选蓝图，不代表任意策略包已接通。
+研究读取翻前候选不需要启动 Bot。默认使用 `config/strategy-library.json` 的 `studyPreflop` ID/版本查找安装目录，路径相对于登记文件所在目录；启动服务前可用 `ASKSOLVER_STRATEGY_CATALOG` 指定另一份登记。现版适配仅支持既有 HU100 `new-no-rake` 候选蓝图，不代表任意策略包已接通。
 
 默认登记保留旧 `.data/reference-candidates/hu-price-bot-v05-20261203/new-no-rake/base` 位置，不搬迁用户数据。新机器需要另行恢复数据或登记其安装位置；Git 只包含登记与代码，不包含大型策略原件。缺失会明确报错，不自动换来源或填零；输入内容/身份变更后重启读取进程。包内 manifest 继续决定来源身份和候选性质，安装登记不提升质量。详见[三仓职责](repository-boundaries.md)。
 
@@ -116,5 +116,5 @@ Git备份不包含运行数据。策略库尚未纳入整手/研究导出，原�
 
 两份本机 HU 翻前候选数据不进入 Git。已获授权的本机可在
 `runtime/analysis/data/` 保留 `hu-preflop-v1.json` 与 `hu-preflop-open-fold.json`，
-或通过 `RIVERLINE_LOCAL_HU_DATA` 指向包含这两个文件的目录。优先带 Limp 候选，其次无 Limp 候选。没有两份当前候选时直接进入翻后配置，不读取旧来源。明确选择缺失候选时提示安装，不用旧数据冒充。候选不用于评分。
+或通过 `ASKSOLVER_LOCAL_HU_DATA` 指向包含这两个文件的目录。优先带 Limp 候选，其次无 Limp 候选。没有两份当前候选时直接进入翻后配置，不读取旧来源。明确选择缺失候选时提示安装，不用旧数据冒充。候选不用于评分。
 有本机候选文件后才运行 `npm run test:hu-local`，公共的 `npm run test:solver` 不依赖它们。

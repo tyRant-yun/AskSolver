@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
 
 const sizes = [16, 20, 24, 32, 40, 48, 64, 128, 256];
-const defaultSvg = fileURLToPath(new URL("../public/riverline.svg", import.meta.url));
+const defaultSvg = fileURLToPath(new URL("../public/asksolver.svg", import.meta.url));
 const [output, chromiumExe, svgPath = defaultSvg] = process.argv.slice(2);
 if (!output || !chromiumExe) throw Error("usage: build-brand-icon.mjs OUTPUT CHROMIUM [SVG]");
 const svg = "data:image/svg+xml;base64," + readFileSync(svgPath).toString("base64");
@@ -74,4 +74,4 @@ for (const [i, size] of sizes.entries()) {
   offset += bitmaps[i].length;
 }
 writeFileSync(resolve(output), Buffer.concat([index, ...bitmaps]), { flag: "wx" });
-console.log("Generated Riverline ICO frames: " + sizes.join(", "));
+console.log("Generated AskSolver ICO frames: " + sizes.join(", "));

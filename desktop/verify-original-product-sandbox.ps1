@@ -2,7 +2,7 @@ param()
 $ErrorActionPreference='Stop'
 $in='C:\Riverline-Input'
 $out='C:\Riverline-Results'
-$exe=Join-Path $in 'Riverline-Win64-ReleaseCandidate.exe'
+$exe=Join-Path $in 'AskSolver-Win64-ReleaseCandidate.exe'
 $profileRoot=Join-Path $env:LOCALAPPDATA 'Riverline\OriginalWorkbench'
 $mark=Join-Path $profileRoot 'last-start.txt'
 $proof=Join-Path $out 'progress.log'

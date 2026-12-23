@@ -510,8 +510,8 @@ try {
           [
             "server.mjs",
             "research.cjs",
-            "skills/riverline-research/SKILL.md",
-            "skills/riverline-research/scripts/Find-Riverline.ps1",
+            "skills/asksolver-research/SKILL.md",
+            "skills/asksolver-research/scripts/Find-AskSolver.ps1",
             "INSTALL-AGENT.md",
             "compact-entry.py",
             "dist/index.html",

@@ -8,7 +8,7 @@ declare const __COMPACT_TRIAL__: {pin:string;adapter:string}|null;
 const trialPython = typeof __COMPACT_TRIAL__ !== "undefined" && __COMPACT_TRIAL__
   ? fileURLToPath(new URL("./compact/python/python.exe", import.meta.url))
   : undefined;
-if (trialPython) process.env.RIVERLINE_PYTHON = trialPython;
+if (trialPython) process.env.ASKSOLVER_PYTHON = trialPython;
 const resident =
   typeof __RIVERLINE_RESIDENT_PIN__ !== "undefined" &&
   __RIVERLINE_RESIDENT_PIN__
@@ -31,7 +31,7 @@ void runProductCli(
   console.error(
     error instanceof Error
       ? error.message
-      : "Riverline desktop failed to start",
+      : "AskSolver desktop failed to start",
   );
   process.exitCode = 1;
 });
