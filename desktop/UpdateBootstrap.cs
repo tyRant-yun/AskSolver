@@ -18,6 +18,7 @@ internal static partial class IndependentCpuBootstrap {
             else {
                 if(stream==null || Hash(stream)!=digest) throw new IOException();
                 stream.Position=0;
+                CacheEmbedded(stream,digest);
             }
             using(var archive=new ZipArchive(stream,ZipArchiveMode.Read)) {
                 if(!Directory.Exists(folder)) {
@@ -35,6 +36,29 @@ internal static partial class IndependentCpuBootstrap {
         if(!File.Exists(exe)) throw new IOException();
         return exe;
     }
+    // Only standard installations need a base before their first in-app
+    // upgrade. Never cache an offline installer or depend on this copy to boot.
+    private static void CacheEmbedded(Stream stream,string digest) {
+        if(stream.Length>64000000) return;
+        string temp=Path.Combine(UpdateStore.Root,Guid.NewGuid().ToString("N")+".part");
+        try {
+            UpdateStore.Local(UpdateStore.Root);
+            string dest=UpdateStore.Embedded;
+            if(File.Exists(dest)) {
+                UpdateStore.Local(dest);
+                using(var prior=File.OpenRead(dest))
+                    if(prior.Length==stream.Length && Hash(prior)==digest) return;
+            }
+            if(new DriveInfo(Path.GetPathRoot(temp)).AvailableFreeSpace<stream.Length+850L*1024*1024) return;
+            using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None)) {
+                stream.CopyTo(output);
+                output.Flush(true);
+            }
+            if(File.Exists(dest)) File.Replace(temp,dest,null);
+            else File.Move(temp,dest);
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+        finally {stream.Position=0;}
+    }
     // Never follow links or remove a shared workspace, even when a probe fails.
     private static void Discard(string dir) {
         try {
@@ -46,6 +70,7 @@ internal static partial class IndependentCpuBootstrap {
     }
     private static int StartVersion(string exe,bool probe) {
         var start=new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)};
+        start.EnvironmentVariables["RIVERLINE_EMBEDDED_SHA256"]=DesktopPayloadPin.Sha256;
         string temp=null;
         if(probe) {
             temp=Path.Combine(UpdateStore.Root,"probe-"+Guid.NewGuid().ToString("N"));
@@ -105,18 +130,21 @@ internal static partial class IndependentCpuBootstrap {
         } catch(IOException) {} catch(UnauthorizedAccessException) {}
     }
     private static void LaunchCurrent(string host) {
+        LaunchCurrent(host,StartVersion);
+    }
+    private static void LaunchCurrent(string host,Func<string,bool,int> start) {
         UpdateStore state;
         try {state=UpdateStore.Load();}
         catch(Exception) {
             MessageBox.Show("无法读取更新记录，将启动内置版本。");
-            Environment.ExitCode=StartVersion(Prepare(host,null),false);return;
+            Environment.ExitCode=start(Prepare(host,null),false);return;
         }
         RemoveInterruptedDownloads();
         if(state.Rollback) {
             var old=state.Active;
             var cancelled=state.Pending;
             try {state.Revert();Retire(host,old,state);Retire(host,cancelled,state);}
-            catch(Exception) {Environment.ExitCode=StartVersion(Prepare(host,null),false);return;}
+            catch(Exception) {Environment.ExitCode=start(Prepare(host,null),false);return;}
         }
         if(state.Pending!=null) {
             string candidate=state.Pending;
@@ -125,7 +153,7 @@ internal static partial class IndependentCpuBootstrap {
             try {
                 state.Save();
                 var ticket=UpdateTicket.Parse(candidate);
-                if(ticket.Serial!=state.Highest || StartVersion(Prepare(host,candidate),true)!=0)
+                if(ticket.Serial!=state.Highest || start(Prepare(host,candidate),true)!=0)
                     throw new InvalidDataException();
                 var old=state.Previous;
                 state.Previous=state.Active;state.Active=candidate;state.Recovered=false;
@@ -136,20 +164,20 @@ internal static partial class IndependentCpuBootstrap {
                     state=UpdateStore.Load();state.Pending=null;state.Recovered=true;state.Save();
                     Retire(host,candidate,state);
                 } catch(Exception) {
-                    Environment.ExitCode=StartVersion(Prepare(host,null),false);return;
+                    Environment.ExitCode=start(Prepare(host,null),false);return;
                 }
             }
         }
         // A new standalone installer can supersede old local update slots.
         for(int attempt=0;attempt<2 && state.Active!=null;attempt++) {
             try {
-                int code=StartVersion(Prepare(host,state.Active),false);
+                int code=start(Prepare(host,state.Active),false);
                 if(code==0) return;
             } catch(Exception) {}
             var failed=state.Active;
             try {state.Revert();Retire(host,failed,state);}
             catch(Exception) {break;}
         }
-        Environment.ExitCode=StartVersion(Prepare(host,null),false);
+        Environment.ExitCode=start(Prepare(host,null),false);
     }
 }
