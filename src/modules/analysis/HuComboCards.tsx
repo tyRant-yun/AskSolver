@@ -26,35 +26,31 @@ export function HuComboCards({
   onInspect: (combo: string) => void;
 }) {
   const selectedKey = selectedCombo ? comboKey(selectedCombo) : undefined;
+  const hasEv = !preflop && !strategyOnly;
   return (
-    <div
-      className={s.cards}
-      aria-label="手牌组合"
-      data-count={items.length}
-    >
+    <div className={s.cards} aria-label="手牌组合" data-count={items.length}>
       {items.map(({ combo, row, blocked, reachable, reason }) => {
         const entries =
           reachable && row && !reason
             ? comboStrategyEntries(row, actions, sizeContext)
             : [];
-        const hasEv = !preflop && !strategyOnly;
-        const details = entries
-          .map(
-            ({ label, frequency, evBb }) =>
-              `${label} · 频率 ${formatNodePercent(frequency)}` +
-              (hasEv && evBb != null && Number.isFinite(evBb)
-                ? ` · 行动 EV ${formatNodeEv(evBb)}`
-                : ""),
-          )
-          .join(" / ");
-        const selectTitle = hasEv ? `EV ${formatNodeEv(row?.evBb)}` : "关注";
-        return (
-          <article
-            key={combo}
-            data-blocked={blocked}
-            data-available={reachable === true}
-          >
-            <ComboCards combo={combo} />
+        const content = (
+          <>
+            <span className={s.header}>
+              <ComboCards combo={combo} />
+              {row && reachable && (
+                <span className={s.badge}>
+                  {hasEv ? (
+                    <>
+                      <span className={s.evLabel}>EV </span>
+                      <b>{formatNodeEv(row.evBb)}</b>
+                    </>
+                  ) : (
+                    "关注"
+                  )}
+                </span>
+              )}
+            </span>
             <span
               className={s.metrics}
               title={
@@ -64,8 +60,7 @@ export function HuComboCards({
               {reachable ? (
                 <>
                   <span>
-                    <span className="combo-qualifier">节点</span>占比{" "}
-                    {formatNodePercent(row?.conditionalProbability)}
+                    节点占比 {formatNodePercent(row?.conditionalProbability)}
                   </span>
                   {!preflop && (
                     <span className={s.equity}>
@@ -78,33 +73,70 @@ export function HuComboCards({
               )}
             </span>
             {!!entries.length && (
-              <div className={s.mix} role="img" aria-label={details} title={details}>
-                {entries.map(({ action, frequency, color }) => (
-                  <span
-                    key={action}
-                    aria-hidden="true"
-                    style={{ background: color, flexBasis: String(frequency * 100) + "%" }}
-                  />
-                ))}
-              </div>
+              <>
+                <span
+                  className={s.actions}
+                  role="group"
+                  aria-label="组合行动频率"
+                >
+                  {entries
+                    .slice(0, 3)
+                    .map(({ action, label, name, frequency, color, evBb }) => (
+                      <span className={s.action} key={action} title={label}>
+                        <i style={{ background: color }} aria-hidden="true" />
+                        <span className={s.actionName}>{name}</span>
+                        <b>{formatNodePercent(frequency)}</b>
+                        {hasEv && evBb != null && Number.isFinite(evBb) && (
+                          <span className={s.actionEv}>
+                            EV {formatNodeEv(evBb)}
+                          </span>
+                        )}
+                      </span>
+                    ))}
+                </span>
+                <span
+                  className={s.mix}
+                  role="img"
+                  aria-label={entries
+                    .map(
+                      ({ label, frequency }) =>
+                        label + " " + formatNodePercent(frequency),
+                    )
+                    .join(" / ")}
+                >
+                  {entries.map(({ action, frequency, color }) => (
+                    <span
+                      key={action}
+                      aria-hidden="true"
+                      style={{
+                        background: color,
+                        flexBasis: String(frequency * 100) + "%",
+                      }}
+                    />
+                  ))}
+                </span>
+              </>
             )}
-            {row && reachable && (
+          </>
+        );
+        return (
+          <article
+            key={combo}
+            data-blocked={blocked}
+            data-available={reachable === true}
+          >
+            {row && reachable ? (
               <button
                 type="button"
-                className={s.inspect}
+                className={s.surface}
                 aria-label={`关注 ${combo}`}
                 aria-pressed={comboKey(combo) === selectedKey}
-                title={`${selectTitle}${!preflop ? ` · EQ ${formatNodePercent(row.equity)}` : ""}${details ? ` · ${details}` : ""}`}
                 onClick={() => onInspect(combo)}
               >
-                {hasEv ? (
-                  <>
-                    EV <b>{formatNodeEv(row.evBb)}</b>
-                  </>
-                ) : (
-                  selectTitle
-                )}
+                {content}
               </button>
+            ) : (
+              <div className={s.surface}>{content}</div>
             )}
           </article>
         );

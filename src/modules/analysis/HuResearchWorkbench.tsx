@@ -886,7 +886,7 @@ export function HuResearchWorkbench(e: Props) {
         preflop={Boolean(e.preflop)}
         strategyOnly={Boolean(strategyOnly)}
         onInspect={(combo) => {
-          if (focus) A(comboHand(combo));
+          A(comboHand(combo));
           e.onInspect(combo);
         }}
       />
