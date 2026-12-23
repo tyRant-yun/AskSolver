@@ -66,13 +66,13 @@ internal sealed class IndependentCpuDesktop : Form {
     private IndependentCpuDesktop() {
 #if RIVERLINE_COMPACT_TRIAL
         #if RIVERLINE_UPDATES
-        Text = "Riverline";
+        Text = "AskSolver";
 #else
-        Text = "Riverline · CPU 试用版";
+        Text = "AskSolver · CPU 试用版";
 #endif
         WindowState = FormWindowState.Maximized;
 #else
-        Text = "Riverline Workbench";
+        Text = "AskSolver Workbench";
 #endif
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         Width = 1140; Height = 780;
@@ -121,7 +121,7 @@ internal sealed class IndependentCpuDesktop : Form {
 #if RIVERLINE_UPDATES
                 if(probeHome!=null) return;
 #endif
-                MessageBox.Show("Riverline 已经在运行。"); return;
+                MessageBox.Show("AskSolver 已经在运行。"); return;
             }
             Application.Run(new IndependentCpuDesktop());
         }
@@ -197,9 +197,13 @@ internal sealed class IndependentCpuDesktop : Form {
                 launchFlag + Quoted(config) + " --desktop-ready-file " + Quoted(ready));
             start.WorkingDirectory = app; start.UseShellExecute = false; start.CreateNoWindow = true;
             start.RedirectStandardInput = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
-            foreach (string key in new[]{"NODE_OPTIONS","NODE_PATH","RIVERLINE_DATA","RIVERLINE_WORKSPACE",
-                "RIVERLINE_PORT","RIVERLINE_STUDY_CONFIG","RIVERLINE_SOLVER_LIBRARY_DIR","RIVERLINE_SOLVER_DIR","RIVERLINE_LOCAL_HU_DATA"})
-                    start.EnvironmentVariables.Remove(key);
+            start.EnvironmentVariables.Remove("NODE_OPTIONS");
+            start.EnvironmentVariables.Remove("NODE_PATH");
+            foreach (string key in new[]{"DATA","WORKSPACE","PORT","STUDY_CONFIG",
+                "SOLVER_LIBRARY_DIR","SOLVER_DIR","LOCAL_HU_DATA"}) {
+                start.EnvironmentVariables.Remove("ASKSOLVER_"+key);
+                start.EnvironmentVariables.Remove("RIVERLINE_"+key);
+            }
             runtime = Process.Start(start);
             if (runtime == null) throw new InvalidOperationException("Could not start the local runtime.");
             runtime.ErrorDataReceived+=(sender,args)=>{
@@ -295,8 +299,8 @@ internal sealed class IndependentCpuDesktop : Form {
 #if RIVERLINE_UPDATES
             if (probeHome == null)
 #endif
-                MessageBox.Show("未检测到 Microsoft Edge WebView2 运行时。请安装微软 WebView2 Evergreen x64 后重新打开，或从 Riverline 发布页下载文件名含 offline 的完整离线版。\n\nhttps://github.com/tyRant-yun/riverline/releases/latest",
-                    "Riverline · 需要 WebView2", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                MessageBox.Show("未检测到 Microsoft Edge WebView2 运行时。请安装微软 WebView2 Evergreen x64 后重新打开，或从 AskSolver 发布页下载文件名含 offline 的完整离线版。\n\nhttps://github.com/tyRant-yun/asksolver/releases/latest",
+                    "AskSolver · 需要 WebView2", MessageBoxButtons.OK, MessageBoxIcon.Information);
             throw new FileNotFoundException("WebView2 runtime required.");
         }
         var start=new ProcessStartInfo(installer,"/silent /install"){

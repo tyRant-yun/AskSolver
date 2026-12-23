@@ -18,17 +18,17 @@ export function guide(slug, en) {
     : t("用一手 AA 研究河牌", "Study pocket aces on the river");
   const title = perf ? perf.title : setup
     ? t(
-        "Riverline Windows 下载、文件校验与版本回退",
-        "Riverline for Windows | Download, verify and roll back",
+        "AskSolver Windows 下载、文件校验与版本回退",
+        "AskSolver for Windows | Download, verify and roll back",
       )
     : t(
-        "德州扑克河牌求解教程｜范围、行动树与 EV · Riverline",
-        "River poker solver tutorial | Ranges, bet sizes and EV · Riverline",
+        "德州扑克河牌求解教程｜范围、行动树与 EV · AskSolver",
+        "River poker solver tutorial | Ranges, bet sizes and EV · AskSolver",
       );
   const desc = perf ? perf.desc : setup
     ? t(
-        "下载 Riverline Windows x64 正式版，核对 EXE 的 SHA-256，了解从预览版迁移、离线使用、应用内更新与启动失败回退。",
-        "Download Riverline for Windows x64. Check the EXE checksum, move from Preview, keep local studies offline and roll back a desktop update.",
+        "下载 AskSolver Windows x64 正式版，核对 EXE 的 SHA-256，了解从预览版迁移、离线使用、应用内更新与启动失败回退。",
+        "Download AskSolver for Windows x64. Check the EXE checksum, move from Preview, keep local studies offline and roll back a desktop update.",
       )
     : t(
         "用 AA、QQ 对 KK 练习单挑河牌求解。设置带权范围和半池下注，读取组合频率和行动 EV，再用完整案例比较三种下注尺度。",
@@ -64,11 +64,11 @@ export function guide(slug, en) {
           t("离线使用与更新", "Work offline and get updates"),
           t(
             "断网时仍能打开本地研究和运行 CPU 求解。联网后，可在研究配置的「更多」里检查更新或关闭自动检查。确认下载后，下次启动会验证新版。",
-            "Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, Riverline verifies the update on the next launch.",
+            "Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, AskSolver verifies the update on the next launch.",
           ),
           t(
             "本版支持后续增量更新。匹配当前版本时，程序只下载变化的内容，校验签名并还原完整包。离线版首次更新可能需要完整包。增量失败后，可选择改下完整包。",
-            "This version supports future delta updates. When a match is available, Riverline downloads only the changes, verifies the signature and rebuilds the full package. The offline edition may need a full first update. If a delta fails, you can choose the full download.",
+            "This version supports future delta updates. When a match is available, AskSolver downloads only the changes, verifies the signature and rebuilds the full package. The offline edition may need a full first update. If a delta fails, you can choose the full download.",
           ),
         ],
         [
@@ -132,7 +132,7 @@ export function guide(slug, en) {
     "@context": "https://schema.org",
     "@type": "BreadcrumbList",
     itemListElement: [
-      ["Riverline", home],
+      ["AskSolver", home],
       [heading, url],
     ].map(([name, item], i) => ({
       "@type": "ListItem",
@@ -154,23 +154,23 @@ export function guide(slug, en) {
 <link rel="alternate" hreflang="en" href="${base}en/${slug}">
 <link rel="alternate" hreflang="x-default" href="${base}${slug}">
 <meta property="og:type" content="article">
-<meta property="og:site_name" content="Riverline">
+<meta property="og:site_name" content="AskSolver">
 <meta property="og:url" content="${url}">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
 <meta property="og:image" content="${image}">
 <meta name="twitter:title" content="${title}">
 <meta name="twitter:description" content="${desc}">
-<link rel="help" type="text/plain" href="${root}llms.txt" title="Riverline documentation">
+<link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver documentation">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${image}">
-<link rel="icon" href="${root}media/riverline.svg" type="image/svg+xml">
+<link rel="icon" href="${root}media/asksolver.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
 ${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">
-<a class="brand" href="../"><img src="${root}media/riverline.svg" alt="" width="33" height="33">riverline</a>
+<a class="brand" href="../"><img src="${root}media/asksolver.svg" alt="" width="33" height="33">AskSolver</a>
 <a class="lang" href="${root}${t("en/", "")}${slug}" hreflang="${t("en", "zh-Hans")}">${t("English", "中文")}</a>
 </div></header>
 <main class="wrap">
@@ -179,7 +179,7 @@ ${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type=
 <div class="instructions">
 <aside>${perf ? perf.aside :
     setup
-      ? `<h2>Riverline ${r.tag}</h2>
+      ? `<h2>${r.legacyBrand ? t("更名前的 Riverline", "Riverline before the rename") : "AskSolver"} ${r.tag}</h2>
 <p>${r.platform} · ${(r.bytes / 1e6).toFixed(2)} MB</p>
 <a class="primary" href="${dir}${r.file}">${t("下载标准版", "Standard EXE")} ↓</a>
 <p>SHA-256</p><code>${r.sha256}</code>

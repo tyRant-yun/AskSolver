@@ -139,7 +139,7 @@ export function ResearchAccess() {
             <p>
               将配置添加到支持 stdio
               的客户端。更改权限后请刷新工具列表。关闭授权会阻止新请求，已提交的作业继续运行。退出
-              Riverline 后授权失效。
+              AskSolver 后授权失效。
             </p>
           </section>
         </Dialog>

@@ -75,7 +75,7 @@ export function WorkbenchGuide({
         <dialog
           ref={dialog}
           className={s.guide}
-          aria-label="Riverline 使用指南"
+          aria-label="AskSolver 使用指南"
           onCancel={(event) => {
             event.stopPropagation();
             event.preventDefault();

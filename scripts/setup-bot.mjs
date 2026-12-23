@@ -30,8 +30,7 @@ run(python, ["-m", "pip", "install", "-r", "engines/bot/requirements.txt"]);
 run(python, [
   "scripts/install-bot.py",
   process.argv[2] ??
+    process.env.ASKSOLVER_HU_SOURCE ??
     process.env.RIVERLINE_HU_SOURCE ??
-    (existsSync("../riverline-bot/submission/hu_bot")
-      ? "../riverline-bot"
-      : "E:/hu bot"),
+    "../asksolver-bot",
 ]);

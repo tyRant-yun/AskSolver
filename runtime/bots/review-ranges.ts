@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { spawn } from "node:child_process";
 import {
   readFileSync,
@@ -349,7 +350,7 @@ export async function replayBotRange(
       copyFileSync(join(original, "manifest.json"), join(hu, "manifest.json"));
     }
     const python =
-      process.env.RIVERLINE_BOT_PYTHON ??
+      projectEnv("BOT_PYTHON") ??
       resolve(
         process.platform === "win32"
           ? ".venv-bot/Scripts/python.exe"

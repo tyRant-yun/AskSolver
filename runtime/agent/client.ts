@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
@@ -69,7 +70,7 @@ const unavailable = "请在桌面工作台开启本机研究授权，并检查�
 
 function connection() {
   const path =
-    process.env.RIVERLINE_RESEARCH_FILE ??
+    projectEnv("RESEARCH_FILE") ??
     join(
       process.env.LOCALAPPDATA ?? homedir(),
       "Riverline",

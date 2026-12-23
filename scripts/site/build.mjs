@@ -36,12 +36,12 @@ function render(en) {
     loc = base + (en ? "en/" : "");
   const t = (cn, us) => (en ? us : cn);
   const title = t(
-    "Riverline 德州扑克 GTO 求解器｜Windows 单挑翻后分析",
-    "Riverline | Heads-up postflop GTO solver for Windows",
+    "AskSolver｜本地求解与 AI 扑克研究平台",
+    "AskSolver | Local poker solver and AI research",
   );
   const desc = t(
-    "用 Riverline 在 Windows 离线研究德州扑克单挑翻后策略。从翻牌、转牌或河牌开始，比较下注尺度、组合频率、权益和 EV。下载正式版，跟着河牌案例完成第一次求解。",
-    "Solve heads-up Texas Hold’em offline on Windows. Compare calling ranges, combo EV and equity across bet sizes. Download Riverline and follow a river tutorial.",
+    "用本地 Solver 求解德州扑克翻后局面，与 AI 一起分析行动频率、权益和 EV。Ask. Solve. Understand.",
+    "Study poker with a local solver and an AI research assistant. Compare ranges, equity and EV from real heads-up Hold’em solves. Ask. Solve. Understand.",
   );
   const alt = t(
     "河牌工作台，左侧策略矩阵和右侧 A♣Q♣ 的各行动频率与期望值",
@@ -51,7 +51,7 @@ function render(en) {
     "工作台演示 · 画面来自早期版本",
     "Workbench demo from an earlier build.",
   );
-  const brand = `<a class="brand" href="#top" aria-label="Riverline"><img src="${media}riverline.svg" alt="" width="33" height="33">riverline</a>`;
+  const brand = `<a class="brand" href="#top" aria-label="AskSolver"><img src="${media}asksolver.svg" alt="" width="33" height="33">AskSolver</a>`;
   const status = `${r.platform} <i>·</i> ${r.label} <i>·</i> EXE ${t("约 ", "~")}${(r.bytes / 1e6).toFixed(2)} MB${r.signed ? "" : " <i>·</i> " + t("未签名", "Unsigned")}`;
   const board = s.board
     .map(
@@ -156,7 +156,7 @@ function render(en) {
 <link rel="alternate" hreflang="en" href="${base}en/">
 <link rel="alternate" hreflang="x-default" href="${base}">
 <meta property="og:type" content="website">
-<meta property="og:site_name" content="Riverline">
+<meta property="og:site_name" content="AskSolver">
 <meta property="og:title" content="${title}">
 <meta property="og:description" content="${desc}">
 <meta property="og:url" content="${loc}">
@@ -168,13 +168,13 @@ function render(en) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${base}media/share${t("", "-en")}.png">
 <noscript><style>.choices,.switches,.chapters,.case-foot button,.zoom span,.analysis-view .link{display:none}.fallback{padding:12px 0;background:var(--sea)}.fallback a{display:inline-block;text-decoration:underline}.zoom,.montage{cursor:auto}.case #settings{color:#152942}</style></noscript>
-<link rel="help" type="text/plain" href="${root}llms.txt" title="Riverline documentation">
+<link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver documentation">
 <meta name="theme-color" content="#faf9f5">
-<link rel="icon" href="${media}riverline.svg" type="image/svg+xml">
+<link rel="icon" href="${media}asksolver.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
 <script defer src="${root}site.js"></script>
 <script defer src="${root}install.js"></script>
-<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "Riverline", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, screenshot: base + "media/" + s.full + ".webp", image: base + "media/share" + t("", "-en") + ".png", applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "AskSolver", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, screenshot: base + "media/" + s.full + ".webp", image: base + "media/share" + t("", "-en") + ".png", applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
 <script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "VideoObject", name: t("河牌研究演示", "River study walkthrough"), description: t("从范围和下注尺度开始，读取行动 EV，比较跟注范围并保存研究。", "Set ranges and bet sizes, inspect action EV, compare calling ranges and save a study."), inLanguage: lang, duration: "PT" + s.duration + "S", uploadDate: s.uploadDate, thumbnailUrl: base + "media/" + s.poster + ".webp", contentUrl: base + "media/" + s.movie + ".mp4" })}</script>
 </head>
 <body id="top">
@@ -191,7 +191,8 @@ ${brand}
 <div class="intro">
 <div class="board">${board}<small>${t("底池", "Pot")} ${s.pot} bb</small></div>
 <h1>${t("这张河牌，<br>该下多大？", "How much would you bet on this river?")}</h1>
-<p>${t("用 Riverline 研究德州扑克单挑翻后策略。<br>换个下注尺度，看看对手用哪些牌跟注。", "Solve heads-up Hold’em spots on your PC with Riverline. Change the bet size and see which hands still call.")}</p>
+<p class="brand-tagline">Ask. Solve. Understand.</p>
+<p>${t("用本地 Solver 解牌，让 AI 帮你理解策略。<br>换个下注尺度，看看对手用哪些牌跟注。", "Solve Hold’em locally and explore the strategy with AI. Change the bet size and see which hands still call.")}</p>
 <div class="actions"><a href="${rawUrl}" class="primary">${ico("win")}${t("下载 Windows 版", "Get it for Windows")}</a>
 <a class="watch" href="#demo" data-time="0">${ico("play")}${t("查看演示", "Watch demo")}</a></div>
 <div class="meta">${status}</div>
@@ -240,7 +241,7 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
     )
     .join("")}</div>
 </section>
-<section class="download" id="download"><div class="wrap section"><div class="get"><h2>${t("下载 Riverline", "Download Riverline")}</h2>
+<section class="download" id="download"><div class="wrap section"><div class="get"><h2>${r.legacyBrand ? t("下载更名前的 Riverline", "Download Riverline before the rename") : t("下载 AskSolver", "Download AskSolver")}</h2>
 <p>${r.date}　/　${t("正式版", "Stable release")}</p><a class="primary" href="${rawUrl}">${ico("win")}${t("下载 Windows 标准版", "Download standard EXE")} ${ico("download")}</a>
 <div class="meta">${status}</div>
 ${r.manualInstall ? `<p>${t("本次升级请手动下载 EXE。升级前请导出重要研究并关闭旧版。本版支持后续增量更新。", "For this upgrade, download the EXE manually. Export important studies and close the older app first. This version supports future delta updates.")}</p>` : ""}
@@ -254,14 +255,14 @@ ${agentSetup(t)}</div>
 <p>${t("需要兼容 CUDA 和 NVML 的 NVIDIA 显卡及驱动。支持两人、无抽水、等有效筹码的翻牌起点，默认 FP32。显存预检失败时不会自动切换到 CPU。", "Use an NVIDIA GPU and driver with CUDA and NVML support. GPU Beta starts on heads-up, no-rake flops with equal effective stacks. FP32 is the default. A failed VRAM check stops the job without switching to CPU.")}</p></details>
 <details><summary>${t("从预览版升级，原研究还在吗？", "What happens to my Preview studies?")}${ico("plus")}</summary>
 <p>${t("先导出重要研究，再选择标准版或完整离线版。原 CpuS3Trial 工作区继续使用，其他独立目录保留在原处，不会自动迁移。", "Export important studies first and choose either EXE. The CpuS3Trial workspace stays in use. Other directories remain in place without automatic migration.")}</p></details>
-<details><summary>${t("演示与版本记录", "Demo and release history")}${ico("plus")}</summary><p>${t("教学画面来自版本", "Demo footage comes from build")} ${s.source} · ${t("当前下载", "Download")} ${r.label} (${r.source})</p><div class="links">${ext(repo + "/releases", t("全部版本", "All releases"))}${ext(repo + "/blob/main/docs/site-release.md", t("历史包校验值", "Preview checksums"))}</div></details>
+<details><summary>${t("演示与版本记录", "Demo and release history")}${ico("plus")}</summary><p>${t("教学画面为更名前的历史录制，版本", "Historical demo recorded before the rename, build")} ${s.source} · ${t("当前下载", "Download")} ${r.label} (${r.source})</p><div class="links">${ext(repo + "/releases", t("全部版本", "All releases"))}${ext(repo + "/blob/main/docs/site-release.md", t("历史包校验值", "Preview checksums"))}</div></details>
 </div></div></section>
 <section class="wrap section guide" id="guide">
 <div><h2>${t("第一次使用", "Getting started")}</h2><p>${t("从一手 AA 出发，看半池下注后 KK 怎么应对。", "Follow a half-pot bet with pocket aces and see how kings respond.")}</p><a class="link" href="quick-start/">${t("跟做河牌案例", "Try the river tutorial")}${ico("arrow")}</a></div>
 <ol><li><h3>${t("校验并运行 EXE", "Verify and run the EXE")}</h3><p>${t("核对下载文件与 SHA256.txt 中的校验值。此 EXE 未附 Windows 发布者签名，请保留系统安全设置，校验不一致时停止运行。", "Compare the file hash with SHA256.txt. The EXE has no Windows publisher signature. Keep system protections on and stop if the hash differs.")}</p>
 <details><summary>${t("查看 PowerShell 命令与校验值", "PowerShell command and expected hash")}${ico("plus")}</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code><code>Get-FileHash .\\${r.offline.file} -Algorithm SHA256</code><code>${r.offline.sha256}</code></details></li>
 <li><h3>${t("建立第一份研究", "Create a study")}</h3><p>${t("在「局面与双方范围」填写牌面和范围，在「行动树」选择下注尺度。到「计算」预检资源，选择「开始分析并保存」。", "Set the board and ranges, build a betting tree and check resources. Choose 开始分析并保存 to solve and save the study.")}</p></li>
-<li><h3>${t("更新与回退", "Updates and rollback")}</h3><p>${t("后续版本可在「更多」里检查更新。有匹配的增量包时，只下载变化的内容。确认下载后，重启同一 EXE。新版试启动失败时会回到可用版本。", "For future updates, open 更多 (More). When a matching delta is available, only the changes are downloaded. Relaunch the same EXE. If the new version fails to start, Riverline restores the working version.")}</p><a class="link" href="windows/">${t("安装与更新指南", "Installation and update guide")}${ico("arrow")}</a></li></ol></section>
+<li><h3>${t("更新与回退", "Updates and rollback")}</h3><p>${t("后续版本可在「更多」里检查更新。有匹配的增量包时，只下载变化的内容。确认下载后，重启同一 EXE。新版试启动失败时会回到可用版本。", "For future updates, open 更多 (More). When a matching delta is available, only the changes are downloaded. Relaunch the same EXE. If the new version fails to start, AskSolver restores the working version.")}</p><a class="link" href="windows/">${t("安装与更新指南", "Installation and update guide")}${ico("arrow")}</a></li></ol></section>
 <section class="faq wrap section" id="faq"><h2>${t("常见问题", "FAQ")}</h2><div>${frequently.map(([a, b]) => `<details><summary>${a}${ico("plus")}</summary><p>${b}</p></details>`).join("")}</div></section>
 </main>
 <footer><div class="wrap"><div>${brand}<p>${t("仅供离桌研究与练习，不用于实时辅助。", "For off-table study and practice only. No real-time assistance.")}</p></div><div class="links"><a href="#faq">FAQ</a><a href="${repo}">GitHub</a><a href="${repo}/blob/main/docs/README.md">${t("文档","Docs")}</a><a href="${root}llms.txt">llms.txt</a><a href="${repo}/issues/new?template=bug.yml">${t("报告问题", "Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("参与协作", "Contribute")}</a></div></div></footer>

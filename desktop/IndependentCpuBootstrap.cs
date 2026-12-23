@@ -24,7 +24,7 @@ internal static partial class IndependentCpuBootstrap {
 #if RIVERLINE_UPDATES
             bool first;
             using(var mutex=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial.Update",out first)) {
-                if(!first) {MessageBox.Show("Riverline 已经在运行。");return;}
+                if(!first) {MessageBox.Show("AskSolver 已经在运行。");return;}
                 LaunchCurrent(host);
             }
 #else
@@ -43,7 +43,8 @@ internal static partial class IndependentCpuBootstrap {
                     VerifyArchive(archive,folder,false);
                 }
             }
-            string exe=Path.Combine(folder,"Riverline-CPU-Workbench.exe");
+            string exe=Path.Combine(folder,"AskSolver-Workbench.exe");
+            if(!File.Exists(exe)) exe=Path.Combine(folder,"Riverline-CPU-Workbench.exe");
             if(!File.Exists(exe)) throw new IOException("Verified CPU workbench not found.");
             using(var app=Process.Start(new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=folder})) {
                 if(app==null) throw new IOException("Could not start the CPU workbench.");
@@ -53,7 +54,7 @@ internal static partial class IndependentCpuBootstrap {
 #endif
         } catch(Exception) {
             MessageBox.Show("The local CPU workbench could not be verified or started. No study data was changed.",
-                "Riverline Workbench",MessageBoxButtons.OK,MessageBoxIcon.Error);
+                "AskSolver Workbench",MessageBoxButtons.OK,MessageBoxIcon.Error);
             Environment.ExitCode=1;
         }
     }

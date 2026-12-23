@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { createHash } from "node:crypto";
 import { existsSync, lstatSync, readFileSync, realpathSync } from "node:fs";
 import { isAbsolute, join, relative } from "node:path";
@@ -52,7 +53,7 @@ export function bindPinnedPair(root:string,pin:Pin) {
 
 export function nativeDistributionStatus(): Status {
   if (desktop) return inspectDistribution(desktop.root, desktop.pin);
-  return inspectDistribution(process.env.RIVERLINE_SOLVER_DIR);
+  return inspectDistribution(projectEnv("SOLVER_DIR"));
 }
 
 function inspectDistribution(external?: string, pin?: Pin): Status {

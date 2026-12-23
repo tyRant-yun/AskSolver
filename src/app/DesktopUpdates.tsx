@@ -52,7 +52,7 @@ export function DesktopUpdates() {
       display:"flex",alignItems:"center",gap:16,maxWidth:"92vw",fontSize:14,
       zIndex:10000,boxShadow:"0 6px 20px #14213840"
     }}>
-      <span>{offer ? "Riverline "+message.slice(6)+" 可更新" : message}</span>
+      <span>{offer ? "AskSolver "+message.slice(6)+" 可更新" : message}</span>
       {offer && <button style={{color:"#192c45",background:"white",padding:"6px 12px",borderRadius:6}}
         onClick={() => host.postMessage("download")}>下载更新</button>}
       <button style={{color:"white",background:"transparent",border:"none"}}

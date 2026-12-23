@@ -1,3 +1,3 @@
 User-agent: *
 Allow: /
-Sitemap: https://tyrant-yun.github.io/riverline/sitemap.xml
+Sitemap: https://tyrant-yun.github.io/asksolver/sitemap.xml

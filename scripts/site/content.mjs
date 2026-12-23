@@ -2,6 +2,8 @@
 export const release = {
   tag: "v0.2.2",
   label: "v0.2.2",
+  legacyBrand: true,
+  skill: "riverline-research-0.2.2.zip",
   date: "2026-12-23",
   source: "7fe94aa",
   platform: "Windows 11 x64",
@@ -16,19 +18,21 @@ export const release = {
   manualInstall: false,
   signed: false,
 };
-export const base = "https://tyrant-yun.github.io/riverline/";
-export const repo = "https://github.com/tyRant-yun/riverline";
+export const base = "https://tyrant-yun.github.io/asksolver/";
+export const repo = "https://github.com/tyRant-yun/asksolver";
 
 export const agentGuide = repo + "/blob/" + release.tag + "/INSTALL-AGENT.md";
-export const skillFile = "riverline-research-" + release.tag.slice(1) + ".zip";
+export const skillFile = release.skill;
 
 export function agentSetup(t) {
+  const product = release.legacyBrand ? "Riverline v0.2.2（更名前版本）" : "AskSolver";
+  const englishProduct = release.legacyBrand ? "Riverline v0.2.2 (before the rename)" : "AskSolver";
   const ask = t(
-    "请按 " + agentGuide + " 在这台 Windows 电脑安装并启动 Riverline 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。",
-    "Follow " + agentGuide + " to install Riverline and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.",
+    "请按 " + agentGuide + " 在这台 Windows 电脑安装并启动 " + product + "和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。",
+    "Follow " + agentGuide + " to install " + englishProduct + " and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.",
   );
   return `<section class="agent-setup">
-<h3>${t("让自己的 AI 安装", "Ask your AI to install Riverline")}</h3>
+<h3>${t("让自己的 AI 安装", "Ask your AI to install AskSolver")}</h3>
 <p>${t("把这句话发给能下载文件、操作本机的 Agent。", "Send this to an agent that can download files and run local programs.")}</p>
 <code id="install-prompt">${ask}</code>
 <button type="button" id="copy-install" hidden aria-live="polite">${t("复制安装指令", "Copy instructions")}</button>

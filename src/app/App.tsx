@@ -29,7 +29,7 @@ class ErrorBoundary extends Component<{ children: ReactNode }, { error: boolean 
 async function downloadBackup() {
   const result=await commands.prepareWorkspaceExport();if(!result.ok)return;
   const url = URL.createObjectURL(new Blob([JSON.stringify(result.value, null, 2)], { type: 'application/json' }));
-  const a = document.createElement('a'); a.href = url; a.download = 'riverline-workspace.json'; a.click();
+  const a = document.createElement('a'); a.href = url; a.download = 'asksolver-workspace.json'; a.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function App() {
@@ -68,7 +68,7 @@ export function App() {
   const saveLabels = { loading: '正在载入', saving: '正在保存', saved: savedAt ? '已保存到本地' : '本地存储就绪', error: '保存未成功', memory: '仅内存模式' };
   return <ErrorBoundary><div className={s.app} data-four-color={fourColor}>
     <aside className={s.sidebar}>
-      <Link to="/" className={s.brand}><img src="/riverline.svg" alt="" /><span>riverline<span className={s.brandSub}>POKER STUDY LAB</span></span></Link>
+      <Link to="/" className={s.brand}><img src="/asksolver.svg" alt="" /><span>AskSolver<span className={s.brandSub}>POKER STUDY LAB</span></span></Link>
       <div className={s.workspaceLabel}>个人工作空间<span className={s.localBadge}>LOCAL</span></div>
       <nav className={s.nav} aria-label="主导航">
         <NavLink to="/solver/real" className={({isActive})=>isActive?s.navActive:''}><Icon name="sliders"/>真实 HU 河牌</NavLink>
@@ -85,10 +85,10 @@ export function App() {
         <NavLink to="/reports" className={({ isActive }) => isActive ? s.navActive : ''}><Icon name="report" />研究记录</NavLink>
       </nav>
       <div className={s.sidebarHint}><span className={s.eyebrow}>当前探索</span><b>从组合到整个范围</b><p>构建、比较、修订。让每一次行动，都成为完整策略的一部分。</p><Link to="/library">开始一项研究 <Icon name="arrow" size={15} /></Link></div>
-      <div className={s.sidebarBottom}><button onClick={() => setAbout(true)}><Icon name="info" />关于这版演示</button><div className={s.localStatus}><span className={saveStatus === 'saved' ? s.greenDot : s.amberDot} />{pendingInput ? '输入尚未应用' : saveLabels[saveStatus]}</div><span className={s.buildLabel}>RIVERLINE · PRODUCT DEMO</span></div>
+      <div className={s.sidebarBottom}><button onClick={() => setAbout(true)}><Icon name="info" />关于这版演示</button><div className={s.localStatus}><span className={saveStatus === 'saved' ? s.greenDot : s.amberDot} />{pendingInput ? '输入尚未应用' : saveLabels[saveStatus]}</div><span className={s.buildLabel}>AskSolver · PRODUCT DEMO</span></div>
     </aside>
     <div className={s.mainShell}>
-      <header className={s.topbar}><div className={s.breadcrumb}>Riverline <span>/</span> 策略研究工作台</div><div className={s.topbarRight}><button className={s.secondaryButton} onClick={()=>setJobsOpen(true)}>求解任务</button><button className={s.secondaryButton} onClick={()=>setAgentOpen(true)}>Agent 助手</button><span className={s.demoBadge}><span />本地演示</span><button className={s.iconButton} onClick={downloadBackup} title="导出当前工作区备份" aria-label="导出工作区备份"><Icon name="download" /></button><span className={s.avatar} title={coach?'教练演示视角':'学习者视角'}>{coach?'C':'R'}</span></div></header>
+      <header className={s.topbar}><div className={s.breadcrumb}>AskSolver <span>/</span> 策略研究工作台</div><div className={s.topbarRight}><button className={s.secondaryButton} onClick={()=>setJobsOpen(true)}>求解任务</button><button className={s.secondaryButton} onClick={()=>setAgentOpen(true)}>Agent 助手</button><span className={s.demoBadge}><span />本地演示</span><button className={s.iconButton} onClick={downloadBackup} title="导出当前工作区备份" aria-label="导出工作区备份"><Icon name="download" /></button><span className={s.avatar} title={coach?'教练演示视角':'学习者视角'}>{coach?'C':'R'}</span></div></header>
       {storageError && <div className={s.storageWarning} role="status"><Icon name="info" />{storageError}<button onClick={downloadBackup}>导出备份</button>{saveStatus === 'error' && <button onClick={commands.retrySave}>重试保存</button>}</div>}
       {hydrated ? <main className={s.main}><Suspense fallback={<div className={s.loading}>正在打开研究视图…</div>}>{independent&&location.pathname!==`/practice/${independent.id}`?<section className={s.emptyCard}><h1>独立题仍在进行</h1><p>研究、知识、课程与内容检查可能包含本题答案。可以回到题目继续，或明确记为辅助后阅读。</p><Link className={s.primaryButton} to={`/practice/${independent.id}`}>回到独立题</Link><button className={s.secondaryButton} onClick={()=>void commands.allowTeachingResearch()}>记录辅助身份并继续阅读</button></section>:<Routes><Route path="/legacy" element={<Home />} /><Route path="/" element={<Home />} /><Route path="/learn" element={<TeachingCatalogue/>}/><Route path="/learn/:runId" element={<TeachingRunPage/>}/><Route path="/library" element={<Library />} /><Route path="/study/:caseId" element={<Study />} /><Route path="/reports" element={<Reports />} /><Route path="/settings" element={<Settings/>}/><Route path="/practice" element={<PracticeHub/>}/><Route path="/practice/:sessionId" element={<PracticeSessionPage/>}/><Route path="/progress" element={<Progress/>}/><Route path="/knowledge" element={<Knowledge/>}/><Route path="/agent" element={<AgentCenter/>}/><Route path="/review" element={<ReviewPage/>}/><Route path="*" element={<div className={s.empty}><h1>这个页面还没有建立</h1><Link to="/">回到工作台</Link></div>} /><Route path="/content" element={<ContentInspector/>}/></Routes>}</Suspense></main> : <div className={s.loading}><span className={s.spinner} />正在打开你的工作空间…</div>}
     </div>

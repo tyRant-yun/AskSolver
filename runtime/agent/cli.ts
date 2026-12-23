@@ -10,7 +10,7 @@ async function main([command, arg, ...extra]: string[]) {
   if (!command || ["help", "--help", "-h"].includes(command)) {
     console.log(
       [
-        "Riverline 本机研究客户端",
+        "AskSolver 本机研究客户端",
         "  list tools             列出当前授权可用的操作和输入格式",
         "  <操作名称> [JSON|-]    省略输入时使用 {}，仅 - 从标准输入读取",
         "  mcp                    启动 MCP stdio 服务",

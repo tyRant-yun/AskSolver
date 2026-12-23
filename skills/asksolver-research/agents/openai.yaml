@@ -1,0 +1,4 @@
+interface:
+  display_name: "AskSolver Poker Research"
+  short_description: "从口述牌局建立范围和行动树，用本机求解和对照实验回答策略问题"
+  default_prompt: "Use $asksolver-research to study my hand with AskSolver and show the evidence behind your conclusions."

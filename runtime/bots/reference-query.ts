@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { spawn } from "node:child_process";
 import { resolve } from "node:path";
 import type { ReferenceIdentity } from "../../src/modules/play/seating.ts";
@@ -19,7 +20,7 @@ export async function queryReference(
   if (Buffer.byteLength(body) > 65536)
     throw Error("手后公开查询超出64KiB请求上限");
   const python =
-    process.env.RIVERLINE_BOT_PYTHON ??
+    projectEnv("BOT_PYTHON") ??
     resolve(
       process.platform === "win32"
         ? ".venv-bot/Scripts/python.exe"

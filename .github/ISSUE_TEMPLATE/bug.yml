@@ -1,12 +1,12 @@
 name: 使用问题 / Bug report
-description: Report a problem using Riverline
+description: Report a problem using AskSolver
 title: "[Bug] "
 body:
   - type: input
     id: platform
     attributes:
-      label: Riverline 版本和 Windows 版本
-      placeholder: "Riverline 版本、Windows 10/11、x64"
+      label: AskSolver 版本和 Windows 版本
+      placeholder: "AskSolver 版本、Windows 10/11、x64"
     validations:
       required: true
   - type: textarea

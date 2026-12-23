@@ -67,8 +67,8 @@ export function ProductShell() {
           onClick={(event) => leave(event, "study")}
           className="product-brand"
         >
-          <img src="/riverline.svg" alt="" />
-          riverline
+          <img src="/asksolver.svg" alt="" />
+          AskSolver
         </Link>
         <nav aria-label="主导航">
           {destinations.map(([workspace, label, href]) => {

@@ -1,3 +1,4 @@
+import { projectEnv } from "../project-env.ts";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { existsSync } from "node:fs";
 import { resolve } from "node:path";
@@ -36,7 +37,7 @@ export class Rules {
   private start() {
     if (this.child) return this.child;
     const python =
-      process.env.RIVERLINE_PYTHON ??
+      projectEnv("PYTHON") ??
       resolve(
         process.platform === "win32"
           ? ".venv-rules/Scripts/python.exe"

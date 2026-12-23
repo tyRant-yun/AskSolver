@@ -8,7 +8,7 @@ import { callResearch, researchTools } from "./client.ts";
 
 export async function serveResearch() {
   const server = new Server(
-    { name: "riverline-research", version: "1.0.0" },
+    { name: "asksolver-research", version: "1.0.0" },
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({

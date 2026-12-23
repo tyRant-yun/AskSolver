@@ -8,7 +8,7 @@ const directory = resolve(
 );
 mkdirSync(directory, { recursive: true });
 const inputPath = resolve(
-  "../riverline-solver/.artifacts/conditioned-100bb-training-budget.input.json",
+  "../asksolver-core/.artifacts/conditioned-100bb-training-budget.input.json",
 );
 const inputBytes = readFileSync(inputPath),
   input = JSON.parse(inputBytes.toString());
