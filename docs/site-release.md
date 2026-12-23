@@ -8,7 +8,7 @@
 
 ## Windows x64
 
-[v0.2.1 正式版](https://github.com/tyRant-yun/riverline/releases/tag/v0.2.1) · [安装、校验与更新](https://tyrant-yun.github.io/riverline/windows/) · [English](https://tyrant-yun.github.io/riverline/en/windows/)。标准 EXE 为 63.78 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/riverline/releases/download/v0.2.1/Riverline-0.2.1-win-x64-offline.exe)（358.45 MB）。本次请手动下载 EXE。另附 [研究 Skill ZIP](https://github.com/tyRant-yun/riverline/releases/download/v0.2.1/riverline-research-0.2.1.zip) 与 SHA256.txt。按[安装步骤](https://github.com/tyRant-yun/riverline/blob/v0.2.1/INSTALL-AGENT.md)可让本机 Agent 代为下载与校验。暂不发布自动更新包及票据。
+[v0.2.2 正式版](https://github.com/tyRant-yun/riverline/releases/tag/v0.2.2) · [安装、校验与更新](https://tyrant-yun.github.io/riverline/windows/) · [English](https://tyrant-yun.github.io/riverline/en/windows/)。标准 EXE 为 63.78 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/riverline/releases/download/v0.2.2/Riverline-0.2.2-win-x64-offline.exe)（358.45 MB）。v0.2.1 可通过应用内提示下载本版。另附 [研究 Skill ZIP](https://github.com/tyRant-yun/riverline/releases/download/v0.2.2/riverline-research-0.2.2.zip) 与 SHA256.txt。按[安装步骤](https://github.com/tyRant-yun/riverline/blob/v0.2.2/INSTALL-AGENT.md)可让本机 Agent 代为下载与校验。同一发行页附有签名票据与完整更新包。
 
 ## 历史预览包 / Archived previews
 
@@ -29,7 +29,7 @@ Preview 2 and 3 retain their original website tags. For historical research, ver
 
 [中文首页](https://tyrant-yun.github.io/riverline/) · [English](https://tyrant-yun.github.io/riverline/en/)
 
-GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
+GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
 
 ### 如何更新内容
 

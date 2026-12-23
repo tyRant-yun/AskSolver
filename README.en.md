@@ -6,7 +6,7 @@
 
 **Solve heads-up postflop spots in Texas Hold’em on your PC. Review each decision with your AI.**
 
-[**Download for Windows · v0.2.1**](https://github.com/tyRant-yun/riverline/releases/download/v0.2.1/Riverline-0.2.1-win-x64.exe) · [Ask your AI to install](#install) · [First solve](https://tyrant-yun.github.io/riverline/en/quick-start/) · [Website](https://tyrant-yun.github.io/riverline/en/) · [简体中文](README.md)
+[**Download for Windows · v0.2.2**](https://github.com/tyRant-yun/riverline/releases/download/v0.2.2/Riverline-0.2.2-win-x64.exe) · [Ask your AI to install](#install) · [First solve](https://tyrant-yun.github.io/riverline/en/quick-start/) · [Website](https://tyrant-yun.github.io/riverline/en/) · [简体中文](README.md)
 
 Windows 11 x64 · Chinese interface · CPU or optional NVIDIA GPU · Off-table study only
 
@@ -14,7 +14,7 @@ Windows 11 x64 · Chinese interface · CPU or optional NVIDIA GPU · Off-table s
 
 ![The assistant reads 7♠7♥ on Q♠ 8♥ 4♦. The right panel compares the selected combo with the entire big blind range.](docs/media/v0.2.0/shared.png)
 
-[Download the 22-second demo · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [Full strategy grid](docs/media/v0.2.0/flop-77.png) · [Release notes](https://github.com/tyRant-yun/riverline/releases/tag/v0.2.1)
+[Download the 22-second demo · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [Full strategy grid](docs/media/v0.2.0/flop-77.png) · [Release notes](https://github.com/tyRant-yun/riverline/releases/tag/v0.2.2)
 
 ## How much does bet size matter with pocket sevens?
 
@@ -58,22 +58,22 @@ This version supports local experiments on fully reconstructable river trees. Th
 
 **Ask your own AI.** Send this to an agent that can download files and run local programs.
 
-> Follow https://github.com/tyRant-yun/riverline/blob/v0.2.1/INSTALL-AGENT.md to install Riverline and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
+> Follow https://github.com/tyRant-yun/riverline/blob/v0.2.2/INSTALL-AGENT.md to install Riverline and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
 
-[Setup guide](https://github.com/tyRant-yun/riverline/blob/v0.2.1/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/riverline/releases/download/v0.2.1/riverline-research-0.2.1.zip)
+[Setup guide](https://github.com/tyRant-yun/riverline/blob/v0.2.2/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/riverline/releases/download/v0.2.2/riverline-research-0.2.2.zip)
 
-**Install manually.** Choose the standard EXE (63.78 MB) with Microsoft Edge WebView2 or the [offline EXE (358.45 MB)](https://github.com/tyRant-yun/riverline/releases/download/v0.2.1/Riverline-0.2.1-win-x64-offline.exe) to include the runtime. Both have the same features.
+**Install manually.** Choose the standard EXE (63.78 MB) with Microsoft Edge WebView2 or the [offline EXE (358.45 MB)](https://github.com/tyRant-yun/riverline/releases/download/v0.2.2/Riverline-0.2.2-win-x64-offline.exe) to include the runtime. Both have the same features.
 
 <details>
 <summary>Verify your download or upgrade an older version</summary>
 
-Both EXEs are unsigned. Keep Windows protections enabled. Run this command in the download folder, substituting the offline filename if necessary. Stop if the hash differs from the matching entry in [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.2.1/SHA256.txt).
+Both EXEs are unsigned. Keep Windows protections enabled. Run this command in the download folder, substituting the offline filename if necessary. Stop if the hash differs from the matching entry in [SHA256.txt](https://github.com/tyRant-yun/riverline/releases/download/v0.2.2/SHA256.txt).
 
 ```powershell
-Get-FileHash .\Riverline-0.2.1-win-x64.exe -Algorithm SHA256
+Get-FileHash .\Riverline-0.2.2-win-x64.exe -Algorithm SHA256
 ```
 
-Upgrade manually for this release. Export important studies and close the old app first. Compatibility with new Standard archives in older versions is unverified. [Installation and rollback](https://tyrant-yun.github.io/riverline/en/windows/)
+v0.2.1 can download the signed update from within the app. After the download finishes, close the app and reopen the same EXE to apply it. [Installation and rollback](https://tyrant-yun.github.io/riverline/en/windows/)
 
 </details>
 
