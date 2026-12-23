@@ -218,17 +218,16 @@ export function ResearchBubble({
           <g
             fill="none"
             stroke="currentColor"
-            strokeWidth="1.9"
+            strokeWidth="1.8"
             strokeLinecap="round"
             strokeLinejoin="round"
           >
-            <path d="M9 16h5m4-7h-4v14h7" />
-            <circle cx="6.5" cy="16" r="2.4" />
-            <circle cx="23.5" cy="23" r="2.4" />
+            <path d="M18.5 6H8a3.5 3.5 0 0 0-3.5 3.5v10A3.5 3.5 0 0 0 8 23h1v4l5.2-4H24a3.5 3.5 0 0 0 3.5-3.5v-5.8" />
+            <path d="M9.5 12.8H18m-8.5 4.6h11.7" />
           </g>
           <path
             fill="currentColor"
-            d="M24 2.5c.8 3.4 2.1 4.7 5.5 5.5-3.4.8-4.7 2.1-5.5 5.5-.8-3.4-2.1-4.7-5.5-5.5 3.4-.8 4.7-2.1 5.5-5.5Z"
+            d="M25 2.5c.7 3 1.9 4.2 4.9 4.9-3 .7-4.2 1.9-4.9 4.9-.7-3-1.9-4.2-4.9-4.9 3-.7 4.2-1.9 4.9-4.9Z"
           />
         </svg>
         {sharing && <span>共享中</span>}
