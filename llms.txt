@@ -4,7 +4,7 @@
 
 ## Use AskSolver
 
-- [Install AskSolver and its skill](https://github.com/tyRant-yun/asksolver/blob/v0.3.1/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
+- [Install AskSolver and its skill](https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
 - [Research skill](https://github.com/tyRant-yun/asksolver/blob/main/skills/asksolver-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/asksolver/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
 
 - [中文官网](https://tyrant-yun.github.io/asksolver/): Interactive river example, bet sizes and workbench demo.
