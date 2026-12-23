@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, type PointerEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
-import {
-  agentConfig,
-  agentEndpoint,
-  type AgentConfig,
-} from "../../../contracts/research-agent";
+import { agentConfig, agentEndpoint } from "../../../contracts/research-agent";
+import { AgentProfiles, useAgentProfiles } from "./AgentProfiles";
+import { useAssistantPosition } from "./use-assistant-position";
+import { CardText } from "./AgentCards";
 import type { Display } from "./agent-client";
 import { AgentThread } from "./AgentThread";
 import { tutorReply } from "../../../contracts/research-tutor";
@@ -69,15 +68,19 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
   return (
     <div className="rl-tutor-facts">
       <div className="rl-tutor-row">
-        <strong>{facts.board.map(cardName).join(" ")}</strong>
+        <strong>
+          <CardText text={facts.board.join("")} />
+        </strong>
         <span>底池 {archiveNumber(facts.potBb, " bb")}</span>
         {actor !== null && <span>{player(actor)} 行动</span>}
       </div>
-      <div>{facts.line.join(" → ") || "根节点"}</div>
+      <div>
+        <CardText text={facts.line.join(" → ") || "根节点"} />
+      </div>
       <div>
         查看 {player(focus.seat)} · {panels[focus.panel] ?? focus.panel}{" "}
         <b>
-          {focus.hand} {focus.combo}
+          {focus.hand} <CardText text={focus.combo ?? ""} />
         </b>
       </div>
       {facts.actions.length > 0 && actor !== null && (
@@ -86,7 +89,11 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
             <tr>
               <th>动作</th>
               <th>{player(actor)} 整体</th>
-              {selected && <th>{focus.combo ?? focus.hand}</th>}
+              {selected && (
+                <th>
+                  <CardText text={focus.combo ?? focus.hand ?? ""} />
+                </th>
+              )}
               {selected && combo && <th>EV (bb)</th>}
             </tr>
           </thead>
@@ -136,11 +143,9 @@ export function ResearchBubble({
 }: Props) {
   const [open, setOpen] = useState(false);
   const [settings, configure] = useState(false);
-  const [config, setConfig] = useState<AgentConfig>({
-    provider: "openai",
-    model: "",
-    key: "",
-  });
+  const profiles = useAgentProfiles();
+  const { config } = profiles;
+  const [docked, dock] = useState(false);
   const parsed = agentConfig.safeParse(config);
   const destination = parsed.success
     ? new URL(agentEndpoint(parsed.data)).host
@@ -158,67 +163,25 @@ export function ResearchBubble({
     return () => controller.abort();
   }, [focus, active, local]);
 
-  const root = useRef<HTMLElement>(null);
+  const { root, handle, moved, flip } = useAssistantPosition(open, docked);
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
-  const [position, place] = useState({ right: 16, bottom: 16 });
-  const drag = useRef<
-    | { id: number; x: number; y: number; right: number; bottom: number }
-    | undefined
-  >(undefined);
-  const moved = useRef(false);
-
-  function move(right: number, bottom: number) {
-    const box = root.current!.getBoundingClientRect();
-    place({
-      right: Math.max(8, Math.min(innerWidth - box.width - 8, right)),
-      bottom: Math.max(8, Math.min(innerHeight - box.height - 8, bottom)),
-    });
-  }
-  const handle = {
-    title: "拖动或按方向键移动",
-    onPointerDown(e: PointerEvent<HTMLElement>) {
-      if (e.button !== 0 || !e.isPrimary) return;
-      const box = root.current!.getBoundingClientRect();
-      e.currentTarget.setPointerCapture(e.pointerId);
-      moved.current = false;
-      drag.current = {
-        id: e.pointerId,
-        x: e.clientX,
-        y: e.clientY,
-        right: innerWidth - box.right,
-        bottom: innerHeight - box.bottom,
-      };
-    },
-    onPointerMove(e: PointerEvent<HTMLElement>) {
-      const from = drag.current;
-      if (from?.id !== e.pointerId) return;
-      const dx = from.x - e.clientX,
-        dy = from.y - e.clientY;
-      if (!moved.current && Math.hypot(dx, dy) < 4) return;
-      moved.current = true;
-      move(from.right + dx, from.bottom + dy);
-    },
-    onLostPointerCapture() {
-      drag.current = undefined;
-    },
-    onKeyDown(e: React.KeyboardEvent<HTMLElement>) {
-      const delta: Record<string, number[]> = {
-        ArrowLeft: [24, 0],
-        ArrowRight: [-24, 0],
-        ArrowUp: [0, 24],
-        ArrowDown: [0, -24],
-      };
-      if (!Object.hasOwn(delta, e.key)) return;
-      e.preventDefault();
-      e.stopPropagation();
-      const box = root.current!.getBoundingClientRect();
-      move(
-        innerWidth - box.right + delta[e.key][0],
-        innerHeight - box.bottom + delta[e.key][1],
-      );
-    },
-  };
+  const mark = (
+    <svg className="rl-brand" viewBox="0 0 40 40" aria-hidden="true">
+      <path
+        fill="currentColor"
+        d="M18 4C14 12 3 15 3 24c0 8 9 10 14 4-.6 4-2 6-5 8h13c-3-2-5-4-5-8 6 6 14 3 14-4 0-2-.5-4-2-6-3 2-7 2-10-1S19 9 18 4Z"
+      />
+      <path fill="#91ffe1" d="M29 1q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9Z" />
+      <path
+        d="M8 25c6-10 12 4 20-3"
+        fill="none"
+        stroke="#006d66"
+        strokeWidth="2.5"
+        strokeLinecap="round"
+      />
+    </svg>
+  );
   function collapse() {
     setOpen(false);
     configure(false);
@@ -230,10 +193,7 @@ export function ResearchBubble({
       aria-label="研究问答"
       ref={root}
       data-open={open}
-      style={{
-        right: "min(" + position.right + "px, 100vw - var(--width) - 8px)",
-        bottom: "min(" + position.bottom + "px, 100dvh - var(--height) - 8px)",
-      }}
+      data-docked={open && docked}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open && !e.nativeEvent.isComposing) {
           e.stopPropagation();
@@ -254,29 +214,36 @@ export function ResearchBubble({
           requestAnimationFrame(() => minimize.current?.focus());
         }}
       >
-        AI{sharing && <span>共享中</span>}
+        {mark}
+        <span>{sharing ? "共享中" : "AI"}</span>
       </button>
       <div className="rl-tutor-panel" hidden={!open}>
         <div className="rl-tutor-row rl-tutor-bar">
           <strong tabIndex={0} {...handle}>
-            ⠿ AI 研究助手
+            {mark} 研究助手
           </strong>
           <button
             type="button"
-            title="移到另一侧，查看下方手牌"
-            onClick={() => {
-              const box = root.current!.getBoundingClientRect();
-              move(
-                box.left + box.width / 2 > innerWidth / 2
-                  ? innerWidth - box.width - 16
-                  : 16,
-                innerHeight - box.bottom,
-              );
-            }}
+            onClick={flip}
+            disabled={docked}
+            title="移到另一侧"
+            aria-label="换边"
           >
-            换边
+            ⇄
           </button>
-          <button type="button" onClick={() => configure(!settings)}>
+          <button
+            type="button"
+            className="rl-pin"
+            aria-pressed={docked}
+            onClick={() => dock(!docked)}
+          >
+            {docked ? "浮动" : "靠右"}
+          </button>
+          <button
+            type="button"
+            disabled={confirming || (settings && profiles.busy)}
+            onClick={() => configure(!settings)}
+          >
             {settings ? "返回问答" : "模型设置"}
           </button>
           <button
@@ -288,127 +255,19 @@ export function ResearchBubble({
             −
           </button>
         </div>
-        <div className="rl-tutor-row rl-tutor-sharing">
-          <span role="status">
-            {notice || "在「AI 接入」授权后，可向本机客户端共享节点和选牌。"}
-          </span>
-          <button
-            type="button"
-            aria-pressed={sharing}
-            onClick={toggle}
-            disabled={!focus && !sharing}
-          >
-            {sharing ? "停止共享" : "共享当前视图"}
-          </button>
-        </div>
         {settings && (
           <div className="rl-tutor-settings rl-tutor-scroll">
-            <label>
-              服务商
-              <select
-                value={config.provider}
-                disabled={confirming}
-                onChange={(e) =>
-                  setConfig({
-                    provider:
-                      e.target.value === "compatible"
-                        ? "compatible"
-                        : e.target.value === "deepseek"
-                          ? "deepseek"
-                          : "openai",
-                    key: "",
-                    model: "",
-                  })
-                }
-              >
-                <option value="openai">OpenAI</option>
-                <option value="deepseek">DeepSeek</option>
-                <option value="compatible">自定义（OpenAI 兼容）</option>
-              </select>
-            </label>
-            {config.provider === "compatible" && (
-              <>
-                <label>
-                  接口地址
-                  <input
-                    type="url"
-                    maxLength={512}
-                    value={config.endpoint ?? ""}
-                    autoComplete="off"
-                    spellCheck={false}
-                    disabled={confirming}
-                    placeholder="https://example.com/v1/chat/completions"
-                    onChange={(e) =>
-                      setConfig({
-                        ...config,
-                        endpoint: e.target.value,
-                        key: "",
-                      })
-                    }
-                  />
-                </label>
-                <p className="rl-tutor-muted">
-                  填写以 /chat/completions 结尾的完整 HTTPS
-                  地址，不含账号、查询参数或片段。本机回环地址可使用带端口的
-                  HTTP，也可留空密钥。仅连接你信任且支持工具调用的服务。
-                </p>
-              </>
-            )}
-            <label>
-              模型名
-              <input
-                maxLength={128}
-                value={config.model}
-                spellCheck={false}
-                placeholder="输入服务商提供的模型 ID"
-                onChange={(e) =>
-                  setConfig({ ...config, model: e.target.value })
-                }
-              />
-            </label>
-            <label>
-              API Key
-              <input
-                type="password"
-                maxLength={1024}
-                value={config.key}
-                autoComplete="off"
-                spellCheck={false}
-                onChange={(e) => setConfig({ ...config, key: e.target.value })}
-              />
-            </label>
-            <div className="rl-tutor-row">
-              <span className="rl-tutor-muted">
-                密钥只保留在本页内存中。更换服务商或接口地址会清除密钥，并开始新会话。本机已保存的对话按接口地址隔离，已提交的作业继续运行。
-              </span>
-              <button
-                type="button"
-                disabled={!config.key}
-                onClick={() => setConfig({ ...config, key: "" })}
-              >
-                清除密钥
-              </button>
-            </div>
-            <p role="status">
-              {destination ? (
-                <>
-                  请求将发送至 <strong>{destination}</strong>
-                  ，该服务会收到密钥（如有）和研究数据。
-                </>
-              ) : (
-                "请检查模型名、密钥和接口地址。"
-              )}
-            </p>
-            <p>
-              查看本机数据无需密钥。提问会发送问题、最近 8
-              轮对话、早期摘要、已启用的偏好笔记、当前节点和工具查到的研究数据（含选牌、范围和策略）。每次提问可能多次调用模型并产生费用。助手可在工作台切换画面。求解、Node
-              Lock 或取消作业都需要你确认。
-            </p>
+            <AgentProfiles profiles={profiles} disabled={confirming} />
           </div>
         )}
         <AgentThread
           key={config.provider + ":" + (config.endpoint ?? "")}
           destination={destination}
+          settings={() => configure(true)}
+          sharing={sharing}
+          toggle={toggle}
+          notice={notice}
+          cards={local?.ok ? local.facts.board : undefined}
           active={active}
           focus={focus}
           line={local?.ok ? local.facts.line.join(" → ") : ""}

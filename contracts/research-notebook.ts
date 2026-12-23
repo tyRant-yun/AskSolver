@@ -1,12 +1,20 @@
 import { z } from "zod";
-import { exchange, taskState } from "./research-agent.ts";
+import {
+  exchange,
+  taskState,
+  visuals,
+  cardSelection,
+} from "./research-agent.ts";
 export const savedTurn = exchange
   .extend({
+    selection: cardSelection.optional(),
     source: z.string().max(180),
     snapshot: z.string().max(300),
     location: z.string().max(1200).optional(),
     steps: z.array(z.string().max(100)).max(30),
     task: taskState.optional(),
+    visuals: visuals.optional(),
+    explanation: z.string().max(16000).optional(),
   })
   .strict();
 export const conversation = z.strictObject({

@@ -786,7 +786,7 @@ export function HuResearchWorkbench(e: Props) {
         {picked && displayedCombo && !e.preflop ? (
           <div className="hu-combo-values">
             <span>
-              <small>当前组合</small>
+              <small>{!focus || confirmed?.combo===displayedCombo ? "当前组合" : "预览组合 · 点选后带入 AI"}</small>
               <strong title={displayedCombo}>
                 <ComboCards combo={displayedCombo} />
               </strong>

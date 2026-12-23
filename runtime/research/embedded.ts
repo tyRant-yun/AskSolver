@@ -1,3 +1,5 @@
+import { evidenceCards, selectionError, sameBoard } from "./agent-visuals.ts";
+import type { AgentConfig } from "../../contracts/research-agent.ts";
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
@@ -29,7 +31,7 @@ export type LocalView = {
     target: Target,
     path: ResearchFocus["path"],
   ) => Promise<{
-    status: "shown";
+    status: "shown" | "prepared";
     panel: Target["panel"];
     seat?: 0 | 1;
     combo?: string;
@@ -49,6 +51,15 @@ const ack = z.strictObject({
 });
 const action = z.discriminatedUnion("action", [
   ack,
+  z.strictObject({
+    action: z.literal("replan"),
+    id: z.uuid(),
+    plan: operations["solve.preview"],
+  }),
+  z.strictObject({
+    action: z.literal("locate"),
+    target: operations["view.show"],
+  }),
   z.strictObject({
     action: z.literal("confirm"),
     id: z.uuid(),
@@ -78,6 +89,7 @@ export function embeddedAgent(
   call: Call,
   allowed: () => boolean,
   engine = runAgent,
+  resolveProfile?: (config: AgentConfig) => Promise<AgentConfig>,
 ) {
   const tickets = approvals((n, q) => call(n, q, true));
   const live = new Map<string, AbortController>();
@@ -86,6 +98,32 @@ export function embeddedAgent(
     if (!allowed()) throw Error("当前页面不可使用研究服务");
     const q = action.parse(raw);
     switch (q.action) {
+      case "replan": {
+        const result = await call("solve.preview", q.plan, true);
+        if (!result.ok) throw Error(result.message);
+        const updated = tickets.prepare("solve.preview", result.data);
+        if (!updated) throw Error("预检超出资源限制，请减少尺度或调整预算。");
+        tickets.reject(q.id);
+        return updated;
+      }
+      case "locate": {
+        let command: Target | undefined;
+        const result = await call("view.show", q.target, true, {
+          focus: null,
+          show: async (target) => {
+            command = target;
+            return {
+              status: "prepared",
+              panel: target.panel,
+              seat: target.seat,
+              combo: target.combo,
+            };
+          },
+        });
+        if (!result.ok) throw Error(result.message);
+        if (!command) throw Error("未找到匹配的节点。");
+        return { ...command, id: randomUUID() };
+      }
       case "ack": {
         const accept = waiting.get(q.id);
         if (!accept) throw Error("展示命令已经失效");
@@ -113,6 +151,12 @@ export function embeddedAgent(
     check();
     let card: Proposal | undefined;
     const refs: string[] = [];
+    const charts = evidenceCards();
+    if (q.config.profileId) {
+      if (!resolveProfile) throw Error("本机不支持保存的凭据。");
+      q = { ...q, config: await resolveProfile(q.config) };
+      check();
+    }
     let latestCombo: string | undefined;
     let range: string | undefined;
     let simple = true;
@@ -167,10 +211,42 @@ export function embeddedAgent(
         ? await call("view.current", {}, true, local)
         : null;
     if (first && !first.ok) throw Error(first.message);
+    let current = first?.data ?? null;
+    if (current && q.selection) {
+      const { node } = z
+        .object({ node: z.object({ board: z.string().array() }) })
+        .parse(current);
+      if (
+        (q.selection.board && !sameBoard(node.board, q.selection.board)) ||
+        (q.selection.board && q.selection.board.length !== node.board.length) ||
+        (q.selection.combo &&
+          (keyOf(q.selection.combo) !== keyOf(q.focus?.combo) ||
+            q.selection.seat !== q.focus?.seat))
+      ) {
+        // An explicit hypothetical hand must not inherit a different hand's EV or strategy.
+        const { focus, node: study } = z
+          .object({
+            focus: researchFocus,
+            node: z.object({
+              board: z.string().array(),
+              actions: z.string().array(),
+              potBb: z.number(),
+              actor: z.number().nullable(),
+            }),
+          })
+          .parse(current);
+        current = {
+          workspaceOnly: { studyId: focus.studyId, path: focus.path, ...study },
+          note: "工作台与本轮选牌不同，先核对节点，不得移用原组合的策略。",
+        };
+        local.focus = null;
+      }
+    }
     check();
     const execute = async (
       name: ResearchOperation,
       input: unknown,
+      scenario?: string,
     ): Promise<ResearchReply> => {
       check();
       if (!Object.hasOwn(operations, name)) return failure("没有这项操作");
@@ -192,6 +268,44 @@ export function embeddedAgent(
         ].includes(name)
       )
         return failure("提交只能在桌面确认卡上完成");
+      if (
+        q.selection &&
+        [
+          "view.show",
+          "combo.inspect",
+          "combo.contributions",
+          "range.preview",
+          "solve.preview",
+          "chance.report",
+          "range.report",
+          "constraint.preview",
+        ].includes(name)
+      ) {
+        const issue = selectionError(q.selection, name, valid.data);
+        if (issue) return failure(issue);
+        if (
+          q.selection.board &&
+          name !== "range.preview" &&
+          name !== "solve.preview"
+        ) {
+          const node = await call(
+            "node.inspect",
+            operations["node.inspect"].strip().parse(valid.data),
+            true,
+            local,
+          );
+          if (!node.ok) return node;
+          const board = z
+            .object({ board: z.string().array() })
+            .parse(node.data).board;
+          if (
+            !sameBoard(board, q.selection.board) ||
+            q.selection.combo?.match(/../g)?.some((c) => board.includes(c))
+          )
+            return failure("目标节点与用户指定的公共牌或手牌不相容。");
+          check();
+        }
+      }
       emit({ type: "progress", text: name });
       const preview = name === "solve.preview" || name === "constraint.preview";
       if (preview || name === "job.cancel") {
@@ -214,6 +328,8 @@ export function embeddedAgent(
       const result = await call(name, valid.data, true, local);
       check();
       if (result.ok) {
+        if (name !== "node.inspect" || q.resultJobId || !q.selection)
+          charts.collect(name, result.data);
         if (name === "range.preview") {
           if (range) simple = false;
           range = rangeMetrics(result.data);
@@ -248,6 +364,7 @@ export function embeddedAgent(
             .object({ result: z.unknown() })
             .parse(result.data);
           contributions = comboMetrics(row.data, parts);
+          charts.collect("combo.inspect", row.data, parts);
           refs.push(name + " " + text(valid.data));
           return {
             ok: true,
@@ -313,6 +430,7 @@ export function embeddedAgent(
         }
         if (preview) {
           card = tickets.prepare(name, result.data);
+          if (card && scenario) card.scenario = scenario;
           const data = z
             .object({ intentId: z.string(), previewId: z.string() })
             .passthrough()
@@ -348,18 +466,40 @@ export function embeddedAgent(
         : undefined;
       const answer = await engine(
         q,
-        review ?? first?.data ?? null,
+        review ?? current,
         review ? async () => failure("此次只解释已核验的作业回执。") : execute,
         signal,
       );
       check();
       const context = [
+        ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),
         "最后定位 " + text(local.focus),
         ...refs.slice(-4),
       ]
         .join("\n")
         .slice(0, 3000);
+      if (!charts.items.length && current && !review && !card) {
+        const v = z
+          .object({
+            focus: researchFocus,
+            node: z.unknown(),
+            facts: z.object({
+              combo: z.record(z.string(), z.unknown()).optional(),
+            }),
+          })
+          .safeParse(current);
+        if (v.success) {
+          const { node, focus, facts } = v.data;
+          if (facts.combo)
+            charts.collect("combo.inspect", {
+              node,
+              seat: focus.seat,
+              ...facts.combo,
+            });
+          else charts.collect("node.inspect", node);
+        }
+      }
       const verified = review?.verified ?? contributions ?? latestCombo;
       const evidence = [
         verified ? "Solver 核对\n" + verified : "",
@@ -381,6 +521,14 @@ export function embeddedAgent(
           ? (evidence + "\n\n模型讲解\n" + answer).slice(0, 16000)
           : answer,
         context,
+        ...(charts.items.length
+          ? {
+              visuals: charts.items,
+              ...(!review && evidence
+                ? { explanation: answer.slice(0, 16000) }
+                : {}),
+            }
+          : {}),
         proposal: card,
       };
     } catch (e) {

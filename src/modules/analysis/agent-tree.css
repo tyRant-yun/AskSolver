@@ -1,0 +1,94 @@
+.rl-study-reader .rl-tutor .rl-agent-tree {
+  container-type: inline-size;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 5px;
+  font-size: 12px;
+  padding-block: 8px;
+  border-block: 1px solid var(--line);
+  & .rl-tree-board {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 3px;
+    line-height: 1.35;
+  }
+  & .rl-tree-board [data-suit] {
+    width: 24px;
+    height: 34px;
+    box-shadow: none;
+  }
+  & .rl-tree-board [data-suit="c"] {
+    color: #16754b;
+  }
+  & .rl-tree-board [data-suit="d"] {
+    color: #2369bd;
+  }
+  & .rl-tree-tiers {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 5px;
+  }
+  & .rl-tree-row {
+    display: grid;
+    grid-template-columns: 26px repeat(2, minmax(0, 1fr)) minmax(0, 1.1fr) 42px;
+    gap: 4px;
+    align-items: center;
+    text-align: center;
+  }
+  & .rl-tree-row :is(textarea, select) {
+    background: var(--study-panel) !important;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+    margin: 0;
+    height: 28px;
+    width: 100%;
+    padding: 4px 2px;
+    text-align: center;
+    line-height: 18px;
+  }
+  & .rl-tree-row textarea {
+    height: auto;
+    min-height: 28px;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    scrollbar-width: thin;
+    field-sizing: content;
+  }
+  & .rl-tree-row :disabled {
+    opacity: 1;
+    background: transparent !important;
+  }
+  & .rl-tree-warnings,
+  & .rl-tree-warnings summary,
+  & [role="alert"],
+  & [role="status"] {
+    color: var(--study-text);
+    font-weight: 500;
+  }
+  & .rl-tree-warnings,
+  & [role="alert"],
+  & [role="status"] {
+    border-left: 2px solid #ce9636;
+    padding-left: 7px;
+  }
+  & ul {
+    padding-left: 18px;
+    margin: 3px 0;
+  }
+  & li + li {
+    margin-top: 4px;
+  }
+  @container (width < 275px) {
+    & .rl-tree-row {
+      grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 34px;
+      gap: 2px;
+      font-size: 11px;
+    }
+    & .rl-tree-row :is(select, textarea) {
+      padding-inline: 0;
+    }
+  }
+}

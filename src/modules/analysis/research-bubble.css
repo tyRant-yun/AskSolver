@@ -2,13 +2,20 @@
   & [hidden] {
     display: none !important;
   }
-  --width: 48px;
-  --height: 48px;
-  --line: var(--hu-soft-line, var(--study-line));
+  --width: 58px;
+  --height: 58px;
   position: fixed;
   width: var(--width);
   height: var(--height);
-  z-index: 11;
+  z-index: 24;
+  top: 0;
+  left: 0;
+  margin: 0 !important;
+  padding: 0 !important;
+  --tone: var(--hu-focus);
+  --wash: color-mix(in srgb, var(--study-panel), var(--study-raised) 48%);
+  --line: color-mix(in srgb, var(--study-text) 14%, var(--study-panel));
+  font-family: "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
   color: var(--study-text);
   font-size: 13px;
   line-height: 1.55;
@@ -18,9 +25,9 @@
   box-shadow: var(--hu-float-shadow, 0 6px 28px #12263b30);
 
   &[data-open="true"] {
-    --width: min(414px, 100vw - 16px);
-    --height: min(644px, 100dvh - 16px);
-    border-radius: 14px;
+    --width: min(442px, 100vw - 16px);
+    --height: min(710px, 100dvh - 16px);
+    border-radius: 19px;
   }
   & button {
     flex: none;
@@ -73,7 +80,7 @@
   & .rl-tutor-panel {
     display: grid;
     height: 100%;
-    grid-template-rows: 46px 56px minmax(218px, 1fr);
+    grid-template-rows: 50px minmax(0, 1fr);
     grid-template-columns: minmax(0, 1fr);
     background: var(--study-panel);
     border: 1px solid var(--line);
@@ -88,32 +95,73 @@
     gap: 8px;
     min-width: 0;
   }
-  & .rl-tutor-bar,
-  & .rl-tutor-sharing {
-    padding: 6px 12px;
-    border-bottom: 1px solid var(--line);
-    & strong {
-      flex: 1;
-      font-size: 14px;
-    }
-    & button:last-child {
-      min-width: 30px;
-    }
+  & .rl-brand {
+    width: 30px;
+    height: 30px;
+    flex: none;
+    border-radius: 10px;
+    padding: 3px;
+    color: white;
+    background: linear-gradient(145deg, #122c49, #007968);
   }
-  & .rl-tutor-sharing {
-    background: var(--study-raised);
-    font-size: 12px;
-    & span {
-      max-height: 100%;
-      overflow: auto;
+  & .rl-tutor-bar {
+    padding: 6px 12px;
+    gap: 4px;
+    & strong {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 1;
+      align-self: stretch;
+      font-size: 15px;
     }
     & button {
-      width: 96px;
+      border-color: transparent !important;
+      background: transparent !important;
+      color: var(--study-muted) !important;
+    }
+    & button:not(.rl-pin):not(:nth-last-child(2)) {
+      font-size: 19px;
+      width: 30px;
+      padding: 0;
+    }
+  }
+  & button.rl-tutor-launch {
+    position: relative;
+    background: radial-gradient(
+      circle at 70% 20%,
+      #109988,
+      #10374d 75%
+    ) !important;
+    color: white !important;
+    border: 2px solid var(--study-panel) !important;
+    box-shadow: 0 4px 18px #05273544;
+    & .rl-brand {
+      width: 41px;
+      height: 41px;
+      padding: 0;
+      background: none;
+    }
+    & span {
+      position: absolute;
+      bottom: -1px;
+      right: 0;
+      border-radius: 8px;
+      background: var(--study-panel);
+      color: var(--study-text);
+      font-weight: 700;
+      padding: 3px 5px;
     }
   }
   & .rl-tutor-thread {
     display: grid;
-    grid-template-rows: 40px 46px minmax(0, 1fr) auto;
+    grid-template-rows: auto auto minmax(0, 1fr) auto;
+    & > .rl-tutor-scroll:not(.rl-notebook) {
+      grid-row: 3;
+    }
+    & > .rl-tutor-compose {
+      grid-row: 4;
+    }
     grid-template-columns: minmax(0, 1fr);
     min-height: 0;
     min-width: 0;
@@ -155,32 +203,43 @@
   }
   & .rl-tutor-session,
   & .rl-tutor-context {
-    padding-inline: 12px;
+    padding: 5px 12px;
     border-bottom: 1px solid var(--line);
     font-size: 12px;
-    & > div {
+    & .rl-tutor-row > div {
       min-width: 0;
     }
-    & span,
-    & strong {
-      display: block;
-      flex: 1;
-      color: var(--study-muted);
-      overflow: hidden;
-      white-space: nowrap;
-      text-overflow: ellipsis;
-    }
     & button {
-      min-width: 66px;
-      padding: 2px 6px;
-      height: 26px;
+      font-size: 12px;
+      height: 27px;
+      padding: 2px 7px;
     }
+  }
+  & .rl-tutor-session {
+    padding-top: 0;
+    gap: 6px;
+  }
+  & .rl-tutor-session > span,
+  & .rl-tutor-context strong + span,
+  & .rl-send > span {
+    display: block;
+    flex: 1;
+    color: var(--study-muted);
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    min-width: 0;
+  }
+  & .rl-tutor-context {
+    background: var(--wash);
+    padding-block: 8px;
   }
   & .rl-tutor-context strong {
-    color: var(--study-text);
+    font-size: 13px;
   }
-  & .rl-tutor-session button:first-child {
-    width: 80px;
+  & .rl-tutor-context .rl-tutor-muted {
+    max-height: 40px;
+    overflow: auto;
   }
   & .rl-notebook {
     grid-row: 2/-1;
@@ -257,8 +316,22 @@
   & .rl-tutor-start {
     display: grid;
     gap: 10px;
-    justify-items: start;
-    padding: 10px 4px;
+    padding: clamp(12px, 5vh, 62px) 10px 10px;
+    & > button {
+      height: 42px;
+      text-align: left;
+      border-radius: 10px;
+      padding-inline: 14px;
+      font-size: 13px;
+      background: var(--wash) !important;
+    }
+    & > div {
+      margin-bottom: 10px;
+      font-size: 13px;
+    }
+    & > strong {
+      font-size: 19px !important;
+    }
     & strong {
       font-size: 16px;
     }
@@ -347,18 +420,36 @@
     font-size: 12px;
   }
   & .rl-tutor-compose {
-    padding: 10px 12px;
-    border-top: 1px solid var(--line);
-    & button {
-      width: 116px;
-      height: 34px;
+    margin: 6px 12px 12px;
+    padding: 8px;
+    position: relative;
+    border-radius: 14px;
+    border: 1px solid var(--line);
+    background: var(--wash);
+    &:focus-within {
+      border-color: var(--tone);
     }
-    & .rl-tutor-row {
-      height: 56px;
+    & .rl-send {
+      gap: 6px;
     }
-    & span {
-      max-height: 100%;
-      overflow: auto;
+    & .rl-send button:last-child {
+      min-width: 78px;
+    }
+    & > textarea {
+      height: 58px;
+      resize: none;
+      background: transparent !important;
+      border: 0 !important;
+      box-shadow: none !important;
+      outline: none;
+      padding: 4px 6px;
+      font-size: 14px;
+    }
+    & .rl-attached button:first-child {
+      height: auto;
+      white-space: normal;
+      max-width: 85%;
+      text-align: left;
     }
   }
   & :is(textarea, input, select) {
@@ -383,16 +474,13 @@
   }
   @media (max-height: 460px) {
     & .rl-tutor-panel {
-      grid-template-rows: 40px 40px minmax(224px, 1fr);
+      grid-template-rows: 40px minmax(0, 1fr);
     }
     & .rl-tutor-compose {
       padding-block: 4px;
       & textarea {
         height: 36px;
         margin-bottom: 2px;
-      }
-      & .rl-tutor-row {
-        height: 40px;
       }
     }
   }
@@ -405,9 +493,223 @@
       }
     }
   }
+  & .rl-card-seq {
+    display: inline-flex;
+    vertical-align: middle;
+    flex-wrap: wrap;
+    gap: 2px;
+    align-items: center;
+  }
+  & .rl-card-seq [data-suit],
+  & .rl-picker [data-suit] {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 1px;
+    height: 24px;
+    min-width: 25px;
+    width: auto;
+    padding: 2px 3px;
+    border: 1px solid var(--line);
+    border-radius: 4px;
+    font:
+      650 14px/1 "Segoe UI",
+      sans-serif;
+    & > * {
+      font: inherit;
+    }
+  }
+  & .rl-tools,
+  & .rl-picker {
+    border: 1px solid var(--line);
+    color: var(--study-text);
+    background: var(--study-panel);
+    padding: 14px;
+    border-radius: 16px;
+    box-shadow: 0 10px 40px #0f243538;
+  }
+  & .rl-tools {
+    position: absolute;
+    bottom: calc(100% + 4px);
+    inset-inline: 0;
+    z-index: 2;
+    max-height: min(300px, 55dvh);
+    overflow: auto;
+    & > div:nth-child(2) {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 6px;
+      margin-block: 10px;
+    }
+  }
+  & dialog.rl-picker {
+    margin: auto;
+    position: fixed;
+    inset: 0;
+    width: min(498px, calc(100vw - 16px));
+    max-width: none;
+    height: fit-content;
+    max-height: calc(100dvh - 16px);
+    font: inherit;
+    &::backdrop {
+      background: #0d253b59;
+    }
+    &[open] {
+      display: grid;
+      gap: 10px;
+    }
+    & input {
+      flex: 1;
+    }
+    & .rl-slots {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 3px;
+    }
+    & .rl-slots button {
+      height: 54px;
+      padding: 0;
+      display: grid;
+      justify-items: center;
+      align-content: center;
+      gap: 3px;
+    }
+    & .rl-slots button > span {
+      height: 24px;
+    }
+    & .rl-slots small {
+      font-size: 11px;
+    }
+    & .rl-deck {
+      display: grid;
+      grid-template-columns: repeat(13, minmax(0, 1fr));
+      gap: 3px;
+    }
+    & .rl-deck button {
+      height: 45px;
+      display: grid;
+      place-items: center;
+      padding: 1px;
+    }
+    & .rl-deck [data-suit] {
+      width: 100%;
+      height: 100%;
+      min-width: 0;
+      flex-direction: column;
+      border: 0;
+      padding: 0;
+      font-size: 16px;
+    }
+    & .rl-deck button:disabled {
+      opacity: 0.3;
+      text-decoration: line-through;
+    }
+  }
+  & .rl-evidence {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 9px;
+    padding: 12px;
+    margin-top: 12px;
+    font-size: 12px;
+    border: 1px solid var(--line);
+    border-radius: 13px;
+    & > .rl-tutor-row {
+      flex-wrap: wrap;
+      gap: 5px;
+    }
+    & .rl-chart-label {
+      display: flex;
+      justify-content: space-between;
+      gap: 4px;
+      text-align: right;
+      flex-wrap: wrap;
+    }
+    & .rl-chart-label > *:not(:first-child) {
+      width: 18%;
+      min-width: 47px;
+    }
+    & .rl-chart-label > span:first-child {
+      margin-right: auto;
+    }
+    & .rl-track {
+      height: 6px;
+      background: var(--study-raised);
+      border-radius: 4px;
+      overflow: hidden;
+      margin-top: 4px;
+    }
+    & .rl-track > div {
+      height: 100%;
+    }
+    & .rl-range-grid {
+      display: grid;
+      grid-template-columns: repeat(13, minmax(0, 1fr));
+      gap: 1px;
+    }
+    & .rl-range-grid button {
+      padding: 0;
+      height: 25px;
+      font-size: 10px;
+      border: 0;
+      border-radius: 3px;
+      color: var(--study-text) !important;
+    }
+    & .rl-range-grid button[aria-pressed="true"] {
+      outline: 2px solid var(--tone);
+    }
+    & .rl-chance-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(54px, 1fr));
+      gap: 4px;
+    }
+    & .rl-chance-grid button {
+      padding: 0;
+      height: 44px;
+      display: grid;
+      justify-items: center;
+    }
+  }
+  &[data-docked="true"] {
+    top: 46px;
+    left: auto;
+    right: 4px;
+    transform: none !important;
+    height: calc(100dvh - 52px);
+    border-radius: 14px;
+    & .rl-tutor-bar strong {
+      cursor: default;
+    }
+  }
+  @media (max-width: 374px) {
+    & .rl-tutor-bar .rl-brand {
+      display: none;
+    }
+    & .rl-tutor-bar button {
+      padding-inline: 4px;
+    }
+    & .rl-tutor-compose {
+      margin: 4px;
+    }
+    & .rl-evidence {
+      padding: 6px;
+    }
+    & .rl-range-grid button {
+      font-size: 9px !important;
+    }
+    & dialog.rl-picker {
+      padding: 7px;
+    }
+  }
   & .rl-tutor-settings label {
     display: grid;
     gap: 4px;
     margin: 0 0 12px;
+  }
+}
+
+@media (min-width: 1280px) {
+  body:has(.rl-tutor[data-docked="true"]) .product-workspace {
+    margin-right: 450px;
   }
 }

@@ -1,3 +1,4 @@
+import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
@@ -64,8 +65,9 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? process.env.RIVERLINE_STUDY_CONFIG;
   const studies = service.real.offlineStudies;
   const cpu=options.compact?compactTrial(options.compact,directory):undefined;
+  const vault=profiles(directory);
   const research = options.toolAllowlist ? undefined :
-    researchService(studies,()=>!service.state.independent,cpu);
+    researchService(studies,()=>!service.state.independent,cpu,vault.resolve);
   const attach = async (key: string | null) => {
     if (!key || !cpu || await studies.hasArchive(key)) return;
     const entry = cpu.find(key);
@@ -500,7 +502,7 @@ export function startRuntime(
         input?: unknown;
         uri?: string;
       };
-      if(isResearch || req.url==="/api/research/notebook" || req.url==="/api/research/agent" || req.url==="/api/research/context" || req.url==="/api/research/tutor" || req.url==="/api/research/access" || req.url==="/api/research/presentation"){
+      if(isResearch || req.url==="/api/research/profiles" || req.url==="/api/research/notebook" || req.url==="/api/research/agent" || req.url==="/api/research/context" || req.url==="/api/research/tutor" || req.url==="/api/research/access" || req.url==="/api/research/presentation"){
         if(!research||service.state.independent||!body||typeof body!=="object"){
           respond(403,{ok:false,code:"INFORMATION_RESTRICTED",message:"当前研究入口未开放"});
           return;
@@ -514,6 +516,11 @@ export function startRuntime(
         }else{
           if(!ui||origin!=="http://"+req.headers.host){
             respond(403,{ok:false,code:"INFORMATION_RESTRICTED"});return;
+          }
+          if(req.url==="/api/research/profiles"){
+            try {respond(200,{ok:true,data:await vault.control(body)});}
+            catch(error){respond(200,{ok:false,message:error instanceof Error && /^[一-龥]/.test(error.message) && !/[\r\n\\/]/.test(error.message) ? error.message.slice(0,160) : "无法访问模型配置，请检查本机权限。"});}
+            return;
           }
           if(req.url==="/api/research/notebook"){
             respond(200,notebook(body));

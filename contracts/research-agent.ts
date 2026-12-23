@@ -2,6 +2,7 @@ import { z } from "zod";
 import { researchFocus } from "./research.ts";
 export const agentConfig = z
   .strictObject({
+    profileId: z.uuid().optional(),
     provider: z.enum(["openai", "deepseek", "compatible"]),
     model: z.string().trim().min(1).max(128),
     key: z
@@ -11,7 +12,9 @@ export const agentConfig = z
     endpoint: z.string().trim().max(512).optional(),
   })
   .refine((c) => {
-    if (c.provider !== "compatible") return !!c.key && !c.endpoint;
+    if (c.profileId && c.key) return false;
+    const credentials = !!(c.key || c.profileId);
+    if (c.provider !== "compatible") return credentials && !c.endpoint;
     try {
       const u = new URL(c.endpoint ?? "");
       const local = ["localhost", "127.0.0.1", "[::1]"].includes(u.hostname);
@@ -23,7 +26,7 @@ export const agentConfig = z
         u.pathname.endsWith("/chat/completions") &&
         (u.protocol === "https:" ||
           (local && u.protocol === "http:" && !!u.port)) &&
-        (!!c.key || local)
+        (credentials || local)
       );
     } catch {
       return false;
@@ -43,8 +46,24 @@ export const exchange = z.strictObject({
   context: z.string().max(3000),
 });
 export type Exchange = z.infer<typeof exchange>;
+const physical = z.string().regex(/^[2-9TJQKA][shdc]$/);
+export const cardSelection = z
+  .strictObject({
+    board: physical.array().min(3).max(5).optional(),
+    seat: z.union([z.literal(0), z.literal(1)]),
+    combo: z
+      .string()
+      .regex(/^(?:[2-9TJQKA][shdc]){2}$/)
+      .optional(),
+  })
+  .refine((v) => {
+    const all = [...(v.board ?? []), ...(v.combo?.match(/../g) ?? [])];
+    return all.length > 0 && all.length === new Set(all).size;
+  });
+export type CardSelection = z.infer<typeof cardSelection>;
 export const askAgent = z.strictObject({
   config: agentConfig,
+  selection: cardSelection.optional(),
   focus: researchFocus.nullable(),
   question: z.string().trim().min(1).max(2000),
   resultJobId: z.uuid().optional(),
@@ -54,6 +73,7 @@ export const askAgent = z.strictObject({
   turn: z.uuid(),
 });
 export const proposal = z.object({
+  scenario: z.string().max(16).optional(),
   id: z.uuid(),
   kind: z.enum(["solve", "lock", "cancel"]),
   description: z.string(),
@@ -63,10 +83,75 @@ export const proposal = z.object({
   expires: z.number(),
 });
 export type Proposal = z.infer<typeof proposal>;
+const targetNode = researchFocus.pick({ studyId: true, path: true });
+const seat = researchFocus.shape.seat;
+const base = { ...targetNode.shape, board: physical.array().min(3).max(5) };
+const values = z.number().nullable().array().max(32);
+export const visual = z.discriminatedUnion("kind", [
+  z.object({
+    ...base,
+    kind: z.literal("strategy"),
+    seat,
+    combo: researchFocus.shape.combo,
+    potBb: z.number(),
+    actions: z.string().max(60).array().min(1).max(32),
+    frequencies: values.nullable(),
+    strategy: values.nullable(),
+    actionEv: values.nullable(),
+    ev: z.number().nullable(),
+    eq: z.number().nullable(),
+    parts: z
+      .object({
+        action: z.number().int().nonnegative(),
+        outcome: z.enum(["fold", "opponentFold", "showdown"]),
+        probability: z.number(),
+        ev: z.number(),
+      })
+      .array()
+      .max(96)
+      .optional(),
+  }),
+  z.object({
+    ...base,
+    kind: z.literal("chance"),
+    cards: z
+      .object({ card: physical, probability: z.number().nullable() })
+      .array()
+      .max(49),
+  }),
+  z.object({
+    ...base,
+    kind: z.literal("range"),
+    seat,
+    classes: z.record(
+      z.string().regex(/^[AKQJT2-9]{2}[so]?$/),
+      z.object({
+        share: z.number().nullable(),
+        eq: z.number().nullable().optional(),
+        ev: z.number().nullable().optional(),
+      }),
+    ),
+  }),
+  z.object({
+    kind: z.literal("preview"),
+    board: physical.array().min(3).max(5),
+    sides: z
+      .object({
+        inputWeightedCombos: z.number(),
+        effectiveWeightedCombos: z.number(),
+      })
+      .array()
+      .length(2),
+  }),
+]);
+export type Visual = z.infer<typeof visual>;
+export const visuals = visual.array().max(6);
 export const outcome = z.object({
   answer: z.string(),
   context: z.string(),
   proposal: proposal.optional(),
+  visuals: visuals.optional(),
+  explanation: z.string().max(16000).optional(),
   unverified: z.string().max(16000).optional(),
 });
 export type Outcome = z.infer<typeof outcome>;

@@ -1,3 +1,7 @@
+import { CardPicker, CardText, describeSelection } from "./AgentCards";
+import { AgentEvidence } from "./AgentEvidence";
+import type { CardSelection } from "../../../contracts/research-agent";
+import { replan } from "./agent-client";
 import {
   useEffect,
   useEffectEvent,
@@ -27,11 +31,15 @@ const providers = {
 };
 function Answer({ text }: { text: string }) {
   return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, index) => {
-    if (index % 2 === 0) return part;
+    if (index % 2 === 0) return <CardText text={part} key={index} />;
     return part.startsWith("**") ? (
-      <strong key={index}>{part.slice(2, -2)}</strong>
+      <strong key={index}>
+        <CardText text={part.slice(2, -2)} />
+      </strong>
     ) : (
-      <code key={index}>{part.slice(1, -1)}</code>
+      <code key={index}>
+        <CardText text={part.slice(1, -1)} />
+      </code>
     );
   });
 }
@@ -42,7 +50,37 @@ function release(id: string) {
   );
 }
 
+const prompts = [
+  [
+    "解读当前节点",
+    "请根据当前节点和已确认手牌，展示策略、动作 EV 和判断依据。没有指定手牌时先解释范围。",
+  ],
+  [
+    "对比具体组合",
+    "请先让我确认要比较的两手牌，再分别查询同一位置、同一节点的频率、权益和 EV。",
+  ],
+  ["范围矩阵", "请读取当前节点查看席的到达范围，展示并分析牌类分布。"],
+  [
+    "公共牌报告",
+    "请定位本条行动线的发牌节点，展示公共牌报告并说明转牌或河牌的影响。",
+  ],
+  ["EV 构成", "请调出并解释当前组合的 EV 构成，区分各类终局的贡献。"],
+  [
+    "智能建树",
+    "请为这手牌规划标准行动树。先核对位置、翻前行动、双方范围、底池、有效后手和预算，再预检方案。",
+  ],
+  [
+    "河牌锁定",
+    "请帮我规划一次河牌 Node Lock，先确认目标行动与偏差，展示成本后等待确认。",
+  ],
+  ["查询作业", "请列出最近的求解任务和可用结果。"],
+];
 type Props = {
+  settings: () => void;
+  sharing: boolean;
+  toggle: () => void;
+  notice: string;
+  cards?: string[];
   destination: string;
   active: boolean;
   focus: Focus | null;
@@ -56,6 +94,11 @@ type Props = {
 };
 
 export function AgentThread({
+  settings,
+  sharing,
+  toggle,
+  notice,
+  cards,
   destination,
   active,
   focus,
@@ -67,6 +110,10 @@ export function AgentThread({
   children,
   setConfirming,
 }: Props) {
+  const [picking, pick] = useState(false);
+  const [attachment, attach] = useState<CardSelection>();
+  const [tools, openTools] = useState(false);
+  const [revising, revise] = useState(false);
   const [draft, setDraft] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [nodeOnly, showNode] = useState(false);
@@ -115,7 +162,7 @@ export function AgentThread({
   const input = useRef<HTMLTextAreaElement>(null);
   const latest = turns.at(-1);
   const waiting = !!latest && !latest.error && !latest.outcome;
-  const busy = waiting || latest?.decision?.type === "submitting";
+  const busy = revising || waiting || latest?.decision?.type === "submitting";
   const { provider, model, key } = config;
   const ready =
     !!destination && (temporary || (!!book && !storageError && !limit));
@@ -149,7 +196,7 @@ export function AgentThread({
     if (!active || managing || !list || !latest || factsVisible) return;
     const last = list.lastElementChild;
     if (!last) return;
-    if (latest.outcome?.proposal || (!latest.outcome && !latest.error))
+    if (latest.decision || (!latest.outcome && !latest.error))
       list.scrollTop = list.scrollHeight;
     else
       list.scrollTop +=
@@ -181,6 +228,8 @@ export function AgentThread({
   }
   function select(chat?: Conversation | null) {
     dismiss();
+    attach(undefined);
+    openTools(false);
     setChatId(chat === null ? null : (chat?.id ?? crypto.randomUUID()));
     setTurns(chat?.turns.map((t) => restore(t, ++sequence.current)) ?? []);
     setDraft("");
@@ -223,7 +272,11 @@ export function AgentThread({
       setConfirming(false);
     }
   }
-  async function send(question: string, resultJobId?: string) {
+  async function send(
+    question: string,
+    resultJobId?: string,
+    selection?: CardSelection,
+  ) {
     if (!question || !ready || pending.current || submitting.current) return;
     dismiss();
     showNode(false);
@@ -234,7 +287,7 @@ export function AgentThread({
     const steps: string[] = [];
     setTurns((items) => [
       ...items,
-      { id, question, source, snapshot, location, steps: [] },
+      { id, question, source, snapshot, location, steps: [], selection },
     ]);
     try {
       const outcome = await askAgent(
@@ -246,6 +299,7 @@ export function AgentThread({
             endpoint: config.endpoint?.trim(),
           },
           focus,
+          selection,
           question,
           ...history(turns),
           memory: memory || undefined,
@@ -276,7 +330,9 @@ export function AgentThread({
   }
   function submit() {
     if (!draft.trim() || !ready || busy) return;
-    void send(draft.trim());
+    void send(draft.trim(), undefined, attachment);
+    attach(undefined);
+    openTools(false);
     setDraft("");
   }
   function stop() {
@@ -286,6 +342,7 @@ export function AgentThread({
     patch(latest.id, { error: "已停止等待。" });
   }
   function edit(text: string) {
+    openTools(false);
     setDraft(text);
     input.current?.focus();
   }
@@ -294,10 +351,12 @@ export function AgentThread({
     <div className="rl-tutor-thread" hidden={!active}>
       <div className="rl-tutor-row rl-tutor-session">
         <button
-          type="button"
           disabled={busy}
           aria-expanded={managing}
-          onClick={() => manage(!managing)}
+          onClick={() => {
+            manage(!managing);
+            openTools(false);
+          }}
         >
           {managing ? "返回对话" : "会话与记忆"}
         </button>
@@ -305,19 +364,12 @@ export function AgentThread({
           {status}
         </span>
         <button
-          type="button"
-          disabled={
-            !latest || busy || managing || (!!storageError && !temporary)
-          }
-          title="清空当前会话，已提交的作业继续运行"
-          onClick={() => {
-            dismiss();
-            setTurns([]);
-            showNode(false);
-            setDraft("");
-          }}
+          aria-pressed={sharing}
+          onClick={toggle}
+          disabled={!focus && !sharing}
+          title="供已授权的外部客户端读取当前选择"
         >
-          清空历史
+          {sharing ? "停止共享" : "共享当前视图"}
         </button>
       </div>
       {managing && (
@@ -329,19 +381,36 @@ export function AgentThread({
           select={select}
         />
       )}
-      <div className="rl-tutor-row rl-tutor-context" hidden={managing}>
-        <div>
-          <strong>{snapshot}</strong>
-          {focus && (
-            <span title={line}>
-              {line || (focus.path.length ? "正在读取行动…" : "根节点")}
-            </span>
-          )}
-        </div>
-        {focus && latest && (
-          <button type="button" onClick={() => showNode(!nodeOnly)}>
-            {nodeOnly ? "返回对话" : "节点数据"}
-          </button>
+      <div
+        hidden={managing || (!focus && !notice)}
+        className="rl-tutor-context"
+      >
+        {focus && (
+          <div className="rl-tutor-row">
+            <div>
+              <strong>
+                <CardText text={snapshot} />
+              </strong>
+              <span title={line}>
+                <CardText
+                  text={
+                    line || (focus.path.length ? "正在读取行动…" : "根节点")
+                  }
+                />
+                {!focus.combo && " · 未指定实体手牌"}
+              </span>
+            </div>
+            {latest && (
+              <button onClick={() => showNode(!nodeOnly)}>
+                {nodeOnly ? "返回对话" : "节点数据"}
+              </button>
+            )}
+          </div>
+        )}
+        {notice && (
+          <div className="rl-tutor-muted" role="status">
+            {notice}
+          </div>
         )}
       </div>
       <div className="rl-tutor-scroll" hidden={managing || !factsVisible}>
@@ -356,33 +425,25 @@ export function AgentThread({
         {!latest && (
           <div className="rl-tutor-start">
             <strong>想研究哪一手牌？</strong>
-            <div>
-              可以从本机解库挑一手牌，也可以给出牌面、底池和范围，规划一次求解。
+            <div className="rl-tutor-muted">
+              从解库接着研究，或选好手牌与公共牌，规划新的行动树。
             </div>
+            <button onClick={() => pick(true)}>♠　选牌提问</button>
             <button
-              type="button"
               onClick={() =>
                 edit("请查找本机已有的研究档案，选一手展示并讲解根节点策略。")
               }
             >
-              从本机解库开始
+              ↗　从本机解库开始
             </button>
-            <button
-              type="button"
-              onClick={() =>
-                edit(
-                  "我想新建一次求解，请逐步询问需要的参数，并在计算前展示计划和成本。",
-                )
-              }
-            >
-              规划新求解
-            </button>
+            <button onClick={() => edit(prompts[5][1])}>＋　规划新求解</button>
           </div>
         )}
         {turns.map(
           ({
             id,
             question,
+            selection,
             source,
             snapshot,
             location,
@@ -393,14 +454,25 @@ export function AgentThread({
           }) => (
             <article className="rl-tutor-turn" key={id}>
               <div className="rl-tutor-question">
-                <div>{question}</div>
+                {selection && (
+                  <div>
+                    <CardText text={describeSelection(selection)} />
+                  </div>
+                )}
+                <div>
+                  <CardText text={question} />
+                </div>
                 {location ? (
                   <details className="rl-tutor-muted">
-                    <summary>提问时 · {snapshot}</summary>
-                    {location}
+                    <summary>
+                      提问时 · <CardText text={snapshot} />
+                    </summary>
+                    <CardText text={location} />
                   </details>
                 ) : (
-                  <div className="rl-tutor-muted">提问时 · {snapshot}</div>
+                  <div className="rl-tutor-muted">
+                    提问时 · <CardText text={snapshot} />
+                  </div>
                 )}
               </div>
               <div className="rl-tutor-muted">{source}</div>
@@ -420,11 +492,39 @@ export function AgentThread({
               )}
               <div className="rl-tutor-answer" role="status">
                 {error ||
-                  (outcome?.answer && <Answer text={outcome.answer} />) ||
+                  (outcome?.answer && (
+                    <Answer text={outcome.explanation ?? outcome.answer} />
+                  )) ||
                   (!steps.length && !outcome ? "等待回答…" : "")}
               </div>
+              {outcome?.visuals?.map((v, i) => (
+                <AgentEvidence
+                  key={i}
+                  v={v}
+                  disabled={busy}
+                  display={display}
+                  edit={edit}
+                />
+              ))}
+              {outcome?.explanation &&
+                outcome.explanation !== outcome.answer && (
+                  <details>
+                    <summary>完整核验数据</summary>
+                    <div className="rl-tutor-answer">
+                      <Answer
+                        text={outcome.answer.split("\n\n模型讲解\n")[0]}
+                      />
+                    </div>
+                  </details>
+                )}
               {error && (
-                <button type="button" onClick={() => edit(question)}>
+                <button
+                  type="button"
+                  onClick={() => {
+                    attach(selection);
+                    edit(question);
+                  }}
+                >
                   重新编辑
                 </button>
               )}
@@ -448,7 +548,33 @@ export function AgentThread({
               )}
               {outcome?.proposal && (
                 <AgentProposal
+                  key={outcome.proposal.id}
                   proposal={outcome.proposal}
+                  revising={revising}
+                  onPreview={async (plan) => {
+                    const prior = outcome.proposal;
+                    if (!prior || preview.current !== prior.id || busy)
+                      throw Error("方案不再有效。");
+                    revise(true);
+                    setConfirming(true);
+                    try {
+                      const candidate = await replan(prior.id, plan);
+                      if (preview.current !== prior.id) {
+                        release(candidate.id);
+                        return;
+                      }
+                      preview.current = candidate.id;
+                      patch(id, {
+                        outcome: {
+                          ...outcome,
+                          proposal: { ...candidate, scenario: prior.scenario },
+                        },
+                      });
+                    } finally {
+                      revise(false);
+                      setConfirming(false);
+                    }
+                  }}
                   decision={decision}
                   accept={approve}
                   reject={dismiss}
@@ -464,6 +590,65 @@ export function AgentThread({
         )}
       </div>
       <div className="rl-tutor-compose" hidden={managing}>
+        {active && picking && (
+          <CardPicker
+            selected={attachment}
+            current={
+              focus && cards
+                ? { board: cards, combo: focus.combo, seat: focus.seat }
+                : undefined
+            }
+            close={() => pick(false)}
+            apply={(v) => {
+              attach(v);
+              pick(false);
+              input.current?.focus();
+            }}
+          />
+        )}
+        {tools && (
+          <div className="rl-tools">
+            <div className="rl-tutor-row">
+              <strong>研究工具</strong>
+              <button onClick={() => openTools(false)}>关闭</button>
+            </div>
+            <div>
+              {prompts.map(([name, prompt]) => (
+                <button key={name} onClick={() => edit(prompt)}>
+                  {name}
+                </button>
+              ))}
+            </div>
+            <div className="rl-tutor-row">
+              <span className="rl-tutor-muted">
+                选择后可修改问题，发送才调用模型。
+              </span>
+              <button
+                disabled={!latest || busy || (!!storageError && !temporary)}
+                onClick={() => {
+                  dismiss();
+                  setTurns([]);
+                  showNode(false);
+                  setDraft("");
+                  attach(undefined);
+                  openTools(false);
+                }}
+              >
+                清空历史
+              </button>
+            </div>
+          </div>
+        )}
+        {attachment && (
+          <div className="rl-tutor-row rl-attached">
+            <button onClick={() => pick(true)}>
+              <CardText text={describeSelection(attachment)} />
+            </button>
+            <button aria-label="移除选牌" onClick={() => attach(undefined)}>
+              ×
+            </button>
+          </div>
+        )}
         <textarea
           aria-label="研究问题"
           maxLength={2000}
@@ -488,13 +673,34 @@ export function AgentThread({
                 : "请先检查模型设置"
           }
         />
-        <div className="rl-tutor-row">
-          <span className="rl-tutor-muted">
-            {destination && <strong>{destination} · </strong>}
-            发送对话、摘要{memory ? "、偏好记忆" : ""}
-            和工具数据。可多次调用并切换画面，计算需确认。
+        <div className="rl-tutor-row rl-send">
+          <button
+            onClick={() => {
+              openTools(false);
+              pick(true);
+            }}
+            aria-label="选牌"
+          >
+            ♠ 选牌
+          </button>
+          <button onClick={() => openTools(!tools)} aria-expanded={tools}>
+            工具
+          </button>
+          <span
+            className="rl-tutor-muted"
+            title={
+              "会发送对话、摘要" +
+              (memory ? "、偏好记忆" : "") +
+              "和工具数据。可多次调用并切换画面，计算需确认。"
+            }
+          >
+            {destination || "未配置模型"}
           </span>
-          {waiting ? (
+          {!destination ? (
+            <button className="rl-tutor-primary" onClick={settings}>
+              配置模型
+            </button>
+          ) : waiting ? (
             <button
               type="button"
               onClick={(e) => {
@@ -510,7 +716,7 @@ export function AgentThread({
               disabled={busy || !ready || !draft.trim()}
               onClick={submit}
             >
-              发送给 {providers[provider]}
+              发送 ↑
             </button>
           )}
         </div>

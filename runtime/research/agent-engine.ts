@@ -1,3 +1,8 @@
+import { solvePlan } from "../../contracts/research-solve.ts";
+import {
+  planTree,
+  reviewTree,
+} from "../../src/modules/analysis/tree-planner.ts";
 import { z } from "zod";
 import {
   agentEndpoint,
@@ -23,7 +28,7 @@ const instructions = `你是 Riverline 内置的德州扑克研究助手。用�
 · 解释概念、赔率、混合、阻断或反事实时按需用 theory_lookup 查本地口径、前提和反例。教学假设不能代替组合数据。
 · “这里”以本次 evidence 的 focus、node、facts 为准。为空时可查档或新建研究，不猜当前选择。查档用 study_list 翻页核对牌面与完整 studyId，标题可能重名。沿 path 从 [] 逐步 node_inspect，按实际菜单追加从 0 开始的下标，发牌追加实体牌如 Tc。
 · 用户明确描述一条线时优先按口述从根还原，当前画面或上一轮可能是另一条线。OOP 过牌跟注必定包括 OOP:check、IP:bet-to:实际到额、OOP:call 共三个动作；OOP 主动下注被跟只有两个动作，同底池也不可互换。view_show 的 path 必须逐项写行动席和动作名，不得用序号。用返回的 confirmedLine 逐字核对。其他工具 path 才是数字和实体牌。收到“调出/展示”必须实际调用 view_show。问到具体手牌时填写 seat 和 combo 让界面选中这手。调出 EV 构成用 panel=ev，读数后也要展示。
-· evBySeat 是 OOP 与 IP 两人的整体价值，绝不对应各动作。只有 combo.actionEv 或组合行的 actionEv 可按 actions 对齐。没有全范围单动作 EV 就说没有。禁止将全局误差当作局部置信区间。中文纯文本，不用 Markdown 标记，避免工具名和长标识。按用户指定字数精简。
+· evBySeat 是 OOP 与 IP 两人的整体价值，绝不对应各动作。只有 combo.actionEv 或组合行的 actionEv 可按 actions 对齐。没有全范围单动作 EV 就说没有。禁止将全局误差当作局部置信区间。用简洁的中文短段落和要点，关键结论可加粗。实体牌只用标准牌码如 AsKd，避免工具名和长标识。selection 是本轮用户明确指定的牌，优先于历史和画面。牌类不是实体牌，无花色不猜。除非用户明确另行比较，不替换任何一张。按用户指定字数精简。
 · 复述牌面、行动线、底池和 actor。0 为 OOP，1 为 IP。focus.seat 是查看席。对齐 actions 顺序，比较相容联合到达加权的全范围 frequencies、牌类 hand.frequencies 与实体 combo.strategy。用 combo_inspect 核实花色和 jointMass。阻断、零到达、非行动席或非决策节点不建议动作。动作到额 cbb 除以 100 得 bb。EQ 与频率乘 100 显示百分比。ev、actionEv 已是 bb，只在同节点同席对照，不累加跨节点差值。缺失不填零，小差距不证明严格优劣。
 · 需要展示、定位或结合其他节点讲解时，核实后用 view_show。strategy 展示行动席及可达组合。转河牌 ev 用 combo_contributions 查分项，已加权，合计核对 totalEv，勿当作纯动作 EV。发牌节点查 chance_report，按全范围解释概率，展示 report 省略 seat 和 combo。只有 status=shown 且 evidence 匹配才说已展示，referenceComparison=true 才说附原档对照。失败给出可复查路径。说明看哪两列，停在关键节点。
 
@@ -31,6 +36,7 @@ const instructions = `你是 Riverline 内置的德州扑克研究助手。用�
 · 先查 capabilities_get。核对位置、牌面花色、加到金额、含死钱且不重复计盲注的 potBb 及双方有效剩余 stackBb。关键歧义集中询问。先 range_preview 校验阻断前后加权量和 hero 相容性。保留双方完整范围，英雄只作检查。
 · OOP 3bet、IP 开池者按绝对分位描述跟注区间（如前 A% 混合 4bet 其余跟，A% 到 B% 全跟，其后弃）必须使用 threeBetBands。continueTopPct 填 B，fourBetTopPct 填 A，fourBetMixPct 填带内 4bet 比例。不要把顶端剩余比例当全局跟注率。调用后用 actions 核对 4bet + call 覆盖所有继续牌，报告两种分母。若只是跟注总量则用 threeBet。
 · explicit 如 AA,AKs:50,8c8d，权重为百分数。仅 OOP 3bet、IP 开池跟注可用 threeBet。Top 为 1326 中的启发式候选带，Mix 为带内比例，callBasis open 按开池量，all 按 1326，先扣 4bet 容量。极化、多步或花色特例用 line。各席 base 后 overrides 绝对替换，steps 按该席经历依次条件化。pct 与 rivalPct 同分母且合计不超 100，先分 25% 再跟余量的 40% 应填跟 30、竞争 25。groups 互斥且整组替换默认分配，仅目标进入下一步。trace 核对实体权重，已在树内的行动勿重复乘。
+· 先确认单加注/3bet/4bet、双方位置、主动权、完整范围和研究目的。未指定行动菜单时用 solve_preview 的 tier（默认 standard，可选 quick、deep）和 scenario（如 srp-ip，后缀为翻前最后加注者），省略 streets，由本机按 SPR、牌面和范围规划。用户明确指定菜单时只填 streets，不得覆盖。核对规划理由和警告，说明过牌、加注、后续街与打光路线，启发式不代表均衡。不要为节约资源擅改方案。
 · solve_preview 复用核实过的输入，当前街到河牌每街一份菜单，下注为底池百分数，raiseCap 为 0 时 raises 传 []。按预算说明简化、线程、训练时限、轮数、精度和存储，后续锁定宜 full 和 audit。查 cost.blocked、峰值内存、磁盘和 effectiveTargetPctPot。不得擅改范围、删尺寸或放宽目标。
 
 河牌 Node Lock
@@ -61,6 +67,68 @@ const enabled: ResearchOperation[] = [
   "job.list",
   "job.cancel",
 ];
+const planning = solvePlan.extend({
+  streets: solvePlan.shape.streets.optional(),
+  tier: z.enum(["quick", "standard", "deep"]).optional(),
+  scenario: z
+    .enum([
+      "srp",
+      "3bet",
+      "4bet",
+      "srp-ip",
+      "srp-oop",
+      "3bet-ip",
+      "3bet-oop",
+      "4bet-ip",
+      "4bet-oop",
+    ])
+    .optional(),
+});
+async function previewPlan(
+  raw: unknown,
+  execute: Execute,
+): Promise<ResearchReply> {
+  const p = planning.safeParse(raw);
+  if (!p.success)
+    return {
+      ok: false,
+      code: "INVALID_INPUT",
+      message: "请检查建树参数 " + p.error.issues[0].path.join("."),
+    };
+  const { tier, scenario, streets, ...spot } = p.data;
+  if (streets && tier)
+    return {
+      ok: false,
+      code: "INVALID_INPUT",
+      message: "指定行动菜单时请移除 tier，保留原始菜单。",
+    };
+  try {
+    const auto = streets
+      ? null
+      : planTree({ ...spot, streets: [] }, tier ?? "standard", scenario);
+    const plan = solvePlan.parse({
+      ...spot,
+      streets: streets ?? auto?.streets,
+    });
+    const analysis = auto ?? reviewTree(plan, scenario);
+    const result = await execute("solve.preview", plan, scenario);
+    return result.ok
+      ? {
+          ok: true,
+          data: {
+            ...z.record(z.string(), z.unknown()).parse(result.data),
+            treeReview: analysis,
+          },
+        }
+      : result;
+  } catch {
+    return {
+      ok: false,
+      code: "INVALID_INPUT",
+      message: "规划失败，请核对双方范围、街数和合法尺度。",
+    };
+  }
+}
 const tools = enabled.map((operation) => {
   const name = operation.replace(".", "_");
   names.set(name, operation);
@@ -70,7 +138,11 @@ const tools = enabled.map((operation) => {
       name,
       description: embedded[operation],
       parameters: z.toJSONSchema(
-        operation === "view.show" ? displayInput : operations[operation],
+        operation === "solve.preview"
+          ? planning
+          : operation === "view.show"
+            ? displayInput
+            : operations[operation],
       ),
     },
   };
@@ -103,6 +175,7 @@ type Question = z.infer<typeof askAgent>;
 type Execute = (
   name: ResearchOperation,
   input: unknown,
+  scenario?: string,
 ) => Promise<ResearchReply>;
 
 async function invoke(
@@ -126,6 +199,7 @@ async function invoke(
       message: "工具参数必须是 JSON 对象。",
     };
   }
+  if (op === "solve.preview") return previewPlan(raw, execute);
   if (op === "view.show") {
     const q = displayInput.safeParse(raw);
     if (!q.success)
@@ -166,7 +240,7 @@ function boundedEvidence(data: unknown) {
 
 class AgentError extends Error {}
 
-async function readModel(response: Response) {
+export async function readModel(response: Response) {
   if (!response.ok) {
     await response.body?.cancel();
     throw new AgentError(
@@ -246,6 +320,7 @@ export async function runAgent(
       role: "user",
       content: JSON.stringify({
         question: q.question,
+        selection: q.selection,
         evidence: boundedEvidence(evidence),
       }),
     });
@@ -275,6 +350,13 @@ export async function runAgent(
       });
       const message = await readModel(response);
       deadline.throwIfAborted();
+      if (
+        key &&
+        (key.length >= 8
+          ? JSON.stringify(message).includes(key)
+          : JSON.stringify(message).includes("Bearer " + key))
+      )
+        throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
       const batch = message.tool_calls;
       if (!batch?.length) {
         const answer = message.content?.trim();

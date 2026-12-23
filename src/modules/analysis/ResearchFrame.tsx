@@ -1,3 +1,4 @@
+import { createPortal } from "react-dom";
 import {
   useEffect,
   useRef,
@@ -162,26 +163,29 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           />
         </PublishFocus.Provider>
       )}
-      <div
-        style={{ display: "contents" }}
-        className={
-          s.page +
-          " riverline-study riverline-hu-product hu-compact-mode rl-study-reader"
-        }
-        data-hu-skin={coral ? "coral" : "glass"}
-        data-hu-visual={coral && night ? "matte" : "day"}
-      >
-        <ResearchBubble
-          display={display}
-          focus={focus}
-          sharing={sharing}
-          notice={notice}
-          toggle={() => {
-            say(sharing ? "已停止共享。" : "正在连接…");
-            share(!sharing);
-          }}
-        />
-      </div>
+      {createPortal(
+        <div
+          style={{ display: "contents" }}
+          className={
+            s.page +
+            " riverline-study riverline-hu-product hu-compact-mode rl-study-reader"
+          }
+          data-hu-skin={coral ? "coral" : "glass"}
+          data-hu-visual={coral && night ? "matte" : "day"}
+        >
+          <ResearchBubble
+            display={display}
+            focus={focus}
+            sharing={sharing}
+            notice={notice}
+            toggle={() => {
+              say(sharing ? "已停止共享。" : "正在连接…");
+              share(!sharing);
+            }}
+          />
+        </div>,
+        document.body,
+      )}
     </>
   );
 }

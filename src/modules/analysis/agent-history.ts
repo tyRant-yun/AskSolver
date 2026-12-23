@@ -6,6 +6,7 @@ import { summarize } from "./notebook-client";
 export type Turn = {
   id: number;
   question: string;
+  selection?: import("../../../contracts/research-agent").CardSelection;
   source: string;
   snapshot: string;
   location: string;
@@ -19,17 +20,31 @@ export type Turn = {
 // After reopening a notebook the only available operation on a job is a read.
 export function savedTurns(turns: Turn[]): SavedTurn[] {
   return turns.flatMap(
-    ({ question, source, snapshot, location, steps, outcome, decision }) => {
+    ({
+      question,
+      selection,
+      source,
+      snapshot,
+      location,
+      steps,
+      outcome,
+      decision,
+    }) => {
       if (!outcome) return [];
       const task = decision?.type === "job" ? decision.task : undefined;
       return [
         {
           question,
+          ...(selection && { selection }),
           source,
           snapshot: snapshot.slice(0, 300),
           location: location.slice(-1200),
           steps: steps.slice(-30).map((s) => s.slice(0, 100)),
           answer: outcome.answer,
+          ...(outcome.visuals && {
+            visuals: outcome.visuals,
+            explanation: outcome.explanation,
+          }),
           context: outcome.context,
           task,
         },
@@ -43,12 +58,20 @@ export function restore(saved: SavedTurn, id: number): Turn {
     saved;
   return {
     id,
+    ...(saved.selection && { selection: saved.selection }),
     question,
     source,
     snapshot,
     location: location ?? "",
     steps,
-    outcome: { answer, context },
+    outcome: {
+      answer,
+      context,
+      ...(saved.visuals && {
+        visuals: saved.visuals,
+        explanation: saved.explanation,
+      }),
+    },
     decision: task ? { type: "job", task } : undefined,
   };
 }
