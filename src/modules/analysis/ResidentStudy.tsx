@@ -55,15 +55,13 @@ export function ResidentStudy({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState("");
   const [reportView, setReportView] = useState<ChanceReportView>();
-  const [progress, setProgress] = useState<number>();
-  const [evaluationError, setEvaluationError] = useState("");
   const [metric, setMetric] = useState<Props["metric"]>("strategy");
   const [filters, setFilters] = useState<Props["filters"]>();
   const [hero, setHero] = useState("");
   const [player, setPlayer] = useState<0 | 1>(0);
   const loading = useRef(false);
   const reading = useRef<AbortController | undefined>(undefined);
-  async function go(requested: Path | undefined, openReport = false) {
+  async function go(requested: Path | undefined, openReport = false, includeEv = false) {
     if (loading.current) return;
     reading.current?.abort();
     const request = new AbortController();
@@ -82,7 +80,7 @@ export function ResidentStudy({
           ? { path, labels: [], sort: "card", descending: false }
           : undefined,
       );
-      setEvaluationError("");
+      if (data && JSON.stringify(data.path) === JSON.stringify(path)) return;
       const saved =
         !data &&
         view.saved &&
@@ -107,7 +105,7 @@ export function ResidentStudy({
     }
     try {
       const read = (path: Path, findBookmark: boolean) =>
-        residentRequest<ResidentStudyView>({ op: "study", ...session, path }, undefined, {
+        residentRequest<ResidentStudyView>({ op: "study", ...session, path, includeEv }, undefined, {
           signal: request.signal,
           onNode: (view) => {
             if (reading.current !== request || request.signal.aborted) return;
@@ -138,6 +136,7 @@ export function ResidentStudy({
           view: {
             ...current.view,
             equityPending: false,
+            evaluationPending: undefined,
             position: { ...current.view.position, equityUnavailable: true },
           },
         }));
@@ -178,38 +177,13 @@ export function ResidentStudy({
   );
   const previous = p?.previous;
   const lastDeal = path.map((s) => s.kind).lastIndexOf("deal");
-  async function evaluate() {
-    if (loading.current) return;
-    loading.current = true;
-    setEvaluationError("");
-    setProgress(0);
-    try {
-      await residentRequest({ op: "evaluate", ...session }, (event) =>
-        setProgress(event.rounds),
-      );
-    } catch (error) {
-      setEvaluationError(
-        error instanceof Error ? error.message : "生成 EV 失败",
-      );
-      return;
-    } finally {
-      loading.current = false;
-      setProgress(undefined);
-    }
-    await go(path, !!reportView);
-  }
-  const generate = (
+  const readEv = (
     <button
       type="button"
-      disabled={pending || progress !== undefined}
-      onClick={() => void evaluate()}
-      title="按已保存策略求值，生成独立研究档。大树可能需要数 GiB 磁盘空间。"
+      disabled={pending || view?.evaluationPending}
+      onClick={() => void go(path, !!reportView, true)}
     >
-      {progress === undefined
-        ? "生成 EV 与报告"
-        : progress === 50
-          ? "保存研究数据…"
-          : `计算 EV · ${progress} / 50`}
+      {view?.evaluationPending ? "正在计算节点 EV…" : "查看节点 EV"}
     </button>
   );
   const ranges = useMemo(
@@ -282,33 +256,34 @@ export function ResidentStudy({
                 : "—"}
             </small>
             <span className="resident-generate-slot">
-              {view?.evaluationState === "available" && generate}
+              {view && (view.evaluationState === "available" || view.evaluationState === "invalid") && readEv}
             </span>
             {view?.configuration && (
               <ResidentTools
                 view={view}
                 current={{ path, player, hero, metric }}
-                disabled={pending || progress !== undefined}
+                disabled={pending || !!view.evaluationPending}
                 onEdit={onEdit}
                 onOpen={onOpen}
+                onArchived={() => void go(path, !!reportView)}
               />
             )}
             <button
-              disabled={pending || progress !== undefined || !path.length}
+              disabled={pending || !path.length}
               onClick={() => void go([])}
             >
               回到翻牌
             </button>
-            <button disabled={progress !== undefined} onClick={onExit}>
+            <button onClick={onExit}>
               返回配置
             </button>
           </div>
         </header>
       </div>
       <div className="study-postflop">
-        {evaluationError && (
+        {view?.evaluationState === "invalid" && (
           <div role="alert" className={s.notice}>
-            {evaluationError}
+            当前节点 EV 暂不可用。可重试，策略仍可查看。
           </div>
         )}
         {!p && (
@@ -392,10 +367,7 @@ export function ResidentStudy({
                 actions={p.actions}
                 sizeContext={p.context}
                 evScale={1}
-                loading={pending || progress !== undefined}
-                loadingLabel={
-                  progress === undefined ? undefined : "正在生成 EV 与报告…"
-                }
+                loading={pending}
                 retainNodeWhileLoading
                 equityStatus={
                   view?.equityPending
@@ -421,7 +393,7 @@ export function ResidentStudy({
                 onDepth={(depth) => void go(path.slice(0, depth))}
                 reportOpen={!!reportView}
                 onAttribution={
-                  evaluation && p.root
+                  view?.evaluationState !== "unsupported" && p.root && p.board.length >= 4 && p.kind !== "terminal"
                     ? (limit, actionIndex, riverCards) =>
                         residentRequest<HuAttribution>({
                           op: "attribute",
@@ -434,14 +406,19 @@ export function ResidentStudy({
                         })
                     : undefined
                 }
-                onReport={() =>
+                onReport={() => {
+                  if (p.kind === "chance" && !evaluation?.report && !view?.evaluationPending &&
+                    view?.evaluationState === "available") {
+                    void go(path, true, true);
+                    return;
+                  }
                   setReportView({
                     path,
                     labels: [],
                     sort: "card",
                     descending: false,
-                  })
-                }
+                  });
+                }}
                 report={
                   p.kind === "decision" &&
                   p.board.length === 3 &&
@@ -463,19 +440,13 @@ export function ResidentStudy({
                     />
                   ) : (
                     <div className="hu-empty">
-                      {!evaluation ? (
-                        view?.evaluationState === "invalid" ? (
-                          "研究数据校验失败，保留原策略。"
-                        ) : (
-                          generate
-                        )
-                      ) : lastDeal >= 0 ? (
+                      {lastDeal >= 0 && p.kind !== "chance" ? (
                         <button
-                          onClick={() => void go(path.slice(0, lastDeal), true)}
+                          onClick={() => void go(path.slice(0, lastDeal), true, true)}
                         >
                           查看{p.board.length === 5 ? "河牌" : "转牌"}报告
                         </button>
-                      ) : (
+                      ) : p.kind === "chance" ? readEv : (
                         "走到发牌节点后，可比较全部公共牌。"
                       )}
                     </div>
