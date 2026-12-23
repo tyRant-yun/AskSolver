@@ -87,7 +87,7 @@ const failures: Record<string, string> = {
   CUDA_TIMEOUT: "超出时间上限，请调整时间或轮数。",
   CUDA_BUSY: "本地 GPU 正在处理其他请求，请稍后重试。",
   CUDA_UNSUPPORTED_RAISE:
-    "请将各街加注设为不加注或一次普通加注（例如 60%）。不支持按深度指定全下。",
+    "同街双方请使用相同的加注上限（0–4 次），尺度可填 60% 或 2.5x。GPU 不支持按深度指定尺度或全下。",
   CUDA_AVERAGE_STORAGE_UNAVAILABLE:
     "当前 GPU 工作进程不支持河牌均策半宽，未开始求解。",
   CUDA_AVERAGE_STORAGE_MISMATCH:

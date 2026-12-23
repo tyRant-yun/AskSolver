@@ -331,7 +331,7 @@ export function ResidentFlopPanel({
       <details>
         <summary>计算条件与质量</summary>
         <p>
-          翻牌起算 · 无抽水 · 每街最多一次普通加注。跟平后 SPR ≤ 1.5
+          翻牌起算 · 无抽水 · 每街最多 4 次普通加注，首次下注不计。跟平后 SPR ≤ 1.5
           时额外允许全下。GPU 检查值不能独立证明收敛。
         </p>
       </details>

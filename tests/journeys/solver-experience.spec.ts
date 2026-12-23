@@ -454,7 +454,7 @@ test("计算设置快捷按钮只应用当前和后续街并可撤销，不会�
   await page.goto("/solver/real?new=1");
   const editor = page.getByLabel("研究配置面板", { exact: true });
   await editor.getByLabel("公共牌", { exact: true }).fill("Ac Kh 7d 2s");
-  await editor.getByRole("tab", { name: "行动树与计算", exact: true }).click();
+  await editor.getByRole("tab", { name: "行动树", exact: true }).click();
 
   const viewport = editor.getByLabel("研究配置内容", { exact: true });
   const flop = editor.getByRole("group", { name: /翻牌\s*本次不计算/ });
@@ -468,16 +468,16 @@ test("计算设置快捷按钮只应用当前和后续街并可撤销，不会�
   const caps = ["翻牌", "转牌", "河牌"].map((street) =>
     editor.getByLabel(street + " 加注上限", { exact: true }),
   );
-  await expect(caps[0]).toHaveValue("auto");
-  await caps[1].selectOption("2");
-  await expect(caps[1]).toHaveValue("2");
-  await expect(caps[2]).toHaveValue("auto");
+  await expect(caps[0]).toHaveValue("2");
+  await caps[1].selectOption("3");
+  await expect(caps[1]).toHaveValue("3");
+  await expect(caps[2]).toHaveValue("2");
   await editor
     .getByRole("button", { name: "33% / 75%，2.5× 加注", exact: true })
     .click();
   await expect(bet).toHaveValue("33%,75%");
   await expect(flopBet).toHaveValue("20%,40%");
-  await expect(caps[0]).toHaveValue("auto");
+  await expect(caps[0]).toHaveValue("2");
   for (const cap of caps.slice(1)) await expect(cap).toHaveValue("1");
   await expect(editor.getByLabel("河牌 IP 加注", { exact: true })).toHaveValue(
     "2.5x",
@@ -487,9 +487,9 @@ test("计算设置快捷按钮只应用当前和后续街并可撤销，不会�
     .click();
   await expect(bet).toHaveValue("25%,75%");
   await expect(flopBet).toHaveValue("20%,40%");
-  await expect(caps[0]).toHaveValue("auto");
-  await expect(caps[1]).toHaveValue("2");
-  await expect(caps[2]).toHaveValue("auto");
+  await expect(caps[0]).toHaveValue("2");
+  await expect(caps[1]).toHaveValue("3");
+  await expect(caps[2]).toHaveValue("2");
   await earlier.click();
   await expect(flopBet).toBeHidden();
   await caps[2].selectOption("0");
@@ -500,6 +500,7 @@ test("计算设置快捷按钮只应用当前和后续街并可撤销，不会�
   await expect(
     editor.getByLabel("河牌 IP 加注", { exact: true }),
   ).toBeEnabled();
+  await editor.getByRole("tab", { name: "计算", exact: true }).click();
   await editor.getByRole("button", { name: "快速试算", exact: true }).click();
   await expect(editor.getByLabel("时间上限 秒", { exact: true })).toHaveValue(
     "15",
@@ -513,6 +514,18 @@ test("计算设置快捷按钮只应用当前和后续街并可撤销，不会�
   await expect(
     editor.getByRole("button", { name: "开始分析", exact: true }),
   ).toBeDisabled();
+  await editor.getByRole("tab", { name: "行动树", exact: true }).click();
+  // On short windows the three-step editor scrolls inside its fieldset.
+  // The IP controls must still be reachable without moving the footer.
+  const ipRaise = editor.getByLabel("河牌 IP 加注", { exact: true });
+  const next = editor.getByRole("button", { name: /计算设置/ });
+  const before = await next.boundingBox();
+  await ipRaise.scrollIntoViewIfNeeded();
+  await expect(ipRaise).toBeInViewport({ ratio: 1 });
+  await expect(next).toBeInViewport({ ratio: 1 });
+  expect(await next.boundingBox()).toEqual(before);
+  expect(await viewport.evaluate((el) => el.scrollWidth - el.clientWidth)).toBe(0);
+  await page.setViewportSize({ width: 1280, height: 900 });
   expect(
     await viewport.evaluate((el) => el.scrollHeight - el.clientHeight),
   ).toBe(0);

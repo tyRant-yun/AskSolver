@@ -53,16 +53,16 @@ export const newStudyDraft: typeof initialStudyDraft = {
   model: "compressed",
   streetMenus: {
     flop: [
-      { bet: "33%,75%", raise: "" },
-      { bet: "33%,75%", raise: "" },
+      { bet: "33%,75%", raise: "@2:2.5x" },
+      { bet: "33%,75%", raise: "@2:2.5x" },
     ],
     turn: [
-      { bet: "50%,100%", raise: "" },
-      { bet: "50%,100%", raise: "" },
+      { bet: "50%,100%", raise: "@2:2.5x" },
+      { bet: "50%,100%", raise: "@2:2.5x" },
     ],
     river: [
-      { bet: "50%,100%", raise: "" },
-      { bet: "50%,100%", raise: "" },
+      { bet: "50%,100%", raise: "@2:2.5x" },
+      { bet: "50%,100%", raise: "@2:2.5x" },
     ],
   },
 };

@@ -66,6 +66,7 @@ import {
   trainingArgs,
   verifyTraining,
 } from "./resident-schedule.ts";
+import { cappedGame, legacyGame, freezeMenus, restoreMenus, residentCaps } from "../../contracts/solver/resident-menus.ts";
 import { generalPostflopInputSchema } from "../../contracts/solver/general-postflop.ts";
 
 // Separate opt-in profile. Never route this to the legacy DCFR or CPU entry point.
@@ -85,20 +86,6 @@ const request = z
   .strict();
 const hash = (bytes: Buffer | string) =>
   createHash("sha256").update(bytes).digest("hex");
-
-function menu({ bet, raise }: { bet: string; raise: string }) {
-  // The resident profile supplies matched-SPR <= 1.5 jam independently of ordinary raises.
-  // An explicit depth-restricted jam must not become an unrestricted jam.
-  if (raise === "@0:" || !raise) return { bet, raise: "" };
-  const sizes = raise.split(",").map((token) => {
-    const match = /^@1:(\d+(?:\.\d{1,2})?%|\d+(?:\.\d{1,4})?x)$/.exec(
-      token.trim(),
-    );
-    if (!match) throw Error("CUDA_UNSUPPORTED_RAISE");
-    return match[1];
-  });
-  return { bet, raise: sizes.join(",") };
-}
 
 export function freezeResidentFlop(raw: unknown) {
   const {
@@ -121,22 +108,19 @@ export function freezeResidentFlop(raw: unknown) {
     throw Error("CUDA_REQUIRES_FLOP_FIXED_ROUNDS");
   if (averageStorage && limits.maxIterations > riverBinary16MaxRounds)
     throw Error("CUDA_BINARY_SIXTEEN_ROUND_LIMIT");
+  const { format, ...menus } = freezeMenus(streetMenus);
   const wire = JSON.stringify({
-    format: "riverline-resident-flop/1",
+    format,
     board,
     pot,
     stack,
     minBet: minBetCbb,
     ranges,
-    streetMenus: {
-      flop: streetMenus.flop.map(menu),
-      turn: streetMenus.turn.map(menu),
-      river: streetMenus.river.map(menu),
-    },
+    ...menus,
   });
   if (Buffer.byteLength(wire) > 512 * 1024) throw Error("CUDA_INPUT_TOO_LARGE");
   return {
-    wire, pot,
+    wire, pot, multiRaise: format === cappedGame,
     inputSha256: hash(wire),
     vramCapBytes,
     averageStorage,
@@ -500,7 +484,7 @@ async function solveJob(
   const plan = freezeResidentFlop(raw);
   send?.({ stage: "preflight", rounds: 0, limit: plan.rounds });
   if (
-    (plan.algorithm === dcfr || plan.targetHalfPct !== undefined) &&
+    (plan.multiRaise || plan.algorithm === dcfr || plan.targetHalfPct !== undefined) &&
     !install.sourceCommit
   )
     throw Error("CUDA_SCHEDULE_UNAVAILABLE");
@@ -827,6 +811,8 @@ async function metadata(dir: string) {
       pot: positive,
       stack: positive,
       minBet: positive,
+      format: z.enum([legacyGame, cappedGame]),
+      raiseCaps: residentCaps.optional(),
       streetMenus: z.record(
         z.string(),
         z.array(z.object({ bet: z.string(), raise: z.string() })).length(2),
@@ -834,6 +820,8 @@ async function metadata(dir: string) {
       ranges: z.array(z.record(z.string(), z.number().min(0).max(1))).length(2),
     })
     .parse(JSON.parse(wire.toString()));
+  if ((input.format === cappedGame) !== !!input.raiseCaps)
+    throw Error("CUDA_REOPEN_FAILED");
   return { r, input, wire };
 }
 // Only the frozen input can be reused across builds. Round trip it through
@@ -841,15 +829,7 @@ async function metadata(dir: string) {
 async function replayInput(folder: string, params: z.infer<typeof replay>) {
   const { r, input } = await metadata(join(folder, params.id));
   if (r.manifestSha256 !== params.manifest || await inRecycleBin(join(folder,params.id),params.manifest)) throw Error("CUDA_REOPEN_FAILED");
-  const { minBet, streetMenus, ...game } = input;
-  for (const sides of Object.values(streetMenus))
-    for (const side of sides) {
-      if (side.raise)
-        side.raise = side.raise
-          .split(",")
-          .map((token) => "@1:" + token)
-          .join(",");
-    }
+  const { minBet, board, pot, stack, ranges } = input;
   const restored = request.parse({
     profile: params.profile,
     targetHalfPct: params.targetHalfPct,
@@ -858,8 +838,8 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
     input: {
       caseId: "resident-flop",
       schemaVersion: 8,
-      ...game,
-      streetMenus,
+      board, pot, stack, ranges,
+      streetMenus: restoreMenus(input),
       locks: [],
       limits: {
         maxSeconds: params.maxSeconds,
@@ -878,6 +858,7 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
 function canReadPolicy(install: Installation, producer: string) {
   return producer === install.buildSha256 ||
     (install.sourceCommit === mainlineWorkerSource && [
+      "6a7b227fa30a09efe918f61d1e2779ced320ded27ec9a8e4b1ba4450c172d9af",
       "80ac460b47822cf00ba2d0d97e1baa1144abef57dd0f21440b84b772efaacf0a",
       "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949",
     ].includes(producer));
