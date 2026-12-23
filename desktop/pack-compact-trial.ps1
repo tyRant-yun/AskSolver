@@ -21,7 +21,7 @@ if($UpdatePublicKey){
  node (Join-Path $PSScriptRoot 'update-release.mjs') anchor (Resolve-Path -LiteralPath $UpdatePublicKey).Path $UpdateSequence $anchor
  if($LASTEXITCODE){throw 'Release trust configuration failed'}
  $updates=@('/define:RIVERLINE_UPDATES',$anchor,(Join-Path $PSScriptRoot 'UpdateStore.cs'))
- $uiUpdates=@((Join-Path $PSScriptRoot 'DesktopUpdates.cs'))
+ $uiUpdates=@((Join-Path $PSScriptRoot 'DesktopUpdates.cs'),(Join-Path $PSScriptRoot 'UpdateDelta.cs'))
  $bootstrapUpdates=@('/reference:System.Web.Extensions.dll',(Join-Path $PSScriptRoot 'UpdateBootstrap.cs'))
 }
 $build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json

@@ -14,6 +14,7 @@ internal sealed class DesktopUpdates {
     private readonly CoreWebView2 web;
     private bool busy;
     private UpdateTicket offer;
+    private bool hasDelta;
     private sealed class Asset { public string name {get;set;} }
     private sealed class Release {
         public string tag_name {get;set;}
@@ -63,7 +64,8 @@ internal sealed class DesktopUpdates {
             return Encoding.UTF8.GetString(output.ToArray());
         }
     }
-    private static UpdateTicket Find(int floor) {
+    private UpdateTicket Find(int floor) {
+        hasDelta=false;
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         var releases=new JavaScriptSerializer().Deserialize<Release[]>(Read(Feed,1024*1024));
         UpdateTicket best=null;
@@ -74,27 +76,26 @@ internal sealed class DesktopUpdates {
                 !Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.zip")) continue;
             if(++count>4) break;
             var t=UpdateTicket.Parse(Read(Assets+Uri.EscapeDataString(r.tag_name)+"/Riverline-win-x64.ticket",8192));
-            if(t.Tag==r.tag_name && t.Serial>floor) {best=t;floor=t.Serial;}
+            if(t.Tag==r.tag_name && t.Serial>floor) {
+                best=t;floor=t.Serial;
+                hasDelta=Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.delta.ticket") &&
+                    Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.delta");
+            }
         }
         return best;
     }
-    private static void Stage(UpdateTicket t) {
-        string dest=UpdateStore.Package(t), temp=Path.Combine(UpdateStore.Root,Guid.NewGuid().ToString("N")+".part");
-        if(new DriveInfo(Path.GetPathRoot(temp)).AvailableFreeSpace<t.Bytes+850L*1024*1024)
-            throw new IOException();
+    private static UpdateDelta FindDelta(UpdateTicket target, UpdateStore state) {
         try {
-            using(var zip=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)) {
-                Download(Assets+t.Tag+"/Riverline-win-x64.zip",zip,t.Bytes,1200);
-                zip.Flush(true);t.Authenticate(zip);
-            }
-            var state=UpdateStore.Load();
-            if(state.Rollback || state.Pending!=null || t.Serial<=Math.Max(state.Highest,ReleasePin.Serial))
-                throw new InvalidOperationException();
-            if(File.Exists(dest)) {UpdateStore.Local(dest);File.Replace(temp,dest,null);}
-            else File.Move(temp,dest);
-            state.Pending=t.Wire;state.Highest=t.Serial;
-            state.Save();
-        } finally {if(File.Exists(temp)) File.Delete(temp);}
+            var delta=UpdateDelta.Parse(Read(Assets+target.Tag+"/Riverline-win-x64.delta.ticket",8192),target);
+            var path=delta.Source(state);
+            if(path!=null && File.Exists(path)) return delta;
+        } catch(Exception) {
+            // An optional, missing or invalid delta never invalidates a signed full offer.
+        }
+        return null;
+    }
+    private static void Stage(UpdateTicket t,UpdateDelta delta) {
+        UpdateStage.Apply(t,delta,(name,stream,limit)=>Download(Assets+t.Tag+"/"+name,stream,limit,1200));
     }
     internal async void Handle(string message) {
         if(owner.IsDisposed) return;
@@ -128,10 +129,26 @@ internal sealed class DesktopUpdates {
             if(automatic && state.Offline) return;
             if(message=="download" && offer!=null) {
                 var t=offer;
-                if(MessageBox.Show(owner,"从 GitHub 下载 "+t.Tag+"（"+((t.Bytes+1048575)/1048576)+" MiB）？\n下次启动时更新，当前工作不受影响。",
+                var delta=hasDelta ? await Task.Run(()=>FindDelta(t,state)) : null;
+                if(owner.IsDisposed || owner.Disposing) return;
+                string size=(t.Bytes/1048576.0).ToString("0.00")+" MiB";
+                string description=delta==null ? "完整包 "+size :
+                    "增量包 "+(delta.Patch.Bytes/1048576.0).ToString("0.00")+" MiB，完整包 "+size;
+                if(MessageBox.Show(owner,"从 GitHub 下载 "+t.Tag+"（"+description+"）？\n下次启动时更新，当前工作不受影响。",
                     "Riverline 更新",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) return;
                 Notify("正在下载 "+t.Tag+"，可以继续使用。");
-                await Task.Run(()=>Stage(t));
+                bool retryFull=false;
+                try {await Task.Run(()=>Stage(t,delta));}
+                catch(Exception) {
+                    if(delta==null || owner.IsDisposed || owner.Disposing) throw;
+                    hasDelta=false;
+                    if(MessageBox.Show(owner,"增量更新未完成，改为下载已签名的完整包（"+size+"）？",
+                        "Riverline 更新",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes) {
+                        Notify("未切换版本。下次可重新检查更新。");return;
+                    }
+                    retryFull=true;
+                }
+                if(retryFull) await Task.Run(()=>Stage(t,null));
                 offer=null;
                 Notify("更新已就绪，下次启动时生效。");return;
             }
