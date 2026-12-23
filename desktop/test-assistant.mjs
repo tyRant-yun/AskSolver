@@ -65,6 +65,37 @@ const call = (name, input) => ({
   type: "function",
   function: { name, arguments: JSON.stringify(input) },
 });
+const mixedAnswer = [
+  "## 面对小注，IP 怎么加注？",
+  "**已核对：**对照 AcAd 和全范围策略。  ",
+  "示例牌面 A♥7♠4♦，比较 `AcAd` 与 *同花听牌*。",
+  "",
+  "| 手牌 | 行动 | 依据 | 位置 | 备注 | 下一步 |",
+  "| :--- | :--- | :--- | :---: | ---: | --- |",
+  "| A♣A♦ | **下注** | 价值 | OOP | 样本 | 查看 EV |",
+  "| K♠Q♥ | 过牌 | 示例 | IP | 假设 | 看阻断 |",
+  "",
+  "> 注意识别 **范围** 与单手的区别。",
+  "",
+  "1. 先核对公共牌",
+  "   - 翻牌不分顺序",
+  "   - 转河牌分开填写",
+  "2. 再核对行动",
+  "",
+  "---",
+  "",
+  "~~旧方案~~ 换行<br>继续说明",
+  "",
+  "```text",
+  "AcAd | " + "raise-to ".repeat(15),
+  "```",
+  "",
+  "很长的标识 " + "abc".repeat(80),
+  "",
+  "![说明](https://example.invalid/image) [说明](https://example.invalid/info)",
+  "",
+  "<img src='https://example.invalid/test'>",
+].join("\n");
 const model = createServer(async (req, res) => {
   try {
     let raw = "";
@@ -121,7 +152,7 @@ const model = createServer(async (req, res) => {
         }
         message = {
           content: studyId
-            ? "**已核对** AcAd。对照全范围和本手策略。"
+            ? mixedAnswer
             : "请检查 AcAd 在 2c7dJh9s4c 的行动树。",
         };
       }
@@ -199,6 +230,97 @@ async function drag(handle, x, y) {
     () => document.querySelector(".rl-tutor").getBoundingClientRect().top < 10,
   );
 }
+const panel = () => page.locator(".rl-tutor");
+async function resize(edge, dx, dy) {
+  const handle = panel().locator('[data-resize="' + edge + '"]');
+  const box = await handle.boundingBox();
+  const x = box.x + box.width / 2,
+    y = box.y + box.height / 2;
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + dx, y + dy, { steps: 8 });
+  await page.mouse.up();
+  return panel().boundingBox();
+}
+async function fits() {
+  const overflow = await panel().evaluate((el) =>
+    [
+      // The handles sit 4px outside the frame. Only the content should be scroll-free horizontally.
+      ...el.querySelectorAll(
+        ".rl-tutor-panel,.rl-tutor-scroll,.rl-tutor-bar,.rl-answer-body,.rl-evidence,.rl-tutor-compose,.rl-send,.rl-agent-tree,.rl-chart-label",
+      ),
+    ]
+      .filter((n) => n.scrollWidth > n.clientWidth + 1)
+      .map((n) => [n.className, n.scrollWidth, n.clientWidth]),
+  );
+  assert.deepEqual(overflow, []);
+}
+async function inspectAnswer() {
+  const answer = panel().locator(".rl-answer-body").last();
+  for (const selector of [
+    "[role=heading]",
+    "strong",
+    "em",
+    "br",
+    "ol ul li",
+    "blockquote",
+    "del",
+    "hr",
+    "table td [data-suit]",
+    "code [data-suit]",
+    "pre code",
+  ]) {
+    assert(await answer.locator(selector).count(), selector);
+  }
+  assert.equal(
+    await answer.locator("img,a,script,iframe,pre [data-suit]").count(),
+    0,
+  );
+  assert((await answer.locator("pre").innerText()).startsWith("AcAd"));
+  assert.equal(await answer.locator("strong").first().innerText(), "已核对：");
+  assert.equal(await answer.locator("table th").count(), 6);
+  assert.equal(await answer.locator("table tbody tr").count(), 2);
+  const wide = await resize("nw", -260, -24);
+  assert(wide.width > 650);
+  await fits();
+  await answer.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await shot("wide");
+  const small = await resize("nw", wide.width - 320, wide.height - 380);
+  assert.equal(small.width, 320);
+  assert.equal(small.height, 380);
+  assert(
+    await answer
+      .locator("tbody tr:first-child .rl-card-seq [data-suit]")
+      .evaluateAll(
+        (cards) =>
+          cards.length === 2 &&
+          cards[0].getBoundingClientRect().top ===
+            cards[1].getBoundingClientRect().top,
+      ),
+  );
+  await fits();
+  for (const item of [".rl-answer-table", "pre"]) {
+    assert(
+      await answer
+        .locator(item)
+        .evaluate(
+          (el) =>
+            el.scrollWidth > el.clientWidth &&
+            getComputedStyle(el).overflowX === "auto",
+        ),
+    );
+  }
+  await answer.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await shot("compact");
+  await label("研究问题").fill("保留草稿");
+  await button("收起研究助手").click();
+  await button("AI 研究助手").click();
+  assert.equal((await panel().boundingBox()).width, 320);
+  assert.equal(await label("研究问题").inputValue(), "保留草稿");
+  await label("研究问题").fill("");
+  await panel().locator(".rl-tutor-bar strong").dblclick();
+  assert.equal((await panel().boundingBox()).width, 442);
+}
 async function ask(q) {
   await label("研究问题").fill(q);
   await button("发送 ↑").click();
@@ -275,9 +397,34 @@ try {
   await drag(page.locator(".rl-tutor-bar strong"), 510, 4);
   await button("收起研究助手").click();
   await launchButton.click();
+  const before = await panel().boundingBox();
+  const resized = await resize("se", 110, -130);
+  assert.equal(resized.width, before.width + 110);
+  assert.equal(resized.height, before.height - 130);
+  assert.equal(resized.x, before.x);
+  assert.equal(resized.y, before.y);
+  for (const edge of ["n", "s", "w", "e", "sw", "nw", "ne", "se"]) {
+    const start = await panel().boundingBox();
+    const rect = await resize(
+      edge,
+      edge.includes("w") ? 12 : -12,
+      edge.includes("n") ? 12 : -12,
+    );
+    assert.equal(rect.width, start.width - (/[we]/.test(edge) ? 12 : 0), edge);
+    assert.equal(
+      rect.height,
+      start.height - (/[ns]/.test(edge) ? 12 : 0),
+      edge,
+    );
+  }
+  const floating = await panel().boundingBox();
   await button("换边").click();
   await button("靠右").click();
+  const dockSize = await resize("w", -58, 0);
+  assert.equal(dockSize.width, 500);
+  assert.equal(dockSize.x + dockSize.width, 1362);
   await button("浮动").click();
+  assert.equal((await panel().boundingBox()).width, floating.width);
   await page.setViewportSize({ width: 375, height: 635 });
   await shot("narrow");
   assert(
@@ -286,6 +433,8 @@ try {
       .evaluate((el) => el.scrollWidth <= el.clientWidth),
   );
   await page.setViewportSize({ width: 1366, height: 768 });
+  assert.equal((await panel().boundingBox()).width, floating.width);
+  await panel().locator(".rl-tutor-bar strong").dblclick();
   await button("模型设置").click();
   await label("服务商").selectOption("compatible");
   await label("接口地址").fill(
@@ -319,6 +468,7 @@ try {
   assert(selected);
   await page.locator(".rl-agent-tree").scrollIntoViewIfNeeded();
   await shot("proposal");
+  await fits();
   await button("快速").click();
   await label("河牌 OOP 下注").fill("75");
   assert(await button("确认求解").isDisabled());
@@ -361,6 +511,7 @@ try {
   assert.doesNotMatch(labels, /<0\.0|< 值|[eE]-\d+|−0 bb|-0 bb/);
   assert.match(labels, /\d+\.\d+% · [1-9]\d*\.\d+ bb/);
   await shot("evidence");
+  await inspectAnswer();
   await button("工作台定位 ↗").click();
   await page
     .getByText("已在工作台打开", { exact: true })
@@ -377,6 +528,7 @@ try {
   await button("会话与记忆").click();
   await page.locator(".rl-notebook-list button").first().click();
   await page.locator(".rl-range-grid").waitFor();
+  await panel().locator(".rl-answer-table").waitFor();
   await page.goto(base + "/play");
   await page.locator(".product-header").waitFor();
   assert.deepEqual(errors, []);

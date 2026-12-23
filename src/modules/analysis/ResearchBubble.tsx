@@ -7,11 +7,7 @@ import { CardText } from "./AgentCards";
 import type { Display } from "./agent-client";
 import { AgentThread } from "./AgentThread";
 import { tutorReply } from "../../../contracts/research-tutor";
-import {
-  archiveNumber,
-  cardName,
-  lockAction,
-} from "./archive-display";
+import { archiveNumber, cardName, lockAction } from "./archive-display";
 import { resultEv, resultFrequency as frequency } from "./result-display";
 import { connectAnalysis } from "./client";
 import type { Focus } from "./research-focus";
@@ -103,9 +99,7 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
                 <td>{lockAction(action)}</td>
                 <td>{frequency(facts.frequencies?.[i])}</td>
                 {selected && <td>{frequency(frequencies?.[i])}</td>}
-                {selected && combo && (
-                  <td>{resultEv(combo.actionEv?.[i])}</td>
-                )}
+                {selected && combo && <td>{resultEv(combo.actionEv?.[i])}</td>}
               </tr>
             ))}
           </tbody>
@@ -114,7 +108,8 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
       {combo &&
         (available ? (
           <div>
-            组合权益 {frequency(combo.eq)} · EV {resultEv(combo.ev, undefined, " bb")}
+            组合权益 {frequency(combo.eq)} · EV{" "}
+            {resultEv(combo.ev, undefined, " bb")}
           </div>
         ) : (
           <div>
@@ -163,7 +158,10 @@ export function ResearchBubble({
     return () => controller.abort();
   }, [focus, active, local]);
 
-  const { root, handle, moved, flip } = useAssistantPosition(open, docked);
+  const { root, handle, moved, flip, gesture, reset } = useAssistantPosition(
+    open,
+    docked,
+  );
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
   const mark = (
@@ -220,7 +218,7 @@ export function ResearchBubble({
       </button>
       <div className="rl-tutor-panel" hidden={!open}>
         <div className="rl-tutor-row rl-tutor-bar">
-          <strong tabIndex={0} {...handle}>
+          <strong tabIndex={0} {...handle} onDoubleClick={reset}>
             {mark} 研究助手
           </strong>
           <button
@@ -293,6 +291,20 @@ export function ResearchBubble({
             ))}
         </AgentThread>
       </div>
+      {open &&
+        (docked ? ["w"] : ["n", "s", "e", "w", "ne", "nw", "se", "sw"]).map(
+          (edge) => (
+            <span
+              aria-hidden="true"
+              className="rl-resize"
+              key={edge}
+              data-resize={edge}
+              title="拖动调整大小，双击恢复默认尺寸"
+              {...gesture}
+              onDoubleClick={reset}
+            />
+          ),
+        )}
     </aside>
   );
 }

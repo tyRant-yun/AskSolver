@@ -25,9 +25,74 @@
   box-shadow: var(--hu-float-shadow, 0 6px 28px #12263b30);
 
   &[data-open="true"] {
-    --width: min(442px, 100vw - 16px);
-    --height: min(710px, 100dvh - 16px);
+    container: assistant / size;
+    --width: min(var(--panel-width, 442px), 100vw - 16px);
+    --height: min(var(--panel-height, 710px), 100dvh - 16px);
     border-radius: 19px;
+  }
+  & .rl-resize {
+    position: absolute;
+    z-index: 4;
+    touch-action: none;
+    user-select: none;
+    &[data-resize^="n"] {
+      top: -4px;
+    }
+    &[data-resize^="s"] {
+      bottom: -4px;
+    }
+    &[data-resize$="e"] {
+      right: -4px;
+    }
+    &[data-resize$="w"] {
+      left: -4px;
+    }
+    &[data-resize="s"],
+    &[data-resize="n"] {
+      inset-inline: 14px;
+      height: 9px;
+      cursor: ns-resize;
+    }
+    &[data-resize="w"],
+    &[data-resize="e"] {
+      inset-block: 14px;
+      width: 8px;
+      cursor: ew-resize;
+    }
+    &[data-resize="nw"],
+    &[data-resize="se"],
+    &[data-resize="ne"],
+    &[data-resize="sw"] {
+      width: 19px;
+      height: 19px;
+      cursor: nwse-resize;
+    }
+    &[data-resize="ne"],
+    &[data-resize="sw"] {
+      cursor: nesw-resize;
+    }
+    &[data-resize="se"]::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 0;
+      width: 10px;
+      height: 10px;
+      background: linear-gradient(
+        135deg,
+        transparent 38%,
+        currentColor 40% 49%,
+        transparent 51% 66%,
+        currentColor 68% 77%,
+        transparent 79%
+      );
+      color: var(--study-muted);
+      opacity: 0.65;
+    }
+    &:hover::after {
+      opacity: 1;
+      color: var(--tone);
+    }
   }
   & button {
     flex: none;
@@ -222,6 +287,12 @@
   & .rl-tutor-session {
     padding-top: 0;
     gap: 6px;
+  }
+  & .rl-tutor-context strong {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
   }
   & .rl-tutor-session > span,
   & .rl-tutor-context strong + span,
@@ -476,11 +547,17 @@
   & input::placeholder {
     color: var(--study-muted);
   }
-  @media (max-height: 460px) {
+  @container assistant (max-height: 475px) {
     & .rl-tutor-panel {
       grid-template-rows: 40px minmax(0, 1fr);
     }
+    & .rl-tutor-context {
+      padding-block: 3px;
+      max-height: 65px;
+      overflow: auto;
+    }
     & .rl-tutor-compose {
+      margin-block: 4px 6px;
       padding-block: 4px;
       & textarea {
         height: 36px;
@@ -488,7 +565,7 @@
       }
     }
   }
-  @media (max-width: 374px) {
+  @container assistant (max-width: 358px) {
     & .rl-tutor-bar {
       gap: 4px;
       padding-inline: 6px;
@@ -539,7 +616,7 @@
     bottom: calc(100% + 4px);
     inset-inline: 0;
     z-index: 2;
-    max-height: min(300px, 55dvh);
+    max-height: min(300px, 100cqh - 180px);
     overflow: auto;
     & > div:nth-child(2) {
       display: grid;
@@ -625,18 +702,16 @@
       gap: 5px;
     }
     & .rl-chart-label {
-      display: flex;
-      justify-content: space-between;
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) repeat(3, minmax(48px, 19%));
+      &:not(:has(> :nth-child(3))) {
+        grid-template-columns: minmax(0, 1fr) auto;
+      }
       gap: 4px;
       text-align: right;
-      flex-wrap: wrap;
-    }
-    & .rl-chart-label > *:not(:first-child) {
-      width: 18%;
-      min-width: 47px;
     }
     & .rl-chart-label > span:first-child {
-      margin-right: auto;
+      text-align: left;
     }
     & .rl-track {
       height: 6px;
@@ -687,7 +762,7 @@
       cursor: default;
     }
   }
-  @media (max-width: 374px) {
+  @container assistant (max-width: 358px) {
     & .rl-tutor-bar .rl-brand {
       display: none;
     }
@@ -700,9 +775,20 @@
     & .rl-evidence {
       padding: 6px;
     }
+    & .rl-tutor-scroll {
+      padding-inline: 8px;
+    }
+    & .rl-evidence .rl-tutor-row {
+      flex-wrap: wrap;
+    }
+    & .rl-evidence .rl-chart-label {
+      font-size: 11px;
+    }
     & .rl-range-grid button {
       font-size: 9px !important;
     }
+  }
+  @media (max-width: 374px) {
     & dialog.rl-picker {
       padding: 7px;
     }
@@ -716,6 +802,6 @@
 
 @media (min-width: 1280px) {
   body:has(.rl-tutor[data-docked="true"]) .product-workspace {
-    margin-right: 450px;
+    margin-right: var(--rl-assistant-inset, 450px);
   }
 }
