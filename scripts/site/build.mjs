@@ -241,7 +241,7 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
     )
     .join("")}</div>
 </section>
-<section class="download" id="download"><div class="wrap section"><div class="get"><h2>${r.legacyBrand ? t("下载更名前的 Riverline", "Download Riverline before the rename") : t("下载 AskSolver", "Download AskSolver")}</h2>
+<section class="download" id="download"><div class="wrap section"><div class="get"><h2>${t("下载 AskSolver", "Download AskSolver")}</h2>
 <p>${r.date}　/　${t("正式版", "Stable release")}</p><a class="primary" href="${rawUrl}">${ico("win")}${t("下载 Windows 标准版", "Download standard EXE")} ${ico("download")}</a>
 <div class="meta">${status}</div>
 ${r.manualInstall ? `<p>${t("本次升级请手动下载 EXE。升级前请导出重要研究并关闭旧版。本版支持后续增量更新。", "For this upgrade, download the EXE manually. Export important studies and close the older app first. This version supports future delta updates.")}</p>` : ""}

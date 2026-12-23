@@ -8,7 +8,7 @@
 
 AskSolver 是以本地 Solver 为计算基础、以 AI 为研究入口的扑克学习与研究平台。
 
-[**下载更名前的 Windows v0.2.2**](https://github.com/tyRant-yun/asksolver/releases/download/v0.2.2/Riverline-0.2.2-win-x64.exe) · [让 AI 安装](#安装) · [第一次求解](https://tyrant-yun.github.io/asksolver/quick-start/) · [官网](https://tyrant-yun.github.io/asksolver/) · [English](README.en.md)
+[**下载 Windows v0.3.2**](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) · [让 AI 安装](#安装) · [第一次求解](https://tyrant-yun.github.io/asksolver/quick-start/) · [官网](https://tyrant-yun.github.io/asksolver/) · [English](README.en.md)
 
 Windows 11 x64 · CPU 可独立运行 · NVIDIA GPU 可选 · 仅供离桌研究与练习
 
@@ -16,7 +16,7 @@ Windows 11 x64 · CPU 可独立运行 · NVIDIA GPU 可选 · 仅供离桌研究
 
 ![在 Q♠ 8♥ 4♦ 上选中 7♠7♥。左侧助手读取当前组合，右侧显示 BB 全范围与单手的行动频率和 EV](docs/media/v0.2.0/shared.png)
 
-[下载 22 秒视图同步录屏 · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [查看完整策略矩阵](docs/media/v0.2.0/flop-77.png) · [本版更新](https://github.com/tyRant-yun/asksolver/releases/tag/v0.2.2)
+[下载 22 秒视图同步录屏 · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [查看完整策略矩阵](docs/media/v0.2.0/flop-77.png) · [本版更新](https://github.com/tyRant-yun/asksolver/releases/tag/v0.3.2)
 
 ## 拿着 77，小注和大注差多少？
 
@@ -60,19 +60,19 @@ Windows 11 x64 · CPU 可独立运行 · NVIDIA GPU 可选 · 仅供离桌研究
 
 **让自己的 AI 安装。** 把这句话发给能下载文件、操作本机的 Agent。
 
-> 请按 https://github.com/tyRant-yun/asksolver/blob/v0.2.2/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 Riverline v0.2.2（更名前版本）和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
+> 请按 https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
 
-[安装指南](https://github.com/tyRant-yun/asksolver/blob/v0.2.2/INSTALL-AGENT.md) · [单独下载研究 Skill](https://github.com/tyRant-yun/asksolver/releases/download/v0.2.2/riverline-research-0.2.2.zip)
+[安装指南](https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md) · [单独下载研究 Skill](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip)
 
-**自己安装。** 已装 Microsoft Edge WebView2 选标准版（63.78 MB）。缺少运行时或需要离线装机，选[完整离线版（358.45 MB）](https://github.com/tyRant-yun/asksolver/releases/download/v0.2.2/Riverline-0.2.2-win-x64-offline.exe)。两版功能相同。
+**自己安装。** 已装 Microsoft Edge WebView2 选标准版（63.82 MB）。缺少运行时或需要离线装机，选[完整离线版（358.48 MB）](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe)。两版功能相同。
 
 <details>
 <summary>文件校验与旧版升级</summary>
 
-两版 EXE 均未附 Windows 发布者签名。保留系统防护，在下载目录运行以下命令，离线版请替换文件名。与 [SHA256.txt](https://github.com/tyRant-yun/asksolver/releases/download/v0.2.2/SHA256.txt) 同名条目比对，不符时停止。
+两版 EXE 均未附 Windows 发布者签名。保留系统防护，在下载目录运行以下命令，离线版请替换文件名。与 [SHA256.txt](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/SHA256.txt) 同名条目比对，不符时停止。
 
 ```powershell
-Get-FileHash .\Riverline-0.2.2-win-x64.exe -Algorithm SHA256
+Get-FileHash .\AskSolver-0.3.2-win-x64.exe -Algorithm SHA256
 ```
 
 v0.2.1 可在应用内下载签名更新。下载完成后关闭程序，再启动原 EXE 生效。[安装与回退](https://tyrant-yun.github.io/asksolver/windows/)

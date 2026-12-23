@@ -1,19 +1,18 @@
 // Change release metadata only after public asset verification.
 export const release = {
-  tag: "v0.2.2",
-  label: "v0.2.2",
-  legacyBrand: true,
-  skill: "riverline-research-0.2.2.zip",
+  tag: "v0.3.2",
+  label: "v0.3.2",
+  skill: "asksolver-research-0.3.2.zip",
   date: "2026-12-23",
-  source: "7fe94aa",
+  source: "1867551",
   platform: "Windows 11 x64",
-  file: "Riverline-0.2.2-win-x64.exe",
-  bytes: 63784448,
-  sha256: "7fde508a8f6115d611c326ad5820ecaf393c24392926b1d738f4afc8c0dff925",
+  file: "AskSolver-0.3.2-win-x64.exe",
+  bytes: 63816704,
+  sha256: "6f0c95d33fb34ee35c739cf9d17105881487c2b3e00f85256739092fa3cec556",
   offline: {
-    file: "Riverline-0.2.2-win-x64-offline.exe",
-    bytes: 358451712,
-    sha256: "500037fd3daa0ec5afe4880c4ff6fd527965a7cd3bad898b1e24edf695b4ddf2",
+    file: "AskSolver-0.3.2-win-x64-offline.exe",
+    bytes: 358483968,
+    sha256: "1b80ec77eb58d5c25e875a8854b148d8197618bbc30430539839ade9006ce0a7",
   },
   manualInstall: false,
   signed: false,
@@ -25,11 +24,9 @@ export const agentGuide = repo + "/blob/" + release.tag + "/INSTALL-AGENT.md";
 export const skillFile = release.skill;
 
 export function agentSetup(t) {
-  const product = release.legacyBrand ? "Riverline v0.2.2（更名前版本）" : "AskSolver";
-  const englishProduct = release.legacyBrand ? "Riverline v0.2.2 (before the rename)" : "AskSolver";
   const ask = t(
-    "请按 " + agentGuide + " 在这台 Windows 电脑安装并启动 " + product + "和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。",
-    "Follow " + agentGuide + " to install " + englishProduct + " and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.",
+    "请按 " + agentGuide + " 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。",
+    "Follow " + agentGuide + " to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.",
   );
   return `<section class="agent-setup">
 <h3>${t("让自己的 AI 安装", "Ask your AI to install AskSolver")}</h3>
