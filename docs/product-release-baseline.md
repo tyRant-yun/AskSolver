@@ -6,6 +6,7 @@
 2. **先验收并同步 `main`：** 把研究与练习的产品基线和 Solver 接入分别提交，确认前端未被适配层覆盖。用真实浏览器打开 `/solver/real` 与 `/play`，核对研究三栏、组合矩阵、范围与行动树编辑、当前练习桌。对固定小样本检查三街带加注、河牌查询、取消无产物及保存后重开。确认后及时把验收过的提交快进到 GitHub `main`，记录完整 SHA。不要为这一步追加宽树或 GPU 试验。
 3. **从干净的精确提交打包：** 正式候选只从刚验证的 GitHub `main` 构建。将完整提交传给 `desktop/build-independent-cpu.ps1 -ExpectedProductCommit <sha> -OriginalProductCandidate`，以及该脚本要求的原生 Solver、WebView2、Chromium 和独立输出目录参数。脚本在安装依赖或写入候选前检查本地 HEAD、指定提交、远端 `main` 是否相同，并拒绝任何影响产品输入的未提交或忽略文件。有效报告写入产品提交、`src` 树、原生引擎提交和文件哈希。候选内 `product-build.json` 也带产品与 UI 树身份。
 4. **再验实际 EXE：** 在干净 Windows 上用本次 EXE 重跑研究和练习的页面验收，并验证求解、取消、存档重开。发布号、EXE 哈希、产品与引擎提交、实际验收范围都要可核对。随 EXE 的入门解库必须用构建中的同一引擎从原创样例生成，并在干净工作区打开；安装程序不得覆盖用户研究。旧公开文件不原地替换；有修复就发新版本，完整下载校验后再更新官网，并归档旧说明。
+5. **验证签名更新后发布正式版。** 同一标签的草稿必须附上 `Riverline-win-x64.ticket` 和 `Riverline-win-x64.zip`。先完成[签名、附件校验和升级回退验收](windows-release-updates.md#发布流程)，再公开 Release。缺少有效签名附件或兼容性证据时保留草稿。
 
 新版本从产品仓发布，旧包保留[原始下载与验证记录](site-release.md)。不把未授权工作区、真实牌谱或私有范围输入打进包。Solver 输出交换规格见[中立研究格式](solver-study-interchange-v1.md)。定义格式不等于已支持其他求解器的原生导入。
 

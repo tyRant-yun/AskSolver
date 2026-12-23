@@ -21,6 +21,8 @@
 
 发布命令需单独获得授权。更新签名验证更新附件，完整 EXE 的 Windows 发布者签名由单独流程负责。
 
+**正式版必须可被更新器发现。** 从下一次 Windows 正式发行起，每个 `vX.Y.Z` Release 都必须在同一标签附上 `Riverline-win-x64.ticket` 和 `Riverline-win-x64.zip`。保持上一版已信任的更新公钥与通道，并使用高于已发行客户端的更新序号。标准版和离线版 EXE 同时提供手动下载。签名附件或升级回退验收有缺口时保留草稿。
+
 1. 发行负责人离线保存独立的 RSA 签名私钥，至少 3072 位。构建机只接收 SPKI PEM 公钥。私钥不得进入产品仓库、包、浏览器、服务或发行附件。
 2. 通过产品原有验收门禁后，给原打包命令增加 `-UpdatePublicKey <公钥路径> -UpdateSequence <递增整数>`。两项同时省略时生成原来的离线试用版。完整 EXE 内嵌公钥和序号，另在暂存目录生成更新专用 ZIP、构建绑定记录和 ReleasePin.cs。不同版本必须使用同一公钥，且序号严格增加。
 3. 将这三份产物转交受控签名环境。核对产品提交、Solver 固定提交、包散列和数据兼容性。用下列命令产生两个更新附件。输出目录必须不存在。签名脚本不访问网络。
@@ -31,7 +33,14 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 
 签名命令也接受 `-` 作为私钥参数，从标准输入读取 PEM。使用 Windows 用户保护密钥时只在签名进程内存和管道中转换，不在磁盘写入明文。
 
-4. 使用形如 `v0.1.0-preview.5` 的标签，附加 `Riverline-win-x64.ticket` 和 `Riverline-win-x64.zip`。另附完整安装文件供首次安装。不得将源码压缩包、普通绿色包或外层 EXE 作为自动更新 ZIP。获得独立发布授权后才能发布 GitHub Release。
+4. 完整更新 ZIP 使用打包器的标准载荷。对正式版，先用已发行客户端信任的公钥校验签名附件。随后把签名输出、两个安装器及校验清单上传至同一版本的 GitHub Release 草稿，核对草稿中两个更新附件的文件名、大小和 SHA-256 与本地一致。
+
+```powershell
+node desktop/update-release.mjs verify $PublicPem $Sequence $OutputFolder $ReleaseTag
+gh release view $ReleaseTag --repo tyRant-yun/riverline --json isDraft,assets
+```
+
+5. 在隔离环境中确认已支持此通道的旧版能发现更新提示、下载并启动新版。先用新版打开旧版写入的研究、草稿和工作区，再用新版写入这些数据，回退并用旧版打开。记录旧版、新版、更新序号和结果。签名校验、兼容性验收和草稿附件核对全部通过后，才可在已获发布授权的情况下公开正式版。公开后回下载验证，再更新官网与 README。
 
 ## 模块增量附件
 

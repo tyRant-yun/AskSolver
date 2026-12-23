@@ -42,6 +42,8 @@
 
   .surface {
     box-sizing: border-box;
+    isolation: isolate;
+    position: relative;
     display: flex;
     flex-direction: column;
     align-items: stretch;
@@ -77,6 +79,16 @@
   button.surface:focus-visible {
     outline: 2px solid var(--hu-focus, #3478b8);
     outline-offset: -3px;
+  }
+
+  .paint {
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    display: flex;
+    pointer-events: none;
+    border-radius: inherit;
+    overflow: hidden;
   }
 
   .header {
@@ -126,7 +138,8 @@
     overflow: hidden;
   }
 
-  .mix > span {
+  .mix > span,
+  .paint > span {
     flex: 0 0 auto;
   }
 
@@ -141,7 +154,13 @@
     gap: 4px;
     padding: 2px 4px;
     border-radius: 3px;
-    background: var(--rl-wash, #f1f4f7);
+    background: linear-gradient(
+        to right,
+        color-mix(in srgb, var(--combo-action-color) 32%, transparent)
+          var(--combo-action-fill),
+        transparent var(--combo-action-fill)
+      )
+      var(--rl-wash, #f1f4f7);
     font-size: 11px;
     line-height: 1.3;
     font-variant-numeric: tabular-nums;
@@ -153,6 +172,7 @@
     block-size: 5px;
     align-self: center;
     border-radius: 1px;
+    background: var(--combo-action-color);
   }
 
   .actionName {

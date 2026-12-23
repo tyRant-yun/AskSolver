@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { ComboCards } from "../../shared/ui";
 import type { ActionSizeContext } from "./action-label";
 import {
@@ -82,8 +83,18 @@ export function HuComboCards({
                   {entries
                     .slice(0, 3)
                     .map(({ action, label, name, frequency, color, evBb }) => (
-                      <span className={s.action} key={action} title={label}>
-                        <i style={{ background: color }} aria-hidden="true" />
+                      <span
+                        className={s.action}
+                        key={action}
+                        title={label}
+                        style={
+                          {
+                            "--combo-action-color": color,
+                            "--combo-action-fill": `${frequency * 100}%`,
+                          } as CSSProperties
+                        }
+                      >
+                        <i aria-hidden="true" />
                         <span className={s.actionName}>{name}</span>
                         <b>{formatNodePercent(frequency)}</b>
                         {hasEv && evBb != null && Number.isFinite(evBb) && (
@@ -111,6 +122,17 @@ export function HuComboCards({
                       style={{
                         background: color,
                         flexBasis: String(frequency * 100) + "%",
+                      }}
+                    />
+                  ))}
+                </span>
+                <span className={s.paint} aria-hidden="true" data-combo-paint>
+                  {entries.map(({ action, frequency, color }) => (
+                    <span
+                      key={action}
+                      style={{
+                        background: `color-mix(in srgb, ${color} 22%, transparent)`,
+                        flexBasis: `${frequency * 100}%`,
                       }}
                     />
                   ))}

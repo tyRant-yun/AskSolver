@@ -15,6 +15,9 @@
   --tone: var(--hu-focus);
   --wash: color-mix(in srgb, var(--study-panel), var(--study-raised) 48%);
   --line: color-mix(in srgb, var(--study-text) 14%, var(--study-panel));
+  --coach-bg: light-dark(#fff2ed, #412b2a);
+  --coach-fg: light-dark(#b84430, #ff9b86);
+  --coach-border: light-dark(#e7b3a9, #80564f);
   font-family: "Segoe UI Variable", "Microsoft YaHei UI", sans-serif;
   color: var(--study-text);
   font-size: 13px;
@@ -161,14 +164,16 @@
     gap: 8px;
     min-width: 0;
   }
-  & .rl-brand {
+  & .rl-tutor-bar .rl-coach-mark {
+    box-sizing: border-box;
     width: 30px;
     height: 30px;
     flex: none;
-    border-radius: 10px;
+    border: 1px solid var(--coach-border);
+    border-radius: 50%;
     padding: 3px;
-    color: white;
-    background: linear-gradient(145deg, #122c49, #007968);
+    color: var(--coach-fg);
+    background: var(--coach-bg);
   }
   & .rl-tutor-bar {
     padding: 6px 12px;
@@ -197,9 +202,9 @@
   }
   &#rl-research-assistant button.rl-tutor-launch:enabled {
     position: relative;
-    background: light-dark(#fff2ed, #412b2a) !important;
-    color: light-dark(#b84430, #ff9b86) !important;
-    border: 1px solid light-dark(#e7b3a9, #80564f) !important;
+    background: var(--coach-bg) !important;
+    color: var(--coach-fg) !important;
+    border: 1px solid var(--coach-border) !important;
     box-shadow: 0 3px 10px light-dark(#6d302323, #0005);
     &:hover {
       background: light-dark(#f9e2da, #54332f) !important;
@@ -761,7 +766,7 @@
     }
   }
   @container assistant (max-width: 358px) {
-    & .rl-tutor-bar .rl-brand {
+    & .rl-tutor-bar .rl-coach-mark {
       display: none;
     }
     & .rl-tutor-bar button {
