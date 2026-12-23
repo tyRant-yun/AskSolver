@@ -179,7 +179,7 @@ ${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type=
 <div class="instructions">
 <aside>${perf ? perf.aside :
     setup
-      ? `<h2>${r.legacyBrand ? t("更名前的 Riverline", "Riverline before the rename") : "AskSolver"} ${r.tag}</h2>
+      ? `<h2>AskSolver ${r.tag}</h2>
 <p>${r.platform} · ${(r.bytes / 1e6).toFixed(2)} MB</p>
 <a class="primary" href="${dir}${r.file}">${t("下载标准版", "Standard EXE")} ↓</a>
 <p>SHA-256</p><code>${r.sha256}</code>
