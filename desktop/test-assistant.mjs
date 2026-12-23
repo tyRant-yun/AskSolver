@@ -137,7 +137,8 @@ const git = (name) =>
   execFileSync("git", ["rev-parse", name], { encoding: "utf8" }).trim();
 const button = (name) =>
   page.getByRole("button", { name, exact: true }).first();
-const label = (name) => page.getByLabel(name, { exact: true }).first();
+const label = (name) =>
+  page.locator(".rl-tutor").getByLabel(name, { exact: true }).first();
 const shot = async (name) => {
   if (process.env.RL_ASSISTANT_SCREEN === "1")
     console.log(
@@ -300,6 +301,7 @@ try {
   await ask("规划行动树");
   await label("行动树").waitFor();
   assert(selected);
+  await page.locator(".rl-agent-tree").scrollIntoViewIfNeeded();
   await shot("proposal");
   await button("快速").click();
   await label("河牌 OOP 下注").fill("75");
@@ -336,6 +338,7 @@ try {
   assert(wrongRejected);
   assert((await page.locator(".rl-chart-row").count()) > 0);
   await page.getByText("按动作和终局拆分 EV").waitFor();
+  await page.locator(".rl-evidence").last().scrollIntoViewIfNeeded();
   await shot("evidence");
   await button("工作台定位 ↗").click();
   await page

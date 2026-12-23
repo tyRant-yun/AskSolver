@@ -503,6 +503,8 @@
   & .rl-card-seq [data-suit],
   & .rl-picker [data-suit] {
     display: inline-flex;
+    flex-direction: row;
+    box-shadow: none;
     align-items: center;
     justify-content: center;
     gap: 1px;
