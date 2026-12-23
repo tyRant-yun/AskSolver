@@ -8,7 +8,7 @@
 
 ## Windows x64
 
-[v0.1.2 正式版](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.2) · [安装、校验与更新](https://tyrant-yun.github.io/riverline/windows/) · [English](https://tyrant-yun.github.io/riverline/en/windows/)。标准 EXE 为 63.39 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/riverline/releases/download/v0.1.2/Riverline-0.1.2-win-x64-offline.exe)（358.06 MB）。ZIP 为 62.99 MB，与 .ticket 一起供应用内更新使用。
+[v0.1.3 正式版](https://github.com/tyRant-yun/riverline/releases/tag/v0.1.3) · [安装、校验与更新](https://tyrant-yun.github.io/riverline/windows/) · [English](https://tyrant-yun.github.io/riverline/en/windows/)。标准 EXE 为 63.40 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/riverline/releases/download/v0.1.3/Riverline-0.1.3-win-x64-offline.exe)（358.07 MB）。本次请手动下载 EXE。只发布两个安装包与 SHA256.txt，避免旧客户端自动跨版本更新。保留签名 ZIP 与票据作为后续增量更新的基线。
 
 ## 历史预览包 / Archived previews
 
@@ -29,7 +29,7 @@ Preview 2 and 3 retain their original website tags. For historical research, ver
 
 [中文首页](https://tyrant-yun.github.io/riverline/) · [English](https://tyrant-yun.github.io/riverline/en/)
 
-GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
+GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.1.3 来自 `bd33dd0`，旧版 v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
 
 ### 如何更新内容
 

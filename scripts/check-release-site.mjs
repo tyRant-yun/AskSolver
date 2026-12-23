@@ -26,7 +26,7 @@ assert.equal(release.offline.file, release.file.replace(".exe", "-offline.exe"))
 assert.match(release.offline.sha256, /^[a-f0-9]{64}$/);
 assert.notEqual(release.offline.sha256, release.sha256);
 assert(release.offline.bytes > release.bytes);
-assert(release.updateBytes > 0 && release.updateBytes <= 64000000);
+assert.equal(typeof release.manualInstall, "boolean");
 assert(release.bytes <= 64000000);
 const notes = repo + "/releases/tag/" + release.tag;
 const read = (path) => readFileSync(join("site", path), "utf8");
@@ -236,6 +236,12 @@ for (const language of ["", "en/"]) {
   assert.equal((page.match(/<h1>/g) || []).length, 1);
   assert(!page.includes("/releases/latest"));
   assert(page.includes(repo + "/blob/main/docs/site-release.md"));
+  if (release.manualInstall) {
+    for (const html of [page, read(language + "windows/index.html")]) {
+      assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));
+      assert(html.includes(language ? "delta updates" : "增量更新"));
+    }
+  }
   const social = base + "media/share" + (language ? "-en" : "") + ".png";
   const meta = JSON.parse(page.match(/ld\+json">([^<]+)<\/script>/)[1]);
   assert.equal(meta.url, base + language);
