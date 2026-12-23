@@ -4,7 +4,7 @@
 
 ## Use Riverline
 
-- [Install Riverline and its skill](https://github.com/tyRant-yun/riverline/blob/v0.2.0/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
+- [Install Riverline and its skill](https://github.com/tyRant-yun/riverline/blob/v0.2.1/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
 - [Research skill](https://github.com/tyRant-yun/riverline/blob/main/skills/riverline-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/riverline/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
 
 - [中文官网](https://tyrant-yun.github.io/riverline/): Interactive river example, bet sizes and workbench demo.
