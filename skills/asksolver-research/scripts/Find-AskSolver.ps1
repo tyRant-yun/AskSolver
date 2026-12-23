@@ -29,8 +29,9 @@ if ($configuredHome) {
     return (Get-Item -LiteralPath $configuredHome -Force).FullName
 }
 
+# Both branded launchers and previous signed releases share this installation root.
 # UpdateBootstrap.Prepare uses the first 24 hex digits of the verified payload hash.
-$versions = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AskSolver\CpuS3Trial\versions'
+$versions = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'Riverline\CpuS3Trial\versions'
 $running = @(Get-Process -Name AskSolver-Workbench,Riverline-CPU-Workbench -ErrorAction SilentlyContinue |
     Where-Object { $_.Path } | ForEach-Object { [IO.Path]::GetDirectoryName($_.Path) } |
     Where-Object {
