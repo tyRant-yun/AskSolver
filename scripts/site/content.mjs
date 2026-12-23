@@ -1,23 +1,40 @@
 // Change release metadata only after public asset verification.
 export const release = {
-  tag: "v0.1.3",
-  label: "v0.1.3",
+  tag: "v0.2.0",
+  label: "v0.2.0",
   date: "2026-12-23",
-  source: "bd33dd0",
+  source: "d325c8e",
   platform: "Windows 11 x64",
-  file: "Riverline-0.1.3-win-x64.exe",
-  bytes: 63403520,
-  sha256: "8f6ac68c28526b1f8b2db2f67e7ac2275ca0a9464d334e692901efe3e53de28b",
+  file: "Riverline-0.2.0-win-x64.exe",
+  bytes: 63730688,
+  sha256: "cdfce618e7210e485d4ff12e9151879277ac9003d2ab21e32c9655f50d35f64d",
   offline: {
-    file: "Riverline-0.1.3-win-x64-offline.exe",
-    bytes: 358070272,
-    sha256: "3302fbb54e5e9b0499f68d0265d65fc63e5bff0d2f9fd209a08a1781037926e7",
+    file: "Riverline-0.2.0-win-x64-offline.exe",
+    bytes: 358397440,
+    sha256: "c36feb287dcfc77584d31b997f7ae8cde3a5361ccdff325004bddf31b1b0e59d",
   },
   manualInstall: true,
   signed: false,
 };
 export const base = "https://tyrant-yun.github.io/riverline/";
 export const repo = "https://github.com/tyRant-yun/riverline";
+
+export const agentGuide = repo + "/blob/" + release.tag + "/INSTALL-AGENT.md";
+export const skillFile = "riverline-research-" + release.tag.slice(1) + ".zip";
+
+export function agentSetup(t) {
+  const ask = t(
+    "请按 " + agentGuide + " 在这台 Windows 电脑安装并启动 Riverline 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。",
+    "Follow " + agentGuide + " to install Riverline and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.",
+  );
+  return `<section class="agent-setup">
+<h3>${t("让自己的 AI 安装", "Ask your AI to install Riverline")}</h3>
+<p>${t("把这句话发给能下载文件、操作本机的 Agent。", "Send this to an agent that can download files and run local programs.")}</p>
+<code id="install-prompt">${ask}</code>
+<button type="button" id="copy-install" hidden aria-live="polite">${t("复制安装指令", "Copy instructions")}</button>
+<div class="links"><a href="${agentGuide}">${t("安装步骤", "Setup guide")}</a><a href="${repo}/releases/download/${release.tag}/${skillFile}">${t("研究 Skill 下载", "Research skill ZIP")}</a></div>
+</section>`;
+}
 
 // UI captures and study material have an independent lifecycle.
 export const showcase = {

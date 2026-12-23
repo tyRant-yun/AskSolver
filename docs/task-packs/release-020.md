@@ -4,7 +4,7 @@
 
 1. 在隔离目录运行 desktop/test-research.mjs，检查只读授权、CLI、MCP、求解、河牌锁定、重启与结果对照。用 desktop/test-compact-trial.mjs 的 upgrade 模式验证三街保存、重开、报告和位置恢复。
 2. 用 desktop/pack-compact-trial.ps1 打包两种启动器。校验标准版与离线版的内容差异。仅离线版包含固定的 WebView2 安装器。更新包保留协议容量及解压检查。
-3. 在主仓执行 `git archive --format=zip --output=riverline-research-0.2.0.zip HEAD:skills riverline-research`。核对顶层目录、相对链接及与 EXE 中的副本一致。校验清单列出两个 EXE 和 Skill ZIP。
+3. 在主仓执行 `git -c core.autocrlf=false archive --format=zip --output=riverline-research-0.2.0.zip HEAD:skills riverline-research`。核对顶层目录、相对链接及与 EXE 中的副本一致。校验清单列出两个 EXE 和 Skill ZIP。
 4. 从同一标签发布 [安装说明](../../INSTALL-AGENT.md) 与三份附件及校验清单。旧客户端仍使用手动下载。未验证旧版本读取新 Standard 存档和回滚前，不能投送自动更新。
 5. 回下载核对后再变更官网与两种语言的 README。核对 GitHub Pages 的发布树和公开安装链接。
 

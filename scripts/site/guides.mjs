@@ -1,5 +1,5 @@
 import { performanceGuide } from "./performance.mjs";
-import { base, repo, release as r, showcase } from "./content.mjs";
+import { agentSetup, base, repo, release as r, showcase } from "./content.mjs";
 
 export const slugs = ["windows/", "quick-start/", "performance/"];
 const dir = repo + "/releases/download/" + r.tag + "/";
@@ -39,8 +39,8 @@ export function guide(slug, en) {
         [
           t("核对文件再启动", "Verify the download"),
           ...(r.manualInstall ? [t(
-            "本次升级请手动下载 EXE。先导出重要研究并关闭旧程序。旧版可能无法读取新版多次加注研究。",
-            "For this upgrade, download the EXE manually. Export important studies and close the older app first. Older versions may not open new studies with multiple raises.",
+            "本次升级请手动下载 EXE。先导出重要研究并关闭旧程序。旧版读取新版 Standard 存档的兼容性尚未验证。",
+            "For this upgrade, download the EXE manually. Export important studies and close the older app first. Older versions may not open new Standard studies.",
           )] : []),
           t(
             "已安装 Microsoft Edge WebView2 运行时，选标准版。缺少运行时或要离线装机，选完整离线版，内含微软 x64 安装器。两版任选一个。在下载目录打开 PowerShell，按所选文件名执行命令，与 SHA256.txt 中同名文件比对。",
@@ -166,7 +166,7 @@ export function guide(slug, en) {
 <meta name="twitter:image" content="${image}">
 <link rel="icon" href="${root}media/riverline.svg" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
-<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
+${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">
@@ -185,6 +185,7 @@ export function guide(slug, en) {
 <p>SHA-256</p><code>${r.sha256}</code>
 <p>${link(dir + r.offline.file, t("完整离线版", "Offline EXE") + " · " + (r.offline.bytes / 1e6).toFixed(2) + " MB")}</p>
 <p>SHA-256</p><code>${r.offline.sha256}</code>
+${agentSetup(t)}
 ${link(dir + "SHA256.txt", "SHA256.txt")}　${link(repo + "/releases/tag/" + r.tag, t("发布说明", "Release notes"))}`
       : `<h2>${t("河牌设置", "River setup")}</h2>
 <div class="board"><span class="c">2♣</span><span class="d">3♦</span><span class="h">7♥</span><span class="s">9♠</span><span class="c">J♣</span></div>

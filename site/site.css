@@ -1920,3 +1920,35 @@ body:has(dialog[open]) {
     padding-left: 0;
   }
 }
+.agent-setup {
+  margin: 24px 0;
+  padding-top: 20px;
+  border-top: 1px solid var(--line);
+}
+.agent-setup code {
+  margin: 12px 0;
+  background: #243e59;
+  color: white;
+  user-select: all;
+}
+.agent-setup button {
+  background: var(--quiet);
+  color: var(--ink);
+  border-radius: 6px;
+  padding: 8px 14px;
+  font-weight: 600;
+}
+.agent-setup button:hover {
+  background: #ffb296;
+}
+.agent-setup .links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 20px;
+  margin-top: 14px;
+  color: #ffb296;
+  text-decoration: underline;
+}
+.instructions aside:has(.agent-setup) {
+  position: static;
+}

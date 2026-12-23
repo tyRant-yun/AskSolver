@@ -6,6 +6,8 @@ import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
   release,
+  agentGuide,
+  skillFile,
   showcase,
   base,
   repo,
@@ -96,6 +98,7 @@ const allowed = new Set([
   "en/performance/index.html",
   "site.css",
   "site.js",
+  "install.js",
   "robots.txt",
   "sitemap.xml",
   "windows-installation.md",
@@ -211,7 +214,7 @@ for (const language of ["", "en/"]) {
           ref,
         );
         if (ref.includes("/releases/download/"))
-          assert([exe, offline, dir + "SHA256.txt"].includes(ref));
+          assert([exe, offline, dir + skillFile, dir + "SHA256.txt"].includes(ref));
         continue;
       }
       assert(url.href.startsWith(base), ref);
@@ -236,6 +239,12 @@ for (const language of ["", "en/"]) {
   assert.equal((page.match(/<h1>/g) || []).length, 1);
   assert(!page.includes("/releases/latest"));
   assert(page.includes(repo + "/blob/main/docs/site-release.md"));
+  for (const html of [page, read(language + "windows/index.html")]) {
+    for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
+    const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
+    assert(readFileSync("INSTALL-AGENT.md", "utf8").includes("> " + prompt));
+    assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes("> " + prompt));
+  }
   if (release.manualInstall) {
     for (const html of [page, read(language + "windows/index.html")]) {
       assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));
@@ -287,7 +296,7 @@ for (const [, href] of read("llms.txt").matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
     assert(lstatSync(href.slice((repo + "/blob/main/").length)).isFile(), href);
   else
     assert(
-      [repo + "/releases/latest", repo + "-bot", repo + "-solver"].includes(
+      [agentGuide, repo + "/releases/latest", repo + "-bot", repo + "-solver"].includes(
         href,
       ),
       href,
@@ -307,7 +316,7 @@ for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
     path,
   );
   if (path.startsWith("README")) {
-    for (const link of [exe, offline, dir + "SHA256.txt", notes])
+    for (const link of [exe, offline, dir + skillFile, agentGuide, dir + "SHA256.txt", notes])
       assert(doc.includes(link), path + " missing " + link);
   } else {
     for (const n of [2, 3, 4])
