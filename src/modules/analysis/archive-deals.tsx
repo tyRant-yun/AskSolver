@@ -15,6 +15,8 @@ export function ArchiveDeals({
   const byCard = new Map(deals.map((d) => [d.card, d]));
   const count = deals.filter((d) => d.allowed).length;
   const river = view.publicBoard.length === 4;
+  const reportsProbability =
+    gpu || ("nonterminalEv" in view && view.nonterminalEv === "ARCHIVED");
   return (
     <section className="rl-archive-deals" aria-label="合法公共牌">
       <h3>
@@ -23,15 +25,13 @@ export function ArchiveDeals({
       <p>
         {!count
           ? "本节点没有可用的发牌分支，请返回上一步。"
-          : gpu
-            ? "牌下为当前双方范围的条件发牌概率。"
-            : "nonterminalEv" in view && view.nonterminalEv === "ARCHIVED"
-              ? "从存档读取所选分支。牌下显示当前范围的条件发牌概率。"
-              : "conditionalStudy" in view && view.conditionalStudy
-                ? "选择河牌，查看已训练的对应策略。"
-                : river
-                  ? "本档只保存到转牌。选择河牌后可查看交接信息。"
-                  : "从已存树选择下一张公共牌。"}
+          : reportsProbability
+            ? "牌下为当前行动线的条件发牌概率。任一方的到达范围越常持有这张牌，越不容易发到。"
+            : "conditionalStudy" in view && view.conditionalStudy
+              ? "选择河牌，查看已训练的对应策略。"
+              : river
+                ? "本档只保存到转牌。选择河牌后可查看交接信息。"
+                : "从已存树选择下一张公共牌。"}
       </p>
       <div className="rl-deal-grid" data-suit-rows={gpu || undefined}>
         {[..."shdc"].flatMap((suit) =>
@@ -54,9 +54,7 @@ export function ArchiveDeals({
                 onClick={() => route(deal.index)}
               >
                 <Card card={card} small />
-                {(("nonterminalEv" in view &&
-                  view.nonterminalEv === "ARCHIVED") ||
-                  gpu) && <small>{probability}</small>}
+                {reportsProbability && <small>{probability}</small>}
               </button>
             );
           }),

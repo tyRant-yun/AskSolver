@@ -165,18 +165,20 @@ export function ResearchBubble({
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
   const mark = (
-    <svg className="rl-brand" viewBox="0 0 40 40" aria-hidden="true">
+    <svg className="rl-coach-mark" viewBox="0 0 32 32" aria-hidden="true">
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        <path d="M18.5 6H8a3.5 3.5 0 0 0-3.5 3.5v10A3.5 3.5 0 0 0 8 23h1v4l5.2-4H24a3.5 3.5 0 0 0 3.5-3.5v-5.8" />
+        <path d="M9.5 12.8H18m-8.5 4.6h11.7" />
+      </g>
       <path
         fill="currentColor"
-        d="M18 4C14 12 3 15 3 24c0 8 9 10 14 4-.6 4-2 6-5 8h13c-3-2-5-4-5-8 6 6 14 3 14-4 0-2-.5-4-2-6-3 2-7 2-10-1S19 9 18 4Z"
-      />
-      <path fill="#91ffe1" d="M29 1q1 8 9 9-8 1-9 9-1-8-9-9 8-1 9-9Z" />
-      <path
-        d="M8 25c6-10 12 4 20-3"
-        fill="none"
-        stroke="#006d66"
-        strokeWidth="2.5"
-        strokeLinecap="round"
+        d="M25 2.5c.7 3 1.9 4.2 4.9 4.9-3 .7-4.2 1.9-4.9 4.9-.7-3-1.9-4.2-4.9-4.9 3-.7 4.2-1.9 4.9-4.9Z"
       />
     </svg>
   );
@@ -214,22 +216,7 @@ export function ResearchBubble({
           requestAnimationFrame(() => minimize.current?.focus());
         }}
       >
-        <svg className="rl-coach-mark" viewBox="0 0 32 32" aria-hidden="true">
-          <g
-            fill="none"
-            stroke="currentColor"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          >
-            <path d="M18.5 6H8a3.5 3.5 0 0 0-3.5 3.5v10A3.5 3.5 0 0 0 8 23h1v4l5.2-4H24a3.5 3.5 0 0 0 3.5-3.5v-5.8" />
-            <path d="M9.5 12.8H18m-8.5 4.6h11.7" />
-          </g>
-          <path
-            fill="currentColor"
-            d="M25 2.5c.7 3 1.9 4.2 4.9 4.9-3 .7-4.2 1.9-4.9 4.9-.7-3-1.9-4.2-4.9-4.9 3-.7 4.2-1.9 4.9-4.9Z"
-          />
-        </svg>
+        {mark}
         {sharing && <span>共享中</span>}
       </button>
       <div className="rl-tutor-panel" hidden={!open}>

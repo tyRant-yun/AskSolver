@@ -87,6 +87,28 @@ try {
   const identity = await (await page.request.get(base + "/build.json")).json();
   checkBuild(identity, ref("HEAD"), ref("HEAD:src"));
   await page.goto(base + "/solver/real?new=1");
+  const launcher = page.getByRole("button", { name: "AI 研究助手", exact: true });
+  const titleMark = page.locator(".rl-tutor-bar .rl-coach-mark");
+  const checkAssistantMark = async () => {
+    const logo = launcher.locator(".rl-coach-mark");
+    const icon = await logo.evaluate((el) => ({
+      drawing: el.innerHTML,
+      color: getComputedStyle(el).color,
+    }));
+    await launcher.click();
+    await expect(titleMark).toBeVisible();
+    expect(await titleMark.evaluate((el) => el.innerHTML)).toBe(icon.drawing);
+    await expect(titleMark).toHaveCSS("color", icon.color);
+    await page.getByRole("button", { name: "收起研究助手", exact: true }).click();
+    return icon.color;
+  };
+  const dayColor = await checkAssistantMark();
+  await page.getByRole("button", { name: "切换到夜间", exact: true }).click();
+  expect(await checkAssistantMark()).not.toBe(dayColor);
+  await page.getByRole("button", { name: "切换到日间", exact: true }).click();
+  await page.setViewportSize({ width: 420, height: 640 });
+  await checkAssistantMark();
+  await page.setViewportSize({ width: 1480, height: 740 });
   const session = await (
     await page.request.get(base + "/api/analysis/session")
   ).json();
@@ -198,6 +220,40 @@ try {
       "OOP · " + hand,
     );
   };
+  const assertStrategyPaint = async () => {
+    const mixes = await cards.evaluateAll((all) =>
+      all.map((card) => {
+        const mix = card.querySelector('[role="img"]');
+        const paint = card.querySelector("[data-combo-paint]");
+        if (!mix || !paint) return null;
+        const [mixPortions, paintPortions] = [mix, paint].map((node) => {
+          const width = node.getBoundingClientRect().width;
+          return [...node.children].map(
+            (segment) => segment.getBoundingClientRect().width / width,
+          );
+        });
+        return {
+          mix: mixPortions,
+          paint: paintPortions,
+          colors: [...paint.children].map(
+            (el) => getComputedStyle(el).backgroundColor,
+          ),
+          pointerEvents: getComputedStyle(paint).pointerEvents,
+        };
+      }),
+    );
+    expect(mixes.every((mix) => mix !== null)).toBe(true);
+    expect(mixes.some((mix) => (mix?.paint.length ?? 0) > 1)).toBe(true);
+    for (const item of mixes) {
+      if (!item) throw Error("Combination action paint is missing");
+      expect(item.paint).toHaveLength(item.mix.length);
+      for (const [index, portion] of item.paint.entries()) {
+        expect(portion).toBeCloseTo(item.mix[index], 2);
+        expect(item.colors[index]).not.toBe("rgba(0, 0, 0, 0)");
+      }
+      expect(item.pointerEvents).toBe("none");
+    }
+  };
   for (const layout of ["top", "left"]) {
     if ((await workbench.getAttribute("data-line")) !== layout) {
       const label = layout === "top" ? "行动线移至顶部" : "行动线移至左侧";
@@ -237,6 +293,7 @@ try {
     await page.setViewportSize({ width: 1280, height: 640 });
     await expect(cards).toHaveCount(12);
     await assertCardBounds(layout + " short viewport");
+    await assertStrategyPaint();
     await expect(cards.first().locator('[aria-label="组合行动频率"]')).toBeHidden();
     expect(
       await cards.evaluateAll(
@@ -256,6 +313,14 @@ try {
     await expect(
       cards.first().getByRole("group", { name: "组合行动频率" }),
     ).toBeVisible();
+    await assertStrategyPaint();
+    await expect(
+      cards
+        .first()
+        .getByRole("group", { name: "组合行动频率" })
+        .locator(":scope > span")
+        .first(),
+    ).toHaveCSS("background-image", /linear-gradient/);
     const tall = await grid.evaluate((el) => {
       const scroll = el.parentElement!;
       const gridRect = el.getBoundingClientRect();
@@ -291,6 +356,19 @@ try {
       tall.height,
     );
   }
+
+  await page.goto(base + url(saved.key) + "&offlinePath=0.0");
+  const deals = page.getByRole("region", { name: "合法公共牌" });
+  await expect(deals).toContainText("当前行动线的条件发牌概率");
+  const probabilities = (
+    await deals.getByRole("button").locator("small").allTextContents()
+  ).map((text) => parseFloat(text));
+  expect(probabilities).toHaveLength(49);
+  expect(
+    probabilities.reduce((sum, probability) => sum + probability, 0),
+  ).toBeCloseTo(100, 1);
+  expect(new Set(probabilities).size).toBeGreaterThan(1);
+  console.log("Assistant icon, action paint and conditional deals passed.");
 
   if (!inspectorOnly) {
     await page.goto(base + "/solver/real?new=1");
