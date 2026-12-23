@@ -1,3 +1,4 @@
+import { Answer } from "./AgentAnswer";
 import { CardPicker, CardText, describeSelection } from "./AgentCards";
 import { AgentEvidence } from "./AgentEvidence";
 import type { CardSelection } from "../../../contracts/research-agent";
@@ -29,21 +30,6 @@ const providers = {
   deepseek: "DeepSeek",
   compatible: "自定义模型",
 };
-function Answer({ text }: { text: string }) {
-  return text.split(/(\*\*[^*\n]+\*\*|`[^`\n]+`)/g).map((part, index) => {
-    if (index % 2 === 0) return <CardText text={part} key={index} />;
-    return part.startsWith("**") ? (
-      <strong key={index}>
-        <CardText text={part.slice(2, -2)} />
-      </strong>
-    ) : (
-      <code key={index}>
-        <CardText text={part.slice(1, -1)} />
-      </code>
-    );
-  });
-}
-
 function release(id: string) {
   void rejectAgent(id).catch(() =>
     console.warn("无法释放本机预览，将等待方案过期。"),
@@ -511,7 +497,7 @@ export function AgentThread({
                   <details>
                     <summary>完整核验数据</summary>
                     <div className="rl-tutor-answer">
-                      <Answer
+                      <CardText
                         text={outcome.answer.split("\n\n模型讲解\n")[0]}
                       />
                     </div>
