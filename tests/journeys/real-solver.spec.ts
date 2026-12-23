@@ -205,7 +205,7 @@ test("R2 HU: new ranges and nonfixture input → real solve → Hero/full range 
   const download = page.waitForEvent("download");
   await page.getByRole("button", { name: "导出研究", exact: true }).click();
   const file = await download;
-  expect(file.suggestedFilename()).toBe("riverline-analysis-backup.json");
+  expect(file.suggestedFilename()).toBe("asksolver-analysis-backup.json");
   mkdirSync(".artifacts/solver/r2", { recursive: true });
   await page.screenshot({
     path: ".artifacts/solver/r2/real-river-desktop.png",

@@ -547,7 +547,7 @@ export function AnalysisPage() {
     );
     const a = document.createElement("a");
     a.href = url;
-    a.download = "riverline-s1-backup.json";
+    a.download = "asksolver-s1-backup.json";
     a.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
