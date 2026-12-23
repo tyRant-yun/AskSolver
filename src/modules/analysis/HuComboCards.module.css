@@ -2,24 +2,26 @@
   .cards {
     display: grid;
     grid-template-columns: repeat(3, minmax(0, 1fr));
-    grid-auto-rows: minmax(min-content, 1fr);
-    align-content: start;
-    flex: 0 0 auto;
+    /* Leave room for metrics to wrap to two lines. */
+    grid-auto-rows: minmax(5.5rem, 1fr);
+    flex: 1 0 auto;
     gap: 6px;
     min-inline-size: 0;
+    max-block-size: 39rem;
   }
 
   .cards[data-count="4"] {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 
+  .cards[data-count="4"],
+  .cards[data-count="5"],
+  .cards[data-count="6"] {
+    max-block-size: 23rem;
+  }
+
   .cards > article {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
-    align-items: center;
-    align-content: start;
-    gap: 4px;
-    padding: 5px;
+    container: combo-card / size;
     min-inline-size: 0;
     border: 1px solid var(--study-line, #d8e0eb);
     border-radius: 6px;
@@ -32,24 +34,82 @@
 
   .cards > article[data-blocked="true"] {
     background: repeating-linear-gradient(
-      135deg, var(--study-panel, #fff) 0 4px, var(--rl-wash, #f1f4f7) 4px 8px
+      135deg,
+      var(--study-panel, #fff) 0 4px,
+      var(--rl-wash, #f1f4f7) 4px 8px
     );
   }
 
-  .cards > article:has(.inspect[aria-pressed="true"]) {
-    border-color: var(--hu-focus, #3478b8);
-    box-shadow: inset 0 0 0 1px var(--hu-focus, #3478b8);
+  .surface {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    width: 100%;
+    height: 100%;
+    min-inline-size: 0;
+    padding: 5px;
+    text-align: start;
+    font: inherit;
+    color: inherit;
+    background: transparent;
+    border: 0;
+    border-radius: inherit;
+  }
+
+  button.surface {
+    cursor: pointer;
+    /* The study theme sets default toolbar button padding outside this layer. */
+    padding: 5px !important;
+    background: transparent !important;
+    color: inherit !important;
+  }
+
+  button.surface:is(:hover, [aria-pressed="true"]) {
+    background: var(--rl-wash, #f1f4f7) !important;
+  }
+
+  button.surface[aria-pressed="true"] {
+    box-shadow: inset 0 0 0 2px var(--hu-focus, #3478b8);
+  }
+
+  button.surface:focus-visible {
+    outline: 2px solid var(--hu-focus, #3478b8);
+    outline-offset: -3px;
+  }
+
+  .header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 3px;
+  }
+
+  .cards > article [data-suit] {
+    inline-size: 22px;
+    block-size: 22px;
+    min-inline-size: 0;
+    font-size: 13px;
+  }
+
+  .badge {
+    white-space: nowrap;
+    border-radius: 4px;
+    padding: 3px 4px;
+    background: var(--rl-wash, #f1f4f7);
+    font-size: 11px;
+    line-height: 1.2;
+    font-variant-numeric: tabular-nums;
   }
 
   .metrics {
-    grid-column: 1 / -1;
-    grid-row: 2;
     display: flex;
     flex-wrap: wrap;
     gap: 0 6px;
     align-items: baseline;
+    line-height: 1.35;
     font-size: 11px;
-    line-height: 1.4;
     font-variant-numeric: tabular-nums;
   }
 
@@ -58,12 +118,11 @@
   }
 
   .mix {
-    grid-column: 1 / -1;
-    grid-row: 3;
     display: flex;
-    min-block-size: 6px;
-    background: var(--rl-wash, #f1f4f7);
+    flex: 0 0 6px;
+    margin-block-start: auto;
     border-radius: 3px;
+    background: var(--rl-wash, #f1f4f7);
     overflow: hidden;
   }
 
@@ -71,28 +130,36 @@
     flex: 0 0 auto;
   }
 
-  .inspect {
-    grid-column: 2;
-    grid-row: 1;
-    justify-self: end;
-    padding: 2px 3px;
-    min-inline-size: 0;
+  .actions,
+  .actionEv {
+    display: none;
+  }
+
+  .action {
+    display: flex;
+    align-items: baseline;
+    gap: 4px;
+    padding: 2px 4px;
+    border-radius: 3px;
+    background: var(--rl-wash, #f1f4f7);
     font-size: 11px;
-    line-height: 1.2;
+    line-height: 1.3;
     font-variant-numeric: tabular-nums;
     white-space: nowrap;
   }
 
-  .cards > article > :first-child {
-    grid-column: 1;
-    grid-row: 1;
+  .action > i {
+    flex: 0 0 5px;
+    block-size: 5px;
+    align-self: center;
+    border-radius: 1px;
   }
 
-  .cards > article [data-suit] {
-    inline-size: 22px;
-    block-size: 22px;
+  .actionName {
     min-inline-size: 0;
-    font-size: 13px;
+    margin-inline-end: auto;
+    overflow: hidden;
+    text-overflow: ellipsis;
   }
 
   :global(.hu-inspector .hu-scroll):has(> .cards) {
@@ -103,7 +170,7 @@
     overflow: auto;
   }
 
-  :global(.hu-inspector .hu-scroll):has(> .cards) > * {
+  :global(.hu-inspector .hu-scroll):has(> .cards) > :not(.cards) {
     flex-shrink: 0;
   }
 
@@ -113,29 +180,65 @@
     font-size: 12px;
   }
 
-  @container combo-inspector (max-width: 420px) {
-    .cards > article {
-      grid-template-columns: minmax(0, 1fr);
-    }
-
-    .inspect {
-      grid-column: 1;
-      grid-row: 2;
-      justify-self: start;
-    }
-
-    .metrics {
-      grid-row: 3;
-    }
-
-    .mix {
-      grid-row: 4;
-    }
-  }
-
   @container combo-inspector (max-width: 290px) {
     .cards {
       grid-template-columns: repeat(2, minmax(0, 1fr));
+      max-block-size: none;
+    }
+  }
+
+  @container combo-card (max-width: 130px) {
+    .cards > article [data-suit] {
+      inline-size: 19px;
+    }
+
+    .badge {
+      padding-inline: 2px;
+      font-size: 10px;
+    }
+  }
+
+  @container combo-card (max-width: 116px) {
+    .evLabel {
+      display: none;
+    }
+
+    .badge {
+      white-space: normal;
+      text-align: end;
+    }
+  }
+
+  @container combo-card (min-width: 138px) and (min-height: 7.5rem) {
+    .actions {
+      display: grid;
+      gap: 2px;
+    }
+
+    .action:nth-child(n + 3) {
+      display: none;
+    }
+
+    .mix {
+      flex-basis: 8px;
+    }
+  }
+
+  @container combo-card (min-width: 162px) and (min-height: 8.75rem) {
+    .action:nth-child(n + 3) {
+      display: flex;
+    }
+
+    .cards > article [data-suit] {
+      inline-size: 27px;
+      block-size: 27px;
+      font-size: 15px;
+    }
+  }
+
+  @container combo-card (min-width: 212px) and (min-height: 8.75rem) {
+    .actionEv {
+      display: inline;
     }
   }
 }

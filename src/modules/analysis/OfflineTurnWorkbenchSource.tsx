@@ -557,7 +557,9 @@ export function OfflineTurnWorkbenchSource({
                 }
                 archive={{
                   focus: position && { ...position, hand: selection.hand },
-                  onHand: position ? (hand) => setSelection({ hand }) : undefined,
+                  onHand: position
+                    ? (hand) => setSelection(current => current.hand === hand ? current : { hand })
+                    : undefined,
                   trialEv:
                     reportProps &&
                     view?.nonterminalEv === "ARCHIVED" &&
