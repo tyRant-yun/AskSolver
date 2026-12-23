@@ -188,7 +188,11 @@ export function AgentProfiles({
       <div className="rl-profile-fields">
         <label>
           模型配置
-          <select value={selected} onChange={(e) => p.choose(e.target.value)}>
+          <select
+            aria-label="模型配置"
+            value={selected}
+            onChange={(e) => p.choose(e.target.value)}
+          >
             <option value="">临时使用 / 新建</option>
             {list?.items.map((item) => (
               <option key={item.id} value={item.id}>
@@ -211,6 +215,7 @@ export function AgentProfiles({
         <label>
           服务商
           <select
+            aria-label="服务商"
             value={config.provider}
             onChange={(e) =>
               setConfig({

@@ -346,6 +346,10 @@ try {
   await button("返回对话").click();
   await page.reload();
   await button("AI 研究助手").click();
+  await page
+    .locator(".rl-send")
+    .getByText("127.0.0.1:" + model.address().port)
+    .waitFor();
   await button("会话与记忆").click();
   await page.locator(".rl-notebook-list button").first().click();
   await page.locator(".rl-range-grid").waitFor();

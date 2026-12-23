@@ -17,3 +17,4 @@
 Windows 本机 Node 24。npm run e2e -- ui-layout.spec.ts 共 7 项通过，无跳过。node --import tsx --test --test-concurrency=1 tests/solver/agent-*.test.ts tests/solver/research-model.test.ts tests/solver/tree-planner.test.ts 共 29 项通过，含真实 DPAPI 绑定、重启、删除与损坏。基础检查产物 dist 1632785 字节，.artifacts 5650682 字节，批量删除被自动审批阻止，收尾单独核对。C/E 可用 150816354304 / 56560746496 字节。
 
 桌面门用 desktop/test-assistant.mjs 和可信的 0.2.0 payload、对应 launch config。只复用未改原生组件，临时目录按次独占并在 finally 清理。模型采用回环协议测试服务，不向第三方发送数据。样本为 2c7dJh9s4c，OOP AcAd，20 bb 底池、80 bb 后手，单线程 20 轮，用于操作和数据链路，不能判断策略收敛。最终提交、真实浏览器身份及清理结果由 PR 与本机交付记录绑定。
+桌面检查 fafdd1b 已通过顶边收放和窄屏检查，但服务商精确标签包含选项，补充显式控件标签并等待恢复的地址后继续。
