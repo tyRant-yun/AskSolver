@@ -3,7 +3,9 @@ import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
 import { connectAnalysis } from "./client";
 import { useOfflineTurnCatalog } from "./OfflineTurnStudyList";
+import { studyQuality } from "../../../contracts/study-quality";
 import { Board } from "../../shared/ui";
+import { ResearchAccess } from "./ResearchAccess";
 import { trial, call } from "./compact-api";
 import "./compact-trial.css";
 import { size, url } from "./study-file-info";
@@ -20,6 +22,8 @@ type Entry = {
     manifestSha256: string;
     rounds: number;
     targetMet?: boolean;
+    strategyEncoding?: string;
+    referencePolicy?: string;
     scoreSource?: "physical" | "training" | null;
     audited?: boolean;
     halfCbb?: number;
@@ -28,7 +32,7 @@ type Entry = {
     nodes: number;
   };
 };
-type Catalog = { entries: Entry[]; home: string; cap: number; threads: number };
+type Catalog = { revision?: string; entries: Entry[]; home: string; cap: number; threads: number };
 const modeNames: Record<string, string> = {
   standard: "标准",
   compact: "精简",
@@ -130,6 +134,27 @@ export function TrialLibrary({
   useEffect(() => {
     if (trial) void exec("list");
   }, []);
+  // External clients can publish while the shelf is open. The revision check is
+  // constant-time and fetches no bookmarks or file metadata until a change.
+  useEffect(() => {
+    if (!trial || !book?.revision || busy || editing) return;
+    let active = true;
+    let timer = 0;
+    async function refresh() {
+      try {
+        if (!document.hidden) {
+          const next: Catalog | null = await call("list", { ifRevision: book?.revision });
+          if (active && next) set(old => old === book ? next : old);
+        }
+      } catch {
+        if (active) note("研究库刷新失败，正在重试。");
+      } finally {
+        if (active) timer = window.setTimeout(refresh, 1500);
+      }
+    }
+    timer = window.setTimeout(refresh, 1500);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [book, busy, editing]);
   const all = book?.entries ?? [];
 
   const match = (text: string) =>
@@ -183,6 +208,7 @@ export function TrialLibrary({
     <section className="compact-shelf study-files">
       <div className="cs-row">
         <a href="/solver/real?new=1">＋ 新建研究</a>
+        {trial && <ResearchAccess />}
         {trial && (
           <>
             <button disabled={busy} onClick={() => input.current?.click()}>
@@ -385,22 +411,16 @@ export function TrialLibrary({
               <strong>{r.title}</strong>
               <span>
                 {a.source} · {modeNames[a.mode]} · {size(a.archiveBytes)}
+                {a.source === "Node Lock" && " · " + k.slice(0, 8)}
               </span>
             </div>
             <div className="file-subline">
               <Board cards={a.board} small /> {a.nodes.toLocaleString()} 节点 ·{" "}
               {a.rounds} 轮{" "}
-              {a.scoreSource === "training" ? "· 训练" : a.audited ? "· 存档已复核" : a.scoreSource === "physical" ? "· 物理复验" : ""}
-              {a.targetMet === false
-                ? (a.scoreSource === "training" ? "未达目标" : "· 未达目标")
-                : a.targetMet
-                  ? (a.scoreSource === "training" ? "已达目标" : "· 已达目标")
-                  : ""}{" "}
-              {a.halfCbb != null && a.pot > 0
-                ? " · 半 NashConv " +
-                  ((100 * a.halfCbb) / a.pot).toFixed(3) +
-                  "%"
-                : ""}
+              {a.referencePolicy === "decoded" ? "· 基于解码策略 " :
+                a.strategyEncoding?.startsWith("river-positive-simplex/") ? "· 河牌策略已量化 " :
+                !a.strategyEncoding && a.mode === "compact" && a.board.length === 3 ? "· 锁定前请核对策略精度 " : ""}
+              {studyQuality(a, a.pot)}
             </div>
             <div className="cs-row">
               <small>{new Date(r.created).toLocaleString()}</small>

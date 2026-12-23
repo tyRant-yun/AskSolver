@@ -1,3 +1,5 @@
+import { execFileSync } from "node:child_process";
+import { dirname } from "node:path";
 import { build as bundleNode } from "esbuild";
 import { build as bundleUi } from "vite";
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
@@ -41,6 +43,21 @@ for(const key of Object.keys(node.metafile.inputs)) {
   if(!original && (key==="runtime/service.ts" || key.startsWith("runtime/game/"))) throw Error("legacy service reached QA payload");
   if(original && /(^|\/)engines\/postflop\//.test(key)) throw Error("legacy solver payload included");
   record(key);
+}
+if(original && process.env.RIVERLINE_TRIAL_PIN){
+  const agent=await bundleNode({entryPoints:["runtime/agent/cli.ts"],platform:"node",target:"node24",bundle:true,format:"cjs",
+    metafile:true,outfile:join(target,"research.cjs")});
+  for(const key of Object.keys(agent.metafile.inputs))record(key);
+  // Distribute the same tracked files as the Skill release. Exclude local overrides.
+  const files=execFileSync("git",["ls-files","-z","--","skills/riverline-research"],{encoding:"utf8"}).split("\0").filter(Boolean);
+  for(const name of ["SKILL.md","scripts/Find-Riverline.ps1","references/build.md"])
+    if(!files.includes("skills/riverline-research/"+name)) throw Error("Missing research skill file "+name);
+  for (const file of files) {
+    const dest=join(target,file);
+    mkdirSync(dirname(dest),{recursive:true});
+    copyFileSync(resolve(file),dest);
+  }
+  copyFileSync(resolve("INSTALL-AGENT.md"),join(target,"INSTALL-AGENT.md"));
 }
 // Original runtime startup reads this public-in-repo catalog identity.
 // Include policies needed by /play, never the local third-party dataset registry.

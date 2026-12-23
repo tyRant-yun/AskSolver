@@ -139,6 +139,7 @@ export type ArchivedStudyView = OfflinePosition & {
   > & {
     reports?: boolean;
     compactPosition?: boolean;
+    lockReference?: ReturnType<typeof import("./offline-study").lockReference>;
     path: (string | number)[];
     actions: string[];
     absoluteReach: number;

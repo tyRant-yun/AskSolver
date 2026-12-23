@@ -53,7 +53,7 @@ export function lockAction(action: string) {
 export type RootMenu = {
   identity: string;
   context: ActionSizeContext;
-  menu: OfflineTurnMenu[];
+  menu: (OfflineTurnMenu | Pick<OfflineTurnMenu, "action" | "index">)[];
 };
 
 export function lockPath(path: Study["path"], root?: RootMenu) {

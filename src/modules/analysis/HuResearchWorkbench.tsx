@@ -55,6 +55,9 @@ import {
 import { StudyPath } from "./StudyPath";
 import { StrategyActions } from "./StrategyActions";
 import { useStudyPreference } from "./use-study-preference";
+import { usePresentationResult, type Presentation } from "./presentation";
+import { usePublishFocus, type Focus } from "./research-focus";
+import { PresentationComparison } from "./PresentationComparison";
 import "./HuResearchWorkbench.css";
 import "./hu-result-combos.css";
 import "./hu-strategy-scope.css";
@@ -67,14 +70,21 @@ export type HuPriorAction = {
   comboContributions: { combo: string; reach: number; frequency: number }[];
 };
 type Props = {
+  presentation?: Presentation;
   archive?: {
+    focus?: Omit<Focus, "panel" | "combo">;
+    onHand?: (hand: string) => void;
     resident?: boolean;
     hasValues?: boolean;
     canSwitch: boolean;
     terminalEv?: [number | null, number | null];
     identity: string;
     notice: string;
-    trialEv?: (combo: string | undefined, inspect: (combo: string) => void) => ReactNode;
+    trialEv?: (
+      combo: string | undefined,
+      inspect: (combo: string) => void,
+      selectHand: (hand: string) => void,
+    ) => ReactNode;
     ranges?: [RangeDistributionSeries, RangeDistributionSeries];
     rangeError?: string;
     requestRanges: () => void;
@@ -245,6 +255,12 @@ function PriorActionRange({
     </div>
   );
 }
+// EV and chance reports publish only once their own data is ready.
+function WorkbenchFocus({ value }: { value: Focus }) {
+  usePublishFocus(value);
+  return null;
+}
+
 export function HuResearchWorkbench(e: Props) {
   const strategyOnly = e.archive?.resident && !e.archive.hasValues;
   let t = k.useRef<HTMLDivElement>(null);
@@ -340,9 +356,11 @@ export function HuResearchWorkbench(e: Props) {
       }
     );
   }, []);
-  let [n, r] = k.useState<Tab>(`strategy`),
+  let [n, r] = k.useState<Tab>(e.presentation?.panel ?? "strategy"),
     [i, a] = k.useState<Inspect>(`combos`),
-    [o, s] = k.useState(`AA`),
+    [o, s] = k.useState(() =>
+      e.presentation?.combo ? comboHand(e.presentation.combo) : "AA",
+    ),
     [orientation, setOrientation] = useStudyPreference(
       "riverline.path.v1",
       ["left", "top"],
@@ -587,10 +605,11 @@ export function HuResearchWorkbench(e: Props) {
         (item) => !item.row || !item.reachable || visible.has(item.row),
       );
     }, [ee, activeHand, O, e.rows, e.board]),
-    A = (e: string) => {
+    A = (hand: string) => {
       initializedInspection.current = inspectionKey;
       setPreview(undefined);
-      s(e);
+      s(hand);
+      e.archive?.onHand?.(hand);
       a("combos");
     },
     oe = y?.identity === C ? y : void 0,
@@ -713,6 +732,20 @@ export function HuResearchWorkbench(e: Props) {
   const actual = usable.find(
     (item) => comboKey(item.combo) === comboKey(e.hero),
   );
+  // Hover previews and automatic exemplars never replace a confirmed selection.
+  const focus = e.archive?.focus;
+  const focusReady =
+    n === "strategy" ||
+    (n === "ranges" && !!se) ||
+    (n === "composition" && D);
+  const confirmed =
+    focus?.hand === o && e.hero
+      ? activeHand === o
+        ? actual
+        : handComboDetails(o, O, e.board).find(
+            (item) => item.reachable && comboKey(item.combo) === comboKey(e.hero),
+          )
+      : undefined;
   const fallback =
     defaultCombo?.key === inspectionKey
       ? usable.find(
@@ -722,6 +755,19 @@ export function HuResearchWorkbench(e: Props) {
   const selected = actual ?? fallback ?? usable[0];
   const picked = selected?.row;
   const displayedCombo = selected?.combo;
+  const requested = e.presentation?.combo;
+  const strategyReady =
+    D && re.length > 0 && e.metric === "strategy" &&
+    (!requested || (i === "combos" && !!actual?.row &&
+      comboKey(actual.combo) === comboKey(requested)));
+  usePresentationResult(
+    e.presentation,
+    e.loading || !e.presentation
+      ? undefined
+      : n !== e.presentation.panel
+        ? false
+        : n === "strategy" ? strategyReady : undefined,
+  );
   const showActions = D && !selected?.reason;
   const showHands = () => (
     <>
@@ -837,7 +883,10 @@ export function HuResearchWorkbench(e: Props) {
         sizeContext={e.sizeContext}
         preflop={Boolean(e.preflop)}
         strategyOnly={Boolean(strategyOnly)}
-        onInspect={e.onInspect}
+        onInspect={(combo) => {
+          if (focus) A(comboHand(combo));
+          e.onInspect(combo);
+        }}
       />
     </>
   );
@@ -870,7 +919,7 @@ export function HuResearchWorkbench(e: Props) {
       />
     ) : null;
 
-  return (
+  const workbench = (
     <div
       ref={t}
       className={
@@ -1342,7 +1391,7 @@ export function HuResearchWorkbench(e: Props) {
                           showNumbers={numbers === "show"}
                           previewHand={i === "combos" ? activeHand : undefined}
                           onPreview={
-                            i === "combos"
+                            i === "combos" && !e.presentation?.finish
                               ? (hand) =>
                                   setPreview(
                                     hand
@@ -1427,9 +1476,9 @@ export function HuResearchWorkbench(e: Props) {
                                 metric={e.preflop ? "weight" : h[n]}
                                 selected={_[n]}
                                 onSelect={(t) => {
-                                  (v((e) => (n === 0 ? [t, e[1]] : [e[0], t])),
-                                    A(t),
-                                    e.onPlayer(n === 0 ? 0 : 1));
+                                  v((e) => (n === 0 ? [t, e[1]] : [e[0], t]));
+                                  e.onPlayer(n === 0 ? 0 : 1);
+                                  A(t);
                                 }}
                               />
                             }
@@ -1642,10 +1691,14 @@ export function HuResearchWorkbench(e: Props) {
             </div>
           )}
           {n === `ev` &&
-            (e.archive?.trialEv?.(picked?.combo ?? displayedCombo, (combo) => {
-              A(comboHand(combo));
-              e.onInspect(combo);
-            }) ??
+            (e.archive?.trialEv?.(
+              picked?.combo ?? displayedCombo,
+              (combo) => {
+                A(comboHand(combo));
+                e.onInspect(combo);
+              },
+              A,
+            ) ??
               (e.board.length < 4 ||
               e.kind === `terminal` ||
               !e.onAttribution ? (
@@ -1887,5 +1940,23 @@ export function HuResearchWorkbench(e: Props) {
         </aside>
       }
     </div>
+  );
+  return (
+    <>
+      {focus && focusReady && (
+        <WorkbenchFocus
+          value={{
+            ...focus,
+            panel: n,
+            hand: focus.hand === o ? o : undefined,
+            combo: confirmed?.combo,
+          }}
+        />
+      )}
+      {n === "strategy" && !e.loading && e.presentation?.comparison && (
+        <PresentationComparison comparison={e.presentation.comparison} />
+      )}
+      {workbench}
+    </>
   );
 }

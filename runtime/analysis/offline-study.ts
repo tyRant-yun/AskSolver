@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
 import {
+  lockReference,
   studyChance,
   studyCombo,
   studyMeta,
@@ -463,7 +464,10 @@ export class OfflineStudies {
       await reader.close();
       throw err;
     } finally {
-      if (reader instanceof StudyStream) await reader.release();
+      // Catalog scans should release immediately. A managed archive is attached
+      // on demand just before its first query, so reuse the authenticated reader
+      // until StudyStream's existing idle timeout rather than starting it twice.
+      if (reader instanceof StudyStream && !trialHost) await reader.release();
     }
   }
 
@@ -521,6 +525,58 @@ export class OfflineStudies {
         console.warn("Offline study registration failed.");
       }
     }
+  }
+
+  /** Physical paths from the Study contract, never UI menu indices at chance nodes. */
+  /** Convert physical card steps using this archive's authenticated chance menu. */
+  async researchIndices(studyId: string, path: StudyNode["path"]) {
+    const book = this.books.get("study-" + studyId);
+    if (!book || !this.allowed() || this.closed || !book.reader.available() ||
+        (book.recycleMarker && existsSync(book.recycleMarker))) throw fault("INFORMATION_RESTRICTED");
+    if (path.length > 24) throw fault("INVALID_PATH");
+    const result: number[] = [];
+    for (const step of path) {
+      if (typeof step === "number") result.push(step);
+      else {
+        const prefix = path.slice(0, result.length);
+        const response = await book.reader.request(studyChance, {op:"chance",path:prefix});
+        assertNode(response.node,book.meta,prefix);
+        const index=response.cards.findIndex(c => c.card === step);
+        if(index<0) throw fault("INVALID_PATH");
+        result.push(index);
+      }
+    }
+    if (!book.reader.available() || (book.recycleMarker && existsSync(book.recycleMarker)))
+      throw fault("UNKNOWN_BOARD");
+    return result.join(".");
+  }
+
+  async research(studyId:string, path:StudyNode["path"], seat?:Seat) {
+    await this.loading;
+    const book = this.books.get("study-" + studyId);
+    const check = () => {
+      if (!this.allowed() || this.closed) throw fault("INFORMATION_RESTRICTED");
+      if (!book || !book.reader.available() ||
+          (book.recycleMarker && existsSync(book.recycleMarker))) throw fault("UNKNOWN_BOARD");
+    };
+    check();
+    if (!book) throw fault("UNKNOWN_BOARD");
+    const {reader, meta, root} = book;
+    // Reject impossible first edges before sending them to a persistent reader.
+    // A worker-side request error would otherwise discard the warm session.
+    const first = path[0];
+    if (first !== undefined && (root.kind === "terminal" ||
+        (root.kind === "decision" && (typeof first !== "number" || first >= root.actions.length)) ||
+        (root.kind === "chance" && (typeof first !== "string" || root.board.includes(first)))))
+      throw fault("INVALID_PATH");
+    const report = seat === undefined ? undefined :
+      await reader.request(studyRange, {op:"range",path,seat});
+    const node = report?.node ?? (path.length === 0 ? book.root :
+      await reader.request(studyNode, {op:"node",path}));
+    assertNode(node, meta, path);
+    if (report && report.seat !== seat) throw fault("OFFLINE_ARCHIVE_INVALID");
+    check();
+    return {node, meta, report, managed:!!book.trial};
   }
 
   async catalog() {
@@ -612,6 +668,7 @@ export class OfflineStudies {
       study: {
         reports: supportsReports(book.reader),
         compactPosition: !!book.trial,
+        lockReference: lockReference(book.meta, !!book.trial),
         gameId,
         contextId,
         scope,

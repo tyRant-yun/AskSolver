@@ -1,5 +1,5 @@
-import {trial} from "./compact-api";
-import {TrialLibrary} from "./StudyFiles";
+import { trial } from "./compact-api";
+import { TrialLibrary } from "./StudyFiles";
 import { useState } from "react";
 import { useProductAppearance } from "../../app/product-appearance";
 import s from "./RealAnalysisPage.module.css";
@@ -16,11 +16,13 @@ function ArchiveList() {
   return <OfflineTurnStudyList {...catalog} />;
 }
 
-export function ArchiveWorkspace(
-  props: React.ComponentProps<typeof OfflineTurnWorkbenchSource>,
-) {
+export function ArchiveWorkspace({
+  workspaceKey,
+  ...props
+}: React.ComponentProps<typeof OfflineTurnWorkbenchSource> & {
+  workspaceKey: string;
+}) {
   const { coral, night } = useProductAppearance();
-  const [library, setLibrary] = useState(false);
   const [theme, change] = useStudyPreference(
     "riverline.hu.theme.v1",
     ["day", "matte"],
@@ -42,21 +44,37 @@ export function ArchiveWorkspace(
       data-hu-visual={coral ? (night ? "matte" : "day") : theme}
       data-four-color
     >
+      <ArchiveReader
+        key={workspaceKey}
+        {...props}
+        navigation={
+          props.navigation ?? (
+            <div className="hu-nav-controls">
+              {!coral && (
+                <button
+                  type="button"
+                  onClick={() => change(theme === "day" ? "matte" : "day")}
+                >
+                  {theme === "day" ? "切换到夜间" : "切换到日间"}
+                </button>
+              )}
+            </div>
+          )
+        }
+      />
+    </main>
+  );
+}
+
+function ArchiveReader(
+  props: React.ComponentProps<typeof OfflineTurnWorkbenchSource>,
+) {
+  const [library, setLibrary] = useState(false);
+  return (
+    <>
       <OfflineTurnWorkbenchSource
         {...props}
-        openLibrary={() => setLibrary(true)}
-        navigation={
-          <div className="hu-nav-controls">
-            {!coral && (
-              <button
-                type="button"
-                onClick={() => change(theme === "day" ? "matte" : "day")}
-              >
-                {theme === "day" ? "切换到夜间" : "切换到日间"}
-              </button>
-            )}
-          </div>
-        }
+        openLibrary={props.presentation ? undefined : () => setLibrary(true)}
       />
       {library && (
         <StudyDrawer
@@ -64,9 +82,9 @@ export function ArchiveWorkspace(
           title="本机离线解库"
           onClose={() => setLibrary(false)}
         >
-          {trial?<TrialLibrary/>:<ArchiveList/>}
+          {trial ? <TrialLibrary /> : <ArchiveList />}
         </StudyDrawer>
       )}
-    </main>
+    </>
   );
 }

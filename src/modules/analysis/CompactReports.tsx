@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import type { TurnPath } from "../../../contracts/solver/turn";
 import { ChanceReport } from "./ChanceReport";
+import { usePresentationResult, type Presentation } from "./presentation";
+import { usePublishFocus, type Focus } from "./research-focus";
 import type { ChanceReportRow, ChanceReportView } from "./chance-report";
 
 type Deal = {
@@ -70,6 +72,8 @@ function chartAction(action: string) {
 }
 
 export function CompactChanceReport({
+  presentation,
+  position,
   id,
   path,
   steps,
@@ -81,8 +85,19 @@ export function CompactChanceReport({
   steps: TurnPath;
   deal: (card: string) => void;
   onClose: () => void;
+  presentation?: Presentation;
+  position?: Pick<Focus, "studyId" | "path" | "seat">;
 }) {
   const response = useChanceReport(id, path);
+  usePublishFocus(
+    position && response?.value?.cards.length
+      ? { ...position, panel: "report" }
+      : null,
+  );
+  usePresentationResult(
+    presentation,
+    response ? !!response.value?.cards.length : undefined,
+  );
   const [view, setView] = useState<ChanceReportView>({
     path: steps,
     labels: [],

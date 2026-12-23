@@ -68,7 +68,7 @@ for wheel in sys.argv[2:]:
   $imports=objdump -p $exe | Select-String 'DLL Name'
   if($LASTEXITCODE -or !$imports -or ($imports -match 'VCRUNTIME|MSVCP|api-ms-win-crt')){throw 'Static CRT check failed'}
 
-  $modules='__init__','analysis','archive','audit_s3','average','blocks','candidate','capacity','cards','codec','compact','decoded','remaining',
+  $modules='evaluate','locks','solve','__init__','analysis','archive','audit_s3','average','blocks','candidate','capacity','cards','codec','compact','decoded','remaining',
            'inspection','model','parallel_full','physical','public_tree','replay','reports','rlp','storage','store','stream',
            'stream_eval','stream_reader','system_zstd','view'
   $paths=@($modules | ForEach-Object {"study/$_.py"}) +
@@ -78,6 +78,7 @@ for wheel in sys.argv[2:]:
   if($LASTEXITCODE){throw 'Missing pinned Study sources'}
   $source=Join-Path $root 'solver'
   [IO.Compression.ZipFile]::ExtractToDirectory($adapter,$source)
+  Copy-Item -LiteralPath "$PSScriptRoot/research_lock.py" -Destination $source
   & $python -I -B -c 'import sys; sys.path.insert(0,sys.argv[1]); from study.stream_eval import _library; _library()' $source
   if($LASTEXITCODE){throw 'Study host evaluator build failed'}
 
@@ -96,6 +97,7 @@ from pokerkit import Automation, Mode, NoLimitTexasHoldem
 root = Path(sys.argv[1])
 sys.path.insert(0, str(root / 'solver'))
 from study import archive, compact, candidate
+import research_lock
 from study.stream_eval import _library
 
 native = candidate.manifest(root / 'compact-cpu.exe')

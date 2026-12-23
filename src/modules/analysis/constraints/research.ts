@@ -1,0 +1,111 @@
+import { z } from "zod";
+import { lockPlan, operations, type ResearchOperation } from "../../../../contracts/research";
+import { connectAnalysis } from "../client";
+
+const pair = z.tuple([z.number().nullable(), z.number().nullable()]);
+// Older exact jobs have no reference annotations. Decoded previews and
+// results must carry both fields and match the selected source encoding.
+const referenceFields = {
+  referencePolicy: z.enum(["exact", "decoded"]).optional(),
+  referenceEncoding: z.string().min(1).optional(),
+};
+const node = z.object({
+  actions: z.array(z.string()),
+  frequencies: z.array(z.number()).nullable(),
+  ev: pair,
+});
+export const comparison = z.object({
+  before: node,
+  after: node,
+  delta: z.object({ ev: pair, frequencyPp: z.array(z.number()).nullable() }),
+});
+export const preview = z.object({
+  ...referenceFields,
+  plan: lockPlan,
+  previewId: z.string(),
+  intentId: z.string().uuid(),
+  affectedCombos: z.number(),
+  affectedMass: z.number(),
+  frequencies: z.array(z.number()),
+  target: z.number().nullable(),
+  frozenAncestors: z.array(lockPlan.shape.root),
+  cost: z.object({
+    nodes: z.number(),
+    pairCells: z.number(),
+    estimatedBytes: z.number(),
+  }),
+});
+const audit = z.object({ halfNashConvPctPot: z.number() });
+const solution = z.object({
+  rounds: z.number(),
+  restricted: audit,
+  unlocked: audit,
+  targets: z.array(z.object({
+    action: z.string(),
+    target: z.number(),
+    onReference: z.number(),
+    achieved: z.number().nullable(),
+  })),
+  responseComparison: z.object({
+    seat: z.number(),
+    beforeBb: z.number(),
+    afterBb: z.number(),
+    deltaBb: z.number(),
+  }).optional(),
+});
+const result = z.object({
+  ...referenceFields,
+  studyId: lockPlan.shape.studyId,
+  quality: z.object({ solution }),
+});
+export const statuses = {
+  queued: "等待计算", running: "正在求解", cancelling: "正在取消",
+  cancelled: "已取消", succeeded: "求解完成", failed: "求解失败", interrupted: "计算中断",
+};
+export const job = z.object({
+  jobId: z.string().uuid(),
+  status: z.enum(["queued", "running", "cancelling", "cancelled", "succeeded", "failed", "interrupted"]),
+  message: z.string().nullish(),
+  result: result.nullish(),
+});
+export const record = z.object({
+  submission: operations["experiment.submit"],
+  jobId: z.string().uuid().optional(),
+});
+export type Preview = z.infer<typeof preview>;
+export type Job = z.infer<typeof job>;
+export type Result = z.infer<typeof result>;
+export type Attempt = z.infer<typeof record>;
+
+const envelope = z.discriminatedUnion("ok", [
+  z.object({ ok: z.literal(true), data: z.unknown() }),
+  z.object({ ok: z.literal(false), message: z.string(), code: z.string() }),
+]);
+
+export async function research<K extends ResearchOperation, T>(
+  tool: K,
+  input: z.input<(typeof operations)[K]>,
+  schema: z.ZodType<T>,
+  signal?: AbortSignal,
+): Promise<T> {
+  const { token } = await connectAnalysis();
+  const timeout = AbortSignal.timeout(60_000);
+  const response = await fetch("/api/research", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "x-riverline-session": token },
+    body: JSON.stringify({ tool, input }),
+    signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
+  });
+  const reply = envelope.safeParse(await response.json());
+  if (!reply.success) throw Error("未收到研究服务的有效回执。");
+  if (!reply.data.ok) throw Error(reply.data.message || reply.data.code);
+  const parsed = schema.safeParse(reply.data.data);
+  if (!parsed.success) throw Error("回执字段与工作台不一致，请检查研究服务版本。");
+  return parsed.data;
+}
+
+export function message(error: unknown) {
+  return error instanceof TypeError || error instanceof DOMException
+    ? "研究服务暂时无法连接，请重试。"
+    : error instanceof Error ? error.message : "研究请求失败，请重试。";
+}

@@ -50,6 +50,7 @@ export const studyMeta = z.object({
   contextId: studyDigest,
   scope: z.enum(["complete-subtree", "complete-tree"]),
   mode: z.enum(["fixed-policy", "response", "equilibrium"]),
+  strategyEncoding: z.string().max(96).optional(),
   nodeLock: lockSummary.optional(),
   quality: z.object({ solution: lockSummary.optional() }).optional(),
   units: z.object({
@@ -62,6 +63,14 @@ export const studyMeta = z.object({
   game: z.object({ board, paidBb: z.tuple([mass, mass]) }),
   spec: z.object({ stack: z.number().int().positive() }).optional(),
   provenance: z.object({
+    referenceStudyId: studyDigest.optional(),
+    referencePolicy: z.enum(["exact", "decoded"]).optional(),
+    referenceEncoding: z.string().max(96).optional(),
+    targetCbb: mass.nullish(),
+    halfCbb: mass.nullish(),
+    absoluteReach: fraction.optional(),
+    referenceRoot: path.optional(),
+    referencePath: path.optional(),
     prefix: path.optional(),
     nodes: z.number().int().positive(),
     algorithm: z.string().optional(),
@@ -134,4 +143,27 @@ export const studyRange = z.object({
 });
 export type StudyMeta = z.infer<typeof studyMeta>;
 export type StudyNode = z.infer<typeof studyNode>;
+
+export function lockReference(
+  meta: Pick<StudyMeta, "scope" | "strategyEncoding">,
+  managed: boolean,
+) {
+  const encoding =
+    meta.strategyEncoding ??
+    (meta.scope === "complete-subtree" ? "explicit" : "unknown");
+  const decoded =
+    encoding === "river-positive-simplex/1" ||
+    encoding === "river-positive-simplex/2";
+  const exact =
+    encoding === "raw-average-fp32" ||
+    (!meta.strategyEncoding && meta.scope === "complete-subtree");
+  const policy = !managed
+    ? "unsupported"
+    : decoded
+      ? "decoded"
+      : exact
+        ? "exact"
+        : "unsupported";
+  return { policy, encoding, requiresOptIn: policy === "decoded" } as const;
+}
 export type StudyRow = z.infer<typeof row>;

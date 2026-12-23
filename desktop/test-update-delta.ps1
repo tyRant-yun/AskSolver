@@ -1,8 +1,9 @@
 # PowerShell 7 / Windows. Optional paired clean stages contain payload + BuildPin.cs.
 # Keys, versions and user data are disposable, never a release or live installation.
-param([string]$BeforeStage,[string]$AfterStage,[ValidateRange(0,1000)][int]$Mbps=0)
+param([string]$BeforeStage,[string]$AfterStage,[ValidateRange(0,1000)][int]$Mbps=0,[switch]$LargeFixture)
 $ErrorActionPreference='Stop'
 if ([bool]$BeforeStage -ne [bool]$AfterStage) {throw 'Provide both stages or neither'}
+if ($BeforeStage -and $LargeFixture) {throw 'LargeFixture requires synthetic stages'}
 $root=(Resolve-Path "$PSScriptRoot\..").Path
 $test=Join-Path $root ('target/u-'+[guid]::NewGuid().ToString('N').Substring(0,12))
 $null=New-Item -ItemType Directory -Path $test
@@ -26,6 +27,7 @@ try {
   $delta=Join-Path $PSScriptRoot 'UpdateDelta.cs'
   $defines='/define:RIVERLINE_UPDATES,RIVERLINE_PRODUCT,RIVERLINE_COMPACT_TRIAL,RIVERLINE_PARALLEL_CPU,RIVERLINE_UPDATE_TEST'
   $common=@('/nologo','/codepage:65001','/platform:x64','/reference:System.Windows.Forms.dll','/reference:System.Web.Extensions.dll',$defines)
+  $compression=if($LargeFixture){[IO.Compression.CompressionLevel]::NoCompression}else{[IO.Compression.CompressionLevel]::Optimal}
   foreach($i in 1,2) {
     $dir=Join-Path $test "build$i"
     $payload=Join-Path $dir 'payload'
@@ -50,9 +52,14 @@ try {
         [IO.File]::WriteAllText("$payload/$file","fixture $i")
       }
       if($i -eq 1) { [IO.File]::WriteAllText("$payload/obsolete","deleted") }
+      if($LargeFixture) {
+        # Change one large stored entry so even the delta needs a nine-digit length.
+        $file=[IO.File]::Create("$payload/large.bin")
+        try { $file.SetLength(100000000); $file.WriteByte($i) } finally { $file.Dispose() }
+      }
     }
     $zip=Join-Path $dir 'Riverline-win-x64.zip'
-    [IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+    [IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,$compression,$false)
     $binding=@{serial=$i;sha256=(Get-Digest $zip);anchor=(Get-Digest $anchor)}
     [IO.File]::WriteAllText("$zip.build.json",($binding|ConvertTo-Json -Compress))
     $sign=@($tool,'sign',$key,$i,"$test/release$i","v0.0.$i",$zip,$anchor)
@@ -61,6 +68,8 @@ try {
   }
   Remove-Item -LiteralPath $key
   $base="$test/release1/Riverline-win-x64.zip"
+  if($LargeFixture -and ((Get-Item $base).Length -lt 100000000 -or
+      (Get-Item "$test/release2/Riverline-win-x64.delta").Length -lt 100000000)) {throw 'Expected large base and patch'}
   $pin=Join-Path $test 'BasePin.cs'
   [IO.File]::WriteAllText($pin,('internal static class DesktopPayloadPin { internal const string Sha256="'+(Get-Digest $base)+'"; }'))
   $runner=Join-Path $test 'test.exe'

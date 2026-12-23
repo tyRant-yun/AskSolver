@@ -1,0 +1,139 @@
+import { z } from "zod";
+import {
+  agentConfig,
+  outcome,
+  taskState,
+  type AgentConfig,
+  type Exchange,
+  type Outcome,
+} from "../../../contracts/research-agent";
+import { connectAnalysis } from "./client";
+import { target, type PresentationCommand } from "./presentation";
+import type { Focus } from "./research-focus";
+
+export type Display = {
+  current: () => Focus | null;
+  show: (
+    command: PresentationCommand,
+    signal: AbortSignal,
+  ) => Promise<Focus | null>;
+};
+const event = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("display"), command: target }),
+  z.object({ type: z.literal("progress"), text: z.string() }),
+  z.object({ type: z.literal("error"), message: z.string() }),
+  z.object({ type: z.literal("done"), result: outcome }),
+]);
+async function post(input: unknown, signal: AbortSignal) {
+  const { token } = await connectAnalysis();
+  const r = await fetch("/api/research/agent", {
+    method: "POST",
+    mode: "same-origin",
+    redirect: "error",
+    signal,
+    headers: {
+      "Content-Type": "application/json",
+      "x-riverline-session": token,
+    },
+    body: JSON.stringify(input),
+  });
+  if (!r.ok) throw Error("当前桌面无法使用研究助手，请检查会话。");
+  return r;
+}
+async function control(input: unknown) {
+  const r = await post(input, AbortSignal.timeout(20000));
+  const data = z
+    .discriminatedUnion("ok", [
+      z.object({ ok: z.literal(true), data: z.unknown() }),
+      z.object({ ok: z.literal(false), message: z.string() }),
+    ])
+    .parse(await r.json());
+  if (!data.ok) throw Error(data.message);
+  return data.data;
+}
+export async function confirmAgent(id: string, acceptDecoded: boolean) {
+  return taskState.parse(
+    await control({ action: "confirm", id, acceptDecoded }),
+  );
+}
+export async function jobState(jobId: string) {
+  return taskState.parse(await control({ action: "status", jobId }));
+}
+export async function rejectAgent(id: string) {
+  await control({ action: "reject", id });
+}
+const labels: Record<string, string> = {
+  "theory.lookup": "查阅本地扑克理论",
+  "view.show": "正在展示研究节点",
+  "node.inspect": "读取节点",
+  "study.list": "查找研究档案",
+  "view.current": "核对当前选择",
+  "combo.inspect": "查询具体手牌",
+  "range.report": "读取到达范围",
+  "chance.report": "分析公共牌",
+  "range.preview": "预览范围",
+  "combo.contributions": "核对 EV 构成",
+  "constraint.preview": "预览 Node Lock",
+  "solve.preview": "预检求解成本",
+  "node.compare": "对照研究",
+  "job.get": "核对作业",
+  "job.list": "读取作业",
+  "job.cancel": "准备取消确认",
+};
+export async function askAgent(
+  input: {
+    config: AgentConfig;
+    focus: Focus | null;
+    question: string;
+    resultJobId?: string;
+    history: Exchange[];
+    memory?: string;
+    digest?: string;
+  },
+  signal: AbortSignal,
+  progress: (text: string) => void,
+  display: Display,
+): Promise<Outcome> {
+  if (!agentConfig.safeParse(input.config).success)
+    throw Error("请检查模型设置和接口地址");
+  const turn = crypto.randomUUID();
+  let expected = input.focus;
+  const response = await post({ ...input, turn }, signal);
+  if (
+    !response.body ||
+    !response.headers.get("content-type")?.includes("ndjson")
+  )
+    throw Error("请检查问题长度与模型设置。");
+  const stream = response.body.pipeThrough(new TextDecoderStream()).getReader();
+  let buffer = "";
+  try {
+    while (true) {
+      const next = await stream.read();
+      if (next.done) throw Error("研究连接中断，请检查网络后重试。");
+      buffer += next.value;
+      let end;
+      while ((end = buffer.indexOf("\n")) >= 0) {
+        const record = event.safeParse(JSON.parse(buffer.slice(0, end)));
+        buffer = buffer.slice(end + 1);
+        if (!record.success) throw Error("桌面返回未知消息。");
+        const e = record.data;
+        if (e.type === "error") throw Error(e.message);
+        if (e.type === "done") return e.result;
+        if (e.type === "progress") {
+          progress(labels[e.text] ?? e.text);
+          continue;
+        }
+        // A late model command must not take over a different user-selected node.
+        const focus =
+          JSON.stringify(display.current()) === JSON.stringify(expected)
+            ? await display.show(e.command, signal)
+            : null;
+        signal.throwIfAborted();
+        if (focus) expected = focus;
+        await control({ action: "ack", turn, id: e.command.id, focus });
+      }
+    }
+  } finally {
+    await stream.cancel().catch(() => undefined);
+  }
+}

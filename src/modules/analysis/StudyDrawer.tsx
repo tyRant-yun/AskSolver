@@ -38,6 +38,8 @@ export function StudyDrawer({
       className="study-drawer"
       aria-label={label}
       onCancel={(e) => {
+        // Escape in a nested dialog (e.g. AI access) dismisses only that dialog.
+        if (e.target !== e.currentTarget) return;
         e.preventDefault();
         onClose();
       }}

@@ -15,18 +15,23 @@ import {
   evPercent,
 } from "./EvOutcomeCharts";
 import { comboKey } from "./workbench-data";
+import { usePresentationResult, type Presentation } from "./presentation";
+import { usePublishFocus, type Focus } from "./research-focus";
 import "./compact-ev-report.css";
 
 type Report = { value: OfflineEvBreakdown } | { error: string };
 type Sort = "totalEv" | "ownReachWeight";
 
 export function CompactEvReport({
+  presentation,
+  position,
   id,
   path,
   seat,
   rows,
   focused,
   inspect,
+  selectHand,
 }: {
   id: string;
   path: string;
@@ -34,6 +39,9 @@ export function CompactEvReport({
   rows: OfflineTurnRow[];
   focused?: string;
   inspect: (combo: string) => void;
+  selectHand: (hand: string) => void;
+  presentation?: Presentation;
+  position?: Omit<Focus, "panel">;
 }) {
   const [attempt, setAttempt] = useState(0);
   const [response, setResponse] = useState<{
@@ -41,9 +49,9 @@ export function CompactEvReport({
     report: Report;
   }>();
   const [mode, setMode] = useState<"table" | "matrix">("table");
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(presentation?.combo ?? "");
   const [hand, setHand] = useState("");
-  const [expanded, setExpanded] = useState("");
+  const [expanded, setExpanded] = useState(comboKey(presentation?.combo ?? ""));
   const [sort, setSort] = useState<{ by: Sort; descending: boolean }>({
     by: "totalEv",
     descending: true,
@@ -173,6 +181,41 @@ export function CompactEvReport({
       : value && !model
         ? "EV 构成与当前节点的可达组合不一致。"
         : undefined;
+  const requested = presentation?.combo && comboKey(presentation.combo);
+  const inspected = position?.combo && comboKey(position.combo);
+  const detail =
+    mode === "table" &&
+    inspected &&
+    (expanded === inspected || (focused && comboKey(focused) === inspected))
+      ? visible?.find((row) => row.key === inspected)
+      : undefined;
+  const selectedHand = hand || position?.hand;
+  const visibleHand =
+    mode === "table" && selectedHand && visible?.some((row) => row.hand === selectedHand)
+      ? selectedHand
+      : undefined;
+  usePublishFocus(
+    position && model
+      ? {
+          ...position,
+          panel: "ev",
+          hand: detail?.hand ?? visibleHand,
+          combo: detail?.combo,
+        }
+      : null,
+  );
+  usePresentationResult(
+    presentation,
+    !report
+      ? undefined
+      : !!visible?.length &&
+          mode === "table" &&
+          (!requested ||
+            (expanded === requested &&
+              visible[0].key === requested &&
+              !!focused &&
+              comboKey(focused) === requested)),
+  );
   const resetScroll = () => scroll.current?.scrollTo({ top: 0 });
   const sortColumn = (by: Sort) => {
     setSort((last) => ({ by, descending: last.by !== by || !last.descending }));
@@ -272,6 +315,7 @@ export function CompactEvReport({
                       disabled={!group}
                       aria-label={label + " EV 构成"}
                       onClick={() => {
+                        selectHand(label);
                         setHand(label);
                         setSearch("");
                         setExpanded("");

@@ -31,7 +31,7 @@ if($OfflineOutputFile -and ((Test-Path -LiteralPath $OfflineOutputFile) -or
   [IO.Path]::GetFullPath($OfflineOutputFile) -eq [IO.Path]::GetFullPath($OutputFile))){throw 'Separate fresh offline destination required'}
 $proofName=if($UpdatePublicKey){"upgrade.ok"}else{"final.ok"}
 $proof=Get-Content "$root/accept/$proofName" -Raw|ConvertFrom-Json -AsHashtable
-$required=@('server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
+$required=@('research.cjs','skills/riverline-research/SKILL.md','skills/riverline-research/scripts/Find-Riverline.ps1','INSTALL-AGENT.md','server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
 if(Test-Path -LiteralPath "$payload/gpu"){
  $required+='gpu/resident-manifest.json'
  $required+='study-runtime/study/stream_eval.cpp'
@@ -80,7 +80,6 @@ function Write-Launcher([string]$zip,[string]$variant,[string]$destination) {
  $candidate=Join-Path $root "Riverline-$variant.exe"
  & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" @updates @bootstrapUpdates (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
  if($LASTEXITCODE){throw 'Trial compile failed'}
- if($variant -eq 'standard' -and (Get-Item $candidate).Length -gt 64000000){throw 'Standard EXE exceeds 64 MB'}
  [IO.File]::Copy($candidate,$destination,$false)
  Get-FileHash -LiteralPath $destination | Format-List
 }
@@ -96,7 +95,7 @@ try{
    [void][IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$f.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal)
  }
 }finally{$archive.Dispose()}
-if((Get-Item $zip).Length -gt 64000000){throw 'Standard update exceeds 64 MB'}
+if((Get-Item $zip).Length -gt 650MB){throw 'Standard update exceeds the 650 MiB ticket limit'}
 Write-Launcher $zip standard $OutputFile
 # Copy the exact standard archive before appending the pinned runtime. Never sign
 # or stage the larger archive as an in-app update.

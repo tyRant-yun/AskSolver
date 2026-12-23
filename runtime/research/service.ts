@@ -1,0 +1,407 @@
+import {theory} from "./theory.ts";
+import type { z } from "zod";
+import {
+  operations,
+  readOperations,
+  researchVersion,
+  type ResearchOperation,
+  type ResearchReply,
+} from "../../contracts/research.ts";
+import type { OfflineStudies } from "../analysis/offline-study.ts";
+import { observations, problem, type Cpu } from "./observe.ts";
+import { sharedView, viewEvidence } from "./context.ts";
+import { tutor } from "./tutor.ts";
+import { embeddedAgent, type LocalView } from "./embedded.ts";
+import { presentation } from "./presentation.ts";
+import { researchAccess } from "./access.ts";
+import { rangePreview } from "./model.ts";
+import { lockService } from "./lock.ts";
+
+export function researchService(
+  studies: OfflineStudies,
+  allowed: () => boolean,
+  cpu?: Cpu,
+) {
+  const access = researchAccess();
+  const viewer = presentation();
+  const read = observations(studies, cpu);
+  const context = sharedView();
+  const evidence = viewEvidence(read);
+  let locks: ReturnType<typeof lockService> | undefined;
+  let recoveryFailed = false;
+  if (cpu?.lockSource) {
+    try {
+      locks = lockService(cpu, allowed);
+    } catch {
+      // Preserve the journal for recovery and keep unaffected study readers usable.
+      recoveryFailed = true;
+      console.warn(
+        "Research compute disabled: unable to recover local experiments.",
+      );
+    }
+  }
+  async function invoke(
+    tool: ResearchOperation,
+    raw: unknown,
+    compute: boolean,
+    local?: LocalView,
+  ) {
+    if (!Object.hasOwn(operations, tool))
+      throw problem("UNKNOWN_TOOL", "未知研究操作");
+    if (!allowed() || (!compute && !readOperations.has(tool)))
+      throw problem("INFORMATION_RESTRICTED", "当前授权不允许执行此操作");
+    function parse<K extends ResearchOperation>(key: K) {
+      const input = operations[key].safeParse(raw);
+      if (!input.success)
+        throw problem(
+          "INVALID_INPUT",
+          "请检查参数 " + input.error.issues[0].path.join("."),
+        );
+      return input.data as z.infer<(typeof operations)[K]>;
+    }
+    switch (tool) {
+      case "theory.lookup":return theory(parse(tool).topic);
+      case "capabilities.get":
+        parse(tool);
+        return {
+          version: researchVersion,
+          permissions: compute ? "compute" : "read",
+          recoveryFailed,
+          context: { sharing: local ? !!local.focus : context.live() },
+          presentation: {
+            active: !!local || viewer.live(),
+            panels: ["strategy", "ev", "report"],
+            confirmation: "shown",
+          },
+          solve:
+            locks && compute
+              ? {
+                  seats: ["OOP", "IP"],
+                  streetOrder: ["flop", "turn", "river"],
+                  engine: "compact-cpu",
+                  amount: "bb",
+                  bet: "percent of pot",
+                  maxSeconds: 600,
+                  maxRounds: 1000,
+                  threads: cpu?.threadLimit,
+                }
+              : null,
+          operations: [
+            ...readOperations,
+            ...(compute && locks
+              ? Object.keys(operations).filter(
+                  (k) => !readOperations.has(k as ResearchOperation),
+                )
+              : []),
+          ],
+          lock: locks
+            ? {
+                street: "river",
+                source:
+                  "managed river window, inspect node.lockReference first",
+                referencePolicy: {
+                  exact: "omit referencePolicy",
+                  decoded:
+                    "explicit opt-in: referencePolicy=decoded. Uses the archived decoded policy only.",
+                  unsupported: "read only",
+                },
+                maxRounds: 1000,
+                maxPairCells: 20000000,
+                previewSeconds: 900,
+              }
+            : null,
+          units: {
+            actionAmount: "cbb",
+            ev: "node-display-bb",
+            quality: "centred-bb",
+            eq: "fraction",
+            frequencies: "fraction",
+            deltaPp: "percentage points",
+          },
+        };
+      case "study.list": {
+        const q = parse(tool);
+        return read.list(q.offset, q.limit);
+      }
+      case "view.current":
+        parse(tool);
+        if (local) {
+          if (!local.focus)
+            throw problem("VIEW_UNAVAILABLE", "没有已选研究节点");
+          return { focus: local.focus, ...(await evidence(local.focus)) };
+        }
+        return context.current(evidence);
+      case "node.inspect": {
+        const q = parse(tool);
+        return (await read.inspect(q.studyId, q.path)).observation;
+      }
+      case "view.show": {
+        const q = parse(tool);
+        const owner = local ? "" : viewer.current();
+        const { observation: n } = await read.inspect(q.studyId, q.path);
+        const study = "study-" + q.studyId;
+        let selected: { seat?: 0 | 1; combo?: string } = {};
+        if (q.panel === "report") {
+          if (
+            n.kind !== "chance" ||
+            q.seat !== undefined ||
+            q.combo !== undefined
+          )
+            throw problem(
+              "REPORT_UNAVAILABLE",
+              "公共牌报告需要发牌节点，请省略席位和手牌",
+            );
+        } else {
+          if (
+            n.kind !== "decision" ||
+            n.actor === null ||
+            !n.absoluteReach ||
+            (q.seat !== undefined && q.seat !== n.actor) ||
+            (q.panel === "ev" && n.board.length < 4)
+          )
+            throw problem(
+              "REPORT_UNAVAILABLE",
+              "请选择可达决策节点的行动席，EV 构成仅支持转牌与河牌",
+            );
+          selected = { seat: n.actor };
+          if (q.combo) {
+            const { report } = await read.inspect(q.studyId, q.path, n.actor);
+            const reversed = q.combo.slice(2) + q.combo.slice(0, 2);
+            const row = report?.rows.find(
+              (r) => r.combo === q.combo || r.combo === reversed,
+            );
+            if (!row?.jointMass)
+              throw problem("COMBO_NOT_FOUND", "此组合缺少有效到达");
+            selected.combo = row.combo;
+          }
+        }
+        const initialPath = await studies.researchIndices(q.studyId, q.path);
+        if (!allowed() || (!local && !access.enabled()))
+          throw problem("INFORMATION_RESTRICTED", "演示授权已关闭");
+        const comparison = async () => {
+          const { referenceStudyId, referenceRoot } = n.source;
+          const actor = n.actor;
+          if (
+            !referenceStudyId ||
+            !referenceRoot ||
+            q.path.length !== 0 ||
+            q.panel !== "strategy" ||
+            actor === null
+          )
+            return;
+          try {
+            const { before, after } = await read.compare(
+              referenceStudyId,
+              referenceRoot,
+              q.studyId,
+              q.path,
+            );
+            const beforeEv = before.ev[actor],
+              afterEv = after.ev[actor];
+            if (
+              before.frequencies &&
+              after.frequencies &&
+              beforeEv !== null &&
+              afterEv !== null
+            )
+              return {
+                actions: n.actions,
+                before: before.frequencies,
+                after: after.frequencies,
+                seat: actor,
+                beforeEv,
+                afterEv,
+              };
+          } catch (e) {
+            if (
+              !(
+                e instanceof Error &&
+                "code" in e &&
+                (e.code === "STUDY_NOT_FOUND" || e.code === "INCOMPARABLE")
+              )
+            )
+              throw e;
+          }
+        };
+        const diff = await comparison();
+        const target = {
+          study,
+          initialPath,
+          panel: q.panel,
+          ...selected,
+          comparison: diff,
+        };
+        const shown = local
+          ? await local.show(target, q.path)
+          : await viewer.show(owner, target);
+        return {
+          ...shown,
+          referenceComparison: !!diff,
+          evidence: { ...n.evidence, ...selected },
+          board: n.board,
+          actions: n.actions,
+        };
+      }
+      case "range.preview":
+        return rangePreview(parse(tool));
+      case "node.locate":
+      case "chance.report":
+      case "combo.contributions": {
+        const q = parse(tool);
+        const { observation: node } = await read.inspect(q.studyId, q.path);
+        const path = await studies.researchIndices(q.studyId, q.path);
+        const key = "study-" + q.studyId;
+        if (tool === "node.locate")
+          return {
+            evidence: node.evidence,
+            board: node.board,
+            actions: node.actions,
+            route:
+              "/solver/real?offlineProfile=solutions&offlineStudy=" +
+              key +
+              (path ? "&offlinePath=" + path : ""),
+          };
+        if ("combo" in q) {
+          if (
+            node.board.length < 4 ||
+            node.actor !== q.seat ||
+            node.kind !== "decision" ||
+            !node.absoluteReach
+          )
+            throw problem(
+              "REPORT_UNAVAILABLE",
+              "需要转牌或河牌的可达决策节点与行动席",
+            );
+          const { report } = await read.inspect(q.studyId, q.path, q.seat);
+          const row = report?.rows.find(
+            (r) =>
+              r.combo === q.combo ||
+              r.combo === q.combo.slice(2) + q.combo.slice(0, 2),
+          );
+          if (!row?.jointMass)
+            throw problem("COMBO_NOT_FOUND", "此组合缺少有效到达");
+          const result = await studies.report(
+            key,
+            path,
+            "contributions",
+            q.seat,
+            row.combo,
+          );
+          return { node, seat: q.seat, combo: row.combo, result };
+        }
+        if (node.kind !== "chance")
+          throw problem("REPORT_UNAVAILABLE", "请先走到发牌节点");
+        return {
+          node,
+          result: await studies.report(key, path, "chance", null, null),
+        };
+      }
+      case "range.report":
+      case "combo.inspect": {
+        const q = parse(tool);
+        const { observation: node, report } = await read.inspect(
+          q.studyId,
+          q.path,
+          q.seat,
+        );
+        if (!report) throw problem("REPORT_UNAVAILABLE", "无法读取该范围");
+        if ("combo" in q) {
+          const rev = q.combo.slice(2) + q.combo.slice(0, 2);
+          const row = report.rows.find(
+            (r) => r.combo === q.combo || r.combo === rev,
+          );
+          if (!row) throw problem("COMBO_NOT_FOUND", "该范围没有此组合");
+          return {
+            node,
+            seat: q.seat,
+            ...row,
+            evidence: { ...node.evidence, combo: row.combo },
+          };
+        }
+        return {
+          node,
+          seat: q.seat,
+          jointMass: report.jointMass,
+          classes: report.classes,
+        };
+      }
+      case "node.compare": {
+        const q = parse(tool);
+        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath);
+      }
+    }
+    if (recoveryFailed)
+      throw problem(
+        "RECOVERY_FAILED",
+        "实验记录无法恢复，已暂停计算。请保留原记录并检查磁盘或备份。",
+      );
+    if (!locks)
+      throw problem("LOCK_UNAVAILABLE", "未安装支持 Node Lock 的 CPU 模块");
+    switch (tool) {
+      case "solve.preview":
+        return locks.solvePreview(parse(tool));
+      case "solve.submit":
+        return locks.submit(parse(tool));
+      case "constraint.preview":
+        return locks.preview(parse(tool));
+      case "experiment.submit":
+        return locks.submit(parse(tool));
+      case "job.get": {
+        const job = locks.jobs.get(parse(tool).jobId);
+        if (job.plan && job.status === "running")
+          return { ...job, progress: cpu?.researchProgress(job.jobId) };
+        return job;
+      }
+      case "job.cancel":
+        return locks.jobs.cancel(parse(tool).jobId);
+      case "job.list":
+        parse(tool);
+        return locks.jobs.list();
+    }
+  }
+  async function call(
+    tool: string,
+    raw: unknown,
+    compute: boolean,
+    local?: LocalView,
+  ): Promise<ResearchReply> {
+    try {
+      const data = await invoke(tool as ResearchOperation, raw, compute, local);
+      if (!allowed())
+        throw problem("INFORMATION_RESTRICTED", "当前不可使用研究服务");
+      return { ok: true, data };
+    } catch (e) {
+      if (
+        e instanceof Error &&
+        "code" in e &&
+        typeof e.code === "string" &&
+        /^(?:VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
+          e.code,
+        ) &&
+        !/[A-Za-z]:[\\/]/.test(e.message)
+      )
+        return { ok: false, code: e.code, message: e.message };
+      return {
+        ok: false,
+        code: "RESEARCH_FAILED",
+        message: "无法读取该研究或执行操作，请核对档案、路径及运行状态",
+      };
+    }
+  }
+  const agent = embeddedAgent(call, allowed);
+  return {
+    access,
+    context,
+    viewer,
+    call,
+    agent,
+    tutor: tutor(evidence, allowed),
+    async close() {
+      agent.close();
+      viewer.reset();
+      context.reset();
+      access.close();
+      await locks?.close();
+    },
+  };
+}

@@ -1,6 +1,9 @@
 import { UpdateActions } from "../../app/DesktopUpdates";
 import { useBeforeWorkspaceLeave } from "../../app/ProductShell";
+import { ResearchFrame } from "./ResearchFrame";
+import { trial } from "./compact-api";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
+import { ResearchPresentation } from "./ResearchPresentation";
 import { readAttributionPages } from "./attribution-pages";
 import { StudyEditor } from "./StudyEditor";
 import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
@@ -314,12 +317,22 @@ function replaceStudyLocation(
 
 export function RealAnalysisPage() {
   const route = useLocation();
+  if (!trial || route.pathname !== "/solver/real") return <ResearchRoute />;
+  return <ResearchFrame key={new URLSearchParams(route.search).get("presentation")==="1"?"external":"local"}><ResearchRoute /></ResearchFrame>;
+}
+function ResearchRoute() {
+  const route = useLocation();
   const archiveUrl = new URLSearchParams(route.search);
+  if (
+    route.pathname === "/solver/real" &&
+    archiveUrl.get("presentation") === "1"
+  )
+    return <ResearchPresentation />;
   const archiveStudy = archiveUrl.get("offlineStudy");
   if (archiveStudy && route.pathname === "/solver/real") {
     return (
       <ArchiveWorkspace
-        key={route.search}
+        workspaceKey={route.search}
         study={archiveStudy}
         profile={archiveUrl.get("offlineProfile")}
         initialPath={archiveUrl.get("offlinePath")}

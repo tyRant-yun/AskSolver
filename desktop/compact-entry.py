@@ -43,6 +43,8 @@ def validate(path, digest, *, fresh=False):
                      targetMet=None if target is None else pct <= target)
         return dict(board=root["board"], gameId=meta["gameId"], nodes=p["nodes"],
                     source=backend, scoreSource=p.get('scoreSource'),
+                    strategyEncoding=meta.get("strategyEncoding"),
+                    targetCbb=p.get("targetCbb"),
                     solverTargetMet=p.get('solverTargetMet'),
                     rounds=p.get("rounds"), bits=p.get("bits"), halfCbb=p.get("halfCbb"),
                     targetMet=p.get("targetMet"), stop=p.get("stop"),

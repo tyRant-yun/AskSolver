@@ -1,0 +1,26 @@
+import { z } from "zod";
+import { exchange, taskState } from "./research-agent.ts";
+export const savedTurn = exchange
+  .extend({
+    source: z.string().max(180),
+    snapshot: z.string().max(300),
+    location: z.string().max(1200).optional(),
+    steps: z.array(z.string().max(100)).max(30),
+    task: taskState.optional(),
+  })
+  .strict();
+export const conversation = z.strictObject({
+  id: z.uuid(),
+  title: z.string().trim().min(1).max(100),
+  updated: z.number().int().nonnegative(),
+  turns: z.array(savedTurn).max(300),
+});
+export const notebook = z.strictObject({
+  revision: z.number().int().nonnegative(),
+  memory: z.string().max(3000),
+  useMemory: z.boolean(),
+  chats: z.array(conversation).max(80),
+});
+export type Notebook = z.infer<typeof notebook>;
+export type Conversation = z.infer<typeof conversation>;
+export type SavedTurn = z.infer<typeof savedTurn>;

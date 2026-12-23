@@ -78,7 +78,11 @@ export function managedStudies(data: string) {
       .parse(json(catalog));
     for (const row of rows) records.set(row.receipt.manifestSha256, row);
   }
-  const persist = () => write(catalog, [...records.values()]);
+  let revision = randomUUID();
+  const persist = () => {
+    write(catalog, [...records.values()]);
+    revision = randomUUID();
+  };
   const file = (id: string) => join(library, studyDigest.parse(id) + ".rls");
   const status = (r: Entry) => {
     try {
@@ -100,6 +104,7 @@ export function managedStudies(data: string) {
     }
   };
   const list = () => ({
+    revision,
     home,
     cap,
     entries: [...records.values()]
@@ -236,6 +241,7 @@ export function managedStudies(data: string) {
   return {
     home,
     library,
+    revision: () => revision,
     list,
     publish,
     publishGpu(id: string, raw: unknown, title: string) {
@@ -244,6 +250,21 @@ export function managedStudies(data: string) {
       resumePublication();
     },
     manage,
+    assessment(id: string) {
+      const entry = records.get(id);
+      if (!entry || entry.trash) return null;
+      // Project only known desktop quality fields. Never expose catalog paths.
+      const info = entry.receipt;
+      if (typeof info.targetMet !== "boolean" && typeof info.halfCbb !== "number") return null;
+      return {
+        targetMet: typeof info.targetMet === "boolean" ? info.targetMet : null,
+        audited: info.audited === true,
+        scoreSource: info.scoreSource === "physical" || info.scoreSource === "training" ? info.scoreSource : null,
+        halfCbb: typeof info.halfCbb === "number" ? info.halfCbb : null,
+        targetCbb: typeof info.targetCbb === "number" ? info.targetCbb : null,
+        rounds: typeof info.rounds === "number" ? info.rounds : null,
+      };
+    },
     find(key: string) {
       const id = key.replace(/^study-/, ""),
         entry = records.get(id);

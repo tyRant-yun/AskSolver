@@ -120,6 +120,10 @@ export function compactTrial(config: TrialPin, data: string) {
     threads?: number;
     bits?: number;
   };
+  type Publication = {
+    jobId: string;
+    verify: (raw: unknown) => Record<string, unknown>;
+  };
   let reading = false, gpuWriting = false;
   let active = false,
     current = "",
@@ -171,11 +175,11 @@ export function compactTrial(config: TrialPin, data: string) {
       child.stdin.end(JSON.stringify(request));
     });
   }
-  async function job(req: Job, upload?: IncomingMessage) {
+  async function job(req: Job, upload?: IncomingMessage, publication?: Publication) {
     if (active) fail("请等待当前作业结束");
-    const id = randomUUID(),
+    const id = publication ? z.string().uuid().parse(publication.jobId) : randomUUID(),
       work = folder(join(jobs, id)),
-      temp = join(library, id + ".pending");
+      temp = join(library, id + (publication ? ".rls" : ".pending"));
     active = true;
     current = work;
     state = { stage: "planning", id, name: req.name, roundsLimit: req.rounds };
@@ -208,7 +212,15 @@ export function compactTrial(config: TrialPin, data: string) {
         state = { ...state, stage: "planned" };
         return state;
       }
-      if (result.stage !== "saved") fail("计算尚未完成");
+      if (result.stage !== "saved" || req.action === "plan") fail("计算尚未完成");
+      if (publication) {
+        // Use the managed library's resumable rename + catalog transaction.
+        const receipt = publication.verify(result.receipt);
+        const key = studyDigest.parse(receipt.manifestSha256);
+        catalog.publishGpu(id, { ...receipt, jobId: id }, req.name);
+        state = { ...state, stage: "saved", key, receipt };
+        return state;
+      }
       const receipt = catalog.publish(
         temp,
         result.receipt,
@@ -241,8 +253,32 @@ export function compactTrial(config: TrialPin, data: string) {
     } finally {
       current = "";
       active = false;
-      rmSync(temp, { force: true });
+      if (!publication || !existsSync(join(home, "gpu-publish.json")))
+        rmSync(temp, { force: true });
       rmSync(work, { recursive: true, force: true, maxRetries: 3 });
+    }
+  }
+  async function research(
+    input: z.input<typeof settings>,
+    signal: AbortSignal,
+    publication?: Publication,
+  ) {
+    signal.throwIfAborted();
+    if (active) throw Object.assign(Error("请等待当前作业结束"), { code: "BUSY" });
+    if (input.threads > threadLimit)
+      throw Object.assign(Error("线程数超过 CPU 引擎上限 " + threadLimit), { code: "RESOURCE_LIMIT" });
+    const params = settings.safeParse(input);
+    if (!params.success)
+      throw Object.assign(Error("请检查求解参数和目标误差"), { code: "INVALID_INPUT" });
+    signal.addEventListener("abort", cancel, { once: true });
+    try {
+      return await job(
+        { ...params.data, action: publication ? "run" : "plan" },
+        undefined,
+        publication,
+      );
+    } finally {
+      signal.removeEventListener("abort", cancel);
     }
   }
   async function request(req: IncomingMessage) {
@@ -267,7 +303,7 @@ export function compactTrial(config: TrialPin, data: string) {
       if (text.length > 320000) fail("请求过大");
     }
     const r = JSON.parse(text);
-    if (r.action === "list") return list();
+    if (r.action === "list") return r.ifRevision === catalog.revision() ? null : list();
     if (r.action === "folder") {
       const child = spawn(
         join(process.env.SystemRoot!, "explorer.exe"),
@@ -339,8 +375,28 @@ export function compactTrial(config: TrialPin, data: string) {
   }
   return {
     request,
+    threadLimit,
+    research,
+    researchProgress(jobId: string) {
+      if (!active || state.id !== jobId) return undefined;
+      // Never forward raw worker events, diagnostics or local file paths.
+      const count = (v: unknown) =>
+        typeof v === "number" || (typeof v === "string" && /^\d+$/.test(v))
+          ? Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : undefined
+          : undefined;
+      const stage = ["planning", "running", "quality", "iteration", "check", "saving",
+        "verifying", "replaying", "publishing"].includes(state.stage) ? state.stage : "running";
+      return {
+        stage,
+        iteration: count(state.data?.iteration),
+        roundsLimit: count(state.roundsLimit),
+        ...(stage === "saving" ? { done: count(state.done), total: count(state.total) } : {}),
+      };
+    },
     host,
+    lockSource: dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined,
     catalog,
+    busy: () => active,
     acquire(dir: string) {
       if (active) throw Error("CUDA_BUSY");
       gpuWriting = active = true;

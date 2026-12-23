@@ -1,0 +1,147 @@
+# 通过 CLI 或 MCP 研究本机解
+
+在 Riverline 桌面工作台开启本机研究授权，并保持桌面运行。第一次使用建议选 `read`，先定位真实研究档和节点。范围预览可只读。求解预检、约束预览、提交、查询作业和取消都需要 `compute`。服务端会再次检查权限和研究档是否适用。
+
+## 接入
+
+在包含 `research.cjs` 的目录中运行以下命令。源码环境用 Node 24 或更高版本，在仓库根目录以 `node --import tsx runtime/agent/cli.ts` 代替 `.\node.exe research.cjs`。
+
+```powershell
+.\node.exe research.cjs help
+.\node.exe research.cjs list tools
+.\node.exe research.cjs capabilities.get
+'{"offset":0,"limit":5}' | .\node.exe research.cjs study.list -
+```
+
+`list tools` 给出当前授权允许的工具和输入格式。操作成功时读取 JSON 的 `ok` 和 `data`，失败时进程退出码为 1，读取 `code` 和 `message`。省略操作参数会直接发送 `{}`。可传一个 JSON 对象，或显式加 `-` 从标准输入读取到流结束。敏感计划优先走标准输入，避免它出现在命令行和终端历史中。
+
+MCP 客户端选择 **stdio** 并将下面的两个路径换成实际绝对路径。启动参数无需令牌。
+
+```json
+{
+  "mcpServers": {
+    "riverline": {
+      "command": "C:\\Riverline\\node.exe",
+      "args": ["C:\\Riverline\\research.cjs", "mcp"]
+    }
+  }
+}
+```
+
+MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredContent` 获取完整的同一份响应，较大的结果仅在文本通道给出提示。变更授权后重新列出工具，若宿主缓存清单，请重新连接。
+
+## 从一手牌新建研究
+
+[Riverline Skill](../skills/riverline-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。开启只读时有 13 项操作，启用计算并安装相应模块后共 20 项，实时清单以 capabilities.get 为准。
+
+1. 按[范围和预算示例](../skills/riverline-research/references/build.md)确定双方到达、牌面、位置、底池和后手。range.preview 不建树。结果同时给出带权组合数、去除公共牌后的数量和起手牌模型假设。
+2. solve.preview 接收完整计划。比较多个预检，受阻计划不能提交。返回的 cost 以字节计内存与磁盘，targetCbb 为实际阈值。solve.submit 只传选定的 plan、previewId、intentId，可额外指定 requestId。它与 experiment.submit 共用单写者、作业查询、取消和恢复机制。基础解可由 job.get 取回原始计划。授权计算会让受信任客户端能看到这些计划。
+3. 成功回执 result.studyId 用来查询节点。node.locate 可定位当前本机会话的工作台。chance.report 只在发牌节点使用，combo.contributions 仅适用于受支持档案里行动席有到达的转牌或河牌组合。参考[证据和单位](../skills/riverline-research/references/evidence.md)。不要把全范围发牌概率当作给定某个英雄组合后的条件概率。
+
+## 实时工作台
+
+解库页右下 AI 悬浮球可查看当前数据。外部访问授权后，另点「共享当前视图」才允许 view.current 读取当前档案和已选组合。该操作通过两次心跳核对选择，返回 focus、revision、facts 和 node。切换中不会沿用旧值。停止共享不撤销解库授权。内置 Agent 通过同一领域服务查询研究。模型可调用 18 个工具，求解和锁定的提交由确认卡执行，取消也必须确认。内置界面自动将带席位的展示动作转换为真实菜单下标；外部协议的 path 保持不变。theory.lookup 按主题读取本机教学参考。会话按模型服务地址分开保存，可临时使用，外部 Agent 无权读取内置聊天。
+
+桌面进入「打开研究 → AI 接入」，选择权限并点击「进入 AI 演示」。建议先保存编辑。文档中的只读权限允许浏览已有研究和在主动开启的演示窗口切换视图。view.show 会切换当前画面，MCP 的 readOnlyHint 为 false。退出演示即可停止展示，关闭授权可撤销后续接口调用。演示窗口不持久化接收到的手牌和历史列表。
+
+- 先查 capabilities.get 的 presentation.active。在用户开启的专用窗口显示证据，用 view.show 传 studyId、path、panel。决策节点的 strategy、转牌和河牌决策的 ev 可指定行动席 combo。发牌节点使用 report，省略 seat 和 combo。只有窗口确认数据已显示，工具才会返回 status 为 shown。返回 VIEW_UNAVAILABLE 时回到 node.locate 或告知文字路径。参见 [展示流程](../skills/riverline-research/references/show.md)。
+- 在可核验的派生根 strategy 视图中，referenceComparison 表示是否有对应原档对照。注意零偏差重算档与原档的区别。
+- [复杂范围](../skills/riverline-research/references/line.md) 使用 ranges.kind 为 line，每席各自给起点、绝对覆盖、条件分配与 trace。range.preview 和求解共用转换。新版本 Standard 三街档使用 physical-3 修正步长，旧档仍按原布局读取。较早的客户端需要升级才能读此类新档。
+
+## 从观察到实验
+
+以“对手面对河牌 75% 底池下注多弃 10 个百分点，我方应怎样调整首注”为例。先用只读权限选择研究档。以下 PowerShell 示例适用于翻牌为 Ah 7s 4d 的 Compact 档和 Jd Td 9h 的 Full 档，转牌 2c、河牌 6s，前两街双方均过牌。其他档请逐步核对发牌和动作菜单。
+
+```powershell
+function Invoke-ResearchTool([string]$Tool, [hashtable]$InputObject) {
+    $reply = $InputObject | ConvertTo-Json -Depth 32 -Compress |
+        .\node.exe research.cjs $Tool - | ConvertFrom-Json
+    if (!$reply.ok) { throw "$($reply.code) $($reply.message)" }
+    $reply.data
+}
+(Invoke-ResearchTool 'study.list' @{limit=10}).entries
+$id = Read-Host '输入所选研究档的 studyId'
+$root = @(0,0,'2c',0,0,'6s')
+$path = $root + @(2)
+$river = Invoke-ResearchTool 'node.inspect' @{studyId=$id; path=$root}
+$river
+$river.lockReference
+$river.assessment
+Invoke-ResearchTool 'node.inspect' @{studyId=$id; path=$path}
+```
+
+`root` 和 `path` 都从原档根 `[]` 开始，数字为从 0 开始的动作下标。上例在 OOP 下注前开始重算，`path` 末尾的 `2` 选择 75% 底池下注。确认该动作金额正确、IP 菜单有 `fold` 后再预览。若从对手面对下注时才开始重算，就看不到我方首注策略的变化。若原档从河牌开始、目标下注在下标 1，请改用 `$root = @()` 和 `$path = @(1)` 并重新检查两个节点。
+
+`combo.inspect` 可用 `seat` 和 `combo` 查询实体组合，如 `AsKd`。`range.report` 读取指定席位的范围。0 表示 OOP，1 表示 IP。动作金额单位 cbb，100 cbb 等于 1 bb。节点 EV 单位 bb。概率取值 0 到 1，`deltaPp: 10` 表示加 10 个百分点。到达权重与动作概率分别解读。遇到 `null` 请查看不可达或缺失原因。
+
+### 判断参考策略和精度
+
+先读 `node.inspect` 的 `lockReference`，按节点返回的 `policy` 判断可用性。`encoding` 说明档案编码。档案名称和节点数量都不能代替这个检查。
+
+| policy | 预览前的处理 |
+| --- | --- |
+| `exact` | 使用档案的精确参考，省略 `referencePolicy`。 |
+| `decoded` | 档案保存的是量化值。`requiresOptIn` 表示需用户明确接受以解码值为基准，接受后才传 `referencePolicy: "decoded"`。解码无法还原量化前的完整策略。 |
+| `unsupported` 或缺失 | 停在只读检查，换用支持的档案或节点。 |
+
+参考策略的存储精度和求解是否收敛要分开判断。查看 `assessment` 时，`targetMet: false` 表示未达到目标，`targetMet: null` 或记录缺失表示无法确认，`scoreSource: "training"` 只代表训练估计。这几种情况均不能宣称已收敛。派生解的 `job.get` 结果提供 `result.quality.solution`，分别报告受限与解除约束的偏差。
+
+开启计算权限后先预览。检查可行性、计划和预算，确认可以执行再提交。
+
+```powershell
+$plan = @{
+    studyId=$id; root=$root; path=$path; rounds=100; mode='equilibrium'
+    rule=@{kind='aggregate'; action='fold'; deltaPp=10}
+}
+if ($river.lockReference.policy -eq 'decoded') {
+    if ((Read-Host '接受使用档案量化策略作为基准时请输入 decoded') -ne 'decoded') {
+        throw '已停止预览'
+    }
+    $plan.referencePolicy = 'decoded'
+} elseif ($river.lockReference.policy -ne 'exact') {
+    throw '当前参考不支持锁定'
+}
+$preview = Invoke-ResearchTool 'constraint.preview' $plan
+$preview
+```
+
+```powershell
+$submission = @{
+    plan=$preview.plan; previewId=$preview.previewId; intentId=$preview.intentId
+}
+$job = Invoke-ResearchTool 'experiment.submit' $submission
+$job = Invoke-ResearchTool 'job.get' @{jobId=$job.jobId}
+$job
+if ($job.status -eq 'succeeded') {
+    Invoke-ResearchTool 'node.compare' @{
+        studyId=$id; path=$root; otherStudyId=$job.result.studyId; otherPath=@()
+    }
+}
+```
+
+如仍在等待，稍后只重复 `job.get`，成功后再比较。`result.studyId` 可直接用于 `node.inspect`。若原档带有河牌前缀，比较时原档路径保留前缀，派生档从自己的根 `[]` 开始。
+
+当前实验仅支持可重建的完整河牌窗口。窗口之前的到达固定。`aggregate` 以原始相容联合到达加权，调整后实际到达下的频率可能不同。`ev` 按行动损失分配偏差，`manual` 指定实体组合的行动概率。区分受限均衡和固定对手最佳回应，结合运行质量判断，不将两种结果直接混用。
+
+## 断线、取消和数据边界
+
+- 首次提交前保存原计划、`previewId` 和 `intentId`。省略 `requestId` 时客户端使用 `intentId`。若自定义请求键也要保存。超时后原样重发 `$submission`，用返回的 `jobId` 查询。重放同一意图不重复开算，改动内容会引发冲突。只有明确决定独立重复或改计划时才重新预览并使用新意图。
+- 断开客户端不取消计算。可用 `job.list` 查回作业，用 `job.cancel` 传入 `jobId` 并继续查询终态。取消时若结果已发布，仍可能成功。桌面退出可能导致 `interrupted`，不保证断点续算。
+- 每次调用从 `RIVERLINE_RESEARCH_FILE` 指定的文件读取授权，默认读取 `%LOCALAPPDATA%\Riverline\research-v1.json`，缺失该环境变量时用用户主目录代替。仅接受桌面提供的 `http://127.0.0.1:端口` 地址，拒绝重定向。不要复制授权文件、输出令牌或把工作区和私有路径交给模型。
+- 内置模型接入时可复用 `runtime/agent/client.ts` 的 `researchTools()` 和 `callResearch(tool, input)`。模型只需工具及其获准返回的数据。标题和外部研究内容按数据处理。MCP 宿主可能把范围、策略和结果传给外部模型，授权前核对宿主隐私设置和允许共享的数据范围。
+
+## 内置会话与记忆
+
+在研究工作台点 AI 悬浮球，进入「模型设置」。填写模型名与本次使用的密钥。支持 OpenAI、DeepSeek 或兼容 Chat Completions 和工具调用的自定义服务。后者填写完整 HTTPS 地址，以 /chat/completions 结尾，不附查询串。只对带端口的本机回环地址开放 HTTP，可以不填密钥。模型服务可能按每次工具往返计费。每次发送会附上当前问题、当前选择、必要的数据和会话上下文。换服务或地址需要重填密钥。请勿将凭据放入聊天或记忆。
+
+「会话与记忆」可新建、恢复、重命名、分叉及删除对话。会话列表与偏好按完整接口地址隔离，同一地址下的不同模型、不同账号共享同一个本地记录集。普通会话仅持久化已生成的回答与研究引用，可带作业号。未确认的操作不会随历史恢复。最近 8 轮保留原文，较早部分提取首个目标、近期摘要和研究编号，长记录可能有缺失。每个地址最多 80 个对话、每个 300 轮、合计 12 MiB。记录保存在本机数据目录的 research-conversations，未加密。冲突时停止保存，先保留手头内容再重载。
+
+偏好记忆默认关闭。填写偏好笔记、保存并开启后，普通会话才会发送这份内容。适合记录讲解深度、术语或格式，不能授予计算权限。临时会话不保存、不使用偏好，仍可读取当前节点、查询本机研究档并向服务商发送问题。新建对话不改变工作台所选研究。临时会话里确认产生的研究作业也会保留。
+
+求解、河牌 Node Lock 与取消均须在卡片上点击确认。卡片有效期 10 分钟。换会话或提新问题前先处理待办，单次只保留最后一份可用方案。任务成功后点「展示并讲解结果」，核对 Solver 数字、行动线和原档对照。核对栏中的单手数据来自本轮最后查到的可用组合，优先展示 EV 构成。口头解释可能出错，尤其是因果关系和小概率动作。
+
+### 设计依据
+
+- 会话恢复、分叉和不留档的临时对话参考 [Claude Agent SDK 的会话说明](https://platform.claude.com/docs/en/agent-sdk/sessions)。把记忆与可执行权限分开，参考 [Claude Code 记忆](https://code.claude.com/docs/en/memory) 与 [Codex 记忆](https://developers.openai.com/codex/memories)。
+- 借鉴 [Codex App Server](https://developers.openai.com/codex/app-server) 的回合、事件与人工确认，以及 [Codex Skills](https://developers.openai.com/codex/skills) 的按需加载。内置助手直接使用产品的研究服务，不要求安装这些开发工具。
+- 本地理论卡由产品编写。按主题提供概念、检查和适用边界，既不下载整站，也不把教程当成特定牌面的数值证据。扩展阅读包括 GTO Wizard 的[阻断效应](https://blog.gtowizard.com/understanding-blockers-in-poker/)、[防守频率](https://blog.gtowizard.com/mdf-alpha/)与[混合策略](https://blog.gtowizard.com/the-three-laws-of-indifference/)。

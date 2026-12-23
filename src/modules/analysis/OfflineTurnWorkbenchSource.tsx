@@ -18,10 +18,16 @@ import type {
 import { ArchiveSource } from "./archive-source";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
+import {
+  matchesPresentation,
+  usePresentationResult,
+  type Presentation,
+} from "./presentation";
 import { availableDeals, cardName } from "./archive-display";
 import { ArchiveDeals } from "./archive-deals";
 import { actionLabel } from "./action-label";
 import { HuResearchWorkbench } from "./HuResearchWorkbench";
+import type { Focus } from "./research-focus";
 import { comboHand } from "./workbench-data";
 import { restoreRiverEntryWeight } from "./entry-weighted-line-reach";
 
@@ -86,6 +92,7 @@ export function OfflineTurnWorkbenchSource({
   study,
   profile,
   initialPath,
+  presentation,
   navigation,
   openLibrary,
 }: {
@@ -94,16 +101,24 @@ export function OfflineTurnWorkbenchSource({
   study: string;
   profile: string | null;
   initialPath: string | null;
+  presentation?: Presentation;
 }) {
   const [pathKey, setPathKey] = useState(initialPath);
-  const [player, setPlayer] = useState<0 | 1 | null>(null);
+  const [player, setPlayer] = useState<0 | 1 | null>(presentation?.seat ?? null);
   const [metric, setMetric] = useState<Props["metric"]>("strategy");
   const [filter, setFilter] = useState<{
     id: string;
     value: NonNullable<Props["filters"]>;
   }>();
-  const [hero, setHero] = useState("");
-  const [reportPosition, setReportPosition] = useState<string>();
+  const [selection, setSelection] = useState<Pick<Focus, "hand" | "combo">>(
+    () =>
+      presentation?.combo
+        ? { hand: comboHand(presentation.combo), combo: presentation.combo }
+        : {},
+  );
+  const [reportPosition, setReportPosition] = useState<string | null | undefined>(
+    presentation?.panel === "report" ? null : undefined,
+  );
   const [refresh, setRefresh] = useState(0);
   const state = useArchiveQuery(
     study,
@@ -114,6 +129,14 @@ export function OfflineTurnWorkbenchSource({
     metric === "equity",
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
+  const target =
+    presentation && matchesPresentation(view, presentation)
+      ? presentation
+      : undefined;
+  usePresentationResult(
+    presentation,
+    state.loading || target ? undefined : false,
+  );
   const riverSolve = useLocalRiver(view, study, profile);
   const batch = useRiverCardBatch(view, state.loading, study, profile);
   const singleResult = riverSolve.current?.value;
@@ -232,17 +255,26 @@ export function OfflineTurnWorkbenchSource({
         requestId: localResult.requestId,
         indices: [...trail, index],
       });
-      setHero("");
+      setSelection({});
       setMetric("strategy");
       return;
     }
     if (view && !localResult && view.menu?.some((m) => m.index === index)) {
-      setHero("");
+      setSelection({});
       setPlayer(null);
       setPathKey([...view.path, index].join("."));
       setMetric("strategy");
     }
   };
+  // view.path uses menu offsets for deals. Study paths carry the physical cards.
+  const position =
+    view?.nonterminalEv === "ARCHIVED" &&
+    !localResult &&
+    !state.loading &&
+    view.player === selected &&
+    !(presentation?.finish && !target)
+      ? { studyId: view.identity, path: view.study.path, seat: selected }
+      : undefined;
   const reportProps =
     view?.nonterminalEv === "ARCHIVED" && view.study.reports && !localResult
       ? {
@@ -429,7 +461,7 @@ export function OfflineTurnWorkbenchSource({
     </div>
   );
   useEffect(() => {
-    if (!view || state.loading) return;
+    if (presentation || !view || state.loading) return;
     const next = new URL(location.href);
     if (view.nonterminalEv === "ARCHIVED" && view.study.compactPosition) {
       void studyCall("position", {
@@ -440,12 +472,13 @@ export function OfflineTurnWorkbenchSource({
     if (next.searchParams.get("offlinePath") === view.path.join(".")) return;
     next.searchParams.set("offlinePath", view.path.join("."));
     history.replaceState(history.state, "", next);
-  }, [view, state.loading]);
+  }, [presentation, view, state.loading]);
   return (
     <>
       <div className="study-command-row">
         {navigation}
         <ArchiveSource
+          presenting={!!presentation}
           openLibrary={openLibrary}
           view={view}
           error={state.error}
@@ -457,7 +490,7 @@ export function OfflineTurnWorkbenchSource({
           reset={() => {
             setPathKey("");
             setPlayer(null);
-            setHero("");
+            setSelection({});
             setMetric("strategy");
             setRefresh((n) => n + 1);
           }}
@@ -487,6 +520,7 @@ export function OfflineTurnWorkbenchSource({
               </section>
             ) : (
               <HuResearchWorkbench
+                presentation={state.loading ? presentation : target}
                 branch={
                   view?.nonterminalEv === "ARCHIVED" && !localResult
                     ? {
@@ -514,7 +548,7 @@ export function OfflineTurnWorkbenchSource({
                           setPathKey(
                             [...view.path.slice(0, depth), index].join("."),
                           );
-                          setHero("");
+                          setSelection({});
                           setPlayer(null);
                           setMetric("strategy");
                         },
@@ -522,20 +556,27 @@ export function OfflineTurnWorkbenchSource({
                     : undefined
                 }
                 archive={{
+                  focus: position && { ...position, hand: selection.hand },
+                  onHand: position ? (hand) => setSelection({ hand }) : undefined,
                   trialEv:
                     reportProps &&
                     view?.nonterminalEv === "ARCHIVED" &&
                     view.study.scope === "complete-tree"
-                      ? (focused, inspect) =>
+                      ? (focused, inspect, selectHand) =>
                           view?.kind === "decision" &&
                           view.publicBoard.length >= 4 &&
                           actor === selected ? (
                             <CompactEvReport
                               key={currentFilter}
                               {...reportProps}
+                              position={position && { ...position, ...selection }}
+                              presentation={
+                                target?.panel === "ev" ? target : undefined
+                              }
                               rows={rows}
                               focused={focused}
                               inspect={inspect}
+                              selectHand={selectHand}
                             />
                           ) : (
                             <div className="hu-empty">
@@ -643,7 +684,7 @@ export function OfflineTurnWorkbenchSource({
                 evScale={1}
                 loading={state.loading}
                 error={state.error}
-                hero={hero}
+                hero={selection.combo ?? ""}
                 metric={metric}
                 filters={
                   filter?.id === currentFilter ? filter.value : undefined
@@ -658,11 +699,13 @@ export function OfflineTurnWorkbenchSource({
                       view.nonterminalEv === "ARCHIVED") &&
                     p !== view.player
                   ) {
-                    setHero("");
+                    setSelection({});
                     setPlayer(p);
                   }
                 }}
-                onInspect={setHero}
+                onInspect={(combo) =>
+                  setSelection({ hand: comboHand(combo), combo })
+                }
                 onContinue={route}
                 onDepth={(depth) => {
                   if (
@@ -675,13 +718,13 @@ export function OfflineTurnWorkbenchSource({
                       requestId: localResult.requestId,
                       indices: trail.slice(0, depth - view.path.length),
                     });
-                    setHero("");
+                    setSelection({});
                     setMetric("strategy");
                   } else if (view) {
                     setPathKey(view.path.slice(0, depth).join("."));
                     setMetric("strategy");
                     setPlayer(null);
-                    setHero("");
+                    setSelection({});
                   }
                 }}
                 onRefresh={() => setRefresh((v) => v + 1)}
@@ -695,6 +738,10 @@ export function OfflineTurnWorkbenchSource({
                   reportProps && canReportChance ? (
                     <CompactChanceReport
                       key={currentFilter}
+                      position={position}
+                      presentation={
+                        target?.panel === "report" ? target : undefined
+                      }
                       id={reportProps.id}
                       path={reportProps.path}
                       steps={turnPath ?? []}
@@ -713,7 +760,11 @@ export function OfflineTurnWorkbenchSource({
                 onReport={
                   canReportChance ? () => setReportPosition(currentFilter) : undefined
                 }
-                reportOpen={canReportChance && reportPosition === currentFilter}
+                reportOpen={
+                  canReportChance &&
+                  (reportPosition === currentFilter ||
+                    (reportPosition === null && target?.panel === "report"))
+                }
               />
             )}
           </section>

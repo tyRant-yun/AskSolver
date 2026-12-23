@@ -7,6 +7,7 @@ import { basename, join } from "node:path";
 import { constants } from "node:fs";
 
 const [op, keyFile, serial, output, tag, zip, expectedKey, previous] = process.argv.slice(2);
+const maxBytes = 650 * 1024 ** 2; // UpdateTicket.MaxBytes
 if (!/^[1-9]\d{0,8}$/.test(serial)) throw Error("Use an increasing integer release sequence.");
 function xml(key) {
   const { kty, n, e } = key.export({ format: "jwk" });
@@ -29,7 +30,7 @@ if (op === "anchor") {
   if (anchor !== 'internal static class ReleasePin { internal const int Serial = '+serial+'; internal const string Key = "' + xml(createPublicKey(key)) + '"; }\n')
     throw Error("Release sequence or signer differs from the packaged client.");
   const info = await stat(zip);
-  if (!info.isFile() || !info.size || info.size > 650*1024**2) throw Error("Invalid release size");
+  if (!info.isFile() || !info.size || info.size > maxBytes) throw Error("Invalid release size");
   const hash = createHash("sha256");
   for await (const chunk of createReadStream(zip)) hash.update(chunk);
   const digest = hash.digest("hex");
@@ -46,7 +47,7 @@ if (op === "anchor") {
     if (fields.length !== 6 || protocol !== text.split("\n")[0] ||
         !/^[1-9]\d{0,8}$/.test(seq) || Number(seq)>=Number(serial) ||
         !verify("RSA-SHA256",Buffer.from(fields.slice(0,5).join("\n")),createPublicKey(key),Buffer.from(signature,"base64")) ||
-        (await stat(baseZip)).size !== Number(size) || Number(size)>64000000 || info.size>64000000)
+        !/^[1-9]\d{0,8}$/.test(size) || Number(size)>maxBytes || (await stat(baseZip)).size !== Number(size))
       throw Error("Expected a previous signed standard release from the same channel");
     const base=await readFile(baseZip), target=await readFile(zip);
     const sha = data => createHash("sha256").update(data).digest("hex");

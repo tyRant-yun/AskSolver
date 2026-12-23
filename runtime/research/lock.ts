@@ -1,0 +1,425 @@
+import { spawn } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync, mkdirSync, rmdirSync, rmSync, statfsSync } from "node:fs";
+import { freemem } from "node:os";
+import { join, resolve } from "node:path";
+import { z } from "zod";
+import type { LockPlan } from "../../contracts/research.ts";
+import type { SolvePlan } from "../../contracts/research-solve.ts";
+import { studyDigest } from "../../contracts/solver/offline-study.ts";
+import { cap, M } from "../analysis/managed-studies.ts";
+import { StudyS1 } from "../engines/study-s1.ts";
+import { studyMeta, studyNode } from "../../contracts/solver/offline-study.ts";
+import { researchJobs, type Submit } from "../jobs/research.ts";
+import { hash } from "../store.ts";
+import { type Cpu, problem } from "./observe.ts";
+import { compileSolve } from "./model.ts";
+
+const size = z.number().int().nonnegative();
+const cpuCost = z.object({
+  nodes: size,
+  ram: size,
+  room: size,
+  estimate: size,
+  disk: size,
+  blocked: z.array(z.string().regex(/^[\w ,.-]+$/)),
+  activeThreads: size,
+  startStreet: z.union([size, z.string().regex(/^\w+$/)]),
+});
+// Both fresh and recovered responses use the same allowlist. The catalog also
+// stores local publication metadata that does not belong in a tool response.
+const cpuReceipt = z.object({
+  manifestSha256: studyDigest,
+  gameId: studyDigest,
+  board: z.array(z.string().regex(/^[2-9TJQKA][cdhs]$/)),
+  nodes: size.positive(),
+  archiveBytes: size.positive(),
+  mode: z.enum(["standard", "compact", "full"]),
+  source: z.literal("CPU"),
+  strategyEncoding: z
+    .string()
+    .regex(/^[\w.-]+(?:\/\d+)?$/)
+    .nullish(),
+  pot: size.positive(),
+  bits: size.nullish(),
+  rounds: size,
+  stop: z
+    .string()
+    .regex(/^[\w -]+$/)
+    .nullish(),
+  scoreSource: z.enum(["training", "physical"]).nullish(),
+  solverTargetMet: z.boolean().nullish(),
+  targetMet: z.boolean().nullish(),
+  halfCbb: z.number().nullish(),
+  targetCbb: size,
+  audited: z.boolean(),
+  maxRootErrorCbb: z.number().nullish(),
+});
+
+function threshold(plan: SolvePlan) {
+  const targetCbb = Math.round(plan.targetPctPot * plan.potBb);
+  return { targetCbb, effectiveTargetPctPot: targetCbb / plan.potBb };
+}
+
+function solveInput(plan: SolvePlan, frame: string) {
+  const { name, mode, bits, threads, rounds, audit, maxSeconds } = plan;
+  return {
+    name,
+    mode,
+    bits,
+    threads,
+    rounds,
+    audit,
+    frame,
+    ms: maxSeconds * 1000,
+    target: threshold(plan).targetCbb,
+  };
+}
+
+function verifySolve(raw: unknown, plan: SolvePlan) {
+  const receipt = cpuReceipt.parse(raw);
+  const target = threshold(plan);
+  if (
+    receipt.targetCbb !== target.targetCbb ||
+    receipt.audited !== plan.audit ||
+    receipt.mode !== plan.mode ||
+    receipt.pot !== Math.round(plan.potBb * 100) ||
+    receipt.rounds > plan.rounds ||
+    hash(receipt.board) !== hash(plan.board)
+  )
+    throw Error("无法核对基础求解结果");
+  return { ...receipt, ...target };
+}
+
+const script = `
+import sys,json
+from pathlib import Path
+sys.path.insert(0,sys.argv[1])
+from study.store import open_study
+from research_lock import handle
+q=json.load(sys.stdin)
+try:
+    with open_study(Path(sys.argv[2]),q['studyId']) as db:
+        result=handle(db,q)
+    print(json.dumps(dict(result=result),allow_nan=False))
+except (ValueError,KeyError,IndexError) as e:
+    print(json.dumps(dict(error=str(e)[:300] if isinstance(e,ValueError) else '无效节点或组合')))
+`;
+function worker(
+  cpu: Cpu,
+  plan: LockPlan,
+  signal: AbortSignal,
+  output?: string,
+) {
+  const entry = cpu.find(plan.studyId);
+  if (!entry || !cpu.lockSource)
+    throw problem(
+      "REFERENCE_REQUIRED",
+      "需要已登记的精确研究档和支持锁定的 CPU 模块",
+    );
+  return new Promise<Record<string, unknown>>((accept, reject) => {
+    const child = spawn(
+      cpu.host.python,
+      ["-I", "-B", "-c", script, cpu.host.evaluationRoot, entry.archive],
+      {
+        windowsHide: true,
+        env: { ...process.env, OPENBLAS_NUM_THREADS: "1" },
+        stdio: "pipe",
+      },
+    );
+    const stop = () => {
+      child.kill();
+    };
+    signal.addEventListener("abort", stop, { once: true });
+    if (signal.aborted) stop();
+    const timer = setTimeout(stop, output ? 120000 : 30000);
+    let raw = "";
+    child.stdout.setEncoding("utf8").on("data", (part) => {
+      raw += part;
+      if (raw.length > 1024 * 1024) stop();
+    });
+    child.stderr.resume();
+    child.stdin.on("error", () => {});
+    child.once("error", () =>
+      reject(problem("WORKER_ERROR", "无法启动 CPU 研究模块")),
+    );
+    child.once("close", (code) => {
+      clearTimeout(timer);
+      signal.removeEventListener("abort", stop);
+      try {
+        if (code !== 0) throw Error();
+        const reply = JSON.parse(raw);
+        if (reply.error) return reject(problem("LOCK_INVALID", reply.error));
+        if (!reply.result || reply.result.referenceStudyId !== plan.studyId)
+          throw Error();
+        accept(reply.result);
+      } catch {
+        reject(
+          problem(
+            "WORKER_ERROR",
+            "约束计算已停止或无法核对结果，请检查研究档、计算规模和运行环境",
+          ),
+        );
+      }
+    });
+    child.stdin.end(
+      JSON.stringify({ ...plan, action: output ? "solve" : "preview", output }),
+    );
+  });
+}
+
+export function lockService(cpu: Cpu, allowed: () => boolean) {
+  const { catalog } = cpu;
+  const issued = new Map<
+    string,
+    { previewId: string; digest: string; expires: number }
+  >();
+  let previewing: AbortController | undefined;
+  const identity = (plan: Submit["plan"], frame?: string) =>
+    hash({ plan, source: cpu.lockSource, frame });
+  function issue<P extends Submit["plan"]>(
+    plan: P,
+    frame?: string,
+    blocked = false,
+  ) {
+    const previewId = identity(plan, frame);
+    const intentId = randomUUID();
+    if (!blocked) {
+      for (const [id, item] of issued)
+        if (item.expires <= Date.now() || issued.size >= 256) issued.delete(id);
+      issued.set(intentId, {
+        previewId,
+        digest: hash(plan),
+        expires: Date.now() + 15 * 60 * 1000,
+      });
+    }
+    return { plan, previewId, intentId };
+  }
+  function check() {
+    if (!allowed())
+      throw problem("INFORMATION_RESTRICTED", "当前不可使用研究服务");
+    if (!cpu.lockSource)
+      throw problem("LOCK_UNAVAILABLE", "当前 CPU 模块未包含锁定求解器");
+  }
+  function guardMemory(required = 0) {
+    if (freemem() < 768 * M + required)
+      throw problem("RESOURCE_LIMIT", "可用内存不足，请先释放内存");
+  }
+  async function preview(plan: LockPlan) {
+    check();
+    if (previewing) throw problem("BUSY", "正在预览另一项约束");
+    if (plan.root.some((step, i) => plan.path[i] !== step))
+      throw problem("WINDOW_MISMATCH", "观察根必须覆盖锁定节点");
+    guardMemory();
+    const controller = (previewing = new AbortController());
+    try {
+      const result = await worker(cpu, plan, controller.signal);
+      check();
+      const cost = result.cost as {
+        estimatedBytes: number;
+        estimatedArchiveBytes: number;
+      };
+      guardMemory(cost.estimatedBytes);
+      const fs = statfsSync(catalog.library);
+      if (
+        cost.estimatedArchiveBytes >
+        Math.min(
+          fs.bavail * fs.bsize - 64 * M,
+          cap -
+            catalog
+              .list()
+              .entries.reduce((s, e) => s + e.receipt.archiveBytes, 0),
+        )
+      )
+        throw problem("RESOURCE_LIMIT", "研究库预算或磁盘空间不足");
+      return { ...result, ...issue(plan) };
+    } finally {
+      previewing = undefined;
+    }
+  }
+  async function solvePreview(plan: SolvePlan) {
+    check();
+    if (previewing || cpu.busy()) throw problem("BUSY", "已有预检或求解在运行");
+    const { frame, summary } = compileSolve(plan);
+    const controller = (previewing = new AbortController());
+    try {
+      const event = await cpu.research(
+        solveInput(plan, frame),
+        controller.signal,
+      );
+      check();
+      controller.signal.throwIfAborted();
+      const parsed = cpuCost.safeParse(event.plan);
+      if (event.stage !== "planned" || !parsed.success)
+        throw problem(
+          "WORKER_ERROR",
+          "CPU 预检失败，请检查范围、行动树和计算资源",
+        );
+      const cost = { ...parsed.data, ...threshold(plan) };
+      return { ...issue(plan, frame, cost.blocked.length > 0), summary, cost };
+    } finally {
+      previewing = undefined;
+    }
+  }
+  const home = join(catalog.home, "experiments");
+  const pending = (id: string) => resolve(catalog.library, id + ".rls");
+  async function execute(input: Submit, jobId: string, signal: AbortSignal) {
+    check();
+    const plan = input.plan;
+    if ("kind" in plan) {
+      const { frame } = compileSolve(plan);
+      if (input.previewId !== identity(plan, frame))
+        throw problem("STALE_PREVIEW", "求解输入或求解器已更新，请重新预览");
+      const event = await cpu.research(solveInput(plan, frame), signal, {
+        jobId,
+        verify(raw) {
+          check();
+          signal.throwIfAborted();
+          return verifySolve(raw, plan);
+        },
+      });
+      if (
+        event.stage !== "saved" &&
+        (event.message === "verification" || event.message === "numerical")
+      )
+        throw problem(
+          "WORKER_ERROR",
+          "档案写入或数值校验失败，未发布。请保留原计划和审计设置，核对存储模式与预算",
+        );
+      if (event.stage !== "saved")
+        throw problem(
+          "WORKER_ERROR",
+          "求解或发布失败，请检查计算资源并重新预检",
+        );
+      const receipt = verifySolve(event.receipt, plan);
+      if (event.key !== receipt.manifestSha256)
+        throw Error("基础求解档案摘要不匹配");
+      return { studyId: event.key, receipt };
+    }
+    if (input.previewId !== identity(plan))
+      throw problem("STALE_PREVIEW", "求解器已更新，请重新预览");
+    const source = cpu.find(plan.studyId);
+    if (!source) throw problem("REFERENCE_REQUIRED", "无法找到参考档");
+    guardMemory();
+    const dir = join(home, jobId);
+    // Another desktop solver may own the publisher even when the lock queue is empty.
+    if (cpu.busy())
+      throw problem("BUSY", "其他求解任务占用解库，请在其完成后重新预览");
+    const release = cpu.acquire(dir);
+    const temp = pending(jobId);
+    try {
+      mkdirSync(dir);
+      const result = await worker(cpu, plan, signal, temp);
+      const studyId = studyDigest.parse(result.manifestSha256);
+      const reader = new StudyS1({
+        archive: temp,
+        manifestSha256: studyId,
+        label: "Node Lock",
+      });
+      try {
+        const meta = await reader.request(studyMeta, { op: "meta" });
+        const root = await reader.request(studyNode, { op: "node", path: [] });
+        if (
+          !meta.quality?.solution ||
+          meta.provenance.referenceStudyId !== plan.studyId ||
+          meta.provenance.referencePolicy !==
+            (plan.referencePolicy ?? "exact") ||
+          meta.provenance.referenceEncoding !== result.referenceEncoding ||
+          hash(meta.provenance.referenceRoot) !== hash(plan.root) ||
+          root.gameId !== result.gameId ||
+          hash(meta.provenance.referencePath) !== hash(plan.path)
+        )
+          throw Error("无法核对约束结果");
+      } finally {
+        await reader.close();
+      }
+      check();
+      signal.throwIfAborted();
+      if (!cpu.find(plan.studyId)) throw Error("参考研究已移除");
+      const receipt = {
+        ...result,
+        studyId,
+        mode: "s1",
+        lockMode: plan.mode,
+        source: "Node Lock",
+        jobId,
+      };
+      const rule = plan.rule;
+      const label =
+        rule.kind === "manual"
+          ? "组合 " + Object.keys(rule.rows).length
+          : (rule.kind === "ev" ? "EV " : "") +
+            ({ fold: "弃牌", call: "跟注", check: "过牌" }[rule.action] ??
+              rule.action) +
+            (rule.deltaPp >= 0 ? " +" : " ") +
+            rule.deltaPp +
+            "pp";
+      catalog.publishGpu(
+        jobId,
+        receipt,
+        ("锁定 · " + label + " · " + source.label).slice(0, 100),
+      );
+      return receipt;
+    } finally {
+      release();
+      if (!existsSync(join(catalog.home, "gpu-publish.json")))
+        rmSync(temp, { force: true });
+      rmSync(join(dir, "cancel"), { force: true });
+      if (existsSync(dir)) rmdirSync(dir);
+    }
+  }
+  async function run(input: Submit, jobId: string, signal: AbortSignal) {
+    try {
+      return await execute(input, jobId, signal);
+    } catch (err) {
+      // Native process and filesystem failures can contain private workspace paths.
+      if (
+        err instanceof Error &&
+        /^[\u4e00-\u9fff]/.test(err.message) &&
+        !/[\\/]/.test(err.message)
+      )
+        throw err;
+      throw Error("无法完成求解或发布，请检查原档、解库空间和求解器状态");
+    }
+  }
+  const jobs = researchJobs(home, run, (id, plan) => {
+    const record = catalog
+      .list()
+      .entries.find((r) => r.receipt.jobId === id && r.available && !r.trash);
+    if (!record || !plan) return record?.receipt;
+    const receipt = verifySolve(record.receipt, plan);
+    return { studyId: receipt.manifestSha256, receipt };
+  });
+  return {
+    preview,
+    solvePreview,
+    jobs,
+    submit(input: Submit) {
+      return jobs.submit(input, () => {
+        check();
+        const item = issued.get(input.intentId);
+        if (
+          !item ||
+          item.expires <= Date.now() ||
+          item.previewId !== input.previewId ||
+          item.digest !== hash(input.plan)
+        )
+          throw problem("STALE_PREVIEW", "计划已变化或预览已过期，请重新预览");
+        const jobsNow = jobs.list();
+        if (
+          cpu.busy() &&
+          !jobsNow.some(
+            (j) => j.status === "running" || j.status === "cancelling",
+          )
+        )
+          throw problem("BUSY", "其他求解任务正在运行，请稍后重试");
+        if (jobsNow.filter((j) => j.status === "queued").length >= 4)
+          throw problem("BUSY", "研究队列已满");
+      });
+    },
+    close() {
+      previewing?.abort();
+      return jobs.close();
+    },
+  };
+}

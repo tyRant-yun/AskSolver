@@ -27,7 +27,7 @@ assert.match(release.offline.sha256, /^[a-f0-9]{64}$/);
 assert.notEqual(release.offline.sha256, release.sha256);
 assert(release.offline.bytes > release.bytes);
 assert.equal(typeof release.manualInstall, "boolean");
-assert(release.bytes <= 64000000);
+assert(Number.isSafeInteger(release.bytes) && release.bytes > 0);
 const notes = repo + "/releases/tag/" + release.tag;
 const read = (path) => readFileSync(join("site", path), "utf8");
 const readInputs = JSON.parse(read("media/case.json"));

@@ -1,0 +1,74 @@
+import type { Exchange, Outcome } from "../../../contracts/research-agent";
+import type { SavedTurn } from "../../../contracts/research-notebook";
+import type { Decision } from "./AgentProposal";
+import { summarize } from "./notebook-client";
+
+export type Turn = {
+  id: number;
+  question: string;
+  source: string;
+  snapshot: string;
+  location: string;
+  steps: string[];
+  outcome?: Outcome;
+  error?: string;
+  decision?: Decision;
+};
+
+// Deliberately exclude the request config, pending actions and preview IDs.
+// After reopening a notebook the only available operation on a job is a read.
+export function savedTurns(turns: Turn[]): SavedTurn[] {
+  return turns.flatMap(
+    ({ question, source, snapshot, location, steps, outcome, decision }) => {
+      if (!outcome) return [];
+      const task = decision?.type === "job" ? decision.task : undefined;
+      return [
+        {
+          question,
+          source,
+          snapshot: snapshot.slice(0, 300),
+          location: location.slice(-1200),
+          steps: steps.slice(-30).map((s) => s.slice(0, 100)),
+          answer: outcome.answer,
+          context: outcome.context,
+          task,
+        },
+      ];
+    },
+  );
+}
+
+export function restore(saved: SavedTurn, id: number): Turn {
+  const { question, source, snapshot, location, steps, answer, context, task } =
+    saved;
+  return {
+    id,
+    question,
+    source,
+    snapshot,
+    location: location ?? "",
+    steps,
+    outcome: { answer, context },
+    decision: task ? { type: "job", task } : undefined,
+  };
+}
+
+export function history(turns: Turn[]) {
+  const all: Exchange[] = turns.flatMap(({ question, outcome, decision }) => {
+    if (!outcome) return [];
+    let action = "";
+    if (decision?.type === "job") {
+      const { jobId, status, studyId } = decision.task;
+      action = JSON.stringify({ jobId, status, studyId });
+    } else if (decision?.type === "closed") action = decision.text;
+    else if (outcome.proposal) action = "未确认，方案已放弃";
+    const context = action
+      ? (action + "\n" + outcome.context).slice(0, 3000)
+      : outcome.context;
+    return [{ question, answer: outcome.answer, context }];
+  });
+  return {
+    history: all.slice(-8),
+    digest: summarize(all.slice(0, -8)) || undefined,
+  };
+}
