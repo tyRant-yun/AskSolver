@@ -245,7 +245,7 @@ async function resize(edge, dx, dy) {
 async function fits() {
   const overflow = await panel().evaluate((el) =>
     [
-      el,
+      // The handles sit 4px outside the frame. Only the content should be scroll-free horizontally.
       ...el.querySelectorAll(
         ".rl-tutor-panel,.rl-tutor-scroll,.rl-tutor-bar,.rl-answer-body,.rl-evidence,.rl-tutor-compose,.rl-send,.rl-agent-tree,.rl-chart-label",
       ),
