@@ -1,3 +1,4 @@
+import { formatNodePercent as pct, resultEv, resultFrequency } from "./result-display";
 import type { CSSProperties } from "react";
 import { rangeWeightStyle } from "../../shared/range-heat";
 import { handClasses } from "../study/domain";
@@ -32,8 +33,6 @@ export type ResultRow = {
   actionEvBb: number[] | null;
   availability: string;
 };
-const pct = (v: number | null) =>
-  v === null ? "—" : v > 0 && v < 0.001 ? "<0.1%" : `${(v * 100).toFixed(1)}%`;
 export function ActionDistribution({
   values,
   sizeContext,
@@ -212,7 +211,7 @@ export function ResultMatrix({
                   {h.label} · <i className="rl-mean-scope">牌类</i>均值
                 </b>
                 {equity != null && <> EQ {pct(equity)}</>}
-                {ev != null && <> EV {ev.toFixed(2)} bb</>}
+                {ev != null && <> EV {resultEv(ev, 2)} bb</>}
                 {strategyMix.map(([act, percent]) => (
                   <span
                     key={act}
@@ -223,7 +222,7 @@ export function ResultMatrix({
                     }
                   >
                     {actionLabel(act)}{" "}
-                    {percent < 0.1 ? "<0.1%" : percent.toFixed(1) + "%"}
+                    {pct(percent / 100)}
                   </span>
                 ))}
               </div>
@@ -302,14 +301,14 @@ export function ResultMatrix({
                           strategyMix
                             .map(
                               ([a, p]) =>
-                                actionLabel(a) + " " + p.toFixed(2) + "%",
+                                actionLabel(a) + " " + resultFrequency(p / 100, 2),
                             )
                             .join(" / ")
                         : "当前筛选下无可绘策略",
                     ].join(" · ")
                   : metric === "line-reach"
                     ? `${h.label} · 持有此牌类时，双方走到此节点：${reachLabel}`
-                    : `${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${ev === null ? "—" : ev.toFixed(4)} bb`
+                    : `${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${resultEv(ev, 4)} bb`
               }
               style={matrixStyle}
               onPointerEnter={(event) => {
@@ -382,7 +381,7 @@ export function ResultMatrix({
                 (metric === "ev" ||
                   (metric === "strategy" && showStrategyEv)) &&
                 mass > 0 && (
-                  <small data-matrix-ev>{ev?.toFixed(2) ?? "—"}</small>
+                  <small data-matrix-ev>{resultEv(ev, 2)}</small>
                 )}
             </button>
           );
@@ -479,7 +478,7 @@ export function HeroEvChart({
                 />
               )}
             </div>
-            <b>{value === null ? "—" : value.toFixed(3)}</b>
+            <b>{resultEv(value, 3)}</b>
           </div>
         );
       })}

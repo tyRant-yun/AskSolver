@@ -1,3 +1,4 @@
+import { formatNodePercent as percent } from "./result-display";
 import { useEffect, useId, useRef } from "react";
 import type { MouseEvent } from "react";
 import { ComboCards } from "../../shared/ui";
@@ -6,10 +7,6 @@ import { actionColor, actionLabel } from "./ResultViews";
 import type { ResultRow } from "./ResultViews";
 import s from "./ComboFrequencyDialog.module.css";
 
-const percent = (value: number | null | undefined) =>
-  typeof value === "number" && Number.isFinite(value)
-    ? `${(value * 100).toFixed(1)}%`
-    : "—";
 
 // Compare the cards without relying on the order returned by a query page.
 function comboKey(combo: string) {

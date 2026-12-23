@@ -10,9 +10,9 @@ import { tutorReply } from "../../../contracts/research-tutor";
 import {
   archiveNumber,
   cardName,
-  frequency,
   lockAction,
 } from "./archive-display";
+import { resultEv, resultFrequency as frequency } from "./result-display";
 import { connectAnalysis } from "./client";
 import type { Focus } from "./research-focus";
 import "./research-bubble.css";
@@ -104,7 +104,7 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
                 <td>{frequency(facts.frequencies?.[i])}</td>
                 {selected && <td>{frequency(frequencies?.[i])}</td>}
                 {selected && combo && (
-                  <td>{archiveNumber(combo.actionEv?.[i])}</td>
+                  <td>{resultEv(combo.actionEv?.[i])}</td>
                 )}
               </tr>
             ))}
@@ -114,7 +114,7 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
       {combo &&
         (available ? (
           <div>
-            组合权益 {frequency(combo.eq)} · EV {archiveNumber(combo.ev, " bb")}
+            组合权益 {frequency(combo.eq)} · EV {resultEv(combo.ev, undefined, " bb")}
           </div>
         ) : (
           <div>

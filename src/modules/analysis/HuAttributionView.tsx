@@ -10,6 +10,8 @@ import {
   EvOutcomeLegend,
   EvProbabilityBar,
   evOutcomes,
+  evBb as bb,
+  evPercent,
 } from "./EvOutcomeCharts";
 
 export type HuAttribution = {
@@ -45,10 +47,6 @@ export type HuAttribution = {
       }
   )[];
 };
-const asPct = (n: number) => `${(n * 100).toFixed(1)}%`;
-const reachPct = (n: number) =>
-  n > 0 && n < 0.00001 ? "<0.001%" : `${(n * 100).toFixed(n < 0.01 ? 3 : 1)}%`;
-const bb = (n: number) => n.toFixed(3);
 
 export function HuAttributionView({
   extendedBudget = false,
@@ -531,7 +529,7 @@ export function HuAttributionView({
                       <td>
                         {weight(a.combo) === null
                           ? "—"
-                          : reachPct(weight(a.combo)!)}
+                          : evPercent(weight(a.combo)!)}
                       </td>
                       {a.coverage === "zero-reach" ? (
                         <td colSpan={3}>零到达 · 不可归因</td>
@@ -596,7 +594,7 @@ export function HuAttributionView({
                                     />
                                     {label}
                                   </th>
-                                  <td>{asPct(a.probabilities[i])}</td>
+                                  <td>{evPercent(a.probabilities[i])}</td>
                                   <td>{bb(a.contributions[i] * scale)}</td>
                                 </tr>
                               ))}

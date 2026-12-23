@@ -9,7 +9,7 @@ import {
   useState,
 } from "react";
 import { Board, ComboCards } from "../../shared/ui";
-import { probabilityLabel } from "../play/probability-label";
+import { formatNodeEv, formatNodePercent } from "./result-display";
 import {
   distributionSegments,
   summarizeRange,
@@ -24,10 +24,10 @@ import { comboKey } from "./workbench-data";
 import type { ChartStreet, ChartStreetOption } from "./chart-street-navigation";
 
 const percent = (value: number | null) =>
-  value !== null && Number.isFinite(value) ? probabilityLabel(value) : "未知";
+  value !== null && Number.isFinite(value) ? formatNodePercent(value) : "未知";
 const bb = (value: number | null) =>
   value !== null && Number.isFinite(value)
-    ? `${value && Math.abs(value) < 0.005 ? value.toPrecision(2) : value.toFixed(2)} bb`
+    ? formatNodeEv(value)
     : "未知";
 const metricValue = (value: number | null, metric: DistributionMetric) =>
   metric === "equity" ? percent(value) : bb(value);

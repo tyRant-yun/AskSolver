@@ -1,3 +1,4 @@
+import { formatNodePercent as pct } from "./result-display";
 import { useMemo } from "react";
 import { handClasses } from "../study/domain";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
@@ -13,8 +14,6 @@ import {
 } from "./combo-slot-matrix";
 import s from "./ResultViews.module.css";
 
-const pct = (n: number) =>
-  n > 0 && n < 0.001 ? "<0.1%" : `${(100 * n).toFixed(1)}%`;
 const cards = (combo: string) =>
   `${combo[0]}${comboSuitSymbols[combo[1]]}${combo[2]}${comboSuitSymbols[combo[3]]}`;
 

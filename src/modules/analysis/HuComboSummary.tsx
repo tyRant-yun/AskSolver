@@ -1,3 +1,4 @@
+import { resultEv } from "./result-display";
 import { useMemo, useState } from "react";
 import { ComboCards } from "../../shared/ui";
 import type { ActionSizeContext } from "./action-label";
@@ -171,7 +172,7 @@ export function HuComboSummary({
             >
               {pct(row.conditionalProbability)}
             </td>
-            {!preflop && <td>{number(row.evBb)?.toFixed(2) ?? "—"}</td>}
+            {!preflop && <td>{resultEv(row.evBb, 2)}</td>}
             {!preflop && <td>{pct(row.equity)}</td>}
           </tr>
         ))}

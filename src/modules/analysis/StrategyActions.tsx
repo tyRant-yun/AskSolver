@@ -1,3 +1,4 @@
+import { formatNodePercent } from "./result-display";
 import { Icon } from "../../shared/ui";
 import { actionPaint } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
@@ -74,12 +75,7 @@ export function StrategyActions({
           const label = actionLabel(action, sizeContext);
           const [name, size] = label.split(" · ");
           const active = highlighted === action;
-          const percent =
-            frequency == null
-              ? "—"
-              : frequency > 0 && frequency < 0.001
-                ? "<0.1%"
-                : (100 * frequency).toFixed(1) + "%";
+          const percent = formatNodePercent(frequency);
           return (
             <div
               key={action}

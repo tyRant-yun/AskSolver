@@ -1,3 +1,4 @@
+import { resultEv, resultFrequency } from "./result-display";
 import "./HuAttributionView.css";
 
 export const evOutcomes = [
@@ -9,9 +10,8 @@ export const evOutcomes = [
   { label: "主动投入摊牌", color: "#d67f8c" },
 ];
 
-export const evPercent = (value: number) =>
-  value > 0 && value < 0.0001 ? "<0.01%" : (value * 100).toFixed(2) + "%";
-export const evBb = (value: number) => value.toFixed(3);
+export const evPercent = (value: number) => resultFrequency(value, 2);
+export const evBb = (value: number) => resultEv(value, 3);
 
 export function EvOutcomeLegend() {
   return (
