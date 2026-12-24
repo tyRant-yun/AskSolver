@@ -21,6 +21,6 @@ Windows 11 x64 · [v0.3.4 标准版 · 64.00 MB](https://github.com/tyRant-yun/A
 
 Export important studies and close the old app. v0.2.2 can download this signed update from within the app. Use the standard EXE with WebView2 or the [offline EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64-offline.exe) to include its installer. Use the matching filename in PowerShell. Verify the hash with the command above and SHA256.txt. The executable has no Windows publisher signature. Keep system protections on and stop on a mismatch. Launch the same EXE after an in-app update. Local CPU solves and saved studies work offline. Older independent directories are not migrated automatically.
 
-新版 GPU 原始策略 RLP 与构建绑定。回退到 v0.3.3 前，从研究库生成 Full 存档；原始 RLP 保留，无需重新训练。
+新版 GPU 原始策略 RLP 与构建绑定。请保留原文件；回退到 v0.3.3 前，在当前版本生成 Full 副本并确认可以重新打开、读取策略。如果校验报错或未完成，不要把该副本作为唯一备份。
 
-New GPU raw-policy RLP files are build-bound. Before rolling back to v0.3.3, generate a Full study in the library. This preserves the RLP and does not retrain.
+GPU raw-policy RLP files are build-bound. Keep the original. Before rolling back to v0.3.3, create a Full copy with the current build, then reopen it and check that its strategy is readable. If verification fails or never finishes, do not rely on that copy as your only backup.

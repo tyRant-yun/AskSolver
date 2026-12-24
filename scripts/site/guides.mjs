@@ -1,14 +1,15 @@
 import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
+import { studySlugs, studyGuide } from "./study-guides.mjs";
 import { agentSetup, base, repo, release as r, showcase } from "./content.mjs";
 
-export const slugs = ["windows/", "quick-start/", "performance/"];
+export const slugs = ["windows/", "quick-start/", "performance/", ...studySlugs];
 const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 
 export function guide(slug, en) {
   const t = (zh, us) => (en ? us : zh);
-  const perf = slug === "performance/" ? performanceGuide(t, link) : null;
+  const perf = slug === "performance/" ? performanceGuide(t, link) : studyGuide(slug, t, link);
   const setup = slug === "windows/";
   const root = en ? "../../" : "../";
   const home = base + (en ? "en/" : "");
@@ -57,8 +58,8 @@ export function guide(slug, en) {
         [
           t("保留原来的研究", "Keep your studies"),
           t(
-            "原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。新版 GPU 原始策略 RLP 与构建绑定；回退到 v0.3.3 前，从研究库生成 Full 存档。原始 RLP 保留，无需重训。",
-            "The CpuS3Trial workspace stays in use. Separate directories from other previews stay in place without automatic migration. Check Open Study (打开研究) before removing any old files. New GPU raw-policy RLP files are build-bound. Generate a Full study before rolling back to v0.3.3; the original RLP remains intact without retraining.",
+            "原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。新版 GPU 原始策略 RLP 与构建绑定。请保留原文件；回退到 v0.3.3 前，在当前版本生成 Full 副本并确认可以重新打开、读取策略。如果校验报错或未完成，不要把该副本作为唯一备份。",
+            "The CpuS3Trial workspace stays in use. Separate directories from other previews stay in place without automatic migration. Check Open Study (打开研究) before removing any old files. GPU raw-policy RLP files are build-bound. Keep the original. Before rolling back to v0.3.3, create a Full copy with the current build, then reopen it and check that its strategy is readable. If verification fails or never finishes, do not rely on that copy as your only backup.",
           ),
         ],
         [
@@ -196,7 +197,7 @@ ${link(root + "examples/river-ranges.txt", t("打开范围文本", "Open range t
   }</aside>
 <ol>${steps.map(([title, ...lines]) => `<li><h2>${title}</h2>${lines.map((line) => (line.startsWith("<code>") ? line : `<p>${line}</p>`)).join("")}</li>`).join("")}</ol>
 </div>
-<div class="next">${link("../", t("← 返回首页", "← Home"))}${setup ? link("../quick-start/", t("河牌入门 →", "River tutorial →")) : link("../windows/", t("安装与更新 →", "Install and update →"))}</div>
+<div class="next">${link("../", t("← 返回首页", "← Home"))}${slug === "quick-start/" ? link("../study-first-query/", t("读懂第一次河牌查询", "Read your first river query")) : slug === "performance/" ? link("../study-gpu-benchmark/", t("理解 GPU 首查时间", "Understanding GPU time to first query")) : ""}${setup ? link("../quick-start/", t("河牌入门 →", "River tutorial →")) : link("../windows/", t("安装与更新 →", "Install and update →"))}</div>
 </main>
 </body></html>
 `;

@@ -59,6 +59,8 @@ Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与�
 
 这里的 Node Lock 是河牌局部实验，窗口之前的到达范围固定，不代表从翻牌重新求得完整 GTO 均衡。
 
+**延伸阅读：** [读懂第一次河牌查询](https://tyrant-yun.github.io/AskSolver/study-first-query/) · [频率与行动 EV](https://tyrant-yun.github.io/AskSolver/study-bb77/) · [Node Lock 与到达权重](https://tyrant-yun.github.io/AskSolver/study-river-lock/) · [GPU 基准的计时口径](https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/)
+
 ## 安装
 
 1. [下载标准 EXE（64.00 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe)，已装 Microsoft Edge WebView2 时使用。
@@ -66,7 +68,7 @@ Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与�
 3. 核对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/SHA256.txt)，校验不一致时停止。EXE 未附 Windows 发布者签名，保留系统防护。
 4. 打开「研究」，从已有入门解或[河牌教程](https://tyrant-yun.github.io/AskSolver/quick-start/)开始。不需要模型 API 密钥。
 
-新版 GPU 原始策略 RLP 与构建绑定。回退到 v0.3.3 前，从研究库生成 Full 存档（保留原始 RLP，无需重新训练）。
+新版 GPU 原始策略 RLP 与构建绑定。请保留原文件；回退到 v0.3.3 前，在当前版本生成 Full 副本并确认可以重新打开、读取策略。如果校验报错或未完成，不要把该副本作为唯一备份。
 
 [安装、升级与回退](https://tyrant-yun.github.io/AskSolver/windows/) · [v0.3.4 更新说明](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4)
 

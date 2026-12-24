@@ -2,37 +2,38 @@
 <html lang="zh-Hans">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AskSolver｜AI 扑克研究工作台 · 本地德州扑克求解器</title><meta name="description" content="用本地德州扑克 Solver 自定义范围与行动树，查看策略、权益、EV 和公共牌报告。结合 AI、CLI/MCP 与河牌 Node Lock，把问题变成可验证的策略研究。">
+<title>AskSolver｜免费开源德州扑克 GTO 求解器与 AI 研究工作台</title><meta name="description" content="免费开源的本地德州扑克翻后 GTO 求解器。自定义范围与行动树，查看策略、权益、EV 和公共牌报告；结合 AI、CLI/MCP 与河牌 Node Lock 进行研究。">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/">
 <link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/">
 <link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/">
 <meta property="og:type" content="website"><meta property="og:site_name" content="AskSolver">
-<meta property="og:title" content="AskSolver｜AI 扑克研究工作台 · 本地德州扑克求解器"><meta property="og:description" content="用本地德州扑克 Solver 自定义范围与行动树，查看策略、权益、EV 和公共牌报告。结合 AI、CLI/MCP 与河牌 Node Lock，把问题变成可验证的策略研究。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/">
+<meta property="og:title" content="AskSolver｜免费开源德州扑克 GTO 求解器与 AI 研究工作台"><meta property="og:description" content="免费开源的本地德州扑克翻后 GTO 求解器。自定义范围与行动树，查看策略、权益、EV 和公共牌报告；结合 AI、CLI/MCP 与河牌 Node Lock 进行研究。"><meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/">
 <meta property="og:locale" content="zh_CN"><meta property="og:locale:alternate" content="en_US">
 <meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="AskSolver 当前源码工作台：真实河牌归档、策略矩阵、具体组合和右侧证据回放。">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AskSolver｜AI 扑克研究工作台 · 本地德州扑克求解器"><meta name="twitter:description" content="用本地德州扑克 Solver 自定义范围与行动树，查看策略、权益、EV 和公共牌报告。结合 AI、CLI/MCP 与河牌 Node Lock，把问题变成可验证的策略研究。"><meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:image:alt" content="AskSolver 当前源码工作台：真实河牌归档、策略矩阵、具体组合和右侧证据回放。">
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="AskSolver｜免费开源德州扑克 GTO 求解器与 AI 研究工作台"><meta name="twitter:description" content="免费开源的本地德州扑克翻后 GTO 求解器。自定义范围与行动树，查看策略、权益、EV 和公共牌报告；结合 AI、CLI/MCP 与河牌 Node Lock 进行研究。"><meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2"><meta name="twitter:image:alt" content="AskSolver 当前源码工作台：真实河牌归档、策略矩阵、具体组合和右侧证据回放。">
 <link rel="help" type="text/plain" href="llms.txt" title="AskSolver documentation"><meta name="theme-color" content="#fbf9f2">
 <link rel="icon" href="media/asksolver.svg?v=af057d76" type="image/svg+xml">
 <link rel="stylesheet" href="site.css"><link rel="stylesheet" href="home.css">
 <script defer src="site.js"></script><script defer src="install.js"></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/","description":"用本地德州扑克 Solver 自定义范围与行动树，查看策略、权益、EV 和公共牌报告。结合 AI、CLI/MCP 与河牌 Node Lock，把问题变成可验证的策略研究。","operatingSystem":"Windows 11 x64","applicationCategory":"EducationalApplication","softwareVersion":"v0.3.4","downloadUrl":"https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe","fileSize":"64001024 bytes","releaseNotes":"https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4","sameAs":"https://github.com/tyRant-yun/AskSolver","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","applicationSubCategory":"Postflop poker solver"}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"SoftwareApplication","name":"AskSolver","url":"https://tyrant-yun.github.io/AskSolver/","description":"免费开源的本地德州扑克翻后 GTO 求解器。自定义范围与行动树，查看策略、权益、EV 和公共牌报告；结合 AI、CLI/MCP 与河牌 Node Lock 进行研究。","operatingSystem":"Windows 11 x64","applicationCategory":"EducationalApplication","softwareVersion":"v0.3.4","downloadUrl":"https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe","fileSize":"64001024 bytes","releaseNotes":"https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4","sameAs":"https://github.com/tyRant-yun/AskSolver","image":"https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2","applicationSubCategory":"Postflop poker solver","isAccessibleForFree":true,"offers":{"@type":"Offer","price":0,"priceCurrency":"USD","url":"https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe"}}</script>
 </head>
 <body id="top" class="home">
 <a class="skip" href="#overview">跳至主要内容</a>
 <header><div class="wrap bar"><a class="brand" href="#top" aria-label="AskSolver"><img src="media/asksolver.svg?v=af057d76" alt="" width="40" height="40">AskSolver</a>
-<nav id="nav" aria-label="主菜单"><a href="#overview">产品</a><a href="#features">能力</a><a href="#case">实验</a><a href="#guide">接入 AI</a></nav>
+<nav id="nav" aria-label="主菜单"><a href="#overview">产品</a><a href="#features">能力</a><a href="#case">实验</a><a href="#guide">接入 AI</a><a class="nav-github" href="https://github.com/tyRant-yun/AskSolver">GitHub <span aria-hidden="true">↗</span></a></nav>
 <div class="tools"><a class="lang" href="en/" hreflang="en" aria-label="Switch to English"><b>中</b> / EN</a>
 <a class="head-cta" href="#download">下载 ↓</a><button id="menu" type="button" aria-label="菜单" aria-controls="nav" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="M2 6h16M2 14h16"/></svg><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>
 </div></header>
 <main>
 <section class="wrap home-hero" id="overview">
-<div class="hero-copy"><div class="eyebrow"><span class="status-dot"></span>本地 Solver · AI 扑克研究工作台</div>
-<h1>不只知道怎么打。<br><em>还要知道为什么。</em></h1>
+<div class="hero-copy"><div class="eyebrow"><span class="status-dot"></span>免费 · 开源 · 本地运行</div>
+<h1>德州扑克 GTO 求解器<br><em>与 AI 研究工作台</em></h1>
 <p class="hero-intro">自定义范围与行动树，用本地 Solver 计算真实策略。结合 AI 读取解、比较方案、规划实验；用可定位的 Solver 证据核对判断。</p>
-<div class="hero-actions"><a class="home-primary" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 4l9-1.3v8.6H2zm10-1.5L22 1v10.3H12zM2 12.5h9v8.8L2 20zm10 0h10V23l-10-1.5z"/></svg>下载 Windows 版</a><a class="home-link" href="quick-start/">第一次求解 <span aria-hidden="true">→</span></a></div>
-<p class="release-line">Windows 11 x64 · v0.3.4 · 未签名 · 64.00 MB · 源代码公开</p>
+<div class="hero-actions"><a class="home-primary" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe"><svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 4l9-1.3v8.6H2zm10-1.5L22 1v10.3H12zM2 12.5h9v8.8L2 20zm10 0h10V23l-10-1.5z"/></svg>下载 Windows 版</a><a class="home-secondary" href="https://github.com/tyRant-yun/AskSolver"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></svg>在 GitHub 上 Star</a></div>
+<div class="hero-quick"><a class="home-link" href="quick-start/">第一次求解 <span aria-hidden="true">→</span></a></div>
+<p class="release-line">Windows 11 x64 · v0.3.4 · 未签名 · 64.00 MB · 应用免费下载；AI API 费用由服务商另计。</p>
 <p class="hero-caption">Ask. Solve. Understand.</p>
 </div>
 <figure class="workbench-preview"><div class="workbench-frame"><button type="button" data-zoom="media/workbench.webp" aria-label="放大真实工作台截图"><img src="media/workbench.webp" width="1600" height="1000" fetchpriority="high" alt="AskSolver 当前源码工作台：真实河牌归档、策略矩阵、具体组合和右侧证据回放。"></button><span class="frame-note">当前源码预览 · 真实归档回放</span></div>
@@ -56,7 +57,7 @@
 <div><span>过牌 − 下注 EV</span><strong>2.534<small> bb</small></strong></div>
 </div>
 <p class="evidence-note">教学用河牌锁定派生档；行动 EV 差对应这份解的后续策略，不是重新优化后的均衡收益。</p>
-<a class="home-link" href="media/workbench-evidence.json">查看本机回执 JSON <span aria-hidden="true">↗</span></a>
+<a class="home-link" href="study-first-query/">怎样读懂这份河牌解？ <span aria-hidden="true">→</span></a> <a class="home-link" href="media/workbench-evidence.json">查看本机回执 JSON <span aria-hidden="true">↗</span></a>
 </div>
 <figure class="evidence-figure"><button type="button" data-zoom="media/evidence-panel.webp" aria-label="放大策略证据"><img src="media/evidence-panel.webp" width="406" height="349" loading="lazy" alt="真实证据卡：本手与全范围的行动频率及 EV 对照。"></button><figcaption>本机 Solver 回执 · 当前源码界面</figcaption></figure>
 </section>
@@ -65,9 +66,9 @@
 <div class="section-head"><div class="eyebrow">研究能力</div><h2>不局限于一张策略表。</h2><p>从自定义输入开始，深入研究每条行动线。</p></div>
 <div class="cap-grid">
 <article><span class="cap-index">01</span><h3>范围与行动树</h3><p>拖绘组合、调整权重；输入底池、有效后手、下注和加注尺度。六人桌可按两个翻后参与位置建模。</p><a class="home-link" href="https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md">范围和建树指引 <span aria-hidden="true">↗</span></a></article>
-<article><span class="cap-index">02</span><h3>逐手、逐街的策略解释</h3><p>矩阵、实体组合、策略分组、权益与 EV、行动线、阻挡效应和公共牌报告。具体视图取决于存档覆盖。</p><a class="home-link" href="quick-start/">跟做一个真实案例 <span aria-hidden="true">→</span></a></article>
-<article><span class="cap-index">03</span><h3>本地 CPU / GPU 求解</h3><p>CPU 支持翻、转、河牌起算并保存研究；GPU Beta 面向受支持的翻牌局面。预检资源、到达范围与存档精度，不隐式改变输入。</p><a class="home-link" href="performance/">性能与存储实测 <span aria-hidden="true">→</span></a></article>
-<article><span class="cap-index">04</span><h3>Node Lock 反事实实验</h3><p>锁定可重建河牌节点的行动频率，改动对手偏差后计算派生解，再与原解比较。保留原文件及约束记录。</p><a class="home-link" href="#case">看一个锁定实验 <span aria-hidden="true">→</span></a></article>
+<article><span class="cap-index">02</span><h3>逐手、逐街的策略解释</h3><p>矩阵、实体组合、策略分组、权益与 EV、行动线、阻挡效应和公共牌报告。具体视图取决于存档覆盖。</p><a class="home-link" href="study-bb77/">大注低频，是否更亏？ <span aria-hidden="true">→</span></a></article>
+<article><span class="cap-index">03</span><h3>本地 CPU / GPU 求解</h3><p>CPU 支持翻、转、河牌起算并保存研究；GPU Beta 面向受支持的翻牌局面。预检资源、到达范围与存档精度，不隐式改变输入。</p><a class="home-link" href="performance/">性能与存储实测 <span aria-hidden="true">→</span></a> <a class="home-link" href="study-gpu-benchmark/">如何读 GPU 首查时间？ <span aria-hidden="true">→</span></a></article>
+<article><span class="cap-index">04</span><h3>Node Lock 反事实实验</h3><p>锁定可重建河牌节点的行动频率，改动对手偏差后计算派生解，再与原解比较。保留原文件及约束记录。</p><a class="home-link" href="#case">看一个锁定实验 <span aria-hidden="true">→</span></a> <a class="home-link" href="study-river-lock/">为何多弃牌不到十个百分点？ <span aria-hidden="true">→</span></a></article>
 </div></div></section>
 
 <section class="wrap home-section experiment" id="case"><div class="section-head"><div class="eyebrow">一项可核验的受控实验</div><h2>如果对手面对下注，多弃牌 10 个百分点？</h2><p>独立教学案例：河牌 J♠ 7♦ 2♣ 9♥ 4♠，底池 20 bb，有效后手 80 bb。锁定 IP 面对 75% 底池下注的弃牌率，重算 OOP 首注策略。</p></div>

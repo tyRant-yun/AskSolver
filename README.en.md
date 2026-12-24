@@ -59,6 +59,8 @@ Why does the observed fold frequency increase by 8.096 points rather than ten? R
 
 This is a local river experiment with reaching ranges fixed before the window, not a full-game equilibrium re-solve from the flop.
 
+**Further study:** [Read your first river query](https://tyrant-yun.github.io/AskSolver/en/study-first-query/) · [Frequency versus action EV](https://tyrant-yun.github.io/AskSolver/en/study-bb77/) · [Node Lock and reaching weights](https://tyrant-yun.github.io/AskSolver/en/study-river-lock/) · [Understand GPU benchmark timing](https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/)
+
 ## Install
 
 1. [Standard EXE (64.00 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe) uses the installed Microsoft Edge WebView2 Runtime.
@@ -66,7 +68,7 @@ This is a local river experiment with reaching ranges fixed before the window, n
 3. Compare file hashes with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/SHA256.txt); stop on a mismatch. The EXEs are unsigned by a Windows publisher; keep system protections enabled.
 4. Open the research workspace and start with a saved study or the [river tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/). No model API key is required.
 
-New GPU raw-policy RLP files are build-bound. Before rolling back to v0.3.3, generate a Full study from the library; the original RLP is kept and no retraining is required.
+GPU raw-policy RLP files are build-bound. Keep the original. Before rolling back to v0.3.3, create a Full copy with the current build, then reopen it and check that its strategy is readable. If verification fails or never finishes, do not rely on that copy as your only backup.
 
 [Installation, update and rollback guide](https://tyrant-yun.github.io/AskSolver/en/windows/) · [v0.3.4 release notes](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4)
 
