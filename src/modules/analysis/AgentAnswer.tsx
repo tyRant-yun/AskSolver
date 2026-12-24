@@ -128,6 +128,25 @@ function render(tokens: Token[], depth = 0): ReactNode {
     <Fragment key={i}>{item(token as MarkedToken)}</Fragment>
   ));
 }
+// Keep the model's own opening paragraph visible alongside the evidence. Only
+// split a short, self-contained paragraph; retain headings/tables/code intact.
+export function splitAnswerLead(text: string): { lead: string; rest: string } {
+  try {
+    const first = markdown.lexer(text)[0];
+    if (
+      first?.type === "paragraph" &&
+      first.raw.length <= 320 &&
+      text.startsWith(first.raw) &&
+      text.slice(first.raw.length).trim()
+    ) {
+      return { lead: first.raw, rest: text.slice(first.raw.length) };
+    }
+  } catch {
+    /* Entire response is rendered by the existing safe fallback. */
+  }
+  return { lead: "", rest: text };
+}
+
 export const Answer = memo(function Answer({ text }: { text: string }) {
   try {
     const tokens = markdown.lexer(text);

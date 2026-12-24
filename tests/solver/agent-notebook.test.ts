@@ -169,3 +169,124 @@ test("combo evidence separates range, individual strategy and terminal buckets",
   assert.match(metrics!, /摊牌（含输赢）/);
   assert.equal(comboMetrics({ ...row, jointMass: 0 }), undefined);
 });
+
+test("compact trace survives reopen without entering model history; legacy turns still load", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "asksolver-book-trace-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const scope = "https://api.deepseek.com/chat/completions";
+  const plain = {
+    question: "q",
+    answer: "a",
+    steps: [],
+    context: "node",
+    source: "DeepSeek",
+    snapshot: "root",
+  };
+  const trace = {
+    version: 1 as const,
+    turn: randomUUID(),
+    events: [
+      {
+        seq: 1,
+        operation: "view.current",
+        status: "ok" as const,
+        durationMs: 1,
+        references: [
+          {
+            studyId: "7".repeat(64),
+            path: [],
+            seat: 0 as const,
+            combo: "7s7h",
+          },
+        ],
+        receiptSha256: "a".repeat(64),
+      },
+      {
+        seq: 2,
+        operation: "theory.lookup",
+        status: "ok" as const,
+        durationMs: 2,
+        references: [],
+        knowledgeRefs: [
+          {
+            id: "mixed-support",
+            catalogVersion: "asksolver-theory/1",
+            sourceVersion: "v1",
+          },
+        ],
+      },
+    ],
+  };
+  const turn = restore({ ...plain, trace }, 1);
+  const saved = savedTurns([restore(plain, 0), turn]);
+  assert.equal(saved[0].trace, undefined);
+  assert.deepEqual(saved[1].trace, trace);
+  assert(!JSON.stringify(history([turn])).includes("receiptSha256"));
+  const write = notebooks(root);
+  const initial = write({ scope });
+  assert("data" in initial);
+  const book = {
+    ...initial.data,
+    chats: [
+      { id: randomUUID(), title: "trace", updated: Date.now(), turns: saved },
+    ],
+  };
+  assert(write({ scope, data: book }).ok);
+  const reloaded = notebooks(root)({ scope });
+  assert("data" in reloaded);
+  assert.equal(
+    restore(reloaded.data.chats[0].turns[0], 0).outcome?.trace,
+    undefined,
+  );
+  assert.deepEqual(
+    restore(reloaded.data.chats[0].turns[1], 1).outcome?.trace,
+    trace,
+  );
+  const invalid = {
+    ...reloaded.data,
+    chats: [
+      {
+        ...reloaded.data.chats[0],
+        turns: [
+          {
+            ...saved[1],
+            trace: {
+              ...trace,
+              events: [{ ...trace.events[0], rawToolResult: "DO_NOT_STORE" }],
+            },
+          },
+        ],
+      },
+    ],
+  };
+  assert.equal(notebooks(root)({ scope, data: invalid }).ok, false);
+  const overlong = {
+    ...reloaded.data,
+    chats: [
+      {
+        ...reloaded.data.chats[0],
+        turns: [
+          {
+            ...saved[1],
+            trace: {
+              ...trace,
+              events: [
+                {
+                  ...trace.events[1],
+                  knowledgeRefs: [
+                    {
+                      id: "mixed-support",
+                      catalogVersion: "x".repeat(161),
+                      sourceVersion: "v1",
+                    },
+                  ],
+                },
+              ],
+            },
+          },
+        ],
+      },
+    ],
+  };
+  assert.equal(notebooks(root)({ scope, data: overlong }).ok, false);
+});

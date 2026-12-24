@@ -167,8 +167,8 @@ export const traceEvent = z.strictObject({
   knowledgeRefs: z
     .strictObject({
       id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
-      catalogVersion: z.string(),
-      sourceVersion: z.string(),
+      catalogVersion: z.string().min(1).max(160),
+      sourceVersion: z.string().min(1).max(160),
     })
     .array()
     .max(6)
