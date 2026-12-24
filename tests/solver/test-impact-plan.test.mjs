@@ -6,7 +6,7 @@ const head = "a".repeat(40);
 const cases = [
   ["docs-only","product","docs/guide.md",["docs"],["browser","native","gpu-artifact","cpu-performance","provider","pack"]],
   ["site-only","product","scripts/site/guides.mjs",["site"],["native","gpu-artifact","provider","update"]],
-  ["locale","product","src/i18n/catalog.ts",["product-contracts","browser","native"],["cpu-performance","gpu-performance","provider"]],
+  ["locale","product","src/i18n/product-locale.ts",["product-contracts","browser","native"],["cpu-performance","gpu-performance","provider"]],
   ["native bridge","product","desktop/IndependentCpuDesktop.cs",["native","pack"],["cpu-performance","gpu-performance","provider"]],
   ["CPU math","core","src/cpu/compact/terminal.rs",["cpu-correctness","cpu-artifact","archive"],["gpu-artifact","gpu-performance","provider"]],
   ["GPU kernel","core","cuda/worker/kernels/showdown.cu",["gpu-correctness","gpu-artifact","gpu-performance","archive"],["cpu-artifact","cpu-performance","provider"]],
@@ -34,7 +34,7 @@ test("missing required capability or rejected receipt is not a pass; exact verif
   const plan = buildTestPlan({...args,available:["browser"],verifiedFieldIds:["LOC-SETUP"]});
   assert.equal(plan.rows.find(r=>r.id==="native").status,"blocked");
   assert.equal(plan.rows.find(r=>r.id==="browser").status,"run");
-  assert.deepEqual(plan.fields.map(r=>r.status),["run","reuse"]);
+  assert.deepEqual(plan.fields.map(r=>r.status),["blocked","reuse"]);
   const rejected = buildTestPlan({...args,receiptFailed:true,verifiedFieldIds:["LOC-SETUP"]});
   assert.ok(rejected.fields.every(r=>r.status==="blocked"));
   const release = buildTestPlan({changes:[],head,stage:"release"});

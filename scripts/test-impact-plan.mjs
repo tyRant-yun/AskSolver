@@ -149,11 +149,11 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     reasons: [...(reasons.get(id) ?? ["No identified impact on this requirement"])],
     reuseRule: "Independent verifier must bind exact candidate SHA, relevant pinned inputs, runner and observation; package claims also bind actual installer digest. Unverified receipts never qualify.",
   }));
-  const fields = fieldIds.map(id => ({
-    id,
-    status: receiptFailed ? "blocked" : verifiedFieldIds.includes(id) ? "reuse" : "run",
-    reason: receiptFailed ? "Existing field receipt rejected" : verifiedFieldIds.includes(id) ? "Existing field verifier passed for exact candidate" : "Existing field acceptance requires evidence",
-  }));
+  const fields = fieldIds.map(id => {
+    const runner = id === "LOC-SITE" || id === "LOC-PERSIST" ? "windows-webview2" : "browser";
+    const status = receiptFailed ? "blocked" : verifiedFieldIds.includes(id) ? "reuse" : cap && !cap.has(runner) ? "blocked" : "run";
+    return {id,runner,status,reason: receiptFailed ? "Existing field receipt rejected" : status === "reuse" ? "Existing field verifier passed for exact candidate" : status === "blocked" ? "Field runner unavailable" : "Existing field acceptance requires evidence"};
+  });
   return {head,stage,rows,fields,browserJourneys:[...journeys],deterministic:{...deterministic,
     testFiles:[...new Set(deterministic.groups.flatMap(g=>Object.keys(contracts[g])))]},
     changedTests:changes.filter(x=>/^tests\/|(?:^|\/)test_[^/]+\.py$|(?:^|\/)[^/]+\.test\./.test(x.path)),
