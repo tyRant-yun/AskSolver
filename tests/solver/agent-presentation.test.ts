@@ -276,3 +276,70 @@ test("unfinished declaration is discarded without hiding ordinary conclusion", (
   assert.equal(value.plan, undefined);
   assert.equal(value.answer, "保留结论。");
 });
+
+test("embedded fallback retains current-turn initial hand only for explicit same-node comparison", async () => {
+  const lines: string[] = [];
+  const response = Object.assign(new EventEmitter(), {
+    writeHead() {},
+    write(s: string) {
+      lines.push(s);
+    },
+    end() {},
+    destroyed: false,
+    writableEnded: false,
+  }) as unknown as ServerResponse;
+  const alternative = { ...combo, combo: "6s5s" };
+  const agent = embeddedAgent(
+    async (name, _input, _compute, local) => {
+      if (name === "view.current")
+        return {
+          ok: true,
+          data: { focus, revision: local?.revision, node, facts: { combo } },
+        };
+      if (name === "node.inspect") return { ok: true, data: node };
+      if (name === "combo.inspect") return { ok: true, data: alternative };
+      return { ok: false, code: "REPORT_UNAVAILABLE", message: "无" };
+    },
+    () => true,
+    async (_q, _e, exec) => {
+      assert.ok(
+        (
+          await exec("combo.inspect", {
+            studyId: node.studyId,
+            path: [],
+            seat: 0,
+            combo: alternative.combo,
+          })
+        ).ok,
+      );
+      return "两手组合的策略仅为固定后续策略的实际读数。";
+    },
+  );
+  try {
+    await agent.serve(
+      {
+        turn: randomUUID(),
+        question: focus.combo + " 和 6s5s 有什么区别？",
+        focus,
+        history: [],
+        config: { provider: "openai", model: "fixture", key: "fixture-no-api" },
+      },
+      response,
+    );
+    const result = outcome.parse(
+      lines.map((l) => JSON.parse(l)).find((x) => x.type === "done").result,
+    );
+    assert.equal(result.presentation?.origin, "application");
+    assert.equal(result.presentation?.plan.blocks[0].kind, "parallel");
+    assert.deepEqual(result.trace?.layoutDecision, {
+      model: "absent",
+      selected: "application",
+    });
+    assert.equal(
+      result.visuals?.filter((v) => v.kind === "strategy").length,
+      2,
+    );
+  } finally {
+    agent.close();
+  }
+});

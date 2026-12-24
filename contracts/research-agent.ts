@@ -101,6 +101,19 @@ export const visual = z.discriminatedUnion("kind", [
     kind: z.literal("strategy"),
     seat,
     combo: researchFocus.shape.combo,
+    // Hash of the verified common source window, never inferred from visible labels.
+    comparisonWindow: z
+      .string()
+      .regex(/^[0-9a-f]{64}$/)
+      .optional(),
+    seatEv: z.number().nullable().optional(),
+    lockTarget: z
+      .strictObject({
+        action: z.string(),
+        target: z.number().min(0).max(1),
+        achieved: z.number().min(0).max(1),
+      })
+      .optional(),
     potBb: z.number(),
     actions: z.string().max(60).array().min(1).max(32),
     frequencies: values.nullable(),
@@ -198,6 +211,18 @@ export const researchTrace = z.strictObject({
   turn: z.uuid(),
   events: traceEvent.array().max(32),
   budget: turnBudgetReceipt.optional(),
+  layoutDecision: z
+    .strictObject({
+      model: z.enum([
+        "absent",
+        "invalid-schema",
+        "rejected-reference",
+        "accepted",
+        "suppressed",
+      ]),
+      selected: z.enum(["model", "application", "none"]),
+    })
+    .optional(),
 });
 export type EvidenceRef = z.infer<typeof evidenceRef>;
 export type ResearchTrace = z.infer<typeof researchTrace>;

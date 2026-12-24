@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createHash } from "node:crypto";
 import {
   visual,
   type Visual,
@@ -9,6 +10,72 @@ import {
   type ResearchOperation,
 } from "../../contracts/research.ts";
 
+const sha = z.string().regex(/^[0-9a-f]{64}$/);
+const provenance = z.object({
+  gameId: sha,
+  scope: z.literal("complete-subtree"),
+  mode: z.enum(["equilibrium", "response"]),
+  weighting: z.literal("compatible-joint-reach"),
+  reachBasis: z.literal("study-root"),
+  units: z.object({
+    amount: z.literal("cbb"),
+    ev: z.literal("display-bb"),
+    frequency: z.literal("fraction"),
+  }),
+  source: z.object({
+    referenceStudyId: sha,
+    referenceRoot: z.array(z.union([z.string(), z.number()])),
+    referencePath: z.array(z.union([z.string(), z.number()])),
+    referencePolicy: z.string(),
+    referenceEncoding: z.string(),
+    inputSha256: sha,
+    manifestSha256: sha,
+  }),
+});
+function commonWindow(raw: unknown) {
+  const p = provenance.safeParse(raw);
+  return p.success
+    ? createHash("sha256").update(JSON.stringify(p.data)).digest("hex")
+    : undefined;
+}
+const aggregateTarget = z.object({
+  path: z.array(z.union([z.string(), z.number()])),
+  kind: z.literal("aggregate"),
+  action: z.string(),
+  target: z.number().min(0).max(1),
+  achieved: z.number().min(0).max(1),
+});
+function matchingLockTarget(
+  raw: unknown,
+  path: (string | number)[],
+  actions: string[],
+  frequencies: number[] | null,
+) {
+  const quality = z
+    .object({
+      metricFacts: z.object({
+        quality: z.object({
+          lock: z.object({ targets: z.array(z.unknown()) }),
+        }),
+      }),
+    })
+    .safeParse(raw);
+  if (!quality.success || !frequencies) return;
+  const matches = quality.data.metricFacts.quality.lock.targets.flatMap((x) => {
+    const p = aggregateTarget.safeParse(x);
+    if (!p.success || JSON.stringify(p.data.path) !== JSON.stringify(path))
+      return [];
+    const i = actions.indexOf(p.data.action);
+    if (
+      i < 0 ||
+      Math.abs((frequencies[i] ?? Infinity) - p.data.achieved) > 1e-7
+    )
+      return [];
+    const { action, target, achieved } = p.data;
+    return [{ action, target, achieved }];
+  });
+  return matches.length === 1 ? matches[0] : undefined;
+}
 const shape = z.object({
   node: z.object({
     studyId: z.string(),
@@ -19,6 +86,7 @@ const shape = z.object({
     actions: z.string().array(),
     frequencies: z.number().array().nullable(),
     absoluteReach: z.number(),
+    ev: z.array(z.number().nullable()).length(2).optional(),
   }),
   seat: z.number().optional(),
   combo: z.string().optional(),
@@ -109,6 +177,11 @@ export function evidenceCards() {
       frequencies,
       absoluteReach,
     } = node;
+    const rawNode =
+      op === "node.inspect"
+        ? data
+        : z.object({ node: z.unknown() }).safeParse(data).data?.node;
+    const comparisonWindow = commonWindow(rawNode);
     const base = { studyId, path, board };
     if (op === "chance.report")
       add({ ...base, kind: "chance", cards: result?.cards });
@@ -131,6 +204,9 @@ export function evidenceCards() {
         ...base,
         kind: "strategy",
         seat: actor,
+        comparisonWindow,
+        seatEv: node.ev?.[actor],
+        lockTarget: matchingLockTarget(rawNode, path, actions, frequencies),
         potBb,
         actions,
         frequencies,

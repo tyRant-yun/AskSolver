@@ -18,7 +18,9 @@ import {
 import {
   fallbackView,
   comparisonIntent,
-  alignedComparison,
+  readingComparison,
+  asksBothCombos,
+  chanceIntent,
   organizeComparison,
   noChart,
   crossResearchIntent,
@@ -26,6 +28,7 @@ import {
 import type { ResearchFocus } from "../../contracts/research.ts";
 
 type Event = ResearchTrace["events"][number];
+const qRoot = (q: string) => /根节点|首注|root/i.test(q);
 const source = (e: Event | undefined) =>
   e?.status === "ok" && e.receiptSha256
     ? { seq: e.seq, receiptSha256: e.receiptSha256 }
@@ -179,19 +182,63 @@ export function presentationRegistry() {
       return binding ? [{ v, ref: binding.id }] : [];
     });
     let blocks: PresentationPlan["blocks"] = [];
-    if (comparisonIntent(question)) {
-      const pairs = rows.flatMap((a, i) =>
-        rows
-          .slice(i + 1)
-          .flatMap((b) =>
-            a.v.kind === "strategy" &&
-            b.v.kind === "strategy" &&
-            alignedComparison(a.v, b.v, trace)
-              ? [[a.ref, b.ref]]
-              : [],
-          ),
+    if (chanceIntent(question) && focus) {
+      const chance = rows.filter(
+        ({ v }) =>
+          v.kind === "chance" &&
+          v.studyId === focus.studyId &&
+          JSON.stringify(v.path.slice(0, focus.path.length)) ===
+            JSON.stringify(focus.path),
       );
-      if (pairs.length === 1) blocks = [{ kind: "parallel", refs: pairs[0] }];
+      if (chance.length === 1)
+        blocks = [{ kind: "evidence", ref: chance[0].ref, view: "full" }];
+    }
+    if (!blocks.length && comparisonIntent(question)) {
+      const candidates = rows.flatMap((a, i) =>
+        rows.slice(i + 1).flatMap((b) => {
+          if (a.v.kind !== "strategy" || b.v.kind !== "strategy") return [];
+          const kind = readingComparison(a.v, b.v, trace);
+          if (
+            !kind ||
+            (kind === "combos" && !asksBothCombos(question, a.v, b.v)) ||
+            (kind === "observed" && !crossResearchIntent(question))
+          )
+            return [];
+          return [
+            {
+              refs: [a.ref, b.ref],
+              path: a.v.path,
+              studies: [a.v.studyId, b.v.studyId],
+              kind,
+            },
+          ];
+        }),
+      );
+      const distinctStudies = new Set(candidates.flatMap((x) => x.studies));
+      const pairs = candidates.filter(
+        (x) =>
+          x.kind === "combos" || x.kind === "checked" || x.kind === "observed",
+      );
+      if (pairs.length === 1)
+        blocks = [{ kind: "parallel", refs: pairs[0].refs }];
+      // The common two-study window can expose root + one corresponding target node.
+      // Do not select from ambiguous additional studies or several possible descendants.
+      else if (
+        crossResearchIntent(question) &&
+        focus &&
+        pairs.length === 2 &&
+        pairs.every(
+          (x) => x.kind !== "combos" && x.studies.includes(focus.studyId),
+        ) &&
+        distinctStudies.size === 2 &&
+        qRoot(question) &&
+        pairs.filter(
+          (x) => JSON.stringify(x.path) === JSON.stringify(focus.path),
+        ).length === 1
+      ) {
+        pairs.sort((a, b) => a.path.length - b.path.length);
+        blocks = pairs.map((pair) => ({ kind: "parallel", refs: pair.refs }));
+      }
     }
     if (!blocks.length) {
       const matching = rows.flatMap(({ v, ref }) => {

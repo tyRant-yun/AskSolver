@@ -6,7 +6,15 @@ import {
   removeModelCitationLabels,
 } from "./agent-presentation.ts";
 import { evidenceCards, selectionError, sameBoard } from "./agent-visuals.ts";
-import type { AgentConfig } from "../../contracts/research-agent.ts";
+import type {
+  AgentConfig,
+  ResearchTrace,
+} from "../../contracts/research-agent.ts";
+import {
+  retainInitialComparison,
+  noChart,
+  chanceIntent,
+} from "../../contracts/research-composition.ts";
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
@@ -172,7 +180,12 @@ export function embeddedAgent(
     const budget = turnBudget(q.config, q.question, Date.now, (text) =>
       emit({ type: "progress", text }),
     );
-    const snapshot = () => ({ ...trace.snapshot(), budget: budget.receipt() });
+    let layoutDecision: ResearchTrace["layoutDecision"];
+    const snapshot = () => ({
+      ...trace.snapshot(),
+      budget: budget.receipt(),
+      ...(layoutDecision ? { layoutDecision } : {}),
+    });
     let projectionAttempted = false;
     let latestCombo: string | undefined;
     let range: string | undefined;
@@ -735,9 +748,30 @@ export function embeddedAgent(
         !projectionAttempted &&
         current &&
         !review &&
-        !card
+        !card &&
+        !chanceIntent(q.question)
       )
         charts.items.push(...initialCharts.items);
+      // Keep the original hand only when explicitly compared with a second
+      // verified hand in the very same current-turn study/node/seat.
+      if (
+        !review &&
+        !card &&
+        budget.receipt().status === "complete" &&
+        local.revision === initialRevision &&
+        charts.items.length < 6
+      ) {
+        const t = trace.snapshot();
+        for (const v of initialCharts.items) {
+          if (
+            !charts.items.includes(v) &&
+            charts.items.some((other) =>
+              retainInitialComparison(q.question, v, other, t),
+            )
+          )
+            charts.items.unshift(v);
+        }
+      }
       const presentation = extracted.answer
         ? registry.compose(
             extracted.plan,
@@ -747,6 +781,22 @@ export function embeddedAgent(
             q.focus,
           )
         : undefined;
+      layoutDecision = {
+        model: noChart(q.question)
+          ? "suppressed"
+          : extracted.plan
+            ? registry.compile(extracted.plan, trace.snapshot(), charts.items)
+              ? "accepted"
+              : "rejected-reference"
+            : /^\x60\x60\x60asksolver-ui[ \t]*$/m.test(unwrapped)
+              ? "invalid-schema"
+              : "absent",
+        selected: presentation
+          ? presentation.origin === "application"
+            ? "application"
+            : "model"
+          : "none",
+      };
       const represented = new Set(presentation?.knowledge.map((k) => k.id));
       const currentKnowledge = trace
         .snapshot()
