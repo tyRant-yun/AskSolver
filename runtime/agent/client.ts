@@ -11,7 +11,8 @@ import {
 } from "../../contracts/research.ts";
 
 export const descriptions: Record<ResearchOperation, string> = {
-  "theory.lookup":"Read a short local poker concept, assumptions, diagnostic checks and limitations. These are teaching notes, not solver results.",
+  "theory.lookup":"Read a versioned local teaching reference by exact topic, with applicability, diagnostics, limitations and citation. Not solver results.",
+  "theory.search":"Search the local structured teaching knowledge database by keyword and/or topic, limit 1–6, with citations. Missing result is unknown; never treat teaching as solver evidence.",
   "capabilities.get":
     "Discover available study readers and solver limits. Check before planning a river experiment.",
   "study.list":

@@ -1,4 +1,5 @@
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
+import { knowledgeContext } from "./knowledge-context.ts";
 import { evidenceCards, selectionError, sameBoard } from "./agent-visuals.ts";
 import type { AgentConfig } from "../../contracts/research-agent.ts";
 import { randomUUID } from "node:crypto";
@@ -154,6 +155,7 @@ export function embeddedAgent(
     let card: Proposal | undefined;
     const refs: string[] = [];
     const trace = evidenceTrace(q.turn);
+    const knowledge = knowledgeContext(q.question);
     const charts = evidenceCards();
     if (q.config.profileId) {
       if (!resolveProfile) throw Error("本机不支持保存的凭据。");
@@ -341,6 +343,8 @@ export function embeddedAgent(
         }
       }
       const result = await call(name, valid.data, true, local);
+      if (name === "theory.lookup" || name === "theory.search")
+        knowledge.collect(result);
       check();
       if (result.ok) {
         if (name !== "node.inspect" || q.resultJobId || !q.selection)
@@ -365,7 +369,12 @@ export function embeddedAgent(
             };
           }
         } else if (
-          !["capabilities.get", "view.current", "theory.lookup"].includes(name)
+          ![
+            "capabilities.get",
+            "view.current",
+            "theory.lookup",
+            "theory.search",
+          ].includes(name)
         )
           simple = false;
         if (name === "solve.preview")
@@ -514,7 +523,12 @@ export function embeddedAgent(
       const answer = await engine(
         q,
         review ?? current,
-        review ? async () => failure("此次只解释已核验的作业回执。") : execute,
+        review
+          ? async (name, input) =>
+              name === "theory.lookup" || name === "theory.search"
+                ? execute(name, input)
+                : failure("此次只解释已核验的作业回执。")
+          : execute,
         signal,
       );
       check();
@@ -554,7 +568,12 @@ export function embeddedAgent(
       ]
         .filter(Boolean)
         .join("\n\n");
-      if (!card && simple && basis && extraFigures(answer, basis)) {
+      if (
+        !card &&
+        simple &&
+        basis &&
+        extraFigures(knowledge.withoutCitations(answer), basis)
+      ) {
         return {
           answer:
             evidence +

@@ -68,7 +68,7 @@ export function startRuntime(
   const cpu=options.compact?compactTrial(options.compact,directory):undefined;
   const vault=profiles(directory);
   const research = options.toolAllowlist ? undefined :
-    researchService(studies,()=>!service.state.independent,cpu,vault.resolve);
+    researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"));
   const attach = async (key: string | null) => {
     if (!key || !cpu || await studies.hasArchive(key)) return;
     const entry = cpu.find(key);

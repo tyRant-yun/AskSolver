@@ -1,4 +1,4 @@
-import { theory } from "./theory.ts";
+import { theoryRepository } from "./theory.ts";
 import type { z } from "zod";
 import {
   operations,
@@ -23,7 +23,9 @@ export function researchService(
   allowed: () => boolean,
   cpu?: Cpu,
   resolveProfile?: Parameters<typeof embeddedAgent>[3],
+  knowledgeFile?: string,
 ) {
+  const knowledge = theoryRepository(knowledgeFile);
   const access = researchAccess();
   const viewer = presentation();
   const read = observations(studies, cpu);
@@ -63,7 +65,9 @@ export function researchService(
     }
     switch (tool) {
       case "theory.lookup":
-        return theory(parse(tool).topic);
+        return knowledge.lookup(parse(tool).topic);
+      case "theory.search":
+        return knowledge.search(parse(tool));
       case "capabilities.get":
         parse(tool);
         return {
@@ -384,7 +388,7 @@ export function researchService(
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
+        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)
@@ -404,9 +408,12 @@ export function researchService(
     viewer,
     call,
     agent,
-    tutor: tutor(evidence, allowed),
+    tutor: tutor(evidence, allowed, fetch, (name, input) =>
+      call(name, input, false),
+    ),
     async close() {
       agent.close();
+      knowledge.close();
       viewer.reset();
       context.reset();
       access.close();
