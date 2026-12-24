@@ -131,6 +131,7 @@ export const visual = z.discriminatedUnion("kind", [
     ...base,
     kind: z.literal("range"),
     seat,
+    matrixAvailable: z.boolean().optional(),
     classes: z.record(
       z.string().regex(/^[AKQJT2-9]{2}[so]?$/),
       z.object({
