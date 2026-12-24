@@ -1,3 +1,4 @@
+import { knowledgeSeedV3 } from "./knowledge-v3.ts";
 import type {
   TheoryTopic,
   KnowledgeEntry,
@@ -149,7 +150,7 @@ const guide: Record<TheoryTopic, [string, string, string[], string[]]> = {
   ],
 };
 
-export const knowledgeCatalogVersion = "asksolver-theory/2";
+export const knowledgeCatalogVersion = "asksolver-theory/3";
 const knowledgeSeedV1: KnowledgeEntry[] = [
   ...Object.entries(lessons).map(([id, lesson]) => {
     const topic = id as TheoryTopic;
@@ -272,15 +273,7 @@ const knowledgeSeedV1: KnowledgeEntry[] = [
 
 // Frozen legacy snapshot: verify against its published pre-migration digest.
 // Future versions should extend snapshots, not mutate the original entries.
-export const historicalKnowledge = [
-  {
-    version: "asksolver-theory/1",
-    contentHash:
-      "3b698f6a0238ec7e40642fb6c5887ba02286627e5f5c822d7fe00d869a769ceb",
-    entries: knowledgeSeedV1,
-  },
-] as const;
-export const knowledgeSeed = knowledgeSeedV1.map((entry) =>
+const knowledgeSeedV2 = knowledgeSeedV1.map((entry) =>
   entry.id === "mixing"
     ? {
         ...entry,
@@ -288,3 +281,24 @@ export const knowledgeSeed = knowledgeSeedV1.map((entry) =>
       }
     : entry,
 );
+export const historicalKnowledge = [
+  {
+    version: "asksolver-theory/1",
+    contentHash:
+      "3b698f6a0238ec7e40642fb6c5887ba02286627e5f5c822d7fe00d869a769ceb",
+    entries: knowledgeSeedV1,
+  },
+  {
+    version: "asksolver-theory/2",
+    contentHash:
+      "e821a30cb40909c5321f01657f555c774c4ba934328b6c608b5c957e0a7e27ef",
+    entries: knowledgeSeedV2,
+  },
+] as const;
+// Keep the legacy optional reading link on the nine compatible lookup topics.
+export const knowledgeSeed = knowledgeSeedV3.map((entry) => {
+  const old = knowledgeSeedV2.find((e) => e.id === entry.id);
+  return old?.furtherReading
+    ? { ...entry, furtherReading: old.furtherReading }
+    : entry;
+});

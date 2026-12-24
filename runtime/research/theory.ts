@@ -30,9 +30,30 @@ function catalog(version: string, raw: unknown, pinned?: string): Catalog {
   if (
     expected.size !== entries.length ||
     entries.some((e) => e.related.some((id) => !expected.has(id))) ||
+    entries.some((e) => e.details?.requires.some((id) => !expected.has(id))) ||
+    entries.some((e) =>
+      e.details?.caseRefs.some(
+        (ref) =>
+          !e.details?.citations.some(
+            (c) => c.id === ref.sourceId && c.kind === "historical-case",
+          ),
+      ),
+    ) ||
     (pinned && contentHash !== pinned)
   )
     throw Error("Invalid bundled knowledge catalogue");
+  const graph = new Map(entries.map((e) => [e.id, e.details?.requires ?? []]));
+  const stack = new Set<string>(),
+    done = new Set<string>();
+  const visit = (id: string) => {
+    if (stack.has(id)) throw Error("Cyclic knowledge prerequisites");
+    if (done.has(id)) return;
+    stack.add(id);
+    for (const dep of graph.get(id) ?? []) visit(dep);
+    stack.delete(id);
+    done.add(id);
+  };
+  for (const e of entries) visit(e.id);
   return { version, contentHash, entries, expected };
 }
 const current = catalog(knowledgeCatalogVersion, knowledgeSeed);
@@ -48,6 +69,8 @@ const fail = () =>
   });
 const columns =
   "id, topic, title, concept, applicability, check_text, limitations, source_url, source_version, keywords, related, further_reading";
+const columnsFor = (version: Catalog) =>
+  version.entries.some((e) => !!e.details) ? columns + ", details" : columns;
 function decode(raw: Record<string, unknown>) {
   return knowledgeEntry.parse({
     id: raw.id,
@@ -60,6 +83,9 @@ function decode(raw: Record<string, unknown>) {
     source: { url: raw.source_url, version: raw.source_version },
     keywords: JSON.parse(String(raw.keywords)),
     related: JSON.parse(String(raw.related)),
+    ...(raw.details === undefined || raw.details === null
+      ? {}
+      : { details: JSON.parse(String(raw.details)) }),
     ...(raw.further_reading === null
       ? {}
       : { furtherReading: raw.further_reading }),
@@ -82,7 +108,7 @@ function validateRows(
 ) {
   const entries = ordered(
     db
-      .prepare("SELECT " + columns + " FROM " + table)
+      .prepare("SELECT " + columnsFor(version) + " FROM " + table)
       .all()
       .map(decode),
   );
@@ -121,12 +147,20 @@ function makeEntries(
   table: "entries" | "next_entries",
   version: Catalog,
 ) {
-  db.exec(`CREATE TABLE ${table}(id TEXT PRIMARY KEY, topic TEXT NOT NULL, title TEXT NOT NULL,
+  db.exec(
+    `CREATE TABLE ${table}(id TEXT PRIMARY KEY, topic TEXT NOT NULL, title TEXT NOT NULL,
     concept TEXT NOT NULL, applicability TEXT NOT NULL, check_text TEXT NOT NULL,
     limitations TEXT NOT NULL, source_url TEXT NOT NULL, source_version TEXT NOT NULL,
-    keywords TEXT NOT NULL, related TEXT NOT NULL, further_reading TEXT);`);
+    keywords TEXT NOT NULL, related TEXT NOT NULL, further_reading TEXT` +
+      (columnsFor(version) === columns ? "" : ", details TEXT NOT NULL") +
+      ");",
+  );
   const insert = db.prepare(
-    "INSERT INTO " + table + " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+    "INSERT INTO " +
+      table +
+      (columnsFor(version) === columns
+        ? " VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"
+        : " VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"),
   );
   for (const e of version.entries)
     insert.run(
@@ -142,6 +176,7 @@ function makeEntries(
       JSON.stringify(e.keywords),
       JSON.stringify(e.related),
       e.furtherReading ?? null,
+      ...(columnsFor(version) === columns ? [] : [JSON.stringify(e.details)]),
     );
   validateRows(db, table, version);
 }
@@ -247,6 +282,75 @@ function initialize(db: DatabaseSync, fresh: boolean) {
     throw e;
   }
 }
+// Exact query matches indexed topic candidates and full field/alias phrases;
+// intent mode can score aliases inside the natural-language question.
+// BB seat vs bb chip unit is intentionally case-sensitive. Other English
+// aliases use word-boundary matching, Chinese phrases use substring matching.
+function hasPhrase(hay: string, needle: string) {
+  if (needle === "BB" || needle === "bb")
+    return new RegExp("(^|[^A-Za-z])" + needle + "($|[^A-Za-z])").test(hay);
+  const a = hay.toLowerCase(),
+    b = needle.toLowerCase();
+  if (/^[a-z0-9 -]+$/i.test(needle)) {
+    const escaped = b.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    return new RegExp("(^|[^a-z0-9])" + escaped + "($|[^a-z0-9])").test(a);
+  }
+  return a.includes(b);
+}
+export function rankKnowledge(
+  e: KnowledgeEntry,
+  needle: string,
+  intent: boolean,
+) {
+  if (!needle)
+    return e.id === e.topic
+      ? 2
+      : [
+            "mixed-support",
+            "global-error",
+            "off-tree-sizing",
+            "controlled-lock",
+          ].includes(e.id)
+        ? 1
+        : 0;
+  if ((needle === "BB" || needle === "bb") && !e.keywords.includes(needle))
+    return 0;
+  const labels = [
+    e.id,
+    e.title,
+    e.details?.titleEn ?? "",
+    ...e.keywords,
+  ].filter(Boolean);
+  let score = 0;
+  for (const label of labels) {
+    if (
+      label === "BB" || label === "bb"
+        ? label === needle
+        : label.toLowerCase() === needle.toLowerCase()
+    )
+      score = Math.max(score, label === e.id ? 100 : 80);
+    else if (hasPhrase(label, needle))
+      score = Math.max(score, 40 + Math.min(needle.length, 20));
+    else if (intent && label.length >= 2 && hasPhrase(needle, label))
+      score = Math.max(score, 20 + Math.min(label.length, 30));
+  }
+  if (!score && !intent && hasPhrase(e.concept, needle)) score = 5;
+  // For general mixing/EV explanations keep the key safety anchors if
+  // the user gives no narrower alias. They are not evidence of a live solve.
+  if (
+    intent &&
+    e.id === "mixed-support" &&
+    /混合|纯策略|频率|大注|小注|100%|mixing|frequency/.test(needle)
+  )
+    score += 10;
+  if (
+    intent &&
+    e.id === "global-error" &&
+    /误差|收敛|亏|可剥削|NashConv|EV/i.test(needle)
+  )
+    score += 10;
+  return score;
+}
 // Lazy opening means a corrupt teaching DB cannot disable independent Solver.
 export function theoryRepository(file = ":memory:") {
   let db: DatabaseSync | undefined;
@@ -270,7 +374,11 @@ export function theoryRepository(file = ":memory:") {
   function lookup(topic: TheoryTopic) {
     try {
       const raw = connect()
-        .prepare("SELECT " + columns + " FROM entries WHERE id=? AND topic=?")
+        .prepare(
+          "SELECT " +
+            columnsFor(current) +
+            " FROM entries WHERE id=? AND topic=?",
+        )
         .get(topic, topic);
       if (!raw) throw fail();
       return checked(decode(raw), current);
@@ -288,7 +396,9 @@ export function theoryRepository(file = ":memory:") {
         const result =
           version === current
             ? database
-                .prepare("SELECT " + columns + " FROM entries WHERE id=?")
+                .prepare(
+                  "SELECT " + columnsFor(current) + " FROM entries WHERE id=?",
+                )
                 .get(ref.id)
             : version
               ? database
@@ -323,22 +433,42 @@ export function theoryRepository(file = ":memory:") {
           results,
         });
       }
-      const needle = q.query ?? "";
       const rows = database
         .prepare(
-          `SELECT ${columns} FROM entries
-        WHERE (?='' OR topic=?) AND (?='' OR instr(lower(id || ' ' || topic || ' ' || title || ' ' || keywords || ' ' || concept),lower(?))>0)
-        ORDER BY CASE WHEN id=? THEN 0 WHEN id=topic THEN 1 ELSE 2 END, id LIMIT ?`,
+          "SELECT " +
+            columnsFor(current) +
+            " FROM entries WHERE (?='' OR topic=?)",
         )
-        .all(
-          q.topic ?? "",
-          q.topic ?? "",
-          needle,
-          needle,
-          needle,
-          q.limit ?? 6,
+        .all(q.topic ?? "", q.topic ?? "")
+        .map((raw) => decode(raw))
+        .filter((e) => !q.chapter || e.details?.chapter === q.chapter);
+      const needle = q.query ?? q.intent ?? "";
+      const scored = rows.map((e) => ({
+        e,
+        score: rankKnowledge(e, needle, !!q.intent),
+      }));
+      const hasHit = scored.some((r) => r.score > 0);
+      const ranked = scored
+        .filter(
+          (r) =>
+            !needle ||
+            r.score > 0 ||
+            (!!q.intent &&
+              !!q.topic &&
+              ((r.e.id === q.topic &&
+                (!hasHit || q.topic === "mixing" || q.topic === "ev")) ||
+                (q.topic === "mixing" && r.e.id === "mixed-support") ||
+                (q.topic === "ev" && r.e.id === "global-error"))),
+        )
+        .sort(
+          (a, b) =>
+            b.score - a.score ||
+            Number(b.e.id === q.topic) - Number(a.e.id === q.topic) ||
+            (a.e.id < b.e.id ? -1 : a.e.id > b.e.id ? 1 : 0),
         );
-      const results = rows.map((raw) => checked(decode(raw), current));
+      const results = ranked
+        .slice(0, q.limit ?? 6)
+        .map((r) => checked(r.e, current));
       return knowledgeMatches.parse({
         kind: "teaching-reference-search",
         catalogVersion: current.version,

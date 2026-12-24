@@ -126,6 +126,10 @@ export function bindEvidence(
           (typeof q.limit === "number" ? q.limit : 6) ||
         (q.topic &&
           found.data.results.some((item) => item.topic !== q.topic)) ||
+        (q.chapter &&
+          found.data.results.some(
+            (item) => item.details?.chapter !== q.chapter,
+          )) ||
         (q.reference &&
           (found.data.catalogVersion !== target.catalogVersion ||
             found.data.results.length > 1 ||

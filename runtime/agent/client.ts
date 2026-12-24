@@ -14,7 +14,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "theory.lookup":
     "Read a versioned local teaching reference by exact topic, with applicability, diagnostics, limitations and citation. Not solver results.",
   "theory.search":
-    "Search local teaching knowledge by keyword/topic, limit 1–6; or retrieve an exact historical reference by id, catalogVersion and optional entrySha256. Never substitute latest text for an old reference. Teaching is not solver evidence.",
+    "Search local teaching knowledge by keyword/topic/chapter (A-G), limit 1–6; use intent for bounded natural-language relevance; or retrieve an exact historical reference by id, catalogVersion and optional entrySha256. Never substitute latest text for an old reference. Teaching is not solver evidence.",
   "capabilities.get":
     "Discover available study readers and solver limits. Check before planning a river experiment.",
   "study.list":
