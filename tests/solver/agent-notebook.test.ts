@@ -139,7 +139,12 @@ test("a check-call must never resolve to bet-call even at the same pot", async (
     restricted: { halfNashConvPctPot: 1 },
     unlocked: { halfNashConvPctPot: 2 },
   });
-  assert.match(report[1], /先换策略.*\+5.000 pp.*再换到达权重.*-2.000 pp/);
+  assert(
+    report.some((line) =>
+      /先换策略.*\+5.000 pp.*再换到达权重.*-2.000 pp/.test(line),
+    ),
+  );
+  assert(report.some((line) => /原权重下与目标差：0.000 pp/.test(line)));
   assert.match(report[0], /原权重下实现 48.000%，新到达下 46.000%.*\+3.000 pp/);
 });
 test("combo evidence separates range, individual strategy and terminal buckets", () => {
