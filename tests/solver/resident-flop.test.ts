@@ -19,6 +19,7 @@ import {
   freezeResidentFlop,
   residentAdmission,
   solveResidentFlop,
+  residentApi,
 } from "../../runtime/engines/resident-flop.ts";
 const menu = (bet: string) => ({ bet, raise: "@1:60%" });
 const M = 1024 ** 2;
@@ -52,6 +53,18 @@ function sample() {
     },
   };
 }
+test("initial reduced paths fail closed before any worker for missing encoder, contradictory Full, or unsupported profile",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"asks-reduced-admission-"));
+  const api=residentApi({python:"",worker:"",buildSha256:"a".repeat(64),sourceCommit:mainlineWorkerSource},dir);
+  try {
+    for (const op of ["plan","solve"]) for (const reducedArchive of ["standard","compact"]) {
+      const request={...sample(),profile:"resident-flop-dcfr/1"};
+      await assert.rejects(api({op,request,reducedArchive}), /CUDA_EVAL_UNAVAILABLE/);
+      await assert.rejects(api({op,request,reducedArchive,directFull:true}), /CUDA_INVALID_REQUEST/);
+      await assert.rejects(api({op,request:sample(),reducedArchive}), /CUDA_INVALID_REQUEST/);
+    }
+  } finally {api.close();await rm(dir,{recursive:true,force:true});}
+});
 test("compact DCFR binds resident bytes separately from physical FP32 export", () => {
   assert.deepEqual(layoutArgs(dcfr), ["--dcfr", "--auto-layout-v2"]);
   assert.deepEqual(layoutArgs("legacy"), []);

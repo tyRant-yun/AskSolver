@@ -55,3 +55,13 @@ resident table bytes. The archive's recorded mode is shown on reopen.
 A local development config for the exact reviewed worker sets
 `riverBinary16: true`; omit it for FP32-only compatibility. Packaged builds
 declare the capability only after the pinned worker inventory is verified.
+
+### GPU 新建研究的保存方式
+
+正式桌面、当前局面、DCFR 组合显示四种输出。Full 保持原生直接写档；RLP 仅保存训练策略。Standard / Compact 先生成冻结 RLP 并读回，随后使用同一份策略、同一套行动和河牌，在 CPU 上转存独立 S3 研究并登记。不会再训练一次。标准和精简的河牌策略会量化；EV/EQ 从该独立研究读取，原策略的质量分数不继承到量化档。预检表展示的是 GPU 和原始策略预算，不是最终压缩档容量保证。
+
+- 训练完成但归档不成功：原策略仍保留。重试转存或在研究库找到相同来源、同一牌面的 GPU 策略源。首次选择的标准/精简模式随冻结输入记录，重启后默认选回。不要重新点“开始分析并保存”来重试归档。
+- 已登记但工作台首次打开失败：直接打开已保存研究，不重新编码。
+- 拆包或升级时若只更新前端、未更新服务端，界面不会展示新模式。旧 Full 及训练 E6M9/FP32 的设置不变。
+
+定向回归入口：`tests/solver/resident-flop.test.ts`（命令准入），`tests/solver/resident-archive.test.ts`（来源绑定、阶段、登记、恢复偏好）。应在正式产品里从初始界面验收，不以已有档手动转存测试代替。

@@ -3,7 +3,7 @@ import type { ResidentProgress } from "../../../runtime/engines/resident-progres
 import s from "./ResidentFlopPanel.module.css";
 
 const names = {
-  evaluate: "计算固定策略 EV",
+  evaluate: "从冻结策略计算 EV 并转存研究档",
   preflight: "检查行动树和显存",
   prepare: "构建行动树，准备 GPU",
   train: "GPU 迭代中",
@@ -36,6 +36,7 @@ export function ResidentProgressPanel({
   const { stage, rounds, limit, nodes, reachedTarget } = state;
   const preparing = stage === "preflight" || stage === "prepare";
   const training = stage === "train";
+  const units = stage === "evaluate" ? " 组" : " 轮";
   const percent = Math.floor((100 * rounds) / limit);
   return (
     <section
@@ -56,12 +57,12 @@ export function ResidentProgressPanel({
       <div
         className={s.track}
         role="progressbar"
-        aria-label="GPU 迭代进度"
+        aria-label={stage === "evaluate" ? "整树转存进度" : "GPU 迭代进度"}
         aria-valuemin={0}
         aria-valuemax={limit}
         aria-valuenow={preparing ? undefined : rounds}
         aria-valuetext={
-          preparing ? names[stage] : rounds + " / " + limit + " 轮"
+          preparing ? names[stage] : rounds + " / " + limit + units
         }
       >
         <i
@@ -72,11 +73,11 @@ export function ResidentProgressPanel({
       </div>
       <div>
         <span>
-          {nodes ? nodes.toLocaleString() + " 个节点" : "正在读取设备信息"}
+          {nodes ? nodes.toLocaleString() + " 个节点" : stage === "evaluate" ? "GPU 训练已完成" : "正在读取设备信息"}
         </span>
         <b>
           {reachedTarget ? "GPU 检查达标 · " : ""}
-          {preparing ? "上限 " + limit + " 轮" : rounds + " / " + limit + " 轮"}
+          {preparing ? "上限 " + limit + " 轮" : rounds + " / " + limit + units}
           {training && rounds < limit && " · " + percent + "%"}
         </b>
       </div>

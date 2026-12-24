@@ -18,6 +18,7 @@ type Entry = {
   receipt: {
     board: string[];
     source: string;
+    sourceManifestSha256?: string;
     mode: string;
     manifestSha256: string;
     rounds: number;
@@ -98,7 +99,7 @@ export function TrialLibrary({
           note("完整研究已恢复并登记。");
         }else note(a.rawStrategyOnly?"原始策略已恢复，可一键生成完整研究，无需重新训练。":"策略已校验，可进入研究。");
       } else if(action==="archive"){
-        const mode = modes[a.id] ?? "full";
+        const mode = modes[a.id] ?? a.requestedArchive ?? "full";
         const label = modeNames[mode];
         note(`正在从已保存策略生成${label}档，无需重新训练…`);
         await residentRequest({...key,op:"archive",...(mode==="full"?{}:{storageMode:mode})},p=>note(
@@ -315,6 +316,9 @@ export function TrialLibrary({
       )}
       {policies.map((a) => {
         const tree = linked(a);
+        const selectedMode = modes[a.id] ?? a.requestedArchive ?? "full";
+        const selectedTree = selectedMode !== "full" && all.find(e => e.available && !e.trash &&
+          e.receipt.source === "GPU" && e.receipt.mode === selectedMode && e.receipt.sourceManifestSha256 === a.manifest);
         return (
           <article key={a.id} data-kind="gpu">
             <div className="cs-row">
@@ -362,15 +366,16 @@ export function TrialLibrary({
               ) : (
                 <>
                   {tree && <a href={externalUrl(tree)}>打开整树研究档</a>}
-                  {a.rawStrategyOnly && a.compatible && canArchive && (
+                  {selectedTree && <a href={url(selectedTree.receipt.manifestSha256)}>打开{modeNames[selectedMode]}整树档</a>}
+                  {(a.rawStrategyOnly || a.requestedArchive) && a.compatible && canArchive && (
                     <>
-                      <select aria-label="整树存档格式" disabled={busy} value={modes[a.id] ?? "full"}
+                      <select aria-label="整树存档格式" disabled={busy} value={selectedMode}
                         onChange={e => setModes({...modes,[a.id]:e.target.value as "full"|"standard"|"compact"})}>
                         <option value="full">完整 · 无损</option>
                         <option value="standard">标准 · 河牌高精度量化</option>
                         <option value="compact">精简 · 河牌量化</option>
                       </select>
-                      <button disabled={busy || (!!tree && (modes[a.id] ?? "full")==="full")}
+                      <button disabled={busy || !!selectedTree || (!!tree && selectedMode==="full")}
                         title="保留全部行动与河牌；按需读取 EV / EQ。不重新训练，不覆盖原始策略。"
                         onClick={()=>void manageGpu(a,"archive")}>生成整树档</button>
                     </>
