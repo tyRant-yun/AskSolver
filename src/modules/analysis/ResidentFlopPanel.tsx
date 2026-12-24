@@ -90,7 +90,7 @@ export function ResidentFlopPanel({
     void residentRequest<ResidentCatalog>({ op: "catalog" })
       .then((list) => {
         if (!live) return;
-        const a = list.find((x) => x.id === reuse);
+        const a = list.find((x) => x.id === reuse && !x.pending);
         if (!a) {
           setMessage("没有找到原存档，请确认当前局面。");
           return;
