@@ -349,6 +349,7 @@ export function ResearchBubble({
           toggle={toggle}
           notice={notice}
           cards={local?.ok ? local.facts.board : undefined}
+          suggestionFacts={local?.ok ? local.facts : undefined}
           active={active}
           focus={focus}
           line={local?.ok ? local.facts.line.join(" → ") : ""}

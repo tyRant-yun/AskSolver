@@ -131,6 +131,7 @@ const compactAssistantTitles = [
   "compact assistant settings and notebook stay usable with semantic toolbar icons",
   "compact assistant toolbar uses directional and standard window controls",
   "compact assistant chat reasoning overrides the next provider request without changing its model default",
+  "compact assistant prompt suggestions are local editable starters and contextual follow-ups",
 ];
 
 // Known external prerequisites, never an arbitrary skip annotation. When the
