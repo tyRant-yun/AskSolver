@@ -1,5 +1,6 @@
 import type { Reporter, FullResult, Suite } from "@playwright/test/reporter";
 import { writeFileSync } from "node:fs";
+import { classifyJourneyTest } from "./e2e-plan.ts";
 export default class EvidenceReporter implements Reporter {
   private suite?: Suite;
   onBegin(_config: unknown, suite: Suite) {
@@ -10,7 +11,10 @@ export default class EvidenceReporter implements Reporter {
     if (!output) return;
     const tests =
       this.suite?.allTests().map((t) => ({
+        id: t.id,
         title: t.titlePath().filter(Boolean).join(" > "),
+        titlePath: t.titlePath(),
+        expectedStatus: t.expectedStatus,
         outcome: t.outcome(),
         annotations: t.annotations,
         results: t.results.map((r) => ({
@@ -20,14 +24,14 @@ export default class EvidenceReporter implements Reporter {
         })),
       })) ?? [];
     const count = (outcome: string) =>
-      tests.filter((t) => t.outcome === outcome).length;
+      tests.filter((t) => classifyJourneyTest(t) === outcome).length;
     writeFileSync(
       output,
       JSON.stringify(
         {
           status: result.status,
-          passed: count("expected"),
-          failed: count("unexpected"),
+          passed: count("passed"),
+          failed: count("failed"),
           skipped: count("skipped"),
           flaky: count("flaky"),
           tests,

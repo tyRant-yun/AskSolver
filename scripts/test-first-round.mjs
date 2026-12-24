@@ -8,6 +8,7 @@ import {
   assertJourneyInventory,
   journeyPlan,
   journeyExitCode,
+  journeyEvidence,
 } from "./e2e-plan.ts";
 
 assertJourneyInventory();
@@ -42,7 +43,7 @@ for (const signal of ["SIGINT", "SIGTERM"])
     else child?.kill();
   });
 const records = [];
-const totals = { passed: 0, failed: 0, skipped: 0, flaky: 0 };
+const totals = { passed: 0, failed: 0, skipped: 0, flaky: 0, notApplicable: 0 };
 let failures = 0;
 for (const name of plan.files) {
   if (stopped) break;
@@ -119,16 +120,41 @@ for (const name of plan.files) {
       tests: [],
     };
   }
-  const bad = code !== 0 || evidence.status !== "passed";
+  let classified;
+  try {
+    classified = journeyEvidence(
+      name,
+      evidence.tests,
+      process.env,
+      plan.forwarded.length === 0,
+    );
+  } catch (error) {
+    console.error(error.message);
+    classified = {
+      passed: 0,
+      failed: 1,
+      skipped: 0,
+      flaky: 0,
+      notApplicable: 0,
+    };
+  }
+  const bad =
+    code !== 0 ||
+    evidence.status !== "passed" ||
+    classified.failed > 0 ||
+    classified.skipped > 0 ||
+    classified.flaky > 0;
   if (bad) failures++;
-  for (const key of Object.keys(totals)) totals[key] += evidence[key] ?? 0;
-  records.push({ name, exitCode: code, ...evidence });
+  for (const key of Object.keys(totals)) totals[key] += classified[key] ?? 0;
+  records.push({ name, exitCode: code, ...evidence, ...classified });
   writeFileSync(
     resolve(directory, "summary.json"),
     JSON.stringify(
       {
         suite: plan.suite,
         planned: plan.files,
+        scope: plan.forwarded.length ? "selected-arguments" : "whole-files",
+        forwarded: plan.forwarded,
         stopped,
         ...totals,
         failedFiles: failures,
@@ -141,7 +167,7 @@ for (const name of plan.files) {
 }
 const found = totals.passed + totals.failed + totals.flaky;
 console.log(
-  `\nBrowser tests: ${totals.passed} passed, ${totals.failed} failed, ${totals.skipped} skipped, ${totals.flaky} flaky; ${failures} file failures. Evidence: ${directory}`,
+  `\nBrowser tests (${plan.forwarded.length ? "selected arguments, not the whole file gate" : "whole requested files"}): ${totals.passed} passed, ${totals.failed} failed, ${totals.skipped} required skips, ${totals.notApplicable} not applicable, ${totals.flaky} flaky; ${failures} file failures. Evidence: ${directory}`,
 );
 if (!found)
   console.error(

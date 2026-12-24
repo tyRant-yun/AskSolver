@@ -1,0 +1,184 @@
+import { run } from "node:test";
+import { readFileSync, appendFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { relative, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
+import { docsOnly } from "./product-delivery.mjs";
+
+// Anchors are independently named contracts, not merely a nonzero pass count.
+// The rest of each selected file must also execute without skip/todo/failure.
+export const contracts = {
+  solver: {
+    "tests/solver/contract.test.ts":
+      "versioned JSON schemas match TS and the golden Rust command",
+    "tests/solver/resident-full.test.ts":
+      "Full preflight keeps every resource and identifies a byte over any limit",
+    "tests/solver/storage-lifecycle.test.ts":
+      "unresolved journal blocks GPU Direct Full admission before worker verification or training",
+    "tests/solver/gpu-admission.test.ts":
+      "route the requested exact tree without reducing memory demand implicitly",
+    "tests/solver/native-distribution.test.ts":
+      "desktop release only reads the selected compatible engine pair, never falls back to the development engine",
+    "tests/solver/study-completed-result.test.ts":
+      "standalone study selects latest exact finished job, independent of state key order",
+    "tests/solver/study-bundle-contract.test.ts":
+      "bind the requested page to the producer's authenticated game tree and index",
+  },
+  agent: {
+    "tests/solver/agent-engine.test.ts":
+      "OpenAI receives current evidence, refuses invented writes, and forwards validated proposal requests only",
+    "tests/solver/agent-evidence.test.ts":
+      "failed explicit query never inserts the previous current-workspace card as fallback",
+    "tests/solver/agent-presentation.test.ts":
+      "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
+  },
+  ui: {
+    "tests/solver/strategy-range-height.test.ts":
+      "fresh and invalid preferences default to normalized; explicit modes win",
+    "tests/solver/action-line-reach.test.ts":
+      "empty path is certain; zero and unknown paths are different",
+    "tests/solver/remaining-stacks.test.ts":
+      "derive uncommitted centibb independently from the authoritative per-seat investments",
+    "tests/game/test-infrastructure.test.ts":
+      "a run with only skips, no matches, missing reports or flaky retries cannot be reported as a passing gate",
+  },
+};
+export function evidencePlan(paths, pinnedPaths = []) {
+  if (docsOnly(paths)) return { docsOnly: true, source: false, groups: [] };
+  const groups = new Set();
+  const pinned = new Set(pinnedPaths);
+  const source = paths.some(
+    (p) =>
+      p === "components.lock.json" ||
+      pinned.has(p) ||
+      ["scripts/components-check.mjs", "scripts/component-source.mjs"].includes(
+        p,
+      ),
+  );
+  for (const p of paths) {
+    if (
+      docsOnly([p]) ||
+      p.startsWith("site/") ||
+      p.startsWith("scripts/site/") ||
+      p === "INSTALL-AGENT.md"
+    )
+      continue;
+    if (
+      p.startsWith("runtime/research/") ||
+      p.startsWith("contracts/research-") ||
+      /^tests\/solver\/(agent-|research-|provider-|knowledge-|final-answer)/.test(
+        p,
+      )
+    )
+      groups.add("agent");
+    else if (
+      p.startsWith("runtime/engines/") ||
+      p.startsWith("engines/") ||
+      p.startsWith("contracts/solver/") ||
+      p.startsWith("desktop/") ||
+      p === "components.lock.json"
+    )
+      groups.add("solver");
+    else if (
+      p.startsWith("scripts/e2e-") ||
+      p === "scripts/test-first-round.mjs" ||
+      p.startsWith("tests/journeys/") ||
+      p === "tests/game/test-infrastructure.test.ts"
+    )
+      groups.add("ui");
+    else for (const group of Object.keys(contracts)) groups.add(group); // Unknown/shared dependencies fail safe.
+  }
+  return { docsOnly: false, source, groups: [...groups].sort() };
+}
+export function verifyContractEvents(required, events) {
+  const passed = new Set();
+  const failures = [];
+  let completed = false;
+  for (const event of events) {
+    const { type, data } = event;
+    if (type === "test:summary" && !data.file) {
+      completed =
+        data.success === true &&
+        data.counts.tests > 0 &&
+        !data.counts.skipped &&
+        !data.counts.todo &&
+        !data.counts.cancelled;
+    }
+    if (type !== "test:pass" && type !== "test:fail") continue;
+    if (!data.file || data.details?.type !== "test") continue;
+    const file = relative(resolve("."), data.file).replaceAll("\\", "/");
+    const id = `${file}::${data.name}`;
+    if (
+      type !== "test:pass" ||
+      data.skip !== undefined ||
+      data.todo !== undefined
+    )
+      failures.push(id);
+    else passed.add(id);
+  }
+  const missing = Object.entries(required)
+    .map(([file, name]) => `${file}::${name}`)
+    .filter((id) => !passed.has(id));
+  if (!completed || failures.length || missing.length)
+    throw Error(
+      `Contract evidence incomplete; failed/skipped/todo: ${failures.join(", ") || "none"}; required IDs missing: ${missing.join(", ") || "none"}; completed=${completed}`,
+    );
+  return { passed: passed.size, required: Object.keys(required).length };
+}
+async function main() {
+  const [mode, ...args] = process.argv.slice(2);
+  if (mode === "plan") {
+    const [base, head] = args;
+    if (![base, head].every((v) => /^[0-9a-f]{40}$/.test(v ?? "")))
+      throw Error("Expected exact base/head SHA");
+    const paths = execFileSync(
+      "git",
+      ["diff", "--no-renames", "--name-only", "-z", base, head, "--"],
+      { encoding: "utf8" },
+    )
+      .split("\0")
+      .filter(Boolean);
+    if (!paths.length)
+      throw Error("No changed files; cannot classify evidence plan");
+    const lock = JSON.parse(readFileSync("components.lock.json", "utf8"));
+    const pinned = Object.values(lock.components).flatMap((c) =>
+      c.files.map((f) => f.productPath),
+    );
+    const plan = evidencePlan(paths, pinned);
+    console.log(JSON.stringify({ paths, ...plan }));
+    if (process.env.GITHUB_OUTPUT)
+      appendFileSync(
+        process.env.GITHUB_OUTPUT,
+        `docs=${plan.docsOnly}\nsource=${plan.source}\ngroups=${plan.groups.join(",")}\n`,
+      );
+  } else if (mode === "run") {
+    const groups = (args[0] ?? "").split(",").filter(Boolean);
+    if (!groups.length || groups.some((g) => !Object.hasOwn(contracts, g)))
+      throw Error("Expected selected deterministic contract groups");
+    const required = Object.assign({}, ...groups.map((g) => contracts[g]));
+    const events = [];
+    const stream = run({
+      files: Object.keys(required),
+      concurrency: 1,
+      execArgv: ["--import", "tsx"],
+    });
+    for await (const event of stream) {
+      events.push(event);
+      if (event.type === "test:fail")
+        console.error(
+          event.data.name,
+          event.data.details?.error?.cause ?? event.data.details?.error,
+        );
+      if (event.type === "test:stderr") console.error(event.data.message);
+    }
+    const proof = verifyContractEvents(required, events);
+    for (const [file, name] of Object.entries(required))
+      console.log(`PASS ${file}::${name}`);
+    console.log("Deterministic contract proof", proof);
+  } else throw Error("Use plan <base> <head> or run <comma-separated groups>");
+}
+if (
+  process.argv[1] &&
+  import.meta.url === pathToFileURL(resolve(process.argv[1])).href
+)
+  await main();

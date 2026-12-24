@@ -139,6 +139,6 @@ test("a run with only skips, no matches, missing reports or flaky retries cannot
   assert.equal(journeyExitCode({ ...empty, passed: 2 }, 0, true), 1);
   assert.equal(
     journeyExitCode({ ...empty, passed: 2, skipped: 1 }, 0, false),
-    0,
+    1,
   );
 });
