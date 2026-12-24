@@ -394,12 +394,21 @@
   position: relative;
   font-size: 12px;
 }
-.study-secondary[open] > button {
+.study-secondary[open] > .study-secondary-menu {
   position: absolute;
   right: 0;
-  z-index: 3;
-  min-width: 100px;
+  top: calc(100% + 4px);
+  z-index: 10;
+  display: grid;
+  gap: 3px;
+  min-width: 130px;
+  padding: 5px;
+  background: var(--study-panel, white);
+  border: 1px solid var(--study-line, #ddd);
+  border-radius: 9px;
+  box-shadow: 0 5px 20px #14213824;
 }
+.study-secondary-menu > button { white-space: nowrap; }
 .study-hand-context {
   margin: 8px 0 12px;
   border: 1px solid var(--study-line);

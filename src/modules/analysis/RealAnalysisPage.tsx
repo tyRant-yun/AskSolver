@@ -2849,10 +2849,12 @@ function ResearchPage() {
             )}
             <details className="study-secondary">
               <summary>更多</summary>
-              <UpdateActions />
-              <button disabled={busy} onClick={() => void run(backup)}>
-                导出研究
-              </button>
+              <div className="study-secondary-menu">
+                <UpdateActions />
+                <button disabled={busy} onClick={() => void run(backup)}>
+                  导出研究
+                </button>
+              </div>
             </details>
           </StudyToolbar>
         </>
