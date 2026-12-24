@@ -44,6 +44,6 @@ GPU 接口验证可取 Solver 的 `test_resident_layout.fixture()`，在独占�
 
 ### GPU Full 保存生命周期升级（db2578c）
 
-本次 GPU pin 从 \`8f44632dae53421863331472e1a8fb7697e058ce\` 更新到 \`db2578cd7e7099f8f2b9adb4107c481325fe68c8\`。核对 Core 两提交的 \`cuda/worker/\` diff：仅 \`PROTOCOL.md\` 和 \`worker.py\` 改变；\`worker.py\` 的变化是独立保存/恢复期限、保存候选和错误回执。建树 \`game.py\`（Git blob \`864f9d9ed1e195a3ee077e78c4b50d1aa4b07088\`）、\`training.py\`、\`resident_layout.py\` 和 \`reader.py\` 的 Git blob 完全一致，因而此前验证的 \`nlhe-resident-spr-jam/1\` 规则可以迁移到新 pin，但仍不可与 Compact CPU 的显式菜单规则混同。
+本次 GPU pin 从 `8f44632dae53421863331472e1a8fb7697e058ce` 更新到 `db2578cd7e7099f8f2b9adb4107c481325fe68c8`。核对 Core 两提交的 `cuda/worker/` diff：仅 `PROTOCOL.md` 和 `worker.py` 改变；`worker.py` 的变化是独立保存/恢复期限、保存候选和错误回执。建树 `game.py`（Git blob `864f9d9ed1e195a3ee077e78c4b50d1aa4b07088`）、`training.py`、`resident_layout.py` 和 `reader.py` 的 Git blob 完全一致，因而此前验证的 `nlhe-resident-spr-jam/1` 规则可以迁移到新 pin，但仍不可与 Compact CPU 的显式菜单规则混同。
 
 训练期限独立于默认 600 秒的保存期限和 600 秒的失败恢复期限。已验证的完成候选先登记待恢复记录，恢复时通过产品读回器复核输入、归档身份和物理质量后再发布；仅恢复冻结策略时不得显示为 Full。精度目标未达到的有效 Full 仍可保存为迭代上限结果，实际达标标志为 false。此前未产生有效恢复回执的旧失败作业不能由新代码凭空重建。
