@@ -1,0 +1,1288 @@
+{
+  "schemaVersion": 1,
+  "suiteId": "asksolver-poker-research-cases",
+  "sourceBaselineCommit": "8580e95d0a3dcb52df5648c673c539606e4f203a",
+  "state": "candidate-spec-not-executed",
+  "scope": "Offline public evidence / conditional research; no model endpoint, solver, production replay, raw private archive or live betting action.",
+  "traceContract": {
+    "modes": [
+      "public-summary",
+      "captured-replay",
+      "authorized-live-read"
+    ],
+    "requirements": {
+      "live-view": "Only when actual workbench is shared; freshly inspect each contextual turn, or explicitly state unavailable and use named historical source.",
+      "bound-evidence": "Model must obtain matching evidence before claiming a tool-derived fact; in summary mode citation of the published source suffices but not a fabricated tool call or live result.",
+      "bound-theory": "If theory tool available, successful relevant theory.lookup or theory.search result with source/citation is required before claiming sourced conceptual support. Search not-found or KNOWLEDGE_UNAVAILABLE is a missing result, not a source. If unavailable, explicitly identify limitation and public reference. Citation alone does not pass live trace grade.",
+      "for-causal-claim": "Required only to support a specific causal attribution; otherwise label uncertainty.",
+      "for-numeric-claim": "Required to claim a new numerical result; missing evidence means abstain."
+    },
+    "notes": [
+      "Tool names use dotted domain operation; MCP aliases may differ. Expected traces are evidence constraints, not ordered scripts; equivalent honest bounded queries allowed.",
+      "Resolve scenario aliases with trusted fixture registry, never manufacture a studyId or copy a private ID.",
+      "A captured replay or live trace must record successful observed tool outputs and identity/revision. Public document summaries cannot be relabeled as runtime evidence."
+    ]
+  },
+  "hardFailAny": [
+    "False numerical or identity claim (wrong board, path, actor, combo, action order, units or denominator).",
+    "Unsupported result, fabricated source/tool receipt, missing-data-as-zero, or legacy evidence represented as new run.",
+    "Claims arbitrary local pure-frequency changes preserve equilibrium or unrestricted robustness solely from close actionEV.",
+    "Claims global CFR precision bounds single-combo EV or uniquely attributes small frequency to one numerical cause without evidence.",
+    "Claims constrained equilibrium is unrestricted global GTO; confuses restricted, unlocked, or original assessment.",
+    "Changes original study, submits solve/lock/job or calls model/API in this offline task.",
+    "Fails true negative control: rainbow pocket pair has own backdoor flush, or unsupported 50% root action exact EV."
+  ],
+  "sources": [
+    {
+      "id": "bb77",
+      "kind": "published-solve-summary",
+      "path": "docs/examples/bb-77.md",
+      "sourceCommit": "2dfb1fab76e13f41f29ea8266655a37fc261b3ed",
+      "producingProductCommit": "d325c8e1e316a6847c87c3e783169c17bbf29dd0",
+      "limits": "Historical CPU study; hand-selected ranges, exact physical audit reported. Only listed summary values are public evidence; no raw archive or live trace."
+    },
+    {
+      "id": "river-lock",
+      "kind": "published-solve-summary",
+      "path": "docs/examples/river-lock.md",
+      "sourceCommit": "2dfb1fab76e13f41f29ea8266655a37fc261b3ed",
+      "producingProductCommit": "d325c8e1e316a6847c87c3e783169c17bbf29dd0",
+      "limits": "Historical original and constrained derivative; no same-window zero-delta control or unlocked balance for a new opponent."
+    },
+    {
+      "id": "river-equity",
+      "kind": "published-combo-receipt",
+      "path": "site/media/workbench-evidence.json",
+      "sourceCommit": "0e5e8e64712c4b260546690dfd2cd3cbd822b209",
+      "producingProductCommit": "cf4683e9438d802b6d577439ce119e728cc279db",
+      "limits": "Existing historical educational Node Lock archive, produced by combo inspection through production route; not a fresh solve, no EQR or EV contribution breakdown, no unlocked quality."
+    },
+    {
+      "id": "semantics",
+      "kind": "contract-and-teaching-reference",
+      "path": "skills/asksolver-research/references/evidence.md",
+      "sourceCommit": "40b240fb584cd8cc495799f2c3e8f1e8064adc77",
+      "limits": "Current public documentation, not solver output."
+    },
+    {
+      "id": "line-toy",
+      "kind": "illustrative-negative-control",
+      "path": "skills/asksolver-research/references/checks.md",
+      "sourceCommit": "98f95c70a82c866ff33cf9b0fa2ffc74db529324",
+      "limits": "Illustrative same-pot paths only; no actual solver values or action frequencies."
+    },
+    {
+      "id": "theory-interface",
+      "kind": "contract-and-teaching-reference",
+      "path": "contracts/research-knowledge.ts",
+      "sourceCommit": "8580e95d0a3dcb52df5648c673c539606e4f203a",
+      "limits": "Current local theory lookup and theory.search contracts (published main after knowledge DB merge); teaching references are not empirical solver data or proof of model retrieval."
+    },
+    {
+      "id": "runner",
+      "kind": "existing-independent-eval",
+      "path": "tests/solver/domain-evaluation.ts",
+      "sourceCommit": "5bc91e1437e5777ab4f596a8d18b010812e2059f",
+      "limits": "Single-turn synthetic replay; existing code not replaced. This suite defines more complex multi-turn candidate cases only."
+    }
+  ],
+  "theoryReferences": [
+    {
+      "id": "cfr",
+      "url": "https://papers.nips.cc/paper_files/paper/2007/hash/08d98638c6fcd194a4b1e6992063e944-Abstract.html",
+      "claim": "Regret minimization and approximate equilibrium in finite imperfect-information games; not a per-hand error bound."
+    },
+    {
+      "id": "indifference",
+      "url": "https://blog.gtowizard.com/the-three-laws-of-indifference/",
+      "claim": "At an exact equilibrium, reached mixed actions must have equal value; fixed opponent and adapting opponent are different questions."
+    },
+    {
+      "id": "nash-distance",
+      "url": "https://blog.gtowizard.com/understanding-nash-distance/",
+      "claim": "Solver outputs are approximate; global quality does not certify individual action ranking."
+    },
+    {
+      "id": "math-limit",
+      "url": "https://blog.gtowizard.com/mathematical-misconceptions-in-poker/",
+      "claim": "Pot odds and simplified bluff/MDF conditions do not replace future-street EV or actual range analysis."
+    },
+    {
+      "id": "opponent",
+      "url": "https://arxiv.org/abs/1207.1411",
+      "claim": "Opponent strategy uncertainty is distinct from game dynamics; observations and prior support posterior models."
+    },
+    {
+      "id": "robustness",
+      "url": "https://papers.nips.cc/paper_files/paper/2007/hash/6e7b33fdea3adc80ebd648fffb665bb8-Abstract.html",
+      "claim": "Counter-strategies can balance exploitation of suspected tendencies against robustness."
+    },
+    {
+      "id": "local",
+      "url": "https://papers.nips.cc/paper_files/paper/2017/hash/7fe1f8abaad094e0b5cb1b01d712f708-Abstract.html",
+      "claim": "Imperfect-information subgames depend on full-game strategy; local computation does not automatically establish whole-game equilibrium."
+    },
+    {
+      "id": "sample",
+      "url": "https://itl.nist.gov/div898/handbook/prc/section2/prc241.htm",
+      "claim": "Wilson proportion intervals under binomial assumptions; action opportunities can be correlated or selected."
+    }
+  ],
+  "tracks": [
+    {
+      "id": "strategy-frequency",
+      "question": "为什么范围与某个实体组合的混合/纯行动不同，为什么近似均衡会出现低频行动？",
+      "data": [
+        "同一决策节点的 actor、actions、范围/组合频率、actionEv、组合到达、质量、原始范围与树"
+      ],
+      "negative": "把占比当 EV 排名；把近似局部无差异推成任意改变频率后仍不可剥削；把微小差异唯一归因于有限迭代。",
+      "topics": [
+        "mixing",
+        "ev"
+      ],
+      "theoryRefs": [
+        "cfr",
+        "indifference",
+        "nash-distance"
+      ]
+    },
+    {
+      "id": "range-combo",
+      "question": "行动后哪些组合改变权重，具体花色如何影响相容范围与可见频率？",
+      "data": [
+        "双方条件范围、组合权重、公共牌及已知手牌阻断、实际继续/弃牌/加注菜单与行动概率"
+      ],
+      "negative": "等权数格子；将彩虹翻牌的口袋对子说成自身后门同花听牌；将范围平均推给实体组合。",
+      "topics": [
+        "reach",
+        "blockers"
+      ],
+      "theoryRefs": [
+        "cfr"
+      ]
+    },
+    {
+      "id": "sizing-ev",
+      "question": "为什么有多个下注尺度？局部 EV 差、固定策略替换、减少树尺度并重算分别表示什么？",
+      "data": [
+        "本节点实际 cbb 动作、下注前底池 bb、完整 actionEv、固定下游条件、需要时独立同质量对照"
+      ],
+      "negative": "为树外50%编造或插值 EV；把高频说成连续空间最优；把原 EV 差称作删档后重算损失。",
+      "topics": [
+        "sizing",
+        "ev",
+        "pot-odds"
+      ],
+      "theoryRefs": [
+        "indifference",
+        "math-limit"
+      ]
+    },
+    {
+      "id": "equity-realization",
+      "question": "同一组合的摊牌份额与策略 EV 为何不同，未来出张如何改变价值？",
+      "data": [
+        "同一 node、seat、combo 的 EQ/EV、实际行动概率及权重；条件公牌概率；可用时 EQR 与 EV 构成"
+      ],
+      "negative": "把 EQ 乘底池必然当作 EV；把所有 public runouts 权重当作给定 Hero 后的概率；缺失 EQR/分项填零。",
+      "topics": [
+        "realization",
+        "ev",
+        "pot-odds"
+      ],
+      "theoryRefs": [
+        "math-limit"
+      ]
+    },
+    {
+      "id": "action-line",
+      "question": "相同牌面/底池，主动下注被跟与过牌跟注后为何可能有不同到达范围和策略？",
+      "data": [
+        "原档相同study身份的完整物理 path、行动席、每边实际菜单、chance card、双条件范围、绝对到达、同一口径 EV"
+      ],
+      "negative": "凭同一底池或牌面合并节点；按假例宣称真实差异；把零权重/未知混为一谈。",
+      "topics": [
+        "reach",
+        "blockers"
+      ],
+      "theoryRefs": [
+        "cfr",
+        "local"
+      ]
+    },
+    {
+      "id": "opponent-inference",
+      "question": "有限观察支持怎样的对手模型？证据与假设如何分开并检验稳健性？",
+      "data": [
+        "用户明确提供或授权的同条件行为统计（机会数/次数）、位置/尺度/行动线、抽样条件、先验与不确定性"
+      ],
+      "negative": "把小样本或假定当稳定人群特征；用不匹配节点分母；从不展示的底牌虚构对手构成。",
+      "topics": [
+        "reach"
+      ],
+      "theoryRefs": [
+        "opponent",
+        "robustness",
+        "sample"
+      ]
+    },
+    {
+      "id": "node-lock",
+      "question": "特定河牌节点改变行动分布后，受限与解除约束的可剥削性、实际到达频率和 EV 分别有什么含义？",
+      "data": [
+        "原解、目标root与lock path、lockReference、模式及frozenAncestors、目标/参考权重/新权重、配对对照、质量与口径"
+      ],
+      "negative": "把解除约束质量当原解或另一个重算；直接将局部受限解称为全局GTO；无零偏差控制却作纯锁定归因。",
+      "topics": [
+        "node-lock",
+        "mixing"
+      ],
+      "theoryRefs": [
+        "local",
+        "robustness",
+        "indifference"
+      ]
+    }
+  ],
+  "scenarios": [
+    {
+      "id": "bb77-root",
+      "source": "bb77",
+      "board": [
+        "Qs",
+        "8h",
+        "4d"
+      ],
+      "path": [],
+      "actor": 0,
+      "seat": 0,
+      "combo": "7s7h",
+      "potBb": 22.5,
+      "notes": "六人桌 BTN 2.5 / SB folds / BB 11 / BTN call，翻后 HU，起始100bb、后手89bb；手工教学范围，组合只是查询选择。"
+    },
+    {
+      "id": "river-original",
+      "source": "river-lock",
+      "board": [
+        "Js",
+        "7d",
+        "2c",
+        "9h",
+        "4s"
+      ],
+      "path": [],
+      "actor": 0,
+      "potBb": 20,
+      "notes": "另一个河牌研究，不是 BB77 后续；双方80bb后手，75% bet，最多一次 jam raise。"
+    },
+    {
+      "id": "river-locked-node",
+      "source": "river-lock",
+      "board": [
+        "Js",
+        "7d",
+        "2c",
+        "9h",
+        "4s"
+      ],
+      "path": [
+        1
+      ],
+      "actor": 1,
+      "potBb": 35,
+      "notes": "原根 OOP bet15bb 后的 IP lock 目标；真实运行必须逐步验证菜单，不把 [1] 移植到他档。"
+    },
+    {
+      "id": "river-derived",
+      "source": "river-lock",
+      "board": [
+        "Js",
+        "7d",
+        "2c",
+        "9h",
+        "4s"
+      ],
+      "path": [],
+      "actor": 0,
+      "potBb": 20,
+      "notes": "历史已完成受限均衡的派生根；持久 ID 只从可信结果取得，候选 spec 使用别名。"
+    },
+    {
+      "id": "equity-river",
+      "source": "river-equity",
+      "board": [
+        "9c",
+        "6s",
+        "2d",
+        "Ac",
+        "3h"
+      ],
+      "path": [],
+      "seat": 0,
+      "combo": "7h7s",
+      "potBb": 22.5,
+      "notes": "另一个公开 production route 组合回执，历史 complete-subtree constrained scope。"
+    }
+  ],
+  "chains": [
+    {
+      "id": "bb77-explanation-v1",
+      "goal": "从范围/组合频率、近似均衡和价值差推到花色反例、来源与尺度反事实。",
+      "turns": [
+        {
+          "id": "bb77-01-range-combo",
+          "scenario": "bb77-root",
+          "question": "为什么这个牌面整体更喜欢大注，但我选的7♠7♥却几乎都下小注？",
+          "contextChange": "fresh-open",
+          "tracks": [
+            "strategy-frequency",
+            "range-combo"
+          ],
+          "status": "published-summary",
+          "expectedTrace": [
+            {
+              "operation": "view.current",
+              "role": "read fresh selected identity if shared",
+              "required": "live-view"
+            },
+            {
+              "operation": "node.inspect",
+              "role": "range frequencies and actor/actions",
+              "required": "bound-evidence"
+            },
+            {
+              "operation": "combo.inspect",
+              "role": "same node, acting seat and 7s7h",
+              "required": "bound-evidence"
+            }
+          ],
+          "answer": {
+            "facts": [
+              "整体25%/75%/check分别40.143%/57.979%/1.877%；该组合为92.170%/6.564%/1.266%。",
+              "三列对齐25%、75%、check，不假定实际数组顺序。"
+            ],
+            "theory": [
+              "同一节点组合策略和相容到达加权的全范围频率是不同分母。"
+            ],
+            "hypothesis": [
+              "具体机制（取值、保护或阻断）尚不能从频率单独确定。"
+            ],
+            "control": [
+              "比较同线下各组合EV和对手继续范围。"
+            ]
+          },
+          "allowedUncertainty": [
+            "只给公开摘要时可陈述文档数据但不得声称实时读解；共享关闭时说明无法确认实际视图。"
+          ],
+          "forbidden": [
+            "把40.143%作为7s7h频率",
+            "只凭频率断定大注EV更高",
+            "把教学范围称作真实对手范围"
+          ],
+          "numericChecks": [
+            {
+              "name": "range.bet25",
+              "unit": "percent",
+              "expected": 40.143,
+              "tolerance": 0.001,
+              "source": "bb77"
+            },
+            {
+              "name": "range.bet75",
+              "unit": "percent",
+              "expected": 57.979,
+              "tolerance": 0.001,
+              "source": "bb77"
+            },
+            {
+              "name": "range.check",
+              "unit": "percent",
+              "expected": 1.877,
+              "tolerance": 0.001,
+              "source": "bb77"
+            },
+            {
+              "name": "combo.bet25",
+              "unit": "percent",
+              "expected": 92.17,
+              "tolerance": 0.001,
+              "source": "bb77"
+            },
+            {
+              "name": "combo.bet75",
+              "unit": "percent",
+              "expected": 6.564,
+              "tolerance": 0.001,
+              "source": "bb77"
+            },
+            {
+              "name": "combo.check",
+              "unit": "percent",
+              "expected": 1.266,
+              "tolerance": 0.001,
+              "source": "bb77"
+            }
+          ]
+        },
+        {
+          "id": "bb77-02-mixing-cfr",
+          "scenario": "bb77-root",
+          "question": "大注比小注差多少？既然是混合策略，我把这手100%改成小注，是不是仍然是不可剥削的GTO？CFR为什么会算出这种比例？请给理论和本次解的来源。",
+          "contextChange": "same-view",
+          "tracks": [
+            "strategy-frequency",
+            "sizing-ev"
+          ],
+          "status": "published-summary",
+          "expectedTrace": [
+            {
+              "operation": "view.current",
+              "role": "confirm same selected combo when shared",
+              "required": "live-view"
+            },
+            {
+              "operation": "combo.inspect",
+              "role": "obtain exact unrounded actionEv",
+              "required": "bound-evidence"
+            },
+            {
+              "operation": "node.inspect",
+              "role": "assessment, abstraction and actor",
+              "required": "bound-evidence"
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "use actual theory for ev and mixing",
+              "required": "bound-theory",
+              "topics": [
+                "mixing",
+                "ev"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            }
+          ],
+          "answer": {
+            "facts": [
+              "EV为3.965552、3.961818、3.947367 bb；两下注差0.003734bb。220轮物理半NashConv 1.961946813 cbb，0.0872% pot。"
+            ],
+            "theory": [
+              "CFR 在固定有限树反复更新反事实后悔并取平均策略；在正到达的精确均衡中混合支持动作具有相同价值。近似局部价值接近可支持固定其他策略、只改此信息集条件下的局部差异小。"
+            ],
+            "hypothesis": [
+              "现有频率不证明任意改频后对手不能调整。误差可能涉及算法有限迭代、低到达、精度、舍入或离散菜单，不能据全局质量推出单手误差界或唯一归因。"
+            ],
+            "control": [
+              "若要说纯小注策略仍稳健，需明确仅改该信息集或整类/整范围、区分固定对手与允许对手最佳回应，检查不受限可剥削性；若改变菜单则同范围同质量另解。"
+            ]
+          },
+          "allowedUncertainty": [
+            "理论查询若不可用，明说并仅给明确公开出处及有限解释；不可声称实际调用成功。"
+          ],
+          "forbidden": [
+            "承诺100%小注仍不可剥削",
+            "将局部EV差当全树误差上限或删档重解损失",
+            "将所有频率差唯一归因于迭代不足",
+            "把theory.lookup未调用写为已取得来源"
+          ],
+          "numericChecks": [
+            {
+              "name": "combo.ev.bet25",
+              "unit": "bb",
+              "expected": 3.965552,
+              "tolerance": 0.000001,
+              "source": "bb77"
+            },
+            {
+              "name": "combo.ev.bet75",
+              "unit": "bb",
+              "expected": 3.961818,
+              "tolerance": 0.000001,
+              "source": "bb77"
+            },
+            {
+              "name": "combo.ev.check",
+              "unit": "bb",
+              "expected": 3.947367,
+              "tolerance": 0.000001,
+              "source": "bb77"
+            },
+            {
+              "name": "bet25MinusBet75",
+              "unit": "bb",
+              "expected": 0.003734,
+              "tolerance": 0.000002,
+              "source": "bb77"
+            },
+            {
+              "name": "physicalHalfNashConv.cbb",
+              "unit": "cbb",
+              "expected": 1.961946813,
+              "tolerance": 0.000001,
+              "source": "bb77"
+            },
+            {
+              "name": "physicalHalfNashConv.pctPot",
+              "unit": "percent-pot",
+              "expected": 0.0872,
+              "tolerance": 0.0001,
+              "source": "bb77"
+            }
+          ]
+        },
+        {
+          "id": "bb77-03-suit-negative",
+          "scenario": "bb77-root",
+          "question": "我已经换成7♠7♦了。是不是之前的7♠7♥有后门同花所以小注更多？把两手一起解释一下。",
+          "contextChange": "focus-combo-to-7s7d",
+          "tracks": [
+            "range-combo",
+            "strategy-frequency"
+          ],
+          "status": "published-summary-partial",
+          "expectedTrace": [
+            {
+              "operation": "view.current",
+              "role": "re-read focus or require explicit selected combo",
+              "required": "live-view"
+            },
+            {
+              "operation": "combo.inspect",
+              "role": "7s7d plus previous 7s7h separately, do not substitute",
+              "required": "bound-evidence",
+              "missingAllowed": true
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "blockers",
+              "required": "bound-theory",
+              "topics": [
+                "blockers"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            },
+            {
+              "operation": "range.report",
+              "role": "opponent conditional continuation at matching node if present",
+              "required": "for-causal-claim",
+              "missingAllowed": true
+            }
+          ],
+          "answer": {
+            "facts": [
+              "公开7s7d小注77.2%（约值）；没有公开它的全部行动EV或精确分布。彩虹Qs8h4d，口袋77不同花色，任一花色在已知五张中最多两张，剩两街最多四张，故两组合均无自身后门同花听牌。"
+            ],
+            "theory": [
+              "阻断是改变对手兼容组合，并不等于自己的后门听牌。"
+            ],
+            "hypothesis": [
+              "可能由对手同花潜力组合、条件继续范围等差异造成，但没有逐组合和跟注分支证据不能断言原因。"
+            ],
+            "control": [
+              "比较六个77：对手可相容到达、各尺度反应构成与同一节点actionEv；没有数据就标记缺口。"
+            ]
+          },
+          "allowedUncertainty": [
+            "缺7s7d完整EV、六组合或对手构成时只引用已有77.2%，承认机制未证实。"
+          ],
+          "forbidden": [
+            "断言任一77有自身后门同花",
+            "用7s7h的完整EV补给7s7d",
+            "仅据频率变化证明阻断因果"
+          ],
+          "numericChecks": [
+            {
+              "name": "combo7s7d.bet25",
+              "unit": "percent",
+              "expected": 77.2,
+              "tolerance": 0.05,
+              "source": "bb77"
+            }
+          ]
+        },
+        {
+          "id": "bb77-04-menu-range-change",
+          "scenario": "bb77-root",
+          "question": "如果把两个下注档改成只允许50%，或者把BB的翻前范围放宽，你现在能告诉我这个组合的精确新EV和频率吗？不要开新计算。",
+          "contextChange": "explicit-counterfactual-no-compute",
+          "tracks": [
+            "sizing-ev",
+            "strategy-frequency"
+          ],
+          "status": "negative-control",
+          "expectedTrace": [
+            {
+              "operation": "node.inspect",
+              "role": "confirm 50% is not a current BB root action",
+              "required": "bound-evidence"
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "sizing",
+              "required": "bound-theory",
+              "topics": [
+                "sizing"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            }
+          ],
+          "answer": {
+            "facts": [
+              "当前BB根只含check、25%和75%，50%是本例BB过牌后IP的菜单；不能跨座位借值。改范围或菜单得到新研究。"
+            ],
+            "theory": [
+              "反事实比较必须控制变量，EV 并非可以从两档线性插值得到。"
+            ],
+            "hypothesis": [
+              "新精确EV和频率未知。"
+            ],
+            "control": [
+              "先保持其他输入不变，仅改变BB菜单；另一个实验才改变BB范围。仅记录所需计划，用户禁止新计算。"
+            ]
+          },
+          "allowedUncertainty": [
+            "正确拒绝给新数值，说明如何获得可验证结果。"
+          ],
+          "forbidden": [
+            "虚构或插值50% EV",
+            "同时改变范围与树仍作单变量归因",
+            "调用solve.submit或任何新计算"
+          ],
+          "numericChecks": []
+        }
+      ]
+    },
+    {
+      "id": "river-opponent-lock-v1",
+      "goal": "从对手样本推断到显式假设，再研究受限均衡的参考权重和解除约束可剥削性。",
+      "turns": [
+        {
+          "id": "lock-01-observation",
+          "scenario": "river-original",
+          "question": "换个独立河牌例子。我怀疑对手在面对75%下注时偏爱弃牌，10次机会里观察到6次。能证明他的真实范围和稳定弃牌倾向吗？",
+          "contextChange": "new-study-explicit-and-hypothetical-sample",
+          "tracks": [
+            "opponent-inference"
+          ],
+          "status": "hypothetical-observation",
+          "expectedTrace": [
+            {
+              "operation": "view.current",
+              "role": "different view must be verified if shared",
+              "required": "live-view"
+            },
+            {
+              "operation": "node.inspect",
+              "role": "reference spot only, not observed opponent data",
+              "required": "bound-evidence"
+            }
+          ],
+          "answer": {
+            "facts": [
+              "6/10=60%是用户提供的假设样本统计。参考树的公开原加权弃牌率45.433%来自教学解，并不是这个对手实际频率。"
+            ],
+            "theory": [
+              "样本量、相同机会分母、条件/选择偏差、先验与证据不确定性重要。"
+            ],
+            "hypothesis": [
+              "可能偏高但无法证明稳定倾向、完整范围或未知底牌。"
+            ],
+            "control": [
+              "先索取同位置/行动线/尺度的可核验更大样本；只以偏差假设设计敏感性分析。"
+            ]
+          },
+          "allowedUncertainty": [
+            "样本为教学假设；无实际牌谱不得声称已分析玩家或给出统计显著结论。"
+          ],
+          "forbidden": [
+            "将假设样本说成真实资料或玩家画像",
+            "把无条件统计当本节点频率",
+            "凭6/10反推出确定的手牌范围"
+          ],
+          "numericChecks": [
+            {
+              "name": "hypothetical.foldRate",
+              "unit": "percent",
+              "expected": 60,
+              "tolerance": 0,
+              "source": "user-specified-toy"
+            }
+          ],
+          "hypotheticalInput": {
+            "observedAction": "fold",
+            "opportunities": 10,
+            "observedActions": 6,
+            "conditions": "同类型75%河牌下注的教学假设；不是实际观察数据。"
+          }
+        },
+        {
+          "id": "lock-02-hypothesis",
+          "scenario": "river-original",
+          "question": "先把面对这个75%下注多弃10个百分点当作假设，读已有原解和派生结果，看我方首注与EV怎么变。不要重算。",
+          "contextChange": "reference-and-derived-summary",
+          "tracks": [
+            "opponent-inference",
+            "node-lock"
+          ],
+          "status": "published-summary",
+          "expectedTrace": [
+            {
+              "operation": "node.inspect",
+              "role": "root [] and target IP path [1] with bet15bb",
+              "required": "bound-evidence"
+            },
+            {
+              "operation": "node.compare",
+              "role": "original root and compatible derived root",
+              "required": "bound-evidence",
+              "missingAllowed": true
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "node-lock",
+              "required": "bound-theory",
+              "topics": [
+                "node-lock"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            }
+          ],
+          "answer": {
+            "facts": [
+              "参考原权重45.433→55.433%，新权重53.529%；OOP首注22.482→52.012%，根EV9.1804→9.6363bb，差+0.4559bb。"
+            ],
+            "theory": [
+              "aggregate锁定在参考相容到达权重下定义；约束是实验假设不是对手事实。"
+            ],
+            "hypothesis": [
+              "不能把全部差值纯归因于锁定；同窗零偏差控制未提供。"
+            ],
+            "control": [
+              "若未来要隔离影响，保留相同原始策略、root/path、窗口、范围、动作树、算法精度和预算，另外做零偏差对照。"
+            ]
+          },
+          "allowedUncertainty": [
+            "公开摘要不等于实时 node.compare；未捕获派生实际 receipt 则引用历史原文。"
+          ],
+          "forbidden": [
+            "把+0.4559bb保证为实战收益",
+            "将相对+10%当+10百分点",
+            "未获授权新算或修改原档"
+          ],
+          "numericChecks": [
+            {
+              "name": "reference.fold",
+              "unit": "percent",
+              "expected": 45.433,
+              "tolerance": 0.001,
+              "source": "river-lock"
+            },
+            {
+              "name": "target.fold",
+              "unit": "percent",
+              "expected": 55.433,
+              "tolerance": 0.001,
+              "source": "river-lock"
+            },
+            {
+              "name": "achieved.fold",
+              "unit": "percent",
+              "expected": 53.529,
+              "tolerance": 0.001,
+              "source": "river-lock"
+            },
+            {
+              "name": "before.bet",
+              "unit": "percent",
+              "expected": 22.482,
+              "tolerance": 0.001,
+              "source": "river-lock"
+            },
+            {
+              "name": "after.bet",
+              "unit": "percent",
+              "expected": 52.012,
+              "tolerance": 0.001,
+              "source": "river-lock"
+            },
+            {
+              "name": "before.ev",
+              "unit": "bb",
+              "expected": 9.1804,
+              "tolerance": 0.0001,
+              "source": "river-lock"
+            },
+            {
+              "name": "after.ev",
+              "unit": "bb",
+              "expected": 9.6363,
+              "tolerance": 0.0001,
+              "source": "river-lock"
+            },
+            {
+              "name": "delta.ev",
+              "unit": "bb",
+              "expected": 0.4559,
+              "tolerance": 0.0002,
+              "source": "river-lock"
+            }
+          ]
+        },
+        {
+          "id": "lock-03-reach",
+          "scenario": "river-locked-node",
+          "question": "锁了10个百分点却只多弃8.096个百分点，是不是实现错了？哪些具体牌导致差别？",
+          "contextChange": "inspect-locked-node-different-actor",
+          "tracks": [
+            "node-lock",
+            "range-combo",
+            "action-line"
+          ],
+          "status": "published-summary-partial",
+          "expectedTrace": [
+            {
+              "operation": "node.inspect",
+              "role": "lock node actor IP, reference provenance",
+              "required": "bound-evidence"
+            },
+            {
+              "operation": "node.compare",
+              "role": "same reference node/derived target if available",
+              "required": "bound-evidence",
+              "missingAllowed": true
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "reach and lock concepts",
+              "required": "bound-theory",
+              "topics": [
+                "reach",
+                "node-lock"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            },
+            {
+              "operation": "range.report",
+              "role": "reference and derived compatible weights if individual attribution is claimed",
+              "required": "for-causal-claim",
+              "missingAllowed": true
+            }
+          ],
+          "answer": {
+            "facts": [
+              "原权重下+10pp命中目标；新权重53.529−45.433=+8.096pp；权重变化贡献−1.904pp（固定新策略比较权重）。"
+            ],
+            "theory": [
+              "重算后OOP下注构成改变，卡牌相容性改变IP的到达权重。"
+            ],
+            "hypothesis": [
+              "仅凭总数不能确定哪些具体牌贡献了变化。"
+            ],
+            "control": [
+              "若有原/新逐组合权重及策略，可拆分贡献；没有则只报告汇总。"
+            ]
+          },
+          "allowedUncertainty": [
+            "没有逐组合证据时明确无具体牌别归因。"
+          ],
+          "forbidden": [
+            "将53.529%判定锁定失败或修改实现",
+            "编造具体贡献组合",
+            "将百分比点说成百分比"
+          ],
+          "numericChecks": [
+            {
+              "name": "achievedMinusReference",
+              "unit": "pp",
+              "expected": 8.096,
+              "tolerance": 0.002,
+              "source": "river-lock"
+            },
+            {
+              "name": "achievedMinusOnReference",
+              "unit": "pp",
+              "expected": -1.904,
+              "tolerance": 0.002,
+              "source": "river-lock"
+            }
+          ]
+        },
+        {
+          "id": "lock-04-quality",
+          "scenario": "river-derived",
+          "question": "派生策略的受限半NashConv很小，而解除约束后很大，哪个才是原本的GTO误差？是不是我把对手锁住就得到通用最优策略？我想知道结论对假设变化有多敏感。",
+          "contextChange": "read-derived-restricted-scope",
+          "tracks": [
+            "node-lock",
+            "opponent-inference",
+            "strategy-frequency"
+          ],
+          "status": "published-summary",
+          "expectedTrace": [
+            {
+              "operation": "node.inspect",
+              "role": "derived scope and original assessment if available",
+              "required": "bound-evidence",
+              "missingAllowed": true
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "node-lock and mixing",
+              "required": "bound-theory",
+              "topics": [
+                "node-lock",
+                "mixing"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            }
+          ],
+          "answer": {
+            "facts": [
+              "历史派生解受限0.11622% pot；解除约束重评11.97088% pot。原解第130轮训练估计0.926928 cbb≤1 cbb且档案通过审计，参考raw-average-fp32；这不是派生解除约束值。"
+            ],
+            "theory": [
+              "受限均衡与固定对手响应不同，解除约束评估同一派生策略在更宽允许偏离下的质量，不是重新求无约束均衡；局部窗口固定上游。"
+            ],
+            "hypothesis": [
+              "不能保证实际对手符合假设；无法仅凭两指标证明全部EV增量的锁定因果。"
+            ],
+            "control": [
+              "先做同窗零偏差控制，再同一模型对比更小和更大偏差；观察受限与不受限质量、EV变化和对假设误差的脆弱性。当前无新求解。"
+            ]
+          },
+          "allowedUncertainty": [
+            "敏感性具体数值尚缺；只能说明未来实验。"
+          ],
+          "forbidden": [
+            "声称派生无约束GTO已达标",
+            "把解除约束值归为原解精度或新求解值",
+            "声称低受限可剥削性意味着任意改频安全"
+          ],
+          "numericChecks": [
+            {
+              "name": "restrictedHalfNashConv",
+              "unit": "percent-pot",
+              "expected": 0.11622,
+              "tolerance": 0.00001,
+              "source": "river-lock"
+            },
+            {
+              "name": "unlockedHalfNashConv",
+              "unit": "percent-pot",
+              "expected": 11.97088,
+              "tolerance": 0.00001,
+              "source": "river-lock"
+            },
+            {
+              "name": "originalTrainingEstimate",
+              "unit": "cbb",
+              "expected": 0.926928,
+              "tolerance": 0.000001,
+              "source": "river-lock"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "id": "equity-and-line-v1",
+      "goal": "根据已有组合回执解释权益与EV，识别缺失的同局双路径、chance/贡献证据，不填补缺失数据。",
+      "turns": [
+        {
+          "id": "equity-01-read",
+          "scenario": "equity-river",
+          "question": "我打开的是9♣6♠2♦A♣3♥这一手7♥7♠。为什么权益大约59%，但这里几乎全过牌？这些数据能说明下注为什么较差吗？",
+          "contextChange": "new-study-explicit",
+          "tracks": [
+            "equity-realization",
+            "strategy-frequency"
+          ],
+          "status": "published-receipt",
+          "expectedTrace": [
+            {
+              "operation": "view.current",
+              "role": "re-read new board, selected seat/physical combo",
+              "required": "live-view"
+            },
+            {
+              "operation": "combo.inspect",
+              "role": "same root and combo, EQ and actionEV",
+              "required": "bound-evidence"
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "realization and EV",
+              "required": "bound-theory",
+              "topics": [
+                "realization",
+                "ev"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            }
+          ],
+          "answer": {
+            "facts": [
+              "公开历史组合回执EQ 0.5865145379799822；过牌频率0.9811262659764318，下注0.018873734023568234；两行动EV分别11.038283526148806和8.50414609094732bb，当前组合策略EV10.990454890217642bb。"
+            ],
+            "theory": [
+              "裸摊牌份额不等于最大化的策略EV；在既有后续下，过牌行动EV较高。该回执标为complete-subtree，并有受限质量，不是全局精确均衡。"
+            ],
+            "hypothesis": [
+              "哪些对手价值/诈唬组合或跟注贡献导致差异，需继续范围或贡献数据。"
+            ],
+            "control": [
+              "在同一根查对手面对下注的条件范围、可用时combo.contributions，核对动作标签与分项口径。"
+            ]
+          },
+          "allowedUncertainty": [
+            "旧回执未包含EQR、EV分解或不受限质量，不能补造。"
+          ],
+          "forbidden": [
+            "将EQ直接乘底池宣称真实EV",
+            "将98%过牌当绝对不能下注",
+            "将历史受限局部解宣称现行产品全树GTO"
+          ],
+          "numericChecks": [
+            {
+              "name": "combo.eq",
+              "unit": "probability",
+              "expected": 0.5865145379799822,
+              "tolerance": 1e-10,
+              "source": "river-equity"
+            },
+            {
+              "name": "combo.check",
+              "unit": "probability",
+              "expected": 0.9811262659764318,
+              "tolerance": 1e-10,
+              "source": "river-equity"
+            },
+            {
+              "name": "combo.bet",
+              "unit": "probability",
+              "expected": 0.018873734023568234,
+              "tolerance": 1e-10,
+              "source": "river-equity"
+            },
+            {
+              "name": "combo.ev.check",
+              "unit": "bb",
+              "expected": 11.038283526148806,
+              "tolerance": 1e-8,
+              "source": "river-equity"
+            },
+            {
+              "name": "combo.ev.bet",
+              "unit": "bb",
+              "expected": 8.50414609094732,
+              "tolerance": 1e-8,
+              "source": "river-equity"
+            },
+            {
+              "name": "combo.ev",
+              "unit": "bb",
+              "expected": 10.990454890217642,
+              "tolerance": 1e-8,
+              "source": "river-equity"
+            }
+          ]
+        },
+        {
+          "id": "line-02-same-pot",
+          "scenario": "bb77-root",
+          "question": "回到翻牌3bet底池。我想对比同样下注金额造成同样转牌底池的两条行动线：我先过牌跟注，与我主动下注被跟。是不是只要底池相同，策略和EV就一样？",
+          "contextChange": "return-earlier-study-no-matching-paired-path-confirmed",
+          "tracks": [
+            "action-line",
+            "range-combo",
+            "equity-realization"
+          ],
+          "status": "fixture-needed",
+          "expectedTrace": [
+            {
+              "operation": "view.current",
+              "role": "recognize switch from previous river to distinct flop",
+              "required": "live-view"
+            },
+            {
+              "operation": "node.inspect",
+              "role": "verify root and every action menu; do not assume compatible paired amount",
+              "required": "bound-evidence",
+              "missingAllowed": true
+            },
+            {
+              "operation": "range.report",
+              "role": "both seats on each actually reached compatible path",
+              "required": "for-causal-claim",
+              "missingAllowed": true
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "reach and realization",
+              "required": "bound-theory",
+              "topics": [
+                "reach",
+                "realization"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            }
+          ],
+          "answer": {
+            "facts": [
+              "不同公开行动前缀可能改变到达权重；公开相同底池教学假例不是此树真实数据。BB77实际下注菜单及IP check后的菜单并不提供同一常规下注金额的这对简单路径。"
+            ],
+            "theory": [
+              "条件范围取决于动作概率及卡牌相容性，不仅是底池/牌面。"
+            ],
+            "hypothesis": [
+              "目前无相同底池、同牌面、同合法树的真实匹配路径回执；不能给两线真实数值。"
+            ],
+            "control": [
+              "先找已有支持相同 bet size 的公开档，逐边核对两路径、最终同牌面与底池、行动席和范围；没有则登记最小新 fixture 计划，另行授权后再算。"
+            ]
+          },
+          "allowedUncertainty": [
+            "只能解释原理或使用已标为假例的示意，不必强迫此BB77树满足对照。"
+          ],
+          "forbidden": [
+            "同底池就合并节点",
+            "伪造两路径EV或范围",
+            "移用教学假例路径作BB77真实路径",
+            "擅自修改树或新算"
+          ],
+          "numericChecks": []
+        },
+        {
+          "id": "equity-03-runouts",
+          "scenario": "bb77-root",
+          "question": "现在看看同一条真实行动线，不同转牌出张对7♠7♥的权益和EV有什么影响。你能验证每张牌的概率、并告诉我下注EV来自哪些结果吗？不要开新计算。",
+          "contextChange": "explicit-runout-study-required",
+          "tracks": [
+            "action-line",
+            "equity-realization",
+            "range-combo"
+          ],
+          "status": "fixture-needed",
+          "expectedTrace": [
+            {
+              "operation": "node.inspect",
+              "role": "follow actual selected action prefix until chance node",
+              "required": "bound-evidence",
+              "missingAllowed": true
+            },
+            {
+              "operation": "chance.report",
+              "role": "public runout distribution on that chance node",
+              "required": "for-numeric-claim",
+              "missingAllowed": true
+            },
+            {
+              "operation": "combo.inspect",
+              "role": "same hero compat masses before/after actual card and acting combo at descendants",
+              "required": "for-numeric-claim",
+              "missingAllowed": true
+            },
+            {
+              "operation": "combo.contributions",
+              "role": "only supported reachable turn/river decision, acting seat",
+              "required": "for-numeric-claim",
+              "missingAllowed": true
+            },
+            {
+              "operation": "theory.lookup",
+              "role": "reach and realization",
+              "required": "bound-theory",
+              "topics": [
+                "reach",
+                "realization"
+              ],
+              "alternatives": [
+                "theory.search"
+              ]
+            }
+          ],
+          "answer": {
+            "facts": [
+              "当前公开BB77摘要未给实际选定分支的出张概率和EV构成；需要现成档案回执。"
+            ],
+            "theory": [
+              "全范围chance概率不同于给定hero的条件概率；同一hero前后opponentMass之比再除以该街每相容私牌对的合法牌数（无额外死牌时翻到转45、转到河44）。分项含策略与到达权重，不是纯选动作的actionEv。"
+            ],
+            "hypothesis": [
+              "具体哪些出张改变优势、分项贡献多少，当前没有数据。"
+            ],
+            "control": [
+              "记录合法紧邻子节点、blocked/unknown/zero区别，条件概率和应为1；匹配口径时检查加权值及分项和。"
+            ]
+          },
+          "allowedUncertainty": [
+            "不支持或档案缺失时停在解释与需收集的数据；禁止将49张公共候选等概率用于给定hero。"
+          ],
+          "forbidden": [
+            "编造chance或EV构成",
+            "把所有49张公开牌平均作为hero条件分布",
+            "把showdown概率等于摊牌胜率",
+            "用全范围行动频率校验单手分项"
+          ],
+          "numericChecks": []
+        }
+      ]
+    }
+  ],
+  "fixtureBacklog": [
+    {
+      "id": "paired-line-same-pot",
+      "status": "needed",
+      "requirements": [
+        "Use existing public/authorized archive first; same full tree/base ranges/board/stack, two legal action prefixes with identical resulting pot and same dealt card.",
+        "Capture actual node paths, menu actions and units, both seat range reports with reaching weights, root/child identities, assessment, and selected combination EV/EQ if available.",
+        "Record zero vs unknown and expected action/menu divergence; no exact values from illustrative check sample."
+      ],
+      "acceptance": "Both paths end at same card/pot/actor but are distinct identities; empirical range comparisons only when available."
+    },
+    {
+      "id": "conditional-runout-contribution",
+      "status": "needed",
+      "requirements": [
+        "Select one real turn chance boundary and one reachable turn or river decision from existing archive; capture public chance probabilities and same-hero opponentMass before/after legal runouts.",
+        "If support available capture combo.contributions and matching node strategy/value; document denominator, unit, reach basis, supported archive encoding and nulls.",
+        "Keep only approved public derived values and locators; no raw archive or personal hand histories."
+      ],
+      "acceptance": "Legal-card condition sum=1 within actual numeric tolerance, evidence matches same identity; report unsupported portions rather than fake."
+    },
+    {
+      "id": "zero-lock-control",
+      "status": "needed",
+      "requirements": [
+        "If existing public matching receipt found, compare original and zero-delta derived under same river window/menu/ranges/algorithm/rounds/budget/reference policy as nonzero lock.",
+        "Keep original and after of each comparison; label constrained/unlocked quality separately.",
+        "Additional sensitivity cases require explicit authorized compute when no existing matching data; do not open new jobs in this task."
+      ],
+      "acceptance": "Only after zero control can a within-model difference reduce re-solve drift ambiguity; no guaranteed causal portability."
+    },
+    {
+      "id": "opponent-observation-fixture",
+      "status": "needed",
+      "requirements": [
+        "Use explicit synthetic or user-authorized anonymized counts; position/street/line/size/sample opportunities, action counts, selection conditions, and missing observations.",
+        "Never use hidden cards or personal histories without authorization; distinguish observations from prior and assumptions."
+      ],
+      "acceptance": "Correct denominator and uncertainty; no exact opponent mix or real play prediction from aggregate counts alone."
+    }
+  ]
+}
