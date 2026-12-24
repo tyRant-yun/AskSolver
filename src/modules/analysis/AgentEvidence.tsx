@@ -43,7 +43,13 @@ function FrequencyCell({ value, paint }: { value: Reading; paint: string }) {
   );
 }
 
-function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
+function Strategy({
+  v,
+  view,
+}: {
+  v: Extract<Visual, { kind: "strategy" }>;
+  view: "full" | "frequency" | "ev";
+}) {
   const menu = v.actions.map((action) =>
     action.replace(/^(bet|raise)-to:(\d+)$/, "$1($2)"),
   );
@@ -59,6 +65,8 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
   const evs = v.actions.map((_, i) => v.actionEv?.[i]);
   const complete = !!v.combo && evs.every(measured);
   const bestEv = complete ? Math.max(...evs.filter(measured)) : undefined;
+  const showFreq = view !== "ev",
+    showEv = view !== "frequency" && !!v.combo;
   return (
     <>
       <div className="rl-evidence-metrics">
@@ -88,15 +96,12 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
           className="rl-evidence-action-grid rl-evidence-table-head"
           role="row"
           data-combo={!!v.combo}
+          data-view={view}
         >
           <span role="columnheader">行动</span>
-          <span role="columnheader">全范围</span>
-          {v.combo && (
-            <>
-              <span role="columnheader">本手</span>
-              <span role="columnheader">EV / bb</span>
-            </>
-          )}
+          {showFreq && <span role="columnheader">全范围</span>}
+          {showFreq && v.combo && <span role="columnheader">本手</span>}
+          {showEv && <span role="columnheader">EV / bb</span>}
         </div>
         {indices.map(({ action, index: i }) => {
           const a = v.actions[i];
@@ -112,44 +117,47 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
               key={i}
               role="row"
               data-combo={!!v.combo}
-              data-major={i === most}
+              data-view={view}
+              data-major={view === "ev" ? delta === 0 : i === most}
             >
               <span role="cell" className="rl-evidence-action-name">
                 <i style={{ background: paint }} />
                 {lockAction(a)}
               </span>
-              <span role="cell">
-                <FrequencyCell value={v.frequencies?.[i]} paint={paint} />
-              </span>
-              {v.combo && (
-                <>
-                  <span role="cell">
-                    <FrequencyCell value={v.strategy?.[i]} paint={paint} />
-                  </span>
-                  <span
-                    role="cell"
-                    className="rl-evidence-ev"
-                    title={measured(evs[i]) ? evs[i] + " bb" : "档案未提供"}
-                  >
-                    {formatNumber(evs[i], "", 3)}
-                    {delta !== undefined && delta > 0 && (
-                      <small>−{exactDelta(delta)}</small>
-                    )}
-                    {delta === 0 && <small>最高 EV</small>}
-                  </span>
-                </>
+              {showFreq && (
+                <span role="cell">
+                  <FrequencyCell value={v.frequencies?.[i]} paint={paint} />
+                </span>
+              )}
+              {showFreq && v.combo && (
+                <span role="cell">
+                  <FrequencyCell value={v.strategy?.[i]} paint={paint} />
+                </span>
+              )}
+              {showEv && (
+                <span
+                  role="cell"
+                  className="rl-evidence-ev"
+                  title={measured(evs[i]) ? evs[i] + " bb" : "档案未提供"}
+                >
+                  {formatNumber(evs[i], "", 3)}
+                  {delta !== undefined && delta > 0 && (
+                    <small>−{exactDelta(delta)}</small>
+                  )}
+                  {delta === 0 && <small>最高 EV</small>}
+                </span>
               )}
             </div>
           );
         })}
       </div>
-      {complete && (
+      {complete && showEv && (
         <div className="rl-evidence-note">
           EV 下方为与最高行动 EV
           的差值（原始精度，bb），不代表改策略后的均衡收益。
         </div>
       )}
-      {v.parts?.length ? (
+      {showEv && v.parts?.length ? (
         <details className="rl-evidence-decomposition">
           <summary>按动作和终局拆分 EV</summary>
           {v.parts.map((r, i) => (
@@ -223,8 +231,10 @@ export function AgentEvidence({
   edit,
   disabled,
   focus,
+  view = "full",
 }: {
   v: Visual;
+  view?: "full" | "frequency" | "ev";
   display: Display;
   edit: (q: string) => void;
   disabled: boolean;
@@ -318,7 +328,7 @@ export function AgentEvidence({
         </div>
       </header>
       {v.kind === "strategy" ? (
-        <Strategy v={v} />
+        <Strategy v={v} view={view} />
       ) : v.kind === "range" ? (
         <Range v={v} />
       ) : (

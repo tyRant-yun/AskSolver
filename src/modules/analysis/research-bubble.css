@@ -33,6 +33,18 @@
     --height: min(var(--panel-height, 710px), 100dvh - 16px);
     border-radius: 19px;
   }
+  &[data-open="true"][data-narrow="true"] {
+    --width: calc(100vw - 16px);
+    --height: calc(100dvh - 16px);
+    transform: translate3d(8px, 8px, 0) !important;
+    & .rl-tutor-bar > button:last-child {
+      width: auto;
+      min-width: max-content;
+      font-size: 12px;
+      padding-inline: 10px;
+      border-color: var(--line) !important;
+    }
+  }
   & .rl-resize {
     position: absolute;
     z-index: 4;
@@ -903,6 +915,12 @@
         grid-template-columns:
           minmax(0, 1fr) minmax(0, 19%) minmax(0, 19%)
           minmax(0, 23%);
+      }
+      &[data-view="frequency"][data-combo="true"] {
+        grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 26%));
+      }
+      &[data-view="ev"] {
+        grid-template-columns: minmax(0, 1fr) minmax(0, 40%);
       }
       & > span:not(:first-child) {
         text-align: right;
