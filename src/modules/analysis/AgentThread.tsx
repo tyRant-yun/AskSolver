@@ -14,6 +14,10 @@ import {
 } from "react";
 import type { AgentConfig } from "../../../contracts/research-agent";
 import {
+  reasoningLabel,
+  requiresExplicitOpenAITransport,
+} from "../../../contracts/provider-reasoning";
+import {
   askAgent,
   confirmAgent,
   rejectAgent,
@@ -151,8 +155,11 @@ export function AgentThread({
   const waiting = !!latest && !latest.error && !latest.outcome;
   const busy = revising || waiting || latest?.decision?.type === "submitting";
   const { provider, model, key } = config;
+  const transportRequired = requiresExplicitOpenAITransport(config);
   const ready =
-    !!destination && (temporary || (!!book && !storageError && !limit));
+    !!destination &&
+    !transportRequired &&
+    (temporary || (!!book && !storageError && !limit));
   const snapshot = focus
     ? [
         board || focus.studyId.slice(0, 8),
@@ -651,9 +658,11 @@ export function AgentThread({
           placeholder={
             ready
               ? "提问或追问，Shift + Enter 换行"
-              : destination
-                ? status
-                : "请先检查模型设置"
+              : transportRequired
+                ? "此模型需要选择推理强度以启用工具协议"
+                : destination
+                  ? status
+                  : "请先检查模型设置"
           }
         />
         <div className="rl-tutor-row rl-send">
@@ -677,9 +686,11 @@ export function AgentThread({
               "和工具数据。可多次调用并切换画面，计算需确认。"
             }
           >
-            {destination || "未配置模型"}
+            {destination
+              ? `${destination} · ${reasoningLabel(config)}`
+              : "未配置模型"}
           </span>
-          {!destination ? (
+          {!destination || transportRequired ? (
             <button className="rl-tutor-primary" onClick={settings}>
               配置模型
             </button>

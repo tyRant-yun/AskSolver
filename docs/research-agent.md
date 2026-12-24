@@ -134,6 +134,10 @@ if ($job.status -eq 'succeeded') {
 
 在研究工作台点 AI 悬浮球，进入「模型设置」。填写模型名与本次使用的密钥。支持 OpenAI、DeepSeek 或兼容 Chat Completions 和工具调用的自定义服务。后者填写完整 HTTPS 地址，以 /chat/completions 结尾，不附查询串。只对带端口的本机回环地址开放 HTTP，可以不填密钥。模型服务可能按每次工具往返计费。每次发送会附上当前问题、当前选择、必要的数据和会话上下文。切换服务商或修改地址会清空本次密钥。请勿将凭据放入聊天或记忆。
 
+**推理强度与服务协议。** 先选择服务商和模型 ID，再选择模型实际支持的档位。新建 DeepSeek V4 配置推荐 `high`；可关闭思考、选 `low`、`high`、`max` 或模型默认。原先没有强度字段的 DeepSeek 档仍保持不启用思考。官方 OpenAI 已确认的推理模型选择强度或模型默认时使用 `/v1/responses`，包括 GPT-6.3 Astra 的 `low/medium/high/xhigh/max`；并非所有模型或 Chat Completions 工具调用都支持这些档位。已知必须使用 Responses 的 GPT-6 Astra 系列旧配置会提示显式选择，不自动切换产生额外费用。普通/未知 OpenAI 模型沿用原 Chat Completions；兼容端默认不发推理字段，只有接口明确支持 `reasoning_effort` 时才手动设置。连接测试使用同一协议，但不证明工具调用能力。
+
+思考档通常消耗更多输出 token 并增加延迟；设置页显示单次生成及等待上限。暂时保留现有 12 次模型请求、24 次语义工具调用的每轮上限，强化总时限；动态研究预算为独立后续设计。DeepSeek 同次工具往返只临时保存 `reasoning_content`，已保存历史作为非权威可见文本提供；OpenAI Responses 设置 `store:false`，只在本次请求链传回加密 reasoning items。内部思考不进入本机会话档案、UI、日志或后续问答。协议不支持、超时、生成未完成时停止，不自动降档或重复发送。参考：[DeepSeek Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/)、[OpenAI Reasoning Models](https://developers.openai.com/api/docs/guides/reasoning)、[OpenAI Responses Migration](https://developers.openai.com/api/docs/guides/migrate-to-responses)。
+
 默认临时使用。Windows 上点击「记住并设为默认」后，桌面服务使用当前用户的 DPAPI 加密整份配置，在产品数据目录 AI/profiles.dpapi 中原子更新，最多 32 份。主产品通常位于 %LOCALAPPDATA%/Riverline/CpuS3Trial/independent-original-hu-cpu-desktop/AI。重启自动恢复默认配置，选择已有配置无需重新填写密钥。测试连接仅向指定地址发送固定短句，可能计费。已保存密钥绑定服务商和完整地址，页面只持有引用。清除本次密钥保留已保存配置，永久移除用「删除配置」并确认。系统不支持加密或文件损坏时可临时使用，不降级明文。DPAPI 无法防止同一登录账户下的恶意程序或不可信服务商。
 
 拖动入口或标题可移动助手，方向键微调，「靠右」固定在右侧。内置问答不需要开启外部共享。工作台预览组合不等于已选手牌。点击实体组合，或在「选牌」中指定席位和牌面，支持从选中位置填入 9d8c、Js7s5c 等牌码。附加用牌只用于本轮；切换到另一手对比时请清除或重新选择。对话中的花色按黑桃、红桃、方块、梅花分别显示。展开「工具」预填问题，确认后发送。组合策略、动作 EV、终局贡献、范围和发牌概率卡来自成功的本机查询。点击定位前会重新检查档案。历史卡是当时的快照。

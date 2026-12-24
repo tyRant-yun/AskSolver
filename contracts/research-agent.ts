@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { researchFocus } from "./research.ts";
+import { reasoningEffort, reasoningValid } from "./provider-reasoning.ts";
 export const agentConfig = z
   .strictObject({
     profileId: z.uuid().optional(),
@@ -10,9 +11,10 @@ export const agentConfig = z
       .trim()
       .regex(/^[!-~]{0,1024}$/),
     endpoint: z.string().trim().max(512).optional(),
+    reasoning: reasoningEffort.optional(),
   })
   .refine((c) => {
-    if (c.profileId && c.key) return false;
+    if ((c.profileId && c.key) || !reasoningValid(c)) return false;
     const credentials = !!(c.key || c.profileId);
     if (c.provider !== "compatible") return credentials && !c.endpoint;
     try {

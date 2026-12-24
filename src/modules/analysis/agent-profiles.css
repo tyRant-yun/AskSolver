@@ -67,3 +67,23 @@
     }
   }
 }
+
+.rl-profile-reasoning {
+  display: grid;
+  gap: 5px;
+  padding: 9px 11px;
+  border: 1px solid var(--study-line, #e7ded4);
+  border-radius: 12px;
+}
+.rl-study-reader .rl-tutor .rl-tutor-settings .rl-profile-reasoning p {
+  margin: 0;
+  font-size: 11px;
+  line-height: 1.5;
+}
+.rl-profile-reasoning-note {
+  color: var(--study-muted, #746b64);
+}
+.rl-profile-reasoning-budget {
+  color: var(--study-text, #49403a);
+  font-variant-numeric: tabular-nums;
+}

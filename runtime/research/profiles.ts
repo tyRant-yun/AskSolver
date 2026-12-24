@@ -9,7 +9,12 @@ import {
   type AgentConfig,
 } from "../../contracts/research-agent.ts";
 import { profileList, profileName } from "../../contracts/agent-profiles.ts";
-import { readModel } from "./agent-engine.ts";
+import {
+  providerEndpoint,
+  providerRequest,
+  readProvider,
+} from "./provider-transport.ts";
+import { reasoningBudget } from "../../contracts/provider-reasoning.ts";
 
 const command = z.discriminatedUnion("action", [
   z.strictObject({ action: z.literal("list") }),
@@ -93,6 +98,7 @@ function summary(data: Vault) {
       provider: config.provider,
       model: config.model,
       endpoint: config.endpoint,
+      reasoning: config.reasoning,
       hasKey: !!config.key,
     })),
   });
@@ -108,31 +114,34 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
     agentEndpoint(config) !== agentEndpoint(saved.config)
   )
     throw Error("保存的密钥仅可用于原服务商和完整接口地址。");
-  return { ...saved.config, model: config.model };
+  const { reasoning: _old, ...credential } = saved.config;
+  return agentConfig.parse({
+    ...credential,
+    model: config.model,
+    ...(config.reasoning === undefined ? {} : { reasoning: config.reasoning }),
+  });
 }
 
 async function testConnection(config: AgentConfig) {
   try {
-    const response = await fetch(agentEndpoint(config), {
+    const response = await fetch(providerEndpoint(config), {
       method: "POST",
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(reasoningBudget(config, true).requestMs),
       redirect: "error",
       headers: {
         "Content-Type": "application/json",
         ...(config.key ? { Authorization: "Bearer " + config.key } : {}),
       },
-      body: JSON.stringify({
-        model: config.model,
-        messages: [{ role: "user", content: "Reply OK." }],
-        ...(config.provider === "openai"
-          ? { max_completion_tokens: 128 }
-          : { max_tokens: 128 }),
-        ...(config.provider === "deepseek"
-          ? { thinking: { type: "disabled" } }
-          : {}),
-      }),
+      body: JSON.stringify(
+        providerRequest(
+          config,
+          [{ role: "user", content: "Reply OK." }],
+          undefined,
+          true,
+        ),
+      ),
     });
-    const message = await readModel(response);
+    const message = await readProvider(response, config);
     if (!message.content?.trim()) throw Error();
     return { connected: true };
   } catch {
