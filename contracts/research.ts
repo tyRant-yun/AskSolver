@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { lineageQuery } from "./research-lineage.ts";
 import { knowledgeSearch, theoryTopic } from "./research-knowledge.ts";
 export type { TheoryTopic } from "./research-knowledge.ts";
 import { spot, solvePlan } from "./research-solve.ts";
@@ -85,6 +86,7 @@ export const operations = {
   "chance.report": z.strictObject(node),
   "combo.contributions": z.strictObject({ ...node, seat, combo }),
   "combo.inspect": z.object({ ...node, seat, combo }).strict(),
+  "range.lineage": lineageQuery,
   "range.report": z.object({ ...node, seat, hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
   "node.compare": z
     .object({ ...node, otherStudyId: digest, otherPath: path })
@@ -119,6 +121,7 @@ export const readOperations = new Set<ResearchOperation>([
   "combo.contributions",
   "combo.inspect",
   "range.report",
+  "range.lineage",
   "range.preview",
   "node.compare",
 ]);

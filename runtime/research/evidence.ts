@@ -1,3 +1,4 @@
+import { lineageQuery, lineageResult } from "../../contracts/research-lineage.ts";
 import { z } from "zod";
 import {
   knowledgeReference,
@@ -77,6 +78,19 @@ export function bindEvidence(
       )
         throw problem("EVIDENCE_MISMATCH", "Hand class evidence mismatch");
       return [a];
+    }
+    case "range.lineage": {
+      const t = lineageResult.parse(data), request = lineageQuery.parse(input);
+      if (
+        JSON.stringify(t.target) !== JSON.stringify(request.target) ||
+        t.steps.some((step, i) => JSON.stringify(step.path) !== JSON.stringify(request.path.slice(0, i))) ||
+        (t.status === "complete" && (t.stop !== null || t.steps.length !== request.path.length + 1)) ||
+        (t.status === "partial" && (t.stop === null || t.steps.length > request.path.length))
+      )
+        throw problem("EVIDENCE_MISMATCH", "范围追溯身份不符");
+      const a = ref({ ...t, combo: t.target.kind === "combo" ? t.target.combo : undefined });
+      expect(a, ref(request));
+      return t.status === "partial" ? [{ ...a, path: t.steps.at(-1)!.path }] : [a];
     }
     case "node.compare": {
       const a = ref(readObject(r.before).evidence);
