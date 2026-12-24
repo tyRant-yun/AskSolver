@@ -1,19 +1,22 @@
 # 当前能力与版本
 
-[Windows v0.2.2 发布说明](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.2.2) · [研究使用手册](user/README.md) · [源码定位](source-map.md)
+[当前公开发行](https://github.com/tyRant-yun/AskSolver/releases/latest) · [研究使用手册](user/README.md) · [源码定位](source-map.md)
 
-## 版本该看哪里
+## 版本证据：按要回答的问题取证
+
+以下入口用于定位实际证据，不把最新源码、已指定组件、已发布制品及本机运行状态视为同一个版本。换环境无需逐份阅读历史交接。
 
 | 要确认的对象 | 依据 | 适用范围 |
 | --- | --- | --- |
-| 可公开下载的程序 | [产品 v0.2.2](https://github.com/tyRant-yun/AskSolver/tree/v0.2.2) · [安装文件元数据](../scripts/site/content.mjs) | 发行提交 `7fe94aa`，v0.2.1 支持签名完整包更新 |
+| 官网提供的下载 | [官方发行附件](https://github.com/tyRant-yun/AskSolver/releases/latest) · [官网元数据](../scripts/site/content.mjs) | 通过实际 tag、附件及哈希确认。站点元数据不是本机安装证明 |
 | AI 研究助手 | [安装与接入](../INSTALL-AGENT.md) · [研究接口](research-agent.md) · [Skill](../skills/asksolver-research/SKILL.md) | 内置助手可配置模型密钥，外部 Agent 使用 CLI 或 MCP。开启视图共享后，可读取当前选择。Node Lock 支持河牌对照 |
 | 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。翻牌保存 S3，转河直接起算使用无损 current-1。默认快速保存，独立复核可选 |
 | 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。默认保留 RLP，新建 DCFR 研究可直接保存 S3 Full |
-| 源码模式与固定组件 | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot，不代表桌面所有原生组件 |
+| 内嵌源码快照与 Bot pin | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot；不代表桌面原生 worker 或本机正在运行的版本 |
+| 当前产品源码或本机实际运行 | 产品 `origin/main`（源码）, [工作台与发行识别](workbench-baseline.md), 实际求解器握手/构建清单/运行回执 | 先确认具体构建或运行目标。仅知道合同 pin 或 Core/Bot HEAD 不足以证明本机实际使用；没有回执就记录未核实 |
 | 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
 
-v0.2.2 的 GPU 使用 [Solver 8f44632](https://github.com/tyRant-yun/AskSolver-Core/tree/8f44632dae53421863331472e1a8fb7697e058ce)，Compact CPU 使用 [Solver 14b0a07](https://github.com/tyRant-yun/AskSolver-Core/tree/14b0a077a1b9953f136cec64f55406d3587db846)。要判断某次构建实际用到的版本，按[升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。
+Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，不手工同步到这个表。按[原生升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。历史版本从其发行 tag 下读取同名合同。
 
 ## 支持范围
 
