@@ -140,7 +140,7 @@ export function ResearchBubble({
   const [settings, configure] = useState(false);
   const profiles = useAgentProfiles();
   const { config } = profiles;
-  const [docked, dock] = useState(false);
+  const [docked, dock] = useState(() => window.innerWidth >= 1440);
   const parsed = agentConfig.safeParse(config);
   const destination = parsed.success
     ? new URL(agentEndpoint(parsed.data)).host

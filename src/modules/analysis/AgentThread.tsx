@@ -476,22 +476,26 @@ export function AgentThread({
                   </ol>
                 </details>
               )}
+              {outcome?.visuals?.map((v, i) => (
+                <AgentEvidence
+                  key={i}
+                  v={v}
+                  focus={focus}
+                  disabled={busy}
+                  display={display}
+                  edit={edit}
+                />
+              ))}
               <div className="rl-tutor-answer" role="status">
+                {outcome?.answer && !error && (
+                  <div className="rl-explanation-label">研究解读</div>
+                )}
                 {error ||
                   (outcome?.answer && (
                     <Answer text={outcome.explanation ?? outcome.answer} />
                   )) ||
                   (!steps.length && !outcome ? "等待回答…" : "")}
               </div>
-              {outcome?.visuals?.map((v, i) => (
-                <AgentEvidence
-                  key={i}
-                  v={v}
-                  disabled={busy}
-                  display={display}
-                  edit={edit}
-                />
-              ))}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
                   <details>
