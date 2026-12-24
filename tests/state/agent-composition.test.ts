@@ -144,11 +144,11 @@ describe("evidence-bound teaching composition", () => {
     expect(fallbackView("比较两种行动的EV", f, v)).toBe("ev");
     expect(fallbackView("这手大注频率多少", f, v)).toBe("frequency");
     expect(fallbackView("77的大注是否会比小注亏很多", f, v)).toBe("ev");
+    expect(fallbackView("EV和频率各多少", f, v)).toBe("full");
     for (const question of [
       "说说理论",
       "只给数字，EV是多少",
       "比较控制档和派生档EV",
-      "EV和频率各多少",
     ])
       expect(fallbackView(question, f, v)).toBeUndefined();
     expect(fallbackView("EV", { ...f, combo: "8h8s" }, v)).toBeUndefined();

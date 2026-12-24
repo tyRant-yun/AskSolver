@@ -2,7 +2,7 @@ import type { ComponentProps } from "react";
 import type { ResearchTrace, Visual } from "../../../contracts/research-agent";
 import type { ResearchPresentation } from "../../../contracts/research-presentation";
 import { AgentEvidence } from "./AgentEvidence";
-import { alignedComparison } from "../../../contracts/research-composition";
+import { readingComparison } from "../../../contracts/research-composition";
 import { CardText } from "./AgentCards";
 import { lockAction } from "./archive-display";
 import { resultFrequency } from "./result-display";
@@ -16,13 +16,14 @@ function Parallel({
   a,
   b,
   controls,
-  verified,
+  comparison,
 }: {
   a: Strategy;
   b: Strategy;
   controls: EvidenceProps;
-  verified: boolean;
+  comparison: ReturnType<typeof readingComparison>;
 }) {
+  const verified = comparison === "checked" || comparison === "observed";
   const menu = a.actions.map((action) =>
     action.replace(/^(bet|raise)-to:(\d+)$/, "$1($2)"),
   );
@@ -35,9 +36,21 @@ function Parallel({
   return (
     <section className="rl-present-panel rl-present-parallel">
       <header>
-        <small>本机证据 · {verified ? "节点已对齐" : "并列读数"}</small>
+        <small>
+          本机证据 ·{" "}
+          {comparison === "checked"
+            ? "节点已对齐"
+            : comparison === "observed"
+              ? "观察性对照"
+              : comparison === "combos"
+                ? "同节点两手对照"
+                : "并列读数"}
+        </small>
         <b>
-          {a.seat ? "IP" : "OOP"} {a.combo ? "本手" : "全范围"}行动频率对照
+          {a.seat ? "IP" : "OOP"} {a.combo ? "手牌" : "全范围"}行动频率对照
+          {!a.combo && (
+            <small> · {a.path.length ? "行动线节点" : "研究根节点"}</small>
+          )}
         </b>
         <CardText text={a.board.join("")} />
       </header>
@@ -58,7 +71,7 @@ function Parallel({
               <CardText text={label(v, i)} />
             </span>
           ))}
-          {verified && <span role="columnheader">变化 / pp</span>}
+          {verified && <span role="columnheader">变化</span>}
         </div>
         {actionDisplayOrder(menu).map(({ action, index }) => (
           <div key={index} className="rl-present-cells" role="row">
@@ -68,6 +81,9 @@ function Parallel({
               return (
                 <div className="rl-present-bar" key={i} role="cell">
                   <strong>{resultFrequency(value)}</strong>
+                  {comparison === "combos" && v.actionEv?.[index] != null && (
+                    <small>EV {v.actionEv[index]?.toFixed(3)} bb</small>
+                  )}
                   <i
                     aria-hidden="true"
                     style={{
@@ -99,16 +115,51 @@ function Parallel({
                     title={d == null ? "未取得频率" : d + " pp"}
                   >
                     {d == null ? "—" : (d > 0 ? "+" : "") + d.toFixed(2)}
+                    {d != null && <small> pp</small>}
                   </strong>
                 );
               })()}
           </div>
         ))}
+        {verified &&
+          a.lockTarget &&
+          b.lockTarget &&
+          a.lockTarget.action === b.lockTarget.action && (
+            <div className="rl-present-cells" role="row">
+              <span role="cell">目标{lockAction(a.lockTarget.action)}频率</span>
+              <strong role="cell">
+                {resultFrequency(a.lockTarget.target)}
+              </strong>
+              <strong role="cell">
+                {resultFrequency(b.lockTarget.target)}
+              </strong>
+              <strong role="cell">
+                {b.lockTarget.target > a.lockTarget.target ? "+" : ""}
+                {((b.lockTarget.target - a.lockTarget.target) * 100).toFixed(2)}
+                <small> pp</small>
+              </strong>
+            </div>
+          )}
+        {verified && a.seatEv != null && b.seatEv != null && (
+          <div className="rl-present-cells" role="row">
+            <span role="cell">范围 EV / bb</span>
+            <strong role="cell">{a.seatEv.toFixed(3)}</strong>
+            <strong role="cell">{b.seatEv.toFixed(3)}</strong>
+            <strong role="cell">
+              {b.seatEv - a.seatEv > 0 ? "+" : ""}
+              {(b.seatEv - a.seatEv).toFixed(3)} bb
+            </strong>
+          </div>
+        )}
       </div>
       <small>
-        {verified
-          ? "已核对两档的对应节点；变化为研究2减研究1的百分点，不单独证明锁定的因果效果。"
-          : "仅并列同牌面与同动作菜单的已读频率，不表示受控实验或因果差异。"}
+        {comparison === "checked"
+          ? "已核对两档的对应节点；频率变化为研究2减研究1的百分点，不单独证明锁定的因果效果。"
+          : comparison === "observed"
+            ? "两档来自同一已核实研究窗口；仅并列各自求解策略下的读数，不是受控实验或因果证明。"
+            : comparison === "combos"
+              ? "同一节点的两手牌，EV 基于各自组合及固定后续策略；频率不是概率胜负，也不证明机制成因。"
+              : "仅并列同牌面与同动作菜单的已读频率，不表示受控实验或因果差异。"}
       </small>
       <details>
         <summary>在工作台核对两个原节点</summary>
@@ -194,7 +245,7 @@ export function AgentPresentation({
                 a={a}
                 b={b}
                 controls={controls}
-                verified={alignedComparison(a, b, trace)}
+                comparison={readingComparison(a, b, trace)}
               />
             )
           );

@@ -45,7 +45,96 @@ export const crossResearchIntent = (q: string) =>
     q,
   );
 export const comparisonIntent = (q: string) =>
-  /比较|对比|对照|差值|变化了多少|compare|versus|\bvs\b/i.test(q);
+  /比较|对比|对照|区别|区分|差值|变化了多少|compare|versus|\bvs\b/i.test(q);
+
+// Same context in the compact receipt, not a guess from a study title or board.
+const sameShape = (a: Strategy, b: Strategy) =>
+  a.seat === b.seat &&
+  key(a.path) === key(b.path) &&
+  key(a.board) === key(b.board) &&
+  a.potBb === b.potBb &&
+  key(a.actions) === key(b.actions);
+const currentRead = (v: Strategy, trace: ResearchTrace, ops: string[]) =>
+  trace.events.some(
+    (e) =>
+      e.status === "ok" &&
+      !!e.receiptSha256 &&
+      ops.includes(e.operation) &&
+      e.references.some(
+        (r) =>
+          sameNode(r, v) &&
+          (r.seat === undefined || r.seat === v.seat) &&
+          pair(r.combo) === pair(v.combo),
+      ),
+  );
+export function readingComparison(
+  a: Strategy,
+  b: Strategy,
+  trace: ResearchTrace,
+) {
+  if (!sameShape(a, b)) return;
+  if (alignedComparison(a, b, trace)) return "checked" as const;
+  if (
+    a.studyId === b.studyId &&
+    a.combo &&
+    b.combo &&
+    pair(a.combo) !== pair(b.combo) &&
+    currentRead(a, trace, [
+      "view.current",
+      "combo.inspect",
+      "combo.contributions",
+    ]) &&
+    currentRead(b, trace, [
+      "view.current",
+      "combo.inspect",
+      "combo.contributions",
+    ])
+  )
+    return "combos" as const;
+  if (
+    a.studyId !== b.studyId &&
+    !a.combo &&
+    !b.combo &&
+    a.comparisonWindow &&
+    a.comparisonWindow === b.comparisonWindow &&
+    currentRead(a, trace, ["node.inspect"]) &&
+    currentRead(b, trace, ["node.inspect"]) &&
+    !trace.events.some(
+      (e) => e.operation === "node.compare" && e.status !== "ok",
+    )
+  )
+    return "observed" as const;
+}
+export function asksBothCombos(q: string, a: Strategy, b: Strategy) {
+  if (!a.combo || !b.combo || !comparisonIntent(q) || noChart(q)) return false;
+  const combos = [...q.matchAll(/[2-9TJQKA][cdhs][2-9TJQKA][cdhs]/gi)].map(
+    (m) =>
+      pair(
+        m[0].replace(
+          /([2-9tjqka])([cdhs])/gi,
+          (_, r, s) => r.toUpperCase() + s.toLowerCase(),
+        ),
+      ),
+  );
+  return combos.includes(pair(a.combo)) && combos.includes(pair(b.combo));
+}
+export function retainInitialComparison(
+  q: string,
+  a: Visual,
+  b: Visual,
+  trace: ResearchTrace,
+) {
+  return (
+    a.kind === "strategy" &&
+    b.kind === "strategy" &&
+    asksBothCombos(q, a, b) &&
+    readingComparison(a, b, trace) === "combos"
+  );
+}
+export const chanceIntent = (q: string) =>
+  /公共牌报告|发牌概率|出张概率|转牌出张|河牌出张|chance report|runout probability/i.test(
+    q,
+  );
 
 // Recompose only an already verified model plan, never interpret its prose as a receipt.
 export function organizeComparison(
@@ -105,13 +194,20 @@ export function fallbackView(
     !sameNode(v, focus) ||
     v.seat !== focus.seat ||
     pair(v.combo) !== pair(focus.combo) ||
-    crossResearchIntent(q) ||
+    (comparisonIntent(q) &&
+      crossResearchIntent(q) &&
+      !/当前|这手|本手|current/i.test(q)) ||
     noChart(q)
   )
     return;
   const ev = /\bEV\b|期望(?:值|收益)|亏(?:很?多|多少)|价值差/i.test(q);
-  const frequency = /频率|概率|frequency|probability/i.test(q);
-  if (ev === frequency) return;
+  const frequency =
+    /频率|概率|实际策略|行动策略|策略(?:及|和|与)|frequency|probability|strategy/i.test(
+      q,
+    ) && !/不是频率|非频率|not frequency/i.test(q);
+  if (chanceIntent(q)) return;
+  if (ev && frequency && v.combo && v.actionEv?.some((x) => x != null))
+    return "full" as const;
   if (ev && v.combo && v.actionEv?.some((x) => x != null)) return "ev" as const;
   if (frequency) return "frequency" as const;
 }
