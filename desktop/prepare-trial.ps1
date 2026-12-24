@@ -10,6 +10,14 @@ $native=Join-Path $payload native
 $legacy=(Get-Content components.lock.json -Raw|ConvertFrom-Json).components.solver.commit
 function Get-AssetProof($f) { @{bytes=(Get-Item -LiteralPath $f).Length;sha256=(Get-FileHash -LiteralPath $f).Hash.ToLowerInvariant()} }
 function Write-TrialJson($file,$object) { [IO.File]::WriteAllText($file,($object|ConvertTo-Json -Depth 10 -Compress),[Text.UTF8Encoding]::new($false)) }
+# Reusing an earlier compact bundle would silently reintroduce the old Full reader.
+$expectedStudy=(Get-Content -Raw -LiteralPath (Join-Path $project "contracts/solver/resident-worker.json")|ConvertFrom-Json).mainlineWorkerSource
+$expectedCpu=(Get-Content -Raw -LiteralPath (Join-Path $project "contracts/solver/compact-worker.json")|ConvertFrom-Json).sourceCommit
+$readerRoot=if($UpdateCode){Join-Path $payload compact}else{$Compact}
+$readerManifest=Get-Content -Raw -LiteralPath (Join-Path $readerRoot manifest.json)|ConvertFrom-Json
+if($readerManifest.studySourceCommit -ne $expectedStudy -or $readerManifest.sourceCommit -ne $expectedCpu){
+  throw "Compact bundle source mismatch; restage desktop/stage-compact-trial.ps1 before packaging."
+}
 if(!$UpdateCode){
   if(Test-Path -LiteralPath $payload){throw 'Use fresh staging'}
   New-Item -ItemType Directory -Path $native|Out-Null

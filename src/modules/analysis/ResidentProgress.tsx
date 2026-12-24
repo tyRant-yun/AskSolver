@@ -8,7 +8,9 @@ const names = {
   prepare: "构建行动树，准备 GPU",
   train: "GPU 迭代中",
   save: "写入策略存档",
-  verify: "校验策略存档",
+  audit: "正在逐块校验 Full 存档字节",
+  recover: "Full 写入未完成，正在保留可恢复策略",
+  verify: "核对求解回执与存档数据",
   open: "正在打开研究工作台",
 };
 function elapsed(start: number) {

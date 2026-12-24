@@ -52,6 +52,10 @@ export function readStudyConfig(file: string) {
   return config;
 }
 
+export class OfflineReaderDeadline extends Error {
+  constructor() { super("Offline reader deadline exceeded"); }
+}
+
 export class StudyReader {
   private readonly child;
   private readonly lines;
@@ -140,7 +144,7 @@ export class StudyReader {
         this.lines.next(),
         new Promise<never>((_, reject) => {
           timer = setTimeout(
-            () => reject(Error("Offline reader deadline exceeded")),
+            () => reject(new OfflineReaderDeadline()),
             this.deadlineMs,
           );
         }),

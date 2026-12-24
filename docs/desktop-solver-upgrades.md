@@ -2,8 +2,8 @@
 
 ## 固定版本
 
-Compact CPU 的原生构建与运行时握手共用 `contracts/solver/compact-worker.json`。
-GPU worker 和读取其物理策略的 Study 模块共用 `contracts/solver/resident-worker.json`。
+Compact CPU 可执行文件的源码版本固定在 `contracts/solver/compact-worker.json`。
+GPU worker、Study 运行时和 Compact 内的共享读档模块固定在 `contracts/solver/resident-worker.json`。
 两份文件可以独立升级。旧模板和独立 CPU 仍按 `components.lock.json` 的来源构建。
 
 下面的只读示例使用当前 GPU 合同中的完整 Git 提交号。升级时将 `$revision` 换成候选提交，核对输出和 Study 指纹后才加 `--write` 写入合同。
@@ -47,3 +47,21 @@ GPU 接口验证可取 Solver 的 `test_resident_layout.fixture()`，在独占�
 本次 GPU pin 从 `8f44632dae53421863331472e1a8fb7697e058ce` 更新到 `db2578cd7e7099f8f2b9adb4107c481325fe68c8`。核对 Core 两提交的 `cuda/worker/` diff：仅 `PROTOCOL.md` 和 `worker.py` 改变；`worker.py` 的变化是独立保存/恢复期限、保存候选和错误回执。建树 `game.py`（Git blob `864f9d9ed1e195a3ee077e78c4b50d1aa4b07088`）、`training.py`、`resident_layout.py` 和 `reader.py` 的 Git blob 完全一致，因而此前验证的 `nlhe-resident-spr-jam/1` 规则可以迁移到新 pin，但仍不可与 Compact CPU 的显式菜单规则混同。
 
 训练期限独立于默认 600 秒的保存期限和 600 秒的失败恢复期限。已验证的完成候选先登记待恢复记录，恢复时通过产品读回器复核输入、归档身份和物理质量后再发布；仅恢复冻结策略时不得显示为 Full。精度目标未达到的有效 Full 仍可保存为迭代上限结果，实际达标标志为 false。此前未产生有效恢复回执的旧失败作业不能由新代码凭空重建。
+## 2026-12-24 · GPU Full 写入、校验与登记
+
+GPU/共享 Study 源码固定到 Core `6960558fd2d10cebd8d5c3d7f5e831e1b22fb5a7`。Compact CPU 的可执行源码版本仍独立固定；其 Python 读档模块改从共享 Study pin 构建。打包、启动和对应源码清单都核查这两项。不能拿上个安装包的 compact 目录直接拼新版本。
+
+- **看见训练结束不等于写完或通过校验。** 写 Full、写端实际触发的逐块字节校验、写入失败后的策略恢复、产品回执和根节点核对、登记后打开是不同阶段。没有执行的字节审计不会显示；字节校验不等于语义解码，更不证明求解质量。校验不通过不登记。
+- worker 保存和恢复各有独立 600 秒预算；产品的持久 reader 请求单独有 600 秒期限。本次没有延长这些期限。对已写入的候选，区分产品读取超时、身份/质量回执不匹配与其他登记失败；保留原档和恢复记录。
+- 对比产品 v0.3.4 的已签包：旧 GPU worker build 的原始回执仍保留出处并按精确身份允许读取，不允许未知 producer 冒充。
+
+Windows 上使用已有档，只读，没有启动新 GPU 训练：
+
+| 已有档 | 字节 / 公共节点 | 经过正式 Product 的验收 |
+| --- | ---: | --- |
+| 旧 GPU 策略补值生成的 Full | 2,472,169,312 / 6,586,392 | Compact 正式验证入口返回 saved；StudyStream 根为 check / bet-to:660 / bet-to:1500，过牌子节点可读。另用 Core 完整字节校验约 1.82 s，完整语义解码约 54.74 s。 |
+| Direct GPU Full | 1,721,001 / 204,495 | 同一产品入口返回 saved；根为 check / bet-to:100 / bet-to:150，过牌子节点可读。 |
+
+归档摘要依次为 `06f11d77d37fe53c301f6a52f174d250717850e6227bf28eb841ac4ebbc75293`、`1ddc84cde30c714a3abb77b317bdbbe0d2e0912a57b7fae13fcc4583eaebda62`。这里的 saved 是验证命令的成功回执，未将记录写回用户的实际研究库。以上两种档均**不是**外部机器的失败样例。没有在这里验证大树从新训练到保存，也没有生成或发布安装包。定位某次失败请保留该 job 的版本、界面最后状态、阶段与原始错误，以及实际存在的 Full/恢复记录；没有候选文件不能假定可以恢复。
+
+只读复核：从受信回执取 manifest 摘要（不要用待验文件自己宣布的值）。在对应 Core 中运行 `python -B -m study.storage verify ARCHIVE EXPECTED_DIGEST`，需要全语义检查时追加 `--semantic`。两者分别记录，不要把单个根节点的可读性当成完整校验。

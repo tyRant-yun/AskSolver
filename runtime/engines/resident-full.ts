@@ -13,6 +13,7 @@ import {
   regular,
   type managedStudies,
 } from "../analysis/managed-studies.ts";
+import { OfflineReaderDeadline } from "./offline-study-reader.ts";
 import { StudyStream } from "./study-stream.ts";
 import type { StudyHost } from "./resident-evaluation.ts";
 import type { FullRecoveryRecord } from "./resident-recovery.ts";
@@ -181,6 +182,13 @@ export function checkCapacity(library: string, estimate: number) {
     throw Error("CUDA_FULL_DISK");
 }
 
+// The candidate already exists here. Do not conflate worker-save and publication-reader deadlines.
+export function pendingFullPublicationCode(error:unknown) {
+  if(error instanceof OfflineReaderDeadline)return "CUDA_FULL_READER_TIMEOUT";
+  if(error instanceof Error && error.message==="CUDA_FULL_INVALID")return "CUDA_FULL_BINDING_REJECTED";
+  return "CUDA_FULL_RECOVERY_READY";
+}
+
 export async function publishFull(
   lib: FullLibrary,
   archive: string,
@@ -188,6 +196,7 @@ export async function publishFull(
   layout: unknown,
   pot: number,
   target?: number,
+  onRegistered?: () => void,
 ) {
   const manifestSha256 = r.manifestSha256;
   if (Math.abs(r.quality.halfPct - (5000 * r.quality.nashConvBb) / pot) > 1e-8)
@@ -247,6 +256,7 @@ export async function publishFull(
     await reader.close();
   }
   try {
+    onRegistered?.();
     await lib.open(manifestSha256);
   } catch {
     throw Error("CUDA_FULL_SAVED");

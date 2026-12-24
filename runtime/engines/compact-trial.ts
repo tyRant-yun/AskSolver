@@ -16,6 +16,7 @@ import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
+import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
 
 import {
@@ -64,6 +65,7 @@ export function compactTrial(config: TrialPin, data: string) {
   const dist = json(manifest);
   if (
     dist.sourceCommit !== source ||
+    dist.studySourceCommit !== mainlineWorkerSource ||
     dist.schema !== "riverline-compact-trial/1"
   )
     fail("CPU 版本不匹配");

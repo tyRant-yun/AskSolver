@@ -34,13 +34,15 @@ export function sourceGuide(payload, product = resolve(".")) {
     JSON.stringify(lock) !== JSON.stringify(expectedLock) ||
     build.productVersion !== json(product, "package.json").version ||
     compact.sourceCommit !== cpuPin.sourceCommit ||
+    compact.studySourceCommit !== gpuPin.mainlineWorkerSource ||
     native.solverCommit !== expectedLock.components.solver.commit ||
     native.upstreamCommit !== "9d1509fe5077d019825f833eed04b16d342dfda1"
   ) throw Error("Corresponding Source does not match the packaged component pins");
   const commit = build.productCommit;
   const links = [
     sourceLink("AskSolver product, UI, service, CLI, Skill and installer scripts", productRepo, commit),
-    sourceLink("Compact CPU and its Study source", coreRepo, compact.sourceCommit),
+    sourceLink("Compact CPU", coreRepo, compact.sourceCommit),
+    sourceLink("Shared Study reader used by the product", coreRepo, compact.studySourceCommit),
     sourceLink("Legacy compatibility source", coreRepo, native.solverCommit),
     "Legacy wrapper source is also present locally at native/postflop-source.zip. Pinned upstream AGPL: https://github.com/b-inary/postflop-solver/tree/" + native.upstreamCommit,
   ];

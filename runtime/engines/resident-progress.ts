@@ -2,7 +2,7 @@ import { createInterface } from "node:readline";
 import type { Readable } from "node:stream";
 
 export type ResidentProgress = {
-  stage: "preflight" | "prepare" | "train" | "save" | "verify" | "open" | "evaluate";
+  stage: "preflight" | "prepare" | "train" | "save" | "verify" | "audit" | "recover" | "open" | "evaluate";
   rounds: number;
   limit: number;
   nodes?: number;
@@ -56,14 +56,24 @@ export function watchTraining(
   send: ProgressSink,
 ) {
   let previous = -1,
-    ended = false;
+    ended = false, exportPhase = 0, reachedTarget = false;
   const lines = createInterface({ input: stderr, crlfDelay: Infinity });
   lines.on("line", (line) => {
-    const match = /^rl-progress (train|save|target) ([0-9]{1,4})$/.exec(line);
-    if (!match || ended) return;
+    const match = /^rl-progress (train|save|target|audit|recover) ([0-9]{1,4})$/.exec(line);
+    if (!match) return;
     const rounds = Number(match[2]);
     if (rounds > limit || rounds < previous) return;
+    if (match[1] === "audit" || match[1] === "recover") {
+      const rank = match[1] === "audit" ? 1 : 2;
+      if (ended && rounds === previous && rank > exportPhase) {
+        exportPhase = rank;
+        send({ stage: match[1], rounds, limit, nodes, reachedTarget });
+      }
+      return;
+    }
+    if (ended) return;
     ended = match[1] !== "train";
+    reachedTarget = match[1] === "target";
     if (!ended && rounds === previous) return;
     previous = rounds;
     send({
@@ -71,7 +81,7 @@ export function watchTraining(
       rounds,
       limit,
       nodes,
-      reachedTarget: match[1] === "target",
+      reachedTarget,
     });
   });
 }

@@ -29,7 +29,7 @@ function fixture(t) {
   };
   file("dist/build.json", { productVersion: json("package.json").version, productCommit: build });
   file("components.lock.json", lock);
-  file("compact/manifest.json", { sourceCommit: cpu.sourceCommit });
+  file("compact/manifest.json", { sourceCommit: cpu.sourceCommit, studySourceCommit: gpu.mainlineWorkerSource });
   file("native/solver-manifest.json", { solverCommit: lock.components.solver.commit,
     upstreamCommit: "9d1509fe5077d019825f833eed04b16d342dfda1" });
   file("gpu/resident-manifest.json", { sourceCommit: gpu.mainlineWorkerSource });
@@ -64,10 +64,15 @@ test("stale source notices, wrong component pins, or altered licenses cannot pas
   writeFileSync(join(dir, "CORRESPONDING-SOURCE.md"), sourceGuide(dir, product));
   file("compact/manifest.json", { sourceCommit: "b".repeat(40) });
   assert.throws(() => verifySourceNotices(dir, product), /component pins/);
-  file("compact/manifest.json", { sourceCommit: cpu.sourceCommit });
+  file("compact/manifest.json", { sourceCommit: cpu.sourceCommit, studySourceCommit: gpu.mainlineWorkerSource });
   file("gpu/resident-manifest.json", { sourceCommit: "b".repeat(40) });
   assert.throws(() => verifySourceNotices(dir, product), /GPU component pin/);
   file("gpu/resident-manifest.json", { sourceCommit: gpu.mainlineWorkerSource });
   writeFileSync(join(dir, "LICENSE"), "altered");
   assert.throws(() => verifySourceNotices(dir, product), /license notice/);
+});
+
+test("source guide rejects an old compact-reader bundle even if CPU pin matches", t => {
+  const {dir,file}=fixture(t); file("compact/manifest.json",{sourceCommit:cpu.sourceCommit});
+  assert.throws(()=>sourceGuide(dir, product), /component pins/);
 });
