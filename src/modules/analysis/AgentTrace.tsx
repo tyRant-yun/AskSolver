@@ -2,6 +2,7 @@ import type { ResearchTrace } from "../../../contracts/research-agent";
 import { CardText } from "./AgentCards";
 
 const labels: Record<string, string> = {
+  "tool.unknown": "未识别的工具请求",
   "view.current": "读取提问时的选择",
   "view.show": "工作台定位",
   "node.locate": "核对节点位置",
@@ -42,10 +43,16 @@ const knowledgeLabels: Record<string, string> = {
 const outcomes = { ok: "成功", denied: "未授权", error: "未取得" };
 function codeLabel(code?: string) {
   switch (code) {
+    case "UNKNOWN_TOOL":
+      return "不在本轮工具清单中";
+    case "INVALID_INPUT":
+      return "工具参数或协议不符合要求";
+    case "RESEARCH_BUDGET_EXHAUSTED":
+      return "研究预算已到，未执行此请求";
     case "COMBO_NOT_FOUND":
       return "未找到该组合证据";
     case "INFORMATION_RESTRICTED":
-      return "数据不可用";
+      return "当前权限或条件不允许返回结果";
     case "KNOWLEDGE_UNAVAILABLE":
       return "本地知识库不可用";
     case "INCOMPARABLE":
@@ -119,6 +126,9 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
             {budget.semanticCalls}/{budget.limitSemanticCalls} · 本机读取{" "}
             {budget.localReads}/{budget.limitLocalReads}
             {budget.reusedReads ? ` · 复用 ${budget.reusedReads}` : ""}
+            {budget.rejectedToolAttempts
+              ? ` · 未进入工具预算 ${budget.rejectedToolAttempts} 次`
+              : ""}
           </span>
           <span>
             输入 {budget.inputTokens?.toLocaleString() ?? "未知"} · 生成{" "}

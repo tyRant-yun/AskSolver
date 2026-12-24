@@ -4,6 +4,7 @@ import { describe, it, expect } from "vitest";
 import { AgentTrace } from "../../src/modules/analysis/AgentTrace";
 import { splitAnswerLead } from "../../src/modules/analysis/AgentAnswer";
 import { researchTrace } from "../../contracts/research-agent";
+import { turnBudget } from "../../runtime/research/turn-budget";
 const event = {
   seq: 1,
   operation: "view.current",
@@ -12,13 +13,14 @@ const event = {
   references: [{ studyId: "7".repeat(64), path: [], seat: 0, combo: "7s7h" }],
   receiptSha256: "a".repeat(64),
 };
-const render = (events: unknown[]) =>
+const render = (events: unknown[], budget?: unknown) =>
   renderToStaticMarkup(
     createElement(AgentTrace, {
       trace: researchTrace.parse({
         version: 1,
         turn: "00000000-0000-4000-8000-000000000001",
         events,
+        ...(budget ? { budget } : {}),
       }),
     }),
   );
@@ -39,6 +41,39 @@ describe("Agent trace and answer lead", () => {
     expect(html).toContain("未找到该组合证据");
     expect(html).toContain("77777777");
     expect(html).not.toContain("<details open");
+  });
+  it("shows a typed, readable negative receipt and excluded tool attempts", () => {
+    const b = turnBudget(
+      {
+        provider: "deepseek",
+        model: "deepseek-v4-pro",
+        key: "",
+        researchBudget: "quick",
+        reasoning: "high",
+      },
+      "读取组合",
+    );
+    b.rejectedAttempt();
+    b.fallback("provider-incomplete");
+    const html = render(
+      [
+        event,
+        {
+          seq: 2,
+          operation: "tool.unknown",
+          status: "error",
+          code: "UNKNOWN_TOOL",
+          durationMs: 0,
+          references: [],
+        },
+      ],
+      b.receipt(),
+    );
+    expect(html).toContain("未识别的工具请求");
+    expect(html).toContain("不在本轮工具清单中");
+    expect(html).toContain("未进入工具预算 1 次");
+    expect(html).toContain("模型答复不完整");
+    expect(html).toContain("本机阶段性结果");
   });
   it("distinguishes empty retrieval from retrieved knowledge and version", () => {
     const lookup = {
