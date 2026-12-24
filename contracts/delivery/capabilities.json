@@ -76,27 +76,37 @@
     },
     {
       "id": "gpu.training.cancel",
-      "state": "unsupported",
+      "state": "integrated",
       "surface": "Active training cancellation from GUI (distinct from preflight abort)",
       "pins": [
         "resident"
       ],
       "owner": "Jobs",
       "contracts": [
-        "runtime/engines/resident-flop.ts"
+        "runtime/engines/resident-flop.ts",
+        "runtime/engines/resident-training-cancel.ts",
+        "runtime/engines/resident-progress.ts"
       ],
       "requiredTests": [
-        "tests/solver/resident-preflight-diagnostics.test.ts"
+        "tests/solver/resident-preflight-diagnostics.test.ts",
+        "tests/solver/resident-cancel-contract.test.ts"
       ],
       "evidence": [
-        "https://github.com/tyRant-yun/AskSolver/pull/130"
+        "https://github.com/tyRant-yun/AskSolver/pull/130",
+        "https://github.com/tyRant-yun/AskSolver/tree/0a2e63bfd6e3ad5b5584de5d612ecf98b12ae0a4"
       ],
-      "gap": "Preflight diagnostics cannot certify training was stopped.",
-      "next": "Require a started worker, an acknowledged cancel and terminal state distinct from timeout."
+      "gap": "Training only; late save and verification are protected. No guarantee of immediate GPU kernel interruption.",
+      "next": "Exercise actual worker cancellation and terminal receipt before release.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/tree/0a2e63bfd6e3ad5b5584de5d612ecf98b12ae0a4",
+        "test": "tests/solver/resident-cancel-contract.test.ts",
+        "anchor": "active GPU cancellation is job-scoped and fails closed at the save fence",
+        "scope": "Product job marker and pinned subprocess fence; deterministic lifecycle and independent Windows worker acceptance required. Cancellation request alone is not terminal proof."
+      }
     },
     {
       "id": "gpu.replay.deadline",
-      "state": "unsupported",
+      "state": "integrated",
       "surface": "Independent user-selected GPU replay deadline",
       "pins": [
         "resident"
@@ -106,17 +116,25 @@
         "src/modules/analysis/gpu-adapter.ts"
       ],
       "requiredTests": [
-        "tests/solver/resident-study.test.ts"
+        "tests/solver/resident-study.test.ts",
+        "tests/solver/resident-cancel-contract.test.ts"
       ],
       "evidence": [
-        "https://github.com/tyRant-yun/AskSolver/pull/130"
+        "https://github.com/tyRant-yun/AskSolver/pull/130",
+        "https://github.com/tyRant-yun/AskSolver/tree/0a2e63bfd6e3ad5b5584de5d612ecf98b12ae0a4"
       ],
-      "gap": "An editable preflight/training deadline is not a configurable replay deadline.",
-      "next": "Propagate and verify the explicit replay duration through both success and timeout paths."
+      "gap": "Does not extend the original saved input or override hard admission limits.",
+      "next": "Verify both success and timeout on actual replay.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/tree/0a2e63bfd6e3ad5b5584de5d612ecf98b12ae0a4",
+        "test": "tests/solver/resident-cancel-contract.test.ts",
+        "anchor": "GPU replay form keeps admission and training separate, and validates budget before dispatch",
+        "scope": "Separate user replay/training and admission durations bounded and propagated; no new tree semantics."
+      }
     },
     {
       "id": "gpu.raise.explicit-jam",
-      "state": "unsupported",
+      "state": "integrated",
       "surface": "Explicit jam in custom raise menu; not automatic low-SPR jam",
       "pins": [
         "resident"
@@ -127,13 +145,21 @@
         "contracts/solver/game-spec.ts"
       ],
       "requiredTests": [
-        "tests/solver/resident-raises.test.ts"
+        "tests/solver/resident-raises.test.ts",
+        "tests/solver/resident-jam-contract.test.ts"
       ],
       "evidence": [
-        "https://github.com/tyRant-yun/AskSolver/pull/136"
+        "https://github.com/tyRant-yun/AskSolver/pull/136",
+        "https://github.com/tyRant-yun/AskSolver/tree/a8abe6920550649f3e7a7be966b90cbc0435378d"
       ],
-      "gap": "Automatic jam and a forced third raise are not equivalent.",
-      "next": "Check unique action amounts, ordinary cap and legacy menu replay."
+      "gap": "Not a forced Nth raise jam. GPU ordinary raise cap, automatic low-SPR jam, and CPU raise grammar remain separate.",
+      "next": "Verify legal distinct jam actions and preserve old replay digest.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/tree/a8abe6920550649f3e7a7be966b90cbc0435378d",
+        "test": "tests/solver/resident-jam-contract.test.ts",
+        "anchor": "selected GPU menu is per-seat/street/direction, round-trips, never affects CPU",
+        "scope": "Explicit jam-any over legal depth, selected per street, seat and direction; pinned game parity verified separately."
+      }
     },
     {
       "id": "cpu.custom-menus",
@@ -165,7 +191,7 @@
     },
     {
       "id": "agent.solve.seat-raises",
-      "state": "unsupported",
+      "state": "integrated",
       "surface": "Independent seat raise menus through external agent DTO",
       "pins": [
         "cpu"
@@ -180,10 +206,17 @@
         "tests/solver/research-jobs.test.ts"
       ],
       "evidence": [
-        "https://github.com/tyRant-yun/AskSolver/pull/127"
+        "https://github.com/tyRant-yun/AskSolver/pull/127",
+        "https://github.com/tyRant-yun/AskSolver/tree/085c20321a8144274f7480fce741c697dfd1a1a2"
       ],
-      "gap": "GUI supports richer menus than the shared DTO at this audit baseline.",
-      "next": "Round-trip different IP/OOP responses without silently copying either side."
+      "gap": "Does not grant GPU controls through CPU interface or support arbitrary unsupported menus.",
+      "next": "Repeat actual CPU preflight/compile and confirm unsupported combinations rejected.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/tree/085c20321a8144274f7480fce741c697dfd1a1a2",
+        "test": "tests/solver/cpu-custom-menus.test.ts",
+        "anchor": "research per-seat CPU raises survive every street; shared, missing and mixed forms are not interchangeable",
+        "scope": "Same CPU envelope for GUI, AI, CLI and MCP; per-seat choices across all streets. Legacy shared-raise input remains compatible."
+      }
     },
     {
       "id": "agent.focus.verified-full",
@@ -230,12 +263,12 @@
       "evidence": [
         "https://github.com/tyRant-yun/AskSolver/pull/122"
       ],
-      "gap": "Never synthesize a Full study digest from a session ID.",
-      "next": "Require source-aware binding and negative tests for mismatch; fail closed for unsupported facts."
+      "gap": "Unsupported: direct raw RLP AI read without a registered study. Never synthesize a Full study digest from a session ID.",
+      "next": "Use the separately registered conversion route where available."
     },
     {
       "id": "agent.solve.without-lock",
-      "state": "research",
+      "state": "integrated",
       "surface": "Ordinary CPU solve when optional lock capability is unavailable",
       "pins": [
         "cpu"
@@ -249,10 +282,17 @@
         "tests/solver/research-jobs.test.ts"
       ],
       "evidence": [
-        "https://github.com/tyRant-yun/AskSolver/pull/134"
+        "https://github.com/tyRant-yun/AskSolver/pull/134",
+        "https://github.com/tyRant-yun/AskSolver/tree/085c20321a8144274f7480fce741c697dfd1a1a2"
       ],
-      "gap": "Lock-source availability and ordinary solve have been coupled; this is not an all-users outage.",
-      "next": "Verify plain solve on missing lock service and independent refusal for lock operations."
+      "gap": "Does not imply the Node Lock service is present or support multistreet/GPU locks.",
+      "next": "Verify actual normal CPU capability and lock-service refusal separately.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/tree/085c20321a8144274f7480fce741c697dfd1a1a2",
+        "test": "tests/solver/research-jobs.test.ts",
+        "anchor": "CPU plans reconcile the verified receipt and frozen solve plan",
+        "scope": "Ordinary CPU solve admission now independent of optional CPU river lock availability. Product job test exercises service and publication."
+      }
     },
     {
       "id": "lock.river.cpu",
@@ -335,6 +375,63 @@
         "test": "tests/solver/resident-flop.test.ts",
         "anchor": "binary16 admission binds a trusted mixed byte plan",
         "scope": "Compatibility worker and actual request/receipt contract. No current-worker speedup claim."
+      }
+    },
+    {
+      "id": "agent.focus.rlp-converted",
+      "state": "integrated",
+      "surface": "Register and convert a compatible frozen GPU RLP into a verified Study; reopen the same physical node for the built-in coach",
+      "pins": [
+        "resident",
+        "study"
+      ],
+      "owner": "Agent context",
+      "contracts": [
+        "src/modules/analysis/resident-archive-route.ts",
+        "src/modules/analysis/ResearchAccess.tsx",
+        "src/modules/analysis/node-availability.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/workbench-node-availability.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/tree/d3dd0017f2822c6fae8c8d153882c0c43bb80039"
+      ],
+      "gap": "Not direct raw RLP AI reads. Partial/unsupported conversions and mismatched node/receipt fail closed.",
+      "next": "Exercise old RLP conversion and verify node, action and board readback through actual context.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/tree/d3dd0017f2822c6fae8c8d153882c0c43bb80039",
+        "test": "tests/solver/workbench-node-availability.test.ts",
+        "anchor": "open only from a registered receipt, never route with the RLP id/manifest or an unrelated cached study",
+        "scope": "Receipt-bound conversion/navigation; no raw RLP digest impersonation."
+      }
+    },
+    {
+      "id": "lock.river.visibility",
+      "state": "integrated",
+      "surface": "River Node Lock eligibility and reason surfaced on workbench nodes",
+      "pins": [
+        "cpu",
+        "study"
+      ],
+      "owner": "Node Lock",
+      "contracts": [
+        "src/modules/analysis/node-availability.ts",
+        "src/modules/analysis/NodeAvailability.tsx"
+      ],
+      "requiredTests": [
+        "tests/solver/workbench-node-availability.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/tree/d3dd0017f2822c6fae8c8d153882c0c43bb80039"
+      ],
+      "gap": "Only suitable managed river decision nodes qualify; forced actions, unreachable nodes, missing provenance and earlier streets do not. Does not grant GPU training locks.",
+      "next": "Open actual eligible river and ineligible prior-street or forced action; display reason.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/tree/d3dd0017f2822c6fae8c8d153882c0c43bb80039",
+        "test": "tests/solver/workbench-node-availability.test.ts",
+        "anchor": "explain each real lock boundary; decoded references can enter but must still be confirmed in the editor",
+        "scope": "Navigation and admission only; editor still validates source and constraints."
       }
     }
   ]

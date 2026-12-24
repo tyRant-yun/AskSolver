@@ -17,3 +17,9 @@
 
 - CPU Full 的分阶段计时进入历史，但两种拷贝/暂存优化后来撤回；`git branch --contains` 不能证明当前更快。恢复或宣称性能收益前要有同规模比较及输出一致性。
 - 清理遗留的 profiling stash 时，暂停证据位于未跟踪文件的第三父对象，不在 stash 根。在丢弃引用前用台账中的精确对象验证内容，不能只写“在 stash 里”。
+
+## Stage 2 acceptance boundaries
+
+The mandatory positive Product gate now includes the capability ledger plus cross-platform cancellation/replay, explicit jam, independent CPU raise and Study/node availability contracts; the original 30 anchors remain. Windows-specific launcher verification and pinned Core legal-action verification are separate targeted gates, not skipped mandatory tests. The latter uses the exact Core Git object, and does not start training.
+
+Only a compatible RLP converted into a receipt-bound Study is available for coach context; raw RLP direct reads are unsupported. Explicit GPU jam-any is not a depth-specific jam. Node Lock is exposed only for eligible managed river decisions, while normal CPU solve does not depend on the optional lock service. Linux is an opt-in research worker (WSL x86_64 tested); macOS is not enabled. A successful local capability check is not evidence of a packaged release.

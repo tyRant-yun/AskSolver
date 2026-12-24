@@ -60,15 +60,6 @@ def main():
     return 0 if reply["ok"] else 1
 `;
 
-test("GPU replay form keeps admission and training separate, and validates budget before dispatch",()=>{
-  const source={id:randomUUID(),manifest} as ResidentCatalog[number];
-  const build=(seconds?:number)=>{const result=gpuRequest({} as StudyDraft,source,"4","1024",false,"",37,seconds);assert("id" in result);return result;};
-  assert.equal(build().maxSeconds,180);
-  assert.equal(build(599).maxSeconds,599);
-  assert.equal(build(599).preflightSeconds,37);
-  for(const bad of [0,1.5,601,NaN]) assert.throws(()=>build(bad));
-});
-
 test("real worker launcher + resident API: scoped marker/receipts, protected publication and replay deadlines",{
   skip:process.platform!=="win32",timeout:25000
 }, async t=>{
