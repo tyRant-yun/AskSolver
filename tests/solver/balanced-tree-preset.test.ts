@@ -13,7 +13,7 @@ import {
 } from "../../src/modules/analysis/study-tree-presets.ts";
 
 test("balanced preset encodes identical ordinary raise caps and matched-pot sizes for CPU and GPU", () => {
-  const draft = structuredClone(newStudyDraft);
+  const draft = { ...structuredClone(newStudyDraft), board: "2c 3d 7h", pot: "10", stack: "92" };
   draft.streetMenus = applyStreetMenuPreset(
     draft.streetMenus,
     0,

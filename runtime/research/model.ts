@@ -152,6 +152,7 @@ export function compileSolve(input: SolvePlan) {
     const { boardText, oop, ip, summary } = prepare(plan);
     const frame = compactFrame({
       ...initialStudyDraft,
+      model: "compressed", // Research plans are multistreet, independent of the UI draft default.
       board: boardText,
       oop,
       ip,
