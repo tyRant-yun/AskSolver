@@ -151,3 +151,25 @@ if ($job.status -eq 'succeeded') {
 - 会话恢复、分叉和不留档的临时对话参考 [Claude Agent SDK 的会话说明](https://platform.claude.com/docs/en/agent-sdk/sessions)。把记忆与可执行权限分开，参考 [Claude Code 记忆](https://code.claude.com/docs/en/memory) 与 [Codex 记忆](https://developers.openai.com/codex/memories)。
 - 借鉴 [Codex App Server](https://developers.openai.com/codex/app-server) 的回合、事件与人工确认，以及 [Codex Skills](https://developers.openai.com/codex/skills) 的按需加载。内置助手直接使用产品的研究服务，不要求安装这些开发工具。
 - 本地理论卡由产品编写。按主题提供概念、检查和适用边界，既不下载整站，也不把教程当成特定牌面的数值证据。扩展阅读包括 GTO Wizard 的[阻断效应](https://blog.gtowizard.com/understanding-blockers-in-poker/)、[防守频率](https://blog.gtowizard.com/mdf-alpha/)与[混合策略](https://blog.gtowizard.com/the-three-laws-of-indifference/)。
+
+
+## 研究模型边界与解读评测
+
+`node.inspect` 与当前视图的 `assumptions` 明确当前回执能证明的模型范围（双人翻后、已建的动作、子树或整树、输入范围条件、约束和精度来源）。整棵已建树不等于完整合法动作空间，锁定规则未记录不等于证明无锁定；回执不证明翻前范围来自 GTO，也不证明抽水或未查询节点的全菜单。物理审计、训练估计与未知精度分别呈现；受限及解除约束的误差分开。
+
+这份边界同时用于主 Agent、只读 Tutor 与作业成功后的无工具解读。只讨论影响当前问题的限制；例如未建 50% 下注时，不报告该动作的精确 EV。若要研究此动作或其他输入范围，在明确预算与授权后用原范围、其他菜单和质量目标作为对照，只改变所研究的变量。
+
+可复现公开案例：BB77 的混合 EV、缺失尺度、范围反事实、河牌锁定、精度来源未知及缺失组合。案例使用[已发表数据](examples/bb-77.md)、[锁定样本](examples/river-lock.md)与确定性缺失/错证反例（合成档案标识，不是本机研究档）。默认无网络、无模型计费：
+
+```sh
+node --import tsx tests/solver/domain-evaluation-cli.ts
+node --import tsx --test tests/solver/domain-assumptions.test.ts
+```
+
+真实模型评估需要由研究者显式提供 `ASKSOLVER_EVAL_PROVIDER`（openai 或 deepseek）、`ASKSOLVER_EVAL_MODEL`、`ASKSOLVER_EVAL_API_KEY`。建议使用环境密钥管理，不把密钥写进命令历史。下列命令一次只评估一个公开案例，会发起模型请求，**可能计费**；它不会读取个人解库、启动真实求解或修改策略：
+
+```sh
+node --import tsx tests/solver/domain-evaluation-cli.ts --live --case bb77-mixing
+```
+
+按输出的预期事实与禁止论断进行语义打分，检查证据追踪是否支持回答；建议相同模型、相同案例至少重复三次并记录失败次数。确定性脚本检验提示词、领域合同、真实工具路径和负例拒绝，并不代表自然语言输出已通过语义评分。真实模型报告保留 `semanticGrade: "not-graded"` 直到人工或独立评估者完成评分。

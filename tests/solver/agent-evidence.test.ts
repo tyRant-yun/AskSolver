@@ -1,3 +1,4 @@
+import { describeDomainModel } from "../../runtime/research/domain-assumptions.ts";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -167,7 +168,7 @@ test("shared domain service returns only matching archive evidence and rejects u
       node: { ...node, path: useWrongPath ? [1] : [] },
       meta: {
         scope: "complete-tree",
-        mode: "full",
+        mode: "equilibrium",
         units: {},
         provenance: {},
       },
@@ -309,6 +310,19 @@ test("historical river-lock receipt distinguishes original and actual reach, not
     frequencies: [0.52012, 0.47988],
     ev: [9.6363, 10.3637],
     source: { referenceStudyId: studyId, referenceRoot: [] },
+    assumptions: describeDomainModel(
+      {
+        scope: "complete-subtree",
+        mode: "equilibrium",
+        nodeLock: {
+          mode: "equilibrium",
+          targets: [],
+          restricted: { halfNashConvPctPot: 0.11622 },
+          unlocked: { halfNashConvPctPot: 11.97088 },
+        },
+      },
+      null,
+    ),
     quality: {
       targets: [
         {
@@ -337,6 +351,11 @@ test("historical river-lock receipt distinguishes original and actual reach, not
     bindEvidence(name, input, data);
     return { ok: true, data };
   });
+  assert.equal(response.assumptions?.nodeLock, "reported");
+  assert.equal(
+    response.assumptions?.precision.lockQuality,
+    "restricted-and-unlocked",
+  );
   assert.match(response.verified, /55.433%/);
   assert.match(response.verified, /53.529%/);
   assert.match(response.verified, /\+8.096 pp/);

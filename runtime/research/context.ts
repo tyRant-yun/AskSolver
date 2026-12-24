@@ -161,6 +161,7 @@ export function viewEvidence(reader: Reader) {
       frequencies: node.frequencies,
       absoluteReach: node.absoluteReach,
       quality,
+      assumptions: node.assumptions,
       combo: row,
       hand: hand && !combo ? (report?.classes[hand] ?? null) : undefined,
     };

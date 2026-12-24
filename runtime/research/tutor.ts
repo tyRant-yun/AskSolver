@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { researchFocus } from "../../contracts/research.ts";
+import { domainModelInstructions } from "./domain-assumptions.ts";
 
 import type { tutorReply } from "../../contracts/research-tutor.ts";
 type Facts = Extract<z.infer<typeof tutorReply>, { ok: true }>["facts"];
@@ -57,7 +58,10 @@ export function tutor(
           body: JSON.stringify({
             model: q.model,
             messages: [
-              { role: "system", content: instructions },
+              {
+                role: "system",
+                content: instructions + "\n\n" + domainModelInstructions,
+              },
               {
                 role: "user",
                 content: JSON.stringify({
