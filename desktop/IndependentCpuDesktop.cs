@@ -187,16 +187,21 @@ internal sealed class IndependentCpuDesktop : Form {
         };
         await core.AddScriptToExecuteOnDocumentCreatedAsync("window.asksolverOfficialSiteBridge=true;");
     }
+    internal static string OfficialSiteOpenFailureText(string url) {
+        return url==OfficialSiteEnglish
+            ? "Could not open your default browser. Open this address manually:\n"+url+"\nPress Ctrl+C to copy this message."
+            : "无法打开默认浏览器。请在浏览器中访问：\n"+url+"\n可按 Ctrl+C 复制本提示。";
+    }
     private void LaunchOfficialSite(string url) {
         try {
             using(var process=Process.Start(new ProcessStartInfo(url){UseShellExecute=true})) {}
+            return;
         } catch(System.ComponentModel.Win32Exception) {
-            MessageBox.Show(this,"无法打开默认浏览器。请在浏览器中访问：\n"+url+
-                "\n可按 Ctrl+C 复制本提示。","AskSolver",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            // No registered browser or a Windows shell failure.
         } catch(InvalidOperationException) {
-            MessageBox.Show(this,"无法打开默认浏览器。请在浏览器中访问：\n"+url,
-                "AskSolver",MessageBoxButtons.OK,MessageBoxIcon.Information);
+            // The shell did not accept the operation.
         }
+        MessageBox.Show(this,OfficialSiteOpenFailureText(url),"AskSolver",MessageBoxButtons.OK,MessageBoxIcon.Information);
     }
     private bool IsLocal(string raw) {
         Uri uri;

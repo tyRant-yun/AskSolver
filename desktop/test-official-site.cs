@@ -19,8 +19,12 @@ internal static class OfficialSiteTest {
         if(IndependentCpuDesktop.OfficialSiteIntent("asksolver-official-site:zh-CN")!=IndependentCpuDesktop.OfficialSite ||
            IndependentCpuDesktop.OfficialSiteIntent("asksolver-official-site:en")!=IndependentCpuDesktop.OfficialSiteEnglish ||
            IndependentCpuDesktop.OfficialSiteIntent("asksolver-official-site:https://evil.example/")!=null) throw new Exception("Unexpected native intent.");
+        string en=IndependentCpuDesktop.OfficialSiteOpenFailureText(IndependentCpuDesktop.OfficialSiteEnglish);
+        string zh=IndependentCpuDesktop.OfficialSiteOpenFailureText(IndependentCpuDesktop.OfficialSite);
+        if(!en.StartsWith("Could not") || !en.Contains(IndependentCpuDesktop.OfficialSiteEnglish) ||
+           !zh.StartsWith("无法") || !zh.Contains(IndependentCpuDesktop.OfficialSite)) throw new Exception("Unusable localized fallback.");
         if(launches!=2) throw new Exception("Expected exactly two external handoffs.");
-        Console.WriteLine("PASS: official-site dispatcher, 8 popup cases and fixed locale intents; no actual launch");
+        Console.WriteLine("PASS: official-site dispatcher, 8 popup cases , fixed locale intents and localized fallback; no actual launch");
         return 0;
     }
 }
