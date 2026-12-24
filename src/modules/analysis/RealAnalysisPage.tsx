@@ -2677,6 +2677,7 @@ function ResearchPage() {
           : undefined
       }
       data-hu-skin={fisherLayout ? (coral ? "coral" : skin) : undefined}
+      data-solve-active={busy || workspace?.jobs.some((j) => ["queued", "running", "cancel_requested"].includes(j.status)) || undefined}
       data-four-color={fisherLayout || undefined}
     >
       {fisherCompact ? (

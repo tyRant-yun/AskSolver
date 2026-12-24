@@ -54,6 +54,8 @@ internal sealed class IndependentCpuDesktop : Form {
                 runtime.EnableRaisingEvents=true;
                 updates=new DesktopUpdates(this,core);
                 updates.Handle("ready");
+            } else if(updates!=null && message!=null && message.StartsWith("notice-seen:",StringComparison.Ordinal)) {
+                updates.MarkNoticeSeen(message.Substring("notice-seen:".Length));
             } else if(updates!=null && (message=="check" || message=="offline" || message=="download" || message=="revert"))
                 updates.Handle(message);
         };

@@ -170,7 +170,7 @@ export function ResidentFlopPanel({
     setPlanned("");
   }, [config]);
   return (
-    <section className="run-gpu">
+    <section className="run-gpu" data-solve-active={!!running || busy || undefined}>
       {source && (
         <div className={s.actions}>
           <Board cards={source.board} small />
