@@ -494,7 +494,7 @@ browserTest(
       "Requires production compact desktop build",
     );
     await page.setViewportSize({ width: 1600, height: 1000 });
-    await page.goto("/solver/real");
+    await page.goto("/solver/real?new=1");
     const launcher = page.getByRole("button", {
       name: "AI 研究助手",
       exact: true,
@@ -557,5 +557,100 @@ browserTest(
     );
     await page.getByRole("button", { name: "返回牌桌", exact: true }).click();
     await expect(launcher).toBeVisible();
+  },
+);
+
+// The launcher opens an overlay by default, even on wide desktop viewports.
+// Only an explicit pin changes the layout, and narrow screens never dock.
+browserTest(
+  "compact assistant opens floating by default and remembers an explicit pin",
+  async ({ page }, testInfo) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.addInitScript(() => {
+      // Old versions saved geometry, not an explicit dock preference.
+      const key = "riverline.assistant.dock.v1";
+      if (!localStorage.getItem(key))
+        localStorage.setItem(
+          key,
+          JSON.stringify({
+            x: 1,
+            y: 1,
+            width: 442,
+            height: 710,
+            dockWidth: 480,
+          }),
+        );
+    });
+    await page.goto("/solver/real?new=1");
+    const launcher = page.getByRole("button", {
+      name: "AI 研究助手",
+      exact: true,
+    });
+    const panel = page.locator("#rl-research-assistant");
+    const pin = panel.locator(".rl-pin");
+    const workspace = page.locator(".product-workspace");
+    const width = async () =>
+      Math.round((await workspace.boundingBox())!.width);
+    const close = page.getByRole("button", {
+      name: "收起研究助手",
+      exact: true,
+    });
+    await expect(launcher).toBeVisible();
+    const originalWidth = await width();
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-open", "true");
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    await expect(pin).toHaveAttribute("aria-pressed", "false");
+    await expect.poll(width).toBe(originalWidth);
+    await page.screenshot({
+      path: testInfo.outputPath("default-floating.png"),
+    });
+    await close.click();
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    await expect.poll(width).toBe(originalWidth);
+
+    await pin.click();
+    await expect(panel).toHaveAttribute("data-docked", "true");
+    await expect.poll(width).toBeLessThan(originalWidth);
+    await page.screenshot({ path: testInfo.outputPath("explicit-pin.png") });
+    await close.click();
+    await expect.poll(width).toBe(originalWidth);
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-docked", "true");
+    await page.reload();
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-docked", "true");
+
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect(panel).toHaveAttribute("data-narrow", "true");
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    await expect(pin).toBeHidden();
+    await expect
+      .poll(() => panel.boundingBox())
+      .toEqual({
+        x: 8,
+        y: 8,
+        width: 884,
+        height: 784,
+      });
+    await page.screenshot({ path: testInfo.outputPath("narrow.png") });
+    await page.getByRole("button", { name: "返回牌桌", exact: true }).click();
+    await expect(launcher).toBeVisible();
+
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-docked", "true");
+    await pin.click();
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    await expect.poll(width).toBe(originalWidth);
+    await page.reload();
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    await expect.poll(width).toBe(originalWidth);
   },
 );
