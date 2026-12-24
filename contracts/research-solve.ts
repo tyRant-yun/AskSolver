@@ -1,15 +1,24 @@
 import { z } from "zod";
+import {
+  cpuMenuSizeLimit,
+  cpuRaiseCapLimit,
+  cpuPotPctMax,
+} from "./solver/cpu-menu.ts";
 const pct = z.number().min(0).max(100);
 const amount = z.number().positive().max(100000);
 const card = z.string().regex(/^[2-9TJQKA][cdhs]$/);
 const combo = z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/);
 const menu = z.strictObject({
-  oopBetsPct: z.array(z.number().positive().max(1000)).max(5),
-  ipBetsPct: z.array(z.number().positive().max(1000)).max(5),
-  raiseCap: z.number().int().min(0).max(4),
+  oopBetsPct: z
+    .array(z.number().positive().max(cpuPotPctMax))
+    .max(cpuMenuSizeLimit),
+  ipBetsPct: z
+    .array(z.number().positive().max(cpuPotPctMax))
+    .max(cpuMenuSizeLimit),
+  raiseCap: z.number().int().min(0).max(cpuRaiseCapLimit),
   raises: z
     .array(z.string().regex(/^(?:jam|[0-9]+(?:[.][0-9]{1,4})?(?:%|x))$/))
-    .max(4),
+    .max(cpuMenuSizeLimit),
 });
 const explicitRange = z.string().min(1).max(60000);
 const hands = z
