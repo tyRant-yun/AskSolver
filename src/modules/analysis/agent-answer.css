@@ -109,3 +109,54 @@
     max-width: 100%;
   }
 }
+
+/* Teach in prose first; additional evidence is a visible, optional stop. */
+#rl-research-assistant .rl-answer-support {
+  margin-block: 7px 10px;
+  padding: 7px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--study-muted);
+  font-size: 12px;
+  min-width: 0;
+  & summary {
+    cursor: pointer;
+    font-weight: 600;
+  }
+  &[open] > summary {
+    margin-bottom: 8px;
+  }
+}
+#rl-research-assistant .rl-answer-jump {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  color: var(--study-muted);
+  font-size: 12px;
+}
+#rl-research-assistant .rl-answer-continuation {
+  scroll-margin-block: 8px;
+  min-width: 0;
+}
+
+#rl-research-assistant .rl-answer-outline {
+  margin-block: 5px;
+  color: var(--study-muted);
+  font-size: 12px;
+  & summary {
+    cursor: pointer;
+  }
+  & > div {
+    display: grid;
+    gap: 3px;
+    padding-block: 4px;
+  }
+  & button {
+    text-align: start;
+    white-space: normal;
+    height: auto;
+    min-height: 28px;
+  }
+}

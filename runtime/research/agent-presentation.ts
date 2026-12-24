@@ -159,7 +159,7 @@ export function presentationRegistry() {
 // Kept separate from provider configuration and research budget. It can be
 // included in the final synthesis prompt after the transport is ready.
 export const presentationInstructions = [
-  "可选智能排版：先直接回答用户关键判断，普通 Markdown 完整可独立阅读。",
+  "可选智能排版：先用一句扑克判断和简短原理直接回答，不在正文罗列内部字段或整张数据表；普通 Markdown 完整可独立阅读。若图表真能帮用户理解，第一块选最能支持关键判断的证据，其余查证数据和理论引用按需排列。简单问题可以不用图。",
   "只有当前成功回执给出 presentationEvidence.ref 才可用该证据。不要引用前轮或未取得的编号。",
   "如可帮助理解，可在回答末尾附一个 asksolver-ui 围栏 JSON（无解释代码、URL、数据、任意文本或计算），例如：",
   '{"version":1,"blocks":[{"kind":"evidence","ref":"e2","view":"frequency"},{"kind":"evidence","ref":"e2","view":"ev"},{"kind":"knowledge","ids":["mixing"]}]}',

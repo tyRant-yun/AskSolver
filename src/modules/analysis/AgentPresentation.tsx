@@ -82,16 +82,23 @@ function Parallel({
   );
 }
 
+export function primaryPresentationIndex(p: ResearchPresentation) {
+  return p.plan.blocks.findIndex((block) => block.kind !== "knowledge");
+}
+
 export function AgentPresentation({
   p,
   trace,
   visuals,
+  part = "all",
   ...controls
 }: EvidenceProps & {
   p: ResearchPresentation;
   trace: ResearchTrace;
   visuals: Visual[];
+  part?: "all" | "primary" | "support";
 }) {
+  const primary = primaryPresentationIndex(p);
   const get = (id: string) => {
     const index = p.visuals.find((b) => b.id === id)?.visualIndex;
     return index == null ? undefined : visuals[index];
@@ -111,8 +118,19 @@ export function AgentPresentation({
     </div>
   );
   return (
-    <div className="rl-agent-presentation" data-presentation-version="1">
+    <div
+      className="rl-agent-presentation"
+      data-presentation-version={
+        part === "support" && primary >= 0 ? undefined : "1"
+      }
+      data-presentation-support={part === "support" || undefined}
+    >
       {p.plan.blocks.map((block, index) => {
+        if (
+          (part === "primary" && index !== primary) ||
+          (part === "support" && index === primary)
+        )
+          return null;
         if (block.kind === "evidence") {
           const v = get(block.ref);
           return (
@@ -174,13 +192,16 @@ export function AgentPresentation({
           )
         );
       })}
-      {p.knowledge.some((k) => !usedKnowledge.has(k.id)) && (
-        <details className="rl-present-other">
-          <summary>其他本轮教学依据</summary>
-          {p.knowledge.filter((k) => !usedKnowledge.has(k.id)).map(sourceCard)}
-        </details>
-      )}
-      {visuals.some((_, i) => !used.has(i)) && (
+      {part !== "primary" &&
+        p.knowledge.some((k) => !usedKnowledge.has(k.id)) && (
+          <details className="rl-present-other">
+            <summary>其他本轮教学依据</summary>
+            {p.knowledge
+              .filter((k) => !usedKnowledge.has(k.id))
+              .map(sourceCard)}
+          </details>
+        )}
+      {part !== "primary" && visuals.some((_, i) => !used.has(i)) && (
         <details className="rl-present-other">
           <summary>其他已核对证据</summary>
           {visuals.map(
