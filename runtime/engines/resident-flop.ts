@@ -1,3 +1,4 @@
+import { archiveReducedPolicy, reducedMode } from "./resident-archive.ts";
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { PreflightTrace, preflightReply, remainingPreflightSeconds } from "./resident-preflight-diagnostics.ts";
 import { verifySources } from "./resident-evaluation.ts";
@@ -36,6 +37,7 @@ import {
   exportStudy,
 } from "./resident-workspace.ts";
 import {
+  encodeReducedPolicy,
   prepareEvaluation,
   readEvaluation,
   readResidentAttribution,
@@ -718,6 +720,7 @@ const command = z.discriminatedUnion("op", [
   z
     .object({
       op: z.literal("archive"),
+      storageMode: reducedMode.optional(),
       id: z.string().uuid(),
       manifest: digest,
     })
@@ -1316,6 +1319,12 @@ export function residentApi(install: Installation, workspace: string, registerSt
       }
       if (cmd.op === "archive" || cmd.op === "evaluate") {
         if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
+        if (cmd.op === "archive" && cmd.storageMode) {
+          if (!library) throw Error("CUDA_EVAL_UNAVAILABLE");
+          const mode = cmd.storageMode;
+          return await archiveReducedPolicy(library, {...r, board:input.board, pot:input.pot}, mode, (out, cancel) =>
+            encodeReducedPolicy(host, dir, cmd.manifest, out, mode, cancel, send));
+        }
         await prepareEvaluation(host, dir, r, send);
         await registerStudy?.(dir);
         return { id: cmd.id, manifest: cmd.manifest };
