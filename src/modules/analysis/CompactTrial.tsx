@@ -176,6 +176,12 @@ export function CompactControls({
           {active && s?.data?.half_cbb && (
             <span>　半 NashConv {Number(s.data.half_cbb).toFixed(3)} cbb</span>
           )}
+          {active && s?.phaseStartedAt !== undefined &&
+            !["running", "iteration", "quality"].includes(s.stage) && (
+            <span title="当前阶段已过去的时间，不是预计剩余时间">
+              当前阶段 {Math.max(0, Math.floor((Date.now() - s.phaseStartedAt) / 1000))} 秒
+            </span>
+          )}
           {active && (
             <progress
               max={s?.stage === "saving" ? s.total : s?.roundsLimit}
