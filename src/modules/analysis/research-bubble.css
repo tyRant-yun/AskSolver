@@ -1064,3 +1064,19 @@
     margin-right: var(--rl-assistant-inset, 450px);
   }
 }
+
+.rl-trace-budget {
+  display: grid;
+  gap: 4px;
+  padding: 8px 10px;
+  margin: 4px 0 8px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--hu-focus, #c05c43) 5%, transparent);
+  font-size: 11px;
+  line-height: 1.45;
+  font-variant-numeric: tabular-nums;
+}
+.rl-trace-budget span {
+  color: var(--study-muted);
+  overflow-wrap: anywhere;
+}

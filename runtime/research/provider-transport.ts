@@ -10,7 +10,17 @@ import {
   requiresExplicitOpenAITransport,
 } from "../../contracts/provider-reasoning.ts";
 
-export class AgentError extends Error {}
+import type { Usage } from "./turn-budget.ts";
+
+export class AgentError extends Error {
+  constructor(
+    message: string,
+    readonly incomplete = false,
+    readonly usage?: Usage,
+  ) {
+    super(message);
+  }
+}
 export const maxRounds = 12;
 export const maxCalls = 24;
 
@@ -86,7 +96,7 @@ const responsesReply = z.object({
 });
 export type ModelMessage = z.infer<
   typeof chatReply
->["choices"][number]["message"] & { continuation?: unknown[] };
+>["choices"][number]["message"] & { continuation?: unknown[]; usage?: Usage };
 type Tool = {
   type: string;
   function: { name: string; description?: string; parameters: unknown };
@@ -103,12 +113,17 @@ export function providerRequest(
   messages: unknown[],
   tools?: Tool[],
   probe = false,
+  policy?: { outputTokens: number; final: boolean },
 ) {
   if (requiresExplicitOpenAITransport(config) && tools?.length)
     throw new AgentError(
       "该模型需要 Responses 工具协议。请在模型设置中显式选择推理强度或模型默认，再开始研究。",
     );
   const budget = reasoningBudget(config, probe);
+  const outputTokens = Math.min(
+    budget.outputTokens,
+    policy?.outputTokens ?? budget.outputTokens,
+  );
   if (reasoningTransport(config) === "responses") {
     const input = messages.map((raw) => {
       const item = raw as Record<string, unknown>;
@@ -132,7 +147,8 @@ export function providerRequest(
       ...(config.reasoning === "default"
         ? {}
         : { reasoning: { effort: config.reasoning } }),
-      max_output_tokens: budget.outputTokens,
+      max_output_tokens: outputTokens,
+      ...(tools && policy?.final ? { tool_choice: "none" as const } : {}),
       ...(tools
         ? {
             tools: tools.map((t) => ({
@@ -147,10 +163,15 @@ export function providerRequest(
   return {
     model: config.model,
     messages,
-    ...(tools ? { tools } : {}),
+    ...(tools && !(policy?.final && config.provider === "compatible")
+      ? { tools }
+      : {}),
+    ...(tools && policy?.final && config.provider !== "compatible"
+      ? { tool_choice: "none" as const }
+      : {}),
     ...(config.provider === "openai"
-      ? { max_completion_tokens: budget.outputTokens }
-      : { max_tokens: budget.outputTokens }),
+      ? { max_completion_tokens: outputTokens }
+      : { max_tokens: outputTokens }),
     ...(config.provider === "deepseek"
       ? {
           thinking: {
@@ -213,18 +234,51 @@ export async function readProvider(
   config: AgentConfig,
 ): Promise<ModelMessage> {
   const data = await readJson(response);
+  const n = z
+    .number()
+    .int()
+    .nonnegative()
+    .max(Number.MAX_SAFE_INTEGER)
+    .nullish();
+  const rawUsage = z
+    .object({
+      usage: z
+        .object({
+          prompt_tokens: n,
+          input_tokens: n,
+          completion_tokens: n,
+          output_tokens: n,
+          completion_tokens_details: z
+            .object({ reasoning_tokens: n })
+            .nullish(),
+          output_tokens_details: z.object({ reasoning_tokens: n }).nullish(),
+        })
+        .nullish(),
+    })
+    .safeParse(data);
+  const u = rawUsage.success ? rawUsage.data.usage : undefined;
+  const usage: Usage = {
+    input: u?.prompt_tokens ?? u?.input_tokens ?? null,
+    completion: u?.completion_tokens ?? u?.output_tokens ?? null,
+    reasoning:
+      u?.completion_tokens_details?.reasoning_tokens ??
+      u?.output_tokens_details?.reasoning_tokens ??
+      null,
+  };
   if (reasoningTransport(config) === "chat") {
     const { finish_reason, message } = chatReply.parse(data).choices[0];
     if (finish_reason === "length")
       throw new AgentError(
         "模型达到本次生成 token 上限，未提交不完整回复。请缩小问题或降低推理强度。",
+        true,
+        usage,
       );
     if (
       finish_reason != null &&
       finish_reason !== "stop" &&
       finish_reason !== "tool_calls"
     )
-      throw new AgentError("模型生成未正常完成，未继续执行工具。");
+      throw new AgentError("模型生成未正常完成，未继续执行工具。", true, usage);
     if (
       isDeepSeekThinking(config) &&
       message.tool_calls?.length &&
@@ -233,13 +287,15 @@ export async function readProvider(
       throw new AgentError(
         "模型缺少思考模式的工具往返数据，已停止本轮，未自动关闭思考重试。",
       );
-    return message;
+    return { ...message, usage };
   }
   // Responses can stop without a final visible answer. Do not execute tools from an incomplete response.
   const header = z.object({ status: z.string() }).parse(data);
   if (header.status !== "completed")
     throw new AgentError(
       "模型 Responses 请求未完整结束（可能达到 token 上限），未继续执行工具。",
+      true,
+      usage,
     );
   const { output } = responsesReply.parse(data);
   const content: string[] = [];
@@ -254,7 +310,7 @@ export async function readProvider(
     if (item.type === "message")
       for (const part of item.content) {
         if (part.type === "refusal")
-          throw new AgentError("模型拒绝回答，未继续执行工具。");
+          throw new AgentError("模型拒绝回答，未继续执行工具。", true, usage);
         content.push(part.text);
       }
   }
@@ -264,5 +320,6 @@ export async function readProvider(
     content: content.join("\n") || null,
     tool_calls: calls,
     continuation: output,
+    usage,
   };
 }

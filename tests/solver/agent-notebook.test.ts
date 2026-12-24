@@ -139,7 +139,12 @@ test("a check-call must never resolve to bet-call even at the same pot", async (
     restricted: { halfNashConvPctPot: 1 },
     unlocked: { halfNashConvPctPot: 2 },
   });
-  assert.match(report[1], /先换策略.*\+5.000 pp.*再换到达权重.*-2.000 pp/);
+  assert(
+    report.some((line) =>
+      /先换策略.*\+5.000 pp.*再换到达权重.*-2.000 pp/.test(line),
+    ),
+  );
+  assert(report.some((line) => /原权重下与目标差：0.000 pp/.test(line)));
   assert.match(report[0], /原权重下实现 48.000%，新到达下 46.000%.*\+3.000 pp/);
 });
 test("combo evidence separates range, individual strategy and terminal buckets", () => {
@@ -289,4 +294,30 @@ test("compact trace survives reopen without entering model history; legacy turns
     ],
   };
   assert.equal(notebooks(root)({ scope, data: overlong }).ok, false);
+});
+
+test("changing model reasoning and research budget retains notebook scope and saved visible history", async () => {
+  const { notebookScope } = await import(
+    "../../src/modules/analysis/notebook-client.ts"
+  );
+  const legacy = {
+    provider: "openai" as const,
+    model: "gpt-4o",
+    key: "synthetic-only",
+  };
+  const high = {
+    ...legacy,
+    model: "gpt-6.3-astra",
+    reasoning: "high" as const,
+    researchBudget: "auto" as const,
+  };
+  assert.equal(
+    notebookScope(legacy),
+    "https://api.openai.com/v1/chat/completions",
+  );
+  assert.equal(notebookScope(high), notebookScope(legacy));
+  assert.equal(
+    notebookScope({ ...high, provider: "deepseek", model: "deepseek-v4-pro" }),
+    "https://api.deepseek.com/chat/completions",
+  );
 });

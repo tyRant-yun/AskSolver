@@ -16,6 +16,7 @@ export const profileList = z.strictObject({
       model: agentConfig.shape.model,
       endpoint: agentConfig.shape.endpoint,
       reasoning: agentConfig.shape.reasoning,
+      researchBudget: agentConfig.shape.researchBudget,
       hasKey: z.boolean(),
     }),
   ),

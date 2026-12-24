@@ -55,6 +55,7 @@ function codeLabel(code?: string) {
   }
 }
 export function AgentTrace({ trace }: { trace: ResearchTrace }) {
+  const budget = trace.budget;
   const successful = trace.events.filter((e) => e.status === "ok");
   const knowledge = successful.flatMap((e) => e.knowledgeRefs ?? []);
   const failed = trace.events.length - successful.length;
@@ -66,6 +67,12 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
       <summary>
         <span>
           证据来源 · {trace.events.length} 项
+          {budget && (
+            <span>
+              {" "}
+              · {budget.providerRequests}/{budget.limitRequests} 次模型
+            </span>
+          )}
           {failed > 0 && (
             <span className="rl-trace-alert"> · {failed} 项未取得</span>
           )}
@@ -82,6 +89,70 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
         仅记录本机操作与证据身份。教学引用不是 Solver
         计算结果；回执成功也不代表模型解释正确。
       </p>
+      {budget && (
+        <div className="rl-trace-budget">
+          <b>
+            {budget.status === "partial" ? "本机阶段性结果" : "研究结束"} ·{" "}
+            {
+              {
+                legacy: "兼容",
+                auto: "自动",
+                quick: "快速",
+                standard: "标准",
+                deep: "深入",
+              }[budget.profile]
+            }
+            {budget.profile === "auto"
+              ? ` → ${{ legacy: "兼容", quick: "快速", standard: "标准", deep: "深入" }[budget.effective]}`
+              : ""}
+          </b>
+          <span>
+            推理 {budget.configuredEffort}
+            {budget.effectiveEffort !== budget.configuredEffort
+              ? ` → ${budget.effectiveEffort}`
+              : ""}{" "}
+            · {(budget.elapsedMs / 1000).toFixed(1)}s
+            {budget.synthesis ? " · 已进入最终综合轮" : ""}
+          </span>
+          <span>
+            模型 {budget.providerRequests}/{budget.limitRequests} · 工具{" "}
+            {budget.semanticCalls}/{budget.limitSemanticCalls} · 本机读取{" "}
+            {budget.localReads}/{budget.limitLocalReads}
+            {budget.reusedReads ? ` · 复用 ${budget.reusedReads}` : ""}
+          </span>
+          <span>
+            输入 {budget.inputTokens?.toLocaleString() ?? "未知"} · 生成{" "}
+            {budget.completionTokens?.toLocaleString() ?? "未知"} token
+            {budget.reasoningTokens !== null
+              ? `（思考 ${budget.reasoningTokens.toLocaleString()}）`
+              : ""}
+          </span>
+          <span>
+            生成额度占用上界{" "}
+            {budget.chargedCompletionUpperBound.toLocaleString()}/
+            {budget.limitCompletionTokens.toLocaleString()} token
+          </span>
+          <span>
+            结束原因：
+            {
+              {
+                answer: "已回答",
+                "request-limit": "模型往返上限",
+                "semantic-limit": "工具调用上限",
+                "local-limit": "本机读取上限",
+                "time-limit": "超时",
+                "completion-limit": "生成额度上限",
+                "no-progress": "重复读取无新证据",
+                "provider-incomplete": "模型答复不完整",
+                "provider-error": "模型服务异常",
+              }[budget.stop]
+            }
+            {budget.omittedReceipts
+              ? ` · ${budget.omittedReceipts} 项回执未记录`
+              : ""}
+          </span>
+        </div>
+      )}
       <ol aria-label="证据来源链">
         {trace.events.map((event) => (
           <li key={event.seq}>

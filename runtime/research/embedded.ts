@@ -26,6 +26,7 @@ import {
 import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
+import { turnBudget } from "./turn-budget.ts";
 
 export type LocalView = {
   focus: ResearchFocus | null;
@@ -162,6 +163,10 @@ export function embeddedAgent(
       q = { ...q, config: await resolveProfile(q.config) };
       check();
     }
+    const budget = turnBudget(q.config, q.question, Date.now, (text) =>
+      emit({ type: "progress", text }),
+    );
+    const snapshot = () => ({ ...trace.snapshot(), budget: budget.receipt() });
     let projectionAttempted = false;
     let latestCombo: string | undefined;
     let range: string | undefined;
@@ -220,6 +225,12 @@ export function embeddedAgent(
       name: ResearchOperation,
       input: unknown,
     ): Promise<ResearchReply> {
+      if (!budget.localRead())
+        return {
+          ok: false,
+          code: "RESEARCH_BUDGET_EXHAUSTED",
+          message: "本机读取或时间预算已到，请依据已获得的回执完成结论。",
+        };
       const result = await call(name, input, true, local);
       check();
       if (!result.ok) return result;
@@ -284,6 +295,7 @@ export function embeddedAgent(
         local.revision,
       );
     if (first && !first.ok) throw Error(first.message);
+    if (first?.ok) budget.verified("view.current");
     let current = first?.data ?? null;
     if (current && q.selection) {
       const { node } = z
@@ -603,6 +615,7 @@ export function embeddedAgent(
       );
       // Never publish a chart for an error or an unrecorded/truncated trace
       // event. Existing valid cards remain untouched.
+      if (!recorded) budget.traceOmitted();
       if (recorded && result.ok) {
         for (const args of projected) charts.collect(...args);
       } else {
@@ -635,8 +648,14 @@ export function embeddedAgent(
                 : failure("此次只解释已核验的作业回执。")
           : execute,
         signal,
+        undefined,
+        budget,
       );
       check();
+      if (budget.receipt().status === "partial" && card) {
+        tickets.reject(card.id);
+        card = undefined;
+      }
       const context = [
         ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),
@@ -691,15 +710,21 @@ export function embeddedAgent(
             "\n\n模型补充了预览与本题之外的数字，请以本机结果为准。原文仅本轮可展开，不写入历史。",
           unverified: answer,
           context,
-          trace: trace.snapshot(),
+          trace: snapshot(),
         };
       }
       return {
         answer: evidence
-          ? (evidence + "\n\n模型讲解\n" + answer).slice(0, 16000)
+          ? (
+              evidence +
+              (budget.receipt().status === "partial"
+                ? "\n\n本机阶段性说明\n"
+                : "\n\n模型讲解\n") +
+              answer
+            ).slice(0, 16000)
           : answer,
         context,
-        trace: trace.snapshot(),
+        trace: snapshot(),
         ...(charts.items.length
           ? {
               visuals: charts.items,

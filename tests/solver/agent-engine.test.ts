@@ -283,32 +283,32 @@ test("transport, malformed, excessive and non-text responses fail safely", async
   }
 });
 
-test("round and tool budgets bound repeated lookups", async () => {
+test("round and tool budgets reserve final synthesis and reject further tools", async () => {
   for (const width of [1, 8]) {
     let executed = 0,
       sent = 0;
-    await assert.rejects(
-      runAgent(
-        q,
-        null,
-        async () => {
-          executed++;
-          return { ok: true, data: {} };
-        },
-        signal,
-        async () => {
-          sent++;
-          return reply({
-            tool_calls: Array.from({ length: width }, (_, i) =>
-              call(String(i), "job_list"),
-            ),
-          });
-        },
-      ),
-      /调用上限/,
+    const result = await runAgent(
+      q,
+      null,
+      async () => {
+        executed++;
+        return { ok: true, data: {} };
+      },
+      signal,
+      async (_, init) => {
+        sent++;
+        if (sent === 4)
+          assert.equal(JSON.parse(String(init?.body)).tool_choice, "none");
+        return reply({
+          tool_calls: Array.from({ length: width }, (_, i) =>
+            call(String(i), "job_list"),
+          ),
+        });
+      },
     );
-    assert.equal(executed, width === 1 ? 11 : 24);
-    assert.equal(sent, width === 1 ? 12 : 4);
+    assert.match(result, /本机阶段性结果/);
+    assert.equal(executed, width === 1 ? 3 : 24);
+    assert.equal(sent, 4);
   }
 });
 test("a combo report alone cannot confirm a requested display", async () => {

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { researchFocus } from "./research.ts";
+import { researchBudgetMode, turnBudgetReceipt } from "./research-budget.ts";
 import { reasoningEffort, reasoningValid } from "./provider-reasoning.ts";
 export const agentConfig = z
   .strictObject({
@@ -12,6 +13,7 @@ export const agentConfig = z
       .regex(/^[!-~]{0,1024}$/),
     endpoint: z.string().trim().max(512).optional(),
     reasoning: reasoningEffort.optional(),
+    researchBudget: researchBudgetMode.optional(),
   })
   .refine((c) => {
     if ((c.profileId && c.key) || !reasoningValid(c)) return false;
@@ -190,6 +192,7 @@ export const researchTrace = z.strictObject({
   version: z.literal(1),
   turn: z.uuid(),
   events: traceEvent.array().max(32),
+  budget: turnBudgetReceipt.optional(),
 });
 export type EvidenceRef = z.infer<typeof evidenceRef>;
 export type ResearchTrace = z.infer<typeof researchTrace>;

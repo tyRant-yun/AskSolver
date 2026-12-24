@@ -1,0 +1,242 @@
+import type { AgentConfig } from "../../contracts/research-agent.ts";
+import {
+  reasoningBudget,
+  reasoningChoices,
+} from "../../contracts/provider-reasoning.ts";
+import {
+  turnBudgetReceipt,
+  researchBudgetLimits,
+  type TurnBudgetReceipt,
+} from "../../contracts/research-budget.ts";
+
+export type StopReason = TurnBudgetReceipt["stop"];
+export type Usage = {
+  input: number | null;
+  completion: number | null;
+  reasoning: number | null;
+};
+// Deterministic, bounded routing: never spend an extra model call on classifying the request.
+export function routeResearch(config: AgentConfig, question: string) {
+  const profile = config.researchBudget ?? "legacy";
+  const effective: keyof typeof researchBudgetLimits =
+    profile !== "auto"
+      ? profile
+      : /实验|反事实|重新求解|重算|预检|建树|锁定|node.?lock|controlled|experiment|solve|多步|全部|比较.+比较/iu.test(
+            question,
+          )
+        ? "deep"
+        : /为什么|解释|比较|对比|理论|均衡|混合|剥削|归因|阻断|why|compare|explain|theory/iu.test(
+              question,
+            ) || question.length > 70
+          ? "standard"
+          : "quick";
+  let applied = config.reasoning;
+  // Auto may reduce a selected ceiling, never enable reasoning or silently increase it.
+  if (
+    profile === "auto" &&
+    applied &&
+    applied !== "none" &&
+    applied !== "default" &&
+    applied !== "minimal"
+  ) {
+    const lower =
+      effective === "quick"
+        ? "low"
+        : effective === "standard" && ["max", "xhigh"].includes(applied)
+          ? "high"
+          : applied;
+    if (reasoningChoices(config).includes(lower)) applied = lower;
+  }
+  return { profile, effective, config: { ...config, reasoning: applied } };
+}
+const reasonText: Record<StopReason, string> = {
+  answer: "模型已返回结论",
+  "request-limit": "模型往返预算已到",
+  "semantic-limit": "工具调用预算已到",
+  "local-limit": "本机读取预算已到",
+  "time-limit": "研究时限已到",
+  "completion-limit": "生成 token 预算已到",
+  "no-progress": "重复读取未产生新证据",
+  "provider-incomplete": "模型未给出完整最终答复",
+  "provider-error": "模型服务异常或超时",
+};
+export function turnBudget(
+  config: AgentConfig,
+  question: string,
+  clock = Date.now,
+  change?: (text: string) => void,
+) {
+  const start = clock();
+  const route = routeResearch(config, question);
+  const provider = reasoningBudget(route.config);
+  const limit = researchBudgetLimits[route.effective];
+  const maxElapsed = Math.min(limit.elapsed, provider.turnMs);
+  const maxCompletion = provider.outputTokens * limit.requests;
+  // Reserving an actual request and capacity is distinct from asking the model to finish.
+  const reserveMs = Math.min(45000, Math.floor(maxElapsed / 3));
+  const reserveTokens = Math.min(
+    provider.outputTokens,
+    provider.outputTokens > 8192 ? 8192 : 4096,
+  );
+  let requests = 0,
+    semantic = 0,
+    local = 0,
+    reused = 0,
+    omitted = 0,
+    charged = 0,
+    input = 0,
+    completion = 0,
+    reasoning = 0;
+  let knownInput = true,
+    knownCompletion = true,
+    knownReasoning = true,
+    synthesis = false,
+    stop: StopReason = "answer",
+    partial = false;
+  let localLimit = false,
+    beforeCharge = 0,
+    pending = false;
+  const operations = new Set<string>();
+  const remainingMs = () => Math.max(0, maxElapsed - (clock() - start));
+  const remainingTokens = () => Math.max(0, maxCompletion - charged);
+  function reason(): StopReason | undefined {
+    if (localLimit || local >= limit.local) return "local-limit";
+    if (semantic >= limit.semantic) return "semantic-limit";
+    if (requests >= limit.requests - 1) return "request-limit";
+    if (remainingMs() <= reserveMs) return "time-limit";
+    if (remainingTokens() <= reserveTokens) return "completion-limit";
+  }
+  function begin(final: boolean) {
+    if (pending) throw Error("Budget request already pending");
+    if (
+      requests >= limit.requests ||
+      remainingMs() <= 0 ||
+      remainingTokens() <= 0
+    )
+      return undefined;
+    const allowedMs = Math.min(
+      provider.requestMs,
+      remainingMs() - (final ? 0 : reserveMs),
+    );
+    const cap = Math.min(
+      provider.outputTokens,
+      remainingTokens() - (final ? 0 : reserveTokens),
+    );
+    if (allowedMs <= 0 || cap <= 0) return undefined;
+    requests++;
+    beforeCharge = cap;
+    pending = true;
+    return { timeoutMs: Math.floor(allowedMs), outputTokens: Math.floor(cap) };
+  }
+  function finish(usage?: Usage) {
+    if (!pending) return;
+    pending = false;
+    if (usage?.input == null) knownInput = false;
+    else input += usage.input;
+    if (usage?.completion == null) {
+      knownCompletion = false;
+      charged += beforeCharge;
+    } else {
+      completion += usage.completion;
+      charged += usage.completion;
+    }
+    if (usage?.reasoning == null) knownReasoning = false;
+    else reasoning += usage.reasoning;
+  }
+  function discardPending() {
+    if (pending) {
+      pending = false;
+      requests--;
+    }
+  }
+  function startSynthesis(why: StopReason) {
+    if (synthesis) return;
+    synthesis = true;
+    stop = why;
+    change?.("正在整理最终结论 · " + reasonText[why]);
+  }
+  function localRead() {
+    if (local >= limit.local || remainingMs() <= reserveMs) {
+      localLimit = local >= limit.local;
+      return false;
+    }
+    local++;
+    return true;
+  }
+  function countSemantic() {
+    if (semantic >= limit.semantic || remainingMs() <= reserveMs || localLimit)
+      return false;
+    semantic++;
+    return true;
+  }
+  function fallback(why: StopReason) {
+    partial = true;
+    stop = why;
+    return (
+      `本机阶段性结果（不是模型结论）：${reasonText[why]}。` +
+      (operations.size
+        ? `已取得 ${operations.size} 类核验结果，详见本机证据与来源。`
+        : "本轮尚无足够的已核验证据。") +
+      "未完成的分析、未执行的求解及未获得的数据不能视为成功；可缩小问题后继续。"
+    );
+  }
+  function receipt(): TurnBudgetReceipt {
+    return turnBudgetReceipt.parse({
+      profile: route.profile,
+      effective: route.effective,
+      configuredEffort: config.reasoning ?? "legacy",
+      effectiveEffort: route.config.reasoning ?? "legacy",
+      limitRequests: limit.requests,
+      limitSemanticCalls: limit.semantic,
+      limitLocalReads: limit.local,
+      limitElapsedMs: maxElapsed,
+      limitCompletionTokens: maxCompletion,
+      providerRequests: requests,
+      semanticCalls: semantic,
+      localReads: local,
+      reusedReads: reused,
+      omittedReceipts: omitted,
+      elapsedMs: Math.max(0, Math.floor(clock() - start)),
+      inputTokens: knownInput ? input : null,
+      completionTokens: knownCompletion ? completion : null,
+      reasoningTokens: knownReasoning ? reasoning : null,
+      chargedCompletionUpperBound: charged,
+      synthesis,
+      status: partial ? "partial" : "complete",
+      stop,
+    });
+  }
+  return {
+    config: route.config,
+    remainingMs,
+    remainingTokens,
+    reason,
+    begin,
+    finish,
+    discardPending,
+    startSynthesis,
+    localRead,
+    countSemantic,
+    traceOmitted() {
+      omitted++;
+    },
+    reused() {
+      reused++;
+    },
+    verified(name: string) {
+      operations.add(name);
+    },
+    fallback,
+    receipt,
+    get synthesis() {
+      return synthesis;
+    },
+    get stop() {
+      return stop;
+    },
+    get requests() {
+      return requests;
+    },
+  };
+}
+export type TurnBudget = ReturnType<typeof turnBudget>;

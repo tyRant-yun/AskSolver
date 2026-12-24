@@ -99,6 +99,7 @@ function summary(data: Vault) {
       model: config.model,
       endpoint: config.endpoint,
       reasoning: config.reasoning,
+      researchBudget: config.researchBudget,
       hasKey: !!config.key,
     })),
   });
@@ -114,11 +115,18 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
     agentEndpoint(config) !== agentEndpoint(saved.config)
   )
     throw Error("保存的密钥仅可用于原服务商和完整接口地址。");
-  const { reasoning: _old, ...credential } = saved.config;
+  const {
+    reasoning: _old,
+    researchBudget: _budget,
+    ...credential
+  } = saved.config;
   return agentConfig.parse({
     ...credential,
     model: config.model,
     ...(config.reasoning === undefined ? {} : { reasoning: config.reasoning }),
+    ...(config.researchBudget === undefined
+      ? {}
+      : { researchBudget: config.researchBudget }),
   });
 }
 
