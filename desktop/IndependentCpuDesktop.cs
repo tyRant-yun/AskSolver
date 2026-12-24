@@ -156,10 +156,47 @@ internal sealed class IndependentCpuDesktop : Form {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "CPUWorkbench");
 #endif
     }
-    // No general open-URL bridge. This single user-initiated destination is code-owned.
+    // Never accept caller-provided external destinations. The official-site intent
+    // is finite and shares the exact locale allowlist with the legacy popup route.
     internal const string OfficialSite="https://tyrant-yun.github.io/AskSolver/";
-    internal static void OpenOfficialSite(bool local,bool userGesture,string requested,Action<string> launch) {
-        if(local && userGesture && String.Equals(requested,OfficialSite,StringComparison.Ordinal)) launch(OfficialSite);
+    internal const string OfficialSiteEnglish="https://tyrant-yun.github.io/AskSolver/en/";
+    internal static bool OpenOfficialSite(bool local,bool userGesture,string requested,Action<string> launch) {
+        if(!local || !userGesture) return false;
+        if(String.Equals(requested,OfficialSite,StringComparison.Ordinal)) {launch(OfficialSite);return true;}
+        if(String.Equals(requested,OfficialSiteEnglish,StringComparison.Ordinal)) {launch(OfficialSiteEnglish);return true;}
+        return false;
+    }
+    internal static string OfficialSiteIntent(string message) {
+        if(message=="asksolver-official-site:zh-CN") return OfficialSite;
+        if(message=="asksolver-official-site:en") return OfficialSiteEnglish;
+        return null;
+    }
+    internal static async Task AttachOfficialSite(CoreWebView2 core,Func<string,bool> isLocal,Func<bool> stopping,Action<string> launch) {
+        core.NewWindowRequested += (o,args) => {
+            args.Handled=true;
+            OpenOfficialSite(isLocal(core.Source),args.IsUserInitiated,args.Uri,launch);
+        };
+        // NewWindowRequested is not the primary path: WebView pop-up policies and
+        // locale selection may change. Trusted product clicks send a fixed intent.
+        core.WebMessageReceived += (o,args) => {
+            if(!isLocal(args.Source) || stopping()) return;
+            string message;
+            try {message=args.TryGetWebMessageAsString();} catch(ArgumentException) {return;}
+            var site=OfficialSiteIntent(message);
+            if(site!=null) launch(site);
+        };
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.asksolverOfficialSiteBridge=true;");
+    }
+    private void LaunchOfficialSite(string url) {
+        try {
+            using(var process=Process.Start(new ProcessStartInfo(url){UseShellExecute=true})) {}
+        } catch(System.ComponentModel.Win32Exception) {
+            MessageBox.Show(this,"无法打开默认浏览器。请在浏览器中访问：\n"+url+
+                "\n可按 Ctrl+C 复制本提示。","AskSolver",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        } catch(InvalidOperationException) {
+            MessageBox.Show(this,"无法打开默认浏览器。请在浏览器中访问：\n"+url,
+                "AskSolver",MessageBoxButtons.OK,MessageBoxIcon.Information);
+        }
     }
     private bool IsLocal(string raw) {
         Uri uri;
@@ -256,15 +293,7 @@ internal sealed class IndependentCpuDesktop : Form {
             core.Settings.AreHostObjectsAllowed = false;
             core.NavigationStarting += (o, args) => { if(!IsLocal(args.Uri)) args.Cancel = true; };
             core.FrameNavigationStarting += (o,args) => { if(!IsLocal(args.Uri)) args.Cancel = true; };
-            core.NewWindowRequested += (o,args) => {
-                args.Handled=true;
-                try {
-                    OpenOfficialSite(IsLocal(core.Source),args.IsUserInitiated,args.Uri,
-                        url=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true}));
-                } catch(System.ComponentModel.Win32Exception) {
-                    MessageBox.Show(this,"无法打开默认浏览器。官网地址："+OfficialSite,"AskSolver",MessageBoxButtons.OK,MessageBoxIcon.Information);
-                }
-            };
+            await AttachOfficialSite(core,IsLocal,()=>stopping,LaunchOfficialSite);
             core.PermissionRequested += (o,args) => { args.State = CoreWebView2PermissionState.Deny; };
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (o,args) => {
