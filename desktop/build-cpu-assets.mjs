@@ -6,6 +6,7 @@ import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFi
 import { isAbsolute, join, resolve } from "node:path";
 
 import {stageResident,stageStudy,stageEvaluation} from "./stage-resident.mjs";
+import {packagedInstallGuide} from "./install-guide-version.mjs";
 const target=process.argv[2];
 const original=process.argv[3]==="--original-product";
 const gpuSource=original&&process.argv[4]==="--resident-source"?process.argv[5]:undefined;
@@ -57,7 +58,9 @@ if(original && process.env.RIVERLINE_TRIAL_PIN){
     mkdirSync(dirname(dest),{recursive:true});
     copyFileSync(resolve(file),dest);
   }
-  copyFileSync(resolve("INSTALL-AGENT.md"),join(target,"INSTALL-AGENT.md"));
+  const version=JSON.parse(readFileSync(resolve("package.json"),"utf8")).version;
+  writeFileSync(join(target,"INSTALL-AGENT.md"),
+    packagedInstallGuide(readFileSync(resolve("INSTALL-AGENT.md"),"utf8"),version),"utf8");
 }
 // Original runtime startup reads this public-in-repo catalog identity.
 // Include policies needed by /play, never the local third-party dataset registry.

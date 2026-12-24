@@ -25,4 +25,4 @@ jobs:
       - name: Verify pinned product snapshots
         run: node scripts/components-check.mjs
       - name: Check delivery and baseline predicates
-        run: node --test tests/solver/product-delivery.test.mjs tests/solver/product-release-baseline.test.mjs
+        run: node --test tests/solver/product-delivery.test.mjs tests/solver/product-release-baseline.test.mjs tests/solver/install-guide-version.test.mjs
