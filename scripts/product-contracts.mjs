@@ -9,6 +9,8 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "tests/solver/resident-replay-source.test.ts":
+      "freeze rebinding permits formatting and order, not a changed value or dropped source field",
     "tests/solver/capability-ledger.test.mjs":
       "declared capability claims match the product contracts, worker pins and research ledger",
     "tests/solver/resident-jam-contract.test.ts":

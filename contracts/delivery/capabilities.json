@@ -113,17 +113,19 @@
       ],
       "owner": "GPU adapter",
       "contracts": [
-        "src/modules/analysis/gpu-adapter.ts"
+        "src/modules/analysis/gpu-adapter.ts",
+        "runtime/engines/resident-replay-source.ts"
       ],
       "requiredTests": [
         "tests/solver/resident-study.test.ts",
-        "tests/solver/resident-cancel-contract.test.ts"
+        "tests/solver/resident-cancel-contract.test.ts",
+        "tests/solver/resident-replay-source.test.ts"
       ],
       "evidence": [
         "https://github.com/tyRant-yun/AskSolver/pull/130",
         "https://github.com/tyRant-yun/AskSolver/tree/0a2e63bfd6e3ad5b5584de5d612ecf98b12ae0a4"
       ],
-      "gap": "Does not extend the original saved input or override hard admission limits.",
+      "gap": "Does not extend the original saved input or override hard admission limits. Original raw digest, RLP manifest trailer and complete canonical game identity must agree; replay validates source metadata, not the entire policy-bank content.",
       "next": "Verify both success and timeout on actual replay.",
       "acceptance": {
         "evidence": "https://github.com/tyRant-yun/AskSolver/tree/0a2e63bfd6e3ad5b5584de5d612ecf98b12ae0a4",
