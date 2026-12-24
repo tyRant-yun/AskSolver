@@ -1,0 +1,28 @@
+name: Product evidence
+on:
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'AGENTS.md'
+      - 'README.md'
+      - 'README.en.md'
+      - 'docs/**/*.md'
+permissions:
+  contents: read
+jobs:
+  evidence:
+    name: product-snapshot-and-delivery
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Verify pinned product snapshots
+        run: node scripts/components-check.mjs
+      - name: Check delivery and baseline predicates
+        run: node --test tests/solver/product-delivery.test.mjs tests/solver/product-release-baseline.test.mjs

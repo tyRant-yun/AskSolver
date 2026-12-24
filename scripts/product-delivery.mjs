@@ -29,7 +29,31 @@ export function checkBuild(build, head, uiTree) {
     "Browser is not serving the clean candidate commit and UI tree.");
 }
 
-export function checkCandidate(receipt, pr, currentMain, remoteTree) {
+const workflow = ".github/workflows/product-evidence.yml";
+const checkName = "product-snapshot-and-delivery";
+const canonicalJobUrl = /^https:\/\/github\.com\/tyrant-yun\/asksolver\/actions\/runs\/(\d+)\/job\/(\d+)$/i;
+const changedPaths = (base, head) => execFileSync("git",
+  ["diff", "--no-renames", "--name-only", "-z", base, head, "--"], {encoding:"utf8"})
+  .split("\0").filter(Boolean);
+// Keep this narrow: docs/ also contains executable prototypes, JSON inputs and media.
+export const docsOnly = paths => Array.isArray(paths) && paths.length > 0 && paths.every(p =>
+  ["AGENTS.md", "README.md", "README.en.md"].includes(p) || (p.startsWith("docs/") && p.endsWith(".md")));
+
+export function checkProductEvidence(checks, head, read = api) {
+  const item = checks.filter(c => c.__typename === "CheckRun" && c.name === checkName &&
+    c.workflowName === "Product evidence" && c.status === "COMPLETED" && c.conclusion === "SUCCESS" &&
+    canonicalJobUrl.test(c.detailsUrl));
+  gate(item.length === 1, "Missing or ambiguous successful product-snapshot-and-delivery check for this product change.");
+  const [,runId,jobId] = canonicalJobUrl.exec(item[0].detailsUrl);
+  const run = read(`actions/runs/${runId}`), job = read(`actions/jobs/${jobId}`);
+  gate(run.path === workflow && run.event === "pull_request" && run.head_sha === head &&
+    run.status === "completed" && run.conclusion === "success" &&
+    String(job.run_id) === runId && job.run_attempt === run.run_attempt &&
+    job.head_sha === head && job.name === checkName && job.status === "completed" && job.conclusion === "success",
+    "Named check does not match the successful canonical workflow/job on the candidate commit.");
+}
+
+export function checkCandidate(receipt, pr, currentMain, remoteTree, pathsFor = changedPaths, read = api) {
   gate(receipt.version === 1 && sameRepo(receipt.repo) && receipt.target === branch &&
     sha(receipt.base) && sha(receipt.head) && sha(receipt.tree) &&
     Array.isArray(receipt.scenarios) && receipt.scenarios.length > 0 &&
@@ -48,6 +72,8 @@ export function checkCandidate(receipt, pr, currentMain, remoteTree) {
       : c.state === "SUCCESS") &&
     !["CHANGES_REQUESTED", "REVIEW_REQUIRED"].includes(pr.reviewDecision),
     "PR is not merge-ready; failing/pending checks and review requirements cannot be bypassed.");
+  // Never trust a saved receipt or caller flag to declare that CI was unnecessary.
+  if (!docsOnly(pathsFor(receipt.base, receipt.head))) checkProductEvidence(pr.statusCheckRollup, receipt.head, read);
 }
 
 export function checkMerged(receipt, actual) {
