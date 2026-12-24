@@ -362,3 +362,209 @@ test("historical river-lock receipt distinguishes original and actual reach, not
   assert.match(response.verified, /受限/);
   assert.match(response.verified, /解除约束后重评同一策略/);
 });
+
+async function evidenceTurn(
+  call: Parameters<typeof embeddedAgent>[0],
+  engine: NonNullable<Parameters<typeof embeddedAgent>[2]>,
+  focus: unknown = null,
+) {
+  const lines: string[] = [];
+  const res = Object.assign(new EventEmitter(), {
+    writeHead() {},
+    write(s: string) {
+      lines.push(s);
+    },
+    end() {},
+    destroyed: false,
+    writableEnded: false,
+  }) as unknown as ServerResponse;
+  const agent = embeddedAgent(call, () => true, engine);
+  try {
+    await agent.serve(
+      {
+        turn: randomUUID(),
+        question: "核对手牌",
+        focus,
+        history: [],
+        config: { provider: "openai", model: "fixture", key: "fixture-key" },
+      },
+      res,
+    );
+    return lines.map((line) => JSON.parse(line));
+  } finally {
+    agent.close();
+  }
+}
+
+test("embedded projection never uses an identity-mismatched tool receipt, including verified text", async () => {
+  const wrong = { ...combo, combo: "7s7d", actionEv: [222, 333, 444] };
+  const events = await evidenceTurn(
+    async (name) =>
+      name === "combo.inspect"
+        ? { ok: true, data: wrong }
+        : { ok: true, data: node },
+    async (_, __, execute) => {
+      const reply = await execute("combo.inspect", target);
+      assert.ok(!reply.ok && reply.code === "EVIDENCE_MISMATCH");
+      return "未取得指定组合证据。";
+    },
+  );
+  const result = outcome.parse(
+    events.find((event) => event.type === "done").result,
+  );
+  assert.equal(result.visuals, undefined);
+  assert.ok(!result.answer.includes("222.000"));
+  assert.deepEqual(
+    result.trace?.events.map((e) => [e.operation, e.status, e.code]),
+    [["combo.inspect", "error", "EVIDENCE_MISMATCH"]],
+  );
+});
+
+test("a later bad receipt cannot replace a valid card or its verified text", async () => {
+  let calls = 0;
+  const events = await evidenceTurn(
+    async (name) => {
+      if (name !== "combo.inspect") return { ok: true, data: node };
+      calls++;
+      return {
+        ok: true,
+        data:
+          calls === 1
+            ? combo
+            : {
+                ...combo,
+                node: { ...node, evidence: { ...at, studyId: "b".repeat(64) } },
+                actionEv: [999, 999, 999],
+              },
+      };
+    },
+    async (_, __, execute) => {
+      assert.ok((await execute("combo.inspect", target)).ok);
+      const bad = await execute("combo.inspect", target);
+      assert.ok(!bad.ok && bad.code === "EVIDENCE_MISMATCH");
+      return "只使用先前核实的同一组合。";
+    },
+  );
+  const result = outcome.parse(
+    events.find((event) => event.type === "done").result,
+  );
+  assert.equal(result.visuals?.length, 1);
+  const card = result.visuals?.[0];
+  assert.ok(card?.kind === "strategy");
+  assert.deepEqual(card.actionEv, combo.actionEv);
+  assert.ok(!result.answer.includes("999.000"));
+  assert.deepEqual(
+    result.trace?.events.map((e) => e.status),
+    ["ok", "error"],
+  );
+});
+
+test("view.current must match the requested focus, not just itself", async () => {
+  const focus = { ...target, panel: "strategy" };
+  const oldFocus = { ...focus, combo: "7s7d" };
+  const oldCombo = { ...combo, combo: oldFocus.combo };
+  let reached = false;
+  const events = await evidenceTurn(
+    async (_, __, ___, local) => ({
+      ok: true,
+      data: {
+        focus: oldFocus,
+        revision: local?.revision,
+        node,
+        facts: { combo: oldCombo },
+      },
+    }),
+    async () => {
+      reached = true;
+      return "stale initial evidence reached model";
+    },
+    focus,
+  );
+  assert.equal(reached, false);
+  assert.ok(events.some((event) => event.type === "error"));
+  assert.ok(!events.some((event) => event.type === "done"));
+});
+
+test("failed explicit query never inserts the previous current-workspace card as fallback", async () => {
+  const focus = { ...target, panel: "strategy" };
+  const events = await evidenceTurn(
+    async (name, _, __, local) =>
+      name === "view.current"
+        ? {
+            ok: true,
+            data: { focus, revision: local?.revision, node, facts: { combo } },
+          }
+        : { ok: false, code: "COMBO_NOT_FOUND", message: "此组合不可读" },
+    async (_, __, execute) => {
+      const got = await execute("combo.inspect", { ...target, combo: "6s6h" });
+      assert.ok(!got.ok);
+      return "没有所问组合。";
+    },
+    focus,
+  );
+  const result = outcome.parse(
+    events.find((event) => event.type === "done").result,
+  );
+  assert.equal(result.visuals, undefined);
+  assert.deepEqual(
+    result.trace?.events.map((e) => e.status),
+    ["ok", "error"],
+  );
+});
+
+test("truncated and unrecorded receipts cannot add a trusted projection", async () => {
+  let truncated = true;
+  const events = await evidenceTurn(
+    async (name) =>
+      name === "combo.inspect"
+        ? {
+            ok: true,
+            data: { ...combo, ...(truncated ? { truncated: true } : {}) },
+          }
+        : { ok: false, code: "COMBO_NOT_FOUND", message: "不可读" },
+    async (_, __, execute) => {
+      const first = await execute("combo.inspect", target);
+      assert.ok(!first.ok && first.code === "EVIDENCE_MISMATCH");
+      for (let i = 0; i < 31; i++) await execute("node.locate", at);
+      truncated = false;
+      const overLimit = await execute("combo.inspect", target);
+      assert.ok(!overLimit.ok && overLimit.code === "EVIDENCE_LIMIT");
+      return "没有完整回执记录。";
+    },
+  );
+  const result = outcome.parse(
+    events.find((event) => event.type === "done").result,
+  );
+  assert.equal(result.visuals, undefined);
+  assert.equal(result.trace?.events.length, 32);
+  assert.ok(result.trace?.events.every((e) => e.status === "error"));
+  assert.ok(!result.answer.includes("Solver 核对"));
+});
+
+test("contribution projection rejects a mismatched supporting combo row", async () => {
+  const river = { ...node, board: ["Qs", "8h", "4d", "As", "Tc"] };
+  const parts = {
+    totalEv: 1,
+    parts: [{ action: 0, outcome: "showdown", probability: 1, ev: 1 }],
+  };
+  const events = await evidenceTurn(
+    async (name) =>
+      name === "combo.contributions"
+        ? {
+            ok: true,
+            data: { node: river, seat: 0, combo: target.combo, result: parts },
+          }
+        : { ok: true, data: { ...combo, node: river, combo: "7s7d" } },
+    async (_, __, execute) => {
+      const got = await execute("combo.contributions", target);
+      assert.ok(!got.ok && got.code === "EVIDENCE_MISMATCH");
+      return "分项无法核对。";
+    },
+  );
+  const result = outcome.parse(
+    events.find((event) => event.type === "done").result,
+  );
+  assert.equal(result.visuals, undefined);
+  assert.ok(!result.answer.includes("Solver 核对"));
+  assert.equal(result.trace?.events[0].status, "error");
+});

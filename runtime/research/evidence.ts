@@ -164,7 +164,7 @@ export function evidenceTrace(turn: string, clock = Date.now) {
     refs: EvidenceRef[],
     revision?: string,
   ) {
-    if (events.length >= 32) return;
+    if (events.length >= 32) return false;
     const id =
       reply.ok && operation === "job.get"
         ? z.uuid().safeParse(readObject(reply.data).jobId).data
@@ -205,6 +205,7 @@ export function evidenceTrace(turn: string, clock = Date.now) {
       ...(id ? { jobId: id } : {}),
       ...(reply.ok ? { receiptSha256: hash(reply.data) } : {}),
     });
+    return true;
   }
   return {
     record,
