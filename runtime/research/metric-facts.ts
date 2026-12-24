@@ -113,6 +113,9 @@ export function comboMetricsEvidence(
   )
     return null;
   const strategy = row.strategy;
+  // validVector allows a small decode tolerance over 1. Do not pretend that
+  // an out-of-domain stored probability is an exact counterfactual share.
+  const validShares = strategy.every((p) => p <= 1);
   const support = strategy.flatMap((p, i) => (p > 0 ? [i] : []));
   const values = row.actionEv;
   const complete =
@@ -128,6 +131,12 @@ export function comboMetricsEvidence(
     encoding,
     positiveSupportIndices: support,
     currentComboEvBb: row.ev,
+    ...(supportEvs ? { supportedActionEvSpreadCause: "not-identified" } : {}),
+    ...(validShares
+      ? {
+          pureSwitchBasis: "fixed-incoming-combo-reach-not-resolved-range",
+        }
+      : {}),
     supportedActionEvSpreadBb: supportEvs
       ? Math.max(...supportEvs) - Math.min(...supportEvs)
       : null,
@@ -138,6 +147,12 @@ export function comboMetricsEvidence(
       evBelowStoredBestBb: evs && best !== null ? best - evs[i] : null,
       fixedPolicyDeltaFromCurrentBb:
         evs && row.ev !== null ? evs[i] - row.ev : null,
+      ...(validShares
+        ? {
+            fixedIncomingShareDeltaPpIfForced: 100 * (1 - strategy[i]),
+            fixedIncomingShareDeltaPpIfExcluded: -100 * strategy[i],
+          }
+        : {}),
     })),
   });
 }

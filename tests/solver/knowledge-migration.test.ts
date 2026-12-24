@@ -34,23 +34,27 @@ function temporary(t: { after: (f: () => void) => void }) {
 function createLegacy(file: string, version: string = v1.version) {
   const db = new DatabaseSync(file);
   try {
-    db.exec(`CREATE TABLE catalog(version TEXT PRIMARY KEY, content_hash TEXT NOT NULL);
-      CREATE TABLE entries(id TEXT PRIMARY KEY, topic TEXT NOT NULL, title TEXT NOT NULL,
-        concept TEXT NOT NULL, applicability TEXT NOT NULL, check_text TEXT NOT NULL,
-        limitations TEXT NOT NULL, source_url TEXT NOT NULL, source_version TEXT NOT NULL,
-        keywords TEXT NOT NULL, related TEXT NOT NULL, further_reading TEXT);
-      CREATE INDEX entries_topic_idx ON entries(topic,id);`);
     const snapshot = historicalKnowledge.find((c) => c.version === version)!;
     const entries = [...snapshot.entries].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
+    const details = entries.some((e) => !!e.details);
+    db.exec(`CREATE TABLE catalog(version TEXT PRIMARY KEY, content_hash TEXT NOT NULL);
+      CREATE TABLE entries(id TEXT PRIMARY KEY, topic TEXT NOT NULL, title TEXT NOT NULL,
+        concept TEXT NOT NULL, applicability TEXT NOT NULL, check_text TEXT NOT NULL,
+        limitations TEXT NOT NULL, source_url TEXT NOT NULL, source_version TEXT NOT NULL,
+        keywords TEXT NOT NULL, related TEXT NOT NULL, further_reading TEXT${details ? ", details TEXT NOT NULL" : ""});
+      CREATE INDEX entries_topic_idx ON entries(topic,id);`);
     assert.equal(hash(entries), snapshot.contentHash);
     db.prepare("INSERT INTO catalog VALUES(?,?)").run(
       snapshot.version,
       snapshot.contentHash,
     );
     const insert = db.prepare(
-      "INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
+      "INSERT INTO entries " +
+        (details
+          ? "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)"
+          : "VALUES(?,?,?,?,?,?,?,?,?,?,?,?)"),
     );
     for (const e of entries)
       insert.run(
@@ -66,18 +70,23 @@ function createLegacy(file: string, version: string = v1.version) {
         JSON.stringify(e.keywords),
         JSON.stringify(e.related),
         e.furtherReading ?? null,
+        ...(details ? [JSON.stringify(e.details)] : []),
       );
-    if (snapshot.version !== v1.version) {
+    const prior = historicalKnowledge.slice(
+      0,
+      historicalKnowledge.indexOf(snapshot),
+    );
+    if (prior.length) {
       db.exec(
         "CREATE TABLE catalog_history(version TEXT PRIMARY KEY, content_hash TEXT NOT NULL); CREATE TABLE entry_history(version TEXT NOT NULL,id TEXT NOT NULL,entry_hash TEXT NOT NULL,entry_json TEXT NOT NULL,PRIMARY KEY(version,id));",
       );
-      db.prepare("INSERT INTO catalog_history VALUES(?,?)").run(
-        v1.version,
-        v1.contentHash,
-      );
+      const meta = db.prepare("INSERT INTO catalog_history VALUES(?,?)");
       const old = db.prepare("INSERT INTO entry_history VALUES(?,?,?,?)");
-      for (const e of v1.entries)
-        old.run(v1.version, e.id, hash(e), JSON.stringify(e));
+      for (const catalog of prior) {
+        meta.run(catalog.version, catalog.contentHash);
+        for (const e of catalog.entries)
+          old.run(catalog.version, e.id, hash(e), JSON.stringify(e));
+      }
     }
   } finally {
     db.close();
@@ -185,7 +194,10 @@ test("real v1 fingerprint migrates to a separately checked current snapshot, pre
     "repeat startup changes no persisted contents",
   );
   const db = new DatabaseSync(file, { readOnly: true });
-  assert.equal(db.prepare("SELECT count(*) n FROM entry_history").get()?.n, 26);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM entry_history").get()?.n,
+    historicalKnowledge.reduce((n, c) => n + c.entries.length, 0),
+  );
   db.close();
 });
 test("an abruptly terminated staging/swap transaction leaves v1 fully recoverable for retry", (t) => {
@@ -299,7 +311,7 @@ test("actual shared service retains independent read access if migrated knowledg
   }
 });
 
-test("v2 migrates to v3 preserving BOTH historic, distinct revisions and the 44-entry current catalogue", (t) => {
+test("v2 migrates to current preserving all historic, distinct revisions and the 44-entry current catalogue", (t) => {
   const file = temporary(t);
   const v2 = historicalKnowledge[1];
   createLegacy(file, v2.version);
@@ -317,10 +329,10 @@ test("v2 migrates to v3 preserving BOTH historic, distinct revisions and the 44-
       assert.equal(old.status, "found");
       assert.equal(old.results[0].entrySha256, hash(original));
       assert.equal(old.results[0].limit, original.limit);
-      assert.equal(old.results[0].details, undefined);
+      assert.deepEqual(old.results[0].details, original.details);
     }
     const current = repo.lookup("mixing");
-    assert.equal(current.catalogVersion, "asksolver-theory/3");
+    assert.equal(current.catalogVersion, knowledgeCatalogVersion);
     assert.ok(current.details?.counterexample);
     assert.notEqual(
       current.entrySha256,
@@ -331,6 +343,50 @@ test("v2 migrates to v3 preserving BOTH historic, distinct revisions and the 44-
   }
   const db = new DatabaseSync(file, { readOnly: true });
   assert.equal(db.prepare("SELECT count(*) n FROM entries").get()?.n, 44);
-  assert.equal(db.prepare("SELECT count(*) n FROM entry_history").get()?.n, 26);
+  assert.equal(
+    db.prepare("SELECT count(*) n FROM entry_history").get()?.n,
+    historicalKnowledge.reduce((n, c) => n + c.entries.length, 0),
+  );
   db.close();
+});
+
+test("v3 published archive migrates to corrected teaching catalogue without changing its original citations", (t) => {
+  const file = temporary(t);
+  const v3 = historicalKnowledge[2];
+  assert.equal(v3.version, "asksolver-theory/3");
+  createLegacy(file, v3.version);
+  const repo = theoryRepository(file);
+  try {
+    const original = v3.entries.find((e) => e.id === "mixing")!;
+    assert.equal(
+      original.limit,
+      "有限轮数与量化会使动作价值不同；不把近似频率解释成硬规则。",
+    );
+    const exact = repo.search({
+      reference: {
+        id: original.id,
+        catalogVersion: v3.version,
+        entrySha256: hash(original),
+      },
+    });
+    assert.equal(exact.status, "found");
+    assert.equal(exact.results[0].limit, original.limit);
+    const now = repo.lookup("mixing");
+    assert.equal(now.catalogVersion, knowledgeCatalogVersion);
+    assert.match(now.limit, /无法归因于任何单一因素/);
+    assert.notEqual(now.entrySha256, exact.results[0].entrySha256);
+    const nearby = repo.search({ query: "local-policy-change" });
+    assert.match(nearby.results[0].concept, /未重新归一化贡献为w×p/);
+    assert.match(nearby.results[0].limit, /不能断定必然/);
+    const badRef = repo.search({
+      reference: {
+        id: "mixing",
+        catalogVersion: v3.version,
+        entrySha256: now.entrySha256,
+      },
+    });
+    assert.equal(badRef.status, "not-found");
+  } finally {
+    repo.close();
+  }
 });

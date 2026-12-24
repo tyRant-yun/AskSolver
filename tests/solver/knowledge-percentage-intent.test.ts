@@ -209,7 +209,7 @@ test("simple reads and explicit refusal do not trigger teaching lookups; ambiguo
   assert.equal(model, 0);
   assert.equal(tools, 0);
 });
-test("actual v3 SQLite prefetch sends amount, policy and percentage-point requests to the appropriate teaching entries", async () => {
+test("actual current SQLite prefetch sends amount, policy and percentage-point requests to the appropriate teaching entries", async () => {
   const repo = theoryRepository();
   try {
     for (const [question, expected] of [

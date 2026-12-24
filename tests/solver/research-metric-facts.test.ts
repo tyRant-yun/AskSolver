@@ -262,3 +262,88 @@ test("oversized action menus retain the scoped summaries rather than unbounded d
   assert.equal(clipped.retainedComboMetricSummary.actionsOmitted, true);
   assert.equal(clipped.retainedComboMetricSummary.actionCount, 256);
 });
+
+test("High trial R1/R2/R5 fixed-incoming branch contributions and action order are reproducible, not re-solved", () => {
+  // Exact public teaching archive receipts from actual product trial 2026-12-24,
+  // original source study 38a6c986..., board 9c6s2d. No solver run in this test.
+  const flop: StudyNode = {
+    ...node,
+    board: ["9c", "6s", "2d"],
+    actions: ["check", "bet-to:743", "bet-to:1688"],
+    frequencies: [0.259276076771158, 0.371906996457687, 0.368816926771155],
+  };
+  const pair: StudyRow = {
+    ...row,
+    combo: "7d7h",
+    handClass: "77",
+    reach: 0.8,
+    jointMass: 144.24,
+    strategy: [0.16701906326922591, 0.4287247752138113, 0.40425616151696275],
+    actionEv: [14.222429275512695, 14.155916213989258, 14.179560661315918],
+    ev: 14.176583290100098,
+    eq: 0.6340197324752808,
+  };
+  const pairFacts = comboMetricsEvidence(flop, 0, pair, "raw-average-fp32")!;
+  assert.equal(
+    pairFacts.pureSwitchBasis,
+    "fixed-incoming-combo-reach-not-resolved-range",
+  );
+  assert.equal(pairFacts.supportedActionEvSpreadCause, "not-identified");
+  close(pairFacts.supportedActionEvSpreadBb, 0.0665130615234375);
+  const check = pairFacts.actions[0];
+  assert.equal(check.action, "check");
+  assert.ok(check.fixedIncomingShareDeltaPpIfForced! > 0);
+  close(check.fixedIncomingShareDeltaPpIfForced!, 83.2980936730774);
+  close(
+    pairFacts.actions[1].fixedIncomingShareDeltaPpIfExcluded!,
+    -42.87247752138113,
+  );
+  close(
+    pairFacts.actions[2].fixedIncomingShareDeltaPpIfExcluded!,
+    -40.425616151696275,
+  );
+  close(
+    check.fixedPolicyDeltaFromCurrentBb!,
+    14.222429275512695 - 14.176583290100098,
+  );
+  const suited: StudyRow = {
+    ...pair,
+    combo: "7s8s",
+    handClass: "87s",
+    jointMass: 141.84,
+    strategy: [0.33558658346045617, 0.5254374397994068, 0.138975976740137],
+    actionEv: [18.088212966918945, 18.058685302734375, 18.080720901489258],
+    ev: 18.071657180786133,
+    eq: 0.4659782648086548,
+  };
+  const actual = comboMetricsEvidence(flop, 0, suited, "raw-average-fp32")!;
+  close(actual.supportedActionEvSpreadBb, 0.029527664184570312);
+  assert.equal(actual.supportedActionEvSpreadCause, "not-identified");
+  const frequencyOrder = [...actual.actions]
+    .sort((a, b) => b.comboFrequency - a.comboFrequency)
+    .map((x) => x.action);
+  const evOrder = [...actual.actions]
+    .sort((a, b) => b.actionEvBb! - a.actionEvBb!)
+    .map((x) => x.action);
+  assert.deepEqual(frequencyOrder, ["bet-to:743", "check", "bet-to:1688"]);
+  assert.deepEqual(evOrder, ["check", "bet-to:1688", "bet-to:743"]);
+  assert.notDeepEqual(frequencyOrder, evOrder.reverse());
+  const pure = comboMetricsEvidence(
+    flop,
+    0,
+    { ...pair, strategy: [1, 0, 0] },
+    "decoded",
+  )!;
+  assert.equal(pure.actions[0].fixedIncomingShareDeltaPpIfForced, 0);
+  const tolerated = comboMetricsEvidence(
+    flop,
+    0,
+    { ...pair, strategy: [1.0000001, 0, 0] },
+    "decoded",
+  )!;
+  assert.equal(tolerated.pureSwitchBasis, undefined);
+  assert.equal(
+    tolerated.actions[0].fixedIncomingShareDeltaPpIfForced,
+    undefined,
+  );
+});
