@@ -52,6 +52,14 @@ try {
       },
     });
   });
+  // This isolated UI has no CPU service either; the desktop scheduler is idle.
+  await page.route("**/api/compact", (r) => {
+    const { action } = r.request().postDataJSON();
+    if (action === "list")
+      return r.fulfill({ json: { entries: [], threads: 1, cap: 0, home: "" } });
+    if (action === "status") return r.fulfill({ json: { stage: "idle" } });
+    return r.abort();
+  });
   let precision,
     calls = 0;
   await page.route("**/api/analysis/resident-flop", (r) => {
