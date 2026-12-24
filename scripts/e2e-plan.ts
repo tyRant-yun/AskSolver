@@ -128,6 +128,7 @@ const compactAssistantTitles = [
   "compact assistant shows live model activity and stops cleanly",
   "compact assistant renders public SSE drafts but never treats them as final",
   "compact assistant copies only the presented answer and scoped evidence, including restored history",
+  "compact assistant settings and notebook stay usable with semantic toolbar icons",
 ];
 
 // Known external prerequisites, never an arbitrary skip annotation. When the

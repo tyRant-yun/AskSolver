@@ -1,0 +1,201 @@
+#rl-research-assistant .rl-notebook-page {
+  max-width: 760px;
+  margin: 0 auto;
+  display: grid;
+  gap: 11px;
+  min-width: 0;
+  color: var(--study-text);
+  & .rl-notebook-heading {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    padding: 2px 2px 3px;
+  }
+  & .rl-notebook-eyebrow {
+    font-size: 10px;
+    font-weight: 600;
+    color: var(--study-muted);
+    letter-spacing: 0.06em;
+  }
+  & h2 {
+    margin: 0;
+    font-size: 22px;
+    line-height: 1.3;
+    letter-spacing: -0.035em;
+  }
+  & .rl-notebook-chip {
+    background: var(--wash);
+    border: 1px solid var(--line);
+    color: var(--study-muted);
+    padding: 4px 9px;
+    border-radius: 999px;
+    font-size: 11px;
+    white-space: nowrap;
+  }
+  & .rl-notebook-chip[data-enabled="true"] {
+    color: var(--coach-fg);
+    background: var(--coach-bg);
+    border-color: var(--coach-border);
+  }
+  & .rl-notebook-summary {
+    display: grid;
+    gap: 10px;
+    padding: 12px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--study-panel);
+    & > div:first-child {
+      display: grid;
+      gap: 3px;
+      min-width: 0;
+    }
+    & small {
+      color: var(--study-muted);
+      font-size: 11px;
+    }
+    & strong {
+      color: var(--study-text);
+      font-size: 12px;
+      font-weight: 600;
+      overflow-wrap: anywhere;
+      word-break: break-word;
+    }
+  }
+  & .rl-notebook-actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 7px;
+    justify-content: space-between;
+    align-items: center;
+    & button {
+      height: 32px;
+    }
+  }
+  & .rl-notebook-grid,
+  & .rl-notebook-history {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    min-width: 0;
+    align-content: start;
+  }
+  & fieldset.rl-notebook-card {
+    background: var(--study-panel);
+    margin: 0;
+    padding: 12px;
+    border-radius: 12px;
+    & legend {
+      color: var(--study-text);
+      padding: 0 5px;
+      font-size: 13px;
+      font-weight: 650;
+    }
+  }
+  & .rl-notebook-list {
+    gap: 5px;
+    max-height: 230px;
+    & button {
+      height: 54px;
+      padding: 7px 10px;
+      border-radius: 9px;
+      border-color: var(--line) !important;
+      background: var(--wash);
+      gap: 2px;
+      & strong {
+        font-size: 13px;
+        font-weight: 600;
+      }
+      & span {
+        font-size: 11px;
+      }
+      &[aria-current="true"] {
+        border-color: var(--coach-border) !important;
+        background: var(--coach-bg) !important;
+      }
+    }
+  }
+  & .rl-notebook-manage {
+    padding: 8px 11px;
+    background: var(--study-panel);
+    border: 1px solid var(--line);
+    border-radius: 10px;
+    min-width: 0;
+    & summary {
+      color: var(--study-text);
+      font-weight: 600;
+    }
+    &[open] > * + * {
+      margin-top: 9px;
+    }
+    & button[data-danger="true"] {
+      color: var(--hu-focus) !important;
+      border-color: currentColor !important;
+    }
+  }
+  & .rl-notebook-rename {
+    display: grid;
+    align-items: center;
+    gap: 6px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    & input {
+      min-width: 0;
+      box-sizing: border-box;
+    }
+  }
+  & .rl-notebook-switch {
+    display: flex;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 9px;
+    font-weight: 600;
+    margin: 0;
+    padding: 3px 0;
+    & input {
+      margin: 0;
+      flex: none;
+    }
+  }
+  & .rl-notebook-note,
+  & .rl-notebook-empty,
+  & .rl-notebook-rules {
+    margin: 0;
+    font-size: 11px;
+    line-height: 1.6;
+    color: var(--study-muted);
+  }
+  & textarea {
+    box-sizing: border-box;
+    width: 100%;
+    height: 105px;
+    min-height: 65px;
+    resize: vertical;
+    border-radius: 8px;
+  }
+  & .rl-notebook-rules {
+    padding: 0 2px;
+    & summary {
+      color: var(--study-muted);
+      font-size: 11px;
+    }
+  }
+  & .rl-notebook-alert {
+    background: var(--coach-bg);
+    border-radius: 8px;
+    padding: 9px;
+    color: var(--coach-fg);
+  }
+}
+@container assistant (min-width: 660px) {
+  #rl-research-assistant .rl-notebook-page {
+    & .rl-notebook-summary {
+      grid-template-columns: minmax(0, 1fr) auto;
+      align-items: center;
+    }
+    & .rl-notebook-grid {
+      grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+      align-items: start;
+      gap: 12px;
+    }
+  }
+}

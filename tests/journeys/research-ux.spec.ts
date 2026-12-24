@@ -1114,3 +1114,159 @@ browserTest(
     expect(requests).toBe(2);
   },
 );
+
+browserTest(
+  "compact assistant settings and notebook stay usable with semantic toolbar icons",
+  async ({ page }, testInfo) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    let requests = 0;
+    let tests = 0;
+    await page.route("**/api/research/profiles", async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.action !== "test") return route.continue();
+      expect(body.config.provider).toBe("compatible");
+      expect(body.config.endpoint).toBe(
+        "http://127.0.0.1:61235/chat/completions",
+      );
+      expect(body.config.key).toBe("");
+      tests++;
+      await route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify({ ok: true, data: { connected: true } }),
+      });
+    });
+    await page.route("**/api/research/agent", async (route) => {
+      const request = route.request().postDataJSON();
+      if (request.action) return route.continue();
+      requests++;
+      await route.fulfill({
+        contentType: "application/x-ndjson",
+        body:
+          JSON.stringify({
+            type: "done",
+            result: {
+              answer: "这是本地界面验收用的回答，不是模型实测结果。",
+              context: "本机 UI 夹具",
+            },
+          }) + "\n",
+      });
+    });
+    const panel = page.locator("#rl-research-assistant");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto("/solver/real?new=1");
+    await button("AI 研究助手").click();
+    await button("模型设置").click();
+    const provider = page.getByLabel("服务商", { exact: true });
+    const model = page.locator(".rl-profile-fields input[maxlength='128']");
+    const endpoint = page.locator(".rl-agent-profiles input[type='url']");
+    await provider.selectOption("deepseek");
+    await model.fill("deepseek-v4-pro");
+    await page.getByLabel("研究预算", { exact: true }).selectOption("standard");
+    await expect(page.getByLabel("推理强度", { exact: true })).toHaveValue(
+      "high",
+    );
+    await expect(endpoint).toHaveAttribute("readonly", "");
+    await expect(button("记住并设为默认")).toBeInViewport();
+    await panel.screenshot({
+      path: testInfo.outputPath("settings-desktop.png"),
+    });
+    await page.setViewportSize({ width: 900, height: 800 });
+    await panel.screenshot({
+      path: testInfo.outputPath("settings-narrow.png"),
+    });
+    await provider.selectOption("compatible");
+    await model.fill("scripted-settings-ui");
+    await endpoint.fill("http://127.0.0.1:61235/chat/completions");
+    const key = page.locator(".rl-agent-profiles input[type=password]");
+    await key.fill("synthetic-local-key-not-real");
+    await button("清除密钥").click();
+    await expect(key).toHaveValue("");
+    const save = button("记住并设为默认");
+    if (await save.isEnabled()) {
+      await save.click();
+      await expect(button("更新并设为默认")).toBeVisible();
+      await expect(
+        page.getByLabel("模型配置", { exact: true }),
+      ).not.toHaveValue("");
+    }
+    await button("测试连接").click();
+    await expect(page.getByText(/连接成功，已收到模型回复/)).toBeVisible();
+    expect(tests).toBe(1);
+    await button("返回问答").click();
+    const input = page.getByRole("textbox", { name: "研究问题", exact: true });
+    await input.fill("界面验收会话");
+    await input.press("Enter");
+    await expect(
+      page.getByText("这是本地界面验收用的回答，不是模型实测结果。", {
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(button("复制回答")).toBeVisible();
+    await expect(page.getByText(/界面验收会话.*已保存/)).toBeVisible();
+    await button("会话与记忆").click();
+    await page
+      .getByRole("textbox", { name: "偏好笔记", exact: true })
+      .fill("中文解释策略，金额统一用 bb。");
+    await button("保存记忆").click();
+    await page.getByRole("checkbox", { name: "使用偏好记忆" }).check();
+    await panel.screenshot({
+      path: testInfo.outputPath("notebook-narrow.png"),
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await panel.screenshot({
+      path: testInfo.outputPath("notebook-desktop.png"),
+    });
+    await button("返回对话").click();
+    await expect(button("复制回答")).toBeVisible();
+    const settings = button("模型设置");
+    await expect(settings.locator("svg")).toHaveCount(1);
+    await expect(settings).toHaveAttribute("title", "模型设置");
+    const dock = button("靠右");
+    await expect(dock.locator("svg")).toHaveCount(1);
+    await dock.click();
+    await expect(button("浮动")).toHaveAttribute("aria-pressed", "true");
+    await button("浮动").click();
+    await expect(button("靠右")).toHaveAttribute("aria-pressed", "false");
+    await settings.click();
+    await expect(model).toHaveValue("scripted-settings-ui");
+    await expect(endpoint).toHaveValue(
+      "http://127.0.0.1:61235/chat/completions",
+    );
+    await button("返回问答").click();
+    await button("会话与记忆").click();
+    await expect(
+      page.getByRole("textbox", { name: "偏好笔记", exact: true }),
+    ).toHaveValue("中文解释策略，金额统一用 bb。");
+    await expect(
+      page.getByRole("checkbox", { name: "使用偏好记忆" }),
+    ).toBeChecked();
+    await page.getByText("管理当前会话", { exact: true }).click();
+    await expect(
+      page.getByRole("textbox", { name: "会话标题", exact: true }),
+    ).toHaveValue("界面验收会话");
+    await button("删除会话").click();
+    await expect(button("确认删除")).toBeVisible();
+    await button("保留会话").click();
+    await expect(
+      page.getByRole("button", { name: "界面验收会话" }),
+    ).toBeVisible();
+    await button("返回对话").click();
+    await page.setViewportSize({ width: 390, height: 844 });
+    await button("模型设置").press("Enter");
+    await expect(button("返回问答")).toBeVisible();
+    expect(
+      await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+    ).toBeTruthy();
+    await panel.screenshot({
+      path: testInfo.outputPath("settings-mobile.png"),
+    });
+    await button("返回问答").press("Enter");
+    await expect(button("复制回答")).toBeVisible();
+    expect(requests).toBe(1);
+  },
+);
