@@ -238,3 +238,28 @@ and actualDeltaPp (achieved minus reference). The target's tolerance is not
 invented. An unlocked metric is a re-evaluation of the same derived strategy
 without the constraint, not a fresh unrestricted solve. Missing numbers remain
 null; the matching historical examples are not live evidence.
+
+Ledger evidence (v1): request node.inspect with includeLedger:true for an
+explicit node. The ordinary node query retains its fast path. Current-view
+evidence supplies ledgerFacts using the same authenticated archive navigator as
+the product workbench; physical-card paths are traversed once, reusing the
+already-read destination node. The original complete action history, street
+commitments (seat order OOP/IP), cumulative commitments relative to the study,
+pot and remaining stacks are not inferred from frequencies or EV. Pot balances
+are checked against cumulative changes from the study root. Inconsistent
+commitments or menu arithmetic suppress derived amounts; missing stack metadata
+means remaining stacks and SPR stay unknown.
+
+The exact recorded bet/raise is a street-total-to amount. Additional chips =
+to amount minus own street commitment. Outstanding = max(opponent commitment
+minus own, 0). Archived Call matches that outstanding commitment. For a
+raise, size = (additional minus outstanding) / (current pot + outstanding);
+for a first bet the outstanding is zero and the denominator is the current pot.
+The same formula formats the product's action label. The nominal action's
+all-in status requires verified remaining-stack metadata (except check/fold).
+currentRemainingStackToPot = min(remaining stacks) / current pot. streetStartSpr
+uses the actual study street-start root or the most recent dealt-street
+snapshot; it is not recomputed using a facing-bet pot. The value and the actual
+call/raise menu are model evidence, not a new solve, nor proof of unrestricted
+legal action completeness. Chance/terminal nodes do not supply a decision
+recommendation or a terminal payout estimate.

@@ -2,6 +2,7 @@ import { z } from "zod";
 import { domainAssumptions } from "./research-assumptions.ts";
 import { cardFacts, handCardFacts } from "./research-card-facts.ts";
 import { nodeMetricFacts, comboMetricFacts } from "./research-metric-facts.ts";
+import { ledgerFacts } from "./research-ledger.ts";
 const frequencies = z.array(z.number()).nullable();
 const value = z.number().nullable();
 export const tutorReply = z.discriminatedUnion("ok", [
@@ -27,6 +28,7 @@ export const tutorReply = z.discriminatedUnion("ok", [
         })
         .optional(),
       metricFacts: nodeMetricFacts.optional(),
+      ledgerFacts: ledgerFacts.optional(),
       comboMetricFacts: comboMetricFacts.nullish(),
       cardFacts: cardFacts.optional(),
       handCardFacts: handCardFacts.optional(),

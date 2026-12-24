@@ -118,10 +118,16 @@ export function viewEvidence(reader: Reader) {
       studyId,
       path,
       combo || hand ? seat : undefined,
+      true,
     );
     const rootPotBb = node.metricFacts.quality.rootPotBb;
-    const line: string[] = [];
-    for (const [i, step] of path.entries()) {
+    const line: string[] = node.ledgerFacts?.history.map(step=>
+      step.kind==="deal" ? ("发牌 " + step.card) :
+        (step.actor===0?"OOP ":"IP ")+format(step.action),
+    )??[];
+    // Legacy/mock readers can omit the optional ledger. Actual archived
+    // readers use the single authenticated walk, including the line.
+    if(!node.ledgerFacts) for (const [i, step] of path.entries()) {
       if (typeof step === "string") {
         line.push("发牌 " + step);
         continue;
@@ -165,6 +171,7 @@ export function viewEvidence(reader: Reader) {
       assumptions: node.assumptions,
       combo: row,
       metricFacts: node.metricFacts,
+      ledgerFacts: node.ledgerFacts,
       comboMetricFacts: row ? comboMetricsEvidence(node, seat, row, node.lockReference.encoding) : undefined,
       cardFacts: row ? comboCardFacts(node, seat, row) : undefined,
       handCardFacts: hand && !combo && report ? classCardFacts(node, seat, hand, report.rows) : undefined,

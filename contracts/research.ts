@@ -73,7 +73,7 @@ export const operations = {
       limit: z.number().int().min(1).max(100).optional(),
     })
     .strict(),
-  "node.inspect": z.object(node).strict(),
+  "node.inspect": z.strictObject({...node, includeLedger:z.boolean().optional()}),
   "node.locate": z.strictObject(node),
   "view.current": z.strictObject({}),
   "view.show": z.strictObject({
