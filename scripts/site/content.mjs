@@ -17,8 +17,8 @@ export const release = {
   manualInstall: false,
   signed: false,
 };
-export const base = "https://tyrant-yun.github.io/asksolver/";
-export const repo = "https://github.com/tyRant-yun/asksolver";
+export const base = "https://tyrant-yun.github.io/AskSolver/";
+export const repo = "https://github.com/tyRant-yun/AskSolver";
 
 export const agentGuide = repo + "/blob/" + release.tag + "/INSTALL-AGENT.md";
 export const skillFile = release.skill;

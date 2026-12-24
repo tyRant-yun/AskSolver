@@ -299,7 +299,7 @@ internal sealed class IndependentCpuDesktop : Form {
 #if RIVERLINE_UPDATES
             if (probeHome == null)
 #endif
-                MessageBox.Show("未检测到 Microsoft Edge WebView2 运行时。请安装微软 WebView2 Evergreen x64 后重新打开，或从 AskSolver 发布页下载文件名含 offline 的完整离线版。\n\nhttps://github.com/tyRant-yun/asksolver/releases/latest",
+                MessageBox.Show("未检测到 Microsoft Edge WebView2 运行时。请安装微软 WebView2 Evergreen x64 后重新打开，或从 AskSolver 发布页下载文件名含 offline 的完整离线版。\n\nhttps://github.com/tyRant-yun/AskSolver/releases/latest",
                     "AskSolver · 需要 WebView2", MessageBoxButtons.OK, MessageBoxIcon.Information);
             throw new FileNotFoundException("WebView2 runtime required.");
         }

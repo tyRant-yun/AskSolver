@@ -1,6 +1,6 @@
 # Windows 桌面更新与回退
 
-适用于 `desktop/pack-compact-trial.ps1` 的 Windows x64 客户端。新的自动更新通道由公开仓库 [tyRant-yun/asksolver](https://github.com/tyRant-yun/asksolver/releases) 分发。浏览器样稿、旧试用包和 Preview 4 都没有此更新能力。首次需手动安装带更新公钥的完整客户端。首次启用的客户端从序号 1 开始。
+适用于 `desktop/pack-compact-trial.ps1` 的 Windows x64 客户端。新的自动更新通道由公开仓库 [tyRant-yun/AskSolver](https://github.com/tyRant-yun/AskSolver/releases) 分发。浏览器样稿、旧试用包和 Preview 4 都没有此更新能力。首次需手动安装带更新公钥的完整客户端。首次启用的客户端从序号 1 开始。
 
 ## 用户操作
 
@@ -37,7 +37,7 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 
 ```powershell
 node desktop/update-release.mjs verify $PublicPem $Sequence $OutputFolder $ReleaseTag
-gh release view $ReleaseTag --repo tyRant-yun/asksolver --json isDraft,assets
+gh release view $ReleaseTag --repo tyRant-yun/AskSolver --json isDraft,assets
 ```
 
 5. 在隔离环境中确认已支持此通道的旧版能发现更新提示、下载并启动新版。先用新版打开旧版写入的研究、草稿和工作区，再用新版写入这些数据，回退并用旧版打开。记录旧版、新版、更新序号和结果。签名校验、兼容性验收和草稿附件核对全部通过后，才可在已获发布授权的情况下公开正式版。公开后回下载验证，再更新官网与 README。

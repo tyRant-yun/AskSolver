@@ -4,32 +4,32 @@
 
 ## Use AskSolver
 
-- [Install AskSolver and its skill](https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
-- [Research skill](https://github.com/tyRant-yun/asksolver/blob/main/skills/asksolver-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/asksolver/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
+- [Install AskSolver and its skill](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
+- [Research skill](https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
 
-- [中文官网](https://tyrant-yun.github.io/asksolver/): Interactive river example, bet sizes and workbench demo.
-- [English overview](https://tyrant-yun.github.io/asksolver/en/): Product scope and download.
-- [Windows setup](https://tyrant-yun.github.io/asksolver/en/windows/): Verify the EXE, update, work offline and roll back.
-- [河牌教程](https://tyrant-yun.github.io/asksolver/quick-start/): Exact input ranges for a first solve.
-- [River tutorial](https://tyrant-yun.github.io/asksolver/en/quick-start/): AA and QQ versus KK, with Chinese UI labels.
-- [使用与排错](https://github.com/tyRant-yun/asksolver/blob/main/docs/user/README.md): CPU, GPU Beta, EV, study recovery.
-- [Performance evidence](https://tyrant-yun.github.io/asksolver/en/performance/): Solver timings and S3 storage trade-offs. Measurements exclude desktop UI time.
-- [Published release](https://github.com/tyRant-yun/asksolver/releases/latest): Stable Windows release, checksums and release-specific limitations.
+- [中文官网](https://tyrant-yun.github.io/AskSolver/): Interactive river example, bet sizes and workbench demo.
+- [English overview](https://tyrant-yun.github.io/AskSolver/en/): Product scope and download.
+- [Windows setup](https://tyrant-yun.github.io/AskSolver/en/windows/): Verify the EXE, update, work offline and roll back.
+- [河牌教程](https://tyrant-yun.github.io/AskSolver/quick-start/): Exact input ranges for a first solve.
+- [River tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/): AA and QQ versus KK, with Chinese UI labels.
+- [使用与排错](https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md): CPU, GPU Beta, EV, study recovery.
+- [Performance evidence](https://tyrant-yun.github.io/AskSolver/en/performance/): Solver timings and S3 storage trade-offs. Measurements exclude desktop UI time.
+- [Published release](https://github.com/tyRant-yun/AskSolver/releases/latest): Stable Windows release, checksums and release-specific limitations.
 
 ## Read the repository
 
-- [Repository instructions](https://github.com/tyRant-yun/asksolver/blob/main/AGENTS.md): Working agreements for contributors and agents.
-- [Component map](https://github.com/tyRant-yun/asksolver/blob/main/docs/current-status.md): Separate the current source tree, shipped workers, historical experiments and screenshots.
-- [Task to code map](https://github.com/tyRant-yun/asksolver/blob/main/docs/source-map.md): UI, runtime, contracts and targeted checks.
-- [Local development](https://github.com/tyRant-yun/asksolver/blob/main/CONTRIBUTING.md): Prerequisites and commands.
-- [Study input](https://github.com/tyRant-yun/asksolver/blob/main/src/modules/analysis/StudyEditor.tsx): Ranges, action tree and device selection.
-- [Desktop CPU pin](https://github.com/tyRant-yun/asksolver/blob/main/contracts/solver/compact-worker.json): Compact CPU source identity.
-- [Desktop GPU pin](https://github.com/tyRant-yun/asksolver/blob/main/contracts/solver/resident-worker.json): Resident GPU worker and evaluation identity.
-- [Snapshot lock](https://github.com/tyRant-yun/asksolver/blob/main/components.lock.json): Pinned components for source builds.
-- [Documentation](https://github.com/tyRant-yun/asksolver/blob/main/docs/README.md): Navigation and release workflows.
+- [Repository instructions](https://github.com/tyRant-yun/AskSolver/blob/main/AGENTS.md): Working agreements for contributors and agents.
+- [Component map](https://github.com/tyRant-yun/AskSolver/blob/main/docs/current-status.md): Separate the current source tree, shipped workers, historical experiments and screenshots.
+- [Task to code map](https://github.com/tyRant-yun/AskSolver/blob/main/docs/source-map.md): UI, runtime, contracts and targeted checks.
+- [Local development](https://github.com/tyRant-yun/AskSolver/blob/main/CONTRIBUTING.md): Prerequisites and commands.
+- [Study input](https://github.com/tyRant-yun/AskSolver/blob/main/src/modules/analysis/StudyEditor.tsx): Ranges, action tree and device selection.
+- [Desktop CPU pin](https://github.com/tyRant-yun/AskSolver/blob/main/contracts/solver/compact-worker.json): Compact CPU source identity.
+- [Desktop GPU pin](https://github.com/tyRant-yun/AskSolver/blob/main/contracts/solver/resident-worker.json): Resident GPU worker and evaluation identity.
+- [Snapshot lock](https://github.com/tyRant-yun/AskSolver/blob/main/components.lock.json): Pinned components for source builds.
+- [Documentation](https://github.com/tyRant-yun/AskSolver/blob/main/docs/README.md): Navigation and release workflows.
 
 ## Optional
 
-- [Historical evidence](https://github.com/tyRant-yun/asksolver/blob/main/docs/task-packs/README.md): Dated task reports, scoped to their recorded builds.
-- [Solver](https://github.com/tyRant-yun/asksolver-core): Algorithms and native storage formats.
-- [Bot](https://github.com/tyRant-yun/asksolver-bot): Practice opponents and strategy packages.
+- [Historical evidence](https://github.com/tyRant-yun/AskSolver/blob/main/docs/task-packs/README.md): Dated task reports, scoped to their recorded builds.
+- [Solver](https://github.com/tyRant-yun/AskSolver-Core): Algorithms and native storage formats.
+- [Bot](https://github.com/tyRant-yun/AskSolver-Bot): Practice opponents and strategy packages.

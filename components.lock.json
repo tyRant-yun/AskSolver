@@ -2,7 +2,7 @@
   "schema": "asksolver-components/1",
   "components": {
     "bot": {
-      "repository": "https://github.com/tyRant-yun/asksolver-bot",
+      "repository": "https://github.com/tyRant-yun/AskSolver-Bot",
       "commit": "dc4824d29d6253a3a16bdfa1d5a9c830743ac8d4",
       "ownership": "canonical-source-with-pinned-product-snapshot",
       "files": [
@@ -29,7 +29,7 @@
       ]
     },
     "solver": {
-      "repository": "https://github.com/tyRant-yun/asksolver-core",
+      "repository": "https://github.com/tyRant-yun/AskSolver-Core",
       "commit": "2b5ab132af8bd1a4ec2d4a75ed477c1033f862eb",
       "ownership": "canonical-source-with-pinned-product-snapshot",
       "files": [
@@ -556,7 +556,7 @@
       ]
     },
     "sixmax": {
-      "repository": "https://github.com/tyRant-yun/asksolver-bot",
+      "repository": "https://github.com/tyRant-yun/AskSolver-Bot",
       "commit": "452d624b56d149c0e402e38c5f10a42f678c849b",
       "ownership": "canonical-source-with-pinned-product-snapshot",
       "files": [
@@ -648,7 +648,7 @@
       ]
     },
     "huReferenceBot": {
-      "repository": "https://github.com/tyRant-yun/asksolver-bot",
+      "repository": "https://github.com/tyRant-yun/AskSolver-Bot",
       "commit": "4f70442b31c416b618a4b37a223524f46be532b8",
       "ownership": "canonical-source-with-pinned-product-snapshot",
       "files": [
@@ -710,7 +710,7 @@
       ]
     },
     "huSngReferenceBot": {
-      "repository": "https://github.com/tyRant-yun/asksolver-bot",
+      "repository": "https://github.com/tyRant-yun/AskSolver-Bot",
       "commit": "ec8ed0de50dd759b45ac35887b35167ce6f6a232",
       "ownership": "canonical-source-with-pinned-product-snapshot",
       "files": [
@@ -802,7 +802,7 @@
       ]
     },
     "huPriceReferenceBot": {
-      "repository": "https://github.com/tyRant-yun/asksolver-bot",
+      "repository": "https://github.com/tyRant-yun/AskSolver-Bot",
       "commit": "154a1c1b61f6600ce23fd307622865841be9d6c2",
       "ownership": "canonical-source-with-pinned-product-snapshot",
       "files": [
@@ -904,7 +904,7 @@
       ]
     },
     "policyCore": {
-      "repository": "https://github.com/tyRant-yun/asksolver-bot",
+      "repository": "https://github.com/tyRant-yun/AskSolver-Bot",
       "commit": "4391643b49216757a63906521dc48a74ebefe4bc",
       "ownership": "canonical-source-with-pinned-product-snapshot",
       "files": [

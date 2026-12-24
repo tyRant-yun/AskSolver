@@ -4,9 +4,9 @@
 
 | 仓库 | 权威职责 | 不接管 |
 | --- | --- | --- |
-| [asksolver-core](https://github.com/tyRant-yun/asksolver-core) | 算法、CPU/GPU优化、benchmark、数值核、原生解格式、计算/取消/质量/节点查询、策略生成与导出工具 | UI、工作区、用户牌谱和 Bot 行为选择 |
-| [asksolver-bot](https://github.com/tyRant-yun/asksolver-bot) | 策略数据的目录/版本/来源/覆盖、翻前表与预制包组织、供研究和 Bot 共用的读取、Bot运行/适配/强度评估 | 产品页面和用户数据库、Solver 原生数值格式 |
-| [asksolver](https://github.com/tyRant-yun/asksolver) | [官网、历史包与统一发行流程](site-release.md)、产品组织、用户旅程、设计、功能模块、规则/金额映射、业务作业、权限、工作区与用户数据 | 第二套求解算法或偷偷改变策略包来源/质量 |
+| [AskSolver-Core](https://github.com/tyRant-yun/AskSolver-Core) | 算法、CPU/GPU优化、benchmark、数值核、原生解格式、计算/取消/质量/节点查询、策略生成与导出工具 | UI、工作区、用户牌谱和 Bot 行为选择 |
+| [AskSolver-Bot](https://github.com/tyRant-yun/AskSolver-Bot) | 策略数据的目录/版本/来源/覆盖、翻前表与预制包组织、供研究和 Bot 共用的读取、Bot运行/适配/强度评估 | 产品页面和用户数据库、Solver 原生数值格式 |
+| [AskSolver](https://github.com/tyRant-yun/AskSolver) | [官网、历史包与统一发行流程](site-release.md)、产品组织、用户旅程、设计、功能模块、规则/金额映射、业务作业、权限、工作区与用户数据 | 第二套求解算法或偷偷改变策略包来源/质量 |
 
 ## 策略库独立于运行 Bot
 
