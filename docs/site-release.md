@@ -59,3 +59,9 @@ git diff --check
 
 - 2026-12-24：下线带 Riverline 标志的旧完整截图和两部影片，保留无旧品牌的真实矩阵裁图、组合详情和现有跟注/弃牌频率。功能卡片改用文字，主页转向双语快速上手指南。未重新录制、修图或计算。
 - 历史媒体完整保留于 [旧站快照 `426064f`](https://github.com/tyRant-yun/AskSolver/tree/426064f72a45170ffbd13f2112394b722554fd32/site/media)，不再部署在当前官网。恢复视频时应同时恢复对应真实版本证据、字幕及 VideoObject 结构化数据。
+
+### 首页与当前源码证据
+
+首页由 `scripts/site/home.mjs` 生成，中文和英文共享模板，视觉样式集中在 `site/home.css`。`site/media/workbench.webp`、`site/media/evidence-panel.webp` 来自正式 `/solver/real` 界面和现有教学解；`site/media/workbench-evidence.json` 记录源码提交、档案、行动线、工具数值和回放限制。展示的是当前主线的本机工具回执，不是模型在线演示、新解算或已发行安装包。更换截图必须同期更新证据并实际渲染验收。
+
+社交分享图更新后运行 `node scripts/site/build-share-cards.mjs`，再重建静态网站；分享图 URL 使用图片内容哈希。

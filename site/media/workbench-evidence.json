@@ -1,0 +1,43 @@
+{
+  "build": {
+    "id": "2026-12-24T04:01:17.281Z",
+    "productCommit": "cf4683e9438d802b6d577439ce119e728cc279db",
+    "uiTree": "6937b09da84491ce64144a5f2a7f584b4ce342bc",
+    "dirty": false
+  },
+  "studyId": "d21fd24a23cd5b0c175d5cacbb29d91f450663a9589280f22854d299f622902e",
+  "path": [],
+  "board": [
+    "9c",
+    "6s",
+    "2d",
+    "Ac",
+    "3h"
+  ],
+  "potBb": 22.5,
+  "scope": "complete-subtree",
+  "mode": "equilibrium",
+  "combo": "7h7s",
+  "seat": 0,
+  "reachBasis": "study-root",
+  "actions": [
+    "check",
+    "bet-to:1688"
+  ],
+  "rangeFrequencies": [
+    0.5984578465252869,
+    0.40154215347471317
+  ],
+  "comboStrategy": [
+    0.9811262659764318,
+    0.018873734023568234
+  ],
+  "actionEv": [
+    11.038283526148806,
+    8.50414609094732
+  ],
+  "ev": 10.990454890217642,
+  "eq": 0.5865145379799822,
+  "restrictedHalfNashConvPctPot": 0.9196933327041437,
+  "provenance": "Existing educational Node Lock archive; local combo.inspect from the production route, no new solve or live LLM. Screenshot uses notebook replay of receipt."
+}

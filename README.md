@@ -1,117 +1,117 @@
 <div align="center">
-
-<img src="site/media/asksolver.svg" alt="" width="48">
+<img src="site/media/asksolver.svg" alt="AskSolver" width="72">
 
 # AskSolver
 
 **Ask. Solve. Understand.**
 
-AskSolver 是以本地 Solver 为计算基础、以 AI 为研究入口的扑克学习与研究平台。
+以本地 Solver 为计算基础、以 AI 为研究入口的德州扑克工作台。按自己的范围与行动树求解，读懂每手牌的策略，并把对手偏差变成可复查的实验。
 
-[**下载 Windows v0.3.2**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) · [让 AI 安装](#安装) · [第一次求解](https://tyrant-yun.github.io/AskSolver/quick-start/) · [官网](https://tyrant-yun.github.io/AskSolver/) · [English](README.en.md)
+[**下载 Windows v0.3.2**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) · [官网](https://tyrant-yun.github.io/AskSolver/) · [第一次求解](https://tyrant-yun.github.io/AskSolver/quick-start/) · [接入 AI](#接入-ai) · [English](README.en.md)
 
-Windows 11 x64 · CPU 可独立运行 · NVIDIA GPU 可选 · 仅供离桌研究与练习
+Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与练习
 
 </div>
 
-![在 Q♠ 8♥ 4♦ 上选中 7♠7♥。左侧助手读取当前组合，右侧显示 BB 全范围与单手的行动频率和 EV](docs/media/v0.2.0/shared.png)
+[![AskSolver 当前真实工作台：策略矩阵、组合和本机证据](site/media/workbench.webp)](site/media/workbench.webp)
 
-[下载 22 秒视图同步录屏 · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [查看完整策略矩阵](docs/media/v0.2.0/flop-77.png) · [本版更新](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2)
+*当前 main 源码界面、真实教学归档的只读回放。[核对本机回执](site/media/workbench-evidence.json)；不是实时模型回复，亦不是 v0.3.2 已发布包的界面承诺。*
 
-## 拿着 77，小注和大注差多少？
+## 你可以用它做什么？
 
-六人桌，起手 100 bb。BTN 开到 2.5 bb，你在 BB 拿 **7♠7♥**，3-bet 到 11 bb，BTN 跟注。翻牌 **Q♠ 8♥ 4♦**，底池 22.5 bb，双方还剩 89 bb。
+| 研究问题 | AskSolver 的能力 |
+| :--- | :--- |
+| 我想研究自己的范围和尺度 | 范围编辑器、组合权重、单挑翻后建树、下注与加注配置、资源预检、本地存档 |
+| 这手牌为什么过牌或下注？ | 策略矩阵、实体组合、行动频率、权益与 EV、阻挡效应、策略分组 |
+| 换一张公共牌或行动，会怎样？ | 行动线、发牌分支和公共牌报告；按实际存档覆盖进行查询 |
+| 对手有偏差，如何调整？ | 可重建河牌节点的 Node Lock、预检与重解、原解与派生解对照 |
+| 能不能让 Agent 帮我研究？ | 内置 API 模型或外部 Skill、CLI / MCP，共用本地研究服务与权限 |
 
-在矩阵中选中 **77**，再点 **7♠7♥**。这份解里，BB 全范围最常下大注，单看这手牌却有 **92.2%** 的时候下小注。
+**研究不是让 AI 猜一个 GTO 答案。** 我们希望用户能够提出问题、从真实 Solver 结果获得证据，再决定是否需要改变条件重新求解。数值由具体档案、节点、组合和单位限定；AI 解读可能出错，仍需核对计算结果。
 
-| BB 行动 | 全范围频率 | 7♠7♥ 频率 | 7♠7♥ 行动 EV |
-| --- | ---: | ---: | ---: |
-| 过牌 | 1.9% | 1.3% | 3.9474 bb |
-| 下注 5.63 bb | 40.1% | **92.2%** | 3.9656 bb |
-| 下注 16.88 bb | 58.0% | 6.6% | 3.9618 bb |
+## 两个实际研究问题
 
-用未取整的数值计算，两档下注的 EV 只差约 **0.0037 bb**。光看频率，很容易高估换一个尺度的代价。这里用的是手工选定的教学范围，换一组范围或尺度，结果也可能改变。[复现这手牌，查看范围、行动树和精度](docs/examples/bb-77.md)
+### 01 · 全范围和单手会有不同的策略
 
-### 选中一手牌，接着问 AI
+上图为独立河牌锁定派生档：9♣ 6♠ 2♦ A♣ 3♥，底池 22.5 bb。选中 OOP 的 7♥7♠ 后：
 
-> 这里为什么更常下小注？换成 7♠7♦，两档下注的频率和 EV 怎么变？如果双方都过牌，帮我打开转牌报告。
+| 行动 | OOP 全范围 | 7♥7♠ | 本手行动 EV |
+| :--- | ---: | ---: | ---: |
+| 下注 16.88 bb | 40.2% | 1.9% | 8.504 bb |
+| 过牌 | 59.8% | **98.1%** | 11.038 bb |
 
-点击 **AI 研究助手** 悬浮球，就能核对当前手牌和节点数据。切换组合后，7♠7♦ 的小注频率变为 **77.2%**。继续沿「过牌 → 过牌」查看公共牌报告，可以比较 49 张候选转牌上双方范围的表现。报告按范围统计，指定 7♠7♥ 后要另计手牌阻断。
+固定该解的后续策略，两个行动的 EV 差为 **2.534137 bb**。数据来自真实本机回执，范围权重、策略混频和行动 EV 不能混成同一个概念。
 
-![双方过牌后的公共牌报告。每一列对应一张候选转牌，显示 BB 过牌和下注的比例](docs/media/v0.2.0/report.png)
+另一个完整可复现的 [BB77 翻牌案例](docs/examples/bb-77.md) 中，两档下注频率差异明显，但 EV 只差约 0.0037 bb。这个对照说明为什么不能只看策略矩阵的颜色判断决策代价。
 
-### 对手多弃牌 10 个百分点，我应该多下注吗？
+### 02 · 对手多弃牌 10 个百分点后，我该如何调整？
 
-换一个独立的河牌局面 **J♠ 7♦ 2♣ 9♥ 4♠**。底池 20 bb，双方还剩 80 bb。用 **Node Lock** 调高后行动方（IP）面对 15 bb 下注的弃牌率，从先行动方（OOP）下注之前重新求解。
+独立教学案例：J♠ 7♦ 2♣ 9♥ 4♠，底池 20 bb，有效后手 80 bb。将 IP 面对 75% 底池下注的弃牌率按原到达权重调高 10 个百分点，从 OOP 首注之前重算。
 
-| 指标 | 原解 | 锁定后 |
-| --- | ---: | ---: |
+| 指标 | 原解 | 派生解 |
+| :--- | ---: | ---: |
 | OOP 首注频率 | 22.482% | **52.012%** |
-| OOP 河牌起点范围 EV | 9.1804 bb | **9.6363 bb** |
-| IP 面对下注的弃牌率，按各自到达范围统计 | 45.433% | 53.529% |
+| OOP 起点范围 EV | 9.1804 bb | **9.6363 bb** |
+| IP 弃牌率（按原到达权重） | 45.433% | 55.433% |
+| IP 弃牌率（按各自到达权重） | 45.433% | 53.529% |
 
-**为什么实际只多弃了 8.096 个百分点？** 按原解的组合权重，锁定目标 55.433% 已达到。重算后，OOP 用来下注的牌变了，受卡牌阻断影响，IP 各组合面对下注的相对权重也会变。用新权重统计，弃牌率就是 53.529%。
+为什么目标多弃 10 个百分点，实际只多弃 8.096 个百分点？重算改变了行动组合与阻断关系，因此新到达权重下的弃牌率也变了。[完整实验、输入与局限](docs/examples/river-lock.md)
 
-![Node Lock 的观察根比较，显示原档、派生档和两者的 EV 与频率差](docs/media/v0.2.0/river-lock.png)
-
-当前版本支持可完整重建的河牌局部实验。实验起点之前的到达范围固定。[复现实验与检查结果](docs/examples/river-lock.md) · [查看派生策略](docs/media/v0.2.0/river-strategy.png)
+这里的 Node Lock 是河牌局部实验，窗口之前的到达范围固定，不代表从翻牌重新求得完整 GTO 均衡。
 
 ## 安装
 
-**让自己的 AI 安装。** 把这句话发给能下载文件、操作本机的 Agent。
+1. [下载标准 EXE（63.82 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe)，已装 Microsoft Edge WebView2 时使用。
+2. 缺少运行时或需要离线安装，选择[完整离线 EXE（358.48 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe)。两版功能相同。
+3. 核对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/SHA256.txt)，校验不一致时停止。EXE 未附 Windows 发布者签名，保留系统防护。
+4. 打开「研究」，从已有入门解或[河牌教程](https://tyrant-yun.github.io/AskSolver/quick-start/)开始。不需要模型 API 密钥。
+
+[安装、升级与回退](https://tyrant-yun.github.io/AskSolver/windows/) · [v0.3.2 更新说明](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2)
+
+## 接入 AI
+
+- **内置助手：** 点击研究助手，在「模型设置」配置 OpenAI、DeepSeek 或支持工具调用的兼容 API。可以读取当前研究、提出方案、规划计算，使用临时或持久会话。
+- **外部 Agent：** Codex、Claude Code 等具备本机命令或 MCP 的 Agent，通过同一套研究服务访问解库；先开启只读授权，再按需要共享当前节点和组合。计算、锁定与作业操作需相应权限。
+
+让具备本机操作能力的 Agent 安装：
 
 > 请按 https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
 
-[安装指南](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md) · [单独下载研究 Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip)
+[固定版本安装指南](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md) · [研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip) · [源码 CLI / MCP 合同](docs/research-agent.md)
 
-**自己安装。** 已装 Microsoft Edge WebView2 选标准版（63.82 MB）。缺少运行时或需要离线装机，选[完整离线版（358.48 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe)。两版功能相同。
+模型服务商可能收到研究数据、问题与会话上下文，临时会话不写入本机历史，但仍会向指定模型发送信息。手动研究与本地求解不依赖模型 API。模型不能提供未建行动的精确 EV，也不应将缺失数据按 0 解释。
 
-<details>
-<summary>文件校验与旧版升级</summary>
+## 支持边界与版本身份
 
-两版 EXE 均未附 Windows 发布者签名。保留系统防护，在下载目录运行以下命令，离线版请替换文件名。与 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/SHA256.txt) 同名条目比对，不符时停止。
+| 组件 | 当前可用范围 |
+| :--- | :--- |
+| CPU | 两人翻后，可从翻牌、转牌或河牌起算；存档模式和资源要求见计算面板 |
+| GPU Beta | 兼容 NVIDIA CUDA/NVML 的受支持翻牌起点，双人、无抽水、等有效后手；默认 FP32，资源不足时停止 |
+| Node Lock | 可重建河牌窗口；按精确或明确接受的解码参考计算受限均衡或固定策略回应 |
+| 研究档案 | 策略和报告取决于已求解节点、编码、到达范围与存储模式；未覆盖数据不补零 |
+| 最新源码 | 主线包含后续证据界面、工具回执身份验证和研究假设边界增强；v0.3.2 公开安装包尚未包含这些改变 |
 
-```powershell
-Get-FileHash .\AskSolver-0.3.2-win-x64.exe -Algorithm SHA256
-```
+**版本不要混用。** 公共发行、内核固定版本、主线源码和本机运行的 worker 是独立身份。[当前能力与版本证据](docs/current-status.md) · [CPU/GPU 性能及存档实测](https://tyrant-yun.github.io/AskSolver/performance/)
 
-v0.2.1 可在应用内下载签名更新。下载完成后关闭程序，再启动原 EXE 生效。[安装与回退](https://tyrant-yun.github.io/AskSolver/windows/)
+## 工程架构与参与开发
 
-</details>
-
-## 选择你的研究方式
-
-- **独立使用。** 打开「研究 → 打开入门解库」，点选矩阵里的手牌，沿行动线查看频率、权益和 EV。也可以在范围编辑器中设置双方范围，配置下注与加注尺度，预检资源后求解并保存。离线查解和求解都无需模型密钥。
-- **内置 AI。** 在悬浮球的「模型设置」配置服务商与密钥。可连续追问、新建或分叉会话、选择是否记住偏好。求解、锁定实验和取消作业都需在确认卡上操作。
-- **外部 Agent。** 通过[研究 Skill](skills/asksolver-research/SKILL.md) 和 [CLI 或 MCP](docs/research-agent.md) 接入。在「打开研究 → AI 接入」选择「只读」。回到解库页，点击 AI 悬浮球里的「共享当前视图」，Agent 就能跟随选牌。要让它切换画面，在「AI 接入」选择「进入 AI 演示」。预检和提交求解或锁定实验需要「读写与计算」权限。停止共享仍保留解库权限，在「AI 接入」选择「关闭」可撤销授权。
-
-云模型可能收到问题、范围和策略。普通会话在本机未加密保存。临时会话不写入历史，仍会向模型发送数据。请用 Solver 的实际读数核对 AI 的解释。
-
-## 求解与存档
-
-CPU 可从翻牌、转牌或河牌起算。NVIDIA GPU Beta 支持部分翻牌局面，运行前可预检显存。CPU 翻牌研究默认使用精简档，也可选标准档或完整档。
-
-上面的翻牌案例有 **395,892 个公共节点**。用 CPU 计算 220 轮后，存档复核的半 NashConv 为底池的 **0.0872%**，完整档占 **166.69 MB**。[硬件、保存耗时与存档精度实测](https://tyrant-yun.github.io/AskSolver/performance/)
-
-## 开发与贡献
-
-本仓维护桌面产品、研究服务、AI 和发行包。[Solver](https://github.com/tyRant-yun/AskSolver-Core) 维护求解算法与原生存档，[Bot](https://github.com/tyRant-yun/AskSolver-Bot) 维护练习对手。
-
-<details>
-<summary>桌面与两种 AI 如何调用求解器</summary>
+本仓是产品与研究服务；数值内核和训练对手各自独立。
 
 ```mermaid
-flowchart TD
-    App["桌面工作台"] --> Core["研究服务"]
-    Chat["内置助手"] --> Core
-    Agent["外部 Agent"] --> Tools["CLI / MCP"] --> Core
-    Core --> Model["范围与行动树"]
-    Core --> Data["解库与策略分析"]
-    Core --> Job["求解与 Node Lock 作业"]
-    Job --> CPU["CPU Solver"]
-    Job --> GPU["GPU Solver · Beta"]
+flowchart LR
+  A[桌面工作台] --> R[研究服务]
+  B[内置 AI] --> R
+  C[外部 Agent] --> D[CLI / MCP] --> R
+  R --> L[研究档案 / 策略查询]
+  R --> J[求解与受控实验作业]
+  J --> S[CPU Solver]
+  J --> G[GPU Solver Beta]
 ```
 
-</details>
+| 仓库 | 职责 |
+| :--- | :--- |
+| [AskSolver](https://github.com/tyRant-yun/AskSolver) | 产品、研究 API、AI 界面和发行 |
+| [AskSolver-Core](https://github.com/tyRant-yun/AskSolver-Core) | 求解算法、CUDA、存档格式与可复现基准 |
+| [AskSolver-Bot](https://github.com/tyRant-yun/AskSolver-Bot) | 练习对手、策略包及离线评测 |
 
-[文档](docs/README.md) · [开发启动](CONTRIBUTING.md) · [架构](docs/architecture.md) · [组件版本](docs/current-status.md) · [数据来源](docs/data-sources.md) · [AI 导航](llms.txt) · [反馈](https://github.com/tyRant-yun/AskSolver/issues/new/choose)
+[开发启动](CONTRIBUTING.md) · [文档索引](docs/README.md) · [架构](docs/architecture.md) · [源码地图](docs/source-map.md) · [数据来源](docs/data-sources.md) · [AI 导航](llms.txt) · [报告问题](https://github.com/tyRant-yun/AskSolver/issues/new/choose)
