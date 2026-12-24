@@ -9,6 +9,12 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "tests/solver/study-input-validation.test.ts":
+      "new drafts require physical inputs; both adapters fail closed",
+    "tests/solver/balanced-tree-preset.test.ts":
+      "balanced preset encodes identical ordinary raise caps and matched-pot sizes for CPU and GPU",
+    "tests/solver/resident-archive.test.ts":
+      "after freeze: publish only the selected encoding, keep RLP, distinguish open failure from encode failure",
     "tests/solver/cpu-timing-contract.test.mjs":
       "CPU bridge distinguishes native freeze from save and preserves measured timing fields",
     "desktop/test-release-delta-gate.mjs":
@@ -35,6 +41,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/research-jobs.test.ts":
+      "lost replies and aliases replay one durable job before new admission checks",
     "tests/solver/turn-budget.test.ts":
       "embedded multi-turn service scopes identical reads to this turn and rejects stale study receipts",
     "tests/solver/agent-local-fact.test.ts":
@@ -55,6 +63,8 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/product-locale.test.ts":
+      "all migrated messages have nonempty translations; malformed preferences preserve Chinese",
     "tests/solver/strategy-range-height.test.ts":
       "fresh and invalid preferences default to normalized; explicit modes win",
     "tests/solver/action-line-reach.test.ts":
