@@ -1,3 +1,4 @@
+import { brandIcon } from "../shared/brand";
 import {
   createContext,
   useContext,
@@ -67,7 +68,7 @@ export function ProductShell() {
           onClick={(event) => leave(event, "study")}
           className="product-brand"
         >
-          <img src="/asksolver.svg" alt="" />
+          <img src={brandIcon} alt="" />
           AskSolver
         </Link>
         <nav aria-label="主导航">

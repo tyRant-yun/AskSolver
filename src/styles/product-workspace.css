@@ -65,8 +65,8 @@
 }
 
 .product-brand img {
-  width: 24px;
-  height: 24px;
+  width: 32px;
+  height: 32px;
 }
 
 .product-header nav {
@@ -125,8 +125,8 @@
     font-size: 18px;
   }
   .product-brand img {
-    width: 21px;
-    height: 21px;
+    width: 28px;
+    height: 28px;
   }
 }
 

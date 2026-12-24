@@ -1,3 +1,4 @@
+import { brandIcon } from "../shared/brand";
 import { Component, lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { ErrorInfo, ReactNode } from 'react';
 import { Link, NavLink, Route, Routes, useBlocker, useLocation, useNavigate } from 'react-router-dom';
@@ -68,7 +69,7 @@ export function App() {
   const saveLabels = { loading: '正在载入', saving: '正在保存', saved: savedAt ? '已保存到本地' : '本地存储就绪', error: '保存未成功', memory: '仅内存模式' };
   return <ErrorBoundary><div className={s.app} data-four-color={fourColor}>
     <aside className={s.sidebar}>
-      <Link to="/" className={s.brand}><img src="/asksolver.svg" alt="" /><span>AskSolver<span className={s.brandSub}>POKER STUDY LAB</span></span></Link>
+      <Link to="/" className={s.brand}><img src={brandIcon} alt="" /><span>AskSolver<span className={s.brandSub}>POKER STUDY LAB</span></span></Link>
       <div className={s.workspaceLabel}>个人工作空间<span className={s.localBadge}>LOCAL</span></div>
       <nav className={s.nav} aria-label="主导航">
         <NavLink to="/solver/real" className={({isActive})=>isActive?s.navActive:''}><Icon name="sliders"/>真实 HU 河牌</NavLink>

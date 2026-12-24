@@ -87,24 +87,33 @@ try {
   const identity = await (await page.request.get(base + "/build.json")).json();
   checkBuild(identity, ref("HEAD"), ref("HEAD:src"));
   await page.goto(base + "/solver/real?new=1");
-  const launcher = page.getByRole("button", { name: "AI 研究助手", exact: true });
+  const launcher = page.getByRole("button", {
+    name: "AI 研究助手",
+    exact: true,
+  });
   const titleMark = page.locator(".rl-tutor-bar .rl-coach-mark");
   const checkAssistantMark = async () => {
     const logo = launcher.locator(".rl-coach-mark");
-    const icon = await logo.evaluate((el) => ({
-      drawing: el.innerHTML,
-      color: getComputedStyle(el).color,
-    }));
+    const source = await logo.getAttribute("src");
+    if (!source) throw Error("Missing brand asset");
+    expect(source).toMatch(/^\/asksolver\.svg\?v=[0-9a-f]{8}$/);
+    expect(
+      await logo.evaluate(
+        (el) =>
+          el instanceof HTMLImageElement && el.complete && el.naturalWidth > 0,
+      ),
+    ).toBe(true);
     await launcher.click();
     await expect(titleMark).toBeVisible();
-    expect(await titleMark.evaluate((el) => el.innerHTML)).toBe(icon.drawing);
-    await expect(titleMark).toHaveCSS("color", icon.color);
-    await page.getByRole("button", { name: "收起研究助手", exact: true }).click();
-    return icon.color;
+    await expect(titleMark).toHaveAttribute("src", source);
+    await page
+      .getByRole("button", { name: "收起研究助手", exact: true })
+      .click();
+    return source;
   };
-  const dayColor = await checkAssistantMark();
+  const daySource = await checkAssistantMark();
   await page.getByRole("button", { name: "切换到夜间", exact: true }).click();
-  expect(await checkAssistantMark()).not.toBe(dayColor);
+  expect(await checkAssistantMark()).toBe(daySource);
   await page.getByRole("button", { name: "切换到日间", exact: true }).click();
   await page.setViewportSize({ width: 420, height: 640 });
   await checkAssistantMark();
@@ -294,7 +303,9 @@ try {
     await expect(cards).toHaveCount(12);
     await assertCardBounds(layout + " short viewport");
     await assertStrategyPaint();
-    await expect(cards.first().locator('[aria-label="组合行动频率"]')).toBeHidden();
+    await expect(
+      cards.first().locator('[aria-label="组合行动频率"]'),
+    ).toBeHidden();
     expect(
       await cards.evaluateAll(
         (cards) =>
@@ -345,7 +356,9 @@ try {
     expect(tall.rowDelta).toBeLessThan(1);
     await assertCardBounds(layout + " tall viewport");
     await select("AQs", 4);
-    await expect(cards.first().getByRole("group", { name: "组合行动频率" })).toBeVisible();
+    await expect(
+      cards.first().getByRole("group", { name: "组合行动频率" }),
+    ).toBeVisible();
     await assertCardBounds(layout + " suited with action detail");
     await page.setViewportSize({ width: 1480, height: 740 });
     console.log(

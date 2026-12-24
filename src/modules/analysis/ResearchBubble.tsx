@@ -1,3 +1,4 @@
+import { brandIcon } from "../../shared/brand";
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
 import { agentConfig, agentEndpoint } from "../../../contracts/research-agent";
@@ -165,22 +166,7 @@ export function ResearchBubble({
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
   const mark = (
-    <svg className="rl-coach-mark" viewBox="0 0 32 32" aria-hidden="true">
-      <g
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      >
-        <path d="M18.5 6H8a3.5 3.5 0 0 0-3.5 3.5v10A3.5 3.5 0 0 0 8 23h1v4l5.2-4H24a3.5 3.5 0 0 0 3.5-3.5v-5.8" />
-        <path d="M9.5 12.8H18m-8.5 4.6h11.7" />
-      </g>
-      <path
-        fill="currentColor"
-        d="M25 2.5c.7 3 1.9 4.2 4.9 4.9-3 .7-4.2 1.9-4.9 4.9-.7-3-1.9-4.2-4.9-4.9 3-.7 4.2-1.9 4.9-4.9Z"
-      />
-    </svg>
+    <img className="rl-coach-mark" src={brandIcon} alt="" aria-hidden="true" />
   );
   function collapse() {
     setOpen(false);

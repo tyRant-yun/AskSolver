@@ -1,3 +1,4 @@
+import { brandAsset, shareAsset, syncBrand } from "./brand.mjs";
 import { slugs, guide } from "./guides.mjs";
 import { dirname } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
@@ -10,6 +11,7 @@ import {
   features,
   extras,
 } from "./content.mjs";
+syncBrand(process.argv.includes("--check"));
 const notes = repo + "/releases/tag/" + r.tag,
   dir = repo + "/releases/download/" + r.tag + "/";
 const iconPaths = {
@@ -50,7 +52,7 @@ function render(en) {
     "工作台演示 · 画面来自早期版本",
     "Workbench demo from an earlier build.",
   );
-  const brand = `<a class="brand" href="#top" aria-label="AskSolver"><img src="${media}asksolver.svg" alt="" width="33" height="33">AskSolver</a>`;
+  const brand = `<a class="brand" href="#top" aria-label="AskSolver"><img src="${media}${brandAsset}" alt="" width="40" height="40">AskSolver</a>`;
   const status = `${r.platform} <i>·</i> ${r.label} <i>·</i> EXE ${t("约 ", "~")}${(r.bytes / 1e6).toFixed(2)} MB${r.signed ? "" : " <i>·</i> " + t("未签名", "Unsigned")}`;
   const board = s.board
     .map(
@@ -156,19 +158,19 @@ function render(en) {
 <meta property="og:url" content="${loc}">
 <meta property="og:locale" content="${t("zh_CN", "en_US")}">
 <meta property="og:locale:alternate" content="${t("en_US", "zh_CN")}">
-<meta property="og:image" content="${base}media/share${t("", "-en")}.png">
+<meta property="og:image" content="${base}media/${shareAsset(en)}">
 <meta property="og:image:width" content="1200"><meta property="og:image:height" content="630">
 <meta property="og:image:alt" content="${alt}">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:image" content="${base}media/share${t("", "-en")}.png">
+<meta name="twitter:image" content="${base}media/${shareAsset(en)}">
 <noscript><style>.choices,.switches,.chapters,.case-foot button,.zoom span,.analysis-view .link{display:none}.fallback{padding:12px 0;background:var(--sea)}.fallback a{display:inline-block;text-decoration:underline}.zoom,.montage{cursor:auto}.case #settings{color:#152942}</style></noscript>
 <link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver documentation">
 <meta name="theme-color" content="#faf9f5">
-<link rel="icon" href="${media}asksolver.svg" type="image/svg+xml">
+<link rel="icon" href="${media}${brandAsset}" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
 <script defer src="${root}site.js"></script>
 <script defer src="${root}install.js"></script>
-<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "AskSolver", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, image: base + "media/share" + t("", "-en") + ".png", applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "AskSolver", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, image: base + "media/" + shareAsset(en), applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
 </head>
 <body id="top">
 <a href="#overview" class="skip">${t("跳到正文", "Skip to content")}</a>

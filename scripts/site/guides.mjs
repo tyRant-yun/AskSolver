@@ -1,3 +1,4 @@
+import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
 import { agentSetup, base, repo, release as r, showcase } from "./content.mjs";
 
@@ -12,7 +13,7 @@ export function guide(slug, en) {
   const root = en ? "../../" : "../";
   const home = base + (en ? "en/" : "");
   const url = home + slug;
-  const image = base + "media/share" + t("", "-en") + ".png";
+  const image = base + "media/" + shareAsset(en);
   const heading = perf ? perf.heading : setup
     ? t("下载与更新", "Download and update")
     : t("用一手 AA 研究河牌", "Study pocket aces on the river");
@@ -164,13 +165,13 @@ export function guide(slug, en) {
 <link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver documentation">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${image}">
-<link rel="icon" href="${root}media/asksolver.svg" type="image/svg+xml">
+<link rel="icon" href="${root}media/${brandAsset}" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
 ${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">
-<a class="brand" href="../"><img src="${root}media/asksolver.svg" alt="" width="33" height="33">AskSolver</a>
+<a class="brand" href="../"><img src="${root}media/${brandAsset}" alt="" width="40" height="40">AskSolver</a>
 <a class="lang" href="${root}${t("en/", "")}${slug}" hreflang="${t("en", "zh-Hans")}">${t("English", "中文")}</a>
 </div></header>
 <main class="wrap">

@@ -1089,8 +1089,8 @@ body:has(dialog[open]) {
     gap: 5px;
   }
   .brand img {
-    width: 29px;
-    height: 29px;
+    width: 33px;
+    height: 33px;
   }
   .hero {
     grid-template-columns: 1fr;
@@ -1216,8 +1216,8 @@ body:has(dialog[open]) {
     letter-spacing: -1.1px;
   }
   .brand img {
-    width: 25px;
-    height: 25px;
+    width: 29px;
+    height: 29px;
   }
   nav {
     order: 3;

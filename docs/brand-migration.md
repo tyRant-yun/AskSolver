@@ -26,3 +26,9 @@ Ask. Solve. Understand.
 历史版本、截图、演示视频和原始 benchmark 按记录的版本解释。已固定的组件快照、Bot 适配器目录、Rust 兼容库和原生 CLI、存档与协议字面量由各自产出者和消费者共同读取。旧下载库 `riverline-releases` 只作为历史发行证据。
 
 Review 优先检查 [启动器的版本选择](../desktop/UpdateBootstrap.cs)、[打包时的旧 EXE 别名](../desktop/pack-compact-trial.ps1)、[环境变量兼容](../runtime/project-env.ts)、[AI 密钥库](../runtime/research/profiles.ts)以及 [技能的本机定位](../skills/asksolver-research/scripts/Find-AskSolver.ps1)。
+
+## 当前图标源：Soft halo
+
+暖白牌面、珊瑚橙后牌、对话尾、范围格与星芒组成 AskSolver 的图标。唯一矢量源为 [public/asksolver.svg](../public/asksolver.svg)，官网副本随站点构建生成并与源逐字节比较。产品页、研究助手及 favicon 使用同一个版本化 URL，分享图由同一矢量源渲染。Windows 安装器（标准和离线）及 Workbench EXE 从该 SVG 生成多尺寸 ICO；已经发布的签名附件、安装文件、历史截图与视频不修改。原有已安装应用在下次正式发版前仍显示其发行版本的内嵌图标。
+
+当前资源检查：node scripts/site/build.mjs --check 与 node scripts/check-release-site.mjs。ICO 生成器见 [desktop/build-brand-icon.mjs](../desktop/build-brand-icon.mjs)；实际发行继续按 [产品发布门禁](product-release-baseline.md) 执行。

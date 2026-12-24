@@ -3,8 +3,11 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Riverline 入门指引</title>
+<link rel="icon" type="image/svg+xml" href="/asksolver.svg?v=af057d76">
+<title>AskSolver 入门指引</title>
 <style>
+  h1 { display: flex; align-items: center; gap: .4rem; }
+  h1 img { width: 52px; height: 52px; }
   body { margin: 2rem auto; max-width: 42rem; padding: 0 1rem; background: #fbfaf6; color: #172e32; font: 1rem / 1.65 system-ui, sans-serif; }
   h2 { margin-top: 1.5rem; font-size: 1.15rem; }
   a { color: #a73c20; }
@@ -12,7 +15,7 @@
 </head>
 <body>
 <main>
-<h1>Riverline 入门指引</h1>
+<h1><img src="/asksolver.svg?v=af057d76" alt="">AskSolver 入门指引</h1>
 <section id="start">
 <h2>从模板或已解研究开始</h2>
 <p>在「打开研究」选「入门解库 · 翻牌到河牌」可直接看只读示例。双方过牌后依次选择 4♠、5♠，看行动、范围和单组合 EV 如何变化。教学样例不是 GTO 建议。</p>
@@ -36,7 +39,7 @@
 <p>选择 CFR+（最多 512 轮）或 DCFR（最多 4096 轮），点击「预检显存」查看当前可用量和预计需求。求解启动时会再次检查。半 NashConv 目标按根底池百分比填写，留空时跑满指定轮数。检查点和末轮的 GPU 检查值未经独立复算，不能证明收敛。</p>
 <p>求解完成后自动进入研究工作台，可沿行动线发牌、比较双方范围和查看策略分组。权益按双方当前到达范围枚举摊牌结果，存档不含逐手 EV。再次打开「GPU 研究」可继续浏览本机存档。旧版存档点「复用输入」，核对局面后重新求解，原文件保留。</p>
 </section>
-<p><a href="/solver/real">返回 Riverline 研究</a></p>
+<p><a href="/solver/real">返回 AskSolver 研究</a></p>
 </main>
 </body>
 </html>

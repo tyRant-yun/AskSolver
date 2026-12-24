@@ -166,14 +166,10 @@
   }
   & .rl-tutor-bar .rl-coach-mark {
     box-sizing: border-box;
-    width: 30px;
-    height: 30px;
+    width: 32px;
+    height: 32px;
     flex: none;
-    border: 1px solid var(--coach-border);
-    border-radius: 50%;
-    padding: 3px;
-    color: var(--coach-fg);
-    background: var(--coach-bg);
+    object-fit: contain;
   }
   & .rl-tutor-bar {
     padding: 6px 12px;
@@ -211,8 +207,8 @@
       border-color: currentColor !important;
     }
     & .rl-coach-mark {
-      width: 34px;
-      height: 34px;
+      width: 45px;
+      height: 45px;
     }
     & span {
       position: absolute;
