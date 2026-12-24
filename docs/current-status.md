@@ -1,5 +1,7 @@
 # 当前能力与版本
 
+[跨层能力与可恢复研究台账](capability-delivery-ledger.md)
+
 [当前公开发行](https://github.com/tyRant-yun/AskSolver/releases/latest) · [研究使用手册](user/README.md) · [源码定位](source-map.md)
 
 ## 版本证据：按要回答的问题取证

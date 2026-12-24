@@ -1,0 +1,341 @@
+{
+  "schema": "asksolver-capability-registry/1",
+  "auditBaseline": "9b506861853ec4ef359529515d9b8e96151c8a50",
+  "reviewedPins": {
+    "cpu": {
+      "path": "contracts/solver/compact-worker.json",
+      "field": "sourceCommit",
+      "reviewed": "14b0a077a1b9953f136cec64f55406d3587db846"
+    },
+    "resident": {
+      "path": "contracts/solver/resident-worker.json",
+      "field": "mainlineWorkerSource",
+      "reviewed": "3730a1bedf7283a10ca62059e60e44c7754cbbca"
+    }
+  },
+  "sharedStudyUses": "resident",
+  "legacyResident": "5ea7da55b22f8fcb798d9fd50eca5e739417bb5f",
+  "capabilities": [
+    {
+      "id": "gpu.archive.exports",
+      "state": "integrated",
+      "surface": "GUI / four requested archive outputs after frozen resident solve",
+      "pins": [
+        "resident",
+        "study"
+      ],
+      "owner": "Storage",
+      "contracts": [
+        "runtime/engines/resident-flop.ts",
+        "contracts/solver/resident-worker-pin.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-archive.test.ts",
+        "tests/solver/resident-publication.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/135",
+        "https://github.com/tyRant-yun/AskSolver/pull/136",
+        "https://github.com/tyRant-yun/AskSolver-Core/pull/49"
+      ],
+      "gap": "Does not certify unlimited tree sizes or any particular hardware.",
+      "next": "Round-trip each selected format, inspect actual session and staged Study pin.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/pull/135",
+        "test": "tests/solver/resident-archive.test.ts",
+        "anchor": "after freeze: publish only the selected encoding, keep RLP",
+        "scope": "Integrated batch PR includes real small-width direct GPU artifacts, four formats. Not an extreme-width guarantee."
+      }
+    },
+    {
+      "id": "gpu.training.storage",
+      "state": "integrated",
+      "surface": "GUI / DCFR reports actual E6M9 layout; not an arbitrary precision picker",
+      "pins": [
+        "resident"
+      ],
+      "owner": "CUDA",
+      "contracts": [
+        "contracts/solver/resident-precision.ts",
+        "contracts/solver/resident-worker-pin.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-precision.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/132"
+      ],
+      "gap": "Automatic DCFR layout is not legacy river FP16 or FP16 arithmetic.",
+      "next": "Verify mode from worker receipt, never infer it from the export encoding.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/pull/132",
+        "test": "tests/solver/resident-precision.test.ts",
+        "anchor": "precision comes from the receipt, not the export encoding",
+        "scope": "Worker receipt distinguishes storage from solver arithmetic; no independent precision slider."
+      }
+    },
+    {
+      "id": "gpu.training.cancel",
+      "state": "unsupported",
+      "surface": "Active training cancellation from GUI (distinct from preflight abort)",
+      "pins": [
+        "resident"
+      ],
+      "owner": "Jobs",
+      "contracts": [
+        "runtime/engines/resident-flop.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-preflight-diagnostics.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/130"
+      ],
+      "gap": "Preflight diagnostics cannot certify training was stopped.",
+      "next": "Require a started worker, an acknowledged cancel and terminal state distinct from timeout."
+    },
+    {
+      "id": "gpu.replay.deadline",
+      "state": "unsupported",
+      "surface": "Independent user-selected GPU replay deadline",
+      "pins": [
+        "resident"
+      ],
+      "owner": "GPU adapter",
+      "contracts": [
+        "src/modules/analysis/gpu-adapter.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-study.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/130"
+      ],
+      "gap": "An editable preflight/training deadline is not a configurable replay deadline.",
+      "next": "Propagate and verify the explicit replay duration through both success and timeout paths."
+    },
+    {
+      "id": "gpu.raise.explicit-jam",
+      "state": "unsupported",
+      "surface": "Explicit jam in custom raise menu; not automatic low-SPR jam",
+      "pins": [
+        "resident"
+      ],
+      "owner": "Tree contracts",
+      "contracts": [
+        "contracts/solver/resident-menus.ts",
+        "contracts/solver/game-spec.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-raises.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/136"
+      ],
+      "gap": "Automatic jam and a forced third raise are not equivalent.",
+      "next": "Check unique action amounts, ordinary cap and legacy menu replay."
+    },
+    {
+      "id": "cpu.custom-menus",
+      "state": "integrated",
+      "surface": "GUI custom decimal and asymmetric menus through CPU admission",
+      "pins": [
+        "cpu"
+      ],
+      "owner": "CPU",
+      "contracts": [
+        "contracts/research-solve.ts",
+        "src/modules/analysis/CompactTrial.tsx"
+      ],
+      "requiredTests": [
+        "tests/solver/cpu-custom-menus.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/120",
+        "https://github.com/tyRant-yun/AskSolver/pull/127"
+      ],
+      "gap": "Product and external agent DTO coverage are separate capabilities.",
+      "next": "Compare the explicit menu to the returned node before advertising it.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/pull/120",
+        "test": "tests/solver/cpu-custom-menus.test.ts",
+        "anchor": "the actual CPU envelope is shared by editor, assistant preview, CLI and MCP compile",
+        "scope": "Admission and menu preservation; independent seat raises at the external DTO boundary are tracked separately."
+      }
+    },
+    {
+      "id": "agent.solve.seat-raises",
+      "state": "unsupported",
+      "surface": "Independent seat raise menus through external agent DTO",
+      "pins": [
+        "cpu"
+      ],
+      "owner": "Agent API",
+      "contracts": [
+        "contracts/research-solve.ts",
+        "runtime/research/service.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/cpu-custom-menus.test.ts",
+        "tests/solver/research-jobs.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/127"
+      ],
+      "gap": "GUI supports richer menus than the shared DTO at this audit baseline.",
+      "next": "Round-trip different IP/OOP responses without silently copying either side."
+    },
+    {
+      "id": "agent.focus.verified-full",
+      "state": "integrated",
+      "surface": "Built-in coach receives currently visible verified GPU Full physical node",
+      "pins": [
+        "resident",
+        "study"
+      ],
+      "owner": "Agent context",
+      "contracts": [
+        "src/modules/analysis/resident-research-focus.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-research-focus.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/122",
+        "https://github.com/tyRant-yun/AskSolver/pull/131"
+      ],
+      "gap": "Receipt-backed focus does not imply raw RLP has the same archive identity.",
+      "next": "Check changes of path and study; invalidate stale focus.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/pull/122",
+        "test": "tests/solver/resident-research-focus.test.ts",
+        "anchor": "published focus uses the Full receipt, physical cards",
+        "scope": "Verified archive focus only. A raw GPU RLP has a different identity."
+      }
+    },
+    {
+      "id": "agent.focus.raw-rlp",
+      "state": "unsupported",
+      "surface": "Built-in coach reads visible node of a standalone raw RLP",
+      "pins": [
+        "resident"
+      ],
+      "owner": "Agent context",
+      "contracts": [
+        "src/modules/analysis/resident-research-focus.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-research-focus.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/122"
+      ],
+      "gap": "Never synthesize a Full study digest from a session ID.",
+      "next": "Require source-aware binding and negative tests for mismatch; fail closed for unsupported facts."
+    },
+    {
+      "id": "agent.solve.without-lock",
+      "state": "research",
+      "surface": "Ordinary CPU solve when optional lock capability is unavailable",
+      "pins": [
+        "cpu"
+      ],
+      "owner": "Agent service",
+      "contracts": [
+        "runtime/research/service.ts",
+        "runtime/research/lock.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/research-jobs.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/134"
+      ],
+      "gap": "Lock-source availability and ordinary solve have been coupled; this is not an all-users outage.",
+      "next": "Verify plain solve on missing lock service and independent refusal for lock operations."
+    },
+    {
+      "id": "lock.river.cpu",
+      "state": "released",
+      "surface": "Managed river decision / constrained re-solve, not an unconstrained GTO result",
+      "pins": [
+        "cpu",
+        "study"
+      ],
+      "owner": "Node Lock",
+      "contracts": [
+        "desktop/research_lock.py",
+        "src/modules/analysis/constraints/ResearchLock.tsx"
+      ],
+      "requiredTests": [
+        "tests/solver/research_lock_test.py"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4"
+      ],
+      "gap": "Requires usable reference and decision provenance. Current provenance checks postdate v0.3.4.",
+      "next": "Compare original archive unchanged, actual reach weighting, derived result and cold reopen.",
+      "release": {
+        "tag": "v0.3.4",
+        "productCommit": "05b2a41641a8cf23d44ea15fe049abd98c8f6d18",
+        "scope": "CPU river feature only; NOT the new Study pin or stricter validation."
+      },
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4",
+        "test": "tests/solver/research_lock_test.py",
+        "anchor": "def test_aggregate_and_reopen(self):",
+        "scope": "Historical v0.3.4 feature, offline managed CPU river rerun. Not release evidence for new provenance validation."
+      }
+    },
+    {
+      "id": "lock.multistreet.gpu",
+      "state": "research",
+      "surface": "Core has independent lock worker; no production multi-street UI claim",
+      "pins": [
+        "resident"
+      ],
+      "owner": "Node Lock",
+      "contracts": [
+        "contracts/solver/resident-worker-pin.ts",
+        "desktop/research_lock.py"
+      ],
+      "requiredTests": [
+        "tests/solver/research_lock_test.py"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver-Core/blob/3730a1bedf7283a10ca62059e60e44c7754cbbca/cuda/worker/lock_worker.py"
+      ],
+      "gap": "Removing the five-card guard would not integrate GPU locks.",
+      "next": "Verify record of original game and ranges, legal path on each street and derived archive identity."
+    },
+    {
+      "id": "gpu.river.binary16",
+      "state": "integrated",
+      "surface": "Legacy worker/archive route only; not current DCFR E6M9",
+      "pins": [
+        "legacyResident"
+      ],
+      "owner": "CUDA",
+      "contracts": [
+        "contracts/solver/resident-worker-pin.ts",
+        "contracts/solver/resident-precision.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/resident-precision.test.ts",
+        "tests/solver/resident-flop.test.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/pull/18",
+        "https://github.com/tyRant-yun/AskSolver-Core/pull/17"
+      ],
+      "gap": "Old measurements describe the old worker, not a universal performance guarantee.",
+      "next": "Keep legacy replay compatibility; require new benchmarks before migrating mode.",
+      "acceptance": {
+        "evidence": "https://github.com/tyRant-yun/AskSolver/pull/18",
+        "test": "tests/solver/resident-flop.test.ts",
+        "anchor": "binary16 admission binds a trusted mixed byte plan",
+        "scope": "Compatibility worker and actual request/receipt contract. No current-worker speedup claim."
+      }
+    }
+  ]
+}

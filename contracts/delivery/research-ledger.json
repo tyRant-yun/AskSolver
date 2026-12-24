@@ -1,0 +1,199 @@
+{
+  "schema": "asksolver-research-ledger/1",
+  "entries": [
+    {
+      "id": "bot.windows-pipe",
+      "disposition": "deferred",
+      "owner": "Bot",
+      "repository": "AskSolver-Bot",
+      "checkpoints": [
+        {
+          "commit": "911d23bc1b5b7acb514cfae0c0b4c4743e253e54",
+          "path": "adapters/riverline_sixmax/client.py",
+          "availability": "remote-ref",
+          "remoteBranch": "audit/windows-sixmax-pipe-20261222"
+        }
+      ],
+      "decision": "Separate Python six-max adapter; this fix is on audit/windows-sixmax-pipe-20261222, not on Bot main and not automatically the Product TS provider.",
+      "next": "Reproduce exited stdin close with EPIPE/EINVAL and unexpected-error control, update manifest, then evaluate Product pin."
+    },
+    {
+      "id": "core.size-discovery",
+      "disposition": "research",
+      "owner": "Sizing",
+      "repository": "AskSolver-Core",
+      "checkpoints": [
+        {
+          "commit": "dad590e3362cfaabe78c111e625ce96cc61ae064",
+          "path": "benchmarks/flop_pair/NEXT-MENU.zh-CN.md",
+          "availability": "remote-ref",
+          "remoteBranch": "research/adaptive-menu-evidence-receipt"
+        }
+      ],
+      "decision": "Offline bounded candidate evidence on three SRP boards, 30bb stack/5bb pot after BB checks. Not a proven sizing recommendation; remote research/adaptive-menu-evidence-receipt.",
+      "next": "Continue from the documented probes and confidence intervals against 33/75, not a new whole-grid solve."
+    },
+    {
+      "id": "core.cpu-full-save",
+      "disposition": "partial",
+      "owner": "Storage",
+      "repository": "AskSolver-Core",
+      "checkpoints": [
+        {
+          "commit": "0059af8e5c73e21a0a7339aeb55da51971f6c8a0",
+          "path": "study/CPU-FULL-SAVE-SPANS.md",
+          "availability": "main-history"
+        },
+        {
+          "commit": "79e5face366a0a45d2bfcdaf423e8f09b4e03eeb",
+          "path": "study/CPU-FULL-SAVE-SPANS.md",
+          "availability": "main-history"
+        },
+        {
+          "commit": "d7b569eea8e991d368f394d2c6bc0bc3df38244b",
+          "path": "study/CPU-FULL-SAVE-SPANS.md",
+          "availability": "main-history"
+        }
+      ],
+      "decision": "Timing spans retained; scratch reuse and no-copy reclaimed/reverted. Commit ancestry is NOT proof that the optimization survived. No established speedup.",
+      "next": "Only with a compatible captured native policy spool: profile/compare stage times and identical archive output; preserve CPU worker pin distinction."
+    },
+    {
+      "id": "core.price-profile",
+      "disposition": "research",
+      "owner": "GPU profiling",
+      "repository": "AskSolver-Core",
+      "checkpoints": [
+        {
+          "commit": "b2e3bf6f659734ac29244da3a5f0a4aca6fd7687",
+          "path": "benchmarks/sizing/results/evidence/8h7d2c/00.csv.gz",
+          "availability": "local-object"
+        },
+        {
+          "commit": "37c9041627b65ffceb9f5a5f4ac71d62b87d48b3",
+          "path": "benchmarks/sizing/discover.py",
+          "availability": "local-object"
+        },
+        {
+          "commit": "575042f5afcba57ba235146b9cc000ec3ec2f380",
+          "path": "benchmarks/profiling/results/evidence/paused.json",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "17 recorded solves, only two completed OOP controls. paused.json is UNTRACKED stash content at third parent of c78ed800496fd52b6517406c06067aaddd393873, NOT its root. Do not drop the stash.",
+      "next": "Inspect git show <commit>:<path>; before deleting any local ref, make and restore-test a bundle including these objects; transfer evidence, not historical defaults."
+    },
+    {
+      "id": "product.coach-portraits",
+      "disposition": "covered",
+      "owner": "Workbench",
+      "repository": "AskSolver",
+      "checkpoints": [
+        {
+          "commit": "a344cadbdc597cfa9d8789c203bc68dde600390b",
+          "path": "public/coach-skins/deepseek-whale.png",
+          "availability": "local-object"
+        },
+        {
+          "commit": "75824f9666ff2307c040917b432b7504c270aef3",
+          "path": "src/modules/analysis/CoachAppearance.tsx",
+          "availability": "main-history"
+        },
+        {
+          "commit": "9b506861853ec4ef359529515d9b8e96151c8a50",
+          "path": "public/coach-skins/NOTICE.txt",
+          "availability": "main-history"
+        }
+      ],
+      "decision": "Recovered in Product #137; old branch does not need to become an ancestor. Asset notices remain separate from code license.",
+      "next": "Keep toggle/restore behavior in release acceptance; do not regenerate the portraits or cherry-pick the same feature again."
+    },
+    {
+      "id": "product.agent-lines",
+      "disposition": "covered",
+      "owner": "Agent",
+      "repository": "AskSolver",
+      "checkpoints": [
+        {
+          "commit": "ae1b1d506be3155cda8e5b5da2168de210e4cb1a",
+          "path": "runtime/research/line.ts",
+          "availability": "local-object"
+        },
+        {
+          "commit": "53a14a6a7b757df7fa68909a147aa8c0a1e76364",
+          "path": "runtime/research/line.ts",
+          "availability": "main-history"
+        }
+      ],
+      "decision": "The audited line implementation was already integrated; unique topic commit counts are not missing feature counts.",
+      "next": "Check a concrete behavioral difference before restoring any related topic branch."
+    },
+    {
+      "id": "core.legacy-river16",
+      "disposition": "compatibility",
+      "owner": "CUDA",
+      "repository": "AskSolver-Core",
+      "checkpoints": [
+        {
+          "commit": "5ea7da55b22f8fcb798d9fd50eca5e739417bb5f",
+          "path": "cuda/worker/worker.py",
+          "availability": "remote-ref",
+          "remoteBranch": "codex/windows-cuda-worker"
+        }
+      ],
+      "decision": "Independent worker explicitly pinned for compatibility. Absence from Core main does not mean it is unavailable in Product.",
+      "next": "Preserve old archive re-open; new precision on the current worker requires separate quality and capacity checks."
+    },
+    {
+      "id": "core.archive-preregistration",
+      "disposition": "historical",
+      "owner": "GPU archive",
+      "repository": "AskSolver-Core",
+      "checkpoints": [
+        {
+          "commit": "4638982730cf181c13875aa8cbd816f8914790be",
+          "path": "benchmarks/resident_two/index_saved_fixture.py",
+          "availability": "local-object"
+        },
+        {
+          "commit": "66c87299083b56e212eda4e45f0b319a3c14f9f5",
+          "path": "benchmarks/resident_archive/PLAN.md",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Portable FP32 bank and preregistration are historical evidence, not a shipping archive protocol or a measured result.",
+      "next": "Reuse evaluation ideas only after matching new storage/replay contracts; do not restore obsolete transport."
+    },
+    {
+      "id": "core.dcfr-phase3",
+      "disposition": "historical",
+      "owner": "CUDA",
+      "repository": "AskSolver-Core",
+      "checkpoints": [
+        {
+          "commit": "234bacdf250471fa8a80d6e26131e68719ba53e7",
+          "path": "cuda/worker/resident_layout.py",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Symmetry/layout and direct export continued on newer worker; no independent improvement has been shown missing.",
+      "next": "Compare actual algorithm and fixtures against the pinned layout before proposing a port."
+    },
+    {
+      "id": "product.film-handoff",
+      "disposition": "historical",
+      "owner": "Product education",
+      "repository": "AskSolver",
+      "checkpoints": [
+        {
+          "commit": "4d85d3bfe53dc4097c70515a34035d84ffbbe332",
+          "path": "handoff/film/README.md",
+          "availability": "remote-ref",
+          "remoteBranch": "handoff/riverline-2026-12-13"
+        }
+      ],
+      "decision": "Recoverable Riverline film project, not an AskSolver release asset or active publicity task.",
+      "next": "Use as a reference only; production capture must use current product and separately cleared assets."
+    }
+  ]
+}
