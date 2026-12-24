@@ -11,6 +11,7 @@ import {
   evidenceTrace,
 } from "../../runtime/research/evidence.ts";
 import { describeDomainModel } from "../../runtime/research/domain-assumptions.ts";
+import { theoryRepository } from "../../runtime/research/theory.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
 
 const studyId = "7".repeat(64),
@@ -228,19 +229,36 @@ export async function runDomainCase(
     question: c.question,
     ...(c.id === "river-lock" ? { resultJobId: randomUUID() } : {}),
   });
-  const answer = await runAgent(
-    q,
-    c.evidence,
-    async (name, input) => {
-      const started = Date.now(),
-        reply = fixtureReply(c, name, input);
-      const refs = reply.ok ? bindEvidence(name, input, reply.data) : [];
-      trace.record(name, started, reply, refs);
-      return reply;
-    },
-    new AbortController().signal,
-    send,
-  );
+  const knowledge = theoryRepository();
+  let answer: string;
+  try {
+    answer = await runAgent(
+      q,
+      c.evidence,
+      async (name, input) => {
+        const started = Date.now(),
+          reply: ResearchReply =
+            name === "theory.lookup"
+              ? {
+                  ok: true,
+                  data: knowledge.lookup(
+                    (input as { topic: Parameters<typeof knowledge.lookup>[0] })
+                      .topic,
+                  ),
+                }
+              : name === "theory.search"
+                ? { ok: true, data: knowledge.search(input) }
+                : fixtureReply(c, name, input);
+        const refs = reply.ok ? bindEvidence(name, input, reply.data) : [];
+        trace.record(name, started, reply, refs);
+        return reply;
+      },
+      new AbortController().signal,
+      send,
+    );
+  } finally {
+    knowledge.close();
+  }
 
   return {
     id: c.id,

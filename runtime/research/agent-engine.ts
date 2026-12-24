@@ -274,7 +274,12 @@ export async function runAgent(
   signal: AbortSignal,
   send = fetch,
 ): Promise<string> {
-  const knowledge = knowledgeContext(q.question);
+  const knowledge = knowledgeContext(q.question, {
+    ...q,
+    jobComparison: z
+      .object({ referenceComparison: z.literal(true) })
+      .safeParse(evidence).success,
+  });
   const { provider, model, key } = q.config;
   const messages: unknown[] = [
     {
@@ -333,6 +338,9 @@ export async function runAgent(
         selection: q.selection,
         evidence: boundedEvidence(evidence),
         localTheory: knowledge.payload(),
+        ...(knowledge.optedOut
+          ? { knowledgePreference: knowledge.preference }
+          : {}),
       }),
     });
     for (let round = 1; round <= maxRounds; round++) {
@@ -420,12 +428,18 @@ export async function runAgent(
       });
       for (const call of batch) {
         signal.throwIfAborted();
-        const result = await invoke(call, execute);
-        if (
+        const localTheoryCall =
           call.function.name === "theory_lookup" ||
-          call.function.name === "theory_search"
-        )
-          knowledge.collect(result);
+          call.function.name === "theory_search";
+        const result: ResearchReply =
+          localTheoryCall && knowledge.optedOut
+            ? {
+                ok: false,
+                code: "INFORMATION_RESTRICTED",
+                message: "本轮用户要求不检索教学参考。",
+              }
+            : await invoke(call, execute);
+        if (localTheoryCall && !knowledge.optedOut) knowledge.collect(result);
         if (result.ok) {
           const name = call.function.name;
           if (name === "combo_inspect" || name === "combo_contributions") {
