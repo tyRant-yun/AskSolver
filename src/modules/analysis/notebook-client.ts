@@ -11,8 +11,8 @@ export function notebookScope(config: AgentConfig): string {
   try {
     return new URL(
       agentEndpoint({
-        ...config,
-        profileId: undefined,
+        provider: config.provider,
+        endpoint: config.endpoint,
         key: "unused",
         model: "unused",
       }),

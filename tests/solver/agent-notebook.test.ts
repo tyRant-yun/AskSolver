@@ -290,3 +290,29 @@ test("compact trace survives reopen without entering model history; legacy turns
   };
   assert.equal(notebooks(root)({ scope, data: overlong }).ok, false);
 });
+
+test("changing model reasoning and research budget retains notebook scope and saved visible history", async () => {
+  const { notebookScope } = await import(
+    "../../src/modules/analysis/notebook-client.ts"
+  );
+  const legacy = {
+    provider: "openai" as const,
+    model: "gpt-4o",
+    key: "synthetic-only",
+  };
+  const high = {
+    ...legacy,
+    model: "gpt-6.3-astra",
+    reasoning: "high" as const,
+    researchBudget: "auto" as const,
+  };
+  assert.equal(
+    notebookScope(legacy),
+    "https://api.openai.com/v1/chat/completions",
+  );
+  assert.equal(notebookScope(high), notebookScope(legacy));
+  assert.equal(
+    notebookScope({ ...high, provider: "deepseek", model: "deepseek-v4-pro" }),
+    "https://api.deepseek.com/chat/completions",
+  );
+});

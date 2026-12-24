@@ -17,6 +17,10 @@ import {
   reasoningTransport,
   requiresExplicitOpenAITransport,
 } from "../../../contracts/provider-reasoning";
+import {
+  researchBudgetLimits,
+  researchBudgetMode,
+} from "../../../contracts/research-budget";
 import { connectAnalysis } from "./client";
 import "./agent-profiles.css";
 
@@ -76,6 +80,7 @@ export function useAgentProfiles() {
             model: item.model,
             endpoint: item.endpoint,
             reasoning: item.reasoning,
+            researchBudget: item.researchBudget,
             key: "",
           }
         : initial,
@@ -190,6 +195,12 @@ export function AgentProfiles({
           });
   const options = reasoningChoices(config);
   const budget = reasoningBudget(config);
+  const turnLimit =
+    researchBudgetLimits[
+      config.researchBudget === "auto"
+        ? "deep"
+        : (config.researchBudget ?? "legacy")
+    ];
   const needsTransport = requiresExplicitOpenAITransport(config);
   const saved = list?.items.find((item) => item.id === config.profileId);
   const status = saved?.hasKey
@@ -314,6 +325,38 @@ export function AgentProfiles({
         <p className="rl-profile-reasoning-budget">
           单次生成上限 {budget.outputTokens.toLocaleString("en-US")} token ·
           单次等待 {budget.requestMs / 1000}s
+        </p>
+        <label>
+          研究预算
+          <select
+            aria-label="研究预算"
+            value={config.researchBudget ?? "legacy"}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                researchBudget:
+                  e.target.value === "legacy"
+                    ? undefined
+                    : researchBudgetMode.parse(e.target.value),
+              })
+            }
+          >
+            <option value="legacy">沿用旧配置</option>
+            <option value="auto">自动 · 按问题分配</option>
+            <option value="quick">快速 · 最多 3 次</option>
+            <option value="standard">标准 · 最多 6 次</option>
+            <option value="deep">深入 · 最多 12 次</option>
+          </select>
+        </label>
+        <p className="rl-profile-reasoning-note">
+          {config.researchBudget === "auto"
+            ? "自动选择适合的轮数，可降低已选推理强度，但不会提高。"
+            : "手动选择预算；最后保留一轮无工具综合回答。"}
+        </p>
+        <p className="rl-profile-reasoning-budget">
+          每次提问最多 {turnLimit.requests} 次模型请求 · {turnLimit.semantic}{" "}
+          次语义工具 ·{" "}
+          {Math.floor(Math.min(turnLimit.elapsed, budget.turnMs) / 1000)}s
         </p>
       </div>
       <label>

@@ -17,20 +17,17 @@ import { domainModelInstructions } from "./domain-assumptions.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import { retainedCardFacts } from "./card-facts.ts";
 
-import {
-  isDeepSeekThinking,
-  reasoningBudget,
-} from "../../contracts/provider-reasoning.ts";
+import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
 import {
   AgentError,
   continueModel,
-  maxCalls,
-  maxRounds,
   providerEndpoint,
   providerRequest,
   readProvider,
   toolCall,
 } from "./provider-transport.ts";
+import { turnBudget, type TurnBudget } from "./turn-budget.ts";
+import { createHash } from "node:crypto";
 
 const decomposition =
   "按先换策略后换权重分解整体频率差。deltaPp 是节点内的百分点，不除以上游频率，不等于每手的频率变化。策略项=(onReference-reference)×100 pp，权重项=(achieved-onReference)×100 pp。不用单手数据就能得到这两项；逐手归因才需单手。整体下注率的升降无法说明条件弃牌率为何改变。引用已核验的三位小数，禁止补造尾数。";
@@ -225,7 +222,10 @@ export function boundedEvidence(data: unknown) {
     truncated: true,
     ...retained,
     note: "只返回开头，不能据此推断全貌。请缩小查询范围。",
-    prefix: text.slice(0, Math.max(0, 48000 - JSON.stringify(retained).length - 1024)),
+    prefix: text.slice(
+      0,
+      Math.max(0, 48000 - JSON.stringify(retained).length - 1024),
+    ),
   };
 }
 
@@ -235,7 +235,9 @@ export async function runAgent(
   execute: Execute,
   signal: AbortSignal,
   send = fetch,
+  budget: TurnBudget = turnBudget(q.config, q.question),
 ): Promise<string> {
+  const effectiveConfig = budget.config;
   const knowledge = knowledgeContext(q.question, {
     ...q,
     jobComparison: z
@@ -266,7 +268,7 @@ export async function runAgent(
     });
   // The DeepSeek thinking+tools protocol requires generated reasoning items on replay.
   // Historical notebooks retain visible text only, so quote that history as untrusted user context.
-  if (isDeepSeekThinking(q.config) && q.history.length) {
+  if (isDeepSeekThinking(effectiveConfig) && q.history.length) {
     messages.push({
       role: "user",
       content: JSON.stringify({
@@ -281,7 +283,45 @@ export async function runAgent(
         { role: "assistant", content: answer },
       );
     }
-  let calls = 0;
+  let stagnantRounds = 0;
+  let explored = false;
+  const cached = new Map<string, ResearchReply>();
+  const receiptsSeen = new Set<string>();
+  const immutableReads = new Set([
+    "node_inspect",
+    "combo_inspect",
+    "combo_contributions",
+    "range_report",
+    "chance_report",
+    "theory_lookup",
+    "theory_search",
+  ]);
+  function normalized(value: unknown): unknown {
+    if (Array.isArray(value)) return value.map(normalized);
+    if (value && typeof value === "object")
+      return Object.fromEntries(
+        Object.entries(value)
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([k, v]) => [k, normalized(v)]),
+      );
+    return value;
+  }
+  function readKey(call: z.infer<typeof toolCall>) {
+    if (!immutableReads.has(call.function.name)) return undefined;
+    try {
+      return (
+        call.function.name +
+        JSON.stringify(normalized(JSON.parse(call.function.arguments)))
+      );
+    } catch {
+      return undefined;
+    }
+  }
+  const boundedFailure = () => ({
+    ok: false as const,
+    code: "RESEARCH_BUDGET_EXHAUSTED",
+    message: "工具预算已到；请根据现有核验结果完成结论，不要声称此工具已执行。",
+  });
   const wantsDisplay =
     /(?:调出|展示|打开|切换到|带我看|show me|display)/i.test(q.question) &&
     !/(?:别|不要|无需|不用|不必|don't|do not).{0,8}(?:调出|展示|打开|切换|show|display)/i.test(
@@ -299,15 +339,15 @@ export async function runAgent(
     return JSON.stringify([studyId, path, seat, combo.match(/../g)?.sort()]);
   };
   try {
-    const endpoint = providerEndpoint(q.config);
-    const budget = reasoningBudget(q.config);
-    const turnSignal = AbortSignal.any([
-      signal,
-      AbortSignal.timeout(budget.turnMs),
-    ]);
+    const endpoint = providerEndpoint(effectiveConfig);
     signal.throwIfAborted();
     if (knowledge.clarification) return knowledge.clarification;
-    await knowledge.prefetch(execute);
+    await knowledge.prefetch(async (name, input) => {
+      if (budget.reason()) return boundedFailure();
+      const result = await execute(name, input);
+      if (result.ok) budget.verified(name);
+      return result;
+    });
     signal.throwIfAborted();
     if (knowledge.blocked()) return knowledge.disclose("");
     messages.push({
@@ -322,18 +362,42 @@ export async function runAgent(
           : {}),
       }),
     });
-    for (let round = 1; round <= maxRounds; round++) {
-      turnSignal.throwIfAborted();
-      const body = JSON.stringify(
-        providerRequest(q.config, messages, q.resultJobId ? undefined : tools),
-      );
-      if (body.length > 320000)
-        throw new AgentError(
-          "本次研究数据或思考续轮超过本地上下文预算，请分步提问或降低推理强度。",
+    while (true) {
+      signal.throwIfAborted();
+      const limit =
+        budget.reason() ?? (stagnantRounds >= 2 ? "no-progress" : undefined);
+      if (limit && !budget.synthesis) {
+        budget.startSynthesis(limit);
+        messages.push({
+          role: "user",
+          content:
+            "本轮探索预算已到。现在是最终综合轮，不再调用任何工具。只根据已核验事实给出简明结论与必要限制；明确哪些问题未完成、缺失哪些数据，不能宣称执行未执行的工作。",
+        });
+      }
+      const policy = budget.begin(budget.synthesis);
+      if (!policy) return budget.fallback(limit ?? "time-limit");
+      let body: string;
+      try {
+        body = JSON.stringify(
+          providerRequest(
+            effectiveConfig,
+            messages,
+            q.resultJobId ? undefined : tools,
+            false,
+            { outputTokens: policy.outputTokens, final: budget.synthesis },
+          ),
         );
+        if (body.length > 320000)
+          throw new AgentError(
+            "本次研究数据或思考续轮超过本地上下文预算，请分步提问或降低推理强度。",
+          );
+      } catch (error) {
+        budget.discardPending();
+        throw error;
+      }
       const deadline = AbortSignal.any([
-        turnSignal,
-        AbortSignal.timeout(budget.requestMs),
+        signal,
+        AbortSignal.timeout(policy.timeoutMs),
       ]);
       const response = await send(endpoint, {
         method: "POST",
@@ -345,7 +409,8 @@ export async function runAgent(
         },
         body,
       });
-      const message = await readProvider(response, q.config);
+      const message = await readProvider(response, effectiveConfig);
+      budget.finish(message.usage);
       deadline.throwIfAborted();
       if (
         key &&
@@ -355,10 +420,15 @@ export async function runAgent(
       )
         throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
       const batch = message.tool_calls;
+      if (budget.synthesis && batch?.length)
+        return budget.fallback("provider-incomplete");
       if (!batch?.length) {
         const answer = message.content?.trim();
-        if (!answer)
+        if (!answer) {
+          if (budget.synthesis || explored)
+            return budget.fallback("provider-incomplete");
           throw new AgentError("模型未返回回答，请检查模型是否支持工具调用。");
+        }
         const readParts = parts.size > 0,
           readCombo = reads.size > 0;
         const displayed = readParts
@@ -370,16 +440,19 @@ export async function runAgent(
           !displayed &&
           !reminded &&
           readCombo &&
-          round < maxRounds &&
-          calls < maxCalls
+          !budget.synthesis &&
+          !budget.reason()
         ) {
           reminded = true;
-          if (isDeepSeekThinking(q.config) && message.reasoning_content == null)
+          if (
+            isDeepSeekThinking(effectiveConfig) &&
+            message.reasoning_content == null
+          )
             throw new AgentError(
               "思考模式未提供续轮所需数据，已停止本轮，未自动重试。",
             );
-          if (isDeepSeekThinking(q.config) || message.continuation)
-            messages.push(...continueModel(q.config, message));
+          if (isDeepSeekThinking(effectiveConfig) || message.continuation)
+            messages.push(...continueModel(effectiveConfig, message));
           messages.push({
             role: "user",
             content: JSON.stringify({
@@ -397,24 +470,44 @@ export async function runAgent(
         );
       }
       if (q.resultJobId) throw new AgentError("模型未按要求解释已展示的结果。");
-      calls += batch.length;
-      if (round === maxRounds || calls > maxCalls) break;
+      let newEvidence = false;
       if (new Set(batch.map((c) => c.id)).size !== batch.length)
         throw new AgentError("模型返回重复的工具调用编号。");
-      messages.push(...continueModel(q.config, message));
+      messages.push(...continueModel(effectiveConfig, message));
       for (const call of batch) {
-        turnSignal.throwIfAborted();
+        signal.throwIfAborted();
         const localTheoryCall =
           call.function.name === "theory_lookup" ||
           call.function.name === "theory_search";
-        const result: ResearchReply =
-          localTheoryCall && knowledge.optedOut
-            ? {
-                ok: false,
-                code: "INFORMATION_RESTRICTED",
-                message: "本轮用户要求不检索教学参考。",
-              }
-            : await invoke(call, execute);
+        const memoKey = readKey(call);
+        let result: ResearchReply;
+        if (!budget.countSemantic()) result = boundedFailure();
+        else if (localTheoryCall && knowledge.optedOut)
+          result = {
+            ok: false,
+            code: "INFORMATION_RESTRICTED",
+            message: "本轮用户要求不检索教学参考。",
+          };
+        else if (memoKey && cached.has(memoKey)) {
+          result = cached.get(memoKey)!;
+          budget.reused();
+        } else {
+          result = await invoke(call, execute);
+          if (result.ok) {
+            explored = true;
+            budget.verified(call.function.name);
+            if (memoKey) cached.set(memoKey, result);
+            if (call.function.name === "view_show") cached.clear();
+            const fingerprint = createHash("sha256")
+              .update(call.function.name)
+              .update(JSON.stringify(normalized(result.data)) ?? "null")
+              .digest("hex");
+            if (!receiptsSeen.has(fingerprint)) {
+              receiptsSeen.add(fingerprint);
+              newEvidence = true;
+            }
+          }
+        }
         if (localTheoryCall && !knowledge.optedOut) knowledge.collect(result);
         if (result.ok) {
           const name = call.function.name;
@@ -441,10 +534,17 @@ export async function runAgent(
           content: JSON.stringify(boundedEvidence(result)),
         });
       }
+      stagnantRounds = newEvidence ? 0 : stagnantRounds + 1;
     }
-    throw new AgentError("已达到本次研究的调用上限，请分步提问。");
   } catch (error) {
+    budget.finish(error instanceof AgentError ? error.usage : undefined);
     if (signal.aborted) throw Error("已停止本次提问。");
+    if (budget.synthesis || explored)
+      return budget.fallback(
+        error instanceof AgentError && error.incomplete
+          ? "provider-incomplete"
+          : "provider-error",
+      );
     if (error instanceof AgentError) throw error;
     throw Error("模型超时、连接失败或返回格式异常，请检查网络和工具调用支持。");
   }
