@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>三街 GPU 扑克求解基准：如何读 W4 首查时间｜AskSolver</title>
+<meta name="description" content="对照两张开发牌上的完整三街实验。读懂半 NashConv、显存峰值和独立复验；不要把单次内核时间当成产品求解速度。">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="AskSolver">
+<meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/">
+<meta property="og:title" content="三街 GPU 扑克求解基准：如何读 W4 首查时间｜AskSolver">
+<meta property="og:description" content="对照两张开发牌上的完整三街实验。读懂半 NashConv、显存峰值和独立复验；不要把单次内核时间当成产品求解速度。">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
+<meta name="twitter:title" content="三街 GPU 扑克求解基准：如何读 W4 首查时间｜AskSolver">
+<meta name="twitter:description" content="对照两张开发牌上的完整三街实验。读懂半 NashConv、显存峰值和独立复验；不要把单次内核时间当成产品求解速度。">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver documentation">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"GPU 求解跑了多久：只计迭代，还是算到能读出策略？","item":"https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/"}]}</script>
+</head>
+<body class="manual">
+<header><div class="wrap bar">
+<a class="brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="40" height="40">AskSolver</a>
+<a class="lang" href="../en/study-gpu-benchmark/" hreflang="en">English</a>
+</div></header>
+<main class="wrap">
+<div class="trail"><a href="../">首页</a>　/　使用指南</div>
+<h1>GPU 求解跑了多久：只计迭代，还是算到能读出策略？</h1>
+<div class="instructions">
+<aside><h2>首查时间</h2><p>RTX 4070 SUPER · 1,150,908 public nodes</p><p>对照两张开发牌上的完整三街实验。读懂半 NashConv、显存峰值和独立复验；不要把单次内核时间当成产品求解速度。</p><p><a class="link" href="https://github.com/tyRant-yun/AskSolver-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/paper.zh-CN.md">对照原论文和实验表</a></p><p><a class="link" href="https://github.com/tyRant-yun/AskSolver-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/README.md">公开数据与离线核验流程</a></p><p><a class="link" href="../performance/">相关指南</a></p></aside>
+<ol><li><h2><span id="spot">先定义完成</span></h2><p>W4 用 20 bb 底池、90 bb 后手及 671 × 451 个合成等权组合。同树半 NashConv 不超过根底池的 0.1% 后，还要经 CPU FP64 独立复验，再由新进程重开并读到首个 100 行根策略页。这才是该文的 TTS，不只是 CUDA 内核耗时。</p></li><li><h2><span id="compare">读两张牌，不挑最快的一次</span></h2><p>只改平均策略的时间权重，γ 从 2 到 3。Q♠9♠4♥ 平均 121.36 秒变 106.09 秒，8♥7♦2♣ 平均 75.74 秒变 66.39 秒。每个配置、每张牌计两次完整达标；两张都是开发牌，不是随机抽取的测试集。</p></li><li><h2><span id="interpret">显存峰值有范围</span></h2><p>复测的进程本地显存峰值约 4,369 MiB。另有受外部负载干扰的批次触发显存拒绝，不能把拒绝样本当作达标数据，也不能靠这个峰值承诺任意宽范围都能塞进某张卡。</p></li><li><h2><span id="verify">怎样复查，再决定自己的基线</span></h2><p>先看原报告的两组耗时和停止条件，再看公开 JSON 与离线校验器；无需私有范围即可检查公开汇总，但从头复算逐手策略需要原始档。此为 Core 研究，不是 v0.3.4 桌面 GPU 的实测或速度承诺；Windows 上使用 NVIDIA GPU Beta 仍应先做资源预检。</p></li></ol>
+</div>
+<div class="next"><a class="link" href="../">← 返回首页</a><a class="link" href="../windows/">安装与更新 →</a></div>
+</main>
+</body></html>
