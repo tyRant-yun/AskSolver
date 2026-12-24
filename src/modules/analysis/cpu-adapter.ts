@@ -107,11 +107,14 @@ export const stages: Record<string, string> = {
   plan: "正在核对资源",
   running: "正在训练",
   iteration: "正在训练",
-  quality: "检查误差",
-  check: "整理策略",
+  quality: "已完成一次精度检查",
+  check: "最终策略评估",
+  freezing: "冻结策略与展开物理出张",
+  encoding: "准备存档并计算报告值",
+  readback: "重新打开研究档并读取根节点",
   replaying: "独立复核存档策略",
-  publishing: "完成存档",
-  saving: "写入 S3 研究档",
+  publishing: "发布并登记研究档",
+  saving: "求值、压缩与写入 S3",
   verifying: "校验研究档",
   saved: "已保存",
   planned: "预检完成",
@@ -124,6 +127,7 @@ export type State = {
   name?: string;
   message?: string;
   roundsLimit?: number;
+  phaseStartedAt?: number;
   done?: number;
   total?: number;
   data?: Record<string, string>;

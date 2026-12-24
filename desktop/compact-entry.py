@@ -1,5 +1,7 @@
 """Product adapter for the pinned Compact CPU job and the shared Study S3 writer."""
 import json
+import math
+from time import perf_counter
 from pathlib import Path
 import sys
 from types import SimpleNamespace
@@ -14,6 +16,37 @@ from study.store import open_study
 
 def send(stage, **fields):
     print(json.dumps(dict(stage=stage, **fields), allow_nan=False), flush=True)
+
+
+# Native fields are durations in seconds. train_s includes checks_s;
+# replay_and_final_s includes the final evaluation (and optional audit).
+NATIVE_TIMINGS = ("plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
+                  "replay_and_final_s", "freeze_s")
+
+
+def timing_data(fields):
+    result = {}
+    for key in NATIVE_TIMINGS:
+        if key in fields:
+            try:
+                value = float(fields[key])
+                if math.isfinite(value) and value >= 0:
+                    result[key] = f"{value:.6f}"
+            except (TypeError, ValueError, OverflowError):
+                pass
+    return result
+
+
+def native_progress(fields):
+    """The native totals precede the next phase, not the work just completed."""
+    data = timing_data(fields)
+    if "replay_and_final_s" in data or "freeze_s" in data:
+        return "freezing", data
+    if "train_s" in data or "audit_s" in data or "checks_s" in data:
+        return "check", data
+    if "prepare_s" in data:
+        return "running", data
+    return None, data
 
 
 def validate(path, digest, *, fresh=False):
@@ -66,7 +99,10 @@ def main():
             send("saved", result=result)
         return
     if q["action"] == "verify":
-        send("saved", receipt=validate(out, q["digest"]))
+        send("verifying")
+        start = perf_counter()
+        receipt = validate(out, q["digest"])
+        send("saved", receipt=receipt, data=dict(verify_readback_s=f"{perf_counter()-start:.6f}"))
         return
     cancel = Path(q["work"]) / "cancel"
     quota = Budget().library_bytes
@@ -78,7 +114,11 @@ def main():
         audit=q.get('audit', False), target=q["target"], interval=min(10, q["rounds"]),
     )
 
+    post_train_started = None
+    native_plan = {}
+
     def emit(stage, **event):
+        nonlocal post_train_started, native_plan
         if cancel.exists():
             raise InterruptedError()
         if stage == "preflight":
@@ -93,12 +133,19 @@ def main():
                 blocked=list(dict.fromkeys(reasons)), activeThreads=p["activeThreads"],
                 startStreet=p["startStreet"],
             ))
+        elif stage == "native":
+            native_plan = timing_data(event["census"])
         elif stage == "allocate":
-            send("running")
+            send("running", data=native_plan)
+        elif stage == "solver":
+            phase, data = native_progress(event["data"])
+            if phase:
+                send(phase, data=data)
         elif stage in ("quality", "iteration"):
             send(stage, data=event["data"])
         elif stage == "evaluate":
-            send("check")
+            post_train_started = perf_counter()
+            send("encoding")
         elif stage == "write":
             send("saving", done=event["completed"], total=event["total"])
         elif stage == "publish":
@@ -113,10 +160,18 @@ def main():
                 raise ValueError("verification")
             # Only the file just atomically published by this job may skip a second
             # full block scan. Imports always authenticate every block.
+            post = perf_counter()
+            send("readback")
             receipt = validate(out, result["manifestSha256"], fresh=True)
+            data = dict(fresh_readback_s=f"{perf_counter()-post:.6f}")
+            if post_train_started is not None:
+                data["post_train_s"] = f"{post-post_train_started:.6f}"
+            seconds = result.get("seconds")
+            if isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds >= 0:
+                data["writer_s"] = f"{seconds:.6f}"
             receipt.update(targetCbb=args.target, audited=result['audited'],
                            maxRootErrorCbb=result['maxRootErrorCbb'])
-            send("saved", receipt=receipt)
+            send("saved", receipt=receipt, data=data)
 
     # One authenticated product bundle. Let the pinned adapter own frame normalization,
     # capacity, topology, independent replay and the atomic S3 publication boundary.
