@@ -140,13 +140,17 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
 }
 
 const toolbarPaths = {
-  swap: "M3 7h14m-4-4 4 4-4 4M17 15H3m4-4-4 4 4 4",
-  dock: "M3 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm10 0v12M15 7h1m-1 3h1",
-  floating: "M3 5V3h14v12h-2M2 7h11v10H2z",
-  settings: "M3 5h14M3 10h14M3 15h14M7 3v4m6 1v4m-5 1v4",
+  moveLeft: "M3 4v12m14-6H6m5-5-5 5 5 5",
+  moveRight: "M17 4v12M3 10h11m-5-5 5 5-5 5",
+  dockRight:
+    "M3.5 3.5h13a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1h-13a1 1 0 0 1-1-1v-11a1 1 0 0 1 1-1Zm9.5 0v13",
+  floating:
+    "M6 6V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v9a1 1 0 0 1-1 1h-2M3 7h11a1 1 0 0 1 1 1v8a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1Z",
+  settings:
+    "M7.61 4.23 8.7 3.89 8.61 2.12 11.39 2.12 11.3 3.89 12.39 4.23 13.4 4.76 14.59 3.45 16.55 5.41 15.24 6.6 15.77 7.61 16.11 8.7 17.88 8.61 17.88 11.39 16.11 11.3 15.77 12.39 15.24 13.4 16.55 14.59 14.59 16.55 13.4 15.24 12.39 15.77 11.3 16.11 11.39 17.88 8.61 17.88 8.7 16.11 7.61 15.77 6.6 15.24 5.41 16.55 3.45 14.59 4.76 13.4 4.23 12.39 3.89 11.3 2.12 11.39 2.12 8.61 3.89 8.7 4.23 7.61 4.76 6.6 3.45 5.41 5.41 3.45 6.6 4.76Z",
   back: "m8 4-6 6 6 6M2 10h15",
   minimize: "M4 10h12",
-  table: "M4 5h12v10H4zM1 10h3m-1-2-2 2 2 2M7 8h6m-6 4h6",
+  close: "m5 5 10 10M15 5 5 15",
 };
 function AssistantIcon({ name }: { name: keyof typeof toolbarPaths }) {
   return (
@@ -160,8 +164,21 @@ function AssistantIcon({ name }: { name: keyof typeof toolbarPaths }) {
       strokeLinecap="round"
       strokeLinejoin="round"
       aria-hidden="true"
+      data-icon={name}
     >
+      {name === "dockRight" && (
+        <rect
+          x="13"
+          y="3.5"
+          width="4.5"
+          height="13"
+          fill="currentColor"
+          fillOpacity=".12"
+          stroke="none"
+        />
+      )}
       <path d={toolbarPaths[name]} />
+      {name === "settings" && <circle cx="10" cy="10" r="2.8" />}
     </svg>
   );
 }
@@ -203,10 +220,10 @@ export function ResearchBubble({
     return () => controller.abort();
   }, [focus, active, local]);
 
-  const { root, handle, moved, flip, gesture, reset } = useAssistantPosition(
-    open,
-    pinned,
-  );
+  const { root, handle, moved, flip, moveTarget, gesture, reset } =
+    useAssistantPosition(open, pinned);
+  const moveLabel =
+    moveTarget === "left" ? "将浮动窗口移到左侧" : "将浮动窗口移到右侧";
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
   const mark = (
@@ -277,24 +294,25 @@ export function ResearchBubble({
           <button
             type="button"
             onClick={flip}
-            hidden={narrow}
-            disabled={pinned}
+            hidden={narrow || pinned}
             className="rl-header-control"
-            title="移到另一侧"
-            aria-label="换边"
+            title={moveLabel}
+            aria-label={moveLabel}
           >
-            <AssistantIcon name="swap" />
+            <AssistantIcon
+              name={moveTarget === "left" ? "moveLeft" : "moveRight"}
+            />
           </button>
           <button
             type="button"
             hidden={narrow}
             className="rl-pin rl-header-control"
-            aria-label={docked ? "浮动" : "靠右"}
-            title={docked ? "浮动" : "靠右"}
+            aria-label={docked ? "恢复浮动窗口" : "停靠右侧"}
+            title={docked ? "恢复浮动窗口" : "停靠右侧"}
             aria-pressed={pinned}
             onClick={toggleDock}
           >
-            <AssistantIcon name={docked ? "floating" : "dock"} />
+            <AssistantIcon name={docked ? "floating" : "dockRight"} />
           </button>
           <button
             type="button"
@@ -315,7 +333,7 @@ export function ResearchBubble({
             ref={minimize}
             onClick={collapse}
           >
-            <AssistantIcon name={narrow ? "table" : "minimize"} />
+            <AssistantIcon name={narrow ? "close" : "minimize"} />
           </button>
         </div>
         {settings && (

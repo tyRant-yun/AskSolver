@@ -1,5 +1,6 @@
 import {
   useRef,
+  useState,
   useLayoutEffect,
   type PointerEvent,
   type KeyboardEvent,
@@ -34,6 +35,7 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
   const drag = useRef<Drag | null>(null);
   const moved = useRef(false);
   const frame = useRef(0);
+  const [moveTarget, setMoveTarget] = useState<"left" | "right">("left");
   const pinned = open && docked;
   function paint() {
     frame.current = 0;
@@ -60,6 +62,7 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
   }
   function save() {
     flush();
+    if (point.current) setMoveTarget(point.current.x > 0.5 ? "left" : "right");
     try {
       localStorage.setItem(storage, JSON.stringify(point.current));
     } catch {
@@ -68,6 +71,7 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
   }
   useLayoutEffect(() => {
     point.current ??= initial();
+    setMoveTarget(point.current.x > 0.5 ? "left" : "right");
     flush();
     const reflow = () => {
       drag.current = null;
@@ -206,5 +210,5 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
       save();
     },
   };
-  return { root, handle, moved, flip, gesture, reset };
+  return { root, handle, moved, flip, moveTarget, gesture, reset };
 }
