@@ -140,17 +140,35 @@ export function researchJobs(
       if (!row.terminated) appendFileSync(path, "\n", { flush: true });
     }
   }
+  // Both a crash and a lost executor reply can occur after durable publication.
+  // Consult the verified receipt bound to this job before writing a terminal status.
+  function published(jobId: string): Event | undefined {
+    try {
+      const result = recover?.(jobId, solves.get(jobId));
+      if (result !== undefined)
+        return {
+          jobId,
+          status: "succeeded",
+          result: resultSchema.parse(result),
+        };
+    } catch {
+      // Never expose local paths or claim success/cancellation without evidence.
+      return {
+        jobId,
+        status: "interrupted",
+        message: "无法核实此作业的发布回执；未自动重试，请检查研究库",
+      };
+    }
+  }
+
   for (const { jobId, status } of jobs.values()) {
     if (status !== "running" && status !== "cancelling") continue;
-    const result = recover?.(jobId, solves.get(jobId));
     commit(
-      result === undefined
-        ? {
-            jobId,
-            status: "interrupted",
-            message: "上次运行已中断，未确认研究结果",
-          }
-        : { jobId, status: "succeeded", result: resultSchema.parse(result) },
+      published(jobId) ?? {
+        jobId,
+        status: "interrupted",
+        message: "上次运行已中断，未确认研究结果",
+      },
     );
   }
 
@@ -170,7 +188,9 @@ export function researchJobs(
       try {
         result = await execute(input, jobId, active.signal);
       } catch (error) {
-        if (jobs.get(jobId)?.status === "cancelling")
+        const publication = published(jobId);
+        if (publication) commit(publication);
+        else if (jobs.get(jobId)?.status === "cancelling")
           commit({ jobId, status: "cancelled" });
         else if (closed)
           commit({
