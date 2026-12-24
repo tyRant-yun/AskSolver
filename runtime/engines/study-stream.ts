@@ -24,6 +24,7 @@ export class StudyStream {
   constructor(
     private host: StudyHost & { compact?: true },
     readonly entry: StudyReader["entry"],
+    private readonly deadlineMs?:number,
   ) {
     this.stamp = stamp(entry.archive);
   }
@@ -62,7 +63,7 @@ export class StudyStream {
       if (!this.reader) {
         if (!this.host.compact) await verifySources(this.host.evaluationRoot);
         if (!this.available()) throw Error("Study unavailable");
-        this.reader = new StudyReader(this.host, this.entry);
+        this.reader = new StudyReader(this.host, this.entry,this.deadlineMs);
         await this.reader.start();
       }
       const value = await this.reader.request(schema, q);

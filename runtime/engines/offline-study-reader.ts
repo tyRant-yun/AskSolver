@@ -59,6 +59,7 @@ export class StudyReader {
   private readonly original;
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
+  private stderrTail = "";
   private readonly recent: Record<keyof typeof limits, Cached[]> = {
     node: [],
     chance: [],
@@ -70,7 +71,9 @@ export class StudyReader {
       | Settings
       | { python: string; evaluationRoot: string; compact?: true },
     readonly entry: Entry,
+    private readonly deadlineMs=30_000,
   ) {
+    if(!Number.isInteger(deadlineMs)||deadlineMs<1 || deadlineMs>600_000)throw Error("Invalid offline reader deadline");
     this.original = stamp(entry.archive);
     if (
       "viewer" in config &&
@@ -98,8 +101,9 @@ export class StudyReader {
         entry.manifestSha256,
         "serve",
       ],
-      { windowsHide: true, stdio: ["pipe", "pipe", "ignore"] },
+      { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
     );
+    this.child.stderr.on("data",(chunk:Buffer)=>{this.stderrTail=(this.stderrTail+chunk.toString()).slice(-2048)});
     this.exited = new Promise<void>((resolve) =>
       this.child.once("close", () => {
         this.invalidate();
@@ -137,15 +141,16 @@ export class StudyReader {
         new Promise<never>((_, reject) => {
           timer = setTimeout(
             () => reject(Error("Offline reader deadline exceeded")),
-            30000,
+            this.deadlineMs,
           );
         }),
       ]);
       if (line.done || !this.available())
-        throw Error("Offline study unavailable or changed");
+        throw Error("Offline study unavailable or changed"+(this.stderrTail?": "+this.stderrTail.trim():""));
       const result: unknown = JSON.parse(line.value);
-      if (!result || typeof result !== "object" || "error" in result)
-        throw Error("Offline reader refused request");
+      if (!result || typeof result !== "object")throw Error("Offline reader refused request");
+      if("error" in result)throw Error("Offline reader refused request"+
+        (typeof result.error==="string"?": "+result.error.slice(0,512):""));
       return result;
     } catch (error) {
       await this.close();

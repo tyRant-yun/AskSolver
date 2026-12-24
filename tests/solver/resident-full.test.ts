@@ -1,12 +1,13 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, rmSync, writeFileSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync, existsSync, readFileSync, mkdirSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
+import { randomUUID,createHash } from "node:crypto";
 import { dcfr } from "../../runtime/engines/resident-adapter.ts";
 import { gpuResourcesFit } from "../../contracts/solver/gpu-preflight.ts";
 import { fullResources, verifyDirect } from "../../runtime/engines/resident-full.ts";
+import { fullWatchdog,recordFullRecovery,loadFullRecovery,recoveryArchive } from "../../runtime/engines/resident-recovery.ts";
 import { cap, managedStudies } from "../../runtime/analysis/managed-studies.ts";
 
 const digest = "a".repeat(64);
@@ -128,5 +129,64 @@ test("Full preflight keeps every resource and identifies a byte over any limit",
       ? { ...resource, requiredBytes: resource.availableBytes + 1 } : resource);
     assert.equal(gpuResourcesFit(blocked), false, row.kind);
     assert.deepEqual(blocked.filter(resource => !gpuResourcesFit([resource])).map(resource => resource.kind), [row.kind]);
+  }
+});
+
+test("a physically valid Full at the iteration limit records its missed target without pretending convergence",()=>{
+  const r=fixture();
+  const next={...r,qualityTargetMet:false,study:{...r.study,qualityTargetMet:false}};
+  assert.equal(verifyDirect(next,0.49).qualityTargetMet,false);
+  assert.throws(()=>verifyDirect({...next,qualityTargetMet:true},0.49));
+});
+
+test("Direct Full gives export and recovery their own time budget",()=>{
+  assert.equal(fullWatchdog(30),1245);
+  assert.equal(fullWatchdog(3600),4815);
+});
+test("retained Full candidate is bound to its own job, and recovery retries the same bytes",async t=>{
+  const root=mkdtempSync(join(tmpdir(),"direct-retained-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const library=join(root,"library");mkdirSync(library);
+  const id=randomUUID(),dir=join(root,id),name="."+id+"."+"a".repeat(32)+".candidate.rls";
+  const wire=Buffer.from("frozen game"),c={id,inputSha256:createHash("sha256").update(wire).digest("hex"),
+    buildSha256:digest,nodes:17,limit:10,cap:1024,target:0.49,pot:200,stack:500,
+    board:["Jd","Td","9h"],counts:[3,4],encoderSha256:digest,trainingLayout:{}};
+  const archivePath=join(library,name);writeFileSync(archivePath,"data");
+  const failure={protocol:"riverline-cuda-worker/1",ok:false,phase:"save",code:"save-io",
+    recovery:{kind:"verified-full",manifestSha256:digest,archivePath,archiveBytes:4,
+      contextVerified:true,archiveByteVerified:true,archiveSemanticVerified:false,
+      quality:fixture().quality,qualityTargetMet:false}};
+  for(const recovery of [
+    {...failure.recovery,archivePath:join(root,name)},
+    {...failure.recovery,archivePath:join(library,"."+randomUUID()+"."+"a".repeat(32)+".candidate.rls")},
+    {...failure.recovery,qualityTargetMet:true},
+    {...failure.recovery,contextVerified:false},
+  ])await assert.rejects(recordFullRecovery(dir,library,c,wire,{...failure,recovery}),/CUDA_RECOVERY_INVALID/);
+  assert(!existsSync(dir));
+  const result=await recordFullRecovery(dir,library,c,wire,failure);
+  assert.deepEqual(await loadFullRecovery(dir),result);
+  const destination=await recoveryArchive(dir,library,result);
+  assert.equal(destination,join(library,id+".rls"));
+  assert.equal(readFileSync(destination,"utf8"),"data");
+  assert(!existsSync(archivePath));
+  assert.equal(await recoveryArchive(dir,library,result),destination);
+  writeFileSync(join(dir,"frozen.json"),"tampered");
+  await assert.rejects(loadFullRecovery(dir),/CUDA_RECOVERY_INVALID/);
+});
+test("quarantined Full remains inaccessible and frozen policy is never a Full study",async t=>{
+  const root=mkdtempSync(join(tmpdir(),"direct-quarantine-"));
+  t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const library=join(root,"library");mkdirSync(library);
+  const wire=Buffer.from("input"), inputSha256=createHash("sha256").update(wire).digest("hex");
+  for(const kind of ["quarantined-full","frozen-policy"] as const){
+    const id=randomUUID(),dir=join(root,id),path=join(library,kind==="frozen-policy"?id+".recovery.rlp":"."+id+"."+"b".repeat(32)+".candidate.rls");
+    writeFileSync(path,"data");
+    const record=await recordFullRecovery(dir,library,{id,inputSha256,buildSha256:digest,nodes:17,limit:10,cap:1024,target:null,pot:200,stack:500,board:["Jd","Td","9h"],counts:[3,4],encoderSha256:digest,trainingLayout:{}},wire,
+      {protocol:"riverline-cuda-worker/1",ok:false,phase:"save",code:"save-rejected",inputSha256,
+       recovery:{kind,manifestSha256:digest,archivePath:path,archiveBytes:4,contextVerified:kind==="frozen-policy",
+          archiveByteVerified:kind==="frozen-policy",archiveSemanticVerified:false}});
+    if(kind==="quarantined-full")await assert.rejects(recoveryArchive(dir,library,record),/CUDA_FULL_QUARANTINED/);
+    else assert.equal(await recoveryArchive(dir,library,record),join(dir,"policy.rlp"));
+    assert(!existsSync(join(library,id+".rls")));
   }
 });

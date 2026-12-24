@@ -1,7 +1,8 @@
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { verifySources } from "./resident-evaluation.ts";
-import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, publishFull, type FullLibrary } from "./resident-full.ts";
+import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, publishFull, publishRecoveredFull, type FullLibrary } from "./resident-full.ts";
 import { rm } from "node:fs/promises";
+import {fullSaveSeconds,fullRecoverySeconds,fullWatchdog,directFailure,recordFullRecovery,recordCompletedFull,loadFullRecovery,recoveryArchive,clearFullRecovery,type FullRecoveryRecord,type RecoveryContext} from "./resident-recovery.ts";
 import { execFile } from "node:child_process";
 import { residentReader } from "./resident-reader.ts";
 import {
@@ -318,7 +319,7 @@ async function runWorker(
     ],
     {
       windowsHide: true,
-      timeout: (timeout + 15) * 1000,
+      timeout: (direct && args[0]==="solve" ? fullWatchdog(timeout) : timeout + 15) * 1000,
       maxBuffer: 512 * 1024,
       encoding: "utf8",
     },
@@ -338,6 +339,8 @@ async function runWorker(
         const err = JSON.parse(raw);
         if (err?.protocol === protocol && err.ok === false) {
           reason = err.code;
+          if(direct && args[0]==="solve" && directFailure.safeParse(err).success)
+            return {stdout:raw};
           if (direct && typeof err.message === "string") {
             if (err.message.includes("quality target missed"))
               reason = "quality";
@@ -373,6 +376,7 @@ async function runWorker(
     reply.code === "gpu-out-of-memory"
   )
     return reply;
+  if(direct && args[0]==="solve" && directFailure.safeParse(reply).success)return reply;
   if (reply?.protocol !== protocol || reply.ok !== true)
     throw Error("CUDA_INVALID_REPLY");
   return reply;
@@ -485,6 +489,7 @@ async function solveJob(
   openSession?: (archive: string, manifest: string) => Promise<unknown>,
   full?: FullLibrary,
   original?: z.infer<typeof originalRanges>,
+  recoveryDir?: string,
 ) {
   const plan = freezeResidentFlop(raw);
   send?.({ stage: "preflight", rounds: 0, limit: plan.rounds });
@@ -540,9 +545,33 @@ async function solveJob(
   const solved = await runWorker(
     install,
     plan.timeout,
-    ["solve", input, archive, ...trainingArgs(plan), ...flags],
+    ["solve", input, archive, ...trainingArgs(plan), ...flags,
+      ...(full?["--save-timeout",String(fullSaveSeconds),"--recovery-timeout",String(fullRecoverySeconds)]:[])],
     send && install.sourceCommit ? { send, ...stats } : undefined,
   );
+  let binding:RecoveryContext|undefined;
+  if(full && recoveryDir){
+    const game=JSON.parse(plan.wire);
+    binding={id:basename(directory),inputSha256:plan.inputSha256,buildSha256:install.buildSha256,
+      nodes:check.publicNodes,limit:plan.rounds,cap:plan.vramCapBytes,target:plan.targetHalfPct??null,
+      pot:plan.pot,stack:game.stack,board:game.board,counts:game.ranges.map((r:Record<string,number>)=>Object.values(r).filter(w=>w>0).length),
+      encoderSha256:z.object(fullPlan).parse(check).encoderSha256,trainingLayout:check.trainingLayout!};
+    if(solved.ok===false){
+      const fail=directFailure.parse(solved);
+      console.warn("GPU worker failed",fail.phase,fail.code,fail.message);
+      if(fail.recovery){
+        const recorded=await recordFullRecovery(recoveryDir,full.catalog.library,binding,await readFile(input),solved);
+        if(original)await writeFile(join(recoveryDir,"ranges.json"),JSON.stringify(original),{flag:"wx"});
+        throw Error(recorded.kind==="quarantined-full"?"CUDA_FULL_QUARANTINED":
+          recorded.kind==="frozen-policy"?"CUDA_FULL_POLICY_RETAINED":"CUDA_FULL_RECOVERY_READY");
+      }
+      throw Error(fail.code==="save-timeout"?"CUDA_SAVE_TIMEOUT":
+        fail.code==="recovery-timeout"?"CUDA_RECOVERY_TIMEOUT":
+        fail.code==="cancelled"?"CUDA_CANCELLED":
+        fail.code==="timeout"?"CUDA_TIMEOUT":
+        fail.phase==="save"?"CUDA_FULL_SAVE_FAILED":"CUDA_WORKER_FAILED");
+    }
+  }
   const r = full
       ? receiptSchema.extend(fullFields).parse(solved)
       : receiptSchema.parse(solved),
@@ -595,14 +624,25 @@ async function solveJob(
     )
       throw Error("CUDA_FULL_INVALID");
     send?.({ ...final, stage: "open" });
-    return publishFull(
-      full,
-      archive,
-      result,
-      r.trainingLayout,
-      plan.pot,
-      plan.targetHalfPct,
-    );
+    if(!binding||!recoveryDir)throw Error("CUDA_RECOVERY_INVALID");
+    await recordCompletedFull(recoveryDir,full.catalog.library,binding,await readFile(input),{
+      kind:"completed-full",manifestSha256:result.manifestSha256,archiveBytes:result.study.archiveBytes,
+      contextVerified:true,archiveByteVerified:result.archiveVerified,archiveSemanticVerified:false,
+      quality:result.quality,qualityTargetMet:result.qualityTargetMet??null,
+    });
+    try{
+      const publication=await publishFull(full,archive,result,r.trainingLayout,plan.pot,plan.targetHalfPct);
+      await clearFullRecovery(recoveryDir).then(async()=>{await unlink(join(recoveryDir,"frozen.json"));await rmdir(recoveryDir);})
+        .catch(error=>console.warn("GPU published; receipt cleanup deferred",error));
+      return publication;
+    }catch(error){
+      if(error instanceof Error&&error.message==="CUDA_FULL_SAVED"){
+        await clearFullRecovery(recoveryDir).catch(e=>console.warn("GPU published; receipt cleanup deferred",e));
+        throw error;
+      }
+      console.warn("GPU Full publication pending",error);
+      throw Error("CUDA_FULL_RECOVERY_READY");
+    }
   }
   const policy = receiptSchema.parse(r);
   await retainResidentCandidate(directory, policy);
@@ -925,6 +965,8 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
 function canReadPolicy(install: Installation, producer: string) {
   return producer === install.buildSha256 ||
     (install.sourceCommit === mainlineWorkerSource && [
+      "02cbc243ff98b1346e142af1f9a30498a7d3742e7ec8cdeacfc87aa05b4fd704", // shipped v0.3.3
+      "62dc6f47c56c423a24356700e0a183078fed2b3ebf077fb69eca986a9e05ed9d", // verified db2578c recovery build
       "6a7b227fa30a09efe918f61d1e2779ced320ded27ec9a8e4b1ba4450c172d9af",
       "80ac460b47822cf00ba2d0d97e1baa1144abef57dd0f21440b84b772efaacf0a",
       "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949",
@@ -945,6 +987,17 @@ async function catalog(folder: string, install: Installation) {
       continue;
     try {
       const dir = join(folder, entry.name);
+      const recovery=await loadFullRecovery(dir).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
+      if(recovery){
+        const c=recovery.context;
+        entries.push({id:entry.name,pending:true,trash:false,saved:undefined,
+          recoveryKind:recovery.kind,recoveryCode:recovery.code,archiveBytes:recovery.archiveBytes,manifest:recovery.manifestSha256,
+          board:c.board,pot:c.pot,stack:c.stack,counts:c.counts,cap:Math.ceil(c.cap/MiB),
+          limit:c.limit,target:c.target,rounds:0,algorithm:"DCFR",
+          compatible:recovery.kind!=="quarantined-full"&&!!install.sourceCommit&&canReadPolicy(install,c.buildSha256),
+          mtimeMs:(await stat(join(dir,"full-recovery.json"))).mtimeMs});
+        continue;
+      }
       let pending = false;
       const {r,input} = await metadata(dir).catch(async error=>{
         if(error.code !== "ENOENT") throw error;
@@ -957,6 +1010,8 @@ async function catalog(folder: string, install: Installation) {
       entries.push({
         id: entry.name,
         pending,
+        recoveryKind: undefined as FullRecoveryRecord["kind"]|undefined,
+        recoveryCode:undefined as string|undefined,archiveBytes:policy.size,
         trash: await inRecycleBin(join(folder,entry.name),r.manifestSha256),
         saved: await readSaved(
           join(folder, entry.name),
@@ -1052,14 +1107,23 @@ export function residentApi(install: Installation, workspace: string, registerSt
         if(full){
           const job=join(full.catalog.home,"jobs",id);
           const release=full.acquire(job);
+          let finished=false;
           try {
-            return await solveJob(install,current,job,send,undefined,full);
+            const result=await solveJob(install,current,job,send,undefined,full,cmd.originalRanges,join(folder,id));
+            finished=true;
+            return result;
+          } catch(error){
+            if(error instanceof Error&&error.message==="CUDA_FULL_SAVED")finished=true;
+            throw error;
           } finally {
             try {
-              if (!full.catalog.ownsPublication(id))
-                await rm(join(full.catalog.library,id+".rls"),{force:true});
-              await rm(job,{recursive:true,force:true});
-            } finally { release(); }
+              // Failed saves keep their already written candidate, frozen game,
+              // and worker receipt, even if registration failed or reply was lost.
+              if(finished){
+                if(!full.catalog.ownsPublication(id))await rm(join(full.catalog.library,id+".rls"),{force:true});
+                await rm(job,{recursive:true,force:true});
+              }
+            } finally {release();}
           }
         }
         const result = await solveResidentFlop(
@@ -1081,6 +1145,54 @@ export function residentApi(install: Installation, workspace: string, registerSt
       const dir = join(folder, cmd.id),
         archive = join(dir, "policy.rlp");
       if(cmd.op==="recover") {
+        const candidate=await loadFullRecovery(dir).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
+        if(candidate){
+          if(!library||candidate.manifestSha256!==cmd.manifest||
+             !canReadPolicy(install,candidate.context.buildSha256))throw Error("CUDA_RECOVERY_INVALID");
+          const c=candidate.context;
+          const release=library.acquire(join(library.catalog.home,"jobs",cmd.id));
+          try{
+            if(candidate.kind==="quarantined-full")throw Error("CUDA_FULL_QUARANTINED");
+            library.catalog.ensureWritable();
+            const path=await recoveryArchive(dir,library.catalog.library,candidate).catch(async error=>{
+              // Publication may have committed immediately before a process stop.
+              // Only adopt the registered file after rechecking its authenticated
+              // root and provenance; a catalog row or size match is insufficient.
+              if(error.code!=="ENOENT"||candidate.kind==="frozen-policy"||
+                !library.catalog.list().entries.some(x=>x.available&&x.receipt.manifestSha256===cmd.manifest))throw error;
+              const registered=join(library.catalog.library,cmd.manifest+".rls");
+              await publishRecoveredFull(library,registered,candidate,true);
+              return registered;
+            });
+            if(candidate.kind!=="frozen-policy"&&basename(path)===cmd.manifest+".rls"){
+              await clearFullRecovery(dir);return {study:cmd.manifest};
+            }
+            if(candidate.kind==="frozen-policy"){
+              const policy=receiptSchema.parse(await call(install,fullRecoverySeconds,"open",path,"--manifest",cmd.manifest));
+              if(policy.manifestSha256!==cmd.manifest||policy.inputSha256!==c.inputSha256||
+                 policy.buildSha256!==c.buildSha256||policy.publicNodes!==c.nodes||
+                 policy.policyExport!=="physical-pipeline/1"||policy.archiveVerified!==true||
+                 !isDeepStrictEqual(policy.trainingLayout,c.trainingLayout))
+                throw Error("CUDA_RECOVERY_INVALID");
+              checkStorage(policy,policy.averageStorage,policy.gpu.state_bytes);
+              checkLayout(policy.algorithm,policy,policy.gpu.state_bytes);
+              verifyTraining(policy,{algorithm:dcfr,rounds:c.limit,targetHalfPct:c.target??undefined});
+              const published=await metadata(dir).then(m=>m.r,e=>{if(e.code==="ENOENT")return undefined;throw e});
+              if(published){
+                if(!isDeepStrictEqual(published,policy))throw Error("CUDA_RECOVERY_INVALID");
+              }else{
+                const pending=await metadata(dir,"pending-receipt.json").then(m=>m.r,e=>{if(e.code==="ENOENT")return undefined;throw e});
+                if(!pending)await retainResidentCandidate(dir,policy);
+                await finishResidentPublication(dir,cmd.manifest,async()=>policy);
+              }
+              await clearFullRecovery(dir);
+              return summary(cmd.id,policy);
+            }
+            const result=await publishRecoveredFull(library,path,candidate);
+            await clearFullRecovery(dir);
+            return result;
+          }finally{release();}
+        }
         const {r}=await metadata(dir,"pending-receipt.json");
         if(r.manifestSha256!==cmd.manifest || await inRecycleBin(dir,cmd.manifest))
           throw Error("CUDA_REOPEN_FAILED");

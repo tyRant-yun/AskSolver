@@ -63,6 +63,14 @@ export async function residentRequest<T>(
   return result;
 }
 const failures: Record<string, string> = {
+  CUDA_FULL_RECOVERY_READY: "训练已经结束，Full 文件已保留但尚未完成登记。请在研究库重新校验，无需重新训练。",
+  CUDA_FULL_POLICY_RETAINED: "Full 保存失败，但冻结策略已保留。请在研究库恢复策略，再生成完整研究，无需重新训练。",
+  CUDA_FULL_QUARANTINED: "训练结果的设备或文件校验未通过。候选文件已隔离，不会被当作有效研究。",
+  CUDA_RECOVERY_INVALID: "恢复记录与原始输入或文件不匹配，文件已保留，未登记。",
+  CUDA_CANCELLED: "GPU 求解已取消，未登记有效研究。",
+  CUDA_SAVE_TIMEOUT: "训练结束后的保存阶段超时，没有可验证的恢复回执。",
+  CUDA_RECOVERY_TIMEOUT: "保存失败后的恢复阶段超时，没有可验证的恢复回执。",
+  CUDA_FULL_SAVE_FAILED: "训练后的 Full 保存失败。未登记有效研究。",
   CUDA_RLP_PENDING: "训练策略已保留，但首次读回未通过。请在研究库重新校验，无需重新训练。",
   CUDA_LIBRARY_RECOVERY: "此前研究档登记未能恢复，暂不开始新作业；请保留档案及恢复记录。",
   CUDA_FULL_INVALID: "研究档的求值、显存或身份校验失败，未登记。",
