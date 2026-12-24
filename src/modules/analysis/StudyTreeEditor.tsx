@@ -1,4 +1,5 @@
 import "./hu-tree.css";
+import { hasResidentJamAny, residentJamAny } from "../../../contracts/solver/resident-menus";
 import { useId, useRef, useState, type Ref } from "react";
 import { studyBoard } from "./range-text";
 import type { StudyDraft } from "./study-templates";
@@ -37,6 +38,7 @@ export function StudyTreeEditor({
   separateBudget,
   independentFlopRoundLimit,
   allowFourRaises,
+  residentMenu = false,
 }: {
   draft: StudyDraft;
   update: DraftUpdate;
@@ -44,6 +46,7 @@ export function StudyTreeEditor({
   firstBudget?: Ref<HTMLInputElement>;
   independentFlopRoundLimit?: number;
   allowFourRaises?: boolean;
+  residentMenu?: boolean;
 }) {
   const multi = ["general", "compressed"].includes(draft.model),
     fixed = ["turn", "flop", "flop-wide", "postflop"].includes(draft.model);
@@ -80,20 +83,24 @@ export function StudyTreeEditor({
     const a = splitRaise(menus[0].raise);
     const b = splitRaise(menus[1].raise);
     const cap = a.cap === b.cap ? a.cap : "custom";
-    const toggleBet = (player: number, token: string) => {
-      const amounts = menus[player].bet
+    const toggleSize = (player: number, kind: "bet" | "raise", token: string) => {
+      const field = menus[player][kind];
+      const { value, cap: seatCap } = kind === "bet" ? { value: field, cap: "auto" } : splitRaise(field);
+      const amounts = value
         .split(/[,，]/)
         .map((v) => v.trim())
         .filter(Boolean);
-      const bet = amounts.includes(token)
-        ? amounts.filter((v) => v !== token)
+      const matches = (v: string) => v === token ||
+        (kind === "bet" && token === residentJamAny && /^(jam|all-in)$/i.test(v));
+      const bet = amounts.some(matches)
+        ? amounts.filter((v) => !matches(v))
         : [...amounts, token];
       setLastMenus(undefined);
       setNotice("");
       update("streetMenus", {
         ...draft.streetMenus,
         [street]: menus.map((menu, i) =>
-          i === player ? { ...menu, bet: bet.join(",") } : menu,
+          i === player ? { ...menu, [kind]: kind === "bet" ? bet.join(",") : formatRaise(seatCap, bet.join(",")) } : menu,
         ),
       });
     };
@@ -197,6 +204,16 @@ export function StudyTreeEditor({
                     }}
                   />
                 </label>
+                {residentMenu && (kind === "bet" || cap !== "custom") && (
+                  <div className="bet-choices"><button type="button"
+                    aria-label={`${streetNames[index]} ${player ? "IP" : "OOP"} GPU 全下${kind === "bet" ? "首注" : "加注"}`}
+                    aria-pressed={hasResidentJamAny(menus[player][kind]) ||
+                      (kind === "bet" && menus[player].bet.split(/[,，]/).some(v => /^(jam|all-in)$/i.test(v.trim())))}
+                    title={kind === "bet" ? "该席位在本街可首注时，始终可选全下；不替换其他下注尺度。" : "该席位在本街面对非全下下注时，可在任意合法加注层全下，即使达到普通加注上限。不是仅第 N 次全下。"}
+                    onClick={() => toggleSize(player, kind, residentJamAny)}>
+                    {kind === "bet" ? "可全下首注" : "可全下 · 任意加注层"}
+                  </button></div>
+                )}
                 {kind === "bet" && (
                   <div className="bet-choices">
                     {["25%", "33%", "50%", "75%", "100%"].map((token) => (
@@ -213,7 +230,7 @@ export function StudyTreeEditor({
                         aria-pressed={menus[player].bet
                           .split(/[,，]/)
                           .some((v) => v.trim() === token)}
-                        onClick={() => toggleBet(player, token)}
+                        onClick={() => toggleSize(player, kind, token)}
                       >
                         {token}
                       </button>
@@ -441,10 +458,10 @@ export function StudyTreeEditor({
               同一街双方共享加注上限，首次下注不计数。选 2 次可走「下注 → 加注 → 再加注」。换街后重新计数。新建桌面 CPU/GPU 研究最低下注 1 bb，加注增量不得小于上次完整加注；引擎过滤不合法的尺度，不抬高原始金额。全下例外依各引擎的行动树规则。
             </li>
             <li>
-              用逗号分隔多个尺度，如 17.5%,42%,125%。多街 CPU 菜单每方每街至多 8 档首注和 8 档加注；首注填底池百分数（0.01%–1000%），不支持固定 bb。加注的 60% 指跟注后底池的 60% 增量，2.5x 指加注到对方本街投入的 2.5 倍，jam 指全下（仅 CPU 支持显式选项）。留空表示该方没有对应主动行动。双方都未填加注时，选择 2–4 次会填入 2.5x，可修改。实际金额以合法行动树和预检为准。
+              用逗号分隔多个尺度，如 17.5%,42%,125%。多街 CPU 菜单每方每街至多 8 档首注和 8 档加注；首注填底池百分数（0.01%–1000%），不支持固定 bb。加注的 60% 指跟注后底池的 60% 增量，2.5x 指加注到对方本街投入的 2.5 倍，CPU 的 jam 是受普通加注上限约束的全下加注。留空表示该方没有对应主动行动。双方都未填加注时，选择 2–4 次会填入 2.5x，可修改。实际金额以合法行动树和预检为准。
             </li>
             <li>
-              桌面 CPU 和 GPU 选「自动」时，填写尺度后最多普通加注一次。0 次关闭普通加注。GPU 在跟平后 SPR ≤ 1.5 时仍可全下。原始设置保留两方不一致的旧文本，改选上限时才会统一。快捷设置只修改当前街及后续街。
+              桌面 CPU 和 GPU 选「自动」时，填写尺度后最多普通加注一次。0 次关闭普通加注。GPU 在跟平后 SPR ≤ 1.5 时仍可全下。选用 GPU 后，可为某一街、某一方单独启用全下首注或全下加注（jam-any）。全下加注在任意合法层可选，不受普通加注上限限制；不支持只在第 N 次加注时全下。原始设置保留两方不一致的旧文本，改选上限时才会统一。快捷设置只修改当前街及后续街。
             </li>
             <li>
               当前街路径：每行一条，例如「下注至 5 &gt; 加注至 12」或「过牌 &gt;

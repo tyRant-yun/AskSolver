@@ -508,6 +508,7 @@ export function StudyEditor({
           </div>
           <StudyTreeEditor
             separateBudget
+            residentMenu={gpuSelected}
             draft={draft}
             update={update}
             firstBudget={firstBudget}

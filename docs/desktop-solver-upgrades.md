@@ -20,7 +20,7 @@ node desktop/pin-resident.mjs ../riverline-solver $revision
 
 桌面新研究共享 `contracts/solver/game-spec.ts` 的 100 cbb（1 bb）最低下注，CPU 与 GPU 从同一份物理牌范围、底池、后手和街菜单编译输入；小于最低下注或加注增量的尺度由真实引擎过滤，不改写为其他金额。未计算的旧草稿按新研究规则重新预检；已保存的研究按原档读取，GPU 原档重算使用其冻结的输入，不做最低下注迁移。
 
-当前规则仍不同：Compact CPU `nlhe-explicit-menu/1` 只根据显式菜单和加注上限建树，Resident GPU `nlhe-resident-spr-jam/1` 在跟平后 SPR ≤ 1.5 时额外加入全下，并不接受显式 jam 加注菜单。因此仅下注菜单相同不能证明同树、同一 GTO 问题或性能可比。统一全下语义前应核对实际合法行动拓扑，禁止把旧档改写为新 profile。
+当前规则仍不同：Compact CPU `nlhe-explicit-menu/1` 只根据显式菜单和加注上限建树，Resident GPU `nlhe-resident-spr-jam/1` 在跟平后 SPR ≤ 1.5 时额外加入全下，且可在指定街和席位为首注、加注独立启用 `jam-any`。该选项代表每个合法层都可全下；worker 冻结成 `jam`，显式全下不受普通加注次数上限限制。没有「仅第 N 次全下」的 worker 协议，产品拒绝把 `@N:jam` 按此用途静默转成任意层。CPU 不接受 `jam-any`。因此仅下注菜单相同不能证明同树、同一 GTO 问题或性能可比。统一全下语义前应核对实际合法行动拓扑，禁止把旧档改写为新 profile。
 
 最小动作生成复核（直接使用固定源码中的目标金额函数，无训练）：底池 3 bb 的 20% 在旧 CPU 输入中产生 60 cbb 的下注，GPU 不生成该动作；统一最小额后两者均不生成。底池 4 bb 的 25% 两者均生成 100 cbb；面对 100 cbb 下注时，1.5x 与 2x 菜单只产生合法的 200 cbb 加注。剩余规约差异必须保留：4 bb 底池、6 bb 后手、菜单为空时 CPU 不下注，GPU 仍生成 600 cbb 全下（边界 SPR = 1.5）。这些是动作合同结果，不是精度或性能 benchmark。
 

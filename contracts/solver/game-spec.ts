@@ -16,5 +16,6 @@ export const gameRules = {
     verifiedWorkerSource: "3730a1bedf7283a10ca62059e60e44c7754cbbca",
     minBetCbb: minimumBetCbb,
     allIn: "implicit-after-call-spr-1.5",
+    explicitJam: "seat-street-menu-regardless-of-ordinary-cap",
   },
 } as const;

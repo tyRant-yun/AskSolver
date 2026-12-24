@@ -108,6 +108,7 @@ test("different jam rules remain explicit and unsupported menus fail rather than
     verifiedWorkerSource: residentWorker.mainlineWorkerSource,
     minBetCbb: 100,
     allIn: "implicit-after-call-spr-1.5",
+    explicitJam: "seat-street-menu-regardless-of-ordinary-cap",
   });
   const d = fixture("4", "25%", "8", "@1:jam");
   assert.equal(compactFrame(d).split("\n")[7], "1/2500/2500/jam/jam");

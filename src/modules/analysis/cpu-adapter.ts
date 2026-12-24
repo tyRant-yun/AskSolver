@@ -1,3 +1,4 @@
+import { hasResidentJamAny } from "../../../contracts/solver/resident-menus";
 import { encodeCpuMenu } from "../../../contracts/solver/cpu-menu";
 import { openingPercentList } from "./opening-percent";
 import { compileGameSpec } from "./game-spec";
@@ -30,6 +31,8 @@ export function compactFrame(d: StudyDraft) {
     const streetName = { flop: "翻牌", turn: "转牌", river: "河牌" }[st];
     const label = (i: number) => streetName + (i === 0 ? " OOP " : " IP ");
     const parsed = seats.map(({ raise }, i) => {
+      if (hasResidentJamAny(raise) || hasResidentJamAny(seats[i].bet))
+        throw Error(label(i) + "GPU 任意层全下（jam-any）不能用于 CPU。CPU 仅支持受上限约束的加注 jam。");
       const raw = raise.trim();
       const prefix = raw.match(/^@([0-4]):/);
       if (!prefix && raw.startsWith("@"))

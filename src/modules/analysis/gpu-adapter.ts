@@ -110,8 +110,9 @@ const failures: Record<string, string> = {
     "显存不足，未转 CPU。请关闭占显存的应用、提高预算或手动缩小行动树。",
   CUDA_TIMEOUT: "超出时间上限，请调整时间或轮数。",
   CUDA_BUSY: "本地 GPU 正在处理其他请求，请稍后重试。",
+  CUDA_UNSUPPORTED_BET: "GPU 下注可填 0.01%–1000% 或全下，每席每街最多 8 档且不能重复。",
   CUDA_UNSUPPORTED_RAISE:
-    "同街双方请使用相同的加注上限（0–4 次），尺度可填 60% 或 2.5x。GPU 不支持按深度指定尺度或全下。",
+    "同街双方普通加注上限须一致（0–4 次）；可填 60%、2.5x。要在该席位的任意合法加注层提供全下，请选 GPU 全下（jam-any）；不支持仅第 N 次全下。",
   CUDA_AVERAGE_STORAGE_UNAVAILABLE:
     "当前 GPU 工作进程不支持河牌均策半宽，未开始求解。",
   CUDA_AVERAGE_STORAGE_MISMATCH:
@@ -165,7 +166,7 @@ export function residentSettings(
       pot: potCbb,
       stack: stackCbb,
       ranges,
-      streetMenus: solverStreetMenus(draft),
+      streetMenus: solverStreetMenus(draft, true),
       locks: [],
       limits: {
         maxSeconds: Number(draft.maxSeconds),
