@@ -1,5 +1,5 @@
 import { useProductLocale } from "../i18n/product-locale";
-import { setProductLocale } from "../i18n/product-locale";
+import { LanguageSelect } from "../i18n/LanguageSelect";
 import { brandIcon } from "../shared/brand";
 import {
   createContext,
@@ -93,11 +93,7 @@ export function ProductShell() {
           })}
         </nav>
         <div className="product-header-appearance">
-          <select className="product-language-select" aria-label={t("lang")} title={t("langHint")}
-              value={locale} onChange={e => setProductLocale(e.currentTarget.value === "en" ? "en" : "zh-CN")}>
-            <option value="zh-CN" lang="zh-CN">中文</option>
-            <option value="en" lang="en">English (Preview)</option>
-          </select>
+          <LanguageSelect />
           <ProductAppearanceToggle />
         </div>
       </header>

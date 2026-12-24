@@ -8,6 +8,7 @@ export default defineConfig({
   outputDir: ".artifacts/hu-reference-entry-20261203",
   use: {
     ...devices["Desktop Chrome"],
+    locale: "zh-CN",
     baseURL: "http://127.0.0.1:5191",
     trace: "retain-on-failure",
     screenshot: "only-on-failure",

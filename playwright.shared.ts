@@ -34,6 +34,7 @@ export function journeyConfig(
     reporter: "list",
     use: {
       ...devices["Desktop Chrome"],
+      locale: "zh-CN",
       baseURL: address,
       viewport: { width: 1440, height: 1000 },
       trace: "retain-on-failure",

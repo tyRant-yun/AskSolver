@@ -204,6 +204,7 @@ internal sealed class IndependentCpuDesktop : Form {
                 launchFlag + Quoted(config) + " --desktop-ready-file " + Quoted(ready));
             start.WorkingDirectory = app; start.UseShellExecute = false; start.CreateNoWindow = true;
             start.RedirectStandardInput = true; start.RedirectStandardOutput = true; start.RedirectStandardError = true;
+            start.EnvironmentVariables["ASKSOLVER_DESKTOP_UI_CULTURE"] = System.Globalization.CultureInfo.CurrentUICulture.Name;
             start.EnvironmentVariables.Remove("NODE_OPTIONS");
             start.EnvironmentVariables.Remove("NODE_PATH");
             foreach (string key in new[]{"DATA","WORKSPACE","PORT","STUDY_CONFIG",
