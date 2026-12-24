@@ -4,19 +4,21 @@ import { CardText } from "./AgentCards";
 const labels: Record<string, string> = {
   "view.current": "读取提问时的选择",
   "view.show": "工作台定位",
+  "node.locate": "核对节点位置",
   "node.inspect": "读取节点策略",
   "combo.inspect": "读取手牌组合",
   "range.report": "读取范围分布",
   "chance.report": "读取公共牌报告",
-  "ev.explain": "读取 EV 构成",
+  "combo.contributions": "读取 EV 构成",
   "node.compare": "对照研究节点",
   "study.list": "查找研究档案",
-  "study.inspect": "读取研究摘要",
   "theory.lookup": "读取本地教学知识",
   "theory.search": "检索本地教学知识",
   "capabilities.get": "检查可用能力",
   "solve.preview": "求解资源预检",
   "constraint.preview": "锁定实验预检",
+  "solve.submit": "提交求解作业",
+  "experiment.submit": "提交研究实验",
   "job.get": "读取作业状态",
   "job.list": "查找研究作业",
   "job.cancel": "停止作业请求",
@@ -85,7 +87,10 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
           <li key={event.seq}>
             <div className="rl-trace-heading">
               <b>
-                {event.seq}. {labels[event.operation] ?? "研究操作"}
+                {event.seq}.{" "}
+                {Object.hasOwn(labels, event.operation)
+                  ? labels[event.operation]
+                  : "研究操作"}
               </b>
               <span data-status={event.status}>
                 {outcomes[event.status]} · {event.durationMs} ms
@@ -119,7 +124,9 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
                 {event.knowledgeRefs.map((ref, i) => (
                   <li key={i}>
                     <strong title={ref.id}>
-                      {knowledgeLabels[ref.id] ?? ref.id}
+                      {Object.hasOwn(knowledgeLabels, ref.id)
+                        ? knowledgeLabels[ref.id]
+                        : ref.id}
                     </strong>
                     <small>
                       目录 {ref.catalogVersion} · 来源 {ref.sourceVersion}
