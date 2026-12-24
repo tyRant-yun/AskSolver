@@ -56,6 +56,7 @@ export type KnowledgeBinding = z.infer<typeof knowledgeBinding>;
 // The existing visual payload is referenced by index, not duplicated.
 export const researchPresentation = z.strictObject({
   turn: z.uuid(),
+  origin: z.enum(["model", "application"]).optional(),
   plan: presentationPlan,
   visuals: visualBinding.array().max(6),
   knowledge: knowledgeBinding.array().max(6),

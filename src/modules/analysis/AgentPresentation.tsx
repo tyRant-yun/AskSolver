@@ -2,6 +2,7 @@ import type { ComponentProps } from "react";
 import type { ResearchTrace, Visual } from "../../../contracts/research-agent";
 import type { ResearchPresentation } from "../../../contracts/research-presentation";
 import { AgentEvidence } from "./AgentEvidence";
+import { alignedComparison } from "../../../contracts/research-composition";
 import { CardText } from "./AgentCards";
 import { lockAction } from "./archive-display";
 import { resultFrequency } from "./result-display";
@@ -15,25 +16,37 @@ function Parallel({
   a,
   b,
   controls,
+  verified,
 }: {
   a: Strategy;
   b: Strategy;
   controls: EvidenceProps;
+  verified: boolean;
 }) {
   const menu = a.actions.map((action) =>
     action.replace(/^(bet|raise)-to:(\d+)$/, "$1($2)"),
   );
-  const label = (v: Strategy) => v.combo || "档案 " + v.studyId.slice(0, 8);
+  const label = (v: Strategy, i: number) =>
+    v.studyId === a.studyId && v.studyId === b.studyId
+      ? v.combo || "节点 " + (i + 1)
+      : (i === 0 ? "研究 1 " : "研究 2 ") + v.studyId.slice(0, 8);
   const reading = (v: Strategy, i: number) =>
     (v.combo ? v.strategy : v.frequencies)?.[i];
   return (
     <section className="rl-present-panel rl-present-parallel">
       <header>
-        <small>本机证据 · 并列读数</small>
-        <b>行动频率对照</b>
+        <small>本机证据 · {verified ? "节点已对齐" : "并列读数"}</small>
+        <b>
+          {a.seat ? "IP" : "OOP"} {a.combo ? "本手" : "全范围"}行动频率对照
+        </b>
         <CardText text={a.board.join("")} />
       </header>
-      <div className="rl-present-grid" role="table" aria-label="并列行动频率">
+      <div
+        className="rl-present-grid"
+        role="table"
+        aria-label="并列行动频率"
+        data-delta={verified || undefined}
+      >
         <div className="rl-present-cells" role="row">
           <span role="columnheader">行动</span>
           {[a, b].map((v, i) => (
@@ -42,9 +55,10 @@ function Parallel({
               role="columnheader"
               title={v.studyId + " · " + JSON.stringify(v.path)}
             >
-              <CardText text={label(v)} />
+              <CardText text={label(v, i)} />
             </span>
           ))}
+          {verified && <span role="columnheader">变化 / pp</span>}
         </div>
         {actionDisplayOrder(menu).map(({ action, index }) => (
           <div key={index} className="rl-present-cells" role="row">
@@ -67,14 +81,37 @@ function Parallel({
                 </div>
               );
             })}
+            {verified &&
+              (() => {
+                const x = reading(a, index),
+                  y = reading(b, index);
+                const d =
+                  x != null &&
+                  y != null &&
+                  Number.isFinite(x) &&
+                  Number.isFinite(y)
+                    ? (y - x) * 100
+                    : null;
+                return (
+                  <strong
+                    role="cell"
+                    className="rl-present-delta"
+                    title={d == null ? "未取得频率" : d + " pp"}
+                  >
+                    {d == null ? "—" : (d > 0 ? "+" : "") + d.toFixed(2)}
+                  </strong>
+                );
+              })()}
           </div>
         ))}
       </div>
       <small>
-        仅并列同牌面与同动作菜单的已读频率，不表示受控实验或因果差异。
+        {verified
+          ? "已核对两档的对应节点；变化为研究2减研究1的百分点，不单独证明锁定的因果效果。"
+          : "仅并列同牌面与同动作菜单的已读频率，不表示受控实验或因果差异。"}
       </small>
       <details>
-        <summary>核对两个原节点</summary>
+        <summary>在工作台核对两个原节点</summary>
         <AgentEvidence {...controls} v={a} />
         <AgentEvidence {...controls} v={b} />
       </details>
@@ -125,6 +162,9 @@ export function AgentPresentation({
       }
       data-presentation-support={part === "support" || undefined}
     >
+      {part !== "support" && p.origin === "application" && (
+        <small className="rl-present-origin">应用按本轮核实的数据组织</small>
+      )}
       {p.plan.blocks.map((block, index) => {
         if (
           (part === "primary" && index !== primary) ||
@@ -149,7 +189,13 @@ export function AgentPresentation({
           return (
             a?.kind === "strategy" &&
             b?.kind === "strategy" && (
-              <Parallel key={index} a={a} b={b} controls={controls} />
+              <Parallel
+                key={index}
+                a={a}
+                b={b}
+                controls={controls}
+                verified={alignedComparison(a, b, trace)}
+              />
             )
           );
         }
