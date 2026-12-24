@@ -65,3 +65,12 @@ Windows 上使用已有档，只读，没有启动新 GPU 训练：
 归档摘要依次为 `06f11d77d37fe53c301f6a52f174d250717850e6227bf28eb841ac4ebbc75293`、`1ddc84cde30c714a3abb77b317bdbbe0d2e0912a57b7fae13fcc4583eaebda62`。这里的 saved 是验证命令的成功回执，未将记录写回用户的实际研究库。以上两种档均**不是**外部机器的失败样例。没有在这里验证大树从新训练到保存，也没有生成或发布安装包。定位某次失败请保留该 job 的版本、界面最后状态、阶段与原始错误，以及实际存在的 Full/恢复记录；没有候选文件不能假定可以恢复。
 
 只读复核：从受信回执取 manifest 摘要（不要用待验文件自己宣布的值）。在对应 Core 中运行 `python -B -m study.storage verify ARCHIVE EXPECTED_DIGEST`，需要全语义检查时追加 `--semantic`。两者分别记录，不要把单个根节点的可读性当成完整校验。
+## 2026-12-24 · GPU 资源预检故障诊断
+
+v0.3.4 本机观察：正式进程使用 product `05b2a416`、worker `db2578cd`；2026-12-24 22:29:40（UTC+8）resident-flop-v1 目录有临时输入活动，但没有新 Full job 或候选文件。旧界面显示泛化的 CUDA_WORKER_FAILED，无法判断这次是设备错误、主机资源限制、worker 退出还是超时。不能据此指认为 Full 保存失败，也不能确定显存不足。用户当时的准确 range 权重未保留，未以旧研究冒充这次输入，也未重跑 GPU 训练。
+
+新预检入口只保留一份 `resident-flop-v1/last-gpu-preflight.json` 本机诊断（可在应用本地研究工作目录中找到；Windows 正式版通常位于 `%LOCALAPPDATA%/Riverline/CpuS3Trial/independent-original-hu-cpu-desktop/resident-flop-v1/`）。每次预检更新，不累加无限日志。记录开始时间、预算、阶段、真实 worker 源码及 build、输入摘要、各 worker 执行耗时/退出信号/受信错误签名、已返回的节点与资源测量。保留的 stderr 仅含受信模块 traceback 行号及已知异常签名，不保存完整 stderr、参数、范围、凭据、机器标识或原始异常消息。记录写入失败不改变预检结果。
+
+预检 worker 自身明确超时、产品外层 watchdog终止、设备驱动失败、结构回执无效、进程退出及正常显存拒绝分开。真实显存预算依旧由原有规则验证，不会自动降尺度、缩小范围、延长时限或转 CPU。产品将原先共用的求解时限（包含 solver 自身准备）和预检时限分开，两者独立且范围均为 1–600 秒。预检默认仍为新研究 30 秒、原策略重训 180 秒；旧 API 未指定 preflightSeconds 时维持原预检时限。预检内部的 host-commit 后备探测共用同一截止点，而不会重置时间预算；外层进程仍保留原有的 15 秒退出宽限。取消资源预检或断开连接会终止相应预检子进程，不取消已经开始的训练。只有测量到的显存不足才是 OOM；不把猜测资源不足当检测结果。
+
+查找从相同输入复现所需权重和菜单后，仅复测资源预检即可定位。预检仍存在一项需实际证据验证的性能风险：Core 在入口检查 deadline 后，进行 Game、Tree、resident_layout.prepare，后续才再次 poll()；如果建树本身跨过时限，外层进程 watchdog 可能先终止。此轮并未证明该风险为本机事故首因。

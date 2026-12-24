@@ -1,4 +1,5 @@
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
+import { PreflightTrace, preflightReply, remainingPreflightSeconds } from "./resident-preflight-diagnostics.ts";
 import { verifySources } from "./resident-evaluation.ts";
 import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, pendingFullPublicationCode, publishFull, publishRecoveredFull, type FullLibrary } from "./resident-full.ts";
 import { rm } from "node:fs/promises";
@@ -83,6 +84,7 @@ const request = z
     profile: z.enum(["resident-flop-cfr-plus/1", "resident-flop-dcfr/1"]),
     targetHalfPct: target.optional(),
     minBetCbb: positive.max(1_000_000),
+    preflightSeconds: positive.max(600).optional(),
     vramCapBytes: positive.max(10240 * MiB),
     averageStorage: z.literal(riverBinary16Storage).optional(),
     input: generalPostflopInputSchema,
@@ -99,6 +101,7 @@ export function freezeResidentFlop(raw: unknown) {
     averageStorage,
     profile,
     targetHalfPct,
+    preflightSeconds,
   } = request.parse(raw);
   const algorithm = profile === "resident-flop-dcfr/1" ? dcfr : cfr;
   if (averageStorage && (algorithm === dcfr || targetHalfPct !== undefined))
@@ -132,6 +135,7 @@ export function freezeResidentFlop(raw: unknown) {
     algorithm,
     targetHalfPct,
     timeout: limits.maxSeconds,
+    preflightTimeout: preflightSeconds ?? limits.maxSeconds,
   };
 }
 
@@ -300,8 +304,11 @@ async function runWorker(
   timeout: number,
   args: string[],
   progress?: { send: ProgressSink; limit: number; nodes: number },
+  trace?: PreflightTrace,
+  signal?: AbortSignal,
 ) {
   const direct = args.includes("--direct-full");
+  if(trace) trace.begin(args[0], direct, timeout);
   if (direct) {
     if (!install.evaluationRoot) throw Error("CUDA_EVAL_UNAVAILABLE");
     await verifySources(install.evaluationRoot);
@@ -322,6 +329,7 @@ async function runWorker(
       timeout: (direct && args[0]==="solve" ? fullWatchdog(timeout) : timeout + 15) * 1000,
       maxBuffer: 512 * 1024,
       encoding: "utf8",
+      signal,
     },
   );
   if (progress && child.child.stderr)
@@ -331,6 +339,7 @@ async function runWorker(
       progress.nodes,
       progress.send,
     );
+  if(trace) return preflightReply(child,trace);
   const { stdout } = await child.catch((e: unknown) => {
     const raw = (e as { stdout?: unknown })?.stdout;
     let reason = "";
@@ -492,6 +501,10 @@ async function solveJob(
   recoveryDir?: string,
 ) {
   const plan = freezeResidentFlop(raw);
+  const trace=new PreflightTrace(dirname(recoveryDir??directory),{
+    operation:"solve-admission",inputSha256:plan.inputSha256,buildSha256:install.buildSha256,
+    sourceCommit:install.sourceCommit,full:!!full,timeoutSeconds:plan.preflightTimeout,solveTimeoutSeconds:plan.timeout,capBytes:plan.vramCapBytes,rounds:plan.rounds,
+  });
   send?.({ stage: "preflight", rounds: 0, limit: plan.rounds });
   if (
     (plan.multiRaise || plan.algorithm === dcfr || plan.targetHalfPct !== undefined) &&
@@ -501,8 +514,9 @@ async function solveJob(
   if (plan.averageStorage && !install.riverBinary16)
     throw Error("CUDA_AVERAGE_STORAGE_UNAVAILABLE");
   if (!isAbsolute(directory)) throw Error("CUDA_INSTALL_REQUIRED");
-  await verifyInstall(install);
-  await mkdir(directory, { recursive: false });
+  try {await verifyInstall(install);
+    await mkdir(directory, { recursive: false });
+  } catch(error) {trace.fail(error);throw error;}
   const input = join(directory, "frozen.json"),
     archive = full
       ? join(full.catalog.library, basename(directory) + ".rls")
@@ -512,8 +526,6 @@ async function solveJob(
     ...(full ? ["--direct-full"] : []),
     "--cap",
     String(plan.vramCapBytes),
-    "--timeout",
-    String(plan.timeout),
     "--cancel",
     join(directory, "cancel"),
     ...(plan.averageStorage ? ["--river-average", "binary16"] : []),
@@ -521,13 +533,7 @@ async function solveJob(
   await writeFile(input, plan.wire, { flag: "wx" });
   let check;
   try {
-    const admission = await call(
-      install,
-      plan.timeout,
-      "preflight",
-      input,
-      ...flags,
-    );
+    const admission = await runWorker(install,plan.preflightTimeout,["preflight",input,...flags,"--timeout",String(plan.preflightTimeout)],undefined,trace);
     if (!admission.ok) throw Error("CUDA_OVER_BUDGET");
     check = residentAdmission(admission, plan, !!full);
     if (full) {
@@ -535,17 +541,19 @@ async function solveJob(
       checkCapacity(full.catalog.library, estimate.fullPlan.archiveBytes);
       check = { ...check, ...estimate };
     }
+    trace.finish(true,{nodes:check.publicNodes});
   } catch (error) {
+    trace.fail(error);
     await unlink(input);
     await rmdir(directory);
-    throw error;
+    throw error instanceof z.ZodError ? Error("CUDA_PREFLIGHT_REJECTED") : error;
   }
   const stats = { nodes: check.publicNodes, limit: plan.rounds };
   send?.({ ...stats, stage: "prepare", rounds: 0 });
   const solved = await runWorker(
     install,
     plan.timeout,
-    ["solve", input, archive, ...trainingArgs(plan), ...flags,
+    ["solve", input, archive, ...trainingArgs(plan), ...flags,"--timeout",String(plan.timeout),
       ...(full && send && install.sourceCommit ? ["--phase-progress"] : []),
       ...(full?["--save-timeout",String(fullSaveSeconds),"--recovery-timeout",String(fullRecoverySeconds)]:[])],
     send && install.sourceCommit ? { send, ...stats } : undefined,
@@ -670,6 +678,7 @@ const replay = z
     profile: request.shape.profile,
     targetHalfPct: target.optional(),
     maxSeconds: positive,
+    preflightSeconds: request.shape.preflightSeconds,
   })
   .strict();
 const command = z.discriminatedUnion("op", [
@@ -769,23 +778,35 @@ async function estimate(
   raw: unknown,
   folder: string,
   full?: FullLibrary,
+  signal?: AbortSignal,
 ): Promise<GpuPlan> {
   const plan = freezeResidentFlop(raw);
-  if (!install.sourceCommit || plan.averageStorage)
-    throw Error("CUDA_SCHEDULE_UNAVAILABLE");
-  await verifyInstall(install);
-  await mkdir(folder, { recursive: true });
+  const trace=new PreflightTrace(folder,{
+    operation:"estimate",inputSha256:plan.inputSha256,buildSha256:install.buildSha256,
+    sourceCommit:install.sourceCommit,full:!!full,timeoutSeconds:plan.preflightTimeout,solveTimeoutSeconds:plan.timeout,capBytes:plan.vramCapBytes,rounds:plan.rounds,
+  });
+  if (!install.sourceCommit || plan.averageStorage) {
+    const error=Error("CUDA_SCHEDULE_UNAVAILABLE");trace.fail(error);throw error;
+  }
   const file = join(folder, randomUUID() + ".json");
-  await writeFile(file, plan.wire, { flag: "wx" });
+  try{
+    await verifyInstall(install);
+    await mkdir(folder, { recursive: true });
+    await writeFile(file, plan.wire, { flag: "wx" });
+  }catch(error){trace.fail(error);throw error;}
   try {
-    const probe = (operation: "preflight" | "plan", direct: boolean) =>
-      call(
-        install, plan.timeout, operation, file,
-        ...layoutArgs(plan.algorithm),
+    // The host-commit fallback is part of this same finite preflight budget;
+    // starting another probe is not permission to reset the deadline.
+    const deadline=performance.now()+plan.preflightTimeout*1000;
+    const probe = (operation: "preflight" | "plan", direct: boolean) => {
+      const seconds=remainingPreflightSeconds(deadline);
+      return runWorker(install,seconds,[
+        operation,file,...layoutArgs(plan.algorithm),
         ...(direct ? ["--direct-full"] : []),
         "--cap", String(plan.vramCapBytes),
-        "--timeout", String(plan.timeout),
-      );
+        "--timeout", String(seconds),
+      ],undefined,trace,signal);
+    };
     let rawReply;
     let rejectedCommit: { budget: z.infer<typeof fullBudget>; available: number } | undefined;
     try {
@@ -811,7 +832,7 @@ async function estimate(
         "-I", "-B", "-c",
         "import sys; sys.path.insert(0, sys.argv[1]); from monitor import memory; print(memory()['commit'])",
         dirname(install.worker),
-      ], { windowsHide: true, timeout: 5000, encoding: "utf8" });
+      ], { windowsHide: true, timeout: Math.min(5000,remainingPreflightSeconds(deadline)*1000), encoding: "utf8", signal });
       rejectedCommit = {
         budget: diagnostic.fullPlan,
         available: z.number().int().nonnegative().parse(Number(stdout.trim())),
@@ -850,9 +871,10 @@ async function estimate(
       rejectedCommit?.available ?? measured!.hostAvailable.commit,
       full.catalog.library,
     ));
+    const supported=rawReply.ok === true && !rejectedCommit && gpuResourcesFit(resources);
+    trace.finish(supported,{nodes:result.publicNodes,resources,archiveBytes:budget?.archiveBytes??result.fp32TableBytes/2});
     return {
-      supported: rawReply.ok === true && !rejectedCommit &&
-        gpuResourcesFit(resources),
+      supported,
       layoutSavedMiB: (result.layoutSelection?.netBytesSaved ?? 0) / MiB,
       handSharing: !!result.trainingLayout?.riverHandMapping,
       nodes: result.publicNodes,
@@ -860,6 +882,9 @@ async function estimate(
       archiveBytes: budget?.archiveBytes ?? result.fp32TableBytes / 2,
       ...(rejectedCommit ? { workerCommitRejected: true } : {}),
     };
+  } catch(error) {
+    trace.fail(error);
+    throw error instanceof z.ZodError ? Error("CUDA_PREFLIGHT_REJECTED") : error;
   } finally {
     await unlink(file);
   }
@@ -940,6 +965,7 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
     targetHalfPct: params.targetHalfPct,
     minBetCbb: minBet,
     vramCapBytes: params.vramCapBytes,
+    preflightSeconds: params.preflightSeconds,
     input: {
       caseId: "resident-flop",
       schemaVersion: 8,
@@ -1087,6 +1113,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
     raw: unknown,
     send?: ProgressSink,
     study?: { ready: (view: ResidentStudyView) => void; signal: AbortSignal },
+    planSignal?: AbortSignal,
   ) => {
     const cmd = command.parse(raw);
     if (cmd.op === "catalog") return catalog(folder, install);
@@ -1107,7 +1134,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
           try { full.catalog.ensureWritable(); }
           catch { throw Error("CUDA_LIBRARY_RECOVERY"); }
         }
-        if (cmd.op === "plan") return await estimate(install, current, folder,full);
+        if (cmd.op === "plan") return await estimate(install, current, folder,full,planSignal);
         if (cmd.originalRanges) checkRanges(cmd.originalRanges, current.input);
         reader?.close();
         const id = randomUUID();
