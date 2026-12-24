@@ -68,6 +68,7 @@ export function TrialLibrary({
     };
   }, []);
 
+  const [modes, setModes] = useState<Record<string, "full" | "standard" | "compact">>({});
   const [book, set] = useState<Catalog>(),
     [filter, search] = useState(""),
     [trash, showTrash] = useState(false),
@@ -97,11 +98,13 @@ export function TrialLibrary({
           note("完整研究已恢复并登记。");
         }else note(a.rawStrategyOnly?"原始策略已恢复，可一键生成完整研究，无需重新训练。":"策略已校验，可进入研究。");
       } else if(action==="archive"){
-        note("原始策略已保留，正在生成完整研究…");
-        await residentRequest({...key,op:"archive"},p=>note(
-          p.rounds===p.limit?"正在校验并登记整树研究档…":`正在生成完整研究 · ${p.rounds} / ${p.limit}`));
-        offline.reload();
-        note("完整研究已保存，原始策略保留。");
+        const mode = modes[a.id] ?? "full";
+        const label = modeNames[mode];
+        note(`正在从已保存策略生成${label}档，无需重新训练…`);
+        await residentRequest({...key,op:"archive",...(mode==="full"?{}:{storageMode:mode})},p=>note(
+          p.rounds===p.limit?"正在校验并登记整树研究档…":`正在生成${label}档 · ${p.rounds} / ${p.limit}`));
+        set(await call("list")); offline.reload();
+        note(`${label}整树研究已保存，原始策略保留。`);
       } else {
         await residentRequest({
           ...key,
@@ -359,10 +362,18 @@ export function TrialLibrary({
               ) : (
                 <>
                   {tree && <a href={externalUrl(tree)}>打开整树研究档</a>}
-                  {a.rawStrategyOnly&&!tree&&a.compatible&&canArchive&&(
-                    <button disabled={busy} title="CPU 固定策略求值会额外占用磁盘，但不会重新训练" onClick={()=>void manageGpu(a,"archive")}>
-                      生成完整研究
-                    </button>
+                  {a.rawStrategyOnly && a.compatible && canArchive && (
+                    <>
+                      <select aria-label="整树存档格式" disabled={busy} value={modes[a.id] ?? "full"}
+                        onChange={e => setModes({...modes,[a.id]:e.target.value as "full"|"standard"|"compact"})}>
+                        <option value="full">完整 · 无损</option>
+                        <option value="standard">标准 · 河牌有损</option>
+                        <option value="compact">精简 · 河牌有损</option>
+                      </select>
+                      <button disabled={busy || (!!tree && (modes[a.id] ?? "full")==="full")}
+                        title="保留全部行动与河牌；按需读取 EV / EQ。不重新训练，不覆盖原始策略。"
+                        onClick={()=>void manageGpu(a,"archive")}>生成整树档</button>
+                    </>
                   )}
                   {a.compatible ? (
                     <button

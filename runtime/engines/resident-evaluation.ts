@@ -51,6 +51,35 @@ print(json.dumps(produce(sys.argv[2], sys.argv[3], sys.argv[4], progress=progres
     mode="full", fast_full=True, workers=4,
     budget=Budget(study_bytes=Budget().library_bytes)), allow_nan=False))
 `;
+// Portable compressed studies are separate from values.rls. Core authenticates
+// the source, enforces capacity and audits all encoded blocks before publication.
+const produceReduced = bootstrap + `
+from study.stream import produce
+from pathlib import Path
+from study.store import open_study
+from study.capacity import Budget
+mode = sys.argv[5]
+if mode not in ("compact", "standard"):
+    raise ValueError("invalid reduced archive mode")
+def progress(group):
+    print(group or 50, file=sys.stderr, flush=True)
+r = produce(sys.argv[2], sys.argv[3], sys.argv[4], mode=mode, progress=progress, budget=Budget(),
+            cancel=Path(sys.argv[6]).exists)
+with open_study(sys.argv[4], r["manifestSha256"]) as db:
+    meta, node = db.meta, db.summary([])
+    if (node["gameId"] != meta["gameId"] or node["path"] or node["kind"] != "decision"
+        or not node["actions"] or node["board"] != meta["game"]["board"]
+        or any(x is None for x in (*node["ev"], *node["eq"]))):
+        raise ValueError("invalid portable root")
+    r["verified"] = dict(storageMode=meta["storageMode"], scope=meta["scope"], gameId=meta["gameId"],
+                         encoding=meta["strategyEncoding"], board=node["board"], source=meta["provenance"])
+print(json.dumps(r, allow_nan=False))
+`;
+export function encodeReducedPolicy(host: Host, dir: string, manifest: string, out: string,
+  mode: "compact" | "standard", cancelFile: string, send?: ProgressSink) {
+  send?.({stage:"evaluate", rounds:0, limit:50});
+  return invoke(host, produceReduced, [join(dir,"policy.rlp"), manifest, out, mode, cancelFile], send);
+}
 const queryBody = `
 def query_values(db, path):
     node=db.summary(path)
@@ -126,7 +155,7 @@ async function invoke(
         cwd: host.evaluationRoot,
         windowsHide: true,
         signal,
-        timeout: code === produce ? 1800000 : code === query ? 30000 : 120000,
+        timeout: code === produce || code === produceReduced ? 1800000 : code === query ? 30000 : 120000,
         maxBuffer: 16 * 1024 * 1024,
         encoding: "utf8",
       },
