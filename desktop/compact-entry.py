@@ -24,10 +24,29 @@ NATIVE_TIMINGS = ("plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
                   "replay_and_final_s", "freeze_s")
 
 
-def timing_data(fields):
+# Optional receipt telemetry for the CPU Full spool. Task spans run concurrently
+# and must not be added to pipeline or writer wall time.
+FULL_SAVE_TIMINGS = (
+    "geometry_prepare_wall_s", "spool_read_wall_s",
+    "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
+    "group_setup_task_s", "group_native_eval_task_s",
+    "group_finite_check_task_s", "group_front_pack_task_s",
+    "group_shuffle_task_s", "group_river_pack_task_s",
+    "group_hash_task_s", "group_wait_wall_s",
+    "group_reduce_wall_s", "group_write_wall_s",
+    "group_pipeline_wall_s", "root_quality_pack_wall_s",
+    "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
+    "manifest_write_wall_s", "flush_wall_s",
+    "fsync_wall_s", "publication_wall_s",
+)
+
+
+def timing_data(fields, keys=NATIVE_TIMINGS):
     result = {}
-    for key in NATIVE_TIMINGS:
-        if key in fields:
+    if not isinstance(fields, dict):
+        return result
+    for key in keys:
+        if key in fields and type(fields[key]) in (int, float, str):
             try:
                 value = float(fields[key])
                 if math.isfinite(value) and value >= 0:
@@ -166,6 +185,7 @@ def main():
             data = dict(fresh_readback_s=f"{perf_counter()-post:.6f}")
             if post_train_started is not None:
                 data["post_train_s"] = f"{post-post_train_started:.6f}"
+            data.update(timing_data(result.get("saveTimings"), FULL_SAVE_TIMINGS))
             seconds = result.get("seconds")
             if isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds >= 0:
                 data["writer_s"] = f"{seconds:.6f}"
