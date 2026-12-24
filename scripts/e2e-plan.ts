@@ -121,6 +121,14 @@ export type JourneyTest = {
   results: { status: string }[];
 };
 
+const compactAssistantTitles = [
+  "compact assistant drags from the logo, saves position and still opens",
+  "compact assistant opens floating by default and remembers an explicit pin",
+  "compact assistant shows live model activity and stops cleanly",
+  "compact assistant renders public SSE drafts but never treats them as final",
+  "compact assistant copies only the presented answer and scoped evidence, including restored history",
+];
+
 // Known external prerequisites, never an arbitrary skip annotation. When the
 // prerequisite exists (or is explicitly required), its test must really run.
 export function optionalJourneyTest(
@@ -128,11 +136,7 @@ export function optionalJourneyTest(
   title: string,
   env: NodeJS.ProcessEnv,
 ) {
-  if (
-    name === "research-ux" &&
-    title ===
-      "compact assistant drags from the logo, saves position and still opens"
-  )
+  if (name === "research-ux" && compactAssistantTitles.includes(title))
     return env.VITE_COMPACT_TRIAL !== "1";
   if (env.RIVERLINE_REQUIRE_REFERENCES === "1") return false;
   if (
@@ -174,9 +178,7 @@ const requiredJourneyTitles: Record<string, readonly string[]> = {
     "Matrix opens exact combo frequencies and percentage trees include native overbets",
     "Range curves identify flop, turn and river from the queried node and render hole cards",
   ],
-  "research-ux": [
-    "compact assistant drags from the logo, saves position and still opens",
-  ],
+  "research-ux": compactAssistantTitles,
 };
 
 export function journeyEvidence(

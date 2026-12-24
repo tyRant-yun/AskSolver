@@ -3,6 +3,7 @@ import {
   type Outcome,
 } from "../../../contracts/research-agent";
 import { useRef } from "react";
+import { AgentCopy, answerCopyText } from "./AgentCopy";
 import {
   organizeComparison,
   noChart,
@@ -41,6 +42,7 @@ export function AgentResult({
   display: Display;
   edit: (text: string) => void;
 }) {
+  const copyRoot = useRef<HTMLDivElement>(null);
   const body = useRef<HTMLDivElement>(null);
   const mainEvidence = useRef<HTMLDivElement>(null);
   const rawText = outcome?.explanation ?? outcome?.answer ?? "";
@@ -48,7 +50,9 @@ export function AgentResult({
   const sources = footer && (
     <details className="rl-answer-support">
       <summary>本轮教学依据与来源</summary>
-      <Answer text={footer} />
+      <div data-copy-prose>
+        <Answer text={footer} />
+      </div>
     </details>
   );
   const visuals = outcome?.visuals ?? [];
@@ -108,7 +112,9 @@ export function AgentResult({
   const answerBlock = (s: string, headline = false) => (
     <div className={"rl-tutor-answer" + (headline ? " rl-answer-lead" : "")}>
       {headline && <div className="rl-explanation-label">研究解读</div>}
-      <Answer text={s} />
+      <div data-copy-prose>
+        <Answer text={s} />
+      </div>
     </div>
   );
   if (error || !outcome)
@@ -117,12 +123,18 @@ export function AgentResult({
         {error || (waiting ? "等待回答" : "")}
       </div>
     );
+  const copy = (
+    <div className="rl-answer-copy-row">
+      <AgentCopy label="回答" read={() => answerCopyText(copyRoot.current)} />
+    </div>
+  );
   if (!hasVisuals && !rich)
     return (
-      <>
+      <div ref={copyRoot} className="rl-agent-result">
+        {copy}
         {answerBlock(text, true)}
         {sources}
-      </>
+      </div>
     );
 
   if (rich && outcome.trace) {
@@ -132,7 +144,8 @@ export function AgentResult({
       rich.knowledge.length > 0 ||
       visuals.some((_, i) => !selected.has(i));
     return (
-      <>
+      <div ref={copyRoot} className="rl-agent-result">
+        {copy}
         {!lead && !short && primary >= 0 && (
           <div className="rl-answer-jump">
             <span>完整回答</span>
@@ -176,11 +189,12 @@ export function AgentResult({
           </div>
         )}
         {sources}
-      </>
+      </div>
     );
   }
   return (
-    <>
+    <div ref={copyRoot} className="rl-agent-result">
+      {copy}
       {front && answerBlock(front, true)}
       {short && !noChart(question ?? "") && evidence.length === 1
         ? evidence
@@ -197,6 +211,6 @@ export function AgentResult({
         </div>
       )}
       {sources}
-    </>
+    </div>
   );
 }

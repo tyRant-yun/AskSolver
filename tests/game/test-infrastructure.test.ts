@@ -15,6 +15,8 @@ import {
   journeyPlan,
   isolatedDataDirectory,
   journeyExitCode,
+  optionalJourneyTest,
+  journeyEvidence,
 } from "../../scripts/e2e-plan.ts";
 import { referenceSkip } from "../helpers/reference-requirements.ts";
 import { copyWorkspaceFixture } from "../helpers/workspace-fixture.ts";
@@ -141,4 +143,33 @@ test("a run with only skips, no matches, missing reports or flaky retries cannot
     journeyExitCode({ ...empty, passed: 2, skipped: 1 }, 0, false),
     1,
   );
+});
+
+test("the compact assistant copy journey must execute on compact builds and cannot be silently skipped", () => {
+  const title =
+    "compact assistant copies only the presented answer and scoped evidence, including restored history";
+  const skip = {
+    id: "copy",
+    title,
+    titlePath: [title],
+    expectedStatus: "skipped",
+    outcome: "skipped",
+    results: [{ status: "skipped" }],
+  };
+  const compact = { VITE_COMPACT_TRIAL: "1" };
+  assert.equal(optionalJourneyTest("research-ux", title, compact), false);
+  assert.equal(optionalJourneyTest("research-ux", title, {}), true);
+  assert.equal(
+    journeyEvidence("research-ux", [skip], {}, false).notApplicable,
+    1,
+  );
+  assert.equal(
+    journeyEvidence("research-ux", [skip], compact, false).skipped,
+    1,
+  );
+  assert.throws(
+    () => journeyEvidence("research-ux", [skip], compact),
+    /Required browser test ID/,
+  );
+  assert.equal(optionalJourneyTest("research-ux", "unrelated skip", {}), false);
 });

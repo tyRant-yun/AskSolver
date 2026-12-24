@@ -1,4 +1,5 @@
-import type { ComponentProps } from "react";
+import { useRef, type ComponentProps } from "react";
+import { AgentCopy, evidenceCopyText } from "./AgentCopy";
 import type { ResearchTrace, Visual } from "../../../contracts/research-agent";
 import type { ResearchPresentation } from "../../../contracts/research-presentation";
 import { AgentEvidence } from "./AgentEvidence";
@@ -23,6 +24,7 @@ function Parallel({
   controls: EvidenceProps;
   comparison: ReturnType<typeof readingComparison>;
 }) {
+  const copyRoot = useRef<HTMLElement>(null);
   const verified = comparison === "checked" || comparison === "observed";
   const menu = a.actions.map((action) =>
     action.replace(/^(bet|raise)-to:(\d+)$/, "$1($2)"),
@@ -34,9 +36,13 @@ function Parallel({
   const reading = (v: Strategy, i: number) =>
     (v.combo ? v.strategy : v.frequencies)?.[i];
   return (
-    <section className="rl-present-panel rl-present-parallel">
+    <section
+      className="rl-present-panel rl-present-parallel"
+      ref={copyRoot}
+      data-copy-scope
+    >
       <header>
-        <small>
+        <small data-copy-evidence>
           本机证据 ·{" "}
           {comparison === "checked"
             ? "节点已对齐"
@@ -46,18 +52,36 @@ function Parallel({
                 ? "同节点两手对照"
                 : "并列读数"}
         </small>
-        <b>
+        <b data-copy-evidence>
           {a.seat ? "IP" : "OOP"} {a.combo ? "手牌" : "全范围"}行动频率对照
           {!a.combo && (
             <small> · {a.path.length ? "行动线节点" : "研究根节点"}</small>
           )}
         </b>
-        <CardText text={a.board.join("")} />
+        <span data-copy-evidence>
+          <span>公共牌</span> <CardText text={a.board.join("")} />
+        </span>
+        <div className="rl-evidence-copy-line">
+          <small data-copy-evidence>
+            档案 {a.studyId.slice(0, 8)} ·{" "}
+            {a.path.length ? "第 " + a.path.length + " 步" : "根节点"}
+            {a.studyId !== b.studyId &&
+              " / " +
+                b.studyId.slice(0, 8) +
+                " · " +
+                (b.path.length ? "第 " + b.path.length + " 步" : "根节点")}
+          </small>
+          <AgentCopy
+            label="数据"
+            read={() => evidenceCopyText(copyRoot.current)}
+          />
+        </div>
       </header>
       <div
         className="rl-present-grid"
         role="table"
         aria-label="并列行动频率"
+        data-copy-evidence
         data-delta={verified || undefined}
       >
         <div className="rl-present-cells" role="row">
@@ -152,7 +176,7 @@ function Parallel({
           </div>
         )}
       </div>
-      <small>
+      <small data-copy-evidence>
         {comparison === "checked"
           ? "已核对两档的对应节点；频率变化为研究2减研究1的百分点，不单独证明锁定的因果效果。"
           : comparison === "observed"

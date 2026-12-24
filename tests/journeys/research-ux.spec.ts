@@ -911,3 +911,206 @@ browserTest(
     }
   },
 );
+
+browserTest(
+  "compact assistant copies only the presented answer and scoped evidence, including restored history",
+  async ({ page, context }, testInfo) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+    const question = "复制验收：请解释这手牌";
+    const explanation =
+      "## 直接回答\n\nA♠K♦ 是本机测试夹具。\n\n**English answer.**\n\n- 结论一\n- 结论二\n\n| 行动 | EV |\n| --- | --- |\n| 过牌 | 1.200 bb |";
+    const studyId = "a".repeat(64);
+    let requests = 0;
+    let release!: () => void;
+    const pending = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route("**/api/research/agent", async (route) => {
+      const body = route.request().postDataJSON();
+      if (body.action) return route.continue();
+      requests++;
+      await pending;
+      const v = {
+        kind: "strategy",
+        studyId,
+        path: [],
+        board: ["9c", "6s", "2d"],
+        seat: 0,
+        combo: "AsKd",
+        potBb: 22.5,
+        actions: ["check", "bet-to:743"],
+        frequencies: [0.3, 0.7],
+        strategy: [0.6, 0.4],
+        actionEv: [1.2, 1.1],
+        ev: 1.16,
+        eq: 0.456,
+      };
+      if (requests === 2) {
+        const other = { ...v, combo: "QhJc", strategy: [0.2, 0.8], actionEv: [0.8, 0.9] };
+        const entries = [v, other].map((row, index) => ({
+          seq: index + 1, operation: "combo.inspect", status: "ok", durationMs: 1,
+          references: [{ studyId, path: [], seat: 0, combo: row.combo }],
+          receiptSha256: (index ? "c" : "b").repeat(64),
+        }));
+        await route.fulfill({
+          contentType: "application/x-ndjson",
+          body: JSON.stringify({ type: "done", result: {
+            answer: "这是同节点两手比较的复制夹具。",
+            context: "本机 UI 测试夹具（非真实求解）",
+            visuals: [v, other],
+            trace: { version: 1, turn: body.turn, events: entries },
+            presentation: {
+              turn: body.turn, plan: { version: 1, blocks: [{ kind: "parallel", refs: ["e1", "e2"] }] },
+              visuals: entries.map((row, index) => ({ id: "e" + row.seq, seq: row.seq, receiptSha256: row.receiptSha256, visualIndex: index })),
+              knowledge: [],
+            },
+          }}) + "\n",
+        });
+        return;
+      }
+      await route.fulfill({
+        contentType: "application/x-ndjson",
+        body:
+          JSON.stringify({
+            type: "done",
+            result: {
+              answer: "完整核验资料：不属于主回答的内容",
+              explanation,
+              context: "本机 UI 测试夹具（非真实求解）",
+              unverified: "未核对原文 sentinel",
+              visuals: [v],
+              trace: {
+                version: 1,
+                turn: body.turn,
+                events: [
+                  {
+                    seq: 1,
+                    operation: "combo.inspect",
+                    status: "ok",
+                    durationMs: 1,
+                    references: [{ studyId, path: [], seat: 0, combo: "AsKd" }],
+                    receiptSha256: "b".repeat(64),
+                  },
+                ],
+              },
+            },
+          }) + "\n",
+      });
+    });
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto("/solver/real?new=1");
+    await page
+      .getByRole("button", { name: "AI 研究助手", exact: true })
+      .click();
+    const configure = async () => {
+      await page.getByRole("button", { name: "模型设置", exact: true }).click();
+      await page.getByLabel("服务商", { exact: true }).selectOption("compatible");
+      await page.locator(".rl-profile-fields input[maxlength='128']").fill("scripted-copy");
+      await page.locator(".rl-agent-profiles input[type='url']").fill("http://127.0.0.1:61234/chat/completions");
+      await page.getByRole("button", { name: "返回问答", exact: true }).click();
+    };
+    await configure();
+    const input = page.getByRole("textbox", { name: "研究问题", exact: true });
+    const copyAnswer = () =>
+      page.getByRole("button", { name: "复制回答", exact: true });
+    const copyData = () =>
+      page.getByRole("button", { name: "复制数据", exact: true });
+    const clipboard = async () => (await page.evaluate(() => navigator.clipboard.readText())).replace(/\r\n/g, "\n");
+    await input.fill(question);
+    await input.press("Enter");
+    await expect.poll(() => requests).toBe(1);
+    await expect(copyAnswer()).toHaveCount(0);
+    release();
+    await expect(
+      page.getByText("English answer.", { exact: true }),
+    ).toBeVisible();
+    await expect(copyAnswer()).toBeVisible();
+    await copyAnswer().click();
+    expect(await clipboard()).toBe(
+      "直接回答\n\nA♠ K♦ 是本机测试夹具。\n\nEnglish answer.\n\n- 结论一\n- 结论二\n\n行动\tEV\n过牌\t1.200 bb",
+    );
+    await expect(copyAnswer()).toHaveText("已复制回答");
+    const strong = page.getByText("English answer.", { exact: true });
+    expect(await strong.evaluate((el) => getComputedStyle(el).userSelect)).toBe(
+      "text",
+    );
+    await strong.evaluate((el) => {
+      const range = document.createRange();
+      range.selectNodeContents(el);
+      window.getSelection()?.removeAllRanges();
+      window.getSelection()?.addRange(range);
+    });
+    await page.keyboard.press("Control+c");
+    await expect.poll(clipboard).toBe("English answer.");
+
+    await page.getByText("核对策略与数据", { exact: false }).click();
+    await expect(copyData()).toBeVisible();
+    await copyData().click();
+    const data = await clipboard();
+    for (const line of [
+      "OOP 行动策略",
+      "公共牌 9♣ 6♠ 2♦",
+      "本手 A♠ K♦",
+      "底池 22.5 bb",
+      "手牌权益 45.6%",
+      "行动\t全范围\t本手\tEV / bb",
+      "过牌\t30%\t60%\t1.2",
+      "本机档案 · aaaaaaaa · 根节点",
+    ])
+      expect(data).toContain(line);
+    expect(data).not.toContain("未核对原文");
+    expect(data).not.toContain("bbbbbbbb");
+    await page.setViewportSize({ width: 900, height: 800 });
+    await copyAnswer().click();
+    await page.screenshot({ path: testInfo.outputPath("copy-answer.png") });
+
+    await expect(
+      page.getByText(/复制验收：请解释这手牌.*已保存/),
+    ).toBeVisible();
+    await page.reload();
+    await page
+      .getByRole("button", { name: "AI 研究助手", exact: true })
+      .click();
+    await configure();
+    await page.getByRole("button", { name: "会话与记忆", exact: true }).click();
+    await page.getByRole("button", { name: question }).click();
+    await expect(copyAnswer()).toBeVisible();
+    await copyAnswer().click();
+    expect(await clipboard()).toContain("A♠ K♦ 是本机测试夹具。");
+
+    await input.fill("对比 AsKd 和 QhJc");
+    await input.press("Enter");
+    const comparison = page.locator(".rl-present-parallel");
+    await expect(comparison).toBeVisible();
+    const comparisonCopy = comparison.getByRole("button", { name: "复制数据", exact: true }).first();
+    await comparisonCopy.click();
+    const compared = await clipboard();
+    expect(compared).toContain("同节点两手对照");
+    expect(compared).toContain("公共牌 9♣ 6♠ 2♦");
+    expect(compared).toContain("过牌\t60% EV 1.200 bb\t20% EV 0.800 bb");
+    expect(compared).toContain("档案 aaaaaaaa · 根节点");
+    await comparison.getByText("在工作台核对两个原节点").click();
+    await comparisonCopy.click();
+    expect(await clipboard()).toBe(compared);
+    await page.screenshot({ path: testInfo.outputPath("copy-comparison.png") });
+    await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        configurable: true,
+        value: {
+          writeText: async () => {
+            throw Error("denied");
+          },
+        },
+      });
+    });
+    await copyAnswer().last().click();
+    await expect(
+      page.getByText("复制失败，请选中文字手动复制。", { exact: true }),
+    ).toBeVisible();
+    expect(requests).toBe(2);
+  },
+);
