@@ -4,6 +4,7 @@ import {
   taskState,
   visuals,
   cardSelection,
+  researchTrace,
 } from "./research-agent.ts";
 export const savedTurn = exchange
   .extend({
@@ -13,6 +14,7 @@ export const savedTurn = exchange
     location: z.string().max(1200).optional(),
     steps: z.array(z.string().max(100)).max(30),
     task: taskState.optional(),
+    trace: researchTrace.optional(),
     visuals: visuals.optional(),
     explanation: z.string().max(16000).optional(),
   })

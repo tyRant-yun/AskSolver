@@ -1,6 +1,7 @@
 import { Answer } from "./AgentAnswer";
 import { CardPicker, CardText, describeSelection } from "./AgentCards";
-import { AgentEvidence } from "./AgentEvidence";
+import { AgentTrace } from "./AgentTrace";
+import { AgentResult } from "./AgentResult";
 import type { CardSelection } from "../../../contracts/research-agent";
 import { replan } from "./agent-client";
 import {
@@ -463,7 +464,7 @@ export function AgentThread({
               </div>
               <div className="rl-evidence-process">
                 <div className="rl-tutor-muted">{source}</div>
-                {!!steps.length && (
+                {!!steps.length && !outcome?.trace && (
                   <details className="rl-tutor-steps" aria-live="polite">
                     <summary>
                       {outcome || error
@@ -478,26 +479,16 @@ export function AgentThread({
                   </details>
                 )}
               </div>
-              {outcome?.visuals?.map((v, i) => (
-                <AgentEvidence
-                  key={i}
-                  v={v}
-                  focus={focus}
-                  disabled={busy}
-                  display={display}
-                  edit={edit}
-                />
-              ))}
-              <div className="rl-tutor-answer" role="status">
-                {outcome?.answer && !error && (
-                  <div className="rl-explanation-label">研究解读</div>
-                )}
-                {error ||
-                  (outcome?.answer && (
-                    <Answer text={outcome.explanation ?? outcome.answer} />
-                  )) ||
-                  (!steps.length && !outcome ? "等待回答…" : "")}
-              </div>
+              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
+              <AgentResult
+                outcome={outcome}
+                error={error}
+                waiting={!steps.length && !outcome}
+                focus={focus}
+                disabled={busy}
+                display={display}
+                edit={edit}
+              />
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
                   <details>

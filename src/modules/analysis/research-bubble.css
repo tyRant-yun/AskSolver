@@ -437,6 +437,101 @@
       flex: 1 1 100%;
     }
   }
+  & .rl-trace {
+    margin-block: 0 4px;
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    color: var(--study-muted);
+    background: var(--study-panel);
+    padding: 6px 9px;
+    font-size: 11px;
+    & summary {
+      font-size: 11px;
+      display: flex;
+      justify-content: space-between;
+      gap: 6px;
+      align-items: baseline;
+      list-style: none;
+    }
+    & summary::before {
+      content: "›";
+      font-size: 15px;
+      line-height: 1;
+    }
+    &[open] summary::before {
+      transform: rotate(90deg);
+    }
+    & summary > span:first-of-type {
+      flex: 1;
+      font-weight: 650;
+    }
+    & p {
+      margin: 7px 0;
+      line-height: 1.5;
+    }
+    & ol,
+    & ul {
+      margin: 0;
+      padding: 0;
+      list-style: none;
+    }
+    & ol > li {
+      border-top: 1px solid var(--line);
+      margin-top: 7px;
+      padding-top: 7px;
+    }
+    & .rl-trace-heading,
+    & .rl-trace-reference {
+      display: flex;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 5px;
+    }
+    & .rl-trace-heading b {
+      color: var(--study-text);
+    }
+    & [data-status="ok"] {
+      color: light-dark(#27674c, #9ed0b7);
+    }
+    & [data-status="error"],
+    & [data-status="denied"],
+    & .rl-trace-alert {
+      color: var(--coach-fg);
+    }
+    & .rl-trace-reference,
+    & .rl-trace-digest {
+      margin-top: 4px;
+    }
+    & .rl-trace-knowledge {
+      display: grid;
+      gap: 4px;
+      margin-top: 5px;
+    }
+    & .rl-trace-knowledge li {
+      background: var(--wash);
+      border-radius: 5px;
+      padding: 5px 7px;
+    }
+    & .rl-trace-knowledge small {
+      display: block;
+      font-size: 10px;
+      overflow-wrap: anywhere;
+    }
+    & .rl-trace-digest {
+      font-family: Consolas, monospace;
+      font-size: 10px;
+      overflow-wrap: anywhere;
+    }
+  }
+  & .rl-answer-lead {
+    margin-block: 7px 9px;
+    padding-inline-start: 9px;
+    border-inline-start: 2px solid var(--coach-border);
+    & .rl-answer-body {
+      margin-block: 2px 0;
+    }
+  }
   & .rl-explanation-label {
     color: var(--study-muted);
     font-size: 11px;
