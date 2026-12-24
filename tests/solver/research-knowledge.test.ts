@@ -134,10 +134,13 @@ test("persistent versioned SQLite catalogue preserves all nine legacy topic cont
     );
     assert.ok(max + 2 < 5);
   }
-  assert.match(repo.lookup("blockers").applicability, /不能形成自己的后门同花/);
+  assert.match(
+    repo.lookup("blockers").details?.counterexample ?? "",
+    /不能成五张同花/,
+  );
   repo.close();
   const db = new DatabaseSync(file, { readOnly: true });
-  assert.equal(db.prepare("SELECT count(*) n FROM entries").get()?.n, 13);
+  assert.equal(db.prepare("SELECT count(*) n FROM entries").get()?.n, 44);
   assert.ok(
     db
       .prepare(
@@ -261,15 +264,15 @@ test("actual long-conversation failure: explicit local theory triggers real retr
         ["theory.search", "ok"],
       ],
     );
-    assert.match(out.answer, /mixed-support@asksolver-theory\/2/);
-    assert.match(out.answer, /global-error@asksolver-theory\/2/);
+    assert.match(out.answer, /mixed-support@asksolver-theory\/3/);
+    assert.match(out.answer, /global-error@asksolver-theory\/3/);
     assert.match(out.answer, /非本档求解实测/);
     assert.ok(
       out.trace?.events.some((e) =>
         e.knowledgeRefs?.some(
           (r) =>
             r.id === "mixed-support" &&
-            r.catalogVersion === "asksolver-theory/2",
+            r.catalogVersion === "asksolver-theory/3",
         ),
       ),
     );
@@ -348,7 +351,7 @@ test("read permission, absent search term and ordinary non-explicit questions re
     ok: true,
     data: {
       kind: "teaching-reference-search",
-      catalogVersion: "asksolver-theory/2",
+      catalogVersion: "asksolver-theory/3",
       status: "not-found",
       results: [],
     },
@@ -419,6 +422,25 @@ test("actual local product HTTP research entry persists SQLite and requires a se
         .parse(hit.data)
         .results.some((r) => r.id === "mixed-support"),
     );
+    const intent = await call(
+      "theory.search",
+      { chapter: "F", intent: "小样本置信区间怎么理解", limit: 3 },
+      session.token,
+    );
+    const intentResult = (await intent.json()) as {
+      ok: boolean;
+      data: unknown;
+    };
+    assert.ok(intentResult.ok);
+    const observation = knowledgeMatches
+      .parse(intentResult.data)
+      .results.find((e) => e.id === "rate-uncertainty");
+    assert.ok(observation?.details?.counterexample);
+    assert.ok(
+      observation.details.pendingCaseRefs.includes(
+        "opponent-observation-fixture",
+      ),
+    );
     // Real external stdio MCP host reaches the same local SQLite via read grant.
     const grant = await fetch(base + "/api/research/access", {
       method: "POST",
@@ -468,6 +490,19 @@ test("actual local product HTTP research entry persists SQLite and requires a se
           .parse(data.data)
           .results.some((r) => r.id === "mixed-support"),
       );
+      const newIntent = await client.callTool({
+        name: "theory_search",
+        arguments: { chapter: "F", intent: "小样本置信区间怎么理解", limit: 3 },
+      });
+      const newPayload = newIntent.structuredContent as {
+        ok: boolean;
+        data: unknown;
+      };
+      assert.ok(newPayload.ok);
+      const newRecord = knowledgeMatches
+        .parse(newPayload.data)
+        .results.find((e) => e.id === "rate-uncertainty");
+      assert.deepEqual(newRecord, observation);
       const reference = await client.callTool({
         name: "theory_search",
         arguments: {
@@ -493,7 +528,7 @@ test("actual local product HTTP research entry persists SQLite and requires a se
     else process.env.ASKSOLVER_RESEARCH_FILE = previous;
   }
   const repo = theoryRepository(join(dir, "research-knowledge.sqlite"));
-  assert.equal(repo.lookup("mixing").catalogVersion, "asksolver-theory/2");
+  assert.equal(repo.lookup("mixing").catalogVersion, "asksolver-theory/3");
   repo.close();
 });
 
@@ -554,7 +589,7 @@ test("explicit theory retrieval works in read-only tutor and host-only post-solv
         });
       },
     );
-    assert.match(answer, /mixed-support@asksolver-theory\/2/);
+    assert.match(answer, /mixed-support@asksolver-theory\/3/);
     const ask = tutor(
       async () => ({
         facts: {
@@ -595,7 +630,7 @@ test("explicit theory retrieval works in read-only tutor and host-only post-solv
       new AbortController().signal,
     );
     assert.ok(result.ok && "answer" in result);
-    assert.match(result.answer ?? "", /mixed-support@asksolver-theory\/2/);
+    assert.match(result.answer ?? "", /mixed-support@asksolver-theory\/3/);
     assert.equal(count, 2);
   } finally {
     repo.close();
@@ -735,7 +770,7 @@ test("BB77 continuous turn routing retrieves real SQLite teaching evidence once 
             ?.flatMap((x) => x.knowledgeRefs ?? [])
             .some((r) => r.id === "mixed-support"),
         );
-        assert.match(out.answer, /global-error@asksolver-theory\/2/);
+        assert.match(out.answer, /global-error@asksolver-theory\/3/);
       } else assert.doesNotMatch(out.answer, /本机教学参考/);
       history.push({ question, answer: out.answer, context: out.context });
     }

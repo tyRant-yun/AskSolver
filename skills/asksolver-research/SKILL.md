@@ -41,7 +41,7 @@ Invoke-AskSolver 'capabilities.get'
 
 - 用户口述的行动线与当前选择不一致时，按口述从根逐步核对 actor、actions 和路径。过牌跟注需要过牌、对手下注、跟注三个动作。主动下注被跟可能得到相同底池。手牌两张牌可以反序。详见 [容易混淆的案例](references/checks.md)。
 - node.ev、node.eq 的两列固定按 OOP、IP 排列。只有具体组合 actionEv 与 actions 一一对应。node.compare 的 delta 是 after 减 before。优先读回执，旧对话里的数字只能帮助定位。
-- 解释策略成因或核对公式时按需使用 theory.lookup，输入 topic 可选 ev、mixing、pot-odds、defense、blockers、realization、sizing、reach、node-lock。没有工具时按当前版本已有数据作答。说明理论前提，并为解释找一项能证伪的对照。工具不会替你证明因果。 可用 theory.search 按关键词或主题检索本地教学知识库，引用实际返回的条目 ID、来源与版本。用户明确要求查知识时，先执行查询；未命中或不可用时如实说明。教学解释必须与当前 Solver 实测区分。
+- 解释策略成因或核对公式时先检索适用理论（无需用户主动要求），只读数字、切换和用户拒绝本机检索时不强制检索。可使用 theory.lookup，输入 topic 可选 ev、mixing、pot-odds、defense、blockers、realization、sizing、reach、node-lock。没有工具时按当前版本已有数据作答。说明理论前提，并为解释找一项能证伪的对照。工具不会替你证明因果。 可用 theory.search 按关键词、主题或七章 A-G 检索本地教学知识库；自然问题可用 intent（不要和query同时传），limit 1–3。引用实际返回的 ID、来源、目录版本与可用条目hash，旧引用用 reference{id,catalogVersion,entrySha256?}精确查回，未命中不替换成新版。caseRefs只指向历史公开案例，pendingCaseRefs表示仍缺证据。用户明确要求查知识时，先执行查询；未命中或不可用时如实说明。教学解释必须与当前 Solver 实测区分。
 - 处理恢复或分叉对话时，先核对档案、作业 ID 和当前选择。用户偏好不授予计算权限。内置问答的本地记录与外部会话相互隔离。不要读取本地会话文件。
 
 ## 按任务选流程

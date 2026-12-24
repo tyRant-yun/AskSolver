@@ -12,6 +12,7 @@ export const theoryTopic = z.enum([
   "node-lock",
 ]);
 export type TheoryTopic = z.infer<typeof theoryTopic>;
+export const knowledgeChapter = z.enum(["A", "B", "C", "D", "E", "F", "G"]);
 const entryId = z.string().regex(/^[a-z][a-z0-9-]{0,63}$/);
 const catalogVersion = z
   .string()
@@ -26,12 +27,18 @@ export const knowledgeIdentity = z.strictObject({
 export const knowledgeSearch = z
   .strictObject({
     query: z.string().trim().min(1).max(100).optional(),
+    intent: z.string().trim().min(1).max(250).optional(),
+    chapter: knowledgeChapter.optional(),
     reference: knowledgeIdentity.optional(),
     topic: theoryTopic.optional(),
     limit: z.number().int().min(1).max(6).optional(),
   })
   .refine(
-    (q) => (q.reference ? !q.query && !q.topic : !!(q.query || q.topic)),
+    (q) =>
+      q.reference
+        ? !q.query && !q.topic && !q.intent && !q.chapter
+        : !(q.query && q.intent) &&
+          !!(q.query || q.intent || q.topic || q.chapter),
     "use query/topic or one exact versioned reference",
   );
 export const knowledgeEntry = z.strictObject({
@@ -53,6 +60,45 @@ export const knowledgeEntry = z.strictObject({
     .array()
     .max(8),
   furtherReading: z.url().optional(),
+  // Optional without defaults: older published catalogue hashes remain exact.
+  details: z
+    .strictObject({
+      chapter: knowledgeChapter,
+      titleEn: z.string().min(1).max(160),
+      counterexample: z.string().min(1).max(1600),
+      requires: entryId.array().max(12),
+      citations: z
+        .strictObject({
+          id: entryId,
+          kind: z.enum([
+            "external-theory",
+            "product-contract",
+            "historical-case",
+          ]),
+          url: z.url().refine((url) => url.startsWith("https://")),
+          version: z.string().min(1).max(160),
+          locator: z.string().min(1).max(400),
+          reviewStatus: z.string().min(1).max(160),
+        })
+        .array()
+        .min(1)
+        .max(12),
+      caseRefs: z
+        .strictObject({
+          id: entryId,
+          registrySourceId: entryId,
+          sourceId: entryId,
+          status: z.enum([
+            "published-summary-not-new-live",
+            "historical-combo-receipt-not-new-live",
+          ]),
+          limits: z.string().min(1).max(600),
+        })
+        .array()
+        .max(8),
+      pendingCaseRefs: entryId.array().max(8),
+    })
+    .optional(),
 });
 export type KnowledgeEntry = z.infer<typeof knowledgeEntry>;
 export const knowledgeReference = knowledgeEntry.extend({

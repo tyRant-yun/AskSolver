@@ -31,7 +31,7 @@ function temporary(t: { after: (f: () => void) => void }) {
   return join(dir, "research-knowledge.sqlite");
 }
 // The exact v1 schema and content fingerprint predate the new implementation.
-function createLegacy(file: string) {
+function createLegacy(file: string, version: string = v1.version) {
   const db = new DatabaseSync(file);
   try {
     db.exec(`CREATE TABLE catalog(version TEXT PRIMARY KEY, content_hash TEXT NOT NULL);
@@ -40,13 +40,14 @@ function createLegacy(file: string) {
         limitations TEXT NOT NULL, source_url TEXT NOT NULL, source_version TEXT NOT NULL,
         keywords TEXT NOT NULL, related TEXT NOT NULL, further_reading TEXT);
       CREATE INDEX entries_topic_idx ON entries(topic,id);`);
-    const entries = [...v1.entries].sort((a, b) =>
+    const snapshot = historicalKnowledge.find((c) => c.version === version)!;
+    const entries = [...snapshot.entries].sort((a, b) =>
       a.id < b.id ? -1 : a.id > b.id ? 1 : 0,
     );
-    assert.equal(hash(entries), v1.contentHash);
+    assert.equal(hash(entries), snapshot.contentHash);
     db.prepare("INSERT INTO catalog VALUES(?,?)").run(
-      v1.version,
-      v1.contentHash,
+      snapshot.version,
+      snapshot.contentHash,
     );
     const insert = db.prepare(
       "INSERT INTO entries VALUES(?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -66,6 +67,18 @@ function createLegacy(file: string) {
         JSON.stringify(e.related),
         e.furtherReading ?? null,
       );
+    if (snapshot.version !== v1.version) {
+      db.exec(
+        "CREATE TABLE catalog_history(version TEXT PRIMARY KEY, content_hash TEXT NOT NULL); CREATE TABLE entry_history(version TEXT NOT NULL,id TEXT NOT NULL,entry_hash TEXT NOT NULL,entry_json TEXT NOT NULL,PRIMARY KEY(version,id));",
+      );
+      db.prepare("INSERT INTO catalog_history VALUES(?,?)").run(
+        v1.version,
+        v1.contentHash,
+      );
+      const old = db.prepare("INSERT INTO entry_history VALUES(?,?,?,?)");
+      for (const e of v1.entries)
+        old.run(v1.version, e.id, hash(e), JSON.stringify(e));
+    }
   } finally {
     db.close();
   }
@@ -90,7 +103,7 @@ function checkLegacy(file: string) {
     db.close();
   }
 }
-test("real v1 fingerprint migrates to a separately checked v2 snapshot, preserving original content and exact id/version/hash", (t) => {
+test("real v1 fingerprint migrates to a separately checked current snapshot, preserving original content and exact id/version/hash", (t) => {
   const file = temporary(t);
   createLegacy(file);
   checkLegacy(file);
@@ -172,7 +185,7 @@ test("real v1 fingerprint migrates to a separately checked v2 snapshot, preservi
     "repeat startup changes no persisted contents",
   );
   const db = new DatabaseSync(file, { readOnly: true });
-  assert.equal(db.prepare("SELECT count(*) n FROM entry_history").get()?.n, 13);
+  assert.equal(db.prepare("SELECT count(*) n FROM entry_history").get()?.n, 26);
   db.close();
 });
 test("an abruptly terminated staging/swap transaction leaves v1 fully recoverable for retry", (t) => {
@@ -205,10 +218,10 @@ test("an abruptly terminated staging/swap transaction leaves v1 fully recoverabl
   repo.close();
 });
 test("tampered legacy row, unexpected SQL trigger, and altered history fail closed without overwriting", (t) => {
-  for (const kind of ["legacy", "trigger", "history"]) {
+  for (const kind of ["legacy", "trigger", "history", "details"]) {
     const file = temporary(t);
     createLegacy(file);
-    if (kind === "history") {
+    if (kind === "history" || kind === "details") {
       const repo = theoryRepository(file);
       repo.lookup("ev");
       repo.close();
@@ -224,6 +237,8 @@ test("tampered legacy row, unexpected SQL trigger, and altered history fail clos
       db.prepare(
         "UPDATE entry_history SET entry_json='{}' WHERE id='mixing'",
       ).run();
+    if (kind === "details")
+      db.prepare("UPDATE entries SET details='{}' WHERE id='mixing'").run();
     db.close();
     const before = readFileSync(file);
     const repo = theoryRepository(file);
@@ -282,4 +297,40 @@ test("actual shared service retains independent read access if migrated knowledg
   } finally {
     await corrupt.close();
   }
+});
+
+test("v2 migrates to v3 preserving BOTH historic, distinct revisions and the 44-entry current catalogue", (t) => {
+  const file = temporary(t);
+  const v2 = historicalKnowledge[1];
+  createLegacy(file, v2.version);
+  const repo = theoryRepository(file);
+  try {
+    for (const version of historicalKnowledge) {
+      const original = version.entries.find((e) => e.id === "mixing")!;
+      const old = repo.search({
+        reference: {
+          id: original.id,
+          catalogVersion: version.version,
+          entrySha256: hash(original),
+        },
+      });
+      assert.equal(old.status, "found");
+      assert.equal(old.results[0].entrySha256, hash(original));
+      assert.equal(old.results[0].limit, original.limit);
+      assert.equal(old.results[0].details, undefined);
+    }
+    const current = repo.lookup("mixing");
+    assert.equal(current.catalogVersion, "asksolver-theory/3");
+    assert.ok(current.details?.counterexample);
+    assert.notEqual(
+      current.entrySha256,
+      hash(v2.entries.find((e) => e.id === "mixing")!),
+    );
+  } finally {
+    repo.close();
+  }
+  const db = new DatabaseSync(file, { readOnly: true });
+  assert.equal(db.prepare("SELECT count(*) n FROM entries").get()?.n, 44);
+  assert.equal(db.prepare("SELECT count(*) n FROM entry_history").get()?.n, 26);
+  db.close();
 });

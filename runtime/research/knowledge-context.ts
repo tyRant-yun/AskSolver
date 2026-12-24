@@ -14,9 +14,15 @@ type Ref = z.infer<typeof knowledgeReference>;
 
 // Deterministic intent routing does not infer facts or judge answer truth.
 type Context = {
-  focus?: { panel: string } | null;
+  focus?: {
+    panel: string;
+    studyId?: string;
+    path?: readonly unknown[];
+    seat?: number;
+    combo?: string;
+  } | null;
   selection?: unknown;
-  history?: readonly { question: string }[];
+  history?: readonly { question: string; context?: string }[];
   resultJobId?: string;
   jobComparison?: boolean;
 };
@@ -31,7 +37,7 @@ const optOut =
 const onlyNumbers =
   /(?:只|仅)(?:要|看|读|报|给|提供|告诉我|显示|展示).{0,12}(?:数字|数值|数据|频率|EV|权益|结果)|(?:不需要|无需|不用|别|不要)(?:解释|分析|讲解)|(?:numbers|values|data) only|no explanation/i;
 const reasons =
-  /为什么|为何|为啥|原因|解释|讲解|理解|原理|推导|如何|怎么(?:理解|判断|保持|做到|选择|调整|分析|算|得出|会|是)|是否.{0,30}(?:亏|更|合理|安全|剥削|最优|收敛|纯策略|混合)|最优吗|合理吗|安全吗|(?:哪|哪个|哪种).{0,20}(?:更好|更差|更优|合适)|why|explain|how (?:does|would|can|should)|reason|justify/i;
+  /为什么|为何|为啥|原因|解释|讲解|理解|原理|推导|如何|什么是|是什么意思|区别|有何不同|怎样|怎么|多少.{0,8}(?:机会|样本|观察).{0,8}(?:才|足够|可靠)|怎么(?:理解|判断|保持|做到|选择|调整|分析|算|得出|会|是)|会.{0,10}吗|是否.{0,30}(?:亏|更|合理|安全|剥削|最优|收敛|纯策略|混合)|最优吗|合理吗|安全吗|(?:哪|哪个|哪种).{0,20}(?:更好|更差|更优|合适)|why|explain|how (?:does|would|can|should)|reason|justify/i;
 const hypothetical =
   /如果|假设|假如|改成|换成|变成|反事实|能否|能不能|假如|是不是|会不会|what if|suppose|counterfactual/i;
 const numericRead =
@@ -42,30 +48,62 @@ const unrelated =
 const topics: [TheoryTopic, RegExp][] = [
   [
     "node-lock",
-    /锁定|锁频|node.?lock|受限均衡|对手建模|对手.{0,8}(?:偏差|倾向|更[多少]|改变)|反事实|controlled lock/i,
+    /锁定|锁频|node.?lock|受限均衡|对手建模|对手模型|过弃|underbluff|overfold|对手类型|小样本|置信区间|观察次数|观察机会|行动机会|多少.{0,4}次机会|零偏差|\+0pp|重算漂移|样本分层|摊牌偏差|策略漂移|Wilson|opponent modeling|对手.{0,8}(?:偏差|倾向|更[多少]|改变)|反事实|controlled lock/i,
   ],
   ["blockers", /阻断|阻挡|花色.{0,8}(?:差异|不同)|后门同花|后门花|blocker/i],
   [
     "mixing",
-    /混合|无差异|正概率|纯策略|全频|下注.{0,8}频率|维持.{0,8}频率|不被剥削|不可剥削|(?:大注.{0,18}小注|小注.{0,18}大注)|mixing|indifference|pure strategy/i,
+    /混合|无差异|正概率|纯策略|纯化|频率简化|全频|信息集|遗憾|CFR|平均策略|下注.{0,8}频率|维持.{0,8}频率|不被剥削|不可剥削|(?:大注.{0,18}小注|小注.{0,18}大注)|mixing|indifference|pure strategy/i,
   ],
   [
     "ev",
-    /期望|动作EV|可剥削|NashConv|行动价值|收益|亏|收敛|显著性|\bEV\b|exploitability/i,
+    /期望|动作EV|可剥削|NashConv|最佳回应|最佳响应|零和|纳什|百分点|\bpp\b|行动价值|收益|亏|收敛|显著性|\bEV\b|exploitability/i,
   ],
-  ["pot-odds", /底池赔率|跟注赔率|pot odds/i],
-  ["defense", /弃牌率|防守率|最低防守|MDF|防守频率|诈唬频率/i],
-  ["realization", /权益实现|权益|EQR|equity|realization/i],
+  ["pot-odds", /底池赔率|跟注赔率|盈亏平衡|pot odds/i],
+  ["defense", /弃牌率|防守率|最低防守|MDF|防守频率|诈唬频率|半诈唬|薄价值/i],
+  [
+    "realization",
+    /权益实现|权益|EQR|equity|realization|公共牌报告|公告牌报告|公牌下一张|发牌概率|合法牌|出张|转移|跨街|后续街|runout/i,
+  ],
   [
     "sizing",
-    /尺度|下注大小|下注量|未建|大注|小注|\d+\s*[%％]底池|sizing|bet size/i,
+    /尺度|下注大小|下注量|未建|大注|小注|SPR|有效筹码|后手|加注到额|bet-to|raise-to|\d+\s*[%％]底池|sizing|bet size/i,
   ],
-  ["reach", /范围|到达|权重|reach|range/i],
+  [
+    "reach",
+    /范围|到达|权重|reach|range|位置|组合|分母|行动线|归一化|先行动|BB先|进攻方|单挑|多人桌|翻前最后加注者|\bIP\b|\bOOP\b|\bHU\b|6-max/i,
+  ],
 ];
 function matched(question: string) {
   return topics
     .filter(([, pattern]) => pattern.test(question))
     .map(([topic]) => topic);
+}
+function priorQuestion(context: Context) {
+  const last = context.history?.at(-1);
+  if (context.selection || !last) return "";
+  // The old focus string is only an invalidation hint, never solver evidence.
+  // Switching study/path/seat/hand outside chat invalidates inherited intent.
+  const stored = last.context
+    ?.split("\n")
+    .find((line) => line.startsWith("最后定位 "));
+  if (stored && context.focus?.studyId) {
+    try {
+      const old = JSON.parse(stored.slice("最后定位 ".length));
+      const now = context.focus;
+      if (
+        !old ||
+        old.studyId !== now.studyId ||
+        JSON.stringify(old.path) !== JSON.stringify(now.path) ||
+        old.seat !== now.seat ||
+        old.combo !== now.combo
+      )
+        return "";
+    } catch {
+      return "";
+    }
+  }
+  return last.question;
 }
 function defaults(panel?: string): TheoryTopic[] {
   if (panel === "ev") return ["ev", "realization"];
@@ -104,7 +142,7 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
       reason:
         numericRead.test(q) || navigation.test(q) ? "direct" : "unrelated",
     };
-  const prior = context.history?.at(-1)?.question ?? "";
+  const prior = priorQuestion(context);
   const preceding = matched(prior);
   const grounded = !!(
     context.focus ||
@@ -134,6 +172,13 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
     selected = ["reach", "ev"];
   if (scenario && /(?:100\s*%|全频|纯策略|全选)/i.test(q))
     selected = ["mixing", "ev"];
+  if (/底池赔率|跟注赔率|盈亏平衡|pot odds/i.test(q))
+    selected = [
+      "pot-odds",
+      ...(current.includes("defense") ? ["defense" as const] : []),
+    ];
+  if (/未建|树外尺度|off-tree/i.test(q) && !context.resultJobId)
+    selected = ["sizing", ...(current.includes("ev") ? ["ev" as const] : [])];
   if (context.resultJobId && !current.length)
     selected = context.jobComparison ? ["node-lock", "ev"] : ["ev", "mixing"];
   // For short action-EV comparisons, use both action frequency and precision
@@ -149,7 +194,7 @@ export function knowledgeContext(question: string, context: Context = {}) {
   const refs = new Map<string, Ref>();
   let unavailable = false;
   let incomplete = false;
-  function collect(reply: ResearchReply) {
+  function collect(reply: ResearchReply, limit = 6) {
     if (!reply.ok) {
       unavailable = true;
       incomplete = true;
@@ -165,7 +210,7 @@ export function knowledgeContext(question: string, context: Context = {}) {
     if (!rows.length) incomplete = true;
     for (const r of rows) {
       const identity = r.catalogVersion + "/" + r.id;
-      if (refs.size < 6 || refs.has(identity)) refs.set(identity, r);
+      if (refs.size < limit || refs.has(identity)) refs.set(identity, r);
     }
   }
   async function prefetch(call: KnowledgeCall) {
@@ -179,8 +224,15 @@ export function knowledgeContext(question: string, context: Context = {}) {
       collect(
         await call("theory.search", {
           topic: primary,
+          intent: (context.jobComparison
+            ? question + " 零偏差对照"
+            : context.selection || matched(question).length
+              ? question
+              : [priorQuestion(context), question].filter(Boolean).join(" ")
+          ).slice(-250),
           limit: secondary ? 2 : 3,
         }),
+        secondary ? 2 : 3,
       );
       if (secondary) {
         const specific: Partial<Record<TheoryTopic, string>> = {
@@ -192,9 +244,12 @@ export function knowledgeContext(question: string, context: Context = {}) {
         collect(
           await call("theory.search", {
             topic: secondary,
-            query: specific[secondary],
+            ...(specific[secondary]
+              ? { query: specific[secondary] }
+              : { intent: question.slice(0, 250) }),
             limit: 1,
           }),
+          3,
         );
       }
     } else {
@@ -220,7 +275,7 @@ export function knowledgeContext(question: string, context: Context = {}) {
       intent: route.kind,
       missing: incomplete,
       references: [...refs.values()],
-      note: "先结合确切的Solver实测和检索到的理论适用条件、边界再形成结论；教学依据不是当前研究的Solver实测。仅引用实际返回的条目；缺失说明未查到。",
+      note: "先结合确切的Solver实测和检索到的理论适用条件、边界再形成结论；教学依据和caseRefs只指向公开历史资料，不是当前研究的Solver实测，pendingCaseRefs明确尚缺。只引用实际返回条目；缺失说明未查到。",
     };
   }
   function citationSuffix() {
