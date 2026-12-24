@@ -50,9 +50,15 @@ test("range comparison: actual concurrent write between session and immutable lo
     let job = await call<RealJob>("real_analysis_start", {
       specId: spec.ref.id,
     });
+    // The test exercises revision-conflict recovery, not solver throughput.
+    const deadline = performance.now() + 30_000;
     while (
       !["completed", "failed", "cancelled", "interrupted"].includes(job.status)
     ) {
+      assert.ok(
+        performance.now() < deadline,
+        `Timed out waiting for fixture job ${job.ref.id}; last status: ${job.status}`,
+      );
       await new Promise((r) => setTimeout(r, 10));
       job = await call("real_analysis_get", { jobId: job.ref.id });
     }
