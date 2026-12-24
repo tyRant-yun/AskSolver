@@ -1,4 +1,5 @@
 import { test, expect } from "./test";
+import { test as browserTest } from "@playwright/test";
 import type { HandView, HandSummary } from "../../src/modules/play/domain";
 import type { ReviewReport } from "../../src/modules/play/review";
 import { blankStudio } from "../../src/modules/analysis/studio-session";
@@ -482,3 +483,79 @@ test("Range Studio 从首入展开，六人桌盲位战保留 SB 翻后先行动
   await expect(page.getByRole("button", { name: /OOP SB 范围/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /IP BB 范围/ })).toBeVisible();
 });
+
+// The compact desktop build exposes the actual floating research assistant.
+// This test does not need a solver archive or a model profile.
+browserTest(
+  "compact assistant drags from the logo, saves position and still opens",
+  async ({ page }) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto("/solver/real");
+    const launcher = page.getByRole("button", {
+      name: "AI 研究助手",
+      exact: true,
+    });
+    const panel = page.locator("#rl-research-assistant");
+    await expect(launcher).toBeVisible();
+    await expect(launcher.locator("img")).toHaveAttribute("draggable", "false");
+    const before = await launcher.boundingBox();
+    expect(before).not.toBeNull();
+    const x = before!.x + before!.width / 2,
+      y = before!.y + before!.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 220, y - 160, { steps: 15 });
+    await page.mouse.up();
+    await expect
+      .poll(async () => Math.round((await launcher.boundingBox())!.x))
+      .toBe(Math.round(before!.x - 220));
+    await expect(panel).toHaveAttribute("data-open", "false");
+    const moved = await launcher.boundingBox();
+    await page.reload();
+    await expect(launcher).toBeVisible();
+    await expect
+      .poll(async () => Math.round((await launcher.boundingBox())!.x))
+      .toBe(Math.round(moved!.x));
+    await expect
+      .poll(async () => Math.round((await launcher.boundingBox())!.y))
+      .toBe(Math.round(moved!.y));
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-open", "true");
+    await page
+      .getByRole("button", { name: "收起研究助手", exact: true })
+      .click();
+    await expect(launcher).toBeVisible();
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect
+      .poll(async () => {
+        const b = await launcher.boundingBox();
+        return (
+          !!b &&
+          b.x >= 8 &&
+          b.y >= 8 &&
+          b.x + b.width <= 892 &&
+          b.y + b.height <= 792
+        );
+      })
+      .toBe(true);
+    await launcher.click();
+    await expect(panel).toHaveAttribute("data-narrow", "true");
+    const key = "riverline.assistant.dock.v1";
+    const previous = await page.evaluate((k) => localStorage.getItem(k), key);
+    const header = await panel.locator(".rl-tutor-bar strong").boundingBox();
+    await page.mouse.move(header!.x + 15, header!.y + 15);
+    await page.mouse.down();
+    await page.mouse.move(header!.x + 95, header!.y + 70, { steps: 8 });
+    await page.mouse.up();
+    // The narrow fullscreen panel has no movable viewport; hidden position must not drift.
+    expect(await page.evaluate((k) => localStorage.getItem(k), key)).toBe(
+      previous,
+    );
+    await page.getByRole("button", { name: "返回牌桌", exact: true }).click();
+    await expect(launcher).toBeVisible();
+  },
+);
