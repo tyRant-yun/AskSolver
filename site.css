@@ -1952,3 +1952,19 @@ body:has(dialog[open]) {
 .instructions aside:has(.agent-setup) {
   position: static;
 }
+
+/* Existing study data, shown without the archived workbench branding. */
+.case-results { display: grid; gap: 16px; margin: 24px 0; }
+.case-row { display: grid; grid-template-columns: 100px minmax(0,1fr); align-items: center; gap: 16px; }
+.case-row small { color: inherit; opacity: .7; display: block; }
+.case-bar { display: flex; overflow: hidden; border-radius: 8px; min-height: 48px; }
+.case-bar span { display: flex; align-items: center; justify-content: center; padding: 4px; color: #112936; font-size: clamp(12px,1.4vw,16px); text-align:center; }
+.case-bar span:first-child { background: #81c6ac; }
+.case-bar span:last-child { background: #91b8e1; }
+.feature-cards { display:grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,220px),1fr)); gap: 16px; margin-top: 28px; }
+.feature-cards article, .extras article { padding: 24px; border: 1px solid var(--line); background:#fff; border-radius:12px; }
+.feature-cards h3 { color: var(--burn); margin-bottom: 8px; }
+.feature-cards h4 { margin: 0 0 10px; }
+.feature-cards p { margin:0; }
+.extras .pair h3 { margin-top: 0; }
+@media (max-width:600px) { .case-row {grid-template-columns:1fr; gap:5px;} .case-row small {display:inline;} .feature-cards article,.extras article{padding:18px;} }
