@@ -40,4 +40,44 @@
     <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/performance/"/>
     <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/performance/"/>
   </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/study-first-query/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-first-query/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-first-query/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-first-query/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/study-first-query/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-first-query/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-first-query/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-first-query/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/study-bb77/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-bb77/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-bb77/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-bb77/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/study-bb77/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-bb77/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-bb77/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-bb77/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/study-river-lock/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-river-lock/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-river-lock/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-river-lock/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/study-river-lock/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-river-lock/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-river-lock/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-river-lock/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/"/>
+  </url>
+  <url><loc>https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/</loc>
+    <xhtml:link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/"/>
+    <xhtml:link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/"/>
+    <xhtml:link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-gpu-benchmark/"/>
+  </url>
 </urlset>

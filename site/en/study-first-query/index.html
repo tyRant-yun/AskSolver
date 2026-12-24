@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Read a poker solver result: range, combo and action EV | AskSolver</title>
+<meta name="description" content="Read a river result where the range checks 59.85% but pocket sevens check 98.11%. Trace each number to its board, node, specific combo and unit.">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/study-first-query/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-first-query/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-first-query/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-first-query/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="AskSolver">
+<meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/study-first-query/">
+<meta property="og:title" content="Read a poker solver result: range, combo and action EV | AskSolver">
+<meta property="og:description" content="Read a river result where the range checks 59.85% but pocket sevens check 98.11%. Trace each number to its board, node, specific combo and unit.">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394">
+<meta name="twitter:title" content="Read a poker solver result: range, combo and action EV | AskSolver">
+<meta name="twitter:description" content="Read a river result where the range checks 59.85% but pocket sevens check 98.11%. Trace each number to its board, node, specific combo and unit.">
+<link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver documentation">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394">
+<link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Reading your first river solve: whose 98.1% is it?","item":"https://tyrant-yun.github.io/AskSolver/en/study-first-query/"}]}</script>
+</head>
+<body class="manual">
+<header><div class="wrap bar">
+<a class="brand" href="../"><img src="../../media/asksolver.svg?v=af057d76" alt="" width="40" height="40">AskSolver</a>
+<a class="lang" href="../../study-first-query/" hreflang="zh-Hans">中文</a>
+</div></header>
+<main class="wrap">
+<div class="trail"><a href="../">Home</a>　/　Guides</div>
+<h1>Reading your first river solve: whose 98.1% is it?</h1>
+<div class="instructions">
+<aside><h2>Evidence</h2><p>9♣ 6♠ 2♦ A♣ 3♥ · 22.5 bb</p><p>Read a river result where the range checks 59.85% but pocket sevens check 98.11%. Trace each number to its board, node, specific combo and unit.</p><p><a class="link" href="https://github.com/tyRant-yun/AskSolver/blob/05b2a41641a8cf23d44ea15fe049abd98c8f6d18/site/media/workbench-evidence.json">Inspect the original combo receipt</a></p><p><a class="link" href="../quick-start/">Related guide</a></p></aside>
+<ol><li><h2><span id="spot">Match the position</span></h2><p>For a small solve of your own, start with the river tutorial. The published example here is a different study, not the answer to that tutorial. Match the board and pot, then select the study root. This root starts on the river; it does not establish what happened on the flop.</p></li><li><h2><span id="compare">Separate the range from a hand</span></h2><p>The range checks 59.85% and bets 40.15%. Select pocket sevens and isolate 7♥7♠: this combo checks 98.11% and bets 1.89%. The first pair describes the entire acting range, not this hand.</p></li><li><h2><span id="interpret">Ask for a checkable explanation</span></h2><p>Try asking: “If sevens sometimes bet, are checking and betting about equal?” The recorded check EV is 11.0383 bb and the bet EV is 8.5041 bb, a gap of about 2.5341 bb. A rare bet does not imply indifference. The recorded 58.65% equity is not the probability that a bet works.</p></li><li><h2><span id="verify">Check the receipt</span></h2><p>The receipt comes from an earlier product build and a replay of an educational archive, not a new solve or a live model response. Offline CPU study needs no API key. Connecting your own online model is optional and subject to provider pricing.</p></li></ol>
+</div>
+<div class="next"><a class="link" href="../">← Home</a><a class="link" href="../windows/">Install and update →</a></div>
+</main>
+</body></html>
