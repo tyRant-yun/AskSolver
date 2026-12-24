@@ -112,6 +112,118 @@ export function journeyPlan(args: string[], allEnvironment = false) {
 }
 
 /** Skips and retry-only successes are evidence gaps, never successful executed gates. */
+export type JourneyTest = {
+  id: string;
+  title: string;
+  titlePath: string[];
+  expectedStatus: string;
+  outcome: string;
+  results: { status: string }[];
+};
+
+// Known external prerequisites, never an arbitrary skip annotation. When the
+// prerequisite exists (or is explicitly required), its test must really run.
+export function optionalJourneyTest(
+  name: string,
+  title: string,
+  env: NodeJS.ProcessEnv,
+) {
+  if (
+    name === "research-ux" &&
+    title ===
+      "compact assistant drags from the logo, saves position and still opens"
+  )
+    return env.VITE_COMPACT_TRIAL !== "1";
+  if (env.RIVERLINE_REQUIRE_REFERENCES === "1") return false;
+  if (
+    name === "af" &&
+    title.startsWith("AF FJ04: actual full public Solver packs")
+  )
+    return !env.RIVERLINE_REFERENCE_DIRECTORY;
+  if (
+    (name === "wide-flow" &&
+      title.startsWith("H05 actual full-range report")) ||
+    (name === "research-navigation" &&
+      /^R01.R05 historical report, branch, draft and isolated tabs at (1440|390)px$/.test(
+        title,
+      ))
+  )
+    return !env.RIVERLINE_H05_DIRECTORY;
+  return false;
+}
+
+export function classifyJourneyTest(test: JourneyTest) {
+  if (
+    test.expectedStatus === "passed" &&
+    test.outcome === "expected" &&
+    test.results.length === 1 &&
+    test.results[0].status === "passed"
+  )
+    return "passed";
+  if (
+    test.outcome === "skipped" &&
+    test.results.every((r) => r.status === "skipped")
+  )
+    return "skipped";
+  if (test.outcome === "flaky") return "flaky";
+  return "failed";
+}
+
+const requiredJourneyTitles: Record<string, readonly string[]> = {
+  "real-solver": [
+    "Matrix opens exact combo frequencies and percentage trees include native overbets",
+    "Range curves identify flop, turn and river from the queried node and render hole cards",
+  ],
+  "research-ux": [
+    "compact assistant drags from the logo, saves position and still opens",
+  ],
+};
+
+export function journeyEvidence(
+  name: string,
+  tests: JourneyTest[],
+  env: NodeJS.ProcessEnv = process.env,
+  fullFile = true,
+) {
+  const totals = {
+    passed: 0,
+    failed: 0,
+    skipped: 0,
+    flaky: 0,
+    notApplicable: 0,
+  };
+  const seen = new Set<string>();
+  if (!Array.isArray(tests) || tests.length === 0)
+    throw Error(`No executed test IDs for ${name}`);
+  for (const test of tests) {
+    if (!test.id || seen.has(test.id))
+      throw Error(`Missing or duplicate test ID in ${name}`);
+    seen.add(test.id);
+    const state = classifyJourneyTest(test);
+    if (
+      state === "skipped" &&
+      optionalJourneyTest(name, test.titlePath.at(-1) ?? "", env)
+    )
+      totals.notApplicable++;
+    else totals[state]++;
+  }
+  if (fullFile)
+    for (const title of requiredJourneyTitles[name] ?? []) {
+      if (optionalJourneyTest(name, title, env)) continue;
+      if (
+        !tests.some(
+          (test) =>
+            test.titlePath.at(-1) === title &&
+            classifyJourneyTest(test) === "passed",
+        )
+      )
+        throw Error(
+          `Required browser test ID absent or not passed: ${name}::${title}`,
+        );
+    }
+  return totals;
+}
+
 export function journeyExitCode(
   totals: { passed: number; failed: number; skipped: number; flaky: number },
   failedFiles: number,
@@ -120,6 +232,7 @@ export function journeyExitCode(
   return failedFiles ||
     stopped ||
     totals.failed ||
+    totals.skipped ||
     totals.flaky ||
     totals.passed === 0
     ? 1

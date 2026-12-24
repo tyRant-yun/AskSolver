@@ -2,18 +2,13 @@ name: Product evidence
 on:
   pull_request:
     branches: [main]
-    paths-ignore:
-      - 'AGENTS.md'
-      - 'README.md'
-      - 'README.en.md'
-      - 'docs/**/*.md'
 permissions:
   contents: read
 jobs:
   evidence:
     name: product-snapshot-and-delivery
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
@@ -21,8 +16,35 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24
+      - name: Classify changed files
+        id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --quiet --depth=1 --no-tags origin "$BASE"
+          node scripts/product-contracts.mjs plan "$BASE" "$HEAD"
+      - name: Check documentation links
+        if: steps.plan.outputs.docs == 'true'
+        run: python3 scripts/docs-check.py
       - name: Verify pinned product snapshots
+        if: steps.plan.outputs.docs != 'true'
         run: node scripts/components-check.mjs
+      - name: Verify immutable source commits when snapshots change
+        if: steps.plan.outputs.source == 'true'
+        run: node scripts/components-check.mjs --verify-source
       - name: Check delivery and baseline predicates
-        run: node --test tests/solver/product-delivery.test.mjs tests/solver/product-release-baseline.test.mjs tests/solver/install-guide-version.test.mjs
+        if: steps.plan.outputs.docs != 'true'
+        run: node --test tests/solver/product-delivery.test.mjs tests/solver/product-release-baseline.test.mjs tests/solver/install-guide-version.test.mjs tests/solver/product-contracts.test.mjs
+      - name: Install locked product dependencies
+        if: steps.plan.outputs.groups != ''
+        run: npm ci --no-audit --no-fund
+      - name: Typecheck product
+        if: steps.plan.outputs.groups != ''
+        run: npm run typecheck
+      - name: Execute selected deterministic product contracts
+        if: steps.plan.outputs.groups != ''
+        env:
+          GROUPS: ${{ steps.plan.outputs.groups }}
+        run: node scripts/product-contracts.mjs run "$GROUPS"
