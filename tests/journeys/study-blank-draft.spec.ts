@@ -25,7 +25,9 @@ test("ordinary new study starts empty and refuses an incomplete physical spot", 
   await edit.getByRole("tab",{name:"局面与双方范围",exact:true}).click();
   await page.getByRole("combobox",{name:"语言",exact:true}).selectOption("en");
   await expect(page.locator("html")).toHaveAttribute("lang","en");
-  await expect(pot).toHaveValue("8"); await expect(stack).toHaveValue("92"); await expect(board).toHaveValue("2c 3d 7h");
+  await expect(edit.getByLabel("Pot bb",{exact:true})).toHaveValue("8");
+  await expect(edit.getByLabel("Effective stack bb",{exact:true})).toHaveValue("92");
+  await expect(edit.getByLabel("Board",{exact:true})).toHaveValue("2c 3d 7h");
   await page.getByRole("combobox",{name:"Language",exact:true}).selectOption("zh-CN");
   await edit.getByText("研究模板",{exact:true}).click();
   await edit.getByRole("button",{name:/入门 · 转牌小范围/}).click();
