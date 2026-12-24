@@ -9,6 +9,14 @@ import {
   profileList,
   type ProfileList,
 } from "../../../contracts/agent-profiles";
+import {
+  reasoningChoices,
+  reasoningLabel,
+  reasoningEffort,
+  reasoningBudget,
+  reasoningTransport,
+  requiresExplicitOpenAITransport,
+} from "../../../contracts/provider-reasoning";
 import { connectAnalysis } from "./client";
 import "./agent-profiles.css";
 
@@ -36,7 +44,7 @@ async function request(body: unknown) {
         "x-riverline-session": token,
       },
       body: JSON.stringify(body),
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(75000),
     });
     const result = response.parse(await r.json());
     if (r.ok || !result.ok) return result;
@@ -67,6 +75,7 @@ export function useAgentProfiles() {
             provider: item.provider,
             model: item.model,
             endpoint: item.endpoint,
+            reasoning: item.reasoning,
             key: "",
           }
         : initial,
@@ -169,13 +178,19 @@ export function AgentProfiles({
   const { config, setConfig, selected, list } = p;
   const parsed = agentConfig.safeParse(config);
   const custom = config.provider === "compatible";
-  const endpoint = custom
-    ? (config.endpoint ?? "")
-    : agentEndpoint({
-        provider: config.provider,
-        model: "preview",
-        key: "preview",
-      });
+  const endpoint =
+    reasoningTransport(config) === "responses"
+      ? "https://api.openai.com/v1/responses"
+      : custom
+        ? (config.endpoint ?? "")
+        : agentEndpoint({
+            provider: config.provider,
+            model: "preview",
+            key: "preview",
+          });
+  const options = reasoningChoices(config);
+  const budget = reasoningBudget(config);
+  const needsTransport = requiresExplicitOpenAITransport(config);
   const saved = list?.items.find((item) => item.id === config.profileId);
   const status = saved?.hasKey
     ? "使用已保存的密钥，输入可替换"
@@ -237,9 +252,69 @@ export function AgentProfiles({
             spellCheck={false}
             autoComplete="off"
             placeholder="输入模型 ID"
-            onChange={(e) => setConfig({ ...config, model: e.target.value })}
+            onChange={(e) => {
+              const next = { ...config, model: e.target.value };
+              const choices = reasoningChoices(next);
+              if (next.reasoning && !choices.includes(next.reasoning))
+                next.reasoning = undefined;
+              // Existing saved profiles preserve legacy behavior. The new DeepSeek V4 setup recommends high.
+              if (
+                !selected &&
+                !next.reasoning &&
+                config.provider === "deepseek" &&
+                !reasoningChoices(config).length &&
+                choices.includes("high")
+              )
+                next.reasoning = "high";
+              setConfig(next);
+            }}
           />
         </label>
+      </div>
+      <div className="rl-profile-reasoning">
+        <label>
+          推理强度
+          <select
+            aria-label="推理强度"
+            value={config.reasoning ?? "legacy"}
+            onChange={(e) =>
+              setConfig({
+                ...config,
+                reasoning:
+                  e.target.value === "legacy"
+                    ? undefined
+                    : reasoningEffort.parse(e.target.value),
+              })
+            }
+          >
+            <option value="legacy">
+              {reasoningLabel({ ...config, reasoning: undefined })}
+            </option>
+            {options.map((value) => (
+              <option key={value} value={value}>
+                {reasoningLabel({ ...config, reasoning: value })}
+                {config.provider === "compatible" ? "（明确支持时使用）" : ""}
+              </option>
+            ))}
+          </select>
+        </label>
+        <p className="rl-profile-reasoning-note">
+          {needsTransport
+            ? "此模型的研究工具调用需要 Responses；请选择推理档位后再提问。"
+            : !options.length
+              ? "未确认此模型支持可调推理，不发送额外参数。"
+              : config.provider === "compatible"
+                ? "仅在接口文档明确支持 reasoning_effort 时选择；不检测、不自动降级。"
+                : config.reasoning === undefined
+                  ? "保留旧设置；手动选择更高档位可提升分析深度，但可能增加费用与耗时。"
+                  : config.provider === "openai"
+                    ? "使用 Responses 工具协议，不保存服务端会话；更多推理可能增加耗时与费用。"
+                    : "高强度适合理论与复杂实验；增加思考 token、耗时及费用。"}
+        </p>
+        <p className="rl-profile-reasoning-budget">
+          单次生成上限 {budget.outputTokens.toLocaleString("en-US")} token ·
+          单次等待 {budget.requestMs / 1000}s
+        </p>
       </div>
       <label>
         接口地址

@@ -146,3 +146,67 @@ if (process.platform === "win32") {
     assert.deepEqual(await readFile(file), bytes);
   });
 }
+
+test("selected reasoning is saved and reloaded; probes use selected API, without exposing credentials", async (t) => {
+  const dir = await temporaryDirectory(t);
+  const service = profiles(dir);
+  const official: AgentConfig = {
+    provider: "openai",
+    model: "gpt-6.3-astra",
+    key: "synthetic-openai-key",
+    reasoning: "high",
+  };
+  const requests: Request[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
+    requests.push(new Request(url, init));
+    return Response.json({
+      status: "completed",
+      output: [
+        {
+          type: "message",
+          role: "assistant",
+          content: [{ type: "output_text", text: "OK" }],
+        },
+      ],
+    });
+  });
+  assert.deepEqual(
+    await service.control({ action: "test", config: official }),
+    { connected: true },
+  );
+  assert.equal(requests[0].url, "https://api.openai.com/v1/responses");
+  const body = await requests[0].json();
+  assert.deepEqual(body.reasoning, { effort: "high" });
+  assert.equal(body.store, false);
+  assert.equal(body.max_output_tokens, 2048);
+  assert.equal(body.tools, undefined);
+  assert(!JSON.stringify(body).includes(official.key));
+  if (process.platform !== "win32") return;
+  const saved = profileList.parse(
+    await service.control({
+      action: "save",
+      name: "reasoning",
+      config: official,
+    }),
+  );
+  const item = saved.items[0];
+  assert.equal(item.reasoning, "high");
+  assert(!JSON.stringify(saved).includes(official.key));
+  const restarted = profiles(dir);
+  const ref = { ...official, key: "", profileId: item.id };
+  assert.deepEqual(await restarted.resolve(ref), official);
+  await restarted.control({
+    action: "test",
+    config: { ...ref, reasoning: "low" },
+  });
+  assert.deepEqual((await requests[1].json()).reasoning, { effort: "low" });
+  const updated = profileList.parse(
+    await restarted.control({
+      action: "save",
+      id: item.id,
+      name: "reasoning",
+      config: { ...ref, reasoning: "low" },
+    }),
+  );
+  assert.equal(updated.items[0].reasoning, "low");
+});

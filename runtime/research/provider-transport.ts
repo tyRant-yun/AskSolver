@@ -1,0 +1,268 @@
+import { z } from "zod";
+import {
+  agentEndpoint,
+  type AgentConfig,
+} from "../../contracts/research-agent.ts";
+import {
+  isDeepSeekThinking,
+  reasoningBudget,
+  reasoningTransport,
+  requiresExplicitOpenAITransport,
+} from "../../contracts/provider-reasoning.ts";
+
+export class AgentError extends Error {}
+export const maxRounds = 12;
+export const maxCalls = 24;
+
+export const toolCall = z.object({
+  id: z.string().min(1).max(256),
+  type: z.literal("function"),
+  function: z.object({
+    name: z.string().min(1).max(128),
+    arguments: z.string().max(80000),
+  }),
+});
+const chatReply = z.object({
+  choices: z
+    .array(
+      z.object({
+        finish_reason: z.string().nullish(),
+        message: z.object({
+          content: z.string().max(16000).nullish(),
+          reasoning_content: z.string().max(245000).nullish(),
+          tool_calls: z.array(toolCall).max(maxCalls).nullish(),
+        }),
+      }),
+    )
+    .min(1),
+});
+const responseItem = z.discriminatedUnion("type", [
+  z.object({
+    type: z.literal("reasoning"),
+    id: z.string().max(256),
+    encrypted_content: z.string().min(1).max(245000),
+    summary: z
+      .array(
+        z.object({
+          type: z.literal("summary_text"),
+          text: z.string().max(16000),
+        }),
+      )
+      .max(16),
+  }),
+  z.object({
+    type: z.literal("function_call"),
+    id: z.string().max(256).optional(),
+    call_id: toolCall.shape.id,
+    name: toolCall.shape.function.shape.name,
+    arguments: toolCall.shape.function.shape.arguments,
+    status: z.literal("completed").optional(),
+  }),
+  z.object({
+    type: z.literal("message"),
+    id: z.string().max(256).optional(),
+    role: z.literal("assistant"),
+    status: z.literal("completed").optional(),
+    content: z
+      .array(
+        z.discriminatedUnion("type", [
+          z.object({
+            type: z.literal("output_text"),
+            text: z.string().max(16000),
+            annotations: z.array(z.unknown()).max(64).optional(),
+          }),
+          z.object({
+            type: z.literal("refusal"),
+            refusal: z.string().max(16000),
+          }),
+        ]),
+      )
+      .max(24),
+  }),
+]);
+const responsesReply = z.object({
+  status: z.string(),
+  output: z.array(responseItem).max(64),
+});
+export type ModelMessage = z.infer<
+  typeof chatReply
+>["choices"][number]["message"] & { continuation?: unknown[] };
+type Tool = {
+  type: string;
+  function: { name: string; description?: string; parameters: unknown };
+};
+
+export function providerEndpoint(config: AgentConfig) {
+  return reasoningTransport(config) === "responses"
+    ? "https://api.openai.com/v1/responses"
+    : agentEndpoint(config);
+}
+
+export function providerRequest(
+  config: AgentConfig,
+  messages: unknown[],
+  tools?: Tool[],
+  probe = false,
+) {
+  if (requiresExplicitOpenAITransport(config) && tools?.length)
+    throw new AgentError(
+      "该模型需要 Responses 工具协议。请在模型设置中显式选择推理强度或模型默认，再开始研究。",
+    );
+  const budget = reasoningBudget(config, probe);
+  if (reasoningTransport(config) === "responses") {
+    const input = messages.map((raw) => {
+      const item = raw as Record<string, unknown>;
+      if (item.type) return item;
+      if (item.role === "tool")
+        return {
+          type: "function_call_output",
+          call_id: item.tool_call_id,
+          output: item.content,
+        };
+      return {
+        role: item.role === "system" ? "developer" : item.role,
+        content: item.content,
+      };
+    });
+    return {
+      model: config.model,
+      input,
+      store: false,
+      include: ["reasoning.encrypted_content"],
+      ...(config.reasoning === "default"
+        ? {}
+        : { reasoning: { effort: config.reasoning } }),
+      max_output_tokens: budget.outputTokens,
+      ...(tools
+        ? {
+            tools: tools.map((t) => ({
+              type: "function",
+              ...t.function,
+              strict: false,
+            })),
+          }
+        : {}),
+    };
+  }
+  return {
+    model: config.model,
+    messages,
+    ...(tools ? { tools } : {}),
+    ...(config.provider === "openai"
+      ? { max_completion_tokens: budget.outputTokens }
+      : { max_tokens: budget.outputTokens }),
+    ...(config.provider === "deepseek"
+      ? {
+          thinking: {
+            type: isDeepSeekThinking(config) ? "enabled" : "disabled",
+          },
+          ...(isDeepSeekThinking(config) && config.reasoning !== "default"
+            ? { reasoning_effort: config.reasoning }
+            : {}),
+        }
+      : config.provider === "compatible" && config.reasoning !== undefined
+        ? { reasoning_effort: config.reasoning }
+        : {}),
+  };
+}
+
+// Keep only protocol-required continuation within the current run; never put it in user history or logs.
+export function continueModel(config: AgentConfig, message: ModelMessage) {
+  if (message.continuation) return message.continuation;
+  return [
+    {
+      role: "assistant",
+      content: message.content ?? null,
+      ...(message.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
+      ...(config.provider === "deepseek" && message.reasoning_content != null
+        ? { reasoning_content: message.reasoning_content }
+        : {}),
+    },
+  ];
+}
+
+async function readJson(response: Response) {
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new AgentError(
+      `模型服务返回 ${response.status}，请检查密钥、模型、推理强度及协议支持。未自动重试。`,
+    );
+  }
+  const reader = response.body?.getReader();
+  if (!reader) throw new AgentError("模型未返回内容。");
+  const decoder = new TextDecoder();
+  let data = "",
+    bytes = 0;
+  for (;;) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    bytes += chunk.value.byteLength;
+    if (bytes > 1024 * 1024) {
+      await reader.cancel();
+      throw new AgentError(
+        "模型回复超过本地大小预算，请降低推理强度或缩小问题范围。",
+      );
+    }
+    data += decoder.decode(chunk.value, { stream: true });
+  }
+  return JSON.parse(data + decoder.decode()) as unknown;
+}
+
+export async function readProvider(
+  response: Response,
+  config: AgentConfig,
+): Promise<ModelMessage> {
+  const data = await readJson(response);
+  if (reasoningTransport(config) === "chat") {
+    const { finish_reason, message } = chatReply.parse(data).choices[0];
+    if (finish_reason === "length")
+      throw new AgentError(
+        "模型达到本次生成 token 上限，未提交不完整回复。请缩小问题或降低推理强度。",
+      );
+    if (
+      finish_reason != null &&
+      finish_reason !== "stop" &&
+      finish_reason !== "tool_calls"
+    )
+      throw new AgentError("模型生成未正常完成，未继续执行工具。");
+    if (
+      isDeepSeekThinking(config) &&
+      message.tool_calls?.length &&
+      message.reasoning_content == null
+    )
+      throw new AgentError(
+        "模型缺少思考模式的工具往返数据，已停止本轮，未自动关闭思考重试。",
+      );
+    return message;
+  }
+  // Responses can stop without a final visible answer. Do not execute tools from an incomplete response.
+  const header = z.object({ status: z.string() }).parse(data);
+  if (header.status !== "completed")
+    throw new AgentError(
+      "模型 Responses 请求未完整结束（可能达到 token 上限），未继续执行工具。",
+    );
+  const { output } = responsesReply.parse(data);
+  const content: string[] = [];
+  const calls: z.infer<typeof toolCall>[] = [];
+  for (const item of output) {
+    if (item.type === "function_call")
+      calls.push({
+        id: item.call_id,
+        type: "function",
+        function: { name: item.name, arguments: item.arguments },
+      });
+    if (item.type === "message")
+      for (const part of item.content) {
+        if (part.type === "refusal")
+          throw new AgentError("模型拒绝回答，未继续执行工具。");
+        content.push(part.text);
+      }
+  }
+  if (calls.length > maxCalls || content.join("\n").length > 16000)
+    throw new AgentError("模型回复超过本次调用预算。");
+  return {
+    content: content.join("\n") || null,
+    tool_calls: calls,
+    continuation: output,
+  };
+}

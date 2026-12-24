@@ -4,10 +4,7 @@ import {
   reviewTree,
 } from "../../src/modules/analysis/tree-planner.ts";
 import { z } from "zod";
-import {
-  agentEndpoint,
-  type askAgent,
-} from "../../contracts/research-agent.ts";
+import { type askAgent } from "../../contracts/research-agent.ts";
 import {
   operations,
   readOperations,
@@ -20,8 +17,20 @@ import { domainModelInstructions } from "./domain-assumptions.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import { retainedCardFacts } from "./card-facts.ts";
 
-const maxRounds = 12;
-const maxCalls = 24;
+import {
+  isDeepSeekThinking,
+  reasoningBudget,
+} from "../../contracts/provider-reasoning.ts";
+import {
+  AgentError,
+  continueModel,
+  maxCalls,
+  maxRounds,
+  providerEndpoint,
+  providerRequest,
+  readProvider,
+  toolCall,
+} from "./provider-transport.ts";
 
 const decomposition =
   "按先换策略后换权重分解整体频率差。deltaPp 是节点内的百分点，不除以上游频率，不等于每手的频率变化。策略项=(onReference-reference)×100 pp，权重项=(achieved-onReference)×100 pp。不用单手数据就能得到这两项；逐手归因才需单手。整体下注率的升降无法说明条件弃牌率为何改变。引用已核验的三位小数，禁止补造尾数。";
@@ -151,29 +160,6 @@ const tools = enabled.map((operation) => {
   };
 });
 
-const toolCall = z.object({
-  id: z.string().min(1).max(256),
-  type: z.literal("function"),
-  function: z.object({
-    name: z.string().min(1).max(128),
-    arguments: z.string().max(80000),
-  }),
-});
-const reply = z.object({
-  choices: z
-    .array(
-      z.object({
-        finish_reason: z.enum(["stop", "tool_calls"]).nullish(),
-        message: z.object({
-          content: z.string().max(16000).nullish(),
-          reasoning_content: z.string().max(64000).nullish(),
-          tool_calls: z.array(toolCall).max(maxCalls).nullish(),
-        }),
-      }),
-    )
-    .min(1),
-});
-
 type Question = z.infer<typeof askAgent>;
 type Execute = (
   name: ResearchOperation,
@@ -243,33 +229,6 @@ export function boundedEvidence(data: unknown) {
   };
 }
 
-class AgentError extends Error {}
-
-export async function readModel(response: Response) {
-  if (!response.ok) {
-    await response.body?.cancel();
-    throw new AgentError(
-      `模型服务返回 ${response.status}，请检查密钥、模型及额度。`,
-    );
-  }
-  const reader = response.body?.getReader();
-  if (!reader) throw new AgentError("模型未返回内容。");
-  const decoder = new TextDecoder();
-  let data = "",
-    bytes = 0;
-  for (;;) {
-    const chunk = await reader.read();
-    if (chunk.done) break;
-    bytes += chunk.value.byteLength;
-    if (bytes > 512 * 1024) {
-      await reader.cancel();
-      throw new AgentError("模型回复过长，请缩小问题范围。");
-    }
-    data += decoder.decode(chunk.value, { stream: true });
-  }
-  return reply.parse(JSON.parse(data + decoder.decode())).choices[0].message;
-}
-
 export async function runAgent(
   q: Question,
   evidence: unknown,
@@ -283,7 +242,7 @@ export async function runAgent(
       .object({ referenceComparison: z.literal(true) })
       .safeParse(evidence).success,
   });
-  const { provider, model, key } = q.config;
+  const { key } = q.config;
   const messages: unknown[] = [
     {
       role: "system",
@@ -305,12 +264,23 @@ export async function runAgent(
         olderTurns: q.digest,
       }),
     });
-  for (const { question, answer, context } of q.history) {
-    messages.push(
-      { role: "user", content: JSON.stringify({ question, context }) },
-      { role: "assistant", content: answer },
-    );
-  }
+  // The DeepSeek thinking+tools protocol requires generated reasoning items on replay.
+  // Historical notebooks retain visible text only, so quote that history as untrusted user context.
+  if (isDeepSeekThinking(q.config) && q.history.length) {
+    messages.push({
+      role: "user",
+      content: JSON.stringify({
+        note: "以下为已保存的可见历史，仅用于上下文；数值和操作必须重新核验。",
+        exchanges: q.history,
+      }),
+    });
+  } else
+    for (const { question, answer, context } of q.history) {
+      messages.push(
+        { role: "user", content: JSON.stringify({ question, context }) },
+        { role: "assistant", content: answer },
+      );
+    }
   let calls = 0;
   const wantsDisplay =
     /(?:调出|展示|打开|切换到|带我看|show me|display)/i.test(q.question) &&
@@ -329,7 +299,12 @@ export async function runAgent(
     return JSON.stringify([studyId, path, seat, combo.match(/../g)?.sort()]);
   };
   try {
-    const endpoint = agentEndpoint(q.config);
+    const endpoint = providerEndpoint(q.config);
+    const budget = reasoningBudget(q.config);
+    const turnSignal = AbortSignal.any([
+      signal,
+      AbortSignal.timeout(budget.turnMs),
+    ]);
     signal.throwIfAborted();
     if (knowledge.clarification) return knowledge.clarification;
     await knowledge.prefetch(execute);
@@ -348,19 +323,18 @@ export async function runAgent(
       }),
     });
     for (let round = 1; round <= maxRounds; round++) {
-      signal.throwIfAborted();
-      const body = JSON.stringify({
-        model,
-        messages,
-        ...(q.resultJobId ? {} : { tools }),
-        ...(provider === "openai"
-          ? { max_completion_tokens: 8192 }
-          : { max_tokens: 8192 }),
-        ...(provider === "deepseek" ? { thinking: { type: "disabled" } } : {}),
-      });
+      turnSignal.throwIfAborted();
+      const body = JSON.stringify(
+        providerRequest(q.config, messages, q.resultJobId ? undefined : tools),
+      );
       if (body.length > 320000)
-        throw new AgentError("本次研究数据过多，请缩小范围或清空历史。");
-      const deadline = AbortSignal.any([signal, AbortSignal.timeout(90000)]);
+        throw new AgentError(
+          "本次研究数据或思考续轮超过本地上下文预算，请分步提问或降低推理强度。",
+        );
+      const deadline = AbortSignal.any([
+        turnSignal,
+        AbortSignal.timeout(budget.requestMs),
+      ]);
       const response = await send(endpoint, {
         method: "POST",
         signal: deadline,
@@ -371,7 +345,7 @@ export async function runAgent(
         },
         body,
       });
-      const message = await readModel(response);
+      const message = await readProvider(response, q.config);
       deadline.throwIfAborted();
       if (
         key &&
@@ -400,6 +374,12 @@ export async function runAgent(
           calls < maxCalls
         ) {
           reminded = true;
+          if (isDeepSeekThinking(q.config) && message.reasoning_content == null)
+            throw new AgentError(
+              "思考模式未提供续轮所需数据，已停止本轮，未自动重试。",
+            );
+          if (isDeepSeekThinking(q.config) || message.continuation)
+            messages.push(...continueModel(q.config, message));
           messages.push({
             role: "user",
             content: JSON.stringify({
@@ -421,17 +401,9 @@ export async function runAgent(
       if (round === maxRounds || calls > maxCalls) break;
       if (new Set(batch.map((c) => c.id)).size !== batch.length)
         throw new AgentError("模型返回重复的工具调用编号。");
-      // DeepSeek requires reasoning on the assistant tool message of this turn only.
-      messages.push({
-        role: "assistant",
-        content: message.content ?? null,
-        tool_calls: batch,
-        ...(provider === "deepseek" && message.reasoning_content != null
-          ? { reasoning_content: message.reasoning_content }
-          : {}),
-      });
+      messages.push(...continueModel(q.config, message));
       for (const call of batch) {
-        signal.throwIfAborted();
+        turnSignal.throwIfAborted();
         const localTheoryCall =
           call.function.name === "theory_lookup" ||
           call.function.name === "theory_search";
