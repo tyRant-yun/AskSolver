@@ -18,6 +18,7 @@ import { rangePreview } from "./model.ts";
 import { bindEvidence } from "./evidence.ts";
 import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
+import { rangeLineage } from "./range-lineage.ts";
 import { lockService } from "./lock.ts";
 
 export function researchService(
@@ -310,6 +311,15 @@ export function researchService(
           result: await studies.report(key, path, "chance", null, null),
         };
       }
+      case "range.lineage":
+        return rangeLineage(
+          parse(tool), read.inspect,
+          () => {
+            if (!allowed()) throw problem("INFORMATION_RESTRICTED", "研究权限已关闭");
+            local?.guardRead?.();
+          },
+          Date.now, local?.admitRead,
+        );
       case "range.report":
       case "combo.inspect": {
         const q = parse(tool);

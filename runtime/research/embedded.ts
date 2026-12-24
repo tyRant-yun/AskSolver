@@ -48,6 +48,8 @@ import { localFactAnswer } from "./local-fact.ts";
 export type LocalView = {
   focus: ResearchFocus | null;
   revision?: string;
+  guardRead?: () => void;
+  admitRead?: () => boolean;
   show: (
     target: Target,
     path: ResearchFocus["path"],
@@ -225,6 +227,8 @@ export function embeddedAgent(
     let contributions: string | undefined;
     const local: LocalView = {
       focus: q.focus,
+      guardRead: check,
+      admitRead: () => budget.localRead(),
       revision: randomUUID(),
       show: async (target, path) => {
         check();
@@ -478,9 +482,15 @@ export function embeddedAgent(
           "solve.preview",
           "chance.report",
           "range.report",
+          "range.lineage",
           "constraint.preview",
         ].includes(name)
       ) {
+        if(name==="range.lineage" && q.selection.combo){
+          const l=operations["range.lineage"].parse(valid.data);
+          if(l.target.kind!=="combo"||keyOf(l.target.combo)!==keyOf(q.selection.combo)||l.seat!==q.selection.seat)
+            return failure("追溯须使用本轮指定的实体手牌和席位。");
+        }
         const issue = selectionError(q.selection, name, valid.data);
         if (issue) return failure(issue);
         if (

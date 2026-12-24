@@ -39,6 +39,7 @@ export const descriptions: Record<ResearchOperation, string> = {
     'Inspect actions and evidence. From path [] append zero-based action indices and dealt cards, e.g. [0,0,"2c Set includeLedger:true when actual commitments, call cost, bet/raise fraction or remaining stack are needed.",0,0,"6s",2]. Check each menu. EV in bb, action amounts in cbb. Check lockReference.policy and encoding before preview. A decoded reference uses quantized archive values. Missing assessment, targetMet null/false or scoreSource "training" cannot establish convergence.',
   "combo.inspect":
     "Inspect a physical hand such as AsKd for seat 0 (OOP) or 1 (IP) at path [] or a descendant. A missing value is unknown.",
+  "range.lineage": "Trace the selected physical combo, hand class or entire seat from the same archive root through its actual action and deal prefixes. Distinguish own reach, joint share, blocked, missing and decoded support; no pre-root inference.",
   "range.report":
     "Report the range for seat 0 (OOP) or 1 (IP) at the study path, e.g. [1]. Distinguish reach weights from action probabilities (0 to 1). Optional hand, e.g. 87s, returns bounded card facts for that archived class only.",
   "node.compare":
