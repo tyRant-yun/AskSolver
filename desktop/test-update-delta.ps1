@@ -63,7 +63,14 @@ try {
     $binding=@{serial=$i;sha256=(Get-Digest $zip);anchor=(Get-Digest $anchor)}
     [IO.File]::WriteAllText("$zip.build.json",($binding|ConvertTo-Json -Compress))
     $sign=@($tool,'sign',$key,$i,"$test/release$i","v0.0.$i",$zip,$anchor)
-    if($i -eq 2) { $sign+="$test/release1" }
+    $history=Join-Path $test "history$i.json"
+    if($i -eq 2) {
+      [IO.File]::WriteAllText($history,(ConvertTo-Json -InputObject @(@{tag_name="v0.0.1";draft=$false;prerelease=$false;assets=@(@{name="Riverline-win-x64.zip";state="uploaded"},@{name="Riverline-win-x64.ticket";state="uploaded"})}) -Depth 4))
+      $sign+=@("$test/release1","v0.0.1",$history)
+    } else {
+      [IO.File]::WriteAllText($history,"[]")
+      $sign+=@("--no-compatible-base","First signed fixture",$history)
+    }
     Invoke-Checked node $sign
   }
   Remove-Item -LiteralPath $key

@@ -6,6 +6,7 @@ import {tmpdir} from "node:os";
 import {join,dirname} from "node:path";
 import {fileURLToPath} from "node:url";
 import {mkdtempSync,writeFileSync,readFileSync,existsSync,rmSync,mkdirSync,renameSync} from "node:fs";
+import {releaseBaseline} from "./release-baseline-policy.mjs";
 const tool=join(dirname(fileURLToPath(import.meta.url)),"update-release.mjs");
 const zip="Riverline-win-x64.zip", delta="Riverline-win-x64.delta";
 const hash=x=>createHash("sha256").update(x).digest("hex");
@@ -28,12 +29,18 @@ test("release gate: signed adjacent assets, omitted/single/altered and no-gain c
  const pem=join(root,"test-only.pem"),pub=join(root,"pub.pem");
  const kp=generateKeyPairSync("rsa",{modulusLength:3072});writeFileSync(pub,kp.publicKey.export({type:"spki",format:"pem"}));writeFileSync(pem,kp.privateKey.export({type:"pkcs8",format:"pem"}),{mode:0o600});
  const run=(...args)=>execFileSync(process.execPath,[tool,...args.map(String)],{encoding:"utf8",stdio:"pipe"});
+ const history=join(root,"history.json");
+ const feed=tags=>writeFileSync(history,JSON.stringify(tags.map(tag_name=>({tag_name,draft:false,prerelease:false,assets:[zip,"Riverline-win-x64.ticket"].map(name=>({name,state:"uploaded"}))}))));
  function pack(i,prev,same){const build=join(root,"b"+i),out=join(root,"r"+i);mkdirSync(build);
  const p=join(build,zip),pin=join(build,"ReleasePin.cs");const z=archive([["node.exe",Buffer.alloc(65536,same?80:42)],["ui.txt",Buffer.from("version "+i)]]);
  run("anchor",pub,i,pin);writeFileSync(p,z);writeFileSync(p+".build.json",JSON.stringify({serial:i,sha256:hash(z),anchor:hash(readFileSync(pin))}));
- run("sign",pem,i,out,"v0.0."+i,p,pin,...prev?[prev]:[]);return out;}
+ feed(i===1?[]:Array.from({length:i-1},(_,j)=>"v0.0."+(j+1)));
+ const args=[pem,i,out,"v0.0."+i,p,pin];
+ assert.throws(()=>run("sign",...args));
+ if(prev) assert.throws(()=>run("sign",...args,"--no-compatible-base","v0.0."+(i-1)+" claimed missing",history));
+ run("sign",...args,...(prev?[prev,"v0.0."+(i-1)]:["--no-compatible-base","First signed rollout on this channel"]),history);return out;}
  const a=pack(1,null,true),b=pack(2,a,true),c=pack(3,b,false);
- const gate=(i,d,...args)=>JSON.parse(run("verify",pub,i,d,"v0.0."+i,...args));
+ const gate=(i,d,...args)=>{feed(i===1?[]:Array.from({length:i-1},(_,j)=>"v0.0."+(j+1)));return JSON.parse(run("verify",pub,i,d,"v0.0."+i,...args,history));};
  assert.throws(()=>gate(2,b)); // Old verify silently succeeded even with no previous-release assessment.
  assert.equal(gate(2,b,a,"v0.0.1").decision,"delta");
  assert.throws(()=>gate(2,b,a,"v0.0.7"));
@@ -42,7 +49,28 @@ test("release gate: signed adjacent assets, omitted/single/altered and no-gain c
  const corrupted=Buffer.from(original);corrupted[0]^=1;writeFileSync(d,corrupted);assert.throws(()=>gate(2,b,a,"v0.0.1"));writeFileSync(d,original);
  const dt=readFileSync(ticket,"utf8");writeFileSync(ticket,dt.slice(0,-10));assert.throws(()=>gate(2,b,a,"v0.0.1"));writeFileSync(ticket,dt);
  assert.ok(!existsSync(join(c,delta)));assert.equal(gate(3,c,b,"v0.0.2").decision,"no-savings");
- assert.throws(()=>gate(3,c,"--no-compatible-base"));assert.throws(()=>gate(2,b,"--no-compatible-base","First signed rollout on this channel"));
+ assert.throws(()=>gate(3,c,"--no-compatible-base"));
+ assert.throws(()=>gate(3,c,"--no-compatible-base","v0.0.2 unavailable locally"));assert.throws(()=>gate(2,b,"--no-compatible-base","First signed rollout on this channel"));
  assert.equal(gate(1,a,"--no-compatible-base","First signed rollout on this channel").decision,"declared-no-compatible-base");
  }finally{rmSync(root,{recursive:true,force:true});}
+});
+
+test("release history policy: minor upgrade remains mandatory; only evidenced exceptions", async()=>{
+ const root=mkdtempSync(join(tmpdir(),"solver-history-policy-"));
+ const file=join(root,"feed.json");
+ const release=(tag_name,assets=[zip,"Riverline-win-x64.ticket"],extra={})=>({
+  tag_name,draft:false,prerelease:false,assets:assets.map(name=>({name,state:"uploaded"})),...extra
+ });
+ const feed=rows=>writeFileSync(file,JSON.stringify([rows]));
+ try {
+  feed([release("v0.3.3"),release("v0.3.4"),release("v0.4.0-rc.1",[],{prerelease:true}),release("v0.4.0",[],{draft:true})]);
+  assert.equal((await releaseBaseline("v0.4.0","base","v0.3.4",file)).previousStableTag,"v0.3.4");
+  await assert.rejects(releaseBaseline("v0.4.0","base","v0.3.3",file),/immediately preceding/);
+  await assert.rejects(releaseBaseline("v0.4.0","--no-compatible-base","v0.3.4 unavailable locally",file),/cannot waive/);
+  assert.equal((await releaseBaseline("v1.0.0","--no-compatible-base","Major compatibility change from v0.3.4",file)).exception,"major-version");
+  feed([release("v0.3.4",[zip])]);
+  assert.equal((await releaseBaseline("v0.4.0","--no-compatible-base","v0.3.4 missing signed ticket",file)).exception,"missing-published-baseline");
+  feed([release("v0.3.4")]);
+  await assert.rejects(releaseBaseline("v0.4.0","--no-compatible-base","v0.3.4 baseline lost locally",file));
+ } finally { rmSync(root,{recursive:true,force:true}); }
 });
