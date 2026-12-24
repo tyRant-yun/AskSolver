@@ -28,7 +28,6 @@ const iconPaths = {
 };
 const ico = (id) =>
   `<svg class="icon" width="20" height="20" viewBox="0 0 24 24" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7" fill="none" aria-hidden="true">${iconPaths[id]}</svg>`;
-const fmt = (n) => Math.floor(n / 60) + ":" + String(n % 60).padStart(2, "0");
 function render(en) {
   const lang = en ? "en" : "zh-Hans",
     root = en ? "../" : "",
@@ -59,14 +58,9 @@ function render(en) {
         `<span class="${card[1]}">${card[0]}${{ h: "♥", s: "♠", d: "♦", c: "♣" }[card[1]]}</span>`,
     )
     .join("");
-  const img = (name, label, more = "") =>
-    `<img src="${media}${name}.webp" alt="${label}" loading="lazy" decoding="async" width="1440" height="900" ${more}>`;
-  const zoom = (name, label, child = img(name, label)) =>
-    `<button class="zoom" type="button" data-zoom="${media}${name}.webp" aria-label="${t("放大查看", "Enlarge")} · ${label}">${child}<span>${ico("expand")}</span></button>`;
   const ext = (url, text) =>
     `<a class="link" href="${url}">${text}${ico("out")}</a>`;
-  const first = s.actions[0],
-    active = features.filter((f) => f.enabled !== false);
+  const active = features.filter((f) => f.enabled !== false);
   const links = [
     ["overview", t("产品介绍", "Overview")],
     ["features", t("功能展示", "Features")],
@@ -174,8 +168,7 @@ function render(en) {
 <link rel="stylesheet" href="${root}site.css">
 <script defer src="${root}site.js"></script>
 <script defer src="${root}install.js"></script>
-<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "AskSolver", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, screenshot: base + "media/" + s.full + ".webp", image: base + "media/share" + t("", "-en") + ".png", applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
-<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "VideoObject", name: t("河牌研究演示", "River study walkthrough"), description: t("从范围和下注尺度开始，读取行动 EV，比较跟注范围并保存研究。", "Set ranges and bet sizes, inspect action EV, compare calling ranges and save a study."), inLanguage: lang, duration: "PT" + s.duration + "S", uploadDate: s.uploadDate, thumbnailUrl: base + "media/" + s.poster + ".webp", contentUrl: base + "media/" + s.movie + ".mp4" })}</script>
+<script type="application/ld+json">${JSON.stringify({ "@context": "https://schema.org", "@type": "SoftwareApplication", name: "AskSolver", url: loc, description: desc, operatingSystem: r.platform, applicationCategory: "EducationalApplication", softwareVersion: r.tag, downloadUrl: rawUrl, fileSize: r.bytes + " bytes", releaseNotes: notes, sameAs: repo, image: base + "media/share" + t("", "-en") + ".png", applicationSubCategory: t("德州扑克翻后求解器", "Postflop poker solver") })}</script>
 </head>
 <body id="top">
 <a href="#overview" class="skip">${t("跳到正文", "Skip to content")}</a>
@@ -194,42 +187,31 @@ ${brand}
 <p class="brand-tagline">Ask. Solve. Understand.</p>
 <p>${t("用本地 Solver 解牌，让 AI 帮你理解策略。<br>换个下注尺度，看看对手用哪些牌跟注。", "Solve Hold’em locally and explore the strategy with AI. Change the bet size and see which hands still call.")}</p>
 <div class="actions"><a href="${rawUrl}" class="primary">${ico("win")}${t("下载 Windows 版", "Get it for Windows")}</a>
-<a class="watch" href="#demo" data-time="0">${ico("play")}${t("查看演示", "Watch demo")}</a></div>
+<a class="watch" href="quick-start/">${ico("arrow")}${t("查看教程", "Quick start")}</a></div>
 <div class="meta">${status}</div>
 <a class="link install-help" href="windows/">${t("安装、校验与更新", "Install, verify and update")}${ico("arrow")}</a>
 </div>
 <figure class="composition">
-<button class="montage" type="button" data-zoom="${media}${s.full}.webp" aria-label="${t("查看完整工作台", "View the full workbench")}">
+<button class="montage" type="button" data-zoom="${media}${s.hero}.webp" aria-label="${t("查看策略矩阵细节", "View strategy grid detail")}">
 <span class="grid-crop"><img src="${media}${s.hero}.webp" width="1720" height="1400" fetchpriority="high" alt="${t("河牌策略矩阵", "River strategy grid")}"></span>
 <img class="float" src="${media}${s.combo}.webp" width="1042" height="640" fetchpriority="high" alt="${alt}">
 </button><figcaption>${note}</figcaption></figure>
 </section>
 <section class="case" id="case"><div class="wrap">
 <div class="case-head"><div><h2>${t("下注变大，哪些牌还会跟？", "Which hands call a bigger bet?")}</h2>
-<p>${t("切换下注尺度，看后行动方（IP）整个范围的跟注频率如何变化。", "Switch bet sizes to compare how often the player in position calls across their entire range.")}</p></div>
-<div class="readout" aria-live="polite" aria-atomic="true"><div>${t("跟注", "Call")}<strong id="call">${first.call}%</strong></div><div>${t("弃牌", "Fold")}<strong id="fold">${first.fold}%</strong></div></div></div>
-<div class="case-tools"><div class="choices" role="group" aria-label="${t("先行动方下注", "Out-of-position bet")}">${s.actions.map((a, i) => `<button data-img="${media}${a.shot}.webp" data-call="${a.call}" data-fold="${a.fold}" type="button" aria-pressed="${!i}">${a.stake} bb <small>${a.percent}%</small></button>`).join("")}</div>
-<a class="link" href="#settings" id="spec-trigger">${ico("info")}${t("复现设置", "Study inputs")}</a></div>
-<noscript><div class="fallback">${s.actions.map((a) => `<a href="${media}${a.shot}.webp">${a.stake} bb · ${t("跟注", "Call")} ${a.call}%</a>`).join("　")}</div></noscript>
-<figure class="full">${zoom(first.shot, t("后行动方应对", "In-position strategy"), img(first.shot, t("IP 跟注与弃牌矩阵", "IP calling and folding ranges"), 'id="response"'))}</figure>
-<div class="case-foot"><span>${t("绿色为跟注，蓝色为弃牌。频率仅适用于本例的范围和行动树。", "Green shows calls and blue shows folds. Frequencies apply to this example’s ranges and betting tree.")}</span><button data-zoom="${media}${s.full}.webp">${t("查看下注方策略", "See the bettor’s strategy")} ${ico("expand")}</button></div>
+<p>${t("比较三个下注尺度下后行动方（IP）整个范围的跟注频率。", "Compare how often the player in position calls across their entire range at three bet sizes.")}</p></div>
+</div>
+<div class="case-results" aria-label="${t("不同下注尺度的跟注与弃牌频率", "Call and fold frequencies by bet size")}">
+${s.actions.map(a=>`<div class="case-row"><strong>${a.stake} bb <small>${a.percent}%</small></strong><div class="case-bar"><span style="width:${a.call}%">${t("跟注", "Call")} ${a.call}%</span><span style="width:${a.fold}%">${t("弃牌", "Fold")} ${a.fold}%</span></div></div>`).join("")}
+</div>
+<div class="case-foot"><span>${t("原始研究的整体范围频率，非当前版本截图。", "Range-wide frequencies from the original study, not a current-version screenshot.")}</span></div>
 <details id="settings"><summary>${t("研究参数与双方范围", "Study parameters and ranges")}${ico("plus")}</summary>
 <p>${t("原创教学局面，由本地 CPU 求解。河牌 Q♥ 8♥ 5♣ 2♠ J♦，根底池 10 bb，有效后手 30 bb，无抽水。OOP 可过牌或下注 33%、75%、125% 底池。过牌后 IP 可过牌或下注 75%，面对下注只可跟注或弃牌。", "An original CPU-solved example. River Q♥ 8♥ 5♣ 2♠ J♦, 10 bb pot, 30 bb effective, no rake. OOP can check or bet 33%, 75% or 125% pot. After a check, IP can check or bet 75% pot. Facing a bet, either player can only call or fold.")}</p>
 <div class="resources"><a href="${media}OOP.txt" download>OOP · 377 ${ico("download")}</a><a href="${media}IP.txt" download>IP · 264 ${ico("download")}</a><a href="${media}case.json" download>${t("完整参数", "Parameters")} JSON ${ico("download")}</a></div></details>
 </div></section>
-<section class="film wrap section" id="demo"><div><h2>${t("跟着算一手河牌", "From board to solution")}</h2>
-<p>${t("从双方范围和下注尺度开始，看看如何求解、比较打法，再保存这次研究。", "Start with two ranges and a betting tree. Solve the spot, then revisit the original decision.")}</p>
-<div class="chapters">${s.chapters.map(([sec, cn, us]) => `<button data-time="${sec}"><span>${fmt(sec)}</span>${t(cn, us)}${ico("play")}</button>`).join("")}</div></div>
-<figure><div class="player"><video controls playsinline preload="none" width="1920" height="1080" poster="${media}${s.poster}.webp" aria-label="${t("河牌研究演示", "River study walkthrough")}">
-<source src="${media}${s.movie}.mp4" type="video/mp4">
-<track kind="captions" label="简体中文" src="${media}${s.movie}.zh.vtt" srclang="zh-Hans"${t(" default", "")}>
-<track kind="captions" label="English" src="${media}${s.movie}.en.vtt" srclang="en"${t("", " default")}>
-</video><button class="cover" data-time="0" aria-label="${t("播放视频", "Play video")}"><span></span></button></div>
-<figcaption>${fmt(s.duration)} · ${t("河牌研究演示 · 中英字幕，无旁白", "River study · EN / 中文 captions · No audio")} <a class="link" href="${media}${s.movie}.mp4" download>MP4 ${ico("download")}</a></figcaption></figure></section>
 <section class="analysis section" id="features"><div class="wrap">
 <h2>${t("从一手牌，看清双方范围", "One hand. Two ranges.")}</h2>
-<div class="switches" role="group" aria-label="${t("选择分析视图", "Analysis views")}">${active.map((f, j) => `<button aria-pressed="${!j}" aria-controls="view-${f.shot}">${t(...f.label)}</button>`).join("")}</div>
-${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zoom(f.shot, t(...f.label))}</figure><div><h3>${t(...f.title)}</h3><p>${t(...f.text)}</p><button class="link" data-zoom="${media}${f.shot}.webp">${t("放大查看", "View full size")}${ico("expand")}</button></div></div>`).join("")}
+<div class="feature-cards">${active.map(f=>`<article><h3>${t(...f.label)}</h3><h4>${t(...f.title)}</h4><p>${t(...f.text)}</p></article>`).join("")}</div>
 </div></section>
 <section class="wrap section extras">
 <h2>${t("从翻前范围或练习牌局开始", "Two ways into a study")}</h2>
@@ -237,7 +219,7 @@ ${active.map((f) => `<div id="view-${f.shot}" class="analysis-view"><figure>${zo
     .filter((f) => f.enabled)
     .map(
       (f) =>
-        `<article>${zoom(f.shot, t(...f.title))}<h3>${t(...f.title)}</h3><p>${t(...f.text)}</p><small>${f.status === "local" ? t("开发环境演示 · 需要额外的练习规则环境，公开版暂不保证可用", "Development build · Requires a separate rules environment. Availability in the public build is unconfirmed.") : f.status === "preview" ? note : r.label}</small></article>`,
+        `<article><h3>${t(...f.title)}</h3><p>${t(...f.text)}</p><small>${f.status === "local" ? t("开发环境演示 · 需要额外的练习规则环境，公开版暂不保证可用", "Development build · Requires a separate rules environment. Availability in the public build is unconfirmed.") : f.status === "preview" ? note : r.label}</small></article>`,
     )
     .join("")}</div>
 </section>

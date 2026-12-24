@@ -124,7 +124,7 @@ export function guide(slug, en) {
             link(root + "media/OOP.txt", "OOP · 377"),
             link(root + "media/IP.txt", "IP · 264"),
             link(root + "media/case.json", t("完整参数", "Inputs")),
-            link("../#case", t("对照矩阵", "Compare grids")),
+            link("../#case", t("对照频率", "Compare frequencies")),
           ].join("　"),
         ],
       ];
