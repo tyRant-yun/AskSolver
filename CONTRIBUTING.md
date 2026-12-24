@@ -8,7 +8,7 @@
 
 ```powershell
 git clone https://github.com/tyRant-yun/AskSolver.git
-cd riverline
+cd AskSolver
 npm ci
 npm run rules:setup
 npm run solver:build

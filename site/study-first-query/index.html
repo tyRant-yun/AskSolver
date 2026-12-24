@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AskSolver 河牌读解教程：分清范围、组合与行动 EV</title>
+<meta name="description" content="同一河牌上，全范围过牌 59.85%，7♥7♠ 却过牌 98.11%。从公共牌、节点和花色核对读数，而不是把一种频率套给每手牌。">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/study-first-query/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-first-query/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-first-query/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-first-query/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="AskSolver">
+<meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/study-first-query/">
+<meta property="og:title" content="AskSolver 河牌读解教程：分清范围、组合与行动 EV">
+<meta property="og:description" content="同一河牌上，全范围过牌 59.85%，7♥7♠ 却过牌 98.11%。从公共牌、节点和花色核对读数，而不是把一种频率套给每手牌。">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
+<meta name="twitter:title" content="AskSolver 河牌读解教程：分清范围、组合与行动 EV">
+<meta name="twitter:description" content="同一河牌上，全范围过牌 59.85%，7♥7♠ 却过牌 98.11%。从公共牌、节点和花色核对读数，而不是把一种频率套给每手牌。">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver documentation">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"第一次看河牌解：77 的 98.1% 是谁的频率？","item":"https://tyrant-yun.github.io/AskSolver/study-first-query/"}]}</script>
+</head>
+<body class="manual">
+<header><div class="wrap bar">
+<a class="brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="40" height="40">AskSolver</a>
+<a class="lang" href="../en/study-first-query/" hreflang="en">English</a>
+</div></header>
+<main class="wrap">
+<div class="trail"><a href="../">首页</a>　/　使用指南</div>
+<h1>第一次看河牌解：77 的 98.1% 是谁的频率？</h1>
+<div class="instructions">
+<aside><h2>证据</h2><p>9♣ 6♠ 2♦ A♣ 3♥ · 22.5 bb</p><p>同一河牌上，全范围过牌 59.85%，7♥7♠ 却过牌 98.11%。从公共牌、节点和花色核对读数，而不是把一种频率套给每手牌。</p><p><a class="link" href="https://github.com/tyRant-yun/AskSolver/blob/05b2a41641a8cf23d44ea15fe049abd98c8f6d18/site/media/workbench-evidence.json">查看原始组合回执</a></p><p><a class="link" href="../quick-start/">相关指南</a></p></aside>
+<ol><li><h2><span id="spot">先找到同一局面</span></h2><p>先做一个自己的小解可以走「河牌入门」。下面读的是另一份已公开的解，不是入门题的答案。确认公共牌和底池后，停在这份研究的根节点。这个根是从河牌开始，不足以还原翻牌发生过什么。</p></li><li><h2><span id="compare">范围不是手牌</span></h2><p>先看全范围：过牌 59.85%，下注 40.15%。再选 77，具体到 7♥7♠：过牌 98.11%，下注 1.89%。两个频率回答的是不同问题；把第一组当成这手牌的打法就是读错了分母。</p></li><li><h2><span id="interpret">问 AI 时让数据可核对</span></h2><p>可以问：『我这手 77 偶尔也下注，是不是说明下和不下差不多？』该组合过牌 EV 为 11.0383 bb，下注为 8.5041 bb，差约 2.5341 bb。这里的低频下注不等于两个动作等价。权益 58.65% 又是另一项指标，不是下注成功率。</p></li><li><h2><span id="verify">核对来源</span></h2><p>公开回执来自较早的产品构建，画面回放已有教育存档；没有运行新的模型或求解。CPU 离线查解不需要 API Key；启用自带密钥的在线模型是另一项可选服务，费用由供应商决定。</p></li></ol>
+</div>
+<div class="next"><a class="link" href="../">← 返回首页</a><a class="link" href="../windows/">安装与更新 →</a></div>
+</main>
+</body></html>

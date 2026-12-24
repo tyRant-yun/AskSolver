@@ -157,7 +157,7 @@ export function StudyTreeEditor({
               <div className="size-editor" key={`${player}:${kind}`}>
                 <label>
                   {player === 0 ? "OOP" : "IP"}
-                  {kind === "bet" ? "下注" : "加注"}
+                  {kind === "bet" ? "下注 · 底池 %" : "加注"}
                   <input
                     aria-label={`${["翻牌", "转牌", "河牌"][index]} ${player === 0 ? "OOP" : "IP"} ${kind === "bet" ? "下注" : "加注"}`}
                     value={
