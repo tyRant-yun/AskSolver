@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyText } from "../../i18n/study-copy";
 import { formatNodePercent as pct, resultEv, resultFrequency } from "./result-display";
 import type { CSSProperties } from "react";
 import { rangeWeightStyle } from "../../shared/range-heat";
@@ -36,22 +38,22 @@ export type ResultRow = {
 export function ActionDistribution({
   values,
   sizeContext,
-  emptyMessage = "切换到当前行动方查看策略分布。",
+  emptyMessage = studyText("selectTheActingSeatToSeeItsStrategy"),
 }: {
   values: { action: string; frequency: number | null }[];
   sizeContext?: ActionSizeContext;
   emptyMessage?: string;
 }) {
   return (
-    <figure className={s.distribution} aria-label="当前范围行动分布">
-      <figcaption>当前范围的行动</figcaption>
+    <figure className={s.distribution} aria-label={studyText("actionDistributionForThisRange")}>
+      <figcaption>{studyText("currentRangeActions")}</figcaption>
       {values.some((v) => v.frequency !== null) ? (
         <>
           <div className={s.stack}>
             {values.map((v) => (
               <span
                 key={v.action}
-                title={`${actionLabel(v.action, sizeContext)} ${pct(v.frequency)}`}
+                title={`${actionLabel(v.action, sizeContext, getProductLocale())} ${pct(v.frequency)}`}
                 style={{
                   width: `${(v.frequency ?? 0) * 100}%`,
                   background: actionColor(
@@ -73,7 +75,7 @@ export function ActionDistribution({
                     ),
                   }}
                 />
-                {actionLabel(v.action, sizeContext)} <b>{pct(v.frequency)}</b>
+                {actionLabel(v.action, sizeContext, getProductLocale())} <b>{pct(v.frequency)}</b>
               </span>
             ))}
           </div>
@@ -95,7 +97,7 @@ export function ResultMatrix({
   previewHand,
   showNumbers = true,
   showMetricValues = true,
-  label = "真实结果矩阵",
+  label = studyText("solvedStrategyMatrix"),
   seatLabel,
   showStrategyEv = false,
   highlightAction,
@@ -128,8 +130,8 @@ export function ResultMatrix({
   const heightView = metric === "strategy" ? strategyHeight : undefined;
   const reachDescription =
     lineReachScope === "postflop"
-      ? "固定当前公共牌，从本解起点持有该牌类，双方走到此节点的行动概率。不乘发牌概率。"
-      : "从翻前起点固定持有该牌类，双方按策略走到当前节点的概率。各格独立，不合计为 100%。";
+      ? studyText("givenThisBoardAndHandClassAtThe")
+      : studyText("probabilityOfBothPlayersReachingThisNodeFrom");
   const maxEv = Math.max(0.001, ...rows.map((r) => Math.abs(r.evBb ?? 0)));
   const displayOrder = actionDisplayOrder(actions);
   const live = new Map<string, ResultRow[]>();
@@ -205,11 +207,10 @@ export function ResultMatrix({
           }
           if (metric === "strategy" && h.label === previewHand && weight > 0) {
             preview = (
-              <div className="rl-matrix-summary" aria-label="牌类加权汇总">
+              <div className="rl-matrix-summary" aria-label={studyText("weightedHandClassSummary")}>
                 <b>
                   {seatLabel && seatLabel + " · "}
-                  {h.label} · <i className="rl-mean-scope">牌类</i>均值
-                </b>
+                  {h.label} · <i className="rl-mean-scope">{studyText("handClass")}</i>{studyText("mean")}</b>
                 {equity != null && <> EQ {pct(equity)}</>}
                 {ev != null && <> EV {resultEv(ev, 2)} bb</>}
                 {strategyMix.map(([act, percent]) => (
@@ -221,7 +222,7 @@ export function ResultMatrix({
                       } as CSSProperties
                     }
                   >
-                    {actionLabel(act)}{" "}
+                    {actionLabel(act, undefined, getProductLocale())}{" "}
                     {pct(percent / 100)}
                   </span>
                 ))}
@@ -293,22 +294,22 @@ export function ResultMatrix({
                   ? [
                       h.label,
                       heightView.entry
-                        ? "当前牌类自身到达权重 " +
+                        ? studyText("ownReachOfSelectedHandClass") +
                           formatEntryReach(entryWeight ?? null)
-                        : "本节点缺少自身到达权重；仅按有策略满格。",
+                        : studyText("ownReachUnavailableFullHeightMarksAvailableStrategy"),
                       strategyMix.length
-                        ? "横向行动频率 " +
+                        ? studyText("horizontalActionFrequencies") +
                           strategyMix
                             .map(
                               ([a, p]) =>
-                                actionLabel(a) + " " + resultFrequency(p / 100, 2),
+                                actionLabel(a, undefined, getProductLocale()) + " " + resultFrequency(p / 100, 2),
                             )
                             .join(" / ")
-                        : "当前筛选下无可绘策略",
+                        : studyText("noStrategyMatchesTheseFilters"),
                     ].join(" · ")
                   : metric === "line-reach"
-                    ? `${h.label} · 持有此牌类时，双方走到此节点：${reachLabel}`
-                    : `${h.label} 条件占比 ${pct(probability)} · 权益 ${pct(equity)} · EV ${resultEv(ev, 4)} bb`
+                    ? studyText("value0LineProbabilityGivenThisHandClass1", h.label, reachLabel)
+                    : studyText("value0ConditionalShare1Equity2Ev3", h.label, pct(probability), pct(equity), resultEv(ev, 4))
               }
               style={matrixStyle}
               onPointerEnter={(event) => {
@@ -389,32 +390,32 @@ export function ResultMatrix({
       </div>
       <div
         className={s.scale}
-        aria-label="矩阵色标"
+        aria-label={studyText("matrixLegend")}
         title={metric === "line-reach" ? reachDescription : undefined}
       >
         {preview ??
           (metric === "strategy" ? (
             heightView ? (
               heightView.mode === "full" ? (
-                "有策略的牌类满格显示 · 色段宽度为行动频率"
+                studyText("fullHeightForAvailableStrategiesWidthsShowAction")
               ) : (
-                "高度按自身到达权重 · 宽度按行动频率 · " +
+                studyText("heightOwnReachWidthActionFrequency") +
                 (heightView.mode === "normalized"
-                  ? " 最高 " +
+                  ? studyText("highest") +
                     formatEntryReach(heightView.classMaximum) +
-                    " 满格，保留原值"
-                  : " 100% 满格。")
+                    studyText("atFullHeightRawValuesPreserved")
+                  : studyText("value100IsFullHeight"))
               )
             ) : (
-              "红 下注或加注　绿 过牌或跟注　蓝 弃牌"
+              studyText("redBetRaiseGreenCheckCallBlueFold")
             )
           ) : metric === "weight" ? (
-            "浅 → 深：当前条件分布中的牌类占比；低于0.1%为白色，原始权重保留。"
+            studyText("lightToDarkHandClassShareOfConditional")
           ) : metric === "line-reach" ? (
             onLineReachError ? (
-              "未能读取行动线数据，未将未知值填成 0%。"
+              studyText("couldNotReadLineReachUnknownValuesAre")
             ) : !lineReach ? (
-              "正在读取行动线到达率…"
+              studyText("readingLineReach")
             ) : (
               <span className={s.reachLegend} aria-label={reachDescription}>
                 {reachBands.map(({ label }, index) => (
@@ -428,15 +429,13 @@ export function ResultMatrix({
                   </span>
                 ))}
                 <span>
-                  <i aria-hidden="true" data-reach-band={-1} />
-                  无值
-                </span>
+                  <i aria-hidden="true" data-reach-band={-1} />{studyText("unavailable")}</span>
               </span>
             )
           ) : metric === "equity" ? (
-            "权益：0%（浅）→ 100%（深）；灰色为无数据。"
+            studyText("equity0LightTo100DarkGrayMeans")
           ) : (
-            `EV：红色负值 ← 0 → 绿色正值；本节点色标 ±${maxEv.toFixed(2)} bb。`
+            studyText("evNegativeRedToPositiveGreenScale0", maxEv.toFixed(2))
           ))}
       </div>
     </>
@@ -453,9 +452,8 @@ export function HeroEvChart({
 }) {
   const max = Math.max(0.001, ...(row.actionEvBb ?? []).map(Math.abs));
   return (
-    <figure className={s.ev} aria-label="Hero行动EV图">
-      <figcaption>
-        各行动 EV <small>当前节点 · bb · 中线为0</small>
+    <figure className={s.ev} aria-label={studyText("heroActionEvChart")}>
+      <figcaption>{studyText("evByAction")}<small>{studyText("currentNodeBbCenteredOnZero")}</small>
       </figcaption>
       {actions.map((a, i) => {
         const value = row.actionEvBb?.[i] ?? null,
@@ -463,7 +461,7 @@ export function HeroEvChart({
         return (
           <div key={a} className={s.evRow}>
             <span>
-              {actionLabel(a, sizeContext)}{" "}
+              {actionLabel(a, sizeContext, getProductLocale())}{" "}
               <small>{pct(row.allocation?.[i] ?? null)}</small>
             </span>
             <div className={s.plot}>
@@ -488,14 +486,14 @@ export function HeroEvChart({
 export function NodePath({
   labels,
   onSelect,
-  rootLabel = "根节点",
+  rootLabel = studyText("root"),
 }: {
   labels: string[];
   onSelect: (depth: number) => void;
   rootLabel?: string;
 }) {
   return (
-    <nav className={s.path} aria-label="研究行动路径">
+    <nav className={s.path} aria-label={studyText("studyActionLine")}>
       <button onClick={() => onSelect(0)}>{rootLabel}</button>
       {labels.map((label, i) => (
         <span key={i}>

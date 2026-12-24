@@ -1,3 +1,4 @@
+import type { ProductLocale } from "../../../contracts/product-locale";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import type { ResultRow } from "./ResultViews";
@@ -9,6 +10,7 @@ export function comboStrategyEntries(
   row: Pick<ResultRow, "allocation" | "actionEvBb">,
   actions: readonly string[],
   sizeContext?: ActionSizeContext,
+  locale: ProductLocale = "zh-CN",
 ) {
   return actionDisplayOrder(actions).flatMap(({ action, index }) => {
     const frequency = row.allocation?.[index];
@@ -19,7 +21,7 @@ export function comboStrategyEntries(
       frequency > 1
     )
       return [];
-    const label = actionLabel(action, sizeContext);
+    const label = actionLabel(action, sizeContext, locale);
     const [name, potSize] = label.split(" · ");
     return [
       {

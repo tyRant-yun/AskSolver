@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../../i18n/product-locale";
+import { studyText } from "../../../i18n/study-copy";
 import { useProductLocale } from "../../../i18n/product-locale";
 import { ConvertPolicy } from "../NodeAvailability";
 import type { SourcePosition } from "../resident-archive-route";
@@ -37,9 +39,9 @@ function restore(key: string, view: ArchivedStudyView): { attempt?: Attempt; err
     if (issue && !attempt.jobId) return { error: issue };
     if (plan.studyId === view.identity && JSON.stringify(plan.path) === JSON.stringify(view.study.path))
       return { attempt };
-    return { error: "保存的任务与当前节点不匹配，请重新预览。" };
+    return { error: studyText("savedJobDoesNotMatchThisNodePreview") };
   } catch {
-    return { error: "无法恢复本页的任务记录。请先检查任务状态，避免重复提交。" };
+    return { error: studyText("couldNotRestoreTheTaskRecordCheckJob") };
   }
 }
 
@@ -73,7 +75,7 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
       else sessionStorage.removeItem(storageKey);
       setWarning("");
     } catch {
-      setWarning("浏览器无法保存重连记录，请保持面板打开。");
+      setWarning(studyText("cannotSaveReconnectionInformationKeepThisPanelOpen"));
     }
   }
 
@@ -88,7 +90,7 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
     const timer = window.setTimeout(() => {
       void research("job.get", { jobId: id }, job, controller.signal).then(next => {
         if (controller.signal.aborted) return;
-        if (next.jobId !== id) setError("收到其他任务的回执，请重新连接。");
+        if (next.jobId !== id) setError(studyText("receivedAReceiptForAnotherJobReconnect"));
         else {
           pollDelay.current = Math.min(2000, delay * 2 || 250);
           setCurrent(next);
@@ -113,9 +115,9 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
       const next = await research("constraint.preview", request, preview, requestController.signal);
       if (requestController.signal.aborted) return;
       if (next.plan.studyId !== view.identity || JSON.stringify(next.plan.path) !== JSON.stringify(view.study.path))
-        throw Error("预览与当前研究档或节点不匹配。");
+        throw Error(studyText("previewDoesNotMatchTheCurrentArchiveOr"));
       if (next.plan.referencePolicy !== request.referencePolicy || !matchesReference(view, draft.useDecoded, next))
-        throw Error("预览回执与所选参考策略不一致，请重新读取研究档。");
+        throw Error(studyText("previewReferenceDiffersFromTheSelectedStrategyReload"));
       setReview(next);
     } catch (reason) {
       setError(message(reason));
@@ -133,7 +135,7 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
     });
     if (!pending) return;
     if (blocked || referenceIssue(view, pending.submission.plan.referencePolicy === "decoded")) {
-      setError(blocked || "提交计划的参考策略与当前研究档不符，请重新预览。");
+      setError(blocked || studyText("submissionReferenceDiffersFromTheCurrentArchivePreview"));
       return;
     }
     const requestController = pendingRequest.current = new AbortController();
@@ -159,7 +161,7 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
     setBusy("cancel");
     try {
       const next = await research("job.cancel", { jobId: id }, job, requestController.signal);
-      if (next.jobId !== id) throw Error("取消回执与任务不匹配。");
+      if (next.jobId !== id) throw Error(studyText("cancellationReceiptDoesNotMatchTheTask"));
       setCurrent(next);
     } catch (reason) {
       setError(message(reason));
@@ -176,14 +178,14 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
     setError("");
   }
 
-  const status = busy === "preview" ? "核对策略与支付…" : busy === "submit" ? "正在提交…"
-    : busy === "cancel" ? "正在请求取消…" : current ? statuses[current.status]
-    : id ? "正在重连…" : attempt ? "尚未确认提交" : review ? "预览通过" : "原档只读";
+  const status = busy === "preview" ? studyText("checkingStrategyAndPayoffs") : busy === "submit" ? studyText("submitting")
+    : busy === "cancel" ? studyText("requestingCancellation") : current ? statuses[current.status]
+    : id ? studyText("reconnecting") : attempt ? studyText("submissionUnconfirmed") : review ? studyText("previewPassed") : studyText("referenceArchiveIsReadOnly");
   return <div className="rl-lock">
     <div className="rl-lock-context">
       <Board cards={view.publicBoard} small />
-      <span>{view.actor === 0 ? "OOP" : "IP"} 行动 · 底池 {archiveNumber(view.potBb, " bb")}</span>
-      <span>锁点 · {position(view, view.study.path.length)}</span>
+      <span>{view.actor === 0 ? "OOP" : "IP"}{studyText("actionPot")}{archiveNumber(view.potBb, " bb")}</span>
+      <span>{studyText("lockedNode3")}{position(view, view.study.path.length)}</span>
     </div>
     <div className="rl-lock-scroll" key={attempt ? "task" : "edit"}>
       {!plan ? <LockEditor view={view} draft={draft} change={patch => {
@@ -192,20 +194,19 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
         setError("");
       }} preview={review} busy={!!busy} /> : <>
         <div className="rl-lock-progress">
-          <h3>{plan.mode === "response" ? "固定对手 · 最佳回应" : "受限均衡"} · {plan.rounds} 轮
-            {decoded && <span className="rl-lock-precision"> · 存档解码策略</span>}
+          <h3>{plan.mode === "response" ? studyText("fixedOpponentBestResponse") : studyText("constrainedEquilibrium")} · {plan.rounds}{studyText("iterations3")}{decoded && <span className="rl-lock-precision">{studyText("decodedArchiveStrategy")}</span>}
           </h3>
-          <p>观察根 · {position(view, plan.root.length)}{"　"}
-            {plan.rule.kind === "manual" ? "手工锁定 " + Object.keys(plan.rule.rows).length + " 个组合"
-              : (plan.rule.kind === "aggregate" ? "总频率" : "按 EV 分配") + " · "
-                + lockAction(plan.rule.action) + " " + (plan.rule.deltaPp > 0 ? "+" : "") + plan.rule.deltaPp + " 个百分点"}
+          <p>{studyText("observationRoot2")}{position(view, plan.root.length)}{"　"}
+            {plan.rule.kind === "manual" ? studyText("manuallyLocked") + Object.keys(plan.rule.rows).length + studyText("combos4")
+              : (plan.rule.kind === "aggregate" ? studyText("aggregateFrequency") : studyText("allocateByEv")) + " · "
+                + lockAction(plan.rule.action, getProductLocale()) + " " + (plan.rule.deltaPp > 0 ? "+" : "") + plan.rule.deltaPp + studyText("pp2")}
           </p>
-          {id && <small>任务 {id}</small>}
+          {id && <small>{studyText("job")}{id}</small>}
           {current?.message && <p>{current.message}</p>}
-          {active(current) && <p>{id ? "关闭面板不会停止任务。回到这个节点可继续查看进度。"
-            : "如未收到回执，请重试同一提交。重复提交将沿用本次实验意图。"}</p>}
+          {active(current) && <p>{id ? studyText("closingThisPanelDoesNotStopTheJob")
+            : studyText("noReceiptRetryTheSameSubmissionItWill")}</p>}
           {current?.status === "succeeded" && !result && <p role="alert">
-            {completed ? "结果与所选参考策略不一致，无法比较。" : "任务完成，未收到可打开的派生档回执。"}
+            {completed ? studyText("resultDoesNotMatchTheSelectedReferenceStrategy") : studyText("jobFinishedWithoutAnOpenableDerivedArchiveReceipt")}
           </p>}
         </div>
         {result && <LockResult plan={plan} result={result} />}
@@ -214,23 +215,23 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
     <div className="rl-lock-footer">
       <div role="status" aria-live="polite">
         <b>{status}</b>
-        {!error && !warning && !attempt && <span> · 锁点到达 {frequency(view.study.absoluteReach)}</span>}
+        {!error && !warning && !attempt && <span>{studyText("reachAtLockedNode")}{frequency(view.study.absoluteReach)}</span>}
         {warning && <span>{warning}</span>}
         {error && <span role="alert">{error}</span>}
       </div>
       {!attempt ? <>
-        <button type="button" disabled={!!busy || !!review || !!blocked} onClick={inspect}>预览约束</button>
-        <button type="button" className="rl-lock-primary" disabled={!!busy || !review || !!blocked} onClick={submit}>提交实验</button>
+        <button type="button" disabled={!!busy || !!review || !!blocked} onClick={inspect}>{studyText("previewConstraints")}</button>
+        <button type="button" className="rl-lock-primary" disabled={!!busy || !review || !!blocked} onClick={submit}>{studyText("submitExperiment")}</button>
       </> : result ? <>
-        <button type="button" onClick={reset}>新建实验</button>
-        <a className="rl-lock-primary" href={url(result.studyId)}><span>打开派生档</span></a>
-      </> : !active(current) ? <button type="button" onClick={reset}>新建实验</button>
+        <button type="button" onClick={reset}>{studyText("newExperiment")}</button>
+        <a className="rl-lock-primary" href={url(result.studyId)}><span>{studyText("openDerivedArchive")}</span></a>
+      </> : !active(current) ? <button type="button" onClick={reset}>{studyText("newExperiment")}</button>
         : id ? <>
-          <button type="button" disabled={!!busy || !error} onClick={() => setError("")}>重新连接</button>
-          <button type="button" disabled={!!busy || current?.status === "cancelling"} onClick={cancel}>取消任务</button>
+          <button type="button" disabled={!!busy || !error} onClick={() => setError("")}>{studyText("reconnect")}</button>
+          <button type="button" disabled={!!busy || current?.status === "cancelling"} onClick={cancel}>{studyText("cancelJob")}</button>
         </> : <>
-          <button type="button" disabled={!!busy} onClick={reset}>放弃重试</button>
-          <button type="button" disabled={!!busy || !!blocked} className="rl-lock-primary" onClick={submit}>重试提交</button>
+          <button type="button" disabled={!!busy} onClick={reset}>{studyText("discardRetry")}</button>
+          <button type="button" disabled={!!busy || !!blocked} className="rl-lock-primary" onClick={submit}>{studyText("retrySubmission")}</button>
         </>}
     </div>
   </div>;
@@ -245,7 +246,7 @@ export function ResearchLock({ view, managed, pending = false, readError = false
   const reason = block && lockReasons[block][en ? 1 : 0];
   return <>
     <button type="button" aria-haspopup="dialog"
-      title={reason || "节点锁定 · Node Lock"}
+      title={reason || studyText("nodeLock")}
       onClick={event => setHost(event.currentTarget.closest(".riverline-study") ?? document.body)}>
       <Icon name="sliders" size={15} />{en ? "Node Lock" : "节点锁定"}
     </button>

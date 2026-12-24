@@ -1,3 +1,5 @@
+import { useProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
 import { Card } from "../../shared/ui";
 import { comboSuitSymbols } from "./combo-slot-matrix";
@@ -25,7 +27,7 @@ type ChanceNode = {
   };
 };
 const number = (v: number | null, pct = false) =>
-  v === null ? "未知" : pct ? `${(v * 100).toFixed(2)}%` : v.toFixed(4);
+  v === null ? studyText("unknown") : pct ? `${(v * 100).toFixed(2)}%` : v.toFixed(4);
 export function ChanceReport({
   solution,
   bigBlind = 100,
@@ -55,6 +57,7 @@ export function ChanceReport({
   onView: (v: ChanceReportView | undefined) => void;
   onNavigate: (path: TurnPath, labels: string[]) => void;
 }) {
+  const { locale } = useProductLocale();
   const [rows, setRows] = useState<ChanceReportRow[]>([]);
   const [domain, setDomain] = useState(0);
   const [publicDomain, setPublicDomain] = useState(0);
@@ -85,14 +88,14 @@ export function ChanceReport({
       setRows(fixed.rows);
       setDomain(fixed.rows.length);
       setPublicDomain(fixed.rows.length);
-      setProgress(`已查询 ${fixed.rows.length} / ${fixed.rows.length}`);
+      setProgress(studyText("read01", fixed.rows.length, fixed.rows.length));
       return;
     }
     const saved = cache.current.get(identity);
     setRows(saved?.rows ?? []);
     setDomain(saved?.domain ?? 0);
     setPublicDomain(saved?.publicDomain ?? 0);
-    if (saved) setProgress(`已查询 ${saved.rows.length} / ${saved.domain}`);
+    if (saved) setProgress(studyText("read01", saved.rows.length, saved.domain));
     return () => {
       ++ticket.current;
     };
@@ -104,7 +107,7 @@ export function ChanceReport({
     setRows([]);
     setDomain(0);
     setPublicDomain(0);
-    setProgress("读取同解机会节点…");
+    setProgress(studyText("readingTheChanceNode"));
     const output: ChanceReportRow[] = [];
     try {
       const root = await call<ChanceNode>("real_turn_solution_query", {
@@ -120,14 +123,14 @@ export function ChanceReport({
         root.node.kind !== "chance" ||
         !root.node.chanceCards
       )
-        throw Error("报告起点不是同一固定解的机会节点");
+        throw Error(studyText("theReportOriginIsNotAChanceNode"));
       const cards = root.node.chanceCards;
       setDomain(cards.length);
       setPublicDomain(52 - root.node.board.length);
       for (const item of cards) {
         if (ticket.current !== id) return;
         setProgress(
-          `读取 ${output.length + 1} / ${cards.length} · ${item.card[0]}${comboSuitSymbols[item.card[1]]}`,
+          studyText("reading0123", output.length + 1, cards.length, item.card[0], comboSuitSymbols[item.card[1]]),
         );
         let row: ChanceReportRow;
         try {
@@ -154,7 +157,7 @@ export function ChanceReport({
           row = {
             card: item.card,
             probability: item.probability,
-            status: `未覆盖/读取失败：${String(e)}`,
+            status: studyText("notCoveredOrReadFailed0", String(e)),
             ev0: null,
             ev1: null,
             eq0: null,
@@ -173,7 +176,7 @@ export function ChanceReport({
         domain: cards.length,
         publicDomain: 52 - root.node.board.length,
       });
-      setProgress(`已查询 ${output.length} / ${cards.length}`);
+      setProgress(studyText("read01", output.length, cards.length));
     } catch (e) {
       if (ticket.current === id) setProgress(String(e));
     } finally {
@@ -182,7 +185,7 @@ export function ChanceReport({
   }
   // Cache native values. Changing BB re-renders these values without stale scaled entries.
   const displayRows = rows.map((row) =>
-    displayChanceReportRow(row, solution?.queryModel, bigBlind),
+    displayChanceReportRow(row, solution?.queryModel, bigBlind, locale),
   );
   const chartActions = [
     ...new Map(
@@ -213,31 +216,25 @@ export function ChanceReport({
   const openCard = (card: string) =>
     onNavigate([...view.path, { kind: "deal", card }], [...view.labels, card]);
   return (
-    <section className="hu-chance-report" aria-label="同解公牌报告">
+    <section className="hu-chance-report" aria-label={studyText("sameSolutionRunoutReport")}>
       <div className="report-heading">
-        <h3>公共牌报告</h3>
-        <StudyHelp label="公共牌报告口径">
-          <p>
-            只比较同一固定解的下一张公共牌。发牌概率考虑双方到达范围和私牌阻断。
-          </p>
-          <p>
-            全域均值按发牌概率加权，筛选只改变列表和图形。未读全或有正概率缺值时不显示该项均值。
-          </p>
-          <p>灰纹表示数据缺失或不适用。各牌面的可用行动可能不同。</p>
+        <h3>{studyText("runoutReport")}</h3>
+        <StudyHelp label={studyText("howToReadTheRunoutReport")}>
+          <p>{studyText("compareTheNextBoardCardsInThisSolution")}</p>
+          <p>{studyText("meansAreWeightedByDealProbabilityFiltersAffect")}</p>
+          <p>{studyText("hatchingIndicatesMissingOrInapplicableDataAvailableActions")}</p>
           {!!publicDomain && (
-            <p>
-              排除公共牌后剩余 {publicDomain} 张，引擎可发 {domain} 张。
-            </p>
+            <p>{studyText("cardsRemainingAfterTheBoard")}{publicDomain}{studyText("availableInThisTree")}{domain}{studyText("value")}</p>
           )}
         </StudyHelp>
-        <span role="status">{progress}</span>
+        <span role="status">{fixed ? studyText("read01",fixed.rows.length,fixed.rows.length) : progress}</span>
         {!fixed && (
           <button
-            aria-label={rows.length ? "重新查询公牌报告" : "查询完整公牌报告"}
+            aria-label={rows.length ? studyText("refreshRunoutReport") : studyText("queryFullRunoutReport")}
             disabled={busy}
             onClick={() => void run()}
           >
-            {rows.length ? "重新查询" : "查询全部"}
+            {rows.length ? studyText("refresh") : studyText("queryAll")}
           </button>
         )}
         {busy && (
@@ -245,24 +242,18 @@ export function ChanceReport({
             onClick={() => {
               ++ticket.current;
               setBusy(false);
-              setProgress("已取消；已有行仅为子集，不计算跨牌均值");
+              setProgress(studyText("cancelledPartialResultsHaveNoAllCardMean"));
             }}
-          >
-            取消报告查询
-          </button>
+          >{studyText("cancelQuery")}</button>
         )}
         {showOrigin && (
-          <button onClick={() => onNavigate(view.path, view.labels)}>
-            回到报告起点
-          </button>
+          <button onClick={() => onNavigate(view.path, view.labels)}>{studyText("backToTheReportOrigin")}</button>
         )}
-        <button aria-label="关闭公牌报告" onClick={() => onView(undefined)}>
-          关闭
-        </button>
+        <button aria-label={studyText("closeRunoutReport")} onClick={() => onView(undefined)}>{studyText("close")}</button>
       </div>
       {rows.length > 0 && (
         <div className="report-means">
-          <b>全域均值</b>
+          <b>{studyText("allCardMean")}</b>
           {(["ev0", "ev1", "eq0", "eq1"] as const).map((metric, index) => {
             const avg = chanceReportMean(displayRows, domain, metric);
             return (
@@ -277,9 +268,7 @@ export function ChanceReport({
             );
           })}
           {rows.some((r) => r.status !== "已查询") && (
-            <small>
-              未获数据 {rows.filter((r) => r.status !== "已查询").length} 张
-            </small>
+            <small>{studyText("missingCards")}{rows.filter((r) => r.status !== "已查询").length}{studyText("cards")}</small>
           )}
         </div>
       )}
@@ -291,13 +280,11 @@ export function ChanceReport({
             aria-pressed={mode === item}
             onClick={() => setMode(item)}
           >
-            {item === "table" ? "表格" : "图形"}
+            {item === "table" ? studyText("table") : studyText("chart")}
           </button>
         ))}
-        <label>
-          排序
-          <select
-            aria-label="报告排序"
+        <label>{studyText("sortBy")}<select
+            aria-label={studyText("reportSort")}
             value={view.sort}
             onChange={(e) => {
               const sort = (
@@ -307,8 +294,8 @@ export function ChanceReport({
             }}
           >
             {[
-              ["card", "公牌"],
-              ["probability", "条件发牌概率"],
+              ["card", studyText("card")],
+              ["probability", studyText("conditionalDealProbability")],
               ["ev0", "OOP EV"],
               ["ev1", "IP EV"],
               ["eq0", "OOP EQ"],
@@ -323,29 +310,27 @@ export function ChanceReport({
         <button
           onClick={() => onView({ ...view, descending: !view.descending })}
         >
-          {view.descending ? "降序" : "升序"}
+          {view.descending ? studyText("descending") : studyText("ascending")}
         </button>
-        <label>
-          牌点{" "}
+        <label>{studyText("rank")}{" "}
           <select
-            aria-label="报告牌点"
+            aria-label={studyText("filterByRank")}
             value={rank}
             onChange={(e) => setRank(e.target.value)}
           >
-            <option value="">全部</option>
+            <option value="">{studyText("all")}</option>
             {[..."AKQJT98765432"].map((x) => (
               <option key={x}>{x}</option>
             ))}
           </select>
         </label>
-        <label>
-          花色{" "}
+        <label>{studyText("suit")}{" "}
           <select
-            aria-label="报告花色"
+            aria-label={studyText("filterBySuit")}
             value={suit}
             onChange={(e) => setSuit(e.target.value)}
           >
-            <option value="">全部</option>
+            <option value="">{studyText("all")}</option>
             {[
               ["s", "♠"],
               ["h", "♥"],
@@ -359,12 +344,11 @@ export function ChanceReport({
           </select>
         </label>
         {(rank || suit) && (
-          <small>
-            筛选 {visible.length} / {rows.length}
+          <small>{studyText("filter")}{visible.length} / {rows.length}
           </small>
         )}
       </div>
-      {rows.length > 0 && !visible.length && <p>没有符合筛选的已读牌面。</p>}
+      {rows.length > 0 && !visible.length && <p>{studyText("noLoadedRunoutsMatchTheseFilters")}</p>}
       {mode === "chart" ? (
         <HuReportPlot rows={visible} actions={chartActions} onOpen={openCard} />
       ) : (
@@ -372,14 +356,14 @@ export function ChanceReport({
           <table>
             <thead>
               <tr>
-                <th>公牌</th>
-                <th>条件概率</th>
+                <th>{studyText("card")}</th>
+                <th>{studyText("conditionalProbability")}</th>
                 <th>OOP EV bb</th>
                 <th>IP EV bb</th>
                 <th>OOP EQ</th>
                 <th>IP EQ</th>
-                <th>当前行动方策略</th>
-                <th>覆盖</th>
+                <th>{studyText("actingPlayerSStrategy")}</th>
+                <th>{studyText("coverage")}</th>
               </tr>
             </thead>
             <tbody>
@@ -413,9 +397,9 @@ export function ChanceReport({
                             {v.label} {number(v.frequency, true)}
                           </span>
                         ))
-                      : "当前无行动/未知"}
+                      : studyText("noActionOrUnknown")}
                   </td>
-                  <td>{row.status}</td>
+                  <td>{studyTerm(row.status)}</td>
                 </tr>
               ))}
             </tbody>

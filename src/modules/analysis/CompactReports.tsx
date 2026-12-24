@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import { useEffect, useState } from "react";
 import type { TurnPath } from "../../../contracts/solver/turn";
 import { ChanceReport } from "./ChanceReport";
@@ -34,7 +35,7 @@ function useChanceReport(id: string, path: string) {
       cache: "no-store",
     })
       .then(async (response) => {
-        if (!response.ok) throw Error("无法读取当前节点的发牌报告。");
+        if (!response.ok) throw Error(studyText("cannotLoadTheDealReportForThisNode"));
         const value = await response.json();
         if (
           value.key !== id ||
@@ -43,7 +44,7 @@ function useChanceReport(id: string, path: string) {
           value.combo !== null ||
           !Array.isArray(value.cards)
         )
-          throw Error("报告与当前研究节点不匹配，请重读。");
+          throw Error(studyText("theReportDoesNotMatchThisNodeReload"));
         if (!abort.signal.aborted) setResponse({ id, path, value });
       })
       .catch((error) => {
@@ -51,7 +52,7 @@ function useChanceReport(id: string, path: string) {
           setResponse({
             id,
             path,
-            error: error instanceof Error ? error.message : "读取报告失败。",
+            error: error instanceof Error ? error.message : studyText("couldNotLoadReport"),
           });
       });
     return () => abort.abort();
@@ -107,7 +108,7 @@ export function CompactChanceReport({
   if (!response?.value?.cards)
     return (
       <div className="hu-empty" role={response?.error ? "alert" : "status"}>
-        {response?.error || "读取当前发牌节点的报告…"}
+        {response?.error || studyText("readingRunoutReport")}
       </div>
     );
   const rows: ChanceReportRow[] = response.value.cards.map((card) => ({

@@ -1,4 +1,5 @@
 import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { validateStudySpot } from "./study-input-validation";
 import { useProductLocale } from "../../i18n/product-locale";
 import { UpdateActions } from "../../app/DesktopUpdates";
@@ -2656,9 +2657,9 @@ function ResearchPage() {
   if (workspace?.restricted || accessError)
     return (
       <main className={s.protected}>
-        <h1>独立作答进行中</h1>
-        <p>{accessError || "请先完成作答，或登记使用参考后再进入研究。"}</p>
-        <a href={accessError ? "/play" : "/solver"}>返回作答</a>
+        <h1>{studyText("navIndependentPracticeInProgress")}</h1>
+        <p>{accessError ? studyTerm(accessError.replace(/^Error: INFORMATION_RESTRICTED · /, "")) : studyText("navFinishTheDecisionOrRecordYourUseOfAReferenceBeforeOpeningStudy")}</p>
+        <a href={accessError ? "/play" : "/solver"}>{studyText("navReturnToPractice")}</a>
       </main>
     );
   if (residentSession && residentFlop === true && !practiceSource && !handStudy.handId)
@@ -2668,8 +2669,8 @@ function ResearchPage() {
         data-hu-skin={coral ? "coral" : skin} data-four-color>
         <ResidentStudy key={residentSession.id + ":" + residentSession.manifest} session={residentSession} onExit={() => showResident()}
           onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
-          onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage("已载入 GPU 存档的局面，修改后重新求解会保留原档。")}}
-          appearance={<><button onClick={()=>setRecordsOpen(true)}>手牌记录</button>{themeSwitch}</>} />
+          onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage(studyText("navGPUSpotLoadedResolvingYourChangesWillPreserveTheOriginalStudy"))}}
+          appearance={<><button onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>{themeSwitch}</>} />
         <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
     );
@@ -2692,39 +2693,39 @@ function ResearchPage() {
       {fisherCompact ? (
         <div className="study-command-row">
           <div className="hu-nav-controls">
-            <button type="button" onClick={()=>setRecordsOpen(true)}>手牌记录</button>
+            <button type="button" onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>
             {themeSwitch}
           </div>
-          <header className="hu-compact-bar" aria-label="HU 快捷工具">
+          <header className="hu-compact-bar" aria-label={studyText("navHUStudyTools")}>
             <div className="hu-compact-identity">
               <b>
                 {phase === "postflop" &&
                 readPreflopTableContext(draft.preflopTableContext)?.table ===
                   "6max"
-                  ? "6-max · 两人翻后"
+                  ? studyText("nav6MaxHeadsUpPostflop")
                   : "HU"}
               </b>
               <span
                 title={
                   phase === "preflop"
-                    ? preflopSourceNames[preflopDataset]
+                    ? studyTerm(preflopSourceNames[preflopDataset])
                     : studyName || draft.name
                 }
               >
                 {phase === "preflop"
-                  ? preflopSourceNames[preflopDataset]
+                  ? studyTerm(preflopSourceNames[preflopDataset])
                   : studyName || draft.name}
               </span>
               {phase === "postflop" && dirty.current && (
-                <span className="hu-draft-note">未应用的输入</span>
+                <span className="hu-draft-note">{studyText("navUnappliedChanges")}</span>
               )}
             </div>
             <div className="hu-compact-actions" data-reference={referenceOnly}>
               {fisherCompact && !fixedEditor && message?.startsWith("独立研究已保存") && (
-                <span className="study-saved" role="status" title={message}>已保存</span>
+                <span className="study-saved" role="status" title={message}>{studyText("navSaved")}</span>
               )}
               {referenceOnly && (
-                <span className="hu-reference-status">只读解库</span>
+                <span className="hu-reference-status">{studyText("navReadOnlyLibrary")}</span>
               )}
               <button
                 type="button"
@@ -2745,7 +2746,7 @@ function ResearchPage() {
                   referenceOnly || (!!handStudy.handId && !handStudy.sessionId)
                 }
                 title={
-                  referenceOnly ? "固定参考只读；修改请回主工作台" : undefined
+                  referenceOnly ? studyText("navThisReferenceIsReadOnlyReturnToTheWorkspaceToEditIt") : undefined
                 }
                 onClick={() => {
                   setHuToolsOpen(false);
@@ -2753,8 +2754,7 @@ function ResearchPage() {
                   setInputsCollapsed(false);
                 }}
               >
-                修改局面
-              </button>
+                {studyText("navEditSpot")}</button>
               <button
                 type="button"
                 disabled={
@@ -2773,10 +2773,10 @@ function ResearchPage() {
                   })
                 }
               >
-                {busy && studyWrite.current ? "保存研究档…" : "保存研究"}
+                {busy && studyWrite.current ? studyText("navSavingStudy") : studyText("navSaveStudy")}
               </button>
               {busy && studyWrite.current && (
-                <button type="button" onClick={()=>studyWrite.current?.abort()}>停止保存</button>
+                <button type="button" onClick={()=>studyWrite.current?.abort()}>{studyText("navStopSaving")}</button>
               )}
               {phase === "postflop" && !referenceOnly && (
                 <button
@@ -2786,8 +2786,7 @@ function ResearchPage() {
                   aria-controls="hu-tools"
                   onClick={() => setHuToolsOpen((v) => !v)}
                 >
-                  更多
-                </button>
+                  {studyText("navMore")}</button>
               )}
             </div>
           </header>
@@ -2798,14 +2797,14 @@ function ResearchPage() {
             configuring={fixedEditor}
             canArchive={canArchiveCpu}
             tools={fixedEditor && <div className="hu-nav-controls">
-              <button onClick={() => setRecordsOpen(true)}>手牌记录</button>
+              <button onClick={() => setRecordsOpen(true)}>{studyText("navHandHistory")}</button>
               {themeSwitch}
             </div>}
             name={
               handStudy.hand
-                ? `原手第 ${handStudy.hand.number} 手 · 决定 ${(handStudy.decision ?? 0) + 1}`
+                ? studyText("navHand0Decision1",handStudy.hand.number,(handStudy.decision ?? 0)+1)
                 : phase === "preflop"
-                  ? preflopSourceNames[preflopDataset]
+                  ? studyTerm(preflopSourceNames[preflopDataset])
                   : studyName || draft.name
             }
             phase={phase}
@@ -2843,7 +2842,7 @@ function ResearchPage() {
                   {t("caseNav")}
                 </a>
               )}
-            {!fixedEditor && <button onClick={() => setRecordsOpen(true)}>手牌记录</button>}
+            {!fixedEditor && <button onClick={() => setRecordsOpen(true)}>{studyText("navHandHistory")}</button>}
             {practiceSource && !research && !isPracticeOrigin && (
               <a
                 href={
@@ -2853,16 +2852,14 @@ function ResearchPage() {
                   practiceSource.sequence
                 }
               >
-                返回原手牌
-              </a>
+                {studyText("navBackToOriginalHand")}</a>
             )}
             <details className="study-secondary">
-              <summary>更多</summary>
+              <summary>{studyText("navMore")}</summary>
               <div className="study-secondary-menu">
                 <UpdateActions />
                 <button disabled={busy} onClick={() => void run(backup)}>
-                  导出研究
-                </button>
+                  {studyText("navExportStudy")}</button>
               </div>
             </details>
           </StudyToolbar>
@@ -2940,7 +2937,7 @@ function ResearchPage() {
             <div>
               <strong>{t("examples")}</strong>
               <small>
-                只读 · 总 NashConv {(referenceEntry.quality * 100).toFixed(3)}%
+                {studyTerm("只读 · 总 NashConv")} {(referenceEntry.quality * 100).toFixed(3)}%
               </small>
             </div>
             <a href={referenceEntry.url}>{referenceEntry.name} ↗</a>
@@ -2975,7 +2972,7 @@ function ResearchPage() {
                     setLibraryOpen(false);
                   }}
                 >
-                  {label}
+                  {studyTerm(label)}
                 </button>
               ))}
             </>
@@ -3003,17 +3000,17 @@ function ResearchPage() {
               {" "}
               <section
                 className={s.examples}
-                aria-label="研究案例"
+                aria-label={studyTerm("研究案例")}
                 hidden={!!practiceSource}
               >
-                <strong>研究案例</strong>
+                <strong>{studyTerm("研究案例")}</strong>
                 {researchExamples.map((example, i) => (
                   <button
                     key={example.id}
                     disabled={busy}
                     onClick={() => loadExample(i)}
                   >
-                    {example.name}
+                    {studyTerm(example.name)}
                   </button>
                 ))}
               </section>

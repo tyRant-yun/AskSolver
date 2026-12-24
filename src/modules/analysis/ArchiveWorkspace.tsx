@@ -1,3 +1,4 @@
+import { formatStudyText, studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import { trial } from "./compact-api";
 import { TrialLibrary } from "./StudyFiles";
@@ -23,6 +24,7 @@ export function ArchiveWorkspace({
 }: React.ComponentProps<typeof OfflineTurnWorkbenchSource> & {
   workspaceKey: string;
 }) {
+  const { locale } = useProductLocale();
   const { coral, night } = useProductAppearance();
   const [theme, change] = useStudyPreference(
     "riverline.hu.theme.v1",
@@ -36,7 +38,7 @@ export function ArchiveWorkspace({
   );
   return (
     <main
-      aria-label="本机离线解库研究"
+      aria-label={formatStudyText(locale, "localOfflineStudyLibrary")}
       className={
         s.page +
         " riverline-study riverline-hu-product hu-compact-mode rl-study-reader"
@@ -56,7 +58,7 @@ export function ArchiveWorkspace({
                   type="button"
                   onClick={() => change(theme === "day" ? "matte" : "day")}
                 >
-                  {theme === "day" ? "切换到夜间" : "切换到日间"}
+                  {theme === "day" ? studyText("switchToDarkTheme") : studyText("switchToLightTheme")}
                 </button>
               )}
             </div>

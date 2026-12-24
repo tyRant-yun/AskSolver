@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import { useState, useRef, useEffect } from "react";
 import { residentRequest, type ResidentKey } from "./gpu-adapter";
@@ -59,7 +60,7 @@ export function TrialLibrary({
         if (active) setGpu(list);
       })
       .catch(() => {
-        if (active) gpuNote("GPU 存档目录读取失败");
+        if (active) gpuNote(studyText("couldNotReadGpuArchiveDirectory"));
       });
     return () => {
       active = false;
@@ -87,22 +88,22 @@ export function TrialLibrary({
           ...key,
           op: "export",
         });
-        note("已导出至 " + result.folder);
+        note(studyText("exportedTo") + result.folder);
       } else if (action === "recover") {
         const result=await residentRequest<{study?:string}>({...key,op:"recover"});
         setGpu(await residentRequest<ResidentCatalog>({op:"catalog"}));
         if(result.study){
           set(await call("list"));offline.reload();
-          note("完整研究已恢复并登记。");
-        }else note(a.rawStrategyOnly?"原始策略已恢复，可一键生成完整研究，无需重新训练。":"策略已校验，可进入研究。");
+          note(studyText("fullStudyRestoredAndRegistered"));
+        }else note(a.rawStrategyOnly?studyText("originalStrategyRestoredGenerateAFullStudyWithout"):studyText("strategyVerifiedReadyToOpen"));
       } else if(action==="archive"){
         const mode = modes[a.id] ?? a.requestedArchive ?? "full";
         const label = modeNames[mode];
-        note(`正在从已保存策略生成${label}档，无需重新训练…`);
+        note(studyText("creatingA0ArchiveFromTheStoredStrategy", label));
         await residentRequest({...key,op:"archive",...(mode==="full"?{}:{storageMode:mode})},p=>note(
-          p.rounds===p.limit?"正在校验并登记整树研究档…":`正在生成${label}档 · ${p.rounds} / ${p.limit}`));
+          p.rounds===p.limit?studyText("verifyingAndRegisteringTheFullTree"):studyText("creating0Archive12", label, p.rounds, p.limit)));
         set(await call("list")); offline.reload();
-        note(`${label}整树研究已保存，原始策略保留。`);
+        note(studyText("value0TreeSavedOriginalStrategyRetained", label));
       } else {
         await residentRequest({
           ...key,
@@ -130,7 +131,7 @@ export function TrialLibrary({
     note(file ? t("loadingImport") : "");
     try {
       const value = await call(op, params, file);
-      if (op === "export") note("已导出至 " + value.path);
+      if (op === "export") note(studyText("exportedTo") + value.path);
       else {
         set(value);
         if (file) {
@@ -163,7 +164,7 @@ export function TrialLibrary({
           if (active && next) set(old => old === book ? next : old);
         }
       } catch {
-        if (active) note("研究库刷新失败，正在重试。");
+        if (active) note(studyText("libraryRefreshFailedRetrying"));
       } finally {
         if (active) timer = window.setTimeout(refresh, 1500);
       }
@@ -305,9 +306,9 @@ export function TrialLibrary({
       {msg && <p role="status">{msg}</p>}
       {gpuError && <p role="alert">{gpuError}</p>}
       {!!offline.failures.length && (
-        <p role="alert">{offline.failures.join("、")}读取失败</p>
+        <p role="alert">{offline.failures.join("、")}{studyText("readFailed")}</p>
       )}
-      {!!offline.skipped && <p>有 {offline.skipped} 份档案未通过校验</p>}
+      {!!offline.skipped && <p>{studyText("found")}{offline.skipped}{studyText("archivesThatFailedVerification")}</p>}
       {!offline.loading && !busy && !total && (
         <p>{filter ? t("noMatches") : trash ? t("emptyTrash") : t("empty")}</p>
       )}
@@ -320,21 +321,21 @@ export function TrialLibrary({
           <article key={a.id} data-kind="gpu">
             <div className="cs-row">
               <strong>
-                {a.saved?.name || (a.rawStrategyOnly?"GPU 策略源 · ":"翻牌研究 · ") + a.board.join(" ")}
+                {a.saved?.name || (a.rawStrategyOnly?studyText("gpuStrategySource"):studyText("flopStudy")) + a.board.join(" ")}
               </strong>
               <span>
-                GPU · {a.algorithm} · {a.pending ? "待校验" : a.rounds + " 轮"}{a.rawStrategyOnly&&!tree?" · 原始策略":""}
+                GPU · {a.algorithm} · {a.pending ? studyText("pendingVerification") : a.rounds + studyText("iterations")}{a.rawStrategyOnly&&!tree?studyText("originalStrategy"):""}
               </span>
             </div>
             <div className="cs-row">
               <Board cards={a.board} small />
               {a.pending ? (
                 <>
-                  <span title={a.recoveryCode==="save-timeout"?"保存阶段超时":a.recoveryCode==="save-rejected"?"保存校验失败":a.recoveryCode==="save-io"?"文件写入异常":a.recoveryCode==="product-publication"?"登记前校验未通过":undefined}>{a.recoveryKind==="quarantined-full"?"Full 候选已隔离":
-                    a.recoveryKind==="frozen-policy"?"Full 保存失败 · 已保留策略":
-                    a.recoveryKind?"Full 已保留 · 等待登记":"已保存策略，等待校验"} · {size(a.archiveBytes)}</span>
+                  <span title={a.recoveryCode==="save-timeout"?studyText("saveTimedOut"):a.recoveryCode==="save-rejected"?studyText("saveVerificationFailed"):a.recoveryCode==="save-io"?studyText("fileWriteError"):a.recoveryCode==="product-publication"?studyText("verificationBeforeRegistrationFailed"):undefined}>{a.recoveryKind==="quarantined-full"?studyText("fullCandidateQuarantined"):
+                    a.recoveryKind==="frozen-policy"?studyText("fullSaveFailedStrategyRetained"):
+                    a.recoveryKind?studyText("fullRetainedAwaitingRegistration"):studyText("strategySavedAwaitingVerification")} · {size(a.archiveBytes)}</span>
                   {a.recoveryKind!=="quarantined-full"&&<button disabled={busy || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>
-                    {a.recoveryKind==="frozen-policy"?"恢复策略源":"重新校验"}
+                    {a.recoveryKind==="frozen-policy"?studyText("recoverStrategySource"):studyText("verifyAgain")}
                   </button>}
                 </>
               ) : editing === a.id ? (
@@ -363,18 +364,18 @@ export function TrialLibrary({
               ) : (
                 <>
                   {tree && <a href={externalUrl(tree)}>{t("fullStudy")}</a>}
-                  {selectedTree && <a href={url(selectedTree.receipt.manifestSha256)}>打开{modeNames[selectedMode]}整树档</a>}
+                  {selectedTree && <a href={url(selectedTree.receipt.manifestSha256)}>{studyText("open")}{modeNames[selectedMode]}{studyText("fullTreeArchive")}</a>}
                   {(a.rawStrategyOnly || a.requestedArchive) && a.compatible && canArchive && (
                     <>
-                      <select aria-label="整树存档格式" disabled={busy} value={selectedMode}
+                      <select aria-label={studyText("fullTreeArchiveFormat")} disabled={busy} value={selectedMode}
                         onChange={e => setModes({...modes,[a.id]:e.target.value as "full"|"standard"|"compact"})}>
-                        <option value="full">完整 · 无损</option>
-                        <option value="standard">标准 · 河牌高精度量化</option>
-                        <option value="compact">精简 · 河牌量化</option>
+                        <option value="full">{studyText("fullLossless")}</option>
+                        <option value="standard">{studyText("standardHighPrecisionRiverQuantization")}</option>
+                        <option value="compact">{studyText("compactQuantizedRiverStrategy")}</option>
                       </select>
                       <button disabled={busy || !!selectedTree || (!!tree && selectedMode==="full")}
-                        title="保留全部行动与河牌；按需读取 EV / EQ。不重新训练，不覆盖原始策略。"
-                        onClick={()=>void manageGpu(a,"archive")}>生成整树档</button>
+                        title={studyText("preservesAllActionsAndRiverCardsEvEq")}
+                        onClick={()=>void manageGpu(a,"archive")}>{studyText("generateFullTreeArchive")}</button>
                     </>
                   )}
                   {a.compatible ? (
@@ -399,9 +400,7 @@ export function TrialLibrary({
                       {a.rawStrategyOnly?t("viewPolicy"):t("enterStudy")}
                     </button>
                   ) : (
-                    <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
-                      旧版 · 复用输入
-                    </a>
+                    <a href={"/solver/real?new=1&reuseGpu=" + a.id}>{studyText("legacyReuseInputs")}</a>
                   )}
                   <button
                     disabled={busy}
@@ -429,7 +428,7 @@ export function TrialLibrary({
                 </>
               )}
             </div>
-            {!a.pending&&a.rawStrategyOnly&&!tree&&<small>原始策略与 GPU 版本绑定。另存整树档不会覆盖原策略。</small>}
+            {!a.pending&&a.rawStrategyOnly&&!tree&&<small>{studyText("theOriginalStrategyDependsOnItsGpuVersion")}</small>}
           </article>
         );
       })}
@@ -460,10 +459,10 @@ export function TrialLibrary({
             <div className="file-subline">
               <Board cards={a.board} small /> {a.nodes.toLocaleString(locale)} {t("nodeCount")} ·{" "}
               {a.rounds} {t("rounds")}{" "}
-              {a.referencePolicy === "decoded" ? "· 基于解码策略 " :
-                a.strategyEncoding?.startsWith("river-positive-simplex/") ? "· 河牌策略已量化 " :
-                !a.strategyEncoding && a.mode === "compact" && a.board.length === 3 ? "· 锁定前请核对策略精度 " : ""}
-              {studyQuality(a, a.pot)}
+              {a.referencePolicy === "decoded" ? studyText("decodedStrategy") :
+                a.strategyEncoding?.startsWith("river-positive-simplex/") ? studyText("quantizedRiverStrategy") :
+                !a.strategyEncoding && a.mode === "compact" && a.board.length === 3 ? studyText("verifyPrecisionBeforeNodeLocking") : ""}
+              {studyQuality(a, a.pot, locale)}
             </div>
             <div className="cs-row">
               <small>{new Date(r.created).toLocaleString(locale)}</small>
@@ -532,8 +531,7 @@ export function TrialLibrary({
       })}
       {book && (
         <div className="cs-row">
-          <small title={book.home}>
-            托管空间 · {size(used)} / {size(book.cap)}
+          <small title={book.home}>{studyText("managedStorage")}{size(used)} / {size(book.cap)}
           </small>
           <button onClick={() => void exec("folder")}>{t("openFolder")}</button>
         </div>

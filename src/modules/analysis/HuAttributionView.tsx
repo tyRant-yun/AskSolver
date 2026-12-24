@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
 import { Fragment, useEffect, useRef, useState } from "react";
 import { ComboCards } from "../../shared/ui";
@@ -97,7 +99,7 @@ export function HuAttributionView({
     descending: true,
   });
   const epoch = useRef(0);
-  const nodeBudgetExceeded = message.includes("归因遍历超出节点预算");
+  const nodeBudgetExceeded = message.includes(studyText("attributionTraversalExceededTheNodeBudget"));
   const nextBudget = [
     2048,
     4096,
@@ -208,14 +210,13 @@ export function HuAttributionView({
   return (
     <div className="hu-ev-attribution">
       <div className="hu-report-options">
-        <strong aria-label="归因街道">
-          {board.length === 5 ? "河牌 · 固定牌面" : "转牌"}
+        <strong aria-label={studyText("attributionStreet")}>
+          {board.length === 5 ? studyText("riverFixedBoard") : studyText("turn")}
         </strong>
         {!!actions.length && (
-          <label>
-            行动{" "}
+          <label>{studyText("action")}{" "}
             <select
-              aria-label="EV 构成行动"
+              aria-label={studyText("actionForEvBreakdown")}
               value={actionIndex ?? "all"}
               disabled={status === "busy"}
               onChange={(event) => {
@@ -227,20 +228,19 @@ export function HuAttributionView({
                 invalidateQuery();
               }}
             >
-              <option value="all">节点混合策略</option>
+              <option value="all">{studyText("nodeMixedStrategy")}</option>
               {actions.map((action, index) => (
                 <option key={action} value={index}>
-                  {actionLabel(action, sizeContext)}
+                  {actionLabel(action, sizeContext, getProductLocale())}
                 </option>
               ))}
             </select>
           </label>
         )}
         {board.length === 4 && (
-          <label>
-            添加河牌出张{" "}
+          <label>{studyText("addRiverCard")}{" "}
             <select
-              aria-label="EV 构成河牌出张"
+              aria-label={studyText("riverCardsForEvBreakdown")}
               value={riverCard}
               disabled={status === "busy"}
               onChange={(event) => {
@@ -252,7 +252,7 @@ export function HuAttributionView({
                 invalidateQuery();
               }}
             >
-              <option value="">全部终局</option>
+              <option value="">{studyText("allOutcomes")}</option>
               {["s", "h", "d", "c"].map((suit, i) => (
                 <optgroup key={suit} label={["♠", "♥", "♦", "♣"][i]}>
                   {[..."AKQJT98765432"]
@@ -270,16 +270,15 @@ export function HuAttributionView({
           </label>
         )}
         {board.length === 4 && riverCards.length > 0 && (
-          <div className="hu-ev-out-cards" aria-label="已选河牌出张">
+          <div className="hu-ev-out-cards" aria-label={studyText("selectedRiverCards")}>
             <span>
-              {riverCards.length} / {52 - board.length} 张候选
-            </span>
+              {riverCards.length} / {52 - board.length}{studyText("candidates")}</span>
             {riverCards.map((card) => (
               <button
                 key={card}
                 type="button"
                 disabled={status === "busy"}
-                aria-label={"移除河牌 " + card}
+                aria-label={studyText("removeRiver") + card}
                 onClick={() => {
                   const next = riverCards.filter((item) => card !== item);
                   setRiverCards(next);
@@ -307,15 +306,12 @@ export function HuAttributionView({
                 setRiverCard("");
                 invalidateQuery();
               }}
-            >
-              清空出张，回到全部终局
-            </button>
+            >{studyText("clearRiverSelectionAndShowAllOutcomes")}</button>
           </div>
         )}
-        <label>
-          节点预算{" "}
+        <label>{studyText("nodeBudget")}{" "}
           <select
-            aria-label="EV 构成节点预算"
+            aria-label={studyText("evBreakdownNodeBudget")}
             value={limit}
             onChange={(e) => {
               setLimit(Number(e.target.value));
@@ -334,44 +330,36 @@ export function HuAttributionView({
             )}
           </select>
         </label>
-        <StudyHelp label="节点预算与 EV 贡献">
-          <p>预算限制遍历节点数，不改变精度。超出预算时可提高上限后重读。</p>
-          <p>
-            终局概率条合计为
-            100%。贡献条以当前节点为起点，负值向左，正值向右。各行独立缩放，比较金额请看明细。
-          </p>
+        <StudyHelp label={studyText("nodeBudgetAndEvContributions")}>
+          <p>{studyText("theBudgetLimitsNodesVisitedNotArithmeticPrecision")}</p>
+          <p>{studyText("outcomeProbabilitiesSumTo100ContributionsStartAt")}</p>
         </StudyHelp>
         <button
           className="ev-run"
           disabled={status === "busy"}
           onClick={() => void run()}
         >
-          {status === "done" ? "重新读取 EV 构成" : "读取 EV 构成"}
+          {status === "done" ? studyText("reloadEvBreakdown") : studyText("loadEvBreakdown")}
         </button>
         {data && (
           <>
             <button
               aria-pressed={mode === "table"}
               onClick={() => setMode("table")}
-            >
-              表格
-            </button>
+            >{studyText("table")}</button>
             <button
               aria-pressed={mode === "matrix"}
               onClick={() => setMode("matrix")}
-            >
-              矩阵
-            </button>
+            >{studyText("matrix")}</button>
           </>
         )}
         {data && mode === "table" && (
-          <label>
-            手牌{" "}
+          <label>{studyText("hand")}{" "}
             <input
               type="search"
-              aria-label="搜索 EV 手牌"
+              aria-label={studyText("searchEvByHand")}
               value={query}
-              placeholder="AA 或 AcAd"
+              placeholder={studyText("aaOrAcad")}
               onChange={(event) => {
                 setQuery(event.target.value);
                 setExpanded(undefined);
@@ -380,23 +368,21 @@ export function HuAttributionView({
           </label>
         )}
         {hand && (
-          <button onClick={() => setHand(undefined)}>清除 {hand} 筛选</button>
+          <button onClick={() => setHand(undefined)}>{studyText("clear")}{hand}{studyText("filter")}</button>
         )}
       </div>
       {status === "idle" && configChanged && (
-        <p role="status" className="study-idle">
-          查询条件已更改，请重新读取。
-        </p>
+        <p role="status" className="study-idle">{studyText("queryChangedReloadToApply")}</p>
       )}
-      {status === "busy" && <p role="status">正在读取终局…</p>}
+      {status === "busy" && <p role="status">{studyText("readingOutcomes")}</p>}
       {status === "error" && (
         <div className="hu-ev-error">
           <p role="alert">
             {message.replace(/^(?:Error:\s*)?(?:[A-Z_]+\s*·\s*)?/, "")}
             {nodeBudgetExceeded &&
               (board.length === 4
-                ? "未显示不完整归因。可以缩小河牌出张范围，或选更高预算后手动重读。"
-                : "未显示不完整归因。可以选更高预算，或进入更深的行动节点。")}
+                ? studyText("incompleteAttributionHiddenNarrowTheRiverCardsOr")
+                : studyText("incompleteAttributionHiddenRaiseTheBudgetOrChoose"))}
           </p>
           {nodeBudgetExceeded && nextBudget && (
             <button
@@ -405,8 +391,7 @@ export function HuAttributionView({
                 setLimit(nextBudget);
                 invalidateQuery();
               }}
-            >
-              将节点预算调到 {nextBudget}
+            >{studyText("setNodeBudgetTo")}{nextBudget}
             </button>
           )}
         </div>
@@ -415,36 +400,34 @@ export function HuAttributionView({
         <>
           <EvOutcomeLegend />
           <div className="ev-meta">
-            <span aria-label="EV 构成查询口径">
+            <span aria-label={studyText("evBreakdownMethodology")}>
               {data.runout
-                ? "仅河牌 " +
+                ? studyText("riversOnly") +
                   (data.runout.cards ?? [data.runout.card]).join("、") +
                   " · " +
                   (data.runout.action
-                    ? actionLabel(data.runout.action, sizeContext)
-                    : "混合策略") +
-                  " · 不含转牌终局"
+                    ? actionLabel(data.runout.action, sizeContext, getProductLocale())
+                    : studyText("mixedStrategy")) +
+                  studyText("excludesTurnTerminals")
                 : data.conditional
-                  ? "所选行动 · 已扣除新增投入"
+                  ? studyText("selectedActionIncrementalInvestmentDeducted")
                   : board.length === 5
-                    ? "当前河牌 · 全部终局"
-                    : "转牌及河牌 · 全部终局"}
+                    ? studyText("thisRiverAllOutcomes")
+                    : studyText("turnAndRiverAllOutcomes")}
             </span>
-            {(data.runout || data.conditional) && <span>右栏为完整节点</span>}
-            <span title="已访问节点数 / 节点预算">
-              节点 {data.visitedNodes} / {data.limit}
+            {(data.runout || data.conditional) && <span>{studyText("theRightPanelUsesTheCompleteNode")}</span>}
+            <span title={studyText("nodesVisitedNodeBudget")}>{studyText("node")}{data.visitedNodes} / {data.limit}
             </span>
             {mode === "table" && (
-              <span aria-live="polite">
-                组合 {observed?.length ?? 0} / {data.rows.length}
+              <span aria-live="polite">{studyText("combos2")}{observed?.length ?? 0} / {data.rows.length}
               </span>
             )}
           </div>
           {data.referenceEv === "frozen-strategy-replay" && (
-            <p>压缩解复算 · 明细含缓存 EV 差值</p>
+            <p>{studyText("recomputedFromCompressedStrategyDetailsIncludeCachedEv")}</p>
           )}
           {mode === "matrix" ? (
-            <div className="hu-ev-matrix" aria-label="终局概率矩阵">
+            <div className="hu-ev-matrix" aria-label={studyText("outcomeProbabilitiesByHand")}>
               {handClasses.map(({ label }) => {
                 const values = group(label);
                 return (
@@ -452,7 +435,7 @@ export function HuAttributionView({
                     key={label}
                     type="button"
                     disabled={!values}
-                    aria-label={"查看 " + label + " EV 构成"}
+                    aria-label={studyText("view") + label + studyText("evBreakdown2")}
                     onClick={() => {
                       setHand(label);
                       setQuery("");
@@ -460,17 +443,17 @@ export function HuAttributionView({
                       setMode("table");
                     }}
                   >
-                    {label}
+                    {studyTerm(label)}
                     {values && <EvProbabilityBar values={values} />}
                   </button>
                 );
               })}
             </div>
           ) : (
-            <table aria-label="真实终局 EV 构成">
+            <table aria-label={studyText("terminalEvBreakdown")}>
               <thead>
                 <tr>
-                  <th>组合</th>
+                  <th>{studyText("combos2")}</th>
                   <th
                     scope="col"
                     aria-sort={
@@ -483,10 +466,10 @@ export function HuAttributionView({
                   >
                     <button type="button" onClick={() => changeSort("weight")}>
                       {data.runout
-                        ? "到达该河牌权重"
+                        ? studyText("reachWeightOnThisRiver")
                         : data.conditional
-                          ? "行动到达权重"
-                          : "当前范围占比"}
+                          ? studyText("actionReachWeight")
+                          : studyText("currentRangeShare")}
                     </button>
                   </th>
                   <th
@@ -499,18 +482,16 @@ export function HuAttributionView({
                         : "none"
                     }
                   >
-                    <button type="button" onClick={() => changeSort("ev")}>
-                      总 EV（bb）
-                    </button>
+                    <button type="button" onClick={() => changeSort("ev")}>{studyText("totalEvBb")}</button>
                   </th>
-                  <th>终局概率</th>
-                  <th>EV 贡献（bb）</th>
+                  <th>{studyText("outcomeProbability")}</th>
+                  <th>{studyText("evContributionBb")}</th>
                 </tr>
               </thead>
               <tbody>
                 {observed?.length === 0 && (
                   <tr>
-                    <td colSpan={5}>没有符合条件的手牌。</td>
+                    <td colSpan={5}>{studyText("noHandsMatch")}</td>
                   </tr>
                 )}
                 {observed?.map((a) => (
@@ -519,7 +500,7 @@ export function HuAttributionView({
                       <td>
                         <button
                           type="button"
-                          aria-label={"查看 " + a.combo}
+                          aria-label={studyText("view") + a.combo}
                           onClick={() => onInspect(a.combo)}
                           disabled={a.coverage !== "available"}
                         >
@@ -532,7 +513,7 @@ export function HuAttributionView({
                           : evPercent(weight(a.combo)!)}
                       </td>
                       {a.coverage === "zero-reach" ? (
-                        <td colSpan={3}>零到达 · 不可归因</td>
+                        <td colSpan={3}>{studyText("zeroReachAttributionUnavailable")}</td>
                       ) : (
                         <>
                           <td>{bb(a.totalEv * scale)}</td>
@@ -548,14 +529,14 @@ export function HuAttributionView({
                             <button
                               type="button"
                               aria-expanded={expanded === a.combo}
-                              aria-label={"展开 " + a.combo + " 的归因数值"}
+                              aria-label={studyText("expand") + a.combo + studyText("attributionValues")}
                               onClick={() =>
                                 setExpanded(
                                   expanded === a.combo ? undefined : a.combo,
                                 )
                               }
                             >
-                              {expanded === a.combo ? "收起" : "明细"}
+                              {expanded === a.combo ? studyText("collapse") : studyText("details")}
                             </button>
                           </td>
                         </>
@@ -565,23 +546,20 @@ export function HuAttributionView({
                       <tr>
                         <td colSpan={5}>
                           {a.cachedNodeEv !== undefined && (
-                            <p aria-label="固定策略与量化缓存 EV 对照">
-                              固定策略复算 {(a.nodeEv * scale).toFixed(6)} bb；
-                              量化缓存 {(a.cachedNodeEv * scale).toFixed(6)}{" "}
-                              bb； 差值{" "}
+                            <p aria-label={studyText("fixedStrategyEvVsQuantizedCache")}>{studyText("fixedStrategyEvaluation")}{(a.nodeEv * scale).toFixed(6)}{studyText("bbQuantizedCache")}{(a.cachedNodeEv * scale).toFixed(6)}{" "}{studyText("bbDifference")}{" "}
                               {((a.nodeEv - a.cachedNodeEv) * scale).toFixed(6)}{" "}
                               bb
                             </p>
                           )}
                           <table
                             className="hu-ev-exact"
-                            aria-label={"归因数值 " + a.combo}
+                            aria-label={studyText("attributionValues2") + a.combo}
                           >
                             <thead>
                               <tr>
-                                <th>终局类别</th>
-                                <th>发生概率</th>
-                                <th>EV 贡献（bb）</th>
+                                <th>{studyText("outcome")}</th>
+                                <th>{studyText("probability")}</th>
+                                <th>{studyText("evContributionBb")}</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -592,7 +570,7 @@ export function HuAttributionView({
                                       className="ev-key"
                                       style={{ background: color }}
                                     />
-                                    {label}
+                                    {studyTerm(label)}
                                   </th>
                                   <td>{evPercent(a.probabilities[i])}</td>
                                   <td>{bb(a.contributions[i] * scale)}</td>

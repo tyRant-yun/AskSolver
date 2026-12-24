@@ -1,3 +1,4 @@
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
 import { useMemo } from "react";
 import { probabilityLabel } from "../play/probability-label";
@@ -33,7 +34,7 @@ export function HuStrengthCompare({
     title: string,
     labels: readonly string[],
   ) => (
-    <table aria-label={`双方${title}占比`}>
+    <table aria-label={studyText("bothPlayers0Share", title)}>
       <thead>
         <tr>
           <th scope="col">{series[0].label}</th>
@@ -59,12 +60,12 @@ export function HuStrengthCompare({
               <td>
                 <button
                   type="button"
-                  aria-label={`查看 ${series[player].label} 的${name}`}
+                  aria-label={studyText("view0For1", series[player].label, studyTerm(name))}
                   aria-pressed={active}
                   title={
                     share === null
-                      ? "条件权重不完整或零到达"
-                      : probabilityLabel(share) + " · " + rows.length + " 手"
+                      ? studyText("incompleteWeightsOrZeroReach")
+                      : probabilityLabel(share) + " · " + rows.length + studyText("hands")
                   }
                   disabled={!rows.length}
                   onClick={() =>
@@ -95,7 +96,7 @@ export function HuStrengthCompare({
           return (
             <tr key={name}>
               {sideCell(0)}
-              <th scope="row">{name}</th>
+              <th scope="row">{studyTerm(name)}</th>
               {sideCell(1)}
             </tr>
           );
@@ -104,26 +105,24 @@ export function HuStrengthCompare({
     </table>
   );
   return (
-    <section className="hu-strength-compare" aria-label="双方牌力对照">
+    <section className="hu-strength-compare" aria-label={studyText("compareHandStrength")}>
       <div className="hu-strength-tools">
-        <StudyHelp label="牌力占比">
-          <p>按各席当前范围的条件概率加权。点击占比查看组合。</p>
+        <StudyHelp label={studyText("handStrengthDistribution")}>
+          <p>{studyText("weightedByConditionalProbabilityInEachSeatS")}</p>
           {board.length < 5 && (
-            <p>同一组合可有多种听牌，任意直接听牌只计一次。</p>
+            <p>{studyText("aComboCanHaveSeveralDrawsAnyDirect")}</p>
           )}
         </StudyHelp>
         {selection && (
-          <button type="button" onClick={() => onSelection()}>
-            清除牌力选择
-          </button>
+          <button type="button" onClick={() => onSelection()}>{studyText("clearHandStrengthSelection")}</button>
         )}
       </div>
       {groups.some((side) => !side.total) && (
-        <p role="note">横线表示权重不完整或本席零到达。</p>
+        <p role="note">{studyText("aDashIndicatesIncompleteWeightsOrZeroReach")}</p>
       )}
-      {table("made", "成牌", made)}
+      {table("made", studyText("madeHands"), made)}
       {board.length === 3 || board.length === 4 ? (
-        <>{table("draws", "听牌", comparisonDrawLabels)}</>
+        <>{table("draws", studyText("draws"), comparisonDrawLabels)}</>
       ) : null}
     </section>
   );

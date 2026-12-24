@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyText } from "../../i18n/study-copy";
 import { actionPaint as actionColor } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 export function ComboFrequencies({
@@ -10,12 +12,12 @@ export function ComboFrequencies({
   context?: ActionSizeContext;
 }) {
   return (
-    <div className="study-combo-frequencies" aria-label="组合行动频率">
+    <div className="study-combo-frequencies" aria-label={studyText("comboActionFrequencies")}>
       {actions.map((action, i) => (
         <span key={action}>
           <i style={{ background: actionColor(action, actions) }} />
-          {actionLabel(action, context)}{" "}
-          <b>{allocation ? `${(allocation[i] * 100).toFixed(1)}%` : "未知"}</b>
+          {actionLabel(action, context, getProductLocale())}{" "}
+          <b>{allocation ? `${(allocation[i] * 100).toFixed(1)}%` : studyText("unknown")}</b>
         </span>
       ))}
     </div>

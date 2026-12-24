@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import { useEffect, useState, type ReactNode } from "react";
 export function StudyInspector({
   children,
@@ -12,21 +13,17 @@ export function StudyInspector({
   useEffect(() => setTab("combos"), [selection]);
   return (
     <section className="study-inspector">
-      <div role="tablist" aria-label="组合与筛选">
+      <div role="tablist" aria-label={studyText("combosAndFilters")}>
         <button
           role="tab"
           aria-selected={tab === "combos"}
           onClick={() => setTab("combos")}
-        >
-          组合详情
-        </button>
+        >{studyText("comboDetails")}</button>
         <button
           role="tab"
           aria-selected={tab === "filters"}
           onClick={() => setTab("filters")}
-        >
-          筛选
-        </button>
+        >{studyText("filter")}</button>
       </div>
       <div role="tabpanel" hidden={tab !== "combos"}>
         {children}

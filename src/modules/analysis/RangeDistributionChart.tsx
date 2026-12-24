@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import {
@@ -24,11 +25,11 @@ import { comboKey } from "./workbench-data";
 import type { ChartStreet, ChartStreetOption } from "./chart-street-navigation";
 
 const percent = (value: number | null) =>
-  value !== null && Number.isFinite(value) ? formatNodePercent(value) : "未知";
+  value !== null && Number.isFinite(value) ? formatNodePercent(value) : studyText("unknown");
 const bb = (value: number | null) =>
   value !== null && Number.isFinite(value)
     ? formatNodeEv(value)
-    : "未知";
+    : studyText("unknown");
 const metricValue = (value: number | null, metric: DistributionMetric) =>
   metric === "equity" ? percent(value) : bb(value);
 
@@ -128,13 +129,13 @@ export function RangeDistributionChart({
           ? null
           : distributionSegments(item.rows, metric);
         const reason = !item.rows.length
-          ? "暂无范围数据"
+          ? studyText("noRangeData")
           : incompleteProbability
-            ? "条件概率不完整，分布与平均值未知"
+            ? studyText("incompleteConditionalProbabilitiesDistributionAndMeanUnavailable")
             : summary.mass === 0
-              ? "当前节点零到达，无可用分布"
+              ? studyText("zeroReachNoDistribution")
               : !segments
-                ? `正概率组合的${metric === "equity" ? "权益" : "EV"}不完整，无法绘制此分布`
+                ? studyText("incomplete0ForPositiveWeightCombosNoDistribution", metric === "equity" ? "权益" : "EV")
                 : null;
         return { ...item, summary, segments, incompleteProbability, reason };
       }),
@@ -209,12 +210,12 @@ export function RangeDistributionChart({
   }, [compact, hasCurve, expanded]);
   const street =
     board.length === 3
-      ? "翻牌"
+      ? studyText("flop")
       : board.length === 4
-        ? "转牌"
+        ? studyText("turn")
         : board.length === 5
-          ? "河牌"
-          : "街道未知";
+          ? studyText("river")
+          : studyText("unknownStreet");
 
   const chart = (
     <section
@@ -238,13 +239,12 @@ export function RangeDistributionChart({
             setExpanded(!expanded);
           }}
         >
-          {expanded ? "恢复曲线布局" : "放大曲线"}
+          {expanded ? studyText("restoreChartLayout") : studyText("enlargeChart")}
         </button>
         <div className={s.heading}>
-          <p className={s.eyebrow} aria-label="曲线当前街道">
-            {street} · 当前固定解节点
-          </p>
-          <h3 id={`${id}-title`}>双方范围分布</h3>
+          <p className={s.eyebrow} aria-label={studyText("currentChartStreet")}>
+            {street}{studyText("currentSolvedNode")}</p>
+          <h3 id={`${id}-title`}>{studyText("rangeDistributions")}</h3>
         </div>
         {compact && expanded && (
           <div className="rl-curve-board">
@@ -260,26 +260,19 @@ export function RangeDistributionChart({
                 {item.label}
               </strong>
             ))}
-            <span>{metric === "equity" ? "权益 %" : "EV · bb"}</span>
+            <span>{metric === "equity" ? studyText("equity") : "EV · bb"}</span>
           </div>
         )}
         {compact && (
-          <StudyHelp label="读图与快捷键">
-            <p>
-              横轴按各自范围的条件概率累计，纵轴是
-              {metric === "equity" ? "权益" : "EV"}
-              。同一分位的两手牌分别与对方范围比较。
-            </p>
-            <p>
-              悬停查看，单击固定分位。滑块获得焦点后，方向键切换组合，Home 和
-              End 跳至两端。
-            </p>
-            <p>圆环标记当前手牌。阶梯越宽，该组合的条件占比越高。</p>
+          <StudyHelp label={studyText("readingTheChartAndKeyboardControls")}>
+            <p>{studyText("theXAxisIsCumulativeProbabilityInEach")}{metric === "equity" ? studyText("equity2") : "EV"}{studyText("atTheSamePercentileEachHandFacesThe")}</p>
+            <p>{studyText("hoverToInspectClickToPinWithThe")}</p>
+            <p>{studyText("theRingMarksTheCurrentComboAWider")}</p>
           </StudyHelp>
         )}
         {!equityOnly && (
           <fieldset className={s.switch}>
-            <legend className={s.srOnly}>选择分布指标</legend>
+            <legend className={s.srOnly}>{studyText("distributionMetric")}</legend>
             {(["equity", "evBb"] as const).map((value) => (
               <label key={value}>
                 <input
@@ -289,7 +282,7 @@ export function RangeDistributionChart({
                   checked={metric === value}
                   onChange={() => setMetric(value)}
                 />
-                <span>{value === "equity" ? "权益分布" : "EV 分布"}</span>
+                <span>{value === "equity" ? studyText("equityDistribution") : studyText("evDistribution")}</span>
               </label>
             ))}
           </fieldset>
@@ -298,12 +291,12 @@ export function RangeDistributionChart({
 
       <div
         className={`${s.streets} study-chart-streets`}
-        aria-label="曲线公共牌与街道"
+        aria-label={studyText("boardAndStreet")}
       >
         {[
-          { label: "翻牌", cards: board.slice(0, 3) },
-          { label: "转牌", cards: board.slice(3, 4) },
-          { label: "河牌", cards: board.slice(4, 5) },
+          { label: studyText("flop"), cards: board.slice(0, 3) },
+          { label: studyText("turn"), cards: board.slice(3, 4) },
+          { label: studyText("river"), cards: board.slice(4, 5) },
         ].map(({ label, cards }, index) => {
           const value = (index + 1) as ChartStreet;
           const target = streetOptions?.find(
@@ -317,36 +310,33 @@ export function RangeDistributionChart({
               key={label}
               className={s.street}
               aria-current={street === label ? "step" : undefined}
-              aria-label={`切换到${label}范围曲线`}
+              aria-label={studyText("switchToThe0RangeCurve", label)}
               disabled={!enabled || street === label}
               onClick={() => onSelectStreet?.(value)}
               title={
                 street === label
-                  ? "当前街道"
+                  ? studyText("currentStreet")
                   : enabled
-                    ? `读取${label}节点的完整范围与权益`
-                    : (target?.reason ?? "当前视图没有可切换的已求解节点")
+                    ? studyText("loadFullRangesAndEquityForThe0", label)
+                    : (target?.reason ?? studyText("noOtherSolvedNodeAvailableHere"))
               }
             >
               <strong>
                 {label}
-                {street === label ? " · 当前" : ""}
+                {street === label ? studyText("current") : ""}
               </strong>
               {shownCards.length ? (
                 <Board cards={shownCards} small />
               ) : (
                 <span className={s.hint}>
-                  {enabled ? "已有节点 · 可切换" : "当前节点未发出"}
+                  {enabled ? studyText("availableSolvedNode") : studyText("notDealtAtThisNode")}
                 </span>
               )}
             </button>
           );
         })}
       </div>
-      <p className={s.hint}>
-        按当前范围的{metric === "equity" ? "权益" : "EV"}
-        从低到高排列；最右端是范围内最高值。
-      </p>
+      <p className={s.hint}>{studyText("withinEachRangeSort")}{metric === "equity" ? studyText("equity2") : "EV"}{studyText("fromLowToHighTheRightmostValueIs")}</p>
       {rangeWarning && (
         <p className={s.unavailable} role="note">
           {rangeWarning}
@@ -361,7 +351,7 @@ export function RangeDistributionChart({
             </strong>
             <dl>
               <div>
-                <dt>平均权益</dt>
+                <dt>{studyText("meanEquity")}</dt>
                 <dd>
                   {percent(
                     item.incompleteProbability ? null : item.summary.meanEquity,
@@ -369,7 +359,7 @@ export function RangeDistributionChart({
                 </dd>
               </div>
               <div>
-                <dt>平均范围 EV</dt>
+                <dt>{studyText("meanRangeEv")}</dt>
                 <dd>
                   {bb(
                     item.incompleteProbability ? null : item.summary.meanEvBb,
@@ -377,11 +367,11 @@ export function RangeDistributionChart({
                 </dd>
               </div>
               <div>
-                <dt>范围组合数</dt>
+                <dt>{studyText("rangeComboCount")}</dt>
                 <dd>
                   {!item.rows.length
-                    ? "未知"
-                    : `${item.summary.positiveCombos}${item.incompleteProbability ? "（已知）" : ""}`}
+                    ? studyText("unknown")
+                    : studyText("value01", item.summary.positiveCombos, item.incompleteProbability ? "（已知）" : "")}
                 </dd>
               </div>
             </dl>
@@ -393,7 +383,7 @@ export function RangeDistributionChart({
       <figure className={`${s.figure} study-chart-figure`}>
         {!compact && (
           <p className={s.axisTitle}>
-            {metric === "equity" ? "权益（%）" : "范围组合 EV（bb）"}
+            {metric === "equity" ? studyText("equity3") : studyText("comboEvBb")}
           </p>
         )}
         {hasCurve ? (
@@ -405,14 +395,8 @@ export function RangeDistributionChart({
             aria-labelledby={`${id}-svg-title ${id}-svg-desc`}
           >
             <title id={`${id}-svg-title`}>
-              {metric === "equity" ? "权益" : "EV"}的条件概率加权分位阶梯图
-            </title>
-            <desc id={`${id}-svg-desc`}>
-              横轴从弱到强，各方按当前指标独立排序，阶梯宽度为该组合的条件概率占比。
-              实线为
-              {series[0].label}，虚线为{series[1].label}。
-              在图上点击、拖动，或用滑块读取任意分位的两方组合和数值。
-            </desc>
+              {metric === "equity" ? studyText("equity2") : "EV"}{studyText("weightedPercentileCurve")}</title>
+            <desc id={`${id}-svg-desc`}>{studyText("eachRangeIsSortedIndependentlyFromLowTo")}{series[0].label}{studyText("dashed")}{series[1].label}{studyText("clickDragOrMoveTheSliderToCompare")}</desc>
             {(compact && right - left >= 540
               ? [0.125, 0.375, 0.625, 0.875]
               : []
@@ -567,17 +551,17 @@ export function RangeDistributionChart({
             {data.every(
               (item) => !item.incompleteProbability && item.summary.mass > 0,
             )
-              ? `双方范围权重已读取；此节点缺少逐手${metric === "equity" ? "权益" : "EV"}，不能绘制该曲线。`
-              : "当前指标暂无可绘制的完整范围分布"}
+              ? studyText("rangeWeightsLoadedButPerHand0Is", metric === "equity" ? "权益" : "EV")
+              : studyText("noCompleteDistributionAvailableForThisMetric")}
           </div>
         )}
-        <figcaption>范围分位（累计概率）</figcaption>
+        <figcaption>{studyText("rangePercentileCumulativeProbability")}</figcaption>
       </figure>
 
       <div className={`${s.inspector} study-chart-inspector`}>
         {expanded && compact && (
           <div className="rl-curve-means">
-            <strong>范围均值</strong>
+            <strong>{studyText("rangeMean")}</strong>
             {data.map((d, i) => (
               <div key={i}>
                 <b>{d.label}</b>
@@ -595,20 +579,20 @@ export function RangeDistributionChart({
         )}
         <div className={s.inspectionTitle}>
           <label className={s.sliderLabel} htmlFor={`${id}-quantile`}>
-            {compact ? "范围分位" : "查看范围分位"}{" "}
+            {compact ? studyText("rangePercentile") : studyText("inspectRangePercentile")}{" "}
             <strong>{quantileLabel(quantile)}</strong>
           </label>
           <button
             type="button"
             aria-pressed={pinned}
             disabled={!hasCurve}
-            title="单击图形固定分位，再次点此按钮可跟随指针"
+            title={studyText("clickTheChartToPinClickHereAgain")}
             onClick={() => {
               cancelReading();
               setPinned(!pinned);
             }}
           >
-            {pinned ? "已固定" : "跟随指针"}
+            {pinned ? studyText("pinned") : studyText("followPointer")}
           </button>
         </div>
         <ScrubSlider
@@ -620,7 +604,7 @@ export function RangeDistributionChart({
           step="any"
           value={quantile}
           disabled={!hasCurve}
-          aria-valuetext={`${quantileLabel(quantile)} 范围分位`}
+          aria-valuetext={studyText("value0RangePercentile", quantileLabel(quantile))}
           aria-describedby={`${id}-inspection-hint`}
           onGrab={() => {
             cancelReading();
@@ -670,7 +654,7 @@ export function RangeDistributionChart({
         <div className={`${s.sliderControls} study-chart-controls`}>
           <button
             type="button"
-            aria-label="上一手范围组合"
+            aria-label={studyText("previousRangeCombo")}
             disabled={!hasCurve || quantile === 0}
             onClick={() =>
               setQuantile(
@@ -683,11 +667,11 @@ export function RangeDistributionChart({
               )
             }
           >
-            {compact ? "←" : "← 上一手"}
+            {compact ? "←" : studyText("previous")}
           </button>
           <button
             type="button"
-            aria-label="下一手范围组合"
+            aria-label={studyText("nextRangeCombo")}
             disabled={!hasCurve || quantile === 100}
             onClick={() =>
               setQuantile(
@@ -700,31 +684,29 @@ export function RangeDistributionChart({
               )
             }
           >
-            {compact ? "→" : "下一手 →"}
+            {compact ? "→" : studyText("next")}
           </button>
           <button
             type="button"
-            aria-label={compact && !expanded ? "0%" : "最左 0%"}
+            aria-label={compact && !expanded ? "0%" : studyText("leftmost0")}
             disabled={!hasCurve}
             onClick={() => setQuantile(0)}
           >
-            {compact ? "0%" : "最左 0%"}
+            {compact ? "0%" : studyText("leftmost0")}
           </button>
           <button
             type="button"
-            aria-label={compact && !expanded ? "100%" : "最右 100%"}
+            aria-label={compact && !expanded ? "100%" : studyText("rightmost100")}
             disabled={!hasCurve}
             onClick={() => setQuantile(100)}
           >
-            {compact ? "100%" : "最右 100%"}
+            {compact ? "100%" : studyText("rightmost100")}
           </button>
         </div>
         <p
           id={`${id}-inspection-hint`}
           className={`${s.hint} study-chart-instructions`}
-        >
-          悬停查看，单击固定分位。
-        </p>
+        >{studyText("hoverToInspectClickToPin")}</p>
         <div
           className={`${s.readouts} study-chart-readouts`}
           aria-live="polite"
@@ -747,7 +729,7 @@ export function RangeDistributionChart({
                   <p>
                     <span
                       className={s.comboValue}
-                      aria-label={`${item.label} 分位手牌 ${segment.combo}`}
+                      aria-label={studyText("value0PercentileHand1", item.label, segment.combo)}
                     >
                       <ComboCards combo={segment.combo} />
                       <b>{metricValue(segment.value, metric)}</b>
@@ -755,23 +737,22 @@ export function RangeDistributionChart({
                         <button
                           type="button"
                           aria-label={
-                            compact && !expanded ? "定位" : "定位此组合"
+                            compact && !expanded ? studyText("locate") : studyText("locateThisCombo")
                           }
                           onClick={() => {
                             onSelectCombo(player === 0 ? 0 : 1, segment.combo);
                             if (compact && expanded) setExpanded(false);
                           }}
                         >
-                          {compact ? "定位" : "定位此组合"}
+                          {compact ? studyText("locate") : studyText("locateThisCombo")}
                         </button>
                       )}
                     </span>
-                    <span className={s.probability}>
-                      条件占比 {percent(row.conditionalProbability)}
+                    <span className={s.probability}>{studyText("conditionalShare")}{percent(row.conditionalProbability)}
                     </span>
                   </p>
                 ) : (
-                  <p>{item.reason ?? "组合与指标未知"}</p>
+                  <p>{item.reason ?? studyText("comboAndMetricUnknown")}</p>
                 )}
               </div>
             );
@@ -781,34 +762,26 @@ export function RangeDistributionChart({
           <p className={`${s.hero} study-chart-hero`}>
             <strong
               className={s.comboValue}
-              aria-label={`Hero 手牌 ${hero.combo}`}
-            >
-              当前 <ComboCards combo={hero.combo} />
+              aria-label={studyText("heroHand0", hero.combo)}
+            >{studyText("current2")}<ComboCards combo={hero.combo} />
             </strong>
             （{series[hero.player].label}
             ）：
             {heroSegment
-              ? `${metricValue(heroSegment.value, metric)} · 范围分位 ${quantileLabel(heroSegment.x0 * 100)}–${quantileLabel(heroSegment.x1 * 100)}`
-              : "当前组合无可用分位。"}
+              ? studyText("value0RangePercentile12", metricValue(heroSegment.value, metric), quantileLabel(heroSegment.x0 * 100), quantileLabel(heroSegment.x1 * 100))
+              : studyText("noPercentileForTheCurrentCombo")}
           </p>
         )}
       </div>
       {!compact && quality !== "target-met" && (
-        <p className={s.note}>当前解的精度尚未确认，不用于确定判错。</p>
+        <p className={s.note}>{studyText("solutionAccuracyIsUnverifiedDoNotUseIt")}</p>
       )}
-      {compact && quality !== "target-met" && <p role="note">精度未确认</p>}
+      {compact && quality !== "target-met" && <p role="note">{studyText("accuracyUnverified")}</p>}
       {!compact && (
         <details className={s.note}>
-          <summary>
-            如何理解这张图
-            {compact && quality !== "target-met" ? " · 精度未确认" : ""}
+          <summary>{studyText("howToReadThisChart")}{compact && quality !== "target-met" ? studyText("accuracyUnverified2") : ""}
           </summary>
-          <p>
-            横轴是范围内组合的累计概率，纵轴是
-            {metric === "equity" ? "对当前对手范围的权益" : "当前模型内的EV"}
-            。两方独立排序，同一分位不表示两手牌互相对战。平均值按当前范围中正权重组合的条件概率加权，范围
-            EV 仅描述当前节点。
-          </p>
+          <p>{studyText("theXAxisIsCumulativeComboProbabilityIn")}{metric === "equity" ? studyText("equityAgainstTheCurrentOpponentRange") : studyText("evInTheCurrentModel")}{studyText("theRangesAreRankedSeparatelyHandsAtThe")}</p>
         </details>
       )}
     </section>
@@ -817,7 +790,7 @@ export function RangeDistributionChart({
     <dialog
       ref={dialog}
       className="rl-curve-focus"
-      aria-label="双方范围分布"
+      aria-label={studyText("rangeDistributions")}
       onCancel={(e) => {
         e.preventDefault();
         setExpanded(false);

@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import type { CSSProperties } from "react";
 import { ComboCards } from "../../shared/ui";
 import type { ActionSizeContext } from "./action-label";
@@ -29,11 +31,11 @@ export function HuComboCards({
   const selectedKey = selectedCombo ? comboKey(selectedCombo) : undefined;
   const hasEv = !preflop && !strategyOnly;
   return (
-    <div className={s.cards} aria-label="手牌组合" data-count={items.length}>
+    <div className={s.cards} aria-label={studyText("handCombinations")} data-count={items.length}>
       {items.map(({ combo, row, blocked, reachable, reason }) => {
         const entries =
           reachable && row && !reason
-            ? comboStrategyEntries(row, actions, sizeContext)
+            ? comboStrategyEntries(row, actions, sizeContext, getProductLocale())
             : [];
         const content = (
           <>
@@ -47,7 +49,7 @@ export function HuComboCards({
                       <b>{formatNodeEv(row.evBb)}</b>
                     </>
                   ) : (
-                    "关注"
+                    studyText("focus")
                   )}
                 </span>
               )}
@@ -55,13 +57,12 @@ export function HuComboCards({
             <span
               className={s.metrics}
               title={
-                reachable ? "该组合在此节点的条件占比" : (reason ?? undefined)
+                reachable ? studyText("thisComboSConditionalShareAtTheNode") : (reason ? studyTerm(reason) : undefined)
               }
             >
               {reachable ? (
                 <>
-                  <span>
-                    节点占比 {formatNodePercent(row?.conditionalProbability)}
+                  <span>{studyText("nodeShare")}{formatNodePercent(row?.conditionalProbability)}
                   </span>
                   {!preflop && (
                     <span className={s.equity}>
@@ -70,7 +71,7 @@ export function HuComboCards({
                   )}
                 </>
               ) : (
-                reason
+                reason && studyTerm(reason)
               )}
             </span>
             {!!entries.length && (
@@ -78,7 +79,7 @@ export function HuComboCards({
                 <span
                   className={s.actions}
                   role="group"
-                  aria-label="组合行动频率"
+                  aria-label={studyText("comboActionFrequencies")}
                 >
                   {entries
                     .slice(0, 3)
@@ -151,7 +152,7 @@ export function HuComboCards({
               <button
                 type="button"
                 className={s.surface}
-                aria-label={`关注 ${combo}`}
+                aria-label={studyText("focus0", combo)}
                 aria-pressed={comboKey(combo) === selectedKey}
                 onClick={() => onInspect(combo)}
               >

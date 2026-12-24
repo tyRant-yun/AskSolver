@@ -1,3 +1,4 @@
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type {
   OfflineEvBreakdown,
@@ -78,8 +79,8 @@ export function CompactEvReport({
         if (!response.ok)
           throw Error(
             value.code === "EV_BREAKDOWN_LIMIT"
-              ? "该节点的终局超过读取上限。可以进入更深的行动节点或选定河牌后查看。"
-              : "无法读取当前节点的 EV 构成。",
+              ? studyText("theOutcomeTraversalExceedsTheNodeLimitSelect")
+              : studyText("cannotReadEvBreakdownForThisNode"),
           );
         if (
           value.key !== id ||
@@ -88,7 +89,7 @@ export function CompactEvReport({
           value.combo !== null ||
           !Array.isArray(value.rows)
         )
-          throw Error("EV 构成与当前研究节点不匹配，请重试。");
+          throw Error(studyText("evBreakdownDoesNotMatchTheCurrentNode"));
         if (!abort.signal.aborted) setResponse({ attempt, report: { value } });
       })
       .catch((error) => {
@@ -96,7 +97,7 @@ export function CompactEvReport({
           setResponse({
             attempt,
             report: {
-              error: error instanceof Error ? error.message : "读取报告失败。",
+              error: error instanceof Error ? error.message : studyText("couldNotLoadReport"),
             },
           });
       });
@@ -179,7 +180,7 @@ export function CompactEvReport({
     report && "error" in report
       ? report.error
       : value && !model
-        ? "EV 构成与当前节点的可达组合不一致。"
+        ? studyText("theEvBreakdownDoesNotMatchTheReachable")
         : undefined;
   const requested = presentation?.combo && comboKey(presentation.combo);
   const inspected = position?.combo && comboKey(position.combo);
@@ -227,12 +228,12 @@ export function CompactEvReport({
     sort.by === by ? (sort.descending ? "↓" : "↑") : "";
 
   return (
-    <section className="rl-ev-breakdown hu-ev-attribution" aria-label="EV 构成">
+    <section className="rl-ev-breakdown hu-ev-attribution" aria-label={studyText("evBreakdown")}>
       <div className="rl-ev-toolbar">
         <input
           type="search"
-          aria-label="搜索 EV 手牌"
-          placeholder="搜索手牌"
+          aria-label={studyText("searchEvByHand")}
+          placeholder={studyText("searchHands")}
           value={search}
           disabled={!model}
           onChange={(event) => {
@@ -242,7 +243,7 @@ export function CompactEvReport({
             resetScroll();
           }}
         />
-        <div className="rl-ev-views" role="group" aria-label="EV 构成视图">
+        <div className="rl-ev-views" role="group" aria-label={studyText("evBreakdownView")}>
           <button
             type="button"
             aria-pressed={mode === "table"}
@@ -250,9 +251,7 @@ export function CompactEvReport({
               setMode("table");
               resetScroll();
             }}
-          >
-            表格
-          </button>
+          >{studyText("table")}</button>
           <button
             type="button"
             aria-pressed={mode === "matrix"}
@@ -260,9 +259,7 @@ export function CompactEvReport({
               setMode("matrix");
               resetScroll();
             }}
-          >
-            矩阵
-          </button>
+          >{studyText("matrix")}</button>
         </div>
         <button
           type="button"
@@ -274,28 +271,23 @@ export function CompactEvReport({
             setMode("table");
             resetScroll();
           }}
-        >
-          返回全量
-        </button>
+        >{studyText("showAll")}</button>
       </div>
       <EvOutcomeLegend />
       <div className="rl-ev-status" aria-live="polite">
         {model && value ? (
           <span>
-            {seat === 0 ? "OOP" : "IP"} · 范围 EV {evBb(value.nodeEv)} bb ·{" "}
+            {seat === 0 ? "OOP" : "IP"}{studyText("rangeEv")}{evBb(value.nodeEv)} bb ·{" "}
             {mode === "table" ? visible?.length : model.all.length} /{" "}
-            {model.all.length} 个组合
-            {hand && mode === "table" ? " · " + hand : ""}
+            {model.all.length}{studyText("combos")}{hand && mode === "table" ? " · " + hand : ""}
           </span>
         ) : error ? (
           <span role="alert">
             {error}{" "}
-            <button type="button" onClick={() => setAttempt((n) => n + 1)}>
-              重试
-            </button>
+            <button type="button" onClick={() => setAttempt((n) => n + 1)}>{studyText("retry")}</button>
           </span>
         ) : (
-          <span role="status">正在读取全部可达组合的终局构成…</span>
+          <span role="status">{studyText("readingOutcomesForAllReachableCombos")}</span>
         )}
       </div>
       {model && (
@@ -304,7 +296,7 @@ export function CompactEvReport({
             <>
               <div
                 className="hu-ev-matrix rl-ev-matrix"
-                aria-label="终局概率矩阵"
+                aria-label={studyText("outcomeProbabilitiesByHand")}
               >
                 {handClasses.map(({ label }) => {
                   const group = model.groups.get(label);
@@ -313,7 +305,7 @@ export function CompactEvReport({
                       key={label}
                       type="button"
                       disabled={!group}
-                      aria-label={label + " EV 构成"}
+                      aria-label={label + studyText("evBreakdown2")}
                       onClick={() => {
                         selectHand(label);
                         setHand(label);
@@ -323,7 +315,7 @@ export function CompactEvReport({
                         resetScroll();
                       }}
                     >
-                      <span className="rl-ev-hand-label">{label}</span>
+                      <span className="rl-ev-hand-label">{studyTerm(label)}</span>
                       {group && (
                         <EvProbabilityBar
                           values={group.probabilities.map(
@@ -335,12 +327,12 @@ export function CompactEvReport({
                   );
                 })}
               </div>
-              <div className="rl-ev-range" aria-label="全范围终局汇总">
+              <div className="rl-ev-range" aria-label={studyText("fullRangeOutcomeSummary")}>
                 <EvProbabilityBar values={model.probabilities} />
                 <dl>
                   {evOutcomes.map(({ label, color }, i) => (
                     <div key={label} style={{ borderInlineStartColor: color }}>
-                      <dt>{label}</dt>
+                      <dt>{studyTerm(label)}</dt>
                       <dd>
                         {evPercent(model.probabilities[i])}{" "}
                         <small>{evBb(model.contributions[i])} bb</small>
@@ -351,7 +343,7 @@ export function CompactEvReport({
               </div>
             </>
           ) : (
-            <table className="rl-ev-table" aria-label="全量组合 EV 构成">
+            <table className="rl-ev-table" aria-label={studyText("evBreakdownForAllCombos")}>
               <colgroup>
                 <col />
                 <col />
@@ -361,38 +353,34 @@ export function CompactEvReport({
               </colgroup>
               <thead>
                 <tr>
-                  <th scope="col">手牌</th>
+                  <th scope="col">{studyText("hand")}</th>
                   <th scope="col" aria-sort={sortDirection("ownReachWeight")}>
                     <button
                       type="button"
                       onClick={() => sortColumn("ownReachWeight")}
-                      title="该手牌自身的到达权重"
-                    >
-                      到达频率{" "}
+                      title={studyText("thisHandSOwnReachWeight")}
+                    >{studyText("reachFrequency")}{" "}
                       <span aria-hidden="true">
                         {sortMark("ownReachWeight")}
                       </span>
                     </button>
                   </th>
                   <th scope="col" aria-sort={sortDirection("totalEv")}>
-                    <button type="button" onClick={() => sortColumn("totalEv")}>
-                      总 EV（bb）{" "}
+                    <button type="button" onClick={() => sortColumn("totalEv")}>{studyText("totalEvBb")}{" "}
                       <span aria-hidden="true">{sortMark("totalEv")}</span>
                     </button>
                   </th>
-                  <th scope="col">终局概率</th>
+                  <th scope="col">{studyText("outcomeProbability")}</th>
                   <th
                     scope="col"
-                    title="按全表共同尺度，左为负贡献，右为正贡献"
-                  >
-                    EV 贡献（bb）
-                  </th>
+                    title={studyText("sharedScaleNegativeContributionsToTheLeftPositive")}
+                  >{studyText("evContributionBb")}</th>
                 </tr>
               </thead>
               <tbody>
                 {!visible?.length && (
                   <tr>
-                    <td colSpan={5}>没有符合条件的手牌。</td>
+                    <td colSpan={5}>{studyText("noHandsMatch")}</td>
                   </tr>
                 )}
                 {visible?.map((row) => (
@@ -405,7 +393,7 @@ export function CompactEvReport({
                         <button
                           type="button"
                           aria-expanded={expanded === row.key}
-                          aria-label={"展开 " + row.combo + " EV 明细"}
+                          aria-label={studyText("expand") + row.combo + studyText("evDetails")}
                           onClick={() => {
                             setExpanded(expanded === row.key ? "" : row.key);
                             inspect(row.combo);
@@ -429,12 +417,12 @@ export function CompactEvReport({
                     {expanded === row.key && (
                       <tr className="rl-ev-detail">
                         <td colSpan={5}>
-                          <table aria-label={row.combo + " 六类终局明细"}>
+                          <table aria-label={row.combo + studyText("sixOutcomeCategories")}>
                             <thead>
                               <tr>
-                                <th>终局类别</th>
-                                <th>发生概率</th>
-                                <th>EV 贡献（bb）</th>
+                                <th>{studyText("outcome")}</th>
+                                <th>{studyText("probability")}</th>
+                                <th>{studyText("evContributionBb")}</th>
                               </tr>
                             </thead>
                             <tbody>
@@ -442,7 +430,7 @@ export function CompactEvReport({
                                 <tr key={label}>
                                   <th scope="row">
                                     <i style={{ background: color }} />
-                                    {label}
+                                    {studyTerm(label)}
                                   </th>
                                   <td>{evPercent(row.probabilities[i])}</td>
                                   <td>{evBb(row.contributions[i])}</td>

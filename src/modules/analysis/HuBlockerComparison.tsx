@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyText } from "../../i18n/study-copy";
 import { useMemo, useState } from "react";
 import { ComboCards } from "../../shared/ui";
 import { actionLabel, type ActionSizeContext } from "./action-label";
@@ -47,31 +49,31 @@ export function HuBlockerComparison({hands, opponents, hero, board, actions, siz
   const result = ranked.find(r => r.combo === focus)?.effect ?? (focus && actorBlockerEffect(opponents, focus, board, actions.length));
   const paged = eligible.length > batch;
 
-  if (!eligible.length) return <div className="hu-empty">此节点没有可达的非行动方手牌。</div>;
+  if (!eligible.length) return <div className="hu-empty">{studyText("noReachableHandsForTheNonActingPlayer")}</div>;
   return <div className="hu-blocker">
     {result && focus ? <>
-      <div className="hu-inspector-label"><b>{focus} · 对手行动变化</b>
-        <small>固定对手策略，排除冲突组合（占对手到达权重 {pct(result.rawExcludedFraction)}）。差值单位为百分点。</small>
+      <div className="hu-inspector-label"><b>{focus}{studyText("opponentActionChange")}</b>
+        <small>{studyText("opponentStrategyHeldFixedRemovingIncompatibleCombosShare")}{pct(result.rawExcludedFraction)}{studyText("differencesInPercentagePoints")}</small>
       </div>
-      <table aria-label="真实阻挡效应">
-        <thead><tr><th>对手行动</th><th>基线</th><th>条件后</th><th>差值</th></tr></thead>
-        <tbody>{result.actions.map((v,i) => <tr key={actions[i]}><td>{actionLabel(actions[i],sizeContext)}</td><td>{pct(v.baseline)}</td><td>{pct(v.conditioned)}</td><td>{points(v.delta)} 点</td></tr>)}</tbody>
+      <table aria-label={studyText("cardRemovalEffects")}>
+        <thead><tr><th>{studyText("opponentAction")}</th><th>{studyText("baseline")}</th><th>{studyText("conditional")}</th><th>{studyText("difference")}</th></tr></thead>
+        <tbody>{result.actions.map((v,i) => <tr key={actions[i]}><td>{actionLabel(actions[i],sizeContext, getProductLocale())}</td><td>{pct(v.baseline)}</td><td>{pct(v.conditioned)}</td><td>{points(v.delta)}{studyText("pp")}</td></tr>)}</tbody>
       </table>
-    </> : <p>对手策略或兼容权重不足，不能计算此手的变化。</p>}
-    {eligible.length === 1 ? <p>此节点只有一手可达的非行动方手牌。</p> : <>
-      <div className="hu-inspector-label"><b>手牌对照 · {eligible.length} 手可达</b>
-        <small>{paged && "按到达概率分组，本组 " + (offset + 1) + "–" + Math.min(offset+batch,eligible.length) + "。"}{ranked.length} 手可比较，按单项最大变化幅度排序。点选查看上方明细。</small>
+    </> : <p>{studyText("insufficientOpponentStrategyOrCompatibleWeightToEvaluate")}</p>}
+    {eligible.length === 1 ? <p>{studyText("onlyOneReachableHandForTheNonActing")}</p> : <>
+      <div className="hu-inspector-label"><b>{studyText("compareHands")}{eligible.length}{studyText("reachableHands")}</b>
+        <small>{paged && studyText("groupedByReachProbability") + (offset + 1) + "–" + Math.min(offset+batch,eligible.length) + "。"}{ranked.length}{studyText("comparableHandsSortedByLargestActionShiftSelect")}</small>
       </div>
       <div className="hu-blocker-list">
         {ranked.slice(0, expanded ? ranked.length : 6).map(r =>
           <button type="button" key={r.combo} aria-pressed={r.combo === focus} onClick={() => inspect(r.combo)}>
             <ComboCards combo={r.combo} />
-            <span>{Math.abs(r.shift)<.0005 ? "无明显变化" : actionLabel(actions[r.peak], sizeContext)}</span><b>{points(r.shift)} 点</b>
+            <span>{Math.abs(r.shift)<.0005 ? studyText("noMaterialChange") : actionLabel(actions[r.peak], sizeContext, getProductLocale())}</span><b>{points(r.shift)}{studyText("pp")}</b>
           </button>)}
       </div>
       <div className="hu-blocker-options">
-        {ranked.length > 6 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? "收起" : "展开本组 " + ranked.length + " 手"}</button>}
-        {paged && <><button disabled={!offset} onClick={() => {setPage(page-1);setExpanded(false)}}>上一组</button><button disabled={offset + batch >= eligible.length} onClick={() => {setPage(page+1);setExpanded(false)}}>下一组</button></>}
+        {ranked.length > 6 && <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>{expanded ? studyText("collapse") : studyText("expandGroup") + ranked.length + studyText("hands")}</button>}
+        {paged && <><button disabled={!offset} onClick={() => {setPage(page-1);setExpanded(false)}}>{studyText("previousGroup")}</button><button disabled={offset + batch >= eligible.length} onClick={() => {setPage(page+1);setExpanded(false)}}>{studyText("nextGroup")}</button></>}
       </div>
     </>}
   </div>;

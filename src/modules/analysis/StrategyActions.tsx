@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyText } from "../../i18n/study-copy";
 import { formatNodePercent } from "./result-display";
 import { Icon } from "../../shared/ui";
 import { actionPaint } from "./action-colors";
@@ -32,26 +34,26 @@ export function StrategyActions({
 }) {
   if (!choices.length) return null;
   const known = choices.every((c) => c.frequency !== null);
-  const scope = seatLabel + (filtered ? " 筛选范围" : " 整体范围");
+  const scope = seatLabel + (filtered ? studyText("filteredRange") : studyText("fullRange"));
   return (
     <section
       className="rl-actions hu-rollup"
-      aria-label={scope + "加权行动"}
+      aria-label={scope + studyText("weightedActions")}
       data-comparison={comparison ? (comparison.ev ? "ev" : "freq") : undefined}
     >
       <header>
         <div className="rl-scope-band">
           <b>
             {comparison
-              ? seatLabel + (filtered ? " · 筛选" : "")
-              : scope + " · 行动频率"}
+              ? seatLabel + (filtered ? studyText("filtered") : "")
+              : scope + studyText("actionFrequency")}
           </b>
           {known && (
             <div className="hu-band">
               {choices.map(({ action, frequency }) => (
                 <i
                   key={action}
-                  title={actionLabel(action, sizeContext)}
+                  title={actionLabel(action, sizeContext, getProductLocale())}
                   style={{
                     width: (frequency ?? 0) * 100 + "%",
                     background: actionPaint(action, actions),
@@ -60,19 +62,19 @@ export function StrategyActions({
               ))}
             </div>
           )}
-          {!known && <span>没有可计算的行动频率</span>}
+          {!known && <span>{studyText("noActionFrequenciesAvailable")}</span>}
         </div>
         {comparison && (
           <>
-            <span aria-label="范围频率">范围<span className="rl-frequency-unit">频率</span></span>
-            <span aria-label="单手频率" title={comparison.combo}>单手<span className="rl-frequency-unit">频率</span></span>
-            {comparison.ev && <span>行动 EV</span>}
+            <span aria-label={studyText("rangeFrequency")}>{studyText("range")}<span className="rl-frequency-unit">{studyText("frequency")}</span></span>
+            <span aria-label={studyText("handFrequency")} title={comparison.combo}>{studyText("hand2")}<span className="rl-frequency-unit">{studyText("frequency")}</span></span>
+            {comparison.ev && <span>{studyText("actionEv")}</span>}
           </>
         )}
       </header>
       <div className="rl-choices">
         {choices.map(({ action, index, frequency }) => {
-          const label = actionLabel(action, sizeContext);
+          const label = actionLabel(action, sizeContext, getProductLocale());
           const [name, size] = label.split(" · ");
           const active = highlighted === action;
           const percent = formatNodePercent(frequency);
@@ -92,13 +94,13 @@ export function StrategyActions({
                 type="button"
                 disabled={locked}
                 aria-label={
-                  `高亮 ${label} · ${scope} ${percent}` +
+                  studyText("highlight012", label, scope, percent) +
                   (comparison?.combo
                     ? ` · ${comparison.combo} ${comparison.frequency(index)} ${comparison.ev?.(index) ?? ""}`
                     : "")
                 }
                 aria-pressed={active}
-                title={active ? "取消高亮" : "高亮此行动的手牌"}
+                title={active ? studyText("clearHighlight") : studyText("highlightHandsTakingThisAction")}
                 onClick={() => onHighlight(active ? undefined : action)}
               >
                 <span>
@@ -107,7 +109,7 @@ export function StrategyActions({
                 </span>
                 <span className="rl-action-frequency">
                   <b>{percent}</b>
-                  {!comparison && <small>{active ? "取消高亮" : "高亮"}</small>}
+                  {!comparison && <small>{active ? studyText("clearHighlight") : studyText("highlight")}</small>}
                 </span>
                 {comparison && (
                   <span className="rl-hand-frequency">
@@ -121,8 +123,8 @@ export function StrategyActions({
               <button
                 type="button"
                 disabled={locked}
-                aria-label={label + " · 走这条线"}
-                title={"继续 · " + label}
+                aria-label={label + studyText("followThisLine")}
+                title={studyText("continue") + label}
                 onClick={() => onContinue(index)}
               >
                 <Icon name="arrow" size={17} />

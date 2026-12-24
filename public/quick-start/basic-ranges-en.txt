@@ -1,0 +1,13 @@
+AskSolver teaching ranges. Paste OOP and IP separately.
+Weights are entry percentages (0–100), not a recommended strategy.
+
+A. River: 2c 3d 7h 9s Jc
+Pot 2 bb, effective stack 10 bb. OOP may bet 50% pot; IP has no lead or raise.
+OOP: AcAd:100,QcQd:50
+IP:  KcKd:100
+
+B. Flop: 2c 3d 7h
+Pot 2 bb, effective stack 3 bb. Flop: OOP may bet 50% pot; IP may raise once at 50%.
+Turn and river: OOP 25%; no IP lead or reraise.
+OOP: AcAd:100,QcQd:50,9c9d:40,8h8s:90
+IP:  KcKd:100,AcKs:25,JcJd:50,6h6s:60

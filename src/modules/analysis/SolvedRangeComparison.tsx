@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import { useEffect, useState } from "react";
 import type { TurnPath } from "../../../contracts/solver/turn";
 import { readRangeComparison } from "./range-comparison-client";
@@ -68,9 +69,7 @@ export function SolvedRangeComparison({
         (error ? (
           <div role="alert">
             <p>{error}</p>
-            <button onClick={() => setTick((t) => t + 1)}>
-              重新读取范围曲线
-            </button>
+            <button onClick={() => setTick((t) => t + 1)}>{studyText("reloadRangeCurves")}</button>
           </div>
         ) : data?.key === key ? (
           <RangeDistributionChart
@@ -83,14 +82,14 @@ export function SolvedRangeComparison({
             rangeWarning={rangeWarning}
           />
         ) : (
-          <p role="status">正在读取双方完整范围，完整到达后显示曲线…</p>
+          <p role="status">{studyText("readingBothCompleteRangesBeforeDrawingCurves")}</p>
         ))}
     </>
   );
   if (embedded)
     return (
-      <section aria-label="双方范围权益与EV对比">
-        <h4>双方范围权益曲线</h4>
+      <section aria-label={studyText("bothPlayersEquityAndEv")}>
+        <h4>{studyText("equityCurvesForBothRanges")}</h4>
         {content}
       </section>
     );
@@ -101,9 +100,9 @@ export function SolvedRangeComparison({
         setLocalOpen(e.currentTarget.open);
         onExpandedChange?.(e.currentTarget.open);
       }}
-      aria-label="双方范围权益与EV对比"
+      aria-label={studyText("bothPlayersEquityAndEv")}
     >
-      <summary>双方范围权益曲线与平均范围EV</summary>
+      <summary>{studyText("rangeEquityCurvesAndAverageRangeEv")}</summary>
       {content}
     </details>
   );

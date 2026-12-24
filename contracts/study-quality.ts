@@ -8,21 +8,23 @@ export function studyQuality(
     halfCbb?: number | null;
   },
   rootPotCbb: number,
+  locale: "zh-CN" | "en" = "zh-CN",
 ) {
+  const en = locale === "en";
   const source =
     q.scoreSource === "training"
-      ? "训练"
+      ? (en ? "training" : "训练")
       : q.audited
-        ? "存档已复核"
+        ? (en ? "archive verified" : "存档已复核")
         : q.scoreSource === "physical"
-          ? "物理复验"
+          ? (en ? "physically re-evaluated" : "物理复验")
           : "";
   const target =
-    q.targetMet === true ? "已达目标" : q.targetMet === false ? "未达目标" : "";
+    q.targetMet === true ? (en ? "target met" : "已达目标") : q.targetMet === false ? (en ? "target not met" : "未达目标") : "";
   const score =
     q.halfCbb == null
       ? ""
-      : "半 NashConv " +
+      : (en ? "Half NashConv " : "半 NashConv ") +
         (rootPotCbb > 0
           ? ((100 * q.halfCbb) / rootPotCbb).toFixed(3) + "%"
           : q.halfCbb.toFixed(3) + " cbb");
