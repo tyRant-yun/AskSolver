@@ -55,6 +55,11 @@ test("selected GPU menu is per-seat/street/direction, round-trips, never affects
 });
 
 test("ambiguous depth, duplicate sizes and impossible sizes fail before worker launch", () => {
+  for (const bad of ["@0:jam", "@0:2x,@2:jam-any"]) {
+    const d = fixture();
+    d.streetMenus.flop[1].raise = bad;
+    assert.throws(() => request(d), /CUDA_UNSUPPORTED_RAISE/);
+  }
   for (const bad of [
     "@2:jam",
     "@2:2x,@2:jam",

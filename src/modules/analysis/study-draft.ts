@@ -199,6 +199,11 @@ export function solverStreetMenus(draft: typeof initialStudyDraft, resident = fa
     return pair.map(({ bet, raise }) => {
       let lowered = raise;
       if (/^@0:/.test(raise)) {
+        // Reject ambiguous/depth-specific jams before hiding cached ordinary
+        // sizes. A hidden field in the editor is not permission to change a tree.
+        if (resident && raise.slice(3).split(/[,，]/).some(t =>
+          /jam|all-in/i.test(t) && t.trim() !== residentJamAny))
+          throw Error("CUDA_UNSUPPORTED_RAISE");
         // The zero-cap editor retains disabled ordinary sizes for later editing.
         // Preserve the cap for both seats when any seat opts in, as well as any
         // independent jam; the worker must reject conflicting explicit caps.
