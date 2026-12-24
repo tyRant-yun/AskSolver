@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { askAgent } from "../../contracts/research-agent.ts";
+import { EventEmitter } from "node:events";
+import type { ServerResponse } from "node:http";
+import { embeddedAgent } from "../../runtime/research/embedded.ts";
+import { askAgent, outcome } from "../../contracts/research-agent.ts";
 import {
   turnBudget,
   routeResearch,
@@ -197,10 +200,208 @@ test("pure identical requests reuse checked receipt and repeated lack of progres
     b,
   );
   assert.equal(answer, "已核验一次，无需重复");
-  assert.equal(sent, 4);
+  assert.equal(sent, 3);
   assert.equal(executed, 1);
-  assert.equal(b.receipt().reusedReads, 2);
+  assert.equal(b.receipt().reusedReads, 1);
+  assert.equal(b.receipt().effectiveEffort, "high");
   assert.equal(b.receipt().stop, "no-progress");
+});
+
+test("different study and path are new evidence even when visible payloads match", async () => {
+  const cfg = { ...config, researchBudget: "standard" as const };
+  const b = turnBudget(cfg, q.question);
+  const reads = [
+    { studyId: "a".repeat(64), path: [] },
+    { studyId: "b".repeat(64), path: [] },
+    { studyId: "b".repeat(64), path: [1] },
+    { studyId: "b".repeat(64), path: [2] },
+  ];
+  const executed: unknown[] = [];
+  let requests = 0;
+  const answer = await runAgent(
+    { ...q, config: cfg },
+    null,
+    async (_operation, input) => {
+      executed.push(input);
+      return { ok: true, data: { actions: ["check"] } };
+    },
+    signal,
+    async (_url, init) => {
+      const request = JSON.parse(String(init?.body));
+      assert.notEqual(
+        request.tool_choice,
+        "none",
+        "new study/path should not trip loop detection",
+      );
+      const n = requests++;
+      return n === reads.length
+        ? chat({
+            content: "Different nodes confirmed.",
+            reasoning_content: "temporary",
+          })
+        : chat(
+            {
+              reasoning_content: "temporary",
+              tool_calls: [call("read" + n, "node_inspect", reads[n])],
+            },
+            undefined,
+            "tool_calls",
+          );
+    },
+    b,
+  );
+  assert.equal(answer, "Different nodes confirmed.");
+  assert.deepEqual(executed, reads);
+  assert.equal(requests, 5);
+  assert.equal(b.receipt().synthesis, false);
+});
+
+test("a display request still gives the model a chance to act after one duplicate read", async () => {
+  const cfg = { ...config, researchBudget: "standard" as const };
+  const qDisplay = { ...q, config: cfg, question: "展示这个节点" };
+  const b = turnBudget(cfg, qDisplay.question);
+  let requests = 0;
+  let executed = 0;
+  const answer = await runAgent(
+    qDisplay,
+    null,
+    async () => {
+      executed++;
+      return { ok: true, data: { actions: ["check"] } };
+    },
+    signal,
+    async (_url, init) => {
+      const request = JSON.parse(String(init?.body));
+      assert.notEqual(request.tool_choice, "none");
+      const n = ++requests;
+      if (n === 3)
+        return chat({
+          content: "无法确认展示。",
+          reasoning_content: "temporary",
+        });
+      return chat(
+        {
+          reasoning_content: "temporary",
+          tool_calls: [
+            call("read" + n, "node_inspect", {
+              studyId: "b".repeat(64),
+              path: [],
+            }),
+          ],
+        },
+        undefined,
+        "tool_calls",
+      );
+    },
+    b,
+  );
+  assert.equal(answer, "无法确认展示。");
+  assert.equal(executed, 1);
+  assert.equal(requests, 3);
+  assert.equal(b.receipt().synthesis, false);
+});
+
+test("embedded multi-turn service scopes identical reads to this turn and rejects stale study receipts", async () => {
+  const cfg = { ...config, researchBudget: "standard" as const };
+  let selected = "a".repeat(64);
+  let stale = false;
+  const readIds: string[] = [];
+  const app = embeddedAgent(
+    async (name, input) => {
+      assert.equal(name, "node.inspect");
+      const at = input as { studyId: string; path: number[] };
+      readIds.push(at.studyId);
+      const id = stale ? "a".repeat(64) : at.studyId;
+      return {
+        ok: true,
+        data: {
+          studyId: id,
+          path: at.path,
+          evidence: { studyId: id, path: at.path },
+          actions: ["check"],
+        },
+      };
+    },
+    () => true,
+    (...args) => {
+      let n = 0;
+      args[4] = async (_url, init) => {
+        const body = JSON.parse(String(init?.body));
+        n++;
+        if (body.tool_choice === "none") {
+          return chat({
+            content: stale ? "No verified node." : "Node confirmed.",
+            reasoning_content: "temporary",
+          });
+        }
+        return chat(
+          {
+            reasoning_content: "temporary",
+            tool_calls: [
+              call("read" + n, "node_inspect", { studyId: selected, path: [] }),
+            ],
+          },
+          undefined,
+          "tool_calls",
+        );
+      };
+      return runAgent(...args);
+    },
+  );
+  const history: typeof q.history = [];
+  async function askTurn() {
+    const frames: string[] = [];
+    const res = Object.assign(new EventEmitter(), {
+      destroyed: false,
+      writableEnded: false,
+      writeHead() {},
+      end() {},
+      write(chunk: string) {
+        frames.push(chunk);
+        return true;
+      },
+    }) as unknown as ServerResponse;
+    const question = "Read the root of study " + selected;
+    await app.serve(
+      { ...q, config: cfg, turn: randomUUID(), history, question },
+      res,
+    );
+    const done = frames
+      .map((line) => JSON.parse(line))
+      .find((event) => event.type === "done");
+    assert(done, frames.join(""));
+    const result = outcome.parse(done.result);
+    history.push({ question, answer: result.answer, context: result.context });
+    return result;
+  }
+  try {
+    for (const id of ["a".repeat(64), "b".repeat(64)]) {
+      selected = id;
+      const r = await askTurn();
+      assert.equal(r.trace?.budget?.providerRequests, 3);
+      assert.equal(r.trace?.budget?.reusedReads, 1);
+      assert.equal(r.trace?.budget?.stop, "no-progress");
+      assert.equal(r.answer, "Node confirmed.");
+      const verified = r.trace?.events.filter(
+        (event) => event.status === "ok" && event.operation === "node.inspect",
+      );
+      assert.equal(verified?.length, 1);
+      assert.equal(verified?.[0].references[0].studyId, id);
+    }
+    assert.deepEqual(readIds, ["a".repeat(64), "b".repeat(64)]);
+    stale = true;
+    const r = await askTurn();
+    assert.equal(r.answer, "No verified node.");
+    assert.equal(r.trace?.budget?.reusedReads, 0);
+    assert(
+      !r.trace?.events.some(
+        (event) => event.status === "ok" && event.operation === "node.inspect",
+      ),
+    );
+    assert(r.trace?.events.some((event) => event.code === "EVIDENCE_MISMATCH"));
+  } finally {
+    app.close();
+  }
 });
 
 test("time exhaustion before synthesis returns program-stage result without a charged extra request", async () => {
