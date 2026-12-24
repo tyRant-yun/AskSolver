@@ -1,4 +1,4 @@
-import { effectiveStudyRanges } from "./range-text";
+import { compileGameSpec } from "./game-spec";
 import { centibb } from "./river-tree-draft";
 import type { StudyDraft } from "./study-templates";
 import { call } from "./compact-api";
@@ -26,19 +26,13 @@ function amounts(value: string, raise: boolean) {
     .join(",");
 }
 export function compactFrame(d: StudyDraft) {
-  const { board, ranges } = effectiveStudyRanges(d.oop, d.ip, d.board);
-  if (
-    board.length < 3 ||
-    board.length > 5 ||
-    centibb(d.pot) < 1 ||
-    centibb(d.stack) < 1
-  )
-    throw Error("请填写 3 至 5 张公共牌、底池及后手");
+  const { board, ranges, potCbb, stackCbb, minBetCbb, streetMenus } =
+    compileGameSpec(d);
   const remaining = (["flop", "turn", "river"] as const).slice(
     board.length - 3,
   );
   const streets = remaining.map((st) => {
-    const seats = d.streetMenus[st];
+    const seats = streetMenus[st];
     const limits = seats.map((x) => x.raise.match(/^@([0-4]):/)?.[1]);
     if (limits[0] !== limits[1]) throw Error("请统一同街双方加注上限");
     const cap = Number(
@@ -53,17 +47,17 @@ export function compactFrame(d: StudyDraft) {
     ].join("/");
   });
   const hands = ranges.map((r) =>
-    Object.entries(r.weights)
-      .map(([hand, w]) => hand + ":" + w / 10000)
+    Object.entries(r)
+      .map(([hand, w]) => hand + ":" + w)
       .sort()
       .join(","),
   );
   return [
     "riverline-current/2",
     board.join(","),
-    centibb(d.pot),
-    centibb(d.stack),
-    1,
+    potCbb,
+    stackCbb,
+    minBetCbb,
     ...hands,
     ...streets,
     "",

@@ -370,7 +370,7 @@ test("Compact frame starts on the selected street with the two real menus and sy
       current.join(","),
       "2050",
       "9000",
-      "1",
+      "100",
     ]);
     assert.deepEqual(lines.slice(7), [...expected.slice(skip), ""]);
   }

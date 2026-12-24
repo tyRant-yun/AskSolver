@@ -5,9 +5,9 @@ import type {
 } from "../../../runtime/engines/resident-flop";
 import { dcfrMaxRounds } from "../../../contracts/solver/resident-worker-pin";
 import { connectAnalysis } from "./client";
-import { effectiveStudyRanges, parseRange } from "./range-text";
+import { parseRange } from "./range-text";
 import { solverStreetMenus } from "./study-draft";
-import { centibb } from "./river-tree-draft";
+import { compileGameSpec } from "./game-spec";
 import type { StudyDraft } from "./study-templates";
 export type ResidentKey = Pick<ResidentView, "id" | "manifest">;
 export async function residentRequest<T>(
@@ -119,11 +119,7 @@ export function residentSettings(
   const roundLimit = dcfr ? dcfrMaxRounds : 512;
   if (goal && !(Number(goal) > 0 && Number(goal) <= 100))
     throw Error("半 NashConv 目标须大于 0 且不超过 100%。");
-  const { board, ranges } = effectiveStudyRanges(
-    draft.oop,
-    draft.ip,
-    draft.board,
-  );
+  const { board, ranges, potCbb, stackCbb, minBetCbb } = compileGameSpec(draft);
   if (board.length !== 3 || !["compressed", "general"].includes(draft.model))
     throw Error("仅支持翻牌起算，请选择多街菜单模型。");
   if (
@@ -138,19 +134,15 @@ export function residentSettings(
   return {
     profile: dcfr ? "resident-flop-dcfr/1" : "resident-flop-cfr-plus/1",
     ...(goal ? { targetHalfPct: Number(goal) } : {}),
-    minBetCbb: 100,
+    minBetCbb,
     vramCapBytes: cap * 1048576,
     input: {
       schemaVersion: 8,
       caseId: "resident-flop",
       board,
-      pot: centibb(draft.pot),
-      stack: centibb(draft.stack),
-      ranges: ranges.map(({ weights }) =>
-        Object.fromEntries(
-          Object.entries(weights).map(([combo, w]) => [combo, w / 10000]),
-        ),
-      ),
+      pot: potCbb,
+      stack: stackCbb,
+      ranges,
       streetMenus: solverStreetMenus(draft),
       locks: [],
       limits: {

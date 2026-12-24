@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react";
+import { gameRules } from "../../../contracts/solver/game-spec";
 import { call } from "./compact-api";
 import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
@@ -144,6 +145,10 @@ export function CompactControls({
           />
         </label>
       </div>
+      <small data-rule-profile={gameRules.compact.id}>
+        新研究最低下注 {gameRules.compact.minBetCbb / 100} bb；不合法尺度会被过滤。
+        CPU 按菜单添加加注和全下，不自动加入低 SPR 全下。
+      </small>
       {bits === 8 && <p>8 位会使小概率行动舍入为零，可能影响收敛。</p>}
       {err && <p role="alert">{err}</p>}
       {checked === signature && p && (

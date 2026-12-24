@@ -1,4 +1,5 @@
 import type { DraftUpdate } from "./StudyTreeEditor";
+import { gameRules } from "../../../contracts/solver/game-spec";
 import type { GpuPlan } from "./gpu-adapter";
 import type { GpuResource } from "../../../contracts/solver/gpu-preflight";
 import { size } from "./study-file-info";
@@ -284,6 +285,12 @@ export function ResidentFlopPanel({
             ? "末轮检查目标"
             : "按设定轮数运行"}{" "}
       </p>
+      <small data-rule-profile={gameRules.resident.id}>
+        {source
+          ? "旧档重算使用原始冻结规则。"
+          : "新研究最低下注 " + gameRules.resident.minBetCbb / 100 + " bb；不合法尺度会被过滤。"}
+        GPU 跟平后 SPR ≤ 1.5 时额外允许全下，与 CPU 菜单树可能不同。
+      </small>
       {!mainline && <p role="alert">请更新 GPU 引擎后再求解或重算旧档。</p>}
 
       <div className="cs-row gpu-actions">

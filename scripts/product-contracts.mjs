@@ -11,6 +11,8 @@ export const contracts = {
   solver: {
     "tests/solver/contract.test.ts":
       "versioned JSON schemas match TS and the golden Rust command",
+    "tests/solver/game-spec.test.ts":
+      "the new NLHE draft 3bb/20% compiles one explicit minimum bet (cbb)",
     "tests/solver/resident-full.test.ts":
       "Full preflight keeps every resource and identifies a byte over any limit",
     "tests/solver/storage-lifecycle.test.ts":
