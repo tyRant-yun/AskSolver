@@ -11,7 +11,9 @@ export const gameRules = {
   },
   resident: {
     id: "nlhe-resident-spr-jam/1",
-    verifiedWorkerSource: "8f44632dae53421863331472e1a8fb7697e058ce",
+    // Re-verified on db2578c: the game builder and training/layout/reader
+    // blobs are unchanged from 8f44632; only the worker save lifecycle changed.
+    verifiedWorkerSource: "db2578cd7e7099f8f2b9adb4107c481325fe68c8",
     minBetCbb: minimumBetCbb,
     allIn: "implicit-after-call-spr-1.5",
   },

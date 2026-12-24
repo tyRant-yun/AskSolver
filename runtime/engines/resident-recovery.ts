@@ -216,6 +216,13 @@ export async function recoveryArchive(
   r: FullRecoveryRecord,
 ) {
   if (r.kind === "quarantined-full") throw Error("CUDA_FULL_QUARANTINED");
+  for (const folder of [dir, library]) {
+    if (
+      !(await lstat(folder)).isDirectory() ||
+      resolve(await realpath(folder)) !== resolve(folder)
+    )
+      throw Error("CUDA_RECOVERY_INVALID");
+  }
   const source = join(library, r.name);
   const target =
     r.kind === "frozen-policy"
