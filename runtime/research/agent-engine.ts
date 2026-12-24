@@ -1,3 +1,4 @@
+import type { TurnLatency } from "./turn-latency.ts";
 import { solvePlan } from "../../contracts/research-solve.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import {
@@ -269,6 +270,7 @@ export async function runAgent(
   rejected: RejectedTool = () => undefined,
   activity: (value: ResearchActivity) => void = () => undefined,
   draft: (text: string) => void = () => undefined,
+  latency?: TurnLatency,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const knowledge = knowledgeContext(q.question, {
@@ -376,16 +378,25 @@ export async function runAgent(
     const { studyId, path, seat, combo } = parsed.data;
     return JSON.stringify([studyId, path, seat, combo.match(/../g)?.sort()]);
   };
+  let activeRequest: ReturnType<TurnLatency["beginProvider"]> | undefined;
+  let activeToolEnd: ReturnType<TurnLatency["begin"]> | undefined;
   try {
     const endpoint = providerEndpoint(effectiveConfig);
     signal.throwIfAborted();
     if (knowledge.clarification) return knowledge.clarification;
-    await knowledge.prefetch(async (name, input) => {
-      if (budget.reason()) return boundedFailure();
-      const result = await execute(name, input);
-      if (result.ok) budget.verified(name);
-      return result;
-    });
+    const endKnowledge = latency?.begin("knowledge");
+    try {
+      await knowledge.prefetch(async (name, input) => {
+        if (budget.reason()) return boundedFailure();
+        const result = await execute(name, input);
+        if (result.ok) budget.verified(name);
+        return result;
+      });
+      endKnowledge?.();
+    } catch (error) {
+      endKnowledge?.(signal.aborted ? "cancelled" : "error");
+      throw error;
+    }
     signal.throwIfAborted();
     if (knowledge.blocked()) return knowledge.disclose("");
     messages.push({
@@ -416,6 +427,7 @@ export async function runAgent(
       const policy = budget.begin(budget.synthesis);
       if (!policy) return budget.fallback(limit ?? "time-limit");
       let body: string;
+      const endPayload = latency?.begin("payload");
       try {
         body = JSON.stringify(
           providerRequest(
@@ -434,7 +446,9 @@ export async function runAgent(
           throw new AgentError(
             "本次研究数据或思考续轮超过本地上下文预算，请分步提问或降低推理强度。",
           );
+        endPayload?.();
       } catch (error) {
+        endPayload?.("error");
         budget.discardPending();
         throw error;
       }
@@ -443,6 +457,7 @@ export async function runAgent(
         AbortSignal.timeout(policy.timeoutMs),
       ]);
       activity({ phase: budget.synthesis ? "synthesis" : "model" });
+      activeRequest = latency?.beginProvider(budget.synthesis);
       const response = await send(endpoint, {
         method: "POST",
         signal: deadline,
@@ -453,32 +468,48 @@ export async function runAgent(
         },
         body,
       });
+      activeRequest?.mark("headersMs");
+      activeRequest?.transport(
+        response.headers.get("content-type")?.includes("text/event-stream")
+          ? "sse"
+          : "json",
+      );
       // Hold enough trailing code points to catch a credential or layout fence
       // split across chunks. Public prose remains an explicitly unverified draft.
       let previousDraft = "",
         lastDraftAt = 0;
       const credential = key ? (key.length >= 8 ? key : "Bearer " + key) : "";
-      const message = await readProvider(response, effectiveConfig, (full) => {
-        if (credential && full.includes(credential))
-          throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
-        if (signal.aborted || deadline.aborted) return;
-        if (Date.now() - lastDraftAt < 80) return;
-        const hold = Math.max(24, credential.length);
-        let end = Math.max(0, full.length - hold);
-        // Avoid a cut between UTF-16 surrogate halves.
-        const last = full.charCodeAt(end - 1);
-        if (last >= 0xd800 && last <= 0xdbff) end--;
-        let visible = full.slice(0, end);
-        const fence = visible.toLowerCase().indexOf("```asksolver-ui");
-        if (fence >= 0) visible = visible.slice(0, fence);
-        if (visible && visible !== previousDraft) {
-          previousDraft = visible;
-          lastDraftAt = Date.now();
-          draft(visible);
-        }
-      });
+      const message = await readProvider(
+        response,
+        effectiveConfig,
+        (full) => {
+          if (full) activeRequest?.mark("firstPublicTextMs");
+          if (credential && full.includes(credential))
+            throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
+          if (signal.aborted || deadline.aborted) return;
+          if (previousDraft && performance.now() - lastDraftAt < 80) return;
+          const hold = Math.max(24, credential.length);
+          let end = Math.max(0, full.length - hold);
+          // Avoid a cut between UTF-16 surrogate halves.
+          const last = full.charCodeAt(end - 1);
+          if (last >= 0xd800 && last <= 0xdbff) end--;
+          let visible = full.slice(0, end);
+          const fence = visible.toLowerCase().indexOf("```asksolver-ui");
+          if (fence >= 0) visible = visible.slice(0, fence);
+          if (visible && visible !== previousDraft) {
+            previousDraft = visible;
+            lastDraftAt = performance.now();
+            draft(visible);
+            activeRequest?.mark("firstDraftMs");
+          }
+        },
+        () => activeRequest?.mark("firstFrameMs"),
+      );
       budget.finish(message.usage);
       deadline.throwIfAborted();
+      const requestId = activeRequest?.id;
+      activeRequest?.finish("ok", message.usage);
+      activeRequest = undefined;
       if (
         key &&
         (key.length >= 8
@@ -567,6 +598,11 @@ export async function runAgent(
         const memoKey = readKey(call);
         let result: ResearchReply;
         const started = Date.now();
+        activeToolEnd = latency?.begin(
+          "tool",
+          traceOperation(call.function.name),
+          requestId,
+        );
         const primary = names.get(call.function.name);
         let primaryExecuted = false,
           reused = false;
@@ -627,6 +663,8 @@ export async function runAgent(
             shownPanel = shown.success ? shown.data.panel : "";
           }
         }
+        activeToolEnd?.(result.ok ? "ok" : "error");
+        activeToolEnd = undefined;
         messages.push({
           role: "tool",
           tool_call_id: call.id,
@@ -636,6 +674,11 @@ export async function runAgent(
       stagnantRounds = newEvidence ? 0 : stagnantRounds + 1;
     }
   } catch (error) {
+    activeToolEnd?.(signal.aborted ? "cancelled" : "error");
+    activeRequest?.finish(
+      signal.aborted ? "cancelled" : "error",
+      error instanceof AgentError ? error.usage : undefined,
+    );
     budget.finish(error instanceof AgentError ? error.usage : undefined);
     if (signal.aborted) throw Error("已停止本次提问。");
     if (budget.synthesis || explored || budget.hasVerified)

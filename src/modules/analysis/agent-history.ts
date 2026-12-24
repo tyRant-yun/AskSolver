@@ -16,6 +16,7 @@ export type Turn = {
   draft?: string;
   outcome?: Outcome;
   error?: string;
+  errorLatency?: import("../../../contracts/research-latency").ResearchLatency;
   decision?: Decision;
 };
 
@@ -35,6 +36,10 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
     }) => {
       if (!outcome) return [];
       const task = decision?.type === "job" ? decision.task : undefined;
+      // Notebook v1 is also read by the shipped rollback version. Diagnostics
+      // are explicitly exported, never added to that persisted strict schema.
+      const trace = outcome.trace ? { ...outcome.trace } : undefined;
+      if (trace) delete trace.latency;
       return [
         {
           question,
@@ -44,7 +49,7 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
           location: location.slice(-1200),
           steps: steps.slice(-30).map((s) => s.slice(0, 100)),
           answer: outcome.answer,
-          ...(outcome.trace && { trace: outcome.trace }),
+          ...(trace && { trace }),
           ...(outcome.presentation && { presentation: outcome.presentation }),
           ...(outcome.visuals && { visuals: outcome.visuals }),
           ...(outcome.explanation && { explanation: outcome.explanation }),

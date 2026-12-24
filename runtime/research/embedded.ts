@@ -1,3 +1,4 @@
+import { turnLatency } from "./turn-latency.ts";
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
@@ -161,6 +162,7 @@ export function embeddedAgent(
     q: z.infer<typeof askAgent>,
     signal: AbortSignal,
     emit: (e: unknown) => void,
+    latency: ReturnType<typeof turnLatency>,
   ) {
     function check() {
       signal.throwIfAborted();
@@ -184,18 +186,34 @@ export function embeddedAgent(
     const registry = presentationRegistry();
     if (q.config.profileId) {
       if (!resolveProfile) throw Error("本机不支持保存的凭据。");
-      q = { ...q, config: await resolveProfile(q.config) };
-      check();
+      const endProfile = latency.begin("profile");
+      try {
+        q = { ...q, config: await resolveProfile(q.config) };
+        check();
+        endProfile();
+      } catch (error) {
+        endProfile(signal.aborted ? "cancelled" : "error");
+        throw error;
+      }
     }
-    const budget = turnBudget(q.config, q.question, Date.now, (text) =>
-      emit({ type: "progress", text }),
+    const budget = turnBudget(
+      q.config,
+      q.question,
+      () => performance.now(),
+      (text) => emit({ type: "progress", text }),
     );
     let layoutDecision: ResearchTrace["layoutDecision"];
-    const snapshot = () => ({
-      ...trace.snapshot(),
-      budget: budget.receipt(),
-      ...(layoutDecision ? { layoutDecision } : {}),
-    });
+    let endFinalize: ReturnType<typeof latency.begin> | undefined;
+    const snapshot = () => {
+      endFinalize?.();
+      return {
+        ...trace.snapshot(),
+        budget: budget.receipt(),
+        latency: latency.snapshot(),
+        ...(layoutDecision ? { layoutDecision } : {}),
+      };
+    };
+    const endContext = latency.begin("context");
     let projectionAttempted = false;
     let latestCombo: string | undefined;
     let range: string | undefined;
@@ -208,11 +226,13 @@ export function embeddedAgent(
       show: async (target, path) => {
         check();
         const id = randomUUID();
+        const endAck = latency.begin("displayAck", undefined, undefined, id);
         const focus = await new Promise<ResearchFocus>((resolve, reject) => {
           function end(value?: ResearchFocus | null) {
             waiting.delete(id);
             clearTimeout(timer);
             signal.removeEventListener("abort", abort);
+            endAck(value ? "ok" : signal.aborted ? "cancelled" : "error");
             if (value) resolve(value);
             else
               reject(
@@ -250,7 +270,7 @@ export function embeddedAgent(
     };
     // Bind the raw service receipt before using any data for an answer, chart,
     // preview, or follow-up query. The final enriched reply is checked again.
-    async function checkedCall(
+    async function checkedCallImpl(
       name: ResearchOperation,
       input: unknown,
     ): Promise<ResearchReply> {
@@ -312,6 +332,17 @@ export function embeddedAgent(
         return invalid();
       }
       return result;
+    }
+    async function checkedCall(name: ResearchOperation, input: unknown) {
+      const end = latency.begin("local", name);
+      try {
+        const result = await checkedCallImpl(name, input);
+        end(result.ok ? "ok" : "error");
+        return result;
+      } catch (error) {
+        end(signal.aborted ? "cancelled" : "error");
+        throw error;
+      }
     }
     const initialStart = Date.now();
     const initialRevision = local.revision;
@@ -718,6 +749,7 @@ export function embeddedAgent(
       const review = q.resultJobId
         ? await resultReview(q.resultJobId, execute)
         : undefined;
+      endContext();
       const rawAnswer = await engine(
         q,
         review ?? current,
@@ -737,8 +769,10 @@ export function embeddedAgent(
         activity,
         (text) =>
           emit({ type: "draft", turn: q.turn, seq: ++activitySeq, text }),
+        latency,
       );
       check();
+      endFinalize = latency.begin("finalize");
       activity({ phase: "verifying" });
       if (budget.receipt().status === "partial" && card) {
         tickets.reject(card.id);
@@ -919,11 +953,30 @@ export function embeddedAgent(
     const controller = new AbortController();
     res.once("close", () => controller.abort());
     live.set(q.turn, controller);
+    const latency = turnLatency();
     try {
-      const result = await ask(q, controller.signal, emit);
-      emit({ type: "done", result });
+      const result = await ask(q, controller.signal, emit, latency);
+      if (!res.destroyed && !res.writableEnded) {
+        const started = performance.now();
+        const serialized = JSON.stringify(result);
+        const serializationMs = Math.max(
+          0,
+          Math.round(performance.now() - started),
+        );
+        // Serialize the result once; duration is outside its evidence payload.
+        res.write(
+          `{"type":"done","result":${serialized},"serializationMs":${serializationMs}}\n`,
+        );
+      }
     } catch (error) {
-      emit({ type: "error", message: safe(error) });
+      emit({
+        type: "error",
+        turn: q.turn,
+        message: safe(error),
+        latency: latency.snapshot(
+          controller.signal.aborted ? "cancelled" : "error",
+        ),
+      });
     } finally {
       live.delete(q.turn);
       res.end();

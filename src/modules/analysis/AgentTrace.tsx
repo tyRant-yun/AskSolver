@@ -1,3 +1,4 @@
+import { AgentLatency } from "./AgentLatency";
 import type { ResearchTrace } from "../../../contracts/research-agent";
 import { CardText } from "./AgentCards";
 
@@ -96,6 +97,9 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
         仅记录本机操作与证据身份。教学引用不是 Solver
         计算结果；回执成功也不代表模型解释正确。
       </p>
+      {trace.latency && (
+        <AgentLatency latency={trace.latency} turn={trace.turn} />
+      )}
       {budget && (
         <div className="rl-trace-budget">
           <b>

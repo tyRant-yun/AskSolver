@@ -238,6 +238,7 @@ export async function readProvider(
   response: Response,
   config: AgentConfig,
   onText?: (text: string) => void,
+  onFrame?: () => void,
 ): Promise<ModelMessage> {
   let data: unknown;
   let streamError = false;
@@ -250,7 +251,12 @@ export async function readProvider(
     data =
       response.ok &&
       response.headers.get("content-type")?.includes("text/event-stream")
-        ? await readProviderStream(response, reasoningTransport(config), onText)
+        ? await readProviderStream(
+            response,
+            reasoningTransport(config),
+            onText,
+            onFrame,
+          )
         : await readJson(response);
   } catch (error) {
     if (!streaming || error instanceof AgentError) throw error;
@@ -272,6 +278,10 @@ export async function readProvider(
           prompt_tokens: n,
           input_tokens: n,
           completion_tokens: n,
+          prompt_cache_hit_tokens: n,
+          prompt_cache_miss_tokens: n,
+          prompt_tokens_details: z.object({ cached_tokens: n }).nullish(),
+          input_tokens_details: z.object({ cached_tokens: n }).nullish(),
           output_tokens: n,
           completion_tokens_details: z
             .object({ reasoning_tokens: n })
@@ -282,8 +292,15 @@ export async function readProvider(
     })
     .safeParse(data);
   const u = rawUsage.success ? rawUsage.data.usage : undefined;
+  const cacheHit =
+    u?.prompt_cache_hit_tokens ??
+    u?.prompt_tokens_details?.cached_tokens ??
+    u?.input_tokens_details?.cached_tokens;
+  const cacheMiss = u?.prompt_cache_miss_tokens;
   const usage: Usage = {
     input: u?.prompt_tokens ?? u?.input_tokens ?? null,
+    ...(cacheHit != null ? { cacheHit } : {}),
+    ...(cacheMiss != null ? { cacheMiss } : {}),
     completion: u?.completion_tokens ?? u?.output_tokens ?? null,
     reasoning:
       u?.completion_tokens_details?.reasoning_tokens ??

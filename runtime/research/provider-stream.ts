@@ -86,6 +86,7 @@ export async function readProviderStream(
   response: Response,
   protocol: "chat" | "responses",
   onText?: (text: string) => void,
+  onFrame?: () => void,
 ): Promise<unknown> {
   let content = "";
   function appendText(delta: string) {
@@ -98,6 +99,7 @@ export async function readProviderStream(
     // response.completed contains the canonical final output and usage.
     // Never treat output_text.done as a successful whole response.
     for await (const frame of frames(response)) {
+      onFrame?.();
       if (frame === "[DONE]") break;
       const item = z
         .object({
@@ -170,6 +172,7 @@ export async function readProviderStream(
     finish: string | null | undefined,
     usage: unknown;
   for await (const frame of frames(response)) {
+    onFrame?.();
     if (frame === "[DONE]") {
       if (
         !finish ||

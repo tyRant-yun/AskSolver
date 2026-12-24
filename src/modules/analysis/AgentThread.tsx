@@ -3,6 +3,7 @@ import { CardPicker, CardText, describeSelection } from "./AgentCards";
 import { AgentTrace } from "./AgentTrace";
 import { AgentResult } from "./AgentResult";
 import { AgentActivity } from "./AgentActivity";
+import { AgentLatency } from "./AgentLatency";
 import type { CardSelection } from "../../../contracts/research-agent";
 import { replan } from "./agent-client";
 import {
@@ -20,6 +21,7 @@ import {
 } from "../../../contracts/provider-reasoning";
 import {
   askAgent,
+  AgentResponseError,
   confirmAgent,
   rejectAgent,
   type Display,
@@ -147,6 +149,11 @@ export function AgentThread({
     persist();
   }, [turns]);
   const sequence = useRef(0);
+  const clientClock = useRef<{
+    id: number;
+    start: number;
+    firstDraftCommittedMs?: number;
+  } | null>(null);
   const pending = useRef<AbortController | null>(null);
   const preview = useRef<string | null>(null);
   const submitting = useRef(false);
@@ -186,6 +193,56 @@ export function AgentThread({
     },
     [],
   );
+  // DOM commit, not a GPU paint timer. A hidden/reset panel is not a visible draft.
+  useLayoutEffect(() => {
+    const clock = clientClock.current;
+    if (
+      !active ||
+      managing ||
+      factsVisible ||
+      !latest ||
+      clock?.id !== latest.id
+    )
+      return;
+    const elapsed = () =>
+      Math.max(0, Math.round(performance.now() - clock.start));
+    if (
+      latest.draft &&
+      !latest.outcome &&
+      log.current?.querySelector("[data-agent-draft]")?.getClientRects().length
+    )
+      clock.firstDraftCommittedMs ??= elapsed();
+    const client = latest.outcome?.trace?.latency?.client;
+    if (client && client.finalCommittedMs === undefined) {
+      const finalCommittedMs = elapsed();
+      const firstDraftCommittedMs = clock.firstDraftCommittedMs;
+      setTurns((items) =>
+        items.map((t) =>
+          t.id === latest.id && t.outcome?.trace?.latency
+            ? {
+                ...t,
+                outcome: {
+                  ...t.outcome,
+                  trace: {
+                    ...t.outcome.trace,
+                    latency: {
+                      ...t.outcome.trace.latency,
+                      client: {
+                        ...client,
+                        ...(firstDraftCommittedMs !== undefined
+                          ? { firstDraftCommittedMs }
+                          : {}),
+                        finalCommittedMs,
+                      },
+                    },
+                  },
+                },
+              }
+            : t,
+        ),
+      );
+    }
+  }, [active, managing, factsVisible, latest]);
   useLayoutEffect(() => {
     const list = log.current;
     if (!active || managing || !list || !latest || factsVisible) return;
@@ -278,6 +335,8 @@ export function AgentThread({
     const controller = new AbortController();
     pending.current = controller;
     const id = ++sequence.current;
+    const start = performance.now();
+    clientClock.current = { id, start };
     const source = providers[provider] + " · " + model.trim();
     const steps: string[] = [];
     setTurns((items) => [
@@ -324,6 +383,7 @@ export function AgentThread({
         (draft) => {
           if (!controller.signal.aborted) patch(id, { draft });
         },
+        start,
       );
       if (controller.signal.aborted) {
         if (outcome.proposal) release(outcome.proposal.id);
@@ -334,6 +394,9 @@ export function AgentThread({
     } catch (e) {
       if (!controller.signal.aborted)
         patch(id, {
+          ...(e instanceof AgentResponseError && e.latency
+            ? { errorLatency: e.latency }
+            : {}),
           error: e instanceof Error ? e.message : "未收到回答，请重试。",
         });
     } finally {
@@ -462,6 +525,7 @@ export function AgentThread({
             steps,
             outcome,
             error,
+            errorLatency,
             decision,
             activity,
             startedAt,
@@ -508,6 +572,7 @@ export function AgentThread({
                 )}
               </div>
               {outcome?.trace && <AgentTrace trace={outcome.trace} />}
+              {errorLatency && <AgentLatency latency={errorLatency} />}
               {!outcome && !error && startedAt !== undefined && activity ? (
                 <AgentActivity
                   activity={activity}

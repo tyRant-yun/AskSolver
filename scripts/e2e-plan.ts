@@ -3,6 +3,7 @@ import { resolve, relative, isAbsolute } from "node:path";
 
 export const currentJourneys = [
   "ui-layout",
+  "agent-latency",
   "af",
   "bot-review",
   "m1",
@@ -136,6 +137,12 @@ export function optionalJourneyTest(
   title: string,
   env: NodeJS.ProcessEnv,
 ) {
+  if (
+    name === "agent-latency" &&
+    title ===
+      "compact assistant reports model and DOM latency from a controlled streamed reply"
+  )
+    return env.VITE_COMPACT_TRIAL !== "1";
   if (name === "research-ux" && compactAssistantTitles.includes(title))
     return env.VITE_COMPACT_TRIAL !== "1";
   if (env.RIVERLINE_REQUIRE_REFERENCES === "1") return false;
@@ -174,6 +181,9 @@ export function classifyJourneyTest(test: JourneyTest) {
 }
 
 const requiredJourneyTitles: Record<string, readonly string[]> = {
+  "agent-latency": [
+    "compact assistant reports model and DOM latency from a controlled streamed reply",
+  ],
   "real-solver": [
     "Matrix opens exact combo frequencies and percentage trees include native overbets",
     "Range curves identify flop, turn and river from the queried node and render hole cards",
