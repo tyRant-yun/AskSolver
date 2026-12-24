@@ -115,3 +115,7 @@ flowchart LR
 | [AskSolver-Bot](https://github.com/tyRant-yun/AskSolver-Bot) | 练习对手、策略包及离线评测 |
 
 [开发启动](CONTRIBUTING.md) · [文档索引](docs/README.md) · [架构](docs/architecture.md) · [源码地图](docs/source-map.md) · [数据来源](docs/data-sources.md) · [AI 导航](llms.txt) · [报告问题](https://github.com/tyRant-yun/AskSolver/issues/new/choose)
+
+## 开源许可
+
+自研程序与原创工程文档采用 [AGPL-3.0-or-later](LICENSE)。第三方代码、数据、范围与品牌素材仍按各自许可处理，详见[许可范围与来源](LICENSE-SCOPE.md)。

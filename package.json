@@ -2,6 +2,7 @@
   "name": "asksolver",
   "version": "0.3.3",
   "private": true,
+  "license": "AGPL-3.0-or-later",
   "type": "module",
   "engines": {
     "node": ">=24.0.0"

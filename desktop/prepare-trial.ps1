@@ -41,7 +41,7 @@ Copy-Item desktop/compact-entry.py "$payload/compact-entry.py" -Force
 $env:RIVERLINE_TRIAL_PIN=@{pin=(Get-AssetProof "$payload/compact/manifest.json").sha256;adapter=(Get-AssetProof "$payload/compact-entry.py").sha256}|ConvertTo-Json -Compress
 $env:VITE_COMPACT_TRIAL='1'
 if($UpdateCode){
- foreach($name in 'JAVASCRIPT-NOTICES.txt','javascript-components.json'){
+ foreach($name in 'JAVASCRIPT-NOTICES.txt','javascript-components.json','LICENSE','LICENSE-SCOPE.md','CORRESPONDING-SOURCE.md'){
    if(Test-Path -LiteralPath "$payload/$name"){Remove-Item -LiteralPath "$payload/$name"}
  }
 }

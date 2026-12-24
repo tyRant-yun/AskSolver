@@ -9,6 +9,8 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "tests/solver/source-license.test.mjs":
+      "standard AGPL text is verbatim and every release notice binds the actual source pins",
     "tests/solver/contract.test.ts":
       "versioned JSON schemas match TS and the golden Rust command",
     "tests/solver/game-spec.test.ts":

@@ -7,6 +7,7 @@ import { isAbsolute, join, resolve } from "node:path";
 
 import {stageResident,stageStudy,stageEvaluation} from "./stage-resident.mjs";
 import {packagedInstallGuide} from "./install-guide-version.mjs";
+import {stageSourceNotices} from "./source-license.mjs";
 const target=process.argv[2];
 const original=process.argv[3]==="--original-product";
 const gpuSource=original&&process.argv[4]==="--resident-source"?process.argv[5]:undefined;
@@ -74,6 +75,7 @@ if(original){
   mkdirSync(join(target,"engines","rules"),{recursive:true});
   copyFileSync(resolve("engines/rules/helper.py"),join(target,"engines","rules","helper.py"));
 }
+if(original && process.env.RIVERLINE_TRIAL_PIN) stageSourceNotices(target);
 if(!bundled.size) throw Error("no verified JavaScript dependency inventory");
 const entries=[...bundled].map(root=>{
   const pkg=JSON.parse(readFileSync(join(root,"package.json"),"utf8"));
