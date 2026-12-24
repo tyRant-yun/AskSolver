@@ -8,7 +8,7 @@
 
 ## Windows x64
 
-[v0.3.4 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4) · [安装、校验与更新](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)。标准 EXE 为 64.00 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64-offline.exe)（358.67 MB）。已启用签名更新的 v0.2.2 可通过应用内提示升级。另附 [研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/asksolver-research-0.3.4.zip) 与 SHA256.txt。按[安装步骤](https://github.com/tyRant-yun/AskSolver/blob/v0.3.4/INSTALL-AGENT.md)可让本机 Agent 代为下载与校验。同一发行页附有签名票据与完整更新包。
+[v0.3.5 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.5) · [安装、校验与更新](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)。标准 EXE 为 67.83 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.5/AskSolver-0.3.5-win-x64-offline.exe)（362.50 MB）。已启用签名更新的 v0.2.2 可通过应用内提示升级。另附 [研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.5/asksolver-research-0.3.5.zip) 与 SHA256.txt。按[安装步骤](https://github.com/tyRant-yun/AskSolver/blob/v0.3.5/INSTALL-AGENT.md)可让本机 Agent 代为下载与校验。同一发行页附有签名票据、完整更新包和 v0.3.4 的签名差分（约 5.81 MiB）。
 
 ## 历史预览包 / Archived previews
 
@@ -29,7 +29,7 @@ Preview 2 and 3 retain their original website tags. For historical research, ver
 
 [中文首页](https://tyrant-yun.github.io/AskSolver/) · [English](https://tyrant-yun.github.io/AskSolver/en/)
 
-GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.3.4 来自 `05b2a41`，历史 v0.3.3 来自 `e759f8b`，历史 v0.3.2 来自 `1867551`，历史 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
+GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.3.5 来自 `419d493`，历史 v0.3.4 来自 `05b2a41`，历史 v0.3.3 来自 `e759f8b`，历史 v0.3.2 来自 `1867551`，历史 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
 
 ### 如何更新内容
 
