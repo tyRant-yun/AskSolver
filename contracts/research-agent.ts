@@ -72,6 +72,7 @@ export const cardSelection = z
 export type CardSelection = z.infer<typeof cardSelection>;
 export const askAgent = z.strictObject({
   config: agentConfig,
+  fixedReasoning: z.literal(true).optional(),
   selection: cardSelection.optional(),
   focus: researchFocus.nullable(),
   question: z.string().trim().min(1).max(2000),
@@ -80,7 +81,9 @@ export const askAgent = z.strictObject({
   memory: z.string().max(3000).optional(),
   digest: z.string().max(5500).optional(),
   turn: z.uuid(),
-});
+}).refine(
+  (q) => !q.fixedReasoning || (!!q.config.reasoning && q.config.reasoning !== "default"),
+);
 export const proposal = z.object({
   scenario: z.string().max(16).optional(),
   id: z.uuid(),

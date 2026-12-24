@@ -18,7 +18,11 @@ export type Usage = {
   cacheMiss?: number | null;
 };
 // Deterministic, bounded routing: never spend an extra model call on classifying the request.
-export function routeResearch(config: AgentConfig, question: string) {
+export function routeResearch(
+  config: AgentConfig,
+  question: string,
+  fixedReasoning = false,
+) {
   const profile = config.researchBudget ?? "legacy";
   const effective: keyof typeof researchBudgetLimits =
     profile !== "auto"
@@ -33,9 +37,10 @@ export function routeResearch(config: AgentConfig, question: string) {
           ? "standard"
           : "quick";
   let applied = config.reasoning;
-  // Auto may reduce a selected ceiling, never enable reasoning or silently increase it.
+  // Auto may reduce a profile ceiling, never a manual per-turn effort.
   if (
     profile === "auto" &&
+    !fixedReasoning &&
     applied &&
     applied !== "none" &&
     applied !== "default" &&
@@ -67,9 +72,10 @@ export function turnBudget(
   question: string,
   clock = () => performance.now(),
   change?: (text: string) => void,
+  fixedReasoning = false,
 ) {
   const start = clock();
-  const route = routeResearch(config, question);
+  const route = routeResearch(config, question, fixedReasoning);
   const provider = reasoningBudget(route.config);
   const limit = researchBudgetLimits[route.effective];
   const maxElapsed = Math.min(limit.elapsed, provider.turnMs);

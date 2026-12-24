@@ -43,6 +43,7 @@ import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { turnBudget } from "./turn-budget.ts";
+import { localFactAnswer } from "./local-fact.ts";
 
 export type LocalView = {
   focus: ResearchFocus | null;
@@ -202,6 +203,7 @@ export function embeddedAgent(
       q.question,
       () => performance.now(),
       (text) => emit({ type: "progress", text }),
+      q.fixedReasoning,
     );
     let layoutDecision: ResearchTrace["layoutDecision"];
     let endFinalize: ReturnType<typeof latency.begin> | undefined;
@@ -392,6 +394,22 @@ export function embeddedAgent(
       }
     }
     check();
+    const localAnswer =
+      first?.ok && current && initialRevision && !budget.reason()
+        ? localFactAnswer(q, current, initialRevision)
+        : undefined;
+    if (localAnswer) {
+      endContext();
+      endFinalize = latency.begin("finalize");
+      activity({ phase: "verifying" });
+      return {
+        answer: localAnswer,
+        context: [
+          "提问时 " + text(q.focus), "结束位置 " + text(local.focus),
+        ].join("\n"),
+        trace: snapshot(),
+      };
+    }
     const initialCharts = evidenceCards();
     let initialVerified: string | undefined;
     if (current && first?.ok) {
