@@ -218,3 +218,23 @@ reported as handCardFacts (no full-range card-fact expansion); a hand-class
 selection in view.current uses the same contract. Do not infer unlisted
 combinations or substitute a suit. Missing optional fields in older clients
 mean that this semantic evidence is unavailable, not that the hand has no draw.
+
+Metric evidence (v1): node.inspect and view.current carry optional metricFacts
+for the study's actual action menu and evaluation. toCbb and toBb are recorded
+street-total-to amounts, not extra chips invested; a call's amount is not
+encoded in that menu and remains null. This projection does not invent missing
+stack or pot-fraction information. A known half NashConv in cbb is expressed
+in bb and as percent of the authenticated study root pot, not a descendant pot.
+The source, scope, mode, audit and target status remain distinct. It is never a
+per-combo EV error bound.
+
+combo.inspect and the physical-combo current view expose optional comboMetricFacts.
+These identify the positive support of the stored (possibly decoded) strategy,
+show local action EV differences with subsequent policies fixed, and do not
+prove what a new response or policy would do. Derived lock results include signed
+targetErrorPp (onReference minus target, original weights), strategyDeltaPp
+(onReference minus reference), reweightingDeltaPp (achieved minus onReference),
+and actualDeltaPp (achieved minus reference). The target's tolerance is not
+invented. An unlocked metric is a re-evaluation of the same derived strategy
+without the constraint, not a fresh unrestricted solve. Missing numbers remain
+null; the matching historical examples are not live evidence.

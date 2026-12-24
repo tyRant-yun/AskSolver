@@ -8,7 +8,7 @@ export function comboCards(value: string): [string, string] | null {
   const b = value[2].toUpperCase() + value[3].toLowerCase();
   return a === b ? null : [a, b];
 }
-const validVector = (
+export const validVector = (
   v: number[] | null | undefined,
   n: number,
 ): v is number[] =>

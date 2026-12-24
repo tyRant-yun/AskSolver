@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { studyNode } from "../../contracts/solver/offline-study.ts";
 import { domainAssumptions } from "../../contracts/research-assumptions.ts";
+import { nodeMetricFacts, comboMetricFacts } from "../../contracts/research-metric-facts.ts";
+import { lockTargetDeltas } from "./metric-facts.ts";
 import type {
   ResearchOperation,
   ResearchReply,
@@ -66,6 +68,7 @@ const decision = z.object({
   strategy: z.number().array().nullable(),
   actionEv: z.number().nullable().array().nullable(),
   ev: z.number().nullable(),
+  comboMetricFacts: comboMetricFacts.nullish(),
 });
 const attribution = z.object({
   totalEv: z.number(),
@@ -106,6 +109,8 @@ export function comboMetrics(raw: unknown, parts?: unknown) {
           ? ""
           : " · 动作 EV " + value(actionEv[i]) + " bb"),
     );
+  const metrics = data.data.comboMetricFacts;
+  if (metrics) lines.push("存档策略类型：" + metrics.kind + "；支持动作EV极差（固定后续策略，并非全局误差界）：" + value(metrics.supportedActionEvSpreadBb) + " bb");
   if (parts) {
     const { totalEv, parts: rows } = attribution.parse(parts);
     lines.push("按首个动作和终局拆分 · 加权合计 " + value(totalEv) + " bb");
@@ -218,6 +223,7 @@ export function extraFigures(answer: string, sources: unknown[]) {
 export function lockMetrics(data: z.infer<typeof quality>) {
   const lines: string[] = [];
   for (const t of data.targets.slice(0, 4)) {
+    const d = lockTargetDeltas(t);
     lines.push(
       action(t.action) +
         " · 原频率 " +
@@ -231,15 +237,17 @@ export function lockMetrics(data: z.infer<typeof quality>) {
         (t.achieved === null
           ? ""
           : "（相对原频率 " +
-            delta(100 * (t.achieved - t.reference)) +
+            delta(d.actualDeltaPp!) +
             " pp）"),
     );
+    if (d.targetErrorPp !== null)
+      lines.push("原权重下与目标差：" + delta(d.targetErrorPp) + " pp");
     if (t.onReference !== null && t.achieved !== null)
       lines.push(
         "先换策略（固定原权重）" +
-          delta(100 * (t.onReference - t.reference)) +
+          delta(d.strategyDeltaPp!) +
           " pp，再换到达权重（固定新策略）" +
-          delta(100 * (t.achieved - t.onReference)) +
+          delta(d.reweightingDeltaPp!) +
           " pp",
       );
   }
@@ -307,6 +315,7 @@ export async function resultReview(
   const assumptions = z
     .object({ assumptions: domainAssumptions.optional() })
     .parse(raw).assumptions;
+  const metrics = z.object({metricFacts:nodeMetricFacts.optional()}).parse(raw).metricFacts;
   const lines = [
     node.board.join(" ") +
       " · 底池 " +
@@ -365,6 +374,7 @@ export async function resultReview(
     studyId,
     source: reference.parse(source),
     assumptions: assumptions ?? null,
+    metricFacts: metrics,
     referenceComparison: shown.referenceComparison,
     verified: lines.join("\n"),
   };

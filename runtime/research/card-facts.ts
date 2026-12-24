@@ -1,4 +1,8 @@
 import {
+  nodeMetricFacts,
+  comboMetricFacts,
+} from "../../contracts/research-metric-facts.ts";
+import {
   cardFacts,
   handCardFacts,
   type CardFacts,
@@ -113,8 +117,62 @@ export function retainedCardFacts(data: unknown) {
   const hand = handCardFacts.safeParse(
     source.handCardFacts ?? facts?.handCardFacts,
   );
-  if (!parsed.success && !hand.success) return {};
+  const node = source.node as Record<string, unknown> | undefined;
+  const metric = nodeMetricFacts.safeParse(
+    source.metricFacts ?? facts?.metricFacts ?? node?.metricFacts,
+  );
+  const comboMetric = comboMetricFacts.safeParse(
+    source.comboMetricFacts ?? facts?.comboMetricFacts,
+  );
+  if (
+    !parsed.success &&
+    !hand.success &&
+    !metric.success &&
+    !comboMetric.success
+  )
+    return {};
+  const metricBlock = {
+    ...(metric.success ? { retainedNodeMetricFacts: metric.data } : {}),
+    ...(comboMetric.success
+      ? { retainedComboMetricFacts: comboMetric.data }
+      : {}),
+  };
+  // Very large action menus must not defeat the bounded model-input contract.
+  // Keep the global quality and support summary, explicitly not the whole menu.
+  const retainedMetrics =
+    JSON.stringify(metricBlock).length <= 20000
+      ? metricBlock
+      : {
+          ...(metric.success
+            ? {
+                retainedNodeMetricSummary: {
+                  version: metric.data.version,
+                  quality: metric.data.quality,
+                  actionCount: metric.data.actions.length,
+                  actionsOmitted: true,
+                },
+              }
+            : {}),
+          ...(comboMetric.success
+            ? {
+                retainedComboMetricSummary: {
+                  version: comboMetric.data.version,
+                  kind: comboMetric.data.kind,
+                  scope: comboMetric.data.scope,
+                  encoding: comboMetric.data.encoding,
+                  positiveSupportIndices:
+                    comboMetric.data.positiveSupportIndices,
+                  supportedActionEvSpreadBb:
+                    comboMetric.data.supportedActionEvSpreadBb,
+                  currentComboEvBb: comboMetric.data.currentComboEvBb,
+                  actionCount: comboMetric.data.actions.length,
+                  actionsOmitted: true,
+                },
+              }
+            : {}),
+        };
   return {
+    ...retainedMetrics,
     ...(parsed.success ? { retainedCardFacts: parsed.data } : {}),
     ...(hand.success ? { retainedHandCardFacts: hand.data } : {}),
     cardFactsEvidence:
