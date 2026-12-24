@@ -88,9 +88,12 @@ export function TrialLibrary({
         });
         note("已导出至 " + result.folder);
       } else if (action === "recover") {
-        await residentRequest({...key,op:"recover"});
+        const result=await residentRequest<{study?:string}>({...key,op:"recover"});
         setGpu(await residentRequest<ResidentCatalog>({op:"catalog"}));
-        note("策略已校验，可进入研究。");
+        if(result.study){
+          set(await call("list"));offline.reload();
+          note("完整研究已恢复并登记。");
+        }else note(a.recoveryKind==="frozen-policy"?"冻结策略已恢复。可进入研究再生成 Full，无需重新训练。":"策略已校验，可进入研究。");
       } else {
         await residentRequest({
           ...key,
@@ -308,15 +311,19 @@ export function TrialLibrary({
                 {a.saved?.name || "翻牌研究 · " + a.board.join(" ")}
               </strong>
               <span>
-                GPU · {a.algorithm} · {a.rounds} 轮
+                GPU · {a.algorithm} · {a.pending ? "待校验" : a.rounds + " 轮"}
               </span>
             </div>
             <div className="cs-row">
               <Board cards={a.board} small />
               {a.pending ? (
                 <>
-                  <span>已保存策略，等待校验</span>
-                  <button disabled={busy || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>重新校验</button>
+                  <span title={a.recoveryCode==="save-timeout"?"保存阶段超时":a.recoveryCode==="save-rejected"?"保存校验失败":a.recoveryCode==="save-io"?"文件写入异常":a.recoveryCode==="product-publication"?"登记前校验未通过":undefined}>{a.recoveryKind==="quarantined-full"?"Full 候选已隔离":
+                    a.recoveryKind==="frozen-policy"?"Full 保存失败 · 已保留策略":
+                    a.recoveryKind?"Full 已保留 · 等待登记":"已保存策略，等待校验"} · {size(a.archiveBytes)}</span>
+                  {a.recoveryKind!=="quarantined-full"&&<button disabled={busy || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>
+                    {a.recoveryKind==="frozen-policy"?"恢复策略":"重新校验"}
+                  </button>}
                 </>
               ) : editing === a.id ? (
                 <>

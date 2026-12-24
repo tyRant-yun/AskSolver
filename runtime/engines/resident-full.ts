@@ -15,18 +15,21 @@ import {
 } from "../analysis/managed-studies.ts";
 import { StudyStream } from "./study-stream.ts";
 import type { StudyHost } from "./resident-evaluation.ts";
+import type { FullRecoveryRecord } from "./resident-recovery.ts";
 import { dcfr } from "./resident-adapter.ts";
 
 const count = z.number().int().positive();
 const bytes = z.number().int().nonnegative();
 const pair = z.tuple([z.number().finite(), z.number().finite()]);
-const quality = z.object({
+export const physicalQuality = z.object({
   method: z.literal("physical-fp64/1"),
   evBb: pair,
   brBb: pair,
   nashConvBb: z.number().finite(),
   halfPct: z.number().finite().nonnegative(),
 });
+const quality = physicalQuality;
+const targetResult = z.boolean().nullable().optional();
 const phase = z.object({
   samples: count,
   owned: count,
@@ -48,6 +51,7 @@ export const fullFields = {
   ...fullPlan,
   policyExport: z.literal("gpu-direct-full/1"),
   quality,
+  qualityTargetMet: targetResult,
   archiveVerified: z.boolean(),
   residency: z.object({ training: phase, export: phase }),
   study: z.object({
@@ -59,6 +63,7 @@ export const fullFields = {
     archiveBytes: count,
     encoderSha256: studyDigest,
     quality,
+    qualityTargetMet: targetResult,
     workers: count.max(16),
     archiveVerified: z.boolean(),
     gpuMaxDeltaBb: z.number().nonnegative().lt(0.0002),
@@ -117,7 +122,10 @@ export function verifyDirect(raw: unknown, target: number | undefined) {
     !isDeepStrictEqual(s.quality, r.quality) ||
     delta >= 0.0002 ||
     Math.abs(delta - s.gpuMaxDeltaBb) > 1e-12 ||
-    (target !== undefined && r.quality.halfPct > target)
+    (r.qualityTargetMet === undefined
+      ? target !== undefined && r.quality.halfPct > target // legacy receipt
+      : r.qualityTargetMet !== (target === undefined ? null : r.quality.halfPct <= target) ||
+        s.qualityTargetMet !== r.qualityTargetMet)
   )
     throw Error("CUDA_FULL_INVALID");
   return r;
@@ -133,6 +141,7 @@ const fullMeta = studyMeta.extend({
     encoderSha256: studyDigest,
     quality,
     targetHalfPct: z.number().nullable(),
+    qualityTargetMet: targetResult,
     trainingLayout: z.object({}).passthrough(),
   }),
 });
@@ -187,7 +196,7 @@ export async function publishFull(
     archive,
     manifestSha256,
     label: "GPU",
-  });
+  },600_000);
   const title = "GPU 翻牌研究";
   try {
     const meta = await reader.request(fullMeta, { op: "meta" });
@@ -206,6 +215,7 @@ export async function publishFull(
       !isDeepStrictEqual(p.quality, r.quality) ||
       !isDeepStrictEqual(p.trainingLayout, layout) ||
       p.targetHalfPct !== (target ?? null) ||
+      (r.qualityTargetMet !== undefined && p.qualityTargetMet !== r.qualityTargetMet) ||
       root.gameId !== meta.gameId ||
       root.path.length ||
       root.kind !== "decision" ||
@@ -228,8 +238,8 @@ export async function publishFull(
         scoreSource: "physical",
         halfCbb: (p.quality.halfPct * pot) / 100,
         targetCbb: target === undefined ? undefined : (target * pot) / 100,
-        targetMet: target === undefined ? undefined : true,
-        stop: target === undefined ? "rounds" : "target",
+        targetMet: target === undefined ? undefined : r.quality.halfPct <= target,
+        stop: target !== undefined && r.quality.halfPct <= target ? "target" : "rounds",
       },
       title,
     );
@@ -249,4 +259,41 @@ export async function publishFull(
     peak: r.memory.local_peak,
     archiveBytes: r.study.archiveBytes,
   };
+}
+
+// A recovered worker receipt does not contain a successful Direct result. Read
+// authoritative provenance and root from the retained bytes before registration;
+// do not invent the absent training/encoder statistics.
+export async function publishRecoveredFull(lib:FullLibrary,archive:string,r:FullRecoveryRecord,alreadyRegistered=false){
+  const c=r.context,q=r.quality;
+  if((r.kind!=="verified-full"&&r.kind!=="completed-full")||!r.contextVerified||!q||
+    Math.abs(q.halfPct-(5000*q.nashConvBb)/c.pot)>1e-8 ||
+    r.qualityTargetMet !== (c.target===null?null:q.halfPct<=c.target))
+    throw Error("CUDA_RECOVERY_INVALID");
+  lib.catalog.ensureWritable();
+  const reader=new StudyStream(lib.host,{archive,manifestSha256:r.manifestSha256,label:"GPU"},600_000);
+  try{
+    const meta=await reader.request(fullMeta,{op:"meta"}),p=meta.provenance;
+    const root=await reader.request(studyNode,{op:"node",path:[]});
+    if(regular(archive)!==r.archiveBytes||p.inputSha256!==c.inputSha256||
+       p.buildSha256!==c.buildSha256||p.encoderSha256!==c.encoderSha256||
+       p.algorithm!==dcfr||p.nodes!==c.nodes||!p.rounds||p.rounds>c.limit||
+       !isDeepStrictEqual(p.trainingLayout,c.trainingLayout)||
+       !isDeepStrictEqual(p.quality,q)||p.targetHalfPct!==c.target||
+       p.qualityTargetMet!==r.qualityTargetMet||p.manifestSha256!==undefined||
+       root.gameId!==meta.gameId||root.path.length||root.kind!=="decision"||!root.actions.length||
+       !isDeepStrictEqual(root.board,c.board)||!isDeepStrictEqual(meta.game.board,c.board))
+      throw Error("CUDA_RECOVERY_INVALID");
+    await reader.close();
+    if(!alreadyRegistered)lib.catalog.publishGpu(c.id,{
+       pipeline:"gpu-direct-full/1",mode:"full",manifestSha256:r.manifestSha256,gameId:meta.gameId,
+       nodes:c.nodes,archiveBytes:r.archiveBytes,encoderSha256:c.encoderSha256,quality:q,
+       board:root.board,source:"GPU",pot:c.pot,inputSha256:c.inputSha256,buildSha256:c.buildSha256,
+       rounds:p.rounds,trainingLayout:p.trainingLayout,scoreSource:"physical",
+       halfCbb:q.halfPct*c.pot/100,targetCbb:c.target===null?undefined:c.target*c.pot/100,
+       targetMet:r.qualityTargetMet??undefined,stop:r.qualityTargetMet===true?"target":"rounds",
+       archiveVerified:r.archiveByteVerified,archiveSemanticVerified:false,recovered:true,
+    },"GPU 恢复研究");
+  }finally{await reader.close();}
+  return {study:r.manifestSha256};
 }
