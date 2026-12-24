@@ -271,7 +271,9 @@ export async function runAgent(
   execute: Execute,
   signal: AbortSignal,
   send = fetch,
-  budget: TurnBudget = turnBudget(q.config, q.question),
+  budget: TurnBudget = turnBudget(
+    q.config, q.question, undefined, undefined, q.fixedReasoning,
+  ),
   rejected: RejectedTool = () => undefined,
   activity: (value: ResearchActivity) => void = () => undefined,
   draft: (text: string) => void = () => undefined,
