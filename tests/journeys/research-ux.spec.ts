@@ -654,3 +654,41 @@ browserTest(
     await expect.poll(width).toBe(originalWidth);
   },
 );
+browserTest("CPU progress is bound to its own job even when an unrelated late reply arrives", async ({ page }) => {
+  browserTest.skip(process.env.VITE_COMPACT_TRIAL !== "1", "Requires compact production build");
+  const idA="aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa",idB="bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const digestA="a".repeat(64),digestB="b".repeat(64);
+  const requests: { id?:string; owner?:string }[]=[];
+  let running=false,polls=0;
+  await page.route("**/api/compact",async route=>{
+    const q=JSON.parse(route.request().postData()??"{}");
+    let response: unknown;
+    if(q.action==="list") response={entries:[],threads:1,home:"fixture",cap:1,revision:"fixture"};
+    else if(q.action==="plan") response={stage:"planned",id:idA,plan:{nodes:17,ram:1,room:2,estimate:1,disk:1,blocked:[]}};
+    else if(q.action==="run"){
+      running=true;
+      response={stage:"running",id:idA,name:"A"};
+    }else if(q.action==="status"){
+      requests.push({id:q.id,owner:q.owner});
+      if(!running) response={stage:"idle"};
+      else {
+        polls++;
+        if(polls===1 || !q.id) response={stage:"saved",id:idB,key:digestB,name:"B"};
+        else if(polls===2) {
+          await route.fulfill({status:503,contentType:"application/json",body:JSON.stringify({message:"temporary transport failure"})});
+          return;
+        } else response={stage:"saved",id:idA,key:digestA,name:"A"};
+      }
+    }else response={stage:"idle"};
+    await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(response)});
+  });
+  await page.goto("/solver/real?new=1");
+  await page.getByRole("tab",{name:"计算",exact:true}).click();
+  await page.getByRole("button",{name:"预检资源",exact:true}).click();
+  await page.getByRole("button",{name:"开始分析并保存",exact:true}).click();
+  await expect(page).toHaveURL(new RegExp(digestA),{timeout:15000});
+  expect(requests[0]).toEqual({id:undefined,owner:"desktop"});
+  expect(requests.slice(1)).toEqual([
+    {id:idA,owner:"desktop"},{id:idA,owner:"desktop"},{id:idA,owner:"desktop"},
+  ]);
+});
