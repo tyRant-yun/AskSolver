@@ -70,8 +70,11 @@ export function bindEvidence(
       });
       expect(a, ref(q));
       expect(ref(node), { studyId: a.studyId, path: a.path });
-      if (operation === "range.report" && q.hand !== undefined &&
-          readObject(r.handCardFacts).hand !== q.hand)
+      if (
+        operation === "range.report" &&
+        q.hand !== undefined &&
+        readObject(r.handCardFacts).hand !== q.hand
+      )
         throw problem("EVIDENCE_MISMATCH", "Hand class evidence mismatch");
       return [a];
     }
@@ -158,7 +161,7 @@ export function bindEvidence(
 export function evidenceTrace(turn: string, clock = Date.now) {
   const events: ResearchTrace["events"] = [];
   function record(
-    operation: ResearchOperation,
+    operation: ResearchOperation | "tool.unknown",
     started: number,
     reply: ResearchReply,
     refs: EvidenceRef[],

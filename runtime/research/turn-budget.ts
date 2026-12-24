@@ -83,6 +83,7 @@ export function turnBudget(
     local = 0,
     reused = 0,
     omitted = 0,
+    rejected = 0,
     charged = 0,
     input = 0,
     completion = 0,
@@ -196,6 +197,7 @@ export function turnBudget(
       localReads: local,
       reusedReads: reused,
       omittedReceipts: omitted,
+      ...(rejected ? { rejectedToolAttempts: rejected } : {}),
       elapsedMs: Math.max(0, Math.floor(clock() - start)),
       inputTokens: knownInput ? input : null,
       completionTokens: knownCompletion ? completion : null,
@@ -220,6 +222,9 @@ export function turnBudget(
     traceOmitted() {
       omitted++;
     },
+    rejectedAttempt() {
+      rejected++;
+    },
     reused() {
       reused++;
     },
@@ -228,6 +233,9 @@ export function turnBudget(
     },
     fallback,
     receipt,
+    get hasVerified() {
+      return operations.size > 0;
+    },
     get synthesis() {
       return synthesis;
     },

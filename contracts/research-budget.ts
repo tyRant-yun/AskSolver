@@ -22,6 +22,8 @@ export const turnBudgetReceipt = z.strictObject({
   localReads: z.number().int().nonnegative(),
   reusedReads: z.number().int().nonnegative(),
   omittedReceipts: z.number().int().nonnegative(),
+  // Attempts excluded by the semantic limit or forbidden final/review mode.
+  rejectedToolAttempts: z.number().int().nonnegative().optional(),
   elapsedMs: z.number().int().nonnegative(),
   inputTokens: z.number().int().nonnegative().nullable(),
   completionTokens: z.number().int().nonnegative().nullable(),

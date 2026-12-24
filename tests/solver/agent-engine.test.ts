@@ -174,7 +174,7 @@ test("OpenAI receives current evidence, refuses invented writes, and forwards va
         });
       assert.equal(messages[4].reasoning_content, undefined);
       for (const m of messages.slice(5, 8))
-        assert.match(m.content ?? "", /UNKNOWN_TOOL/);
+        assert.match(m.content ?? "", /INFORMATION_RESTRICTED/);
       for (const m of messages.slice(8, 11))
         assert.match(m.content ?? "", /INVALID_INPUT/);
       return reply({ content: "等待确认" });
