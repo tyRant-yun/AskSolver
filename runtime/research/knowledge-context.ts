@@ -27,7 +27,10 @@ type Context = {
   jobComparison?: boolean;
 };
 type Route =
-  | { kind: "skip"; reason: "opt-out" | "direct" | "unrelated" }
+  | {
+      kind: "skip";
+      reason: "opt-out" | "direct" | "unrelated" | "ambiguous-unit";
+    }
   | { kind: "explicit" | "reasoning"; topics: TheoryTopic[] };
 
 const explicit =
@@ -79,8 +82,7 @@ function matched(question: string) {
     .filter(([, pattern]) => pattern.test(question))
     .map(([topic]) => topic);
 }
-function priorQuestion(context: Context) {
-  const last = context.history?.at(-1);
+function priorQuestion(context: Context, last = context.history?.at(-1)) {
   if (context.selection || !last) return "";
   // The old focus string is only an invalidation hint, never solver evidence.
   // Switching study/path/seat/hand outside chat invalidates inherited intent.
@@ -105,6 +107,104 @@ function priorQuestion(context: Context) {
   }
   return last.question;
 }
+// Percent of pot is an amount; an action percentage is a probability;
+// percentage points change a probability. The numeric value itself says
+// nothing about its unit (100% pot is not a pure policy).
+type PercentUnit = "pot" | "frequency" | "points";
+const percent = /\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)/i;
+const points = /百分点|\bpp\b|\d\s*pp\b|percentage[ -]points?/i;
+const potAmount =
+  /\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)\s*(?:的\s*)?(?:底池|pot\b|of\s+(?:the\s+)?pot\b)|(?:下注尺度|下注大小|下注额|下注金额|bet size|sizing)\s*(?:为|到|改成|换成|调整为|是|to|of|at)?\s*\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)/i;
+const frequencyAmount =
+  /(?:频率|概率|弃牌率|跟注率|下注率|加注率|防守率|frequency|probability|action mix|fold rate|call rate|bet rate)\s*(?:为|到|改成|换成|调整为|是|提高到|降到|to|of|at|is)?\s*\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)|\d+(?:[.,]\d+)?\s*(?:[%％]|percent\b)\s*(?:的?频率|的?概率|都|总是|始终|选择|选小注|选大注|of\s+(?:the\s+)?time|frequency|probability)|全频|纯策略|纯化|pure strategy|always (?:bet|call|check|fold|raise)/i;
+const sizeSubject =
+  /尺度|下注大小|下注金额|底池比例|\bsizing\b|bet size|pot size|pot fraction/i;
+const frequencySubject =
+  /混合|无差异|正概率|纯策略|纯化|频率简化|全频|(?:行动|下注|跟注|弃牌|小注|大注|策略|组合)?频率|动作概率|弃牌率|跟注率|下注率|加注率|防守率|fold rate|call rate|bet rate|mixing|indifference|action (?:probability|frequency)|frequency|of the time|pure strategy/i;
+function percentUnits(q: string, subjectOnly = false): PercentUnit[] {
+  const units: PercentUnit[] = [];
+  if (points.test(q)) units.push("points");
+  if (potAmount.test(q)) units.push("pot");
+  if (frequencyAmount.test(q) && !units.includes("points"))
+    units.push("frequency");
+  // A named subject can disambiguate a number even when not adjacent.
+  // Do not infer the unit of an output question from its input amount:
+  // "100% pot, what is frequency?" still explicitly changes the bet size.
+  if (!units.length && (subjectOnly || percent.test(q))) {
+    if (sizeSubject.test(q)) units.push("pot");
+    if (frequencySubject.test(q)) units.push("frequency");
+  }
+  return units;
+}
+function previousPercentUnit(context: Context): PercentUnit | undefined {
+  for (const turn of [...(context.history ?? [])].reverse()) {
+    const q = priorQuestion(context, turn);
+    if (!q) return undefined;
+    const units = percentUnits(q, true);
+    if (units.length) return units.length === 1 ? units[0] : undefined;
+    // Continue only through a bare follow-up, not a topic change.
+    if (
+      !/^(?:那|那么|所以|然后|再|如果|假设|换成|改成|为什么|为何|what if|why|then|and|\d)/i.test(
+        q,
+      ) ||
+      matched(q).some((topic) => topic !== "ev")
+    )
+      return undefined;
+    if (
+      !percent.test(q) &&
+      !/^(?:那|那么|所以)?\s*(?:为什么|为何|why|then)[？?]?$/i.test(q)
+    )
+      return undefined;
+  }
+}
+function unitTopics(
+  units: PercentUnit[],
+  q: string,
+  prior: string,
+  current: TheoryTopic[],
+): TheoryTopic[] {
+  if (units.length > 1) {
+    return [
+      ...new Set(
+        units.map((unit) =>
+          unit === "pot"
+            ? ("sizing" as const)
+            : unit === "frequency"
+              ? ("mixing" as const)
+              : ("node-lock" as const),
+        ),
+      ),
+    ].slice(0, 2);
+  }
+  if (units[0] === "pot")
+    return ["sizing", ...(current.includes("ev") ? ["ev" as const] : [])];
+  if (units[0] === "frequency") {
+    const context = q + " " + prior;
+    if (
+      /总频率|总体|整体|对手.{0,8}(?:弃牌率|跟注率|下注率|加注率)|aggregate|opponent.{0,12}(?:fold rate|call rate|frequency)/i.test(
+        context,
+      ) &&
+      !/单手|这个组合|该组合|每手|specific combo|individual hand/i.test(context)
+    )
+      return ["node-lock", "ev"];
+    return ["mixing", "ev"];
+  }
+  if (units[0] === "points") {
+    const context = q + " " + prior;
+    if (
+      /单手|这个组合|该组合|每手|specific combo|individual hand/i.test(context)
+    )
+      return ["mixing", "ev"];
+    if (
+      /总频率|总体|整体|范围|对手|弃牌率|锁定|零偏差|同窗|重算|原档|aggregate|opponent|fold rate|node.?lock|zero.delta/i.test(
+        context,
+      )
+    )
+      return ["node-lock", "ev"];
+    return ["ev"];
+  }
+  return [];
+}
 function defaults(panel?: string): TheoryTopic[] {
   if (panel === "ev") return ["ev", "realization"];
   if (panel?.includes("range")) return ["reach", "mixing"];
@@ -116,8 +216,24 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
   if (optOut.test(q) || onlyNumbers.test(q))
     return { kind: "skip", reason: "opt-out" };
   const current = matched(q);
-  if (explicit.test(q))
-    return { kind: "explicit", topics: current.slice(0, 2) };
+  const prior = priorQuestion(context);
+  const units = percentUnits(q);
+  const inheritedUnit =
+    !units.length && percent.test(q) ? previousPercentUnit(context) : undefined;
+  const resolvedUnits = units.length
+    ? units
+    : inheritedUnit
+      ? [inheritedUnit]
+      : [];
+  const unitSelection = unitTopics(resolvedUnits, q, prior, current);
+  if (explicit.test(q)) {
+    if (percent.test(q) && !resolvedUnits.length)
+      return { kind: "skip", reason: "ambiguous-unit" };
+    return {
+      kind: "explicit",
+      topics: (unitSelection.length ? unitSelection : current).slice(0, 2),
+    };
+  }
   // A read/display request is not a theoretical explanation. A mixed request
   // ("打开这个节点并解释原因") still contains a reasoning clause.
   const reason =
@@ -127,9 +243,15 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
       !/为什么|为何|原因|解释|分析|原理|why|explain|reason/i.test(q)
     );
   const scenario =
-    hypothetical.test(q) &&
+    (hypothetical.test(q) ||
+      (percent.test(q) &&
+        /^(?:那|那么|再|然后|then|and)?\s*\d+(?:[.,]\d+)?\s*(?:[%％]|percent)/i.test(
+          q,
+        ))) &&
     (!numericRead.test(q) ||
-      /如果|假如|假设|反事实|what if|suppose|counterfactual/i.test(q)) &&
+      /如果|假如|假设|换成|改成|反事实|what if|suppose|counterfactual/i.test(
+        q,
+      )) &&
     (!navigation.test(q) || reason) &&
     /[？?]|呢[。！!]?\s*$|如果|假设|反事实|能否|能不能|假如|是不是|会不会|what if|suppose|counterfactual/i.test(
       q,
@@ -142,7 +264,8 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
       reason:
         numericRead.test(q) || navigation.test(q) ? "direct" : "unrelated",
     };
-  const prior = priorQuestion(context);
+  if (scenario && percent.test(q) && !resolvedUnits.length)
+    return { kind: "skip", reason: "ambiguous-unit" };
   const preceding = matched(prior);
   const grounded = !!(
     context.focus ||
@@ -156,7 +279,12 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
       q,
     );
   const inherited = followUp && !context.selection ? preceding : [];
-  if (!current.length && !grounded && !inherited.length)
+  if (
+    !current.length &&
+    !grounded &&
+    !inherited.length &&
+    !unitSelection.length
+  )
     return { kind: "skip", reason: "unrelated" };
   let selected = current.length
     ? current
@@ -170,8 +298,7 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
     )
   )
     selected = ["reach", "ev"];
-  if (scenario && /(?:100\s*%|全频|纯策略|全选)/i.test(q))
-    selected = ["mixing", "ev"];
+  if (unitSelection.length) selected = unitSelection;
   if (/底池赔率|跟注赔率|盈亏平衡|pot odds/i.test(q))
     selected = [
       "pot-odds",
@@ -179,7 +306,7 @@ export function knowledgeRoute(question: string, context: Context = {}): Route {
     ];
   if (/未建|树外尺度|off-tree/i.test(q) && !context.resultJobId)
     selected = ["sizing", ...(current.includes("ev") ? ["ev" as const] : [])];
-  if (context.resultJobId && !current.length)
+  if (context.resultJobId && !current.length && !unitSelection.length)
     selected = context.jobComparison ? ["node-lock", "ev"] : ["ev", "mixing"];
   // For short action-EV comparisons, use both action frequency and precision
   // boundaries where appropriate, not all matched words.
@@ -224,12 +351,18 @@ export function knowledgeContext(question: string, context: Context = {}) {
       collect(
         await call("theory.search", {
           topic: primary,
-          intent: (context.jobComparison
-            ? question + " 零偏差对照"
-            : context.selection || matched(question).length
-              ? question
-              : [priorQuestion(context), question].filter(Boolean).join(" ")
-          ).slice(-250),
+          ...(primary === "ev" && points.test(question)
+            ? { query: "percent-denominator" }
+            : {
+                intent: (context.jobComparison
+                  ? question + " 零偏差对照"
+                  : context.selection || matched(question).length
+                    ? question
+                    : [priorQuestion(context), question]
+                        .filter(Boolean)
+                        .join(" ")
+                ).slice(-250),
+              }),
           limit: secondary ? 2 : 3,
         }),
         secondary ? 2 : 3,
@@ -244,9 +377,11 @@ export function knowledgeContext(question: string, context: Context = {}) {
         collect(
           await call("theory.search", {
             topic: secondary,
-            ...(specific[secondary]
-              ? { query: specific[secondary] }
-              : { intent: question.slice(0, 250) }),
+            ...(secondary === "ev" && points.test(question)
+              ? { query: "percent-denominator" }
+              : specific[secondary]
+                ? { query: specific[secondary] }
+                : { intent: question.slice(0, 250) }),
             limit: 1,
           }),
           3,
@@ -305,6 +440,12 @@ export function knowledgeContext(question: string, context: Context = {}) {
   }
   return {
     requested,
+    clarification:
+      route.kind === "skip" && route.reason === "ambiguous-unit"
+        ? /\p{Script=Han}/u.test(question)
+          ? "这里的百分比是下注金额占底池的比例、某个动作的选择频率，还是整体频率的百分点变动？请明确分母后再分析。"
+          : "Does this percentage mean bet size as a fraction of the pot, action probability, or an aggregate frequency change in percentage points? Please specify the unit."
+        : undefined,
     optedOut: route.kind === "skip" && route.reason === "opt-out",
     preference: onlyNumbers.test(question)
       ? "本轮只读已核对数字，不作理论推断。"
