@@ -922,6 +922,7 @@ const messages = {
   strategyAvailableLabel: ["有策略", "Strategy available"],
   zeroReachOnThisLineLabel: ["当前路径零到达", "Zero reach on this line"],
   comboDataUnavailableLabel: ["当前组合数据未知", "Combo data unavailable"],
+  fixedStarterLibrary: ["入门解库 · 翻牌到河牌", "Starter library · flop to river"],
   libraryStarterNarrowRiverRange: ["入门 · 河牌小范围", "Starter · narrow river range"],
   libraryStarterNarrowTurnRange: ["入门 · 转牌小范围", "Starter · narrow turn range"],
   library6MaxBtnOpenBbCall: ["6-max · BTN 开池 / BB 跟注", "6-max · BTN open / BB call"],

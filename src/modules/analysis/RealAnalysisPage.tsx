@@ -2837,7 +2837,7 @@ function ResearchPage() {
                 <a
                   className="hu-open-sample"
                   href={referenceEntry.url}
-                  title={referenceEntry.name}
+                  title={studyTerm(referenceEntry.name)}
                 >
                   {t("caseNav")}
                 </a>
@@ -2940,7 +2940,7 @@ function ResearchPage() {
                 {studyTerm("只读 · 总 NashConv")} {(referenceEntry.quality * 100).toFixed(3)}%
               </small>
             </div>
-            <a href={referenceEntry.url}>{referenceEntry.name} ↗</a>
+            <a href={referenceEntry.url}>{studyTerm(referenceEntry.name)} ↗</a>
           </section>
         )}
         <StudyLibraryTabs
