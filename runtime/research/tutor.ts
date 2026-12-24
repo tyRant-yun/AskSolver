@@ -48,7 +48,7 @@ export function tutor(
       if (!allowed() || signal.aborted) return fail("已退出研究。");
       if (!("question" in q)) return { ok: true, facts };
       const { seat, panel, combo, hand } = q.focus;
-      const knowledge = knowledgeContext(q.question);
+      const knowledge = knowledgeContext(q.question, q);
       if (lookup) await knowledge.prefetch(lookup);
       if (!allowed() || signal.aborted) return fail("已退出研究。");
       if (knowledge.blocked())
@@ -79,6 +79,9 @@ export function tutor(
                   hand,
                   facts,
                   localTheory: knowledge.payload(),
+                  ...(knowledge.optedOut
+                    ? { knowledgePreference: knowledge.preference }
+                    : {}),
                 }),
               },
             ],

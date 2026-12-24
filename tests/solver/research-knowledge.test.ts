@@ -19,13 +19,17 @@ import { theoryTopic } from "../../contracts/research-knowledge.ts";
 import { theoryRepository } from "../../runtime/research/theory.ts";
 import { researchService } from "../../runtime/research/service.ts";
 import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
-import { knowledgeContext } from "../../runtime/research/knowledge-context.ts";
+import {
+  knowledgeRoute,
+  knowledgeContext,
+} from "../../runtime/research/knowledge-context.ts";
 import { domainModelInstructions } from "../../runtime/research/domain-assumptions.ts";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
 import { askAgent, outcome } from "../../contracts/research-agent.ts";
 import { bindEvidence } from "../../runtime/research/evidence.ts";
 import { tutor } from "../../runtime/research/tutor.ts";
+import { bbNode, bbCombo, riverSummary } from "./domain-evaluation.ts";
 
 const config = {
   provider: "openai",
@@ -563,6 +567,356 @@ test("explicit theory retrieval works in read-only tutor and host-only post-solv
     assert.ok(result.ok && "answer" in result);
     assert.match(result.answer ?? "", /mixed-support@asksolver-theory\/1/);
     assert.equal(count, 2);
+  } finally {
+    repo.close();
+  }
+});
+
+test("intent route prioritizes reasoning, current selection and negative controls without treating old answers as evidence", () => {
+  const focus = { panel: "strategy" };
+  const history = [{ question: "7s7h 小注92.17%，大注6.56%" }];
+  const cases = [
+    ["77 的大注是否会比小注亏很多？", {}, ["mixing", "ev"]],
+    [
+      "应该维持怎样频率，如何保持不被剥削，为什么？",
+      { focus },
+      ["mixing", "ev"],
+    ],
+    ["那为什么？", { history }, ["mixing", "ev"]],
+    ["换成100%呢？", { history }, ["mixing", "ev"]],
+    ["为什么这两种花色有差异？", { focus }, ["blockers"]],
+    ["为什么这个范围到达率下降？", { focus }, ["reach"]],
+    ["为什么这手权益实现低？", { focus }, ["realization"]],
+    ["下注尺度为什么选75%？", { focus }, ["sizing"]],
+    ["如何控制变量判断节点锁定中对手的偏差？", { focus }, ["node-lock"]],
+    ["如果改用更宽的翻前范围，小注应该增加多少？", { focus }, ["reach", "ev"]],
+    [
+      "那为什么？",
+      { focus: { panel: "range" }, selection: { combo: "6s6h" }, history },
+      ["reach", "mixing"],
+    ],
+    [
+      "请解释作业结果",
+      { resultJobId: "fixture", jobComparison: true },
+      ["node-lock", "ev"],
+    ],
+    ["大注EV是多少？", { focus }, null],
+    ["切换到6s6h并展示频率", { focus }, null],
+    ["如何打开这个节点？", { focus }, null],
+    ["不要查知识库，为什么权益会下降？", { focus }, null],
+    ["只给数字，不解释大注EV为何不同", { focus }, null],
+    ["为什么计算速度慢？", { focus }, null],
+    ["为什么？", { history: [{ question: "今天几号？" }] }, null],
+  ] as const;
+  for (const [q, ctx, expected] of cases) {
+    const route = knowledgeRoute(q, ctx);
+    assert.deepEqual(route.kind === "skip" ? null : route.topics, expected, q);
+  }
+});
+
+test("BB77 continuous turn routing retrieves real SQLite teaching evidence once before generation, preserves current evidence, and skips reads", async (t) => {
+  const repo = theoryRepository(join(directory(t), "route.sqlite"));
+  const focus = {
+    studyId: bbNode.studyId,
+    path: [],
+    seat: 0 as const,
+    panel: "strategy",
+    combo: bbCombo.combo,
+  };
+  const view = {
+    focus,
+    node: { ...bbNode, evidence: { ...bbNode.evidence, seat: focus.seat } },
+    facts: { combo: bbCombo },
+  };
+  const history: { question: string; answer: string; context: string }[] = [];
+  const questions = [
+    "77 的大注是否会比小注亏很多？",
+    "应该维持怎样频率，如何保持不被剥削，为什么？",
+    "那为什么？",
+    "换成100%呢？",
+    "大注的EV是多少？",
+    "切换到6s6h并展示频率",
+    "只给数字，不解释大注EV为何不同",
+  ];
+  const costs: number[] = [];
+  let modelCalls = 0;
+  let turnIndex = 0;
+  const agent = embeddedAgent(
+    async (name, input) => {
+      if (name === "view.current") return { ok: true, data: view };
+      if (name !== "theory.lookup" && name !== "theory.search")
+        throw Error("unexpected tool " + name);
+      const start = performance.now();
+      const data =
+        name === "theory.lookup"
+          ? repo.lookup((input as { topic: "mixing" }).topic)
+          : repo.search(input);
+      costs.push(performance.now() - start);
+      return { ok: true, data };
+    },
+    () => true,
+    (q, e, exec, signal) =>
+      runAgent(q, e, exec, signal, async (_, init) => {
+        modelCalls++;
+        const body = JSON.parse(String(init?.body));
+        const input = JSON.parse(body.messages.at(-1).content);
+        assert.equal(input.evidence.facts.combo.combo, "7s7h");
+        assert.deepEqual(
+          input.evidence.facts.combo.actionEv,
+          [3.965552, 3.961818, 3.947367],
+        );
+        assert.equal(body.messages.length, 2 + history.length * 2);
+        if (turnIndex < 4) {
+          assert.equal(input.localTheory.status, "retrieved");
+          assert.equal(input.localTheory.intent, "reasoning");
+          const ids = input.localTheory.references.map(
+            (r: { id: string }) => r.id,
+          );
+          assert.equal(ids.length, 3);
+          assert.ok(
+            ids.includes("mixed-support") && ids.includes("global-error"),
+          );
+        } else assert.equal(input.localTheory, undefined);
+        return Response.json({
+          choices: [{ message: { content: "Scripted reply, not graded." } }],
+        });
+      }),
+  );
+  try {
+    for (const [i, question] of questions.entries()) {
+      turnIndex = i;
+      const { res, result } = response();
+      const before = modelCalls;
+      const beforeQueries = costs.length;
+      await agent.serve(
+        { turn: randomUUID(), config, focus, history, question },
+        res,
+      );
+      const out = result();
+      assert.equal(modelCalls - before, 1);
+      const refs = out.trace?.events.filter((x) =>
+        x.operation.startsWith("theory."),
+      );
+      assert.equal(refs?.length, i < 4 ? 2 : 0);
+      assert.equal(costs.length - beforeQueries, i < 4 ? 2 : 0);
+      if (i < 4) {
+        assert.ok(
+          refs
+            ?.flatMap((x) => x.knowledgeRefs ?? [])
+            .some((r) => r.id === "mixed-support"),
+        );
+        assert.match(out.answer, /global-error@asksolver-theory\/1/);
+      } else assert.doesNotMatch(out.answer, /本机教学参考/);
+      history.push({ question, answer: out.answer, context: out.context });
+    }
+    t.diagnostic(
+      "SQLite measured cold query ms=" +
+        costs[0].toFixed(3) +
+        "; warm mean ms=" +
+        (
+          costs.slice(1).reduce((a, b) => a + b, 0) /
+          (costs.length - 1)
+        ).toFixed(3) +
+        "; calls=" +
+        costs.length +
+        "; provider requests=" +
+        modelCalls +
+        " (one per turn, stub)",
+    );
+  } finally {
+    agent.close();
+    repo.close();
+  }
+});
+
+test("missing implicit knowledge stops provider and partial references disclose incomplete evidence", async () => {
+  const c = knowledgeContext("为什么大注亏很多？", {
+    focus: { panel: "strategy" },
+  });
+  await c.prefetch(async () => ({
+    ok: false,
+    code: "KNOWLEDGE_UNAVAILABLE",
+    message: "fixture",
+  }));
+  assert.equal(c.blocked(), true);
+  assert.match(c.disclose("unsafe claim"), /未取得本机教学参考/);
+  const repo = theoryRepository();
+  try {
+    const p = knowledgeContext("77 的大注是否会比小注亏很多？");
+    let calls = 0;
+    await p.prefetch(async (_name, input) =>
+      ++calls === 1
+        ? { ok: true, data: repo.search(input) }
+        : { ok: false, code: "KNOWLEDGE_UNAVAILABLE", message: "fixture" },
+    );
+    assert.equal(p.payload()?.status, "partial");
+    assert.match(p.disclose("explanation"), /部分教学依据未取得/);
+  } finally {
+    repo.close();
+  }
+  let model = 0;
+  const q = askAgent.parse({
+    turn: randomUUID(),
+    config,
+    focus: null,
+    history: prior,
+    question: "77 的大注是否会比小注亏很多？",
+  });
+  const answer = await runAgent(
+    q,
+    {},
+    async () => ({
+      ok: false,
+      code: "KNOWLEDGE_UNAVAILABLE",
+      message: "fixture",
+    }),
+    new AbortController().signal,
+    async () => {
+      model++;
+      throw Error("must not call model");
+    },
+  );
+  assert.equal(model, 0);
+  assert.match(answer, /未取得本机教学参考/);
+});
+
+test("implicit domain retrieval runs in tutor and tool-disabled result explanation; veto denies model attempted lookup", async () => {
+  const repo = theoryRepository();
+  const call = async (
+    name: "theory.lookup" | "theory.search",
+    input: unknown,
+  ) => ({
+    ok: true as const,
+    data:
+      name === "theory.lookup"
+        ? repo.lookup((input as { topic: "mixing" }).topic)
+        : repo.search(input),
+  });
+  const focus = {
+    studyId: bbNode.studyId,
+    path: [],
+    seat: 0 as const,
+    panel: "strategy",
+  };
+  try {
+    let requests = 0;
+    const ask = tutor(
+      async () => ({
+        facts: {
+          board: bbNode.board,
+          actor: 0,
+          potBb: 22.5,
+          actions: bbNode.actions,
+          frequencies: bbNode.frequencies,
+          line: [],
+          quality: "fixture",
+        },
+      }),
+      () => true,
+      async (_, init) => {
+        requests++;
+        const p = JSON.parse(
+          JSON.parse(String(init?.body)).messages[1].content,
+        );
+        assert.equal(p.localTheory.intent, "reasoning");
+        assert.ok(
+          p.localTheory.references.some(
+            (r: { id: string }) => r.id === "mixed-support",
+          ),
+        );
+        return Response.json({
+          choices: [{ message: { content: "Tutor fixture" } }],
+        });
+      },
+      call,
+    );
+    const result = await ask(
+      { focus, ...config, question: "77 的大注是否会比小注亏很多？" },
+      new AbortController().signal,
+    );
+    assert.ok(result.ok && "answer" in result);
+    assert.match(result.answer ?? "", /mixed-support@/);
+    const q = askAgent.parse({
+      turn: randomUUID(),
+      config,
+      focus: null,
+      history: [],
+      resultJobId: randomUUID(),
+      question: "解读这个作业结果，锁定为什么可能改变到达频率？",
+    });
+    const answer = await runAgent(
+      q,
+      riverSummary,
+      async (name, input) => {
+        assert.ok(name === "theory.lookup" || name === "theory.search");
+        return call(name, input);
+      },
+      new AbortController().signal,
+      async (_, init) => {
+        requests++;
+        const body = JSON.parse(String(init?.body));
+        assert.equal(body.tools, undefined);
+        const payload = JSON.parse(body.messages.at(-1).content);
+        assert.equal(payload.localTheory.intent, "reasoning");
+        assert.ok(
+          payload.localTheory.references.some(
+            (r: { id: string }) => r.id === "controlled-lock",
+          ),
+        );
+        return Response.json({
+          choices: [{ message: { content: "Job fixture" } }],
+        });
+      },
+    );
+    assert.match(answer, /controlled-lock@/);
+    assert.equal(requests, 2);
+    const read = askAgent.parse({
+      ...q,
+      resultJobId: undefined,
+      question: "不要查本地知识库，直接用当前数字解释。",
+    });
+    let toolCalls = 0,
+      rounds = 0;
+    const veto = await runAgent(
+      read,
+      {},
+      async () => {
+        toolCalls++;
+        throw Error("lookup must not reach service");
+      },
+      new AbortController().signal,
+      async (_, init) => {
+        const messages = JSON.parse(String(init?.body)).messages;
+        if (++rounds === 1)
+          return Response.json({
+            choices: [
+              {
+                message: {
+                  tool_calls: [
+                    {
+                      id: "try-theory",
+                      type: "function",
+                      function: {
+                        name: "theory_lookup",
+                        arguments: JSON.stringify({ topic: "mixing" }),
+                      },
+                    },
+                  ],
+                },
+              },
+            ],
+          });
+        assert.equal(
+          JSON.parse(messages.at(-1).content).code,
+          "INFORMATION_RESTRICTED",
+        );
+        return Response.json({
+          choices: [{ message: { content: "Veto fixture" } }],
+        });
+      },
+    );
+    assert.equal(toolCalls, 0);
+    assert.doesNotMatch(veto, /本机教学参考/);
   } finally {
     repo.close();
   }

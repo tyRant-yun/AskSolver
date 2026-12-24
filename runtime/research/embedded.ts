@@ -155,7 +155,7 @@ export function embeddedAgent(
     let card: Proposal | undefined;
     const refs: string[] = [];
     const trace = evidenceTrace(q.turn);
-    const knowledge = knowledgeContext(q.question);
+    const knowledge = knowledgeContext(q.question, q);
     const charts = evidenceCards();
     if (q.config.profileId) {
       if (!resolveProfile) throw Error("本机不支持保存的凭据。");
@@ -343,8 +343,6 @@ export function embeddedAgent(
         }
       }
       const result = await call(name, valid.data, true, local);
-      if (name === "theory.lookup" || name === "theory.search")
-        knowledge.collect(result);
       check();
       if (result.ok) {
         if (name !== "node.inspect" || q.resultJobId || !q.selection)
@@ -503,6 +501,8 @@ export function embeddedAgent(
           };
         }
       }
+      if (name === "theory.lookup" || name === "theory.search")
+        knowledge.collect(result);
       const revision = references.some(
         (r) =>
           r.studyId === local.focus?.studyId &&

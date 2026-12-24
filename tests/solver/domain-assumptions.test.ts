@@ -8,6 +8,7 @@ import {
 } from "../../runtime/research/domain-assumptions.ts";
 import { researchService } from "../../runtime/research/service.ts";
 import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
+import { theoryRepository } from "../../runtime/research/theory.ts";
 import { tutor } from "../../runtime/research/tutor.ts";
 import {
   bbNode,
@@ -143,6 +144,7 @@ test("ordinary Agent and post-solve summary receive same domain constraint; tuto
     assumptions: bbNode.assumptions,
   };
   let calls = 0;
+  const knowledge = theoryRepository();
   const ask = tutor(
     async () => ({ facts }),
     () => true,
@@ -156,6 +158,13 @@ test("ordinary Agent and post-solve summary receive same domain constraint; tuto
       );
       return reply({ content: "fixture" });
     },
+    async (name, input) => ({
+      ok: true,
+      data:
+        name === "theory.lookup"
+          ? knowledge.lookup("mixing")
+          : knowledge.search(input),
+    }),
   );
   const focus = {
     studyId: bbNode.studyId,
@@ -175,6 +184,7 @@ test("ordinary Agent and post-solve summary receive same domain constraint; tuto
     true,
   );
   assert.equal(calls, 1);
+  knowledge.close();
 });
 
 test("published BB77 and river-lock fixtures preserve numerical evidence and distinctions", () => {
@@ -235,8 +245,16 @@ test("six case deterministic trials exercise allowed lookup and missing-evidence
       return reply({ content: "脚本化结果；语义尚未打分。" });
     });
     assert.equal(result.semanticGrade, "not-graded");
-    assert.equal(result.trace.events.length, episode ? 1 : 0);
+    const coreEvents = result.trace.events.filter(
+      (e) => !e.operation.startsWith("theory."),
+    );
+    assert.equal(coreEvents.length, episode ? 1 : 0);
+    assert.ok(
+      result.trace.events
+        .filter((e) => e.operation.startsWith("theory."))
+        .every((e) => e.status === "ok" && !!e.knowledgeRefs?.length),
+    );
     if (episode)
-      assert.equal(result.trace.events[0].status, episode[2] ? "ok" : "error");
+      assert.equal(coreEvents[0].status, episode[2] ? "ok" : "error");
   }
 });
