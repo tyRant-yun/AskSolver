@@ -8,6 +8,7 @@ import { ChatReasoning } from "./ChatReasoning";
 import { PromptSuggestions } from "./PromptSuggestions";
 import {
   suggestedPrompts,
+  suggestionScope,
   visibleSuggestions,
   type SuggestionFacts,
 } from "./prompt-suggestions";
@@ -254,7 +255,11 @@ export function AgentThread({
             facts: suggestionFacts,
             attachment,
             previous: latest?.outcome
-              ? { question: latest.question, outcome: latest.outcome }
+              ? {
+                  question: latest.question,
+                  scope: latest.suggestionScope,
+                  outcome: latest.outcome,
+                }
               : undefined,
           }),
           draft,
@@ -457,6 +462,11 @@ export function AgentThread({
         question,
         source,
         snapshot,
+        suggestionScope: suggestionScope(
+          focus,
+          suggestionFacts?.board,
+          selection,
+        ),
         location,
         steps: [],
         selection,
