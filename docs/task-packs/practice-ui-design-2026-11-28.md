@@ -11,7 +11,7 @@
 原型用于讨论方向：当前圆角长方形工作区1520、椭圆对照1640，日志286、舞台`clamp(420px, calc(100dvh - 390px), 600px)`，Hero牌66×88、公共牌50×70；短桌面采用316高舞台和紧凑操作；手机舞台465、Hero牌48×65、公共牌36×51。下表为设计阶段的空间预算；正式实现收敛为桌面Hero58×80/公共48×66、短屏44×61/40×55、手机47×65/36×50，手机舞台404高。原型与运行UI分别验收。
 
 - 读取基线：`a49eb90`；[执行规范](../execution-protocol.md)。用户提供的 1920×893 现状描述作为视觉问题输入，本设计未独立复现该截图。
-- 已核对：[PlayPage.tsx](../../src/modules/play/PlayPage.tsx)、[Play.module.css](../../src/modules/play/Play.module.css)、[CardSlots.tsx](../../src/shared/CardSlots.tsx)、[Cards.module.css](../../src/shared/Cards.module.css)。当前练习 CSS 把桌面手牌压到 27×37、公共牌压到 30×42；大宽屏没有桌面最大宽度。`CardSlots` 是研究选牌器，不应改成练习期间的编辑入口。
+- 已核对：[PlayPage.tsx](../../src/modules/play/PlayPage.tsx)、[Play.module.css](https://github.com/tyRant-yun/AskSolver/blob/a49eb906f79d0750c23469ea194481bcdaeadc72/src/modules/play/Play.module.css)、[CardSlots.tsx](../../src/shared/CardSlots.tsx)、[Cards.module.css](../../src/shared/Cards.module.css)。当前练习 CSS 把桌面手牌压到 27×37、公共牌压到 30×42；大宽屏没有桌面最大宽度。`CardSlots` 是研究选牌器，不应改成练习期间的编辑入口。
 - 已核对现有旅程：[首屏与播放稳定](../../tests/journeys/round2.spec.ts)、[HU 深度与座位](../../tests/journeys/m1.spec.ts)、[六人候选](../../tests/journeys/sixmax-bot.spec.ts)、[整手到复盘](../../tests/journeys/whole-hand.spec.ts)。这里只读取测试，未执行。
 - 已确认安全视图 `HandView` 提供 `heroCards/revealed/board/stacks/bets/pot/actor/legal`；没有主池/边池明细。公共帧已有下注、退回、发牌与派彩表达。边池分解须单独扩展公共合同，不能从当前街 `bets` 猜出全手边池。
 

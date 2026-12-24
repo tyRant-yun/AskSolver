@@ -1,6 +1,6 @@
 # 产品工作台接续基线
 
-研究接入详见 [AI 安装](../INSTALL-AGENT.md)、[研究服务](research-agent.md) 和 [交付验收](task-packs/release-020.md)。
+研究接入详见 [AI 安装](../INSTALL-AGENT.md)、[研究服务](research-agent.md) 和 [当前产品发布门禁](product-release-baseline.md)。
 
 ## 三个身份不要混用
 

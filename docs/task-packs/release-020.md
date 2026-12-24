@@ -1,6 +1,6 @@
 # Riverline 0.2.0 发布检查
 
-从已合入的产品主干打包。来源由 dist/build.json、contracts/solver/compact-worker.json 和组件清单固定。仓库内 [研究 Skill](../../skills/riverline-research/SKILL.md) 是发布包与桌面副本的同一来源。仅分发 Git 跟踪的技能文件，不包含本机配置或凭据。
+从已合入的产品主干打包。来源由 dist/build.json、contracts/solver/compact-worker.json 和组件清单固定。仓库内 [研究 Skill](https://github.com/tyRant-yun/AskSolver/blob/d325c8e1e316a6847c87c3e783169c17bbf29dd0/skills/riverline-research/SKILL.md) 是发布包与桌面副本的同一来源。仅分发 Git 跟踪的技能文件，不包含本机配置或凭据。
 
 1. 在隔离目录运行 desktop/test-research.mjs，检查只读授权、CLI、MCP、求解、河牌锁定、重启与结果对照。用 desktop/test-compact-trial.mjs 的 upgrade 模式验证三街保存、重开、报告和位置恢复。
 2. 用 desktop/pack-compact-trial.ps1 打包两种启动器。校验标准版与离线版的内容差异。仅离线版包含固定的 WebView2 安装器。更新包保留协议容量及解压检查。
