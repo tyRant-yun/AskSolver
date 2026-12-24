@@ -367,8 +367,8 @@ export function TrialLibrary({
                       <select aria-label="整树存档格式" disabled={busy} value={modes[a.id] ?? "full"}
                         onChange={e => setModes({...modes,[a.id]:e.target.value as "full"|"standard"|"compact"})}>
                         <option value="full">完整 · 无损</option>
-                        <option value="standard">标准 · 河牌有损</option>
-                        <option value="compact">精简 · 河牌有损</option>
+                        <option value="standard">标准 · 河牌高精度量化</option>
+                        <option value="compact">精简 · 河牌量化</option>
                       </select>
                       <button disabled={busy || (!!tree && (modes[a.id] ?? "full")==="full")}
                         title="保留全部行动与河牌；按需读取 EV / EQ。不重新训练，不覆盖原始策略。"
@@ -427,7 +427,7 @@ export function TrialLibrary({
                 </>
               )}
             </div>
-            {!a.pending&&a.rawStrategyOnly&&!tree&&<small>此策略源绑定新版 GPU；回退旧版本前请生成 Full。原策略仍保留。</small>}
+            {!a.pending&&a.rawStrategyOnly&&!tree&&<small>原始策略与 GPU 版本绑定。另存整树档不会覆盖原策略。</small>}
           </article>
         );
       })}
