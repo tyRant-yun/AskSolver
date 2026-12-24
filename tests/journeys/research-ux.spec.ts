@@ -4,6 +4,50 @@ import type { HandView, HandSummary } from "../../src/modules/play/domain";
 import type { ReviewReport } from "../../src/modules/play/review";
 import { blankStudio } from "../../src/modules/analysis/studio-session";
 
+browserTest(
+  "Range Studio 裁剪默认保留整段；只在进入裁剪时重置端点",
+  async ({ page }, testInfo) => {
+    await page.goto("/ranges");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const upper = page.getByRole("spinbutton", { name: /截取至/ });
+    const lower = page.getByRole("spinbutton", { name: /排除前段/ });
+    const matrix = () =>
+      page
+        .locator("[data-range-cell]")
+        .evaluateAll((cells) =>
+          cells.map((cell) => [
+            cell.getAttribute("title"),
+            cell.firstElementChild?.getAttribute("style"),
+          ]),
+        );
+    const original = await matrix();
+    expect(original).toHaveLength(169);
+    await button("生成范围").click();
+    await button("裁剪").click();
+    await expect(lower).toHaveValue("0");
+    await expect(upper).toHaveValue("100");
+    expect(await matrix()).toEqual(original);
+    await page.screenshot({ path: testInfo.outputPath("crop-default.png") });
+    await testInfo.attach("crop-default", {
+      path: testInfo.outputPath("crop-default.png"),
+      contentType: "image/png",
+    });
+    await upper.fill("63");
+    await lower.fill("11");
+    await expect(upper).toHaveValue("63");
+    expect(await matrix()).not.toEqual(original);
+    await button("取消预览").click();
+    expect(await matrix()).toEqual(original);
+    await button("生成范围").click();
+    await button("裁剪").click();
+    await expect(upper).toHaveValue("100");
+    await expect(lower).toHaveValue("0");
+    await button("应用到 SB 开池").click();
+    expect(await matrix()).toEqual(original);
+  },
+);
+
 test("Range Studio 微调按当前覆盖起步，预览可取消、应用后能撤销", async ({
   page,
 }) => {

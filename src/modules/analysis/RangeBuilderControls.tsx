@@ -292,7 +292,7 @@ export function GeneratorControls({
                 onSettings({
                   shape: key,
                   lower: "0",
-                  upper: key === "band" ? "50" : target,
+                  upper: key === "band" ? "100" : target,
                   relative: key !== "band" && (band || settings.relative),
                 });
             }}
@@ -326,7 +326,9 @@ export function GeneratorControls({
           : shape === "fit"
             ? "按其他开池位的 " + fitCount + " 条线拟合，可能增加低频组合。"
             : studioHint && band
-              ? "按示例牌力顺序截取本席上游到达范围的一段，保留花色比例。"
+              ? current > 0
+                ? "从当前动作范围裁剪，保留花色和权重比例。"
+                : "当前动作范围为空，从本席上游到达范围裁剪。"
               : modes.find(([key]) => shape === key)?.[2]}
       </div>
       {band && (
