@@ -40,7 +40,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "combo.inspect":
     "Inspect a physical hand such as AsKd for seat 0 (OOP) or 1 (IP) at path [] or a descendant. A missing value is unknown.",
   "range.report":
-    "Report the range for seat 0 (OOP) or 1 (IP) at the study path, e.g. [1]. Distinguish reach weights from action probabilities (0 to 1).",
+    "Report the range for seat 0 (OOP) or 1 (IP) at the study path, e.g. [1]. Distinguish reach weights from action probabilities (0 to 1). Optional hand, e.g. 87s, returns bounded card facts for that archived class only.",
   "node.compare":
     "Compare two matching nodes with studyId/path and otherStudyId/otherPath. For a derived river study use otherPath [] at its solve root. Check comparability and quality before interpreting differences.",
   "constraint.preview":

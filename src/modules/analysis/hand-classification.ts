@@ -87,7 +87,7 @@ const straightHigh = (ranks: Set<number>) => {
   return null;
 };
 /** Best five of all public/private cards. Draw tags overlap; board-only hands/draws are included. */
-export function classifyCombo(combo: string, board: string[]) {
+export function classifyCombo(combo: string, board: string[], includeCompletions = false) {
   if (!/^(?:[2-9TJQKA][cdhs]){2}$/.test(combo)) return null;
   if (board.length < 3 || board.length > 5) return null;
   const hole = [combo.slice(0, 2), combo.slice(2)];
@@ -140,6 +140,35 @@ export function classifyCombo(combo: string, board: string[]) {
     Array.from({ length: 13 }, (_, i) => i + 2).filter(
       (v) => !ranks.has(v) && straightHigh(new Set([...ranks, v])),
     );
+  // Distinct missing ranks that complete a straight are already computed above.
+  // Two ranks are open-ended only when they are the ends of a four-rank run;
+  // otherwise the two completions are a double gutshot. Ace can be low or high.
+  const rankSymbol = (rank: number) => "23456789TJQKA"[rank - 2];
+  const openEnded = includeCompletions && directStraightOuts.length >= 2 && Array.from({ length: 9 }, (_, i) => i + 2).some((low) =>
+    [low, low + 1, low + 2, low + 3].every((r) => ranks.has(r)) &&
+    directStraightOuts.includes(low === 2 ? 14 : low - 1) &&
+    directStraightOuts.includes(low + 4),
+  );
+  const straightDraw = includeCompletions && directStraightOuts.length
+    ? {
+        kind: directStraightOuts.length === 1 ? "gutshot" as const :
+          directStraightOuts.length === 2 ? (openEnded ? "open-ended" as const : "double-gutshot" as const) :
+          "multi-rank" as const,
+        completions: directStraightOuts.map((rank) => ({
+          rank: rankSymbol(rank),
+          cards: [..."cdhs"].map((suit) => rankSymbol(rank) + suit),
+          boardCanComplete: !!straightHigh(new Set([...publicRanks, rank])),
+        })),
+      }
+    : null;
+  const flushDraw = includeCompletions && board.length < 5 && !flush
+    ? [...suits].filter(([, values]) => values.size === 4).map(([suit, values]) => ({
+        suit,
+        cards: Array.from({ length: 13 }, (_, i) => i + 2)
+          .filter((r) => !values.has(r)).map((r) => rankSymbol(r) + suit),
+        boardCanComplete: board.filter((c) => c[1] === suit).length === 4,
+      }))
+    : [];
   if (board.length < 5) {
     if (!flush && [...suits.values()].some((v) => v.size === 4))
       draws.push("同花听牌");
@@ -209,7 +238,10 @@ export function classifyCombo(combo: string, board: string[]) {
       pairTier === "中对" ? "带中对听牌" : pairTier === "底对" ? "带底对听牌" : "带对子听牌");
   }
   const details = [detail, pairTier].filter((v): v is MadeDetail => v !== undefined);
-  return { made: madeLabels[made], detail, details, draws, suits: [combo[1], combo[3]] };
+  return {
+    made: madeLabels[made], detail, details, draws, suits: [combo[1], combo[3]],
+    ...(includeCompletions ? { straightDraw, flushDraw } : {}),
+  };
 }
 /** OR within a dimension, AND across dimensions; selection never changes original row weights/EQ. */
 export function filterNodeRows<
