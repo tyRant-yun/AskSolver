@@ -78,6 +78,8 @@ for (const mode of modes) {
       assert.equal(info.dirty, false, "First commit and build the candidate");
       assert.equal(info.uiTree, execFileSync("git",["rev-parse","HEAD:src"],{encoding:"utf8"}).trim());
     }
+    // Select the locale deliberately: the user may run Windows in English.
+    if (mode === "candidate") await page.locator(".product-language-select").selectOption("zh-CN");
     const brand = page.locator(".product-brand");
     await expect(brand).toHaveAttribute(
       "href",
