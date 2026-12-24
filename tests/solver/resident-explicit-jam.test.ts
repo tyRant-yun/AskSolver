@@ -1,9 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import { spawnSync, execFileSync } from "node:child_process";
-import { restoreMenus } from "../../contracts/solver/resident-menus.ts";
 import residentWorker from "../../contracts/solver/resident-worker.json";
-import { compactFrame } from "../../src/modules/analysis/cpu-adapter.ts";
 import { residentSettings } from "../../src/modules/analysis/gpu-adapter.ts";
 import { newStudyDraft } from "../../src/modules/analysis/study-draft.ts";
 import { freezeResidentFlop } from "../../runtime/engines/resident-flop.ts";

@@ -5,10 +5,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { execFileSync } from "node:child_process";
-import { freezeResidentFlop, residentApi, type ResidentCatalog } from "../../runtime/engines/resident-flop.ts";
+import { freezeResidentFlop, residentApi } from "../../runtime/engines/resident-flop.ts";
 import { mainlineModules, mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
-import { gpuRequest } from "../../src/modules/analysis/gpu-adapter.ts";
-import type { StudyDraft } from "../../src/modules/analysis/study-templates.ts";
 
 const MiB=1024**2, hash=(s:string|Buffer)=>createHash("sha256").update(s).digest("hex");
 const manifest="a".repeat(64), menu={bet:"33%",raise:"@1:60%"};
