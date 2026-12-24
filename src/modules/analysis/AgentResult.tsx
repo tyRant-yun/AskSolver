@@ -1,3 +1,5 @@
+import { AgentServiceNotice } from "./AgentServiceNotice";
+import { aiUi } from "../../i18n/ai-messages";
 import {
   validPresentation,
   type Outcome,
@@ -49,7 +51,7 @@ export function AgentResult({
   const { prose: text, footer } = splitTeachingFooter(rawText, outcome?.trace);
   const sources = footer && (
     <details className="rl-answer-support">
-      <summary>本轮教学依据与来源</summary>
+      <summary>{aiUi("本轮教学依据与来源")}</summary>
       <div data-copy-prose>
         <Answer text={footer} />
       </div>
@@ -83,7 +85,7 @@ export function AgentResult({
   const sections = answerSections(remaining);
   const outline = sections.length > 0 && (
     <details className="rl-answer-outline">
-      <summary>跳到讲解章节</summary>
+      <summary>{aiUi("跳到讲解章节")}</summary>
       <div>
         {sections.map((section, i) => (
           <button
@@ -111,7 +113,9 @@ export function AgentResult({
   };
   const answerBlock = (s: string, headline = false) => (
     <div className={"rl-tutor-answer" + (headline ? " rl-answer-lead" : "")}>
-      {headline && <div className="rl-explanation-label">研究解读</div>}
+      {headline && (
+        <div className="rl-explanation-label">{aiUi("研究解读")}</div>
+      )}
       <div data-copy-prose>
         <Answer text={s} />
       </div>
@@ -120,7 +124,13 @@ export function AgentResult({
   if (error || !outcome)
     return (
       <div className="rl-tutor-answer" role="status">
-        {error || (waiting ? "等待回答" : "")}
+        {error ? (
+          <AgentServiceNotice message={error} />
+        ) : waiting ? (
+          aiUi("等待回答")
+        ) : (
+          ""
+        )}
       </div>
     );
   const copy = (
@@ -148,9 +158,9 @@ export function AgentResult({
         {copy}
         {!lead && !short && primary >= 0 && (
           <div className="rl-answer-jump">
-            <span>完整回答</span>
+            <span>{aiUi("完整回答")}</span>
             <button type="button" onClick={goToEvidence}>
-              查看关键证据 ↓
+              {aiUi("查看关键证据 ↓")}
             </button>
           </div>
         )}
@@ -172,7 +182,7 @@ export function AgentResult({
         )}
         {supports && (
           <details className="rl-answer-support">
-            <summary>更多策略图与理论依据</summary>
+            <summary>{aiUi("更多策略图与理论依据")}</summary>
             <AgentPresentation
               p={rich}
               trace={outcome.trace}
@@ -200,7 +210,9 @@ export function AgentResult({
         ? evidence
         : hasVisuals && (
             <details className="rl-answer-support">
-              <summary>核对策略与数据 · {evidence.length} 项</summary>
+              <summary>
+                {aiUi("核对策略与数据")} · {evidence.length}
+              </summary>
               {evidence}
             </details>
           )}

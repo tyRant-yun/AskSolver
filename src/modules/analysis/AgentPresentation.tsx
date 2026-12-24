@@ -1,3 +1,4 @@
+import { reportText } from "../../i18n/agent-report-messages";
 import { useRef, type ComponentProps } from "react";
 import { AgentCopy, evidenceCopyText } from "./AgentCopy";
 import type { ResearchTrace, Visual } from "../../../contracts/research-agent";
@@ -5,7 +6,7 @@ import type { ResearchPresentation } from "../../../contracts/research-presentat
 import { AgentEvidence } from "./AgentEvidence";
 import { readingComparison } from "../../../contracts/research-composition";
 import { CardText } from "./AgentCards";
-import { lockAction } from "./archive-display";
+import { agentActionLabel as lockAction } from "./agent-action-label";
 import { resultFrequency } from "./result-display";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import "./agent-presentation.css";
@@ -31,8 +32,9 @@ function Parallel({
   );
   const label = (v: Strategy, i: number) =>
     v.studyId === a.studyId && v.studyId === b.studyId
-      ? v.combo || "节点 " + (i + 1)
-      : (i === 0 ? "研究 1 " : "研究 2 ") + v.studyId.slice(0, 8);
+      ? v.combo || reportText("节点") + " " + (i + 1)
+      : (i === 0 ? reportText("研究 1") + " " : reportText("研究 2") + " ") +
+        v.studyId.slice(0, 8);
   const reading = (v: Strategy, i: number) =>
     (v.combo ? v.strategy : v.frequencies)?.[i];
   return (
@@ -43,33 +45,50 @@ function Parallel({
     >
       <header>
         <small data-copy-evidence>
-          本机证据 ·{" "}
+          {reportText("本机证据 ·")}{" "}
           {comparison === "checked"
-            ? "节点已对齐"
+            ? reportText("节点已对齐")
             : comparison === "observed"
-              ? "观察性对照"
+              ? reportText("观察性对照")
               : comparison === "combos"
-                ? "同节点两手对照"
-                : "并列读数"}
+                ? reportText("同节点两手对照")
+                : reportText("并列读数")}
         </small>
         <b data-copy-evidence>
-          {a.seat ? "IP" : "OOP"} {a.combo ? "手牌" : "全范围"}行动频率对照
+          {a.seat ? "IP" : "OOP"}{" "}
+          {a.combo ? reportText("手牌") : reportText("全范围")}
+          {reportText("行动频率对照")}{" "}
           {!a.combo && (
-            <small> · {a.path.length ? "行动线节点" : "研究根节点"}</small>
+            <small>
+              {" "}
+              ·{" "}
+              {a.path.length
+                ? reportText("行动线节点")
+                : reportText("研究根节点")}
+            </small>
           )}
         </b>
         <span data-copy-evidence>
-          <span>公共牌</span> <CardText text={a.board.join("")} />
+          <span>{reportText("公共牌")}</span>{" "}
+          <CardText text={a.board.join("")} />
         </span>
         <div className="rl-evidence-copy-line">
           <small data-copy-evidence>
-            档案 {a.studyId.slice(0, 8)} ·{" "}
-            {a.path.length ? "第 " + a.path.length + " 步" : "根节点"}
+            {reportText("档案")} {a.studyId.slice(0, 8)} ·{" "}
+            {a.path.length
+              ? reportText("第") + " " + a.path.length + " " + reportText("步")
+              : reportText("根节点")}
             {a.studyId !== b.studyId &&
               " / " +
                 b.studyId.slice(0, 8) +
                 " · " +
-                (b.path.length ? "第 " + b.path.length + " 步" : "根节点")}
+                (b.path.length
+                  ? reportText("第") +
+                    " " +
+                    b.path.length +
+                    " " +
+                    reportText("步")
+                  : reportText("根节点"))}
           </small>
           <AgentCopy
             label="数据"
@@ -80,12 +99,12 @@ function Parallel({
       <div
         className="rl-present-grid"
         role="table"
-        aria-label="并列行动频率"
+        aria-label={reportText("并列行动频率")}
         data-copy-evidence
         data-delta={verified || undefined}
       >
         <div className="rl-present-cells" role="row">
-          <span role="columnheader">行动</span>
+          <span role="columnheader">{reportText("行动")}</span>
           {[a, b].map((v, i) => (
             <span
               key={i}
@@ -95,7 +114,7 @@ function Parallel({
               <CardText text={label(v, i)} />
             </span>
           ))}
-          {verified && <span role="columnheader">变化</span>}
+          {verified && <span role="columnheader">{reportText("变化")}</span>}
         </div>
         {actionDisplayOrder(menu).map(({ action, index }) => (
           <div key={index} className="rl-present-cells" role="row">
@@ -136,7 +155,7 @@ function Parallel({
                   <strong
                     role="cell"
                     className="rl-present-delta"
-                    title={d == null ? "未取得频率" : d + " pp"}
+                    title={d == null ? reportText("未取得频率") : d + " pp"}
                   >
                     {d == null ? "—" : (d > 0 ? "+" : "") + d.toFixed(2)}
                     {d != null && <small> pp</small>}
@@ -150,7 +169,11 @@ function Parallel({
           b.lockTarget &&
           a.lockTarget.action === b.lockTarget.action && (
             <div className="rl-present-cells" role="row">
-              <span role="cell">目标{lockAction(a.lockTarget.action)}频率</span>
+              <span role="cell">
+                {reportText("目标")}
+                {lockAction(a.lockTarget.action)}
+                {reportText("频率")}
+              </span>
               <strong role="cell">
                 {resultFrequency(a.lockTarget.target)}
               </strong>
@@ -166,7 +189,7 @@ function Parallel({
           )}
         {verified && a.seatEv != null && b.seatEv != null && (
           <div className="rl-present-cells" role="row">
-            <span role="cell">范围 EV / bb</span>
+            <span role="cell">{reportText("范围 EV / bb")}</span>
             <strong role="cell">{a.seatEv.toFixed(3)}</strong>
             <strong role="cell">{b.seatEv.toFixed(3)}</strong>
             <strong role="cell">
@@ -178,15 +201,23 @@ function Parallel({
       </div>
       <small data-copy-evidence>
         {comparison === "checked"
-          ? "已核对两档的对应节点；频率变化为研究2减研究1的百分点，不单独证明锁定的因果效果。"
+          ? reportText(
+              "已核对两档的对应节点；频率变化为研究2减研究1的百分点，不单独证明锁定的因果效果。",
+            )
           : comparison === "observed"
-            ? "两档来自同一已核实研究窗口；仅并列各自求解策略下的读数，不是受控实验或因果证明。"
+            ? reportText(
+                "两档来自同一已核实研究窗口；仅并列各自求解策略下的读数，不是受控实验或因果证明。",
+              )
             : comparison === "combos"
-              ? "同一节点的两手牌，EV 基于各自组合及固定后续策略；频率不是概率胜负，也不证明机制成因。"
-              : "仅并列同牌面与同动作菜单的已读频率，不表示受控实验或因果差异。"}
+              ? reportText(
+                  "同一节点的两手牌，EV 基于各自组合及固定后续策略；频率不是概率胜负，也不证明机制成因。",
+                )
+              : reportText(
+                  "仅并列同牌面与同动作菜单的已读频率，不表示受控实验或因果差异。",
+                )}
       </small>
       <details>
-        <summary>在工作台核对两个原节点</summary>
+        <summary>{reportText("在工作台核对两个原节点")}</summary>
         <AgentEvidence {...controls} v={a} />
         <AgentEvidence {...controls} v={b} />
       </details>
@@ -238,7 +269,9 @@ export function AgentPresentation({
       data-presentation-support={part === "support" || undefined}
     >
       {part !== "support" && p.origin === "application" && (
-        <small className="rl-present-origin">应用按本轮核实的数据组织</small>
+        <small className="rl-present-origin">
+          {reportText("应用按本轮核实的数据组织")}
+        </small>
       )}
       {p.plan.blocks.map((block, index) => {
         if (
@@ -279,11 +312,11 @@ export function AgentPresentation({
             <section
               className="rl-present-panel"
               key={index}
-              aria-label="本轮教学依据"
+              aria-label={reportText("本轮教学依据")}
             >
               <header>
-                <small>教学知识 · 非求解结果</small>
-                <b>本轮理论依据</b>
+                <small>{reportText("教学知识 · 非求解结果")}</small>
+                <b>{reportText("本轮理论依据")}</b>
               </header>
               {block.ids.map((id) => {
                 return sourceCard(p.knowledge.find((r) => r.id === id)!);
@@ -301,14 +334,17 @@ export function AgentPresentation({
               role="note"
             >
               <header>
-                <small>缺失证据</small>
-                <b>本轮未取得的数据</b>
+                <small>{reportText("缺失证据")}</small>
+                <b>{reportText("本轮未取得的数据")}</b>
               </header>
               <span>
                 {e.operation} ·{" "}
-                {e.code ?? (e.status === "denied" ? "未授权" : "未取得")}
+                {e.code ??
+                  (e.status === "denied"
+                    ? reportText("未授权")
+                    : reportText("未取得"))}
               </span>
-              <small>不将未知结果显示为零或代用旧局面。</small>
+              <small>{reportText("不将未知结果显示为零或代用旧局面。")}</small>
             </section>
           )
         );
@@ -316,7 +352,7 @@ export function AgentPresentation({
       {part !== "primary" &&
         p.knowledge.some((k) => !usedKnowledge.has(k.id)) && (
           <details className="rl-present-other">
-            <summary>其他本轮教学依据</summary>
+            <summary>{reportText("其他本轮教学依据")}</summary>
             {p.knowledge
               .filter((k) => !usedKnowledge.has(k.id))
               .map(sourceCard)}
@@ -324,7 +360,7 @@ export function AgentPresentation({
         )}
       {part !== "primary" && visuals.some((_, i) => !used.has(i)) && (
         <details className="rl-present-other">
-          <summary>其他已核对证据</summary>
+          <summary>{reportText("其他已核对证据")}</summary>
           {visuals.map(
             (v, i) =>
               !used.has(i) && <AgentEvidence {...controls} v={v} key={i} />,

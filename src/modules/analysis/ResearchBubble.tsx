@@ -1,3 +1,5 @@
+import { AgentServiceNotice } from "./AgentServiceNotice";
+import { aiUi } from "../../i18n/ai-messages";
 import { useProductLocale } from "../../i18n/product-locale";
 import { brandIcon } from "../../shared/brand";
 import { useEffect, useRef, useState } from "react";
@@ -15,7 +17,8 @@ import { CardText } from "./AgentCards";
 import type { Display } from "./agent-client";
 import { AgentThread } from "./AgentThread";
 import { tutorReply } from "../../../contracts/research-tutor";
-import { archiveNumber, cardName, lockAction } from "./archive-display";
+import { agentActionLabel as lockAction } from "./agent-action-label";
+import { archiveNumber, cardName } from "./archive-display";
 import { resultEv, resultFrequency as frequency } from "./result-display";
 import { connectAnalysis } from "./client";
 import type { Focus } from "./research-focus";
@@ -52,17 +55,20 @@ async function query(focus: Focus, signal: AbortSignal): Promise<Reply> {
     if (!response.ok && reply.ok) throw Error();
     return reply;
   } catch {
-    return { ok: false, message: "无法读取研究服务的回复，请检查本机连接。" };
+    return {
+      ok: false,
+      message: aiUi("无法读取研究服务的回复，请检查本机连接。"),
+    };
   }
 }
 
-const panels: Record<string, string> = {
-  strategy: "策略",
-  ranges: "详情",
-  composition: "策略分组",
-  report: "公共牌报告",
-  ev: "EV 构成",
-};
+const panelNames = (): Record<string, string> => ({
+  strategy: aiUi("策略"),
+  ranges: aiUi("详情"),
+  composition: aiUi("策略分组"),
+  report: aiUi("公共牌报告"),
+  ev: aiUi("EV 构成"),
+});
 const player = (seat: 0 | 1) => (seat === 0 ? "OOP" : "IP");
 
 const dockPreference = "riverline.assistant.mode.v1";
@@ -86,24 +92,33 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
         <strong>
           <CardText text={facts.board.join("")} />
         </strong>
-        <span>底池 {archiveNumber(facts.potBb, " bb")}</span>
-        {actor !== null && <span>{player(actor)} 行动</span>}
+        <span>
+          {aiUi("底池")} {archiveNumber(facts.potBb, " bb")}
+        </span>
+        {actor !== null && (
+          <span>
+            {player(actor)} {aiUi("行动")}
+          </span>
+        )}
       </div>
       <div>
-        <CardText text={facts.line.join(" → ") || "根节点"} />
+        <CardText text={facts.line.join(" → ") || aiUi("根节点")} />
       </div>
       <div>
-        查看 {player(focus.seat)} · {panels[focus.panel] ?? focus.panel}{" "}
+        {aiUi("查看")} {player(focus.seat)} ·{" "}
+        {panelNames()[focus.panel] ?? focus.panel}{" "}
         <b>
           {focus.hand} <CardText text={focus.combo ?? ""} />
         </b>
       </div>
       {facts.actions.length > 0 && actor !== null && (
-        <table aria-label="当前节点策略">
+        <table aria-label={aiUi("当前节点策略")}>
           <thead>
             <tr>
-              <th>动作</th>
-              <th>{player(actor)} 整体</th>
+              <th>{aiUi("动作")}</th>
+              <th>
+                {player(actor)} {aiUi("整体")}
+              </th>
               {selected && (
                 <th>
                   <CardText text={focus.combo ?? focus.hand ?? ""} />
@@ -127,22 +142,26 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
       {combo &&
         (available ? (
           <div>
-            组合权益 {frequency(combo.eq)} · EV{" "}
+            {aiUi("组合权益")} {frequency(combo.eq)} · EV{" "}
             {resultEv(combo.ev, undefined, " bb")}
           </div>
         ) : (
           <div>
-            {combo.blocked ? "该组合被公共牌阻断" : "该组合未到达当前节点"}
+            {combo.blocked
+              ? aiUi("该组合被公共牌阻断")
+              : aiUi("该组合未到达当前节点")}
           </div>
         ))}
       {!combo && focus.hand && !available && (
-        <div>{hand ? "该牌类未到达当前节点" : "当前范围没有该牌类数据"}</div>
+        <div>
+          {hand ? aiUi("该牌类未到达当前节点") : aiUi("当前范围没有该牌类数据")}
+        </div>
       )}
       {available && actor !== null && actor !== focus.seat && (
-        <div>查看席未行动，仅显示行动席的整体策略。</div>
+        <div>{aiUi("查看席未行动，仅显示行动席的整体策略。")}</div>
       )}
       <div className="rl-tutor-muted">
-        本机档案 · {facts.quality} · — 表示无可用数据
+        {aiUi("本机档案 ·")} {facts.quality} {aiUi("· — 表示无可用数据")}
       </div>
     </div>
   );
@@ -235,7 +254,9 @@ export function ResearchBubble({
   const { root, handle, moved, flip, moveTarget, gesture, reset } =
     useAssistantPosition(open, pinned);
   const moveLabel =
-    moveTarget === "left" ? "将浮动窗口移到左侧" : "将浮动窗口移到右侧";
+    moveTarget === "left"
+      ? aiUi("将浮动窗口移到左侧")
+      : aiUi("将浮动窗口移到右侧");
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
   const mark = (
@@ -293,7 +314,7 @@ export function ResearchBubble({
         }}
       >
         {appearance === "coral" ? mark : <CoachMark appearance={appearance} />}
-        {sharing && <span className="rl-coach-sharing">共享中</span>}
+        {sharing && <span className="rl-coach-sharing">{aiUi("共享中")}</span>}
       </button>
       <div className="rl-tutor-panel" hidden={!open}>
         <div className="rl-tutor-row rl-tutor-bar">
@@ -326,8 +347,8 @@ export function ResearchBubble({
             type="button"
             hidden={narrow}
             className="rl-pin rl-header-control"
-            aria-label={docked ? "恢复浮动窗口" : "停靠右侧"}
-            title={docked ? "恢复浮动窗口" : "停靠右侧"}
+            aria-label={docked ? aiUi("恢复浮动窗口") : aiUi("停靠右侧")}
+            title={docked ? aiUi("恢复浮动窗口") : aiUi("停靠右侧")}
             aria-pressed={pinned}
             onClick={toggleDock}
           >
@@ -374,7 +395,7 @@ export function ResearchBubble({
           focus={focus}
           line={local?.ok ? local.facts.line.join(" → ") : ""}
           board={local?.ok ? local.facts.board.map(cardName).join(" ") : ""}
-          panel={focus ? (panels[focus.panel] ?? focus.panel) : ""}
+          panel={focus ? (panelNames()[focus.panel] ?? focus.panel) : ""}
           config={config}
           display={display}
           setConfirming={setConfirming}
@@ -384,10 +405,14 @@ export function ResearchBubble({
               <NodeFacts focus={focus} facts={local.facts} />
             ) : (
               <div role="status" className="rl-tutor-row">
-                {local?.message ?? "正在读取本机档案…"}
+                {local?.message ? (
+                  <AgentServiceNotice message={local.message} />
+                ) : (
+                  aiUi("正在读取本机档案…")
+                )}
                 {local && (
                   <button type="button" onClick={() => setSnapshot(undefined)}>
-                    重试
+                    {aiUi("重试")}
                   </button>
                 )}
               </div>
@@ -403,7 +428,7 @@ export function ResearchBubble({
               className="rl-resize"
               key={edge}
               data-resize={edge}
-              title="拖动调整大小，双击恢复默认尺寸"
+              title={aiUi("拖动调整大小，双击恢复默认尺寸")}
               {...gesture}
               onDoubleClick={reset}
             />

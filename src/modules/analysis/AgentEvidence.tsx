@@ -1,3 +1,6 @@
+import { agentActionLabel as lockAction } from "./agent-action-label";
+import { getProductLocale } from "../../i18n/product-locale";
+import { reportText } from "../../i18n/agent-report-messages";
 import { memo, useState, useEffect, useRef } from "react";
 import { type Visual } from "../../../contracts/research-agent";
 import { type Display, locate } from "./agent-client";
@@ -8,17 +11,16 @@ import { evidenceTarget } from "./evidence-target";
 import { CardText } from "./AgentCards";
 import { AgentCopy, evidenceCopyText } from "./AgentCopy";
 import {
-  lockAction,
   frequency as percent,
   archiveNumber as formatNumber,
 } from "./archive-display";
 import { resultEv, resultFrequency as frequency } from "./result-display";
 const ranks = [..."AKQJT98765432"];
-const outcomes = {
-  fold: "本方弃牌",
-  opponentFold: "对手弃牌",
-  showdown: "摊牌",
-};
+const outcomeNames = () => ({
+  fold: reportText("本方弃牌"),
+  opponentFold: reportText("对手弃牌"),
+  showdown: reportText("摊牌"),
+});
 type Reading = number | null | undefined;
 const measured = (value: Reading): value is number =>
   value != null && Number.isFinite(value);
@@ -73,17 +75,17 @@ function Strategy({
     <>
       <div className="rl-evidence-metrics">
         <div data-copy-evidence>
-          <span>底池</span>
+          <span>{reportText("底池")}</span>
           <b>{formatNumber(v.potBb, " bb")}</b>
         </div>
         {v.combo && (
           <>
             <div data-copy-evidence>
-              <span>手牌权益</span>
+              <span>{reportText("手牌权益")}</span>
               <b>{frequency(v.eq, 1)}</b>
             </div>
             <div data-copy-evidence>
-              <span>手牌 EV</span>
+              <span>{reportText("手牌 EV")}</span>
               <b>{formatNumber(v.ev, " bb", 2)}</b>
             </div>
           </>
@@ -92,7 +94,7 @@ function Strategy({
       <div
         className="rl-evidence-strategy"
         role="table"
-        aria-label="策略行动对照"
+        aria-label={reportText("策略行动对照")}
         data-copy-evidence
       >
         <div
@@ -101,9 +103,11 @@ function Strategy({
           data-combo={!!v.combo}
           data-view={view}
         >
-          <span role="columnheader">行动</span>
-          {showFreq && <span role="columnheader">全范围</span>}
-          {showFreq && v.combo && <span role="columnheader">本手</span>}
+          <span role="columnheader">{reportText("行动")}</span>
+          {showFreq && <span role="columnheader">{reportText("全范围")}</span>}
+          {showFreq && v.combo && (
+            <span role="columnheader">{reportText("本手")}</span>
+          )}
           {showEv && <span role="columnheader">EV / bb</span>}
         </div>
         {indices.map(({ action, index: i }) => {
@@ -141,13 +145,15 @@ function Strategy({
                 <span
                   role="cell"
                   className="rl-evidence-ev"
-                  title={measured(evs[i]) ? evs[i] + " bb" : "档案未提供"}
+                  title={
+                    measured(evs[i]) ? evs[i] + " bb" : reportText("档案未提供")
+                  }
                 >
                   {formatNumber(evs[i], "", 3)}
                   {delta !== undefined && delta > 0 && (
                     <small>−{exactDelta(delta)}</small>
                   )}
-                  {delta === 0 && <small>最高 EV</small>}
+                  {delta === 0 && <small>{reportText("最高 EV")}</small>}
                 </span>
               )}
             </div>
@@ -156,20 +162,26 @@ function Strategy({
       </div>
       {complete && showEv && (
         <div className="rl-evidence-note" data-copy-evidence>
-          EV 下方为与最高行动 EV
-          的差值（原始精度，bb），不代表改策略后的均衡收益。
+          {reportText(
+            "EV 下方为与最高行动 EV 的差值（原始精度，bb），不代表改策略后的均衡收益。",
+          )}{" "}
         </div>
       )}
       {showEv && v.parts?.length ? (
         <details className="rl-evidence-decomposition">
-          <summary>按动作和终局拆分 EV</summary>
+          <summary>{reportText("按动作和终局拆分 EV")}</summary>
           {v.parts.map((r, i) => (
             <div key={i} className="rl-tutor-row">
               <span>
-                {lockAction(v.actions[r.action] ?? "")} → {outcomes[r.outcome]}
+                {lockAction(v.actions[r.action] ?? "")} →{" "}
+                {outcomeNames()[r.outcome]}
               </span>
               <span
-                title={`频率 ${percent(r.probability)} · 贡献 ${formatNumber(r.ev, " bb")}`}
+                title={
+                  getProductLocale() === "en"
+                    ? `Frequency ${percent(r.probability)} · EV contribution ${formatNumber(r.ev, " bb")}`
+                    : `频率 ${percent(r.probability)} · 贡献 ${formatNumber(r.ev, " bb")}`
+                }
               >
                 {frequency(r.probability)} · {resultEv(r.ev, undefined, " bb")}
               </span>
@@ -221,8 +233,8 @@ const Range = memo(function Range({
       </div>
       {row && (
         <div aria-live="polite">
-          {selected} · 范围占比 {frequency(row.share)} · EQ {frequency(row.eq)}{" "}
-          · EV {resultEv(row.ev, undefined, " bb")}
+          {selected} {reportText("· 范围占比")} {frequency(row.share)} · EQ{" "}
+          {frequency(row.eq)} · EV {resultEv(row.ev, undefined, " bb")}
         </div>
       )}
     </>
@@ -259,16 +271,18 @@ export function AgentEvidence({
           (!!focus.combo && comboKey(focus.combo) === comboKey(v.combo)))));
   const target = evidenceTarget(v);
   const shown = matched && !!focus && focus.panel === target?.panel;
-  const pending = status === "正在定位…";
+  const pending = status === reportText("正在定位…");
 
   if (v.kind === "preview")
     return (
       <div className="rl-evidence">
-        <b>范围预览 · 去除公共牌阻断</b>
+        <b>{reportText("范围预览 · 去除公共牌阻断")}</b>
         <CardText text={v.board.join("")} />
         {v.sides.map((s, i) => (
           <div key={i} className="rl-tutor-row">
-            <span>{i ? "IP" : "OOP"} 加权组合</span>
+            <span>
+              {i ? "IP" : "OOP"} {reportText("加权组合")}
+            </span>
             <b>
               {formatNumber(s.inputWeightedCombos)} →{" "}
               {formatNumber(s.effectiveWeightedCombos)}
@@ -279,13 +293,14 @@ export function AgentEvidence({
     );
   async function show() {
     if (!target || waiting.current || shown) return;
-    say("正在定位…");
+    say(reportText("正在定位…"));
     const c = (waiting.current = new AbortController());
     try {
       await locate(target, display, c.signal);
-      say("已在工作台打开");
+      say(reportText("已在工作台打开"));
     } catch (e) {
-      if (!c.signal.aborted) say(e instanceof Error ? e.message : "无法展示");
+      if (!c.signal.aborted)
+        say(e instanceof Error ? e.message : reportText("无法展示"));
     } finally {
       waiting.current = null;
     }
@@ -294,9 +309,9 @@ export function AgentEvidence({
     <div className="rl-evidence" ref={copyRoot} data-copy-scope>
       <header className="rl-evidence-header">
         <div className="rl-evidence-kicker">
-          <span>本机证据</span>
+          <span>{reportText("本机证据")}</span>
           <span className="rl-evidence-context" data-current={matched}>
-            {matched ? "当前节点" : "原节点 · 已保留"}
+            {matched ? reportText("当前节点") : reportText("原节点 · 已保留")}
           </span>
           {v.kind === "strategy" && (
             <AgentCopy
@@ -307,18 +322,20 @@ export function AgentEvidence({
         </div>
         <h3 data-copy-evidence>
           {v.kind === "chance"
-            ? "公共牌出张概率"
+            ? reportText("公共牌出张概率")
             : (v.seat ? "IP" : "OOP") +
-              (v.kind === "range" ? " 到达范围" : " 行动策略")}
+              (v.kind === "range"
+                ? " " + reportText("到达范围")
+                : " " + reportText("行动策略"))}
         </h3>
         <div className="rl-evidence-cards">
           <div data-copy-evidence>
-            <span>公共牌</span>
+            <span>{reportText("公共牌")}</span>
             <CardText text={v.board.join("")} />
           </div>
           {v.kind === "strategy" && v.combo && (
             <div data-copy-evidence>
-              <span>本手</span>
+              <span>{reportText("本手")}</span>
               <CardText text={v.combo} />
             </div>
           )}
@@ -336,13 +353,19 @@ export function AgentEvidence({
               disabled={disabled || !c.probability}
               onClick={() =>
                 edit(
-                  "请核对档案 " +
+                  reportText("请核对档案") +
+                    " " +
                     v.studyId +
-                    " 路径 " +
+                    " " +
+                    reportText("路径") +
+                    " " +
                     JSON.stringify(v.path) +
-                    " 发出 " +
+                    " " +
+                    reportText("发出") +
+                    " " +
                     c.card +
-                    " 后的策略并展示。",
+                    " " +
+                    reportText("后的策略并展示。"),
                 )
               }
             >
@@ -357,16 +380,26 @@ export function AgentEvidence({
           data-copy-evidence
           title={v.studyId + " · " + JSON.stringify(v.path)}
         >
-          本机档案 · {v.studyId.slice(0, 8)} ·{" "}
-          {v.path.length ? "第 " + v.path.length + " 步" : "根节点"}
+          {reportText("本机档案 ·")} {v.studyId.slice(0, 8)} ·{" "}
+          {v.path.length
+            ? reportText("第") + " " + v.path.length + " " + reportText("步")
+            : reportText("根节点")}
         </span>
         {target && (
           <button disabled={disabled || pending || shown} onClick={show}>
-            {pending ? "正在定位…" : shown ? "已定位" : "在工作台查看 ↗"}
+            {pending
+              ? reportText("正在定位…")
+              : shown
+                ? reportText("已定位")
+                : reportText("在工作台查看 ↗")}
           </button>
         )}
         {v.kind === "range" && !target && (
-          <small>当前仅提供该席位的范围证据；未确认可定位的行动席矩阵。</small>
+          <small>
+            {reportText(
+              "当前仅提供该席位的范围证据；未确认可定位的行动席矩阵。",
+            )}
+          </small>
         )}
         {v.kind === "strategy" &&
           v.combo &&
@@ -376,23 +409,29 @@ export function AgentEvidence({
               disabled={disabled}
               onClick={() =>
                 edit(
-                  "请在 " +
+                  reportText("请在") +
+                    " " +
                     v.studyId +
-                    " 路径 " +
+                    " " +
+                    reportText("路径") +
+                    " " +
                     JSON.stringify(v.path) +
-                    " 展示并解释 " +
+                    " " +
+                    reportText("展示并解释") +
+                    " " +
                     (v.seat ? "IP" : "OOP") +
                     " " +
                     v.combo +
-                    " 的 EV 构成。",
+                    " " +
+                    reportText("的 EV 构成。"),
                 )
               }
             >
-              EV 构成
+              {reportText("EV 构成")}{" "}
             </button>
           )}
       </div>
-      {status && status !== "已在工作台打开" && !pending && (
+      {status && status !== reportText("已在工作台打开") && !pending && (
         <div role="status">{status}</div>
       )}
     </div>

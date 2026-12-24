@@ -1,10 +1,12 @@
+import { useProductLocale } from "../../i18n/product-locale";
+import { practiceUi, practiceStreet } from "../../i18n/practice-messages";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Board } from "../../shared/ui";
 import { ReplayControls } from "./ReplayControls";
 import { handResult, handTime } from "./hand-history";
 import { gameCall } from "./client";
-import { positions, streetNames } from "./domain";
+import { positions } from "./domain";
 import type {
   HandSummary,
   HandView,
@@ -22,8 +24,12 @@ import s from "./HuPlay.module.css";
 
 const opponent = "baseline-heuristic/1";
 const actionName = (kind: string) =>
-  ({ check: "过牌", fold: "弃牌", call: "跟注", raise: "下注/加注至" })[kind] ??
-  kind;
+  ({
+    check: practiceUi("过牌"),
+    fold: practiceUi("弃牌"),
+    call: practiceUi("跟注"),
+    raise: practiceUi("下注/加注至"),
+  })[kind] ?? kind;
 const amount = (n: number) => (n / 100).toFixed(n % 100 ? 2 : 0) + " bb";
 const isHu = (hand: HandSummary | HandView) => hand.players === 2 && !hand.sng;
 const unfinished = (hand: HandSummary | HandView) =>
@@ -37,10 +43,10 @@ const handUrl = (id: string, decision?: number) => {
 };
 function parseAmount(text: string) {
   if (!/^\d+(?:\.\d{1,2})?$/.test(text))
-    throw Error("输入非负金额，最多两位小数。");
+    throw Error(practiceUi("输入非负金额，最多两位小数。"));
   const [whole, fraction = ""] = text.split(".");
   const value = Number(whole) * 100 + Number(fraction.padEnd(2, "0"));
-  if (!Number.isSafeInteger(value)) throw Error("下注额无效。");
+  if (!Number.isSafeInteger(value)) throw Error(practiceUi("下注额无效。"));
   return value;
 }
 function readsPreference(key: string) {
@@ -51,25 +57,25 @@ function readsPreference(key: string) {
   }
 }
 function playFrameLabel(frame?: PublicFrame) {
-  if (!frame) return "正在准备下一步";
+  if (!frame) return practiceUi("正在准备下一步");
   if (frame.kind === "player-acted") {
     const action = frame.view.events.at(-1);
     return action
       ? actionName(action.kind) +
           (frame.amount ? " " + amount(frame.amount) : "")
-      : "行动已确认";
+      : practiceUi("行动已确认");
   }
   return (
     (
       {
-        "bets-collected": "筹码收入底池",
-        "board-dealt": streetNames[frame.view.street] + "发牌",
-        "cards-tabled": "公开亮牌",
-        "uncalled-returned": "退还未跟注筹码",
-        "pot-awarded": "派发底池",
-        "hand-closed": "本手结算",
+        "bets-collected": practiceUi("筹码收入底池"),
+        "board-dealt": practiceStreet(frame.view.street) + practiceUi("发牌"),
+        "cards-tabled": practiceUi("公开亮牌"),
+        "uncalled-returned": practiceUi("退还未跟注筹码"),
+        "pot-awarded": practiceUi("派发底池"),
+        "hand-closed": practiceUi("本手结算"),
       } as Record<string, string>
-    )[frame.kind] ?? "牌局推进中"
+    )[frame.kind] ?? practiceUi("牌局推进中")
   );
 }
 
@@ -85,18 +91,26 @@ function HuPlayTable({
   cue?: string;
 }) {
   return (
-    <section className={s.table} aria-label="当前牌桌" data-players="2">
+    <section
+      className={s.table}
+      aria-label={practiceUi("当前牌桌")}
+      data-players="2"
+    >
       <div className={s.felt} aria-hidden="true" />
       <div className={s.community}>
         <span className={s.potCaption}>
-          {replaying ? "行动前底池" : "总底池"}
+          {replaying ? practiceUi("行动前底池") : practiceUi("总底池")}
         </span>
         <strong
-          aria-label={view ? "总底池 " + amount(view.pot) : "总底池待开局"}
+          aria-label={
+            view
+              ? practiceUi("总底池") + " " + amount(view.pot)
+              : practiceUi("总底池待开局")
+          }
         >
           {view ? amount(view.pot) : "—"}
         </strong>
-        <div className={s.board} aria-label="公共牌">
+        <div className={s.board} aria-label={practiceUi("公共牌")}>
           <Board cards={view?.board ?? []} />
           {Array.from(
             { length: Math.max(0, 5 - (view?.board.length ?? 0)) },
@@ -107,10 +121,10 @@ function HuPlayTable({
         </div>
         <span className={s.street}>
           {view
-            ? streetNames[view.street]
+            ? practiceStreet(view.street)
             : replaying
-              ? "行动前状态待载入"
-              : "等待发牌"}
+              ? practiceUi("行动前状态待载入")
+              : practiceUi("等待发牌")}
         </span>
       </div>
       {(["opponent", "hero"] as const).map((side) => {
@@ -136,13 +150,20 @@ function HuPlayTable({
             data-acting={!!isActing}
             key={side}
           >
-            <div className={s.hole} aria-label={user ? "你的底牌" : "对手底牌"}>
+            <div
+              className={s.hole}
+              aria-label={
+                user ? practiceUi("你的底牌") : practiceUi("对手底牌")
+              }
+            >
               {cards?.length ? (
                 <Board cards={cards} />
               ) : (
                 <span
                   className={s.backs}
-                  aria-label={view ? "底牌未公开" : "待发底牌"}
+                  aria-label={
+                    view ? practiceUi("底牌未公开") : practiceUi("待发底牌")
+                  }
                 >
                   <i />
                   <i />
@@ -151,7 +172,7 @@ function HuPlayTable({
             </div>
             <div className={s.seatInfo}>
               <span className={s.seatName}>
-                {user ? "你" : "练习对手"}
+                {user ? practiceUi("你") : practiceUi("练习对手")}
                 <b>{view && seat !== undefined ? position(view, seat) : "—"}</b>
               </span>
               <strong>
@@ -160,14 +181,15 @@ function HuPlayTable({
               <small>
                 {isActing
                   ? replaying
-                    ? "原手行动方"
-                    : cue || (user ? "轮到你" : "正在行动")
+                    ? practiceUi("原手行动方")
+                    : cue ||
+                      (user ? practiceUi("轮到你") : practiceUi("正在行动"))
                   : active === false && !view?.complete
-                    ? "已弃牌"
+                    ? practiceUi("已弃牌")
                     : view && seat !== undefined && view.bets[seat] > 0
-                      ? "本街投入 " + amount(view.bets[seat])
+                      ? practiceUi("本街投入") + " " + amount(view.bets[seat])
                       : view?.complete
-                        ? "已结算"
+                        ? practiceUi("已结算")
                         : " "}
               </small>
             </div>
@@ -179,6 +201,7 @@ function HuPlayTable({
 }
 
 export function PlayPage() {
+  const { locale } = useProductLocale();
   const helpRef = useRef<HTMLDialogElement>(null);
   const navigate = useNavigate(),
     location = useLocation();
@@ -255,14 +278,14 @@ export function PlayPage() {
       // A filtered record may be older than the 100 most recent hands.
       // game_get still enforces the active-hand restriction.
       if (activeHu && selected && selected !== activeHu.id) {
-        setNotice("请先完成正在进行的 HU 手牌，再查看历史。");
+        setNotice(practiceUi("请先完成正在进行的 HU 手牌，再查看历史。"));
       }
       const id = activeHu?.id ?? selected ?? recent[0]?.id;
       if (!id || legacy) return;
       const next = await gameCall<HandView>("game_get", { handId: id });
       if (!alive) return;
       if (!isHu(next)) {
-        setNotice("这手不属于标准 HU 练习，记录仍保留。");
+        setNotice(practiceUi("这手不属于标准 HU 练习，记录仍保留。"));
         return;
       }
 
@@ -362,7 +385,9 @@ export function PlayPage() {
       await action();
     } catch (cause) {
       if (mounted.current)
-        setError(cause instanceof Error ? cause.message : "操作失败");
+        setError(
+          cause instanceof Error ? cause.message : practiceUi("操作失败"),
+        );
     } finally {
       inFlight.current = false;
       if (mounted.current) setBusy(false);
@@ -445,7 +470,7 @@ export function PlayPage() {
         value < action.min ||
         value > action.max
       )
-        throw Error("金额必须在当前合法的下注区间内。");
+        throw Error(practiceUi("金额必须在当前合法的下注区间内。"));
     }
     const frame = optimisticAction(before, action, value);
     setPending({
@@ -489,8 +514,9 @@ export function PlayPage() {
       }
       if (current())
         throw Error(
-          (cause instanceof Error ? cause.message : "行动确认失败") +
-            "；请核对当前手牌。",
+          (cause instanceof Error
+            ? cause.message
+            : practiceUi("行动确认失败")) + practiceUi("；请核对当前手牌。"),
         );
     }
   }
@@ -510,7 +536,7 @@ export function PlayPage() {
     });
     if (mounted.current && activeRoute.current === route) {
       if (origin.handId !== hand.id || origin.sequence !== chosen)
-        throw Error("返回的研究来源与原手牌决定不一致。");
+        throw Error(practiceUi("返回的研究来源与原手牌决定不一致。"));
       navigate(
         "/solver/real?" +
           new URLSearchParams({ source: origin.id, from: "hu-practice" }),
@@ -573,19 +599,21 @@ export function PlayPage() {
     >
       <header className={s.toolbar}>
         <div>
-          <h1>{snapKey ? "手牌回放" : "单挑练习"}</h1>
+          <h1>{snapKey ? practiceUi("手牌回放") : practiceUi("单挑练习")}</h1>
         </div>
-        <div className={s.options} aria-label="开局与显示设置">
+        <div className={s.options} aria-label={practiceUi("开局与显示设置")}>
           {location.state?.fromRecords && (
             <button disabled={busy} onClick={() => navigate(-1)}>
-              返回手牌记录
+              {practiceUi("返回手牌记录")}
             </button>
           )}
-          <span className={s.training}>虚拟筹码 · 0.5 / 1 bb</span>
+          <span className={s.training}>
+            {practiceUi("虚拟筹码 · 0.5 / 1 bb")}
+          </span>
           <label>
-            筹码
+            {practiceUi("筹码")}
             <select
-              aria-label="起始筹码"
+              aria-label={practiceUi("起始筹码")}
               disabled={!canOpen}
               value={depth}
               onChange={(e) =>
@@ -600,18 +628,18 @@ export function PlayPage() {
             </select>
           </label>
           <label>
-            位置
+            {practiceUi("位置")}
             <select
-              aria-label="练习位置"
+              aria-label={practiceUi("练习位置")}
               disabled={!canOpen}
               value={seatChoice}
               onChange={(e) =>
                 setSeatChoice(e.target.value as typeof seatChoice)
               }
             >
-              <option value="rotate">每手轮换</option>
-              <option value="sb">固定 BTN / SB</option>
-              <option value="bb">固定 BB</option>
+              <option value="rotate">{practiceUi("每手轮换")}</option>
+              <option value="sb">{practiceUi("固定 BTN / SB")}</option>
+              <option value="bb">{practiceUi("固定 BB")}</option>
             </select>
           </label>
           <button
@@ -619,21 +647,25 @@ export function PlayPage() {
             disabled={!canOpen}
             onClick={() => void run(openHand)}
           >
-            {hand?.complete ? "下一手" : "开始练习"}
+            {hand?.complete ? practiceUi("下一手") : practiceUi("开始练习")}
           </button>
           {!coral && (
-            <div className={s.tones} role="group" aria-label="练习配色">
+            <div
+              className={s.tones}
+              role="group"
+              aria-label={practiceUi("练习配色")}
+            >
               <button
                 aria-pressed={tone === "day"}
                 onClick={() => chooseTone("day")}
               >
-                日间
+                {practiceUi("日间")}
               </button>
               <button
                 aria-pressed={tone === "night"}
                 onClick={() => chooseTone("night")}
               >
-                夜间
+                {practiceUi("夜间")}
               </button>
             </div>
           )}
@@ -641,7 +673,10 @@ export function PlayPage() {
       </header>
       {error && (
         <p className={s.error} role="alert">
-          {error}
+          {locale === "en" &&
+          error === "规则环境未安装，请运行 npm run rules:setup"
+            ? "Practice rules are not installed. Run npm run rules:setup."
+            : error}
         </p>
       )}
       {notice && (
@@ -652,11 +687,13 @@ export function PlayPage() {
       {blockedLegacy && (
         <div className={s.notice}>
           <p role="status">
-            有一手旧格式牌局尚未结束。可保留原记录并归档，以开始 HU 练习。
+            {practiceUi(
+              "有一手旧格式牌局尚未结束。可保留原记录并归档，以开始 HU 练习。",
+            )}
           </p>
           <details>
-            <summary>管理旧对局</summary>
-            <p>归档不会删除行动、代为弃牌或计入胜负。</p>
+            <summary>{practiceUi("管理旧对局")}</summary>
+            <p>{practiceUi("归档不会删除行动、代为弃牌或计入胜负。")}</p>
             <button
               disabled={busy || loading}
               onClick={() =>
@@ -672,39 +709,51 @@ export function PlayPage() {
                 })
               }
             >
-              归档旧对局
+              {practiceUi("归档旧对局")}
             </button>
           </details>
         </div>
       )}
       <div className={s.workspace}>
-        <section className={s.left} aria-label="HU 牌局">
+        <section className={s.left} aria-label={practiceUi("HU 牌局")}>
           <div className={s.panelHead}>
-            <h2>{hand ? "第 " + hand.number + " 手" : "双人牌桌"}</h2>
+            <h2>
+              {hand
+                ? locale === "en"
+                  ? "Hand #" + hand.number
+                  : practiceUi("第") +
+                    " " +
+                    hand.number +
+                    " " +
+                    practiceUi("手")
+                : practiceUi("双人牌桌")}
+            </h2>
             <span aria-live="polite">
               {loading
-                ? "正在读取牌局"
+                ? practiceUi("正在读取牌局")
                 : snapKey
                   ? snapshotError
-                    ? "未能读取行动前状态"
-                    : "回看第 " + ((chosen ?? 0) + 1) + " 步"
+                    ? practiceUi("未能读取行动前状态")
+                    : locale === "en"
+                      ? "Reviewing step " + ((chosen ?? 0) + 1)
+                      : "回看第 " + ((chosen ?? 0) + 1) + " 步"
                   : playback.playing
                     ? playback.thinking !== undefined
-                      ? "对手正在行动…"
+                      ? practiceUi("对手正在行动…")
                       : playFrameLabel(playback.frame)
                     : pending
-                      ? "正在确认 " + pending.label
+                      ? practiceUi("正在确认") + " " + pending.label
                       : hand?.complete
-                        ? "已结算"
+                        ? practiceUi("已结算")
                         : hand?.stopped
-                          ? "已停止"
+                          ? practiceUi("已停止")
                           : hand
-                            ? "进行中"
-                            : "待开局"}
+                            ? practiceUi("进行中")
+                            : practiceUi("待开局")}
             </span>
             {snapKey && hand && (
               <button disabled={busy} onClick={() => seek(hand.events.length)}>
-                查看结算
+                {practiceUi("查看结算")}
               </button>
             )}
           </div>
@@ -712,7 +761,7 @@ export function PlayPage() {
             <p className={s.error} role="alert">
               {snapshotError}{" "}
               <button onClick={() => setRetrySnapshot((n) => n + 1)}>
-                重试读取
+                {practiceUi("重试读取")}
               </button>
             </p>
           )}
@@ -724,7 +773,11 @@ export function PlayPage() {
               playback.frame ? playFrameLabel(playback.frame) : pending?.label
             }
           />
-          <div className={s.controlDock} role="region" aria-label="行动区">
+          <div
+            className={s.controlDock}
+            role="region"
+            aria-label={practiceUi("行动区")}
+          >
             {hand?.complete && chosen !== undefined && !playback.playing && (
               <ReplayControls
                 key={hand.id}
@@ -739,7 +792,7 @@ export function PlayPage() {
             {hand?.complete && chosen === undefined && !playback.playing && (
               <div className={s.finished}>
                 <strong>
-                  本手结果{" "}
+                  {practiceUi("本手结果")}{" "}
                   <span>
                     {hand.payoffs[hand.hero] > 0 ? "+" : ""}
                     {amount(hand.payoffs[hand.hero])}
@@ -752,15 +805,17 @@ export function PlayPage() {
                       seek(preferred);
                     }}
                   >
-                    回看决定
+                    {practiceUi("回看决定")}
                   </button>
                 )}
               </div>
             )}
-            {hand?.stopped && <p>本手已停止，原行动已保留，未记胜负。</p>}
+            {hand?.stopped && (
+              <p>{practiceUi("本手已停止，原行动已保留，未记胜负。")}</p>
+            )}
             {hand?.solverPause && !hand.stopped && (
               <div className={s.finished}>
-                <span>{solverPauseDescription(hand.solverPause)}</span>
+                <span>{solverPauseDescription(hand.solverPause, locale)}</span>
                 {canRetrySolverPause(hand.solverPause) && (
                   <button
                     disabled={busy}
@@ -775,7 +830,7 @@ export function PlayPage() {
                       )
                     }
                   >
-                    重试
+                    {practiceUi("重试")}
                   </button>
                 )}
                 <button
@@ -791,7 +846,7 @@ export function PlayPage() {
                     )
                   }
                 >
-                  保留记录并停止本手
+                  {practiceUi("保留记录并停止本手")}
                 </button>
               </div>
             )}
@@ -800,18 +855,24 @@ export function PlayPage() {
                 <div className={s.controlStatus}>
                   <strong
                     role="status"
-                    aria-label={pending ? "行动确认中" : undefined}
+                    aria-label={pending ? practiceUi("行动确认中") : undefined}
                   >
                     {needsSync
-                      ? "尚未确认服务器状态"
+                      ? practiceUi("尚未确认服务器状态")
                       : pending
-                        ? "已选择 " + pending.label + " · 等待确认"
+                        ? practiceUi("已选择") +
+                          " " +
+                          pending.label +
+                          " " +
+                          practiceUi("· 等待确认")
                         : playback.playing
-                          ? "正在播放对手行动"
-                          : "轮到你"}
+                          ? practiceUi("正在播放对手行动")
+                          : practiceUi("轮到你")}
                   </strong>
                   {playback.playing ? (
-                    <button onClick={() => playback.cancel()}>跳过动画</button>
+                    <button onClick={() => playback.cancel()}>
+                      {practiceUi("跳过动画")}
+                    </button>
                   ) : (
                     <button
                       disabled={!canAct || mark}
@@ -826,7 +887,7 @@ export function PlayPage() {
                         )
                       }
                     >
-                      {mark ? "已标记疑问" : "标记疑问"}
+                      {mark ? practiceUi("已标记疑问") : practiceUi("标记疑问")}
                     </button>
                   )}
                 </div>
@@ -844,7 +905,7 @@ export function PlayPage() {
                       })
                     }
                   >
-                    同步当前手牌
+                    {practiceUi("同步当前手牌")}
                   </button>
                 )}
                 <div className={s.actions}>
@@ -871,9 +932,9 @@ export function PlayPage() {
                       }}
                     >
                       <label className={s.raise}>
-                        <span>目标额 bb</span>
+                        <span>{practiceUi("目标额 bb")}</span>
                         <input
-                          aria-label="下注或加注至 bb"
+                          aria-label={practiceUi("下注或加注至 bb")}
                           inputMode="decimal"
                           value={raise}
                           placeholder={String((raiseAction.min ?? 0) / 100)}
@@ -882,7 +943,7 @@ export function PlayPage() {
                         />
                       </label>
                       <button data-kind="raise" disabled={!canAct}>
-                        下注/加注
+                        {practiceUi("下注/加注")}
                       </button>
                       <button
                         type="button"
@@ -891,7 +952,7 @@ export function PlayPage() {
                           setRaise(String((raiseAction.max ?? 0) / 100))
                         }
                       >
-                        填入全下额
+                        {practiceUi("填入全下额")}
                       </button>
                     </form>
                   )}
@@ -901,25 +962,32 @@ export function PlayPage() {
           </div>
         </section>
 
-        <aside className={s.right} aria-label="手牌与决策">
-          <div className={s.switches} role="group" aria-label="练习侧栏">
+        <aside className={s.right} aria-label={practiceUi("手牌与决策")}>
+          <div
+            className={s.switches}
+            role="group"
+            aria-label={practiceUi("练习侧栏")}
+          >
             <button
               aria-pressed={timeline === "actions"}
               onClick={() => setTimeline("actions")}
             >
-              行动线
+              {practiceUi("行动线")}
             </button>
             <button
               aria-pressed={timeline === "hands"}
               onClick={() => setTimeline("hands")}
             >
-              手牌记录 <small>{history.length}</small>
+              {practiceUi("手牌记录")} <small>{history.length}</small>
             </button>
           </div>
           {timeline === "actions" ? (
-            <section className={s.sideBody} aria-label="当前手牌行动线">
+            <section
+              className={s.sideBody}
+              aria-label={practiceUi("当前手牌行动线")}
+            >
               {!timelineEvents.length && (
-                <p className={s.empty}>还没有行动记录。</p>
+                <p className={s.empty}>{practiceUi("还没有行动记录。")}</p>
               )}
               <div className={s.steps}>
                 {hand &&
@@ -927,7 +995,7 @@ export function PlayPage() {
                     <Fragment key={seq}>
                       {timelineEvents[seq - 1]?.street !== step.street && (
                         <div className={s.streetLine}>
-                          <b>{streetNames[step.street]}</b>
+                          <b>{practiceStreet(step.street)}</b>
                         </div>
                       )}
                       <button
@@ -938,22 +1006,30 @@ export function PlayPage() {
                         onClick={() => seek(seq)}
                         aria-label={[
                           seq + 1,
-                          streetNames[step.street],
-                          step.actor === hand.hero ? "你" : "对手",
+                          practiceStreet(step.street),
+                          step.actor === hand.hero
+                            ? practiceUi("你")
+                            : practiceUi("对手"),
                           position(hand, step.actor),
                           actionName(step.kind),
                           step.amount ? amount(step.amount) : "",
-                          hand.marks.includes(seq) ? "已标记" : "",
+                          hand.marks.includes(seq) ? practiceUi("已标记") : "",
                         ].join(" ")}
                       >
                         <span className={s.ordinal}>
                           {String(seq + 1).padStart(2, "0")}
                         </span>
                         <span>
-                          <b>{step.actor === hand.hero ? "你" : "对手"}</b>
+                          <b>
+                            {step.actor === hand.hero
+                              ? practiceUi("你")
+                              : practiceUi("对手")}
+                          </b>
                           <small>
                             {position(hand, step.actor)}
-                            {hand.marks.includes(seq) && <em>★ 已标记</em>}
+                            {hand.marks.includes(seq) && (
+                              <em>{practiceUi("★ 已标记")}</em>
+                            )}
                           </small>
                         </span>
                         <strong data-kind={step.kind}>
@@ -971,24 +1047,29 @@ export function PlayPage() {
                   disabled={!researchReady}
                   onClick={() => void run(sendToStudy)}
                 >
-                  送入研究
+                  {practiceUi("送入研究")}
                 </button>
                 {!researchReady && (
                   <p role="status">
                     {event?.street === 0
-                      ? "翻前仅回看"
+                      ? practiceUi("翻前仅回看")
                       : snapKey && !hasSnapshot
                         ? snapshotError
-                          ? "无法读取原手状态"
-                          : "正在读取原手"
-                        : "选择已结束手牌的翻后行动"}
+                          ? practiceUi("无法读取原手状态")
+                          : practiceUi("正在读取原手")
+                        : practiceUi("选择已结束手牌的翻后行动")}
                   </p>
                 )}
               </footer>
             </section>
           ) : (
-            <section className={s.sideBody} aria-label="HU 手牌记录">
-              {!history.length && <p className={s.empty}>尚无 HU 练习手牌。</p>}
+            <section
+              className={s.sideBody}
+              aria-label={practiceUi("HU 手牌记录")}
+            >
+              {!history.length && (
+                <p className={s.empty}>{practiceUi("尚无 HU 练习手牌。")}</p>
+              )}
               <div className={s.steps}>
                 {history.map((row) => (
                   <button
@@ -1003,12 +1084,15 @@ export function PlayPage() {
                   >
                     <span>
                       <b>
-                        第 {row.number} 手 · {row.stackBb ?? 100} bb
+                        {locale === "en"
+                          ? "Hand #" + row.number + " ·"
+                          : "第 " + row.number + " 手 ·"}{" "}
+                        {row.stackBb ?? 100} bb
                       </b>
                       <small>
                         {handTime(row.created)} · {row.position ?? "HU"} ·{" "}
-                        {row.decisions} 次决定
-                        {row.marked ? " · 已标记" : ""}
+                        {row.decisions} {practiceUi("次决定")}
+                        {row.marked ? " " + practiceUi("· 已标记") : ""}
                       </small>
                     </span>
                     <strong>{handResult(row)}</strong>
@@ -1025,32 +1109,32 @@ export function PlayPage() {
           aria-haspopup="dialog"
           onClick={() => helpRef.current?.showModal()}
         >
-          练习说明
+          {practiceUi("练习说明")}
         </button>
         <details>
-          <summary>备份与显示</summary>
+          <summary>{practiceUi("备份与显示")}</summary>
           <div>
             <label>
-              动画速度{" "}
+              {practiceUi("动画速度")}{" "}
               <select
                 value={playback.speed}
                 onChange={(e) =>
                   playback.setSpeed(e.target.value as typeof playback.speed)
                 }
               >
-                <option value="comfort">正常</option>
-                <option value="fast">较快</option>
-                <option value="instant">不播放动画</option>
+                <option value="comfort">{practiceUi("正常")}</option>
+                <option value="fast">{practiceUi("较快")}</option>
+                <option value="instant">{practiceUi("不播放动画")}</option>
               </select>
             </label>
             <button
               disabled={busy || !!latestHu || !!blockedLegacy}
               onClick={() => void run(exportHands)}
             >
-              导出牌谱
+              {practiceUi("导出牌谱")}
             </button>
             <label>
-              导入备份
+              {practiceUi("导入备份")}
               <input
                 type="file"
                 accept="application/json,.json"
@@ -1060,7 +1144,8 @@ export function PlayPage() {
                   e.target.value = "";
                   if (file)
                     void run(async () => {
-                      if (file.size > 1000000) throw Error("备份超过 1 MB。");
+                      if (file.size > 1000000)
+                        throw Error(practiceUi("备份超过 1 MB。"));
                       await gameCall("game_import", {
                         backup: JSON.parse(await file.text()),
                       });
@@ -1073,20 +1158,23 @@ export function PlayPage() {
         </details>
       </footer>
       <dialog ref={helpRef} className={s.help} aria-labelledby="hu-play-help">
-        <h2 id="hu-play-help">练习说明</h2>
+        <h2 id="hu-play-help">{practiceUi("练习说明")}</h2>
         <ul>
-          <li>使用虚拟筹码进行双人对局，不涉及真钱。</li>
+          <li>{practiceUi("使用虚拟筹码进行双人对局，不涉及真钱。")}</li>
           <li>
-            结束后，在行动线选择一步，即可回看行动前的牌面和筹码。手牌记录只显示标准
-            HU 练习，旧格式数据仍保留。
+            {practiceUi(
+              "结束后，在行动线选择一步，即可回看行动前的牌面和筹码。手牌记录只显示标准 HU 练习，旧格式数据仍保留。",
+            )}
           </li>
           <li>
-            翻后行动可以送入研究；练习只传原局信息，范围、行动树和计算由你在研究工作台设置。翻前只回看，不套预设范围。
+            {practiceUi(
+              "翻后行动可以送入研究；练习只传原局信息，范围、行动树和计算由你在研究工作台设置。翻前只回看，不套预设范围。",
+            )}
           </li>
         </ul>
         <form method="dialog">
           <button type="submit" autoFocus>
-            关闭
+            {practiceUi("关闭")}
           </button>
         </form>
       </dialog>

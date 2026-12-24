@@ -1,68 +1,75 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { reportText } from "../../i18n/agent-report-messages";
 import { AgentLatency } from "./AgentLatency";
 import type { ResearchTrace } from "../../../contracts/research-agent";
 import { CardText } from "./AgentCards";
 
-const labels: Record<string, string> = {
-  "tool.unknown": "未识别的工具请求",
-  "view.current": "读取提问时的选择",
-  "view.show": "工作台定位",
-  "node.locate": "核对节点位置",
-  "node.inspect": "读取节点策略",
-  "combo.inspect": "读取手牌组合",
-  "range.report": "读取范围分布",
-  "chance.report": "读取公共牌报告",
-  "combo.contributions": "读取 EV 构成",
-  "node.compare": "对照研究节点",
-  "study.list": "查找研究档案",
-  "theory.lookup": "读取本地教学知识",
-  "theory.search": "检索本地教学知识",
-  "capabilities.get": "检查可用能力",
-  "solve.preview": "求解资源预检",
-  "constraint.preview": "锁定实验预检",
-  "solve.submit": "提交求解作业",
-  "experiment.submit": "提交研究实验",
-  "job.get": "读取作业状态",
-  "job.list": "查找研究作业",
-  "job.cancel": "停止作业请求",
-  "range.preview": "范围预览",
-};
-const knowledgeLabels: Record<string, string> = {
-  mixing: "混合策略与无差异",
-  ev: "预期收益 EV",
-  "pot-odds": "底池赔率",
-  defense: "防守频率",
-  blockers: "阻挡效应",
-  realization: "权益实现",
-  sizing: "下注尺度",
-  reach: "到达范围",
-  "node-lock": "节点锁定",
-  "mixed-support": "混合策略与行动无差异",
-  "global-error": "全局误差与单手误差",
-  "off-tree-sizing": "未建模下注尺度",
-  "controlled-lock": "节点锁定与受控实验",
-};
-const outcomes = { ok: "成功", denied: "未授权", error: "未取得" };
 function codeLabel(code?: string) {
   switch (code) {
     case "UNKNOWN_TOOL":
-      return "不在本轮工具清单中";
+      return reportText("不在本轮工具清单中");
     case "INVALID_INPUT":
-      return "工具参数或协议不符合要求";
+      return reportText("工具参数或协议不符合要求");
     case "RESEARCH_BUDGET_EXHAUSTED":
-      return "研究预算已到，未执行此请求";
+      return reportText("研究预算已到，未执行此请求");
     case "COMBO_NOT_FOUND":
-      return "未找到该组合证据";
+      return reportText("未找到该组合证据");
     case "INFORMATION_RESTRICTED":
-      return "当前权限或条件不允许返回结果";
+      return reportText("当前权限或条件不允许返回结果");
     case "KNOWLEDGE_UNAVAILABLE":
-      return "本地知识库不可用";
+      return reportText("本地知识库不可用");
     case "INCOMPARABLE":
-      return "研究条件不可比较";
+      return reportText("研究条件不可比较");
     default:
       return code ?? "";
   }
 }
 export function AgentTrace({ trace }: { trace: ResearchTrace }) {
+  const labels: Record<string, string> = {
+    "tool.unknown": reportText("未识别的工具请求"),
+    "view.current": reportText("读取提问时的选择"),
+    "view.show": reportText("工作台定位"),
+    "node.locate": reportText("核对节点位置"),
+    "node.inspect": reportText("读取节点策略"),
+    "combo.inspect": reportText("读取手牌组合"),
+    "range.report": reportText("读取范围分布"),
+    "chance.report": reportText("读取公共牌报告"),
+    "combo.contributions": reportText("读取 EV 构成"),
+    "node.compare": reportText("对照研究节点"),
+    "study.list": reportText("查找研究档案"),
+    "theory.lookup": reportText("读取本地教学知识"),
+    "theory.search": reportText("检索本地教学知识"),
+    "capabilities.get": reportText("检查可用能力"),
+    "solve.preview": reportText("求解资源预检"),
+    "constraint.preview": reportText("锁定实验预检"),
+    "solve.submit": reportText("提交求解作业"),
+    "experiment.submit": reportText("提交研究实验"),
+    "job.get": reportText("读取作业状态"),
+    "job.list": reportText("查找研究作业"),
+    "job.cancel": reportText("停止作业请求"),
+    "range.preview": reportText("范围预览"),
+  };
+  const knowledgeLabels: Record<string, string> = {
+    mixing: reportText("混合策略与无差异"),
+    ev: reportText("预期收益 EV"),
+    "pot-odds": reportText("底池赔率"),
+    defense: reportText("防守频率"),
+    blockers: reportText("阻挡效应"),
+    realization: reportText("权益实现"),
+    sizing: reportText("下注尺度"),
+    reach: reportText("到达范围"),
+    "node-lock": reportText("节点锁定"),
+    "mixed-support": reportText("混合策略与行动无差异"),
+    "global-error": reportText("全局误差与单手误差"),
+    "off-tree-sizing": reportText("未建模下注尺度"),
+    "controlled-lock": reportText("节点锁定与受控实验"),
+  };
+  const outcomes = {
+    ok: reportText("成功"),
+    denied: reportText("未授权"),
+    error: reportText("未取得"),
+  };
+
   const budget = trace.budget;
   const successful = trace.events.filter((e) => e.status === "ok");
   const knowledge = successful.flatMap((e) => e.knowledgeRefs ?? []);
@@ -74,28 +81,37 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
     <details className="rl-trace">
       <summary>
         <span>
-          证据来源 · {trace.events.length} 项
+          {reportText("证据来源 ·")} {trace.events.length} {reportText("项")}{" "}
           {budget && (
             <span>
               {" "}
-              · {budget.providerRequests}/{budget.limitRequests} 次模型
+              · {budget.providerRequests}/{budget.limitRequests}{" "}
+              {reportText("次模型")}{" "}
             </span>
           )}
           {failed > 0 && (
-            <span className="rl-trace-alert"> · {failed} 项未取得</span>
+            <span className="rl-trace-alert">
+              {" "}
+              · {failed} {reportText("项未取得")}
+            </span>
           )}
         </span>
         <span>
           {knowledge.length
-            ? "教学知识 " + new Set(knowledge.map((k) => k.id)).size + " 条"
+            ? reportText("教学知识") +
+              " " +
+              new Set(knowledge.map((k) => k.id)).size +
+              " " +
+              reportText("条")
             : attempted
-              ? "知识检索无条目"
-              : "未调用知识检索"}
+              ? reportText("知识检索无条目")
+              : reportText("未调用知识检索")}
         </span>
       </summary>
       <p>
-        仅记录本机操作与证据身份。教学引用不是 Solver
-        计算结果；回执成功也不代表模型解释正确。
+        {reportText(
+          "仅记录本机操作与证据身份。教学引用不是 Solver 计算结果；回执成功也不代表模型解释正确。",
+        )}{" "}
       </p>
       {trace.latency && (
         <AgentLatency latency={trace.latency} turn={trace.turn} />
@@ -103,71 +119,88 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
       {budget && (
         <div className="rl-trace-budget">
           <b>
-            {budget.status === "partial" ? "本机阶段性结果" : "研究结束"} ·{" "}
+            {budget.status === "partial"
+              ? reportText("本机阶段性结果")
+              : reportText("研究结束")}{" "}
+            ·{" "}
             {
               {
-                legacy: "兼容",
-                auto: "自动",
-                quick: "快速",
-                standard: "标准",
-                deep: "深入",
+                legacy: reportText("兼容"),
+                auto: reportText("自动"),
+                quick: reportText("快速"),
+                standard: reportText("标准"),
+                deep: reportText("深入"),
               }[budget.profile]
             }
             {budget.profile === "auto"
-              ? ` → ${{ legacy: "兼容", quick: "快速", standard: "标准", deep: "深入" }[budget.effective]}`
+              ? ` → ${{ legacy: reportText("兼容"), quick: reportText("快速"), standard: reportText("标准"), deep: reportText("深入") }[budget.effective]}`
               : ""}
           </b>
           <span>
-            推理 {budget.configuredEffort}
+            {reportText("推理")} {budget.configuredEffort}
             {budget.effectiveEffort !== budget.configuredEffort
               ? ` → ${budget.effectiveEffort}`
               : ""}{" "}
             · {(budget.elapsedMs / 1000).toFixed(1)}s
-            {budget.synthesis ? " · 已进入最终综合轮" : ""}
+            {budget.synthesis ? " " + reportText("· 已进入最终综合轮") : ""}
           </span>
           <span>
-            模型 {budget.providerRequests}/{budget.limitRequests} · 工具{" "}
-            {budget.semanticCalls}/{budget.limitSemanticCalls} · 本机读取{" "}
+            {reportText("模型")} {budget.providerRequests}/
+            {budget.limitRequests} {reportText("· 工具")} {budget.semanticCalls}
+            /{budget.limitSemanticCalls} {reportText("· 本机读取")}{" "}
             {budget.localReads}/{budget.limitLocalReads}
-            {budget.reusedReads ? ` · 复用 ${budget.reusedReads}` : ""}
+            {budget.reusedReads
+              ? getProductLocale() === "en"
+                ? ` · ${budget.reusedReads} reused`
+                : ` · 复用 ${budget.reusedReads}`
+              : ""}
             {budget.rejectedToolAttempts
-              ? ` · 未进入工具预算 ${budget.rejectedToolAttempts} 次`
+              ? getProductLocale() === "en"
+                ? ` · ${budget.rejectedToolAttempts} tool attempts rejected`
+                : ` · 未进入工具预算 ${budget.rejectedToolAttempts} 次`
               : ""}
           </span>
           <span>
-            输入 {budget.inputTokens?.toLocaleString() ?? "未知"} · 生成{" "}
-            {budget.completionTokens?.toLocaleString() ?? "未知"} token
+            {reportText("输入")}{" "}
+            {budget.inputTokens?.toLocaleString() ?? reportText("未知")}{" "}
+            {reportText("· 生成")}{" "}
+            {budget.completionTokens?.toLocaleString() ?? reportText("未知")}{" "}
+            token
             {budget.reasoningTokens !== null
-              ? `（思考 ${budget.reasoningTokens.toLocaleString()}）`
+              ? getProductLocale() === "en"
+                ? ` (${budget.reasoningTokens.toLocaleString()} reasoning)`
+                : `（思考 ${budget.reasoningTokens.toLocaleString()}）`
               : ""}
           </span>
           <span>
-            生成额度占用上界{" "}
+            {reportText("生成额度占用上界")}{" "}
             {budget.chargedCompletionUpperBound.toLocaleString()}/
             {budget.limitCompletionTokens.toLocaleString()} token
           </span>
           <span>
-            结束原因：
+            {reportText("结束原因：")}{" "}
             {
               {
-                answer: "已回答",
-                "request-limit": "模型往返上限",
-                "semantic-limit": "工具调用上限",
-                "local-limit": "本机读取上限",
-                "time-limit": "超时",
-                "completion-limit": "生成额度上限",
-                "no-progress": "重复读取无新证据",
-                "provider-incomplete": "模型答复不完整",
-                "provider-error": "模型服务异常",
+                answer: reportText("已回答"),
+                "request-limit": reportText("模型往返上限"),
+                "semantic-limit": reportText("工具调用上限"),
+                "local-limit": reportText("本机读取上限"),
+                "time-limit": reportText("超时"),
+                "completion-limit": reportText("生成额度上限"),
+                "no-progress": reportText("重复读取无新证据"),
+                "provider-incomplete": reportText("模型答复不完整"),
+                "provider-error": reportText("模型服务异常"),
               }[budget.stop]
             }
             {budget.omittedReceipts
-              ? ` · ${budget.omittedReceipts} 项回执未记录`
+              ? getProductLocale() === "en"
+                ? ` · ${budget.omittedReceipts} receipts omitted`
+                : ` · ${budget.omittedReceipts} 项回执未记录`
               : ""}
           </span>
         </div>
       )}
-      <ol aria-label="证据来源链">
+      <ol aria-label={reportText("证据来源链")}>
         {trace.events.map((event) => (
           <li key={event.seq}>
             <div className="rl-trace-heading">
@@ -175,7 +208,7 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
                 {event.seq}.{" "}
                 {Object.hasOwn(labels, event.operation)
                   ? labels[event.operation]
-                  : "研究操作"}
+                  : reportText("研究操作")}
               </b>
               <span data-status={event.status}>
                 {outcomes[event.status]} · {event.durationMs} ms
@@ -191,10 +224,10 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
                 title={ref.studyId + " · " + JSON.stringify(ref.path)}
               >
                 <span>
-                  档案 {ref.studyId.slice(0, 8)} ·{" "}
+                  {reportText("档案")} {ref.studyId.slice(0, 8)} ·{" "}
                   {ref.path.length
-                    ? "行动线 " + ref.path.join(" → ")
-                    : "根节点"}
+                    ? reportText("行动线") + " " + ref.path.join(" → ")
+                    : reportText("根节点")}
                 </span>
                 {ref.seat !== undefined && (
                   <span>
@@ -214,7 +247,8 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
                         : ref.id}
                     </strong>
                     <small>
-                      目录 {ref.catalogVersion} · 来源 {ref.sourceVersion}
+                      {reportText("目录")} {ref.catalogVersion}{" "}
+                      {reportText("· 来源")} {ref.sourceVersion}
                     </small>
                   </li>
                 ))}
@@ -222,7 +256,7 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
             ) : null}
             {event.receiptSha256 && (
               <div className="rl-trace-digest" title={event.receiptSha256}>
-                回执 SHA-256 {event.receiptSha256.slice(0, 12)}…
+                {reportText("回执 SHA-256")} {event.receiptSha256.slice(0, 12)}…
               </div>
             )}
           </li>

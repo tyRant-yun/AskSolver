@@ -1,7 +1,9 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { practiceUi, practiceStreet } from "../../i18n/practice-messages";
 import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { HandView } from "./domain";
-import { streetNames } from "./domain";
+
 import s from "./HuPlay.module.css";
 
 export function ReplayControls({
@@ -77,20 +79,40 @@ export function ReplayControls({
     onSeek(i);
   }
   return (
-    <div className={s.transport} role="group" aria-label="原手回放">
+    <div
+      className={s.transport}
+      role="group"
+      aria-label={practiceUi("原手回放")}
+    >
       <div className={s.progress}>
         <b>
-          {streetNames[current.street]} ·{" "}
-          {current.actor === hand.hero ? "你" : "对手"}行动前
+          {practiceStreet(current.street)} ·{" "}
+          {getProductLocale() === "en"
+            ? current.actor === hand.hero
+              ? "Before your action"
+              : "Before opponent action"
+            : (current.actor === hand.hero ? "你" : "对手") + "行动前"}
         </b>
         <ScrubSlider
-          aria-label="回放进度"
+          aria-label={practiceUi("回放进度")}
           step={1}
           min={1}
           max={count}
           value={index + 1}
           disabled={busy || count === 1}
-          aria-valuetext={"第 " + (index + 1) + " 步，共 " + count + " 步"}
+          aria-valuetext={
+            getProductLocale() === "en"
+              ? "Step " + (index + 1) + " of " + count
+              : practiceUi("第") +
+                " " +
+                (index + 1) +
+                " " +
+                practiceUi("步，共") +
+                " " +
+                count +
+                " " +
+                practiceUi("步")
+          }
           onGrab={() => setPlaying(false)}
           onValue={(v) => seek(v - 1)}
         />
@@ -100,14 +122,14 @@ export function ReplayControls({
       </div>
       <div className={s.transportButtons}>
         <button disabled={busy || !index} onClick={() => seek(0)} title="Home">
-          首步
+          {practiceUi("首步")}
         </button>
         <button
           disabled={busy || !index}
           onClick={() => seek(index - 1)}
           title="←"
         >
-          上一步
+          {practiceUi("上一步")}
         </button>
         <button
           className={s.primary}
@@ -115,21 +137,27 @@ export function ReplayControls({
           aria-pressed={playing}
           onClick={() => setPlaying((v) => !v)}
         >
-          {playing ? "暂停" : "播放"}
+          {playing ? practiceUi("暂停") : practiceUi("播放")}
         </button>
         <button disabled={busy} onClick={() => seek(index + 1)} title="→">
-          {index + 1 === count ? "结算" : "下一步"}
+          {index + 1 === count ? practiceUi("结算") : practiceUi("下一步")}
         </button>
         {!!marks.length && (
           <button
             disabled={busy || nextMark === index}
             onClick={() => seek(nextMark)}
-            title={"定位第 " + (nextMark + 1) + " 步"}
+            title={
+              practiceUi("定位第") +
+              " " +
+              (nextMark + 1) +
+              " " +
+              practiceUi("步")
+            }
           >
-            ★ {marks.length === 1 ? "疑问" : "下一疑问"}
+            ★ {marks.length === 1 ? practiceUi("疑问") : practiceUi("下一疑问")}
           </button>
         )}
-        <small>← → 逐步回放</small>
+        <small>{practiceUi("← → 逐步回放")}</small>
       </div>
     </div>
   );

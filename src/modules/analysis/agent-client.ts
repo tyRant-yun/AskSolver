@@ -1,3 +1,4 @@
+import { aiUi } from "../../i18n/ai-messages";
 import {
   researchLatency,
   type ClientLatency,
@@ -71,7 +72,7 @@ async function post(input: unknown, signal: AbortSignal) {
     },
     body: JSON.stringify(input),
   });
-  if (!r.ok) throw Error("当前桌面无法使用研究助手，请检查会话。");
+  if (!r.ok) throw Error(aiUi("当前桌面无法使用研究助手，请检查会话。"));
   return r;
 }
 async function control(input: unknown) {
@@ -107,12 +108,12 @@ export async function locate(
       command.combo?.match(/../g)?.sort().join("") !==
         request.combo.match(/../g)?.sort().join(""))
   )
-    throw Error("返回的研究画面与请求不符。");
+    throw Error(aiUi("返回的研究画面与请求不符。"));
   if (JSON.stringify(before) !== JSON.stringify(display.current()))
-    throw Error("画面已切换，请重新定位。");
+    throw Error(aiUi("画面已切换，请重新定位。"));
   const shown = await display.show(command, signal);
   if (!matchesLocatedFocus(shown, command, request.path))
-    throw Error("未确认目标画面，请重试。");
+    throw Error(aiUi("未确认目标画面，请重试。"));
 }
 export async function confirmAgent(id: string, acceptDecoded: boolean) {
   return taskState.parse(
@@ -125,37 +126,37 @@ export async function jobState(jobId: string) {
 export async function rejectAgent(id: string) {
   await control({ action: "reject", id });
 }
-const labels: Record<string, string> = {
-  "theory.lookup": "查阅本地扑克理论",
-  "theory.search": "检索本地教学参考",
-  "view.show": "正在展示研究节点",
-  "node.inspect": "读取节点",
-  "study.list": "查找研究档案",
-  "view.current": "核对当前选择",
-  "combo.inspect": "查询具体手牌",
-  "range.report": "读取到达范围",
-  "chance.report": "分析公共牌",
-  "range.preview": "预览范围",
-  "combo.contributions": "核对 EV 构成",
-  "constraint.preview": "预览 Node Lock",
-  "solve.preview": "预检求解成本",
-  "node.compare": "对照研究",
-  "job.get": "核对作业",
-  "job.list": "读取作业",
-  "job.cancel": "准备取消确认",
-};
+const operationLabels = (): Record<string, string> => ({
+  "theory.lookup": aiUi("查阅本地扑克理论"),
+  "theory.search": aiUi("检索本地教学参考"),
+  "view.show": aiUi("正在展示研究节点"),
+  "node.inspect": aiUi("读取节点"),
+  "study.list": aiUi("查找研究档案"),
+  "view.current": aiUi("核对当前选择"),
+  "combo.inspect": aiUi("查询具体手牌"),
+  "range.report": aiUi("读取到达范围"),
+  "chance.report": aiUi("分析公共牌"),
+  "range.preview": aiUi("预览范围"),
+  "combo.contributions": aiUi("核对 EV 构成"),
+  "constraint.preview": aiUi("预览 Node Lock"),
+  "solve.preview": aiUi("预检求解成本"),
+  "node.compare": aiUi("对照研究"),
+  "job.get": aiUi("核对作业"),
+  "job.list": aiUi("读取作业"),
+  "job.cancel": aiUi("准备取消确认"),
+});
 export function activityLabel(activity: ResearchActivity) {
   switch (activity.phase) {
     case "preparing":
-      return "正在准备研究";
+      return aiUi("正在准备研究");
     case "local":
-      return labels[activity.operation] ?? "正在读取本机研究";
+      return operationLabels()[activity.operation] ?? aiUi("正在读取本机研究");
     case "model":
-      return "模型正在分析与生成回答";
+      return aiUi("模型正在分析与生成回答");
     case "synthesis":
-      return "模型正在综合已核实证据";
+      return aiUi("模型正在综合已核实证据");
     case "verifying":
-      return "正在核对并整理结果";
+      return aiUi("正在核对并整理结果");
   }
 }
 export async function askAgent(
@@ -178,32 +179,35 @@ export async function askAgent(
   startedAt = performance.now(),
 ): Promise<Outcome> {
   if (!agentConfig.safeParse(input.config).success)
-    throw Error("请检查模型设置和接口地址");
+    throw Error(aiUi("请检查模型设置和接口地址"));
   const elapsed = () => Math.max(0, Math.round(performance.now() - startedAt));
   let firstDraftReceivedMs: number | undefined;
   const displays: NonNullable<ClientLatency["displays"]> = [];
   const turn = crypto.randomUUID();
   let expected = input.focus;
   let lastActivity = 0;
-  const response = await post({ ...input, uiLocale: getProductLocale(), turn }, signal);
+  const response = await post(
+    { ...input, uiLocale: getProductLocale(), turn },
+    signal,
+  );
   const headersMs = elapsed();
   if (
     !response.body ||
     !response.headers.get("content-type")?.includes("ndjson")
   )
-    throw Error("请检查问题长度与模型设置。");
+    throw Error(aiUi("请检查问题长度与模型设置。"));
   const stream = response.body.pipeThrough(new TextDecoderStream()).getReader();
   let buffer = "";
   try {
     while (true) {
       const next = await stream.read();
-      if (next.done) throw Error("研究连接中断，请检查网络后重试。");
+      if (next.done) throw Error(aiUi("研究连接中断，请检查网络后重试。"));
       buffer += next.value;
       let end;
       while ((end = buffer.indexOf("\n")) >= 0) {
         const record = event.safeParse(JSON.parse(buffer.slice(0, end)));
         buffer = buffer.slice(end + 1);
-        if (!record.success) throw Error("桌面返回未知消息。");
+        if (!record.success) throw Error(aiUi("桌面返回未知消息。"));
         const e = record.data;
         if (e.type === "error")
           throw new AgentResponseError(
@@ -212,7 +216,7 @@ export async function askAgent(
           );
         if (e.type === "done") {
           if (e.result.trace && e.result.trace.turn !== turn)
-            throw Error("研究回执与本轮请求不符。");
+            throw Error(aiUi("研究回执与本轮请求不符。"));
           if (e.result.trace?.latency) {
             e.result.trace.latency.client = {
               headersMs,
@@ -244,7 +248,7 @@ export async function askAgent(
           continue;
         }
         if (e.type === "progress") {
-          progress(labels[e.text] ?? e.text);
+          progress(operationLabels()[e.text] ?? e.text);
           continue;
         }
         // A late model command must not take over a different user-selected node.

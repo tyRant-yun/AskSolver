@@ -222,3 +222,21 @@ test("question deduplication applies to the same target, node and selection only
     ).includes("confirm-spot"),
   );
 });
+
+test("English suggestions retain the Chinese menu's evidence eligibility and send an editable English question", () => {
+  const left = suggestedPrompts({ focus, facts, locale: "zh-CN" }),
+    right = suggestedPrompts({ focus, facts, locale: "en" });
+  assert.deepEqual(ids(left), ids(right));
+  assert.match(right[0].prompt, /9♣ 6♠ 2♦/);
+  assert.match(right[0].prompt, /7♥7♦/);
+  assert.doesNotMatch(
+    right.map((x) => x.label + x.prompt).join(""),
+    /[\u3400-\u9fff]/u,
+  );
+  const blocked = suggestedPrompts({
+    focus,
+    locale: "en",
+    facts: { ...facts, combo: { ...facts.combo!, blocked: true } },
+  });
+  assert(!ids(blocked).includes("combo-motive"));
+});

@@ -1,3 +1,6 @@
+import { AgentServiceNotice } from "./AgentServiceNotice";
+import { uiReasoningLabel as reasoningLabel } from "./ui-reasoning-label";
+import { aiUi } from "../../i18n/ai-messages";
 import { focusReasons, type FocusIssue } from "./node-availability";
 import { useProductLocale } from "../../i18n/product-locale";
 import { Answer } from "./AgentAnswer";
@@ -26,7 +29,6 @@ import {
 } from "react";
 import type { AgentConfig } from "../../../contracts/research-agent";
 import {
-  reasoningLabel,
   reasoningChoices,
   type ReasoningEffort,
   requiresExplicitOpenAITransport,
@@ -45,41 +47,55 @@ import { notebookScope } from "./notebook-client";
 import { history, restore, savedTurns, type Turn } from "./agent-history";
 import type { Focus } from "./research-focus";
 
-const providers = {
+const getProviders = () => ({
   openai: "OpenAI",
   deepseek: "DeepSeek",
-  compatible: "自定义模型",
-};
+  compatible: aiUi("自定义模型"),
+});
 function release(id: string) {
   void rejectAgent(id).catch(() =>
-    console.warn("无法释放本机预览，将等待方案过期。"),
+    console.warn(aiUi("无法释放本机预览，将等待方案过期。")),
   );
 }
 
-const prompts = [
+const getPrompts = () => [
   [
-    "解读当前节点",
-    "请根据当前节点和已确认手牌，展示策略、动作 EV 和判断依据。没有指定手牌时先解释范围。",
+    aiUi("解读当前节点"),
+    aiUi(
+      "请根据当前节点和已确认手牌，展示策略、动作 EV 和判断依据。没有指定手牌时先解释范围。",
+    ),
   ],
   [
-    "对比具体组合",
-    "请先让我确认要比较的两手牌，再分别查询同一位置、同一节点的频率、权益和 EV。",
-  ],
-  ["范围矩阵", "请读取当前节点查看席的到达范围，展示并分析牌类分布。"],
-  [
-    "公共牌报告",
-    "请定位本条行动线的发牌节点，展示公共牌报告并说明转牌或河牌的影响。",
-  ],
-  ["EV 构成", "请调出并解释当前组合的 EV 构成，区分各类终局的贡献。"],
-  [
-    "智能建树",
-    "请为这手牌规划标准行动树。先核对位置、翻前行动、双方范围、底池、有效后手和预算，再预检方案。",
+    aiUi("对比具体组合"),
+    aiUi(
+      "请先让我确认要比较的两手牌，再分别查询同一位置、同一节点的频率、权益和 EV。",
+    ),
   ],
   [
-    "河牌锁定",
-    "请帮我规划一次河牌 Node Lock，先确认目标行动与偏差，展示成本后等待确认。",
+    aiUi("范围矩阵"),
+    aiUi("请读取当前节点查看席的到达范围，展示并分析牌类分布。"),
   ],
-  ["查询作业", "请列出最近的求解任务和可用结果。"],
+  [
+    aiUi("公共牌报告"),
+    aiUi("请定位本条行动线的发牌节点，展示公共牌报告并说明转牌或河牌的影响。"),
+  ],
+  [
+    aiUi("EV 构成"),
+    aiUi("请调出并解释当前组合的 EV 构成，区分各类终局的贡献。"),
+  ],
+  [
+    aiUi("智能建树"),
+    aiUi(
+      "请为这手牌规划标准行动树。先核对位置、翻前行动、双方范围、底池、有效后手和预算，再预检方案。",
+    ),
+  ],
+  [
+    aiUi("河牌锁定"),
+    aiUi(
+      "请帮我规划一次河牌 Node Lock，先确认目标行动与偏差，展示成本后等待确认。",
+    ),
+  ],
+  [aiUi("查询作业"), aiUi("请列出最近的求解任务和可用结果。")],
 ];
 type Props = {
   settings: () => void;
@@ -121,6 +137,8 @@ export function AgentThread({
   setConfirming,
 }: Props) {
   const { t, locale } = useProductLocale();
+  const providers = getProviders(),
+    prompts = getPrompts();
   const [picking, pick] = useState(false);
   const [attachment, attach] = useState<CardSelection>();
   const [tools, openTools] = useState(false);
@@ -146,24 +164,24 @@ export function AgentThread({
   const memory = !temporary && book?.useMemory ? book.memory : "";
   const limit =
     selected && selected.turns.length >= 300
-      ? "已达 300 轮，请新建会话"
+      ? aiUi("已达 300 轮，请新建会话")
       : !selected && book && book.chats.length >= 80
-        ? "已达 80 个会话"
+        ? aiUi("已达 80 个会话")
         : "";
   const status = temporary
-    ? "临时会话 · 不保存"
+    ? aiUi("临时会话 · 不保存")
     : !scope
-      ? "接口地址无效"
+      ? aiUi("接口地址无效")
       : storageError
-        ? "未保存 · 查看会话错误"
+        ? aiUi("未保存 · 查看会话错误")
         : !book
-          ? "读取会话中…"
+          ? aiUi("读取会话中…")
           : saving
-            ? "正在保存…"
+            ? aiUi("正在保存…")
             : limit ||
-              (selected?.title ?? "新会话") +
+              (selected?.title ?? aiUi("新会话")) +
                 " · " +
-                (selected ? "已保存" : "自动保存");
+                (selected ? aiUi("已保存") : aiUi("自动保存"));
   const persist = useEffectEvent(() => {
     if (chatId && book && !storageError)
       notebook.record(chatId, savedTurns(turns));
@@ -230,10 +248,11 @@ export function AgentThread({
       ]
         .filter(Boolean)
         .join(" · ")
-    : "未选择节点";
+    : aiUi("未选择节点");
   const location = focus
     ? [
-        line || (focus.path.length ? JSON.stringify(focus.path) : "根节点"),
+        line ||
+          (focus.path.length ? JSON.stringify(focus.path) : aiUi("根节点")),
         focus.studyId,
       ].join(" · ")
     : "";
@@ -256,6 +275,7 @@ export function AgentThread({
     dismissedSuggestions !== suggestionKey
       ? visibleSuggestions(
           suggestedPrompts({
+            locale,
             focus,
             facts: suggestionFacts,
             attachment,
@@ -383,7 +403,9 @@ export function AgentThread({
     if (!preview.current || !latest) return;
     release(preview.current);
     preview.current = null;
-    patch(latest.id, { decision: { type: "closed", text: "已放弃方案" } });
+    patch(latest.id, {
+      decision: { type: "closed", text: aiUi("已放弃方案") },
+    });
   }
   function select(chat?: Conversation | null) {
     dismiss();
@@ -423,8 +445,9 @@ export function AgentThread({
         decision: {
           type: "closed",
           text:
-            (e instanceof Error ? e.message : "未收到提交结果。") +
-            " 请先查询作业，避免重复提交。",
+            (e instanceof Error ? e.message : aiUi("未收到提交结果。")) +
+            " " +
+            aiUi("请先查询作业，避免重复提交。"),
         },
       });
     } finally {
@@ -458,7 +481,7 @@ export function AgentThread({
       model.trim() +
       (override === undefined
         ? ""
-        : " · 推理选择 " + reasoningLabel(turnConfig));
+        : " " + aiUi("· 推理选择") + " " + reasoningLabel(turnConfig));
     const steps: string[] = [];
     setTurns((items) => [
       ...items,
@@ -519,7 +542,7 @@ export function AgentThread({
           ...(e instanceof AgentResponseError && e.latency
             ? { errorLatency: e.latency }
             : {}),
-          error: e instanceof Error ? e.message : "未收到回答，请重试。",
+          error: e instanceof Error ? e.message : aiUi("未收到回答，请重试。"),
         });
     } finally {
       if (pending.current === controller) pending.current = null;
@@ -536,7 +559,7 @@ export function AgentThread({
     if (!pending.current || !latest) return;
     pending.current.abort();
     pending.current = null;
-    patch(latest.id, { error: "已停止等待。" });
+    patch(latest.id, { error: aiUi("已停止等待。") });
   }
   function edit(text: string) {
     openTools(false);
@@ -555,7 +578,7 @@ export function AgentThread({
             openTools(false);
           }}
         >
-          {managing ? "返回对话" : "会话与记忆"}
+          {managing ? aiUi("返回对话") : aiUi("会话与记忆")}
         </button>
         <span role="status" title={storageError || status}>
           {status}
@@ -564,9 +587,9 @@ export function AgentThread({
           aria-pressed={sharing}
           onClick={toggle}
           disabled={!focus && !sharing}
-          title="供已授权的外部客户端读取当前选择"
+          title={aiUi("供已授权的外部客户端读取当前选择")}
         >
-          {sharing ? "停止共享" : "共享当前视图"}
+          {sharing ? aiUi("停止共享") : aiUi("共享当前视图")}
         </button>
       </div>
       {managing && (
@@ -578,11 +601,12 @@ export function AgentThread({
           select={select}
         />
       )}
-      <div
-        hidden={managing}
-        className="rl-tutor-context"
-      >
-        {!focus && <div className="rl-tutor-muted" role="status">{focusReasons[issue][locale === "en" ? 1 : 0]}</div>}
+      <div hidden={managing} className="rl-tutor-context">
+        {!focus && (
+          <div className="rl-tutor-muted" role="status">
+            {focusReasons[issue][locale === "en" ? 1 : 0]}
+          </div>
+        )}
         {focus && (
           <div className="rl-tutor-row">
             <div>
@@ -592,22 +616,23 @@ export function AgentThread({
               <span title={line}>
                 <CardText
                   text={
-                    line || (focus.path.length ? "正在读取行动…" : "根节点")
+                    line ||
+                    (focus.path.length ? aiUi("正在读取行动…") : aiUi("根节点"))
                   }
                 />
-                {!focus.combo && " · 未指定实体手牌"}
+                {!focus.combo && " " + aiUi("· 未指定实体手牌")}
               </span>
             </div>
             {latest && (
               <button onClick={() => showNode(!nodeOnly)}>
-                {nodeOnly ? "返回对话" : "节点数据"}
+                {nodeOnly ? aiUi("返回对话") : aiUi("节点数据")}
               </button>
             )}
           </div>
         )}
         {notice && (
           <div className="rl-tutor-muted" role="status">
-            {notice}
+            <AgentServiceNotice message={notice} />
           </div>
         )}
       </div>
@@ -618,15 +643,15 @@ export function AgentThread({
         className="rl-tutor-scroll"
         hidden={managing || factsVisible}
         ref={log}
-        aria-label="对话记录"
+        aria-label={aiUi("对话记录")}
       >
         {!latest && (
           <div className="rl-tutor-start">
-            <strong>想研究哪一手牌？</strong>
+            <strong>{aiUi("想研究哪一手牌？")}</strong>
             <div className="rl-tutor-muted">
-              从解库接着研究，或选好手牌与公共牌，规划新的行动树。
+              {aiUi("从解库接着研究，或选好手牌与公共牌，规划新的行动树。")}
             </div>
-            <button onClick={() => pick(true)}>♠　选牌提问</button>
+            <button onClick={() => pick(true)}>{aiUi("♠ 选牌提问")}</button>
             {starterInScreen && suggestionChips}
           </div>
         )}
@@ -660,13 +685,13 @@ export function AgentThread({
                 {location ? (
                   <details className="rl-tutor-muted">
                     <summary>
-                      提问时 · <CardText text={snapshot} />
+                      {aiUi("提问时 ·")} <CardText text={snapshot} />
                     </summary>
                     <CardText text={location} />
                   </details>
                 ) : (
                   <div className="rl-tutor-muted">
-                    提问时 · <CardText text={snapshot} />
+                    {aiUi("提问时 ·")} <CardText text={snapshot} />
                   </div>
                 )}
               </div>
@@ -676,7 +701,11 @@ export function AgentThread({
                   <details className="rl-tutor-steps" aria-live="polite">
                     <summary>
                       {outcome || error
-                        ? "研究过程 · " + steps.length + " 步"
+                        ? aiUi("研究过程 ·") +
+                          " " +
+                          steps.length +
+                          " " +
+                          aiUi("步")
                         : steps.at(-1)}
                     </summary>
                     <ol>
@@ -711,15 +740,13 @@ export function AgentThread({
                 outcome.explanation !== outcome.answer && (
                   <details>
                     <summary>
-                      {outcome.answer.includes("\n\n模型讲解\n")
-                        ? "完整核验数据"
-                        : "完整原答与来源"}
+                      {outcome.answer.includes("模型讲解")
+                        ? aiUi("完整核验数据")
+                        : aiUi("完整原答与来源")}
                     </summary>
                     <div className="rl-tutor-answer">
-                      {outcome.answer.includes("\n\n模型讲解\n") ? (
-                        <CardText
-                          text={outcome.answer.split("\n\n模型讲解\n")[0]}
-                        />
+                      {outcome.answer.includes("模型讲解") ? (
+                        <CardText text={outcome.answer.split("模型讲解")[0]} />
                       ) : (
                         <Answer text={outcome.answer} />
                       )}
@@ -734,12 +761,12 @@ export function AgentThread({
                     edit(question);
                   }}
                 >
-                  重新编辑
+                  {aiUi("重新编辑")}
                 </button>
               )}
               {outcome?.unverified && (
                 <details>
-                  <summary>查看含未核对数字的模型原文</summary>
+                  <summary>{aiUi("查看含未核对数字的模型原文")}</summary>
                   <div className="rl-tutor-answer">
                     <Answer text={outcome.unverified} />
                   </div>
@@ -763,7 +790,7 @@ export function AgentThread({
                   onPreview={async (plan) => {
                     const prior = outcome.proposal;
                     if (!prior || preview.current !== prior.id || busy)
-                      throw Error("方案不再有效。");
+                      throw Error(aiUi("方案不再有效。"));
                     revise(true);
                     setConfirming(true);
                     try {
@@ -818,8 +845,8 @@ export function AgentThread({
         {tools && (
           <div className="rl-tools">
             <div className="rl-tutor-row">
-              <strong>研究工具</strong>
-              <button onClick={() => openTools(false)}>关闭</button>
+              <strong>{aiUi("研究工具")}</strong>
+              <button onClick={() => openTools(false)}>{aiUi("关闭")}</button>
             </div>
             <div>
               {prompts.map(([name, prompt]) => (
@@ -830,7 +857,7 @@ export function AgentThread({
             </div>
             <div className="rl-tutor-row">
               <span className="rl-tutor-muted">
-                选择后可修改问题，发送才调用模型。
+                {aiUi("选择后可修改问题，发送才调用模型。")}
               </span>
               <button
                 disabled={!latest || busy || (!!storageError && !temporary)}
@@ -843,7 +870,7 @@ export function AgentThread({
                   openTools(false);
                 }}
               >
-                清空历史
+                {aiUi("清空历史")}
               </button>
             </div>
           </div>
@@ -853,7 +880,10 @@ export function AgentThread({
             <button onClick={() => pick(true)}>
               <CardText text={describeSelection(attachment)} />
             </button>
-            <button aria-label="移除选牌" onClick={() => attach(undefined)}>
+            <button
+              aria-label={aiUi("移除选牌")}
+              onClick={() => attach(undefined)}
+            >
               ×
             </button>
           </div>
@@ -917,13 +947,15 @@ export function AgentThread({
             title={
               (destination
                 ? destination +
-                  " · 推理选择 " +
+                  " " +
+                  aiUi("· 推理选择") +
+                  " " +
                   reasoningLabel(effectiveConfig) +
                   "\n"
                 : "") +
-              "会发送对话、摘要" +
-              (memory ? "、偏好记忆" : "") +
-              "和工具数据。可多次调用并切换画面，计算需确认。"
+              aiUi("会发送对话、摘要") +
+              (memory ? aiUi("、偏好记忆") : "") +
+              aiUi("和工具数据。可多次调用并切换画面，计算需确认。")
             }
           >
             {destination ? (
