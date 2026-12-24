@@ -328,6 +328,7 @@ export async function runAgent(
   try {
     const endpoint = agentEndpoint(q.config);
     signal.throwIfAborted();
+    if (knowledge.clarification) return knowledge.clarification;
     await knowledge.prefetch(execute);
     signal.throwIfAborted();
     if (knowledge.blocked()) return knowledge.disclose("");

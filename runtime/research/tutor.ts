@@ -49,6 +49,8 @@ export function tutor(
       if (!("question" in q)) return { ok: true, facts };
       const { seat, panel, combo, hand } = q.focus;
       const knowledge = knowledgeContext(q.question, q);
+      if (knowledge.clarification)
+        return { ok: true, facts, answer: knowledge.clarification };
       if (lookup) await knowledge.prefetch(lookup);
       if (!allowed() || signal.aborted) return fail("已退出研究。");
       if (knowledge.blocked())

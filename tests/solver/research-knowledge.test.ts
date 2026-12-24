@@ -639,7 +639,7 @@ test("explicit theory retrieval works in read-only tutor and host-only post-solv
 
 test("intent route prioritizes reasoning, current selection and negative controls without treating old answers as evidence", () => {
   const focus = { panel: "strategy" };
-  const history = [{ question: "7s7h 小注92.17%，大注6.56%" }];
+  const history = [{ question: "7s7h 小注频率92.17%，大注频率6.56%" }];
   const cases = [
     ["77 的大注是否会比小注亏很多？", {}, ["mixing", "ev"]],
     [
