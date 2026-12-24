@@ -149,8 +149,8 @@ const guide: Record<TheoryTopic, [string, string, string[], string[]]> = {
   ],
 };
 
-export const knowledgeCatalogVersion = "asksolver-theory/1";
-export const knowledgeSeed: KnowledgeEntry[] = [
+export const knowledgeCatalogVersion = "asksolver-theory/2";
+const knowledgeSeedV1: KnowledgeEntry[] = [
   ...Object.entries(lessons).map(([id, lesson]) => {
     const topic = id as TheoryTopic;
     const [title, applicability, keywords, related] = guide[topic];
@@ -269,3 +269,22 @@ export const knowledgeSeed: KnowledgeEntry[] = [
     related: ["node-lock", "reach", "global-error"],
   },
 ];
+
+// Frozen legacy snapshot: verify against its published pre-migration digest.
+// Future versions should extend snapshots, not mutate the original entries.
+export const historicalKnowledge = [
+  {
+    version: "asksolver-theory/1",
+    contentHash:
+      "3b698f6a0238ec7e40642fb6c5887ba02286627e5f5c822d7fe00d869a769ceb",
+    entries: knowledgeSeedV1,
+  },
+] as const;
+export const knowledgeSeed = knowledgeSeedV1.map((entry) =>
+  entry.id === "mixing"
+    ? {
+        ...entry,
+        limit: entry.limit + " 原策略下局部近等EV不保证对手重新优化后仍安全。",
+      }
+    : entry,
+);

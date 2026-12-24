@@ -118,12 +118,23 @@ export function bindEvidence(
     }
     case "theory.search": {
       const found = knowledgeMatches.safeParse(data);
+      const target = readObject(q.reference);
       if (
         !found.success ||
         (found.data.status === "found") !== found.data.results.length > 0 ||
         found.data.results.length >
           (typeof q.limit === "number" ? q.limit : 6) ||
-        (q.topic && found.data.results.some((item) => item.topic !== q.topic))
+        (q.topic &&
+          found.data.results.some((item) => item.topic !== q.topic)) ||
+        (q.reference &&
+          (found.data.catalogVersion !== target.catalogVersion ||
+            found.data.results.length > 1 ||
+            found.data.results.some(
+              (item) =>
+                item.id !== target.id ||
+                item.catalogVersion !== target.catalogVersion ||
+                (target.entrySha256 && item.entrySha256 !== target.entrySha256),
+            )))
       )
         throw problem("EVIDENCE_MISMATCH", "教学检索回执与查询参数不符");
       return [];
@@ -163,6 +174,7 @@ export function evidenceTrace(turn: string, clock = Date.now) {
       id: item.id,
       catalogVersion: item.catalogVersion,
       sourceVersion: item.source.version,
+      ...(item.entrySha256 ? { entrySha256: item.entrySha256 } : {}),
     }));
     events.push({
       seq: events.length + 1,
