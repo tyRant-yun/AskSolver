@@ -1160,3 +1160,29 @@
     animation: none;
   }
 }
+
+/* Consistent icon controls; labels remain accessible without consuming header width. */
+#rl-research-assistant .rl-tutor-bar {
+  gap: 5px;
+}
+#rl-research-assistant .rl-tutor-bar .rl-header-control {
+  box-sizing: border-box;
+  display: inline-grid;
+  place-items: center;
+  width: 32px;
+  min-width: 32px;
+  height: 32px;
+  padding: 0;
+  flex: none;
+  border-radius: 8px;
+}
+#rl-research-assistant .rl-tutor-bar .rl-header-control[aria-pressed="true"],
+#rl-research-assistant .rl-tutor-bar .rl-header-control[data-active="true"] {
+  color: var(--coach-fg) !important;
+  background: var(--coach-bg) !important;
+  border-color: var(--coach-border) !important;
+}
+#rl-research-assistant .rl-tutor-bar .rl-header-control:enabled:hover {
+  background: var(--wash) !important;
+  color: var(--study-text) !important;
+}

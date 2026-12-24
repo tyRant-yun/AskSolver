@@ -139,6 +139,33 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
   );
 }
 
+const toolbarPaths = {
+  swap: "M3 7h14m-4-4 4 4-4 4M17 15H3m4-4-4 4 4 4",
+  dock: "M3 4h14a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1Zm10 0v12M15 7h1m-1 3h1",
+  floating: "M3 5V3h14v12h-2M2 7h11v10H2z",
+  settings: "M3 5h14M3 10h14M3 15h14M7 3v4m6 1v4m-5 1v4",
+  back: "m8 4-6 6 6 6M2 10h15",
+  minimize: "M4 10h12",
+  table: "M4 5h12v10H4zM1 10h3m-1-2-2 2 2 2M7 8h6m-6 4h6",
+};
+function AssistantIcon({ name }: { name: keyof typeof toolbarPaths }) {
+  return (
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 20 20"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.55"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d={toolbarPaths[name]} />
+    </svg>
+  );
+}
+
 export function ResearchBubble({
   focus,
   display,
@@ -252,34 +279,43 @@ export function ResearchBubble({
             onClick={flip}
             hidden={narrow}
             disabled={pinned}
+            className="rl-header-control"
             title="移到另一侧"
             aria-label="换边"
           >
-            ⇄
+            <AssistantIcon name="swap" />
           </button>
           <button
             type="button"
             hidden={narrow}
-            className="rl-pin"
+            className="rl-pin rl-header-control"
+            aria-label={docked ? "浮动" : "靠右"}
+            title={docked ? "浮动" : "靠右"}
             aria-pressed={pinned}
             onClick={toggleDock}
           >
-            {docked ? "浮动" : "靠右"}
+            <AssistantIcon name={docked ? "floating" : "dock"} />
           </button>
           <button
             type="button"
+            className="rl-header-control"
+            aria-label={settings ? "返回问答" : "模型设置"}
+            title={settings ? "返回问答" : "模型设置"}
+            data-active={settings}
             disabled={confirming || (settings && profiles.busy)}
             onClick={() => configure(!settings)}
           >
-            {settings ? "返回问答" : "模型设置"}
+            <AssistantIcon name={settings ? "back" : "settings"} />
           </button>
           <button
             type="button"
+            className="rl-header-control"
             aria-label={narrow ? "返回牌桌" : "收起研究助手"}
+            title={narrow ? "返回牌桌" : "收起研究助手"}
             ref={minimize}
             onClick={collapse}
           >
-            {narrow ? "返回牌桌" : "−"}
+            <AssistantIcon name={narrow ? "table" : "minimize"} />
           </button>
         </div>
         {settings && (
