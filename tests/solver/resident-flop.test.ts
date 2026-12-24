@@ -352,3 +352,15 @@ test("without an installation there is no browser capability or way to start CUD
     await runtime.close();
   }
 });
+
+
+test("explicit preflight budget does not mutate solver time or frozen game identity",()=>{
+  const old=freezeResidentFlop(sample());
+  assert.equal(old.preflightTimeout,old.timeout);
+  const separate=freezeResidentFlop({...sample(),preflightSeconds:180});
+  assert.equal(separate.preflightTimeout,180);
+  assert.equal(separate.timeout,old.timeout);
+  assert.equal(separate.inputSha256,old.inputSha256);
+  assert.throws(()=>freezeResidentFlop({...sample(),preflightSeconds:601}));
+  assert.throws(()=>freezeResidentFlop({...sample(),preflightSeconds:0}));
+});

@@ -574,6 +574,8 @@ export function startRuntime(
           (body.op === "solve" || body.op === "evaluate" || body.op === "archive" || body.op === "study");
         const study = stream && body.op === "study" ? new AbortController() : undefined;
         if (study) res.once("close", () => study.abort());
+        const preflight="op" in body && body.op==="plan"?new AbortController():undefined;
+        if(preflight)res.once("close",()=>preflight.abort());
         const emit = (event:unknown) => {
           if (res.destroyed || res.writableEnded) return;
           if (!res.headersSent) res.writeHead(200, {
@@ -586,13 +588,16 @@ export function startRuntime(
             body,
             stream && !study ? progress => emit({progress}) : undefined,
             study && { ready: node => emit({node}), signal: study.signal },
+            preflight?.signal,
           );
+          if(preflight?.signal.aborted)return;
           if(stream) {
             emit({result});
             res.end();
           } else respond(200,result);
         }
         catch(error) {
+          if(preflight?.signal.aborted)return;
           const code = error instanceof Error && /^CUDA_[A-Z_]+$/.test(error.message)
             ? error.message : "CUDA_INVALID_REQUEST";
           if (res.headersSent) {

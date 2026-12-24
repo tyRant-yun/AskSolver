@@ -61,7 +61,9 @@ export function ResidentFlopPanel({
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
     [rounds, setRounds] = useState("64"),
+    [preflightSeconds, setPreflightSeconds] = useState<string>(),
     [busy, setBusy] = useState(false),
+    [preflightController,setPreflightController]=useState<AbortController>(),
     [message, setMessage] = useState(""),
     [plan, setPlan] = useState<GpuPlan>(),
     [planned, setPlanned] = useState("");
@@ -113,6 +115,7 @@ export function ResidentFlopPanel({
   function open(key: ResidentKey) {
     onOpen({ id: key.id, manifest: key.manifest });
   }
+  const preflightLimit=preflightSeconds??(source?"180":"30");
   const directFull = canWriteFull && dcfr && !source && !reuse && full;
   const config = JSON.stringify([
     source?.id,
@@ -122,19 +125,22 @@ export function ResidentFlopPanel({
     goal,
     dcfr,
     directFull,
+    preflightLimit,
   ]);
   async function submit(op: "plan" | "solve") {
     if (disabled || busy) return;
     setBusy(true);
+    const controller=op==="plan"?new AbortController():undefined;
     if (op === "plan") {
+      setPreflightController(controller);
       setPlan(undefined);
       setPlanned("");
     }
     setMessage(op === "plan" ? "正在检查行动树和可用显存…" : "");
     try {
-      const request = gpuRequest(draft, source, rounds, cap, dcfr, goal);
+      const request = gpuRequest(draft, source, rounds, cap, dcfr, goal, Number(preflightLimit));
       if (op === "plan") {
-        const r = await residentRequest<GpuPlan>({ op, request, directFull });
+        const r = await residentRequest<GpuPlan>({ op, request, directFull },undefined,undefined,controller?.signal);
         setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
@@ -158,8 +164,9 @@ export function ResidentFlopPanel({
         else open(result);
       }
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "GPU 请求失败。");
+      setMessage(controller?.signal.aborted?"已取消资源预检，未开始求解。":error instanceof Error ? error.message : "GPU 请求失败。");
     } finally {
+      setPreflightController(undefined);
       setRunning(undefined);
       setBusy(false);
     }
@@ -245,7 +252,7 @@ export function ResidentFlopPanel({
           </label>
         )}
         <label>
-          时间上限 · 秒
+          求解时限（含准备）/ 秒
           <input
             type="number"
             min={1}
@@ -255,6 +262,12 @@ export function ResidentFlopPanel({
             value={source ? 180 : draft.maxSeconds}
             onChange={(e) => update("maxSeconds", e.target.value)}
           />
+        </label>
+        <label>
+          预检时限 / 秒
+          <input type="number" min={1} max={600} step={1}
+            disabled={busy} aria-label="GPU 资源预检时限"
+            value={preflightLimit} onChange={e=>setPreflightSeconds(e.target.value)} />
         </label>
       </fieldset>
       {canWriteFull && !reuse && !source && (
@@ -303,6 +316,7 @@ export function ResidentFlopPanel({
             预检资源
           </button>
         )}
+        {preflightController && <button onClick={()=>preflightController.abort()}>取消预检</button>}
         <button
           disabled={disabled || busy || !mainline || planned !== config}
           className="cc-primary"

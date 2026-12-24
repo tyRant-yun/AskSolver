@@ -14,6 +14,7 @@ export async function residentRequest<T>(
   body: unknown,
   onProgress?: ProgressSink,
   study?: { onNode: (node: T) => void; signal: AbortSignal },
+  planSignal?: AbortSignal,
 ): Promise<T> {
   const { token, residentFlop } = await connectAnalysis();
   if (!residentFlop) throw Error("当前工作区没有 GPU 后端。");
@@ -25,7 +26,7 @@ export async function residentRequest<T>(
       "Content-Type": "application/json",
     },
     body: JSON.stringify(body),
-    signal: study?.signal,
+    signal: study?.signal ?? planSignal,
   });
   if (
     (onProgress || study) &&
@@ -63,6 +64,13 @@ export async function residentRequest<T>(
   return result;
 }
 const failures: Record<string, string> = {
+  CUDA_PREFLIGHT_TIMEOUT: "GPU 资源预检已超过时间上限，尚未开始求解。可单独提高预检时限。",
+  CUDA_PREFLIGHT_WATCHDOG: "GPU 资源预检进程达到外层时间上限且未返回结果，尚未开始求解。可检查本机预检诊断。",
+  CUDA_PREFLIGHT_EXIT: "GPU 资源预检进程异常退出，尚未开始求解。若已生成，请保留 last-gpu-preflight.json 供排查。",
+  CUDA_PREFLIGHT_BAD_REPLY: "GPU 资源预检没有返回有效回执，尚未开始求解。若已生成，请保留 last-gpu-preflight.json 供排查。",
+  CUDA_PREFLIGHT_DEVICE_ERROR: "GPU 设备或驱动未通过资源预检，尚未开始求解。请查看本次诊断中的底层错误签名。",
+  CUDA_PREFLIGHT_WORKER_REJECTED: "GPU worker 拒绝资源预检，尚未开始求解。请查看本次诊断，不代表显存不足。",
+  CUDA_PREFLIGHT_REJECTED: "GPU 资源预检回执未通过一致性校验，尚未开始求解。请保留本次诊断。",
   CUDA_FULL_READER_TIMEOUT: "Full 已写入，但登记时读取超时。文件及恢复记录已保留，可在研究库重试，无需重新训练。",
   CUDA_FULL_BINDING_REJECTED: "Full 已写入，但存档信息与求解回执不一致，未登记。请保留原档与回执供检查。",
   CUDA_FULL_RECOVERY_READY: "训练已经结束，Full 文件已保留但尚未完成登记。请在研究库重新校验，无需重新训练。",
@@ -174,7 +182,9 @@ export function gpuRequest(
   cap: string,
   dcfr: boolean,
   goal: string,
+  preflightSeconds: number,
 ) {
+  if (!Number.isInteger(preflightSeconds) || preflightSeconds<1 || preflightSeconds>600) throw Error("预检时限应在 1–600 秒之间。");
   return source
     ? {
         id: source.id,
@@ -184,8 +194,9 @@ export function gpuRequest(
         ...(goal ? { targetHalfPct: Number(goal) } : {}),
         profile: dcfr ? "resident-flop-dcfr/1" : "resident-flop-cfr-plus/1",
         maxSeconds: 180,
+        preflightSeconds,
       }
-    : residentSettings(draft, Number(rounds), Number(cap), dcfr, goal);
+    : {...residentSettings(draft, Number(rounds), Number(cap), dcfr, goal),preflightSeconds};
 }
 
 export const supportsGpu = (draft: StudyDraft, count: number) =>
