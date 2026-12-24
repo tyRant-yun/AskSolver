@@ -1,3 +1,4 @@
+import { shareAsset } from "./site/brand.mjs";
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import { benchmarkLinks } from "./site/performance.mjs";
 import assert from "node:assert/strict";
@@ -216,7 +217,7 @@ for (const language of ["", "en/"]) {
       assert(html.includes(language ? "delta updates" : "增量更新"));
     }
   }
-  const social = base + "media/share" + (language ? "-en" : "") + ".png";
+  const social = base + "media/" + shareAsset(!!language);
   const meta = JSON.parse(page.match(/ld\+json">([^<]+)<\/script>/)[1]);
   assert.equal(meta.url, base + language);
   assert.equal(meta.downloadUrl, exe);
@@ -257,7 +258,7 @@ for (const [, href] of read("llms.txt").matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
     assert(lstatSync(href.slice((repo + "/blob/main/").length)).isFile(), href);
   else
     assert(
-      [agentGuide, repo + "/releases/latest", repo + "-bot", repo + "-core"].includes(
+      [agentGuide, repo + "/releases/latest", repo + "-Bot", repo + "-Core"].includes(
         href,
       ),
       href,

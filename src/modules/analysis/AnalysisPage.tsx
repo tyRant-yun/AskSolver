@@ -1,3 +1,4 @@
+import { brandIcon } from "../../shared/brand";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import { handClasses } from "../study/domain";
@@ -661,7 +662,7 @@ export function AnalysisPage() {
       </a>
       <aside className={s.sidebar}>
         <a className={s.brand} href="/solver">
-          <img src="/asksolver.svg" alt="" />
+          <img src={brandIcon} alt="" />
           AskSolver<span>ANALYSIS LAB · S1</span>
         </a>
         <span className={s.eyebrow}>研究 · 范围与 Solver</span>
