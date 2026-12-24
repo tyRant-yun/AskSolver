@@ -1,6 +1,8 @@
 import { shareAsset } from "./site/brand.mjs";
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import { benchmarkLinks } from "./site/performance.mjs";
+import { slugs } from "./site/guides.mjs";
+import { studySlugs } from "./site/study-guides.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, lstatSync } from "node:fs";
 import { join } from "node:path";
@@ -87,13 +89,8 @@ const allowed = new Set([
   ".nojekyll",
   "index.html",
   "en/index.html",
-  "windows/index.html",
-  "quick-start/index.html",
-  "en/windows/index.html",
-  "en/quick-start/index.html",
+  ...slugs.flatMap((slug) => [slug + "index.html", "en/" + slug + "index.html"]),
   "llms.txt",
-  "performance/index.html",
-  "en/performance/index.html",
   "site.css", "home.css",
   "site.js",
   "install.js",
@@ -114,12 +111,7 @@ function checkDirectory(dir = "") {
           "media",
           "en",
           "examples",
-          "windows",
-          "quick-start",
-          "performance",
-          "en/performance",
-          "en/windows",
-          "en/quick-start",
+          ...slugs.flatMap((slug) => [slug.slice(0, -1), "en/" + slug.slice(0, -1)]),
         ].includes(path),
         path,
       );
@@ -144,9 +136,9 @@ assert(release.bytes > 0);
 const titles = new Set(),
   descriptions = new Set();
 assert.match(release.file, /^AskSolver-[\d.]+-win-x64\.exe$/);
-assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 8);
+assert.equal((read("sitemap.xml").match(/<loc>/g) || []).length, 2 * (1 + slugs.length));
 for (const language of ["", "en/"]) {
-  for (const slug of ["", "windows/", "quick-start/", "performance/"]) {
+  for (const slug of ["", ...slugs]) {
     const path = language + slug + "index.html",
       page = read(path);
     const loc = base + language + slug;
@@ -179,6 +171,9 @@ for (const language of ["", "en/"]) {
       ])
         assert(page.includes(value), path + " missing " + value);
     }
+    if (studySlugs.includes(slug)) {
+      for (const id of ["spot", "compare", "interpret", "verify"]) assert(ids.includes(id), path + " missing " + id);
+    }
     if (slug) {
       assert.equal(data[0]["@type"], "BreadcrumbList");
       assert.equal(data[0].itemListElement.at(-1).item, loc);
@@ -198,7 +193,8 @@ for (const language of ["", "en/"]) {
         assert(
           url.href === repo || [repo + "-Core", repo + "-Bot"].includes(url.href) ||
             url.href.startsWith(repo + "/") ||
-            (slug === "performance/" && benchmarkLinks.includes(url.href)),
+            (slug === "performance/" && benchmarkLinks.includes(url.href)) ||
+            (slug === "study-gpu-benchmark/" && ["paper.zh-CN.md", "README.md"].some((name) => url.href === repo + "-Core/blob/277d4a1d0a33339a4708668a37a45bee253cea53/benchmarks/tts/w4/" + name)),
           ref,
         );
         if (ref.includes("/releases/download/"))
@@ -220,13 +216,14 @@ for (const language of ["", "en/"]) {
   const path = language + "index.html",
     page = read(path);
   assert.equal(
-    page.split(exe).length - 1,
-    3,
-    "Download link and JSON-LD must agree",
+    page.split('href="' + exe + '"').length - 1,
+    2,
+    "Exactly two visible installer links must agree",
   );
   assert.equal((page.match(/<h1>/g) || []).length, 1);
   assert(!page.includes("/releases/latest"));
   assert(page.includes(repo + "/blob/main/docs/site-release.md"));
+  for (const slug of studySlugs) assert(page.includes('href="' + slug + '"'), path + " missing content entry " + slug);
   for (const html of [page, read(language + "windows/index.html")]) {
     for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
     const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
@@ -244,6 +241,17 @@ for (const language of ["", "en/"]) {
   assert.equal(meta.url, base + language);
   assert.equal(meta.downloadUrl, exe);
   assert.equal(meta.softwareVersion, release.tag);
+  assert.equal(meta.isAccessibleForFree, true);
+  assert.deepEqual(meta.offers, {
+    "@type": "Offer", price: 0, priceCurrency: "USD", url: exe,
+  });
+  const heroActions = page.match(/<div class="hero-actions">([\s\S]*?)<\/div>/)?.[1];
+  assert(heroActions?.includes('class="home-primary" href="' + exe + '"'), path);
+  assert(heroActions?.includes('class="home-secondary" href="' + repo + '"'), path);
+  assert(page.includes('class="nav-github" href="' + repo + '"'), path);
+  assert(page.includes('class="hero-quick"><a class="home-link" href="quick-start/"'), path);
+  assert(page.includes(language ? "AI API fees are billed separately" : "AI API 费用由服务商另计"), path);
+  assert(!/aggregateRating|"review"/.test(page), path + " must not claim reviews");
   for (const target of [
     'rel="canonical" href="' + base + language + '"',
     'property="og:url" content="' + base + language + '"',
@@ -286,8 +294,8 @@ for (const [, href] of read("llms.txt").matchAll(/\]\((https:\/\/[^)]+)\)/g)) {
       href,
     );
 }
-assert.equal(titles.size, 8);
-assert.equal(descriptions.size, 8);
+assert.equal(titles.size, 2 * (1 + slugs.length));
+assert.equal(descriptions.size, 2 * (1 + slugs.length));
 for (const a of showcase.actions)
   assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));

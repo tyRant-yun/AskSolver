@@ -12,6 +12,8 @@
 }
 .home header { background: color-mix(in srgb, var(--home-paper) 96%, white); }
 .home .bar { border-color: var(--home-border); }
+.home nav { gap: clamp(17px,2vw,32px); }
+.home .nav-github { white-space: nowrap; }
 .home .head-cta:hover { background: #f8d8cb; color: var(--home-ink); }
 .home p { color: var(--home-text); }
 .home .wrap { width: min(calc(100% - 104px), 1440px); }
@@ -32,15 +34,22 @@
 .home .hero-copy h1 em {
   color: var(--home-accent); font-style: normal;
 }
-.home:lang(en) .hero-copy h1 { line-height: 1.05; font-weight: 700; max-width: 11em; }
+.home:lang(en) .hero-copy h1 { line-height: 1.05; font-weight: 700; max-width: 15em; }
 .home .hero-intro { font-size: clamp(17px,1.35vw,21px); line-height: 1.75; max-width: 31em; }
-.home .hero-actions { display: flex; flex-wrap: wrap; gap: 12px 21px; align-items: center; margin: 30px 0 12px; }
+.home .hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 30px 0 7px; }
 .home .home-primary {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   min-height: 51px; padding: 12px 22px; border-radius: 8px;
   background: var(--home-coral); color: #211b16; font-size: 15px; font-weight: 700;
   box-shadow: 0 3px 0 #d54b2f; transition: transform .15s, box-shadow .15s, background .15s;
 }
+.home .home-secondary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 51px; padding: 11px 18px; border: 1px solid #b8aca1; border-radius: 8px;
+  color: var(--home-ink); font-size: 15px; font-weight: 650; white-space: nowrap;
+}
+.home .home-secondary:hover { background: #f6ebe1; border-color: var(--home-accent); color: var(--home-accent); }
+.home .hero-quick { margin-bottom: 9px; }
 .home .home-primary:hover { background: #ff7858; transform: translateY(-1px); box-shadow: 0 5px 0 #d54b2f; }
 .home .home-link {
   display: inline-flex; align-items: center; gap: 9px; min-height: 40px;
