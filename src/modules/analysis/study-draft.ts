@@ -50,7 +50,9 @@ export const initialStudyDraft = {
 export const newStudyDraft: typeof initialStudyDraft = {
   ...initialStudyDraft,
   name: "HU 翻牌研究",
-  board: "2c 3d 7h",
+  board: "",
+  pot: "",
+  stack: "",
   model: "compressed",
   streetMenus: {
     flop: [

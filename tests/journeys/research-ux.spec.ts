@@ -727,6 +727,9 @@ browserTest("CPU progress is bound to its own job even when an unrelated late re
     await route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(response)});
   });
   await page.goto("/solver/real?new=1");
+  await page.getByLabel("根底池 bb", { exact: true }).fill("10");
+  await page.getByLabel("有效后手 bb", { exact: true }).fill("10");
+  await page.getByLabel("公共牌", { exact: true }).fill("2c 3d 7h");
   await page.getByRole("tab",{name:"计算",exact:true}).click();
   await page.getByRole("button",{name:"预检资源",exact:true}).click();
   await page.getByRole("button",{name:"开始分析并保存",exact:true}).click();

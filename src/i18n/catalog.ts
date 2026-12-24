@@ -146,6 +146,14 @@ export const catalog = {
   readReach: { "zh-CN": "只读 · 到达 ", en: "Read-only · Reach " },
   retryNode: { "zh-CN": "重新读取当前节点", en: "Reload current node" },
   dealChoice: { "zh-CN": "请选择下一张公共牌", en: "Choose the next board card" },
+  spotRequired: { "zh-CN": "请先填写底池、有效后手与公共牌，再检查双方范围。", en: "Enter the pot, effective stack and board, then check both ranges." },
+  spotPot: { "zh-CN": "底池", en: "Pot" },
+  spotStack: { "zh-CN": "有效后手", en: "Effective stack" },
+  spotBoard: { "zh-CN": "公共牌", en: "Board" },
+  spotRanges: { "zh-CN": "双方有效范围", en: "Both effective ranges" },
+  spotMissing: { "zh-CN": "需要补全或修正：", en: "Required: " },
+  spotBoardPlaceholder: { "zh-CN": "如 8h 7d 2c", en: "e.g. 8h 7d 2c" },
+  spotBoardHelp: { "zh-CN": "输入翻牌 3 张、转牌 4 张或河牌 5 张不同的牌（依计算模型）。", en: "Enter 3 distinct cards for the flop, 4 for the turn or 5 for the river (as supported by the model)." },
 } as const satisfies Record<string, Record<ProductLocale, string>>;
 export type MessageKey = keyof typeof catalog;
 export const translate = (locale: ProductLocale, key: MessageKey): string => catalog[key][locale];

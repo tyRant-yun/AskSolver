@@ -1,3 +1,4 @@
+import { validateStudySpot } from "./study-input-validation";
 import { useProductLocale } from "../../i18n/product-locale";
 import { UpdateActions } from "../../app/DesktopUpdates";
 import { useBeforeWorkspaceLeave } from "../../app/ProductShell";
@@ -44,7 +45,7 @@ import {
 import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import type { NodeFilters } from "./hand-classification";
-import { rangeText, studyBoard, effectiveStudyRanges } from "./range-text";
+import { rangeText, studyBoard } from "./range-text";
 import { StudyLibraryPanel } from "./StudyLibraryPanel";
 import {
   studyRecordSchema,
@@ -1622,10 +1623,9 @@ function ResearchPage() {
     if (researchRef.current) {
       setResearchMode("hypothesis");
     }
-    const effective = effectiveStudyRanges(draft.oop, draft.ip, draft.board);
+    const effective = validateStudySpot(draft);
     const rawDraft = draft;
-    const pot = centibb(draft.pot),
-      stack = centibb(draft.stack);
+    const pot = effective.potCbb, stack = effective.stackCbb;
     const createNew =
       asCopy || !selected || !!routeSession.current || !!study?.copiedFrom;
     const payload = {
@@ -1822,6 +1822,7 @@ function ResearchPage() {
     return j;
   }
   async function analyze() {
+    validateStudySpot(draft);
     const current = selected;
     if (!current || !treeReady) throw Error("请先建树并预检内存，再开始分析");
     const fixed = await freeze(current),
