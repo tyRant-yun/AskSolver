@@ -37,6 +37,9 @@
     --width: calc(100vw - 16px);
     --height: calc(100dvh - 16px);
     transform: translate3d(8px, 8px, 0) !important;
+    & .rl-tutor-bar strong {
+      cursor: default;
+    }
     & .rl-tutor-bar > button:last-child {
       width: auto;
       min-width: max-content;
@@ -175,6 +178,12 @@
     justify-content: space-between;
     gap: 8px;
     min-width: 0;
+  }
+  /* The launcher/header owns pointer capture, not the decorative image. */
+  & .rl-coach-mark {
+    pointer-events: none;
+    -webkit-user-drag: none;
+    user-select: none;
   }
   & .rl-tutor-bar .rl-coach-mark {
     box-sizing: border-box;

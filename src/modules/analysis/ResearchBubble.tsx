@@ -174,7 +174,13 @@ export function ResearchBubble({
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
   const mark = (
-    <img className="rl-coach-mark" src={brandIcon} alt="" aria-hidden="true" />
+    <img
+      className="rl-coach-mark"
+      src={brandIcon}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+    />
   );
   function collapse() {
     setOpen(false);
@@ -202,7 +208,7 @@ export function ResearchBubble({
         hidden={open}
         ref={button}
         {...handle}
-        title="AI教练"
+        title="AI 教练 · 点击打开，拖动移动"
         className="rl-tutor-launch rl-tutor-primary"
         aria-label={sharing ? "AI 研究助手，正在共享" : "AI 研究助手"}
         onClick={(e) => {
@@ -216,7 +222,11 @@ export function ResearchBubble({
       </button>
       <div className="rl-tutor-panel" hidden={!open}>
         <div className="rl-tutor-row rl-tutor-bar">
-          <strong tabIndex={0} {...handle} onDoubleClick={reset}>
+          <strong
+            tabIndex={narrow ? undefined : 0}
+            {...(narrow ? {} : handle)}
+            onDoubleClick={narrow ? undefined : reset}
+          >
             {mark} 研究助手
           </strong>
           <button
