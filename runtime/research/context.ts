@@ -4,6 +4,7 @@ import { z } from "zod";
 import { researchFocus, type ResearchFocus } from "../../contracts/research.ts";
 import { problem, type observations } from "./observe.ts";
 import { classCardFacts, comboCardFacts } from "./card-facts.ts";
+import { comboMetricsEvidence } from "./metric-facts.ts";
 
 const lease = z.string().uuid();
 const message = z.discriminatedUnion("action", [
@@ -118,7 +119,7 @@ export function viewEvidence(reader: Reader) {
       path,
       combo || hand ? seat : undefined,
     );
-    let rootPotBb = node.potBb;
+    const rootPotBb = node.metricFacts.quality.rootPotBb;
     const line: string[] = [];
     for (const [i, step] of path.entries()) {
       if (typeof step === "string") {
@@ -129,7 +130,6 @@ export function viewEvidence(reader: Reader) {
         studyId,
         path.slice(0, i),
       );
-      if (i === 0) rootPotBb = p.potBb;
       if (p.actor === null || !p.actions[step])
         throw problem("INVALID_PATH", "无效行动");
       line.push((p.actor === 0 ? "OOP " : "IP ") + format(p.actions[step]));
@@ -151,7 +151,7 @@ export function viewEvidence(reader: Reader) {
         "% 底池"
       : !assessment
         ? "精度未知"
-        : studyQuality(assessment, rootPotBb * 100) || "精度未知";
+        : studyQuality(assessment, (rootPotBb ?? 0) * 100) || "精度未知";
     const facts = {
       board: node.board,
       line,
@@ -164,6 +164,8 @@ export function viewEvidence(reader: Reader) {
       quality,
       assumptions: node.assumptions,
       combo: row,
+      metricFacts: node.metricFacts,
+      comboMetricFacts: row ? comboMetricsEvidence(node, seat, row, node.lockReference.encoding) : undefined,
       cardFacts: row ? comboCardFacts(node, seat, row) : undefined,
       handCardFacts: hand && !combo && report ? classCardFacts(node, seat, hand, report.rows) : undefined,
       hand: hand && !combo ? (report?.classes[hand] ?? null) : undefined,

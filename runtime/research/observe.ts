@@ -6,6 +6,7 @@ import {
 } from "../../contracts/solver/offline-study.ts";
 import { hash } from "../store.ts";
 import { describeDomainModel } from "./domain-assumptions.ts";
+import { nodeMetricsEvidence } from "./metric-facts.ts";
 
 type Path = StudyNode["path"];
 export type Cpu = ReturnType<typeof compactTrial>;
@@ -82,8 +83,9 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     if (cpu && entry) await studies.trial(entry, cpu.host);
     else if (!(await studies.hasArchive("study-" + studyId)))
       throw problem("STUDY_NOT_FOUND", "研究不存在或已移至回收站");
-    const { node, meta, report } = await studies.research(studyId, path, seat);
+    const { node, meta, report, rootPotBb } = await studies.research(studyId, path, seat);
     const quality = cpu?.catalog.assessment(studyId);
+    const assessment = quality ? {...quality, targetCbb: quality.targetCbb ?? meta.provenance.targetCbb ?? null} : null;
     const observation = {
       ...node,
       studyId,
@@ -98,12 +100,8 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
           ? null
           : meta.provenance.absoluteReach * node.absoluteReach,
       lockReference: lockReference(meta, !!entry && !!cpu?.lockSource),
-      assessment: quality
-        ? {
-            ...quality,
-            targetCbb: quality.targetCbb ?? meta.provenance.targetCbb ?? null,
-          }
-        : null,
+      assessment,
+      metricFacts: nodeMetricsEvidence(node, meta, assessment, rootPotBb),
       quality: meta.nodeLock ?? meta.quality?.solution ?? null,
       source: meta.provenance,
       evidence: { studyId, path, seat },

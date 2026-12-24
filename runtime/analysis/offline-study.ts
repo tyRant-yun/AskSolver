@@ -69,7 +69,7 @@ function assertNode(node: StudyNode, meta: StudyMeta, path: StudyNode["path"]) {
     throw fault("OFFLINE_ARCHIVE_INVALID");
 }
 
-function action(
+export function studyActionMenuEntry(
   label: string,
   index: number,
   node: StudyNode,
@@ -144,7 +144,7 @@ async function menu(
 ): Promise<OfflineTurnMenu[]> {
   if (node.kind !== "chance")
     return node.actions.map((label, i) => {
-      const item = action(label, i, node);
+      const item = studyActionMenuEntry(label, i, node);
       if (
         book.meta.spec &&
         item.sizeCbb > 0 &&
@@ -584,7 +584,7 @@ export class OfflineStudies {
     assertNode(node, meta, path);
     if (report && report.seat !== seat) throw fault("OFFLINE_ARCHIVE_INVALID");
     check();
-    return {node, meta, report, managed:!!book.trial};
+    return {node, meta, report, managed:!!book.trial, rootPotBb:root.potBb};
   }
 
   async catalog() {

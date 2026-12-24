@@ -16,6 +16,7 @@ const assessmentInfo = z.object({
 // belong in the answer; unverifiable facts stay unknown.
 export const domainModelInstructions = `【答复与研究模型边界】
 首句直接给出可核对的关键判断，或明确缺少证据；不要用“证据已足够，我将核对”等空前言。教学条目及历史案例索引不是本局Solver实测。
+动作单位、局部支持集/EV差、评价根误差和锁定权重差优先采用 metricFacts 与 comboMetricFacts；截断时使用 retained 事实或标明缺证，不自行补账本或推因果。
 牌型和听牌优先使用程序判定的 cardFacts（view.current 或 combo.inspect）；缺失时核实实体组合，不猜。牌类可用 range.report 的 hand 参数，仅据返回的存档组合，不臆测花色。名义顺子/同花完成牌只按已知牌计算，不代表保证获胜的出张、权益或已知对手底牌。
 Solver 实测只对给定双人翻后模型成立，不等于真实德州扑克的无条件最优策略。动作抽象限制双方可选下注/加注；未建的动作不能比较 EV，也不能说不该选。整棵已建树不等于全部合法下注。
 范围、位置、底池、有效筹码、抽水与锁定是模型前提，不是求解结果。先用当前证据核对影响本题的假设；范围来源、全菜单、抽水或精度缺失就说未知，不按经验补造。启发式翻前范围不能称为已求出的均衡范围。

@@ -17,6 +17,7 @@ import { researchAccess } from "./access.ts";
 import { rangePreview } from "./model.ts";
 import { bindEvidence } from "./evidence.ts";
 import { classCardFacts, comboCardFacts } from "./card-facts.ts";
+import { comboMetricsEvidence } from "./metric-facts.ts";
 import { lockService } from "./lock.ts";
 
 export function researchService(
@@ -329,6 +330,7 @@ export function researchService(
             seat: q.seat,
             ...row,
             cardFacts: comboCardFacts(node, q.seat, row),
+            comboMetricFacts: comboMetricsEvidence(node, q.seat, row, node.lockReference.encoding),
             evidence: { ...node.evidence, combo: row.combo },
           };
         }
