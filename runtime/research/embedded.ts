@@ -1,3 +1,4 @@
+import type { ComparisonRead } from "./comparison-prefetch.ts";
 import { turnLatency } from "./turn-latency.ts";
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
@@ -745,6 +746,27 @@ export function embeddedAgent(
           }
         : result;
     }
+    // Pre-reads use the same checked service and durable evidence trace, but
+    // must not change the visible node, project a speculative chart or create a proposal.
+    const comparisonRead: ComparisonRead = async (name, input) => {
+      const started = Date.now();
+      if (name !== "study.list" && name !== "node.compare")
+        return failure("Only read-only comparison operations are allowed");
+      const parsed = operations[name].safeParse(input);
+      if (!parsed.success) return failure("Invalid comparison pre-read");
+      const result = await checkedCall(name, parsed.data);
+      let refs: ReturnType<typeof bindEvidence> = [];
+      if (result.ok) refs = bindEvidence(name, parsed.data, result.data);
+      if (!trace.record(name, started, result, refs)) {
+        budget.traceOmitted();
+        return {
+          ok: false,
+          code: "EVIDENCE_LIMIT",
+          message: "Comparison evidence limit",
+        };
+      }
+      return result;
+    };
     try {
       const review = q.resultJobId
         ? await resultReview(q.resultJobId, execute)
@@ -770,6 +792,7 @@ export function embeddedAgent(
         (text) =>
           emit({ type: "draft", turn: q.turn, seq: ++activitySeq, text }),
         latency,
+        review ? undefined : comparisonRead,
       );
       check();
       endFinalize = latency.begin("finalize");

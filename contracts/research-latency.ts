@@ -15,6 +15,7 @@ const phase = z.enum([
   "profile",
   "context",
   "knowledge",
+  "comparisonPrefetch",
   "payload",
   "local",
   "tool",

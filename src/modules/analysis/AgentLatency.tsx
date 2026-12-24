@@ -3,6 +3,7 @@ const label = {
   profile: "模型配置",
   context: "本机上下文",
   knowledge: "知识预取",
+  comparisonPrefetch: "对照研究预取检查",
   payload: "请求序列化",
   local: "本机读取与验证",
   tool: "工具处理",
