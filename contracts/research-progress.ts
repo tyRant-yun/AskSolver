@@ -15,6 +15,13 @@ export const researchActivity = z.discriminatedUnion("phase", [
 ]);
 export type ResearchActivity = z.infer<typeof researchActivity>;
 
+export const researchDraftEvent = z.strictObject({
+  type: z.literal("draft"),
+  turn: z.uuid(),
+  seq: z.number().int().positive(),
+  text: z.string().max(16000),
+});
+
 export const researchActivityEvent = z.strictObject({
   type: z.literal("activity"),
   turn: z.uuid(),

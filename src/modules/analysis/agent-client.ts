@@ -1,6 +1,7 @@
 import { z } from "zod";
 import {
   researchActivityEvent,
+  researchDraftEvent,
   type ResearchActivity,
 } from "../../../contracts/research-progress";
 import {
@@ -28,6 +29,7 @@ export type Display = {
 };
 const event = z.discriminatedUnion("type", [
   researchActivityEvent,
+  researchDraftEvent,
   z.object({ type: z.literal("display"), command: target }),
   z.object({ type: z.literal("progress"), text: z.string() }),
   z.object({ type: z.literal("error"), message: z.string() }),
@@ -148,6 +150,7 @@ export async function askAgent(
   progress: (text: string) => void,
   display: Display,
   activity: (value: ResearchActivity) => void = () => undefined,
+  draft: (text: string) => void = () => undefined,
 ): Promise<Outcome> {
   if (!agentConfig.safeParse(input.config).success)
     throw Error("请检查模型设置和接口地址");
@@ -178,6 +181,12 @@ export async function askAgent(
           if (e.result.trace && e.result.trace.turn !== turn)
             throw Error("研究回执与本轮请求不符。");
           return e.result;
+        }
+        if (e.type === "draft") {
+          if (e.turn !== turn || e.seq <= lastActivity) continue;
+          lastActivity = e.seq;
+          if (!signal.aborted) draft(e.text);
+          continue;
         }
         if (e.type === "activity") {
           if (e.turn !== turn || e.seq <= lastActivity) continue;

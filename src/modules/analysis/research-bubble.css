@@ -1118,6 +1118,23 @@
   color: var(--study-text);
   min-width: 0;
 }
+.rl-agent-draft {
+  margin: 8px 0 0;
+  border-left: 2px solid color-mix(in srgb, var(--hu-focus) 35%, transparent);
+  padding: 6px 10px;
+  color: var(--study-text);
+}
+.rl-agent-draft small {
+  color: var(--study-muted);
+  font-size: 11px;
+}
+.rl-agent-draft p {
+  white-space: pre-wrap;
+  overflow: auto;
+  max-height: 280px;
+  margin: 6px 0 0;
+  line-height: 1.6;
+}
 .rl-agent-activity time {
   margin-left: auto;
   color: var(--study-muted);

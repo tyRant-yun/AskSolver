@@ -225,10 +225,16 @@ test("compact trace survives reopen without entering model history; legacy turns
   const turn = restore({ ...plain, trace }, 1);
   const saved = savedTurns([
     restore(plain, 0),
-    { ...turn, activity: { phase: "model" }, startedAt: 12345 },
+    {
+      ...turn,
+      activity: { phase: "model" },
+      startedAt: 12345,
+      draft: "ephemeral-draft",
+    },
   ]);
   assert.equal("activity" in saved[1], false);
   assert.equal("startedAt" in saved[1], false);
+  assert.equal("draft" in saved[1], false);
   assert.equal(saved[0].trace, undefined);
   assert.deepEqual(saved[1].trace, trace);
   assert(!JSON.stringify(history([turn])).includes("receiptSha256"));

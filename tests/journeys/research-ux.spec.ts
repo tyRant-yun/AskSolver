@@ -801,3 +801,113 @@ browserTest(
     }
   },
 );
+
+browserTest(
+  "compact assistant renders public SSE drafts but never treats them as final",
+  async ({ page }, testInfo) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    const { createServer } = await import("node:http");
+    let requests = 0;
+    let release: (() => void) | undefined;
+    const first =
+      "这是本机脚本提供的公开回答正文，用于观察流式草稿是否在结论核验前逐步显示。".repeat(
+        4,
+      );
+    const suffix = "完整输出已经返回。";
+    const provider = createServer((req, res) => {
+      requests++;
+      req.resume();
+      res.writeHead(200, {
+        "Content-Type": "text/event-stream",
+        "Cache-Control": "no-cache",
+      });
+      const write = (data: unknown) =>
+        res.write("data: " + JSON.stringify(data) + "\n\n");
+      write({
+        choices: [
+          {
+            index: 0,
+            delta: { reasoning_content: "不得显示的内部推理" },
+            finish_reason: null,
+          },
+        ],
+      });
+      write({
+        choices: [{ index: 0, delta: { content: first }, finish_reason: null }],
+      });
+      release = () => {
+        if (res.destroyed) return;
+        write({
+          choices: [
+            { index: 0, delta: { content: suffix }, finish_reason: null },
+          ],
+        });
+        write({
+          choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+          usage: { prompt_tokens: 5, completion_tokens: 15 },
+        });
+        res.end("data: [DONE]\n\n");
+      };
+    });
+    await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
+    try {
+      const port = (provider.address() as { port: number }).port;
+      await page.setViewportSize({ width: 900, height: 800 });
+      await page.goto("/solver/real?new=1");
+      await page
+        .getByRole("button", { name: "AI 研究助手", exact: true })
+        .click();
+      await page.getByRole("button", { name: "模型设置", exact: true }).click();
+      await page
+        .getByLabel("服务商", { exact: true })
+        .selectOption("compatible");
+      await page
+        .locator(".rl-profile-fields input[maxlength='128']")
+        .fill("scripted-sse");
+      await page
+        .locator(".rl-agent-profiles input[type='url']")
+        .fill("http://127.0.0.1:" + port + "/chat/completions");
+      await page.getByRole("button", { name: "返回问答", exact: true }).click();
+      const input = page.getByRole("textbox", {
+        name: "研究问题",
+        exact: true,
+      });
+      const draft = page.locator("[data-agent-draft]");
+      await input.fill("你好，介绍你自己");
+      await input.press("Enter");
+      await expect.poll(() => requests).toBe(1);
+      await expect(draft).toContainText("生成中的回答草稿");
+      await expect(draft).toContainText("这是本机脚本提供的公开回答正文");
+      await expect(
+        page.getByText("不得显示的内部推理", { exact: true }),
+      ).toHaveCount(0);
+      await expect(page.getByText(suffix, { exact: true })).toHaveCount(0);
+      await page.screenshot({ path: testInfo.outputPath("public-draft.png") });
+      release?.();
+      await expect(
+        page.getByText(first + suffix, { exact: true }),
+      ).toBeVisible();
+      await expect(draft).toHaveCount(0);
+      await input.fill("再说一次");
+      await input.press("Enter");
+      await expect.poll(() => requests).toBe(2);
+      await expect(draft).toBeVisible();
+      await page.getByRole("button", { name: "停止等待", exact: true }).click();
+      await expect(draft).toHaveCount(0);
+      await expect(
+        page.getByText("已停止等待。", { exact: true }),
+      ).toBeVisible();
+      release?.();
+      await expect(page.getByText(first + suffix, { exact: true })).toHaveCount(
+        1,
+      );
+      expect(requests).toBe(2);
+    } finally {
+      provider.closeAllConnections();
+      await new Promise<void>((done) => provider.close(() => done()));
+    }
+  },
+);
