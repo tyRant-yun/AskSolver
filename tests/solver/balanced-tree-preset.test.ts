@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { generalPostflopInputSchema } from "../../contracts/solver/general-postflop.ts";
 import { freezeMenus } from "../../contracts/solver/resident-menus.ts";
 import { compactFrame } from "../../src/modules/analysis/cpu-adapter.ts";
 import {
@@ -23,7 +24,7 @@ test("balanced preset encodes identical ordinary raise caps and matched-pot size
     "2/5000,10000/5000,10000/6000/6000",
     "2/3300,10000/3300,10000/6000/6000",
   ]);
-  const resident = freezeMenus(solverStreetMenus(draft));
+  const resident = freezeMenus(generalPostflopInputSchema.shape.streetMenus.parse(solverStreetMenus(draft)));
   assert.equal(resident.format, "riverline-resident-flop/2");
   assert.deepEqual(resident.raiseCaps, { flop: 2, turn: 2, river: 2 });
   for (const seats of Object.values(resident.streetMenus)) {
