@@ -7,6 +7,26 @@ export type ActionSizeContext = {
   actor: 0 | 1 | null;
 };
 
+/** Existing product sizing convention: raises are above the call, relative
+ * to the pot after calling. All amounts are in the same bb basis. */
+export function actionCommitmentContext(context: ActionSizeContext) {
+  if (context.actor === null || !Number.isFinite(context.potBb) || context.potBb <= 0) return null;
+  const own = context.investedBb[context.actor];
+  const other = context.investedBb[1 - context.actor];
+  if (![own,other].every(v=>Number.isFinite(v)&&v>=0)) return null;
+  const outstandingBb = Math.max(0, other - own);
+  return {own,other,outstandingBb,potAfterCallBb:context.potBb+outstandingBb};
+}
+export function actionSizeNumbers(amountBb:number, context:ActionSizeContext) {
+  const ledger=actionCommitmentContext(context);
+  if(!ledger || !Number.isFinite(amountBb))return null;
+  const addedBb=amountBb-ledger.own;
+  const increaseAboveCallBb=addedBb-ledger.outstandingBb;
+  if(increaseAboveCallBb<=0)return null;
+  return {addedBb,increaseAboveCallBb,relativePotFraction:increaseAboveCallBb/ledger.potAfterCallBb,
+    relativePotBasis:ledger.outstandingBb>0?"pot-after-call" as const:"current-pot" as const};
+}
+
 /** Raises are measured above the call, against the pot after calling. */
 export function actionLabel(action: string, context?: ActionSizeContext) {
   if (action === "Limp") return "Limp";
@@ -21,15 +41,10 @@ export function actionLabel(action: string, context?: ActionSizeContext) {
   const name =
     kind === "allin" ? "全下至" : kind === "raise" ? "加注至" : "下注至";
   const exact = `${name} ${displayBb(amountBb)} bb`;
-  if (!context || context.actor === null || context.potBb <= 0) return exact;
-  const own = context.investedBb[context.actor];
-  const other = context.investedBb[1 - context.actor];
-  if (!Number.isFinite(own) || !Number.isFinite(other)) return exact;
-  const call = Math.max(0, other - own);
-  const increase = amountBb - own - call;
-  if (increase <= 0) return exact;
-  const percent = Math.round((increase / (context.potBb + call)) * 1000) / 10;
-  return `${exact} · ${percent}%${call > 0 ? "跟注后底池" : "底池"}`;
+  const numbers=context ? actionSizeNumbers(amountBb,context):null;
+  if(!numbers)return exact;
+  const percent = Math.round(numbers.relativePotFraction * 1000) / 10;
+  return `${exact} · ${percent}%${numbers.relativePotBasis === "pot-after-call" ? "跟注后底池" : "底池"}`;
 }
 
 /** Convert the same native ledger to the current hand's BB for nodes and reports. */

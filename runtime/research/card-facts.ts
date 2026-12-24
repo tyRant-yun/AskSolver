@@ -1,3 +1,4 @@
+import { ledgerFacts } from "../../contracts/research-ledger.ts";
 import {
   nodeMetricFacts,
   comboMetricFacts,
@@ -124,11 +125,15 @@ export function retainedCardFacts(data: unknown) {
   const comboMetric = comboMetricFacts.safeParse(
     source.comboMetricFacts ?? facts?.comboMetricFacts,
   );
+  const ledger = ledgerFacts.safeParse(
+    source.ledgerFacts ?? facts?.ledgerFacts ?? node?.ledgerFacts,
+  );
   if (
     !parsed.success &&
     !hand.success &&
     !metric.success &&
-    !comboMetric.success
+    !comboMetric.success &&
+    !ledger.success
   )
     return {};
   const metricBlock = {
@@ -173,6 +178,18 @@ export function retainedCardFacts(data: unknown) {
         };
   return {
     ...retainedMetrics,
+    ...(ledger.success
+      ? JSON.stringify(ledger.data).length <= 12000
+        ? { retainedLedgerFacts: ledger.data }
+        : {
+            retainedLedgerSummary: {
+              ...ledger.data,
+              actions: undefined,
+              actionCount: ledger.data.actions.length,
+              actionsOmitted: true,
+            },
+          }
+      : {}),
     ...(parsed.success ? { retainedCardFacts: parsed.data } : {}),
     ...(hand.success ? { retainedHandCardFacts: hand.data } : {}),
     cardFactsEvidence:

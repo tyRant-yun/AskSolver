@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
+import type { LedgerFacts } from "../../contracts/research-ledger.ts";
+import { projectLedgerFacts } from "./study-ledger.ts";
 import {
   lockReference,
   studyChance,
@@ -224,24 +226,47 @@ function projectRow(
 
 // The workbench selects a menu index even at a chance node. Resolve each index
 // against this archive's parent before passing the physical card to the reader.
-async function navigate(book: Book, requested: string | null) {
-  if (
-    requested &&
-    !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){0,23}$/.test(requested)
-  )
+export async function navigateOfflinePosition(book: Book, requested: string | null | StudyNode["path"], targetNode?: StudyNode) {
+  const physical=Array.isArray(requested);
+  if (!physical && requested &&
+    !/^(?:0|[1-9]\d{0,2})(?:\.(?:0|[1-9]\d{0,2})){0,23}$/.test(requested))
     throw fault("INVALID_PATH");
-  const path = requested ? requested.split(".").map(Number) : [];
+  const requestedSteps = physical ? requested : requested ? requested.split(".").map(Number) : [];
+  if(requestedSteps.length>96)throw fault("INVALID_PATH");
+  const path:number[]=[];
   const { meta, reader } = book;
   let node = book.root;
+  if(physical && targetNode && requestedSteps.length===0) {
+    assertNode(targetNode,meta,[]);
+    if(targetNode.kind!==node.kind || targetNode.actor!==node.actor || targetNode.potBb!==node.potBb ||
+        JSON.stringify(targetNode.actions)!==JSON.stringify(node.actions))throw fault("OFFLINE_ARCHIVE_INVALID");
+  }
   const publicPath: TurnPath = [],
     steps: OfflineTurnView["steps"] = [];
   const paid = meta.game.paidBb.map((v) => Math.round(100 * v));
   let closed = 0;
   let actionProduct: number | null = 1;
-  for (const index of path) {
+  const history:LedgerFacts["history"]=[];
+  const streetSpr=()=>{
+    const stacks=meta.spec?remainingStacksFromCommitments(meta.spec.stack,paid):null;
+    return node.kind==="decision" && node.potBb>0 && stacks ? Math.min(...stacks)/node.potBb:null;
+  };
+  let streetStartSpr=physical && paid.every(n=>n===0)?streetSpr():null;
+  for (const [offset,step] of requestedSteps.entries()) {
     const options = await menu(book, node, closed);
+    const index = !physical ? step as number :
+      node.kind === "chance" && typeof step === "string" ? options.findIndex(option=>option.card===step) :
+      node.kind === "decision" && typeof step === "number" ? step : -1;
     const item = options[index];
     if (!item) throw fault("INVALID_PATH");
+    path.push(index);
+    if(physical) {
+      if(item.card) history.push({kind:"deal",card:item.card});
+      else {
+        if(node.actor===null || !node.actions[index])throw fault("OFFLINE_ARCHIVE_INVALID");
+        history.push({kind:"action",actor:node.actor,action:node.actions[index],index});
+      }
+    }
     const probability = item.frequency ?? null;
     steps.push({
       // Already authenticated during traversal. Return only the parent menu,
@@ -279,8 +304,10 @@ async function navigate(book: Book, requested: string | null) {
       if (item.kind === "Fold") paid.fill(Math.min(...paid));
     }
     const child = [...node.path, item.card ?? index];
-    node = await reader.request(studyNode, { op: "node", path: child });
+    node = targetNode && offset===requestedSteps.length-1 ? targetNode :
+      await reader.request(studyNode, { op: "node", path: child });
     assertNode(node, meta, child);
+    if(physical && item.card)streetStartSpr=streetSpr();
   }
   const stacksBb = meta.spec
     ? remainingStacksFromCommitments(meta.spec.stack, paid)
@@ -295,6 +322,11 @@ async function navigate(book: Book, requested: string | null) {
     stacksBb,
     investedBb: paid.map((v) => (v - closed) / 100),
     actionHistory: { actionProduct, fullProduct: node.absoluteReach },
+    ...(physical ? {ledger:projectLedgerFacts({
+      node, rootPotBb:book.root.potBb, initialPaidBb:meta.game.paidBb, paidCbb:paid,
+      closedCbb:closed, stacksBb, streetStartSpr, history,
+      menu:node.actions.map((label,index)=>studyActionMenuEntry(label,index,node)),
+    })}:{}),
   };
 }
 
@@ -559,7 +591,7 @@ export class OfflineStudies {
     return result.join(".");
   }
 
-  async research(studyId:string, path:StudyNode["path"], seat?:Seat) {
+  async research(studyId:string, path:StudyNode["path"], seat?:Seat, includeLedger=false) {
     await this.loading;
     const book = this.books.get("study-" + studyId);
     const check = () => {
@@ -583,8 +615,9 @@ export class OfflineStudies {
       await reader.request(studyNode, {op:"node",path}));
     assertNode(node, meta, path);
     if (report && report.seat !== seat) throw fault("OFFLINE_ARCHIVE_INVALID");
+    const ledger = includeLedger ? (await navigateOfflinePosition(book,path,node)).ledger : undefined;
     check();
-    return {node, meta, report, managed:!!book.trial, rootPotBb:root.potBb};
+    return {node, meta, report, managed:!!book.trial, rootPotBb:root.potBb, ledger};
   }
 
   async catalog() {
@@ -634,7 +667,7 @@ export class OfflineStudies {
       throw fault("UNKNOWN_BOARD");
     if (combo !== null && !studyCombo.safeParse(combo).success)
       throw fault("INVALID_PATH");
-    const { node, closed, ...position } = await navigate(book, requested);
+    const { node, closed, ...position } = await navigateOfflinePosition(book, requested);
     const player = seat ?? node.actor ?? 0;
     const report = await book.reader.request(studyRange, {
       op: "range",
@@ -734,7 +767,7 @@ export class OfflineStudies {
         (op !== "chance" && op !== "contributions" &&
          op !== "range-contributions" && op !== "ev-breakdown"))
       throw fault("INVALID_PATH");
-    const { node, path } = await navigate(book, requested);
+    const { node, path } = await navigateOfflinePosition(book, requested);
     let result:
       | Awaited<ReturnType<typeof readChanceReport>>
       | OfflineEvBreakdown

@@ -147,7 +147,7 @@ export function researchService(
         return context.current(evidence);
       case "node.inspect": {
         const q = parse(tool);
-        return (await read.inspect(q.studyId, q.path)).observation;
+        return (await read.inspect(q.studyId, q.path, undefined, q.includeLedger)).observation;
       }
       case "view.show": {
         const q = parse(tool);
