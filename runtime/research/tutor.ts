@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { researchFocus } from "../../contracts/research.ts";
 import { domainModelInstructions } from "./domain-assumptions.ts";
+import { knowledgeContext, type KnowledgeCall } from "./knowledge-context.ts";
 
 import type { tutorReply } from "../../contracts/research-tutor.ts";
 type Facts = Extract<z.infer<typeof tutorReply>, { ok: true }>["facts"];
@@ -35,6 +36,7 @@ export function tutor(
   evidence: (focus: z.infer<typeof researchFocus>) => Promise<{ facts: Facts }>,
   allowed: () => boolean,
   send = fetch,
+  lookup?: KnowledgeCall,
 ) {
   return async (raw: unknown, signal: AbortSignal) => {
     const fail = (message: string) => ({ ok: false, message });
@@ -46,6 +48,11 @@ export function tutor(
       if (!allowed() || signal.aborted) return fail("已退出研究。");
       if (!("question" in q)) return { ok: true, facts };
       const { seat, panel, combo, hand } = q.focus;
+      const knowledge = knowledgeContext(q.question);
+      if (lookup) await knowledge.prefetch(lookup);
+      if (!allowed() || signal.aborted) return fail("已退出研究。");
+      if (knowledge.blocked())
+        return { ok: true, facts, answer: knowledge.disclose("") };
       try {
         const response = await send(providers[q.provider], {
           method: "POST",
@@ -71,6 +78,7 @@ export function tutor(
                   combo,
                   hand,
                   facts,
+                  localTheory: knowledge.payload(),
                 }),
               },
             ],
@@ -86,7 +94,11 @@ export function tutor(
         }
         const data = reply.parse(await response.json());
         if (allowed() && !signal.aborted)
-          return { ok: true, facts, answer: data.choices[0].message.content };
+          return {
+            ok: true,
+            facts,
+            answer: knowledge.disclose(data.choices[0].message.content),
+          };
         return fail("已退出研究。");
       } catch {
         return fail("模型超时、连接失败或没有返回文本。请核对网络和模型支持。");

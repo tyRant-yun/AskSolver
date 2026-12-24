@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { knowledgeSearch, theoryTopic } from "./research-knowledge.ts";
+export type { TheoryTopic } from "./research-knowledge.ts";
 import { spot, solvePlan } from "./research-solve.ts";
 
 export const researchVersion = "riverline-research/1";
@@ -60,10 +62,10 @@ export const lockPlan = z
   })
   .strict();
 export type LockPlan = z.infer<typeof lockPlan>;
-const theoryTopic=z.enum(["ev","mixing","pot-odds","defense","blockers","realization","sizing","reach","node-lock"]);
-export type TheoryTopic=z.infer<typeof theoryTopic>;
+
 export const operations = {
   "theory.lookup":z.strictObject({topic:theoryTopic}),
+  "theory.search": knowledgeSearch,
   "capabilities.get": z.object({}).strict(),
   "study.list": z
     .object({
@@ -106,6 +108,7 @@ export const operations = {
 export type ResearchOperation = keyof typeof operations;
 export const readOperations = new Set<ResearchOperation>([
   "theory.lookup",
+  "theory.search",
   "capabilities.get",
   "study.list",
   "node.inspect",

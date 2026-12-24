@@ -1,4 +1,8 @@
 import { z } from "zod";
+import {
+  knowledgeReference,
+  knowledgeMatches,
+} from "../../contracts/research-knowledge.ts";
 import { hash } from "../store.ts";
 import {
   evidenceRef,
@@ -102,6 +106,28 @@ export function bindEvidence(
       expect(a, ref(q));
       return [a];
     }
+    case "theory.lookup": {
+      const item = knowledgeReference.safeParse(data);
+      if (
+        !item.success ||
+        item.data.id !== q.topic ||
+        item.data.topic !== q.topic
+      )
+        throw problem("EVIDENCE_MISMATCH", "教学回执与指定主题不符");
+      return [];
+    }
+    case "theory.search": {
+      const found = knowledgeMatches.safeParse(data);
+      if (
+        !found.success ||
+        (found.data.status === "found") !== found.data.results.length > 0 ||
+        found.data.results.length >
+          (typeof q.limit === "number" ? q.limit : 6) ||
+        (q.topic && found.data.results.some((item) => item.topic !== q.topic))
+      )
+        throw problem("EVIDENCE_MISMATCH", "教学检索回执与查询参数不符");
+      return [];
+    }
     case "job.get":
       if (r.jobId !== q.jobId)
         throw problem("EVIDENCE_MISMATCH", "作业回执与请求编号不符");
@@ -125,6 +151,19 @@ export function evidenceTrace(turn: string, clock = Date.now) {
       reply.ok && operation === "job.get"
         ? z.uuid().safeParse(readObject(reply.data).jobId).data
         : undefined;
+    const knowledge =
+      reply.ok && operation === "theory.lookup"
+        ? knowledgeReference.safeParse(reply.data).data
+        : undefined;
+    const matches =
+      reply.ok && operation === "theory.search"
+        ? knowledgeMatches.safeParse(reply.data).data?.results
+        : undefined;
+    const knowledgeRefs = (knowledge ? [knowledge] : matches)?.map((item) => ({
+      id: item.id,
+      catalogVersion: item.catalogVersion,
+      sourceVersion: item.source.version,
+    }));
     events.push({
       seq: events.length + 1,
       operation,
@@ -142,6 +181,7 @@ export function evidenceTrace(turn: string, clock = Date.now) {
         : {}),
       durationMs: Math.max(0, Math.trunc(clock() - started)),
       references: refs,
+      ...(knowledgeRefs ? { knowledgeRefs } : {}),
       ...(revision ? { revision } : {}),
       ...(id ? { jobId: id } : {}),
       ...(reply.ok ? { receiptSha256: hash(reply.data) } : {}),

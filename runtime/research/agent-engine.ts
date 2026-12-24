@@ -17,6 +17,7 @@ import {
 import { displayInput, labelEvidence, resolveLine } from "./agent-line.ts";
 import { descriptions } from "../agent/client.ts";
 import { domainModelInstructions } from "./domain-assumptions.ts";
+import { knowledgeContext } from "./knowledge-context.ts";
 
 const maxRounds = 12;
 const maxCalls = 24;
@@ -273,6 +274,7 @@ export async function runAgent(
   signal: AbortSignal,
   send = fetch,
 ): Promise<string> {
+  const knowledge = knowledgeContext(q.question);
   const { provider, model, key } = q.config;
   const messages: unknown[] = [
     {
@@ -320,12 +322,17 @@ export async function runAgent(
   };
   try {
     const endpoint = agentEndpoint(q.config);
+    signal.throwIfAborted();
+    await knowledge.prefetch(execute);
+    signal.throwIfAborted();
+    if (knowledge.blocked()) return knowledge.disclose("");
     messages.push({
       role: "user",
       content: JSON.stringify({
         question: q.question,
         selection: q.selection,
         evidence: boundedEvidence(evidence),
+        localTheory: knowledge.payload(),
       }),
     });
     for (let round = 1; round <= maxRounds; round++) {
@@ -391,9 +398,11 @@ export async function runAgent(
           });
           continue;
         }
-        return wantsDisplay && readCombo && !displayed
-          ? "本轮未确认展示目标手牌。\n" + answer.slice(0, 15970)
-          : answer;
+        return knowledge.disclose(
+          wantsDisplay && readCombo && !displayed
+            ? "本轮未确认展示目标手牌。\n" + answer.slice(0, 15970)
+            : answer,
+        );
       }
       if (q.resultJobId) throw new AgentError("模型未按要求解释已展示的结果。");
       calls += batch.length;
@@ -412,6 +421,11 @@ export async function runAgent(
       for (const call of batch) {
         signal.throwIfAborted();
         const result = await invoke(call, execute);
+        if (
+          call.function.name === "theory_lookup" ||
+          call.function.name === "theory_search"
+        )
+          knowledge.collect(result);
         if (result.ok) {
           const name = call.function.name;
           if (name === "combo_inspect" || name === "combo_contributions") {

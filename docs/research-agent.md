@@ -32,7 +32,7 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 ## 从一手牌新建研究
 
-[AskSolver Skill](../skills/asksolver-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。开启只读时有 13 项操作，启用计算并安装相应模块后共 20 项，实时清单以 capabilities.get 为准。
+[AskSolver Skill](../skills/asksolver-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。开启只读时有 14 项操作，启用计算并安装相应模块后共 21 项，实时清单以 capabilities.get 为准。
 
 1. 按[范围和预算示例](../skills/asksolver-research/references/build.md)确定双方到达、牌面、位置、底池和后手。range.preview 不建树。结果同时给出带权组合数、去除公共牌后的数量和起手牌模型假设。
 2. solve.preview 接收完整计划。比较多个预检，受阻计划不能提交。返回的 cost 以字节计内存与磁盘，targetCbb 为实际阈值。solve.submit 只传选定的 plan、previewId、intentId，可额外指定 requestId。它与 experiment.submit 共用单写者、作业查询、取消和恢复机制。基础解可由 job.get 取回原始计划。授权计算会让受信任客户端能看到这些计划。
@@ -40,7 +40,7 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 ## 实时工作台
 
-解库页右下 AI 悬浮球可查看当前数据。外部访问授权后，另点「共享当前视图」才允许 view.current 读取当前档案和已选组合。该操作通过两次心跳核对选择，返回 focus、revision、facts 和 node。切换中不会沿用旧值。停止共享不撤销解库授权。内置 Agent 通过同一领域服务查询研究。模型可调用 18 个工具，求解和锁定的提交由确认卡执行，取消也必须确认。内置界面自动将带席位的展示动作转换为真实菜单下标；外部协议的 path 保持不变。theory.lookup 按主题读取本机教学参考。会话按模型服务地址分开保存，可临时使用，外部 Agent 无权读取内置聊天。
+解库页右下 AI 悬浮球可查看当前数据。外部访问授权后，另点「共享当前视图」才允许 view.current 读取当前档案和已选组合。该操作通过两次心跳核对选择，返回 focus、revision、facts 和 node。切换中不会沿用旧值。停止共享不撤销解库授权。内置 Agent 通过同一领域服务查询研究。模型可调用 19 个工具，求解和锁定的提交由确认卡执行，取消也必须确认。内置界面自动将带席位的展示动作转换为真实菜单下标；外部协议的 path 保持不变。theory.lookup 按主题读取本机教学参考；theory.search 按关键词和/或主题检索。会话按模型服务地址分开保存，可临时使用，外部 Agent 无权读取内置聊天。
 
 桌面进入「打开研究 → AI 接入」，选择权限并点击「进入 AI 演示」。建议先保存编辑。文档中的只读权限允许浏览已有研究和在主动开启的演示窗口切换视图。view.show 会切换当前画面，MCP 的 readOnlyHint 为 false。退出演示即可停止展示，关闭授权可撤销后续接口调用。演示窗口不持久化接收到的手牌和历史列表。
 
@@ -173,3 +173,19 @@ node --import tsx tests/solver/domain-evaluation-cli.ts --live --case bb77-mixin
 ```
 
 按输出的预期事实与禁止论断进行语义打分，检查证据追踪是否支持回答；建议相同模型、相同案例至少重复三次并记录失败次数。确定性脚本检验提示词、领域合同、真实工具路径和负例拒绝，并不代表自然语言输出已通过语义评分。真实模型报告保留 `semanticGrade: "not-graded"` 直到人工或独立评估者完成评分。
+
+
+## 本机结构化教学知识库
+
+知识库是本机工作区的 SQLite 文件 `research-knowledge.sqlite`，使用 Node 24 内置 SQLite（不新增模型、向量服务、数据库进程或第三方依赖）。[版本化 seed](../runtime/research/knowledge-seed.ts) 是策展和审核时的唯一内容来源；运行时从数据库读取，有13条教学记录、9个原有主题和4条专门补充。首次使用原子创建，之后核对版本与内容指纹。数据库损坏、被修改或无法访问时返回 KNOWLEDGE_UNAVAILABLE，不覆盖已有文件或回退到无来源文本。
+
+`theory.lookup` 仍接受现有9个 topic，保持 concept/check/limit/furtherReading 返回。新增 `theory.search`：
+```json
+{"topic":"mixing","query":"混合","limit":3}
+```
+至少填写 query 或 topic；最多返回6条，未命中 status=not-found。每条提供稳定 id、适用条件、核对步骤、边界、关键词、交叉引用及 HTTPS 来源与版本。教学资料不属于研究档实测证据。Agent 只有在实际检索获得有效回执时才显示本机教学来源；显式要求先查询本地知识时，运行时先执行有界检索，失败时明确不提供伪造的本机参考。
+
+`trace.events[].knowledgeRefs`（可选）保存本轮真实检索的条目 ID/目录版本/来源版本；旧回执兼容。实际模型多轮评测曾观察到明确要求查本地教学知识而模型未调用工具，且把正概率混合误判为纯策略，并混淆全树误差与单手显著性。确定性回归测试复现该输入，确认检索、来源、边界进入模型上下文；它不代替新模型的语义评估。
+
+
+BB77 教学例中，92.170%/6.564%/1.266% 是当前模型的单组合参考频率，两个下注的 EV 差约0.003734 bb。不能仅凭固定后续策略下的局部EV差就宣称改成100%小注仍不可剥削；频率简化需要完整范围的对手最佳回应/全局可剥削度评估或受控求解。CFR 的总体平均策略收敛机制是理论依据，不能据此猜本次具体迭代造成高频的机制。

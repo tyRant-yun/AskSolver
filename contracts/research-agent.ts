@@ -164,6 +164,15 @@ export const traceEvent = z.strictObject({
     .optional(),
   durationMs: z.number().int().nonnegative(),
   references: evidenceRef.array().max(2),
+  knowledgeRefs: z
+    .strictObject({
+      id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
+      catalogVersion: z.string(),
+      sourceVersion: z.string(),
+    })
+    .array()
+    .max(6)
+    .optional(),
   revision: z.uuid().optional(),
   jobId: z.uuid().optional(),
   receiptSha256: z
