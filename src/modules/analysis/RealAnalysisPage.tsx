@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { UpdateActions } from "../../app/DesktopUpdates";
 import { useBeforeWorkspaceLeave } from "../../app/ProductShell";
 import { ResearchFrame } from "./ResearchFrame";
@@ -343,6 +344,7 @@ function ResearchRoute() {
   return <ResearchPage key={route.pathname + route.search + handoff} />;
 }
 function ResearchPage() {
+  const { t } = useProductLocale();
   const mountedReference = isMountedReference();
   const referenceOnly =
     mountedReference ||
@@ -2728,7 +2730,7 @@ function ResearchPage() {
                   setLibraryOpen(true);
                 }}
               >
-                {mountedReference ? "返回研究工作台" : "打开研究"}
+                {mountedReference ? t("returnWorkbench") : t("openStudy")}
               </button>
               <button
                 type="button"
@@ -2831,7 +2833,7 @@ function ResearchPage() {
                   href={referenceEntry.url}
                   title={referenceEntry.name}
                 >
-                  打开入门解库 ↗
+                  {t("caseNav")}
                 </a>
               )}
             {!fixedEditor && <button onClick={() => setRecordsOpen(true)}>手牌记录</button>}
@@ -2922,14 +2924,14 @@ function ResearchPage() {
       <StudyDrawer
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
-        title="研究库"
-        label="打开研究面板"
+        title={t("library")}
+        label={t("openPanel")}
         headerActions={<WorkbenchGuide />}
       >
         {!referenceOnly && referenceEntry && (
-          <section className={s.fixedReferenceCard} aria-label="预计算固定参考">
+          <section className={s.fixedReferenceCard} aria-label={t("rootAccess")}>
             <div>
-              <strong>入门解库</strong>
+              <strong>{t("examples")}</strong>
               <small>
                 只读 · 总 NashConv {(referenceEntry.quality * 100).toFixed(3)}%
               </small>

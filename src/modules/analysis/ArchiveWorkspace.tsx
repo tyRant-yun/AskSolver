@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { trial } from "./compact-api";
 import { TrialLibrary } from "./StudyFiles";
 import { useState } from "react";
@@ -70,6 +71,7 @@ function ArchiveReader(
   props: React.ComponentProps<typeof OfflineTurnWorkbenchSource>,
 ) {
   const [library, setLibrary] = useState(false);
+  const { t } = useProductLocale();
   return (
     <>
       <OfflineTurnWorkbenchSource
@@ -79,7 +81,7 @@ function ArchiveReader(
       {library && (
         <StudyDrawer
           open
-          title="本机离线解库"
+          title={t("localLibrary")}
           onClose={() => setLibrary(false)}
         >
           {trial ? <TrialLibrary /> : <ArchiveList />}

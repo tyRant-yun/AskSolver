@@ -3,6 +3,7 @@ import {
   type ClientLatency,
   type ResearchLatency,
 } from "../../../contracts/research-latency";
+import { getProductLocale } from "../../i18n/product-locale";
 import { z } from "zod";
 import {
   researchActivityEvent,
@@ -184,7 +185,7 @@ export async function askAgent(
   const turn = crypto.randomUUID();
   let expected = input.focus;
   let lastActivity = 0;
-  const response = await post({ ...input, turn }, signal);
+  const response = await post({ ...input, uiLocale: getProductLocale(), turn }, signal);
   const headersMs = elapsed();
   if (
     !response.body ||

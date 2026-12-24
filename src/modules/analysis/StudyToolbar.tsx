@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import type { ReactNode } from "react";
 import s from "./StudyToolbar.module.css";
 export function StudyToolbar({
@@ -27,13 +28,14 @@ export function StudyToolbar({
   tools?: ReactNode;
   appearance?: ReactNode;
 }) {
+  const { t } = useProductLocale();
   const actions = (
     <>
-      <button onClick={onLibrary}>打开研究</button>
-      <a href="/solver/real?new=1">新建</a>
+      <button onClick={onLibrary}>{t("openStudy")}</button>
+      <a href="/solver/real?new=1">{t("new")}</a>
       {!configuring && (
         <button disabled={!inputAvailable} onClick={onConfig}>
-          修改局面
+          {t("editSpot")}
         </button>
       )}
       {(!configuring || !tools || canArchive) && (
@@ -41,7 +43,7 @@ export function StudyToolbar({
           disabled={busy || phase === "preflop" || !inputAvailable}
           onClick={onSave}
         >
-          {configuring && canArchive ? "保存当前解" : "保存研究"}
+          {configuring && canArchive ? t("saveSolve") : t("saveStudy")}
         </button>
       )}
       {children}
@@ -51,7 +53,7 @@ export function StudyToolbar({
     return (
       <div className="study-command-row">
         {tools}
-        <header className="hu-compact-bar" aria-label="局面编辑工具">
+        <header className="hu-compact-bar" aria-label={t("spotTools")}>
           <div className="hu-compact-identity">
             <b>HU</b>
             <span title={name}>{name.replace(/^HU\s+/, "") || name}</span>
@@ -67,8 +69,8 @@ export function StudyToolbar({
         {!configuring && (
           <small>
             {phase === "preflop"
-              ? "HU · 来源候选 · 翻前研究"
-              : "固定解 / 自定义输入 · 翻后研究"}
+              ? t("preflop")
+              : t("postflop")}
           </small>
         )}
       </div>

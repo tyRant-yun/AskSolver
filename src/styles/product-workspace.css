@@ -143,3 +143,7 @@
     }
   }
 }
+
+.product-header .product-language-select { font:inherit; font-size:.76rem; color:inherit; background:transparent; border:1px solid currentColor; border-radius:.5rem; padding:.22rem .35rem; max-width:8rem; }
+.product-header .product-language-select option { color:CanvasText; background:Canvas; }
+@media (max-width: 600px) { .product-header .product-language-select { max-width:4.8rem; } }

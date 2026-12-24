@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { useState, useRef, useEffect } from "react";
 import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
@@ -34,16 +35,12 @@ type Entry = {
   };
 };
 type Catalog = { revision?: string; entries: Entry[]; home: string; cap: number; threads: number };
-const modeNames: Record<string, string> = {
-  standard: "标准",
-  compact: "精简",
-  full: "完整",
-  s2: "S2",
-  s1: "S1",
-};
+
 export function TrialLibrary({
   openGpu,
 }: { openGpu?: (key: ResidentKey) => void } = {}) {
+  const { t, locale } = useProductLocale();
+  const modeNames: Record<string, string> = {standard:t("standard"),compact:t("compact"),full:t("full"),s2:"S2",s1:"S1"};
   const offline = useOfflineTurnCatalog();
   const [gpu, setGpu] = useState<ResidentCatalog>([]),
     [gpuError, gpuNote] = useState(""),
@@ -130,7 +127,7 @@ export function TrialLibrary({
     file?: File,
   ) => {
     wait(true);
-    note(file ? "校验并导入中…" : "");
+    note(file ? t("loadingImport") : "");
     try {
       const value = await call(op, params, file);
       if (op === "export") note("已导出至 " + value.path);
@@ -140,7 +137,7 @@ export function TrialLibrary({
           showTrash(false);
           search("");
           selectSource("all");
-          note("已校验并登记，相同研究只保留一份");
+          note(t("verifiedImport"));
         }
       }
       edit("");
@@ -226,12 +223,12 @@ export function TrialLibrary({
   return (
     <section className="compact-shelf study-files">
       <div className="cs-row">
-        <a href="/solver/real?new=1">＋ 新建研究</a>
+        <a href="/solver/real?new=1">{t("newStudy")}</a>
         {trial && <ResearchAccess />}
         {trial && (
           <>
             <button disabled={busy} onClick={() => input.current?.click()}>
-              导入档案与回执
+              {t("import")}
             </button>
             <input
               hidden
@@ -247,7 +244,7 @@ export function TrialLibrary({
                   ),
                   j = files.find((x) => x.name.toLowerCase().endsWith(".json"));
                 if (!f || !j || files.length !== 2 || j.size > 1024 * 1024) {
-                  note("请同时选择一份 .rls 研究和它的 .json 可信回执");
+                  note(t("needFiles"));
                   return;
                 }
                 try {
@@ -261,7 +258,7 @@ export function TrialLibrary({
                     f,
                   );
                 } catch {
-                  note("回执无法读取");
+                  note(t("invalidReceipt"));
                 }
               }}
             />
@@ -277,8 +274,8 @@ export function TrialLibrary({
             }}
           >
             {trash
-              ? "返回研究库"
-              : "回收站 · " +
+              ? t("backLibrary")
+              : t("trash") +
                 (all.filter((x) => x.trash).length +
                   gpu.filter((x) => x.trash).length)}
           </button>
@@ -287,23 +284,23 @@ export function TrialLibrary({
       <div className="cs-row library-search">
         {!trash && (
           <select
-            aria-label="研究来源"
+            aria-label={t("source")}
             value={source}
             onChange={(e) => selectSource(e.target.value)}
           >
-            <option value="all">全部研究</option>
-            <option value="cpu">CPU 与导入</option>
+            <option value="all">{t("all")}</option>
+            <option value="cpu">{t("cpuImported")}</option>
             <option value="gpu">GPU</option>
-            <option value="offline">离线档案</option>
+            <option value="offline">{t("offline")}</option>
           </select>
         )}
         <input
           type="search"
           value={filter}
-          placeholder="研究名称或牌面"
+          placeholder={t("search")}
           onChange={(e) => search(e.target.value)}
         />
-        <span>{total} 份 </span>
+        <span>{total} {t(total === 1 ? "singleStudy" : "studyCount")} </span>
       </div>
       {msg && <p role="status">{msg}</p>}
       {gpuError && <p role="alert">{gpuError}</p>}
@@ -312,7 +309,7 @@ export function TrialLibrary({
       )}
       {!!offline.skipped && <p>有 {offline.skipped} 份档案未通过校验</p>}
       {!offline.loading && !busy && !total && (
-        <p>{filter ? "未找到匹配的研究" : trash ? "回收站为空" : "暂无研究"}</p>
+        <p>{filter ? t("noMatches") : trash ? t("emptyTrash") : t("empty")}</p>
       )}
       {policies.map((a) => {
         const tree = linked(a);
@@ -343,7 +340,7 @@ export function TrialLibrary({
               ) : editing === a.id ? (
                 <>
                   <input
-                    aria-label="研究新名称"
+                    aria-label={t("gpuName")}
                     maxLength={96}
                     value={rename}
                     onChange={(e) => type(e.target.value)}
@@ -352,20 +349,20 @@ export function TrialLibrary({
                     disabled={busy || !rename.trim()}
                     onClick={() => void manageGpu(a, "rename")}
                   >
-                    保存名称
+                    {t("saveName")}
                   </button>
-                  <button onClick={() => edit("")}>取消</button>
+                  <button onClick={() => edit("")}>{t("cancel")}</button>
                 </>
               ) : trash ? (
                 <button
                   disabled={busy}
                   onClick={() => void manageGpu(a, "restore")}
                 >
-                  恢复
+                  {t("restore")}
                 </button>
               ) : (
                 <>
-                  {tree && <a href={externalUrl(tree)}>打开整树研究档</a>}
+                  {tree && <a href={externalUrl(tree)}>{t("fullStudy")}</a>}
                   {selectedTree && <a href={url(selectedTree.receipt.manifestSha256)}>打开{modeNames[selectedMode]}整树档</a>}
                   {(a.rawStrategyOnly || a.requestedArchive) && a.compatible && canArchive && (
                     <>
@@ -399,7 +396,7 @@ export function TrialLibrary({
                           );
                       }}
                     >
-                      {a.rawStrategyOnly?"查看策略源":"进入研究"}
+                      {a.rawStrategyOnly?t("viewPolicy"):t("enterStudy")}
                     </button>
                   ) : (
                     <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
@@ -413,21 +410,21 @@ export function TrialLibrary({
                       type(a.saved?.name || "GPU · " + a.board.join(" "));
                     }}
                   >
-                    重命名
+                    {t("rename")}
                   </button>
                   {a.compatible && (
                     <button
                       disabled={busy}
                       onClick={() => void manageGpu(a, "export")}
                     >
-                      导出
+                      {t("export")}
                     </button>
                   )}
                   <button
                     disabled={busy}
                     onClick={() => void manageGpu(a, "trash")}
                   >
-                    移到回收站
+                    {t("toTrash")}
                   </button>
                 </>
               )}
@@ -440,11 +437,11 @@ export function TrialLibrary({
         <article key={(e.profile ?? "") + e.key}>
           <div className="cs-row">
             <strong>{e.label}</strong>
-            <span>离线 · 只读</span>
+            <span>{t("readOnly")}</span>
           </div>
           <div className="cs-row">
             <Board cards={e.board} small />
-            <a href={externalUrl(e)}>打开</a>
+            <a href={externalUrl(e)}>{t("open")}</a>
           </div>
         </article>
       ))}
@@ -461,19 +458,19 @@ export function TrialLibrary({
               </span>
             </div>
             <div className="file-subline">
-              <Board cards={a.board} small /> {a.nodes.toLocaleString()} 节点 ·{" "}
-              {a.rounds} 轮{" "}
+              <Board cards={a.board} small /> {a.nodes.toLocaleString(locale)} {t("nodeCount")} ·{" "}
+              {a.rounds} {t("rounds")}{" "}
               {a.referencePolicy === "decoded" ? "· 基于解码策略 " :
                 a.strategyEncoding?.startsWith("river-positive-simplex/") ? "· 河牌策略已量化 " :
                 !a.strategyEncoding && a.mode === "compact" && a.board.length === 3 ? "· 锁定前请核对策略精度 " : ""}
               {studyQuality(a, a.pot)}
             </div>
             <div className="cs-row">
-              <small>{new Date(r.created).toLocaleString()}</small>
+              <small>{new Date(r.created).toLocaleString(locale)}</small>
               {editing === k ? (
                 <>
                   <input
-                    aria-label="新名称"
+                    aria-label={t("name")}
                     maxLength={100}
                     value={rename}
                     onChange={(e) => type(e.target.value)}
@@ -484,28 +481,28 @@ export function TrialLibrary({
                       void exec("rename", { key: k, name: rename })
                     }
                   >
-                    保存名称
+                    {t("saveName")}
                   </button>
-                  <button onClick={() => edit("")}>取消</button>
+                  <button onClick={() => edit("")}>{t("cancel")}</button>
                 </>
               ) : trash ? (
                 <button
                   disabled={busy}
                   onClick={() => void exec("restore", { key: k })}
                 >
-                  恢复
+                  {t("restore")}
                 </button>
               ) : (
                 <>
                   {r.available ? (
                     <>
                       {r.path && (
-                        <a href={url(k) + "&offlinePath=" + r.path}>继续上次</a>
+                        <a href={url(k) + "&offlinePath=" + r.path}>{t("resume")}</a>
                       )}
-                      <a href={url(k)}>打开</a>
+                      <a href={url(k)}>{t("open")}</a>
                     </>
                   ) : (
-                    <span>档案缺失或大小不符</span>
+                    <span>{t("missing")}</span>
                   )}
                   <button
                     onClick={() => {
@@ -513,19 +510,19 @@ export function TrialLibrary({
                       type(r.title);
                     }}
                   >
-                    重命名
+                    {t("rename")}
                   </button>
                   <button
                     disabled={busy || !r.available}
                     onClick={() => void exec("export", { key: k })}
                   >
-                    导出
+                    {t("export")}
                   </button>
                   <button
                     disabled={busy}
                     onClick={() => void exec("trash", { key: k })}
                   >
-                    移到回收站
+                    {t("toTrash")}
                   </button>
                 </>
               )}
@@ -538,7 +535,7 @@ export function TrialLibrary({
           <small title={book.home}>
             托管空间 · {size(used)} / {size(book.cap)}
           </small>
-          <button onClick={() => void exec("folder")}>打开研究目录</button>
+          <button onClick={() => void exec("folder")}>{t("openFolder")}</button>
         </div>
       )}
     </section>

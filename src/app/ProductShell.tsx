@@ -1,3 +1,5 @@
+import { useProductLocale } from "../i18n/product-locale";
+import { setProductLocale } from "../i18n/product-locale";
 import { brandIcon } from "../shared/brand";
 import {
   createContext,
@@ -11,8 +13,8 @@ import { ClientUpdateNotice } from "../modules/play/ClientUpdateNotice";
 import { ProductAppearanceToggle } from "./product-appearance";
 
 const destinations = [
-  ["study", "研究", "/solver/real"],
-  ["practice", "练习", "/play"],
+  ["study", "/solver/real"],
+  ["practice", "/play"],
 ] as const;
 type Workspace = (typeof destinations)[number][0];
 type Visit = { url: string; state: unknown };
@@ -33,6 +35,7 @@ export function useBeforeWorkspaceLeave(beforeLeave: BeforeLeave) {
 }
 
 export function ProductShell() {
+  const { locale, t } = useProductLocale();
   const { pathname } = useLocation();
   const current = pathname === "/play" ? "practice" : "study";
   const visits = useRef<Partial<Record<Workspace, Visit>>>({});
@@ -63,18 +66,18 @@ export function ProductShell() {
     <div className="product-shell">
       <header className="product-header">
         <a
-          href="https://tyrant-yun.github.io/AskSolver/"
+          href={locale === "en" ? "https://tyrant-yun.github.io/AskSolver/en/" : "https://tyrant-yun.github.io/AskSolver/"}
           target="_blank"
           rel="noopener noreferrer"
           className="product-brand"
-          aria-label="AskSolver 官网（在浏览器中打开）"
-          title="打开 AskSolver 官网"
+          aria-label={t("site")}
+          title={t("site")}
         >
           <img src={brandIcon} alt="" />
           AskSolver
         </a>
-        <nav aria-label="主导航">
-          {destinations.map(([workspace, label, href]) => {
+        <nav aria-label={t("mainNav")}>
+          {destinations.map(([workspace, href]) => {
             const visit = visits.current[workspace];
             return (
               <Link
@@ -84,12 +87,17 @@ export function ProductShell() {
                 onClick={(event) => leave(event, workspace)}
                 aria-current={current === workspace ? "page" : undefined}
               >
-                {label}
+                {t(workspace)}
               </Link>
             );
           })}
         </nav>
         <div className="product-header-appearance">
+          <select className="product-language-select" aria-label={t("lang")} title={t("langHint")}
+              value={locale} onChange={e => setProductLocale(e.currentTarget.value === "en" ? "en" : "zh-CN")}>
+            <option value="zh-CN" lang="zh-CN">中文</option>
+            <option value="en" lang="en">English (Preview)</option>
+          </select>
           <ProductAppearanceToggle />
         </div>
       </header>

@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { useEffect, useRef, type ReactNode } from "react";
 import { Board, Card, Icon } from "../../shared/ui";
 import type { TurnPath } from "../../../contracts/solver/turn";
@@ -25,6 +26,7 @@ export function StudyPath({
   navigate,
   children,
 }: Props) {
+  const { t } = useProductLocale();
   const rail = useRef<HTMLDivElement>(null);
   const depth = labels.length;
   useEffect(() => {
@@ -34,16 +36,16 @@ export function StudyPath({
     el.scrollLeft = horizontal ? el.scrollWidth : 0;
     el.scrollTop = horizontal ? 0 : el.scrollHeight;
   }, [depth, horizontal]);
-  const moveLabel = horizontal ? "行动线移至左侧" : "行动线移至顶部";
+  const moveLabel = horizontal ? t("left") : t("top");
   return (
-    <aside className="hu-path" aria-label="HU 行动线">
+    <aside className="hu-path" aria-label={t("huLine")}>
       <header>
-        <strong>行动线</strong>
+        <strong>{t("line")}</strong>
         <button
           type="button"
           disabled={!depth}
-          title="返回上一步"
-          aria-label="返回上一步"
+          title={t("back")}
+          aria-label={t("back")}
           onClick={() => navigate(depth - 1)}
         >
           <svg
@@ -84,10 +86,10 @@ export function StudyPath({
             <div>
               <b>
                 {board.length === 3
-                  ? "翻牌"
+                  ? t("flop")
                   : board.length === 4
-                    ? "转牌"
-                    : "河牌"}
+                    ? t("turn")
+                    : t("river")}
               </b>
               <span>{pot == null ? "—" : pot.toFixed(2) + " bb"}</span>
             </div>
@@ -101,7 +103,7 @@ export function StudyPath({
             onClick={() => navigate(0)}
           >
             <Icon name="layers" size={15} />
-            {root ?? "求解起点"}
+            {root ?? t("root")}
           </button>
           {labels.map((label, i) => {
             const step = steps?.[i];
@@ -119,7 +121,7 @@ export function StudyPath({
                 <span>{seat?.[1] ?? String(i + 1).padStart(2, "0")}</span>
                 {card ? (
                   <>
-                    {board.indexOf(card) === 3 ? "转牌" : "河牌"}
+                    {board.indexOf(card) === 3 ? t("turn") : t("river")}
                     <Card card={card} small />{" "}
                   </>
                 ) : (

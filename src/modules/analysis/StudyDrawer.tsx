@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { useEffect, useRef, type ReactNode } from "react";
 export function StudyDrawer({
   open,
@@ -14,6 +15,7 @@ export function StudyDrawer({
   children: ReactNode;
   headerActions?: ReactNode;
 }) {
+  const { locale, t } = useProductLocale();
   const dialog = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -49,7 +51,7 @@ export function StudyDrawer({
         <div className="study-drawer-actions">
           {headerActions}
           <button autoFocus onClick={onClose}>
-            关闭{title}
+            {t("close")}{locale === "en" ? ": " : ""}{title}
           </button>
         </div>
       </header>

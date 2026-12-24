@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import {ResearchLock} from "./constraints/ResearchLock";
 import {trial} from "./compact-api";
 import { useState, type ReactNode } from "react";
@@ -182,6 +183,7 @@ export function ArchiveSource({
   equityLoading: boolean;
   equityError?: string;
 }) {
+  const { t, locale } = useProductLocale();
   const [open, setOpen] = useState(false);
   // A deep link may never have rendered the root.
   const archived = view?.nonterminalEv === "ARCHIVED" ? view : undefined;
@@ -206,18 +208,18 @@ export function ArchiveSource({
         };
   const conditional = view?.conditionalStudy;
   const title = study
-    ? scopeLabel(study.scope) + (lock ? " · 锁定实验" : "")
+    ? (locale === "en" ? t(study.scope === "complete-tree" ? "completeTree" : "subtree") : scopeLabel(study.scope)) + (lock ? (locale === "en" ? " · Node lock" : " · 锁定实验") : "")
     : conditional
       ? "GPU 条件研究 · " + conditional.rounds + " 轮"
       : local
         ? "河牌局部结果"
         : view?.provenance
           ? "GPU 动态树 · " + view.provenance.rounds + " 轮"
-          : "本机离线解库";
+          : t("localLibrary");
   const status = error
-    ? "读取失败"
+    ? t("readError")
     : !view
-      ? "正在读取…"
+      ? t("readingArchive")
       : study
         ? "只读 · " +
           (view.kind === "terminal"
@@ -236,12 +238,12 @@ export function ArchiveSource({
               ? "河牌交接"
               : "保存至转牌";
   return (
-    <section className="rl-source hu-compact-bar" aria-label="离线档案来源">
+    <section className="rl-source hu-compact-bar" aria-label={t("archiveSource")}>
       <div className="hu-compact-identity">
         <b>{title}</b>
         <span className="rl-source-status" title={status}>
           {study && !lock && study.mode === "fixed-policy" && !error
-            ? "只读 · 到达 " + frequency(study.absoluteReach)
+            ? t("readReach") + frequency(study.absoluteReach)
             : status}
         </span>
         {study && view?.kind === "decision" && (
@@ -266,23 +268,23 @@ export function ArchiveSource({
         {!presenting && trial && archived?.study.compactPosition && <ResearchLock view={archived} />}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
-            打开研究
+            {t("openStudy")}
           </button>
         )}
         {error && (
           <>
             <button type="button" onClick={retry}>
-              重试读取
+              {t("retry")}
             </button>
             <button type="button" onClick={reset}>
-              回到入口
+              {t("restart")}
             </button>
           </>
         )}
         {equityLoading && <span role="status">读取权益…</span>}
         {equityError && (
           <button type="button" title={equityError} onClick={retry}>
-            重试摊牌权益
+            {t("retryEquity")}
           </button>
         )}
         {view && (
@@ -303,11 +305,11 @@ export function ArchiveSource({
         )}
         {!presenting && <a
           href={trial?"/solver/real?new=1":"/solver/real"}
-          aria-label="返回研究工作台"
+          aria-label={t("returnWorkbench")}
           className="rl-study-return"
         >
           <Icon name="arrow" size={15} />
-          返回研究
+          {t("backStudy")}
         </a>}
       </div>
       {open && view && (

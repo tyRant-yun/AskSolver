@@ -1,3 +1,4 @@
+import { useProductLocale } from "../i18n/product-locale";
 import {
   createContext,
   useContext,
@@ -71,8 +72,9 @@ export function ProductAppearanceProvider({ children }: PropsWithChildren) {
 export const useProductAppearance = () => useContext(AppearanceContext);
 
 export function ProductAppearanceToggle() {
+  const { locale } = useProductLocale();
   const { coral, night, toggleNight, setAppearance } = useProductAppearance();
-  const switchLabel = night ? "切换到日间" : "切换到夜间";
+  const switchLabel = locale === "en" ? (night ? "Use light theme" : "Use dark theme") : night ? "切换到日间" : "切换到夜间";
   return (
     <>
       {coral && (
@@ -107,12 +109,12 @@ export function ProductAppearanceToggle() {
       <button
         type="button"
         className="product-appearance-toggle"
-        aria-label="暖白珊瑚主题"
+        aria-label={locale === "en" ? "Warm coral theme" : "暖白珊瑚主题"}
         aria-pressed={coral}
         onClick={() => setAppearance(coral ? "original" : "coral")}
       >
         <span className="product-appearance-swatch" aria-hidden="true" />
-        <span>{coral && night ? "暖石墨" : "暖白珊瑚"}</span>
+        <span>{locale === "en" ? (coral && night ? "Graphite" : "Coral") : (coral && night ? "暖石墨" : "暖白珊瑚")}</span>
       </button>
     </>
   );
