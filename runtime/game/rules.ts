@@ -45,10 +45,11 @@ export class Rules {
       );
     if (!existsSync(python))
       throw Error("规则环境未安装，请运行 npm run rules:setup");
-    const child = spawn(python, ["-u", "engines/rules/helper.py"], {
+    // The bundled interpreter lives inside the authenticated immutable updater payload.
+    const child = spawn(python, ["-B", "-u", "engines/rules/helper.py"], {
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
-      env: { ...process.env, PYTHONUTF8: "1" },
+      env: { ...process.env, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" },
     });
     this.child = child;
     createInterface({ input: child.stdout }).on("line", (line) => {

@@ -1,6 +1,11 @@
 """Deterministic, stateless NLHE adapter. stdout is JSONL protocol only."""
 import json
 import sys
+
+# Direct helper launch and packaged hosts must never create bytecode inside the
+# sealed installation; the launcher independently supplies -B as well.
+sys.dont_write_bytecode = True
+
 from types import MethodType
 from importlib.metadata import version
 from pokerkit import Automation, Mode, NoLimitTexasHoldem
