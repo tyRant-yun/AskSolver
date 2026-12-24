@@ -112,6 +112,8 @@ export function compactTrial(config: TrialPin, data: string) {
     id?: string;
     owner?: CompactJobOwner;
     data?: Record<string, string>;
+    phaseStartedAt?: number;
+    failedPhase?: string;
     message?: string;
     result?: unknown;
     receipt?: unknown;
@@ -134,7 +136,13 @@ export function compactTrial(config: TrialPin, data: string) {
     current = "",
     state: Event = { stage: "idle" };
   const states = compactJobStates<Event>(state);
-  const update = (next: Event) => { state = states.set(next); };
+  const update = (next: Event) => {
+    const samePhase = state.id === next.id && state.stage === next.stage;
+    state = states.set({
+      ...next,
+      phaseStartedAt: samePhase ? state.phaseStartedAt ?? Date.now() : Date.now(),
+    });
+  };
   const cancel = () => {
     if (active && current && existsSync(current)) writeFileSync(join(current, "cancel"), "1");
   };
@@ -170,6 +178,8 @@ export function compactTrial(config: TrialPin, data: string) {
               owner: state.owner,
               data: { ...state.data, ...last.data },
             });
+          else if (jobId && state.id === jobId && last.stage === "saved" && last.data)
+            update({ ...state, data: { ...state.data, ...last.data } });
         } catch {
           child.kill();
           reject(Error("CPU 通信中断"));
@@ -225,12 +235,18 @@ export function compactTrial(config: TrialPin, data: string) {
         return state;
       }
       if (result.stage !== "saved" || req.action === "plan") fail("计算尚未完成");
+      update({ ...state, stage: "publishing" });
+      const publishStarted = performance.now();
+      const publishedData = () => ({
+        ...state.data, ...result.data,
+        catalog_publish_s: ((performance.now() - publishStarted) / 1000).toFixed(6),
+      });
       if (publication) {
         // Use the managed library's resumable rename + catalog transaction.
         const receipt = publication.verify(result.receipt);
         const key = studyDigest.parse(receipt.manifestSha256);
         catalog.publishGpu(id, { ...receipt, jobId: id }, req.name);
-        update({ ...state, stage: "saved", key, receipt });
+        update({ ...state, stage: "saved", key, receipt, data: publishedData() });
         return state;
       }
       const receipt = catalog.publish(
@@ -240,12 +256,13 @@ export function compactTrial(config: TrialPin, data: string) {
         upload ? req.digest : undefined,
       );
       const key = receipt.manifestSha256;
-      update({ ...state, stage: "saved", key, receipt });
+      update({ ...state, stage: "saved", key, receipt, data: publishedData() });
       return state;
     } catch (e) {
       update({
         ...state,
         stage: "failed",
+        failedPhase: state.stage,
         message: e instanceof Error ? e.message : "作业失败",
       });
       if (!upload && !existsSync(join(work, "cancel"))) {
@@ -263,6 +280,33 @@ export function compactTrial(config: TrialPin, data: string) {
       }
       return state;
     } finally {
+      if (req.action !== "plan") {
+        // One bounded, local diagnostic record; no input frame, range or file path.
+        // Diagnostic I/O must not change a successful publication into a failed job.
+        try {
+          const keys = [
+            "plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
+            "replay_and_final_s", "freeze_s", "post_train_s", "writer_s",
+            "fresh_readback_s", "verify_readback_s", "catalog_publish_s",
+          ];
+          const timings = Object.fromEntries(keys.flatMap((key) => {
+            const value = state.data?.[key];
+            return value !== undefined && Number.isFinite(Number(value)) && Number(value) >= 0
+              ? [[key, Number(value)]] : [];
+          }));
+          write(join(home, "last-cpu-timings.json"), {
+            schema: "compact-cpu-timings/1",
+            id,
+            action: req.action,
+            status: state.stage,
+            failedPhase: state.failedPhase,
+            time: new Date().toISOString(),
+            timings,
+          });
+        } catch {
+          // The solver result and original failure are authoritative.
+        }
+      }
       current = "";
       active = false;
       if (!publication || !catalog.ownsPublication(id))
@@ -405,7 +449,7 @@ export function compactTrial(config: TrialPin, data: string) {
           ? Number.isSafeInteger(Number(v)) && Number(v) >= 0 ? Number(v) : undefined
           : undefined;
       const stage = ["planning", "running", "quality", "iteration", "check", "saving",
-        "verifying", "replaying", "publishing"].includes(state.stage) ? state.stage : "running";
+        "freezing", "encoding", "readback", "verifying", "replaying", "publishing"].includes(state.stage) ? state.stage : "running";
       return {
         stage,
         iteration: count(state.data?.iteration),
