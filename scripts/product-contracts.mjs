@@ -71,6 +71,8 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/desktop-update-notes.test.ts":
+      "release change notes are textual, capped and backward compatible",
     "tests/solver/workbench-node-availability.test.ts":
       "open only from a registered receipt, never route with the RLP id/manifest or an unrelated cached study",
     "tests/solver/product-locale.test.ts":
