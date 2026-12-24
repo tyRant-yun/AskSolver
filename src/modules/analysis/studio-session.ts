@@ -82,21 +82,21 @@ export const path: Record<Slot, Slot[]> = {
   four: ["open", "three", "four"],
   last: ["open", "three", "four", "last"],
 };
-export function describeLine(data: StudioData, end: End, includeFolds = false) {
+export function describeLine(data: StudioData, end: End, includeFolds = false, display: (label: string) => string = label => label) {
   const { pair, sizes } = data,
     seats = positionNames(pair);
   const actions = path[end].map(
     (k) =>
       seats[k] +
       " " +
-      slots[k][0] +
+      display(slots[k][0]) +
       (k === "open" || k === "three" || k === "four" ? " " + sizes[k] : ""),
   );
   if (!includeFolds || !pair) return actions.join(" → ");
   const a = sixSeats.indexOf(pair[0]),
     b = sixSeats.indexOf(pair[1]);
   const fold = (start: number, stop?: number) =>
-    sixSeats.slice(start, stop).map((p) => p + " 弃牌");
+    sixSeats.slice(start, stop).map((p) => p + display(" 弃牌"));
   return [
     ...fold(0, a),
     actions[0],

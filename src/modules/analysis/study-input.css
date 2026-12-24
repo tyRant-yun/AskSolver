@@ -113,8 +113,10 @@
     font-weight: 600;
   }
   & .study-editor-footer .input-next {
-    inline-size: 9rem;
-    white-space: nowrap;
+    inline-size: fit-content;
+    min-inline-size: min(9rem, 100%);
+    max-inline-size: 100%;
+    white-space: normal;
   }
   & .study-editor-footer .input-next[data-secondary] {
     --hu-primary-bg: var(--study-panel);

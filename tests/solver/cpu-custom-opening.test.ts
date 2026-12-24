@@ -6,6 +6,8 @@ import { newStudyDraft } from "../../src/modules/analysis/study-draft.ts";
 
 function draft(bet: string, count = 3) {
   const d = structuredClone(newStudyDraft);
+  d.oop = "AcAd:100\n5c4c:100";
+  d.ip = "KhKd:100\n8c8d:100";
   d.board = "2c 3d 7h 9s Js".split(" ").slice(0, count).join(" ");
   d.pot = "8";
   d.stack = "20";

@@ -44,6 +44,8 @@ const plan: SolvePlan = {
 };
 function manual(count: number) {
   const d = structuredClone(newStudyDraft);
+  d.oop = "AcAd:100\n5c4c:100";
+  d.ip = "KhKd:100\n8c8d:100";
   d.board = board.slice(0, count).join(" ");
   d.pot = "8";
   d.stack = "60";

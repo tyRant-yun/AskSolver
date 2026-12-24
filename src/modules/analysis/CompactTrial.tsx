@@ -1,3 +1,4 @@
+import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
 import { useState, useEffect } from "react";
 import { gameRules } from "../../../contracts/solver/game-spec";
 import { call } from "./compact-api";
@@ -24,7 +25,7 @@ export function CompactControls({
     [err, error] = useState(""),
     [checked, check] = useState(""),
     [wait, lock] = useState(false);
-  const street = boardSize === 5 ? "河牌" : boardSize === 4 ? "转牌" : "翻牌";
+  const street = boardSize === 5 ? setupLabel("河牌") : boardSize === 4 ? setupLabel("转牌") : setupLabel("翻牌");
   const workers = boardSize === 5 ? 1 : threads;
   const signature = JSON.stringify([
     { ...draft, name: undefined },
@@ -65,7 +66,7 @@ export function CompactControls({
       try {
         const st = await call("status", { id, owner: "desktop" });
         if (!live) return;
-        if (!id || st.id !== id) throw Error("计算作业身份不符，正在重连");
+        if (!id || st.id !== id) throw Error(setupLabel("计算作业身份不符，正在重连"));
         error("");
         set(st);
         if (st.stage === "saved" && st.key) location.assign(url(st.key));
@@ -89,7 +90,7 @@ export function CompactControls({
     error("");
     set(undefined);
     try {
-      const st = await cpuRequest(action, draft, mode, bits, workers, street, audit);
+      const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, mode, bits, workers, street, audit);
       check(signature);
       set(st);
     } catch (e) {
@@ -109,33 +110,27 @@ export function CompactControls({
     <section className="compact-run">
       {active && <strong>{s?.name}</strong>}
       <div className="cc-options">
-        <label>
-          存储模式
-          <select
+        <label>{setupLabel("存储模式")}<select
             disabled={disabled}
             value={mode}
             onChange={(e) => setMode(e.target.value)}
           >
-            <option value="compact">精简</option>
-            <option value="standard">标准</option>
-            <option value="full">完整</option>
+            <option value="compact">{setupLabel("精简")}</option>
+            <option value="standard">{setupLabel("标准")}</option>
+            <option value="full">{setupLabel("完整")}</option>
           </select>
         </label>
-        <label>
-          训练表
-          <select
+        <label>{setupLabel("训练表")}<select
             disabled={disabled}
             value={bits}
             onChange={(e) => setBits(Number(e.target.value))}
           >
-            <option value={16}>16 位</option>
-            <option value={32}>32 位</option>
-            <option value={8}>8 位 · 实验</option>
+            <option value={16}>{setupLabel("16 位")}</option>
+            <option value={32}>{setupLabel("32 位")}</option>
+            <option value={8}>{setupLabel("8 位 · 实验")}</option>
           </select>
         </label>
-        <label>
-          线程数
-          <input
+        <label>{setupLabel("线程数")}<input
             type="number"
             min={1}
             max={boardSize === 5 ? 1 : max}
@@ -145,42 +140,36 @@ export function CompactControls({
           />
         </label>
       </div>
-      <small data-rule-profile={gameRules.compact.id}>
-        新研究最低下注 {gameRules.compact.minBetCbb / 100} bb；不合法尺度会被过滤。
-        CPU 按菜单添加加注和全下，不自动加入低 SPR 全下。
-      </small>
-      {bits === 8 && <p>8 位会使小概率行动舍入为零，可能影响收敛。</p>}
-      {err && <p role="alert">{err}</p>}
+      <small data-rule-profile={gameRules.compact.id}>{setupLabel("新研究最低下注 ")}{gameRules.compact.minBetCbb / 100}{setupLabel(" bb；不合法尺度会被过滤。 CPU 按菜单添加加注和全下，不自动加入低 SPR 全下。")}</small>
+      {bits === 8 && <p>{setupLabel("8 位会使小概率行动舍入为零，可能影响收敛。")}</p>}
+      {err && <p role="alert">{setupDiagnostic(err)}</p>}
       {checked === signature && p && (
         <dl className="resource-plan">
-          <dt>公共节点</dt>
+          <dt>{setupLabel("公共节点")}</dt>
           <dd>{p.nodes.toLocaleString()}</dd>
-          <dt>峰值内存 / 可用</dt>
+          <dt>{setupLabel("峰值内存 / 可用")}</dt>
           <dd>
             {size(p.ram)} / {size(p.room)}
           </dd>
-          <dt>预计档案大小</dt>
+          <dt>{setupLabel("预计档案大小")}</dt>
           <dd>{size(p.estimate)}</dd>
-          <dt>临时磁盘峰值</dt>
+          <dt>{setupLabel("临时磁盘峰值")}</dt>
           <dd>{size(p.disk)}</dd>
         </dl>
       )}
       {(active || checked === signature) && (
         <div role="status">
-          <strong className={ok ? "plan-ok" : undefined}>{status}</strong>
+          <strong className={ok ? "plan-ok" : undefined}>{setupDiagnostic(status)}</strong>
           {active && s?.data?.iteration && (
             <span>
-              　{s.data.iteration} / {s.roundsLimit} 轮
-            </span>
+              　{s.data.iteration} / {s.roundsLimit}{setupLabel(" 轮")}</span>
           )}
           {active && s?.data?.half_cbb && (
-            <span>　半 NashConv {Number(s.data.half_cbb).toFixed(3)} cbb</span>
+            <span>{setupLabel("　半 NashConv ")}{Number(s.data.half_cbb).toFixed(3)} cbb</span>
           )}
           {active && s?.phaseStartedAt !== undefined &&
             !["running", "iteration", "quality"].includes(s.stage) && (
-            <span title="当前阶段已过去的时间，不是预计剩余时间">
-              当前阶段 {Math.max(0, Math.floor((Date.now() - s.phaseStartedAt) / 1000))} 秒
-            </span>
+            <span title={setupLabel("当前阶段已过去的时间，不是预计剩余时间")}>{setupLabel("当前阶段 ")}{Math.max(0, Math.floor((Date.now() - s.phaseStartedAt) / 1000))}{setupLabel(" 秒")}</span>
           )}
           {active && (
             <progress
@@ -196,29 +185,25 @@ export function CompactControls({
           )}
           {p?.blocked.map((x) => (
             <p role="alert" key={x}>
-              {reasons[x] || x}
+              {setupDiagnostic(reasons[x] || x)}
             </p>
           ))}
         </div>
       )}
       <div className="cs-row">
         {!active && (
-          <label className="cpu-audit" title="额外读取存档，复核策略与 EV。耗时和内存计入预检。">
-            <input type="checkbox" disabled={disabled} checked={audit} onChange={(e) => setAudit(e.target.checked)} />
-            独立复核存档
-          </label>
+          <label className="cpu-audit" title={setupLabel("额外读取存档，复核策略与 EV。耗时和内存计入预检。")}>
+            <input type="checkbox" disabled={disabled} checked={audit} onChange={(e) => setAudit(e.target.checked)} />{setupLabel("独立复核存档")}</label>
         )}
         {active ? (
           <button
             onClick={() =>
               void call("cancel", { id: s?.id }).then(
-                () => error("已请求取消，等待引擎退出"),
+                () => error(setupLabel("已请求取消，等待引擎退出")),
                 (e) => error(String(e)),
               )
             }
-          >
-            取消计算
-          </button>
+          >{setupLabel("取消计算")}</button>
         ) : (
           <>
             <button
@@ -229,16 +214,12 @@ export function CompactControls({
                 workers > max
               }
               onClick={() => void act("plan")}
-            >
-              预检资源
-            </button>
+            >{setupLabel("预检资源")}</button>
             <button
               className="cc-primary"
               disabled={!ok || disabled}
               onClick={() => void act("run")}
-            >
-              开始分析并保存
-            </button>
+            >{setupLabel("开始分析并保存")}</button>
           </>
         )}
       </div>

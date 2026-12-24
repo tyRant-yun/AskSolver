@@ -18,6 +18,8 @@ function fixture(
   raise = "@2:1.5x,2x",
 ) {
   const d = structuredClone(newStudyDraft);
+  d.oop = "AcAd:100\n5c4c:100";
+  d.ip = "KhKd:100\n8c8d:100";
   d.board = "2c 3d 7h";
   d.pot = pot;
   d.stack = stack;

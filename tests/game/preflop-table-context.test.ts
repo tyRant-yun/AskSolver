@@ -69,6 +69,8 @@ test("only two distinct seats from the same table, no invented context for old d
 test("persist real context through draft restore but do not turn it into solver input", () => {
   const context = make("6max", ["BTN", "SB"], "open-3bet-call");
   const saved = restoreStudyDraft({
+    ...initialStudyDraft,
+    streetMenus: JSON.stringify(initialStudyDraft.streetMenus),
     preflopTableContext: JSON.stringify(context),
   });
   assert.deepEqual(readPreflopTableContext(saved.preflopTableContext), context);

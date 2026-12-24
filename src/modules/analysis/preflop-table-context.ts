@@ -74,9 +74,14 @@ export function preflopSeatRoles(context: PreflopTableContext) {
   };
 }
 
-export function scenarioLabel(context: PreflopTableContext) {
+export function scenarioLabel(context: PreflopTableContext, locale: "en" | "zh-CN" = "zh-CN") {
   const { opener, aggressor, caller } = preflopSeatRoles(context);
-  if (!opener) return "自定义";
+  if (!opener) return locale === "en" ? "Custom" : "自定义";
+  if (locale === "en") {
+    if (context.line === "open-call") return `${opener} opens → ${caller} calls`;
+    if (context.line === "open-3bet-4bet-call") return `${opener} opens → ${caller} 3-bets → ${opener} 4-bets → ${caller} calls`;
+    return `${opener} opens → ${aggressor} 3-bets → ${caller} calls`;
+  }
   if (context.line === "open-call") return `${opener} 开池 → ${caller} 跟注`;
   if (context.line === "open-3bet-4bet-call")
     return `${opener} 开池 → ${caller} 3-bet → ${opener} 4-bet → ${caller} 跟注`;

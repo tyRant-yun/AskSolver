@@ -1,3 +1,4 @@
+import { setupCatalogLabel, setupDiagnostic, setupLabel, isSetupEnglish } from "../../i18n/study-setup";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studySpotIssues } from "./study-input-validation";
 import { handClasses } from "../study/domain";
@@ -31,12 +32,12 @@ import {
   studyBoard,
   effectiveRange,
 } from "./range-text";
-const editorTabs = [
-  ["situation", "局面与双方范围"],
-  ["tree", "行动树"],
-  ["compute", "计算"],
+const getEditorTabs = () => [
+  ["situation", setupLabel("局面与双方范围")],
+  ["tree", setupLabel("行动树")],
+  ["compute", setupLabel("计算")],
 ] as const;
-type EditorTab = (typeof editorTabs)[number][0];
+type EditorTab = ReturnType<typeof getEditorTabs>[number][0];
 
 export function StudyEditor({
   draft,
@@ -88,6 +89,7 @@ export function StudyEditor({
   message: string;
   recent?: ReactNode;
 }) {
+  const editorTabs = getEditorTabs();
   const { t, locale } = useProductLocale();
   const issues = useMemo(() => studySpotIssues(draft), [draft.board, draft.pot, draft.stack, draft.model, draft.oop, draft.ip]);
   const invalidSpot = issues.length > 0;
@@ -160,12 +162,12 @@ export function StudyEditor({
   }, [gpuSupported, reuse]);
   const street =
     board.length === 5
-      ? "河牌"
+      ? setupLabel("河牌")
       : board.length === 4
-        ? "转牌"
+        ? setupLabel("转牌")
         : board.length === 3
-          ? "翻牌"
-          : "待选牌";
+          ? setupLabel("翻牌")
+          : setupLabel("待选牌");
   const runBusy = busy || locked;
   const inlineAnalysis = tab === "compute" && !gpuSelected && !compactStart;
   useEffect(() => {
@@ -187,17 +189,17 @@ export function StudyEditor({
       hidden={!open}
       data-stage={tab}
       className={`study-editor input-design${rangeFocus ? " study-editor-focus" : ""}`}
-      aria-label="研究配置面板"
+      aria-label={setupLabel("研究配置面板")}
     >
       <header>
         <div>
           <h1>
             {rangeFocus
-              ? `${player.toUpperCase()}范围 · ${draft.board} · 底池${draft.pot}bb / 后手${draft.stack}bb`
-              : "研究配置"}
+              ? (isSetupEnglish() ? `${player.toUpperCase()} range · ${draft.board} · Pot ${draft.pot} bb / Effective stack ${draft.stack} bb` : `${player.toUpperCase()}范围 · ${draft.board} · 底池${draft.pot}bb / 后手${draft.stack}bb`)
+              : setupLabel("研究配置")}
           </h1>
         </div>
-        <nav role="tablist" aria-label="研究编辑步骤">
+        <nav role="tablist" aria-label={setupLabel("研究编辑步骤")}>
           {editorTabs.map(([v, label], index) => (
             <button
               key={v}
@@ -244,7 +246,7 @@ export function StudyEditor({
             open={pickerOpen}
             onToggle={(e) => setPickerOpen(e.currentTarget.open)}
           >
-            <summary>研究模板</summary>
+            <summary>{setupLabel("研究模板")}</summary>
             <div className="study-template-cards">
               {studyTemplates.map((t) => (
                 <button
@@ -257,22 +259,20 @@ export function StudyEditor({
                     onTemplate(t);
                   }}
                 >
-                  <strong>{t.name}</strong>
-                  <span>{t.description}</span>
+                  <strong>{setupCatalogLabel(t.name)}</strong>
+                  <span>{setupCatalogLabel(t.description)}</span>
                 </button>
               ))}
             </div>
           </details>
-          <button disabled={runBusy} onClick={onClose}>
-            返回工作台
-          </button>
+          <button disabled={runBusy} onClick={onClose}>{setupLabel("返回工作台")}</button>
         </div>
       </header>
       <fieldset
         ref={body}
         disabled={busy}
         className="study-editor-body"
-        aria-label="研究配置内容"
+        aria-label={setupLabel("研究配置内容")}
       >
         <div
           role="tabpanel"
@@ -284,7 +284,7 @@ export function StudyEditor({
           {studio && !rangeFocus && (
             <div className="study-range-workspace-tools">
               <h2>Range Studio</h2>
-              <div role="group" aria-label="范围设置方式">
+              <div role="group" aria-label={setupLabel("范围设置方式")}>
                 <button
                   type="button"
                   ref={editRangesButton}
@@ -292,29 +292,23 @@ export function StudyEditor({
                   onClick={() => {
                     if (editingLine) setRangeView("ranges");
                   }}
-                >
-                  编辑双方范围
-                </button>
+                >{setupLabel("编辑双方范围")}</button>
                 <button
                   type="button"
                   className="study-range-line-mode"
                   aria-pressed={editingLine}
                   onClick={() => setRangeView("line")}
-                >
-                  从翻前行动线设置
-                </button>
+                >{setupLabel("从翻前行动线设置")}</button>
               </div>
             </div>
           )}
           <div className="study-situation-about" hidden={editingLine}>
-            <h2>
-              研究局面 <span>{street}</span>
+            <h2>{setupLabel("研究局面 ")}<span>{street}</span>
             </h2>
             <div className="study-situation-strip">
-              <label>
-                研究名称
-                <input
-                  aria-label="作品名称"
+              <label>{setupLabel("研究名称")}<input
+                  aria-label={setupLabel("作品名称")}
+                  placeholder={locale === "en" ? "Untitled study" : "未命名研究"}
                   value={draft.name}
                   onChange={(e) => update("name", e.target.value)}
                 />
@@ -322,9 +316,9 @@ export function StudyEditor({
               <label>
                 {t("spotPot")} · bb
                 <input
-                  aria-label={locale === "en" ? "Pot bb" : "根底池 bb"}
+                  aria-label={locale === "en" ? "Pot bb" : setupLabel("根底池 bb")}
                   required aria-invalid={issues.includes("pot")}
-                  inputMode="decimal" placeholder="10"
+                  inputMode="decimal" placeholder={locale === "en" ? "e.g. 10" : "如 10"}
                   value={draft.pot}
                   onChange={(e) => update("pot", e.target.value)}
                 />
@@ -332,9 +326,9 @@ export function StudyEditor({
               <label>
                 {t("spotStack")} · bb
                 <input
-                  aria-label={locale === "en" ? "Effective stack bb" : "有效后手 bb"}
+                  aria-label={locale === "en" ? "Effective stack bb" : setupLabel("有效后手 bb")}
                   required aria-invalid={issues.includes("stack")}
-                  inputMode="decimal" placeholder="90"
+                  inputMode="decimal" placeholder={locale === "en" ? "e.g. 90" : "如 90"}
                   value={draft.stack}
                   onChange={(e) => update("stack", e.target.value)}
                 />
@@ -368,7 +362,7 @@ export function StudyEditor({
               onChange={(cards) => update("board", cards.join(" "))}
             />
             <small id={editorId + "-board-help"}>{t("spotBoardHelp")}</small>
-            {boardError && <p role="alert">{boardError}</p>}
+            {boardError && <p role="alert">{setupDiagnostic(boardError)}</p>}
             {!draft.preflopSource && (
               <PreflopTableSetup
                 context={preflopContext}
@@ -381,8 +375,8 @@ export function StudyEditor({
               <details>
                 <summary>
                   {draft.preflopSource.startsWith("Range Studio")
-                    ? "Range Studio · 翻前来源"
-                    : "公开来源与范围交接"}
+                    ? setupLabel("Range Studio · 翻前来源")
+                    : setupLabel("公开来源与范围交接")}
                 </summary>
                 <p>{draft.preflopSource}</p>
               </details>
@@ -400,7 +394,7 @@ export function StudyEditor({
             <div
               className="study-range-switch"
               role="group"
-              aria-label="编辑双方范围"
+              aria-label={setupLabel("编辑双方范围")}
             >
               {(["oop", "ip"] as const).map((key) => (
                 <button
@@ -411,10 +405,10 @@ export function StudyEditor({
                   <strong>
                     {key.toUpperCase()}{" "}
                     {roles
-                      ? roles[key] + " 范围"
+                      ? roles[key] + setupLabel(" 范围")
                       : key === "oop"
-                        ? "先行动范围"
-                        : "后行动范围"}
+                        ? setupLabel("先行动范围")
+                        : setupLabel("后行动范围")}
                   </strong>
                   <span>{rangeStatus(draft[key], board)}</span>
                 </button>
@@ -424,9 +418,7 @@ export function StudyEditor({
                   update("oop", draft.ip);
                   update("ip", draft.oop);
                 }}
-              >
-                交换双方范围
-              </button>
+              >{setupLabel("交换双方范围")}</button>
             </div>
             {(["oop", "ip"] as const).map((key) => {
               let weights: Record<string, number> = {},
@@ -447,11 +439,9 @@ export function StudyEditor({
                     board={board}
                     advanced={
                       <details className="study-range-raw">
-                        <summary>原始范围文本</summary>
-                        <label>
-                          原始范围文本
-                          <textarea
-                            aria-label={`${key.toUpperCase()} 输入范围`}
+                        <summary>{setupLabel("原始范围文本")}</summary>
+                        <label>{setupLabel("原始范围文本")}<textarea
+                            aria-label={(isSetupEnglish() ? `${key.toUpperCase()} input range` : `${key.toUpperCase()} 输入范围`)}
                             rows={5}
                             value={draft[key]}
                             onChange={(e) => update(key, e.target.value)}
@@ -459,7 +449,7 @@ export function StudyEditor({
                         </label>
                       </details>
                     }
-                    error={error}
+                    error={setupDiagnostic(error)}
                     maxCombos={max}
                     onChange={(next) => update(key, rangeText(next))}
                   />
@@ -493,11 +483,9 @@ export function StudyEditor({
         >
           <div className="tree-summary">
             <Board cards={board} small />
-            <span>
-              底池 <b>{draft.pot} bb</b>
+            <span>{setupLabel("底池 ")}<b>{draft.pot} bb</b>
             </span>
-            <span>
-              有效后手 <b>{draft.stack} bb</b>
+            <span>{setupLabel("有效后手 ")}<b>{draft.stack} bb</b>
             </span>
             {(["oop", "ip"] as const).map((k) => (
               <span key={k}>
@@ -528,21 +516,21 @@ export function StudyEditor({
         >
           <aside className="run-context">
             <div>
-              <span className="start-chip">{street}起算</span>
-              <h2>{draft.name || "未命名研究"}</h2>
+              <span className="start-chip">{street}{setupLabel("起算")}</span>
+              <h2>{draft.name || setupLabel("未命名研究")}</h2>
               {board.length >= 3 ? (
                 <Board cards={board} />
               ) : (
-                <p role="alert">{boardError || "请先选择公共牌"}</p>
+                <p role="alert">{setupDiagnostic(boardError) || setupLabel("请先选择公共牌")}</p>
               )}
             </div>
             <dl>
               <div>
-                <dt>底池</dt>
+                <dt>{setupLabel("底池")}</dt>
                 <dd>{draft.pot} bb</dd>
               </div>
               <div>
-                <dt>有效后手</dt>
+                <dt>{setupLabel("有效后手")}</dt>
                 <dd>{draft.stack} bb</dd>
               </div>
             </dl>
@@ -554,15 +542,15 @@ export function StudyEditor({
             {supportsCpu(draft, board.length) && (
               <div className="run-streets">
                 <div>
-                  <b>行动树</b>
-                  <small>OOP / IP 下注</small>
+                  <b>{setupLabel("行动树")}</b>
+                  <small>{setupLabel("OOP / IP 下注")}</small>
                 </div>
                 {(["flop", "turn", "river"] as const)
                   .slice(board.length - 3)
                   .map((k, i) => (
                     <div key={k}>
                       <span>
-                        {["翻牌", "转牌", "河牌"][board.length - 3 + i]}
+                        {[setupLabel("翻牌"), setupLabel("转牌"), setupLabel("河牌")][board.length - 3 + i]}
                       </span>
                       <strong>
                         {draft.streetMenus[k]
@@ -576,8 +564,8 @@ export function StudyEditor({
           </aside>
           <section className="run-form">
             <div className="device-row">
-              <h2>计算设置</h2>
-              <div role="group" aria-label="计算设备">
+              <h2>{setupLabel("计算设置")}</h2>
+              <div role="group" aria-label={setupLabel("计算设备")}>
                 <button
                   aria-pressed={!gpuSelected}
                   disabled={runBusy}
@@ -592,7 +580,7 @@ export function StudyEditor({
                     title={
                       gpuSupported
                         ? "GPU"
-                        : "支持多尺度翻牌起算，需可用 GPU 组件"
+                        : setupLabel("支持多尺度翻牌起算，需可用 GPU 组件")
                     }
                     onClick={() => setDevice("gpu")}
                   >
@@ -603,10 +591,10 @@ export function StudyEditor({
               {residentFlop && !gpuSupported && (
                 <small>
                   {residentFlop === "driver"
-                    ? "GPU 需要 NVIDIA 驱动与 NVML"
+                    ? setupLabel("GPU 需要 NVIDIA 驱动与 NVML")
                     : residentFlop === "python"
-                      ? "GPU 需要已注册的 Python 3.11–3.14 x64"
-                      : "GPU 支持多尺度翻牌起算"}
+                      ? setupLabel("GPU 需要已注册的 Python 3.11–3.14 x64")
+                      : setupLabel("GPU 支持多尺度翻牌起算")}
                 </small>
               )}
             </div>
@@ -650,34 +638,29 @@ export function StudyEditor({
         </div>
       </fieldset>
       {tab === "compute" && !gpuSelected && !compactStart && !invalidSpot && treeCheck && (
-        <section aria-label="建树与内存预检" className="study-preflight-result">
+        <section aria-label={setupLabel("建树与内存预检")} className="study-preflight-result">
           <b>
             {treeCheck.engineAdmission === "not-checked"
-              ? "输入检查通过"
-              : "建树预检通过"}
+              ? setupLabel("输入检查通过")
+              : setupLabel("建树预检通过")}
           </b>
           {treeCheck.estimatedBytes === undefined ? (
-            <span>
-              启动时由 CPU 内核检查树的实际资源需求。请求预算{" "}
+            <span>{setupLabel("启动时由 CPU 内核检查树的实际资源需求。请求预算")}{" "}
               {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)} MiB。
             </span>
           ) : (
-            <span title="仅估算引擎存储，不代表进程峰值；预检不会启动迭代。">
-              {" "}
-              引擎存储估算 {(treeCheck.estimatedBytes / 1048576).toFixed(1)} MiB
-              ／ 模型内存上限{" "}
+            <span title={setupLabel("仅估算引擎存储，不代表进程峰值；预检不会启动迭代。")}>
+              {" "}{setupLabel("引擎存储估算 ")}{(treeCheck.estimatedBytes / 1048576).toFixed(1)}{setupLabel(" MiB ／ 模型内存上限")}{" "}
               {(treeCheck.memoryLimitBytes / 1048576).toFixed(0)} MiB。
             </span>
           )}
           {treeCheck.cpuMemory && treeCheck.estimatedBytes !== undefined && (
-            <span title="启动前会重新读取可用内存，不会自动删减树。">
-              CPU 含余量约{" "}
+            <span title={setupLabel("启动前会重新读取可用内存，不会自动删减树。")}>{setupLabel("CPU 含余量约")}{" "}
               {(
                 (treeCheck.estimatedBytes +
                   treeCheck.cpuMemory.engineOverheadBytes) /
                 1048576
-              ).toFixed(0)}{" "}
-              MiB ／ 预检时可用预算{" "}
+              ).toFixed(0)}{" "}{setupLabel("MiB ／ 预检时可用预算")}{" "}
               {(treeCheck.cpuMemory.hostWorkingBudgetBytes / 1048576).toFixed(
                 0,
               )}{" "}
@@ -685,19 +668,18 @@ export function StudyEditor({
             </span>
           )}
           {treeCheck.cudaConfigured && (
-            <label className="study-device-select">
-              计算设备{" "}
+            <label className="study-device-select">{setupLabel("计算设备")}{" "}
               <select
                 disabled={busy}
-                aria-label="计算设备"
+                aria-label={setupLabel("计算设备")}
                 value={preferCuda ? "cuda" : "cpu"}
                 onChange={(event) =>
                   setPreferCuda?.(event.target.value === "cuda")
                 }
-                title="CUDA 仅限已支持的原树；不可用时会显示实际使用的 CPU。"
+                title={setupLabel("CUDA 仅限已支持的原树；不可用时会显示实际使用的 CPU。")}
               >
                 <option value="cpu">CPU</option>
-                <option value="cuda">优先 CUDA（实验）</option>
+                <option value="cuda">{setupLabel("优先 CUDA（实验）")}</option>
               </select>
             </label>
           )}
@@ -708,29 +690,23 @@ export function StudyEditor({
               setTab("compute");
               requestBudgetJump((current) => current + 1);
             }}
-          >
-            调整计算预算
-          </button>
+          >{setupLabel("调整计算预算")}</button>
         </section>
       )}
       <footer className="study-editor-footer">
         {recent && (
           <details className="version-picker">
-            <summary>已有输入版本</summary>
+            <summary>{setupLabel("已有输入版本")}</summary>
             <div>{recent}</div>
           </details>
         )}
-        <button disabled={runBusy} onClick={onSave}>
-          保存研究草稿
-        </button>
+        <button disabled={runBusy} onClick={onSave}>{setupLabel("保存研究草稿")}</button>
         {tab !== "situation" && (
           <button
             disabled={runBusy}
             className="back-step"
             onClick={() => setTab(tab === "tree" ? "situation" : "tree")}
-          >
-            上一步
-          </button>
+          >{setupLabel("上一步")}</button>
         )}
         {invalidSpot && !(reuse && gpuSelected) ? (
           <span role="status" className="input-message">
@@ -739,23 +715,23 @@ export function StudyEditor({
         ) : inlineAnalysis ? (
           <div role="status" className="input-message">
             {/failed to fetch|networkerror/i.test(message)
-              ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
+              ? setupLabel("本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。")
               : /invalid bet size:\s*@[1-4]:/i.test(message)
                 ? residentFlop === true && board.length === 3
-                  ? "当前引擎不支持指定加注次数。已保留设置。可选择「计算」中的 GPU 单独预检，每街最多 4 次普通加注。"
-                  : "当前引擎不支持指定加注次数。已保留原设置。可在「行动树」选择「33% / 75%，不加注」后重新预检。"
+                  ? setupLabel("当前引擎不支持指定加注次数。已保留设置。可选择「计算」中的 GPU 单独预检，每街最多 4 次普通加注。")
+                  : setupLabel("当前引擎不支持指定加注次数。已保留原设置。可在「行动树」选择「33% / 75%，不加注」后重新预检。")
                 : /action-depth bound|reachable action depth/i.test(message)
-                  ? "行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。"
+                  ? setupLabel("行动树太深。请减少加注尺度或将加注上限设为 0 次，再重新预检。")
                   : /bounded (public|action) skeleton|conservative (public|action) skeleton/i.test(
                         message,
                       )
-                    ? "行动分支太多。先减少加注轮数或加注尺度，再重新预检。"
-                    : message}
+                    ? setupLabel("行动分支太多。先减少加注轮数或加注尺度，再重新预检。")
+                    : setupDiagnostic(message)}
           </div>
         ) : (
           message && (
             <span role="status" className="input-message">
-              {message}
+              {setupDiagnostic(message)}
             </span>
           )
         )}
@@ -767,17 +743,13 @@ export function StudyEditor({
             disabled={runBusy}
             onClick={() => setTab(tab === "tree" ? "compute" : "tree")}
           >
-            {tab === "tree" ? "计算设置" : "设置行动树"} <span>→</span>
+            {tab === "tree" ? setupLabel("计算设置") : setupLabel("设置行动树")} <span>→</span>
           </button>
         )}
         {inlineAnalysis && (
           <>
-            <button disabled={busy || invalidSpot} onClick={onPreflight}>
-              保存输入并预检
-            </button>
-            <button disabled={busy || invalidSpot || !treeCheck} onClick={onAnalyze}>
-              开始分析
-            </button>
+            <button disabled={busy || invalidSpot} onClick={onPreflight}>{setupLabel("保存输入并预检")}</button>
+            <button disabled={busy || invalidSpot || !treeCheck} onClick={onAnalyze}>{setupLabel("开始分析")}</button>
           </>
         )}
       </footer>
@@ -788,9 +760,9 @@ export function StudyEditor({
 function rangeStatus(text: string, board: string[]) {
   try {
     const r = effectiveRange(parseRange(text), board);
-    return `输入 ${r.inputCount} · 排除 ${r.excluded.length} · 有效 ${r.effectiveCount}`;
+    return (isSetupEnglish() ? `Input ${r.inputCount} · Blocked ${r.excluded.length} · Effective ${r.effectiveCount}` : `输入 ${r.inputCount} · 排除 ${r.excluded.length} · 有效 ${r.effectiveCount}`);
   } catch (e) {
-    return String(e);
+    return setupDiagnostic(String(e));
   }
 }
 
@@ -807,19 +779,19 @@ function RangePair({
 }) {
   return (
     <div className="range-pair">
-      <h3>有效范围对照</h3>
+      <h3>{setupLabel("有效范围对照")}</h3>
       <div>
         {(["oop", "ip"] as const).map((side) => {
           let live;
           try {
             live = effectiveRange(parseRange(draft[side]), board);
           } catch {
-            return <span key={side}>{side.toUpperCase()} 待检查</span>;
+            return <span key={side}>{side.toUpperCase()}{setupLabel(" 待检查")}</span>;
           }
           return (
             <button
               key={side}
-              aria-label={"编辑 " + side.toUpperCase() + " 有效范围"}
+              aria-label={setupLabel("编辑 ") + side.toUpperCase() + setupLabel(" 有效范围")}
               aria-pressed={side === player}
               onClick={() => choose(side)}
             >

@@ -1,3 +1,4 @@
+import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
 import { validateStudySpot } from "./study-input-validation";
 import { useProductLocale } from "../../i18n/product-locale";
 import { UpdateActions } from "../../app/DesktopUpdates";
@@ -198,6 +199,14 @@ function formatTree(tree: CaseTree) {
         .join(" > "),
     )
     .join("\n");
+}
+function templateInput(template: StudyTemplate | undefined) {
+  if (!template) return undefined;
+  return { ...template.input, name: setupCatalogLabel(template.input.name ?? template.name) };
+}
+function templateFromUrl() {
+  const id = new URLSearchParams(location.search).get("template");
+  return templateInput(studyTemplates.find(t => t.id === id));
 }
 const sameFixedRef = (a: Ref, b: Ref) =>
   a.id === b.id && a.version === b.version && a.contentHash === b.contentHash;
@@ -588,9 +597,7 @@ function ResearchPage() {
   const [studyName, setStudyName] = useState(
     () =>
       returnDraft?.name ??
-      studyTemplates.find(
-        (t) => t.id === new URLSearchParams(location.search).get("template"),
-      )?.input.name ??
+      templateFromUrl()?.name ??
       newStudyDraft.name,
   );
   const studyId = useRef(new URLSearchParams(location.search).get("study"));
@@ -662,10 +669,7 @@ function ResearchPage() {
       () =>
         returnDraft ?? {
           ...newStudyDraft,
-          ...studyTemplates.find(
-            (t) =>
-              t.id === new URLSearchParams(location.search).get("template"),
-          )?.input,
+          ...templateFromUrl(),
         },
     ),
     [selected, setSelected] = useState<RealCase>(),
@@ -1327,7 +1331,7 @@ function ResearchPage() {
       ...(!copy && study
         ? { studyId: study.id, studyVersion: study.version }
         : {}),
-      name: studyName,
+      name: studyName.trim() || setupLabel("未命名研究"),
       input: {
         draft: { ...draft, streetMenus: JSON.stringify(draft.streetMenus) },
         caseRef: !dirty.current ? selected?.ref : undefined,
@@ -1630,7 +1634,7 @@ function ResearchPage() {
     const createNew =
       asCopy || !selected || !!routeSession.current || !!study?.copiedFrom;
     const payload = {
-      name: draft.name,
+      name: draft.name.trim() || setupLabel("未命名研究"),
       board: effective.board,
       pot,
       stack,
@@ -2365,8 +2369,9 @@ function ResearchPage() {
     setPath([]);
     setTurnPath([]);
     setPathLabels([]);
-    setDraft({ ...newStudyDraft, ...template.input });
-    setStudyName(template.input.name ?? template.name);
+    const input = templateInput(template)!;
+    setDraft({ ...newStudyDraft, ...input });
+    setStudyName(input.name);
     setRangeContext((v) => v + 1);
     setPhase("postflop");
     setInputsCollapsed(false);

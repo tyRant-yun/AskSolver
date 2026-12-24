@@ -1,9 +1,10 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { createElement, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import s from "./WorkbenchGuide.module.css";
 
 type Topic = "start" | "ranges" | "positions" | "gpu";
-const page = "/quick-start/index.html";
+
 const blocks = new Set(["h2", "p", "ol", "ul", "li", "strong", "code"]);
 
 // Read the packaged guide without navigation or interpretation of its HTML.
@@ -31,20 +32,22 @@ function render(node: Node, index: number): ReactNode {
 
 export function WorkbenchGuide({
   topic = "start",
-  label = "使用指南",
+  label,
 }: {
   topic?: Topic;
   label?: string;
 }) {
+  const { locale } = useProductLocale();
+  const en = locale === "en";
   const dialog = useRef<HTMLDialogElement>(null);
-  const [content, setContent] = useState<ReactNode>();
+  const [content, setContent] = useState<{locale: string; blocks: ReactNode}>();
   const [failed, setFailed] = useState(false);
   async function open() {
     dialog.current?.showModal();
-    if (content) return;
+    if (content?.locale === locale) return;
     setFailed(false);
     try {
-      const response = await fetch(page);
+      const response = await fetch(en ? "/quick-start/en.html" : "/quick-start/index.html");
       if (!response.ok) throw Error("guide unavailable");
       const doc = new DOMParser().parseFromString(
         await response.text(),
@@ -53,7 +56,7 @@ export function WorkbenchGuide({
       const sections = Array.from(doc.querySelectorAll("main > section"));
       const first = sections.find((section) => section.id === topic);
       if (!first) throw Error("guide section unavailable");
-      setContent(
+      setContent({locale, blocks:
         [first, ...sections.filter((section) => section !== first)].map(
           (section) => (
             <section key={section.id}>
@@ -61,7 +64,7 @@ export function WorkbenchGuide({
             </section>
           ),
         ),
-      );
+      });
     } catch {
       setFailed(true);
     }
@@ -69,13 +72,13 @@ export function WorkbenchGuide({
   return (
     <>
       <button type="button" className={s.trigger} onClick={() => void open()}>
-        {label}
+        {label ?? (en ? "Guide" : "使用指南")}
       </button>
       {createPortal(
         <dialog
           ref={dialog}
           className={s.guide}
-          aria-label="AskSolver 使用指南"
+          aria-label={en ? "AskSolver guide" : "AskSolver 使用指南"}
           onCancel={(event) => {
             event.stopPropagation();
             event.preventDefault();
@@ -83,14 +86,14 @@ export function WorkbenchGuide({
           }}
         >
           <header>
-            <strong>使用指南</strong>
+            <strong>{en ? "Guide" : "使用指南"}</strong>
             <button type="button" onClick={() => dialog.current?.close()}>
-              关闭指南
+              {en ? "Close guide" : "关闭指南"}
             </button>
           </header>
-          {content ?? (
+          {(content?.locale === locale ? content.blocks : undefined) ?? (
             <p role="status">
-              {failed ? "使用指南暂不可用。" : "正在读取指南…"}
+              {en ? (failed ? "Guide unavailable." : "Loading guide…") : (failed ? "使用指南暂不可用。" : "正在读取指南…")}
             </p>
           )}
         </dialog>,

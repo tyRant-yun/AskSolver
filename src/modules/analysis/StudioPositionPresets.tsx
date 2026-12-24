@@ -1,3 +1,4 @@
+import { setupLabel } from "../../i18n/study-setup";
 import { useState, useEffect } from "react";
 import type { RangePreset, RangePresetSummary } from "./RangePresetControls";
 import { connectAnalysis, callAnalysis } from "./client";
@@ -32,16 +33,16 @@ export function StudioPositionPresets({
         "real_range_presets",
       );
       const prefix = " · 6M " + sizes.stack + " · ";
-      const open = prefix + first + " 首入加注 " + sizes.open;
+      const open = prefix + first + setupLabel(" 首入加注 ") + sizes.open;
       const matches = data.filter((x) => x.name.endsWith(open));
       if (matches.length !== 1) return;
       const source = matches[0].name.slice(0, -open.length);
       const reply =
-        source + prefix + second + " 面对 " + first + " " + sizes.open + " · ";
+        source + prefix + second + setupLabel(" 面对 ") + first + " " + sizes.open + " · ";
       const targets = {
         open: matches[0].name,
-        call: reply + "跟注",
-        three: reply + "3-bet 至 " + sizes.three,
+        call: reply + setupLabel("跟注"),
+        three: reply + setupLabel("3-bet 至 ") + sizes.three,
       };
       const ranges: Ranges = {
         open: {},
@@ -80,8 +81,7 @@ export function StudioPositionPresets({
       disabled={disabled}
       title={proposal.names.join("\n")}
       onClick={() => onApply(proposal.ranges)}
-    >
-      载入 {proposal.source} 位置预设 · {proposal.names.length}
+    >{setupLabel("载入 ")}{proposal.source}{setupLabel(" 位置预设 · ")}{proposal.names.length}
     </button>
   ) : null;
 }

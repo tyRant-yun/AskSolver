@@ -31,7 +31,9 @@ export function studySpotIssues(draft: SpotDraft): SpotIssue[] {
   try {
     if (!supportedBoardCount(draft.model, studyBoard(draft.board).length)) issues.push("board");
   } catch { issues.push("board"); }
-  if (!issues.includes("board")) {
+  if (!draft.oop.trim() || !draft.ip.trim()) {
+    issues.push("ranges");
+  } else if (!issues.includes("board")) {
     try { effectiveStudyRanges(draft.oop, draft.ip, draft.board); }
     catch { issues.push("ranges"); }
   }

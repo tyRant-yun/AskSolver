@@ -1,3 +1,5 @@
+import { setupLabel } from "../../i18n/study-setup";
+import { useProductLocale } from "../../i18n/product-locale";
 import { memo, useRef, type PointerEvent } from "react";
 import { handClasses, type RangeWeights } from "../study/domain";
 import { amount } from "./RangeBuilderControls";
@@ -44,6 +46,7 @@ export function RangeBuilderMatrix({
   onPreview: (next: BrushPreview | undefined) => void;
   onCommit: (next: RangeWeights) => void;
 }) {
+  const { locale } = useProductLocale();
   function cellAt(target: EventTarget) {
     return target instanceof Element
       ? target.closest<HTMLButtonElement>("button[data-range-cell]:enabled")
@@ -93,7 +96,7 @@ export function RangeBuilderMatrix({
   return (
     <div
       className={s.matrix}
-      aria-label={label + "牌类"}
+      aria-label={label + setupLabel("牌类")}
       data-painting={brush !== undefined || undefined}
       data-erasing={(preview?.weight ?? brush) === 0 || undefined}
       onContextMenu={(e) => {
@@ -197,6 +200,7 @@ export function RangeBuilderMatrix({
         return (
           <HandCell
             key={code}
+            locale={locale}
             label={label}
             index={index}
             selected={selected === index}
@@ -222,6 +226,7 @@ export function RangeBuilderMatrix({
 // Keep event handlers on the matrix. Most cells retain the same visual values
 // when the slider crosses just one boundary or the brush moves one square.
 const HandCell = memo(function HandCell({
+  locale,
   label,
   index,
   selected,
@@ -244,24 +249,26 @@ const HandCell = memo(function HandCell({
   mixed: boolean;
   trail?: boolean;
   mix: boolean;
+  locale: string;
   partial?: boolean;
   call?: number;
   raise?: number;
 }) {
+
   const { label: code, combos, row, col } = handClasses[index];
   const split =
     call === undefined || raise === undefined ? undefined : { call, raise };
   const hint =
     (split
-      ? "跟注 " +
+      ? setupLabel("跟注 ") +
         amount(split.call) +
-        "% · 加注 " +
+        setupLabel("% · 加注 ") +
         amount(split.raise) +
-        (partial ? "% · 其余 " : "% · 弃牌 ") +
+        (partial ? setupLabel("% · 其余 ") : setupLabel("% · 弃牌 ")) +
         amount(Math.max(0, 100 - split.call - split.raise)) +
         "% · "
       : "") +
-    `${code} · 原始均重 ${amount(mean, 3)}% · 公牌阻断 ${removed}/${combos.length}${mixed ? " · 花色权重不同" : ""}`;
+    (locale === "en" ? `${code} · Mean input weight ${amount(mean, 3)}% · Board blockers ${removed}/${combos.length}${mixed ? " · Mixed suit weights" : ""}` : `${code} · 原始均重 ${amount(mean, 3)}% · 公牌阻断 ${removed}/${combos.length}${mixed ? " · 花色权重不同" : ""}`);
   return (
     <button
       aria-label={label + " " + code}

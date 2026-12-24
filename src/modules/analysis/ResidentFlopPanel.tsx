@@ -1,3 +1,4 @@
+import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
 import type { DraftUpdate } from "./StudyTreeEditor";
 import { gameRules } from "../../../contracts/solver/game-spec";
 import type { GpuPlan } from "./gpu-adapter";
@@ -32,13 +33,13 @@ import type { Mode as ReducedMode, ReducedSaveRecovery as Recovery } from "../..
 import type { TrainingCancelReply } from "../../../runtime/engines/resident-training-cancel";
 
 type Output = "rlp" | "full" | ReducedMode;
-const resourceLabel: Record<GpuResource["kind"], string> = {
-  vram: "显存预算",
-  commit: "主机可提交内存",
-  encoding: "单个编码任务内存",
-  disk: "目标盘空间",
-  library: "研究库剩余配额",
-};
+const resourceLabel = (): Record<GpuResource["kind"], string> => ({
+  vram: setupLabel("显存预算"),
+  commit: setupLabel("主机可提交内存"),
+  encoding: setupLabel("单个编码任务内存"),
+  disk: setupLabel("目标盘空间"),
+  library: setupLabel("研究库剩余配额"),
+});
 
 export function ResidentFlopPanel({
   draft,
@@ -108,7 +109,7 @@ export function ResidentFlopPanel({
         if (!live) return;
         const a = list.find((x) => x.id === reuse && !x.pending);
         if (!a) {
-          setMessage("没有找到原存档，请确认当前局面。");
+          setMessage(setupLabel("没有找到原存档，请确认当前局面。"));
           return;
         }
         setSource(a);
@@ -154,7 +155,7 @@ export function ResidentFlopPanel({
       setPlan(undefined);
       setPlanned("");
     }
-    setMessage(op === "plan" ? "正在检查行动树和可用显存…" : "");
+    setMessage(op === "plan" ? setupLabel("正在检查行动树和可用显存…") : "");
     try {
       const request = gpuRequest(draft, source, rounds, cap, dcfr, goal, Number(preflightLimit), Number(replaySeconds));
       if (op === "plan") {
@@ -162,7 +163,7 @@ export function ResidentFlopPanel({
         setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
-          r.supported ? "预检通过" : "预检未通过",
+          r.supported ? setupLabel("预检通过") : setupLabel("预检未通过"),
         );
       } else {
         const started = performance.now();
@@ -181,14 +182,14 @@ export function ResidentFlopPanel({
         if ("status" in result) {
           setRecovery(result);
           setPlanned(""); // Retry the saved strategy, not the original solve.
-          setMessage(result.status === "registered-open-failed" ? "研究档已入库，但首次打开失败。" :
-            "GPU 训练已完成，原始 RLP 已保留。" + (result.reason === "disk" ? "磁盘或库空间不足。" :
-              result.reason === "binding" ? "转存的来源校验未通过。" : "整树转存或登记未完成。"));
+          setMessage(result.status === "registered-open-failed" ? setupLabel("研究档已入库，但首次打开失败。") :
+            setupLabel("GPU 训练已完成，原始 RLP 已保留。") + (result.reason === "disk" ? setupLabel("磁盘或库空间不足。") :
+              result.reason === "binding" ? setupLabel("转存的来源校验未通过。") : setupLabel("整树转存或登记未完成。")));
         } else if ("study" in result) location.assign(url(result.study));
         else open(result);
       }
     } catch (error) {
-      setMessage(controller?.signal.aborted?"已取消资源预检，未开始求解。":error instanceof Error ? error.message : "GPU 请求失败。");
+      setMessage(controller?.signal.aborted?setupLabel("已取消资源预检，未开始求解。"):error instanceof Error ? error.message : setupLabel("GPU 请求失败。"));
     } finally {
       setPreflightController(undefined);
       setRunning(undefined);
@@ -196,20 +197,20 @@ export function ResidentFlopPanel({
     }
   }
   async function cancelTraining(id: string) {
-    setCancel({id, pending:true, note:"正在请求停止训练…"});
+    setCancel({id, pending:true, note:setupLabel("正在请求停止训练…")});
     try {
       const reply = await residentRequest<TrainingCancelReply>({op:"cancel-training",jobId:id});
-      setCancel({id, pending:true, note:reply.status === "requested" ? "已请求停止，等待引擎回执…" :
-        reply.status === "protected" ? "训练阶段已结束，不中断保存。" : "没有匹配的运行作业，请以本次回执或研究库为准。"});
+      setCancel({id, pending:true, note:reply.status === "requested" ? setupLabel("已请求停止，等待引擎回执…") :
+        reply.status === "protected" ? setupLabel("训练阶段已结束，不中断保存。") : setupLabel("没有匹配的运行作业，请以本次回执或研究库为准。")});
     } catch (error) {
-      setCancel({id, pending:false, note:error instanceof Error ? error.message : "取消请求未确认，可重试。"});
+      setCancel({id, pending:false, note:error instanceof Error ? error.message : setupLabel("取消请求未确认，可重试。")});
     }
   }
   async function retrySaved(r:Recovery) {
     if (busy || disabled) return;
     if (r.status === "registered-open-failed") {location.assign(url(r.study)); return;}
     setBusy(true);
-    setMessage("正在从已保留的 RLP 转存，无需重新求解…");
+    setMessage(setupLabel("正在从已保留的 RLP 转存，无需重新求解…"));
     try {
       const started=performance.now();
       const saved=await residentRequest<{study:string}>({op:"archive", ...r.source, storageMode:r.mode},
@@ -217,7 +218,7 @@ export function ResidentFlopPanel({
       location.assign(url(saved.study));
     } catch (error) {
       // The manual archive API also distinguishes registration from first open.
-      setMessage(error instanceof Error ? error.message : "转存未完成，原始策略仍在研究库。");
+      setMessage(error instanceof Error ? error.message : setupLabel("转存未完成，原始策略仍在研究库。"));
       if (error instanceof ResidentRequestError && error.code === "CUDA_FULL_SAVED") setRecovery(undefined);
     } finally {setRunning(undefined);setBusy(false);}
   }
@@ -232,8 +233,7 @@ export function ResidentFlopPanel({
       {source && (
         <div className={s.actions}>
           <Board cards={source.board} small />
-          <span>
-            旧档输入 · 底池 {source.pot / 100} bb · 后手 {source.stack / 100} bb
+          <span>{setupLabel("旧档输入 · 底池 ")}{source.pot / 100}{setupLabel(" bb · 后手 ")}{source.stack / 100} bb
             · OOP {source.counts[0]} / IP {source.counts[1]}
           </span>
           <button
@@ -242,9 +242,7 @@ export function ResidentFlopPanel({
               setSource(undefined);
               setMessage("");
             }}
-          >
-            使用当前局面
-          </button>
+          >{setupLabel("使用当前局面")}</button>
         </div>
       )}
       <fieldset
@@ -253,34 +251,30 @@ export function ResidentFlopPanel({
         onChange={() => setMessage("")}
       >
         {mainline && (
-          <label>
-            求解算法
-            <select
-              aria-label="GPU 求解算法"
+          <label>{setupLabel("求解算法")}<select
+              aria-label={setupLabel("GPU 求解算法")}
               value={dcfr ? "DCFR" : "CFR+"}
               onChange={(e) => setDcfr(e.target.value === "DCFR")}
             >
-              <option value="DCFR">DCFR · 转河 E6M9</option>
-              <option value="CFR+">CFR+ · 全街 FP32</option>
+              <option value="DCFR">{setupLabel("DCFR · 转河 E6M9")}</option>
+              <option value="CFR+">{setupLabel("CFR+ · 全街 FP32")}</option>
             </select>
           </label>
         )}
         <label>
-          {goal ? "轮数上限" : "固定轮数"}
+          {goal ? setupLabel("轮数上限") : setupLabel("固定轮数")}
           <input
             type="number"
-            aria-label={goal ? "GPU 轮数上限" : "GPU 固定轮数"}
+            aria-label={goal ? setupLabel("GPU 轮数上限") : setupLabel("GPU 固定轮数")}
             min={1}
             max={dcfr ? dcfrMaxRounds : 512}
             value={rounds}
             onChange={(e) => setRounds(e.target.value)}
           />
         </label>
-        <label>
-          显存上限 · MiB
-          <input
+        <label>{setupLabel("显存上限 · MiB")}<input
             type="number"
-            aria-label="GPU 显存上限"
+            aria-label={setupLabel("GPU 显存上限")}
             min={1}
             max={10240}
             value={cap}
@@ -288,131 +282,117 @@ export function ResidentFlopPanel({
           />
         </label>
         {mainline && (
-          <label>
-            半 NashConv · 底池 %
-            <input
+          <label>{setupLabel("半 NashConv · 底池 %")}<input
               type="number"
-              aria-label="GPU 半 NashConv 目标"
+              aria-label={setupLabel("GPU 半 NashConv 目标")}
               min={0}
               max={100}
               step="any"
-              placeholder="留空跑满"
+              placeholder={setupLabel("留空跑满")}
               value={goal}
               onChange={(e) => setGoal(e.target.value)}
             />
           </label>
         )}
-        <label>
-          求解时限（含准备）/ 秒
-          <input
+        <label>{setupLabel("求解时限（含准备）/ 秒")}<input
             type="number"
             min={1}
             max={600}
-            aria-label="GPU 时间上限"
+            aria-label={setupLabel("GPU 时间上限")}
             value={source ? replaySeconds : draft.maxSeconds}
             onChange={(e) => source ? setReplaySeconds(e.target.value) : update("maxSeconds", e.target.value)}
           />
         </label>
-        <label>
-          预检时限 / 秒
-          <input type="number" min={1} max={600} step={1}
-            disabled={busy} aria-label="GPU 资源预检时限"
+        <label>{setupLabel("预检时限 / 秒")}<input type="number" min={1} max={600} step={1}
+            disabled={busy} aria-label={setupLabel("GPU 资源预检时限")}
             value={preflightLimit} onChange={e=>setPreflightSeconds(e.target.value)} />
         </label>
       </fieldset>
       {canWriteFull && !reuse && !source && (
         <div className={s.output}>
-          <label>
-            保存方式
-            <select
-              aria-label="GPU 保存方式"
+          <label>{setupLabel("保存方式")}<select
+              aria-label={setupLabel("GPU 保存方式")}
               disabled={!dcfr || busy}
               value={directFull ? "full" : reducedArchive ?? "rlp"}
               onChange={(e) => setOutput(e.target.value as Output)}
             >
-              <option value="rlp">仅保留原始策略 RLP</option>
-              <option value="full">直接生成研究档 S3 Full</option>
-              {canReduce && <option value="standard">标准整树 S3 Standard</option>}
-              {canReduce && <option value="compact">精简整树 S3 Compact</option>}
+              <option value="rlp">{setupLabel("仅保留原始策略 RLP")}</option>
+              <option value="full">{setupLabel("直接生成研究档 S3 Full")}</option>
+              {canReduce && <option value="standard">{setupLabel("标准整树 S3 Standard")}</option>}
+              {canReduce && <option value="compact">{setupLabel("精简整树 S3 Compact")}</option>}
             </select>
           </label>
           <small>
-            {reducedArchive ? "训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。" :
-              "Full 直接入库；RLP 保留原始策略，稍后可从研究库转存，无需重新训练。"}
+            {reducedArchive ? setupLabel("训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。") :
+              setupLabel("Full 直接入库；RLP 保留原始策略，稍后可从研究库转存，无需重新训练。")}
           </small>
         </div>
       )}
       <p>
         {goal && Number(rounds) > checkpointStride(Number(rounds))
-          ? "每 " +
+          ? setupLabel("每 ") +
             checkpointStride(Number(rounds)) +
-            " 轮及末轮检查，首次达到目标即停"
+            setupLabel(" 轮及末轮检查，首次达到目标即停")
           : goal
-            ? "末轮检查目标"
-            : "按设定轮数运行"}{" "}
+            ? setupLabel("末轮检查目标")
+            : setupLabel("按设定轮数运行")}{" "}
       </p>
       <small data-rule-profile={gameRules.resident.id}>
         {source
-          ? "旧档重算使用原始冻结规则。"
-          : "新研究最低下注 " + gameRules.resident.minBetCbb / 100 + " bb；不合法尺度会被过滤。"}
-        GPU 跟平后 SPR ≤ 1.5 时额外允许全下，与 CPU 菜单树可能不同。
-      </small>
-      {!mainline && <p role="alert">请更新 GPU 引擎后再求解或重算旧档。</p>}
+          ? setupLabel("旧档重算使用原始冻结规则。")
+          : setupLabel("新研究最低下注 ") + gameRules.resident.minBetCbb / 100 + setupLabel(" bb；不合法尺度会被过滤。")}{setupLabel("GPU 跟平后 SPR ≤ 1.5 时额外允许全下，与 CPU 菜单树可能不同。")}</small>
+      {!mainline && <p role="alert">{setupLabel("请更新 GPU 引擎后再求解或重算旧档。")}</p>}
 
       <div className="cs-row gpu-actions">
         {mainline && (
           <button
             disabled={disabled || busy}
             onClick={() => void submit("plan")}
-          >
-            预检资源
-          </button>
+          >{setupLabel("预检资源")}</button>
         )}
         {running?.state.canCancelTraining && running.state.jobId && (
           <button disabled={cancel?.id === running.state.jobId && cancel.pending}
-            onClick={() => void cancelTraining(running.state.jobId!)}>取消 GPU 训练</button>
+            onClick={() => void cancelTraining(running.state.jobId!)}>{setupLabel("取消 GPU 训练")}</button>
         )}
         {running?.state.canCancelTraining && cancel && cancel.id === running.state.jobId &&
-          <span role="status">{cancel.note}</span>}
-        {preflightController && <button onClick={()=>preflightController.abort()}>取消预检</button>}
+          <span role="status">{setupDiagnostic(cancel.note)}</span>}
+        {preflightController && <button onClick={()=>preflightController.abort()}>{setupLabel("取消预检")}</button>}
         <button
           disabled={disabled || busy || !mainline || planned !== config}
           className="cc-primary"
           onClick={() => void submit("solve")}
-        >
-          开始分析并保存
-        </button>
+        >{setupLabel("开始分析并保存")}</button>
 
-        <WorkbenchGuide topic="gpu" label="求解说明" />
+        <WorkbenchGuide topic="gpu" label={setupLabel("求解说明")} />
       </div>
       {plan && (
         <dl className="resource-plan">
-          <dt>预检训练存储</dt>
-          <dd>{plan.precision ? precisionLabel[plan.precision.mode] : "回执未提供"}</dd>
+          <dt>{setupLabel("预检训练存储")}</dt>
+          <dd>{plan.precision ? setupDiagnostic(precisionLabel[plan.precision.mode]) : setupLabel("回执未提供")}</dd>
           {plan.precision?.stateBytes !== undefined && <>
-            <dt>常驻训练表</dt>
+            <dt>{setupLabel("常驻训练表")}</dt>
             <dd title={plan.precision.stateBytes.toLocaleString() + " B"}>{size(plan.precision.stateBytes)}</dd>
           </>}
-          <dt>公共节点</dt>
+          <dt>{setupLabel("公共节点")}</dt>
           <dd>{plan.nodes.toLocaleString()}</dd>
-          <dt>{directFull ? "预计 Full 大小" : "预计策略大小"}</dt>
+          <dt>{directFull ? setupLabel("预计 Full 大小") : setupLabel("预计策略大小")}</dt>
           <dd>{size(plan.archiveBytes)}</dd>
         </dl>
       )}
       {plan && (
-        <table className={s.resources} aria-label="GPU 预检资源">
+        <table className={s.resources} aria-label={setupLabel("GPU 预检资源")}>
           <thead>
-            <tr><th scope="col">资源</th><th scope="col">需要</th><th scope="col">可用 / 上限</th><th scope="col">结果</th></tr>
+            <tr><th scope="col">{setupLabel("资源")}</th><th scope="col">{setupLabel("需要")}</th><th scope="col">{setupLabel("可用 / 上限")}</th><th scope="col">{setupLabel("结果")}</th></tr>
           </thead>
           <tbody>
             {plan.resources.map(({ kind, requiredBytes, availableBytes }) => {
               const blocked = requiredBytes > availableBytes;
               return (
                 <tr key={kind} data-blocked={blocked}>
-                  <th scope="row">{resourceLabel[kind]}</th>
+                  <th scope="row">{resourceLabel()[kind]}</th>
                   <td title={requiredBytes.toLocaleString() + " B"}>{size(requiredBytes)}</td>
                   <td title={availableBytes.toLocaleString() + " B"}>{size(availableBytes)}</td>
-                  <td>{blocked ? "不足" : "通过"}</td>
+                  <td>{blocked ? setupLabel("不足") : setupLabel("通过")}</td>
                 </tr>
               );
             })}
@@ -423,35 +403,32 @@ export function ResidentFlopPanel({
         (row) => (row.kind === "commit" || row.kind === "encoding") &&
           row.requiredBytes > row.availableBytes,
       ) && (
-        <p role="alert">引擎曾因编码内存不足拒绝，本次复测已恢复。请重新预检。</p>
+        <p role="alert">{setupLabel("引擎曾因编码内存不足拒绝，本次复测已恢复。请重新预检。")}</p>
       )}
       {plan?.handSharing && dcfr && (
-        <small>私牌共享与到达缓冲节省 {plan.layoutSavedMiB.toFixed(1)} MiB</small>
+        <small>{setupLabel("私牌共享与到达缓冲节省 ")}{plan.layoutSavedMiB.toFixed(1)} MiB</small>
       )}
       {message && (
         <strong
           role="status"
           className={planned === config ? "plan-ok" : undefined}
         >
-          {message}
+          {setupDiagnostic(message)}
         </strong>
       )}
       {recovery && <div className={s.actions}>
         <button disabled={disabled || busy} onClick={() => void retrySaved(recovery)}>
-          {recovery.status === "registered-open-failed" ? "打开已保存研究" : "从原始策略重试转存"}
+          {recovery.status === "registered-open-failed" ? setupLabel("打开已保存研究") : setupLabel("从原始策略重试转存")}
         </button>
-        <small>原策略 {recovery.source.manifest.slice(0,12)} · 也可从研究库恢复</small>
+        <small>{setupLabel("原策略 ")}{recovery.source.manifest.slice(0,12)}{setupLabel(" · 也可从研究库恢复")}</small>
       </div>}
       {running && (
         <ResidentProgressPanel {...running} directFull={directFull} />
       )}
       <details>
-        <summary>计算条件与质量</summary>
-        <p>
-          翻牌起算 · 无抽水 · 每街最多 4 次普通加注，首次下注不计。跟平后 SPR ≤ 1.5
-          时额外允许全下。GPU 检查值不能独立证明收敛。
-        </p>
-        {mainline && <p>DCFR 保留 FP32 运算与翻牌训练表，仅转牌、河牌的遗憾值和累计策略权重用 E6M9 存储。CFR+ 的训练表各街均为 FP32。此选择同时改变算法，不是独立精度开关。训练存储不等于存档格式，也不保证特定 EV 误差。</p>}
+        <summary>{setupLabel("计算条件与质量")}</summary>
+        <p>{setupLabel("翻牌起算 · 无抽水 · 每街最多 4 次普通加注，首次下注不计。跟平后 SPR ≤ 1.5 时额外允许全下。GPU 检查值不能独立证明收敛。")}</p>
+        {mainline && <p>{setupLabel("DCFR 保留 FP32 运算与翻牌训练表，仅转牌、河牌的遗憾值和累计策略权重用 E6M9 存储。CFR+ 的训练表各街均为 FP32。此选择同时改变算法，不是独立精度开关。训练存储不等于存档格式，也不保证特定 EV 误差。")}</p>}
       </details>
     </section>
   );
