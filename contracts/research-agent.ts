@@ -169,6 +169,10 @@ export const traceEvent = z.strictObject({
       id: z.string().regex(/^[a-z][a-z0-9-]{0,63}$/),
       catalogVersion: z.string().min(1).max(160),
       sourceVersion: z.string().min(1).max(160),
+      entrySha256: z
+        .string()
+        .regex(/^[0-9a-f]{64}$/)
+        .optional(),
     })
     .array()
     .max(6)

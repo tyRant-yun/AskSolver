@@ -261,15 +261,15 @@ test("actual long-conversation failure: explicit local theory triggers real retr
         ["theory.search", "ok"],
       ],
     );
-    assert.match(out.answer, /mixed-support@asksolver-theory\/1/);
-    assert.match(out.answer, /global-error@asksolver-theory\/1/);
+    assert.match(out.answer, /mixed-support@asksolver-theory\/2/);
+    assert.match(out.answer, /global-error@asksolver-theory\/2/);
     assert.match(out.answer, /非本档求解实测/);
     assert.ok(
       out.trace?.events.some((e) =>
         e.knowledgeRefs?.some(
           (r) =>
             r.id === "mixed-support" &&
-            r.catalogVersion === "asksolver-theory/1",
+            r.catalogVersion === "asksolver-theory/2",
         ),
       ),
     );
@@ -348,7 +348,7 @@ test("read permission, absent search term and ordinary non-explicit questions re
     ok: true,
     data: {
       kind: "teaching-reference-search",
-      catalogVersion: "asksolver-theory/1",
+      catalogVersion: "asksolver-theory/2",
       status: "not-found",
       results: [],
     },
@@ -392,7 +392,21 @@ test("actual local product HTTP research entry persists SQLite and requires a se
     assert.equal(got.status, 200);
     const result = (await got.json()) as { ok: boolean; data: unknown };
     assert.ok(result.ok);
-    assert.equal(knowledgeReference.parse(result.data).id, "mixing");
+    const active = knowledgeReference.parse(result.data);
+    assert.equal(active.id, "mixing");
+    const historical = await call(
+      "theory.search",
+      { reference: { id: "mixing", catalogVersion: "asksolver-theory/1" } },
+      session.token,
+    );
+    const archived = (await historical.json()) as {
+      ok: boolean;
+      data: unknown;
+    };
+    assert.ok(archived.ok);
+    const old = knowledgeMatches.parse(archived.data).results[0];
+    assert.equal(old.catalogVersion, "asksolver-theory/1");
+    assert.notEqual(old.limit, active.limit);
     const search = await call(
       "theory.search",
       { topic: "mixing", query: "混合" },
@@ -454,6 +468,22 @@ test("actual local product HTTP research entry persists SQLite and requires a se
           .parse(data.data)
           .results.some((r) => r.id === "mixed-support"),
       );
+      const reference = await client.callTool({
+        name: "theory_search",
+        arguments: {
+          reference: {
+            id: old.id,
+            catalogVersion: old.catalogVersion,
+            entrySha256: old.entrySha256,
+          },
+        },
+      });
+      const exact = reference.structuredContent as {
+        ok: boolean;
+        data: unknown;
+      };
+      assert.ok(exact.ok);
+      assert.deepEqual(knowledgeMatches.parse(exact.data).results, [old]);
     } finally {
       await client.close();
     }
@@ -463,7 +493,7 @@ test("actual local product HTTP research entry persists SQLite and requires a se
     else process.env.ASKSOLVER_RESEARCH_FILE = previous;
   }
   const repo = theoryRepository(join(dir, "research-knowledge.sqlite"));
-  assert.equal(repo.lookup("mixing").catalogVersion, "asksolver-theory/1");
+  assert.equal(repo.lookup("mixing").catalogVersion, "asksolver-theory/2");
   repo.close();
 });
 
@@ -524,7 +554,7 @@ test("explicit theory retrieval works in read-only tutor and host-only post-solv
         });
       },
     );
-    assert.match(answer, /mixed-support@asksolver-theory\/1/);
+    assert.match(answer, /mixed-support@asksolver-theory\/2/);
     const ask = tutor(
       async () => ({
         facts: {
@@ -565,7 +595,7 @@ test("explicit theory retrieval works in read-only tutor and host-only post-solv
       new AbortController().signal,
     );
     assert.ok(result.ok && "answer" in result);
-    assert.match(result.answer ?? "", /mixed-support@asksolver-theory\/1/);
+    assert.match(result.answer ?? "", /mixed-support@asksolver-theory\/2/);
     assert.equal(count, 2);
   } finally {
     repo.close();
@@ -705,7 +735,7 @@ test("BB77 continuous turn routing retrieves real SQLite teaching evidence once 
             ?.flatMap((x) => x.knowledgeRefs ?? [])
             .some((r) => r.id === "mixed-support"),
         );
-        assert.match(out.answer, /global-error@asksolver-theory\/1/);
+        assert.match(out.answer, /global-error@asksolver-theory\/2/);
       } else assert.doesNotMatch(out.answer, /本机教学参考/);
       history.push({ question, answer: out.answer, context: out.context });
     }

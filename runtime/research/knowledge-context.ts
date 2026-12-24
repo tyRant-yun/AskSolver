@@ -163,8 +163,10 @@ export function knowledgeContext(question: string, context: Context = {}) {
         ? search.data.results
         : [];
     if (!rows.length) incomplete = true;
-    for (const r of rows)
-      if (refs.size < 6 || refs.has(r.id)) refs.set(r.id, r);
+    for (const r of rows) {
+      const identity = r.catalogVersion + "/" + r.id;
+      if (refs.size < 6 || refs.has(identity)) refs.set(identity, r);
+    }
   }
   async function prefetch(call: KnowledgeCall) {
     if (!requested) return;
