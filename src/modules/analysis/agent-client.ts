@@ -12,6 +12,8 @@ import {
 import { connectAnalysis } from "./client";
 import { target, type PresentationCommand } from "./presentation";
 import type { Focus } from "./research-focus";
+import { operations } from "../../../contracts/research";
+import { matchesLocatedFocus } from "./evidence-target";
 
 export type Display = {
   current: () => Focus | null;
@@ -61,24 +63,25 @@ export async function locate(
   display: Display,
   signal: AbortSignal,
 ) {
+  const request = operations["view.show"].parse(targetNode);
   const before = display.current();
   const command = target.parse(
-    await control({ action: "locate", target: targetNode }),
+    await control({ action: "locate", target: request }),
   );
   signal.throwIfAborted();
+  if (
+    command.study !== "study-" + request.studyId ||
+    command.panel !== request.panel ||
+    (request.seat !== undefined && command.seat !== request.seat) ||
+    (request.combo &&
+      command.combo?.match(/../g)?.sort().join("") !==
+        request.combo.match(/../g)?.sort().join(""))
+  )
+    throw Error("返回的研究画面与请求不符。");
   if (JSON.stringify(before) !== JSON.stringify(display.current()))
     throw Error("画面已切换，请重新定位。");
   const shown = await display.show(command, signal);
-  if (
-    !shown ||
-    shown.studyId !== command.study.slice(6) ||
-    shown.path.join(".") !== command.initialPath ||
-    shown.panel !== command.panel ||
-    (command.seat !== undefined && shown.seat !== command.seat) ||
-    (command.combo &&
-      shown.combo?.match(/../g)?.sort().join("") !==
-        command.combo.match(/../g)?.sort().join(""))
-  )
+  if (!matchesLocatedFocus(shown, command, request.path))
     throw Error("未确认目标画面，请重试。");
 }
 export async function confirmAgent(id: string, acceptDecoded: boolean) {

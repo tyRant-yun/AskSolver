@@ -4,6 +4,7 @@ import { type Display, locate } from "./agent-client";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import { type Focus } from "./research-focus";
 import { comboKey } from "./workbench-data";
+import { evidenceTarget } from "./evidence-target";
 import { CardText } from "./AgentCards";
 import {
   lockAction,
@@ -253,15 +254,8 @@ export function AgentEvidence({
         (v.kind === "range" ||
           !v.combo ||
           (!!focus.combo && comboKey(focus.combo) === comboKey(v.combo)))));
-  const targetPanel =
-    v.kind === "strategy"
-      ? v.parts
-        ? "ev"
-        : "strategy"
-      : v.kind === "chance"
-        ? "report"
-        : undefined;
-  const shown = matched && !!focus && focus.panel === targetPanel;
+  const target = evidenceTarget(v);
+  const shown = matched && !!focus && focus.panel === target?.panel;
   const pending = status === "正在定位…";
 
   if (v.kind === "preview")
@@ -281,26 +275,11 @@ export function AgentEvidence({
       </div>
     );
   async function show() {
-    if (v.kind === "preview" || v.kind === "range" || waiting.current || shown)
-      return;
+    if (!target || waiting.current || shown) return;
     say("正在定位…");
     const c = (waiting.current = new AbortController());
     try {
-      await locate(
-        {
-          studyId: v.studyId,
-          path: v.path,
-          ...(v.kind === "strategy"
-            ? {
-                seat: v.seat,
-                combo: v.combo,
-                panel: v.parts ? "ev" : "strategy",
-              }
-            : { panel: "report" }),
-        },
-        display,
-        c.signal,
-      );
+      await locate(target, display, c.signal);
       say("已在工作台打开");
     } catch (e) {
       if (!c.signal.aborted) say(e instanceof Error ? e.message : "无法展示");
@@ -369,10 +348,13 @@ export function AgentEvidence({
           本机档案 · {v.studyId.slice(0, 8)} ·{" "}
           {v.path.length ? "第 " + v.path.length + " 步" : "根节点"}
         </span>
-        {v.kind !== "range" && (
+        {target && (
           <button disabled={disabled || pending || shown} onClick={show}>
             {pending ? "正在定位…" : shown ? "已定位" : "在工作台查看 ↗"}
           </button>
+        )}
+        {v.kind === "range" && !target && (
+          <small>当前仅提供该席位的范围证据；未确认可定位的行动席矩阵。</small>
         )}
         {v.kind === "strategy" &&
           v.combo &&

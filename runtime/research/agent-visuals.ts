@@ -112,7 +112,18 @@ export function evidenceCards() {
     const base = { studyId, path, board };
     if (op === "chance.report")
       add({ ...base, kind: "chance", cards: result?.cards });
-    if (op === "range.report") add({ ...base, kind: "range", seat, classes });
+    if (op === "range.report")
+      add({
+        ...base,
+        kind: "range",
+        seat,
+        classes,
+        matrixAvailable:
+          seat === actor &&
+          absoluteReach > 0 &&
+          !!frequencies &&
+          actions.length > 0,
+      });
     if (!absoluteReach || actor === null || !frequencies || !actions.length)
       return;
     if (op === "node.inspect")
