@@ -1589,3 +1589,77 @@ browserTest(
     }
   },
 );
+
+browserTest("compact assistant prompt suggestions are local editable starters and contextual follow-ups", async ({ page }, testInfo) => {
+  browserTest.skip(process.env.VITE_COMPACT_TRIAL !== "1", "Requires production compact desktop build");
+  let requests = 0;
+  let release!: () => void;
+  const pending = new Promise<void>(done => { release = done; });
+  await page.route("**/api/research/agent", async route => {
+    const body = route.request().postDataJSON();
+    if (body.action) return route.continue();
+    requests++;
+    await pending;
+    await route.fulfill({ contentType: "application/x-ndjson", body: JSON.stringify({
+      type: "done", result: { answer: "这是本机建议问题验收夹具。", context: "非真实模型预测" },
+    }) + "\n" });
+  });
+  const button = (name: string) => page.getByRole("button", {name, exact:true});
+  const panel = page.locator("#rl-research-assistant");
+  const input = page.getByRole("textbox", {name:"研究问题", exact:true});
+  const suggestions = page.getByRole("region", {name:"建议问题", exact:true});
+  await page.setViewportSize({width:1600,height:1000});
+  await page.goto("/solver/real?new=1");
+  await button("AI 研究助手").click();
+  await button("模型设置").click();
+  await page.getByLabel("模型配置", {exact:true}).selectOption("");
+  await page.getByLabel("服务商", {exact:true}).selectOption("compatible");
+  await page.locator(".rl-profile-fields input[maxlength='128']").fill("scripted-prompts");
+  await page.locator(".rl-agent-profiles input[type=url]").fill("http://127.0.0.1:61236/chat/completions");
+  await button("返回问答").click();
+  await expect(suggestions).toHaveAttribute("data-suggestions","starter");
+  await expect(suggestions.getByRole("button", {name:"从本机解库挑一手",exact:true})).toBeVisible();
+  await panel.screenshot({path:testInfo.outputPath("suggest-starter.png")});
+  await suggestions.getByRole("button",{name:"从本机解库挑一手",exact:true}).press("Enter");
+  await expect(input).toHaveValue("本机有哪些研究档案可以学习？先列出来，由我选择一手。");
+  expect(requests).toBe(0);
+  await input.fill("My own English draft");
+  await expect(suggestions).toHaveCount(0);
+  await expect(input).toHaveValue("My own English draft");
+  await input.fill("我自己写的中文问题");
+  await expect(suggestions).toHaveCount(0);
+  await expect(input).toHaveValue("我自己写的中文问题");
+  await input.dispatchEvent("compositionstart", {data:"wei"});
+  await input.fill("为什么同一手牌");
+  await expect(suggestions).toHaveCount(0);
+  await input.dispatchEvent("compositionend", {data:"为什么同一手牌"});
+  await expect(suggestions).toHaveAttribute("data-suggestions","prefix");
+  await suggestions.getByRole("button",{name:"为什么会混合策略？",exact:true}).click();
+  await expect(input).toHaveValue("为什么同一手牌有时下注、有时过牌？用德州理论讲讲判断思路。");
+  expect(requests).toBe(0);
+  await input.fill("为什么同一手牌");
+  await input.press("Escape");
+  await expect(panel).toHaveAttribute("data-open","true");
+  await expect(suggestions).toHaveCount(0);
+  await expect(input).toHaveValue("为什么同一手牌");
+
+  await input.fill("我自己问一个问题");
+  await input.press("Enter");
+  await expect.poll(() => requests).toBe(1);
+  await expect(suggestions).toHaveCount(0);
+  release();
+  await expect(page.getByText("这是本机建议问题验收夹具。",{exact:true})).toBeVisible();
+  await expect(suggestions).toHaveAttribute("data-suggestions","followup");
+  await page.setViewportSize({width:390,height:844});
+  await panel.screenshot({path:testInfo.outputPath("suggest-followup.png")});
+  expect(await panel.evaluate(el => el.scrollWidth <= el.clientWidth+1)).toBeTruthy();
+  await suggestions.getByRole("button",{name:"下一步怎么研究？",exact:true}).press("Enter");
+  await expect(input).toHaveValue("接下来我应该研究什么，才能把刚才的思路验证清楚？");
+  expect(requests).toBe(1);
+  await expect(page.getByText(/我自己问一个问题.*已保存/)).toBeVisible();
+  await button("会话与记忆").click();
+  await button("新建会话").click();
+  await expect(suggestions).toHaveAttribute("data-suggestions","starter");
+  await expect(input).toHaveValue("");
+  expect(requests).toBe(1);
+});

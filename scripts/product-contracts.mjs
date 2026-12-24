@@ -39,6 +39,8 @@ export const contracts = {
       "OpenAI receives current evidence, refuses invented writes, and forwards validated proposal requests only",
     "tests/solver/provider-stream.test.ts":
       "DeepSeek SSE reconstructs UTF-8 text, private reasoning, split tools and actual usage without exposing reasoning",
+    "tests/solver/agent-suggestions.test.ts":
+      "prompt suggestions use only the current verified board and action evidence, never stale or unavailable combinations",
     "tests/solver/agent-evidence.test.ts":
       "failed explicit query never inserts the previous current-workspace card as fallback",
     "tests/solver/agent-presentation.test.ts":

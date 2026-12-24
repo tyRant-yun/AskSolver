@@ -5,6 +5,12 @@ import { AgentResult } from "./AgentResult";
 import { AgentActivity } from "./AgentActivity";
 import { AgentLatency } from "./AgentLatency";
 import { ChatReasoning } from "./ChatReasoning";
+import { PromptSuggestions } from "./PromptSuggestions";
+import {
+  suggestedPrompts,
+  visibleSuggestions,
+  type SuggestionFacts,
+} from "./prompt-suggestions";
 import type { CardSelection } from "../../../contracts/research-agent";
 import { replan } from "./agent-client";
 import {
@@ -78,6 +84,7 @@ type Props = {
   toggle: () => void;
   notice: string;
   cards?: string[];
+  suggestionFacts?: SuggestionFacts;
   destination: string;
   active: boolean;
   focus: Focus | null;
@@ -96,6 +103,7 @@ export function AgentThread({
   toggle,
   notice,
   cards,
+  suggestionFacts,
   destination,
   active,
   focus,
@@ -112,6 +120,8 @@ export function AgentThread({
   const [tools, openTools] = useState(false);
   const [revising, revise] = useState(false);
   const [draft, setDraft] = useState("");
+  const [composing, setComposing] = useState(false);
+  const [dismissedSuggestions, dismissSuggestions] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
   const [nodeOnly, showNode] = useState(false);
   const scope = notebookScope(config);
@@ -222,6 +232,56 @@ export function AgentThread({
       ].join(" · ")
     : "";
   const factsVisible = !!focus && (!latest || nodeOnly);
+  const suggestionKey = JSON.stringify([
+    chatId ?? temporaryId,
+    focus,
+    attachment,
+    latest?.id,
+    !!latest?.outcome,
+    !!suggestionFacts,
+  ]);
+  const candidates =
+    !busy &&
+    !managing &&
+    !picking &&
+    !tools &&
+    !composing &&
+    (!latest || (!!latest.outcome && !latest.outcome.proposal)) &&
+    dismissedSuggestions !== suggestionKey
+      ? visibleSuggestions(
+          suggestedPrompts({
+            focus,
+            facts: suggestionFacts,
+            attachment,
+            previous: latest?.outcome
+              ? { question: latest.question, outcome: latest.outcome }
+              : undefined,
+          }),
+          draft,
+        )
+      : [];
+  const starterInScreen = !focus && !latest && !attachment;
+  function dismissPromptSuggestions() {
+    dismissSuggestions(suggestionKey);
+    input.current?.focus();
+  }
+  function fillSuggestion(prompt: string) {
+    if (
+      pending.current ||
+      composing ||
+      (draft.trim() && !prompt.startsWith(draft))
+    )
+      return;
+    edit(prompt);
+  }
+  const suggestionChips = (
+    <PromptSuggestions
+      items={candidates}
+      mode={draft.trim() ? "prefix" : latest ? "followup" : "starter"}
+      fill={fillSuggestion}
+      dismiss={dismissPromptSuggestions}
+    />
+  );
 
   useLayoutEffect(
     () => () => {
@@ -551,14 +611,7 @@ export function AgentThread({
               从解库接着研究，或选好手牌与公共牌，规划新的行动树。
             </div>
             <button onClick={() => pick(true)}>♠　选牌提问</button>
-            <button
-              onClick={() =>
-                edit("请查找本机已有的研究档案，选一手展示并讲解根节点策略。")
-              }
-            >
-              ↗　从本机解库开始
-            </button>
-            <button onClick={() => edit(prompts[5][1])}>＋　规划新求解</button>
+            {starterInScreen && suggestionChips}
           </div>
         )}
         {turns.map(
@@ -789,16 +842,31 @@ export function AgentThread({
             </button>
           </div>
         )}
+        {!starterInScreen && suggestionChips}
         <textarea
           aria-label="研究问题"
           maxLength={2000}
           value={draft}
           ref={input}
           onChange={(e) => setDraft(e.target.value)}
+          onCompositionStart={() => setComposing(true)}
+          onCompositionEnd={() => setComposing(false)}
           onKeyDown={(e) => {
+            if (
+              e.key === "Escape" &&
+              candidates.length &&
+              !composing &&
+              !e.nativeEvent.isComposing
+            ) {
+              e.preventDefault();
+              e.stopPropagation();
+              dismissPromptSuggestions();
+              return;
+            }
             if (
               e.key === "Enter" &&
               !e.shiftKey &&
+              !composing &&
               !e.nativeEvent.isComposing
             ) {
               e.preventDefault();

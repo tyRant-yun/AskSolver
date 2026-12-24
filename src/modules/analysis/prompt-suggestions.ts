@@ -1,0 +1,278 @@
+import type { z } from "zod";
+import type { tutorReply } from "../../../contracts/research-tutor";
+import type { CardSelection, Outcome } from "../../../contracts/research-agent";
+import type { Focus } from "./research-focus";
+import { cardName } from "./archive-display";
+
+export type PromptSuggestion = { id: string; label: string; prompt: string };
+type Facts = Extract<z.infer<typeof tutorReply>, { ok: true }>["facts"];
+export type SuggestionFacts = Pick<
+  Facts,
+  "board" | "actor" | "actions" | "frequencies" | "hand" | "combo"
+>;
+
+type Context = {
+  focus: Focus | null;
+  facts?: SuggestionFacts;
+  attachment?: CardSelection;
+  previous?: { question: string; outcome?: Outcome };
+};
+const cardPattern = /^[AKQJT2-9][cdhs]$/;
+const finite = (x: unknown): x is number =>
+  typeof x === "number" && Number.isFinite(x);
+const positive = (x: unknown) => finite(x) && x > 1e-6;
+const moves = (values?: number[] | null) =>
+  (values ?? []).filter(positive).length;
+const questionText = (s: string) =>
+  s
+    .trim()
+    .replace(/[？?。！!，,\s]+/g, "")
+    .toLowerCase();
+
+function chancePair(focus: Focus, board: string[], outcome?: Outcome) {
+  if (!outcome?.trace) return;
+  const visual = outcome.visuals?.find(
+    (v) =>
+      v.kind === "chance" &&
+      v.studyId === focus.studyId &&
+      JSON.stringify(v.board) === JSON.stringify(board) &&
+      JSON.stringify(v.path) === JSON.stringify(focus.path) &&
+      outcome.trace?.events.some(
+        (event) =>
+          event.status === "ok" &&
+          event.operation === "chance.report" &&
+          !!event.receiptSha256 &&
+          event.references.some(
+            (ref) =>
+              ref.studyId === focus.studyId &&
+              JSON.stringify(ref.path) === JSON.stringify(focus.path),
+          ),
+      ),
+  );
+  if (visual?.kind !== "chance") return;
+  const cards = visual.cards
+    .filter((c) => cardPattern.test(c.card) && finite(c.probability))
+    .sort((a, b) => b.probability! - a.probability!);
+  const high = cards[0],
+    low = cards.at(-1);
+  if (
+    high &&
+    low &&
+    high.card !== low.card &&
+    high.probability! - low.probability! > 1e-5
+  )
+    return [cardName(high.card), cardName(low.card)] as const;
+}
+
+// Local, bounded recommendations. Facts must be supplied from the currently
+// verified workbench snapshot; model prose never authorizes an inferred read.
+export function suggestedPrompts({
+  focus,
+  facts,
+  attachment,
+  previous,
+}: Context): PromptSuggestion[] {
+  const result: PromptSuggestion[] = [];
+  const add = (id: string, label: string, prompt: string) => {
+    if (
+      !result.some((p) => p.id === id) &&
+      questionText(previous?.question ?? "") !== questionText(prompt)
+    )
+      result.push({ id, label, prompt });
+  };
+  if (attachment) {
+    add(
+      "confirm-spot",
+      "先把牌局情景确定好",
+      "我已经选了牌，先和我确认位置、翻前行动、双方范围、底池和有效后手，再分析这个局面。",
+    );
+    add(
+      "choose-range",
+      "双方范围该怎么设？",
+      "如何为我选的牌局设置双方范围？先问我还缺哪些翻前信息。",
+    );
+    return result;
+  }
+  if (!focus) {
+    if (previous?.outcome) {
+      add(
+        "next-study",
+        "下一步怎么研究？",
+        "接下来我应该研究什么，才能把刚才的思路验证清楚？",
+      );
+      add(
+        "limits",
+        "这个结论有什么限制？",
+        "刚才的结论在什么条件下成立？有哪些情况需要重新验证？",
+      );
+    } else {
+      add(
+        "find-study",
+        "从本机解库挑一手",
+        "本机有哪些研究档案可以学习？先列出来，由我选择一手。",
+      );
+      add(
+        "size-theory",
+        "如何选择下注尺度？",
+        "翻后一般为什么会选择不同大小的下注？从牌面结构和双方范围讲讲。",
+      );
+      add(
+        "mix-theory",
+        "为什么会混合策略？",
+        "为什么同一手牌有时下注、有时过牌？用德州理论讲讲判断思路。",
+      );
+    }
+    return result;
+  }
+  if (
+    !facts ||
+    facts.board.length < 3 ||
+    facts.board.length > 5 ||
+    !facts.board.every((c) => cardPattern.test(c))
+  ) {
+    add(
+      "verify-node",
+      "先弄清当前局面",
+      "帮我核对当前节点的牌面、双方范围和行动线，看看已经有哪些可以分析的数据。",
+    );
+    add(
+      "study-path",
+      "这里该怎么研究？",
+      "这个局面我该从哪里开始分析？如果数据缺失，先告诉我。",
+    );
+    return result;
+  }
+  const street =
+    facts.board.length === 3
+      ? "翻牌"
+      : facts.board.length === 4
+        ? "转牌"
+        : "河牌";
+  const board = facts.board.map(cardName).join(" ");
+  const current = "在 " + board + " " + street + "当前这条行动线上";
+  const isActing = facts.actor === focus.seat;
+  const combo =
+    isActing &&
+    focus.combo &&
+    facts.combo &&
+    !facts.combo.blocked &&
+    positive(facts.combo.jointMass) &&
+    moves(facts.combo.strategy)
+      ? focus.combo.match(/../g)?.map(cardName).join("")
+      : undefined;
+  const sizeCount = new Set(
+    facts.actions.filter((a) => /^(?:bet-to:|Bet\()/i.test(a)),
+  ).size;
+  const bothSizes = sizeCount >= 2;
+  const hasCheck = facts.actions.some((a) => a.toLowerCase() === "check");
+  const hasBet = sizeCount > 0;
+  const prev = previous?.question ?? "";
+  const pair = chancePair(focus, facts.board, previous?.outcome);
+  if (pair && facts.board.length < 5) {
+    add(
+      "chance-pair",
+      "这两张公共牌有什么不同？",
+      "为什么 " +
+        pair[0] +
+        " 和 " +
+        pair[1] +
+        " 在这条行动线上的出张概率不同？双方到达范围有什么影响？",
+    );
+  }
+  if (combo) {
+    const mixed = moves(facts.combo?.strategy) >= 2;
+    if (!(mixed && /混合|混频/.test(prev)))
+      add(
+        "combo-motive",
+        combo + (mixed ? " 为什么混合？" : " 为什么这样打？"),
+        current +
+          "，我拿 " +
+          combo +
+          (mixed ? " 为什么会混合这几个动作？" : " 为什么主要选择这种打法？"),
+      );
+    if (
+      (facts.combo?.actionEv ?? []).filter(finite).length >= 2 &&
+      !/EV.*差|差.*EV/.test(prev)
+    )
+      add(
+        "combo-ev",
+        "几个动作 EV 差多少？",
+        "我拿 " +
+          combo +
+          " 时，不同动作的 EV 差多少？接近的 EV 是否就意味着可以简化成一个动作？",
+      );
+  }
+  if (
+    facts.actor !== null &&
+    facts.actions.length &&
+    facts.frequencies?.some(positive)
+  ) {
+    if (bothSizes && !/大小注|下注尺度/.test(prev))
+      add(
+        "size-roles",
+        "大小注的分工是什么？",
+        current +
+          "，为什么有大小不同的下注？哪些牌更倾向于小注，哪些更适合大注？",
+      );
+    else if (hasCheck && hasBet && !/过牌.*下注|下注.*过牌/.test(prev))
+      add(
+        "check-bet",
+        "哪些牌更愿意过牌？",
+        current + "，哪些牌倾向过牌，哪些更愿意下注？为什么？",
+      );
+    else if (!combo)
+      add(
+        "action-motive",
+        "为什么这样分配动作？",
+        current + "，行动方为什么会选择这些动作？哪些牌型影响最大？",
+      );
+  }
+  if (
+    isActing &&
+    !combo &&
+    focus.hand &&
+    facts.hand &&
+    positive(facts.hand.jointMass) &&
+    moves(facts.hand.frequencies)
+  )
+    add(
+      "suit-compare",
+      "同牌类花色有何差异？",
+      "当前节点的 " +
+        focus.hand +
+        " 不同花色组合打法有什么差异？阻挡和后门牌会怎么影响选择？",
+    );
+  if (
+    facts.board.length < 5 &&
+    facts.actor !== null &&
+    !/下一街|转牌|河牌出张/.test(prev)
+  ) {
+    const next = facts.board.length === 3 ? "转牌" : "河牌";
+    add(
+      "next-street",
+      "哪些" + next + "值得关注？",
+      "如果这条行动线继续到" +
+        next +
+        "，哪些出张会改变双方策略？先看本档能否提供后续数据。",
+    );
+  }
+  if (result.length === 0)
+    add(
+      "check-context",
+      "这个节点还能看什么？",
+      "当前节点有哪些可用数据？帮我选择一个适合继续分析的问题。",
+    );
+  const nextStreet = result.find((p) => p.id === "next-street");
+  return nextStreet && result.indexOf(nextStreet) >= 3
+    ? [...result.slice(0, 2), nextStreet]
+    : result.slice(0, 3);
+}
+
+// Typeahead is an explicit completion button only, never inline replacement.
+export function visibleSuggestions(items: PromptSuggestion[], draft: string) {
+  if (!draft.trim()) return items;
+  if (draft.length < 2 || draft.includes("\n")) return [];
+  return items.filter(
+    (p) => p.prompt.startsWith(draft) && p.prompt.length > draft.length,
+  );
+}
