@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { residentApi, retainResidentCandidate, finishResidentPublication } from "../../runtime/engines/resident-flop.ts";
+import { residentApi, retainResidentCandidate, finishResidentPublication, requiresPortableStudy } from "../../runtime/engines/resident-flop.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 
 function fixture(t: TestContext){
@@ -68,4 +68,15 @@ test("wrong frozen input and missing strategy cannot masquerade as a recoverable
   assert.deepEqual(await api({op:"catalog"}),[]);
   assert(!existsSync(join(dir,"receipt.json")));
   assert(existsSync(join(dir,"pending-receipt.json")));
+});
+
+test("raw-policy portability respects exact previous released producer identities without changing them",()=>{
+  for(const build of [
+    "02cbc243ff98b1346e142af1f9a30498a7d3742e7ec8cdeacfc87aa05b4fd704",
+    "6a7b227fa30a09efe918f61d1e2779ced320ded27ec9a8e4b1ba4450c172d9af",
+    "80ac460b47822cf00ba2d0d97e1baa1144abef57dd0f21440b84b772efaacf0a",
+    "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949"
+  ])assert.equal(requiresPortableStudy(build),false);
+  assert.equal(requiresPortableStudy("62dc6f47c56c423a24356700e0a183078fed2b3ebf077fb69eca986a9e05ed9d"),true);
+  assert.equal(requiresPortableStudy("e".repeat(64)),true);
 });

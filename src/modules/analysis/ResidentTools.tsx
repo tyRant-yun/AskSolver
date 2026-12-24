@@ -85,7 +85,7 @@ export function ResidentTools({
         修改局面
       </button>
       <button disabled={disabled || busy} onClick={() => show("save")}>
-        保存研究
+        {view.rawStrategyOnly?"保存策略笔记":"保存研究"}
       </button>
       <button disabled={disabled || busy} onClick={() => show("more")}>
         更多
@@ -94,7 +94,7 @@ export function ResidentTools({
         <Dialog
           title={
             mode === "save"
-              ? "保存 GPU 研究"
+              ? view.rawStrategyOnly ? "保存 GPU 策略源" : "保存 GPU 研究"
               : mode === "open"
                 ? "打开研究"
                 : "GPU 研究工具"
@@ -136,7 +136,7 @@ export function ResidentTools({
                         manifest,
                         view: { name, note, ...current },
                       });
-                      return "已保存研究、笔记和当前位置";
+                      return view.rawStrategyOnly?"已保存策略笔记和当前位置":"已保存研究、笔记和当前位置";
                     })
                   }
                 >
@@ -161,6 +161,7 @@ export function ResidentTools({
                   </p>
                   <small>存档 {id}</small>
                 </section>
+                {view.rawStrategyOnly&&!view.evaluation?.studyDigest&&<small>原始策略绑定新版 GPU；回退旧版前可生成完整研究，无需重新训练。</small>}
                 {view.evaluation?.studyDigest && (
                   <a href={"/solver/real?offlineProfile=solutions&offlineStudy=study-" + view.evaluation.studyDigest}>
                     打开整树研究档
@@ -191,11 +192,11 @@ export function ResidentTools({
                         folder: string;
                         bytes: number;
                       }>({ op: "export", id, manifest });
-                      return "研究已导出到 " + data.folder;
+                      return (view.rawStrategyOnly?"策略源已导出到 ":"研究已导出到 ") + data.folder;
                     })
                   }
                 >
-                  导出研究到本地工作区
+                  {view.rawStrategyOnly?"导出策略源到本地工作区":"导出研究到本地工作区"}
                 </button>
                 <small>
                   包含原始策略和已生成的求值档，可能占用数 GiB 空间。

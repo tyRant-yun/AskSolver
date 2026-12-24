@@ -762,6 +762,7 @@ function summary(id: string, r: Receipt) {
     nodes: r.publicNodes,
     peak: r.memory.local_peak,
     averageStorage: r.averageStorage ?? "fp32",
+    rawStrategyOnly:requiresPortableStudy(r.buildSha256),
   };
 }
 export type ResidentView = ReturnType<typeof view>;
@@ -960,17 +961,23 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
     throw Error("CUDA_REOPEN_FAILED");
   return restored;
 }
-// Historical desktop producers with the same physical RLP reader and layout.
-// The worker must still authenticate the manifest, input and requested banks.
+// Previously shipped v0.3.3 can authenticate these exact producers. This is
+// a release compatibility classification, not permission to trust arbitrary
+// producer strings or replace the actual worker identity in a receipt.
+const v033ReadablePolicyBuilds = [
+  "02cbc243ff98b1346e142af1f9a30498a7d3742e7ec8cdeacfc87aa05b4fd704",
+  "6a7b227fa30a09efe918f61d1e2779ced320ded27ec9a8e4b1ba4450c172d9af",
+  "80ac460b47822cf00ba2d0d97e1baa1144abef57dd0f21440b84b772efaacf0a",
+  "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949",
+];
+export function requiresPortableStudy(producer:string) {
+  return !v033ReadablePolicyBuilds.includes(producer);
+}
 function canReadPolicy(install: Installation, producer: string) {
   return producer === install.buildSha256 ||
-    (install.sourceCommit === mainlineWorkerSource && [
-      "02cbc243ff98b1346e142af1f9a30498a7d3742e7ec8cdeacfc87aa05b4fd704", // shipped v0.3.3
-      "62dc6f47c56c423a24356700e0a183078fed2b3ebf077fb69eca986a9e05ed9d", // verified db2578c recovery build
-      "6a7b227fa30a09efe918f61d1e2779ced320ded27ec9a8e4b1ba4450c172d9af",
-      "80ac460b47822cf00ba2d0d97e1baa1144abef57dd0f21440b84b772efaacf0a",
-      "2a506c0a116013704933e76128f342e8c5b43d6488c0ebeaa7d64e2a2af8c949",
-    ].includes(producer));
+    (install.sourceCommit === mainlineWorkerSource &&
+      (v033ReadablePolicyBuilds.includes(producer) ||
+       producer === "62dc6f47c56c423a24356700e0a183078fed2b3ebf077fb69eca986a9e05ed9d"));
 }
 
 async function catalog(folder: string, install: Installation) {
@@ -991,7 +998,7 @@ async function catalog(folder: string, install: Installation) {
       if(recovery){
         const c=recovery.context;
         entries.push({id:entry.name,pending:true,trash:false,saved:undefined,
-          recoveryKind:recovery.kind,recoveryCode:recovery.code,archiveBytes:recovery.archiveBytes,manifest:recovery.manifestSha256,
+          rawStrategyOnly:recovery.kind==="frozen-policy",recoveryKind:recovery.kind,recoveryCode:recovery.code,archiveBytes:recovery.archiveBytes,manifest:recovery.manifestSha256,
           board:c.board,pot:c.pot,stack:c.stack,counts:c.counts,cap:Math.ceil(c.cap/MiB),
           limit:c.limit,target:c.target,rounds:0,algorithm:"DCFR",
           compatible:recovery.kind!=="quarantined-full"&&!!install.sourceCommit&&canReadPolicy(install,c.buildSha256),
@@ -1010,6 +1017,7 @@ async function catalog(folder: string, install: Installation) {
       entries.push({
         id: entry.name,
         pending,
+        rawStrategyOnly:requiresPortableStudy(r.buildSha256),
         recoveryKind: undefined as FullRecoveryRecord["kind"]|undefined,
         recoveryCode:undefined as string|undefined,archiveBytes:policy.size,
         trash: await inRecycleBin(join(folder,entry.name),r.manifestSha256),

@@ -72,6 +72,7 @@ export function ResidentFlopPanel({
         if (current) {
           setMainline(c.residentDcfr === true);
           setCanWriteFull(trial && c.residentDirectFull === true);
+          setFull(trial && c.residentDirectFull === true);
           setDcfr(c.residentDcfr === true);
         }
       })
@@ -266,13 +267,13 @@ export function ResidentFlopPanel({
               value={directFull ? "full" : "rlp"}
               onChange={(e) => setFull(e.target.value === "full")}
             >
-              <option value="rlp">保留策略源档 RLP</option>
+              <option value="rlp">仅保留原始策略 RLP</option>
               <option value="full">直接生成研究档 S3 Full</option>
             </select>
           </label>
           <small>
-            Full 直接入库。需要参考锁或 GPU 工作区时请选择
-            RLP，之后仍可生成研究档。
+            Full 直接入库并支持回退读取；RLP 适用于参考锁和 GPU 工作区，
+            可稍后生成 Full，不需重新训练。
           </small>
         </div>
       )}

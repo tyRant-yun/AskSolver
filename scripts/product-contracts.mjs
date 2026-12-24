@@ -15,6 +15,8 @@ export const contracts = {
       "the new NLHE draft 3bb/20% compiles one explicit minimum bet (cbb)",
     "tests/solver/resident-full.test.ts":
       "Full preflight keeps every resource and identifies a byte over any limit",
+    "tests/solver/resident-publication.test.ts":
+      "raw-policy portability respects exact previous released producer identities without changing them",
     "tests/solver/storage-lifecycle.test.ts":
       "unresolved journal blocks GPU Direct Full admission before worker verification or training",
     "tests/solver/gpu-admission.test.ts":
