@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyText } from "../../i18n/study-copy";
 import { formatNodePercent as percent } from "./result-display";
 import { useEffect, useId, useRef } from "react";
 import type { MouseEvent } from "react";
@@ -20,13 +22,13 @@ function comboKey(combo: string) {
 }
 
 function unavailableReason(row: ResultRow | undefined, blocked: boolean) {
-  if (blocked || row?.availability === "dead") return "与公共牌冲突";
+  if (blocked || row?.availability === "dead") return studyText("blockedByBoard");
   if (!row || row.availability === "outside-input-range")
-    return "不在输入范围中";
-  if (row.availability === "unreachable") return "当前路径不可达";
+    return studyText("outsideTheInputRange");
+  if (row.availability === "unreachable") return studyText("unreachableOnThisLine");
   if (row.availability === "not-actor" || row.availability === "not_actor")
-    return "非当前行动方";
-  if (row.availability !== "available") return "当前组合暂无可用策略";
+    return studyText("notTheActingPlayer");
+  if (row.availability !== "available") return studyText("noStrategyForThisCombo");
   return null;
 }
 
@@ -110,29 +112,24 @@ export function ComboFrequencyDialog({
       <div className={s.content}>
         <header className={s.header}>
           <div>
-            <p className={s.eyebrow}>具体花色组合</p>
-            <h2 id={headingId}>{hand} 的动作频率</h2>
+            <p className={s.eyebrow}>{studyText("suitedCombinations")}</p>
+            <h2 id={headingId}>{hand}{studyText("actionFrequencies")}</h2>
           </div>
           <button
             type="button"
             className={s.close}
             onClick={onClose}
-            aria-label="关闭组合频率弹窗"
+            aria-label={studyText("closeComboFrequencies")}
             autoFocus
-          >
-            关闭 <span aria-hidden="true">×</span>
+          >{studyText("close")}<span aria-hidden="true">×</span>
           </button>
         </header>
         <div className={s.body} aria-busy={loading && !error}>
-          <p id={descriptionId} className={s.explanation}>
-            动作频率是拿到该具体组合时的选择比例；条件占比是该组合在当前范围中的占比。
-          </p>
-          <p className={s.summary}>
-            共 {combos.length} 个理论组合 · 公共牌冲突和范围外组合也会列出
-          </p>
+          <p id={descriptionId} className={s.explanation}>{studyText("actionFrequencyIsConditionalOnHoldingThisExact")}</p>
+          <p className={s.summary}>{studyText("total")}{combos.length}{studyText("possibleCombosIncludingBlockedAndOutOfRange")}</p>
           {error ? (
             <div className={s.error} role="alert">
-              <strong>组合频率读取失败</strong>
+              <strong>{studyText("couldNotLoadComboFrequencies")}</strong>
               <p>{error}</p>
               {onRetry && (
                 <button
@@ -140,15 +137,11 @@ export function ComboFrequencyDialog({
                   className={s.inspect}
                   onClick={onRetry}
                   disabled={loading}
-                >
-                  重新读取组合频率
-                </button>
+                >{studyText("reloadComboFrequencies")}</button>
               )}
             </div>
           ) : loading ? (
-            <p className={s.loading} role="status">
-              正在读取当前节点的组合频率…
-            </p>
+            <p className={s.loading} role="status">{studyText("loadingComboFrequencies")}</p>
           ) : (
             <div className={s.grid}>
               {combos.map((combo) => {
@@ -164,21 +157,20 @@ export function ComboFrequencyDialog({
                   <section
                     key={combo}
                     className={s.combo}
-                    aria-label={`${combo} 组合频率`}
+                    aria-label={studyText("value0ComboFrequencies", combo)}
                   >
                     <div className={s.comboHeader}>
                       <ComboCards combo={combo} />
-                      <span className={s.weight}>
-                        条件占比 <b>{percent(row?.conditionalProbability)}</b>
+                      <span className={s.weight}>{studyText("conditionalShare")}<b>{percent(row?.conditionalProbability)}</b>
                       </span>
                     </div>
                     {reason ? (
-                      <p className={s.unavailable}>{reason} · 无动作频率</p>
+                      <p className={s.unavailable}>{reason}{studyText("noActionFrequencies")}</p>
                     ) : !hasAllocation ? (
                       <p className={s.unavailable}>
                         {actions.length
-                          ? "非当前行动方，暂无动作频率"
-                          : "当前节点无可用动作"}
+                          ? studyText("notTheActingSeatNoActionFrequencies")
+                          : studyText("noActionsAtThisNode")}
                       </p>
                     ) : (
                       <div className={s.frequencies}>
@@ -192,7 +184,7 @@ export function ComboFrequencyDialog({
                           return (
                             <div key={action} className={s.frequency}>
                               <span className={s.actionName}>
-                                {actionNames[index] ?? actionLabel(action)}
+                                {actionNames[index] ?? actionLabel(action, undefined, getProductLocale())}
                               </span>
                               <b>{valid ? percent(value) : "—"}</b>
                               <span className={s.track} aria-hidden="true">
@@ -215,9 +207,7 @@ export function ComboFrequencyDialog({
                         type="button"
                         className={s.inspect}
                         onClick={() => onInspect(combo)}
-                      >
-                        查看此组合EV
-                      </button>
+                      >{studyText("viewComboEv")}</button>
                     )}
                   </section>
                 );

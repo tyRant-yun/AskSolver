@@ -1,3 +1,4 @@
+import { aiUi } from "../../i18n/ai-messages";
 import { useState, useRef, useEffect, Fragment } from "react";
 import { Card } from "../../shared/ui";
 import {
@@ -5,7 +6,12 @@ import {
   type CardSelection,
 } from "../../../contracts/research-agent";
 
-const suitNames = { s: "黑桃", h: "红桃", d: "方块", c: "梅花" };
+const getSuitNames = () => ({
+  s: aiUi("黑桃"),
+  h: aiUi("红桃"),
+  d: aiUi("方块"),
+  c: aiUi("梅花"),
+});
 const glyphs: Record<string, string> = {
   "♠": "s",
   "♥": "h",
@@ -44,21 +50,22 @@ export function describeSelection(v: CardSelection) {
     .filter(Boolean)
     .join(" · ");
 }
-const positions = [
-  "手牌 1",
-  "手牌 2",
-  "翻牌 1",
-  "翻牌 2",
-  "翻牌 3",
-  "转牌",
-  "河牌",
+const getPositions = () => [
+  aiUi("手牌 1"),
+  aiUi("手牌 2"),
+  aiUi("翻牌 1"),
+  aiUi("翻牌 2"),
+  aiUi("翻牌 3"),
+  aiUi("转牌"),
+  aiUi("河牌"),
 ];
-const deck = Object.entries(suitNames).flatMap(([s, name]) =>
-  [..."AKQJT98765432"].map((rank) => ({
-    card: rank + s,
-    name: name + (rank === "T" ? "10" : rank),
-  })),
-);
+const getDeck = () =>
+  Object.entries(getSuitNames()).flatMap(([s, name]) =>
+    [..."AKQJT98765432"].map((rank) => ({
+      card: rank + s,
+      name: name + (rank === "T" ? "10" : rank),
+    })),
+  );
 const slots = (s?: CardSelection) =>
   Array.from({ length: 7 }, (_, i) =>
     i < 2
@@ -76,6 +83,8 @@ export function CardPicker({
   apply: (s: CardSelection) => void;
   close: () => void;
 }) {
+  const positions = getPositions(),
+    deck = getDeck();
   const base = selected ?? current;
   const [cards, set] = useState(() => slots(base));
   const [seat, choose] = useState<0 | 1>(base?.seat ?? 1);
@@ -100,13 +109,13 @@ export function CardPicker({
       !list.length ||
       at + list.length > 7
     ) {
-      warn("请从目标位置输入牌码，例如 9d8c 或 Js7s5c。");
+      warn(aiUi("请从目标位置输入牌码，例如 9d8c 或 Js7s5c。"));
       return;
     }
     const next = cards.slice();
     next.splice(at, list.length, ...list);
     if (next.filter(Boolean).length !== new Set(next.filter(Boolean)).size) {
-      warn("同一张牌不能重复使用。");
+      warn(aiUi("同一张牌不能重复使用。"));
       return;
     }
     set(next);
@@ -121,7 +130,7 @@ export function CardPicker({
       cards.slice(2, 2 + board.length).includes("") ||
       (board.length && board.length < 3)
     ) {
-      warn("请按翻牌、转牌、河牌顺序填写公共牌。");
+      warn(aiUi("请按翻牌、转牌、河牌顺序填写公共牌。"));
       return;
     }
     const result = cardSelection.safeParse({
@@ -130,7 +139,7 @@ export function CardPicker({
       board: board.length ? board : undefined,
     });
     if (!result.success) {
-      warn("请选择两张手牌或至少三张公共牌，检查是否重牌。");
+      warn(aiUi("请选择两张手牌或至少三张公共牌，检查是否重牌。"));
       return;
     }
     apply(result.data);
@@ -138,7 +147,7 @@ export function CardPicker({
   return (
     <dialog
       ref={dialog}
-      aria-label="牌码输入器"
+      aria-label={aiUi("牌码输入器")}
       className="rl-picker"
       onKeyDown={(e) => e.stopPropagation()}
       onCancel={(e) => {
@@ -147,8 +156,8 @@ export function CardPicker({
       }}
     >
       <div className="rl-tutor-row">
-        <strong>选择本轮用牌</strong>
-        <button onClick={close}>取消</button>
+        <strong>{aiUi("选择本轮用牌")}</strong>
+        <button onClick={close}>{aiUi("取消")}</button>
       </div>
       <div className="rl-tutor-row">
         <div>
@@ -168,7 +177,7 @@ export function CardPicker({
             type("");
           }}
         >
-          带入当前视图
+          {aiUi("带入当前视图")}
         </button>
         <button
           onClick={() => {
@@ -178,7 +187,7 @@ export function CardPicker({
             type("");
           }}
         >
-          清空
+          {aiUi("清空")}
         </button>
       </div>
       <div className="rl-slots">
@@ -195,7 +204,9 @@ export function CardPicker({
         ))}
       </div>
       <div className="rl-tutor-row">
-        <span className="rl-tutor-muted">正在选择 {positions[at]}</span>
+        <span className="rl-tutor-muted">
+          {aiUi("正在选择")} {positions[at]}
+        </span>
         <button
           disabled={!cards[at]}
           onClick={() => {
@@ -203,14 +214,14 @@ export function CardPicker({
             warn("");
           }}
         >
-          移除这张
+          {aiUi("移除这张")}
         </button>
       </div>
       <div className="rl-deck">
         {deck.map(({ card, name }) => (
           <button
             key={card}
-            aria-label={"选择" + name}
+            aria-label={aiUi("选择") + name}
             disabled={cards.some((c, i) => c === card && i !== at)}
             aria-pressed={cards[at] === card}
             onClick={() => {
@@ -227,27 +238,29 @@ export function CardPicker({
       </div>
       <div className="rl-tutor-row">
         <input
-          aria-label="输入牌码"
+          aria-label={aiUi("输入牌码")}
           value={raw}
-          placeholder="从选中位置填入，如 9d8c"
+          placeholder={aiUi("从选中位置填入，如 9d8c")}
           onChange={(e) => type(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.nativeEvent.isComposing) paste();
           }}
         />
         <button disabled={!raw.trim()} onClick={paste}>
-          填入
+          {aiUi("填入")}
         </button>
       </div>
       {error && <div role="alert">{error}</div>}
       <div className="rl-tutor-row">
-        <span className="rl-tutor-muted">仅用于本轮提问，不改变工作台</span>
+        <span className="rl-tutor-muted">
+          {aiUi("仅用于本轮提问，不改变工作台")}
+        </span>
         <button
           className="rl-tutor-primary"
           disabled={!!raw.trim()}
           onClick={submit}
         >
-          带入问题
+          {aiUi("带入问题")}
         </button>
       </div>
     </dialog>

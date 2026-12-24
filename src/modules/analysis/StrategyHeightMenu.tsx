@@ -1,3 +1,4 @@
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useEffect, useId, useRef, useState } from "react";
 import {
   formatEntryReach,
@@ -71,7 +72,7 @@ export function StrategyHeightMenu({
         ref={trigger}
         type="button"
         className="hu-strategy-height-toggle"
-        aria-label={"\u7B56\u7565\u77E9\u9635\u9AD8\u5EA6"}
+        aria-label={studyText("strategyMatrixHeight")}
         aria-controls={id}
         aria-haspopup="menu"
         aria-expanded={open}
@@ -81,8 +82,8 @@ export function StrategyHeightMenu({
           toggle();
         }}
       >
-        {"\u9AD8\u5EA6\uFF1A"}
-        {names[mode]} <span aria-hidden="true">{"\u25BE"}</span>
+        {studyText("height")}
+        {studyTerm(names[mode])} <span aria-hidden="true">{"\u25BE"}</span>
       </button>
       <div
         ref={popup}
@@ -90,7 +91,7 @@ export function StrategyHeightMenu({
         popover="auto"
         className="hu-strategy-height-menu"
         role="menu"
-        aria-label={"\u7B56\u7565\u77E9\u9635\u9AD8\u5EA6"}
+        aria-label={studyText("strategyMatrixHeight")}
         onToggle={() =>
           setOpen(Boolean(popup.current?.matches(":popover-open")))
         }
@@ -124,7 +125,7 @@ export function StrategyHeightMenu({
           }
         }}
       >
-        <p>{"\u7B56\u7565\u77E9\u9635\u9AD8\u5EA6"}</p>
+        <p>{studyText("strategyMatrixHeight")}</p>
         {modes.map((v) => (
           <button
             key={v}
@@ -132,29 +133,29 @@ export function StrategyHeightMenu({
             role="menuitemradio"
             aria-checked={v === mode}
             disabled={!available && v !== "full"}
-            aria-label={names[v]}
+            aria-label={studyTerm(names[v])}
             onClick={() => {
               setMode(v);
               close();
             }}
           >
             <i className="hu-strategy-height-mark" aria-hidden="true" />
-            <strong>{names[v]}</strong>
+            <strong>{studyTerm(names[v])}</strong>
             <small>
               {v === "range"
-                ? "100% \u6EE1\u683C"
+                ? studyText("value100AtFullHeight")
                 : v === "normalized"
                   ? available
-                    ? formatEntryReach(maximum) + " \u6EE1\u683C"
-                    : "\u65E0\u5DF2\u6838\u5B9E\u9608\u503C"
-                  : "\u53EA\u8981\u6709\u7B56\u7565\u5C31\u6EE1\u683C"}
+                    ? formatEntryReach(maximum) + studyText("atFullHeight")
+                    : studyText("noVerifiedThreshold")
+                  : studyText("fullHeightIfStrategyExists")}
             </small>
           </button>
         ))}
         <footer>
           {available
-            ? "\u9AD8\u5EA6\u662F\u5230\u8FBE\uFF0C\u6A2A\u5411\u8272\u6BB5\u662F\u5F53\u524D\u884C\u52A8\u9891\u7387\u3002"
-            : "本节点缺少可用的自身到达权重。"}
+            ? studyText("heightShowsReachSegmentWidthsShowActionFrequencies")
+            : studyText("ownReachWeightsUnavailableAtThisNode")}
         </footer>
       </div>
     </>

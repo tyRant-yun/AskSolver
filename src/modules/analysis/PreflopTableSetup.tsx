@@ -1,3 +1,4 @@
+import { setupLabel, isSetupEnglish } from "../../i18n/study-setup";
 import {
   makePreflopContext,
   preflopSeatRoles,
@@ -28,13 +29,10 @@ export function PreflopTableSetup({
   }
   return (
     <details className="study-preflop-table">
-      <summary>
-        翻前座位{context && ` · ${context.table === "hu" ? "HU" : "6-max"}`}
+      <summary>{setupLabel("翻前座位")}{context && ` · ${context.table === "hu" ? "HU" : "6-max"}`}
       </summary>
       <div className="study-preflop-fields">
-        <label>
-          翻前桌型
-          <select
+        <label>{setupLabel("翻前桌型")}<select
             value={draft.table}
             onChange={(e) => {
               const table = e.target.value;
@@ -46,9 +44,7 @@ export function PreflopTableSetup({
             <option value="6max">6-max</option>
           </select>
         </label>
-        <label>
-          行动线
-          <select
+        <label>{setupLabel("行动线")}<select
             value={draft.line}
             onChange={(e) => {
               const line = e.target.value;
@@ -61,16 +57,15 @@ export function PreflopTableSetup({
                 onChange({ ...draft, line });
             }}
           >
-            <option value="manual">自定义</option>
-            <option value="open-call">单次加注</option>
+            <option value="manual">{setupLabel("自定义")}</option>
+            <option value="open-call">{setupLabel("单次加注")}</option>
             <option value="open-3bet-call">3-bet</option>
             <option value="open-3bet-4bet-call">4-bet</option>
           </select>
         </label>
         {draft.table === "6max" &&
           ([0, 1] as const).map((index) => (
-            <label key={index}>
-              在局座位 {index + 1}
+            <label key={index}>{setupLabel("在局座位 ")}{index + 1}
               <select
                 value={draft.seats[index]}
                 onChange={(e) => changeSeat(index, e.target.value)}
@@ -89,12 +84,12 @@ export function PreflopTableSetup({
           ))}
       </div>
       <p>
-        {oop} OOP · {ip} IP{aggressor && ` · ${aggressor} 翻前主动`}
+        {oop} OOP · {ip} IP{aggressor && (isSetupEnglish() ? ` · Preflop aggressor: ${aggressor}` : ` · ${aggressor} 翻前主动`)}
       </p>
-      {draft.line !== "manual" && <p>{scenarioLabel(draft)}</p>}
+      {draft.line !== "manual" && <p>{scenarioLabel(draft, isSetupEnglish() ? "en" : "zh-CN")}</p>}
       <div className="study-preflop-help">
-        <span>仅两人翻后</span>
-        <WorkbenchGuide topic="positions" label="座位说明" />
+        <span>{setupLabel("仅两人翻后")}</span>
+        <WorkbenchGuide topic="positions" label={setupLabel("座位说明")} />
       </div>
     </details>
   );

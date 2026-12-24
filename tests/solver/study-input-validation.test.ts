@@ -4,11 +4,18 @@ import { newStudyDraft, restoreStudyDraft } from "../../src/modules/analysis/stu
 import { studySpotIssues, validateStudySpot } from "../../src/modules/analysis/study-input-validation.ts";
 import { compactFrame } from "../../src/modules/analysis/cpu-adapter.ts";
 import { residentSettings } from "../../src/modules/analysis/gpu-adapter.ts";
-const valid = { ...newStudyDraft, board: "2c 3d 7h", pot: "7.25", stack: "92" };
+const valid = { ...newStudyDraft, board: "2c 3d 7h", pot: "7.25", stack: "92", oop: "AcAd:37.125", ip: "KhKd:100" };
 
 test("new drafts require physical inputs; both adapters fail closed", () => {
   assert.deepEqual([newStudyDraft.pot, newStudyDraft.stack, newStudyDraft.board], ["","",""]);
-  assert.deepEqual(studySpotIssues(newStudyDraft), ["pot","stack","board"]);
+  assert.deepEqual(studySpotIssues(newStudyDraft), ["pot","stack","board","ranges"]);
+  assert.deepEqual([newStudyDraft.oop,newStudyDraft.ip,newStudyDraft.name],["","",""]);
+  for (const ranges of [{oop:""},{ip:""},{oop:"2c2d"},{ip:"AcAd"}]) {
+    const spot={...valid,...ranges};
+    assert.deepEqual(studySpotIssues(spot),["ranges"]);
+    assert.throws(()=>compactFrame(spot));
+    assert.throws(()=>residentSettings(spot,4,2048,true,""));
+  }
   assert.throws(() => compactFrame(newStudyDraft));
   assert.throws(() => residentSettings(newStudyDraft, 4, 2048, true,""));
   const frame = compactFrame(valid).split("\n");
@@ -26,6 +33,8 @@ test("wrong amount, duplicate card and wrong model street do not pass", () => {
 test("a saved partial draft stays blank and explicit existing values survive restore", () => {
   const blank = restoreStudyDraft({ board:"", pot:"", stack:"", model:"compressed" });
   assert.deepEqual([blank.board,blank.pot,blank.stack],["","",""]);
+  const absent = restoreStudyDraft({model:"compressed"});
+  assert.deepEqual([absent.name, absent.pot, absent.stack, absent.board, absent.oop, absent.ip], ["","","","","",""]);
   const recovered = restoreStudyDraft({board:"Ah 9d 5s",pot:"14.5",stack:"88",model:"compressed"});
   assert.deepEqual([recovered.board,recovered.pot,recovered.stack],["Ah 9d 5s","14.5","88"]);
 });

@@ -1,9 +1,11 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { createElement, useRef, useState, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import s from "./WorkbenchGuide.module.css";
 
 type Topic = "start" | "ranges" | "positions" | "gpu";
-const page = "/quick-start/index.html";
+const guides = { "zh-CN": "/quick-start/index.html", en: "/quick-start/guide-en.html" } as const;
+const rangeFiles = new Set(["/quick-start/basic-ranges.txt", "/quick-start/basic-ranges-en.txt"]);
 const blocks = new Set(["h2", "p", "ol", "ul", "li", "strong", "code"]);
 
 // Read the packaged guide without navigation or interpretation of its HTML.
@@ -14,10 +16,10 @@ function render(node: Node, index: number): ReactNode {
   const tag = node.tagName.toLowerCase();
   if (
     tag === "a" &&
-    node.getAttribute("href") === "/quick-start/basic-ranges.txt"
+    rangeFiles.has(node.getAttribute("href") ?? "")
   )
     return (
-      <a key={index} href="/quick-start/basic-ranges.txt" download>
+      <a key={index} href={node.getAttribute("href")!} download>
         {node.textContent}
       </a>
     );
@@ -31,20 +33,24 @@ function render(node: Node, index: number): ReactNode {
 
 export function WorkbenchGuide({
   topic = "start",
-  label = "使用指南",
+  label,
 }: {
   topic?: Topic;
   label?: string;
 }) {
+  const {locale} = useProductLocale();
+  const en = locale === "en";
+  const title = en ? "User guide" : "使用指南";
+  const labelEN: Record<string,string> = { "座位说明": "Position guide", "范围格式": "Range format", "求解说明": "Solver guide" };
   const dialog = useRef<HTMLDialogElement>(null);
-  const [content, setContent] = useState<ReactNode>();
+  const [content, setContent] = useState<{ locale: typeof locale; node: ReactNode }>();
   const [failed, setFailed] = useState(false);
   async function open() {
     dialog.current?.showModal();
-    if (content) return;
+    if (content?.locale === locale) return;
     setFailed(false);
     try {
-      const response = await fetch(page);
+      const response = await fetch(guides[locale]);
       if (!response.ok) throw Error("guide unavailable");
       const doc = new DOMParser().parseFromString(
         await response.text(),
@@ -53,7 +59,7 @@ export function WorkbenchGuide({
       const sections = Array.from(doc.querySelectorAll("main > section"));
       const first = sections.find((section) => section.id === topic);
       if (!first) throw Error("guide section unavailable");
-      setContent(
+      setContent({ locale, node:
         [first, ...sections.filter((section) => section !== first)].map(
           (section) => (
             <section key={section.id}>
@@ -61,7 +67,7 @@ export function WorkbenchGuide({
             </section>
           ),
         ),
-      );
+      });
     } catch {
       setFailed(true);
     }
@@ -69,13 +75,13 @@ export function WorkbenchGuide({
   return (
     <>
       <button type="button" className={s.trigger} onClick={() => void open()}>
-        {label}
+        {label ? (en ? labelEN[label] ?? label : label) : title}
       </button>
       {createPortal(
         <dialog
           ref={dialog}
           className={s.guide}
-          aria-label="AskSolver 使用指南"
+          aria-label={"AskSolver " + title}
           onCancel={(event) => {
             event.stopPropagation();
             event.preventDefault();
@@ -83,14 +89,14 @@ export function WorkbenchGuide({
           }}
         >
           <header>
-            <strong>使用指南</strong>
+            <strong>{title}</strong>
             <button type="button" onClick={() => dialog.current?.close()}>
-              关闭指南
+              {en ? "Close guide" : "关闭指南"}
             </button>
           </header>
-          {content ?? (
+          {(content?.locale === locale ? content.node : null) ?? (
             <p role="status">
-              {failed ? "使用指南暂不可用。" : "正在读取指南…"}
+              {failed ? (en ? "The guide is unavailable." : "使用指南暂不可用。") : (en ? "Loading guide…" : "正在读取指南…")}
             </p>
           )}
         </dialog>,

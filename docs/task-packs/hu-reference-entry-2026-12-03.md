@@ -33,3 +33,6 @@
 本轮是可实际练习的候选入口，**完整P1研究/复练闭环仍待接续**。新provider的手后范围/行动EV暂未接入，已在参考范围适配处明确返回unavailable，不把新provider交给旧HU/六人重建器，不展示虚构行动EV。下一步优先在完成后按固定场景显示参考频率/完整范围，再接研究与定向复练；要将对手模型称为“实际Bot范围”，必须消费匹配版本的bot-ranges且保持Hero模型独立。
 
 生产包数据留本机忽略目录。其他机器缺包时显示未安装；可通过`RIVERLINE_HU_REFERENCE_DIRECTORY`指定包含old-limp/new-no-rake两个固定发行目录的根路径，不能借此加载不同哈希或合成包。当前没有推广任意来源上传、其他深度、S2一般未来树或整体GTO能力。
+
+
+> 2026-12-25 复现说明：上表为历史验收记录，不重新声明通过。旧 `playwright.hu-reference.config.ts` 已由统一隔离入口替代；可在 Product 提交 `15e9b50d7d701812ff6f41fe314ac7c1e08af777` 查阅其旧配置。当前用 `npm run e2e -- tests/journeys/hu-reference.spec.ts` 选择同一旅程；按本报告提供合法参考包。统一入口为每次运行分配工作区/报告目录，保留全部 HU 行为断言。

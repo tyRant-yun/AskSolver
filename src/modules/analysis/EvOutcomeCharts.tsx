@@ -1,3 +1,4 @@
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { resultEv, resultFrequency } from "./result-display";
 import "./HuAttributionView.css";
 
@@ -15,11 +16,11 @@ export const evBb = (value: number) => resultEv(value, 3);
 
 export function EvOutcomeLegend() {
   return (
-    <div className="hu-ev-legend" aria-label="六类终局">
+    <div className="hu-ev-legend" aria-label={studyText("sixTerminalOutcomes")}>
       {evOutcomes.map(({ label, color }) => (
         <span key={label}>
           <i style={{ background: color }} />
-          {label}
+          {studyTerm(label)}
         </span>
       ))}
     </div>
@@ -28,10 +29,10 @@ export function EvOutcomeLegend() {
 
 export function EvProbabilityBar({ values }: { values: number[] }) {
   const label = evOutcomes
-    .map(({ label }, i) => label + " " + evPercent(values[i]))
+    .map(({ label }, i) => studyTerm(label) + " " + evPercent(values[i]))
     .join("，");
   return (
-    <div className="hu-ev-prob" role="img" aria-label={label} title={label}>
+    <div className="hu-ev-prob" role="img" aria-label={studyTerm(label)} title={studyTerm(label)}>
       {evOutcomes.map(({ color, label }, i) => (
         <i
           key={label}
@@ -62,12 +63,12 @@ export function EvContributionBar({
   extent?: number;
 }) {
   const label = evOutcomes
-    .map(({ label }, i) => label + " " + evBb(values[i]) + " bb")
+    .map(({ label }, i) => studyTerm(label) + " " + evBb(values[i]) + " bb")
     .join("，");
   let left = 50,
     right = 50;
   return (
-    <div className="hu-ev-signed" role="img" aria-label={label} title={label}>
+    <div className="hu-ev-signed" role="img" aria-label={studyTerm(label)} title={studyTerm(label)}>
       {evOutcomes.map(({ color, label }, i) => {
         const value = values[i];
         const width = (50 * Math.abs(value)) / extent;

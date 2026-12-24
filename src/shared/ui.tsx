@@ -1,3 +1,4 @@
+import { useProductLocale } from "../i18n/product-locale";
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
 import s from '../styles/App.module.css';
@@ -38,6 +39,7 @@ export function Board({ cards, small = false }: { cards: string[]; small?: boole
 export function Dialog({ title, children, onClose }: { title: string; children: ReactNode; onClose: () => void }) {
   const ref = useRef<HTMLDialogElement>(null);
   const returnFocus = useRef(document.activeElement instanceof HTMLElement ? document.activeElement : null);
+  const {locale, t} = useProductLocale();
   const headingId = 'dialog-' + title.replace(/\s/g, '-');
   useEffect(() => {
     const dialog = ref.current;
@@ -48,7 +50,7 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
     };
   }, []);
   return <dialog ref={ref} className={s.dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
-    <div className={s.dialogHeader}><h2 id={headingId}>{title}</h2><button className={s.iconButton} onClick={onClose} aria-label="关闭弹窗"><Icon name="close" /></button></div>
+    <div className={s.dialogHeader}><h2 id={headingId}>{title}</h2><button className={s.iconButton} onClick={onClose} aria-label={locale === "en" ? t("close") : "关闭弹窗"}><Icon name="close" /></button></div>
     {children}
   </dialog>;
 }

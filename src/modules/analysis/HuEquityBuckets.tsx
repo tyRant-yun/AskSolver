@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyText } from "../../i18n/study-copy";
 import { useMemo, useState, type KeyboardEvent } from "react";
 import { probabilityLabel } from "../play/probability-label";
 import "./study-comparison.css";
@@ -88,14 +90,13 @@ export function HuEquityBuckets({
   return (
     <section
       className="hu-equity-buckets"
-      aria-label="权益桶策略"
+      aria-label={studyText("equityBucketStrategy")}
       data-side={player}
     >
       <div className="hu-equity-buckets-tools">
-        <label>
-          范围{" "}
+        <label>{studyText("range")}{" "}
           <select
-            aria-label="权益桶范围"
+            aria-label={studyText("equityBucketRange")}
             value={player}
             onChange={(e) => {
               setPlayer(e.target.value === "1" ? 1 : 0);
@@ -110,10 +111,9 @@ export function HuEquityBuckets({
             ))}
           </select>
         </label>
-        <label>
-          分桶{" "}
+        <label>{studyText("buckets")}{" "}
           <select
-            aria-label="权益桶数量"
+            aria-label={studyText("numberOfEquityBuckets")}
             value={count}
             onChange={(e) => {
               setCount(Number(e.target.value));
@@ -127,29 +127,26 @@ export function HuEquityBuckets({
           </select>
         </label>
         {selection && (
-          <button type="button" onClick={() => onSelection()}>
-            清除权益桶
-          </button>
+          <button type="button" onClick={() => onSelection()}>{studyText("clearEquityBucket")}</button>
         )}
       </div>
       {total === null || total <= 0 || top <= 0 ? (
         <p>
           {total === null
-            ? "当前范围的条件权重不完整，无法计算权益桶占比。"
+            ? studyText("incompleteConditionalWeightsBucketSharesAreUnavailable")
             : total <= 0
-              ? "当前范围零到达，无法绘制权益桶。"
-              : "已有范围权重，缺少可用于分桶的逐手权益。"}
+              ? studyText("zeroReachNoEquityBuckets")
+              : studyText("rangeWeightsAreAvailableButPerHandEquity")}
         </p>
       ) : (
         <>
-          <div className="hu-bucket-readout" aria-label="当前权益桶读数">
+          <div className="hu-bucket-readout" aria-label={studyText("equityBucketMetrics")}>
             <strong>
-              {preview !== undefined ? "探查" : selection ? "已选" : "峰值"} ·
+              {preview !== undefined ? studyText("inspect") : selection ? studyText("selected") : studyText("peak")} ·
               EQ {label(highlighted)}
             </strong>
-            <span>{active.result.length} 手</span>
-            <span>
-              范围占比 <b>{pct(active.mass / total)}</b>
+            <span>{active.result.length}{studyText("hands2")}</span>
+            <span>{studyText("rangeShare")}<b>{pct(active.mass / total)}</b>
             </span>
           </div>
           <div className="hu-bucket-frame">
@@ -161,7 +158,7 @@ export function HuEquityBuckets({
             <div
               className="hu-equity-buckets-plot"
               role="group"
-              aria-label="按当前范围加权的权益桶"
+              aria-label={studyText("rangeWeightedEquityBuckets")}
               onMouseLeave={() => setPreview(undefined)}
               onBlur={(event) => {
                 if (!event.currentTarget.contains(event.relatedTarget))
@@ -171,7 +168,7 @@ export function HuEquityBuckets({
               {weighted.map(({ result, mass, mix }, index) => {
                 const usable =
                   mix.length > 0 && mix.every((item) => item.mass !== null);
-                const title = `${label(index)} · ${pct(mass / total)} 范围 · ${result.length} 手`;
+                const title = studyText("value01OfRange2Hands", label(index), pct(mass / total), result.length);
                 return (
                   <button
                     type="button"
@@ -187,7 +184,7 @@ export function HuEquityBuckets({
                           mix
                             .map(
                               (item) =>
-                                actionLabel(item.action, sizeContext) +
+                                actionLabel(item.action, sizeContext, getProductLocale()) +
                                 " " +
                                 pct(item.mass! / mass),
                             )
@@ -239,7 +236,7 @@ export function HuEquityBuckets({
             <span>100%</span>
           </div>
           {actor === player && active.mass > 0 && (
-            <div className="hu-bucket-mix" aria-label="桶内行动频率">
+            <div className="hu-bucket-mix" aria-label={studyText("actionFrequenciesWithinBucket")}>
               {active.mix.length &&
               active.mix.every((item) => item.mass !== null) ? (
                 active.mix.map((item) => (
@@ -247,17 +244,17 @@ export function HuEquityBuckets({
                     <i
                       style={{ background: actionColor(item.action, actions) }}
                     />
-                    {actionLabel(item.action)}{" "}
+                    {actionLabel(item.action, undefined, getProductLocale())}{" "}
                     <b>{pct(item.mass! / active.mass)}</b>
                   </span>
                 ))
               ) : (
-                <span>此桶的逐手行动频率不完整。</span>
+                <span>{studyText("incompleteActionFrequenciesInThisBucket")}</span>
               )}
             </div>
           )}
           {known < total - 1e-9 && (
-            <small>未入桶的未知权益权重 {pct((total - known) / total)}</small>
+            <small>{studyText("unbucketedWeightWithUnknownEquity")}{pct((total - known) / total)}</small>
           )}
         </>
       )}

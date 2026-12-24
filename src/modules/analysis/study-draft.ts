@@ -47,10 +47,12 @@ export const initialStudyDraft = {
   ip: "KhKd:100\n8c8d:100",
 };
 
-// New studies start at the flop. Keep the legacy baseline above for restoring partial drafts.
+// Fresh spots require explicit physical inputs; retain the legacy model/menu defaults for older drafts.
 export const newStudyDraft: typeof initialStudyDraft = {
   ...initialStudyDraft,
-  name: "HU 翻牌研究",
+  name: "",
+  oop: "",
+  ip: "",
   board: "",
   pot: "",
   stack: "",
@@ -134,6 +136,8 @@ export function restoreStudyDraft(draft: Record<string, string>) {
   savedDraftSchema.parse(draft);
   return studyDraftSchema.parse({
     ...initialStudyDraft,
+    // A partial saved draft is not permission to invent missing ranges or a board.
+    name: "", board: "", pot: "", stack: "", oop: "", ip: "",
     ...draft,
     streetMenus: draft.streetMenus
       ? JSON.parse(draft.streetMenus)

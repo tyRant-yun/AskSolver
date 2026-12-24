@@ -8,6 +8,8 @@ import { freezeResidentFlop } from "../../runtime/engines/resident-flop.ts";
 
 function fixture() {
   const d = structuredClone(newStudyDraft);
+  d.oop = "AcAd:100\n5c4c:100";
+  d.ip = "KhKd:100\n8c8d:100";
   Object.assign(d, { board: "2c 3d 7h", pot: "4", stack: "200" });
   for (const street of ["flop", "turn", "river"] as const)
     d.streetMenus[street] = [

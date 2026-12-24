@@ -1,3 +1,4 @@
+import { aiUi } from "../../i18n/ai-messages";
 import { z } from "zod";
 import { notebook, type Notebook } from "../../../contracts/research-notebook";
 import {
@@ -35,14 +36,14 @@ async function request(scope: string, data?: Notebook) {
     body: JSON.stringify({ scope, data }),
     keepalive: false,
   });
-  if (!r.ok) throw Error("无法访问本机会话，请检查数据大小和桌面连接。");
+  if (!r.ok) throw Error(aiUi("无法访问本机会话，请检查数据大小和桌面连接。"));
   const parsed = z
     .discriminatedUnion("ok", [
       z.object({ ok: z.literal(true), data: notebook }),
       z.object({ ok: z.literal(false), message: z.string() }),
     ])
     .safeParse(await r.json());
-  if (!parsed.success) throw Error("会话格式异常，原记录未覆盖。");
+  if (!parsed.success) throw Error(aiUi("会话格式异常，原记录未覆盖。"));
   if (!parsed.data.ok) throw Error(parsed.data.message);
   return parsed.data.data;
 }

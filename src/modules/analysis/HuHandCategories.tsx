@@ -1,3 +1,4 @@
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useMemo, useState, type ReactNode } from "react";
 import { classifyCombo, madeLabels, drawLabels } from "./hand-classification";
 import type { ResultRow } from "./ResultViews";
@@ -57,12 +58,9 @@ export function HuHandCategories({
               setPicked(undefined);
               setPage(0);
             }}
-          >
-            返回组合类别
-          </button>
+          >{studyText("backToHandClasses")}</button>
           <b>
-            {picked} · {selected.length} 手
-          </b>
+            {studyTerm(picked)} · {selected.length}{studyText("hands2")}</b>
         </div>
         {render(
           sorted.slice(pageSize * current, pageSize * (current + 1)),
@@ -73,18 +71,14 @@ export function HuHandCategories({
             <button
               disabled={current === 0}
               onClick={() => setPage(current - 1)}
-            >
-              上一页
-            </button>
+            >{studyText("previousPage")}</button>
             <span>
               {current + 1}/{last + 1}
             </span>
             <button
               disabled={current === last}
               onClick={() => setPage(current + 1)}
-            >
-              下一页
-            </button>
+            >{studyText("nextPage")}</button>
           </div>
         )}
       </>
@@ -107,16 +101,15 @@ export function HuHandCategories({
               return (
                 <button
                   key={label}
-                  aria-label={"查看" + label + "的具体手牌"}
+                  aria-label={studyText("view2") + studyTerm(label) + studyText("combos3")}
                   onClick={() => {
                     setPicked(label);
                     setPage(0);
                   }}
                 >
-                  <strong>{label}</strong>
+                  <strong>{studyTerm(label)}</strong>
                   <span>
-                    {(share * 100).toFixed(1)}% · {combos.length} 手
-                  </span>
+                    {(share * 100).toFixed(1)}% · {combos.length}{studyText("hands2")}</span>
                 </button>
               );
             })}
@@ -128,20 +121,20 @@ export function HuHandCategories({
   return (
     <>
       <div className="hu-category-bar">
-        <b>{scope ? scope + " · 组合类别" : "组合类别"}</b>
-        {scope && <button onClick={onClearScope}>查看全范围</button>}
+        <b>{scope ? scope + studyText("handClasses") : studyText("handClasses2")}</b>
+        {scope && <button onClick={onClearScope}>{studyText("viewFullRange")}</button>}
       </div>
       {mass > 0 ? (
         <>
-          {group("成牌", [...madeLabels].reverse())}
-          {board.length < 5 && group("听牌", drawLabels)}
+          {group(studyText("madeHands"), [...madeLabels].reverse())}
+          {board.length < 5 && group(studyText("draws"), drawLabels)}
           <p className="hu-preflop-note">
-            {scope ? "占比以所选牌类为分母。" : "占比以当前可见范围为分母。"}
-            {board.length < 5 ? "听牌可与成牌重叠。" : ""}
+            {scope ? studyText("sharesAreRelativeToTheSelectedHandClass") : studyText("sharesAreRelativeToTheVisibleRange")}
+            {board.length < 5 ? studyText("drawsCanOverlapMadeHands") : ""}
           </p>
         </>
       ) : (
-        <p className="hu-preflop-note">当前没有可分类的手牌。</p>
+        <p className="hu-preflop-note">{studyText("noHandsAvailableToClassify")}</p>
       )}
     </>
   );

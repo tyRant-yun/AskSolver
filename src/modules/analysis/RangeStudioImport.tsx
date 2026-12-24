@@ -1,3 +1,4 @@
+import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
 import { useRef, useState } from "react";
 import { WorkbenchGuide } from "./WorkbenchGuide";
 import { readRangeStudio } from "./range-studio";
@@ -26,12 +27,12 @@ export function RangeStudioImport({
     setFileName(file.name);
     setError("");
     try {
-      if (file.size > 1024 * 1024) throw Error("范围 JSON 不能超过 1 MiB");
+      if (file.size > 1024 * 1024) throw Error(setupLabel("范围 JSON 不能超过 1 MiB"));
       const next = readRangeStudio(await file.text());
       if (current === request.current) setPreview(next);
     } catch (e) {
       if (current === request.current)
-        setError(e instanceof Error ? e.message : "文件读取失败");
+        setError(e instanceof Error ? e.message : setupLabel("文件读取失败"));
     }
   }
 
@@ -46,12 +47,10 @@ export function RangeStudioImport({
   }
   return (
     <details className={s.studio}>
-      <summary>导入单方范围 JSON</summary>
+      <summary>{setupLabel("导入单方范围 JSON")}</summary>
       <div>
-        <button type="button" onClick={() => picker.current?.click()}>
-          选择范围 JSON
-        </button>
-        <WorkbenchGuide topic="ranges" label="范围格式" />
+        <button type="button" onClick={() => picker.current?.click()}>{setupLabel("选择范围 JSON")}</button>
+        <WorkbenchGuide topic="ranges" label={setupLabel("范围格式")} />
         {fileName && (
           <span className={s.fileName} title={fileName}>
             {fileName}
@@ -70,17 +69,16 @@ export function RangeStudioImport({
           }}
         />
         {(error || boardError) && (
-          <span role="alert">{error || boardError}</span>
+          <span role="alert">{setupDiagnostic(error || boardError)}</span>
         )}
         {preview && effective && (
           <>
-            <span role="status">
-              模拟 · {preview.kind} {amount(preview.coverage)}% · 有效组合{" "}
-              {effective.effectiveCount} / {effective.inputCount} · 有效加权{" "}
+            <span role="status">{setupLabel("模拟 · ")}{preview.kind} {amount(preview.coverage)}{setupLabel("% · 有效组合")}{" "}
+              {effective.effectiveCount} / {effective.inputCount}{setupLabel(" · 有效加权")}{" "}
               {amount(effective.live)}
             </span>
             {effective.effectiveCount === 0 ? (
-              <span role="alert">当前公共牌已排除全部组合</span>
+              <span role="alert">{setupLabel("当前公共牌已排除全部组合")}</span>
             ) : (
               <button
                 type="button"
@@ -89,8 +87,7 @@ export function RangeStudioImport({
                   setPreview(undefined);
                   setFileName("");
                 }}
-              >
-                应用到 {label}
+              >{setupLabel("应用到 ")}{label}
               </button>
             )}
           </>

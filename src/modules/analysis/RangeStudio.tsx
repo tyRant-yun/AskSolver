@@ -1,3 +1,4 @@
+import { isSetupEnglish, setupDiagnostic, setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
 import { StudioPositionPresets } from "./StudioPositionPresets";
 import { StudioLineImport } from "./StudioLineImport";
 import { prepareCallFit, prepareTuning } from "./studio-adjustment";
@@ -19,7 +20,6 @@ import {
   type Slot,
 } from "./studio-line";
 import {
-  blankStudio,
   coverage,
   lines,
   lineKeys,
@@ -57,14 +57,23 @@ function readLibrary() {
   }
   return undefined;
 }
+function freshStudio(pair?: Pair): StudioData {
+  return {
+    pair,
+    ranges: { open: {}, call: {}, three: {}, defend: {}, four: {}, last: {} },
+    sizes: { stack: "", open: "", three: "", four: "" },
+    anchors: {},
+    slot: "open",
+  };
+}
 function restore(pair?: Pair) {
   try {
     const saved = localStorage.getItem(pairKey(pair));
-    const data = saved ? parseStudio(saved) : blankStudio(pair);
+    const data = saved ? parseStudio(saved) : freshStudio(pair);
     if (pairKey(data.pair) !== pairKey(pair)) throw Error();
     return { data: { ...data, slot: "open" as const }, broken: false };
   } catch {
-    return { data: blankStudio(pair), broken: true };
+    return { data: freshStudio(pair), broken: true };
   }
 }
 function lastPair() {
@@ -100,7 +109,7 @@ function summary(data: StudioData) {
   } catch (e) {
     return {
       draft: undefined,
-      error: e instanceof Error ? e.message : "请检查范围与金额",
+      error: e instanceof Error ? e.message : setupLabel("请检查范围与金额"),
     };
   }
 }
@@ -140,7 +149,8 @@ export function RangeStudio({
   const [note, setNote] = useState(""),
     [anchorTarget, setAnchorTarget] = useState<number>();
   const { ranges: r, sizes, slot } = data;
-  const [action, end] = slots[slot];
+  const [rawAction, end] = slots[slot];
+  const action = setupCatalogLabel(rawAction);
   const { pair } = data;
   const names = positionNames(pair),
     seat = names[slot];
@@ -200,20 +210,20 @@ export function RangeStudio({
     (!redistribute && fitSlot === "call" ? workspace.fit : undefined);
   const fitReason =
     !pair || pair[1] !== "BB" || Number(sizes.stack) !== 100
-      ? "请选择六人桌、100 bb，并将应对位置设为 BB。"
+      ? setupLabel("请选择六人桌、100 bb，并将应对位置设为 BB。")
       : redistribute
-        ? "请先关闭「允许重分配」，再预览跟注拟合。"
+        ? setupLabel("请先关闭「允许重分配」，再预览跟注拟合。")
         : fit
-          ? "将按其他开池位的 " +
+          ? setupLabel("将按其他开池位的 ") +
             fit.samples +
-            " 条行动线预览。应用前不会更改范围。"
+            setupLabel(" 条行动线预览。应用前不会更改范围。")
           : workspace.loading && fitSlot === "call"
-            ? "正在读取工作区的跟注和 3-bet 预设…"
+            ? setupLabel("正在读取工作区的跟注和 3-bet 预设…")
             : workspace.failed && fitSlot === "call"
-              ? "工作区预设读取失败。请检查本机服务或导入行动线包。"
+              ? setupLabel("工作区预设读取失败。请检查本机服务或导入行动线包。")
               : data.reference === "工作区位置预设" && fitSlot === "call"
-                ? "需匹配开池和 3-bet 尺度，且至少有三个其他开池位对 BB 的同源跟注和 3-bet 预设。"
-                : "请导入同来源的 100 bb 六人桌范围包并使用原尺度。需有至少三个其他开池位对 BB 的完整样本。";
+                ? setupLabel("需匹配开池和 3-bet 尺度，且至少有三个其他开池位对 BB 的同源跟注和 3-bet 预设。")
+                : setupLabel("请导入同来源的 100 bb 六人桌范围包并使用原尺度。需有至少三个其他开池位对 BB 的完整样本。");
   const tune = useMemo(
     () => (isPreview ? prepareTuning(weights, limit) : undefined),
     [isPreview, weights, limit],
@@ -259,7 +269,7 @@ export function RangeStudio({
       else localStorage.removeItem(lastPairKey);
       setSaveIssue("");
     } catch {
-      setSaveIssue("浏览器存储不可用，当前更改未保存");
+      setSaveIssue(setupLabel("浏览器存储不可用，当前更改未保存"));
     }
   }, [data, broken]);
   function select(key: Slot, previewFit = false) {
@@ -281,10 +291,10 @@ export function RangeStudio({
     );
     setNote(
       [
-        clipped > 1e-7 ? "已按上限扣除 " + amount(clipped) + " 组" : "",
+        clipped > 1e-7 ? setupLabel("已按上限扣除 ") + amount(clipped) + setupLabel(" 组") : "",
         changed.length
-          ? "联动调整 " +
-            changed.map((k) => names[k] + " " + slots[k][0]).join("、")
+          ? setupLabel("联动调整 ") +
+            changed.map((k) => names[k] + " " + setupCatalogLabel(slots[k][0])).join(isSetupEnglish() ? ", " : "、")
           : "",
       ]
         .filter(Boolean)
@@ -312,7 +322,7 @@ export function RangeStudio({
       setPast(entries.slice(0, -1));
     }
     setData({ ...data, ranges: next });
-    setNote((redo ? "已重做" : "已撤销") + " · 全行动线");
+    setNote((redo ? setupLabel("已重做") : setupLabel("已撤销")) + setupLabel(" · 全行动线"));
     setAnchorTarget(undefined);
   }
   function saveAnchors(next: RangeWeights[]) {
@@ -356,11 +366,11 @@ export function RangeStudio({
       setIncoming(readStudioFile(await file.text()));
       setNote("");
     } catch {
-      setNote("行动线文件无效或大于 4 MiB，原范围已保留");
+      setNote(setupLabel("行动线文件无效或大于 4 MiB，原范围已保留"));
     }
   }
   const actionText = (k: Slot) =>
-    slots[k][0] +
+    setupCatalogLabel(slots[k][0]) +
     (k === "three" || k === "open" || k === "four"
       ? " " + (sizes[k] || "—")
       : "");
@@ -373,16 +383,16 @@ export function RangeStudio({
     >
       <Workspace
         className={s.studio}
-        aria-label={configuration ? "翻前行动线编辑" : undefined}
+        aria-label={configuration ? setupLabel("翻前行动线编辑") : undefined}
       >
         <header className={s.top}>
           {!configuration && (
             <div className={s.configurationTitle}>
-              <Link to="/solver/real?new=1">局面与双方范围</Link>
+              <Link to="/solver/real?new=1">{setupLabel("局面与双方范围")}</Link>
               <h1>Range Studio</h1>
             </div>
           )}
-          <div className={s.segment} role="group" aria-label="翻前桌型">
+          <div className={s.segment} role="group" aria-label={setupLabel("翻前桌型")}>
             <button
               disabled={blocked}
               aria-pressed={!pair}
@@ -398,16 +408,12 @@ export function RangeStudio({
               onClick={() => {
                 if (!pair) switchPair(lastSix.current);
               }}
-            >
-              六人桌
-            </button>
+            >{setupLabel("六人桌")}</button>
           </div>
           {pair ? (
             <div className={s.positions}>
-              <label>
-                开池
-                <select
-                  aria-label="开池位置"
+              <label>{setupLabel("开池")}<select
+                  aria-label={setupLabel("开池位置")}
                   disabled={blocked}
                   value={pair[0]}
                   onChange={(e) => {
@@ -425,10 +431,8 @@ export function RangeStudio({
                   ))}
                 </select>
               </label>
-              <label>
-                应对
-                <select
-                  aria-label="应对位置"
+              <label>{setupLabel("应对")}<select
+                  aria-label={setupLabel("应对位置")}
                   disabled={blocked}
                   value={pair[1]}
                   onChange={(e) =>
@@ -442,14 +446,14 @@ export function RangeStudio({
               </label>
             </div>
           ) : (
-            <span>SB 为按钮位 · 0.5 / 1 bb</span>
+            <span>{setupLabel("SB 为按钮位 · 0.5 / 1 bb")}</span>
           )}
           {(
             [
-              ["stack", "初始筹码"],
-              ["open", "开池至"],
-              ["three", "3-bet 至"],
-              ["four", "4-bet 至"],
+              ["stack", setupLabel("初始筹码")],
+              ["open", setupLabel("开池至")],
+              ["three", setupLabel("3-bet 至")],
+              ["four", setupLabel("4-bet 至")],
             ] as const
           ).map(([key, label]) => (
             <label key={key}>
@@ -478,21 +482,21 @@ export function RangeStudio({
               </svg>
             )}
             {broken
-              ? "本机草稿无法读取，未覆盖"
-              : saveIssue || "本浏览器自动保存"}
+              ? setupLabel("本机草稿无法读取，未覆盖")
+              : saveIssue || setupLabel("本浏览器自动保存")}
           </span>
         </header>
         <div className={s.layout}>
           <aside className={s.rail}>
             <div className={s.head}>
-              <b>翻前行动线</b>
-              <small>全牌覆盖</small>
+              <b>{setupLabel("翻前行动线")}</b>
+              <small>{setupLabel("全牌覆盖")}</small>
             </div>
             {pair && (
               <div
                 className={s.seatOrder}
-                title="按翻前顺序排列，仅两席进入翻后"
-                aria-label="翻前顺序"
+                title={setupLabel("按翻前顺序排列，仅两席进入翻后")}
+                aria-label={setupLabel("翻前顺序")}
               >
                 {sixSeats.map((pos) => (
                   <span
@@ -502,9 +506,9 @@ export function RangeStudio({
                       pos +
                       (pair.includes(pos)
                         ? pos === pair[0]
-                          ? " 开池"
-                          : " 应对"
-                        : " 弃牌")
+                          ? setupLabel(" 开池")
+                          : setupLabel(" 应对")
+                        : setupLabel(" 弃牌"))
                     }
                   >
                     {pos}
@@ -528,10 +532,10 @@ export function RangeStudio({
                       <b>{names[first]}</b>
                       {
                         [
-                          "首入",
-                          "面对开池 " + sizes.open,
-                          "面对 3-bet " + sizes.three,
-                          "面对 4-bet " + sizes.four,
+                          setupLabel("首入"),
+                          setupLabel("面对开池 ") + sizes.open,
+                          setupLabel("面对 3-bet ") + sizes.three,
+                          setupLabel("面对 4-bet ") + sizes.four,
                         ][i]
                       }
                     </div>
@@ -545,11 +549,11 @@ export function RangeStudio({
                           " " +
                           percent(coverage(r[k])) +
                           (k === "last"
-                            ? " 面对 4-bet"
+                            ? setupLabel(" 面对 4-bet")
                             : k === "call"
-                              ? " 面对开池"
+                              ? setupLabel(" 面对开池")
                               : k === "defend"
-                                ? " 面对 3-bet"
+                                ? setupLabel(" 面对 3-bet")
                                 : "")
                         }
                         className={s.node}
@@ -592,13 +596,13 @@ export function RangeStudio({
                       slot: "open",
                       reference: "工作区位置预设",
                     });
-                    setNote("已载入匹配的工作区预设，其他动作留空 · 可撤销");
+                    setNote(setupLabel("已载入匹配的工作区预设，其他动作留空 · 可撤销"));
                   }}
                 />
               </div>
             )}
             <div className={s.order}>
-              <small>翻后顺序</small>
+              <small>{setupLabel("翻后顺序")}</small>
               <b>{roleName(roles.oop)}</b> → <b>{roleName(roles.ip)}</b>
             </div>
             <div className={s.files}>
@@ -607,7 +611,7 @@ export function RangeStudio({
                 type="file"
                 accept=".json"
                 ref={picker}
-                aria-label="行动线文件"
+                aria-label={setupLabel("行动线文件")}
                 onChange={(e) => {
                   const f = e.target.files?.[0];
                   e.target.value = "";
@@ -620,44 +624,36 @@ export function RangeStudio({
               >
                 <svg aria-hidden="true" viewBox="0 0 20 20">
                   <path d="M3 13v3h14v-3M10 2v10m-4-4 4 4 4-4" />
-                </svg>
-                导入行动线
-              </button>
-              <button title="保存全部节点与锚点为 JSON" onClick={backup}>
+                </svg>{setupLabel("导入行动线")}</button>
+              <button title={setupLabel("保存全部节点与锚点为 JSON")} onClick={backup}>
                 <svg aria-hidden="true" viewBox="0 0 20 20">
                   <path d="M3 13v3h14v-3M10 12V2m-4 4 4-4 4 4" />
-                </svg>
-                导出行动线
-              </button>
+                </svg>{setupLabel("导出行动线")}</button>
             </div>
             <dialog
               ref={fitGuide}
               className={s.importDialog}
               aria-labelledby="fit-guide-title"
             >
-              <h2 id="fit-guide-title">跟注拟合</h2>
+              <h2 id="fit-guide-title">{setupLabel("跟注拟合")}</h2>
               {slot !== fitSlot && (
-                <p>
-                  当前是 {seat} {actionText(slot)}
-                  。用「生成范围」微调当前权重。拟合只用于跟注。
-                </p>
+                <p>{setupLabel("当前是 ")}{seat} {actionText(slot)}{setupLabel("。用「生成范围」微调当前权重。拟合只用于跟注。")}</p>
               )}
               <p role="status">{fitReason}</p>
               <footer>
-                <button onClick={() => fitGuide.current?.close()}>关闭</button>
+                <button onClick={() => fitGuide.current?.close()}>{setupLabel("关闭")}</button>
                 {fit ? (
                   <button
                     onClick={() => {
                       fitGuide.current?.close();
                       select(fitSlot, true);
                     }}
-                  >
-                    预览 {names[fitSlot]}{" "}
+                  >{setupLabel("预览 ")}{names[fitSlot]}{" "}
                     {fitSlot === "call"
-                      ? "跟开池"
+                      ? setupLabel("跟开池")
                       : fitSlot === "defend"
-                        ? "跟 3-bet"
-                        : "跟 4-bet"}
+                        ? setupLabel("跟 3-bet")
+                        : setupLabel("跟 4-bet")}
                   </button>
                 ) : (
                   !redistribute &&
@@ -667,17 +663,14 @@ export function RangeStudio({
                         fitGuide.current?.close();
                         picker.current?.click();
                       }}
-                    >
-                      导入范围包
-                    </button>
+                    >{setupLabel("导入范围包")}</button>
                   )
                 )}
               </footer>
             </dialog>
             {library && (
               <div className={s.suggest}>
-                <button disabled={blocked} onClick={() => setIncoming(library)}>
-                  切换导入的行动线 · {library.length}
+                <button disabled={blocked} onClick={() => setIncoming(library)}>{setupLabel("切换导入的行动线 · ")}{library.length}
                 </button>
               </div>
             )}
@@ -691,7 +684,7 @@ export function RangeStudio({
                 onClose={() => setIncoming(undefined)}
                 onApply={(line) => {
                   replaceLine(line);
-                  setNote("已导入行动线与锚点");
+                  setNote(setupLabel("已导入行动线与锚点"));
                   if (incoming.length > 1 && incoming !== library) {
                     setLibrary(incoming);
                     try {
@@ -704,7 +697,7 @@ export function RangeStudio({
                         }),
                       );
                     } catch {
-                      setNote("已导入所选行动线，刷新后需重新选择范围包");
+                      setNote(setupLabel("已导入所选行动线，刷新后需重新选择范围包"));
                     }
                   }
                 }}
@@ -712,7 +705,7 @@ export function RangeStudio({
             )}
             <fieldset className={s.anchor} disabled={isPreview}>
               <div className={s.head}>
-                <b>覆盖率锚点</b>
+                <b>{setupLabel("覆盖率锚点")}</b>
                 <button
                   disabled={
                     anchors.length >= 12 ||
@@ -728,22 +721,20 @@ export function RangeStudio({
                       ),
                     )
                   }
-                >
-                  ＋ 记录当前
-                </button>
+                >{setupLabel("＋ 记录当前")}</button>
               </div>
               <small>
                 {seat} {action} ·{" "}
-                {anchors.length < 2 ? "两个锚点可插值" : "按覆盖率插值"}
+                {anchors.length < 2 ? setupLabel("两个锚点可插值") : setupLabel("按覆盖率插值")}
               </small>
               <div className={s.chips}>
                 {anchors.map((w, i) => (
                   <span key={i}>
-                    <button title="应用锚点" onClick={() => edit(w)}>
+                    <button title={setupLabel("应用锚点")} onClick={() => edit(w)}>
                       {percent(coverage(w))}
                     </button>
                     <button
-                      aria-label={"删除锚点 " + (i + 1)}
+                      aria-label={setupLabel("删除锚点 ") + (i + 1)}
                       onClick={() =>
                         saveAnchors(anchors.filter((a) => a !== w))
                       }
@@ -756,20 +747,17 @@ export function RangeStudio({
               {interpolate && (
                 <>
                   <ScrubSlider
-                    aria-label="锚点覆盖率"
+                    aria-label={setupLabel("锚点覆盖率")}
                     min={first}
                     max={last}
                     step="any"
                     value={target}
                     onValue={setAnchorTarget}
                   />
-                  <button onClick={() => edit(interpolate(target))}>
-                    应用插值 {percent(target)}
+                  <button onClick={() => edit(interpolate(target))}>{setupLabel("应用插值 ")}{percent(target)}
                   </button>
                   {anchorPreview && (
-                    <button onClick={() => setAnchorTarget(undefined)}>
-                      取消
-                    </button>
+                    <button onClick={() => setAnchorTarget(undefined)}>{setupLabel("取消")}</button>
                   )}
                 </>
               )}
@@ -785,32 +773,26 @@ export function RangeStudio({
                   disabled={isPreview}
                   aria-pressed={!mixed}
                   onClick={() => setMixed(false)}
-                >
-                  当前范围
-                </button>
+                >{setupLabel("当前范围")}</button>
                 <button
                   disabled={isPreview}
                   aria-pressed={mixed}
                   onClick={() => setMixed(true)}
-                >
-                  动作分布
-                </button>
+                >{setupLabel("动作分布")}</button>
               </div>
               {sibling && (
-                <label title="允许当前动作从同节点的另一动作转入份额，下游超额会一并收缩">
+                <label title={setupLabel("允许当前动作从同节点的另一动作转入份额，下游超额会一并收缩")}>
                   <input
                     type="checkbox"
                     checked={redistribute}
                     onChange={(e) => setRedistribute(e.target.checked)}
-                  />
-                  允许重分配
-                </label>
+                  />{setupLabel("允许重分配")}</label>
               )}
               <div className={s.push}>
                 {pair &&
                 !Object.keys(call).length &&
                 !Object.keys(raise).length ? (
-                  "尚未设置该节点范围"
+                  setupLabel("尚未设置该节点范围")
                 ) : parent > 0 ? (
                   <>
                     {slot !== "open" && (
@@ -818,8 +800,7 @@ export function RangeStudio({
                         style={
                           { "--dot": "var(--mix-call)" } as React.CSSProperties
                         }
-                      >
-                        跟注 <b>{percent(callPct)}</b>
+                      >{setupLabel("跟注 ")}<b>{percent(callPct)}</b>
                       </span>
                     )}
                     {slot !== "last" && (
@@ -827,8 +808,7 @@ export function RangeStudio({
                         style={
                           { "--dot": "var(--mix-raise)" } as React.CSSProperties
                         }
-                      >
-                        加注 <b>{percent(raisePct)}</b>
+                      >{setupLabel("加注 ")}<b>{percent(raisePct)}</b>
                       </span>
                     )}
                     <span
@@ -836,12 +816,12 @@ export function RangeStudio({
                         { "--dot": "var(--mix-fold)" } as React.CSSProperties
                       }
                     >
-                      {data.reference ? "其余" : "弃牌"}{" "}
+                      {data.reference ? setupLabel("其余") : setupLabel("弃牌")}{" "}
                       <b>{percent(Math.max(0, 100 - callPct - raisePct))}</b>
                     </span>
                   </>
                 ) : (
-                  "上游为空"
+                  setupLabel("上游为空")
                 )}
               </div>
             </div>
@@ -881,13 +861,13 @@ export function RangeStudio({
                         : undefined,
                     generate: ({ shape, upper, lower }) => {
                       if (shape === "tune") {
-                        if (!tune) throw Error("微调需要当前范围");
+                        if (!tune) throw Error(setupLabel("微调需要当前范围"));
                         return tune(Number(upper));
                       }
                       if (shape === "fit") {
                         if (!fit)
                           throw Error(
-                            "请恢复导入尺度并关闭重分配，或选择其他生成方式",
+                            setupLabel("请恢复导入尺度并关闭重分配，或选择其他生成方式"),
                           );
                         return fit.allocate(limit, Number(upper));
                       }
@@ -902,51 +882,47 @@ export function RangeStudio({
                       );
                     },
                     generatorHint:
-                      "已限制在可用份额内 · 应用后下游超额部分同步收缩，可撤销",
+                      setupLabel("已限制在可用份额内 · 应用后下游超额部分同步收缩，可撤销"),
                   }}
                 />
               </fieldset>
             </div>
             <div className={s.status} role="status">
               {isPreview
-                ? "请先应用或取消生成预览，再进入翻后研究"
+                ? setupLabel("请先应用或取消生成预览，再进入翻后研究")
                 : anchorPreview
-                  ? "正在预览锚点插值 · 请应用或取消"
+                  ? setupLabel("正在预览锚点插值 · 请应用或取消")
                   : note ||
                     (pair && !Object.keys(weights).length
-                      ? "该动作尚无范围，可手工编辑、生成或导入预设"
+                      ? setupLabel("该动作尚无范围，可手工编辑、生成或导入预设")
                       : data.reference
-                        ? "参考 " + data.reference + " · 其余含弃牌及未建模动作"
-                        : "模拟范围 · 非 GTO　　动作占比按本席到达量计算")}
-              <span>
-                可分配上限 {percent(coverage(limit))} · 加权{" "}
-                {amount(weightedCombos(limit))} 组
-              </span>
+                        ? setupLabel("参考 ") + (data.reference === "工作区位置预设" ? setupLabel("工作区位置预设") : data.reference) + setupLabel(" · 其余含弃牌及未建模动作")
+                        : setupLabel("模拟范围 · 非 GTO　　动作占比按本席到达量计算"))}
+              <span>{setupLabel("可分配上限 ")}{percent(coverage(limit))}{setupLabel(" · 加权")}{" "}
+                {amount(weightedCombos(limit))}{setupLabel(" 组")}</span>
             </div>
           </section>
         </div>
         <footer className={s.footer}>
           <div>
-            <b>{lines[end]}底池</b>
-            <span title={describeLine(data, end, true)}>
-              {describeLine(data, end)}
+            <b>{setupCatalogLabel(lines[end])}{isSetupEnglish() ? " pot" : "底池"}</b>
+            <span title={describeLine(data, end, true, setupCatalogLabel)}>
+              {describeLine(data, end, false, setupCatalogLabel)}
             </span>
             {foldedBlinds(context) > 0 && (
-              <small>含弃牌盲注 {foldedBlinds(context)} bb</small>
+              <small>{setupLabel("含弃牌盲注 ")}{foldedBlinds(context)} bb</small>
             )}
           </div>
           {draft ? (
             <div className={s.push}>
-              <span>
-                底池 <b>{draft.pot} bb</b>
+              <span>{setupLabel("底池 ")}<b>{draft.pot} bb</b>
               </span>
-              <span>
-                有效后手 <b>{draft.stack} bb</b>
+              <span>{setupLabel("有效后手 ")}<b>{draft.stack} bb</b>
               </span>
             </div>
           ) : (
             <span role="alert" className={s.push}>
-              {error}
+              {setupDiagnostic(error)}
             </span>
           )}
           {configuration && (
@@ -965,9 +941,7 @@ export function RangeStudio({
                   preflopTableContext,
                 });
               }}
-            >
-              应用双方范围
-            </button>
+            >{setupLabel("应用双方范围")}</button>
           )}
           <button
             type="button"
@@ -978,7 +952,7 @@ export function RangeStudio({
               navigate("/solver/real?new=1", { state: { studioDraft: draft } });
             }}
           >
-            {configuration ? "另建翻后研究" : "新建翻后研究　→"}
+            {configuration ? setupLabel("另建翻后研究") : setupLabel("新建翻后研究　→")}
           </button>
         </footer>
       </Workspace>

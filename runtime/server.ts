@@ -1,3 +1,4 @@
+import { desktopLocale, preferencePath } from "./desktop-locale.ts";
 import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
@@ -31,6 +32,7 @@ import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
 export function startRuntime(
   options: {
     compact?:TrialPin;
+    desktopUiCulture?: string;
     port?: number;
     directory?: string;
     workspaceId?: string;
@@ -62,6 +64,8 @@ export function startRuntime(
   }
   const service = new AnalysisService(new DiskStore(directory, workspaceId), options.independentProduct),
     token = randomUUID();
+  const localePreferences = options.desktopUiCulture !== undefined && options.serve && !options.toolAllowlist
+    ? desktopLocale(directory, options.desktopUiCulture) : undefined;
   const library=options.solutionsDirectory ?? projectEnv("SOLVER_LIBRARY_DIR") ?? join(directory,"solutions");
   const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
@@ -216,6 +220,12 @@ export function startRuntime(
       });
       return;
     }
+    if (req.url === preferencePath) {
+      if (!localePreferences) { respond(404, {}); return; }
+      const result = localePreferences.update(req.method, req.headers);
+      respond(result.status, { locale: result.locale });
+      return;
+    }
     if (
       options.serve &&
       req.method === "GET" &&
@@ -264,7 +274,9 @@ export function startRuntime(
           "Content-Security-Policy":
             "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
         });
-        if (options.toolAllowlist && target === resolve(root, "index.html")) {
+        if (localePreferences && target === resolve(root, "index.html")) {
+          res.end(localePreferences.embed(readFileSync(target, "utf8")));
+        } else if (options.toolAllowlist && target === resolve(root, "index.html")) {
           res.end(
             readFileSync(target, "utf8").replace(
               /<html(?=[\s>])/i,
@@ -710,7 +722,7 @@ export async function runProductCli(args:string[], requireIndependent=false, pac
     studyHost = z.object({python:absolute,evaluationRoot:absolute}).strict()
       .parse(JSON.parse(readFileSync(studyConfig,"utf8")));
   }
-  const runtime = startRuntime({ ...selection, compact, residentFlop, studyHost, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile||cpuPreview?{port:0}:{}), serve: !!selection || args.includes("--serve") });
+  const runtime = startRuntime({ ...selection, compact, residentFlop, studyHost, residentIssue:desktopGpu.residentIssue, ...(requireIndependent && packagedStarter ? {packagedStarter} : {}), ...(readyFile||cpuPreview?{port:0}:{}), ...(readyFile && selection ? {desktopUiCulture: process.env.ASKSOLVER_DESKTOP_UI_CULTURE ?? Intl.DateTimeFormat().resolvedOptions().locale} : {}), serve: !!selection || args.includes("--serve") });
   runtime.server.on("listening", () => {
     const address = runtime.server.address();
     if (!address || typeof address==="string") return;

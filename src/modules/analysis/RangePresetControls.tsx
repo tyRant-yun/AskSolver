@@ -1,3 +1,4 @@
+import { setupLabel } from "../../i18n/study-setup";
 import { useEffect, useRef, useState } from "react";
 import { callAnalysis, connectAnalysis } from "./client";
 import type { RealTool } from "./real-domain";
@@ -63,7 +64,7 @@ export function RangePresetControls({
         weights,
       });
       changes.dispatchEvent(new Event("saved"));
-      setMessage("范围预设已保存至工作区");
+      setMessage(setupLabel("范围预设已保存至工作区"));
     } catch (e) {
       setMessage(String(e));
     } finally {
@@ -82,29 +83,27 @@ export function RangePresetControls({
   }
   return (
     <div className={s.presets}>
-      <strong>工作区预设 · {presets.length}</strong>
+      <strong>{setupLabel("工作区预设 · ")}{presets.length}</strong>
       <select
-        aria-label="加载范围预设"
+        aria-label={setupLabel("加载范围预设")}
         value=""
         onChange={(e) => {
           if (e.target.value) void load(e.target.value);
         }}
       >
-        <option value="">加载命名预设</option>
+        <option value="">{setupLabel("加载命名预设")}</option>
         {presets.map((v) => (
           <option key={v.name}>{v.name}</option>
         ))}
       </select>
       <input
-        aria-label="范围预设名称"
-        placeholder="预设名称"
+        aria-label={setupLabel("范围预设名称")}
+        placeholder={setupLabel("预设名称")}
         maxLength={80}
         value={name}
         onChange={(e) => setName(e.target.value)}
       />
-      <button disabled={saving || !name.trim()} onClick={() => void save()}>
-        保存命名范围预设
-      </button>
+      <button disabled={saving || !name.trim()} onClick={() => void save()}>{setupLabel("保存命名范围预设")}</button>
       {message && <div role="status">{message}</div>}
     </div>
   );

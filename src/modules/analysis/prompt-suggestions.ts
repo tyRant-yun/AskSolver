@@ -1,3 +1,5 @@
+import type { ProductLocale } from "../../i18n/catalog";
+import { englishSuggestion } from "./prompt-suggestions-en";
 import type { z } from "zod";
 import type { tutorReply } from "../../../contracts/research-tutor";
 import type { CardSelection, Outcome } from "../../../contracts/research-agent";
@@ -12,6 +14,7 @@ export type SuggestionFacts = Pick<
 >;
 
 type Context = {
+  locale?: ProductLocale;
   focus: Focus | null;
   facts?: SuggestionFacts;
   attachment?: CardSelection;
@@ -39,7 +42,9 @@ export function suggestionScope(
 
 function askedAboutNextStreet(question: string, next: "转牌" | "河牌") {
   return (
-    /(?:哪些|哪几张|哪张)出张|下一街.*(?:出张|发牌|公共牌)/.test(question) ||
+    /which (?:turn|river) cards|(?:哪些|哪几张|哪张)出张|下一街.*(?:出张|发牌|公共牌)/.test(
+      question,
+    ) ||
     new RegExp(`(?:哪些|哪几张|哪张)${next}|${next}(?:出张|发牌)`).test(
       question,
     )
@@ -96,6 +101,7 @@ function chancePair(focus: Focus, board: string[], outcome?: Outcome) {
 // Local, bounded recommendations. Facts must be supplied from the currently
 // verified workbench snapshot; model prose never authorizes an inferred read.
 export function suggestedPrompts({
+  locale = "zh-CN",
   focus,
   facts,
   attachment,
@@ -109,6 +115,19 @@ export function suggestedPrompts({
       : "";
   const result: PromptSuggestion[] = [];
   const add = (id: string, label: string, prompt: string) => {
+    if (locale === "en") {
+      [label, prompt] = englishSuggestion(id, {
+        board: (facts?.board ?? []).map(cardName).join(" "),
+        combo: focus?.combo?.match(/../g)?.map(cardName).join(""),
+        hand: focus?.hand,
+        mixed: moves(facts?.combo?.strategy) >= 2,
+        pair:
+          id === "chance-pair" && focus && facts
+            ? chancePair(focus, facts.board, previous?.outcome)
+            : undefined,
+        next: facts?.board.length === 3 ? "turn" : "river",
+      });
+    }
     if (
       !result.some((p) => p.id === id) &&
       questionText(prev) !== questionText(prompt)
@@ -215,7 +234,7 @@ export function suggestedPrompts({
   }
   if (combo) {
     const mixed = moves(facts.combo?.strategy) >= 2;
-    if (!(mixed && /混合|混频/.test(prev)))
+    if (!(mixed && /mixed?|mix these|混合|混频/i.test(prev)))
       add(
         "combo-motive",
         combo + (mixed ? " 为什么混合？" : " 为什么这样打？"),
@@ -226,7 +245,7 @@ export function suggestedPrompts({
       );
     if (
       (facts.combo?.actionEv ?? []).filter(finite).length >= 2 &&
-      !/EV.*差|差.*EV/.test(prev)
+      !/EV.*差|差.*EV|action EVs/i.test(prev)
     )
       add(
         "combo-ev",
@@ -241,14 +260,18 @@ export function suggestedPrompts({
     facts.actions.length &&
     facts.frequencies?.some(positive)
   ) {
-    if (bothSizes && !/大小注|下注尺度/.test(prev))
+    if (bothSizes && !/大小注|下注尺度|small and large bets/i.test(prev))
       add(
         "size-roles",
         "大小注的分工是什么？",
         current +
           "，为什么有大小不同的下注？哪些牌更倾向于小注，哪些更适合大注？",
       );
-    else if (hasCheck && hasBet && !/过牌.*下注|下注.*过牌/.test(prev))
+    else if (
+      hasCheck &&
+      hasBet &&
+      !/过牌.*下注|下注.*过牌|prefer checking/i.test(prev)
+    )
       add(
         "check-bet",
         "哪些牌更愿意过牌？",

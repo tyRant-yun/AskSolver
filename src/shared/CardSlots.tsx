@@ -1,12 +1,13 @@
+import { setupLabel, isSetupEnglish } from "../i18n/study-setup";
 import { useEffect, useRef, useState } from "react";
 import { Card } from "./ui";
 import s from "./Cards.module.css";
 const ranks = [..."AKQJT98765432"];
-const suits = [
-  { code: "s", name: "黑桃", symbol: "♠" },
-  { code: "h", name: "红桃", symbol: "♥" },
-  { code: "d", name: "方块", symbol: "♦" },
-  { code: "c", name: "梅花", symbol: "♣" },
+const getSuits = () => [
+  { code: "s", name: setupLabel("黑桃"), symbol: "♠" },
+  { code: "h", name: setupLabel("红桃"), symbol: "♥" },
+  { code: "d", name: setupLabel("方块"), symbol: "♦" },
+  { code: "c", name: setupLabel("梅花"), symbol: "♣" },
 ];
 export function CardSlots({
   label,
@@ -48,7 +49,7 @@ export function CardSlots({
           <button
             key={i}
             type="button"
-            aria-label={`${label} 第${i + 1}张${cards[i] ? ` ${cards[i]}` : " 选牌"}`}
+            aria-label={(isSetupEnglish() ? `${label} card ${i + 1}: ${cards[i] || "Choose card"}` : `${label} 第${i + 1}张${cards[i] ? ` ${cards[i]}` : " 选牌"}`)}
             onClick={() => open(i)}
           >
             {cards[i] && /^[2-9TJQKA][cdhs]$/.test(cards[i]) ? (
@@ -63,7 +64,7 @@ export function CardSlots({
         <dialog
           ref={dialog}
           className={s.dialog}
-          aria-label={`${label}选牌器`}
+          aria-label={(isSetupEnglish() ? `${label} card picker` : `${label}选牌器`)}
           onCancel={(e) => {
             e.preventDefault();
             setIndex(undefined);
@@ -71,18 +72,15 @@ export function CardSlots({
         >
           <header>
             <h2>
-              {label} · 第{index + 1}张
-            </h2>
-            <button onClick={() => setIndex(undefined)} aria-label="关闭选牌器">
-              关闭
-            </button>
+              {label}{setupLabel(" · 第")}{index + 1}{isSetupEnglish() ? "" : "张"}</h2>
+            <button onClick={() => setIndex(undefined)} aria-label={setupLabel("关闭选牌器")}>{setupLabel("关闭")}</button>
           </header>
           <div className={s.draft}>
             {draft.map((c, i) => (
               <button
                 key={i}
                 aria-pressed={index === i}
-                aria-label={`编辑第${i + 1}张`}
+                aria-label={(isSetupEnglish() ? `Edit card ${i + 1}` : `编辑第${i + 1}张`)}
                 onClick={() => setIndex(i)}
               >
                 {c ? <Card card={c} /> : "＋"}
@@ -90,7 +88,7 @@ export function CardSlots({
             ))}
           </div>
           <div className={s.deck}>
-            {suits.map((suit) => (
+            {getSuits().map((suit) => (
               <div key={suit.code}>
                 <b>{suit.symbol}</b>
                 {ranks.map((rank) => {
@@ -100,8 +98,8 @@ export function CardSlots({
                       key={card}
                       type="button"
                       disabled={used.has(card)}
-                      title={used.has(card) ? "这张牌已被使用" : undefined}
-                      aria-label={`选择${suit.name}${rank === "T" ? "10" : rank}`}
+                      title={used.has(card) ? setupLabel("这张牌已被使用") : undefined}
+                      aria-label={(isSetupEnglish() ? `Select ${rank === "T" ? "10" : rank} of ${suit.name.toLowerCase()}` : `选择${suit.name}${rank === "T" ? "10" : rank}`)}
                       aria-pressed={draft[index] === card}
                       onClick={() => {
                         const next = [...draft];
@@ -123,19 +121,15 @@ export function CardSlots({
               onClick={() =>
                 setDraft(draft.map((c, i) => (i === index ? "" : c)))
               }
-            >
-              清除此槽位
-            </button>
-            <button onClick={() => setIndex(undefined)}>取消</button>
+            >{setupLabel("清除此槽位")}</button>
+            <button onClick={() => setIndex(undefined)}>{setupLabel("取消")}</button>
             <button
               disabled={draft.every((c, i) => c === (cards[i] ?? ""))}
               onClick={() => {
                 onChange(draft);
                 setIndex(undefined);
               }}
-            >
-              应用选牌
-            </button>
+            >{setupLabel("应用选牌")}</button>
           </footer>
         </dialog>
       )}

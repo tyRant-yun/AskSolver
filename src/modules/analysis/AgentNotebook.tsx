@@ -1,3 +1,5 @@
+import { AgentServiceNotice } from "./AgentServiceNotice";
+import { aiUi } from "../../i18n/ai-messages";
 import { useEffect, useRef, useState } from "react";
 import type {
   Notebook,
@@ -8,7 +10,7 @@ import { readNotebook, writeNotebook } from "./notebook-client";
 import "./agent-notebook.css";
 
 function failure(e: unknown) {
-  return e instanceof Error ? e.message : "无法同步本机会话。";
+  return e instanceof Error ? e.message : aiUi("无法同步本机会话。");
 }
 
 // One instance per endpoint. While a CAS write is in flight newer edits
@@ -93,10 +95,12 @@ export function useAgentNotebook(scope: string, active: boolean) {
       )
         return data;
       const title = turns.length
-        ? !old || old.title === "空会话"
+        ? !old ||
+          (!old.turns.length &&
+            ["空会话", "Empty conversation"].includes(old.title))
           ? turns[0].question.slice(0, 60)
           : old.title
-        : "空会话";
+        : aiUi("空会话");
       const chat = { id, title, turns, updated: Date.now() };
       return {
         ...data,
@@ -126,19 +130,21 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
       <div className="rl-notebook-page">
         <header className="rl-notebook-heading">
           <div>
-            <span className="rl-notebook-eyebrow">研究助手</span>
-            <h2>会话与记忆</h2>
+            <span className="rl-notebook-eyebrow">{aiUi("研究助手")}</span>
+            <h2>{aiUi("会话与记忆")}</h2>
           </div>
           {book && (
             <span className="rl-notebook-chip" data-enabled={book.useMemory}>
-              {book.useMemory ? "记忆已启用" : "记忆未启用"}
+              {book.useMemory ? aiUi("记忆已启用") : aiUi("记忆未启用")}
             </span>
           )}
         </header>
         <div className="rl-notebook-summary">
           <div>
-            <small>本机保存 · 当前接口</small>
-            <strong title={scope}>{scope || "请先填写有效的接口地址"}</strong>
+            <small>{aiUi("本机保存 · 当前接口")}</small>
+            <strong title={scope}>
+              {scope || aiUi("请先填写有效的接口地址")}
+            </strong>
           </div>
           <div className="rl-notebook-actions">
             <button
@@ -147,16 +153,16 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
               disabled={!book || !!error || full}
               onClick={() => select()}
             >
-              新建会话
+              {aiUi("新建会话")}
             </button>
             <button type="button" onClick={() => select(null)}>
-              临时会话
+              {aiUi("临时会话")}
             </button>
           </div>
         </div>
         {error ? (
           <div role="alert" className="rl-notebook-alert">
-            {error} 已停止保存。
+            <AgentServiceNotice message={error} /> {aiUi("已停止保存。")}
             <button
               type="button"
               onClick={() => {
@@ -164,25 +170,27 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                 reload();
               }}
             >
-              放弃未保存更改并重新读取
+              {aiUi("放弃未保存更改并重新读取")}
             </button>
           </div>
         ) : !book ? (
-          <div role="status">{scope && "正在读取会话…"}</div>
+          <div role="status">{scope && aiUi("正在读取会话…")}</div>
         ) : (
           <>
             {full && (
               <div role="alert" className="rl-notebook-alert">
-                最多保存 80 个会话。请删除旧会话或使用临时会话。
+                {aiUi("最多保存 80 个会话。请删除旧会话或使用临时会话。")}
               </div>
             )}
             <div className="rl-notebook-grid">
               <div className="rl-notebook-history">
                 <fieldset className="rl-notebook-card">
-                  <legend>本机会话 · {book.chats.length}</legend>
+                  <legend>
+                    {aiUi("本机会话 ·")} {book.chats.length}
+                  </legend>
                   {!book.chats.length && (
                     <div className="rl-notebook-empty">
-                      收到第一条回答后保存在此处。
+                      {aiUi("收到第一条回答后保存在此处。")}
                     </div>
                   )}
                   <div className="rl-notebook-list">
@@ -195,7 +203,7 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                       >
                         <strong>{c.title}</strong>
                         <span>
-                          {c.turns.length} 轮 ·{" "}
+                          {c.turns.length} {aiUi("轮 ·")}{" "}
                           {new Date(c.updated).toLocaleString()}
                         </span>
                       </button>
@@ -204,10 +212,10 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                 </fieldset>
                 {selected && (
                   <details className="rl-notebook-manage">
-                    <summary>管理当前会话</summary>
+                    <summary>{aiUi("管理当前会话")}</summary>
                     <div className="rl-notebook-rename">
                       <input
-                        aria-label="会话标题"
+                        aria-label={aiUi("会话标题")}
                         value={title}
                         maxLength={100}
                         onChange={(e) => setTitle(e.target.value)}
@@ -228,7 +236,7 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                           }))
                         }
                       >
-                        重命名
+                        {aiUi("重命名")}
                       </button>
                     </div>
                     <div className="rl-notebook-actions">
@@ -239,18 +247,22 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                           const copy = {
                             ...selected,
                             id: crypto.randomUUID(),
-                            title: ("分叉 · " + selected.title).slice(0, 100),
+                            title: (
+                              aiUi("分叉 ·") +
+                              " " +
+                              selected.title
+                            ).slice(0, 100),
                             updated: Date.now(),
                           };
                           change((n) => ({ ...n, chats: [copy, ...n.chats] }));
                           select(copy);
                         }}
                       >
-                        分叉会话
+                        {aiUi("分叉会话")}
                       </button>
                       {confirmDelete && (
                         <button type="button" onClick={() => confirm(false)}>
-                          保留会话
+                          {aiUi("保留会话")}
                         </button>
                       )}
                       <button
@@ -268,14 +280,14 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                           select();
                         }}
                       >
-                        {confirmDelete ? "确认删除" : "删除会话"}
+                        {confirmDelete ? aiUi("确认删除") : aiUi("删除会话")}
                       </button>
                     </div>
                   </details>
                 )}
               </div>
               <fieldset className="rl-notebook-card rl-notebook-memory">
-                <legend>偏好记忆</legend>
+                <legend>{aiUi("偏好记忆")}</legend>
                 <label className="rl-notebook-switch">
                   <input
                     type="checkbox"
@@ -284,17 +296,19 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                       change((n) => ({ ...n, useMemory: e.target.checked }))
                     }
                   />
-                  <span>使用偏好记忆</span>
+                  <span>{aiUi("使用偏好记忆")}</span>
                 </label>
                 <p className="rl-notebook-note">
-                  开启后向当前接口发送已保存笔记；不会自动学习，请勿填写密钥。
+                  {aiUi(
+                    "开启后向当前接口发送已保存笔记；不会自动学习，请勿填写密钥。",
+                  )}
                 </p>
                 <textarea
-                  aria-label="偏好笔记"
+                  aria-label={aiUi("偏好笔记")}
                   maxLength={3000}
                   value={memory}
                   onChange={(e) => setMemory(e.target.value)}
-                  placeholder="例如，用中文解释策略，金额统一用 bb"
+                  placeholder={aiUi("例如，用中文解释策略，金额统一用 bb")}
                 />
                 <div className="rl-notebook-actions">
                   <button
@@ -305,7 +319,7 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                       change((n) => ({ ...n, memory: "", useMemory: false }));
                     }}
                   >
-                    清除记忆
+                    {aiUi("清除记忆")}
                   </button>
                   <button
                     type="button"
@@ -316,7 +330,7 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
                       change((n) => ({ ...n, memory: memory.trim() }));
                     }}
                   >
-                    保存记忆
+                    {aiUi("保存记忆")}
                   </button>
                 </div>
               </fieldset>
@@ -324,8 +338,10 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
           </>
         )}
         <details className="rl-notebook-rules">
-          <summary>会话保存规则</summary>
-          普通会话按接口地址保存在本机。临时会话不保存、不使用记忆。切换会话会放弃未确认方案和草稿。
+          <summary>{aiUi("会话保存规则")}</summary>
+          {aiUi(
+            "普通会话按接口地址保存在本机。临时会话不保存、不使用记忆。切换会话会放弃未确认方案和草稿。",
+          )}
         </details>
       </div>
     </div>

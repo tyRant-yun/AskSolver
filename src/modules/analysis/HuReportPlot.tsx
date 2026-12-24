@@ -1,3 +1,4 @@
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { Card } from "../../shared/ui";
 import { comboSuitSymbols } from "./combo-slot-matrix";
 import { useState } from "react";
@@ -38,7 +39,7 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
   const status = (r: ChanceReportRow) => {
     if (r.status !== "已查询") return r.status;
     if (metric !== "strategy")
-      return r[metric] === null ? "此项数值未知" : "已查询";
+      return r[metric] === null ? studyText("unknownValue") : "已查询";
     return r.actions.length > 0 &&
       r.actions.every(
         (a) =>
@@ -49,32 +50,31 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
       Math.abs(r.actions.reduce((s, a) => s + (a.frequency ?? 0), 0) - 1) <=
         1e-5
       ? "已查询"
-      : "策略未知或无行动";
+      : studyText("unknownStrategyOrNoAction");
   };
   return (
-    <section aria-label="同解公牌报告图形">
+    <section aria-label={studyText("runoutReportChart")}>
       <div className="hu-report-options">
-        <label>
-          指标{" "}
+        <label>{studyText("metric")}{" "}
           <select
-            aria-label="报告图形指标"
+            aria-label={studyText("chartMetric")}
             value={metric}
             onChange={(e) => setMetric(e.target.value as Metric)}
           >
             {Object.entries(fieldLabels).map(([id, t]) => (
               <option key={id} value={id}>
-                {t}
+                {studyTerm(t)}
               </option>
             ))}
           </select>
         </label>
         <small>
-          {isEv ? "EV（bb）· 零线居中" : "0–100%"}
-          {rows.some((row) => status(row) !== "已查询") && " · 灰纹缺值"}
+          {isEv ? studyText("evBbCenteredOnZero") : "0–100%"}
+          {rows.some((row) => status(row) !== "已查询") && studyText("hatchedMissing")}
         </small>
       </div>
       {metric === "strategy" && actions.length > 0 && (
-        <div className="hu-report-options" aria-label="行动图例">
+        <div className="hu-report-options" aria-label={studyText("actionLegend")}>
           {actions.map(({ action, label }) => (
             <span className="study-action-chip" key={action}>
               <i style={{ background: actionColor(action, domain) }} />
@@ -84,8 +84,8 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
         </div>
       )}
       {focus && (
-        <div className="hu-report-selection" aria-label="选中报告牌面">
-          <Card card={focus.card} small /> · 发牌概率{" "}
+        <div className="hu-report-selection" aria-label={studyText("selectedRunout")}>
+          <Card card={focus.card} small />{studyText("dealProbability")}{" "}
           {percent(focus.probability)} · OOP EQ {percent(focus.eq0)} · IP EQ{" "}
           {percent(focus.eq1)}
           {metric === "strategy" &&
@@ -99,9 +99,7 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
             type="button"
             disabled={focus.status !== "已查询"}
             onClick={() => onOpen(focus.card)}
-          >
-            打开该牌面
-          </button>
+          >{studyText("openThisBoard")}</button>
         </div>
       )}
       <div
@@ -109,7 +107,7 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
         style={{
           gridTemplateColumns: `repeat(${Math.max(rows.length, 1)},minmax(18px,1fr))`,
         }}
-        aria-label={fieldLabels[metric] + "按公牌比较"}
+        aria-label={studyTerm(fieldLabels[metric]) + " · " + studyText("compareRunouts")}
       >
         {rows.map((r) => {
           const s = status(r);
@@ -137,13 +135,13 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
             <button
               key={r.card}
               type="button"
-              aria-label={r.card + " · " + (s === "已查询" ? description : s)}
+              aria-label={r.card + " · " + (s === "已查询" ? description : studyTerm(s))}
               aria-pressed={focus?.card === r.card}
               title={
                 r.card[0] +
                 comboSuitSymbols[r.card[1]] +
                 " · " +
-                (s === "已查询" ? description : s)
+                (s === "已查询" ? description : studyTerm(s))
               }
               onClick={() => setSelected(r.card)}
             >

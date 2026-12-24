@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import { NodeAvailability } from "./NodeAvailability";
 import type { FocusIssue } from "./node-availability";
@@ -40,41 +42,38 @@ function StudyEvidence({
   return (
     <>
       {lock && (
-        <section aria-label="锁定实验">
-          {provenance.referencePolicy === "decoded" && <p>参考为量化存档中的解码策略，原始未量化策略无法还原。</p>}
+        <section aria-label={studyText("nodeLockExperiment")}>
+          {provenance.referencePolicy === "decoded" && <p>{studyText("referenceDecodedArchiveStrategyThePreQuantizationStrategy")}</p>}
           <h3>
-            {modes[lock.mode]} ·{" "}
+            {studyTerm(modes[lock.mode])} ·{" "}
             {lock.lockedRows === undefined
-              ? lock.targets.length > 0 ? "频率约束 " + lock.targets.length + " 项" : "策略约束"
-              : "锁定 " + lock.lockedRows + " 行"}
+              ? lock.targets.length > 0 ? studyText("frequencyConstraints") + lock.targets.length + studyText("rules") : studyText("strategyConstraints")
+              : studyText("locked") + lock.lockedRows + studyText("rows")}
           </h3>
-          <p>
-            目标按原参考范围设定。锁定后用同一参考范围重算，再用新到达范围计算实际频率。到达权重会改变，实际值可能偏离目标。
-          </p>
+          <p>{studyText("targetsUseTheOriginalReferenceRangeCompareThe")}</p>
           {lock.targets.length ? (
             <div className="rl-table-scroll">
-              <table aria-label="锁定目标频率">
+              <table aria-label={studyText("targetLockFrequency")}>
                 <thead>
                   <tr>
-                    <th>目标节点与动作</th>
-                    <th>原频率</th>
-                    <th>目标</th>
-                    <th>参考范围重算</th>
-                    <th>新范围实际</th>
+                    <th>{studyText("nodeAndAction")}</th>
+                    <th>{studyText("originalFrequency")}</th>
+                    <th>{studyText("target")}</th>
+                    <th>{studyText("referenceWeighted")}</th>
+                    <th>{studyText("newReach")}</th>
                   </tr>
                 </thead>
                 <tbody>
                   {lock.targets.map((t, i) => (
                     <tr key={i}>
                       <th scope="row">
-                        {lockPath(t.path, root)} → {lockAction(t.action)}
+                        {lockPath(t.path, root, getProductLocale())} → {lockAction(t.action, getProductLocale())}
                         <small>
                           {t.kind === "plan"
-                            ? "计划锁定"
+                            ? studyText("plannedLock")
                             : t.kind === "aggregate"
-                              ? "聚合锁定"
-                              : t.kind}{" "}
-                          · 路径 {JSON.stringify(t.path)}
+                              ? studyText("aggregateLock")
+                              : t.kind}{" "}{studyText("path")}{JSON.stringify(t.path)}
                         </small>
                       </th>
                       <td>{frequency(t.reference)}</td>
@@ -87,27 +86,24 @@ function StudyEvidence({
               </table>
             </div>
           ) : (
-            <p>未归档逐项目标。</p>
+            <p>{studyText("noPerTargetBreakdownWasSaved")}</p>
           )}
           <p>
-            <strong>半 NashConv · 占底池</strong>　受限{" "}
-            {archiveNumber(lock.restricted.halfNashConvPctPot, "%", 5)}
-            　解除锁定 {archiveNumber(lock.unlocked.halfNashConvPctPot, "%", 5)}
+            <strong>{studyText("halfNashconvOfPot")}</strong>{studyText("constrained")}{" "}
+            {archiveNumber(lock.restricted.halfNashConvPctPot, "%", 5)}{studyText("locksRemoved")}{archiveNumber(lock.unlocked.halfNashConvPctPot, "%", 5)}
           </p>
-          <p>
-            受限偏差保留锁定约束。解除锁定后重新评估同一策略，原结果不能证明已达到均衡。
-          </p>
+          <p>{studyText("constrainedDeviationRetainsTheLocksRemovingLocksEvaluates")}</p>
         </section>
       )}
-      <section aria-label="存档节点读数">
-        <h3>当前节点 · 含发牌到达 {frequency(study.absoluteReach)}</h3>
-        <table aria-label="双方节点读数">
+      <section aria-label={studyText("archiveNodeMetrics")}>
+        <h3>{studyText("currentNodeIncludingChanceReach")}{frequency(study.absoluteReach)}</h3>
+        <table aria-label={studyText("nodeMetricsBySeat")}>
           <thead>
             <tr>
-              <th>座位</th>
-              <th>节点 EV</th>
-              <th>摊牌权益</th>
-              <th>权益实现率</th>
+              <th>{studyText("seat")}</th>
+              <th>{studyText("nodeEv")}</th>
+              <th>{studyText("showdownEquity")}</th>
+              <th>{studyText("equityRealization")}</th>
             </tr>
           </thead>
           <tbody>
@@ -122,38 +118,31 @@ function StudyEvidence({
           </tbody>
         </table>
         <p>
-          {view.player === 1 ? "IP" : "OOP"} · 合法 {view.rows?.length ?? "—"}{" "}
-          组合 · 被阻断 {blockedRows.length} 组合 · 有效到达{" "}
-          {view.reachCombos ?? "—"} 组合
-        </p>
-        <p>
-          逐手 EV 和动作 EV 以当前节点为起点，动作 EV
-          仅对行动席提供。横线表示未归档或条件不成立。
-          {!view.stacksBb && "本档未提供剩余筹码。"}
+          {view.player === 1 ? "IP" : "OOP"}{studyText("legal")}{view.rows?.length ?? "—"}{" "}{studyText("combosBlocked")}{blockedRows.length}{studyText("combosEffectiveReach")}{" "}
+          {view.reachCombos ?? "—"}{studyText("combos2")}</p>
+        <p>{studyText("handEvAndActionEvStartAtThis")}{!view.stacksBb && studyText("remainingStacksWereNotProvidedInThisArchive")}
         </p>
       </section>
       <section>
         <h3>
-          {scopeLabel(study.scope)} · {modes[study.mode]}
+          {studyTerm(scopeLabel(study.scope))} · {studyTerm(modes[study.mode])}
         </h3>
         <p>
           {study.scope === "complete-tree"
-            ? "只读本档整棵行动树，发牌直接读取已有分支。"
-            : "只覆盖本档入口及后续分支，无法回到归档前的局面。"}{" "}
-          读取无需 GPU，不启动新任务。存档校验不代表求解已收敛。
-        </p>
+            ? studyText("browseTheStoredTreeReadOnlyIncludingExisting")
+            : studyText("onlyTheArchiveRootAndItsDescendantsAre")}{" "}{studyText("readingNeedsNoGpuOrNewSolveArchive")}</p>
         <p>
           {[
             provenance.algorithm,
-            provenance.rounds == null ? undefined : provenance.rounds + " 轮",
-            provenance.nodes.toLocaleString("zh-CN") + " 节点",
-            "清单 " + view.identity.slice(0, 12),
+            provenance.rounds == null ? undefined : provenance.rounds + studyText("iterations"),
+            provenance.nodes.toLocaleString("zh-CN") + studyText("nodes"),
+            studyText("manifest") + view.identity.slice(0, 12),
           ]
             .filter(Boolean)
             .join(" · ")}
         </p>
         {provenance.prefix?.length ? (
-          <p>归档前缀 {JSON.stringify(provenance.prefix)}</p>
+          <p>{studyText("archivePrefix")}{JSON.stringify(provenance.prefix)}</p>
         ) : null}
       </section>
     </>
@@ -214,33 +203,33 @@ export function ArchiveSource({
   const title = study
     ? (locale === "en" ? t(study.scope === "complete-tree" ? "completeTree" : "subtree") : scopeLabel(study.scope)) + (lock ? (locale === "en" ? " · Node lock" : " · 锁定实验") : "")
     : conditional
-      ? "GPU 条件研究 · " + conditional.rounds + " 轮"
+      ? studyText("conditionalGpuStudy") + conditional.rounds + studyText("iterations")
       : local
-        ? "河牌局部结果"
+        ? studyText("localRiverResult")
         : view?.provenance
-          ? "GPU 动态树 · " + view.provenance.rounds + " 轮"
+          ? studyText("dynamicGpuTree") + view.provenance.rounds + studyText("iterations")
           : t("localLibrary");
   const status = error
     ? t("readError")
     : !view
       ? t("readingArchive")
       : study
-        ? "只读 · " +
+        ? studyText("readOnly") +
           (view.kind === "terminal"
-            ? "终局 EV（OOP / IP）" + pair(study.evBb)
+            ? studyText("terminalEvOopIp") + pair(study.evBb)
             : (lock?.lockedRows != null
-                ? "锁定 " + lock.lockedRows + " 行 · "
+                ? studyText("locked") + lock.lockedRows + studyText("rows2")
                 : "") +
-              modes[study.mode] +
-              " · 到达 " +
+              studyTerm(modes[study.mode]) +
+              studyText("reach") +
               frequency(study.absoluteReach))
         : local
-          ? "仅当前分支有效"
+          ? studyText("currentBranchOnly")
           : conditional
-            ? "只读 · 条件转牌与河牌"
+            ? studyText("readOnlyConditionalTurnAndRiver")
             : view.kind === "river"
-              ? "河牌交接"
-              : "保存至转牌";
+              ? studyText("riverHandoff")
+              : studyText("storedThroughTurn");
   return (
     <section className="rl-source hu-compact-bar" aria-label={t("archiveSource")}>
       <div className="hu-compact-identity">
@@ -251,7 +240,7 @@ export function ArchiveSource({
             : status}
         </span>
         {study && view?.kind === "decision" && (
-          <div className="rl-node-readings" aria-label="双方节点读数摘要">
+          <div className="rl-node-readings" aria-label={studyText("seatMetricsSummary")}>
             {(["OOP", "IP"] as const).map((seat, i) => (
               <span key={seat}>
                 <b>{seat}</b> EQ{" "}
@@ -286,7 +275,7 @@ export function ArchiveSource({
             </button>
           </>
         )}
-        {equityLoading && <span role="status">读取权益…</span>}
+        {equityLoading && <span role="status">{studyText("readingEquity")}</span>}
         {equityError && (
           <button type="button" title={equityError} onClick={retry}>
             {t("retryEquity")}
@@ -300,12 +289,12 @@ export function ArchiveSource({
           >
             <Icon name="info" size={15} />
             {lock
-              ? "锁定详情"
+              ? studyText("lockDetails")
               : controls
                 ? view.canResolveRiver
-                  ? "河牌交接与重算"
-                  : "河牌交接"
-                : "档案详情"}
+                  ? studyText("riverHandoffAndReSolve")
+                  : studyText("riverHandoff")
+                : studyText("archiveDetails")}
           </button>
         )}
         {!presenting && <a
@@ -331,33 +320,27 @@ export function ArchiveSource({
               <>
                 <p>
                   {conditional.flopPrefix === "check-check"
-                    ? "翻牌 BB 过牌 → SB 过牌 → 当前条件转牌。未覆盖其他翻牌行动线。"
-                    : "从已记录的转牌范围起算。"}
+                    ? studyText("flopBbChecksSbChecksThenTheConditional")
+                    : studyText("startsWithTheStoredTurnRanges")}
                 </p>
-                <p>逐手 EV 与权益未归档。整棵翻牌的绝对到达率未归档。</p>
-                <p>
-                  条件入口底池 {bb(conditional.rootPotBb)} · 半 NashConv{" "}
+                <p>{studyText("noPerHandEvOrEquityOrAbsolute")}</p>
+                <p>{studyText("potAtConditionalRoot")}{bb(conditional.rootPotBb)}{studyText("halfNashconv")}{" "}
                   {archiveNumber(conditional.halfNashConvCbb, " cbb", 5)}
                 </p>
               </>
             )}
             {view.conditionalReachSummary && (
-              <p>
-                从条件入口算，本方权重保留{" "}
-                {frequency(view.conditionalReachSummary.ownRetention)}
-                ，给定牌面后双边相容到达{" "}
+              <p>{studyText("ownRetainedWeightFromTheConditionalRoot")}{" "}
+                {frequency(view.conditionalReachSummary.ownRetention)}{studyText("compatibleJointReachGivenTheBoard")}{" "}
                 {frequency(view.conditionalReachSummary.jointGivenBoard)}。
               </p>
             )}
             {!archived && !conditional && !local && (
-              <p>
-                翻牌和转牌读取已保存策略。河牌局部重算只适用于选定的到达分支，需另行启动。
-              </p>
+              <p>{studyText("flopAndTurnUseStoredStrategiesALocal")}</p>
             )}
             {view.actionHistory && (
-              <p>
-                从本档入口算，行动概率{" "}
-                {frequency(view.actionHistory.actionProduct)} · 含发牌{" "}
+              <p>{studyText("actionProbabilityFromTheArchiveRoot")}{" "}
+                {frequency(view.actionHistory.actionProduct)}{studyText("includingChance")}{" "}
                 {frequency(view.actionHistory.fullProduct)}
               </p>
             )}

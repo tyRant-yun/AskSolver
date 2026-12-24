@@ -1,3 +1,4 @@
+import type { ProductLocale } from "../../../contracts/product-locale";
 import {
   actionLabel,
   nodeActionSizeContext,
@@ -109,6 +110,7 @@ export function displayChanceReportRow(
   row: ChanceReportRow,
   model: string | undefined,
   bigBlind: number,
+  locale: ProductLocale = "zh-CN",
 ) {
   const scale = 100 / bigBlind;
   const context = row.sizeContext
@@ -120,7 +122,7 @@ export function displayChanceReportRow(
     ev1: row.ev1 === null ? null : row.ev1 * scale,
     actions: row.actions.map((v) => ({
       ...v,
-      label: actionLabel(v.action, context),
+      label: actionLabel(v.action, context, locale),
     })),
   };
 }

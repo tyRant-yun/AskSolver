@@ -1,3 +1,4 @@
+import type { ProductLocale } from "../../../contracts/product-locale";
 import {
   physicalFlopKey,
   type OfflineTurnCatalogEntry,
@@ -9,7 +10,8 @@ import { actionLabel, type ActionSizeContext } from "./action-label";
 type Study = ArchivedStudyView["study"];
 export const flopKey = (entry: OfflineTurnCatalogEntry) =>
   physicalFlopKey(entry.board.slice(0, 3).join(""));
-export function versionSummary(entries: OfflineTurnCatalogEntry[]) {
+export function versionSummary(entries: OfflineTurnCatalogEntry[], locale: ProductLocale = "zh-CN") {
+  if (locale === "en") return new Set(entries.map(flopKey)).size + " flops · " + entries.length + " versions";
   return (
     new Set(entries.map(flopKey)).size +
     " 个翻牌面 · " +
@@ -41,13 +43,13 @@ export function frequency(value: number | null | undefined) {
 export const cardName = (card: string) =>
   card[0] + ({ c: "♣", d: "♦", h: "♥", s: "♠" }[card[1]] ?? card[1]);
 
-export function lockAction(action: string) {
+export function lockAction(action: string, locale: ProductLocale = "zh-CN") {
   const [name, amount] = action.split(":");
   if (name === "bet-to" || name === "raise-to")
     return actionLabel(
-      (name === "bet-to" ? "Bet" : "Raise") + "(" + amount + ")",
+      (name === "bet-to" ? "Bet" : "Raise") + "(" + amount + ")", undefined, locale,
     );
-  return actionLabel(name.charAt(0).toUpperCase() + name.slice(1));
+  return actionLabel(name.charAt(0).toUpperCase() + name.slice(1), undefined, locale);
 }
 
 export type RootMenu = {
@@ -56,8 +58,8 @@ export type RootMenu = {
   menu: (OfflineTurnMenu | Pick<OfflineTurnMenu, "action" | "index">)[];
 };
 
-export function lockPath(path: Study["path"], root?: RootMenu) {
-  if (!path.length) return "根节点";
+export function lockPath(path: Study["path"], root?: RootMenu, locale: ProductLocale = "zh-CN") {
+  if (!path.length) return locale === "en" ? "Root" : "根节点";
   return path
     .map((step, i) => {
       if (typeof step === "string") return cardName(step);
@@ -69,8 +71,9 @@ export function lockPath(path: Study["path"], root?: RootMenu) {
             : root.context.actor === 0
               ? "OOP "
               : "IP ";
-        return seat + actionLabel(move.action, root.context);
+        return seat + actionLabel(move.action, root.context, locale);
       }
+      if (locale === "en") return (i === 0 ? "Root action " : "Action ") + (step + 1);
       return (i === 0 ? "根菜单" : "动作菜单") + "第 " + (step + 1) + " 项";
     })
     .join(" → ");

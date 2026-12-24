@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import s from "./StudyLibraryPanel.module.css";
 import { useEffect, useState } from "react";
 import type {
@@ -56,14 +57,13 @@ export function StudyLibraryPanel({
     }
   }
   return (
-    <section className={s.panel} aria-label="独立研究目录">
-      <h2>独立研究</h2>
+    <section className={s.panel} aria-label={studyText("independentStudyDirectory")}>
+      <h2>{studyText("independentStudy")}</h2>
       <div className={s.controls}>
-        <button onClick={onNew}>新建研究</button>
-        <label>
-          研究名称{" "}
+        <button onClick={onNew}>{studyText("newStudy")}</button>
+        <label>{studyText("studyName")}{" "}
           <input
-            aria-label="研究名称"
+            aria-label={studyText("studyName")}
             value={name}
             maxLength={200}
             onChange={(e) => onName(e.target.value)}
@@ -72,24 +72,19 @@ export function StudyLibraryPanel({
         <button
           disabled={busy || !name.trim()}
           onClick={() => void save(false)}
-        >
-          保存研究
-        </button>
-        <button disabled={busy || !name.trim()} onClick={() => void save(true)}>
-          复制为自定义研究
-        </button>
+        >{studyText("saveStudy")}</button>
+        <button disabled={busy || !name.trim()} onClick={() => void save(true)}>{studyText("duplicateAsACustomStudy")}</button>
       </div>
       {current && (
-        <p>
-          已保存版本 {current.version} ·{" "}
+        <p>{studyText("savedVersions")}{current.version} ·{" "}
           {new Date(current.updated).toLocaleString("zh-CN")}
         </p>
       )}
       {error && <p role="alert">{error}</p>}
       <details open>
-        <summary>打开研究库（{total}）</summary>
+        <summary>{studyText("openStudyLibrary")}{total}）</summary>
         {studies.length === 0 && (
-          <p>还没有保存的研究。</p>
+          <p>{studyText("noStudiesSavedYet")}</p>
         )}
         {studies.map((v) => (
           <article className="hu-saved-entry" key={v.id}>
@@ -99,28 +94,26 @@ export function StudyLibraryPanel({
             ·{" "}
             {
               {
-                solution: "固定解可浏览",
-                job: "已提交作业",
-                draft: "草稿待计算",
-                "missing-artifact": "原生制品缺失",
+                solution: studyText("solvedStudyAvailable"),
+                job: studyText("jobSubmitted"),
+                draft: studyText("draftUnsolved"),
+                "missing-artifact": studyText("nativeArtifactMissing"),
               }[v.status]
             }{" "}
             · v{v.version}
-            <small style={{ display: "block" }}>
-              HU NLHE · OOP / IP · 无抽水 ·{" "}
+            <small style={{ display: "block" }}>{studyText("huNlheOopIpNoRake")}{" "}
               {v.catalog.stack === undefined
-                ? "未固定输入"
-                : `有效后手 ${v.catalog.stack / 100} bb，根底池 ${v.catalog.pot! / 100} bb`}{" "}
+                ? studyText("inputsNotPinned")
+                : studyText("effectiveStack0BbRootPot1Bb", v.catalog.stack / 100, v.catalog.pot! / 100)}{" "}
               · {v.catalog.quality}
             </small>
             <small>{v.catalog.missing.join("；")}</small>
             <details>
-              <summary>输入、行动树与引擎版本</summary>
-              <small style={{ display: "block", overflowWrap: "anywhere" }}>
-                输入 {v.catalog.inputHash ?? "待固定"} · 树{" "}
-                {v.catalog.treeHash ?? "待固定"} · 型号{" "}
-                {v.catalog.queryModel ?? "待计算"} · 引擎{" "}
-                {v.catalog.engineCommit ?? "待计算"}
+              <summary>{studyText("inputsTreeAndEngineVersion")}</summary>
+              <small style={{ display: "block", overflowWrap: "anywhere" }}>{studyText("input")}{v.catalog.inputHash ?? studyText("notPinned")}{studyText("tree")}{" "}
+                {v.catalog.treeHash ?? studyText("notPinned")}{studyText("model")}{" "}
+                {v.catalog.queryModel ?? studyText("notSolved")}{studyText("engine")}{" "}
+                {v.catalog.engineCommit ?? studyText("notSolved")}
               </small>
             </details>
           </article>
@@ -137,9 +130,7 @@ export function StudyLibraryPanel({
                 })
                 .catch((e) => setError(String(e)))
             }
-          >
-            加载更多研究
-          </button>
+          >{studyText("loadMoreStudies")}</button>
         )}
       </details>
     </section>

@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { resultEv } from "./result-display";
 import { useMemo, useState } from "react";
 import { ComboCards } from "../../shared/ui";
@@ -26,7 +28,7 @@ function HuInspectorMix({
   actions: string[];
   sizeContext?: ActionSizeContext;
 }) {
-  const entries = comboStrategyEntries(row, actions, sizeContext);
+  const entries = comboStrategyEntries(row, actions, sizeContext, getProductLocale());
   if (!entries.length) return null;
   const text = entries
     .map(({ label, frequency }) => `${label} ${pct(frequency)}`)
@@ -41,7 +43,7 @@ function HuInspectorMix({
               {name}
             </span>
             <span className="mix-brief" title={label}>
-              {name.replace(/\s*bb$/i, "").replace("至 ", " ")}
+              {name.replace(/\s*bb$/i, "").replace(studyText("to"), " ")}
             </span>
             <b>{pct(frequency)}</b>
           </div>
@@ -123,7 +125,7 @@ export function HuComboSummary({
           })
         }
       >
-        {label}
+        {studyTerm(label)}
         {sort.key === key && (
           <span aria-hidden="true">{sort.ascending ? " ↑" : " ↓"}</span>
         )}
@@ -131,13 +133,13 @@ export function HuComboSummary({
     </th>
   );
   if (!sorted.length)
-    return <p className="hu-preflop-note">当前范围内没有可见的具体手牌。</p>;
+    return <p className="hu-preflop-note">{studyText("noVisibleCombosInThisRange")}</p>;
   return (
-    <table aria-label="逐手汇总" className="hu-combo-summary">
+    <table aria-label={studyText("handSummary")} className="hu-combo-summary">
       <thead>
         <tr>
           {heading(columns[0])}
-          {!!actions.length && <th scope="col">策略</th>}
+          {!!actions.length && <th scope="col">{studyText("strategy")}</th>}
           {heading(columns[1])}
           {!preflop && columns.slice(2).map(heading)}
         </tr>
@@ -148,7 +150,7 @@ export function HuComboSummary({
             <td>
               <button
                 type="button"
-                aria-label={`查看 ${row.combo}`}
+                aria-label={studyText("view0", row.combo)}
                 onClick={() => onInspect(row.combo)}
               >
                 <ComboCards combo={row.combo} />

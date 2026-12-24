@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { formatNodePercent as pct } from "./result-display";
 import { StudyHelp } from "./StudyHelp";
 import { useMemo, useState, type CSSProperties } from "react";
@@ -105,19 +107,18 @@ export function HuStrategyGroups({
       <div className="hu-empty">
         <strong>
           {available
-            ? "没有可分组的有效混频数据"
-            : "请选择当前行动方的决策节点"}
+            ? studyText("noMixedStrategiesToGroup")
+            : studyText("selectADecisionNodeForTheActingSeat")}
         </strong>
       </div>
     );
   const selectedLabel = group
-    ? `模式 ${groups.indexOf(group) + 1}${selection?.column ? " · " + (dimension === "combos" ? display(selection.column) : selection.column) : ""}`
-    : "全部分组";
+    ? studyText("pattern01", groups.indexOf(group) + 1, selection?.column ? " · " + (dimension === "combos" ? display(selection.column) : studyTerm(selection.column)) : "")
+    : studyText("allGroups");
   return (
-    <section className="hu-group-study" aria-label="策略分组工作区">
+    <section className="hu-group-study" aria-label={studyText("strategyGrouping")}>
       <div className="hu-group-tools">
-        <label>
-          分组维度{" "}
+        <label>{studyText("groupBy")}{" "}
           <select
             value={dimension}
             onChange={(e) => {
@@ -134,7 +135,7 @@ export function HuStrategyGroups({
                   (!data.equityComplete && (key === "equity" || key === "fine"))
                 }
               >
-                {title}
+                {studyTerm(title)}
               </option>
             ))}
           </select>
@@ -143,41 +144,32 @@ export function HuStrategyGroups({
           type="button"
           aria-pressed={scaled}
           onClick={() => setScaled(!scaled)}
-        >
-          按占比缩放
-        </button>
-        <button type="button" onClick={onFilter}>
-          手牌筛选{filterCount ? ` (${filterCount})` : ""}
+        >{studyText("scaleByShare")}</button>
+        <button type="button" onClick={onFilter}>{studyText("handFilter")}{filterCount ? ` (${filterCount})` : ""}
         </button>
         {selection && (
-          <button type="button" onClick={() => setSelection(null)}>
-            清除选择
-          </button>
+          <button type="button" onClick={() => setSelection(null)}>{studyText("clearSelection")}</button>
         )}
         <span className="group-measure">
-          {dimension === "combos" ? "具体组合" : "格内占比 · 按列"}
+          {dimension === "combos" ? studyText("exactCombo") : studyText("cellShareByColumn")}
         </span>
-        <StudyHelp label="策略模式与占比">
-          <p>
-            每一行把行动频率相近的组合归为一个模式。左侧色条表示该模式的行动构成。
-          </p>
-          <p>
-            格内百分比表示该类手牌中属于这一模式的比例。悬停查看两种占比，选择格子查看交集。
-          </p>
-          <p>右栏使用当前节点和自己的筛选条件。</p>
+        <StudyHelp label={studyText("strategyPatternsAndShares")}>
+          <p>{studyText("eachRowGroupsCombosWithSimilarActionFrequencies")}</p>
+          <p>{studyText("eachCellGivesTheShareOfAHand")}</p>
+          <p>{studyText("theRightPanelHasIndependentFiltersForThis")}</p>
         </StudyHelp>
       </div>
       <div className="hu-group-grid">
-        <table aria-label="策略模式与手牌分类">
+        <table aria-label={studyText("strategyPatternsByHandClass")}>
           <thead>
             <tr>
-              <th scope="col">策略模式</th>
+              <th scope="col">{studyText("strategyPattern")}</th>
               {dimension === "combos" ? (
-                <th scope="col">具体花色组合</th>
+                <th scope="col">{studyText("suitedCombinations")}</th>
               ) : (
                 data.columns.map((c) => (
                   <th key={c} scope="col">
-                    {c}
+                    {studyTerm(c)}
                   </th>
                 ))
               )}
@@ -195,11 +187,10 @@ export function HuStrategyGroups({
                       aria-pressed={
                         selection?.group === g.id && !selection.column
                       }
-                      aria-label={`模式 ${n + 1}，占可分组范围 ${pct(g.mass / allMass)}`}
+                      aria-label={studyText("pattern01OfGroupedRange", n + 1, pct(g.mass / allMass))}
                       onClick={() => setSelection({ group: g.id })}
                     >
-                      <span>
-                        模式 {n + 1} <b>{pct(g.mass / allMass)}</b>
+                      <span>{studyText("pattern")}{n + 1} <b>{pct(g.mass / allMass)}</b>
                       </span>
                       <span className="hu-group-track">
                         <span
@@ -245,7 +236,7 @@ export function HuStrategyGroups({
                       );
                       const ofCategory = pct(intersection / massOf(category));
                       const ofGroup = pct(intersection / g.mass);
-                      const label = `模式 ${n + 1} · ${c}：占该类 ${ofCategory}，占该模式 ${ofGroup}`;
+                      const label = studyText("pattern012OfClass3Of", n + 1, studyTerm(c), ofCategory, ofGroup);
                       return (
                         <td key={c}>
                           <button
@@ -278,14 +269,14 @@ export function HuStrategyGroups({
       <div className="hu-group-status" role="status">
         <b>{selectedLabel}</b>
         <span>
-          {visible.length} 个组合 · 占可分组范围{" "}
+          {visible.length}{studyText("combosShareOfGroupedRange")}{" "}
           {pct(massOf(visible) / allMass)}
         </span>
         {!data.equityComplete && (
-          <span title="当前数据不提供完整权益">EQ 分桶不可用</span>
+          <span title={studyText("completeEquityIsNotAvailable")}>{studyText("equityBucketsUnavailable")}</span>
         )}
         {data.knownTotal > allMass + 1e-8 && (
-          <span>已覆盖已知范围 {pct(allMass / data.knownTotal)}</span>
+          <span>{studyText("coverageOfKnownRange")}{pct(allMass / data.knownTotal)}</span>
         )}
       </div>
       <div className="hu-group-detail">
@@ -303,8 +294,8 @@ export function HuStrategyGroups({
             highlightAction={highlight}
           />
         </div>
-        <aside className="hu-group-rollup" aria-label="当前子集行动频率">
-          <span>所选范围行动</span>
+        <aside className="hu-group-rollup" aria-label={studyText("actionFrequenciesInSelectedSubset")}>
+          <span>{studyText("actionsInSelectedRange")}</span>
           {order.map(({ action, index }) => (
             <button
               type="button"
@@ -320,7 +311,7 @@ export function HuStrategyGroups({
                 setHighlight(highlight === action ? undefined : action)
               }
             >
-              <span>{actionLabel(action, sizeContext)}</span>
+              <span>{actionLabel(action, sizeContext, getProductLocale())}</span>
               <b>{pct(shares[index])}</b>
             </button>
           ))}

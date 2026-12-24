@@ -1,3 +1,4 @@
+import { aiUi } from "../../i18n/ai-messages";
 import { Fragment, memo, type ReactNode } from "react";
 import { Marked, type MarkedToken, type Token, type Tokens } from "marked";
 import { CardText } from "./AgentCards";
@@ -122,7 +123,11 @@ function render(tokens: Token[], depth = 0): ReactNode {
           </span>
         );
       case "image":
-        return <span>〔图片 · {t.text || "未加载"}〕</span>;
+        return (
+          <span>
+            {aiUi("〔图片 ·")} {t.text || aiUi("未加载")}〕
+          </span>
+        );
       case "html":
         return /^<br\s*\/?>$/i.test(t.text.trim()) ? <br /> : t.text;
       case "def":
@@ -245,7 +250,7 @@ export function answerSections(text: string): string[] {
 // Arbitrary model prose, unknown/source-mismatch text, and old untraced
 // notebooks stay where they were.
 export function splitTeachingFooter(text: string, trace?: ResearchTrace) {
-  const marker = "\n\n本机教学参考（非本档求解实测）：";
+  const marker = "本机教学参考（非本档求解实测）："; // Serialized server marker, not UI copy.
   const index = text.lastIndexOf(marker);
   const whole = { prose: text, footer: "" };
   if (!trace || index < 0) return whole;

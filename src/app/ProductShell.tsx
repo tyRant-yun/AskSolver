@@ -1,5 +1,5 @@
 import { useProductLocale } from "../i18n/product-locale";
-import { setProductLocale } from "../i18n/product-locale";
+import { LanguageSelect } from "../i18n/LanguageSelect";
 import { brandIcon } from "../shared/brand";
 import {
   createContext,
@@ -62,6 +62,22 @@ export function ProductShell() {
     };
   }
 
+  // Older desktop builds and ordinary browsers retain the standard external anchor.
+  // In native hosts the trusted click sends only an allowlisted locale intent.
+  function openOfficialSite(event: MouseEvent<HTMLAnchorElement>) {
+    const native = window as unknown as {
+      asksolverOfficialSiteBridge?: boolean;
+      chrome?: { webview?: { postMessage(message: string): void } };
+    };
+    if (!native.asksolverOfficialSiteBridge || !native.chrome?.webview || !event.nativeEvent.isTrusted) return;
+    try {
+      native.chrome.webview.postMessage("asksolver-official-site:" + locale);
+      event.preventDefault();
+    } catch {
+      // Let the regular anchor use the host's exact official-site popup allowlist.
+    }
+  }
+
   return (
     <div className="product-shell">
       <header className="product-header">
@@ -69,6 +85,7 @@ export function ProductShell() {
           href={locale === "en" ? "https://tyrant-yun.github.io/AskSolver/en/" : "https://tyrant-yun.github.io/AskSolver/"}
           target="_blank"
           rel="noopener noreferrer"
+          onClick={openOfficialSite}
           className="product-brand"
           aria-label={t("site")}
           title={t("site")}
@@ -93,11 +110,7 @@ export function ProductShell() {
           })}
         </nav>
         <div className="product-header-appearance">
-          <select className="product-language-select" aria-label={t("lang")} title={t("langHint")}
-              value={locale} onChange={e => setProductLocale(e.currentTarget.value === "en" ? "en" : "zh-CN")}>
-            <option value="zh-CN" lang="zh-CN">中文</option>
-            <option value="en" lang="en">English (Preview)</option>
-          </select>
+          <LanguageSelect />
           <ProductAppearanceToggle />
         </div>
       </header>

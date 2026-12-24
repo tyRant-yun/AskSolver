@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { aiUi } from "../../i18n/ai-messages";
 import { useState } from "react";
 
 const excluded =
@@ -86,6 +88,7 @@ export function AgentCopy({
   label: "回答" | "数据";
   read: () => string;
 }) {
+  const joiner = getProductLocale() === "en" ? " " : "";
   const [status, setStatus] = useState<
     "idle" | "working" | "copied" | "failed"
   >("idle");
@@ -105,8 +108,8 @@ export function AgentCopy({
       <button
         type="button"
         className="rl-agent-copy-button"
-        aria-label={"复制" + label}
-        title={"复制当前" + label + "为纯文本"}
+        aria-label={[aiUi("复制"), aiUi(label)].join(joiner)}
+        title={[aiUi("复制当前"), aiUi(label), aiUi("为纯文本")].join(joiner)}
         disabled={status === "working"}
         onClick={() => void copy()}
       >
@@ -128,7 +131,9 @@ export function AgentCopy({
             </>
           )}
         </svg>
-        {status === "copied" ? "已复制" + label : "复制" + label}
+        {status === "copied"
+          ? [aiUi("已复制"), aiUi(label)].join(joiner)
+          : [aiUi("复制"), aiUi(label)].join(joiner)}
       </button>
       <span
         role="status"
@@ -136,9 +141,9 @@ export function AgentCopy({
         data-inline={status === "failed"}
       >
         {status === "copied"
-          ? "已复制" + label
+          ? [aiUi("已复制"), aiUi(label)].join(joiner)
           : status === "failed"
-            ? "复制失败，请选中文字手动复制。"
+            ? aiUi("复制失败，请选中文字手动复制。")
             : ""}
       </span>
     </span>

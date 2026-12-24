@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import { RailRange, SpotLine, type BranchControl } from "./SpotLine";
 import "./study-workspace.css";
 import * as k from "react";
@@ -199,25 +200,23 @@ function PriorActionRange({
   const total = rows.reduce((sum, row) => sum + row.mass, 0);
   return (
     <div className="hu-prior-action">
-      <section aria-label="上一步行动范围">
+      <section aria-label={studyText("previousActionRange")}>
         {state.status === "ready" ? (
           <>
             <div className="hu-prior-action-title">
               <strong>
                 {Ss(state.value.actor)} · {state.value.action}
               </strong>
-              <span>{rows.length} 个组合</span>
+              <span>{rows.length}{studyText("combos")}</span>
             </div>
             {total > 0 ? (
               <>
-                <table aria-label="上一步选中行动的组合构成">
+                <table aria-label={studyText("comboCompositionOfThePreviousAction")}>
                   <thead>
                     <tr>
-                      <th>组合</th>
-                      <th>行动频率</th>
-                      <th title="到达权重 × 行动频率，按本分支总和归一">
-                        分支占比
-                      </th>
+                      <th>{studyText("combos2")}</th>
+                      <th>{studyText("actionFrequency2")}</th>
+                      <th title={studyText("reachActionFrequencyNormalizedWithinThisBranch")}>{studyText("branchShare")}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -233,23 +232,19 @@ function PriorActionRange({
                   </tbody>
                 </table>
                 {rows.length > count && (
-                  <button type="button" onClick={() => setCount(count + 24)}>
-                    显示更多组合
-                  </button>
+                  <button type="button" onClick={() => setCount(count + 24)}>{studyText("showMoreCombos")}</button>
                 )}
               </>
             ) : (
-              <small>此行动没有可达组合。</small>
+              <small>{studyText("noReachableCombosTakeThisAction")}</small>
             )}
           </>
         ) : state.status === "loading" ? (
-          <small role="status">正在读取上一步…</small>
+          <small role="status">{studyText("loadingPreviousAction")}</small>
         ) : state.status === "missing" ? (
-          <small>此分支没有可读取的上一步行动范围。</small>
+          <small>{studyText("noPreviousActionRangeIsAvailableOnThis")}</small>
         ) : state.status === "error" ? (
-          <button type="button" onClick={() => void read()}>
-            重试读取上一步
-          </button>
+          <button type="button" onClick={() => void read()}>{studyText("reloadPreviousAction")}</button>
         ) : null}
       </section>
     </div>
@@ -778,33 +773,33 @@ export function HuResearchWorkbench(e: Props) {
         </b>
         {n === "strategy" &&
           preview?.key === inspectionKey &&
-          activeHand !== o && <span className="rl-preview-hint">预览</span>}
+          activeHand !== o && <span className="rl-preview-hint">{studyText("preview")}</span>}
         <small className="rl-hand-count">
           {unknown
-            ? `${usable.length} 可达 · ${unknown} 未知`
-            : `${usable.length} / ${items.length} 可达`}
+            ? studyText("value0Reachable1Unknown", usable.length, unknown)
+            : studyText("value01Reachable", usable.length, items.length)}
         </small>
         {picked && displayedCombo && !e.preflop ? (
           <div className="hu-combo-values">
             <span>
-              <small title="点选组合后可带入 AI">{!focus || confirmed?.combo===displayedCombo ? "当前组合" : "预览组合"}</small>
+              <small title={studyText("selectAComboToShareWithTheAi")}>{!focus || confirmed?.combo===displayedCombo ? studyText("currentCombo") : studyText("previewCombo")}</small>
               <strong title={displayedCombo}>
                 <ComboCards combo={displayedCombo} />
               </strong>
             </span>
             <span>
               <small>
-                <span>权益 </span>EQ
+                <span>{studyText("equity2")}</span>EQ
               </small>
               <strong>{Cs(picked.equity)}</strong>
             </span>
             <span>
               <small>
                 {strategyOnly ? (
-                  "自身到达"
+                  studyText("ownReach2")
                 ) : (
                   <>
-                    <span>期望值 </span>EV
+                    <span>{studyText("expectedValue")}</span>EV
                   </>
                 )}
               </small>
@@ -816,33 +811,32 @@ export function HuResearchWorkbench(e: Props) {
         ) : (
           <small className="rl-hand-note">
             {picked
-              ? seat + " · 单手 " + displayedCombo
+              ? seat + studyText("hand3") + displayedCombo
               : unknown
-                ? "当前牌类的可达性尚未确定"
-                : "当前牌类没有可达组合"}
+                ? studyText("reachabilityNotYetKnownForThisHandClass")
+                : studyText("noReachableCombosInThisClass")}
           </small>
         )}
         {picked && e.kind === "decision" && !showActions && (
           <small className="rl-hand-note">
-            {seat} 非当前行动方，本节点无行动频率。
-          </small>
+            {seat}{studyText("notTheActingPlayerNoActionFrequencyAt")}</small>
         )}
       </div>
       {showActions && picked && (
         <details className="hu-focused-actions">
-          <summary>关注组合 · 逐行动详情</summary>
+          <summary>{studyText("focusedComboActionDetails")}</summary>
           <table
             aria-label={
               e.preflop || strategyOnly
-                ? "关注组合逐行动频率"
-                : "关注组合逐行动频率与 EV"
+                ? studyText("actionFrequenciesForFocusedCombo")
+                : studyText("actionFrequenciesAndEvForFocusedCombo")
             }
           >
             <thead>
               <tr>
-                <th>行动</th>
-                <th>单手频率</th>
-                {!e.preflop && !strategyOnly && <th>行动 EV</th>}
+                <th>{studyText("action")}</th>
+                <th>{studyText("handFrequency")}</th>
+                {!e.preflop && !strategyOnly && <th>{studyText("actionEv")}</th>}
               </tr>
             </thead>
             <tbody>
@@ -932,7 +926,7 @@ export function HuResearchWorkbench(e: Props) {
       data-line={horizontal ? "top" : "left"}
       data-table={table}
       data-tab={n}
-      aria-label={`HU 正式研究工作台`}
+      aria-label={studyText("headsUpResearchWorkbench")}
     >
       {canDeal && picker === dealKey && e.publicDeal && (
         <HuPublicCardPicker
@@ -1047,7 +1041,7 @@ export function HuResearchWorkbench(e: Props) {
                 {locale === "en" ? tr("dealChoice") : publicDealTitle(e.board)}
               </button>
             ) : (
-              <small>请在公共牌选择当前可用牌。</small>
+              <small>{studyText("selectAnAvailableBoardCard")}</small>
             ))}
         </SpotLine>
       ) : (
@@ -1062,11 +1056,11 @@ export function HuResearchWorkbench(e: Props) {
           navigate={followHistory}
         >
           {e.preflop?.sourceControl}
-          <section className="hu-active-node" aria-label={`当前节点行动`}>
+          <section className="hu-active-node" aria-label={studyText("currentNodeActions")}>
             {
               <header>
                 {<b>{e.preflop?.nodeTitle ?? de}</b>}
-                {<span>{e.preflop ? `参考` : `固定解`}</span>}
+                {<span>{e.preflop ? studyText("reference") : studyText("fixedSolution")}</span>}
               </header>
             }
             {e.kind === `decision` &&
@@ -1093,7 +1087,7 @@ export function HuResearchWorkbench(e: Props) {
                   {locale === "en" ? tr("dealChoice") : publicDealTitle(e.board)}
                 </button>
               ) : (
-                <p>请在公共牌选择当前可用牌。</p>
+                <p>{studyText("selectAnAvailableBoardCard")}</p>
               ))}
             {e.preflop && (
               <p className={`hu-preflop-note`}>{e.preflop.sourceNote}</p>
@@ -1104,12 +1098,12 @@ export function HuResearchWorkbench(e: Props) {
       {
         <section className={`hu-center`}>
           {
-            <div className="hu-tabs hu-view-toolbar" aria-label="研究视图">
+            <div className="hu-tabs hu-view-toolbar" aria-label={studyText("studyView")}>
               {n === `strategy` && (
                 <select
-                  aria-label={`矩阵指标`}
+                  aria-label={studyText("matrixMetric")}
                   className="hu-matrix-metric"
-                  title="矩阵显示内容"
+                  title={studyText("matrixDisplay")}
                   value={
                     showActionLine && loadActionLine
                       ? "line-reach"
@@ -1187,18 +1181,17 @@ export function HuResearchWorkbench(e: Props) {
                 !showActionLine &&
                 e.metric === "strategy" && (
                   <select
-                    aria-label="花色拆分阈值"
+                    aria-label={studyText("suitSplitThreshold")}
                     className="hu-suit-threshold"
-                    title="到达率差或行动分布差超过阈值才按花色拆分；阻断始终保留"
+                    title={studyText("splitBySuitIfReachOrActionMix")}
                     value={suitThreshold}
                     onChange={(event) =>
                       setSuitThreshold(Number(event.target.value))
                     }
                   >
-                    <option value={0}>始终拆分</option>
+                    <option value={0}>{studyText("alwaysSplit")}</option>
                     {[2, 5, 10, 15, 25].map((value) => (
-                      <option key={value} value={value}>
-                        差异 &gt; {value}pp
+                      <option key={value} value={value}>{studyText("difference2")}{value}pp
                       </option>
                     ))}
                   </select>
@@ -1211,36 +1204,32 @@ export function HuResearchWorkbench(e: Props) {
                 e.metric === "strategy" && (
                   <button
                     className="rl-numbers"
-                    title="显示或隐藏到达权重"
-                    aria-label="显示到达权重"
+                    title={studyText("showOrHideReachWeights")}
+                    aria-label={studyText("showReachWeights")}
                     aria-pressed={numbers === "show"}
                     onClick={() =>
                       setNumbers(numbers === "show" ? "hide" : "show")
                     }
-                  >
-                    权重 %
-                  </button>
+                  >{studyText("weight")}</button>
                 )}
               {f?.identity === inspectionKey && (
                 <button
                   type={`button`}
                   onClick={() => p(null)}
-                  title={`取消行动高亮`}
-                >{`行动 ×`}</button>
+                  title={studyText("clearActionHighlight")}
+                >{studyText("action2")}</button>
               )}
               {n === "ranges" && (
                 <button
                   type="button"
-                  aria-label="显示双席矩阵数值"
+                  aria-label={studyText("showBothPlayersMatrixValues")}
                   aria-pressed={detailsNumbers === "show"}
                   onClick={() =>
                     setDetailsNumbers(
                       detailsNumbers === "show" ? "hide" : "show",
                     )
                   }
-                >
-                  格内数值
-                </button>
+                >{studyText("cellValues")}</button>
               )}
               {studyViews.map(([view], index) => (
                 <button
@@ -1294,20 +1283,20 @@ export function HuResearchWorkbench(e: Props) {
                     cancelDeal();
                     e.onRefresh();
                   }}
-                >{`重读`}</button>
+                >{studyText("reload")}</button>
               }
             </div>
           }
           {e.error ? (
             <p className="hu-alert hu-node-status" role="alert">
-              {`当前节点读取失败：`}
+              {studyText("couldNotLoadCurrentNode")}
               {e.error}
             </p>
           ) : e.loading ? (
             <p className="hu-alert hu-node-status" role="status">
               {e.loadingLabel ?? (e.retainNodeWhileLoading
-                ? "正在读取目标节点 · 显示当前已载入节点"
-                : e.preflop ? "正在读取翻前节点…" : "正在读取当前固定解节点…")}
+                ? studyText("loadingTheRequestedNodeShowingTheLoadedNode")
+                : e.preflop ? studyText("loadingPreflopNode") : studyText("loadingNodeFromFixedSolution"))}
             </p>
           ) : e.equityStatus ? (
             <p className="hu-alert hu-node-status" role="status">
@@ -1318,16 +1307,16 @@ export function HuResearchWorkbench(e: Props) {
             <>
               {e.kind === `chance` ? (
                 <div className={`hu-scroll`}>
-                  {e.chance ?? fe(`当前没有可读的发牌选项`)}
+                  {e.chance ?? fe(studyText("noDealOptionsAtThisNode"))}
                 </div>
               ) : e.kind === `terminal` ? (
                 <div className="hu-empty rl-end">
-                  <strong>当前路径已到终局</strong>
+                  <strong>{studyText("thisLineIsTerminal")}</strong>
                   {e.archive?.terminalEv && (
-                    <div aria-label="双席终局 EV">
+                    <div aria-label={studyText("terminalEvBySeat")}>
                       {e.archive.terminalEv.map((ev, index) => (
                         <span key={index}>
-                          {index ? "IP" : "OOP"} · 终局 EV <b>{ws(ev)}</b>
+                          {index ? "IP" : "OOP"}{studyText("terminalEv")}<b>{ws(ev)}</b>
                         </span>
                       ))}
                     </div>
@@ -1338,9 +1327,7 @@ export function HuResearchWorkbench(e: Props) {
                       onClick={() =>
                         followHistory((e.turnPath ?? e.path).length - 1)
                       }
-                    >
-                      回看上一步决策
-                    </button>
+                    >{studyText("reviewPreviousDecision")}</button>
                   )}
                 </div>
               ) : (
@@ -1419,11 +1406,11 @@ export function HuResearchWorkbench(e: Props) {
             <div className={`hu-scroll`}>
               {ee ? (
                 e.kind === `terminal` && !e.preflop ? (
-                  fe(`终局不展示双方行动范围`)
+                  fe(studyText("noActionRangesAtATerminalNode"))
                 ) : (e.preflop?.rangeError ?? e.archive?.rangeError) ? (
                   <div className={`hu-empty`} role={`alert`}>
                     {e.preflop?.rangeError ?? e.archive?.rangeError}
-                    {<button onClick={e.onRefresh}>{`重试读取`}</button>}
+                    {<button onClick={e.onRefresh}>{studyText("retryLoading")}</button>}
                   </div>
                 ) : oe?.error ? (
                   <div className={`hu-empty`} role={`alert`}>
@@ -1431,7 +1418,7 @@ export function HuResearchWorkbench(e: Props) {
                     {
                       <button
                         onClick={() => S((e) => e + 1)}
-                      >{`重试读取`}</button>
+                      >{studyText("retryLoading")}</button>
                     }
                   </div>
                 ) : se ? (
@@ -1444,10 +1431,10 @@ export function HuResearchWorkbench(e: Props) {
                               <header>
                                 {<strong>{t.label}</strong>}
                                 {e.preflop ? (
-                                  <span>已知范围</span>
+                                  <span>{studyText("knownRange")}</span>
                                 ) : (
                                   <select
-                                    aria-label={t.label + " 范围指标"}
+                                    aria-label={t.label + studyText("rangeMetrics")}
                                     value={h[n]}
                                     onChange={(event) => {
                                       const metric = event.target.value as
@@ -1461,8 +1448,8 @@ export function HuResearchWorkbench(e: Props) {
                                       );
                                     }}
                                   >
-                                    <option value="weight">范围占比</option>
-                                    <option value="equity">权益</option>
+                                    <option value="weight">{studyText("rangeShare")}</option>
+                                    <option value="equity">{studyText("equity2")}</option>
                                     {!strategyOnly && (
                                       <option value="ev">EV</option>
                                     )}
@@ -1472,7 +1459,7 @@ export function HuResearchWorkbench(e: Props) {
                             }
                             {
                               <ResultMatrix
-                                label={t.label + `范围矩阵`}
+                                label={t.label + studyText("rangeMatrix")}
                                 rows={rangeResultRows(t.rows)}
                                 showMetricValues={detailsNumbers === "show"}
                                 classes={rangeClasses(t.rows)}
@@ -1491,10 +1478,10 @@ export function HuResearchWorkbench(e: Props) {
                         {!e.preflop && (
                           <section
                             className={`hu-range-summary`}
-                            aria-label={`双方摘要`}
+                            aria-label={studyText("seatSummary")}
                           >
                             {<b>{`OOP`}</b>}
-                            {<b>{`当前范围`}</b>}
+                            {<b>{studyText("currentRange")}</b>}
                             {<b>{`IP`}</b>}
                             {<span>{Cs(ue?.[0]?.meanEquity)}</span>}
                             {<span>{`EQ`}</span>}
@@ -1503,14 +1490,12 @@ export function HuResearchWorkbench(e: Props) {
                             {<span>{`EV`}</span>}
                             {<span>{ws(ue?.[1]?.meanEvBb)}</span>}
                             <span>{rangeRealization(0)}</span>
-                            <span title="节点范围 EV ÷（当前底池 × 范围权益）">
+                            <span title={studyText("nodeRangeEvCurrentPotRangeEquity")}>
                               EQR
                             </span>
                             <span>{rangeRealization(1)}</span>
                             <span>{comboReach(0)}</span>
-                            <span title="本方各组合到达权重之和，未按对手范围再归一化">
-                              组合权重
-                            </span>
+                            <span title={studyText("sumOfOwnComboReachWeightsNotNormalized")}>{studyText("comboWeight")}</span>
                             <span>{comboReach(1)}</span>
                           </section>
                         )}
@@ -1519,13 +1504,13 @@ export function HuResearchWorkbench(e: Props) {
                     {e.preflop ? (
                       <p
                         className={`hu-preflop-note`}
-                      >{`条件范围按双方兼容私牌加权；此来源未提供翻前权益与 EV。`}</p>
+                      >{studyText("conditionalRangesAccountForCompatibleHoleCardsThis")}</p>
                     ) : (
                       <>
                         <div
                           className="hu-detail-chart-switch"
                           role="group"
-                          aria-label="详情图表"
+                          aria-label={studyText("detailCharts")}
                         >
                           <button
                             type="button"
@@ -1534,9 +1519,7 @@ export function HuResearchWorkbench(e: Props) {
                               setDetailChart("distribution");
                               setDetailSelection(undefined);
                             }}
-                          >
-                            权益分布
-                          </button>
+                          >{studyText("equityDistribution")}</button>
                           <button
                             type="button"
                             aria-pressed={detailChart === "buckets"}
@@ -1544,9 +1527,7 @@ export function HuResearchWorkbench(e: Props) {
                               setDetailChart("buckets");
                               setDetailSelection(undefined);
                             }}
-                          >
-                            权益桶策略
-                          </button>
+                          >{studyText("equityBucketStrategy")}</button>
                           <button
                             type="button"
                             aria-pressed={detailChart === "strength"}
@@ -1554,9 +1535,7 @@ export function HuResearchWorkbench(e: Props) {
                               setDetailChart("strength");
                               setDetailSelection(undefined);
                             }}
-                          >
-                            牌力对照
-                          </button>
+                          >{studyText("handStrengthComparison")}</button>
                           {detailChart !== "distribution" && (
                             <button
                               className="rl-compare-focus"
@@ -1564,7 +1543,7 @@ export function HuResearchWorkbench(e: Props) {
                               type="button"
                               onClick={() => setComparisonFocus((v) => !v)}
                             >
-                              {comparisonFocus ? "显示双矩阵" : "收起双矩阵"}
+                              {comparisonFocus ? studyText("showBothMatrices") : studyText("collapseBothMatrices")}
                             </button>
                           )}
                         </div>
@@ -1627,8 +1606,8 @@ export function HuResearchWorkbench(e: Props) {
                 ) : (
                   fe(
                     e.preflop
-                      ? `正在读取双方翻前范围`
-                      : `正在读取同一固定解的双方范围`,
+                      ? studyText("readingPreflopRangesForBothSeats")
+                      : studyText("readingBothRangesFromTheSameFixedSolution"),
                   )
                 )
               ) : null}
@@ -1645,9 +1624,7 @@ export function HuResearchWorkbench(e: Props) {
                     e.onPlayer(e.actor!);
                     a("combos");
                   }}
-                >
-                  查看{le(e.actor)}策略分组
-                </button>
+                >{studyText("view2")}{le(e.actor)}{studyText("strategyGroups")}</button>
               </div>
             ) : (
               <HuStrategyGroups
@@ -1681,15 +1658,15 @@ export function HuResearchWorkbench(e: Props) {
                 e.crossFlopReport ??
                 (e.onReport ? (
                   <div className={`hu-empty`}>
-                    {<b>{`下一张公共牌`}</b>}
-                    <button onClick={e.onReport}>打开报告</button>
+                    {<b>{studyText("nextBoardCard")}</b>}
+                    <button onClick={e.onReport}>{studyText("openReport")}</button>
                   </div>
                 ) : (
                   fe(
-                    `当前节点没有可用的聚合报告`,
+                    studyText("noAggregateReportForThisNode"),
                     e.archive
-                      ? "本档没有逐张公共牌的聚合数据。可在策略页沿行动线逐张查看。"
-                      : "走到发牌节点后查看公共牌报告。",
+                      ? studyText("noPerCardAggregateDataInThisArchive")
+                      : studyText("reachADealNodeToViewTheRunout"),
                   )
                 ))}
             </div>
@@ -1707,10 +1684,10 @@ export function HuResearchWorkbench(e: Props) {
               e.kind === `terminal` ||
               !e.onAttribution ? (
                 fe(
-                  `当前节点不支持 EV 构成`,
+                  studyText("evBreakdownNotAvailableHere"),
                   e.archive && !e.onAttribution
-                    ? "此存档缺少终局归因数据。"
-                    : "请在有归因数据的转牌或河牌决策节点查看。",
+                    ? studyText("noTerminalAttributionDataInThisArchive")
+                    : studyText("chooseATurnOrRiverDecisionNodeWith"),
                 )
               ) : (
                 <div className={`hu-scroll`}>
@@ -1736,11 +1713,11 @@ export function HuResearchWorkbench(e: Props) {
         </section>
       }
       {
-        <aside className={`hu-right`} aria-label={`HU 牌桌与组合检查器`}>
+        <aside className={`hu-right`} aria-label={studyText("headsUpTableAndComboInspector")}>
           {
             <section className={`hu-table`}>
               <div className="rl-table-tools">
-                <b>{e.preflop ? "翻前" : "牌桌"}</b>
+                <b>{e.preflop ? studyText("preflop") : studyText("table2")}</b>
                 {(["compact", "wide", "closed"] as const).map((mode, idx) => (
                   <button
                     type="button"
@@ -1748,7 +1725,7 @@ export function HuResearchWorkbench(e: Props) {
                     aria-pressed={table === mode}
                     onClick={() => setTable(mode)}
                   >
-                    {["紧凑", "展开", "收起"][idx]}
+                    {[studyText("compact"), studyText("expand2"), studyText("collapse")][idx]}
                   </button>
                 ))}
               </div>
@@ -1762,13 +1739,13 @@ export function HuResearchWorkbench(e: Props) {
                   {
                     <div className={`hu-community`}>
                       {e.preflop ? (
-                        <strong>{`翻前 · 未发公牌`}</strong>
+                        <strong>{studyText("preflopNoBoard")}</strong>
                       ) : (
                         <Board cards={e.board} />
                       )}
                       {(!e.preflop || e.pot !== null) && (
                         <small>
-                          {`底池 `}
+                          {studyText("pot")}
                           {ws(e.pot)}
                         </small>
                       )}
@@ -1792,13 +1769,12 @@ export function HuResearchWorkbench(e: Props) {
                       key={t}
                     >
                       {le(t)}
-                      {e.actor === t ? ` · 行动方` : ``}
+                      {e.actor === t ? studyText("actor") : ``}
                       {!e.preflop &&
                         e.kind !== "terminal" &&
                         (!e.loading || e.retainNodeWhileLoading) &&
                         e.remainingStacksBb?.[t] != null && (
-                          <small className="hu-player-stack">
-                            剩余 {e.remainingStacksBb[t].toFixed(2)} bb
+                          <small className="hu-player-stack">{studyText("remaining")}{e.remainingStacksBb[t].toFixed(2)} bb
                           </small>
                         )}
                     </button>
@@ -1812,12 +1788,10 @@ export function HuResearchWorkbench(e: Props) {
               {rightSummary && actionPanel}
               <section className={`hu-inspector`}>
                 {n === "composition" && (
-                  <p className="hu-inspector-scope" role="note">
-                    当前节点 · 独立筛选
-                  </p>
+                  <p className="hu-inspector-scope" role="note">{studyText("currentNodeIndependentFilters")}</p>
                 )}
                 {
-                  <div className={`hu-tabs`} aria-label={`组合检查器`}>
+                  <div className={`hu-tabs`} aria-label={studyText("comboInspector")}>
                     {Es.filter(([t]) =>
                       t === "prior"
                         ? hasPrior
@@ -1858,20 +1832,20 @@ export function HuResearchWorkbench(e: Props) {
                     )}
                     {i === `block` &&
                       (e.kind !== `decision` || e.actor === null ? (
-                        fe(`此节点没有可读取的对手行动`)
+                        fe(studyText("noOpponentActionIsAvailableAtThisNode"))
                       ) : e.actor === e.player ? (
                         <div className={`hu-empty`}>
-                          {<strong>{`用非行动方手牌查看阻挡`}</strong>}
+                          {<strong>{studyText("viewBlockersForANonActingHand")}</strong>}
                           {
                             <button
                               onClick={() => e.onPlayer(e.player === 0 ? 1 : 0)}
-                            >{`查看非行动方`}</button>
+                            >{studyText("viewNonActingPlayer")}</button>
                           }
                         </div>
                       ) : e.archive?.rangeError ? (
                         <div className="hu-empty" role="alert">
                           {e.archive.rangeError}
-                          <button onClick={e.onRefresh}>重读双方范围</button>
+                          <button onClick={e.onRefresh}>{studyText("reloadBothRanges")}</button>
                         </div>
                       ) : oe?.error ? (
                         <div className={`hu-empty`} role={`alert`}>
@@ -1879,7 +1853,7 @@ export function HuResearchWorkbench(e: Props) {
                           {
                             <button
                               onClick={() => S((e) => e + 1)}
-                            >{`重读双方范围`}</button>
+                            >{studyText("reloadBothRanges")}</button>
                           }
                         </div>
                       ) : se ? (
@@ -1900,22 +1874,20 @@ export function HuResearchWorkbench(e: Props) {
                           }}
                         />
                       ) : (
-                        fe(`正在读取对手完整范围…`)
+                        fe(studyText("readingFullOpponentRange"))
                       ))}
                     {i === "combos" &&
                       (ee && ie.length
                         ? showHands()
                         : fe(
-                            ee ? "当前筛选下没有具体手牌" : "正在读取具体手牌",
+                            ee ? studyText("noCombosMatchTheCurrentFilters") : studyText("loadingCombos"),
                           ))}
                     {i === "summary" && ee && (
                       <>
                         {detailScope && (
                           <div className="hu-inspector-label">
                             <b>{detailScope.label}</b>
-                            <small className="rl-scope-caption">
-                              当前子集 · {detailScope.rows.length} 手
-                            </small>
+                            <small className="rl-scope-caption">{studyText("currentSubset")}{detailScope.rows.length}{studyText("hands2")}</small>
                           </div>
                         )}
                         <HuComboSummary

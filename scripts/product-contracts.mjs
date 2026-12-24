@@ -73,6 +73,18 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/desktop-locale.test.ts":
+      "stable preferences override stale origin migrations after restarts and culture changes",
+    "tests/solver/study-setup-language.test.ts":
+      "editing translated river actions preserves exact amounts, percent units and wire actions",
+    "tests/solver/study-reader-locale.test.ts":
+      "presentation language does not change report card, chance mass, mixed action weights, or native EV/EQ",
+    "tests/solver/test-impact-plan.test.mjs":
+      "impact selection requires the affected witness and does not launch unrelated heavy work",
+    "tests/site/study-guides.test.mjs":
+      "published bilingual study guides render the documented routes, case facts and evidence links",
+    "tests/solver/field-acceptance.test.mjs":
+      "field contracts reject stale, missing, altered and observationally false evidence",
     "tests/solver/desktop-update-notes.test.ts":
       "release change notes are textual, capped and backward compatible",
     "tests/solver/workbench-node-availability.test.ts":
@@ -102,6 +114,7 @@ export function evidencePlan(paths, pinnedPaths = []) {
       ),
   );
   for (const p of paths) {
+    if (p === "desktop/IndependentCpuDesktop.cs" || p.includes("OfficialSite") || p.includes("official-site")) groups.add("ui");
     if (
       docsOnly([p]) ||
       p.startsWith("site/") ||

@@ -1,3 +1,4 @@
+import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
 import { useEffect, useRef, useState } from "react";
 import { weightedCombos } from "./range-builder-model";
 import {
@@ -29,7 +30,7 @@ export function StudioLineImport({
   const { sizes, pair, ranges } = line;
   const seats = positionNames(pair);
   const label = (data: StudioData) =>
-    (data.pair?.join(" 对 ") ?? "HU") + " · " + data.sizes.stack + " bb";
+    (data.pair?.join(setupLabel(" 对 ")) ?? "HU") + " · " + data.sizes.stack + " bb";
   return (
     <dialog
       ref={dialog}
@@ -38,11 +39,11 @@ export function StudioLineImport({
       onCancel={onClose}
     >
       <h2 id="studio-import-title">
-        {lines.length > 1 ? "导入研究范围包" : "导入行动线"}
+        {lines.length > 1 ? setupLabel("导入研究范围包") : setupLabel("导入行动线")}
       </h2>
       {lines.length > 1 && (
         <select
-          aria-label="选择研究行动线"
+          aria-label={setupLabel("选择研究行动线")}
           value={lines.indexOf(line)}
           onChange={(e) => choose(lines[Number(e.target.value)])}
         >
@@ -55,12 +56,12 @@ export function StudioLineImport({
           ))}
         </select>
       )}
-      {line.reference && <p>参考来源　{line.reference}</p>}
+      {line.reference && <p>{setupLabel("参考来源　")}{line.reference}</p>}
       <div className={s.importRows}>
         <div>
-          <span>动作</span>
-          <span>加权组合</span>
-          <span>行动频率</span>
+          <span>{setupLabel("动作")}</span>
+          <span>{setupLabel("加权组合")}</span>
+          <span>{setupLabel("行动频率")}</span>
         </div>
         {lineKeys.map((k) => {
           const total = weightedCombos(ranges[k]);
@@ -77,15 +78,15 @@ export function StudioLineImport({
               <span>
                 {seats[k]}{" "}
                 {k === "call"
-                  ? "跟开池"
+                  ? setupLabel("跟开池")
                   : k === "defend"
-                    ? "跟 3-bet"
+                    ? setupLabel("跟 3-bet")
                     : k === "last"
-                      ? "跟 4-bet"
-                      : slots[k][0]}{" "}
+                      ? setupLabel("跟 4-bet")
+                      : setupCatalogLabel(slots[k][0])}{" "}
                 {size}
               </span>
-              <span>{total ? total.toFixed(2) : "空"}</span>
+              <span>{total ? total.toFixed(2) : setupLabel("空")}</span>
               <b>
                 {total && base ? ((100 * total) / base).toFixed(2) + "%" : "—"}
               </b>
@@ -93,16 +94,11 @@ export function StudioLineImport({
           );
         })}
       </div>
-      <small>频率按本席到达量计算。空范围不会自动补齐。</small>
-      <p>
-        将替换 {pair?.join(" 对 ") ?? "HU"}{" "}
-        的本地范围、尺度和锚点。其他位置保持不变。
-      </p>
+      <small>{setupLabel("频率按本席到达量计算。空范围不会自动补齐。")}</small>
+      <p>{setupLabel("将替换 ")}{pair?.join(setupLabel(" 对 ")) ?? "HU"}{" "}{setupLabel("的本地范围、尺度和锚点。其他位置保持不变。")}</p>
       <footer>
-        <button onClick={onClose}>取消</button>
-        <button type="button" onClick={() => onApply(line)}>
-          确认替换
-        </button>
+        <button onClick={onClose}>{setupLabel("取消")}</button>
+        <button type="button" onClick={() => onApply(line)}>{setupLabel("确认替换")}</button>
       </footer>
     </dialog>
   );

@@ -1,3 +1,4 @@
+import { aiUi } from "../../i18n/ai-messages";
 import type { PromptSuggestion } from "./prompt-suggestions";
 import "./prompt-suggestions.css";
 
@@ -17,7 +18,7 @@ export function PromptSuggestions({
     <section
       className="rl-prompt-suggestions"
       data-suggestions={mode}
-      aria-label="建议问题"
+      aria-label={aiUi("建议问题")}
       onKeyDown={(e) => {
         if (e.key === "Escape" && !e.nativeEvent.isComposing) {
           e.preventDefault();
@@ -29,16 +30,16 @@ export function PromptSuggestions({
       <div className="rl-prompt-suggestion-heading">
         <span>
           {mode === "prefix"
-            ? "可选补全"
+            ? aiUi("可选补全")
             : mode === "starter"
-              ? "可以这样问"
-              : "继续研究"}
+              ? aiUi("可以这样问")
+              : aiUi("继续研究")}
         </span>
         <button
           className="rl-prompt-dismiss"
           type="button"
-          aria-label="隐藏本轮建议"
-          title="隐藏本轮建议"
+          aria-label={aiUi("隐藏本轮建议")}
+          title={aiUi("隐藏本轮建议")}
           onClick={dismiss}
         >
           <svg

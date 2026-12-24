@@ -1,3 +1,4 @@
+import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { allCombos, handClasses, type RangeWeights } from "../study/domain";
 import { parseRange, rangeText } from "./range-text";
@@ -160,13 +161,13 @@ export function RangeInput({
     if (!generating) return;
     const { shape, upper, lower } = settings;
     try {
-      if (!upper || !lower) throw Error("请输入范围比例");
+      if (!upper || !lower) throw Error(setupLabel("请输入范围比例"));
       // The empty end of a drag is a preview, never a request to restore or clear the saved range.
       if (Number(upper) <= Number(lower))
         return {
           next: {},
           issue:
-            shape === "band" ? "截取上限须大于排除前段" : "目标覆盖率须大于 0%",
+            shape === "band" ? setupLabel("截取上限须大于排除前段") : setupLabel("目标覆盖率须大于 0%"),
         };
       // No sorting or projection on entry, including tiny suit weights.
       if (shape === "tune" && Number(upper) === center)
@@ -174,7 +175,7 @@ export function RangeInput({
       if (studio)
         return { next: studio.constrain(studio.generate(settings)), issue: "" };
       if (shape === "fit" || shape === "tune")
-        throw Error("仅翻前范围支持此模式");
+        throw Error(setupLabel("仅翻前范围支持此模式"));
       const next = generateRange(shape, Number(upper), weights, Number(lower));
       return { next, issue: "" };
     } catch (e) {
@@ -224,7 +225,7 @@ export function RangeInput({
   return (
     <section
       className={s.editor}
-      aria-label={label + "图形范围"}
+      aria-label={label + setupLabel("图形范围")}
       onKeyDown={(e) => {
         if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target))
           return;
@@ -266,26 +267,23 @@ export function RangeInput({
       {!inline && (
         <header className={s.header}>
           <strong>{label}</strong>
-          <span>
-            输入 {summary?.inputCount ?? 0} · 公共牌排除{" "}
-            {summary?.excluded.length ?? 0} · 有效{" "}
+          <span>{setupLabel("输入 ")}{summary?.inputCount ?? 0}{setupLabel(" · 公共牌排除")}{" "}
+            {summary?.excluded.length ?? 0}{setupLabel(" · 有效")}{" "}
             {summary?.effectiveCount ?? 0}
-            {over && " · 当前模型有效组合上限" + maxCombos}
+            {over && setupLabel(" · 当前模型有效组合上限") + maxCombos}
           </span>
           <button
             aria-expanded={expanded}
             onClick={() => setExpanded(!expanded)}
           >
-            {expanded ? "收起范围编辑" : "编辑范围"}
+            {expanded ? setupLabel("收起范围编辑") : setupLabel("编辑范围")}
           </button>
         </header>
       )}
-      {(error || boardError) && <p role="alert">{error || boardError}</p>}
+      {(error || boardError) && <p role="alert">{setupDiagnostic(error || boardError)}</p>}
       {!inline && !!summary?.excluded.length && (
         <details>
-          <summary>
-            查看{summary.excluded.length}个公牌排除组合（原始输入保留）
-          </summary>
+          <summary>{setupLabel("查看")}{summary.excluded.length}{setupLabel("个公牌排除组合（原始输入保留）")}</summary>
           <p>{summary.excluded.join(" ")}</p>
         </details>
       )}
@@ -294,13 +292,13 @@ export function RangeInput({
           dialogRef={dialog}
           inline={inline}
           className={s.dialog + " " + (focus ? s.focus : "")}
-          aria-label={label + "范围编辑器"}
+          aria-label={label + setupLabel("范围编辑器")}
           onClose={() => setExpanded(false)}
         >
           {!inline && (
             <header className={s.header}>
-              <h2>{label} · 原始范围权重</h2>
-              <button onClick={() => setExpanded(false)}>完成范围编辑</button>
+              <h2>{label}{setupLabel(" · 原始范围权重")}</h2>
+              <button onClick={() => setExpanded(false)}>{setupLabel("完成范围编辑")}</button>
             </header>
           )}
           <div className={s.toolbar}>
@@ -308,9 +306,7 @@ export function RangeInput({
               <button
                 aria-pressed={!generating}
                 onClick={() => setGenerating(false)}
-              >
-                手工编辑
-              </button>
+              >{setupLabel("手工编辑")}</button>
               <button
                 aria-pressed={generating}
                 onClick={() => {
@@ -319,9 +315,7 @@ export function RangeInput({
                   setGenerating(true);
                   setMessage("");
                 }}
-              >
-                生成范围
-              </button>
+              >{setupLabel("生成范围")}</button>
               {studio && !generating && (
                 <button
                   onClick={() => {
@@ -334,9 +328,7 @@ export function RangeInput({
                     setGenerating(true);
                     setMessage("");
                   }}
-                >
-                  跟注拟合
-                </button>
+                >{setupLabel("跟注拟合")}</button>
               )}
             </div>
             {!generating && (
@@ -344,11 +336,11 @@ export function RangeInput({
                 <div className={s.tools}>
                   <label
                     className={s.paint}
-                    title="左键拖绘，右键临时擦除，Esc 取消当前笔画"
+                    title={setupLabel("左键拖绘，右键临时擦除，Esc 取消当前笔画")}
                   >
                     <input
                       type="checkbox"
-                      aria-label="拖动批量赋权"
+                      aria-label={setupLabel("拖动批量赋权")}
                       checked={tool === "paint"}
                       onChange={(e) =>
                         setTool(e.target.checked ? "paint" : "select")
@@ -356,27 +348,24 @@ export function RangeInput({
                     />
                     <svg aria-hidden="true" viewBox="0 0 20 20">
                       <path d="m4 12 9-9a2.6 2.6 0 0 1 4 4l-9 9-5 1zM11 5l4 4M4 12l4 4" />
-                    </svg>
-                    拖绘{focus && tool === "paint" ? " " + percent + "%" : ""}
+                    </svg>{setupLabel("拖绘")}{focus && tool === "paint" ? " " + percent + "%" : ""}
                   </label>
                   <button
-                    aria-label="拖绘擦除"
+                    aria-label={setupLabel("拖绘擦除")}
                     aria-pressed={tool === "erase"}
-                    title="拖动擦除牌类，再次点击退出"
+                    title={setupLabel("拖动擦除牌类，再次点击退出")}
                     onClick={() =>
                       setTool(tool === "erase" ? "select" : "erase")
                     }
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20">
                       <path d="m3 11 8-8 6 6-8 8H7l-4-4zM6 8l6 6m-4 3h9" />
-                    </svg>
-                    擦除
-                  </button>
+                    </svg>{setupLabel("擦除")}</button>
                 </div>
                 <div className={s.history}>
                   <button
-                    aria-label="撤销范围编辑"
-                    title="撤销范围编辑 (Ctrl+Z)"
+                    aria-label={setupLabel("撤销范围编辑")}
+                    title={setupLabel("撤销范围编辑 (Ctrl+Z)")}
                     disabled={
                       (studio ? !studio.undo : !history.past.length) || !!stroke
                     }
@@ -387,8 +376,8 @@ export function RangeInput({
                     </svg>
                   </button>
                   <button
-                    aria-label="重做范围编辑"
-                    title="重做范围编辑 (Ctrl+Shift+Z)"
+                    aria-label={setupLabel("重做范围编辑")}
+                    title={setupLabel("重做范围编辑 (Ctrl+Shift+Z)")}
                     disabled={
                       (studio ? !studio.redo : !history.future.length) ||
                       !!stroke
@@ -400,27 +389,22 @@ export function RangeInput({
                     </svg>
                   </button>
                   <button
-                    aria-label="清空范围"
-                    title="清空当前席位范围"
+                    aria-label={setupLabel("清空范围")}
+                    title={setupLabel("清空当前席位范围")}
                     onClick={() => commit({})}
-                  >
-                    清空
-                  </button>
+                  >{setupLabel("清空")}</button>
                 </div>
               </>
             )}
             {summary && (
               <div className={s.stats}>
-                {preview?.next && <strong>预览</strong>}
-                <span title="公牌排除前，原始组合权重之和 ÷ 1,326">
-                  覆盖 <b>{amount(summary.coverage)}%</b>
+                {preview?.next && <strong>{setupLabel("预览")}</strong>}
+                <span title={setupLabel("公牌排除前，原始组合权重之和 ÷ 1,326")}>{setupLabel("覆盖 ")}<b>{amount(summary.coverage)}%</b>
                 </span>
-                <span title="公牌排除前，逐组合权重之和">
-                  加权 <b>{amount(summary.raw)}</b>
+                <span title={setupLabel("公牌排除前，逐组合权重之和")}>{setupLabel("加权 ")}<b>{amount(summary.raw)}</b>
                 </span>
                 {!studio && (
-                  <span title="剔除公牌阻断后，逐组合权重之和">
-                    有效加权 <b>{amount(summary.live)}</b>
+                  <span title={setupLabel("剔除公牌阻断后，逐组合权重之和")}>{setupLabel("有效加权 ")}<b>{amount(summary.live)}</b>
                   </span>
                 )}
               </div>
@@ -428,8 +412,8 @@ export function RangeInput({
             {!generating && (
               <button
                 aria-pressed={focus}
-                aria-label={focus ? "恢复范围详情" : "范围矩阵聚焦"}
-                title={focus ? "恢复范围详情" : "范围矩阵聚焦"}
+                aria-label={focus ? setupLabel("恢复范围详情") : setupLabel("范围矩阵聚焦")}
+                title={focus ? setupLabel("恢复范围详情") : setupLabel("范围矩阵聚焦")}
                 onClick={() => changeFocus(!focus)}
               >
                 <svg aria-hidden="true" viewBox="0 0 20 20">
@@ -471,7 +455,7 @@ export function RangeInput({
                   boardError ||
                   (summary?.effectiveCount
                     ? ""
-                    : "没有有效组合，请调整范围或公共牌")
+                    : setupLabel("没有有效组合，请调整范围或公共牌"))
                 }
                 current={currentMass}
                 generated={preview?.next ? summary?.raw : undefined}
@@ -482,7 +466,7 @@ export function RangeInput({
                     !preview.issue &&
                     summary?.effectiveCount
                   )
-                    commit(preview.next, "已应用 " + label + " 模拟范围");
+                    commit(preview.next, setupLabel("已应用 ") + label + setupLabel(" 模拟范围"));
                 }}
                 onCancel={() => setGenerating(false)}
               />
@@ -511,20 +495,19 @@ export function RangeInput({
           </div>
           {over && inline && (
             <div className={s.warning} role="status">
-              {generating ? "预览 · " : ""}有效组合超过当前模型上限（{maxCombos}
+              {generating ? setupLabel("预览 · ") : ""}{setupLabel("有效组合超过当前模型上限（")}{maxCombos}
               ）
             </div>
           )}
           {generating || focus ? (
             <div className={s.caption}>
-              {hand.label} · 原始均重{" "}
+              {hand.label}{setupLabel(" · 原始均重")}{" "}
               {amount(
                 hand.combos.reduce((sum, c) => sum + (visible[c] ?? 0), 0) /
                   hand.combos.length /
                   100,
                 3,
-              )}
-              % · 公牌阻断 {hand.combos.filter((c) => blocked.has(c)).length}/
+              )}{setupLabel("% · 公牌阻断 ")}{hand.combos.filter((c) => blocked.has(c)).length}/
               {hand.combos.length}
             </div>
           ) : null}
@@ -548,12 +531,12 @@ export function RangeInput({
             }}
           >
             <details ref={importPanel} className="study-range-import">
-              <summary>导入文本 / 我的范围预设</summary>
+              <summary>{setupLabel("导入文本 / 我的范围预设")}</summary>
               <div className={s.importBody}>
                 <div>
-                  <strong>粘贴范围 · 百分比</strong>
+                  <strong>{setupLabel("粘贴范围 · 百分比")}</strong>
                   <textarea
-                    aria-label={label + "导入范围文本"}
+                    aria-label={label + setupLabel("导入范围文本")}
                     placeholder="AA, AKs:37.125, AcAd:100"
                     value={text}
                     onChange={(e) => setText(e.target.value)}
@@ -563,23 +546,19 @@ export function RangeInput({
                       disabled={!text.trim()}
                       onClick={() => {
                         try {
-                          commit(parseRange(text), "范围文本已导入");
+                          commit(parseRange(text), setupLabel("范围文本已导入"));
                         } catch (e) {
                           setMessage(String(e));
                         }
                       }}
-                    >
-                      导入范围文本
-                    </button>
+                    >{setupLabel("导入范围文本")}</button>
                     <button
                       onClick={() => {
                         setText(rangeText(weights));
-                        setMessage("当前范围已复制到文本框，可全选复制");
+                        setMessage(setupLabel("当前范围已复制到文本框，可全选复制"));
                       }}
-                    >
-                      复制范围到文本框
-                    </button>
-                    <WorkbenchGuide topic="ranges" label="范围格式" />
+                    >{setupLabel("复制范围到文本框")}</button>
+                    <WorkbenchGuide topic="ranges" label={setupLabel("范围格式")} />
                   </div>
                 </div>
                 <RangePresetControls
@@ -587,32 +566,30 @@ export function RangeInput({
                   onLoad={(next) =>
                     commit(
                       next,
-                      studio ? "已按行动线约束载入预设" : "已加载命名范围预设",
+                      studio ? setupLabel("已按行动线约束载入预设") : setupLabel("已加载命名范围预设"),
                     )
                   }
                 />
               </div>
             </details>
-            <button type="button" onClick={saveRange}>
-              保存范围预设
-            </button>
+            <button type="button" onClick={saveRange}>{setupLabel("保存范围预设")}</button>
             <RangeStudioImport
               label={label}
               board={cards}
               onApply={(next) =>
-                commit(next, "已导入 " + label + " 模拟范围 · Range Studio")
+                commit(next, setupLabel("已导入 ") + label + setupLabel(" 模拟范围 · Range Studio"))
               }
             />
             {advanced}
             {message ? (
               <span role="status" className={s.notice}>
-                {message}
+                {setupDiagnostic(message)}
               </span>
             ) : (
               <span className={s.legend}>
                 {studio?.mix
-                  ? "动作占到达范围比例 · ● 花色混合"
-                  : "填充高度为原始均重 · ● 花色混合 · ／ 存在阻断"}
+                  ? setupLabel("动作占到达范围比例 · ● 花色混合")
+                  : setupLabel("填充高度为原始均重 · ● 花色混合 · ／ 存在阻断")}
               </span>
             )}
           </div>

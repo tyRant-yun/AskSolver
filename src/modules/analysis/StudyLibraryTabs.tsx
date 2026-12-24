@@ -1,3 +1,4 @@
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import {TrialLibrary} from "./StudyFiles";
 import { OfflineTurnStudyList, useOfflineTurnCatalog } from "./OfflineTurnStudyList";
@@ -83,22 +84,20 @@ export function StudyLibraryTabs({
         <div className="study-template-cards">
           {studyTemplates.map((t) => (
             <button key={t.id} onClick={() => onTemplate(t)}>
-              <strong>{t.name}</strong>
-              <span>{t.description}</span>
+              <strong>{studyTerm(t.name)}</strong>
+              <span>{studyTerm(t.description)}</span>
             </button>
           ))}
         </div>
         <details>
-          <summary>其他已有输入模板</summary>
+          <summary>{studyText("otherInputTemplates")}</summary>
           {examples}
         </details>
       </div>
       <div hidden={tab !== "mine"}>
-        <h3>我的范围</h3>
-        <label>
-          载入到
-          <select
-            aria-label="范围预设目标"
+        <h3>{studyText("myRanges")}</h3>
+        <label>{studyText("loadInto")}<select
+            aria-label={studyText("rangePresetTarget")}
             value={player}
             onChange={(e) => setPlayer(e.target.value === "ip" ? "ip" : "oop")}
           >
@@ -109,11 +108,10 @@ export function StudyLibraryTabs({
         {presets.length ? (
           presets.map((p) => (
             <button key={p.name} onClick={() => void load(p.name)}>
-              {p.name} · 原始{p.combos}组合
-            </button>
+              {p.name}{studyText("original")}{p.combos}{studyText("combos2")}</button>
           ))
         ) : (
-          <p>还没有范围预设。</p>
+          <p>{studyText("noRangePresetsYet")}</p>
         )}
         {error && <p role="alert">{error}</p>}
         {saved}

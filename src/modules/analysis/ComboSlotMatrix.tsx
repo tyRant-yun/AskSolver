@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { formatNodePercent as pct } from "./result-display";
 import { useMemo } from "react";
 import { handClasses } from "../study/domain";
@@ -59,7 +61,7 @@ export function ComboSlotMatrix({
     <>
       <div
         className={`${s.matrix} ${s.comboMatrix}`}
-        aria-label="真实结果矩阵"
+        aria-label={studyText("solvedStrategyMatrix")}
         data-matrix-metric="strategy"
         data-matrix-presentation="combo-slots"
         data-strategy-height={strategyHeight?.mode}
@@ -77,7 +79,7 @@ export function ComboSlotMatrix({
             (slot) => slot.status !== "blocked",
           ).length;
           const shared = sharedComboPaint(slots, threshold);
-          const boardCount = `${label} · 公共牌未阻断 ${legal}/${combos.length}`;
+          const boardCount = studyText("value0UnblockedCombos12", label, legal, combos.length);
           const inspectable = slots.filter(
             (slot) =>
               slot.status === "strategy" || slot.status === "no-strategy",
@@ -143,12 +145,12 @@ export function ComboSlotMatrix({
                     : canPaint ? paint.reach! : 0;
                   const description = [
                     cards(combo),
-                    comboSlotStatus[status],
+                    studyTerm(comboSlotStatus[status]),
                     reach!==null && (!strategyHeight||strategyHeight.entry) &&
-                      ("本手实际到达 " + formatEntryReach(reach)),
+                      (studyText("ownReach") + formatEntryReach(reach)),
                     ...(segments ?? []).map(
                       ({ action, index }) =>
-                        `${actionLabel(action, sizeContext)} ${pct(allocation![index])}`,
+                        `${actionLabel(action, sizeContext, getProductLocale())} ${pct(allocation![index])}`,
                     ),
                   ]
                     .filter(Boolean)
@@ -198,12 +200,12 @@ export function ComboSlotMatrix({
       </div>
       <div
         className={s.scale}
-        aria-label="矩阵色标"
-        title="每槽是一手具体组合，斜纹表示公共牌阻断；悬停看本手实际到达和条件行动频率。"
+        aria-label={studyText("matrixLegend")}
+        title={studyText("eachSlotIsOneComboHatchingMarksBoard")}
       >
-        {strategyHeight ? strategyHeight.mode==="full" ? "每槽为一手合法组合；满格仅画正权重，横向色段仍是当前动作频率。"
-          : "每槽是一手实际组合。高度是自身到达，横向色段是当前行动频率，斜纹表示阻断。"+(strategyHeight.mode==="normalized"?" 最高 "+formatEntryReach(strategyHeight.comboMaximum)+" 满格，数值未归一化。":" 100% 满格。")
-          : "每槽是一手实际组合。高度是自身到达，横向色段是当前行动频率，斜纹表示阻断。"}
+        {strategyHeight ? strategyHeight.mode==="full" ? studyText("eachSlotIsALegalComboFullHeight")
+          : studyText("eachSlotIsOneComboHeightShowsOwn")+(strategyHeight.mode==="normalized"?studyText("highest")+formatEntryReach(strategyHeight.comboMaximum)+studyText("atFullHeightValuesAreUnscaled"):studyText("value100IsFullHeight"))
+          : studyText("eachSlotIsOneComboHeightShowsOwn")}
       </div>
     </>
   );

@@ -1,3 +1,4 @@
+import { practiceUi } from "../../i18n/practice-messages";
 import type { HandSummary, HandView } from "./domain";
 
 export type RecordQuery = {
@@ -51,9 +52,10 @@ export function replayStart(
 }
 
 export function handResult(row: HandSummary) {
-  if (row.stopped) return "已停止";
-  if (!row.complete) return row.paused ? "已暂停" : "进行中";
-  if (row.net === null) return "已结束";
+  if (row.stopped) return practiceUi("已停止");
+  if (!row.complete)
+    return row.paused ? practiceUi("已暂停") : practiceUi("进行中");
+  if (row.net === null) return practiceUi("已结束");
   return (row.net > 0 ? "+" : "") + (row.net / 100).toFixed(2) + " bb";
 }
 

@@ -1,3 +1,5 @@
+import { getProductLocale } from "../../i18n/product-locale";
+import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   classifyCombo, drawLabels, displayDrawFilter, flopOnlyDrawLabels, madeLabels,
@@ -48,14 +50,15 @@ export function NodeFilterControls({
   const hasEq=rows===undefined || known>0;
   const possibleHandTypes=board===undefined||board.length>=3;
   const actionOrder=actionDisplayOrder(actions);
-  function visual(label:string, selected:boolean, apply:()=>void, matches:(f:Fact)=>boolean, type:string) {
-    if (!rows) return <button key={label} type="button" aria-label={type+" "+label} aria-pressed={selected} onClick={apply}>{label}</button>;
+  function visual(rawLabel:string, selected:boolean, apply:()=>void, matches:(f:Fact)=>boolean, type:string) {
+    const label = studyTerm(rawLabel);
+    if (!rows) return <button key={rawLabel} type="button" aria-label={type+" "+label} aria-pressed={selected} onClick={apply}>{label}</button>;
     const data=filterPreview(facts.filter(matches).map(f=>f.row),total,actions.length);
     const percent=data.share===null?null: data.share>0&&data.share<0.0001?"<0.01%":(100*data.share).toFixed(data.share<0.01&&data.share>0?2:1)+"%";
-    const summary=actionOrder.flatMap(({action,index})=>data.mix ? [actionLabel(action)+" "+(100*data.mix[index]).toFixed(1)+"%"] : []);
-    return <button key={label} type="button" className="hu-filter-row" aria-label={type+" "+label}
+    const summary=actionOrder.flatMap(({action,index})=>data.mix ? [actionLabel(action, undefined, getProductLocale())+" "+(100*data.mix[index]).toFixed(1)+"%"] : []);
+    return <button key={rawLabel} type="button" className="hu-filter-row" aria-label={type+" "+label}
       aria-pressed={selected} onClick={apply} title={[label,
-        percent===null?"范围占比未提供":"当前节点范围占比 "+percent,
+        percent===null?studyText("rangeShareUnavailable"):studyText("currentNodeRangeShare")+percent,
         ...summary].join(" · ")}>
       <span>{label}</span><small>{percent??"—"}</small>
       <i className="hu-filter-track" aria-hidden="true">
@@ -71,65 +74,65 @@ export function NodeFilterControls({
   function detail(v:MadeDetail) {
     return visual(v,value.madeDetail?.includes(v)??false,
       ()=>onChange({...value,madeDetail:toggle(value.madeDetail??[],v)}),
-      f=>!!f.type && f.type.details.includes(v),"成牌细分");
+      f=>!!f.type && f.type.details.includes(v),studyText("madeHandClasses"));
   }
   const buckets=variant==="fisher" ? fine ? fisherFineEquityBuckets : fisherEquityBuckets : equityBuckets;
-  return <section aria-label={"组合筛选"} className="study-filters hu-combo-filters">
+  return <section aria-label={studyText("comboFilters")} className="study-filters hu-combo-filters">
     <header className="hu-filter-header">
-      <h4>{"组合筛选"} <span>{Object.values(value).flat().filter(v=>v!=="all").length}</span></h4>
+      <h4>{studyText("comboFilters")} <span>{Object.values(value).flat().filter(v=>v!=="all").length}</span></h4>
       {rows&&<button type="button" className="hu-filter-scale" aria-pressed={normalized}
-        aria-label={"按类别归一化筛选条"}
+        aria-label={studyText("normalizeFilterBarsByCategory")}
         onClick={()=>setNormalized(n=>!n)}
-        title={"仅切换条形宽度，不更改筛选或百分比"}>
-        <span aria-hidden="true">{"☰"}</span> {normalized?"类内满格":"绝对占比"}
+        title={studyText("changesOnlyBarWidthNotFiltersOrPercentages")}>
+        <span aria-hidden="true">{"☰"}</span> {normalized?studyText("normalized"):studyText("absoluteShare")}
       </button>}
     </header>
     {possibleHandTypes&&<fieldset>
-      <legend>{kindLabel}</legend>
+      <legend>{studyTerm(kindLabel)}</legend>
       {rowset(<>
         {madeLabels.map(v=>visual(v,value.made.includes(v),
           ()=>onChange({...value,made:toggle(value.made,v)}),
-          f=>f.type?.made===v,"成牌筛选"))}
+          f=>f.type?.made===v,studyText("madeHandFilter")))}
         {variant==="fisher"&&madeDetailLabels.filter(v=>highCardLabels.has(v)).map(detail)}
       </>)}
       {variant==="fisher"&&<details>
-        <summary>{"对子与三条细分"}</summary>
+        <summary>{studyText("pairAndTripsClasses")}</summary>
         {rowset(madeDetailLabels.filter(v=>!highCardLabels.has(v)&&v!=="中底对").map(detail))}
       </details>}
     </fieldset>}
     {showDraws&&possibleHandTypes&&<fieldset>
-      <legend>{"听牌与高张"}</legend>
+      <legend>{studyText("drawsAndHighCards")}</legend>
       {rowset(drawLabels.filter(v=>v!=="顺子多出路听牌" && (board===undefined||board.length===3||
         !flopOnlyDrawLabels.some(f=>f===v))).map(v=>
           visual(displayDrawFilter(v), value.draws.includes(v),()=>onChange({...value,draws:toggle(value.draws,v)}),
-            f=>!!f.type&&f.type.draws.includes(v),"听牌筛选")))}
+            f=>!!f.type&&f.type.draws.includes(v),studyText("drawFilter"))))}
     </fieldset>}
-    <fieldset><legend>{"私牌花色"}</legend>
+    <fieldset><legend>{studyText("holeCardSuit")}</legend>
       {(["c","d","h","s"] as const).map(v=><button key={v} type="button" data-filter-suit={v}
-        aria-label={{c:"梅花 ♣",d:"方片 ♦",h:"红桃 ♥",s:"黑桃 ♠"}[v]}
+        aria-label={{c:studyText("clubs"),d:studyText("diamonds"),h:studyText("hearts"),s:studyText("spades")}[v]}
         aria-pressed={value.suits.includes(v)} onClick={()=>onChange({...value,suits:toggle(value.suits,v)})}>
         {{c:"♣",d:"♦",h:"♥",s:"♠"}[v]}
       </button>)}
     </fieldset>
-    <fieldset><legend>{"行动有频率"}</legend>
+    <fieldset><legend>{studyText("actionWithPositiveFrequency")}</legend>
       {actions.map(v=><button key={v} type="button" aria-pressed={value.actions.includes(v)}
-        onClick={()=>onChange({...value,actions:toggle(value.actions,v)})}>{actionLabel(v)}</button>)}
+        onClick={()=>onChange({...value,actions:toggle(value.actions,v)})}>{actionLabel(v, undefined, getProductLocale())}</button>)}
     </fieldset>
     {possibleHandTypes&&<fieldset>
-      <legend>{"权益值（EQ）"}</legend>
-      {variant==="fisher"&&hasEq&&<button type="button" aria-pressed={fine} onClick={()=>setFine(f=>!f)}>{fine?"用粗档":"用细档"}</button>}
+      <legend>{studyText("equityEq")}</legend>
+      {variant==="fisher"&&hasEq&&<button type="button" aria-pressed={fine} onClick={()=>setFine(f=>!f)}>{fine?studyText("coarseBuckets"):studyText("fineBuckets")}</button>}
       {!hasEq&&<p className="hu-filter-eq-note">{equityStatus==="loading"
-        ? "正在计算组合权益…"
-        : equityStatus==="error" ? "权益计算失败，可重试。"
-          : "当前节点尚无组合权益，未知值不计入任何分档。"}</p>}
+        ? studyText("computingComboEquity")
+        : equityStatus==="error" ? studyText("equityCalculationFailedRetry")
+          : studyText("noComboEquityAtThisNodeUnknownValues")}</p>}
       {!hasEq&&requestEquity&&["idle","error"].includes(equityStatus??"")&&
-        <button type="button" onClick={requestEquity}>{"计算权益"}</button>}
+        <button type="button" onClick={requestEquity}>{studyText("computeEquity")}</button>}
       {hasEq&&rowset(buckets.map(v=>visual(v.label,value.equity===v.id,()=>onChange({...value,equity:v.id}),
-        f=>matchesEquityFilter(f.row.equity,v.id),"权益筛选")))}
-      {hasEq&&unknown&&<p className="hu-filter-eq-note">{"仅已知权益纳入分档；占比仍以当前节点全范围为基准。"}</p>}
+        f=>matchesEquityFilter(f.row.equity,v.id),studyText("equityFilter"))))}
+      {hasEq&&unknown&&<p className="hu-filter-eq-note">{studyText("onlyKnownEquitiesEnterBucketsSharesStillUse")}</p>}
     </fieldset>}
-    <button type="button" onClick={()=>onChange(emptyNodeFilters)}>{"清除全部组合筛选"}</button>
-    <p>{"同类任一，跨类同时满足。条形显示占当前节点范围的质量，色段是该类中的行动频率；不改变范围、权益或策略。"}</p>
+    <button type="button" onClick={()=>onChange(emptyNodeFilters)}>{studyText("clearAllComboFilters")}</button>
+    <p>{studyText("matchAnyWithinACategoryAndAllAcross")}</p>
   </section>;
 }
 export function ActiveNodeFilters({
@@ -140,7 +143,7 @@ export function ActiveNodeFilters({
   onChange: (v: NodeFilters) => void;
 }) {
   return (
-    <div className="study-active-filters" aria-label="已启用筛选">
+    <div className="study-active-filters" aria-label={studyText("activeFilters")}>
       {(["made", "draws", "suits", "actions"] as const).flatMap((key) =>
         value[key].map((v) => (
           <button
@@ -149,7 +152,7 @@ export function ActiveNodeFilters({
               onChange({ ...value, [key]: value[key].filter((x) => x !== v) })
             }
           >
-            {key === "actions" ? actionLabel(v) : v} ×
+            {key === "actions" ? actionLabel(v, undefined, getProductLocale()) : studyTerm(v)} ×
           </button>
         )),
       )}
@@ -164,7 +167,7 @@ export function ActiveNodeFilters({
             })
           }
         >
-          {label} ×
+          {studyTerm(label)} ×
         </button>
       ))}
       {value.equity !== "all" && (
