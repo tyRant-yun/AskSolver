@@ -146,7 +146,41 @@ export const visual = z.discriminatedUnion("kind", [
 ]);
 export type Visual = z.infer<typeof visual>;
 export const visuals = visual.array().max(6);
+// Local receipt references; no model text or private range payload is persisted.
+export const evidenceRef = researchFocus
+  .pick({ studyId: true, path: true, seat: true, combo: true })
+  .partial({ seat: true });
+export const traceEvent = z.strictObject({
+  seq: z.number().int().positive(),
+  operation: z
+    .string()
+    .regex(/^[a-zA-Z.]+$/)
+    .max(40),
+  status: z.enum(["ok", "denied", "error"]),
+  code: z
+    .string()
+    .regex(/^[A-Z_]+$/)
+    .max(48)
+    .optional(),
+  durationMs: z.number().int().nonnegative(),
+  references: evidenceRef.array().max(2),
+  revision: z.uuid().optional(),
+  jobId: z.uuid().optional(),
+  receiptSha256: z
+    .string()
+    .regex(/^[0-9a-f]{64}$/)
+    .optional(),
+});
+export const researchTrace = z.strictObject({
+  version: z.literal(1),
+  turn: z.uuid(),
+  events: traceEvent.array().max(32),
+});
+export type EvidenceRef = z.infer<typeof evidenceRef>;
+export type ResearchTrace = z.infer<typeof researchTrace>;
+
 export const outcome = z.object({
+  trace: researchTrace.optional(),
   answer: z.string(),
   context: z.string(),
   proposal: proposal.optional(),
