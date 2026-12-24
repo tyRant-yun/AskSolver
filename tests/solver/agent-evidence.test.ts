@@ -265,6 +265,23 @@ test("embedded response contains solver evidence, a trace and no provider secret
       .map((line) => JSON.parse(line))
       .find((x) => x.type === "done");
     assert.ok(done, lines.join(""));
+    const stages = lines
+      .map((line) => JSON.parse(line))
+      .filter((x) => x.type === "activity");
+    assert.equal(stages[0].activity.phase, "preparing");
+    assert.equal(stages.at(-1).activity.phase, "verifying");
+    assert(
+      stages.some(
+        (e) =>
+          e.activity.phase === "local" &&
+          e.activity.operation === "combo.inspect",
+      ),
+    );
+    assert.deepEqual(
+      stages.map((e) => [e.turn, e.seq]),
+      stages.map((_, index) => [turn, index + 1]),
+    );
+    assert(!JSON.stringify(stages).includes("private-credential"));
     const result = outcome.parse(done.result);
     assert.match(result.answer, /92.170%/);
     assert.equal(result.trace?.turn, turn);

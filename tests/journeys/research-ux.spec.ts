@@ -692,3 +692,112 @@ browserTest("CPU progress is bound to its own job even when an unrelated late re
     {id:idA,owner:"desktop"},{id:idA,owner:"desktop"},{id:idA,owner:"desktop"},
   ]);
 });
+
+// A local scripted model makes waiting, cancellation and failures deterministic;
+// the production browser and actual local agent service are exercised.
+browserTest(
+  "compact assistant shows live model activity and stops cleanly",
+  async ({ page }, testInfo) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    const { createServer } = await import("node:http");
+    let requests = 0;
+    let release: (() => void) | undefined;
+    const provider = createServer((req, res) => {
+      requests++;
+      req.resume();
+      if (requests === 3) {
+        res.writeHead(503).end();
+        return;
+      }
+      release = () => {
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "stop",
+                message: { content: "本轮已完成本机模型演示。" },
+              },
+            ],
+            usage: { prompt_tokens: 3, completion_tokens: 5 },
+          }),
+        );
+      };
+    });
+    await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
+    const address = provider.address();
+    expect(address && typeof address !== "string").toBeTruthy();
+    try {
+      const port = (address as { port: number }).port;
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      await page.goto("/solver/real?new=1");
+      await page
+        .getByRole("button", { name: "AI 研究助手", exact: true })
+        .click();
+      await page.getByRole("button", { name: "模型设置", exact: true }).click();
+      await page
+        .getByLabel("服务商", { exact: true })
+        .selectOption("compatible");
+      await page
+        .locator(".rl-profile-fields input[maxlength='128']")
+        .fill("scripted-local");
+      await page
+        .locator(".rl-agent-profiles input[type='url']")
+        .fill("http://127.0.0.1:" + port + "/chat/completions");
+      await page.getByRole("button", { name: "返回问答", exact: true }).click();
+      const input = page.getByRole("textbox", {
+        name: "研究问题",
+        exact: true,
+      });
+      await input.fill("你好，介绍你自己");
+      await input.press("Enter");
+      await expect.poll(() => requests).toBe(1);
+      const status = page.locator("[data-agent-activity]");
+      await expect(status).toHaveAttribute("data-phase", "model");
+      await expect(status).toContainText("模型正在分析");
+      await expect
+        .poll(async () =>
+          Number(
+            await status
+              .locator("[data-elapsed-seconds]")
+              .getAttribute("data-elapsed-seconds"),
+          ),
+        )
+        .toBeGreaterThanOrEqual(1);
+      await page.screenshot({ path: testInfo.outputPath("model-running.png") });
+      await release?.();
+      await expect(
+        page.getByText("本轮已完成本机模型演示。", { exact: true }),
+      ).toBeVisible();
+      await expect(status).toHaveCount(0);
+
+      await page.setViewportSize({ width: 900, height: 800 });
+      await input.fill("再来一次");
+      await input.press("Enter");
+      await expect.poll(() => requests).toBe(2);
+      await expect(status).toHaveAttribute("data-phase", "model");
+      await page.screenshot({
+        path: testInfo.outputPath("narrow-running.png"),
+      });
+      await page.getByRole("button", { name: "停止等待", exact: true }).click();
+      await expect(
+        page.getByText("已停止等待。", { exact: true }),
+      ).toBeVisible();
+      await expect(status).toHaveCount(0);
+
+      release?.();
+      await input.fill("模拟失败");
+      await input.press("Enter");
+      await expect.poll(() => requests).toBe(3);
+      await expect(page.getByText(/模型服务返回 503/)).toBeVisible();
+      await expect(status).toHaveCount(0);
+      expect(requests).toBe(3);
+    } finally {
+      provider.closeAllConnections();
+      await new Promise<void>((done) => provider.close(() => done()));
+    }
+  },
+);

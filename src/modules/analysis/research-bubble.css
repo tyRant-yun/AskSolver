@@ -1107,3 +1107,39 @@
   color: var(--study-muted);
   overflow-wrap: anywhere;
 }
+
+.rl-agent-activity {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--hu-focus) 5%, var(--study-panel));
+  color: var(--study-text);
+  min-width: 0;
+}
+.rl-agent-activity time {
+  margin-left: auto;
+  color: var(--study-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  font-size: 11px;
+}
+.rl-agent-activity-dot {
+  width: 8px;
+  height: 8px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--hu-focus);
+  animation: rl-agent-activity-pulse 1.4s ease-in-out infinite;
+}
+@keyframes rl-agent-activity-pulse {
+  50% {
+    opacity: 0.38;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .rl-agent-activity-dot {
+    animation: none;
+  }
+}

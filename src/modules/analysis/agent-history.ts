@@ -11,6 +11,8 @@ export type Turn = {
   snapshot: string;
   location: string;
   steps: string[];
+  activity?: import("../../../contracts/research-progress").ResearchActivity;
+  startedAt?: number;
   outcome?: Outcome;
   error?: string;
   decision?: Decision;

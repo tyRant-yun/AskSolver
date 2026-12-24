@@ -84,6 +84,7 @@ test("quick research reserves one synthesis, enforces semantic cap and reports a
   const b = turnBudget(config, q.question);
   let sent = 0,
     executed = 0;
+  const activity: string[] = [];
   const answer = await runAgent(
     q,
     null,
@@ -115,7 +116,10 @@ test("quick research reserves one synthesis, enforces semantic cap and reports a
       );
     },
     b,
+    undefined,
+    (state) => activity.push(state.phase),
   );
+  assert.deepEqual(activity, ["model", "model", "synthesis"]);
   assert.equal(answer, "预算内结论");
   assert.equal(sent, 3);
   assert.equal(executed, 4);
