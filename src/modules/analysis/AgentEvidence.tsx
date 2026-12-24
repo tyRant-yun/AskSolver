@@ -293,7 +293,7 @@ export function AgentEvidence({
     <div className="rl-evidence">
       <header className="rl-evidence-header">
         <div className="rl-evidence-kicker">
-          <span>已读取的证据</span>
+          <span>本机证据</span>
           <span className="rl-evidence-context" data-current={matched}>
             {matched ? "当前节点" : "原节点 · 已保留"}
           </span>
