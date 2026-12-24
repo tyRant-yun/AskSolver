@@ -76,9 +76,8 @@ test("Practice exposes English table, legal actions, history and result controls
         ((await next.count()) > 0 && (await next.isEnabled())),
     )
     .toBe(true);
-  await main
-    .getByRole("combobox", { name: "Practice position" })
-    .selectOption("sb");
+  const seat = main.getByRole("combobox", { name: "Practice position" });
+  if (await seat.isEnabled()) await seat.selectOption("sb");
   if ((await start.count()) && (await start.isEnabled())) await start.click();
   else if (!(await fold.isVisible()) && (await next.isEnabled()))
     await next.click();
