@@ -6,6 +6,7 @@ import { type Focus } from "./research-focus";
 import { comboKey } from "./workbench-data";
 import { evidenceTarget } from "./evidence-target";
 import { CardText } from "./AgentCards";
+import { AgentCopy, evidenceCopyText } from "./AgentCopy";
 import {
   lockAction,
   frequency as percent,
@@ -71,17 +72,17 @@ function Strategy({
   return (
     <>
       <div className="rl-evidence-metrics">
-        <div>
+        <div data-copy-evidence>
           <span>底池</span>
           <b>{formatNumber(v.potBb, " bb")}</b>
         </div>
         {v.combo && (
           <>
-            <div>
+            <div data-copy-evidence>
               <span>手牌权益</span>
               <b>{frequency(v.eq, 1)}</b>
             </div>
-            <div>
+            <div data-copy-evidence>
               <span>手牌 EV</span>
               <b>{formatNumber(v.ev, " bb", 2)}</b>
             </div>
@@ -92,6 +93,7 @@ function Strategy({
         className="rl-evidence-strategy"
         role="table"
         aria-label="策略行动对照"
+        data-copy-evidence
       >
         <div
           className="rl-evidence-action-grid rl-evidence-table-head"
@@ -153,7 +155,7 @@ function Strategy({
         })}
       </div>
       {complete && showEv && (
-        <div className="rl-evidence-note">
+        <div className="rl-evidence-note" data-copy-evidence>
           EV 下方为与最高行动 EV
           的差值（原始精度，bb），不代表改策略后的均衡收益。
         </div>
@@ -241,6 +243,7 @@ export function AgentEvidence({
   disabled: boolean;
   focus: Focus | null;
 }) {
+  const copyRoot = useRef<HTMLDivElement>(null);
   const [status, say] = useState("");
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
@@ -288,27 +291,33 @@ export function AgentEvidence({
     }
   }
   return (
-    <div className="rl-evidence">
+    <div className="rl-evidence" ref={copyRoot} data-copy-scope>
       <header className="rl-evidence-header">
         <div className="rl-evidence-kicker">
           <span>本机证据</span>
           <span className="rl-evidence-context" data-current={matched}>
             {matched ? "当前节点" : "原节点 · 已保留"}
           </span>
+          {v.kind === "strategy" && (
+            <AgentCopy
+              label="数据"
+              read={() => evidenceCopyText(copyRoot.current)}
+            />
+          )}
         </div>
-        <h3>
+        <h3 data-copy-evidence>
           {v.kind === "chance"
             ? "公共牌出张概率"
             : (v.seat ? "IP" : "OOP") +
               (v.kind === "range" ? " 到达范围" : " 行动策略")}
         </h3>
         <div className="rl-evidence-cards">
-          <div>
+          <div data-copy-evidence>
             <span>公共牌</span>
             <CardText text={v.board.join("")} />
           </div>
           {v.kind === "strategy" && v.combo && (
-            <div>
+            <div data-copy-evidence>
               <span>本手</span>
               <CardText text={v.combo} />
             </div>
@@ -344,7 +353,10 @@ export function AgentEvidence({
         </div>
       )}
       <div className="rl-tutor-row rl-tutor-muted">
-        <span title={v.studyId + " · " + JSON.stringify(v.path)}>
+        <span
+          data-copy-evidence
+          title={v.studyId + " · " + JSON.stringify(v.path)}
+        >
           本机档案 · {v.studyId.slice(0, 8)} ·{" "}
           {v.path.length ? "第 " + v.path.length + " 步" : "根节点"}
         </span>
