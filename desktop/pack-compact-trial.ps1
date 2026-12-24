@@ -31,9 +31,11 @@ if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git r
 if(Test-Path -LiteralPath $OutputFile){throw 'Fresh trial destination required'}
 if($OfflineOutputFile -and ((Test-Path -LiteralPath $OfflineOutputFile) -or
   [IO.Path]::GetFullPath($OfflineOutputFile) -eq [IO.Path]::GetFullPath($OutputFile))){throw 'Separate fresh offline destination required'}
+node (Join-Path $PSScriptRoot "source-license.mjs") verify $payload
+if($LASTEXITCODE){throw "Missing or invalid packaged Corresponding Source"}
 $proofName=if($UpdatePublicKey){"upgrade.ok"}else{"final.ok"}
 $proof=Get-Content "$root/accept/$proofName" -Raw|ConvertFrom-Json -AsHashtable
-$required=@('research.cjs','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','INSTALL-AGENT.md','server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
+$required=@('LICENSE','LICENSE-SCOPE.md','CORRESPONDING-SOURCE.md','skills/asksolver-research/LICENSE','research.cjs','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','INSTALL-AGENT.md','server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
 if(Test-Path -LiteralPath "$payload/gpu"){
  $required+='gpu/resident-manifest.json'
  $required+='study-runtime/study/stream_eval.cpp'

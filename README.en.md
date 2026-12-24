@@ -115,3 +115,7 @@ flowchart LR
 | [AskSolver-Bot](https://github.com/tyRant-yun/AskSolver-Bot) | Practice opponents, strategy packs and offline evaluation |
 
 [Development](CONTRIBUTING.md) · [Docs](docs/README.md) · [Architecture](docs/architecture.md) · [Source map](docs/source-map.md) · [Data sources](docs/data-sources.md) · [AI index](llms.txt) · [Report an issue](https://github.com/tyRant-yun/AskSolver/issues/new/choose)
+
+## License
+
+First-party software and engineering documentation are licensed under [AGPL-3.0-or-later](LICENSE). Third-party code, datasets, ranges and brand assets retain their own terms; see the [licensing scope and provenance](LICENSE-SCOPE.md).

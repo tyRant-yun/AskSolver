@@ -509,6 +509,10 @@ try {
         Object.fromEntries(
           [
             "server.mjs",
+            "LICENSE",
+            "LICENSE-SCOPE.md",
+            "CORRESPONDING-SOURCE.md",
+            "skills/asksolver-research/LICENSE",
             "research.cjs",
             "skills/asksolver-research/SKILL.md",
             "skills/asksolver-research/scripts/Find-AskSolver.ps1",
