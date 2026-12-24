@@ -25,6 +25,8 @@ if($UpdatePublicKey){
  $bootstrapUpdates=@('/reference:System.Web.Extensions.dll',(Join-Path $PSScriptRoot 'UpdateBootstrap.cs'))
 }
 $build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json
+$version=(Get-Content -LiteralPath "$PSScriptRoot/../package.json" -Raw|ConvertFrom-Json).version
+if($build.productVersion -cne $version){throw 'Build product version differs from source package'}
 if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git rev-parse HEAD)){throw 'Rebuild clean product trial'}
 if(Test-Path -LiteralPath $OutputFile){throw 'Fresh trial destination required'}
 if($OfflineOutputFile -and ((Test-Path -LiteralPath $OfflineOutputFile) -or

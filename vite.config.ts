@@ -1,6 +1,7 @@
 import { defineConfig } from "vitest/config";
 import react from "@vitejs/plugin-react";
 import { execFileSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 
 function checkoutIdentity() {
   const git = (...args: string[]) =>
@@ -16,6 +17,7 @@ function checkoutIdentity() {
   }
 }
 const clientBuildId = new Date().toISOString();
+const productVersion: string = JSON.parse(readFileSync(new URL("./package.json",import.meta.url),"utf8")).version;
 
 export default defineConfig({
   define: {
@@ -29,7 +31,7 @@ export default defineConfig({
         this.emitFile({
           type: "asset",
           fileName: "build.json",
-          source: JSON.stringify({ id: clientBuildId, ...checkoutIdentity() }),
+          source: JSON.stringify({ id: clientBuildId, productVersion, ...checkoutIdentity() }),
         });
       },
     },
