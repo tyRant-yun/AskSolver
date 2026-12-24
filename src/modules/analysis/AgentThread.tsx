@@ -4,6 +4,7 @@ import { AgentTrace } from "./AgentTrace";
 import { AgentResult } from "./AgentResult";
 import { AgentActivity } from "./AgentActivity";
 import { AgentLatency } from "./AgentLatency";
+import { ChatReasoning } from "./ChatReasoning";
 import type { CardSelection } from "../../../contracts/research-agent";
 import { replan } from "./agent-client";
 import {
@@ -17,6 +18,8 @@ import {
 import type { AgentConfig } from "../../../contracts/research-agent";
 import {
   reasoningLabel,
+  reasoningChoices,
+  type ReasoningEffort,
   requiresExplicitOpenAITransport,
 } from "../../../contracts/provider-reasoning";
 import {
@@ -118,6 +121,10 @@ export function AgentThread({
     crypto.randomUUID(),
   );
   const [managing, manage] = useState(false);
+  const [temporaryId, nextTemporaryId] = useState(() => crypto.randomUUID());
+  const [reasoningOverrides, setReasoningOverrides] = useState(
+    () => new Map<string, ReasoningEffort>(),
+  );
   const selected = book?.chats.find((c) => c.id === chatId);
   const temporary = chatId === null;
   const memory = !temporary && book?.useMemory ? book.memory : "";
@@ -163,7 +170,37 @@ export function AgentThread({
   const waiting = !!latest && !latest.error && !latest.outcome;
   const busy = revising || waiting || latest?.decision?.type === "submitting";
   const { provider, model, key } = config;
-  const transportRequired = requiresExplicitOpenAITransport(config);
+  const reasoningKey = JSON.stringify([
+    chatId ?? temporaryId,
+    config.profileId ?? null,
+    provider,
+    model.trim(),
+  ]);
+  const savedOverride = reasoningOverrides.get(reasoningKey);
+  const override =
+    savedOverride !== undefined &&
+    reasoningChoices(config).includes(savedOverride)
+      ? savedOverride
+      : undefined;
+  const effectiveConfig =
+    override === undefined ? config : { ...config, reasoning: override };
+  const transportRequired = requiresExplicitOpenAITransport(effectiveConfig);
+  function chooseReasoning(value?: ReasoningEffort) {
+    if (
+      busy ||
+      pending.current ||
+      submitting.current ||
+      (value !== undefined && !reasoningChoices(config).includes(value))
+    )
+      return;
+    setReasoningOverrides((previous) => {
+      const next = new Map(previous);
+      next.delete(reasoningKey);
+      if (value !== undefined) next.set(reasoningKey, value);
+      if (next.size > 160) next.delete(next.keys().next().value!);
+      return next;
+    });
+  }
   const ready =
     !!destination &&
     !transportRequired &&
@@ -282,6 +319,7 @@ export function AgentThread({
     dismiss();
     attach(undefined);
     openTools(false);
+    if (chat === null) nextTemporaryId(crypto.randomUUID());
     setChatId(chat === null ? null : (chat?.id ?? crypto.randomUUID()));
     setTurns(chat?.turns.map((t) => restore(t, ++sequence.current)) ?? []);
     setDraft("");
@@ -337,7 +375,20 @@ export function AgentThread({
     const id = ++sequence.current;
     const start = performance.now();
     clientClock.current = { id, start };
-    const source = providers[provider] + " · " + model.trim();
+    const turnConfig: AgentConfig = {
+      ...effectiveConfig,
+      model: model.trim(),
+      key: key.trim(),
+      endpoint: config.endpoint?.trim(),
+    };
+    const fixedReasoning = override !== undefined && override !== "default";
+    const source =
+      providers[provider] +
+      " · " +
+      model.trim() +
+      (override === undefined
+        ? ""
+        : " · 推理选择 " + reasoningLabel(turnConfig));
     const steps: string[] = [];
     setTurns((items) => [
       ...items,
@@ -356,12 +407,8 @@ export function AgentThread({
     try {
       const outcome = await askAgent(
         {
-          config: {
-            ...config,
-            model: model.trim(),
-            key: key.trim(),
-            endpoint: config.endpoint?.trim(),
-          },
+          config: turnConfig,
+          ...(fixedReasoning ? { fixedReasoning: true as const } : {}),
           focus,
           selection,
           question,
@@ -784,15 +831,35 @@ export function AgentThread({
           <span
             className="rl-tutor-muted"
             title={
+              (destination
+                ? destination +
+                  " · 推理选择 " +
+                  reasoningLabel(effectiveConfig) +
+                  "\n"
+                : "") +
               "会发送对话、摘要" +
               (memory ? "、偏好记忆" : "") +
               "和工具数据。可多次调用并切换画面，计算需确认。"
             }
           >
-            {destination
-              ? `${destination} · ${reasoningLabel(config)}`
-              : "未配置模型"}
+            {destination ? (
+              <>
+                <span className="rl-composer-provider">
+                  {providers[provider]}
+                </span>
+                <span className="rl-composer-model"> · {model.trim()}</span>
+              </>
+            ) : (
+              "未配置模型"
+            )}
           </span>
+          <ChatReasoning
+            config={config}
+            override={override}
+            change={chooseReasoning}
+            ready={!!destination}
+            busy={busy}
+          />
           {!destination || transportRequired ? (
             <button className="rl-tutor-primary" onClick={settings}>
               配置模型

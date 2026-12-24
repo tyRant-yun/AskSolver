@@ -1388,3 +1388,204 @@ browserTest(
     await expect(button("AI 研究助手")).toBeVisible();
   },
 );
+
+browserTest(
+  "compact assistant chat reasoning overrides the next provider request without changing its model default",
+  async ({ page }, testInfo) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    const { createServer } = await import("node:http");
+    const requests: { model: string; reasoning_effort?: string }[] = [];
+    let release: (() => void) | undefined;
+    const markers: (true | undefined)[] = [];
+    page.on("request", (request) => {
+      if (
+        request.method() === "POST" &&
+        new URL(request.url()).pathname === "/api/research/agent"
+      ) {
+        const body = request.postDataJSON();
+        if (body.question) markers.push(body.fixedReasoning);
+      }
+    });
+    const provider = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const body = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+      requests.push({
+        model: body.model,
+        reasoning_effort: body.reasoning_effort,
+      });
+      release = () => {
+        if (res.destroyed) return;
+        res.setHeader("Content-Type", "application/json");
+        res.end(
+          JSON.stringify({
+            choices: [
+              {
+                finish_reason: "stop",
+                message: { content: "这是本机强度验收回复。" },
+              },
+            ],
+            usage: { prompt_tokens: 5, completion_tokens: 5 },
+          }),
+        );
+      };
+    });
+    await new Promise<void>((done) => provider.listen(0, "127.0.0.1", done));
+    try {
+      const port = (provider.address() as { port: number }).port;
+      const endpoint = "http://127.0.0.1:" + port + "/chat/completions";
+      const button = (name: string) =>
+        page.getByRole("button", { name, exact: true });
+      const panel = page.locator("#rl-research-assistant");
+      const effort = () => page.getByLabel("聊天推理强度", { exact: true });
+      const input = () =>
+        page.getByRole("textbox", { name: "研究问题", exact: true });
+      async function configure() {
+        await button("模型设置").click();
+        await page.getByLabel("模型配置", { exact: true }).selectOption("");
+        await page
+          .getByLabel("服务商", { exact: true })
+          .selectOption("compatible");
+        await page
+          .locator(".rl-profile-fields input[maxlength='128']")
+          .fill("scripted-reasoning");
+        await page
+          .locator(".rl-agent-profiles input[type='url']")
+          .fill(endpoint);
+        await page.getByLabel("推理强度", { exact: true }).selectOption("low");
+        await page.getByLabel("研究预算", { exact: true }).selectOption("auto");
+        const save = button("记住并设为默认");
+        const saved = await save.isEnabled();
+        if (saved) {
+          await save.click();
+          await expect(button("更新并设为默认")).toBeVisible();
+        }
+        await button("返回问答").click();
+        return saved;
+      }
+      async function turn(question: string, expected: string) {
+        const count = requests.length;
+        await input().fill(question);
+        await input().press("Enter");
+        await expect.poll(() => requests.length).toBe(count + 1);
+        expect(requests.at(-1)).toEqual({
+          model: "scripted-reasoning",
+          reasoning_effort: expected,
+        });
+        await expect(effort()).toBeDisabled();
+        release?.();
+        await expect(
+          page.getByText("这是本机强度验收回复。", { exact: true }).last(),
+        ).toBeVisible();
+        await expect(effort()).toBeEnabled();
+      }
+      await page.setViewportSize({ width: 1600, height: 1000 });
+      await page.goto("/solver/real?new=1");
+      await button("AI 研究助手").click();
+      const saved = await configure();
+      await expect(effort()).toHaveValue("inherit");
+      await expect(effort().locator("option:checked")).toContainText(
+        "默认 · 低",
+      );
+      await effort().selectOption("high");
+      await expect(effort()).toHaveValue("high");
+      await panel.screenshot({
+        path: testInfo.outputPath("reasoning-desktop.png"),
+      });
+      await turn("你好，请介绍你自己", "high");
+      await effort().selectOption("medium");
+      await turn("请再说一句", "medium");
+      await expect(page.getByText(/你好，请介绍你自己.*已保存/)).toBeVisible();
+
+      await button("会话与记忆").click();
+      await button("新建会话").click();
+      await expect(effort()).toHaveValue("inherit");
+      await turn("换一个话题，介绍自己", "low");
+      await button("会话与记忆").click();
+      await page.getByRole("button", { name: "你好，请介绍你自己" }).click();
+      await expect(effort()).toHaveValue("medium");
+      await effort().selectOption("inherit");
+      await turn("又见面了，请简单回复", "low");
+      await button("模型设置").click();
+      await expect(page.getByLabel("推理强度", { exact: true })).toHaveValue(
+        "low",
+      );
+      await button("返回问答").click();
+
+      await page.setViewportSize({ width: 390, height: 844 });
+      await effort().selectOption("high");
+      await panel.screenshot({
+        path: testInfo.outputPath("reasoning-mobile.png"),
+      });
+      expect(
+        await panel.evaluate((el) => el.scrollWidth <= el.clientWidth + 1),
+      ).toBeTruthy();
+      await page.reload();
+      await button("AI 研究助手").click();
+      if (!saved) await configure();
+      await expect(effort()).toBeEnabled();
+      await expect(effort().locator("option:checked")).toContainText("默认 · 低");
+      await button("会话与记忆").click();
+      await page.getByRole("button", { name: "你好，请介绍你自己" }).click();
+      await expect(effort()).toHaveValue("inherit");
+      await expect(effort().locator("option:checked")).toContainText(
+        "默认 · 低",
+      );
+      expect(requests).toHaveLength(4);
+      expect(markers).toEqual([true, true, undefined, undefined]);
+
+      // The unknown official model must not be given invented effort metadata.
+      await button("模型设置").click();
+      await page.getByLabel("服务商", { exact: true }).selectOption("deepseek");
+      await page
+        .locator(".rl-profile-fields input[maxlength='128']")
+        .fill("unrecognized-test-model");
+      await page
+        .locator(".rl-agent-profiles input[type=password]")
+        .fill("synthetic-test-key-not-real");
+      await button("返回问答").click();
+      await expect(effort()).toBeDisabled();
+      await expect(effort().locator("option:checked")).toContainText(
+        "未确认支持",
+      );
+
+      await button("模型设置").click();
+      await page
+        .locator(".rl-profile-fields input[maxlength='128']")
+        .fill("deepseek-v4-pro");
+      await button("返回问答").click();
+      await expect(effort()).toBeEnabled();
+      await expect(effort().locator("option[value=max]")).toHaveCount(1);
+      await expect(effort().locator("option[value=medium]")).toHaveCount(0);
+      await effort().selectOption("max");
+      await expect(effort()).toHaveValue("max");
+
+      await button("模型设置").click();
+      await page.getByLabel("服务商", { exact: true }).selectOption("openai");
+      await page
+        .locator(".rl-profile-fields input[maxlength='128']")
+        .fill("gpt-6.3-astra");
+      await page
+        .locator(".rl-agent-profiles input[type=password]")
+        .fill("synthetic-test-key-not-real");
+      await button("返回问答").click();
+      await expect(input()).toHaveAttribute("placeholder", /需要选择推理强度/);
+      await expect(effort().locator("option[value=xhigh]")).toHaveCount(1);
+      await effort().selectOption("xhigh");
+      await expect(input()).not.toHaveAttribute(
+        "placeholder",
+        /需要选择推理强度/,
+      );
+      await input().fill("只检查按钮，不发送");
+      await expect(button("发送 ↑")).toBeEnabled();
+      expect(requests).toHaveLength(4);
+      expect(markers).toEqual([true, true, undefined, undefined]);
+    } finally {
+      provider.closeAllConnections();
+      await new Promise<void>((done) => provider.close(() => done()));
+    }
+  },
+);

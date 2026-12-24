@@ -160,6 +160,7 @@ export function activityLabel(activity: ResearchActivity) {
 export async function askAgent(
   input: {
     config: AgentConfig;
+    fixedReasoning?: true;
     selection?: CardSelection;
     focus: Focus | null;
     question: string;
