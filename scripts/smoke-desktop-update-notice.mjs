@@ -176,6 +176,33 @@ try {
   await expect(
     page.getByRole("status").filter({ hasText: "没有可用更新" }),
   ).toBeVisible();
+  // Exercise the actual anchor in Edge; intercept the exact external URL instead of contacting the site.
+  const official = "https://tyrant-yun.github.io/AskSolver/";
+  await page
+    .context()
+    .route(official, (route) =>
+      route.fulfill({
+        status: 200,
+        contentType: "text/html",
+        body: "<title>Controlled website</title>",
+      }),
+    );
+  const brand = page.locator(".product-brand");
+  await expect(brand).toHaveAttribute("href", official);
+  const urlBefore = page.url();
+  const nameInput = page
+    .locator("main input[type=text]:visible, main input:not([type]):visible")
+    .first();
+  await nameInput.fill("未保存的研究");
+  const opened = page.waitForEvent("popup");
+  await brand.click();
+  const site = await opened;
+  await site.waitForLoadState();
+  assert.equal(site.url(), official);
+  assert.equal(await site.evaluate(() => window.opener === null), true);
+  assert.equal(page.url(), urlBefore);
+  await expect(nameInput).toHaveValue("未保存的研究");
+  await site.close();
   await page.close();
   console.log(
     "PASS: rendered offer, 2 sizes/themes, focus, defer, reopen, same-version, busy, editing, manual quote and next-launch staging feedback (no real transfer)",

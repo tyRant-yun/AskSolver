@@ -156,6 +156,11 @@ internal sealed class IndependentCpuDesktop : Form {
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "CPUWorkbench");
 #endif
     }
+    // No general open-URL bridge. This single user-initiated destination is code-owned.
+    internal const string OfficialSite="https://tyrant-yun.github.io/AskSolver/";
+    internal static void OpenOfficialSite(bool local,bool userGesture,string requested,Action<string> launch) {
+        if(local && userGesture && String.Equals(requested,OfficialSite,StringComparison.Ordinal)) launch(OfficialSite);
+    }
     private bool IsLocal(string raw) {
         Uri uri;
         return Uri.TryCreate(raw, UriKind.Absolute, out uri) && uri.Scheme == "http" &&
@@ -250,7 +255,15 @@ internal sealed class IndependentCpuDesktop : Form {
             core.Settings.AreHostObjectsAllowed = false;
             core.NavigationStarting += (o, args) => { if(!IsLocal(args.Uri)) args.Cancel = true; };
             core.FrameNavigationStarting += (o,args) => { if(!IsLocal(args.Uri)) args.Cancel = true; };
-            core.NewWindowRequested += (o,args) => { args.Handled = true; };
+            core.NewWindowRequested += (o,args) => {
+                args.Handled=true;
+                try {
+                    OpenOfficialSite(IsLocal(core.Source),args.IsUserInitiated,args.Uri,
+                        url=>Process.Start(new ProcessStartInfo(url){UseShellExecute=true}));
+                } catch(System.ComponentModel.Win32Exception) {
+                    MessageBox.Show(this,"无法打开默认浏览器。官网地址："+OfficialSite,"AskSolver",MessageBoxButtons.OK,MessageBoxIcon.Information);
+                }
+            };
             core.PermissionRequested += (o,args) => { args.State = CoreWebView2PermissionState.Deny; };
             core.AddWebResourceRequestedFilter("*", CoreWebView2WebResourceContext.All);
             core.WebResourceRequested += (o,args) => {
