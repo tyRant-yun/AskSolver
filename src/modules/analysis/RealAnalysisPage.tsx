@@ -2677,6 +2677,7 @@ function ResearchPage() {
           : undefined
       }
       data-hu-skin={fisherLayout ? (coral ? "coral" : skin) : undefined}
+      data-solve-active={busy || workspace?.jobs.some((j) => ["queued", "running", "cancel_requested"].includes(j.status)) || undefined}
       data-four-color={fisherLayout || undefined}
     >
       {fisherCompact ? (
@@ -2848,10 +2849,12 @@ function ResearchPage() {
             )}
             <details className="study-secondary">
               <summary>更多</summary>
-              <UpdateActions />
-              <button disabled={busy} onClick={() => void run(backup)}>
-                导出研究
-              </button>
+              <div className="study-secondary-menu">
+                <UpdateActions />
+                <button disabled={busy} onClick={() => void run(backup)}>
+                  导出研究
+                </button>
+              </div>
             </details>
           </StudyToolbar>
         </>

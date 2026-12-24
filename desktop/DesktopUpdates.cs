@@ -15,9 +15,40 @@ internal sealed class DesktopUpdates {
     private bool busy;
     private UpdateTicket offer;
     private bool hasDelta;
+    private string releaseSummary;
+    private static string Summary(string body) {
+        if(String.IsNullOrWhiteSpace(body)) return null;
+        foreach(var raw in body.Split('\n')) {
+            string line=raw.Trim();
+            if(!(line.StartsWith("- ") || line.StartsWith("* "))) continue;
+            line=line.Substring(2).Trim();
+            if(line.Length<5 || line.Length>120 || line.Contains("://") || line.IndexOfAny(new char[]{'`','<','[','|'})>=0) continue;
+            return line;
+        }
+        return null;
+    }
+    private const string PreferenceKey=@"Software\AskSolver\Interface";
+    private const string NoticeKey="LastUpdateNotice";
+    private static bool AlreadyShown(string version) {
+        try {
+            using(var key=Microsoft.Win32.Registry.CurrentUser.OpenSubKey(PreferenceKey))
+                return key!=null && version==key.GetValue(NoticeKey) as string;
+        } catch(System.Security.SecurityException) {} catch(UnauthorizedAccessException) {} catch(IOException) {}
+        return false;
+    }
+    internal void MarkNoticeSeen(string version) {
+        if(offer==null || offer.Tag!=version) return;
+        // The WebView uses a fresh localhost port each launch. Origin storage cannot dedupe versions.
+        try {
+            // UI preferences never write the updater's pending/rollback state.
+            using(var key=Microsoft.Win32.Registry.CurrentUser.CreateSubKey(PreferenceKey))
+                if(key!=null) key.SetValue(NoticeKey,version,Microsoft.Win32.RegistryValueKind.String);
+        } catch(System.Security.SecurityException) {} catch(IOException) {} catch(UnauthorizedAccessException) {}
+    }
     private sealed class Asset { public string name {get;set;} }
     private sealed class Release {
         public string tag_name {get;set;}
+        public string body {get;set;}
         public bool draft {get;set;}
         public Asset[] assets {get;set;}
     }
@@ -77,7 +108,7 @@ internal sealed class DesktopUpdates {
             if(++count>4) break;
             var t=UpdateTicket.Parse(Read(Assets+Uri.EscapeDataString(r.tag_name)+"/Riverline-win-x64.ticket",8192));
             if(t.Tag==r.tag_name && t.Serial>floor) {
-                best=t;floor=t.Serial;
+                best=t;floor=t.Serial;releaseSummary=Summary(r.body);
                 hasDelta=Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.delta.ticket") &&
                     Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.delta");
             }
@@ -149,13 +180,23 @@ internal sealed class DesktopUpdates {
                     retryFull=true;
                 }
                 if(retryFull) await Task.Run(()=>Stage(t,null));
-                offer=null;
+                offer=null;Notify("clear-offer");
                 Notify("更新已就绪，下次启动时生效。");return;
             }
             if(!automatic) Notify("正在检查 GitHub Releases…");
             offer=await Task.Run(()=>Find(Math.Max(state.Highest,ReleasePin.Serial)));
-            if(offer!=null) Notify("offer:"+offer.Tag);
-            else if(!automatic) Notify("暂无适用更新。");
+            if(offer!=null) {
+                var t=offer;
+                var delta=hasDelta ? await Task.Run(()=>FindDelta(t,state)) : null;
+                // Preview is a quote from verified tickets, not authorization to download.
+                // Recheck transport eligibility on click and retain native fallback consent.
+                Notify("offer2:"+new JavaScriptSerializer().Serialize(new {
+                    version=t.Tag, kind=delta==null?"full":"delta", bytes=delta==null?t.Bytes:delta.Patch.Bytes,
+                    notes=releaseSummary, manual=!automatic, seen=AlreadyShown(t.Tag)
+                }));
+            } else if(!automatic) {
+                Notify("clear-offer"); Notify("暂无适用更新。");
+            }
         } catch(Exception) {
             if(!automatic && !owner.IsDisposed)
                 Notify("更新未完成，请检查网络和可用空间。当前版本可继续使用。");

@@ -62,15 +62,17 @@ export function ProductShell() {
   return (
     <div className="product-shell">
       <header className="product-header">
-        <Link
-          to={visits.current.study?.url ?? "/solver/real"}
-          state={visits.current.study?.state}
-          onClick={(event) => leave(event, "study")}
+        <a
+          href="https://tyrant-yun.github.io/AskSolver/"
+          target="_blank"
+          rel="noopener noreferrer"
           className="product-brand"
+          aria-label="AskSolver 官网（在浏览器中打开）"
+          title="打开 AskSolver 官网"
         >
           <img src={brandIcon} alt="" />
           AskSolver
-        </Link>
+        </a>
         <nav aria-label="主导航">
           {destinations.map(([workspace, label, href]) => {
             const visit = visits.current[workspace];

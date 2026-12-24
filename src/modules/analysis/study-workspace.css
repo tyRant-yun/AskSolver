@@ -825,7 +825,6 @@
       font-size:12px;
     }
     &.hu-editor-mode .study-secondary { margin:0 !important; }
-    &.hu-editor-mode .study-secondary[open] > button { top:calc(100% + 4px); z-index:10; }
     .hu-research-workbench.hu-horizontal {
       --pad: clamp(8px, 0.75vw, 14px);
       gap: 8px !important;
