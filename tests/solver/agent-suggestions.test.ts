@@ -4,6 +4,7 @@ import type { Outcome } from "../../contracts/research-agent";
 import type { Focus } from "../../src/modules/analysis/research-focus";
 import {
   suggestedPrompts,
+  suggestionScope,
   visibleSuggestions,
   type SuggestionFacts,
 } from "../../src/modules/analysis/prompt-suggestions";
@@ -162,4 +163,62 @@ test("draft completion is a literal opt-in extension, and a user attachment is n
     },
   });
   assert.deepEqual(ids(next), ["next-study", "limits"]);
+});
+
+test("a completed flop question cannot hide river follow-ups after navigating to A♥ turn", () => {
+  const question = "哪些转牌会改变双方策略？";
+  const turnFocus = { ...focus, path: [0, 0, "Ah"] };
+  const turnFacts = { ...facts, board: [...facts.board, "Ah"] };
+  const suggestions = suggestedPrompts({
+    focus: turnFocus,
+    facts: turnFacts,
+    previous: { question, scope: suggestionScope(focus, facts.board) },
+  });
+  assert.equal(
+    suggestions.find((p) => p.id === "next-street")?.label,
+    "哪些河牌值得关注？",
+  );
+});
+
+test("question deduplication applies to the same target, node and selection only", () => {
+  const previous = {
+    question: "哪些转牌会改变双方策略？",
+    scope: suggestionScope(focus, facts.board),
+  };
+  const canAsk = (f: Focus, prev: { question: string; scope?: string }) =>
+    ids(suggestedPrompts({ focus: f, facts, previous: prev })).includes(
+      "next-street",
+    );
+  assert.equal(canAsk(focus, previous), false);
+  assert.equal(canAsk({ ...focus, panel: "range" }, previous), false);
+  assert.equal(canAsk({ ...focus, path: [1] }, previous), true);
+  assert.equal(canAsk({ ...focus, combo: "7c7d" }, previous), true);
+  assert.equal(canAsk({ ...focus, studyId: "b".repeat(64) }, previous), true);
+  assert.equal(canAsk(focus, { question: previous.question }), true);
+  assert.equal(
+    canAsk(focus, { ...previous, question: "转牌前，哪些手牌该下大注？" }),
+    true,
+  );
+  const selected = { seat: 0 as const, combo: "AcAd" };
+  const samePrompt = suggestedPrompts({ focus, facts, attachment: selected })[0]
+    .prompt;
+  const prior = {
+    question: samePrompt,
+    scope: suggestionScope(focus, facts.board, selected),
+  };
+  assert(
+    !ids(
+      suggestedPrompts({ focus, facts, attachment: selected, previous: prior }),
+    ).includes("confirm-spot"),
+  );
+  assert(
+    ids(
+      suggestedPrompts({
+        focus,
+        facts,
+        attachment: { ...selected, combo: "AsAh" },
+        previous: prior,
+      }),
+    ).includes("confirm-spot"),
+  );
 });

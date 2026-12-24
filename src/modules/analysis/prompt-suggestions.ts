@@ -15,8 +15,37 @@ type Context = {
   focus: Focus | null;
   facts?: SuggestionFacts;
   attachment?: CardSelection;
-  previous?: { question: string; outcome?: Outcome };
+  previous?: { question: string; scope?: string; outcome?: Outcome };
 };
+// UI-only identity, captured at send time. Labels, panel formatting, and
+// assistant text cannot establish which node a previous question belonged to.
+export function suggestionScope(
+  focus: Focus | null,
+  board?: string[],
+  attachment?: CardSelection,
+) {
+  return JSON.stringify([
+    focus && [
+      focus.studyId,
+      focus.path,
+      focus.seat,
+      focus.hand,
+      focus.combo,
+      board,
+    ],
+    attachment && [attachment.seat, attachment.board, attachment.combo],
+  ]);
+}
+
+function askedAboutNextStreet(question: string, next: "转牌" | "河牌") {
+  return (
+    /(?:哪些|哪几张|哪张)出张|下一街.*(?:出张|发牌|公共牌)/.test(question) ||
+    new RegExp(`(?:哪些|哪几张|哪张)${next}|${next}(?:出张|发牌)`).test(
+      question,
+    )
+  );
+}
+
 const cardPattern = /^[AKQJT2-9][cdhs]$/;
 const finite = (x: unknown): x is number =>
   typeof x === "number" && Number.isFinite(x);
@@ -72,11 +101,17 @@ export function suggestedPrompts({
   attachment,
   previous,
 }: Context): PromptSuggestion[] {
+  // Missing identity (e.g. a restored v1 notebook) is not evidence of a
+  // duplicate. Keep the separately receipt-checked chance follow-up below.
+  const prev =
+    previous?.scope === suggestionScope(focus, facts?.board, attachment)
+      ? previous.question
+      : "";
   const result: PromptSuggestion[] = [];
   const add = (id: string, label: string, prompt: string) => {
     if (
       !result.some((p) => p.id === id) &&
-      questionText(previous?.question ?? "") !== questionText(prompt)
+      questionText(prev) !== questionText(prompt)
     )
       result.push({ id, label, prompt });
   };
@@ -166,7 +201,6 @@ export function suggestedPrompts({
   const bothSizes = sizeCount >= 2;
   const hasCheck = facts.actions.some((a) => a.toLowerCase() === "check");
   const hasBet = sizeCount > 0;
-  const prev = previous?.question ?? "";
   const pair = chancePair(focus, facts.board, previous?.outcome);
   if (pair && facts.board.length < 5) {
     add(
@@ -242,12 +276,12 @@ export function suggestedPrompts({
         focus.hand +
         " 不同花色组合打法有什么差异？阻挡和后门牌会怎么影响选择？",
     );
+  const next = facts.board.length === 3 ? "转牌" : "河牌";
   if (
     facts.board.length < 5 &&
     facts.actor !== null &&
-    !/下一街|转牌|河牌出张/.test(prev)
+    !askedAboutNextStreet(prev, next)
   ) {
-    const next = facts.board.length === 3 ? "转牌" : "河牌";
     add(
       "next-street",
       "哪些" + next + "值得关注？",
