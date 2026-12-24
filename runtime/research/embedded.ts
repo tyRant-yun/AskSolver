@@ -739,7 +739,13 @@ export function embeddedAgent(
       )
         charts.items.push(...initialCharts.items);
       const presentation = extracted.answer
-        ? registry.compile(extracted.plan, trace.snapshot(), charts.items)
+        ? registry.compose(
+            extracted.plan,
+            trace.snapshot(),
+            charts.items,
+            q.question,
+            q.focus,
+          )
         : undefined;
       const represented = new Set(presentation?.knowledge.map((k) => k.id));
       const currentKnowledge = trace

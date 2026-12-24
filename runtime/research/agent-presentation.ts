@@ -15,6 +15,16 @@ import {
   type VisualBinding,
 } from "../../contracts/research-presentation.ts";
 
+import {
+  fallbackView,
+  comparisonIntent,
+  alignedComparison,
+  organizeComparison,
+  noChart,
+  crossResearchIntent,
+} from "../../contracts/research-composition.ts";
+import type { ResearchFocus } from "../../contracts/research.ts";
+
 type Event = ResearchTrace["events"][number];
 const source = (e: Event | undefined) =>
   e?.status === "ok" && e.receiptSha256
@@ -153,7 +163,59 @@ export function presentationRegistry() {
       ? checked.data
       : undefined;
   }
-  return { bindVisual, bindKnowledge, offer, compile };
+  function compose(
+    plan: PresentationPlan | undefined,
+    trace: ResearchTrace,
+    visuals: Visual[],
+    question: string,
+    focus?: ResearchFocus | null,
+  ) {
+    if (noChart(question)) return;
+    const valid = compile(plan, trace, visuals);
+    if (valid) return organizeComparison(valid, trace, visuals, question);
+    // Application fallback is derived from the same live bound receipts as model layout.
+    const rows = visuals.flatMap((v) => {
+      const binding = bindings.get(v);
+      return binding ? [{ v, ref: binding.id }] : [];
+    });
+    let blocks: PresentationPlan["blocks"] = [];
+    if (comparisonIntent(question)) {
+      const pairs = rows.flatMap((a, i) =>
+        rows
+          .slice(i + 1)
+          .flatMap((b) =>
+            a.v.kind === "strategy" &&
+            b.v.kind === "strategy" &&
+            alignedComparison(a.v, b.v, trace)
+              ? [[a.ref, b.ref]]
+              : [],
+          ),
+      );
+      if (pairs.length === 1) blocks = [{ kind: "parallel", refs: pairs[0] }];
+    }
+    if (!blocks.length) {
+      const matching = rows.flatMap(({ v, ref }) => {
+        const view = fallbackView(question, focus, v);
+        return view ? [{ kind: "evidence" as const, ref, view }] : [];
+      });
+      if (matching.length === 1) blocks = matching;
+    }
+    if (
+      !blocks.length &&
+      comparisonIntent(question) &&
+      crossResearchIntent(question)
+    ) {
+      const failures = trace.events.filter(
+        (e) => e.operation === "node.compare" && e.status !== "ok" && e.code,
+      );
+      if (failures.length === 1 && failures[0].code)
+        blocks = [{ kind: "missing", code: failures[0].code }];
+    }
+    if (!blocks.length) return;
+    const built = compile({ version: 1, blocks }, trace, visuals);
+    return built && { ...built, origin: "application" as const };
+  }
+  return { bindVisual, bindKnowledge, offer, compile, compose };
 }
 
 // Kept separate from provider configuration and research budget. It can be
@@ -161,6 +223,7 @@ export function presentationRegistry() {
 export const presentationInstructions = [
   "可选智能排版：先用一句扑克判断和简短原理直接回答，不在正文罗列内部字段或整张数据表；普通 Markdown 完整可独立阅读。若图表真能帮用户理解，第一块选最能支持关键判断的证据，其余查证数据和理论引用按需排列。简单问题可以不用图。",
   "只有当前成功回执给出 presentationEvidence.ref 才可用该证据。不要引用前轮或未取得的编号。",
+  "讲解时选择实际工作台：决策/频率/权益看策略与手牌，转牌河牌EV构成看ev面板，发牌报告看report；先查证身份，说明该画面中哪项证据与扑克概念有关。若用户未要求切换且当前画面已经正确，留在原处，讲清看哪一列即可；未知目标或不支持的视图不要伪称已展示。明确要求调出仍须通过view_show实际确认。",
   "如可帮助理解，可在回答末尾附一个 asksolver-ui 围栏 JSON（无解释代码、URL、数据、任意文本或计算），例如：",
   '{"version":1,"blocks":[{"kind":"evidence","ref":"e2","view":"frequency"},{"kind":"evidence","ref":"e2","view":"ev"},{"kind":"knowledge","ids":["mixing"]}]}',
   "围栏首行必须是三个反引号加 asksolver-ui，末行三个反引号。",

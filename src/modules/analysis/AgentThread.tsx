@@ -489,6 +489,7 @@ export function AgentThread({
               {outcome?.trace && <AgentTrace trace={outcome.trace} />}
               <AgentResult
                 outcome={outcome}
+                question={question}
                 error={error}
                 waiting={!steps.length && !outcome}
                 focus={focus}

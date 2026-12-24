@@ -77,3 +77,22 @@
 .rl-present-other summary {
   cursor: pointer;
 }
+
+.rl-present-grid[data-delta="true"] .rl-present-cells {
+  grid-template-columns: minmax(0, 1.25fr) repeat(2, minmax(0, 1fr)) minmax(
+      0,
+      0.75fr
+    );
+  gap: 4px;
+}
+.rl-present-grid[data-delta="true"] .rl-present-cells [role="columnheader"] {
+  overflow-wrap: anywhere;
+}
+.rl-present-delta {
+  color: var(--coach-fg);
+  font-variant-numeric: tabular-nums;
+}
+.rl-present-origin {
+  color: var(--study-muted);
+  font-size: 11px;
+}

@@ -253,7 +253,15 @@ export function AgentEvidence({
         (v.kind === "range" ||
           !v.combo ||
           (!!focus.combo && comboKey(focus.combo) === comboKey(v.combo)))));
-  const shown = status === "已在工作台打开" && matched;
+  const targetPanel =
+    v.kind === "strategy"
+      ? v.parts
+        ? "ev"
+        : "strategy"
+      : v.kind === "chance"
+        ? "report"
+        : undefined;
+  const shown = matched && !!focus && focus.panel === targetPanel;
   const pending = status === "正在定位…";
 
   if (v.kind === "preview")
@@ -273,7 +281,8 @@ export function AgentEvidence({
       </div>
     );
   async function show() {
-    if (v.kind === "preview" || v.kind === "range" || waiting.current) return;
+    if (v.kind === "preview" || v.kind === "range" || waiting.current || shown)
+      return;
     say("正在定位…");
     const c = (waiting.current = new AbortController());
     try {
@@ -361,7 +370,7 @@ export function AgentEvidence({
           {v.path.length ? "第 " + v.path.length + " 步" : "根节点"}
         </span>
         {v.kind !== "range" && (
-          <button disabled={disabled || pending} onClick={show}>
+          <button disabled={disabled || pending || shown} onClick={show}>
             {pending ? "正在定位…" : shown ? "已定位" : "在工作台查看 ↗"}
           </button>
         )}

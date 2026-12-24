@@ -4,6 +4,10 @@ import {
 } from "../../../contracts/research-agent";
 import { useRef } from "react";
 import {
+  organizeComparison,
+  noChart,
+} from "../../../contracts/research-composition";
+import {
   AgentPresentation,
   primaryPresentationIndex,
 } from "./AgentPresentation";
@@ -20,6 +24,7 @@ import {
 
 export function AgentResult({
   outcome,
+  question,
   error,
   waiting,
   focus,
@@ -28,6 +33,7 @@ export function AgentResult({
   edit,
 }: {
   outcome?: Outcome;
+  question?: string;
   error?: string;
   waiting: boolean;
   focus: Focus | null;
@@ -48,10 +54,16 @@ export function AgentResult({
   const visuals = outcome?.visuals ?? [];
   const rich =
     !error &&
+    !noChart(question ?? "") &&
     outcome?.presentation &&
     outcome.trace &&
     validPresentation(outcome.presentation, outcome.trace, visuals)
-      ? outcome.presentation
+      ? organizeComparison(
+          outcome.presentation,
+          outcome.trace,
+          visuals,
+          question ?? "",
+        )
       : undefined;
   const primary = rich ? primaryPresentationIndex(rich) : -1;
   const hasVisuals = visuals.length > 0;
@@ -170,7 +182,7 @@ export function AgentResult({
   return (
     <>
       {front && answerBlock(front, true)}
-      {short && evidence.length === 1
+      {short && !noChart(question ?? "") && evidence.length === 1
         ? evidence
         : hasVisuals && (
             <details className="rl-answer-support">
