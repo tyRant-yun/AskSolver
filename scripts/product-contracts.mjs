@@ -9,6 +9,8 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "desktop/test-release-delta-gate.mjs":
+      "release gate: signed adjacent assets, omitted/single/altered and no-gain cases",
     "tests/solver/source-license.test.mjs":
       "standard AGPL text is verbatim and every release notice binds the actual source pins",
     "tests/solver/contract.test.ts":

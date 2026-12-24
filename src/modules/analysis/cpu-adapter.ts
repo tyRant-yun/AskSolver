@@ -1,3 +1,4 @@
+import { openingPercentList } from "./opening-percent";
 import { compileGameSpec } from "./game-spec";
 import { centibb } from "./river-tree-draft";
 import type { StudyDraft } from "./study-templates";
@@ -8,22 +9,27 @@ export const effectiveRounds = (d: StudyDraft) =>
   Math.min(cpuRoundLimit, Number(d.maxIterations));
 export const supportsCpu = (d: StudyDraft, count: number) =>
   count >= 3 && count <= 5 && ["general", "compressed"].includes(d.model);
-function amounts(value: string, raise: boolean) {
+function amounts(value: string, raise: boolean, field: string) {
   if (!value.trim()) return "-";
-  return value
+  const values = (raise ? value : openingPercentList(value))
     .split(/[,，]/)
     .map((raw) => {
       const t = raw.trim().toLowerCase();
       if (raise && ["jam", "all-in", "a"].includes(t)) return "jam";
       const multiple = raise && t.endsWith("x");
       if (!(multiple ? /^\d+(\.\d{1,4})?x$/ : /^\d+(\.\d{1,2})?%$/).test(t))
-        throw Error("请输入 33%,75% 一类底池比例，加注也可填 2.5x");
+        throw Error(
+          field + "：格式无效，下注填底池百分数（如 120%），加注也可填 2.5x",
+        );
       const v = Math.round(Number(t.slice(0, -1)) * (multiple ? 10000 : 100));
       if (v < 1 || v > 100000 || (multiple && v <= 10000))
-        throw Error("下注或加注尺度超出范围");
+        throw Error(field + "：尺度超出范围");
       return String(v) + (multiple ? "x" : "");
-    })
-    .join(",");
+    });
+  if (values.length > 8) throw Error(field + "：最多支持 8 档尺度");
+  if (new Set(values).size !== values.length)
+    throw Error(field + "：存在重复尺度");
+  return values.join(",");
 }
 export function compactFrame(d: StudyDraft) {
   const { board, ranges, potCbb, stackCbb, minBetCbb, streetMenus } =
@@ -38,11 +44,16 @@ export function compactFrame(d: StudyDraft) {
     const cap = Number(
       limits[0] ?? (seats.some((x) => x.raise.trim()) ? 1 : 0),
     );
+    const label = (i: number) =>
+      ({ flop: "翻牌", turn: "转牌", river: "河牌" })[st] +
+      (i === 0 ? " OOP " : " IP ");
     return [
       cap,
-      ...seats.map((x) => amounts(x.bet, false)),
-      ...seats.map((x) =>
-        cap ? amounts(x.raise.replace(/^@[1-4]:/, ""), true) : "-",
+      ...seats.map((x, i) => amounts(x.bet, false, label(i) + "下注")),
+      ...seats.map((x, i) =>
+        cap
+          ? amounts(x.raise.replace(/^@[1-4]:/, ""), true, label(i) + "加注")
+          : "-",
       ),
     ].join("/");
   });

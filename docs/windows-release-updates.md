@@ -33,18 +33,22 @@ GPU 新生成的 RLP 是绑定求解器构建身份的原始策略源，不等�
 
 1. 发行负责人离线保存独立的 RSA 签名私钥，至少 3072 位。构建机只接收 SPKI PEM 公钥。私钥不得进入产品仓库、包、浏览器、服务或发行附件。
 2. 通过产品原有验收门禁后，给原打包命令增加 `-UpdatePublicKey <公钥路径> -UpdateSequence <递增整数>`。两项同时省略时生成原来的离线试用版。完整 EXE 内嵌公钥和序号，另在暂存目录生成更新专用 ZIP、构建绑定记录和 ReleasePin.cs。不同版本必须使用同一公钥，且序号严格增加。
-3. 将这三份产物转交受控签名环境。核对产品提交、Solver 固定提交、包散列和数据兼容性。用下列命令产生两个更新附件。输出目录必须不存在。签名脚本不访问网络。
+3. 将这三份产物转交受控签名环境。核对产品提交、Solver 固定提交、包散列和数据兼容性。从官方同通道发行记录独立确定紧邻的前一稳定标签 $PreviousTag；把该标签的原始标准 ZIP 与 ticket 下载到独立目录 $PreviousReleaseDir，不使用工作区自己重打的包。用下列命令产生完整附件及有收益的差分附件。输出目录必须不存在。签名脚本不访问网络。
 
 ```powershell
-node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $ReleaseTag "$Stage/Riverline-win-x64.zip" "$Stage/ReleasePin.cs"
+node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $ReleaseTag "$Stage/Riverline-win-x64.zip" "$Stage/ReleasePin.cs" $PreviousReleaseDir
 ```
 
 签名命令也接受 `-` 作为私钥参数，从标准输入读取 PEM。使用 Windows 用户保护密钥时只在签名进程内存和管道中转换，不在磁盘写入明文。
 
-4. 完整更新 ZIP 使用打包器的标准载荷。对正式版，先用已发行客户端信任的公钥校验签名附件。随后把签名输出、两个安装器及校验清单上传至同一版本的 GitHub Release 草稿，核对草稿中两个更新附件的文件名、大小和 SHA-256 与本地一致。
+4. 完整更新 ZIP 使用打包器的标准载荷。对正式版，先用已发行客户端信任的公钥校验签名附件。随后把签名输出、两个安装器及校验清单上传至同一版本的 GitHub Release 草稿，把草稿的实际更新附件下载到全新空目录并再次执行相同门禁。不要用签名输出目录代替下载目录，否则漏传的文件可能被本地副本掩盖。归档两次成功的 JSON 回执，核对基线、目标和附件大小。
 
 ```powershell
-node desktop/update-release.mjs verify $PublicPem $Sequence $OutputFolder $ReleaseTag
+node desktop/update-release.mjs verify $PublicPem $Sequence $OutputFolder $ReleaseTag $PreviousReleaseDir $PreviousTag
+$Probe = Join-Path $env:TEMP ([Guid]::NewGuid().ToString())
+New-Item -ItemType Directory -Path $Probe | Out-Null
+gh release download $ReleaseTag --repo tyRant-yun/AskSolver --pattern 'Riverline-win-x64.*' --dir $Probe
+node desktop/update-release.mjs verify $PublicPem $Sequence $Probe $ReleaseTag $PreviousReleaseDir $PreviousTag
 gh release view $ReleaseTag --repo tyRant-yun/AskSolver --json isDraft,assets
 ```
 
@@ -58,7 +62,7 @@ gh release view $ReleaseTag --repo tyRant-yun/AskSolver --json isDraft,assets
 node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $ReleaseTag "$Stage/Riverline-win-x64.zip" "$Stage/ReleasePin.cs" $PreviousReleaseDir
 ```
 
-完整 ZIP 和 v1 票据始终保留。签名工具按 ZIP 内已经压缩的文件内容复用数据，输出各模块复用与发送字节数。新版本按更新协议校验完整 ZIP，最大 650 MiB。只有增量连同额外票据更小时，才同时生成 `Riverline-win-x64.delta`、`Riverline-win-x64.delta.ticket`。发布时将两者一起附在同一发行版中。若没有可验证的上一版本，省略可选目录，按原流程签完整包。
+完整 ZIP 和 v1 票据始终保留。签名工具按 ZIP 内已经压缩的文件内容复用数据，输出各模块复用与发送字节数。新版本按更新协议校验完整 ZIP，最大 650 MiB。只有增量连同额外票据更小时，才同时生成 `Riverline-win-x64.delta`、`Riverline-win-x64.delta.ticket`。发布时将两者一起附在同一发行版中。如确实没有兼容基线（例如此通道首次正式发行），签名时可省略基线，验证时必须传入 `--no-compatible-base "明确说明原因及证据"` 并留档；人工核查正式标签记录，不接受以缺少本地副本为理由。该声明本身不证明远端没有基线。若前序基线有效但无节省，正常传基线，由门禁重算并记录 no-savings。边界测试：`node --test desktop/test-release-delta-gate.mjs`。
 
 - 旧客户端继续下载完整包。新客户端仅在本地当前签名 ZIP 或启动器缓存的内置标准 ZIP 精确匹配时使用增量。新版外层启动器会按可用空间缓存一份 `updates-v1/embedded.zip`，额外空间约为一个标准 ZIP 的大小。完整离线安装器不作为基线。跨版本缺少匹配基线时直接提示完整包大小。
 - 增量票据绑定来源和目标摘要、版本、通道、增量长度与摘要。客户端验证后从原包复制未变的压缩数据，在临时文件中重建完整 ZIP，再按原票据校验。仍需完整包落盘与解压空间，不能单独安装或回退某个模块。

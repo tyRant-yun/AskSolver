@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="zh-Hans">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>河牌 Node Lock：原到达范围与重算后的弃牌率｜AskSolver</title>
+<meta name="description" content="用河牌 75% 池下注案例区分原解、锁定目标和派生解。看清对手弃牌约束如何改变自己的下注范围与实际观察频率。">
+<meta name="robots" content="max-image-preview:large">
+<link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/study-river-lock/">
+<link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/study-river-lock/">
+<link rel="alternate" hreflang="en" href="https://tyrant-yun.github.io/AskSolver/en/study-river-lock/">
+<link rel="alternate" hreflang="x-default" href="https://tyrant-yun.github.io/AskSolver/study-river-lock/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="AskSolver">
+<meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/study-river-lock/">
+<meta property="og:title" content="河牌 Node Lock：原到达范围与重算后的弃牌率｜AskSolver">
+<meta property="og:description" content="用河牌 75% 池下注案例区分原解、锁定目标和派生解。看清对手弃牌约束如何改变自己的下注范围与实际观察频率。">
+<meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
+<meta name="twitter:title" content="河牌 Node Lock：原到达范围与重算后的弃牌率｜AskSolver">
+<meta name="twitter:description" content="用河牌 75% 池下注案例区分原解、锁定目标和派生解。看清对手弃牌约束如何改变自己的下注范围与实际观察频率。">
+<link rel="help" type="text/plain" href="../llms.txt" title="AskSolver documentation">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share.png?v=980a2aa2">
+<link rel="icon" href="../media/asksolver.svg?v=af057d76" type="image/svg+xml">
+<link rel="stylesheet" href="../site.css">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/"},{"@type":"ListItem","position":2,"name":"对手多弃 10 个百分点，为什么结果不是多弃 10 点？","item":"https://tyrant-yun.github.io/AskSolver/study-river-lock/"}]}</script>
+</head>
+<body class="manual">
+<header><div class="wrap bar">
+<a class="brand" href="../"><img src="../media/asksolver.svg?v=af057d76" alt="" width="40" height="40">AskSolver</a>
+<a class="lang" href="../en/study-river-lock/" hreflang="en">English</a>
+</div></header>
+<main class="wrap">
+<div class="trail"><a href="../">首页</a>　/　使用指南</div>
+<h1>对手多弃 10 个百分点，为什么结果不是多弃 10 点？</h1>
+<div class="instructions">
+<aside><h2>节点锁定</h2><p>J♠ 7♦ 2♣ 9♥ 4♠ · 20 bb · 80 bb behind</p><p>用河牌 75% 池下注案例区分原解、锁定目标和派生解。看清对手弃牌约束如何改变自己的下注范围与实际观察频率。</p><p><a class="link" href="https://github.com/tyRant-yun/AskSolver/blob/05b2a41641a8cf23d44ea15fe049abd98c8f6d18/docs/examples/river-lock.md">锁定目标、范围与建树参数</a></p><p><a class="link" href="../study-bb77/">相关指南</a></p></aside>
+<ol><li><h2><span id="spot">锁的是哪一个决定？</span></h2><p>起点轮到 OOP，观察的是他要不要下注。锁点却在 OOP 下 15 bb 之后，此时轮到 IP，底池 35 bb。保留原解，在派生解里调 IP 的弃牌率；不要把两个节点当成同一个样本。</p></li><li><h2><span id="compare">先用原权重验收</span></h2><p>输入的是加 10 个百分点，不是乘以 1.10。沿用原先相容组合的权重，弃牌率从 45.433% 到 55.433%，目标达成。</p></li><li><h2><span id="interpret">再看新解里会遇到什么</span></h2><p>OOP 首注由 22.482% 增至 52.012%。下注的牌变了，通过阻断效应，IP 面对下注时各组合的实际权重也变了。分别按各自的到达范围统计，IP 弃牌是 45.433% 对 53.529%，只增 8.096 个百分点。</p></li><li><h2><span id="verify">结论止于这个反事实</span></h2><p>在此模型，OOP 起点范围 EV 增 0.4559 bb。它是特定约束下的结果，不是对真人对手的预测，也不是无约束 GTO 的收益。公开历史 CPU 案例附完整范围、复现输入和观察根。</p></li></ol>
+</div>
+<div class="next"><a class="link" href="../">← 返回首页</a><a class="link" href="../windows/">安装与更新 →</a></div>
+</main>
+</body></html>
