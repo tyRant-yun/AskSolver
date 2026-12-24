@@ -332,6 +332,7 @@ export async function resultReview(
       path: referenceRoot,
       otherStudyId: studyId,
       otherPath: [],
+      requireRelation: "direct-derivation",
     });
     lines.push("原档 → 派生档", ...compareMetrics(diff));
   } else {

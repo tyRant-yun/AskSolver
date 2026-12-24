@@ -89,7 +89,10 @@ export const operations = {
   "range.lineage": lineageQuery,
   "range.report": z.object({ ...node, seat, hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
   "node.compare": z
-    .object({ ...node, otherStudyId: digest, otherPath: path })
+    .object({
+      ...node, otherStudyId: digest, otherPath: path,
+      requireRelation: z.literal("direct-derivation").optional(),
+    })
     .strict(),
   "range.preview": spot,
   "solve.preview": solvePlan,

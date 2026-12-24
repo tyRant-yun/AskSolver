@@ -72,6 +72,20 @@ test("context is opt-in, requires fresh samples, rejects mid-read changes and ex
   await tick();
   pulse({ ...focus, combo: "7c7d" });
   await assert.rejects(changing, { code: "VIEW_UNAVAILABLE" });
+  // A late archive read is still obsolete if the user visited B and returned to A.
+  let finish!: () => void;
+  const pending = share.current(async () => {
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+    return { result: "old A" };
+  });
+  pulse(focus);
+  await tick();
+  pulse({ ...focus, studyId: "b".repeat(64) });
+  pulse(focus);
+  finish();
+  await assert.rejects(pending, { code: "VIEW_UNAVAILABLE" });
   const loading = share.current(read);
   pulse(null);
   await assert.rejects(loading, { code: "VIEW_UNAVAILABLE" });

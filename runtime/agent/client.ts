@@ -36,7 +36,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "combo.contributions":
     "Read stored EV components for one reachable acting combo on a supported turn or river decision. Use actual node action indices.",
   "node.inspect":
-    'Inspect actions and evidence. From path [] append zero-based action indices and dealt cards, e.g. [0,0,"2c Set includeLedger:true when actual commitments, call cost, bet/raise fraction or remaining stack are needed.",0,0,"6s",2]. Check each menu. EV in bb, action amounts in cbb. Check lockReference.policy and encoding before preview. A decoded reference uses quantized archive values. Missing assessment, targetMet null/false or scoreSource "training" cannot establish convergence.',
+    'Inspect actions and evidence. From path [] append zero-based action indices and dealt cards, e.g. [0,0,"2c",0,0,"6s",2]. Set includeLedger:true for actual commitments, call cost, bet/raise fraction or remaining stack. Check each menu. EV in bb, action amounts in cbb. Check lockReference.policy and encoding before preview. A decoded reference uses quantized archive values. Missing assessment, targetMet null/false or scoreSource "training" cannot establish convergence.',
   "combo.inspect":
     "Inspect a physical hand such as AsKd for seat 0 (OOP) or 1 (IP) at path [] or a descendant. A missing value is unknown.",
   "range.lineage":
@@ -44,7 +44,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "range.report":
     "Report the range for seat 0 (OOP) or 1 (IP) at the study path, e.g. [1]. Distinguish reach weights from action probabilities (0 to 1). Optional hand, e.g. 87s, returns bounded card facts for that archived class only.",
   "node.compare":
-    "Compare two matching nodes with studyId/path and otherStudyId/otherPath. For a derived river study use otherPath [] at its solve root. Check comparability and quality before interpreting differences.",
+    "Compare nodes by studyId/path and otherStudyId/otherPath. For the effect of a lock, pass requireRelation: direct-derivation, with the original first and the derived study second (otherPath [] at its root). A matching-game or same-study result is not proof of derivation. Check solver quality and re-solve drift; lineage alone does not isolate a causal effect.",
   "constraint.preview":
     'Preview a river lock. Inspect lockReference first. For "unsupported" stop. For "exact" omit referencePolicy. For "decoded" only proceed after the user explicitly accepts the quantized archive strategy, then set referencePolicy:"decoded". Both paths start at the study root. Example for a river study with bet at index 1: root [], path [1], rule {"kind":"aggregate","action":"fold","deltaPp":10}, mode "equilibrium", rounds 100. Start before the bet to measure its change. Save plan, previewId and intentId.',
   "experiment.submit":

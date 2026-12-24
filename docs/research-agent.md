@@ -115,6 +115,7 @@ $job
 if ($job.status -eq 'succeeded') {
     Invoke-ResearchTool 'node.compare' @{
         studyId=$id; path=$root; otherStudyId=$job.result.studyId; otherPath=@()
+        requireRelation="direct-derivation"
     }
 }
 ```
