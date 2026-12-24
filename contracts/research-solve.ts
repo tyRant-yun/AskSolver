@@ -1,5 +1,6 @@
 import { z } from "zod";
 import {
+  encodeCpuMenu,
   cpuMenuSizeLimit,
   cpuRaiseCapLimit,
   cpuPotPctMax,
@@ -8,7 +9,7 @@ const pct = z.number().min(0).max(100);
 const amount = z.number().positive().max(100000);
 const card = z.string().regex(/^[2-9TJQKA][cdhs]$/);
 const combo = z.string().regex(/^(?:[2-9TJQKA][cdhs]){2}$/);
-const menu = z.strictObject({
+const openingMenu = z.strictObject({
   oopBetsPct: z
     .array(z.number().positive().max(cpuPotPctMax))
     .max(cpuMenuSizeLimit),
@@ -16,10 +17,55 @@ const menu = z.strictObject({
     .array(z.number().positive().max(cpuPotPctMax))
     .max(cpuMenuSizeLimit),
   raiseCap: z.number().int().min(0).max(cpuRaiseCapLimit),
-  raises: z
-    .array(z.string().regex(/^(?:jam|[0-9]+(?:[.][0-9]{1,4})?(?:%|x))$/))
-    .max(cpuMenuSizeLimit),
 });
+const raiseTokens = z
+  .array(z.string().regex(/^(?:jam|[0-9]+(?:[.][0-9]{1,4})?(?:%|x))$/))
+  .max(cpuMenuSizeLimit)
+  .describe(
+    "Per acting seat: % of pot after calling (increment), x opponent street investment (raise-to), or jam. [] means no raises.",
+  );
+const sharedMenu = openingMenu.extend({ raises: raiseTokens });
+const splitMenu = openingMenu.extend({
+  oopRaises: raiseTokens,
+  ipRaises: raiseTokens,
+});
+export type ResearchStreet =
+  | z.infer<typeof sharedMenu>
+  | z.infer<typeof splitMenu>;
+export function seatRaises(
+  menu: ResearchStreet,
+): readonly [string[], string[]] {
+  return "raises" in menu
+    ? [menu.raises, menu.raises]
+    : [menu.oopRaises, menu.ipRaises];
+}
+// Keep both alternatives strict: a shared menu must never mask a conflicting seat override.
+const menu = z.union([sharedMenu, splitMenu]);
+export function researchMenuError(menu: ResearchStreet): string | undefined {
+  const raises = seatRaises(menu);
+  if (
+    !Number.isInteger(menu.raiseCap) ||
+    menu.raiseCap < 0 ||
+    menu.raiseCap > cpuRaiseCapLimit ||
+    menu.raiseCap > 0 !== raises.some((items) => items.length > 0)
+  )
+    return "请填写加注尺度，或将加注上限设为 0 并清空尺度。";
+  if (menu.raiseCap && !menu.oopBetsPct.length && !menu.ipBetsPct.length)
+    return "双方都不下注时请关闭加注。";
+  for (const [index, bets] of [menu.oopBetsPct, menu.ipBetsPct].entries()) {
+    const label = index === 0 ? "OOP" : "IP";
+    try {
+      encodeCpuMenu(bets.map((n) => n + "%").join(","), false);
+    } catch (e) {
+      return label + " 下注：" + (e instanceof Error ? e.message : String(e));
+    }
+    try {
+      encodeCpuMenu(raises[index].join(","), true);
+    } catch (e) {
+      return label + " 加注：" + (e instanceof Error ? e.message : String(e));
+    }
+  }
+}
 const explicitRange = z.string().min(1).max(60000);
 const hands = z
   .string()

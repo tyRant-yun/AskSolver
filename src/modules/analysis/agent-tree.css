@@ -33,10 +33,21 @@
   }
   & .rl-tree-row {
     display: grid;
-    grid-template-columns: 26px repeat(2, minmax(0, 1fr)) minmax(0, 1.1fr) 42px;
+    grid-template-columns: 35px repeat(2, minmax(0, 1fr)) 38px;
     gap: 4px;
     align-items: center;
     text-align: center;
+  }
+  & .rl-tree-row small {
+    display: block;
+    font-weight: normal;
+  }
+  & .rl-tree-raise-label {
+    grid-column: 1;
+  }
+  & .rl-tree-row > select {
+    grid-column: 4;
+    grid-row: 1 / span 2;
   }
   & .rl-tree-row :is(textarea, select) {
     background: var(--study-panel) !important;
@@ -83,7 +94,7 @@
   }
   @container (width < 275px) {
     & .rl-tree-row {
-      grid-template-columns: 24px repeat(3, minmax(0, 1fr)) 34px;
+      grid-template-columns: 32px repeat(2, minmax(0, 1fr)) 32px;
       gap: 2px;
       font-size: 11px;
     }

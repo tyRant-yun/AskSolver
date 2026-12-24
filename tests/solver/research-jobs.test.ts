@@ -16,6 +16,8 @@ import { researchJobs, type Submit } from "../../runtime/jobs/research.ts";
 import type { LockPlan } from "../../contracts/research.ts";
 import type { SolvePlan } from "../../contracts/research-solve.ts";
 import { managedStudies } from "../../runtime/analysis/managed-studies.ts";
+import { researchService } from "../../runtime/research/service.ts";
+import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
 import { lockService } from "../../runtime/research/lock.ts";
 import type { Cpu } from "../../runtime/research/observe.ts";
 
@@ -215,7 +217,8 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     threadLimit: 1,
     researchProgress: () => undefined,
     catalog,
-    lockSource: "test-pin",
+    solveSource: "verified-cpu-pin",
+    lockSource: undefined,
     host: { python: "", evaluationRoot: "", compact: true },
     busy: () => false,
     cancel() {},
@@ -272,6 +275,42 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
       return { stage: "saved", key: studyId, receipt };
     },
   };
+  // Exercise the actual research dispatcher with a ready normal CPU and no optional lock module.
+  const service = researchService({} as OfflineStudies, () => true, cpu);
+  try {
+    const info = await service.call("capabilities.get", {}, true);
+    assert(info.ok);
+    const caps = info.data as {
+      solve: { engine: string };
+      lock: unknown;
+      operations: string[];
+    };
+    assert.equal(caps.solve.engine, "compact-cpu");
+    assert.equal(caps.lock, null);
+    assert(
+      caps.operations.includes("solve.submit") &&
+        !caps.operations.includes("experiment.submit"),
+    );
+    const dry = await service.call("solve.preview", plan, true);
+    assert(dry.ok);
+    const cost = (dry.data as { cost: { blocked: string[] } }).cost;
+    assert.deepEqual(cost.blocked, ["memory"]);
+    assert.deepEqual(
+      await service.call("constraint.preview", request().plan, true),
+      {
+        ok: false,
+        code: "LOCK_UNAVAILABLE",
+        message: "未安装支持 Node Lock 的 CPU 模块",
+      },
+    );
+    for (const action of ["solve.preview", "constraint.preview"]) {
+      const denied = await service.call(action, plan, false);
+      assert(!denied.ok && denied.code === "INFORMATION_RESTRICTED");
+    }
+    assert.equal(launches, 0);
+  } finally {
+    await service.close();
+  }
   const api = lockService(cpu, () => true);
   async function prepare() {
     const { cost, previewId, intentId } = await api.solvePreview(plan);

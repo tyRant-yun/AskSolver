@@ -1,5 +1,7 @@
 import {
   solvePlan,
+  researchMenuError,
+  seatRaises,
   spot,
   type SolvePlan,
   type Spot,
@@ -120,23 +122,14 @@ function menus(plan: SolvePlan) {
     throw Error("每街需要一份行动菜单，请从当前街依次填写到河牌");
   const result = { ...initialStudyDraft.streetMenus };
   for (const [i, street] of streets.entries()) {
-    const { oopBetsPct, ipBetsPct, raiseCap, raises } = plan.streets[i];
-    if (raiseCap > 0 !== raises.length > 0)
-      throw Error("加注上限与加注尺度不一致，关闭加注时请清空尺度");
-    if (raiseCap && !oopBetsPct.length && !ipBetsPct.length)
-      throw Error("同街双方均无下注尺度，无法配置加注");
-    const unique = raises.map((value) =>
-      value === "jam"
-        ? value
-        : String(Number(value.slice(0, -1))) + value.at(-1),
-    );
-    if (new Set(unique).size !== raises.length) throw Error("同街加注尺度重复");
-    const raise = "@" + raiseCap + ":" + raises.join(",");
-    result[street] = [oopBetsPct, ipBetsPct].map((bets) => {
-      if (new Set(bets).size !== bets.length)
-        throw Error("同席同街下注尺度重复");
-      return { bet: bets.map((pct) => pct + "%").join(","), raise };
-    });
+    const menu = plan.streets[i];
+    const error = researchMenuError(menu);
+    if (error) throw Error(street + " · " + error);
+    const raises = seatRaises(menu);
+    result[street] = [menu.oopBetsPct, menu.ipBetsPct].map((bets, seat) => ({
+      bet: bets.map((pct) => pct + "%").join(","),
+      raise: "@" + menu.raiseCap + ":" + raises[seat].join(","),
+    }));
   }
   return result;
 }
