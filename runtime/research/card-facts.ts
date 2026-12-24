@@ -170,6 +170,12 @@ export function retainedCardFacts(data: unknown) {
                   supportedActionEvSpreadBb:
                     comboMetric.data.supportedActionEvSpreadBb,
                   currentComboEvBb: comboMetric.data.currentComboEvBb,
+                  ...(comboMetric.data.supportedActionEvSpreadCause
+                    ? {
+                        supportedActionEvSpreadCause:
+                          comboMetric.data.supportedActionEvSpreadCause,
+                      }
+                    : {}),
                   actionCount: comboMetric.data.actions.length,
                   actionsOmitted: true,
                 },

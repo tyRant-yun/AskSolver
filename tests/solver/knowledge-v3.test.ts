@@ -262,3 +262,46 @@ test("strict aliases preserve case and ambiguity; no retrieval on simple reads/r
     repo.close();
   }
 });
+
+test("actual High trial R1/R2/R5 retrieves corrected causes and pure-switch teaching within the original local budget", async () => {
+  const repo = theoryRepository();
+  try {
+    const questions = [
+      "在当前 BB（OOP）对 BTN（IP）3bet 翻牌研究中，我选7h7d。请核对当前牌面、底池、可选下注金额、全范围与单手各行动频率和行动EV。请用德州扑克理论与求解机制解释为什么这里会采用混合策略、合理频率怎样产生，区分档案测得事实和推测。",
+      "如果某个行动的EV最高，为什么不直接改成100%频率？三个行动都出现正频率说明什么？请结合刚才7h7d的行动EV精确差值和该档案的全局收敛指标解释，不要把全局半NashConv当成单手误差界。",
+      "我在相同翻牌根节点换成8s7s了，请先核对当前选择，列出这个组合的各行动频率和EV，并解释与刚才77相比的性质、为何小/大注的频率不等于EV优劣。不要把77数值沿用到新手牌。",
+    ];
+    for (const [i, question] of questions.entries()) {
+      let reads = 0;
+      const c = knowledgeContext(question);
+      await c.prefetch(async (name, input) => {
+        reads++;
+        return {
+          ok: true,
+          data:
+            name === "theory.lookup"
+              ? repo.lookup((input as { topic: TheoryTopic }).topic)
+              : repo.search(input),
+        };
+      });
+      assert.ok(reads <= 3);
+      const refs = c.payload()?.references ?? [];
+      assert.ok(refs.length && refs.length <= 3);
+      assert.ok(refs.every((r) => r.catalogVersion === "asksolver-theory/4"));
+      assert.ok(refs.some((r) => r.id === "global-error" || r.id === "mixing"));
+      if (i === 1) {
+        const counterfactual = refs.find((r) => r.id === "local-policy-change");
+        assert.ok(counterfactual);
+        assert.match(counterfactual.concept, /未重新归一化贡献为w×p/);
+        assert.match(counterfactual.limit, /不能断定必然/);
+      }
+      assert.ok(
+        refs.every((r) => !r.limit.includes("有限轮数与量化会使动作价值不同")),
+      );
+    }
+    assert.match(domainModelInstructions, /纯过牌会增加或保持/);
+    assert.match(domainModelInstructions, /只有逐项排序确实反向/);
+  } finally {
+    repo.close();
+  }
+});

@@ -62,6 +62,11 @@ export const comboMetricFacts = z.object({
   encoding: z.string(),
   positiveSupportIndices: z.number().int().nonnegative().array(),
   supportedActionEvSpreadBb: value,
+  // Additive to V1 receipts: a measured spread carries no causal attribution.
+  supportedActionEvSpreadCause: z.literal("not-identified").optional(),
+  pureSwitchBasis: z
+    .literal("fixed-incoming-combo-reach-not-resolved-range")
+    .optional(),
   currentComboEvBb: value,
   actions: menuAction
     .extend({
@@ -69,6 +74,9 @@ export const comboMetricFacts = z.object({
       actionEvBb: value,
       evBelowStoredBestBb: value,
       fixedPolicyDeltaFromCurrentBb: value,
+      // Percentage points of this combo's incoming contribution, not range %.
+      fixedIncomingShareDeltaPpIfForced: z.number().nonnegative().optional(),
+      fixedIncomingShareDeltaPpIfExcluded: z.number().nonpositive().optional(),
     })
     .array(),
 });

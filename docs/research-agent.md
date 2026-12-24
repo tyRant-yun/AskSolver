@@ -202,7 +202,7 @@ BB77 教学例中，92.170%/6.564%/1.266% 是当前模型的单组合参考频�
 - 新内容必须增加目录版本并冻结上一版 entries 和内容指纹到历史目录清单；不要直接修改已发布的历史 seed。新建工作区也保存这些已知快照，能解释旧版本引用。
 - [迁移回归](../tests/solver/knowledge-migration.test.ts)：准确 v1/v2 schema和已发布指纹 → v3、重复启动、模拟子进程突然退出后的事务恢复、旧版本/hash 查询及篡改负例。另用老版运行时代码实际生成 v1 SQLite，再交给新版运行时读取，历史和现版文案/hash 均可区分。
 
-七章内容、工程取舍、实际回归与未验证事项见 [V3 知识目录验收](research/knowledge-v3-review.md)。
+七章内容、工程取舍、实际回归与未验证事项见 [V3 知识目录验收](research/knowledge-v3-review.md)。当前 v4 修订近似价值差、纯化与因果归因的教学边界；原 v3 证据可继续按原 ID、版本和 hash 查询。参见 [真实案例与验收条件](research/agent-teaching-causality.md)。
 
 Card evidence (v1): combo.inspect and view.current include optional cardFacts for
 the **actual** archived physical combo. Its classification is the same one used
@@ -233,7 +233,7 @@ per-combo EV error bound.
 combo.inspect and the physical-combo current view expose optional comboMetricFacts.
 These identify the positive support of the stored (possibly decoded) strategy,
 show local action EV differences with subsequent policies fixed, and do not
-prove what a new response or policy would do. Derived lock results include signed
+prove what a new response or policy would do. The optional pure-switch fields measure only fixed incoming reach contribution of the selected combo, and supportedActionEvSpreadCause explicitly does not attribute an observed spread. Derived lock results include signed
 targetErrorPp (onReference minus target, original weights), strategyDeltaPp
 (onReference minus reference), reweightingDeltaPp (achieved minus onReference),
 and actualDeltaPp (achieved minus reference). The target's tolerance is not

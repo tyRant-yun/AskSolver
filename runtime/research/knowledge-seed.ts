@@ -150,7 +150,7 @@ const guide: Record<TheoryTopic, [string, string, string[], string[]]> = {
   ],
 };
 
-export const knowledgeCatalogVersion = "asksolver-theory/3";
+export const knowledgeCatalogVersion = "asksolver-theory/4";
 const knowledgeSeedV1: KnowledgeEntry[] = [
   ...Object.entries(lessons).map(([id, lesson]) => {
     const topic = id as TheoryTopic;
@@ -281,6 +281,13 @@ const knowledgeSeedV2 = knowledgeSeedV1.map((entry) =>
       }
     : entry,
 );
+// Frozen v3 as it was published, including the inherited reading links.
+const publishedV3 = knowledgeSeedV3.map((entry) => {
+  const old = knowledgeSeedV2.find((e) => e.id === entry.id);
+  return old?.furtherReading
+    ? { ...entry, furtherReading: old.furtherReading }
+    : entry;
+});
 export const historicalKnowledge = [
   {
     version: "asksolver-theory/1",
@@ -294,11 +301,64 @@ export const historicalKnowledge = [
       "e821a30cb40909c5321f01657f555c774c4ba934328b6c608b5c957e0a7e27ef",
     entries: knowledgeSeedV2,
   },
+  {
+    version: "asksolver-theory/3",
+    contentHash:
+      "e4f2006b8a8d3941f292235ff04e400c9d5d8a12b74b472a60133b7d9b5f3f96",
+    entries: publishedV3,
+  },
 ] as const;
-// Keep the legacy optional reading link on the nine compatible lookup topics.
-export const knowledgeSeed = knowledgeSeedV3.map((entry) => {
-  const old = knowledgeSeedV2.find((e) => e.id === entry.id);
-  return old?.furtherReading
-    ? { ...entry, furtherReading: old.furtherReading }
-    : entry;
+// v4 corrects the causal boundary, without changing any of the prior entries
+// or their historical citations. Observed archive differences identify no
+// particular numerical cause, and a local policy edit is not a new equilibrium.
+export const knowledgeSeed = publishedV3.map((entry) => {
+  switch (entry.id) {
+    case "mixing":
+      return {
+        ...entry,
+        limit:
+          "近似训练、数值表示、低到达或其他模型条件可能影响结果；仅凭一次已存策略的行动EV差、迭代轮数、编码和全局误差，无法归因于任何单一因素，也不能证明小差就是噪声。若要确认，需分别改变迭代预算或数值精度，在同输入和评价口径下做受控对照。近似频率并非硬规则。",
+      };
+    case "mixed-support":
+      return {
+        ...entry,
+        concept:
+          "对存档选项的概率大于0即属于该存档支持；完全确定动作是纯策略，接近1仍是混合。存储和显示可能不同，不能仅从观测小概率或小EV差判断原因为数值精度、量化或未收敛。",
+        limit:
+          entry.limit +
+          " 鉴别数值误差或训练残差需要单独对照，不能用观测差代替实验。",
+      };
+    case "local-policy-change":
+      return {
+        ...entry,
+        keywords: [
+          ...entry.keywords,
+          "最高EV",
+          "100%频率",
+          "100% 频率",
+          "改成100%",
+          "纯过牌",
+          "纯下注",
+          "纯check",
+        ],
+        concept:
+          entry.concept +
+          " 固定入场权重w时，本组合向动作a的未重新归一化贡献为w×p(a)。若仅把此手改为走a的100%，其对a的贡献由w×p增至w（p=1时不变），其他分支该手贡献变为0。它不等于所有牌的范围比例、全局EV或对手再优化结果。",
+        check:
+          entry.check +
+          " 先核当前单手各动作概率；只在同一入场权重和原后续下给出静态方向，不把此手的分支增减解释成整个到达范围强弱变化。",
+        limit:
+          entry.limit +
+          " 纯化可能使对手得到更好的回应，但是否如此、幅度多大需要对所改完整策略做最佳回应或同条件受控评价，不能断定必然。",
+      };
+    case "global-error":
+      return {
+        ...entry,
+        limit:
+          entry.limit +
+          " 同一档案记录了差值但不能识别其来源；没有单独对照，不能把局部差归因于FP32、量化或迭代轮数。",
+      };
+    default:
+      return entry;
+  }
 });
