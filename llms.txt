@@ -1,14 +1,14 @@
 # AskSolver
 
-> Windows desktop app for offline heads-up Texas Hold’em postflop analysis. 中文界面，支持范围、行动树、策略矩阵、权益和 EV 研究。For off-table study only.
+> Local Windows solver and AI research workbench for offline, two-player Texas Hold’em postflop analysis. 中文界面，支持范围、行动树、策略矩阵、权益和 EV 研究。For off-table study only.
 
 ## Use AskSolver
 
 - [Install AskSolver and its skill](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
 - [Research skill](https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
 
-- [中文官网](https://tyrant-yun.github.io/AskSolver/): Interactive river example, bet sizes and workbench demo.
-- [English overview](https://tyrant-yun.github.io/AskSolver/en/): Product scope and download.
+- [中文官网](https://tyrant-yun.github.io/AskSolver/): Research workflow and actual current-source teaching-study evidence. The downloaded release is v0.3.2, not current main.
+- [English overview](https://tyrant-yun.github.io/AskSolver/en/): Research workflow, current-source capability boundaries, and stable download.
 - [Windows setup](https://tyrant-yun.github.io/AskSolver/en/windows/): Verify the EXE, update, work offline and roll back.
 - [河牌教程](https://tyrant-yun.github.io/AskSolver/quick-start/): Exact input ranges for a first solve.
 - [River tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/): AA and QQ versus KK, with Chinese UI labels.
