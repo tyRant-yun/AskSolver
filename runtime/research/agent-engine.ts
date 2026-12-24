@@ -1,3 +1,8 @@
+import {
+  comparisonIntent,
+  prefetchStudyComparison,
+  type ComparisonRead,
+} from "./comparison-prefetch.ts";
 import type { TurnLatency } from "./turn-latency.ts";
 import { solvePlan } from "../../contracts/research-solve.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
@@ -271,6 +276,7 @@ export async function runAgent(
   activity: (value: ResearchActivity) => void = () => undefined,
   draft: (text: string) => void = () => undefined,
   latency?: TurnLatency,
+  comparisonRead?: ComparisonRead,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const knowledge = knowledgeContext(q.question, {
@@ -329,6 +335,7 @@ export async function runAgent(
   const callIdsSeen = new Set<string>();
   const immutableReads = new Set([
     "node_inspect",
+    "node_compare",
     "combo_inspect",
     "combo_contributions",
     "range_report",
@@ -399,12 +406,38 @@ export async function runAgent(
     }
     signal.throwIfAborted();
     if (knowledge.blocked()) return knowledge.disclose("");
+    let prefetched: unknown;
+    if (comparisonRead && comparisonIntent(q) && !budget.reason()) {
+      const finish = latency?.begin("comparisonPrefetch");
+      const bundle = await prefetchStudyComparison(
+        q,
+        evidence,
+        async (name, input) => {
+          signal.throwIfAborted();
+          if (budget.reason()) return boundedFailure();
+          const result = await comparisonRead(name, input);
+          if (result.ok) budget.verified(name);
+          return result;
+        },
+      );
+      finish?.(signal.aborted ? "cancelled" : "ok");
+      signal.throwIfAborted();
+      if (bundle) {
+        const projection = boundedEvidence(bundle);
+        if (
+          !z.object({ truncated: z.literal(true) }).safeParse(projection)
+            .success
+        )
+          prefetched = projection;
+      }
+    }
     messages.push({
       role: "user",
       content: JSON.stringify({
         question: q.question,
         selection: q.selection,
         evidence: boundedEvidence(evidence),
+        ...(prefetched ? { prefetchedComparison: prefetched } : {}),
         localTheory: knowledge.payload(),
         ...(knowledge.optedOut
           ? { knowledgePreference: knowledge.preference }

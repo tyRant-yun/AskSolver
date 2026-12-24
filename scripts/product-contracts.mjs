@@ -27,6 +27,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/agent-comparison-prefetch.test.ts":
+      "same controlled provider comparison drops from four to one remote call with identical numeric evidence and answer",
     "tests/solver/agent-latency.test.ts":
       "latency separates two provider calls from actual tool work and first public draft without logging content",
     "tests/solver/agent-engine.test.ts":
