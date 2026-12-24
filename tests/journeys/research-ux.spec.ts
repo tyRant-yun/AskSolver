@@ -1226,12 +1226,12 @@ browserTest(
     const settings = button("模型设置");
     await expect(settings.locator("svg")).toHaveCount(1);
     await expect(settings).toHaveAttribute("title", "模型设置");
-    const dock = button("靠右");
+    const dock = button("停靠右侧");
     await expect(dock.locator("svg")).toHaveCount(1);
     await dock.click();
-    await expect(button("浮动")).toHaveAttribute("aria-pressed", "true");
-    await button("浮动").click();
-    await expect(button("靠右")).toHaveAttribute("aria-pressed", "false");
+    await expect(button("恢复浮动窗口")).toHaveAttribute("aria-pressed", "true");
+    await button("恢复浮动窗口").click();
+    await expect(button("停靠右侧")).toHaveAttribute("aria-pressed", "false");
     await settings.click();
     await expect(model).toHaveValue("scripted-settings-ui");
     await expect(endpoint).toHaveValue(
@@ -1268,5 +1268,123 @@ browserTest(
     await button("返回问答").press("Enter");
     await expect(button("复制回答")).toBeVisible();
     expect(requests).toBe(1);
+  },
+);
+
+browserTest(
+  "compact assistant toolbar uses directional and standard window controls",
+  async ({ page }, testInfo) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires production compact desktop build",
+    );
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto("/solver/real?new=1");
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    const panel = page.locator("#rl-research-assistant");
+    const bar = panel.locator(".rl-tutor-bar");
+    const position = async () => Math.round((await panel.boundingBox())!.x);
+    await button("AI 研究助手").click();
+    await panel.screenshot({
+      path: testInfo.outputPath("toolbar-floating-right.png"),
+    });
+    await bar.screenshot({
+      path: testInfo.outputPath("toolbar-header-right.png"),
+    });
+    const moveLeft = button("将浮动窗口移到左侧"),
+      moveRight = button("将浮动窗口移到右侧");
+    await expect(moveLeft).toHaveAttribute("title", "将浮动窗口移到左侧");
+    await expect(moveLeft.locator("svg")).toHaveAttribute(
+      "data-icon",
+      "moveLeft",
+    );
+    await expect(button("模型设置").locator("svg")).toHaveAttribute(
+      "data-icon",
+      "settings",
+    );
+    await expect(button("模型设置").locator("svg circle")).toHaveCount(1);
+    await expect(button("停靠右侧").locator("svg")).toHaveAttribute(
+      "data-icon",
+      "dockRight",
+    );
+    const sizes = await bar
+      .locator(".rl-header-control:visible")
+      .evaluateAll((nodes) =>
+        nodes.map((el) => [
+          Math.round(el.getBoundingClientRect().width),
+          Math.round(el.getBoundingClientRect().height),
+        ]),
+      );
+    expect(sizes).toEqual([
+      [32, 32],
+      [32, 32],
+      [32, 32],
+      [32, 32],
+    ]);
+    await moveLeft.press("Enter");
+    await expect.poll(position).toBe(8);
+    await expect(moveRight).toHaveAttribute("title", "将浮动窗口移到右侧");
+    await expect(moveRight.locator("svg")).toHaveAttribute(
+      "data-icon",
+      "moveRight",
+    );
+    await panel.screenshot({
+      path: testInfo.outputPath("toolbar-floating-left.png"),
+    });
+    await bar.screenshot({
+      path: testInfo.outputPath("toolbar-header-left.png"),
+    });
+    await moveRight.press("Space");
+    await expect.poll(position).toBeGreaterThan(1000);
+
+    // Dragging across the midpoint changes the destination, never the pin state.
+    const header = await bar.locator("strong").boundingBox();
+    await page.mouse.move(header!.x + 65, header!.y + 16);
+    await page.mouse.down();
+    await page.mouse.move(header!.x - 800, header!.y + 16, { steps: 12 });
+    await page.mouse.up();
+    await expect(moveRight).toBeVisible();
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    const floated = await position();
+    await page.reload();
+    await button("AI 研究助手").click();
+    await expect.poll(position).toBe(floated);
+    await expect(moveRight).toBeVisible();
+    await button("停靠右侧").press("Enter");
+    await expect(panel).toHaveAttribute("data-docked", "true");
+    await expect(moveLeft.or(moveRight)).toBeHidden();
+    await expect(button("恢复浮动窗口").locator("svg")).toHaveAttribute(
+      "data-icon",
+      "floating",
+    );
+    await panel.screenshot({ path: testInfo.outputPath("toolbar-docked.png") });
+    await bar.screenshot({
+      path: testInfo.outputPath("toolbar-header-docked.png"),
+    });
+    await button("恢复浮动窗口").press("Enter");
+    await expect.poll(position).toBe(floated);
+    await expect(moveRight).toBeVisible();
+    await button("模型设置").press("Enter");
+    await expect(button("返回问答").locator("svg")).toHaveAttribute(
+      "data-icon",
+      "back",
+    );
+    await button("返回问答").press("Enter");
+    await page.setViewportSize({ width: 900, height: 800 });
+    await expect(panel).toHaveAttribute("data-narrow", "true");
+    await expect(button("停靠右侧")).toBeHidden();
+    await expect(moveRight).toBeHidden();
+    await expect(button("返回牌桌")).toHaveAttribute("title", "返回牌桌");
+    await expect(button("返回牌桌").locator("svg")).toHaveAttribute(
+      "data-icon",
+      "close",
+    );
+    await panel.screenshot({ path: testInfo.outputPath("toolbar-narrow.png") });
+    await bar.screenshot({
+      path: testInfo.outputPath("toolbar-header-narrow.png"),
+    });
+    await button("返回牌桌").press("Enter");
+    await expect(button("AI 研究助手")).toBeVisible();
   },
 );
