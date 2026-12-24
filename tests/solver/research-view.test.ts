@@ -4,6 +4,11 @@ import { setImmediate as tick } from "node:timers/promises";
 import { studyQuality } from "../../contracts/study-quality.ts";
 import { sharedView } from "../../runtime/research/context.ts";
 import { tutor } from "../../runtime/research/tutor.ts";
+import { theoryRepository } from "../../runtime/research/theory.ts";
+import {
+  knowledgeReference,
+  theoryTopic,
+} from "../../contracts/research-knowledge.ts";
 
 test("physical score, archive audit and training progress remain distinct", () => {
   assert.equal(
@@ -78,7 +83,7 @@ test("context is opt-in, requires fresh samples, rejects mid-read changes and ex
   clock = 4001;
   await assert.rejects(share.current(read), { code: "VIEW_UNAVAILABLE" });
 });
-test("local facts make no model request; explicit sends carry no study id, credential or previous question in prompt", async () => {
+test("local facts make no model request; explicit sends carry no study id, credential or previous question in prompt", async (t) => {
   const signal = new AbortController().signal;
   const facts = {
     board: ["9c", "6s", "2d", "7s"],
@@ -90,12 +95,27 @@ test("local facts make no model request; explicit sends carry no study id, crede
     quality: "测试",
   };
   const sent: Request[] = [];
+  const knowledge = theoryRepository();
+  t.after(() => knowledge.close());
+  const lookups: string[] = [];
   const ask = tutor(
     async () => ({ facts }),
     () => true,
     async (url, init) => {
       sent.push(new Request(url, init));
       return Response.json({ choices: [{ message: { content: "测试回复" } }] });
+    },
+    async (name, input) => {
+      lookups.push(name);
+      return {
+        ok: true,
+        data:
+          name === "theory.lookup"
+            ? knowledge.lookup(
+                theoryTopic.parse((input as { topic: unknown }).topic),
+              )
+            : knowledge.search(input),
+      };
     },
   );
   const q = {
@@ -111,12 +131,59 @@ test("local facts make no model request; explicit sends carry no study id, crede
     false,
   );
   assert.equal(sent.length, 0);
-  assert.deepEqual(await ask(q, signal), {
+  assert.equal(lookups.length, 0);
+  const answer = await ask(q, signal);
+  assert.equal(sent.length, 1);
+  assert.ok(lookups.length > 0);
+  const payload = JSON.parse(
+    JSON.parse(await sent[0].clone().text()).messages.at(-1).content,
+  );
+  assert.equal(payload.localTheory.status, "retrieved");
+  const references = knowledgeReference
+    .array()
+    .min(1)
+    .parse(payload.localTheory.references);
+  for (const r of references) {
+    // Every item included in the prompt is an exact retrievable catalog entry.
+    const fetched = knowledge.search({
+      reference: {
+        id: r.id,
+        catalogVersion: r.catalogVersion,
+        entrySha256: r.entrySha256,
+      },
+    });
+    assert.deepEqual(fetched.results, [r]);
+  }
+  assert.deepEqual(answer, {
     ok: true,
-    answer: "测试回复",
+    answer:
+      "测试回复" +
+      "\n\n" +
+      "本机教学参考（非本档求解实测）：" +
+      references
+        .map(
+          (r) =>
+            "[" +
+            r.title +
+            "](" +
+            r.source.url +
+            ")" +
+            "（" +
+            r.id +
+            "@" +
+            r.catalogVersion +
+            "）",
+        )
+        .join("；"),
     facts,
   });
-  await ask({ ...q, provider: "deepseek", question: "新问题" }, signal);
+  const beforeSecond = lookups.length;
+  const second = await ask(
+    { ...q, provider: "deepseek", question: "新问题" },
+    signal,
+  );
+  assert.deepEqual(second, { ok: true, answer: "测试回复", facts });
+  assert.equal(lookups.length, beforeSecond);
   assert.deepEqual(
     sent.map((r) => new URL(r.url).host),
     ["api.openai.com", "api.deepseek.com"],
