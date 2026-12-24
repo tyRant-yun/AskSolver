@@ -894,7 +894,10 @@ export function RangeStudio({
                       return generateRange(
                         shape,
                         Number(upper),
-                        shape === "band" ? upstream : weights,
+                        shape === "band" &&
+                          !Object.values(weights).some((w) => w > 0)
+                          ? upstream
+                          : weights,
                         Number(lower),
                       );
                     },
