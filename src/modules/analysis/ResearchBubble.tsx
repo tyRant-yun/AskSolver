@@ -56,6 +56,15 @@ const panels: Record<string, string> = {
 };
 const player = (seat: 0 | 1) => (seat === 0 ? "OOP" : "IP");
 
+const dockPreference = "riverline.assistant.mode.v1";
+function initialDockPreference() {
+  try {
+    return localStorage.getItem(dockPreference) === "docked";
+  } catch {
+    return false;
+  }
+}
+
 function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
   const { actor, combo, hand } = facts;
   const available =
@@ -141,7 +150,7 @@ export function ResearchBubble({
   const [settings, configure] = useState(false);
   const profiles = useAgentProfiles();
   const { config } = profiles;
-  const [docked, dock] = useState(() => window.innerWidth >= 1440);
+  const [docked, dock] = useState(initialDockPreference);
   const [narrow, setNarrow] = useState(() => window.innerWidth < 1100);
   useEffect(() => {
     const media = window.matchMedia("(max-width: 1099px)");
@@ -182,6 +191,15 @@ export function ResearchBubble({
       draggable={false}
     />
   );
+  function toggleDock() {
+    const next = !docked;
+    dock(next);
+    try {
+      localStorage.setItem(dockPreference, next ? "docked" : "floating");
+    } catch {
+      /* Layout mode remains available without storage. */
+    }
+  }
   function collapse() {
     setOpen(false);
     configure(false);
@@ -244,7 +262,7 @@ export function ResearchBubble({
             hidden={narrow}
             className="rl-pin"
             aria-pressed={pinned}
-            onClick={() => dock(!docked)}
+            onClick={toggleDock}
           >
             {docked ? "浮动" : "靠右"}
           </button>
