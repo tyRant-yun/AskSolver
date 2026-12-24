@@ -1,0 +1,127 @@
+import {
+  cardFacts,
+  handCardFacts,
+  type CardFacts,
+  type HandCardFacts,
+} from "../../contracts/research-card-facts.ts";
+import type {
+  StudyNode,
+  StudyRow,
+} from "../../contracts/solver/offline-study.ts";
+import { classifyCombo } from "../../src/modules/analysis/hand-classification.ts";
+import {
+  comboHand,
+  comboKey,
+} from "../../src/modules/analysis/workbench-data.ts";
+import { validatedRowAvailability } from "../analysis/offline-study.ts";
+
+// Only the selected archived combo, never all 1326 rows. Nominal completions
+// exclude visible cards, not unseen opponent holdings, and do not imply wins.
+export function comboCardFacts(
+  node: StudyNode,
+  seat: 0 | 1,
+  row: StudyRow,
+): CardFacts {
+  const rowAvailability = validatedRowAvailability(
+    row,
+    seat === node.actor,
+    node.actions.length,
+  );
+  const availability =
+    rowAvailability === "available" && node.kind !== "decision"
+      ? "non-decision"
+      : rowAvailability;
+  const category = classifyCombo(row.combo, node.board, true);
+  if (!category !== row.blocked)
+    throw Object.assign(
+      Error("Card classification disagrees with archive board"),
+      { code: "OFFLINE_ARCHIVE_INVALID" },
+    );
+  const classification =
+    category &&
+    (() => {
+      const suitSet = new Set(["c", "d", "h", "s"]);
+      const flushDraw = (category.flushDraw ?? []).map(({ suit, ...rest }) => {
+        if (!suitSet.has(suit)) throw Error("Invalid suit");
+        return { ...rest, suit: suit as "c" | "d" | "h" | "s" };
+      });
+      const nominalCompletionCards = [
+        ...new Set([
+          ...(category.straightDraw?.completions.flatMap((r) => r.cards) ?? []),
+          ...flushDraw.flatMap((r) => r.cards),
+        ]),
+      ].sort();
+      return {
+        made: category.made,
+        details: category.details,
+        draws: category.draws,
+        straightDraw: category.straightDraw ?? null,
+        flushDraw,
+        nominalStraightOrFlushCompletionCards: nominalCompletionCards,
+        nominalStraightOrFlushCompletionCount: nominalCompletionCards.length,
+      };
+    })();
+  return cardFacts.parse({
+    version: 1,
+    board: node.board,
+    combo: row.combo,
+    street:
+      node.board.length === 3
+        ? "flop"
+        : node.board.length === 4
+          ? "turn"
+          : "river",
+    availability,
+    classification,
+    completionMeaning: "visible-card-geometry-only",
+  });
+}
+
+export function classCardFacts(
+  node: StudyNode,
+  seat: 0 | 1,
+  hand: string,
+  rows: readonly StudyRow[],
+): HandCardFacts {
+  const members = rows.filter((row) => comboHand(row.combo) === hand);
+  if (
+    members.some((row) => row.handClass !== hand) ||
+    new Set(members.map((row) => comboKey(row.combo))).size !== members.length
+  )
+    throw Object.assign(Error("Invalid archived hand class rows"), {
+      code: "OFFLINE_ARCHIVE_INVALID",
+    });
+  return handCardFacts.parse({
+    version: 1,
+    hand,
+    coverage: "archived-rows-only",
+    rows: members.map((row) => comboCardFacts(node, seat, row)),
+  });
+}
+
+// A large historical response may be truncated for the model; retain the
+// selected card facts and their enclosing identity atomically.
+export function retainedCardFacts(data: unknown) {
+  if (!data || typeof data !== "object") return {};
+  const wrapper = data as Record<string, unknown>;
+  if (wrapper.ok === false) return {};
+  const raw = wrapper.ok === true ? wrapper.data : data;
+  if (!raw || typeof raw !== "object") return {};
+  const source = raw as Record<string, unknown>;
+  const facts = source.facts as Record<string, unknown> | undefined;
+  const parsed = cardFacts.safeParse(source.cardFacts ?? facts?.cardFacts);
+  const hand = handCardFacts.safeParse(
+    source.handCardFacts ?? facts?.handCardFacts,
+  );
+  if (!parsed.success && !hand.success) return {};
+  return {
+    ...(parsed.success ? { retainedCardFacts: parsed.data } : {}),
+    ...(hand.success ? { retainedHandCardFacts: hand.data } : {}),
+    cardFactsEvidence:
+      source.evidence ??
+      source.focus ??
+      (source.node as Record<string, unknown> | undefined)?.evidence ??
+      null,
+    cardFactsRevision: source.revision ?? null,
+  };
+}

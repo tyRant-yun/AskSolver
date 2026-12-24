@@ -197,3 +197,20 @@ BB77 教学例中，92.170%/6.564%/1.266% 是当前模型的单组合参考频�
 - [迁移回归](../tests/solver/knowledge-migration.test.ts)：准确 v1/v2 schema和已发布指纹 → v3、重复启动、模拟子进程突然退出后的事务恢复、旧版本/hash 查询及篡改负例。另用老版运行时代码实际生成 v1 SQLite，再交给新版运行时读取，历史和现版文案/hash 均可区分。
 
 七章内容、工程取舍、实际回归与未验证事项见 [V3 知识目录验收](research/knowledge-v3-review.md)。
+
+Card evidence (v1): combo.inspect and view.current include optional cardFacts for
+the **actual** archived physical combo. Its classification is the same one used
+by the product's hand filters, including the made-hand category, pair detail,
+draw tags, straight completion ranks/cards (gutshot, open-ended, double gutshot,
+or multi-rank), and flush completion cards. The nominal union excludes visible
+cards only. It is not a count of guaranteed winning outs, an equity estimate,
+or a deduction of hidden opponent cards. A board-only completion is explicitly
+marked. Blocked rows have no classification; unreachable and non-acting rows
+must not be used to recommend an action. No direct draw is emitted at the river.
+
+For a requested class such as 87s without a specified suit, supply optional
+hand to range.report. Only the archived rows of the requested hand class are
+reported as handCardFacts (no full-range card-fact expansion); a hand-class
+selection in view.current uses the same contract. Do not infer unlisted
+combinations or substitute a suit. Missing optional fields in older clients
+mean that this semantic evidence is unavailable, not that the hand has no draw.

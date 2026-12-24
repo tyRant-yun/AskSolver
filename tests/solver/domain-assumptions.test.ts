@@ -82,7 +82,12 @@ test("domain contract reaches shared semantic tools and current view, not just s
         units: {},
         provenance: {},
       },
-      report: { rows: [bbCombo] },
+      // Real archive readers require a live row to carry finite EV and a
+      // nonblocked identity. This stub derives fixed-policy EV from the
+      // published action values instead of pretending the summary was a raw row.
+      report: { rows: [{...bbCombo, blocked:false,
+        ev: bbCombo.strategy.reduce((sum, f, i) => sum + f * bbCombo.actionEv[i], 0),
+      }] },
     }),
   } as unknown as OfflineStudies;
   const service = researchService(studies, () => true);

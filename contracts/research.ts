@@ -85,7 +85,7 @@ export const operations = {
   "chance.report": z.strictObject(node),
   "combo.contributions": z.strictObject({ ...node, seat, combo }),
   "combo.inspect": z.object({ ...node, seat, combo }).strict(),
-  "range.report": z.object({ ...node, seat }).strict(),
+  "range.report": z.object({ ...node, seat, hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
   "node.compare": z
     .object({ ...node, otherStudyId: digest, otherPath: path })
     .strict(),

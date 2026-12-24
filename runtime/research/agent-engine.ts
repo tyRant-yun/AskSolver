@@ -18,6 +18,7 @@ import { displayInput, labelEvidence, resolveLine } from "./agent-line.ts";
 import { descriptions } from "../agent/client.ts";
 import { domainModelInstructions } from "./domain-assumptions.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
+import { retainedCardFacts } from "./card-facts.ts";
 
 const maxRounds = 12;
 const maxCalls = 24;
@@ -229,14 +230,16 @@ async function invoke(
   return execute(op, parsed.data);
 }
 
-function boundedEvidence(data: unknown) {
+export function boundedEvidence(data: unknown) {
   const projection = labelEvidence(data);
   const text = JSON.stringify(projection);
   if (text.length <= 48000) return projection;
+  const retained = retainedCardFacts(projection);
   return {
     truncated: true,
+    ...retained,
     note: "只返回开头，不能据此推断全貌。请缩小查询范围。",
-    prefix: text.slice(0, 48000),
+    prefix: text.slice(0, Math.max(0, 48000 - JSON.stringify(retained).length - 1024)),
   };
 }
 

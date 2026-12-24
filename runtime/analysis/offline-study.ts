@@ -168,12 +168,11 @@ async function menu(
   }));
 }
 
-function projectRow(
+export function validatedRowAvailability(
   row: StudyRow,
-  total: number,
   actor: boolean,
   width: number,
-) {
+): OfflineTurnRow["availability"] {
   const live = row.jointMass > 0;
   if (
     (row.blocked && live) ||
@@ -186,13 +185,22 @@ function projectRow(
     (!actor && (row.strategy !== null || row.actionEv !== null))
   )
     throw fault("OFFLINE_ARCHIVE_INVALID");
-  const availability: OfflineTurnRow["availability"] = row.blocked
+  return row.blocked
     ? "dead"
     : !live
       ? "unreachable"
       : !actor && width
         ? "not-actor"
         : "available";
+}
+function projectRow(
+  row: StudyRow,
+  total: number,
+  actor: boolean,
+  width: number,
+) {
+  const availability = validatedRowAvailability(row, actor, width);
+  const live = row.jointMass > 0;
   return {
     combo: row.combo,
     hand: row.handClass,

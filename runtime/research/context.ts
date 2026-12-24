@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { researchFocus, type ResearchFocus } from "../../contracts/research.ts";
 import { problem, type observations } from "./observe.ts";
+import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 
 const lease = z.string().uuid();
 const message = z.discriminatedUnion("action", [
@@ -163,6 +164,8 @@ export function viewEvidence(reader: Reader) {
       quality,
       assumptions: node.assumptions,
       combo: row,
+      cardFacts: row ? comboCardFacts(node, seat, row) : undefined,
+      handCardFacts: hand && !combo && report ? classCardFacts(node, seat, hand, report.rows) : undefined,
       hand: hand && !combo ? (report?.classes[hand] ?? null) : undefined,
     };
     return { facts, node };

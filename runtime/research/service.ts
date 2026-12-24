@@ -16,6 +16,7 @@ import { presentation } from "./presentation.ts";
 import { researchAccess } from "./access.ts";
 import { rangePreview } from "./model.ts";
 import { bindEvidence } from "./evidence.ts";
+import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { lockService } from "./lock.ts";
 
 export function researchService(
@@ -327,6 +328,7 @@ export function researchService(
             node,
             seat: q.seat,
             ...row,
+            cardFacts: comboCardFacts(node, q.seat, row),
             evidence: { ...node.evidence, combo: row.combo },
           };
         }
@@ -335,6 +337,7 @@ export function researchService(
           seat: q.seat,
           jointMass: report.jointMass,
           classes: report.classes,
+          ...(q.hand ? { handCardFacts: classCardFacts(node, q.seat, q.hand, report.rows) } : {}),
         };
       }
       case "node.compare": {

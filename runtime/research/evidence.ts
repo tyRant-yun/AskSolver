@@ -70,6 +70,9 @@ export function bindEvidence(
       });
       expect(a, ref(q));
       expect(ref(node), { studyId: a.studyId, path: a.path });
+      if (operation === "range.report" && q.hand !== undefined &&
+          readObject(r.handCardFacts).hand !== q.hand)
+        throw problem("EVIDENCE_MISMATCH", "Hand class evidence mismatch");
       return [a];
     }
     case "node.compare": {
