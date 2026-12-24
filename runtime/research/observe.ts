@@ -5,6 +5,7 @@ import {
   type StudyNode,
 } from "../../contracts/solver/offline-study.ts";
 import { hash } from "../store.ts";
+import { describeDomainModel } from "./domain-assumptions.ts";
 
 type Path = StudyNode["path"];
 export type Cpu = ReturnType<typeof compactTrial>;
@@ -51,7 +52,11 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
         managed: true,
         nodes: r.nodes,
         storage: r.mode,
-        referenceStudyId: typeof r.referenceStudyId === "string" && /^[a-f0-9]{64}$/.test(r.referenceStudyId) ? r.referenceStudyId : undefined,
+        referenceStudyId:
+          typeof r.referenceStudyId === "string" &&
+          /^[a-f0-9]{64}$/.test(r.referenceStudyId)
+            ? r.referenceStudyId
+            : undefined,
         // Legacy receipts have no encoding. Never infer it just from storage mode.
         lockReference:
           typeof r.strategyEncoding === "string"
@@ -85,6 +90,7 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
       scope: meta.scope,
       mode: meta.mode,
       units: meta.units,
+      assumptions: describeDomainModel(meta, quality),
       weighting: "compatible-joint-reach",
       reachBasis: "study-root",
       sourceLineReach:

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { studyNode } from "../../contracts/solver/offline-study.ts";
+import { domainAssumptions } from "../../contracts/research-assumptions.ts";
 import type {
   ResearchOperation,
   ResearchReply,
@@ -303,6 +304,9 @@ export async function resultReview(
   const raw = await query("node.inspect", at);
   const node = studyNode.parse(raw);
   const { source, quality, assessment } = actual.parse(raw);
+  const assumptions = z
+    .object({ assumptions: domainAssumptions.optional() })
+    .parse(raw).assumptions;
   const lines = [
     node.board.join(" ") +
       " · 底池 " +
@@ -360,6 +364,7 @@ export async function resultReview(
     jobId,
     studyId,
     source: reference.parse(source),
+    assumptions: assumptions ?? null,
     referenceComparison: shown.referenceComparison,
     verified: lines.join("\n"),
   };

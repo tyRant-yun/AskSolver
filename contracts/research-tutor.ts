@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { domainAssumptions } from "./research-assumptions.ts";
 const frequencies = z.array(z.number()).nullable();
 const value = z.number().nullable();
 export const tutorReply = z.discriminatedUnion("ok", [
@@ -25,6 +26,7 @@ export const tutorReply = z.discriminatedUnion("ok", [
         .optional(),
       line: z.array(z.string()),
       quality: z.string(),
+      assumptions: domainAssumptions.optional(),
     }),
   }),
 ]);
