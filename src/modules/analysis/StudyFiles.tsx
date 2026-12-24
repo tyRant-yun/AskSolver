@@ -75,7 +75,7 @@ export function TrialLibrary({
     [rename, type] = useState("");
   async function manageGpu(
     a: ResidentCatalog[number],
-    action: "rename" | "export" | "trash" | "restore",
+    action: "rename" | "export" | "trash" | "restore" | "recover",
   ) {
     wait(true);
     note("");
@@ -87,6 +87,10 @@ export function TrialLibrary({
           op: "export",
         });
         note("已导出至 " + result.folder);
+      } else if (action === "recover") {
+        await residentRequest({...key,op:"recover"});
+        setGpu(await residentRequest<ResidentCatalog>({op:"catalog"}));
+        note("策略已校验，可进入研究。");
       } else {
         await residentRequest({
           ...key,
@@ -309,7 +313,12 @@ export function TrialLibrary({
             </div>
             <div className="cs-row">
               <Board cards={a.board} small />
-              {editing === a.id ? (
+              {a.pending ? (
+                <>
+                  <span>已保存策略，等待校验</span>
+                  <button disabled={busy || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>重新校验</button>
+                </>
+              ) : editing === a.id ? (
                 <>
                   <input
                     aria-label="研究新名称"

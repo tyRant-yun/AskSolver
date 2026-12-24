@@ -42,6 +42,8 @@ import { createHash, randomUUID } from "node:crypto";
 import {
   mkdir,
   stat,
+  lstat,
+  rename,
   readFile,
   writeFile,
   readdir,
@@ -468,8 +470,9 @@ export async function solveResidentFlop(
   directory: string,
   send?: ProgressSink,
   openSession?: (archive: string, manifest: string) => Promise<unknown>,
+  original?: z.infer<typeof originalRanges>,
 ) {
-  const result = await solveJob(install, raw, directory, send, openSession);
+  const result = await solveJob(install, raw, directory, send, openSession, undefined, original);
   if ("study" in result) throw Error("CUDA_INVALID_REPLY");
   return result;
 }
@@ -481,6 +484,7 @@ async function solveJob(
   send?: ProgressSink,
   openSession?: (archive: string, manifest: string) => Promise<unknown>,
   full?: FullLibrary,
+  original?: z.infer<typeof originalRanges>,
 ) {
   const plan = freezeResidentFlop(raw);
   send?.({ stage: "preflight", rounds: 0, limit: plan.rounds });
@@ -601,26 +605,18 @@ async function solveJob(
     );
   }
   const policy = receiptSchema.parse(r);
-  const opened = receiptSchema.parse(
-    openSession
-      ? await openSession(archive, r.manifestSha256)
-      : await call(
-          install,
-          plan.timeout,
-          "open",
-          archive,
-          "--manifest",
-          r.manifestSha256,
-        ),
-  );
-  if (
-    JSON.stringify(r) !== JSON.stringify(opened) ||
-    hash(await readFile(input)) !== r.inputSha256
-  )
-    throw Error("CUDA_REOPEN_FAILED");
-  await writeFile(join(directory, "receipt.json"), JSON.stringify(solved), {
-    flag: "wx",
-  });
+  await retainResidentCandidate(directory, policy);
+  try {
+    if (original)
+      await writeFile(join(directory, "ranges.json"), JSON.stringify(original), { flag: "wx" });
+    await finishResidentPublication(directory, policy.manifestSha256,
+      (archive, manifest) => openSession
+        ? openSession(archive, manifest)
+        : call(install, plan.timeout, "open", archive, "--manifest", manifest));
+  } catch(error) {
+    console.warn("GPU policy publication pending", error);
+    throw Error("CUDA_RLP_PENDING");
+  }
   send?.({ ...final, stage: "open" });
   return {
     receipt: policy,
@@ -640,6 +636,7 @@ const replay = z
   })
   .strict();
 const command = z.discriminatedUnion("op", [
+  z.object({op:z.literal("recover"),id:z.string().uuid(),manifest:digest}).strict(),
   z.object({op:z.literal("manage"), id:z.string().uuid(),manifest:digest,action:z.enum(["rename","trash","restore"]),name:z.string().trim().min(1).max(96).optional()}).strict(),
   z
     .object({
@@ -830,9 +827,9 @@ async function estimate(
   }
 }
 
-async function metadata(dir: string) {
+async function metadata(dir: string, file = "receipt.json") {
   const r = receiptSchema.parse(
-    JSON.parse(await readFile(join(dir, "receipt.json"), "utf8")),
+    JSON.parse(await readFile(join(dir, file), "utf8")),
   );
   const wire = await readFile(join(dir, "frozen.json"));
   if (r.inputSha256 !== hash(wire)) throw Error("CUDA_REOPEN_FAILED");
@@ -854,6 +851,45 @@ async function metadata(dir: string) {
   if ((input.format === cappedGame) !== !!input.raiseCaps)
     throw Error("CUDA_REOPEN_FAILED");
   return { r, input, wire };
+}
+// The worker's receipt and frozen input are durable before the first independent
+// reader opens the policy. Pending does not mean that the RLP has been published.
+export async function retainResidentCandidate(directory:string,raw:unknown) {
+  const policy = receiptSchema.parse(raw);
+  if (hash(await readFile(join(directory,"frozen.json"))) !== policy.inputSha256)
+    throw Error("CUDA_REOPEN_FAILED");
+  const archive = await lstat(join(directory,"policy.rlp"));
+  if (!archive.isFile() || archive.size === 0) throw Error("CUDA_REOPEN_FAILED");
+  const published = join(directory,"receipt.json"), pending = join(directory,"pending-receipt.json");
+  for (const file of [published,pending]) {
+    const existing = await lstat(file).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
+    if(existing) throw Error("CUDA_REOPEN_FAILED");
+  }
+  const temp = join(directory, "."+randomUUID()+".receipt.tmp");
+  try {
+    await writeFile(temp,JSON.stringify(policy),{flag:"wx",flush:true});
+    await rename(temp,pending);
+  } finally { await rm(temp,{force:true}); }
+}
+export async function finishResidentPublication(directory:string,manifest:string,reopen:(archive:string,digest:string)=>Promise<unknown>) {
+  const pending = join(directory,"pending-receipt.json"), published = join(directory,"receipt.json");
+  const {r} = await metadata(directory,"pending-receipt.json");
+  if(r.manifestSha256!==manifest)throw Error("CUDA_REOPEN_FAILED");
+  const archive=join(directory,"policy.rlp"), first=await lstat(archive);
+  if(!first.isFile() || !first.size)throw Error("CUDA_REOPEN_FAILED");
+  const opened=receiptSchema.parse(await reopen(archive,manifest));
+  const after=await lstat(archive);
+  if(!isDeepStrictEqual(r,opened)||!after.isFile()||
+     first.size!==after.size||first.mtimeMs!==after.mtimeMs||
+     hash(await readFile(join(directory,"frozen.json")))!==r.inputSha256||
+     !isDeepStrictEqual((await metadata(directory,"pending-receipt.json")).r,r))
+    throw Error("CUDA_REOPEN_FAILED");
+  // The API holds the resident operation lock; a pre-existing published receipt
+  // is a conflict, not permission to replace a different published identity.
+  if(await lstat(published).catch(e=>{if(e.code==="ENOENT")return undefined;throw e}))
+    throw Error("CUDA_REOPEN_FAILED");
+  await rename(pending,published);
+  return r;
 }
 // Only the frozen input can be reused across builds. Round trip it through
 // the current validator and reject any change to the original game.
@@ -908,10 +944,19 @@ async function catalog(folder: string, install: Installation) {
     )
       continue;
     try {
-      const { r, input } = await metadata(join(folder, entry.name));
-      const { mtimeMs } = await stat(join(folder, entry.name, "receipt.json"));
+      const dir = join(folder, entry.name);
+      let pending = false;
+      const {r,input} = await metadata(dir).catch(async error=>{
+        if(error.code !== "ENOENT") throw error;
+        pending=true;
+        return metadata(dir,"pending-receipt.json");
+      });
+      const { mtimeMs } = await stat(join(dir, pending ? "pending-receipt.json":"receipt.json"));
+      const policy = await lstat(join(dir,"policy.rlp"));
+      if(!policy.isFile() || !policy.size) throw Error("CUDA_REOPEN_FAILED");
       entries.push({
         id: entry.name,
+        pending,
         trash: await inRecycleBin(join(folder,entry.name),r.manifestSha256),
         saved: await readSaved(
           join(folder, entry.name),
@@ -1025,13 +1070,8 @@ export function residentApi(install: Installation, workspace: string, registerSt
           send
             ? (archive, manifest) => sessionFor(archive, manifest).ready
             : undefined,
+          cmd.originalRanges,
         );
-        if (cmd.originalRanges)
-          await writeFile(
-            join(folder, id, "ranges.json"),
-            JSON.stringify(cmd.originalRanges),
-            { flag: "wx" },
-          );
         // The workbench fetches the complete root through this same locked
         // handle. Avoid rehashing a multi-GB archive for a discarded page.
         if (send) return summary(id, result.receipt);
@@ -1040,6 +1080,18 @@ export function residentApi(install: Installation, workspace: string, registerSt
       await verifyInstall(install);
       const dir = join(folder, cmd.id),
         archive = join(dir, "policy.rlp");
+      if(cmd.op==="recover") {
+        const {r}=await metadata(dir,"pending-receipt.json");
+        if(r.manifestSha256!==cmd.manifest || await inRecycleBin(dir,cmd.manifest))
+          throw Error("CUDA_REOPEN_FAILED");
+        if(!canReadPolicy(install,r.buildSha256))throw Error("CUDA_ARCHIVE_OUTDATED");
+        checkStorage(r,r.averageStorage,r.gpu.state_bytes);
+        checkLayout(r.algorithm,r,r.gpu.state_bytes);
+        verifyTraining(r,{algorithm:r.algorithm,rounds:r.schedule?.limit??r.gpu.rounds,targetHalfPct:r.schedule?.targetHalfPct??undefined});
+        const recovered=await finishResidentPublication(dir,cmd.manifest,
+          (path,digest)=>call(install,600,"open",path,"--manifest",digest));
+        return summary(cmd.id,recovered);
+      }
       const { r, input } = await metadata(dir);
       if(r.manifestSha256!==cmd.manifest)throw Error("CUDA_REOPEN_FAILED");
       if(cmd.op==="manage")return await manageResident(dir,cmd,cmd.action,cmd.name);
