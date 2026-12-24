@@ -9,7 +9,7 @@ import { freezeResidentFlop, residentApi } from "../../runtime/engines/resident-
 import { mainlineModules, mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 
 const MiB=1024**2, hash=(s:string|Buffer)=>createHash("sha256").update(s).digest("hex");
-const manifest="a".repeat(64), menu={bet:"33%",raise:"@1:60%"};
+const menu={bet:"33%",raise:"@1:60%"};
 const request={profile:"resident-flop-cfr-plus/1",minBetCbb:100,vramCapBytes:1024*MiB,
   input:{caseId:"cancel-fixture",schemaVersion:8,pot:2000,stack:9000,board:["8h","7d","2c"],
   ranges:[{KdAc:1},{"3d4d":1}],streetMenus:{flop:[menu,menu],turn:[menu,menu],river:[menu,menu]},
