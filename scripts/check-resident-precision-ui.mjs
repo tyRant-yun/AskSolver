@@ -1,6 +1,7 @@
 // Isolated browser acceptance: exercises production UI, NEVER runs a CUDA worker.
 // Build the clean checkout with VITE_COMPACT_TRIAL=1 before running.
-import { execFileSync } from "node:child_process";
+import { promisify } from "node:util";
+import { execFile, execFileSync } from "node:child_process";
 import { once } from "node:events";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -130,17 +131,21 @@ try {
     "Passed: desktop /solver/real · coupled modes, both preflight receipts, stale reset and missing receipt. Fixture data; no solve.",
   );
   if (process.env.ASKSOLVER_SEAL_PR)
-    execFileSync(
-      process.execPath,
-      [
-        "scripts/product-delivery.mjs",
-        "seal",
-        process.env.ASKSOLVER_SEAL_PR,
-        base + "/solver/real",
-        "Production GPU settings show DCFR/E6M9 or CFR+/FP32; replayed fixture measurements; no solve",
-        "Reconfiguration clears prior precision results; unidentified receipts never inherit the chosen mode",
-      ],
-      { stdio: "inherit" },
+    console.log(
+      (
+        await promisify(execFile)(
+          process.execPath,
+          [
+            "scripts/product-delivery.mjs",
+            "seal",
+            process.env.ASKSOLVER_SEAL_PR,
+            base + "/solver/real",
+            "Production GPU settings show DCFR/E6M9 or CFR+/FP32; replayed fixture measurements; no solve",
+            "Reconfiguration clears prior precision results; unidentified receipts never inherit the chosen mode",
+          ],
+          { windowsHide: true },
+        )
+      ).stdout,
     );
 } finally {
   await browser?.close();
