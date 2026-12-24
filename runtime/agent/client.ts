@@ -22,7 +22,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "range.preview":
     "Check weighted preflop reach, board removal and physical hero compatibility. For threeBet, OOP 3-bets and IP calls. callBasis open is conditional on opening, all is out of 1326. Use threeBetBands for absolute percentile intervals: continueTopPct covers IP calls plus 4bets out of 1326, subtract 4bets per combo. Top bands are heuristic. For polar or conditional ranges use kind line: each seat starts with base, applies absolute overrides then steps. pct and rivalPct share each step's incoming mass, groups replace step defaults. Use trace to audit physical combos.",
   "solve.preview":
-    "Preflight an explicit two-player postflop CPU tree from a board and ranges. potBb and stackBb after preflop. One menu per remaining street, bet percentages and raise strings such as 2.5x or jam. Check summary, cost.blocked, memory, disk and effective quality target before submitting.",
+    "Preflight an explicit two-player postflop CPU tree from a board and ranges. potBb and stackBb after preflop. One menu per remaining street; up to 8 opening pot percentages per seat and 8 shared CPU raises, e.g. 60% of the pot after calling, 2.5x raise-to, or jam. This is a CPU syntax limit, not a resource or GPU guarantee. Check summary, cost.blocked, memory, disk and effective quality target before submitting.",
   "solve.submit":
     "Start one authorized baseline CPU solve using unchanged plan, previewId and intentId. requestId defaults to intentId. Poll job_get and read result.studyId and receipt.",
   "view.current":
@@ -39,7 +39,8 @@ export const descriptions: Record<ResearchOperation, string> = {
     'Inspect actions and evidence. From path [] append zero-based action indices and dealt cards, e.g. [0,0,"2c Set includeLedger:true when actual commitments, call cost, bet/raise fraction or remaining stack are needed.",0,0,"6s",2]. Check each menu. EV in bb, action amounts in cbb. Check lockReference.policy and encoding before preview. A decoded reference uses quantized archive values. Missing assessment, targetMet null/false or scoreSource "training" cannot establish convergence.',
   "combo.inspect":
     "Inspect a physical hand such as AsKd for seat 0 (OOP) or 1 (IP) at path [] or a descendant. A missing value is unknown.",
-  "range.lineage": "Trace the selected physical combo, hand class or entire seat from the same archive root through its actual action and deal prefixes. Distinguish own reach, joint share, blocked, missing and decoded support; no pre-root inference.",
+  "range.lineage":
+    "Trace the selected physical combo, hand class or entire seat from the same archive root through its actual action and deal prefixes. Distinguish own reach, joint share, blocked, missing and decoded support; no pre-root inference.",
   "range.report":
     "Report the range for seat 0 (OOP) or 1 (IP) at the study path, e.g. [1]. Distinguish reach weights from action probabilities (0 to 1). Optional hand, e.g. 87s, returns bounded card facts for that archived class only.",
   "node.compare":

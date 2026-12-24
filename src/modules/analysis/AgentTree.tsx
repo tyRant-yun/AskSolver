@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { normalizeCpuRaiseToken } from "../../../contracts/solver/cpu-menu";
 import {
   solvePlan,
   type SolvePlan,
@@ -35,12 +36,12 @@ function parseMenus(rows: Fields) {
   const split = (v: string) => (v.trim() ? v.trim().split(/\s*[,，]\s*/) : []);
   const bets = (v: string) =>
     split(v).map((t) =>
-      /^\d+(\.\d{1,2})?%?$/.test(t) ? Number(t.replace("%", "")) : NaN,
+      /^\d+(\.\d{1,2})?[%％]?$/.test(t) ? Number(t.replace(/[%％]$/, "")) : NaN,
     );
   return rows.map((row) => ({
     oopBetsPct: bets(row.oop),
     ipBetsPct: bets(row.ip),
-    raises: row.cap ? split(row.raises.toLowerCase()) : [],
+    raises: row.cap ? split(row.raises).map(normalizeCpuRaiseToken) : [],
     raiseCap: row.cap,
   }));
 }
@@ -160,7 +161,7 @@ function TreeEditor({
                     names[i] + " " + ["OOP 下注", "IP 下注", "加注尺度"][j]
                   }
                   disabled={busy || off}
-                  maxLength={80}
+                  maxLength={160}
                   rows={Math.max(1, Math.ceil(text.length / 8))}
                   spellCheck={false}
                   placeholder={
