@@ -1,3 +1,4 @@
+import { hasResidentJamAny, residentJamAny } from "../../../contracts/solver/resident-menus";
 import { openingPercentList } from "./opening-percent";
 import { z } from "zod";
 import { streetMenuSchema } from "../../../contracts/solver/general-postflop.ts";
@@ -191,12 +192,34 @@ export function sameStudyDraft(
 
 // A zero cap hides the previous size in the editor so the user can restore
 // it. Neither that size nor the editor's prefix is a legal engine action.
-export function solverStreetMenus(draft: typeof initialStudyDraft) {
-  const seats = (pair: typeof draft.streetMenus.flop) =>
-    pair.map((seat) => ({
-      bet: openingPercentList(seat.bet),
-      raise: /^@0:/.test(seat.raise) || /^@[1-4]:\s*$/.test(seat.raise) ? "" : seat.raise,
-    }));
+export function solverStreetMenus(draft: typeof initialStudyDraft, resident = false) {
+  const seats = (pair: typeof draft.streetMenus.flop) => {
+    const explicit = pair.some(s => hasResidentJamAny(s.bet) || hasResidentJamAny(s.raise));
+    if (!resident && explicit) throw Error("GPU 任意层全下（jam-any）不能用于其他引擎。");
+    return pair.map(({ bet, raise }) => {
+      let lowered = raise;
+      if (/^@0:/.test(raise)) {
+        // Reject ambiguous/depth-specific jams before hiding cached ordinary
+        // sizes. A hidden field in the editor is not permission to change a tree.
+        if (resident && raise.slice(3).split(/[,，]/).some(t =>
+          /jam|all-in/i.test(t) && t.trim() !== residentJamAny))
+          throw Error("CUDA_UNSUPPORTED_RAISE");
+        // The zero-cap editor retains disabled ordinary sizes for later editing.
+        // Preserve the cap for both seats when any seat opts in, as well as any
+        // independent jam; the worker must reject conflicting explicit caps.
+        lowered = explicit ? "@0:" + raise.slice(3).split(/[,，]/)
+          .map(t => t.trim()).filter(t => t === residentJamAny).join(",") : "";
+      } else if (!explicit && /^@[1-4]:\s*$/.test(raise)) {
+        lowered = "";
+      }
+      return {
+        bet: resident && hasResidentJamAny(bet)
+          ? bet.split(/[,，]/).map(t => openingPercentList(t.trim())).join(",")
+          : openingPercentList(bet),
+        raise: lowered,
+      };
+    });
+  };
   return {
     flop: seats(draft.streetMenus.flop),
     turn: seats(draft.streetMenus.turn),

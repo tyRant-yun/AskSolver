@@ -84,7 +84,16 @@ try {
     version: "v0.3.5",
     kind: "delta",
     bytes: 1510000,
-    notes: "改进研究工作台的更新提示。",
+    notes: "旧接口内容",
+    changes: [
+      "新增：支持研究中的新操作",
+      "修复：更新提示不会干扰编辑",
+      "体验：切换主题时布局更协调",
+      "性能：减少读回耗时",
+      "另一个用户可见的功能说明",
+      "<img src=x onerror=alert(1)>",
+      "https://example.com",
+    ],
     seen: false,
   };
   for (const [mode, size] of [
@@ -96,6 +105,17 @@ try {
     await push(page, fixture);
     const dialog = page.getByRole("dialog", { name: /发现新版本/ });
     await expect(dialog).toBeVisible();
+    await expect(dialog.locator(".as-update-changelog li")).toHaveCount(5);
+    await expect(
+      dialog.getByRole("heading", { name: "本次更新" }),
+    ).toBeVisible();
+    await expect(dialog.getByText("减少读回耗时")).toBeVisible();
+    await expect(
+      dialog.locator(".as-update-changelog img, .as-update-changelog a"),
+    ).toHaveCount(0);
+    await expect(
+      dialog.getByRole("button", { name: "立即更新" }),
+    ).toBeVisible();
     await expect(dialog.getByText("增量包 · 1.44 MiB")).toBeVisible();
     assert.equal(
       await page.evaluate(() => document.activeElement.tagName),
@@ -171,6 +191,22 @@ try {
   });
   await expect(page.getByText("完整包 · 60.65 MiB")).toBeVisible();
   await page.keyboard.press("Escape");
+  await push(page, {
+    version: "v0.3.8",
+    manual: true,
+    changes: ["<img src=x onerror=alert(1)>", "[invalid](https://example.com)"],
+  });
+  await expect(page.getByText("暂未提供本版更新说明。")).toBeVisible();
+  await expect(page.locator(".as-update-changelog")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await push(page, {
+    version: "v0.3.9",
+    manual: true,
+    notes: "旧版本提供的一条说明",
+  });
+  await expect(page.getByText("旧版本提供的一条说明")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
   await push(page, "clear-offer");
   await push(page, "没有可用更新。");
   await expect(
@@ -178,15 +214,13 @@ try {
   ).toBeVisible();
   // Exercise the actual anchor in Edge; intercept the exact external URL instead of contacting the site.
   const official = "https://tyrant-yun.github.io/AskSolver/";
-  await page
-    .context()
-    .route(official, (route) =>
-      route.fulfill({
-        status: 200,
-        contentType: "text/html",
-        body: "<title>Controlled website</title>",
-      }),
-    );
+  await page.context().route(official, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "text/html",
+      body: "<title>Controlled website</title>",
+    }),
+  );
   const brand = page.locator(".product-brand");
   await expect(brand).toHaveAttribute("href", official);
   const urlBefore = page.url();

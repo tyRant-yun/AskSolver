@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { Dialog } from "../../shared/ui";
@@ -12,6 +13,7 @@ type Grant = {
 };
 export function ResearchAccess() {
   const navigate = useNavigate();
+  const en = useProductLocale().locale === "en";
   const [open, show] = useState(false),
     [grant, set] = useState<Grant>(),
     [busy, wait] = useState(false),
@@ -58,14 +60,13 @@ export function ResearchAccess() {
           void change();
         }}
       >
-        AI 接入
+        {en ? "External AI (MCP)" : "外部 AI 接入（MCP）"}
       </button>
       {open && (
-        <Dialog title="本机 AI 接入" onClose={() => show(false)}>
+        <Dialog title={en ? "External AI access (MCP)" : "外部 AI 接入（MCP）"} onClose={() => show(false)}>
           <section className="rl-research-access" aria-busy={busy}>
             <p>
-              允许本机 Agent
-              读取解库。只连接可信客户端，外部模型可能收到你查询的私有范围和策略。
+              {en ? "Only for external clients such as Codex or Claude. Built-in AI does not need this permission. External models may receive the ranges and strategy you query." : "此授权只用于 Codex、Claude 等外部客户端。内置 AI 读取节点不需要开启；外部模型可能收到你查询的私有范围和策略。"}
             </p>
             <div role="group" aria-label="研究访问权限">
               {(["off", "read", "compute"] as const).map((scope) => (

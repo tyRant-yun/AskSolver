@@ -141,6 +141,49 @@ test(
     assert(!read.tools.some((tool) => tool.name === "experiment_submit"));
     assert.equal((await call()).isError, true);
     assert.equal(seen.length, 4);
+    grant("compute");
+    const splitPlan = {
+      kind: "solve",
+      name: "Per-seat CPU preflight",
+      board: ["2c", "7d", "Jh", "9s", "4c"],
+      ranges: { kind: "explicit", oop: "AA", ip: "KK" },
+      potBb: 10,
+      stackBb: 50,
+      mode: "full",
+      bits: 32,
+      threads: 1,
+      rounds: 2,
+      maxSeconds: 10,
+      audit: false,
+      targetPctPot: 0.5,
+      streets: [
+        {
+          oopBetsPct: [33],
+          ipBetsPct: [75],
+          raiseCap: 2,
+          oopRaises: [],
+          ipRaises: ["60%", "jam"],
+        },
+      ],
+    };
+    const viaCli = await cli(file, "solve.preview", splitPlan);
+    assert.equal(viaCli.code, 0);
+    const viaMcp = await client.callTool({
+      name: "solve_preview",
+      arguments: splitPlan,
+    });
+    assert.equal(viaMcp.isError, false);
+    assert.deepEqual(
+      seen.slice(-2),
+      [0, 1].map(() => ({ tool: "solve.preview", input: splitPlan })),
+    );
+    const invalid = {
+      ...splitPlan,
+      streets: [{ ...splitPlan.streets[0], raises: ["jam"] }],
+    };
+    assert.equal((await cli(file, "solve.preview", invalid)).code, 1);
+    assert.equal(seen.length, 6);
+    grant("read");
     const noInput = await cli(file, "capabilities.get");
     assert.equal(noInput.code, 0);
     assert.deepEqual(seen.at(-1), { tool: "capabilities.get", input: {} });

@@ -11,6 +11,8 @@ import type { HuAttribution } from "./HuAttributionView";
 import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import type { ResidentStudyView } from "../../../runtime/engines/resident-flop";
 import { comboHand } from "./workbench-data";
+import { NodeAvailability } from "./NodeAvailability";
+import { ResearchLock } from "./constraints/ResearchLock";
 import { residentResearchFocus } from "./resident-research-focus";
 import { actionLabel } from "./action-label";
 import { postflopActionLineReach } from "./postflop-line-reach";
@@ -160,7 +162,7 @@ export function ResidentStudy({
       reading.current = undefined;
       loading.current = false;
     };
-  }, [session.id]);
+  }, [session.id, session.manifest]);
   const view = data?.view,
     p = view?.position,
     path = data?.path ?? [];
@@ -242,6 +244,8 @@ export function ResidentStudy({
             </span>
           </div>
           <div className="hu-compact-actions resident-command-actions">
+            <NodeAvailability issue={error ? "read-error" : pending || !view ? "loading" : focus ? "panel" : view.evaluationState === "unsupported" ? "unsupported" : view.evaluationState === "invalid" ? "read-error" : "raw"} source={session} position={p ? { path, board:p.board, seat:player } : undefined}/>
+            <ResearchLock managed={false} pending={pending || !view} readError={!!error} convert={p && view?.evaluationState !== "unsupported" && !error ? {source:session,position:{path,board:p.board,seat:player}} : undefined} />
             <small
               className="resident-path-probability"
               title={[

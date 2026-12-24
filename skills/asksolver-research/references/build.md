@@ -25,6 +25,6 @@ range.preview 输入仅含 board、ranges 和可选 hero，格式见下方。ran
  "mode":"full","bits":32,"threads":4,"rounds":80,"maxSeconds":60,"targetPctPot":0.5,"audit":true}
 ```
 
-- 从当前街到河牌逐街恰好一项。各席下注数组用数字百分比，每席最多 8 档（0.01%–1000%，最多两位小数）。raises 双方共用，最多 8 档；百分比是跟注后底池的加注增量，倍数为加注至对方本街已投入额的倍数（大于 1 至 10）。这只是 CPU 输入上限，树资源仍须预检；并非 GPU 能力承诺。raiseCap 为 0 时传 []，启用时 1–4，支持倍数、百分数字符串或 jam。用 SPR 和问题选择尺寸，关注小注与极化等真实选择，避免无意义穷举。筹码截断可能合并尺度，以 node.inspect 为准。
+- 从当前街到河牌逐街恰好一项。各席下注数组用数字百分比，每席最多 8 档（0.01%–1000%，最多两位小数）。双方相同可用 raises；不同时须同时填 oopRaises 与 ipRaises（不能与 raises 混用），每席最多 8 档，空数组表示该席不开加注。例如 {"oopBetsPct":[33],"ipBetsPct":[75],"raiseCap":2,"oopRaises":["60%","jam"],"ipRaises":["2.5x"]}。百分比是跟注后底池的加注增量，倍数为加注至对方本街已投入额的倍数（大于 1 至 10）。这只是 CPU 输入上限，树资源仍须预检；并非 GPU 能力承诺。raiseCap 为 0 时传 []，启用时 1–4，支持倍数、百分数字符串或 jam。用 SPR 和问题选择尺寸，关注小注与极化等真实选择，避免无意义穷举。筹码截断可能合并尺度，以 node.inspect 为准。
 - mode 是档案存储 compact / standard / full，bits 为 16 或 32。需要保留原始策略、做精细组合对照或后续 Node Lock 时，预算允许优先 full 并开启 audit。standard/compact 在部分树上会量化河牌策略，最终以实际 encoding 和校验为准。预检通过不能保证写档校验通过。线程数不超机器上限与 32，训练 1–1000 轮，maxSeconds 为 1–600 秒。targetPctPot 是占底池百分数，取整到 cbb 后看 cost.targetCbb 和 effectiveTargetPctPot，过小可能变成 0。halfCbb / potBb 为实测底池百分数。收敛判断以实际回执为准。
 - 需调整时至少预检两个有意义的方案，列出变化、节点数、峰值内存 ram 与可用 room、预计档案 estimate 和临时峰值 disk，字节除以 2^20 得 MiB。估算会有偏差，应留出余量，不能把预计档案字节当作硬上限。检查 cost.blocked 为空及用户预算，再提交选中的那份预览。不得把删尺寸后的树说成原树。

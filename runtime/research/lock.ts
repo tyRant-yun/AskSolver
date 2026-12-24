@@ -176,7 +176,11 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
   >();
   let previewing: AbortController | undefined;
   const identity = (plan: Submit["plan"], frame?: string) =>
-    hash({ plan, source: cpu.lockSource, frame });
+    hash({
+      plan,
+      source: "kind" in plan ? cpu.solveSource : cpu.lockSource,
+      frame,
+    });
   function issue<P extends Submit["plan"]>(
     plan: P,
     frame?: string,
@@ -195,9 +199,14 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
     }
     return { plan, previewId, intentId };
   }
-  function check() {
+  function check(plan: Submit["plan"]) {
     if (!allowed())
       throw problem("INFORMATION_RESTRICTED", "当前不可使用研究服务");
+    if ("kind" in plan) {
+      if (!cpu.solveSource)
+        throw problem("SOLVE_UNAVAILABLE", "CPU 求解器尚未就绪");
+      return;
+    }
     if (!cpu.lockSource)
       throw problem("LOCK_UNAVAILABLE", "当前 CPU 模块未包含锁定求解器");
   }
@@ -206,7 +215,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
       throw problem("RESOURCE_LIMIT", "可用内存不足，请先释放内存");
   }
   async function preview(plan: LockPlan) {
-    check();
+    check(plan);
     if (previewing) throw problem("BUSY", "正在预览另一项约束");
     catalog.ensureWritable();
     if (plan.root.some((step, i) => plan.path[i] !== step))
@@ -215,7 +224,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
     const controller = (previewing = new AbortController());
     try {
       const result = await worker(cpu, plan, controller.signal);
-      check();
+      check(plan);
       const cost = result.cost as {
         estimatedBytes: number;
         estimatedArchiveBytes: number;
@@ -239,7 +248,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
     }
   }
   async function solvePreview(plan: SolvePlan) {
-    check();
+    check(plan);
     if (previewing || cpu.busy()) throw problem("BUSY", "已有预检或求解在运行");
     catalog.ensureWritable();
     const { frame, summary } = compileSolve(plan);
@@ -249,7 +258,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
         solveInput(plan, frame),
         controller.signal,
       );
-      check();
+      check(plan);
       controller.signal.throwIfAborted();
       const parsed = cpuCost.safeParse(event.plan);
       if (event.stage !== "planned" || !parsed.success)
@@ -266,8 +275,8 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
   const home = join(catalog.home, "experiments");
   const pending = (id: string) => resolve(catalog.library, id + ".rls");
   async function execute(input: Submit, jobId: string, signal: AbortSignal) {
-    check();
     const plan = input.plan;
+    check(plan);
     if ("kind" in plan) {
       const { frame } = compileSolve(plan);
       if (input.previewId !== identity(plan, frame))
@@ -275,7 +284,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
       const event = await cpu.research(solveInput(plan, frame), signal, {
         jobId,
         verify(raw) {
-          check();
+          check(plan);
           signal.throwIfAborted();
           return verifySolve(raw, plan);
         },
@@ -335,7 +344,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
       } finally {
         await reader.close();
       }
-      check();
+      check(plan);
       signal.throwIfAborted();
       if (!cpu.find(plan.studyId)) throw Error("参考研究已移除");
       const receipt = {
@@ -364,8 +373,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
       return receipt;
     } finally {
       release();
-      if (!catalog.ownsPublication(jobId))
-        rmSync(temp, { force: true });
+      if (!catalog.ownsPublication(jobId)) rmSync(temp, { force: true });
       rmSync(join(dir, "cancel"), { force: true });
       if (existsSync(dir)) rmdirSync(dir);
     }
@@ -398,7 +406,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
     jobs,
     submit(input: Submit) {
       return jobs.submit(input, () => {
-        check();
+        check(input.plan);
         catalog.ensureWritable();
         const item = issued.get(input.intentId);
         if (

@@ -160,3 +160,52 @@ test("one seat may have an empty raise menu: explicit cap is street-wide", () =>
   d.streetMenus.river[1].raise = "@0:2.5x";
   assert.equal(compactFrame(d).trimEnd().split("\n").at(-1), "0/4200/5000/-/-");
 });
+
+test("research per-seat CPU raises survive every street; shared, missing and mixed forms are not interchangeable", () => {
+  const asymmetric = {
+    oopBetsPct: [42],
+    ipBetsPct: [50],
+    raiseCap: 2,
+    oopRaises: ["60%", "jam"],
+    ipRaises: [] as string[],
+  };
+  const config: SolvePlan = {
+    ...plan,
+    board: board.slice(0, 3),
+    streets: [
+      asymmetric,
+      { ...asymmetric, oopRaises: [], ipRaises: ["2.1x"] },
+      planMenu,
+    ],
+  };
+  assert.equal(menuError(asymmetric), undefined);
+  assert.deepEqual(compileSolve(config).frame.trimEnd().split("\n").slice(7), [
+    "2/4200/5000/6000,jam/-",
+    "2/4200/5000/-/21000x",
+    frameMenu,
+  ]);
+  const { ipRaises: _, ...missing } = asymmetric;
+  for (const invalid of [
+    missing,
+    { ...asymmetric, raises: [] },
+    { ...asymmetric, raises: ["60%"] },
+  ]) {
+    assert.equal(
+      solvePlan.safeParse({ ...plan, streets: [invalid] }).success,
+      false,
+    );
+  }
+  for (const invalid of [
+    { ...asymmetric, raiseCap: 0 },
+    { ...asymmetric, oopRaises: [] },
+    { ...asymmetric, ipRaises: ["2x", "2.00x"] },
+    { ...asymmetric, ipRaises: ["2bb"] },
+    { ...asymmetric, ipRaises: ["1001%"] },
+    { ...asymmetric, oopBetsPct: [], ipBetsPct: [] },
+  ]) {
+    assert.ok(menuError(invalid));
+    assert.throws(() => compileSolve({ ...plan, streets: [invalid] }), {
+      code: "INVALID_INPUT",
+    });
+  }
+});

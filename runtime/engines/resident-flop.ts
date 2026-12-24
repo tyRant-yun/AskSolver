@@ -1,3 +1,5 @@
+import { assertSameReplayInput, replaySourceSummary } from "./resident-replay-source.ts";
+import { ResidentTrainingControl } from "./resident-training-cancel.ts";
 import { archiveReducedPolicy, finishReducedSave, recordReducedIntent, requestedReducedMode, reducedMode, type Mode } from "./resident-archive.ts";
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { PreflightTrace, preflightReply, remainingPreflightSeconds } from "./resident-preflight-diagnostics.ts";
@@ -375,6 +377,8 @@ async function runWorker(
             ? "CUDA_FULL_DISK"
             : reason === "gpu-out-of-memory"
               ? "CUDA_OVER_BUDGET"
+              : reason === "cancelled" && args[0] === "solve"
+                ? "CUDA_CANCELLED"
               : reason === "timeout"
                 ? "CUDA_TIMEOUT"
                 : "CUDA_WORKER_FAILED",
@@ -683,11 +687,12 @@ const replay = z
     rounds: positive.max(dcfrMaxRounds),
     profile: request.shape.profile,
     targetHalfPct: target.optional(),
-    maxSeconds: positive,
+    maxSeconds: positive.max(600).default(180),
     preflightSeconds: request.shape.preflightSeconds,
   })
   .strict();
 const command = z.discriminatedUnion("op", [
+  z.object({op:z.literal("cancel-training"),jobId:z.string().uuid()}).strict(),
   z.object({op:z.literal("recover"),id:z.string().uuid(),manifest:digest}).strict(),
   z.object({op:z.literal("manage"), id:z.string().uuid(),manifest:digest,action:z.enum(["rename","trash","restore"]),name:z.string().trim().min(1).max(96).optional()}).strict(),
   z
@@ -969,8 +974,11 @@ export async function finishResidentPublication(directory:string,manifest:string
 // Only the frozen input can be reused across builds. Round trip it through
 // the current validator and reject any change to the original game.
 async function replayInput(folder: string, params: z.infer<typeof replay>) {
-  const { r, input } = await metadata(join(folder, params.id));
+  const directory = join(folder, params.id);
+  const { r, input, wire } = await metadata(directory);
   if (r.manifestSha256 !== params.manifest || await inRecycleBin(join(folder,params.id),params.manifest)) throw Error("CUDA_REOPEN_FAILED");
+  const archived = receiptSchema.parse(await replaySourceSummary(join(directory, "policy.rlp"), params.manifest, wire));
+  if (!isDeepStrictEqual(archived, r)) throw Error("CUDA_REOPEN_FAILED");
   const { minBet, board, pot, stack, ranges } = input;
   const restored = request.parse({
     profile: params.profile,
@@ -992,8 +1000,9 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
       },
     },
   });
-  if (freezeResidentFlop(restored).inputSha256 !== r.inputSha256)
-    throw Error("CUDA_REOPEN_FAILED");
+  // Source bytes and manifest stay immutable; a new solve freezes canonical
+  // bytes under its own digest and receives a new independent receipt.
+  assertSameReplayInput(wire, freezeResidentFlop(restored).wire);
   return restored;
 }
 // Previously shipped v0.3.3 can authenticate these exact producers. This is
@@ -1101,6 +1110,7 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 
 // RLP remains immutable. The optional fixed-policy study has its own receipt.
 export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>, library?:FullLibrary) {
+  const training = new ResidentTrainingControl();
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
   const pages = new Map<string, ResidentPage>();
@@ -1129,11 +1139,13 @@ export function residentApi(install: Installation, workspace: string, registerSt
     planSignal?: AbortSignal,
   ) => {
     const cmd = command.parse(raw);
+    if (cmd.op === "cancel-training") return training.cancel(cmd.jobId);
     if (cmd.op === "catalog") return catalog(folder, install);
     if (!install.sourceCommit) throw Error("CUDA_ARCHIVE_OUTDATED");
     if (busy) throw Error("CUDA_BUSY");
     busy = true;
     let locked = true;
+    let trainingId: string | undefined;
     try {
       if (cmd.op === "plan" || cmd.op === "solve") {
         const current =
@@ -1163,6 +1175,12 @@ export function residentApi(install: Installation, workspace: string, registerSt
         reader?.close();
         const id = randomUUID();
         await mkdir(folder, { recursive: true });
+        if (send) {
+          const stream = send;
+          trainingId = id;
+          training.begin(id, full ? join(full.catalog.home, "jobs", id) : join(folder, id));
+          send = progress => stream(training.progress(id, progress));
+        }
         if(full){
           const job=join(full.catalog.home,"jobs",id);
           const release=full.acquire(job);
@@ -1185,11 +1203,12 @@ export function residentApi(install: Installation, workspace: string, registerSt
             } finally {release();}
           }
         }
+        const report = send;
         const result = await solveResidentFlop(
           install,
           current,
           join(folder, id),
-          reduced && send ? p => { if (p.stage !== "open") send(p); } : send,
+          reduced && report ? p => { if (p.stage !== "open") report(p); } : report,
           send
             ? (archive, manifest) => sessionFor(archive, manifest).ready
             : undefined,
@@ -1354,8 +1373,10 @@ export function residentApi(install: Installation, workspace: string, registerSt
             encodeReducedPolicy(host, dir, cmd.manifest, out, mode, cancel, send));
         }
         await prepareEvaluation(host, dir, r, send);
-        await registerStudy?.(dir);
-        return { id: cmd.id, manifest: cmd.manifest };
+        const key = await registerStudy?.(dir);
+        // An RLP's digest is not the identity of its independently registered Full study.
+        return { id: cmd.id, manifest: cmd.manifest,
+          ...(typeof key === "string" && /^study-[0-9a-f]{64}$/.test(key) ? {study: key.slice(6)} : {}) };
       }
       const key = JSON.stringify(cmd.path);
       const position = await readResidentPosition(input, cmd.path, async (path) => {
@@ -1445,6 +1466,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
       }
       return { ...result, position: withResidentEquity(position, equity) };
     } finally {
+      if (trainingId) training.finish(trainingId);
       if (locked) busy = false;
     }
   };

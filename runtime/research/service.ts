@@ -36,7 +36,7 @@ export function researchService(
   const evidence = viewEvidence(read);
   let locks: ReturnType<typeof lockService> | undefined;
   let recoveryFailed = false;
-  if (cpu?.lockSource) {
+  if (cpu?.solveSource) {
     try {
       locks = lockService(cpu, allowed);
     } catch {
@@ -91,6 +91,7 @@ export function researchService(
                   engine: "compact-cpu",
                   amount: "bb",
                   bet: "percent of pot",
+                  raises: "shared raises or both oopRaises and ipRaises; % after calling, x raise-to, jam",
                   maxSeconds: 600,
                   maxRounds: 1000,
                   threads: cpu?.threadLimit,
@@ -98,13 +99,10 @@ export function researchService(
               : null,
           operations: [
             ...readOperations,
-            ...(compute && locks
-              ? Object.keys(operations).filter(
-                  (k) => !readOperations.has(k as ResearchOperation),
-                )
-              : []),
+            ...(compute && locks ? ["solve.preview", "solve.submit", "job.get", "job.list", "job.cancel"] : []),
+            ...(compute && locks && cpu?.lockSource ? ["constraint.preview", "experiment.submit"] : []),
           ],
-          lock: locks
+          lock: locks && compute && cpu?.lockSource
             ? {
                 street: "river",
                 source:
@@ -363,8 +361,9 @@ export function researchService(
         "RECOVERY_FAILED",
         "实验记录无法恢复，已暂停计算。请保留原记录并检查磁盘或备份。",
       );
-    if (!locks)
+    if ((tool === "constraint.preview" || tool === "experiment.submit") && !cpu?.lockSource)
       throw problem("LOCK_UNAVAILABLE", "未安装支持 Node Lock 的 CPU 模块");
+    if (!locks) throw problem("SOLVE_UNAVAILABLE", "未安装或未就绪的 CPU 求解器");
     switch (tool) {
       case "solve.preview":
         return locks.solvePreview(parse(tool));
@@ -404,7 +403,7 @@ export function researchService(
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
+        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)

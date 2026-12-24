@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import "./desktop-updates.css";
+import { updateNotes } from "./desktop-update-notes";
 
 type Host = {
   postMessage(message: string): void;
@@ -18,7 +19,7 @@ type Offer = {
   version: string;
   kind?: "delta" | "full";
   bytes?: number;
-  notes?: string;
+  changes?: string[];
   manual?: boolean;
   seen?: boolean;
 };
@@ -54,10 +55,10 @@ function decode(message: string): Offer | undefined {
         value.bytes > 0
           ? value.bytes
           : undefined,
-      notes:
-        "notes" in value && typeof value.notes === "string"
-          ? value.notes.slice(0, 160)
-          : undefined,
+      changes: updateNotes(
+        "changes" in value ? value.changes : undefined,
+        "notes" in value ? value.notes : undefined,
+      ),
       seen: "seen" in value && value.seen === true,
       manual: "manual" in value && value.manual === true,
     };
@@ -220,7 +221,33 @@ export function DesktopUpdates() {
           <h2 id="as-update-title">
             发现新版本 <span>{offer.version}</span>
           </h2>
-          {offer.notes && <p className="as-update-notes">{offer.notes}</p>}
+          {!!offer.changes?.length && (
+            <div className="as-update-changelog">
+              <h3>本次更新</h3>
+              <ul>
+                {offer.changes.map((note) => {
+                  const match = /^(新增|修复|体验|性能)[：:]\s*(.+)$/.exec(
+                    note,
+                  );
+                  return (
+                    <li key={note}>
+                      {match ? (
+                        <>
+                          <b>{match[1]}</b>
+                          {match[2]}
+                        </>
+                      ) : (
+                        note
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {!offer.changes?.length && (
+            <p className="as-update-no-notes">暂未提供本版更新说明。</p>
+          )}
           <p id="as-update-hint">
             现在下载，下次启动时更新。当前工作不会中断。
           </p>

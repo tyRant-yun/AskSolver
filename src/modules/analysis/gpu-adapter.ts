@@ -78,6 +78,7 @@ const failures: Record<string, string> = {
   CUDA_FULL_POLICY_RETAINED: "Full 保存失败，但冻结策略已保留。请在研究库恢复策略，再生成完整研究，无需重新训练。",
   CUDA_FULL_QUARANTINED: "训练结果的设备或文件校验未通过。候选文件已隔离，不会被当作有效研究。",
   CUDA_RECOVERY_INVALID: "恢复记录与原始输入或文件不匹配，文件已保留，未登记。",
+  CUDA_CANCEL_MARKER_FAILED: "未能提交取消请求，求解仍可能在运行。请检查工作区写入权限后重试。",
   CUDA_CANCELLED: "GPU 求解已取消，未登记有效研究。",
   CUDA_SAVE_TIMEOUT: "训练结束后的保存阶段超时，没有可验证的恢复回执。",
   CUDA_RECOVERY_TIMEOUT: "保存失败后的恢复阶段超时，没有可验证的恢复回执。",
@@ -109,8 +110,9 @@ const failures: Record<string, string> = {
     "显存不足，未转 CPU。请关闭占显存的应用、提高预算或手动缩小行动树。",
   CUDA_TIMEOUT: "超出时间上限，请调整时间或轮数。",
   CUDA_BUSY: "本地 GPU 正在处理其他请求，请稍后重试。",
+  CUDA_UNSUPPORTED_BET: "GPU 下注可填 0.01%–1000% 或全下，每席每街最多 8 档且不能重复。",
   CUDA_UNSUPPORTED_RAISE:
-    "同街双方请使用相同的加注上限（0–4 次），尺度可填 60% 或 2.5x。GPU 不支持按深度指定尺度或全下。",
+    "同街双方普通加注上限须一致（0–4 次）；可填 60%、2.5x。要在该席位的任意合法加注层提供全下，请选 GPU 全下（jam-any）；不支持仅第 N 次全下。",
   CUDA_AVERAGE_STORAGE_UNAVAILABLE:
     "当前 GPU 工作进程不支持河牌均策半宽，未开始求解。",
   CUDA_AVERAGE_STORAGE_MISMATCH:
@@ -164,7 +166,7 @@ export function residentSettings(
       pot: potCbb,
       stack: stackCbb,
       ranges,
-      streetMenus: solverStreetMenus(draft),
+      streetMenus: solverStreetMenus(draft, true),
       locks: [],
       limits: {
         maxSeconds: Number(draft.maxSeconds),
@@ -184,8 +186,10 @@ export function gpuRequest(
   dcfr: boolean,
   goal: string,
   preflightSeconds: number,
+  replaySeconds = 180,
 ) {
   if (!Number.isInteger(preflightSeconds) || preflightSeconds<1 || preflightSeconds>600) throw Error("预检时限应在 1–600 秒之间。");
+  if (source && (!Number.isInteger(replaySeconds) || replaySeconds<1 || replaySeconds>600)) throw Error("求解时限应在 1–600 秒之间。");
   return source
     ? {
         id: source.id,
@@ -194,7 +198,7 @@ export function gpuRequest(
         vramCapBytes: Number(cap) * 1048576,
         ...(goal ? { targetHalfPct: Number(goal) } : {}),
         profile: dcfr ? "resident-flop-dcfr/1" : "resident-flop-cfr-plus/1",
-        maxSeconds: 180,
+        maxSeconds: replaySeconds,
         preflightSeconds,
       }
     : {...residentSettings(draft, Number(rounds), Number(cap), dcfr, goal),preflightSeconds};

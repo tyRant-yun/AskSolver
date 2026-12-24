@@ -1,7 +1,8 @@
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { normalizeCpuRaiseToken } from "../../../contracts/solver/cpu-menu";
 import {
   solvePlan,
+  seatRaises,
   type SolvePlan,
 } from "../../../contracts/research-solve.ts";
 import { Board } from "../../shared/ui";
@@ -26,7 +27,8 @@ function fields(streets: SolvePlan["streets"]) {
   return streets.map((s) => ({
     oop: s.oopBetsPct.join(", "),
     ip: s.ipBetsPct.join(", "),
-    raises: s.raises.join(", "),
+    oopRaises: seatRaises(s)[0].join(", "),
+    ipRaises: seatRaises(s)[1].join(", "),
     cap: s.raiseCap,
   }));
 }
@@ -41,7 +43,8 @@ function parseMenus(rows: Fields) {
   return rows.map((row) => ({
     oopBetsPct: bets(row.oop),
     ipBetsPct: bets(row.ip),
-    raises: row.cap ? split(row.raises).map(normalizeCpuRaiseToken) : [],
+    oopRaises: row.cap ? split(row.oopRaises).map(normalizeCpuRaiseToken) : [],
+    ipRaises: row.cap ? split(row.ipRaises).map(normalizeCpuRaiseToken) : [],
     raiseCap: row.cap,
   }));
 }
@@ -142,38 +145,47 @@ function TreeEditor({
       </div>
       <div className="rl-tree-row rl-tutor-muted" aria-hidden="true">
         <span>街道</span>
-        <span>OOP %</span>
-        <span>IP %</span>
-        <span>双方加注</span>
+        <span>OOP</span>
+        <span>IP</span>
         <span>上限</span>
       </div>
       {rows.map((row, i) => (
         <div key={i}>
           <div className="rl-tree-row">
-            <strong>{names[i]}</strong>
-            {(["oop", "ip", "raises"] as const).map((field, j) => {
-              const off = field === "raises" && !row.cap;
-              const text = off ? "" : row[field];
-              return (
-                <textarea
-                  key={field}
-                  aria-label={
-                    names[i] + " " + ["OOP 下注", "IP 下注", "加注尺度"][j]
-                  }
-                  disabled={busy || off}
-                  maxLength={160}
-                  rows={Math.max(1, Math.ceil(text.length / 8))}
-                  spellCheck={false}
-                  placeholder={
-                    off ? "关闭" : field === "raises" ? "2.5x" : "过牌"
-                  }
-                  value={text}
-                  onChange={(e) =>
-                    change(i, { [field]: e.currentTarget.value })
-                  }
-                />
-              );
-            })}
+            <strong>
+              {names[i]}
+              <small>下注 %</small>
+            </strong>
+            {(["oop", "ip", "oopRaises", "ipRaises"] as const).map(
+              (field, j) => {
+                const isRaise = field === "oopRaises" || field === "ipRaises";
+                const off = isRaise && !row.cap;
+                const text = off ? "" : row[field];
+                return (
+                  <Fragment key={field}>
+                    {field === "oopRaises" && (
+                      <span className="rl-tree-raise-label">加注</span>
+                    )}
+                    <textarea
+                      aria-label={
+                        names[i] +
+                        " " +
+                        ["OOP 下注", "IP 下注", "OOP 加注", "IP 加注"][j]
+                      }
+                      disabled={busy || off}
+                      maxLength={160}
+                      rows={Math.max(1, Math.ceil(text.length / 8))}
+                      spellCheck={false}
+                      placeholder={off ? "关闭" : isRaise ? "不加注" : "过牌"}
+                      value={text}
+                      onChange={(e) =>
+                        change(i, { [field]: e.currentTarget.value })
+                      }
+                    />
+                  </Fragment>
+                );
+              },
+            )}
             <select
               aria-label={names[i] + " 加注上限"}
               disabled={busy}
@@ -182,7 +194,9 @@ function TreeEditor({
                 const cap = Number(e.currentTarget.value);
                 change(i, {
                   cap,
-                  raises: cap && !row.raises ? "2.5x" : row.raises,
+                  ...(cap && !row.oopRaises && !row.ipRaises
+                    ? { oopRaises: "2.5x", ipRaises: "2.5x" }
+                    : {}),
                 });
               }}
             >
@@ -204,8 +218,8 @@ function TreeEditor({
         <div role="alert">街数与公共牌不符，请选推荐档补齐。</div>
       )}
       <div className="rl-tutor-muted">
-        首注填底池百分数，留空只过牌。加注可填 2.5x、60% 或
-        jam，逗号分隔。上限不含首注。
+        首注填底池百分数；加注填加到倍数（2.5x）、跟注后底池比例（60%）或
+        jam。各席独立，留空不提供该动作。上限不含首注。
       </div>
       {review && (
         <>

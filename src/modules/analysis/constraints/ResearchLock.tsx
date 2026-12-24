@@ -1,3 +1,8 @@
+import { useProductLocale } from "../../../i18n/product-locale";
+import { ConvertPolicy } from "../NodeAvailability";
+import type { SourcePosition } from "../resident-archive-route";
+import type { ResidentKey } from "../gpu-adapter";
+import { lockBlock, lockReasons } from "../node-availability";
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import type { ArchivedStudyView } from "../../../../contracts/solver/offline-turn-source";
@@ -231,21 +236,24 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
   </div>;
 }
 
-export function ResearchLock({ view }: Props) {
+export function ResearchLock({ view, managed, pending = false, readError = false, convert }: { view?: ArchivedStudyView; managed:boolean; pending?:boolean; readError?:boolean; convert?:{source:ResidentKey;position:SourcePosition} }) {
+  const [writing,setWriting] = useState(false);
+  const en = useProductLocale().locale === "en";
   const [host, setHost] = useState<Element | null>(null);
-  const key = "riverline.research.lock.v1:" + view.identity + ":" + JSON.stringify(view.study.path);
-  const reason = view.publicBoard.length !== 5 || view.kind !== "decision"
-    ? "请在河牌决策节点使用节点锁定" : view.study.actions.length < 2
-      ? "强制动作不能锁定" : view.study.absoluteReach <= 0 ? "锁点不可达" : "";
+  const key = "riverline.research.lock.v1:" + view?.identity + ":" + JSON.stringify(view?.study.path);
+  const block = lockBlock(view, managed, pending, readError);
+  const reason = block && lockReasons[block][en ? 1 : 0];
   return <>
-    <button type="button" aria-haspopup="dialog" disabled={!!reason}
+    <button type="button" aria-haspopup="dialog"
       title={reason || "节点锁定 · Node Lock"}
       onClick={event => setHost(event.currentTarget.closest(".riverline-study") ?? document.body)}>
-      <Icon name="sliders" size={15} />节点锁定
+      <Icon name="sliders" size={15} />{en ? "Node Lock" : "节点锁定"}
     </button>
-    {host && !reason && createPortal(
-      <Dialog title="节点锁定 · Node Lock" onClose={() => setHost(null)}>
-        <Experiment key={key + JSON.stringify(view.study.lockReference)} view={view} storageKey={key} />
+    {host && createPortal(
+      <Dialog title={en ? "Node Lock" : "节点锁定 · Node Lock"} onClose={() => {if(!writing) setHost(null);}}>
+        {view && !reason ? <Experiment key={key + JSON.stringify(view.study.lockReference)} view={view} storageKey={key} /> : <section className="resident-tools"><p role="status">{reason}</p>
+          {block === "unmanaged" && convert && <ConvertPolicy {...convert} managedOnly onWriting={setWriting} />}
+        </section>}
       </Dialog>, host)}
   </>;
 }

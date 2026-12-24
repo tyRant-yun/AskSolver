@@ -470,6 +470,7 @@ export function compactTrial(config: TrialPin, data: string) {
       };
     },
     host,
+    solveSource: pin, // verified manifest and native CPU handshake above
     lockSource: dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined,
     catalog,
     busy: () => active,

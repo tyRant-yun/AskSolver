@@ -7,6 +7,8 @@ export type ResidentProgress = {
   limit: number;
   nodes?: number;
   reachedTarget?: boolean;
+  jobId?: string;
+  canCancelTraining?: boolean;
 };
 export type ProgressSink = (progress: ResidentProgress) => void;
 
@@ -20,6 +22,24 @@ import os, sys, threading
 sys.argv.pop(0)
 sys.path.insert(0, os.path.dirname(sys.argv[0]))
 import worker
+
+# The worker normally checks the same marker during save and recovery too.
+# Fence the marker in this process, not just in the UI: stdout/stderr and
+# the HTTP cancel request can arrive in either order at the last checkpoint.
+trained = threading.Event()
+phase_gate = threading.Lock()
+execute = worker.execute
+class TrainingMarker:
+    def __init__(self, marker):
+        self.marker = marker
+    def exists(self):
+        with phase_gate:
+            return not trained.is_set() and self.marker.exists()
+def controlled(args, cleanup):
+    if args.cmd == "solve" and args.cancel is not None:
+        args.cancel = TrainingMarker(args.cancel)
+    return execute(args, cleanup)
+worker.execute = controlled
 
 run = worker.run_checkpoints
 
@@ -37,6 +57,8 @@ def observed(solver, schedule, target):
     thread.start()
     try:
         curve, reason = run(solver, schedule, target)
+        with phase_gate:
+            trained.set()
     finally:
         done.set()
         thread.join()

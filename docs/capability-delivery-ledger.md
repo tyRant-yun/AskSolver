@@ -1,0 +1,25 @@
+# 能力对照与研究交付台账
+
+先问“**哪个入口，在什么输入下，调用哪个实际 worker，能拿什么证据证明**”，再说“支持”。Core 上实现了、产品 main 已集成、用户下载的版本能用，是三个不同结论。本表是跨层声明的入口，不取代运行时的 admission、版本清单、原始测量或发布验收。
+
+- [能力清单](../contracts/delivery/capabilities.json)：按功能 ID 分开 GUI / Agent、CPU / GPU、原始 RLP / 有身份的 Study。每行含产品入口、worker 和 Study 来源、合同、具名回归、证据、能力边界、负责人角色和下一步。`research` 仅表示有可追溯的研究或契约问题；`unsupported` 是特定入口不支持；`integrated` 是源码/产品接入证据；`released` 必须写明覆盖范围、准确产品 SHA 和正式 tag。旧版支持不等于新 pin 已发版。
+- [研究交付台账](../contracts/delivery/research-ledger.json)：按独立成果而非分支数量登记。每个检查点绑定仓库、完整 commit、该提交里存在的文件及恢复范围。covered 不要求原提交是 main 祖先；partial 不代表全部优化保留；local-object 不是跨机备份。当前登记的是 12/24 审计涉及的一组高风险边界，不宣称覆盖所有源码。
+- 对照当前发布包时，[产品版本证据](current-status.md) 和 [正式发布门禁](windows-release-updates.md) 才能回答用户装到什么。实际包的 CPU 可执行文件与共享 Study reader 可能来自不同 Core 提交。不能只看组件快照，不能把 E6M9、老版 river FP16 与存档压缩混为一谈。
+
+## 每次改动怎么用
+
+1. 找到受影响的能力行。新入口、不同格式或新后端只支持部分功能时，分行记，不扩写旧能力。改 worker pin 后复核来源、影响到的合同/测试，更新 reviewedPins；不要仅复制新 SHA。更新后将 PR 或不可变源证据关联到验收项，写清通过范围和仍不支持什么。对应变更尚在开发中时，不提前标记已集成。
+2. 运行 `node --test tests/solver/capability-ledger.test.mjs`。它会核对 JSON pin、实际规则/运行时 pin、回归入口和不可变证据格式，并拒绝无回归的“已接入”、无 tag 的“已发布”。该门禁不联网，**不等同于执行行为回归**。用 `node scripts/check-capability-ledger.mjs --changed BASE_SHA HEAD_SHA` 输出受涉及文件影响、需要人工复核的能力（两个完整提交 SHA）；不因只动注释就重测大树。
+3. 阶段收口或清理分支前运行 `node scripts/check-capability-ledger.mjs --history <Core目录> <Bot目录>`。它逐条用 Git 对象验证 commit:path，检查声称在 main 历史中的提交、核对历史发布 tag 的目标。临时离线或浅克隆缺对象也会失败；先在持有完整来源的工作区验证。它不切换分支，不推送、不删除。要恢复单个文件，可在指定仓库执行 `git show <完整提交>:<文件路径>`。local-object 在跨机前还需持久 ref/bundle 和另机恢复检查；此检查不保证远端长期保留。
+4. 有真实打包候选时运行 `node scripts/check-capability-ledger.mjs --payload <解包的产品根目录>`，复用现有包装/对应源码证据检查。不得以此替代 UI 实际操作、GPU/CPU 行为回读、签名升级与回滚、正式发布证明。没有验证结果不升级状态。
+
+## 值得重点复查的两个反例
+
+- CPU Full 的分阶段计时进入历史，但两种拷贝/暂存优化后来撤回；`git branch --contains` 不能证明当前更快。恢复或宣称性能收益前要有同规模比较及输出一致性。
+- 清理遗留的 profiling stash 时，暂停证据位于未跟踪文件的第三父对象，不在 stash 根。在丢弃引用前用台账中的精确对象验证内容，不能只写“在 stash 里”。
+
+## Stage 2 acceptance boundaries
+
+The mandatory positive Product gate now includes the capability ledger plus cross-platform cancellation/replay, explicit jam, independent CPU raise and Study/node availability contracts; the original 30 anchors remain. Windows-specific launcher verification and pinned Core legal-action verification are separate targeted gates, not skipped mandatory tests. The latter uses the exact Core Git object, and does not start training.
+
+Only a compatible RLP converted into a receipt-bound Study is available for coach context; raw RLP direct reads are unsupported. Explicit GPU jam-any is not a depth-specific jam. Node Lock is exposed only for eligible managed river decisions, while normal CPU solve does not depend on the optional lock service. Linux is an opt-in research worker (WSL x86_64 tested); macOS is not enabled. A successful local capability check is not evidence of a packaged release.

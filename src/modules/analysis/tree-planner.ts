@@ -1,8 +1,8 @@
 import {
-  encodeCpuMenu,
-  cpuRaiseCapLimit,
-} from "../../../contracts/solver/cpu-menu.ts";
-import type { SolvePlan } from "../../../contracts/research-solve.ts";
+  researchMenuError,
+  seatRaises,
+  type SolvePlan,
+} from "../../../contracts/research-solve.ts";
 import { modelRanges } from "../../../runtime/research/model-ranges.ts";
 import { classifyCombo, madeLabels } from "./hand-classification.ts";
 import { weightedCombos } from "./range-builder-model.ts";
@@ -190,7 +190,7 @@ type Context = ReturnType<typeof context>;
 function propose(ctx: Context, tier: Tier) {
   const { sides, kind, lead, small, pressure, remaining, pot, stack, spr } =
     ctx;
-  const streets: Street[] = [];
+  const streets: Extract<Street, { raises: string[] }>[] = [];
   let routePot = pot,
     behind = stack;
   for (let i = 0; i < remaining; i++) {
@@ -296,33 +296,7 @@ function propose(ctx: Context, tier: Tier) {
 
 // Keep editable values within compactFrame's exact grammar before asking the
 // server to preflight. The engine remains authoritative for reachable actions.
-export function menuError(menu: Street) {
-  for (const [i, bets] of [menu.oopBetsPct, menu.ipBetsPct].entries()) {
-    try {
-      encodeCpuMenu(bets.map((n) => n + "%").join(","), false);
-    } catch (error) {
-      return (
-        seats[i] +
-        " 下注：" +
-        (error instanceof Error ? error.message : String(error))
-      );
-    }
-  }
-  if (
-    !Number.isInteger(menu.raiseCap) ||
-    menu.raiseCap < 0 ||
-    menu.raiseCap > cpuRaiseCapLimit ||
-    menu.raiseCap > 0 !== menu.raises.length > 0
-  )
-    return "请填写加注尺度，或将加注上限设为 0 并清空尺度。";
-  if (menu.raiseCap && !menu.oopBetsPct.length && !menu.ipBetsPct.length)
-    return "双方都不下注时请关闭加注。";
-  try {
-    encodeCpuMenu(menu.raises.join(","), true);
-  } catch (error) {
-    return "加注：" + (error instanceof Error ? error.message : String(error));
-  }
-}
+export const menuError = researchMenuError;
 
 function review(ctx: Context, streets: Street[]) {
   const { remaining, pot, stack } = ctx;
@@ -343,7 +317,9 @@ function review(ctx: Context, streets: Street[]) {
       warnings.push(name + " · " + issue);
       continue;
     }
-    const { oopBetsPct, ipBetsPct, raises, raiseCap } = menu;
+    const { oopBetsPct, ipBetsPct, raiseCap } = menu;
+    const [oopRaises, ipRaises] = seatRaises(menu);
+    const raises = [...oopRaises, ...ipRaises];
     const bets = [...oopBetsPct, ...ipBetsPct];
     const sizes = [...new Set(bets)].sort((a, b) => a - b);
     const missing = !oopBetsPct.length ? "OOP" : !ipBetsPct.length ? "IP" : "";
@@ -381,9 +357,14 @@ function review(ctx: Context, streets: Street[]) {
     if (raises.some((r) => r.endsWith("x") && Number(r.slice(0, -1)) < 2))
       warnings.push(name + "首次加注不足 2 倍，可能触发最小加注限制。");
     // Abstract bet/call lines including repeated raises, before stack truncation.
-    let choices = 1;
-    for (let j = 0; j < raiseCap; j++) choices = 1 + raises.length * choices;
-    branches *= 1 + bets.length * choices;
+    let oopReply = 1,
+      ipReply = 1;
+    for (let j = 0; j < raiseCap; j++)
+      [oopReply, ipReply] = [
+        1 + oopRaises.length * ipReply,
+        1 + ipRaises.length * oopReply,
+      ];
+    branches *= 1 + oopBetsPct.length * ipReply + ipBetsPct.length * oopReply;
     if (!behind) continue;
     if (
       sizes.length > 1 &&
@@ -399,8 +380,13 @@ function review(ctx: Context, streets: Street[]) {
     );
     const bet = Math.min(behind, chips(routePot, pct));
     route.push(pct + "%");
-    if (i === 0 && raises.length && min > 0 && min < stack) {
-      const r = raises[0],
+    // Example only a reply to a seat actually offering the selected first bet.
+    const replies = [
+      ...(oopBetsPct.includes(sizes[0]) ? ipRaises : []),
+      ...(ipBetsPct.includes(sizes[0]) ? oopRaises : []),
+    ];
+    if (i === 0 && replies.length && min > 0 && min < stack) {
+      const r = replies[0],
         amount = Number(r.slice(0, -1));
       const to = Math.min(
         stack,
