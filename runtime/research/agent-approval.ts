@@ -28,9 +28,11 @@ type Submit = (
   op: "job.get" | "job.cancel" | "solve.submit" | "experiment.submit",
   input: unknown,
 ) => Promise<ResearchReply>;
-function state(reply: ResearchReply): TaskState {
+function state(reply: ResearchReply, expectedJobId?: string): TaskState {
   if (!reply.ok) throw Error(reply.message);
   const j = job.parse(reply.data);
+  if (expectedJobId !== undefined && j.jobId !== expectedJobId)
+    throw Error("作业回执编号不符，请重新读取作业。");
   return {
     jobId: j.jobId,
     status: j.status,
@@ -134,7 +136,7 @@ export function approvals(submit: Submit, now = Date.now) {
     );
   }
   async function status(jobId: string) {
-    return state(await submit("job.get", { jobId }));
+    return state(await submit("job.get", { jobId }), jobId);
   }
   async function cancel(jobId: string) {
     const s = await status(jobId);
@@ -148,7 +150,7 @@ export function approvals(submit: Submit, now = Date.now) {
         cost: null,
         decoded: false,
       },
-      async () => state(await submit("job.cancel", { jobId })),
+      async () => state(await submit("job.cancel", { jobId }), jobId),
     );
   }
   function reject(id: string) {

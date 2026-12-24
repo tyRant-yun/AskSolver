@@ -1,0 +1,154 @@
+import { z } from "zod";
+import { hash } from "../store.ts";
+import {
+  evidenceRef,
+  type EvidenceRef,
+  type ResearchTrace,
+} from "../../contracts/research-agent.ts";
+import type {
+  ResearchOperation,
+  ResearchReply,
+} from "../../contracts/research.ts";
+import { problem } from "./observe.ts";
+
+const object = z.record(z.string(), z.unknown());
+const readObject = (value: unknown) => object.safeParse(value).data ?? {};
+const pair = (s?: string) => s?.match(/../g)?.sort().join("");
+function ref(value: unknown): EvidenceRef {
+  const r = readObject(value);
+  const result = evidenceRef.safeParse({
+    studyId: r.studyId,
+    path: r.path,
+    seat: r.seat,
+    combo: r.combo,
+  });
+  if (!result.success)
+    throw problem("EVIDENCE_MISMATCH", "研究回执缺少节点身份");
+  return result.data;
+}
+function expect(actual: EvidenceRef, requested: EvidenceRef) {
+  if (
+    actual.studyId !== requested.studyId ||
+    JSON.stringify(actual.path) !== JSON.stringify(requested.path) ||
+    (requested.seat !== undefined && actual.seat !== requested.seat) ||
+    (requested.combo && pair(actual.combo) !== pair(requested.combo))
+  )
+    throw problem("EVIDENCE_MISMATCH", "研究回执与请求身份不符");
+}
+
+// Derive references from the actual response, not from the model's arguments.
+// This also guards external CLI/MCP clients at the shared service boundary.
+export function bindEvidence(
+  operation: ResearchOperation,
+  input: unknown,
+  data: unknown,
+): EvidenceRef[] {
+  const r = readObject(data),
+    q = readObject(input);
+  const node = readObject(r.node);
+  switch (operation) {
+    case "node.inspect":
+    case "node.locate": {
+      const a = ref(r.evidence);
+      expect(a, ref(q));
+      if (operation === "node.inspect")
+        expect(ref(r), { studyId: a.studyId, path: a.path });
+      return [a];
+    }
+    case "chance.report":
+    case "range.report":
+    case "combo.inspect":
+    case "combo.contributions": {
+      const a = ref({
+        ...readObject(node.evidence),
+        seat: r.seat,
+        combo: r.combo,
+      });
+      expect(a, ref(q));
+      expect(ref(node), { studyId: a.studyId, path: a.path });
+      return [a];
+    }
+    case "node.compare": {
+      const a = ref(readObject(r.before).evidence);
+      const b = ref(readObject(r.after).evidence);
+      expect(a, ref(q));
+      expect(b, ref({ studyId: q.otherStudyId, path: q.otherPath }));
+      expect(ref(r.before), { studyId: a.studyId, path: a.path });
+      expect(ref(r.after), { studyId: b.studyId, path: b.path });
+      return [a, b];
+    }
+    case "view.current": {
+      const focus = ref(r.focus);
+      expect(ref(node), { studyId: focus.studyId, path: focus.path });
+      const basis = ref(node.evidence);
+      if (focus.combo)
+        expect(basis, {
+          studyId: focus.studyId,
+          path: focus.path,
+          seat: focus.seat,
+        });
+      const facts = readObject(r.facts);
+      const combo = readObject(facts.combo).combo;
+      const actual = ref({
+        ...readObject(node.evidence),
+        seat: focus.seat,
+        combo,
+      });
+      expect(actual, focus);
+      return [actual];
+    }
+    case "view.show": {
+      const a = ref(r.evidence);
+      expect(a, ref(q));
+      return [a];
+    }
+    case "job.get":
+      if (r.jobId !== q.jobId)
+        throw problem("EVIDENCE_MISMATCH", "作业回执与请求编号不符");
+      return [];
+    default:
+      return [];
+  }
+}
+
+export function evidenceTrace(turn: string, clock = Date.now) {
+  const events: ResearchTrace["events"] = [];
+  function record(
+    operation: ResearchOperation,
+    started: number,
+    reply: ResearchReply,
+    refs: EvidenceRef[],
+    revision?: string,
+  ) {
+    if (events.length >= 32) return;
+    const id =
+      reply.ok && operation === "job.get"
+        ? z.uuid().safeParse(readObject(reply.data).jobId).data
+        : undefined;
+    events.push({
+      seq: events.length + 1,
+      operation,
+      status: reply.ok
+        ? "ok"
+        : reply.code === "INFORMATION_RESTRICTED"
+          ? "denied"
+          : "error",
+      ...(!reply.ok
+        ? {
+            code: /^[A-Z_]{1,48}$/.test(reply.code)
+              ? reply.code
+              : "RESEARCH_FAILED",
+          }
+        : {}),
+      durationMs: Math.max(0, Math.trunc(clock() - started)),
+      references: refs,
+      ...(revision ? { revision } : {}),
+      ...(id ? { jobId: id } : {}),
+      ...(reply.ok ? { receiptSha256: hash(reply.data) } : {}),
+    });
+  }
+  return {
+    record,
+    snapshot: (): ResearchTrace => ({ version: 1, turn, events: [...events] }),
+  };
+}

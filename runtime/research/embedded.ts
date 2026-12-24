@@ -1,3 +1,4 @@
+import { bindEvidence, evidenceTrace } from "./evidence.ts";
 import { evidenceCards, selectionError, sameBoard } from "./agent-visuals.ts";
 import type { AgentConfig } from "../../contracts/research-agent.ts";
 import { randomUUID } from "node:crypto";
@@ -27,6 +28,7 @@ import { runAgent } from "./agent-engine.ts";
 
 export type LocalView = {
   focus: ResearchFocus | null;
+  revision?: string;
   show: (
     target: Target,
     path: ResearchFocus["path"],
@@ -151,6 +153,7 @@ export function embeddedAgent(
     check();
     let card: Proposal | undefined;
     const refs: string[] = [];
+    const trace = evidenceTrace(q.turn);
     const charts = evidenceCards();
     if (q.config.profileId) {
       if (!resolveProfile) throw Error("本机不支持保存的凭据。");
@@ -164,6 +167,7 @@ export function embeddedAgent(
     let contributions: string | undefined;
     const local: LocalView = {
       focus: q.focus,
+      revision: randomUUID(),
       show: async (target, path) => {
         check();
         const id = randomUUID();
@@ -198,6 +202,7 @@ export function embeddedAgent(
           emit({ type: "display", command: { id, ...target } });
         });
         local.focus = focus;
+        local.revision = randomUUID();
         return {
           status: "shown",
           panel: target.panel,
@@ -206,10 +211,19 @@ export function embeddedAgent(
         };
       },
     };
+    const initialStart = Date.now();
     const first =
       q.focus && !q.resultJobId
         ? await call("view.current", {}, true, local)
         : null;
+    if (first)
+      trace.record(
+        "view.current",
+        initialStart,
+        first,
+        first.ok ? bindEvidence("view.current", {}, first.data) : [],
+        local.revision,
+      );
     if (first && !first.ok) throw Error(first.message);
     let current = first?.data ?? null;
     if (current && q.selection) {
@@ -240,10 +254,11 @@ export function embeddedAgent(
           note: "工作台与本轮选牌不同，先核对节点，不得移用原组合的策略。",
         };
         local.focus = null;
+        local.revision = randomUUID();
       }
     }
     check();
-    const execute = async (
+    const executeTool = async (
       name: ResearchOperation,
       input: unknown,
       scenario?: string,
@@ -460,6 +475,38 @@ export function embeddedAgent(
         };
       return result;
     };
+    async function execute(
+      name: ResearchOperation,
+      input: unknown,
+      scenario?: string,
+    ): Promise<ResearchReply> {
+      const started = Date.now();
+      let result = await executeTool(name, input, scenario);
+      let references: ReturnType<typeof bindEvidence> = [];
+      if (result.ok) {
+        try {
+          references = bindEvidence(name, input, result.data);
+        } catch {
+          result = {
+            ok: false,
+            code: "EVIDENCE_MISMATCH",
+            message: "研究回执与请求身份不符",
+          };
+        }
+      }
+      const revision = references.some(
+        (r) =>
+          r.studyId === local.focus?.studyId &&
+          JSON.stringify(r.path) === JSON.stringify(local.focus.path) &&
+          (r.seat === undefined || r.seat === local.focus.seat) &&
+          (r.combo === undefined ||
+            keyOf(r.combo) === keyOf(local.focus.combo)),
+      )
+        ? local.revision
+        : undefined;
+      trace.record(name, started, result, references, revision);
+      return result;
+    }
     try {
       const review = q.resultJobId
         ? await resultReview(q.resultJobId, execute)
@@ -514,6 +561,7 @@ export function embeddedAgent(
             "\n\n模型补充了预览与本题之外的数字，请以本机结果为准。原文仅本轮可展开，不写入历史。",
           unverified: answer,
           context,
+          trace: trace.snapshot(),
         };
       }
       return {
@@ -521,6 +569,7 @@ export function embeddedAgent(
           ? (evidence + "\n\n模型讲解\n" + answer).slice(0, 16000)
           : answer,
         context,
+        trace: trace.snapshot(),
         ...(charts.items.length
           ? {
               visuals: charts.items,

@@ -1,4 +1,4 @@
-import {theory} from "./theory.ts";
+import { theory } from "./theory.ts";
 import type { z } from "zod";
 import {
   operations,
@@ -15,6 +15,7 @@ import { embeddedAgent, type LocalView } from "./embedded.ts";
 import { presentation } from "./presentation.ts";
 import { researchAccess } from "./access.ts";
 import { rangePreview } from "./model.ts";
+import { bindEvidence } from "./evidence.ts";
 import { lockService } from "./lock.ts";
 
 export function researchService(
@@ -61,7 +62,8 @@ export function researchService(
       return input.data as z.infer<(typeof operations)[K]>;
     }
     switch (tool) {
-      case "theory.lookup":return theory(parse(tool).topic);
+      case "theory.lookup":
+        return theory(parse(tool).topic);
       case "capabilities.get":
         parse(tool);
         return {
@@ -129,7 +131,12 @@ export function researchService(
         if (local) {
           if (!local.focus)
             throw problem("VIEW_UNAVAILABLE", "没有已选研究节点");
-          return { focus: local.focus, ...(await evidence(local.focus)) };
+          const focus = local.focus;
+          const revision = local.revision;
+          const result = await evidence(focus);
+          if (focus !== local.focus || revision !== local.revision)
+            throw problem("VIEW_UNAVAILABLE", "当前画面已切换");
+          return { focus, revision, ...result };
         }
         return context.current(evidence);
       case "node.inspect": {
@@ -370,13 +377,14 @@ export function researchService(
       const data = await invoke(tool as ResearchOperation, raw, compute, local);
       if (!allowed())
         throw problem("INFORMATION_RESTRICTED", "当前不可使用研究服务");
+      bindEvidence(tool as ResearchOperation, raw, data);
       return { ok: true, data };
     } catch (e) {
       if (
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
+        /^(?:EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)
