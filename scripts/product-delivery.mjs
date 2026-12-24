@@ -1,4 +1,5 @@
 import { execFileSync } from "node:child_process";
+import { verifyFieldEvidence } from "./field-acceptance.mjs";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -73,7 +74,9 @@ export function checkCandidate(receipt, pr, currentMain, remoteTree, pathsFor = 
     !["CHANGES_REQUESTED", "REVIEW_REQUIRED"].includes(pr.reviewDecision),
     "PR is not merge-ready; failing/pending checks and review requirements cannot be bypassed.");
   // Never trust a saved receipt or caller flag to declare that CI was unnecessary.
-  if (!docsOnly(pathsFor(receipt.base, receipt.head))) checkProductEvidence(pr.statusCheckRollup, receipt.head, read);
+  const paths = pathsFor(receipt.base, receipt.head);
+  if (!docsOnly(paths)) checkProductEvidence(pr.statusCheckRollup, receipt.head, read);
+  verifyFieldEvidence(paths, receipt.head, receipt.fieldEvidencePath);
 }
 
 export function checkMerged(receipt, actual) {
@@ -106,7 +109,7 @@ async function seal(num, url, scenarios) {
   await page.body?.cancel();
   const pr = prInfo(num);
   const receipt = { version: 1, repo, target: branch, pr: Number(num), base, head, tree, uiTree,
-    route: here.pathname, scenarios, acceptedAt: new Date().toISOString() };
+    route: here.pathname, scenarios, fieldEvidencePath: process.env.ASKSOLVER_FIELD_EVIDENCE ? resolve(process.env.ASKSOLVER_FIELD_EVIDENCE) : undefined, acceptedAt: new Date().toISOString() };
   checkCandidate(receipt, pr, mainCommit(), commitTree(pr.headRefOid));
   return receipt;
 }

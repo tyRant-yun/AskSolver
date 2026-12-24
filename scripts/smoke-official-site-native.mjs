@@ -2,7 +2,8 @@ import { startRuntime } from "../runtime/server.ts";
 import { mkdtemp, readFile, mkdir, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { spawn } from "node:child_process";
+import { spawn, execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { createServer } from "node:net";
 import { chromium, expect } from "@playwright/test";
 import assert from "node:assert/strict";
@@ -16,15 +17,13 @@ async function boundPort() {
   await new Promise((done) => s.close(done));
   return p;
 }
-for (const [mode, dist] of [
-  ["baseline", process.env.ASKSOLVER_TAGGED_DIST],
-  ["candidate", resolve("dist")],
-]) {
-  if (
-    process.env.ASKSOLVER_NATIVE_PROBE_MODE &&
-    process.env.ASKSOLVER_NATIVE_PROBE_MODE !== mode
-  )
-    continue;
+const selected=process.env.ASKSOLVER_NATIVE_PROBE_MODE || "candidate";
+assert(["baseline","candidate","both"].includes(selected), "Unknown native probe mode");
+const modes=selected==="both"?["baseline","candidate"]:[selected];
+const head=execFileSync("git",["rev-parse","HEAD"],{encoding:"utf8"}).trim();
+for (const mode of modes) {
+  const dist=mode==="baseline"?process.env.ASKSOLVER_TAGGED_DIST:resolve("dist");
+  assert(dist, "Baseline mode requires ASKSOLVER_TAGGED_DIST");
   const home = join(baseDir, mode);
   await mkdir(home, { recursive: true });
   const rt = startRuntime({
@@ -74,6 +73,11 @@ for (const [mode, dist] of [
         info.productCommit,
         "419d49379770cabaac07c2ab71cca19a4f7bf581",
       );
+    else {
+      assert.equal(info.productCommit, head, "Probe cannot accept another UI build");
+      assert.equal(info.dirty, false, "First commit and build the candidate");
+      assert.equal(info.uiTree, execFileSync("git",["rev-parse","HEAD:src"],{encoding:"utf8"}).trim());
+    }
     const brand = page.locator(".product-brand");
     await expect(brand).toHaveAttribute(
       "href",
@@ -137,12 +141,21 @@ for (const [mode, dist] of [
       );
     }
     await page.screenshot({ path: join(evidence, mode + ".png") });
+    if (mode==="candidate") {
+      const launches = text => text.split(/\r?\n/).filter(l=>l.startsWith("HANDOFF ")).map(l=>l.slice(8));
+      const good = launches(second), final = launches(await readFile(log, "utf8"));
+      assert.deepEqual(good,["https://tyrant-yun.github.io/AskSolver/","https://tyrant-yun.github.io/AskSolver/en/"]);
+      assert.deepEqual(final, good, "Unrecognized intent caused a launch");
+      const artifacts=await Promise.all(["candidate.log","candidate.png"].map(async file=>({
+        file,sha256:createHash("sha256").update(await readFile(join(evidence,file))).digest("hex")
+      })));
+      await writeFile(join(evidence,"site.record.json"),JSON.stringify({id:"LOC-SITE",head,trace:"candidate.log",platform:"windows-webview2",
+        handoffs:good,deniedLaunches:final.length-good.length,trustedClicks:2,routePreserved:true,draftPreserved:true,artifacts},null,2));
+    }
   } finally {
     await browser?.close();
     if (child.exitCode === null) child.kill();
     await rt.close();
   }
 }
-console.log(
-  "PASS: actual native webview event and handoff for both locales; exact tagged UI reproduced blocked English. Workbench URL/draft retained; handoff intercepted before system browser (no external navigation).",
-);
+console.log("PASS "+modes.join(",")+": observed real WebView2 events. OS dispatch is intercepted in this probe; verify the actual system browser separately on the release EXE.");

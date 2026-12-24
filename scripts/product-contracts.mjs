@@ -73,6 +73,8 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/field-acceptance.test.mjs":
+      "field contracts reject stale, missing, altered and observationally false evidence",
     "tests/solver/desktop-update-notes.test.ts":
       "release change notes are textual, capped and backward compatible",
     "tests/solver/workbench-node-availability.test.ts":
@@ -102,6 +104,7 @@ export function evidencePlan(paths, pinnedPaths = []) {
       ),
   );
   for (const p of paths) {
+    if (p === "desktop/IndependentCpuDesktop.cs" || p.includes("OfficialSite") || p.includes("official-site")) groups.add("ui");
     if (
       docsOnly([p]) ||
       p.startsWith("site/") ||

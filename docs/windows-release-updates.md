@@ -53,7 +53,8 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 4. 完整更新 ZIP 使用打包器的标准载荷。对正式版，先用已发行客户端信任的公钥校验签名附件。随后把签名输出、两个安装器及校验清单上传至同一版本的 GitHub Release 草稿，把草稿的实际更新附件下载到全新空目录并再次执行相同门禁。不要用签名输出目录代替下载目录，否则漏传的文件可能被本地副本掩盖。归档两次成功的 JSON 回执，核对基线、目标和附件大小。
 
 ```powershell
-node desktop/update-release.mjs verify $PublicPem $Sequence $OutputFolder $ReleaseTag $PreviousReleaseDir $PreviousTag $ReleaseHistory
+# Include field evidence for affected product journeys (see docs/field-acceptance.md).
+node desktop/verify-product-publication.mjs $PublicPem $Sequence $OutputFolder $ReleaseTag $PreviousReleaseDir $PreviousTag $ReleaseHistory $FieldReceipt $StandardExe
 $Probe = Join-Path $env:TEMP ([Guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $Probe | Out-Null
 gh release download $ReleaseTag --repo tyRant-yun/AskSolver --pattern 'Riverline-win-x64.*' --dir $Probe
