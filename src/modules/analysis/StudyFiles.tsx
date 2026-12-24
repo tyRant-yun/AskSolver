@@ -46,15 +46,17 @@ export function TrialLibrary({
   const offline = useOfflineTurnCatalog();
   const [gpu, setGpu] = useState<ResidentCatalog>([]),
     [gpuError, gpuNote] = useState(""),
-    [source, selectSource] = useState("all");
+    [source, selectSource] = useState("all"),
+    [canArchive,setCanArchive]=useState(false);
   useEffect(() => {
     let active = true;
     void connectAnalysis()
-      .then((c) =>
-        c.residentFlop
+      .then((c) => {
+        if(active)setCanArchive(c.residentDirectFull===true);
+        return c.residentFlop
           ? residentRequest<ResidentCatalog>({ op: "catalog" })
-          : [],
-      )
+          : [];
+      })
       .then((list) => {
         if (active) setGpu(list);
       })
@@ -75,7 +77,7 @@ export function TrialLibrary({
     [rename, type] = useState("");
   async function manageGpu(
     a: ResidentCatalog[number],
-    action: "rename" | "export" | "trash" | "restore" | "recover",
+    action: "rename" | "export" | "trash" | "restore" | "recover" | "archive",
   ) {
     wait(true);
     note("");
@@ -93,7 +95,13 @@ export function TrialLibrary({
         if(result.study){
           set(await call("list"));offline.reload();
           note("完整研究已恢复并登记。");
-        }else note(a.recoveryKind==="frozen-policy"?"冻结策略已恢复。可进入研究再生成 Full，无需重新训练。":"策略已校验，可进入研究。");
+        }else note(a.rawStrategyOnly?"原始策略已恢复，可一键生成完整研究，无需重新训练。":"策略已校验，可进入研究。");
+      } else if(action==="archive"){
+        note("原始策略已保留，正在生成完整研究…");
+        await residentRequest({...key,op:"archive"},p=>note(
+          p.rounds===p.limit?"正在校验并登记整树研究档…":`正在生成完整研究 · ${p.rounds} / ${p.limit}`));
+        offline.reload();
+        note("完整研究已保存，原始策略保留。");
       } else {
         await residentRequest({
           ...key,
@@ -308,10 +316,10 @@ export function TrialLibrary({
           <article key={a.id} data-kind="gpu">
             <div className="cs-row">
               <strong>
-                {a.saved?.name || "翻牌研究 · " + a.board.join(" ")}
+                {a.saved?.name || (a.rawStrategyOnly?"GPU 策略源 · ":"翻牌研究 · ") + a.board.join(" ")}
               </strong>
               <span>
-                GPU · {a.algorithm} · {a.pending ? "待校验" : a.rounds + " 轮"}
+                GPU · {a.algorithm} · {a.pending ? "待校验" : a.rounds + " 轮"}{a.rawStrategyOnly&&!tree?" · 原始策略":""}
               </span>
             </div>
             <div className="cs-row">
@@ -322,7 +330,7 @@ export function TrialLibrary({
                     a.recoveryKind==="frozen-policy"?"Full 保存失败 · 已保留策略":
                     a.recoveryKind?"Full 已保留 · 等待登记":"已保存策略，等待校验"} · {size(a.archiveBytes)}</span>
                   {a.recoveryKind!=="quarantined-full"&&<button disabled={busy || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>
-                    {a.recoveryKind==="frozen-policy"?"恢复策略":"重新校验"}
+                    {a.recoveryKind==="frozen-policy"?"恢复策略源":"重新校验"}
                   </button>}
                 </>
               ) : editing === a.id ? (
@@ -351,6 +359,11 @@ export function TrialLibrary({
               ) : (
                 <>
                   {tree && <a href={externalUrl(tree)}>打开整树研究档</a>}
+                  {a.rawStrategyOnly&&!tree&&a.compatible&&canArchive&&(
+                    <button disabled={busy} title="CPU 固定策略求值会额外占用磁盘，但不会重新训练" onClick={()=>void manageGpu(a,"archive")}>
+                      生成完整研究
+                    </button>
+                  )}
                   {a.compatible ? (
                     <button
                       className="open-policy"
@@ -370,7 +383,7 @@ export function TrialLibrary({
                           );
                       }}
                     >
-                      进入研究
+                      {a.rawStrategyOnly?"查看策略源":"进入研究"}
                     </button>
                   ) : (
                     <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
@@ -403,6 +416,7 @@ export function TrialLibrary({
                 </>
               )}
             </div>
+            {!a.pending&&a.rawStrategyOnly&&!tree&&<small>此策略源绑定新版 GPU；回退旧版本前请生成 Full。原策略仍保留。</small>}
           </article>
         );
       })}

@@ -26,3 +26,7 @@
 > Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.3/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
 
 On Windows x64, use the [v0.3.3 assets](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.3) listed above. Choose the standard EXE with WebView2 or the offline EXE without it. Verify both the EXE and skill ZIP against that release’s SHA256.txt before use. Stop on discrepancies. Keep Windows protections enabled. Install the single extracted asksolver-research folder only in the current agent’s skills directory. Reuse matching copies and preserve local changes. Launch the verified EXE once. Wait for the user to choose **只读** under **AI 接入**. Use the bundled CLI to check only capabilities.get and confirm data.permissions equals read. Never grant access, inspect credentials or start a solve. MCP is optional.
+
+**升级与回退（GPU）：** 新版产生的 RLP 是绑定当前求解器构建的原始策略。回退旧版本前请在研究库生成完整研究（Full）；这一步不重新训练，原策略文件会保留，但可能需要额外磁盘与 CPU 时间。
+
+**GPU upgrade/rollback:** An RLP from a newer worker is a build-bound raw policy, not a portable Full study. Before rolling back, create a Full study in the library. This does not retrain or delete the original policy; it may require additional disk space and CPU time.
