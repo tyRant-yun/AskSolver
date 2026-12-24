@@ -1137,7 +1137,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
         for (const entry of entries.sort(
           (a, b) => Number(b.id === cmd.id) - Number(a.id === cmd.id),
         )) {
-          if (!entry.compatible) continue;
+          if (!entry.compatible || entry.pending) continue;
           const next = join(folder, entry.id);
           const m = await metadata(next);
           if (m.r.algorithm !== r.algorithm) continue;
