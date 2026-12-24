@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readProviderStream, ProviderStreamError } from "./provider-stream.ts";
 import {
   agentEndpoint,
   type AgentConfig,
@@ -113,7 +114,7 @@ export function providerRequest(
   messages: unknown[],
   tools?: Tool[],
   probe = false,
-  policy?: { outputTokens: number; final: boolean },
+  policy?: { outputTokens: number; final: boolean; stream?: boolean },
 ) {
   if (requiresExplicitOpenAITransport(config) && tools?.length)
     throw new AgentError(
@@ -143,6 +144,7 @@ export function providerRequest(
       model: config.model,
       input,
       store: false,
+      ...(policy?.stream ? { stream: true } : {}),
       include: ["reasoning.encrypted_content"],
       ...(config.reasoning === "default"
         ? {}
@@ -163,6 +165,9 @@ export function providerRequest(
   return {
     model: config.model,
     messages,
+    ...(policy?.stream
+      ? { stream: true, stream_options: { include_usage: true } }
+      : {}),
     ...(tools && !(policy?.final && config.provider === "compatible")
       ? { tools }
       : {}),
@@ -232,8 +237,28 @@ async function readJson(response: Response) {
 export async function readProvider(
   response: Response,
   config: AgentConfig,
+  onText?: (text: string) => void,
 ): Promise<ModelMessage> {
-  const data = await readJson(response);
+  let data: unknown;
+  let streamError = false;
+  const streaming =
+    response.ok &&
+    Boolean(
+      response.headers.get("content-type")?.includes("text/event-stream"),
+    );
+  try {
+    data =
+      response.ok &&
+      response.headers.get("content-type")?.includes("text/event-stream")
+        ? await readProviderStream(response, reasoningTransport(config), onText)
+        : await readJson(response);
+  } catch (error) {
+    if (!streaming || error instanceof AgentError) throw error;
+    streamError = true;
+    data = {
+      usage: error instanceof ProviderStreamError ? error.usage : undefined,
+    };
+  }
   const n = z
     .number()
     .int()
@@ -265,6 +290,12 @@ export async function readProvider(
       u?.output_tokens_details?.reasoning_tokens ??
       null,
   };
+  if (streamError)
+    throw new AgentError(
+      "模型流未完整结束或协议异常，未提交不完整回复。",
+      true,
+      usage,
+    );
   if (reasoningTransport(config) === "chat") {
     const { finish_reason, message } = chatReply.parse(data).choices[0];
     if (finish_reason === "length")
@@ -279,6 +310,15 @@ export async function readProvider(
       finish_reason !== "tool_calls"
     )
       throw new AgentError("模型生成未正常完成，未继续执行工具。", true, usage);
+    if (
+      (finish_reason === "stop" && message.tool_calls?.length) ||
+      (finish_reason === "tool_calls" && !message.tool_calls?.length)
+    )
+      throw new AgentError(
+        "模型结束状态与工具回执不一致，未继续执行。",
+        true,
+        usage,
+      );
     if (
       isDeepSeekThinking(config) &&
       message.tool_calls?.length &&

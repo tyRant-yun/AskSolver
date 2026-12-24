@@ -268,6 +268,7 @@ export async function runAgent(
   budget: TurnBudget = turnBudget(q.config, q.question),
   rejected: RejectedTool = () => undefined,
   activity: (value: ResearchActivity) => void = () => undefined,
+  draft: (text: string) => void = () => undefined,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const knowledge = knowledgeContext(q.question, {
@@ -323,6 +324,7 @@ export async function runAgent(
   let explored = false;
   const cached = new Map<string, ResearchReply>();
   const receiptsSeen = new Set<string>();
+  const callIdsSeen = new Set<string>();
   const immutableReads = new Set([
     "node_inspect",
     "combo_inspect",
@@ -421,7 +423,11 @@ export async function runAgent(
             messages,
             q.resultJobId ? undefined : tools,
             false,
-            { outputTokens: policy.outputTokens, final: budget.synthesis },
+            {
+              outputTokens: policy.outputTokens,
+              final: budget.synthesis,
+              stream: effectiveConfig.provider !== "compatible",
+            },
           ),
         );
         if (body.length > 320000)
@@ -447,7 +453,30 @@ export async function runAgent(
         },
         body,
       });
-      const message = await readProvider(response, effectiveConfig);
+      // Hold enough trailing code points to catch a credential or layout fence
+      // split across chunks. Public prose remains an explicitly unverified draft.
+      let previousDraft = "",
+        lastDraftAt = 0;
+      const credential = key ? (key.length >= 8 ? key : "Bearer " + key) : "";
+      const message = await readProvider(response, effectiveConfig, (full) => {
+        if (credential && full.includes(credential))
+          throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
+        if (signal.aborted || deadline.aborted) return;
+        if (Date.now() - lastDraftAt < 80) return;
+        const hold = Math.max(24, credential.length);
+        let end = Math.max(0, full.length - hold);
+        // Avoid a cut between UTF-16 surrogate halves.
+        const last = full.charCodeAt(end - 1);
+        if (last >= 0xd800 && last <= 0xdbff) end--;
+        let visible = full.slice(0, end);
+        const fence = visible.toLowerCase().indexOf("```asksolver-ui");
+        if (fence >= 0) visible = visible.slice(0, fence);
+        if (visible && visible !== previousDraft) {
+          previousDraft = visible;
+          lastDraftAt = Date.now();
+          draft(visible);
+        }
+      });
       budget.finish(message.usage);
       deadline.throwIfAborted();
       if (
@@ -514,7 +543,10 @@ export async function runAgent(
         );
       }
       let newEvidence = false;
-      if (new Set(batch.map((c) => c.id)).size !== batch.length) {
+      if (
+        new Set(batch.map((c) => c.id)).size !== batch.length ||
+        batch.some((c) => callIdsSeen.has(c.id))
+      ) {
         for (const call of batch) {
           budget.rejectedAttempt();
           rejected(traceOperation(call.function.name), Date.now(), {
@@ -525,6 +557,7 @@ export async function runAgent(
         }
         return budget.fallback("provider-incomplete");
       }
+      for (const call of batch) callIdsSeen.add(call.id);
       messages.push(...continueModel(effectiveConfig, message));
       for (const call of batch) {
         signal.throwIfAborted();

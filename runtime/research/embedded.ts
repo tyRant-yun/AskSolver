@@ -735,6 +735,8 @@ export function embeddedAgent(
             budget.traceOmitted();
         },
         activity,
+        (text) =>
+          emit({ type: "draft", turn: q.turn, seq: ++activitySeq, text }),
       );
       check();
       activity({ phase: "verifying" });

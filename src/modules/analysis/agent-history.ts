@@ -13,6 +13,7 @@ export type Turn = {
   steps: string[];
   activity?: import("../../../contracts/research-progress").ResearchActivity;
   startedAt?: number;
+  draft?: string;
   outcome?: Outcome;
   error?: string;
   decision?: Decision;

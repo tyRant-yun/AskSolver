@@ -301,7 +301,7 @@ test("round and tool budgets reserve final synthesis and reject further tools", 
           assert.equal(JSON.parse(String(init?.body)).tool_choice, "none");
         return reply({
           tool_calls: Array.from({ length: width }, (_, i) =>
-            call(String(i), "job_list"),
+            call(sent + "-" + i, "job_list"),
           ),
         });
       },

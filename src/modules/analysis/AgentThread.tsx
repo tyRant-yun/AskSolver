@@ -318,7 +318,11 @@ export function AgentThread({
         },
         display,
         (activity) => {
-          if (!controller.signal.aborted) patch(id, { activity });
+          if (!controller.signal.aborted)
+            patch(id, { activity, draft: undefined });
+        },
+        (draft) => {
+          if (!controller.signal.aborted) patch(id, { draft });
         },
       );
       if (controller.signal.aborted) {
@@ -461,6 +465,7 @@ export function AgentThread({
             decision,
             activity,
             startedAt,
+            draft: draftText,
           }) => (
             <article className="rl-tutor-turn" key={id}>
               <div className="rl-tutor-question">
@@ -504,7 +509,11 @@ export function AgentThread({
               </div>
               {outcome?.trace && <AgentTrace trace={outcome.trace} />}
               {!outcome && !error && startedAt !== undefined && activity ? (
-                <AgentActivity activity={activity} startedAt={startedAt} />
+                <AgentActivity
+                  activity={activity}
+                  startedAt={startedAt}
+                  draft={draftText}
+                />
               ) : (
                 <AgentResult
                   outcome={outcome}
