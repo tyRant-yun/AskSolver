@@ -1,5 +1,6 @@
 // Build-time trust anchor, offline release signing and asset verification.
 import { createPrivateKey, createPublicKey, createHash, sign, verify } from "node:crypto";
+import { verifyDelivery } from "./verify-release-delta.mjs";
 import { buildDelta } from "./update-delta.mjs";
 import { createReadStream } from "node:fs";
 import { readFile, writeFile, stat, copyFile, mkdir } from "node:fs/promises";
@@ -52,7 +53,9 @@ if (op === "anchor") {
   const payload = await describeZip(join(output, zipName));
   if (payload.size !== Number(bytes) || payload.digest !== digest)
     throw Error("Update ZIP does not match the signed length and SHA-256.");
-  console.log(JSON.stringify({ tag, serial: Number(serial), bytes: payload.size, sha256: digest }));
+  const delivery=await verifyDelivery({out:output,key,serial,tag,bytes:payload.size,digest,
+    sigLength:encodedSignature.length,baseDir:zip,expected:expectedKey,maxBytes});
+  console.log(JSON.stringify({ tag, serial: Number(serial), bytes: payload.size, sha256: digest, ...delivery }));
 } else if (op === "sign") {
   if (!/^v\d+\.\d+\.\d+(?:-(?:preview|rc)\.\d+)?$/.test(tag) || tag.length > 60)
     throw Error("Invalid release tag");
