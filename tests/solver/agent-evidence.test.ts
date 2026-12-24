@@ -358,13 +358,47 @@ test("historical river-lock receipt distinguishes original and actual reach, not
   };
   const jobId = randomUUID();
   const response = await resultReview(jobId, async (name, input) => {
+    if (name === "node.compare") {
+      assert.deepEqual(input, {
+        studyId,
+        path: [],
+        otherStudyId: b.studyId,
+        otherPath: [],
+        requireRelation: "direct-derivation",
+      });
+      assert.throws(
+        () =>
+          bindEvidence(name, input, {
+            relation: "matching-game",
+            before: original,
+            after: derived,
+          }),
+        { code: "EVIDENCE_MISMATCH" },
+      );
+      assert.throws(
+        () =>
+          bindEvidence(name, input, {
+            relation: "direct-derivation",
+            before: original,
+            after: {
+              ...derived,
+              source: { ...derived.source, referenceRoot: [1] },
+            },
+          }),
+        { code: "EVIDENCE_MISMATCH" },
+      );
+    }
     const data =
       name === "job.get"
         ? { jobId, status: "succeeded", result: { studyId: b.studyId } }
         : name === "node.inspect"
           ? derived
           : name === "node.compare"
-            ? { before: original, after: derived }
+            ? {
+                relation: "direct-derivation",
+                before: original,
+                after: derived,
+              }
             : { status: "shown", referenceComparison: true, evidence: b };
     bindEvidence(name, input, data);
     return { ok: true, data };

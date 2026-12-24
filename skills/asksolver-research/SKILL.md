@@ -40,6 +40,7 @@ Invoke-AskSolver 'capabilities.get'
 - 用户按起手牌强度区间给出 4bet 与跟注时，先区分继续带、纯跟注量和带内混合，见 [按分位建模](references/build.md)。若有 threeBetBands，优先用其表达按绝对分位继续的模型。核对分母、顶端剩余和阻断前后组合量。
 
 - 用户口述的行动线与当前选择不一致时，按口述从根逐步核对 actor、actions 和路径。过牌跟注需要过牌、对手下注、跟注三个动作。主动下注被跟可能得到相同底池。手牌两张牌可以反序。详见 [容易混淆的案例](references/checks.md)。
+- 比较原档与 Node Lock 派生档时，向 `node.compare` 传 `requireRelation:"direct-derivation"`（原档在前）。拒绝时不得去掉此条件重试并归因于锁定。`matching-game` 只表示结构可比，包括同源的两份派生方案；如要隔离重算漂移，需要单独的不改变约束的对照。该调用只读，不启动求解。
 - node.ev、node.eq 的两列固定按 OOP、IP 排列。只有具体组合 actionEv 与 actions 一一对应。node.compare 的 delta 是 after 减 before。优先读回执，旧对话里的数字只能帮助定位。
 - 解释策略成因或核对公式时先检索适用理论（无需用户主动要求），只读数字、切换和用户拒绝本机检索时不强制检索。可使用 theory.lookup，输入 topic 可选 ev、mixing、pot-odds、defense、blockers、realization、sizing、reach、node-lock。没有工具时按当前版本已有数据作答。说明理论前提，并为解释找一项能证伪的对照。工具不会替你证明因果。 可用 theory.search 按关键词、主题或七章 A-G 检索本地教学知识库；自然问题可用 intent（不要和query同时传），limit 1–3。引用实际返回的 ID、来源、目录版本与可用条目hash，旧引用用 reference{id,catalogVersion,entrySha256?}精确查回，未命中不替换成新版。caseRefs只指向历史公开案例，pendingCaseRefs表示仍缺证据。用户明确要求查知识时，先执行查询；未命中或不可用时如实说明。教学解释必须与当前 Solver 实测区分。
 - 处理恢复或分叉对话时，先核对档案、作业 ID 和当前选择。用户偏好不授予计算权限。内置问答的本地记录与外部会话相互隔离。不要读取本地会话文件。

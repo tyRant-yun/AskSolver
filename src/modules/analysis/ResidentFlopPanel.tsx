@@ -2,6 +2,7 @@ import type { DraftUpdate } from "./StudyTreeEditor";
 import { gameRules } from "../../../contracts/solver/game-spec";
 import type { GpuPlan } from "./gpu-adapter";
 import type { GpuResource } from "../../../contracts/solver/gpu-preflight";
+import { precisionLabel } from "./resident-precision-label";
 import { size } from "./study-file-info";
 import { useEffect, useState } from "react";
 import { WorkbenchGuide } from "./WorkbenchGuide";
@@ -209,8 +210,8 @@ export function ResidentFlopPanel({
               value={dcfr ? "DCFR" : "CFR+"}
               onChange={(e) => setDcfr(e.target.value === "DCFR")}
             >
-              <option>CFR+</option>
-              <option>DCFR</option>
+              <option value="DCFR">DCFR · 转河 E6M9</option>
+              <option value="CFR+">CFR+ · 全街 FP32</option>
             </select>
           </label>
         )}
@@ -329,6 +330,12 @@ export function ResidentFlopPanel({
       </div>
       {plan && (
         <dl className="resource-plan">
+          <dt>预检训练存储</dt>
+          <dd>{plan.precision ? precisionLabel[plan.precision.mode] : "回执未提供"}</dd>
+          {plan.precision?.stateBytes !== undefined && <>
+            <dt>常驻训练表</dt>
+            <dd title={plan.precision.stateBytes.toLocaleString() + " B"}>{size(plan.precision.stateBytes)}</dd>
+          </>}
           <dt>公共节点</dt>
           <dd>{plan.nodes.toLocaleString()}</dd>
           <dt>{directFull ? "预计 Full 大小" : "预计策略大小"}</dt>
@@ -381,6 +388,7 @@ export function ResidentFlopPanel({
           翻牌起算 · 无抽水 · 每街最多 4 次普通加注，首次下注不计。跟平后 SPR ≤ 1.5
           时额外允许全下。GPU 检查值不能独立证明收敛。
         </p>
+        {mainline && <p>DCFR 保留 FP32 运算与翻牌训练表，仅转牌、河牌的遗憾值和累计策略权重用 E6M9 存储。CFR+ 的训练表各街均为 FP32。此选择同时改变算法，不是独立精度开关。训练存储不等于存档格式，也不保证特定 EV 误差。</p>}
       </details>
     </section>
   );

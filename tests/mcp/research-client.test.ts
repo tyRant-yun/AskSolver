@@ -7,6 +7,8 @@ import { createServer } from "node:http";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { text } from "node:stream/consumers";
+import { researchService } from "../../runtime/research/service.ts";
+import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
 import { test } from "node:test";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
@@ -153,5 +155,149 @@ test(
     assert.equal(refused.code, 1);
     assert.equal(JSON.parse(refused.stdout).code, "AUTH_UNAVAILABLE");
     assert.equal((refused.stdout + refused.stderr).includes(token), false);
+  },
+);
+
+test(
+  "read-only CLI and MCP distinguish a direct archive derivation from a matching game",
+  { timeout: 30000 },
+  async (t) => {
+    // Same node shape for all studies: shape cannot establish lock provenance.
+    const source = "a".repeat(64),
+      child = "b".repeat(64),
+      sibling = "c".repeat(64);
+    const root = [0, 0, "Ac", 0, 0, "3h"];
+    const studies = {
+      hasArchive: async () => true,
+      research: async (id: string, path: (number | string)[]) => ({
+        node: {
+          gameId: "d".repeat(64),
+          path,
+          board: ["9c", "6s", "2d", "Ac", "3h"],
+          kind: "decision",
+          actor: 0,
+          potBb: 10,
+          actions: ["check", "bet-to:500"],
+          frequencies: [0.3, 0.7],
+          eq: [0.4, 0.6],
+          ev: [4, 6],
+          absoluteReach: 1,
+        },
+        meta: {
+          scope: "complete-subtree",
+          mode: "equilibrium",
+          provenance:
+            id === source
+              ? {}
+              : { referenceStudyId: source, referenceRoot: root },
+          units: {
+            amount: "cbb",
+            ev: "display-bb",
+            quality: "centred-bb",
+            frequency: "fraction",
+            equity: "fraction",
+          },
+        },
+      }),
+    } as unknown as OfflineStudies;
+    const service = researchService(studies, () => true);
+    const token = randomUUID(),
+      dir = mkdtempSync(join(tmpdir(), "asksolver-parity-"));
+    const file = join(dir, "grant.json");
+    const server = createServer(async (req, res) => {
+      if (
+        req.method !== "POST" ||
+        req.url !== "/api/research" ||
+        req.headers.authorization !== "Bearer " + token
+      ) {
+        res.writeHead(403).end();
+        return;
+      }
+      const { tool, input } = JSON.parse(await text(req));
+      res.end(JSON.stringify(await service.call(tool, input, false)));
+    });
+    const client = new Client({ name: "parity", version: "1" });
+    t.after(async () => {
+      await client.close();
+      server.close();
+      server.closeAllConnections();
+      await service.close();
+      rmSync(dir, { recursive: true, force: true });
+    });
+    server.listen(0, "127.0.0.1");
+    await once(server, "listening");
+    const address = server.address();
+    assert(address && typeof address !== "string");
+    writeFileSync(
+      file,
+      JSON.stringify({
+        url: "http://127.0.0.1:" + address.port,
+        token,
+        scope: "read",
+      }),
+    );
+    await client.connect(
+      new StdioClientTransport({
+        command: process.execPath,
+        args: [...args, "mcp"],
+        env: { RIVERLINE_RESEARCH_FILE: file },
+      }),
+    );
+    const tools = (await client.listTools()).tools;
+    assert.ok(
+      tools.find((v) => v.name === "node_compare")?.inputSchema.properties
+        ?.requireRelation,
+    );
+    assert.ok(tools.some((v) => v.name === "range_lineage"));
+    assert.ok(!tools.some((v) => v.name === "experiment_submit"));
+    const query = {
+      studyId: source,
+      path: [...root, 1],
+      otherStudyId: child,
+      otherPath: [1],
+      requireRelation: "direct-derivation",
+    };
+    const invoke = async (input: Record<string, unknown>) => {
+      const r = await client.callTool({
+        name: "node_compare",
+        arguments: input,
+      });
+      return r.structuredContent as {
+        ok: boolean;
+        code?: string;
+        data?: {
+          relation: string;
+          before: { studyId: string };
+          after: { studyId: string };
+        };
+      };
+    };
+    const first = await invoke(query);
+    assert.ok(first.ok);
+    assert.equal(first.data?.relation, "direct-derivation");
+    assert.ok(first.data);
+    assert.equal(first.data.before.studyId, source);
+    assert.equal(first.data.after.studyId, child);
+    assert.deepEqual(
+      JSON.parse((await cli(file, "node.compare", query)).stdout),
+      first,
+    );
+    const noParent = { ...query, studyId: sibling, path: [1] };
+    assert.equal((await invoke(noParent)).code, "INCOMPARABLE");
+    assert.equal(
+      JSON.parse((await cli(file, "node.compare", noParent)).stdout).code,
+      "INCOMPARABLE",
+    );
+    assert.equal((await invoke({ ...query, path: [1] })).code, "INCOMPARABLE");
+    assert.equal(
+      (await invoke({ ...query, studyId: child, path: [1] })).code,
+      "INCOMPARABLE",
+    );
+    const { requireRelation: _, ...loose } = noParent;
+    assert.equal((await invoke(loose)).data?.relation, "matching-game");
+    assert.equal(
+      (await invoke({ ...loose, studyId: child })).data?.relation,
+      "same-study",
+    );
   },
 );

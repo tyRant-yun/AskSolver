@@ -13,6 +13,7 @@ import {
 } from "./resident-progress.ts";
 import {
   algorithmName,
+  precisionFromReceipt,
   historicalDcfr,
   checkLayout,
   layoutArgs,
@@ -771,6 +772,7 @@ function summary(id: string, r: Receipt) {
     nodes: r.publicNodes,
     peak: r.memory.local_peak,
     averageStorage: r.averageStorage ?? "fp32",
+    precision: precisionFromReceipt(r.algorithm, r),
     rawStrategyOnly:requiresPortableStudy(r.buildSha256),
   };
 }
@@ -849,7 +851,10 @@ async function estimate(
             code: z.literal("gpu-out-of-memory"),
           })
           .parse(rawReply);
-    if (!rawReply.ok) checkLayout(plan.algorithm, result);
+    if (!rawReply.ok) {
+      checkStorage(result, plan.averageStorage);
+      checkLayout(plan.algorithm, result);
+    }
     const available = Math.min(
       plan.vramCapBytes,
       Math.min(result.device.cudaFreeBytes, result.device.nvmlFreeBytes) -
@@ -878,6 +883,7 @@ async function estimate(
     trace.finish(supported,{nodes:result.publicNodes,resources,archiveBytes:budget?.archiveBytes??result.fp32TableBytes/2});
     return {
       supported,
+      precision: precisionFromReceipt(plan.algorithm, result),
       layoutSavedMiB: (result.layoutSelection?.netBytesSaved ?? 0) / MiB,
       handSharing: !!result.trainingLayout?.riverHandMapping,
       nodes: result.publicNodes,
