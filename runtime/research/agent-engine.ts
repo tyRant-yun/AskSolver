@@ -333,6 +333,8 @@ export async function runAgent(
       );
     }
   let stagnantRounds = 0;
+  let previousImmutableBatch: string | undefined;
+  let replayedEntireBatch = false;
   let explored = false;
   const cached = new Map<string, ResearchReply>();
   const receiptsSeen = new Set<string>();
@@ -463,7 +465,8 @@ export async function runAgent(
     while (true) {
       signal.throwIfAborted();
       const limit =
-        budget.reason() ?? (stagnantRounds >= 2 ? "no-progress" : undefined);
+        budget.reason() ??
+        (replayedEntireBatch || stagnantRounds >= 2 ? "no-progress" : undefined);
       if (limit && !budget.synthesis) {
         budget.startSynthesis(limit);
         messages.push({
@@ -623,6 +626,8 @@ export async function runAgent(
         );
       }
       let newEvidence = false;
+      const successfulReadKeys: string[] = [];
+      let allReused = true;
       if (
         new Set(batch.map((c) => c.id)).size !== batch.length ||
         batch.some((c) => callIdsSeen.has(c.id))
@@ -678,16 +683,24 @@ export async function runAgent(
             budget.verified(call.function.name);
             if (memoKey) cached.set(memoKey, result);
             if (call.function.name === "view_show") cached.clear();
-            const fingerprint = createHash("sha256")
-              .update(call.function.name)
-              .update(JSON.stringify(normalized(result.data)) ?? "null")
-              .digest("hex");
-            if (!receiptsSeen.has(fingerprint)) {
-              receiptsSeen.add(fingerprint);
+            // An uncached immutable read is progress by identity, even when
+            // two different studies or paths have identical visible results.
+            if (memoKey) {
               newEvidence = true;
+            } else {
+              const fingerprint = createHash("sha256")
+                .update(call.function.name)
+                .update(JSON.stringify(normalized(result.data)) ?? "null")
+                .digest("hex");
+              if (!receiptsSeen.has(fingerprint)) {
+                receiptsSeen.add(fingerprint);
+                newEvidence = true;
+              }
             }
           }
         }
+        if (result.ok && memoKey) successfulReadKeys.push(memoKey);
+        if (!reused) allReused = false;
         // Invalid/unknown calls may never reach the instrumented service.
         // Never persist raw tool names, arguments, or provider error text.
         if (!result.ok && !primaryExecuted && !reused)
@@ -720,6 +733,18 @@ export async function runAgent(
           content: JSON.stringify(boundedEvidence(result)),
         });
       }
+      const batchKey =
+        successfulReadKeys.length === batch.length
+          ? JSON.stringify(successfulReadKeys.sort())
+          : undefined;
+      // Do not spend a third exploratory request on a verbatim replay of
+      // successful immutable evidence. A requested UI action still needs a chance to run.
+      replayedEntireBatch =
+        !wantsDisplay &&
+        allReused &&
+        batchKey !== undefined &&
+        batchKey === previousImmutableBatch;
+      previousImmutableBatch = batchKey;
       stagnantRounds = newEvidence ? 0 : stagnantRounds + 1;
     }
   } catch (error) {
