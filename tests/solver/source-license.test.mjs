@@ -76,3 +76,25 @@ test("source guide rejects an old compact-reader bundle even if CPU pin matches"
   const {dir,file}=fixture(t); file("compact/manifest.json",{sourceCommit:cpu.sourceCommit});
   assert.throws(()=>sourceGuide(dir, product), /component pins/);
 });
+
+test("optional original coach artwork is separately licensed and must include its notice", (t) => {
+  const {dir} = fixture(t);
+  stageSourceNotices(dir, product);
+  const art = join(dir, "dist/coach-skins");
+  mkdirSync(art);
+  for (const [name, expected] of [
+    ["deepseek-whale.png", "6680ddbbe386df633afc826ddd7b274e862f6a0f"],
+    ["gpt-dragon.png", "97d2083e47ee4904f7c2271414cab0fbcdb29243"],
+  ]) {
+    const bytes = readFileSync(join(product, "public/coach-skins", name));
+    const blob = createHash("sha1").update("blob " + bytes.length + "\0").update(bytes).digest("hex");
+    assert.equal(blob, expected);
+    writeFileSync(join(art, name), bytes);
+  }
+  assert.throws(() => verifySourceNotices(dir, product), /optional coach artwork or license notice/);
+  copyFileSync(join(product, "public/coach-skins/NOTICE.txt"), join(art, "NOTICE.txt"));
+  verifySourceNotices(dir, product);
+  assert.equal(json("package.json").license, "AGPL-3.0-or-later");
+  writeFileSync(join(art,"gpt-dragon.png"), "changed");
+  assert.throws(() => verifySourceNotices(dir, product), /optional coach artwork or license notice/);
+});

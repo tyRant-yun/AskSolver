@@ -5,6 +5,12 @@ import type { z } from "zod";
 import { agentConfig, agentEndpoint } from "../../../contracts/research-agent";
 import { AgentProfiles, useAgentProfiles } from "./AgentProfiles";
 import { useAssistantPosition } from "./use-assistant-position";
+import {
+  CoachAppearancePicker,
+  CoachMark,
+  coachTitles,
+  useCoachAppearance,
+} from "./CoachAppearance";
 import { CardText } from "./AgentCards";
 import type { Display } from "./agent-client";
 import { AgentThread } from "./AgentThread";
@@ -194,6 +200,7 @@ export function ResearchBubble({
   const { t } = useProductLocale();
   const [open, setOpen] = useState(false);
   const [settings, configure] = useState(false);
+  const { appearance, selectAppearance } = useCoachAppearance();
   const profiles = useAgentProfiles();
   const { config } = profiles;
   const [docked, dock] = useState(initialDockPreference);
@@ -260,6 +267,7 @@ export function ResearchBubble({
       data-open={open}
       data-docked={open && pinned}
       data-narrow={open && narrow}
+      data-coach-appearance={appearance}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open && !e.nativeEvent.isComposing) {
           e.stopPropagation();
@@ -272,7 +280,7 @@ export function ResearchBubble({
         hidden={open}
         ref={button}
         {...handle}
-        title={t("coachTip")}
+        title={t(coachTitles[appearance])}
         className="rl-tutor-launch rl-tutor-primary"
         aria-label={sharing ? t("assistantSharing") : t("assistant")}
         onClick={(e) => {
@@ -281,8 +289,8 @@ export function ResearchBubble({
           requestAnimationFrame(() => minimize.current?.focus());
         }}
       >
-        {mark}
-        {sharing && <span>共享中</span>}
+        {appearance === "coral" ? mark : <CoachMark appearance={appearance} />}
+        {sharing && <span className="rl-coach-sharing">共享中</span>}
       </button>
       <div className="rl-tutor-panel" hidden={!open}>
         <div className="rl-tutor-row rl-tutor-bar">
@@ -293,6 +301,12 @@ export function ResearchBubble({
           >
             {mark} {t("assistantLabel")}
           </strong>
+          {open && (
+            <CoachAppearancePicker
+              appearance={appearance}
+              onSelect={selectAppearance}
+            />
+          )}
           <button
             type="button"
             onClick={flip}

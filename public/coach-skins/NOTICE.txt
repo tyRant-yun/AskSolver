@@ -1,0 +1,34 @@
+AskSolver 可选教练外观 / Optional coach appearance artwork
+许可证 / License: CC BY-NC-SA 4.0 for the two fan-art PNGs (not the AskSolver software)
+https://creativecommons.org/licenses/by-nc-sa/4.0/
+https://creativecommons.org/licenses/by-nc-sa/4.0/legalcode
+
+DeepSeek 鲸鱼娘（deepseek-whale.png）
+原角色「溟月」：上善无形 https://space.bilibili.com/4456176
+原作者非商业二创声明 / Original creator welcomes noncommercial fan adaptations:
+https://www.bilibili.com/opus/1253873972180680713
+DeepSeek 女仆形象二次设计：ZipZipPipe https://space.bilibili.com/4168597
+Q 版插画改编 / Chibi adaptation: ApprenTice (ApprenTice-Von)
+作品原文 / Exact source:
+https://github.com/ApprenTice-Von/AI-Fanworks/blob/ee1f5176710f3bcfd60ee5cb0af00f77ed96748e/ApprenTice/AI-Girls-and-Chibis/DeepSeek-Chibi.png
+Git blob SHA-1: 6680ddbbe386df633afc826ddd7b274e862f6a0f
+
+GPT 龙娘（gpt-dragon.png）
+角色设计：ZipZipPipe https://space.bilibili.com/4168597
+Q 版插画改编 / Chibi adaptation: ApprenTice (ApprenTice-Von)
+作品原文 / Exact source:
+https://github.com/ApprenTice-Von/AI-Fanworks/blob/ee1f5176710f3bcfd60ee5cb0af00f77ed96748e/ApprenTice/AI-Girls-and-Chibis/ChatGPT-Chibi.png
+Git blob SHA-1: 97d2083e47ee4904f7c2271414cab0fbcdb29243
+
+ZipZipPipe 原作《大AI和小AI们》 / Original work:
+https://www.bilibili.com/video/BV1tE9XBbErS/
+ZipZipPipe 原作及分享说明 / Additional original-author source:
+https://www.pixiv.net/artworks/148186519
+ApprenTice 本人许可说明 / Adapter's published license and upstream attribution:
+https://github.com/ApprenTice-Von/AI-Fanworks/blob/ee1f5176710f3bcfd60ee5cb0af00f77ed96748e/ApprenTice/AI-Girls-and-Chibis/README.md
+
+原历史来源 / Original distribution mirror (both files are byte-identical to the direct source above):
+https://github.com/HABAI182/ai-girls-atlas/blob/18b5a94e38b193fa44873486394e6b50659ee67f/assets/apprentice/deepseek/apprentice-deepseek-chibi.png
+https://github.com/HABAI182/ai-girls-atlas/blob/18b5a94e38b193fa44873486394e6b50659ee67f/assets/apprentice/gpt/apprentice-chatgpt-chibi.png
+
+修改 / Changes: The distributed PNG files are unmodified. The application crops and scales them into custom badge outlines during display. Previous adaptation credits are retained above. Both are independently selectable fan portraits for noncommercial use; they do not indicate a model provider or endorsement. Copyright and other rights remain with their respective holders. The optional artwork is not AGPL-licensed. For commercial use of the AGPL software, omit these two resources unless separately authorized; the default brand and research assistant do not depend on them.

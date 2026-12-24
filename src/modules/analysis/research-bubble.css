@@ -148,7 +148,7 @@
     font-size: 16px;
     line-height: 1.12;
     padding: 0;
-    & span {
+    & .rl-coach-sharing {
       font-size: 11px;
     }
   }
@@ -203,12 +203,12 @@
       align-self: stretch;
       font-size: 15px;
     }
-    & button {
+    & > button {
       border-color: transparent !important;
       background: transparent !important;
       color: var(--study-muted) !important;
     }
-    & button:not(.rl-pin):not(:nth-last-child(2)) {
+    & > button:not(.rl-pin, .rl-appearance-trigger):not(:nth-last-child(2)) {
       font-size: 19px;
       width: 30px;
       padding: 0;
@@ -231,7 +231,7 @@
       width: 45px;
       height: 45px;
     }
-    & span {
+    & .rl-coach-sharing {
       position: absolute;
       bottom: -1px;
       right: 0;
@@ -241,6 +241,119 @@
       font-weight: 700;
       padding: 3px 5px;
     }
+  }
+  &#rl-research-assistant[data-open="false"]:not([data-coach-appearance="coral"]) {
+    box-shadow: none;
+    & button.rl-tutor-launch:enabled {
+      background: transparent !important;
+      border-color: transparent !important;
+      box-shadow: none;
+    }
+  }
+  & .rl-coach-portrait {
+    --portrait-inset: 2px;
+    position: relative;
+    display: inline-block;
+    width: 32px;
+    height: 35px;
+    filter: drop-shadow(0 2px 3px #20334b38);
+    &[data-portrait="whale"] {
+      --portrait-rim: light-dark(#759ace, #92b6e8);
+      --portrait-position: 50% 26%;
+    }
+    &[data-portrait="dragon"] {
+      --portrait-rim: light-dark(#a28cc5, #c0a9e4);
+      --portrait-position: 50% 25%;
+    }
+    & .rl-coach-clip {
+      position: absolute;
+      width: 0;
+      height: 0;
+      pointer-events: none;
+    }
+    & .rl-coach-crest {
+      position: absolute;
+      inset: 0;
+      background: var(--portrait-rim);
+    }
+    & img {
+      position: absolute;
+      inset: var(--portrait-inset);
+      width: calc(100% - 2 * var(--portrait-inset));
+      height: calc(100% - 2 * var(--portrait-inset));
+      object-fit: cover;
+      object-position: var(--portrait-position);
+      pointer-events: none;
+    }
+  }
+  & .rl-tutor-launch .rl-coach-portrait {
+    width: 54px;
+    height: 58px;
+  }
+  & button.rl-appearance-trigger {
+    width: auto;
+    min-width: 60px;
+    font-size: 12px;
+    white-space: nowrap;
+    &:hover,
+    &[aria-expanded="true"] {
+      background: var(--coach-bg) !important;
+      color: var(--coach-fg) !important;
+    }
+  }
+  & .rl-appearance-popover {
+    position: fixed;
+    inset: auto;
+    margin: 0;
+    box-sizing: border-box;
+    width: min(233px, 100vw - 16px);
+    max-height: calc(100dvh - 16px);
+    overflow: auto;
+    padding: 6px;
+    background: var(--study-panel);
+    color: var(--study-text);
+    border: 1px solid var(--line);
+    border-radius: 9px;
+    box-shadow: var(--hu-float-shadow, 0 6px 28px #12263b30);
+    & > button {
+      display: grid;
+      grid-template-columns: 32px minmax(0, 1fr) 14px;
+      align-items: center;
+      gap: 8px;
+      width: 100%;
+      height: 43px;
+      padding: 3px 6px;
+      background: transparent;
+      color: var(--study-text);
+      border: 1px solid transparent !important;
+      text-align: start;
+    }
+    & > button:enabled:hover {
+      background: var(--wash);
+      border-color: var(--line) !important;
+    }
+    & .rl-coach-mark {
+      box-sizing: border-box;
+      width: 32px;
+      height: 32px;
+      padding: 5px;
+      border-radius: 50%;
+      border: 1px solid var(--coach-border);
+      background: var(--coach-bg);
+      color: var(--coach-fg);
+    }
+    & > a {
+      display: inline-block;
+      margin: 4px 6px 1px;
+      color: var(--study-muted);
+      font-size: 11px;
+      text-decoration: underline;
+    }
+  }
+  &#rl-research-assistant .rl-appearance-popover > button[aria-pressed="true"] {
+    background: var(--coach-bg) !important;
+    color: var(--coach-fg) !important;
+    border-color: var(--coach-border) !important;
   }
   & .rl-tutor-thread {
     display: grid;

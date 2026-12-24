@@ -1710,3 +1710,104 @@ browserTest("compact assistant prompt suggestions are local editable starters an
   await expect(input).toHaveValue("");
   expect(requests).toBe(1);
 });
+
+browserTest(
+  "compact coach restores original portraits, locale, draft and floating position",
+  async ({ page }) => {
+    browserTest.skip(
+      process.env.VITE_COMPACT_TRIAL !== "1",
+      "Requires compact product build",
+    );
+    await page.setViewportSize({ width: 1600, height: 1000 });
+    await page.goto("/solver/real?new=1");
+    const shell = page.locator("#rl-research-assistant");
+    const launch = shell.locator("button.rl-tutor-launch");
+    const zhPicker = shell.getByRole("button", {
+      name: "教练外观",
+      exact: true,
+    });
+    const pot = page.getByLabel("根底池 bb", { exact: true });
+    await expect(pot).toHaveValue("");
+    await pot.fill("17");
+    await expect(launch.locator("img")).toHaveAttribute(
+      "src",
+      /asksolver\.svg/,
+    );
+    await launch.click();
+    await expect(shell).toHaveAttribute("data-docked", "false");
+    for (const [id, label, file] of [
+      ["whale", "DeepSeek 鲸鱼娘", "deepseek-whale.png"],
+      ["dragon", "GPT 龙娘", "gpt-dragon.png"],
+    ]) {
+      await zhPicker.click();
+      const menu = shell.getByRole("dialog", { name: "教练外观" });
+      await menu.getByRole("button", { name: label, exact: false }).click();
+      await expect(shell).toHaveAttribute("data-coach-appearance", id);
+      await expect(pot).toHaveValue("17");
+      await shell
+        .getByRole("button", { name: "收起研究助手", exact: true })
+        .click();
+      const image = launch.locator("img");
+      await expect(image).toHaveAttribute("src", "/coach-skins/" + file);
+      await expect
+        .poll(() => image.evaluate((n) => (n as HTMLImageElement).naturalWidth))
+        .toBeGreaterThan(0);
+      await page.reload();
+      await expect(shell).toHaveAttribute("data-coach-appearance", id);
+      await launch.click();
+      await zhPicker.click();
+      await expect(
+        menu.getByRole("button", { name: label, exact: false }),
+      ).toHaveAttribute("aria-pressed", "true");
+      await page.keyboard.press("Escape");
+      await expect(shell).toHaveAttribute("data-open", "true");
+      // The new-spot route may initialize a blank draft again on reload.
+      await pot.fill("17");
+    }
+    await page
+      .getByRole("combobox", { name: "语言", exact: true })
+      .selectOption("en");
+    await expect(
+      shell.getByRole("button", { name: "Coach appearance", exact: true }),
+    ).toBeVisible();
+    await shell
+      .getByRole("button", { name: "Coach appearance", exact: true })
+      .click();
+    const english = shell.getByRole("dialog", { name: "Coach appearance" });
+    await expect(
+      english.getByRole("button", { name: /GPT dragon girl/ }),
+    ).toHaveAttribute("aria-pressed", "true");
+    await page.keyboard.press("Escape");
+    await page
+      .getByRole("combobox", { name: "Language", exact: true })
+      .selectOption("zh-CN");
+    await expect(pot).toHaveValue("17");
+    await shell
+      .getByRole("button", { name: "收起研究助手", exact: true })
+      .click();
+    const b = (await launch.boundingBox())!;
+    const x = b.x + b.width / 2,
+      y = b.y + b.height / 2;
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    await page.mouse.move(x - 130, y - 95, { steps: 12 });
+    await page.mouse.up();
+    await expect(shell).toHaveAttribute("data-open", "false");
+    await expect
+      .poll(async () => Math.round((await launch.boundingBox())!.x))
+      .toBe(Math.round(b.x - 130));
+    await launch.click();
+    await zhPicker.click();
+    await shell
+      .getByRole("dialog", { name: "教练外观" })
+      .getByRole("button", { name: /珊瑚讲解气泡/ })
+      .click();
+    await shell
+      .getByRole("button", { name: "收起研究助手", exact: true })
+      .click();
+    await expect(launch.locator("img")).toHaveAttribute(
+      "src",
+      /asksolver\.svg/,
+    );
+  },
+);
