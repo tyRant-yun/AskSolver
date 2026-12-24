@@ -2,7 +2,7 @@ import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts
 import { verifySources } from "./resident-evaluation.ts";
 import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, publishFull, publishRecoveredFull, type FullLibrary } from "./resident-full.ts";
 import { rm } from "node:fs/promises";
-import {fullSaveSeconds,fullRecoverySeconds,fullWatchdog,directFailure,recordFullRecovery,recordCompletedFull,loadFullRecovery,recoveryArchive,clearFullRecovery,type FullRecoveryRecord,type RecoveryContext} from "./resident-recovery.ts";
+import {fullSaveSeconds,fullRecoverySeconds,fullWatchdog,directFailure,classifyFullFailure,recordFullRecovery,recordCompletedFull,loadFullRecovery,recoveryArchive,clearFullRecovery,type FullRecoveryRecord,type RecoveryContext} from "./resident-recovery.ts";
 import { execFile } from "node:child_process";
 import { residentReader } from "./resident-reader.ts";
 import {
@@ -565,11 +565,7 @@ async function solveJob(
         throw Error(recorded.kind==="quarantined-full"?"CUDA_FULL_QUARANTINED":
           recorded.kind==="frozen-policy"?"CUDA_FULL_POLICY_RETAINED":"CUDA_FULL_RECOVERY_READY");
       }
-      throw Error(fail.code==="save-timeout"?"CUDA_SAVE_TIMEOUT":
-        fail.code==="recovery-timeout"?"CUDA_RECOVERY_TIMEOUT":
-        fail.code==="cancelled"?"CUDA_CANCELLED":
-        fail.code==="timeout"?"CUDA_TIMEOUT":
-        fail.phase==="save"?"CUDA_FULL_SAVE_FAILED":"CUDA_WORKER_FAILED");
+      throw Error(classifyFullFailure(fail));
     }
   }
   const r = full

@@ -44,6 +44,29 @@ export const directFailure = z.object({
     .optional(),
   recovery: evidence.extend({ archivePath: z.string() }).optional(),
 });
+// Only classify known worker contracts. File paths and unknown exception text stay
+// out of the public result. A valid recovery receipt takes precedence at the caller.
+export function classifyFullFailure(
+  failure: Pick<z.infer<typeof directFailure>, "phase" | "code" | "message">,
+) {
+  const { phase, code, message = "" } = failure;
+  if (code === "save-timeout") return "CUDA_SAVE_TIMEOUT";
+  if (code === "recovery-timeout") return "CUDA_RECOVERY_TIMEOUT";
+  if (code === "timeout") return "CUDA_TIMEOUT";
+  if (code === "cancelled") return "CUDA_CANCELLED";
+  if (phase === "training" && code === "rejected" && message === "GPU quality target missed")
+    return "CUDA_FULL_QUALITY";
+  if (phase === "save" && code === "save-io") return "CUDA_FULL_SAVE_IO";
+  if ((phase === "save" && code === "save-rejected") || (phase === "preflight" && code === "rejected")) {
+    if (message === "insufficient host commit for direct Full") return "CUDA_FULL_MEMORY";
+    if (message === "physical block exceeds size contract") return "CUDA_FULL_BLOCK_LIMIT";
+    const quota = new Set(["study byte limit", "library byte limit", "insufficient free disk"]);
+    if (message === "study, library or disk capacity exceeded during write" ||
+        message === "library capacity changed during save" ||
+        message.split(", ").every(reason => quota.has(reason))) return "CUDA_FULL_DISK";
+  }
+  return phase === "save" ? "CUDA_FULL_SAVE_FAILED" : "CUDA_WORKER_FAILED";
+}
 const context = z.object({
   id: z.string().uuid(),
   inputSha256: digest,

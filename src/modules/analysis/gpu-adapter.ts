@@ -70,6 +70,8 @@ const failures: Record<string, string> = {
   CUDA_CANCELLED: "GPU 求解已取消，未登记有效研究。",
   CUDA_SAVE_TIMEOUT: "训练结束后的保存阶段超时，没有可验证的恢复回执。",
   CUDA_RECOVERY_TIMEOUT: "保存失败后的恢复阶段超时，没有可验证的恢复回执。",
+  CUDA_FULL_BLOCK_LIMIT: "Full 文件内有一个数据块不符合格式限制（单块须为 1 字节至 128 MiB），不是整份文件超过 128 MiB。未登记研究。",
+  CUDA_FULL_SAVE_IO: "Full 保存时文件读写失败，未登记研究。请保留已有文件并查看错误日志。",
   CUDA_FULL_SAVE_FAILED: "训练后的 Full 保存失败。未登记有效研究。",
   CUDA_RLP_PENDING: "训练策略已保留，但首次读回未通过。请在研究库重新校验，无需重新训练。",
   CUDA_LIBRARY_RECOVERY: "此前研究档登记未能恢复，暂不开始新作业；请保留档案及恢复记录。",
