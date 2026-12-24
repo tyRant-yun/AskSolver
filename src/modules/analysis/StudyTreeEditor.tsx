@@ -2,6 +2,10 @@ import "./hu-tree.css";
 import { useId, useRef, useState, type Ref } from "react";
 import { studyBoard } from "./range-text";
 import type { StudyDraft } from "./study-templates";
+import {
+  applyStreetMenuPreset,
+  balancedTwoRaiseMenu,
+} from "./study-tree-presets";
 export type DraftUpdate = <K extends keyof StudyDraft>(
   key: K,
   value: StudyDraft[K],
@@ -56,20 +60,20 @@ export function StudyTreeEditor({
   } catch {
     /* The situation tab reports invalid cards. */
   }
-  const changeMenus = (bet: string, raise: string, description: string) => {
+  const applyPreset = (
+    preset: Parameters<typeof applyStreetMenuPreset>[2],
+    description: string,
+  ) => {
     if (activeIndex === undefined) return;
-    const next = { ...draft.streetMenus };
-    for (const street of streets.slice(activeIndex))
-      next[street] = [
-        { bet, raise },
-        { bet, raise },
-      ];
+    const next = applyStreetMenuPreset(draft.streetMenus, activeIndex, preset);
     setLastMenus(draft.streetMenus);
     update("streetMenus", next);
     setNotice(
       streetNames.slice(activeIndex).join("、") + "已套用：" + description,
     );
   };
+  const changeMenus = (bet: string, raise: string, description: string) =>
+    applyPreset(() => ({ bet, raise }), description);
   const streetMenu = (index: number) => {
     const street = streets[index];
     const menus = draft.streetMenus[street];
@@ -295,6 +299,15 @@ export function StudyTreeEditor({
                 }
               >
                 33% / 75%，2.5× 加注
+              </button>
+              <button
+                type="button"
+                title="双方翻牌 33/75%，转牌 50/100%，河牌 33/100%，每街至多两次普通加注（跟注后底池 60%）。研究模板，非当前牌面最优尺度；实际可用行动与资源以预检为准。"
+                onClick={() =>
+                  applyPreset(balancedTwoRaiseMenu, "均衡进阶（最多 2 次普通加注）")
+                }
+              >
+                均衡进阶・2 次加注
               </button>
               {lastMenus && (
                 <button

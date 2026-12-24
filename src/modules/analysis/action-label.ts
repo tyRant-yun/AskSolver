@@ -1,4 +1,5 @@
 import { usesTypedPath } from "../../../contracts/solver/model-capabilities";
+import type { ProductLocale } from "../../../contracts/product-locale";
 import { displayBb } from "../../shared/poker-display";
 export type ActionSizeContext = {
   bigBlind?: number;
@@ -28,22 +29,24 @@ export function actionSizeNumbers(amountBb:number, context:ActionSizeContext) {
 }
 
 /** Raises are measured above the call, against the pot after calling. */
-export function actionLabel(action: string, context?: ActionSizeContext) {
+export function actionLabel(action: string, context?: ActionSizeContext, locale: ProductLocale = "zh-CN") {
+  const en = locale === "en";
   if (action === "Limp") return "Limp";
-  if (action === "AllIn") return "全下";
-  if (action === "Check") return "过牌";
-  if (action === "Fold") return "弃牌";
-  if (action === "Call") return "跟注";
+  if (action === "AllIn") return en ? "All-in" : "全下";
+  if (action === "Check") return en ? "Check" : "过牌";
+  if (action === "Fold") return en ? "Fold" : "弃牌";
+  if (action === "Call") return en ? "Call" : "跟注";
   const match = /^(Bet|Raise|AllIn)\((\d+)\)$/i.exec(action);
   if (!match) return action;
   const amountBb = Number(match[2]) / (context?.bigBlind ?? 100);
   const kind = match[1].toLowerCase();
-  const name =
+  const name = en ? (kind === "allin" ? "All-in to" : kind === "raise" ? "Raise to" : "Bet") :
     kind === "allin" ? "全下至" : kind === "raise" ? "加注至" : "下注至";
   const exact = `${name} ${displayBb(amountBb)} bb`;
   const numbers=context ? actionSizeNumbers(amountBb,context):null;
   if(!numbers)return exact;
   const percent = Math.round(numbers.relativePotFraction * 1000) / 10;
+  if (en) return `${exact} · ${percent}% ${numbers.relativePotBasis === "pot-after-call" ? "of pot after call" : "pot"}`;
   return `${exact} · ${percent}%${numbers.relativePotBasis === "pot-after-call" ? "跟注后底池" : "底池"}`;
 }
 

@@ -18,6 +18,7 @@ function fixture(
   raise = "@2:1.5x,2x",
 ) {
   const d = structuredClone(newStudyDraft);
+  d.board = "2c 3d 7h";
   d.pot = pot;
   d.stack = stack;
   d.streetMenus = Object.fromEntries(

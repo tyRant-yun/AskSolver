@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { Answer } from "./AgentAnswer";
 import { CardPicker, CardText, describeSelection } from "./AgentCards";
 import { AgentTrace } from "./AgentTrace";
@@ -116,6 +117,7 @@ export function AgentThread({
   children,
   setConfirming,
 }: Props) {
+  const { t } = useProductLocale();
   const [picking, pick] = useState(false);
   const [attachment, attach] = useState<CardSelection>();
   const [tools, openTools] = useState(false);
@@ -854,7 +856,7 @@ export function AgentThread({
         )}
         {!starterInScreen && suggestionChips}
         <textarea
-          aria-label="研究问题"
+          aria-label={t("question")}
           maxLength={2000}
           value={draft}
           ref={input}
@@ -885,12 +887,12 @@ export function AgentThread({
           }}
           placeholder={
             ready
-              ? "提问或追问，Shift + Enter 换行"
+              ? t("askPrompt")
               : transportRequired
-                ? "此模型需要选择推理强度以启用工具协议"
+                ? t("needStrength")
                 : destination
                   ? status
-                  : "请先检查模型设置"
+                  : t("needConfig")
           }
         />
         <div className="rl-tutor-row rl-send">
@@ -899,12 +901,12 @@ export function AgentThread({
               openTools(false);
               pick(true);
             }}
-            aria-label="选牌"
+            aria-label={t("chooseCards")}
           >
-            ♠ 选牌
+            ♠ {t("chooseCards")}
           </button>
           <button onClick={() => openTools(!tools)} aria-expanded={tools}>
-            工具
+            {t("tools")}
           </button>
           <span
             className="rl-tutor-muted"
@@ -928,7 +930,7 @@ export function AgentThread({
                 <span className="rl-composer-model"> · {model.trim()}</span>
               </>
             ) : (
-              "未配置模型"
+              t("noModel")
             )}
           </span>
           <ChatReasoning
@@ -940,7 +942,7 @@ export function AgentThread({
           />
           {!destination || transportRequired ? (
             <button className="rl-tutor-primary" onClick={settings}>
-              配置模型
+              {t("configModel")}
             </button>
           ) : waiting ? (
             <button
@@ -949,7 +951,7 @@ export function AgentThread({
                 if (e.detail < 2) stop();
               }}
             >
-              停止等待
+              {t("stop")}
             </button>
           ) : (
             <button
@@ -958,7 +960,7 @@ export function AgentThread({
               disabled={busy || !ready || !draft.trim()}
               onClick={submit}
             >
-              发送 ↑
+              {t("send")}
             </button>
           )}
         </div>

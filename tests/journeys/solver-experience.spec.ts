@@ -118,12 +118,8 @@ test("完整Solver：原始范围自动阻断与恢复、真实求解、聚焦�
     await oop
       .getByRole("button", { name: "导入范围文本", exact: true })
       .click();
-    await edit
-      .getByRole("button", { name: "保存输入并预检", exact: true })
-      .click();
-    await expect(edit.getByRole("status").last()).toContainText(
-      "OOP有效范围为空",
-    );
+    await expect(edit.getByRole("status").last()).toContainText("双方有效范围");
+    await expect(edit.getByRole("button", { name: "保存输入并预检", exact: true })).toBeDisabled();
     await oop
       .getByLabel("加载范围预设", { exact: true })
       .selectOption("自动阻断原始范围");
@@ -549,7 +545,12 @@ test("新建从翻牌，河牌只露当前街并保留早街配置", async ({ pa
   await page.goto("/solver/real?new=1");
   const editor = page.getByLabel("研究配置面板", { exact: true });
   const board = editor.getByLabel("公共牌", { exact: true });
-  await expect(board).toHaveValue("2c 3d 7h");
+  await expect(board).toHaveValue("");
+  await expect(editor.getByLabel("根底池 bb", { exact: true })).toHaveValue("");
+  await expect(editor.getByLabel("有效后手 bb", { exact: true })).toHaveValue("");
+  await board.fill("2c 3d 7h");
+  await editor.getByLabel("根底池 bb", { exact: true }).fill("10");
+  await editor.getByLabel("有效后手 bb", { exact: true }).fill("10");
   await editor.getByRole("tab", { name: "行动树与计算", exact: true }).click();
   const model = editor.getByLabel("计算模型", { exact: true });
   const advanced = editor.getByText(/^高级 ·/);

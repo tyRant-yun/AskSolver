@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
   distributionSegments,
@@ -39,8 +40,7 @@ type Props = {
   identity: string;
   children: ReactNode;
 };
-const street = (count: number) =>
-  count === 3 ? "翻牌" : count === 4 ? "转牌" : count === 5 ? "河牌" : "公共牌";
+
 const seat = (n: 0 | 1) => (n === 0 ? "OOP" : "IP");
 function ActionRow({
   action,
@@ -57,7 +57,8 @@ function ActionRow({
   disabled: boolean;
   onClick: () => void;
 }) {
-  const label = actionLabel(action, node.context);
+  const { locale } = useProductLocale();
+  const label = actionLabel(action, node.context, locale);
   const [amount, scale] = label.split(" · ");
   return (
     <button
@@ -96,6 +97,7 @@ export function RailRange({
   player: string;
   open?: () => void;
 }) {
+  const { t } = useProductLocale();
   const { summary, line } = useMemo(() => {
     const summary = summarizeRange(rows);
     const curve = distributionSegments(rows, "equity");
@@ -116,17 +118,17 @@ export function RailRange({
       <section
         className="spot-range"
         data-player={player}
-        aria-label={player + " 当前节点完整范围"}
+        aria-label={`${player} ${t("fullRange")}`}
       >
         <header>
-          <b>{player} 范围</b>
-          <span>{summary.positiveCombos} 组合</span>
+          <b>{player} {t("range")}</b>
+          <span>{summary.positiveCombos} {t("combos")}</span>
         </header>
         <svg
           viewBox="0 0 200 100"
           preserveAspectRatio="none"
           role="img"
-          aria-label="按条件占比累计的权益分布"
+          aria-label={t("equityCurve")}
         >
           <path fill="currentColor" opacity=".1" d={line + " V100 H0 Z"} />
           <path
@@ -149,7 +151,7 @@ export function RailRange({
         </div>
         {open && (
           <button type="button" onClick={open}>
-            对比双方范围 →
+            {t("compareRanges")}
           </button>
         )}
       </section>
@@ -176,6 +178,8 @@ export function SpotLine({
   identity,
   children,
 }: Props) {
+  const { t, locale } = useProductLocale();
+  const street = (count: number) => t(count === 3 ? "flop" : count === 4 ? "turn" : count === 5 ? "river" : "board");
   const [edges, setEdges] = useState({ left: false, right: false });
   const rail = useRef<HTMLDivElement>(null);
   const history = useRef(new Map<string, DecisionColumn>());
@@ -259,34 +263,34 @@ export function SpotLine({
       el.removeEventListener("scroll", locate);
     };
   }, [key, horizontal]);
-  const moveLabel = horizontal ? "行动线移至左侧" : "行动线移至顶部";
+  const moveLabel = horizontal ? t("left") : t("top");
   const returnButton = (i: number, caption: string) => (
     <button
       type="button"
       className="spot-head"
-      title={"查看 " + caption + " 决策前"}
-      aria-label={"返回第 " + (i + 1) + " 步决策前"}
+      title={locale === "en" ? `Before ${caption} acts` : "查看 " + caption + " 决策前"}
+      aria-label={locale === "en" ? `Before decision ${i + 1}` : "返回第 " + (i + 1) + " 步决策前"}
       onClick={() => back(i)}
     >
       {caption}
     </button>
   );
   return (
-    <aside className="hu-path spot-line" aria-label="HU 行动线">
+    <aside className="hu-path spot-line" aria-label={t("huLine")}>
       <div className="spot-tools">
-        {!horizontal && <strong>行动线</strong>}
+        {!horizontal && <strong>{t("line")}</strong>}
         <button
           type="button"
-          aria-label="求解起点"
-          title="回到求解起点"
+          aria-label={t("root")}
+          title={t("toRoot")}
           onClick={() => back(0)}
         >
           <Icon name="layers" size={15} />
         </button>
         <button
           type="button"
-          aria-label="返回上一步"
-          title="返回上一步"
+          aria-label={t("back")}
+          title={t("back")}
           disabled={!depth}
           onClick={() => back(depth - 1)}
         >
@@ -311,7 +315,7 @@ export function SpotLine({
           <div>
             <b>{street(horizontal ? start : board.length)}</b>
             <span>
-              当前底池{" "}
+              {t("pot")}{" "}
               <strong>{pot == null ? "—" : pot.toFixed(2) + " bb"}</strong>
             </span>
           </div>
@@ -324,8 +328,8 @@ export function SpotLine({
             <button
               key={dir}
               type="button"
-              title={dir === -1 ? "查看较早决策" : "查看后续决策"}
-              aria-label={dir === -1 ? "查看较早决策" : "查看后续决策"}
+              title={dir === -1 ? t("earlier") : t("later")}
+              aria-label={dir === -1 ? t("earlier") : t("later")}
               disabled={dir === -1 ? !edges.left : !edges.right}
               onClick={() =>
                 rail.current?.scrollBy({
@@ -354,7 +358,7 @@ export function SpotLine({
                   type="button"
                   data-deal={step.card}
                   aria-label={label}
-                  title="重选公共牌"
+                  title={t("redeal")}
                   onClick={() => redeal(i)}
                 >
                   <b>{street(board.indexOf(step.card) + 1)}</b>
@@ -366,7 +370,7 @@ export function SpotLine({
               /^(?:(?:翻牌|转牌|河牌|当前街) · )?(OOP|IP) (?:· )?(.+)$/.exec(
                 label,
               );
-            const name = node ? seat(node.actor) : (match?.[1] ?? "行动");
+            const name = node ? seat(node.actor) : (match?.[1] ?? t("action"));
             return (
               <section className="spot-column" key={i} aria-label={label}>
                 {returnButton(i, name)}
@@ -409,12 +413,12 @@ export function SpotLine({
           <section
             className="spot-column spot-current"
             role="group"
-            aria-label="当前节点行动"
+            aria-label={t("currentActions")}
             aria-current="step"
           >
             <div className="spot-head">
               <b>{live ? seat(live.actor) : title}</b>
-              {live && <small>行动中</small>}
+              {live && <small>{t("toAct")}</small>}
             </div>
             {live
               ? live.actions.map((action, n) => (

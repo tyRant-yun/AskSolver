@@ -147,8 +147,10 @@ test("reconcile publication after a crash, never repeat an uncertain run, resume
         throw Error("resource limit");
       },
       (id) => {
-        assert.equal(id, run);
-        return dest === published ? { studyId: "verified" } : undefined;
+        assert([run, pending].includes(id));
+        return id === run && dest === published
+          ? { studyId: "verified" }
+          : undefined;
       },
     );
     assert.equal(
@@ -182,7 +184,7 @@ test("repair only a torn tail and reject corrupted committed receipts", async (t
   assert.throws(() => researchJobs(dir, execute), /校验失败/);
 });
 
-test("CPU plans gate publication and recover only the verified receipt and frozen solve plan", async (t) => {
+async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
   const dir = workspace(t);
   const catalog = managedStudies(dir);
   const log = journal(join(catalog.home, "experiments"));
@@ -265,6 +267,8 @@ test("CPU plans gate publication and recover only the verified receipt and froze
       writeFileSync(join(catalog.library, jobId + ".rls"), "x");
       catalog.publishGpu(jobId, { ...receipt, jobId }, plan.name);
       beforeSuccess = readFileSync(log, "utf8");
+      if (lostReply)
+        throw Error("executor reply lost after catalog publication");
       return { stage: "saved", key: studyId, receipt };
     },
   };
@@ -318,4 +322,76 @@ test("CPU plans gate publication and recover only the verified receipt and froze
   );
   await reopened.close();
   assert.equal(launches, 1);
+}
+
+for (const lostReply of [false, true]) {
+  test(`CPU plans reconcile the verified receipt and frozen solve plan (lost reply: ${lostReply})`, (t) =>
+    exerciseCpuPublication(t, lostReply));
+}
+
+test("a verified publication wins a lost reply, even after cancellation and restart", async (t) => {
+  const dir = workspace(t);
+  const committed = new Map<string, Record<string, unknown>>();
+  let count = 0;
+  const jobs = researchJobs(
+    dir,
+    async (_, jobId, signal) => {
+      count++;
+      if (count === 2) {
+        await new Promise<void>((resolve) =>
+          signal.addEventListener("abort", () => resolve(), { once: true }),
+        );
+      }
+      // The durable catalog is authoritative, not the return/cleanup path.
+      committed.set(jobId, { studyId: jobId });
+      throw Error("reply lost after publication");
+    },
+    (jobId) => committed.get(jobId),
+  );
+  const first = request();
+  const second = request();
+  const ids = [jobs.submit(first).jobId, jobs.submit(second).jobId];
+  await tick();
+  assert.equal(jobs.cancel(ids[1]).status, "cancelling");
+  await jobs.close();
+  const reopened = researchJobs(dir, async () =>
+    assert.fail("must not replay"),
+  );
+  try {
+    for (const [i, input] of [first, second].entries()) {
+      const expected = {
+        jobId: ids[i],
+        status: "succeeded",
+        result: { studyId: ids[i] },
+      };
+      assert.deepEqual(jobs.get(ids[i]), expected);
+      assert.deepEqual(reopened.submit(input), expected);
+    }
+    assert.equal(count, 2);
+  } finally {
+    await reopened.close();
+  }
+});
+
+test("an unverifiable publication is interrupted without poisoning the next job", async (t) => {
+  const dir = workspace(t);
+  const jobs = researchJobs(
+    dir,
+    async (input) => {
+      if (input.plan.rounds === 10) throw Error("reply lost");
+      return { ok: true };
+    },
+    () => {
+      throw Error("private/path/to/catalog");
+    },
+  );
+  const uncertain = jobs.submit(request()).jobId;
+  const next = request();
+  next.plan.rounds = 20;
+  const good = jobs.submit(next).jobId;
+  await tick();
+  assert.equal(jobs.get(uncertain).status, "interrupted");
+  assert(!JSON.stringify(jobs.get(uncertain)).includes("private/path"));
+  assert.equal(jobs.get(good).status, "succeeded");
+  await jobs.close();
 });

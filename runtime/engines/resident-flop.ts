@@ -1,4 +1,4 @@
-import { archiveReducedPolicy, reducedMode } from "./resident-archive.ts";
+import { archiveReducedPolicy, finishReducedSave, recordReducedIntent, requestedReducedMode, reducedMode, type Mode } from "./resident-archive.ts";
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { PreflightTrace, preflightReply, remainingPreflightSeconds } from "./resident-preflight-diagnostics.ts";
 import { verifySources } from "./resident-evaluation.ts";
@@ -487,8 +487,9 @@ export async function solveResidentFlop(
   send?: ProgressSink,
   openSession?: (archive: string, manifest: string) => Promise<unknown>,
   original?: z.infer<typeof originalRanges>,
+  reduced?: Mode,
 ) {
-  const result = await solveJob(install, raw, directory, send, openSession, undefined, original);
+  const result = await solveJob(install, raw, directory, send, openSession, undefined, original, undefined, reduced);
   if ("study" in result) throw Error("CUDA_INVALID_REPLY");
   return result;
 }
@@ -502,6 +503,7 @@ async function solveJob(
   full?: FullLibrary,
   original?: z.infer<typeof originalRanges>,
   recoveryDir?: string,
+  reduced?: Mode,
 ) {
   const plan = freezeResidentFlop(raw);
   const trace=new PreflightTrace(dirname(recoveryDir??directory),{
@@ -551,6 +553,7 @@ async function solveJob(
     await rmdir(directory);
     throw error instanceof z.ZodError ? Error("CUDA_PREFLIGHT_REJECTED") : error;
   }
+  if (reduced) await recordReducedIntent(directory, plan.inputSha256, reduced);
   const stats = { nodes: check.publicNodes, limit: plan.rounds };
   send?.({ ...stats, stage: "prepare", rounds: 0 });
   const solved = await runWorker(
@@ -737,11 +740,11 @@ const command = z.discriminatedUnion("op", [
     })
     .strict(),
   z
-    .object({ op: z.literal("plan"), directFull:z.boolean().optional(), request: z.union([request, replay]) })
+    .object({ op: z.literal("plan"), directFull:z.boolean().optional(), reducedArchive:reducedMode.optional(), request: z.union([request, replay]) })
     .strict(),
   z
     .object({
-      op: z.literal("solve"), directFull:z.boolean().optional(),
+      op: z.literal("solve"), directFull:z.boolean().optional(), reducedArchive:reducedMode.optional(),
       request: z.union([request, replay]),
       originalRanges: originalRanges.optional(),
     })
@@ -1032,7 +1035,7 @@ async function catalog(folder: string, install: Installation) {
       const recovery=await loadFullRecovery(dir).catch(e=>{if(e.code==="ENOENT")return undefined;throw e});
       if(recovery){
         const c=recovery.context;
-        entries.push({id:entry.name,pending:true,trash:false,saved:undefined,
+        entries.push({id:entry.name,pending:true,trash:false,saved:undefined,requestedArchive:undefined,
           rawStrategyOnly:recovery.kind==="frozen-policy",recoveryKind:recovery.kind,recoveryCode:recovery.code,archiveBytes:recovery.archiveBytes,manifest:recovery.manifestSha256,
           board:c.board,pot:c.pot,stack:c.stack,counts:c.counts,cap:Math.ceil(c.cap/MiB),
           limit:c.limit,target:c.target,rounds:0,algorithm:"DCFR",
@@ -1053,6 +1056,7 @@ async function catalog(folder: string, install: Installation) {
         id: entry.name,
         pending,
         rawStrategyOnly:requiresPortableStudy(r.buildSha256),
+        requestedArchive:await requestedReducedMode(dir,r.inputSha256),
         recoveryKind: undefined as FullRecoveryRecord["kind"]|undefined,
         recoveryCode:undefined as string|undefined,archiveBytes:policy.size,
         trash: await inRecycleBin(join(folder,entry.name),r.manifestSha256),
@@ -1136,6 +1140,17 @@ export function residentApi(install: Installation, workspace: string, registerSt
           "input" in cmd.request
             ? cmd.request
             : await replayInput(folder, cmd.request);
+        const reduced=cmd.reducedArchive;
+        if (reduced && (cmd.directFull || !("input" in cmd.request) || current.profile!=="resident-flop-dcfr/1"))
+          throw Error("CUDA_INVALID_REQUEST");
+        const target = reduced ? library : undefined;
+        const encoder = target && install.evaluationRoot ? {python:install.python, evaluationRoot:install.evaluationRoot} : undefined;
+        if (reduced && (!target || !encoder)) throw Error("CUDA_EVAL_UNAVAILABLE");
+        if (target && encoder) {
+          try { target.catalog.ensureWritable(); } catch { throw Error("CUDA_LIBRARY_RECOVERY"); }
+          // Verify the encoder is available before spending any GPU time.
+          await verifySources(encoder.evaluationRoot);
+        }
         const full=cmd.directFull ? library : undefined;
         if(cmd.directFull && (!full || !("input" in cmd.request) || current.profile!=="resident-flop-dcfr/1"))
           throw Error("CUDA_EVAL_UNAVAILABLE");
@@ -1174,12 +1189,25 @@ export function residentApi(install: Installation, workspace: string, registerSt
           install,
           current,
           join(folder, id),
-          send,
+          reduced && send ? p => { if (p.stage !== "open") send(p); } : send,
           send
             ? (archive, manifest) => sessionFor(archive, manifest).ready
             : undefined,
           cmd.originalRanges,
+          reduced,
         );
+        if (reduced && target && encoder) {
+          // No nested API call or second training pass. Drop the persistent RLP
+          // reader before the CPU encoding phase so it need not hold the tree.
+          reader?.close();
+          const dir=join(folder,id), manifest=result.receipt.manifestSha256;
+          return await finishReducedSave({id, manifest}, reduced, async () => {
+            const {r,input}=await metadata(dir);
+            if (!isDeepStrictEqual(r,result.receipt)) throw Error("CUDA_EVAL_BINDING_FAILED");
+            return await archiveReducedPolicy(target, {...r,board:input.board,pot:input.pot}, reduced,
+              (out,cancel) => encodeReducedPolicy(encoder,dir,manifest,out,reduced,cancel,send));
+          });
+        }
         // The workbench fetches the complete root through this same locked
         // handle. Avoid rehashing a multi-GB archive for a discarded page.
         if (send) return summary(id, result.receipt);

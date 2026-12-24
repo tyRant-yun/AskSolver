@@ -1,16 +1,52 @@
 import { randomUUID } from "node:crypto";
 import { join } from "node:path";
-import { mkdir, rm, stat } from "node:fs/promises";
+import { lstat, mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import type { FullLibrary } from "./resident-full.ts";
 
 export const reducedMode = z.enum(["compact", "standard"]);
-type Mode = z.infer<typeof reducedMode>;
+export type Mode = z.infer<typeof reducedMode>;
+const archiveIntent = z.object({ inputSha256:studyDigest, mode:reducedMode }).strict();
+export function recordReducedIntent(dir: string, inputSha256:string, mode:Mode) {
+  return writeFile(join(dir,"archive-intent.json"),JSON.stringify(archiveIntent.parse({inputSha256,mode})),{flag:"wx",flush:true});
+}
+export async function requestedReducedMode(dir:string,inputSha256:string) {
+  try {
+    const path=join(dir,"archive-intent.json"), info=await lstat(path);
+    if (!info.isFile() || info.size > 512) return undefined;
+    const intent=archiveIntent.parse(JSON.parse(await readFile(path,"utf8")));
+    return intent.inputSha256===inputSha256 ? intent.mode : undefined;
+  } catch {
+    // An optional display hint, never authority to run a job or hide a valid RLP.
+    return undefined;
+  }
+}
 type Source = {
   manifestSha256: string; inputSha256: string; buildSha256: string;
   board: string[]; pot: number; algorithm: string; publicNodes: number; gpu: { rounds: number };
 };
+export class ReducedStudyOpenError extends Error {
+  constructor(readonly study: string) { super("CUDA_FULL_SAVED"); }
+}
+// Called only after receipt.json was published by an independent reader.
+// A recoverable second-stage failure is neither a failed solve nor a saved study.
+export type ReducedSaveRecovery =
+  | {status:"registered-open-failed"; study:string; source:{id:string;manifest:string}; mode:Mode}
+  | {status:"source-retained"; reason:"disk"|"binding"|"conversion"; source:{id:string;manifest:string}; mode:Mode};
+export async function finishReducedSave<T>(
+  source: {id:string; manifest:string}, mode: Mode, convert: () => Promise<T>,
+): Promise<T | ReducedSaveRecovery> {
+  try { return await convert(); }
+  catch (error) {
+    if (error instanceof ReducedStudyOpenError)
+      return {status:"registered-open-failed" as const, study:error.study, source, mode};
+    const message = error instanceof Error ? error.message : "";
+    return {status:"source-retained" as const, source, mode,
+      reason: message === "CUDA_EVAL_DISK" || message === "CUDA_FULL_DISK" ? "disk" as const :
+        message === "CUDA_EVAL_BINDING_FAILED" ? "binding" as const : "conversion" as const};
+  }
+}
 const error = z.number().nonnegative().finite();
 const result = z.object({
   mode: reducedMode, manifestSha256: studyDigest, sourceManifestSha256: studyDigest,
@@ -51,7 +87,7 @@ export async function archiveReducedPolicy(lib: FullLibrary, source: Source, mod
       strategyEncoding:v.encoding, maximumError:r.maximumError,
     }, "GPU · " + (mode === "compact" ? "精简" : "标准") + "整树研究");
     try { await lib.open(r.manifestSha256); }
-    catch { throw Error("CUDA_FULL_SAVED"); }
+    catch { throw new ReducedStudyOpenError(r.manifestSha256); }
     return {study:r.manifestSha256, mode, archiveBytes:r.archiveBytes, maximumError:r.maximumError};
   } finally {
     try {

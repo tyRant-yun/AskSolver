@@ -20,7 +20,8 @@ import {
 } from "../../src/modules/analysis/study-draft.ts";
 
 test("fresh studies default to two 2.5x raises, older menus keep their original settings", () => {
-  const request = residentSettings(newStudyDraft, 4, 2048, true, "");
+  const configured = { ...newStudyDraft, board: "2c 3d 7h", pot: "10", stack: "10" };
+  const request = residentSettings(configured, 4, 2048, true, "");
   const game = JSON.parse(freezeResidentFlop(request).wire);
   assert.deepEqual(game.raiseCaps, { flop: 2, turn: 2, river: 2 });
   for (const street of ["flop", "turn", "river"] as const) {
@@ -29,7 +30,7 @@ test("fresh studies default to two 2.5x raises, older menus keep their original 
       ["2.5x", "2.5x"],
     );
   }
-  assert.deepEqual(compactFrame(newStudyDraft).split("\n").slice(7, 10), [
+  assert.deepEqual(compactFrame(configured).split("\n").slice(7, 10), [
     "2/3300,7500/3300,7500/25000x/25000x",
     "2/5000,10000/5000,10000/25000x/25000x",
     "2/5000,10000/5000,10000/25000x/25000x",
@@ -51,6 +52,7 @@ test("fresh studies default to two 2.5x raises, older menus keep their original 
 
 function draft() {
   const study = structuredClone(newStudyDraft);
+  study.board = "2c 3d 7h";
   study.pot = "4";
   study.stack = "200";
   study.streetMenus = {

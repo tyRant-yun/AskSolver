@@ -1,3 +1,4 @@
+import { productLocales } from "./product-locale.ts";
 import { researchLatency } from "./research-latency.ts";
 import { z } from "zod";
 import { researchFocus } from "./research.ts";
@@ -71,6 +72,7 @@ export const cardSelection = z
   });
 export type CardSelection = z.infer<typeof cardSelection>;
 export const askAgent = z.strictObject({
+  uiLocale: z.enum(productLocales).optional(),
   config: agentConfig,
   fixedReasoning: z.literal(true).optional(),
   selection: cardSelection.optional(),

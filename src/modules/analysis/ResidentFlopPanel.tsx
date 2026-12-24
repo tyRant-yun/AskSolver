@@ -23,9 +23,13 @@ import s from "./ResidentFlopPanel.module.css";
 import {
   gpuRequest,
   residentRequest,
+  ResidentRequestError,
   residentRanges,
   type ResidentKey,
 } from "./gpu-adapter";
+import type { Mode as ReducedMode, ReducedSaveRecovery as Recovery } from "../../../runtime/engines/resident-archive";
+
+type Output = "rlp" | "full" | ReducedMode;
 const resourceLabel: Record<GpuResource["kind"], string> = {
   vram: "显存预算",
   commit: "主机可提交内存",
@@ -58,7 +62,9 @@ export function ResidentFlopPanel({
     [cap, setCap] = useState("4096"),
     [mainline, setMainline] = useState(false),
     [canWriteFull, setCanWriteFull] = useState(false),
-    [full, setFull] = useState(false),
+    [canReduce, setCanReduce] = useState(false),
+    [output,setOutput] = useState<Output>("rlp"),
+    [recovery,setRecovery] = useState<Recovery>(),
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
     [rounds, setRounds] = useState("64"),
@@ -75,7 +81,8 @@ export function ResidentFlopPanel({
         if (current) {
           setMainline(c.residentDcfr === true);
           setCanWriteFull(trial && c.residentDirectFull === true);
-          setFull(trial && c.residentDirectFull === true);
+          setCanReduce(trial && c.residentReducedSave === true);
+          setOutput(trial && c.residentDirectFull === true ? "full" : "rlp");
           setDcfr(c.residentDcfr === true);
         }
       })
@@ -117,7 +124,9 @@ export function ResidentFlopPanel({
     onOpen({ id: key.id, manifest: key.manifest });
   }
   const preflightLimit=preflightSeconds??(source?"180":"30");
-  const directFull = canWriteFull && dcfr && !source && !reuse && full;
+  const fresh = dcfr && !source && !reuse;
+  const directFull = canWriteFull && fresh && output === "full";
+  const reducedArchive = canReduce && fresh && (output === "standard" || output === "compact") ? output : undefined;
   const config = JSON.stringify([
     source?.id,
     draft,
@@ -126,11 +135,13 @@ export function ResidentFlopPanel({
     goal,
     dcfr,
     directFull,
+    reducedArchive,
     preflightLimit,
   ]);
   async function submit(op: "plan" | "solve") {
     if (disabled || busy) return;
     setBusy(true);
+    setRecovery(undefined);
     const controller=op==="plan"?new AbortController():undefined;
     if (op === "plan") {
       setPreflightController(controller);
@@ -141,7 +152,7 @@ export function ResidentFlopPanel({
     try {
       const request = gpuRequest(draft, source, rounds, cap, dcfr, goal, Number(preflightLimit));
       if (op === "plan") {
-        const r = await residentRequest<GpuPlan>({ op, request, directFull },undefined,undefined,controller?.signal);
+        const r = await residentRequest<GpuPlan>({ op, request, directFull, reducedArchive },undefined,undefined,controller?.signal);
         setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
@@ -152,16 +163,22 @@ export function ResidentFlopPanel({
         const update = (state: ResidentProgress) =>
           setRunning({ started, state });
         update({ stage: "preflight", rounds: 0, limit: Number(rounds) });
-        const result = await residentRequest<ResidentKey | { study: string }>(
+        const result = await residentRequest<ResidentKey | { study: string } | Recovery>(
           {
             op,
             request,
-            directFull,
+            directFull, reducedArchive,
             originalRanges: source ? undefined : residentRanges(draft),
           },
           update,
         );
-        if ("study" in result) location.assign(url(result.study));
+        if ("status" in result) {
+          setRecovery(result);
+          setPlanned(""); // Retry the saved strategy, not the original solve.
+          setMessage(result.status === "registered-open-failed" ? "研究档已入库，但首次打开失败。" :
+            "GPU 训练已完成，原始 RLP 已保留。" + (result.reason === "disk" ? "磁盘或库空间不足。" :
+              result.reason === "binding" ? "转存的来源校验未通过。" : "整树转存或登记未完成。"));
+        } else if ("study" in result) location.assign(url(result.study));
         else open(result);
       }
     } catch (error) {
@@ -172,7 +189,24 @@ export function ResidentFlopPanel({
       setBusy(false);
     }
   }
+  async function retrySaved(r:Recovery) {
+    if (busy || disabled) return;
+    if (r.status === "registered-open-failed") {location.assign(url(r.study)); return;}
+    setBusy(true);
+    setMessage("正在从已保留的 RLP 转存，无需重新求解…");
+    try {
+      const started=performance.now();
+      const saved=await residentRequest<{study:string}>({op:"archive", ...r.source, storageMode:r.mode},
+        state=>setRunning({started,state}));
+      location.assign(url(saved.study));
+    } catch (error) {
+      // The manual archive API also distinguishes registration from first open.
+      setMessage(error instanceof Error ? error.message : "转存未完成，原始策略仍在研究库。");
+      if (error instanceof ResidentRequestError && error.code === "CUDA_FULL_SAVED") setRecovery(undefined);
+    } finally {setRunning(undefined);setBusy(false);}
+  }
   useEffect(() => {
+    setRecovery(undefined);
     setMessage("");
     setPlan(undefined);
     setPlanned("");
@@ -278,16 +312,18 @@ export function ResidentFlopPanel({
             <select
               aria-label="GPU 保存方式"
               disabled={!dcfr || busy}
-              value={directFull ? "full" : "rlp"}
-              onChange={(e) => setFull(e.target.value === "full")}
+              value={directFull ? "full" : reducedArchive ?? "rlp"}
+              onChange={(e) => setOutput(e.target.value as Output)}
             >
               <option value="rlp">仅保留原始策略 RLP</option>
               <option value="full">直接生成研究档 S3 Full</option>
+              {canReduce && <option value="standard">标准整树 S3 Standard</option>}
+              {canReduce && <option value="compact">精简整树 S3 Compact</option>}
             </select>
           </label>
           <small>
-            Full 直接入库并支持回退读取；RLP 适用于参考锁和 GPU 工作区，
-            可稍后生成 Full，不需重新训练。
+            {reducedArchive ? "训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。" :
+              "Full 直接入库；RLP 保留原始策略，稍后可从研究库转存，无需重新训练。"}
           </small>
         </div>
       )}
@@ -379,6 +415,12 @@ export function ResidentFlopPanel({
           {message}
         </strong>
       )}
+      {recovery && <div className={s.actions}>
+        <button disabled={disabled || busy} onClick={() => void retrySaved(recovery)}>
+          {recovery.status === "registered-open-failed" ? "打开已保存研究" : "从原始策略重试转存"}
+        </button>
+        <small>原策略 {recovery.source.manifest.slice(0,12)} · 也可从研究库恢复</small>
+      </div>}
       {running && (
         <ResidentProgressPanel {...running} directFull={directFull} />
       )}

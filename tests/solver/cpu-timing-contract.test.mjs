@@ -22,6 +22,12 @@ spec.loader.exec_module(bridge)
 assert bridge.timing_data({"train_s": "10", "checks_s":"NaN", "freeze_s":"-1",
                            "audit_s":"infinity", "password": "hidden"}) == {"train_s":"10.000000"}
 
+# Compatibility: old or malformed optional metadata must not fail a successful job.
+for missing in (None, [], False, "unknown", {}):
+    assert bridge.timing_data(missing, bridge.FULL_SAVE_TIMINGS) == {}
+assert bridge.timing_data({"worker_path":"/private", "flush_wall_s": True,
+                           "fsync_wall_s": float("inf"), "spool_read_wall_s": -0.1},
+                          bridge.FULL_SAVE_TIMINGS) == {}
 def synthetic(args, frame, emit):
     emit("native", census={"plan_s":"0.5"})
     emit("allocate")
@@ -37,7 +43,9 @@ def synthetic(args, frame, emit):
     emit("write", completed=49, total=2402)
     emit("publish")
     emit("saved", result={"audited":False,"manifestSha256":"synthetic",
-                          "maxRootErrorCbb":None,"seconds":3.25})
+                          "maxRootErrorCbb":None,"seconds":3.25,
+                          "saveTimings":{"group_native_eval_task_s":4.5,
+                              "fsync_wall_s":0,"password":"hidden"}})
 
 candidate.run=synthetic
 def validate(path, digest, *, fresh=False):
@@ -61,7 +69,11 @@ bridge.main()
   assert.equal(events.find((x) => x.data?.checks_s).data.checks_s, "1.000000");
   assert.equal(events.find((x) => x.data?.freeze_s).data.freeze_s, "6.000000");
   assert.equal(events.find((x) => x.stage === "saving").done, 49);
-  assert.deepEqual(Object.keys(events.at(-1).data).sort(), ["fresh_readback_s", "post_train_s", "writer_s"]);
+  assert.deepEqual(Object.keys(events.at(-1).data).sort(), [
+    "fresh_readback_s", "fsync_wall_s", "group_native_eval_task_s", "post_train_s", "writer_s",
+  ]);
+  assert.equal(events.at(-1).data.group_native_eval_task_s, "4.500000");
+  assert.equal(events.at(-1).data.fsync_wall_s, "0.000000");
   assert.equal(events.at(-1).data.writer_s, "3.250000");
   assert.ok(Number(events.at(-1).data.post_train_s) >= 0);
 });

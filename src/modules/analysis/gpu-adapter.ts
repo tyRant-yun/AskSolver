@@ -10,6 +10,9 @@ import { solverStreetMenus } from "./study-draft";
 import { compileGameSpec } from "./game-spec";
 import type { StudyDraft } from "./study-templates";
 export type ResidentKey = Pick<ResidentView, "id" | "manifest">;
+export class ResidentRequestError extends Error {
+  constructor(readonly code: string, fallback: string) { super(failures[code] ?? fallback); }
+}
 export async function residentRequest<T>(
   body: unknown,
   onProgress?: ProgressSink,
@@ -45,7 +48,7 @@ export async function residentRequest<T>(
         while ((end = buffer.indexOf("\n")) >= 0) {
           const event = JSON.parse(buffer.slice(0, end));
           buffer = buffer.slice(end + 1);
-          if (event.code) throw Error(failures[event.code] ?? "GPU 求解失败。");
+          if (event.code) throw new ResidentRequestError(event.code, "GPU 求解失败。");
           if (event.progress) onProgress?.(event.progress);
           if (event.node) study?.onNode(event.node);
           if (event.result) return event.result;
@@ -58,9 +61,7 @@ export async function residentRequest<T>(
   }
   const result = await res.json();
   if (!res.ok)
-    throw Error(
-      failures[result.code] ?? "无法完成 GPU 请求，请检查存档和输入。",
-    );
+    throw new ResidentRequestError(result.code,"无法完成 GPU 请求，请检查存档和输入。");
   return result;
 }
 const failures: Record<string, string> = {

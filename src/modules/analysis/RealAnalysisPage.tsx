@@ -1,3 +1,5 @@
+import { validateStudySpot } from "./study-input-validation";
+import { useProductLocale } from "../../i18n/product-locale";
 import { UpdateActions } from "../../app/DesktopUpdates";
 import { useBeforeWorkspaceLeave } from "../../app/ProductShell";
 import { ResearchFrame } from "./ResearchFrame";
@@ -43,7 +45,7 @@ import {
 import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import type { NodeFilters } from "./hand-classification";
-import { rangeText, studyBoard, effectiveStudyRanges } from "./range-text";
+import { rangeText, studyBoard } from "./range-text";
 import { StudyLibraryPanel } from "./StudyLibraryPanel";
 import {
   studyRecordSchema,
@@ -343,6 +345,7 @@ function ResearchRoute() {
   return <ResearchPage key={route.pathname + route.search + handoff} />;
 }
 function ResearchPage() {
+  const { t } = useProductLocale();
   const mountedReference = isMountedReference();
   const referenceOnly =
     mountedReference ||
@@ -1620,10 +1623,9 @@ function ResearchPage() {
     if (researchRef.current) {
       setResearchMode("hypothesis");
     }
-    const effective = effectiveStudyRanges(draft.oop, draft.ip, draft.board);
+    const effective = validateStudySpot(draft);
     const rawDraft = draft;
-    const pot = centibb(draft.pot),
-      stack = centibb(draft.stack);
+    const pot = effective.potCbb, stack = effective.stackCbb;
     const createNew =
       asCopy || !selected || !!routeSession.current || !!study?.copiedFrom;
     const payload = {
@@ -1820,6 +1822,7 @@ function ResearchPage() {
     return j;
   }
   async function analyze() {
+    validateStudySpot(draft);
     const current = selected;
     if (!current || !treeReady) throw Error("请先建树并预检内存，再开始分析");
     const fixed = await freeze(current),
@@ -2728,7 +2731,7 @@ function ResearchPage() {
                   setLibraryOpen(true);
                 }}
               >
-                {mountedReference ? "返回研究工作台" : "打开研究"}
+                {mountedReference ? t("returnWorkbench") : t("openStudy")}
               </button>
               <button
                 type="button"
@@ -2831,7 +2834,7 @@ function ResearchPage() {
                   href={referenceEntry.url}
                   title={referenceEntry.name}
                 >
-                  打开入门解库 ↗
+                  {t("caseNav")}
                 </a>
               )}
             {!fixedEditor && <button onClick={() => setRecordsOpen(true)}>手牌记录</button>}
@@ -2922,14 +2925,14 @@ function ResearchPage() {
       <StudyDrawer
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
-        title="研究库"
-        label="打开研究面板"
+        title={t("library")}
+        label={t("openPanel")}
         headerActions={<WorkbenchGuide />}
       >
         {!referenceOnly && referenceEntry && (
-          <section className={s.fixedReferenceCard} aria-label="预计算固定参考">
+          <section className={s.fixedReferenceCard} aria-label={t("rootAccess")}>
             <div>
-              <strong>入门解库</strong>
+              <strong>{t("examples")}</strong>
               <small>
                 只读 · 总 NashConv {(referenceEntry.quality * 100).toFixed(3)}%
               </small>

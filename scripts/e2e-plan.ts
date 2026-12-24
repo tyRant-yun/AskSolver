@@ -3,6 +3,8 @@ import { resolve, relative, isAbsolute } from "node:path";
 
 export const currentJourneys = [
   "ui-layout",
+  "english-preview",
+  "study-blank-draft",
   "agent-latency",
   "af",
   "bot-review",

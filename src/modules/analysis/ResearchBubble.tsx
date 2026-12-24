@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { brandIcon } from "../../shared/brand";
 import { useEffect, useRef, useState } from "react";
 import type { z } from "zod";
@@ -190,6 +191,7 @@ export function ResearchBubble({
   toggle,
   notice,
 }: Props) {
+  const { t } = useProductLocale();
   const [open, setOpen] = useState(false);
   const [settings, configure] = useState(false);
   const profiles = useAgentProfiles();
@@ -253,7 +255,7 @@ export function ResearchBubble({
     <aside
       id="rl-research-assistant"
       className="rl-tutor"
-      aria-label="研究问答"
+      aria-label={t("questions")}
       ref={root}
       data-open={open}
       data-docked={open && pinned}
@@ -270,9 +272,9 @@ export function ResearchBubble({
         hidden={open}
         ref={button}
         {...handle}
-        title="AI 教练 · 点击打开，拖动移动"
+        title={t("coachTip")}
         className="rl-tutor-launch rl-tutor-primary"
-        aria-label={sharing ? "AI 研究助手，正在共享" : "AI 研究助手"}
+        aria-label={sharing ? t("assistantSharing") : t("assistant")}
         onClick={(e) => {
           if (e.detail && moved.current) return;
           setOpen(true);
@@ -289,7 +291,7 @@ export function ResearchBubble({
             {...(narrow ? {} : handle)}
             onDoubleClick={narrow ? undefined : reset}
           >
-            {mark} 研究助手
+            {mark} {t("assistantLabel")}
           </strong>
           <button
             type="button"
@@ -317,8 +319,8 @@ export function ResearchBubble({
           <button
             type="button"
             className="rl-header-control"
-            aria-label={settings ? "返回问答" : "模型设置"}
-            title={settings ? "返回问答" : "模型设置"}
+            aria-label={settings ? t("backChat") : t("modelSettings")}
+            title={settings ? t("backChat") : t("modelSettings")}
             data-active={settings}
             disabled={confirming || (settings && profiles.busy)}
             onClick={() => configure(!settings)}
@@ -328,8 +330,8 @@ export function ResearchBubble({
           <button
             type="button"
             className="rl-header-control"
-            aria-label={narrow ? "返回牌桌" : "收起研究助手"}
-            title={narrow ? "返回牌桌" : "收起研究助手"}
+            aria-label={narrow ? t("backTable") : t("hideCoach")}
+            title={narrow ? t("backTable") : t("hideCoach")}
             ref={minimize}
             onClick={collapse}
           >

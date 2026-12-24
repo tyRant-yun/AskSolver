@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { call as studyCall } from "./compact-api";
 import { CompactChanceReport } from "./CompactReports";
 import { CompactEvReport } from "./CompactEvReport";
@@ -103,6 +104,7 @@ export function OfflineTurnWorkbenchSource({
   initialPath: string | null;
   presentation?: Presentation;
 }) {
+  const { locale, t } = useProductLocale();
   const [pathKey, setPathKey] = useState(initialPath);
   const [player, setPlayer] = useState<0 | 1 | null>(presentation?.seat ?? null);
   const [metric, setMetric] = useState<Props["metric"]>("strategy");
@@ -172,7 +174,7 @@ export function OfflineTurnWorkbenchSource({
     if (edge.toCbb !== null) localPaid[localNode.actor] = edge.toCbb;
     else if (edge.action === "Call")
       localPaid[localNode.actor] = localPaid[1 - localNode.actor];
-    localLabels.push(actionLabel(riverAction(edge, localResult?.stackCbb)));
+    localLabels.push(actionLabel(riverAction(edge, localResult?.stackCbb), undefined, locale));
     localNode = localNodes.get(edge.child);
   }
   const localIdentity = localResult
@@ -213,7 +215,7 @@ export function OfflineTurnWorkbenchSource({
   const provenance = view?.provenance;
   const conditionalStudy = view?.conditionalStudy;
   const labels = (view?.steps ?? []).map((step) => {
-    if (step.card) return "发牌 " + cardName(step.card);
+    if (step.card) return (locale === "en" ? "Deal " : "发牌 ") + cardName(step.card);
     const a = step.action;
     const seat =
       step.actor == null ? "" : step.actor === 0 ? "OOP · " : "IP · ";
@@ -223,6 +225,7 @@ export function OfflineTurnWorkbenchSource({
         a === "Bet" || a === "Raise"
           ? (step.allIn ? "AllIn" : a) + "(" + step.sizeCbb + ")"
           : a,
+        undefined, locale,
       )
     );
   });
@@ -512,10 +515,10 @@ export function OfflineTurnWorkbenchSource({
           <section className={s.content + " study-content"}>
             {state.error ? (
               <section className="rl-node-error" role="alert">
-                <h2>无法打开当前节点</h2>
+                <h2>{t("nodeError")}</h2>
                 <p>{state.error}</p>
                 <p>
-                  可以在上方重试读取、回到本档入口，或从「打开研究」选择另一份存档。
+                  {t("nodeHint")}
                 </p>
               </section>
             ) : (

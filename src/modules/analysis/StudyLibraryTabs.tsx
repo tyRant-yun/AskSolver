@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import {TrialLibrary} from "./StudyFiles";
 import { OfflineTurnStudyList, useOfflineTurnCatalog } from "./OfflineTurnStudyList";
 import { useEffect, useState, type ReactNode } from "react";
@@ -19,6 +20,7 @@ export function StudyLibraryTabs({
   onTemplate: (t: StudyTemplate) => void;
   onPreset: (player: "oop" | "ip", weights: Record<string, number>) => void;
 }) {
+  const { t } = useProductLocale();
   const [tab, setTab] = useState("library"),
     [presets, setPresets] = useState<RangePresetSummary[]>([]),
     [player, setPlayer] = useState<"oop" | "ip">("oop"),
@@ -54,13 +56,13 @@ export function StudyLibraryTabs({
   }
   return (
     <>
-      <nav role="tablist" aria-label="研究来源类型">
+      <nav role="tablist" aria-label={t("sourceType")}>
         {[
-          ["library","研究库"],
-          ["sources", "来源场景"],
-          ["templates", "研究模板"],
-          ["mine", "我的研究 / 范围"],
-          ["local-turn", "按牌面查找"],
+          ["library",t("library")],
+          ["sources", t("sources")],
+          ["templates", t("templates")],
+          ["mine", t("myStudies")],
+          ["local-turn", t("boardLookup")],
         ].map(([v, title]) => (
           <button
             key={v}

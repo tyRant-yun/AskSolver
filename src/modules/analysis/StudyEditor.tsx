@@ -1,3 +1,5 @@
+import { useProductLocale } from "../../i18n/product-locale";
+import { studySpotIssues } from "./study-input-validation";
 import { handClasses } from "../study/domain";
 import { supportsGpu } from "./gpu-adapter";
 import { Board } from "../../shared/ui";
@@ -6,7 +8,7 @@ import { cpuRoundLimit, supportsCpu } from "./cpu-adapter";
 import type { ResidentKey } from "./gpu-adapter";
 
 import { CompactControls } from "./CompactTrial";
-import { useState, useEffect, useRef, useId, type ReactNode } from "react";
+import { useState, useEffect, useMemo, useRef, useId, type ReactNode } from "react";
 import type { StudyDraft, StudyTemplate } from "./study-templates";
 import { studyTemplates } from "./study-templates";
 import { ResidentFlopPanel } from "./ResidentFlopPanel";
@@ -86,6 +88,10 @@ export function StudyEditor({
   message: string;
   recent?: ReactNode;
 }) {
+  const { t, locale } = useProductLocale();
+  const issues = useMemo(() => studySpotIssues(draft), [draft.board, draft.pot, draft.stack, draft.model, draft.oop, draft.ip]);
+  const invalidSpot = issues.length > 0;
+  const issueNames = { pot: t("spotPot"), stack: t("spotStack"), board: t("spotBoard"), ranges: t("spotRanges") };
   const [pickerOpen, setPickerOpen] = useState(false),
     [rangeFocus, setRangeFocus] = useState(false);
   const [rangeView, setRangeView] = useState<"initial" | "ranges" | "line">(
@@ -314,27 +320,33 @@ export function StudyEditor({
                 />
               </label>
               <label>
-                底池 · bb
+                {t("spotPot")} · bb
                 <input
-                  aria-label="根底池 bb"
+                  aria-label={locale === "en" ? "Pot bb" : "根底池 bb"}
+                  required aria-invalid={issues.includes("pot")}
+                  inputMode="decimal" placeholder="10"
                   value={draft.pot}
                   onChange={(e) => update("pot", e.target.value)}
                 />
               </label>
               <label>
-                有效后手 · bb
+                {t("spotStack")} · bb
                 <input
-                  aria-label="有效后手 bb"
+                  aria-label={locale === "en" ? "Effective stack bb" : "有效后手 bb"}
+                  required aria-invalid={issues.includes("stack")}
+                  inputMode="decimal" placeholder="90"
                   value={draft.stack}
                   onChange={(e) => update("stack", e.target.value)}
                 />
               </label>
               <label>
-                牌面输入
+                {t("spotBoard")}
                 <input
-                  aria-label="公共牌"
+                  aria-label={t("spotBoard")}
+                  required aria-invalid={issues.includes("board")}
+                  aria-describedby={editorId + "-board-help"}
                   value={draft.board}
-                  placeholder="如 8h7d2c"
+                  placeholder={t("spotBoardPlaceholder")}
                   onBlur={() => {
                     if (!boardError && draft.board !== board.join(" "))
                       update("board", board.join(" "));
@@ -344,7 +356,7 @@ export function StudyEditor({
               </label>
             </div>
             <CardSlots
-              label="公共牌"
+              label={t("spotBoard")}
               cards={board}
               count={
                 draft.model === "turn"
@@ -355,6 +367,7 @@ export function StudyEditor({
               }
               onChange={(cards) => update("board", cards.join(" "))}
             />
+            <small id={editorId + "-board-help"}>{t("spotBoardHelp")}</small>
             {boardError && <p role="alert">{boardError}</p>}
             {!draft.preflopSource && (
               <PreflopTableSetup
@@ -615,7 +628,7 @@ export function StudyEditor({
                 <CompactControls
                   draft={draft}
                   boardSize={board.length}
-                  busy={busy}
+                  busy={busy || invalidSpot}
                   onBusy={setCpuBusy}
                 />
               )}
@@ -624,7 +637,7 @@ export function StudyEditor({
               <div hidden={!gpuSelected}>
                 <ResidentFlopPanel
                   draft={draft}
-                  disabled={busy}
+                  disabled={busy || (invalidSpot && !reuse)}
                   update={update}
                   onOpen={onOpenResident}
                   onBusy={setGpuBusy}
@@ -635,7 +648,7 @@ export function StudyEditor({
           </section>
         </div>
       </fieldset>
-      {tab === "compute" && !gpuSelected && !compactStart && treeCheck && (
+      {tab === "compute" && !gpuSelected && !compactStart && !invalidSpot && treeCheck && (
         <section aria-label="建树与内存预检" className="study-preflight-result">
           <b>
             {treeCheck.engineAdmission === "not-checked"
@@ -718,7 +731,11 @@ export function StudyEditor({
             上一步
           </button>
         )}
-        {inlineAnalysis ? (
+        {invalidSpot && !(reuse && gpuSelected) ? (
+          <span role="status" className="input-message">
+            {t("spotMissing")}{issues.map(issue => issueNames[issue]).join(locale === "en" ? ", " : "、")}
+          </span>
+        ) : inlineAnalysis ? (
           <div role="status" className="input-message">
             {/failed to fetch|networkerror/i.test(message)
               ? "本地计算服务连接中断。确认服务已启动后，重新预检；无需重填当前输入。"
@@ -754,10 +771,10 @@ export function StudyEditor({
         )}
         {inlineAnalysis && (
           <>
-            <button disabled={busy} onClick={onPreflight}>
+            <button disabled={busy || invalidSpot} onClick={onPreflight}>
               保存输入并预检
             </button>
-            <button disabled={busy || !treeCheck} onClick={onAnalyze}>
+            <button disabled={busy || invalidSpot || !treeCheck} onClick={onAnalyze}>
               开始分析
             </button>
           </>

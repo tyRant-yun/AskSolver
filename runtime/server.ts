@@ -442,7 +442,7 @@ export function startRuntime(
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
-          ...(direct ? {residentDirectFull:true}:{}),
+          ...(direct ? {residentDirectFull:true, residentReducedSave:true}:{}),
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),

@@ -1,6 +1,7 @@
 import { RailRange, SpotLine, type BranchControl } from "./SpotLine";
 import "./study-workspace.css";
 import * as k from "react";
+import { useProductLocale } from "../../i18n/product-locale";
 import type { ReactNode } from "react";
 import { Board, ComboCards } from "../../shared/ui";
 import type { TurnPath } from "../../../contracts/solver/turn";
@@ -261,6 +262,7 @@ function WorkbenchFocus({ value }: { value: Focus }) {
 }
 
 export function HuResearchWorkbench(e: Props) {
+  const { locale, t: tr } = useProductLocale();
   const strategyOnly = e.archive?.resident && !e.archive.hasValues;
   let t = k.useRef<HTMLDivElement>(null);
   const dealTrigger = k.useRef<HTMLButtonElement>(null);
@@ -625,12 +627,12 @@ export function HuResearchWorkbench(e: Props) {
     ),
     de =
       e.kind === `decision` && e.actor !== null
-        ? `${le(e.actor)} 行动`
+        ? (locale === "en" ? `${le(e.actor)} to act` : `${le(e.actor)} 行动`)
         : e.kind === `chance`
-          ? `等待发牌`
+          ? tr("awaitDeal")
           : e.kind === `terminal`
-            ? `终局`
-            : `读取节点`,
+            ? tr("terminal")
+            : tr("reading"),
     fe = (e: string, t?: string) => (
       <div className={`hu-empty`}>
         {<strong>{e}</strong>}
@@ -853,7 +855,7 @@ export function HuResearchWorkbench(e: Props) {
                         paddingLeft: 4,
                       }}
                     >
-                      {actionLabel(action, e.sizeContext)}
+                      {actionLabel(action, e.sizeContext, locale)}
                     </span>
                   </td>
                   <td className="rl-frequency">
@@ -1042,7 +1044,7 @@ export function HuResearchWorkbench(e: Props) {
                 ref={dealTrigger}
                 onClick={() => setPicker(dealKey)}
               >
-                {publicDealTitle(e.board)}
+                {locale === "en" ? tr("dealChoice") : publicDealTitle(e.board)}
               </button>
             ) : (
               <small>请在公共牌选择当前可用牌。</small>
@@ -1077,7 +1079,7 @@ export function HuResearchWorkbench(e: Props) {
                 >
                   {<i style={{ background: actionColor(t, e.actions) }} />}
                   <span className="rl-path-move">
-                    {actionLabel(t, e.sizeContext)}
+                    {actionLabel(t, e.sizeContext, locale)}
                   </span>
                 </button>
               ))}
@@ -1088,7 +1090,7 @@ export function HuResearchWorkbench(e: Props) {
                   ref={dealTrigger}
                   onClick={() => setPicker(dealKey)}
                 >
-                  {publicDealTitle(e.board)}
+                  {locale === "en" ? tr("dealChoice") : publicDealTitle(e.board)}
                 </button>
               ) : (
                 <p>请在公共牌选择当前可用牌。</p>
@@ -1132,22 +1134,22 @@ export function HuResearchWorkbench(e: Props) {
                     );
                   }}
                 >
-                  {<option value={`strategy`}>{`策略`}</option>}
+                  {<option value={`strategy`}>{tr("strategy")}</option>}
                   {!e.preflop && (
                     <>
-                      <option value={`strategy-slots`}>策略 · 组合槽位</option>
+                      <option value={`strategy-slots`}>{tr("slots")}</option>
                       {!strategyOnly && (
-                        <option value={`strategy-ev`}>{`策略 + EV`}</option>
+                        <option value={`strategy-ev`}>{tr("strategyEv")}</option>
                       )}
                     </>
                   )}
-                  {<option value={`weight`}>{`范围占比`}</option>}
+                  {<option value={`weight`}>{tr("rangeWeight")}</option>}
                   {loadActionLine && (
-                    <option value="line-reach">行动线到达率</option>
+                    <option value="line-reach">{tr("reach")}</option>
                   )}
                   {!e.preflop && (
                     <>
-                      {<option value={`equity`}>{`权益`}</option>}
+                      {<option value={`equity`}>{tr("equity")}</option>}
                       {!strategyOnly && <option value={`ev`}>{`EV`}</option>}
                     </>
                   )}
@@ -1240,7 +1242,7 @@ export function HuResearchWorkbench(e: Props) {
                   格内数值
                 </button>
               )}
-              {studyViews.map(([view, name], index) => (
+              {studyViews.map(([view], index) => (
                 <button
                   type="button"
                   data-hu-view={view}
@@ -1279,14 +1281,14 @@ export function HuResearchWorkbench(e: Props) {
                   }}
                   key={view}
                 >
-                  {name}
+                  {tr(view)}
                 </button>
               ))}
               {
                 <button
                   type={`button`}
                   className={`hu-refresh`}
-                  title="重新读取当前节点"
+                  title={tr("retryNode")}
                   disabled={e.loading}
                   onClick={() => {
                     cancelDeal();
@@ -1820,14 +1822,14 @@ export function HuResearchWorkbench(e: Props) {
                       t === "prior"
                         ? hasPrior
                         : !e.preflop || t === `combos` || t === `summary`,
-                    ).map(([e, t]) => (
+                    ).map(([e]) => (
                       <button
                         type={`button`}
                         aria-pressed={i === e}
                         onClick={() => a(e)}
                         key={e}
                       >
-                        {t}
+                        {tr(e)}
                       </button>
                     ))}
                   </div>

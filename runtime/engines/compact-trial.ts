@@ -288,6 +288,18 @@ export function compactTrial(config: TrialPin, data: string) {
             "plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
             "replay_and_final_s", "freeze_s", "post_train_s", "writer_s",
             "fresh_readback_s", "verify_readback_s", "catalog_publish_s",
+            // Optional compact CPU Full writer spans. Concurrent task times overlap.
+            "geometry_prepare_wall_s", "spool_read_wall_s",
+            "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
+            "group_setup_task_s", "group_native_eval_task_s",
+            "group_finite_check_task_s", "group_front_pack_task_s",
+            "group_shuffle_task_s", "group_river_pack_task_s",
+            "group_hash_task_s", "group_wait_wall_s",
+            "group_reduce_wall_s", "group_write_wall_s",
+            "group_pipeline_wall_s", "root_quality_pack_wall_s",
+            "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
+            "manifest_write_wall_s", "flush_wall_s",
+            "fsync_wall_s", "publication_wall_s",
           ];
           const timings = Object.fromEntries(keys.flatMap((key) => {
             const value = state.data?.[key];
