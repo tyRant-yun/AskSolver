@@ -162,6 +162,7 @@ export function embeddedAgent(
       q = { ...q, config: await resolveProfile(q.config) };
       check();
     }
+    let projectionAttempted = false;
     let latestCombo: string | undefined;
     let range: string | undefined;
     let simple = true;
@@ -213,11 +214,67 @@ export function embeddedAgent(
         };
       },
     };
+    // Bind the raw service receipt before using any data for an answer, chart,
+    // preview, or follow-up query. The final enriched reply is checked again.
+    async function checkedCall(
+      name: ResearchOperation,
+      input: unknown,
+    ): Promise<ResearchReply> {
+      const result = await call(name, input, true, local);
+      check();
+      if (!result.ok) return result;
+      const invalid = (): ResearchReply => ({
+        ok: false,
+        code: "EVIDENCE_MISMATCH",
+        message: "研究回执与请求身份不符",
+      });
+      try {
+        bindEvidence(name, input, result.data);
+        if (
+          z.object({ truncated: z.literal(true) }).safeParse(result.data)
+            .success
+        )
+          return invalid();
+        if (name === "view.current") {
+          const { focus, revision } = z
+            .object({
+              focus: researchFocus,
+              revision: z.uuid().optional(),
+            })
+            .parse(result.data);
+          const expected = local.focus;
+          if (
+            !expected ||
+            focus.studyId !== expected.studyId ||
+            JSON.stringify(focus.path) !== JSON.stringify(expected.path) ||
+            focus.seat !== expected.seat ||
+            focus.panel !== expected.panel ||
+            keyOf(focus.combo) !== keyOf(expected.combo) ||
+            focus.hand !== expected.hand ||
+            (revision !== undefined && revision !== local.revision)
+          )
+            return invalid();
+        }
+        if (name === "range.preview" || name === "solve.preview") {
+          const expected = operations[name].parse(input).board;
+          const summary =
+            name === "solve.preview"
+              ? z.object({ summary: z.unknown() }).parse(result.data).summary
+              : result.data;
+          const { board } = z
+            .object({ board: z.string().array() })
+            .parse(summary);
+          if (board.length !== expected.length || !sameBoard(board, expected))
+            return invalid();
+        }
+      } catch {
+        return invalid();
+      }
+      return result;
+    }
     const initialStart = Date.now();
     const first =
-      q.focus && !q.resultJobId
-        ? await call("view.current", {}, true, local)
-        : null;
+      q.focus && !q.resultJobId ? await checkedCall("view.current", {}) : null;
     if (first)
       trace.record(
         "view.current",
@@ -264,6 +321,7 @@ export function embeddedAgent(
       name: ResearchOperation,
       input: unknown,
       scenario?: string,
+      project: typeof charts.collect = () => undefined,
     ): Promise<ResearchReply> => {
       check();
       if (!Object.hasOwn(operations, name)) return failure("没有这项操作");
@@ -305,11 +363,9 @@ export function embeddedAgent(
           name !== "range.preview" &&
           name !== "solve.preview"
         ) {
-          const node = await call(
+          const node = await checkedCall(
             "node.inspect",
             operations["node.inspect"].strip().parse(valid.data),
-            true,
-            local,
           );
           if (!node.ok) return node;
           const board = z
@@ -342,11 +398,11 @@ export function embeddedAgent(
           return failure(safe(err));
         }
       }
-      const result = await call(name, valid.data, true, local);
+      const result = await checkedCall(name, valid.data);
       check();
       if (result.ok) {
         if (name !== "node.inspect" || q.resultJobId || !q.selection)
-          charts.collect(name, result.data);
+          project(name, result.data);
         if (name === "range.preview") {
           if (range) simple = false;
           range = rangeMetrics(result.data);
@@ -380,13 +436,13 @@ export function embeddedAgent(
             z.object({ summary: z.unknown() }).parse(result.data).summary,
           );
         if (name === "combo.contributions") {
-          const row = await call("combo.inspect", valid.data, true, local);
+          const row = await checkedCall("combo.inspect", valid.data);
           if (!row.ok) return row;
           const { result: parts } = z
             .object({ result: z.unknown() })
             .parse(result.data);
           contributions = comboMetrics(row.data, parts);
-          charts.collect("combo.inspect", row.data, parts);
+          project("combo.inspect", row.data, parts);
           refs.push(name + " " + text(valid.data));
           return {
             ok: true,
@@ -408,13 +464,13 @@ export function embeddedAgent(
             at.path,
             async (q) => {
               check();
-              return call("node.inspect", q, true, local);
+              return checkedCall("node.inspect", q);
             },
           );
           if (!interpreted.ok) return interpreted;
           const confirmedLine = interpreted.line;
           if (name === "view.show") {
-            const here = await call("view.current", {}, true, local);
+            const here = await checkedCall("view.current", {});
             if (!here.ok) return here;
             emit({
               type: "progress",
@@ -488,7 +544,32 @@ export function embeddedAgent(
       scenario?: string,
     ): Promise<ResearchReply> {
       const started = Date.now();
-      let result = await executeTool(name, input, scenario);
+      if (
+        [
+          "node.inspect",
+          "combo.inspect",
+          "combo.contributions",
+          "range.report",
+          "chance.report",
+          "range.preview",
+          "solve.preview",
+          "view.show",
+        ].includes(name)
+      )
+        projectionAttempted = true;
+      const projected: Parameters<typeof charts.collect>[] = [];
+      const prior = {
+        latestCombo,
+        contributions,
+        range,
+        simple,
+        basis,
+        refs: refs.length,
+        card,
+      };
+      let result = await executeTool(name, input, scenario, (...args) => {
+        projected.push(args);
+      });
       let references: ReturnType<typeof bindEvidence> = [];
       if (result.ok) {
         try {
@@ -513,8 +594,32 @@ export function embeddedAgent(
       )
         ? local.revision
         : undefined;
-      trace.record(name, started, result, references, revision);
-      return result;
+      const recorded = trace.record(
+        name,
+        started,
+        result,
+        references,
+        revision,
+      );
+      // Never publish a chart for an error or an unrecorded/truncated trace
+      // event. Existing valid cards remain untouched.
+      if (recorded && result.ok) {
+        for (const args of projected) charts.collect(...args);
+      } else {
+        ({ latestCombo, contributions, range, simple, basis } = prior);
+        refs.length = prior.refs;
+        if (card && card.id !== prior.card?.id) {
+          tickets.reject(card.id);
+          card = undefined;
+        }
+      }
+      return !recorded && result.ok
+        ? {
+            ok: false,
+            code: "EVIDENCE_LIMIT",
+            message: "本轮证据记录已满，请分步研究。",
+          }
+        : result;
     }
     try {
       const review = q.resultJobId
@@ -540,7 +645,13 @@ export function embeddedAgent(
       ]
         .join("\n")
         .slice(0, 3000);
-      if (!charts.items.length && current && !review && !card) {
+      if (
+        !charts.items.length &&
+        !projectionAttempted &&
+        current &&
+        !review &&
+        !card
+      ) {
         const v = z
           .object({
             focus: researchFocus,
