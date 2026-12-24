@@ -1,3 +1,8 @@
+import {
+  researchLatency,
+  type ClientLatency,
+  type ResearchLatency,
+} from "../../../contracts/research-latency";
 import { z } from "zod";
 import {
   researchActivityEvent,
@@ -32,9 +37,26 @@ const event = z.discriminatedUnion("type", [
   researchDraftEvent,
   z.object({ type: z.literal("display"), command: target }),
   z.object({ type: z.literal("progress"), text: z.string() }),
-  z.object({ type: z.literal("error"), message: z.string() }),
-  z.object({ type: z.literal("done"), result: outcome }),
+  z.object({
+    type: z.literal("error"),
+    message: z.string(),
+    turn: z.uuid().optional(),
+    latency: researchLatency.optional(),
+  }),
+  z.object({
+    type: z.literal("done"),
+    result: outcome,
+    serializationMs: z.number().int().nonnegative().optional(),
+  }),
 ]);
+export class AgentResponseError extends Error {
+  constructor(
+    message: string,
+    readonly latency?: ResearchLatency,
+  ) {
+    super(message);
+  }
+}
 async function post(input: unknown, signal: AbortSignal) {
   const { token } = await connectAnalysis();
   const r = await fetch("/api/research/agent", {
@@ -151,13 +173,18 @@ export async function askAgent(
   display: Display,
   activity: (value: ResearchActivity) => void = () => undefined,
   draft: (text: string) => void = () => undefined,
+  startedAt = performance.now(),
 ): Promise<Outcome> {
   if (!agentConfig.safeParse(input.config).success)
     throw Error("请检查模型设置和接口地址");
+  const elapsed = () => Math.max(0, Math.round(performance.now() - startedAt));
+  let firstDraftReceivedMs: number | undefined;
+  const displays: NonNullable<ClientLatency["displays"]> = [];
   const turn = crypto.randomUUID();
   let expected = input.focus;
   let lastActivity = 0;
   const response = await post({ ...input, turn }, signal);
+  const headersMs = elapsed();
   if (
     !response.body ||
     !response.headers.get("content-type")?.includes("ndjson")
@@ -176,16 +203,36 @@ export async function askAgent(
         buffer = buffer.slice(end + 1);
         if (!record.success) throw Error("桌面返回未知消息。");
         const e = record.data;
-        if (e.type === "error") throw Error(e.message);
+        if (e.type === "error")
+          throw new AgentResponseError(
+            e.message,
+            e.turn === turn ? e.latency : undefined,
+          );
         if (e.type === "done") {
           if (e.result.trace && e.result.trace.turn !== turn)
             throw Error("研究回执与本轮请求不符。");
+          if (e.result.trace?.latency) {
+            e.result.trace.latency.client = {
+              headersMs,
+              ...(firstDraftReceivedMs !== undefined
+                ? { firstDraftReceivedMs }
+                : {}),
+              doneReceivedMs: elapsed(),
+              ...(displays.length ? { displays } : {}),
+              ...(e.serializationMs !== undefined
+                ? { serverSerializationMs: e.serializationMs }
+                : {}),
+            };
+          }
           return e.result;
         }
         if (e.type === "draft") {
           if (e.turn !== turn || e.seq <= lastActivity) continue;
           lastActivity = e.seq;
-          if (!signal.aborted) draft(e.text);
+          if (!signal.aborted) {
+            firstDraftReceivedMs ??= elapsed();
+            draft(e.text);
+          }
           continue;
         }
         if (e.type === "activity") {
@@ -199,13 +246,23 @@ export async function askAgent(
           continue;
         }
         // A late model command must not take over a different user-selected node.
+        const receivedMs = elapsed();
         const focus =
           JSON.stringify(display.current()) === JSON.stringify(expected)
             ? await display.show(e.command, signal)
             : null;
         signal.throwIfAborted();
         if (focus) expected = focus;
+        const confirmedMs = elapsed();
         await control({ action: "ack", turn, id: e.command.id, focus });
+        if (displays.length < 24)
+          displays.push({
+            id: e.command.id,
+            receivedMs,
+            confirmedMs,
+            ackCompletedMs: elapsed(),
+            shown: !!focus,
+          });
       }
     }
   } finally {

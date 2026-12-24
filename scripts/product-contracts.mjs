@@ -27,6 +27,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/agent-latency.test.ts":
+      "latency separates two provider calls from actual tool work and first public draft without logging content",
     "tests/solver/agent-engine.test.ts":
       "OpenAI receives current evidence, refuses invented writes, and forwards validated proposal requests only",
     "tests/solver/provider-stream.test.ts":

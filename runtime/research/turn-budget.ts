@@ -14,6 +14,8 @@ export type Usage = {
   input: number | null;
   completion: number | null;
   reasoning: number | null;
+  cacheHit?: number | null;
+  cacheMiss?: number | null;
 };
 // Deterministic, bounded routing: never spend an extra model call on classifying the request.
 export function routeResearch(config: AgentConfig, question: string) {
@@ -63,7 +65,7 @@ const reasonText: Record<StopReason, string> = {
 export function turnBudget(
   config: AgentConfig,
   question: string,
-  clock = Date.now,
+  clock = () => performance.now(),
   change?: (text: string) => void,
 ) {
   const start = clock();

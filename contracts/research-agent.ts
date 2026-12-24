@@ -1,3 +1,4 @@
+import { researchLatency } from "./research-latency.ts";
 import { z } from "zod";
 import { researchFocus } from "./research.ts";
 import { researchBudgetMode, turnBudgetReceipt } from "./research-budget.ts";
@@ -211,6 +212,7 @@ export const researchTrace = z.strictObject({
   turn: z.uuid(),
   events: traceEvent.array().max(32),
   budget: turnBudgetReceipt.optional(),
+  latency: researchLatency.optional(),
   layoutDecision: z
     .strictObject({
       model: z.enum([
