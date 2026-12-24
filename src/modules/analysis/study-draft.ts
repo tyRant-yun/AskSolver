@@ -1,3 +1,4 @@
+import { openingPercentList } from "./opening-percent";
 import { z } from "zod";
 import { streetMenuSchema } from "../../../contracts/solver/general-postflop.ts";
 import {
@@ -190,11 +191,10 @@ export function sameStudyDraft(
 // it. Neither that size nor the editor's prefix is a legal engine action.
 export function solverStreetMenus(draft: typeof initialStudyDraft) {
   const seats = (pair: typeof draft.streetMenus.flop) =>
-    pair.map((seat) =>
-      /^@0:/.test(seat.raise) || /^@[1-4]:\s*$/.test(seat.raise)
-        ? { ...seat, raise: "" }
-        : seat,
-    );
+    pair.map((seat) => ({
+      bet: openingPercentList(seat.bet),
+      raise: /^@0:/.test(seat.raise) || /^@[1-4]:\s*$/.test(seat.raise) ? "" : seat.raise,
+    }));
   return {
     flop: seats(draft.streetMenus.flop),
     turn: seats(draft.streetMenus.turn),
