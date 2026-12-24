@@ -1,3 +1,7 @@
+import {
+  encodeCpuMenu,
+  cpuRaiseCapLimit,
+} from "../../../contracts/solver/cpu-menu.ts";
 import type { SolvePlan } from "../../../contracts/research-solve.ts";
 import { modelRanges } from "../../../runtime/research/model-ranges.ts";
 import { classifyCombo, madeLabels } from "./hand-classification.ts";
@@ -293,42 +297,31 @@ function propose(ctx: Context, tier: Tier) {
 // Keep editable values within compactFrame's exact grammar before asking the
 // server to preflight. The engine remains authoritative for reachable actions.
 export function menuError(menu: Street) {
-  for (const bets of [menu.oopBetsPct, menu.ipBetsPct]) {
-    if (
-      bets.length > 5 ||
-      bets.some(
-        (n) => !(n > 0 && n <= 1000) || !/^\d+(\.\d{1,2})?$/.test(String(n)),
-      )
-    )
-      return "每席至多 5 档下注，填大于 0 且不超过 1000 的百分数，最多两位小数。";
-    if (new Set(bets).size !== bets.length)
-      return "请删去同一席位的重复下注尺度。";
+  for (const [i, bets] of [menu.oopBetsPct, menu.ipBetsPct].entries()) {
+    try {
+      encodeCpuMenu(bets.map((n) => n + "%").join(","), false);
+    } catch (error) {
+      return (
+        seats[i] +
+        " 下注：" +
+        (error instanceof Error ? error.message : String(error))
+      );
+    }
   }
   if (
     !Number.isInteger(menu.raiseCap) ||
     menu.raiseCap < 0 ||
-    menu.raiseCap > 4 ||
+    menu.raiseCap > cpuRaiseCapLimit ||
     menu.raiseCap > 0 !== menu.raises.length > 0
   )
     return "请填写加注尺度，或将加注上限设为 0 并清空尺度。";
   if (menu.raiseCap && !menu.oopBetsPct.length && !menu.ipBetsPct.length)
     return "双方都不下注时请关闭加注。";
-  const seen = new Set<string>();
-  for (const value of menu.raises) {
-    const n = Number(value.slice(0, -1));
-    if (
-      value !== "jam" &&
-      !(
-        (/^\d+(\.\d{1,4})?x$/.test(value) && n > 1 && n <= 10) ||
-        (/^\d+(\.\d{1,2})?%$/.test(value) && n > 0 && n <= 1000)
-      )
-    )
-      return "加注可用大于 1 至 10 倍（如 2.5x）、底池百分比（如 60%）或 jam。";
-    const key = value === "jam" ? value : String(n) + value.at(-1);
-    if (seen.has(key)) return "请删去重复加注尺度。";
-    seen.add(key);
+  try {
+    encodeCpuMenu(menu.raises.join(","), true);
+  } catch (error) {
+    return "加注：" + (error instanceof Error ? error.message : String(error));
   }
-  if (seen.size > 4) return "同街加注至多 4 档。";
 }
 
 function review(ctx: Context, streets: Street[]) {

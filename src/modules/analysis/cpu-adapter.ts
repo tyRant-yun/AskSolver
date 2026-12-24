@@ -1,3 +1,4 @@
+import { encodeCpuMenu } from "../../../contracts/solver/cpu-menu";
 import { openingPercentList } from "./opening-percent";
 import { compileGameSpec } from "./game-spec";
 import { centibb } from "./river-tree-draft";
@@ -10,26 +11,13 @@ export const effectiveRounds = (d: StudyDraft) =>
 export const supportsCpu = (d: StudyDraft, count: number) =>
   count >= 3 && count <= 5 && ["general", "compressed"].includes(d.model);
 function amounts(value: string, raise: boolean, field: string) {
-  if (!value.trim()) return "-";
-  const values = (raise ? value : openingPercentList(value))
-    .split(/[,，]/)
-    .map((raw) => {
-      const t = raw.trim().toLowerCase();
-      if (raise && ["jam", "all-in", "a"].includes(t)) return "jam";
-      const multiple = raise && t.endsWith("x");
-      if (!(multiple ? /^\d+(\.\d{1,4})?x$/ : /^\d+(\.\d{1,2})?%$/).test(t))
-        throw Error(
-          field + "：格式无效，下注填底池百分数（如 120%），加注也可填 2.5x",
-        );
-      const v = Math.round(Number(t.slice(0, -1)) * (multiple ? 10000 : 100));
-      if (v < 1 || v > 100000 || (multiple && v <= 10000))
-        throw Error(field + "：尺度超出范围");
-      return String(v) + (multiple ? "x" : "");
-    });
-  if (values.length > 8) throw Error(field + "：最多支持 8 档尺度");
-  if (new Set(values).size !== values.length)
-    throw Error(field + "：存在重复尺度");
-  return values.join(",");
+  try {
+    return encodeCpuMenu(raise ? value : openingPercentList(value), raise);
+  } catch (error) {
+    throw Error(
+      field + "：" + (error instanceof Error ? error.message : String(error)),
+    );
+  }
 }
 export function compactFrame(d: StudyDraft) {
   const { board, ranges, potCbb, stackCbb, minBetCbb, streetMenus } =
@@ -39,20 +27,35 @@ export function compactFrame(d: StudyDraft) {
   );
   const streets = remaining.map((st) => {
     const seats = streetMenus[st];
-    const limits = seats.map((x) => x.raise.match(/^@([0-4]):/)?.[1]);
-    if (limits[0] !== limits[1]) throw Error("请统一同街双方加注上限");
-    const cap = Number(
-      limits[0] ?? (seats.some((x) => x.raise.trim()) ? 1 : 0),
-    );
-    const label = (i: number) =>
-      ({ flop: "翻牌", turn: "转牌", river: "河牌" })[st] +
-      (i === 0 ? " OOP " : " IP ");
+    const streetName = { flop: "翻牌", turn: "转牌", river: "河牌" }[st];
+    const label = (i: number) => streetName + (i === 0 ? " OOP " : " IP ");
+    const parsed = seats.map(({ raise }, i) => {
+      const raw = raise.trim();
+      const prefix = raw.match(/^@([0-4]):/);
+      if (!prefix && raw.startsWith("@"))
+        throw Error(label(i) + "加注：上限前缀须为 @0: 至 @4:");
+      const body = raw.slice(prefix?.[0].length ?? 0);
+      return { body, limit: prefix ? Number(prefix[1]) : body ? 1 : undefined };
+    });
+    const [a, b] = parsed;
+    if (a.limit !== undefined && b.limit !== undefined && a.limit !== b.limit)
+      throw Error(streetName + "：请统一同街双方加注上限");
+    const cap = a.limit ?? b.limit ?? 0;
     return [
       cap,
       ...seats.map((x, i) => amounts(x.bet, false, label(i) + "下注")),
-      ...seats.map((x, i) =>
+      ...parsed.map(({ body }, i) =>
         cap
-          ? amounts(x.raise.replace(/^@[1-4]:/, ""), true, label(i) + "加注")
+          ? amounts(
+              cap === 1
+                ? body
+                    .split(/[,，]/)
+                    .map((t) => t.trim().replace(/^@1:/, ""))
+                    .join(",")
+                : body,
+              true,
+              label(i) + "加注",
+            )
           : "-",
       ),
     ].join("/");
