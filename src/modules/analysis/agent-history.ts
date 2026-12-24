@@ -9,6 +9,7 @@ export type Turn = {
   selection?: import("../../../contracts/research-agent").CardSelection;
   source: string;
   snapshot: string;
+  suggestionScope?: string; // Ephemeral; notebooks keep their strict v1 schema.
   location: string;
   steps: string[];
   activity?: import("../../../contracts/research-progress").ResearchActivity;

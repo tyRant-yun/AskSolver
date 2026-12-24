@@ -161,6 +161,7 @@ export function ResidentTools({
                   </p>
                   <small>存档 {id}</small>
                 </section>
+                {!view.evaluation?.studyDigest && <small>内置 AI 尚未连接这个 GPU 节点。若已有可正常打开的完整研究档，可直接从研究库打开；无需重新训练。</small>}
                 {view.rawStrategyOnly&&!view.evaluation?.studyDigest&&<small>原始策略绑定新版 GPU；回退旧版前可生成完整研究，无需重新训练。</small>}
                 {view.evaluation?.studyDigest && (
                   <a href={"/solver/real?offlineProfile=solutions&offlineStudy=study-" + view.evaluation.studyDigest}>

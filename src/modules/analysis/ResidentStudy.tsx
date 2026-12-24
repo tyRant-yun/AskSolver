@@ -11,6 +11,7 @@ import type { HuAttribution } from "./HuAttributionView";
 import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import type { ResidentStudyView } from "../../../runtime/engines/resident-flop";
 import { comboHand } from "./workbench-data";
+import { residentResearchFocus } from "./resident-research-focus";
 import { actionLabel } from "./action-label";
 import { postflopActionLineReach } from "./postflop-line-reach";
 import { ArchiveDeals } from "./archive-deals";
@@ -58,6 +59,7 @@ export function ResidentStudy({
   const [metric, setMetric] = useState<Props["metric"]>("strategy");
   const [filters, setFilters] = useState<Props["filters"]>();
   const [hero, setHero] = useState("");
+  const [pickedHand, setPickedHand] = useState<{ key: string; hand: string }>();
   const [player, setPlayer] = useState<0 | 1>(0);
   const loading = useRef(false);
   const reading = useRef<AbortController | undefined>(undefined);
@@ -89,6 +91,7 @@ export function ResidentStudy({
           : undefined;
       setPlayer(saved?.player ?? view.position.actor ?? 0);
       setHero(saved?.hero ?? "");
+      setPickedHand(undefined);
       setFilters(undefined);
       setMetric((current) => {
         const next = saved?.metric ?? current;
@@ -162,6 +165,9 @@ export function ResidentStudy({
     p = view?.position,
     path = data?.path ?? [];
   const evaluation = view?.evaluation;
+  const selectionKey = JSON.stringify([session.id, session.manifest, path, player]);
+  const focus = residentResearchFocus(session, view, path, player, pending || !!error,
+    pickedHand?.key === selectionKey ? pickedHand.hand : undefined);
   const lineReach = useMemo(
     () =>
       p?.kind === "decision" && p.root
@@ -308,6 +314,8 @@ export function ResidentStudy({
                     : undefined
                 }
                 archive={{
+                  focus,
+                  onHand: focus ? hand => setPickedHand({ key: selectionKey, hand }) : undefined,
                   resident: true,
                   lineReach,
                   hasValues: !!evaluation,
@@ -384,6 +392,7 @@ export function ResidentStudy({
                 onMetric={setMetric}
                 onPlayer={(v) => {
                   setPlayer(v);
+                  setPickedHand(undefined);
                   setFilters(undefined);
                   setHero("");
                   setMetric(v === p.actor ? "strategy" : "weight");
