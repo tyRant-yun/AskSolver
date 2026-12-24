@@ -14,6 +14,7 @@ import { researchService } from "../../runtime/research/service.ts";
 import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
 import { approvals } from "../../runtime/research/agent-approval.ts";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
+import { runAgent } from "../../runtime/research/agent-engine.ts";
 import {
   comboMetrics,
   resultReview,
@@ -567,4 +568,115 @@ test("contribution projection rejects a mismatched supporting combo row", async 
   assert.equal(result.visuals, undefined);
   assert.ok(!result.answer.includes("Solver 核对"));
   assert.equal(result.trace?.events[0].status, "error");
+});
+
+// End-to-end through production embedded service and the real provider adapter
+// with a scripted transport; no network or solve.
+test("terminal non-answer preserves checked current combo and records pre-service rejection", async () => {
+  const focus = { ...target, panel: "strategy" };
+  let requested = 0;
+  const events = await evidenceTurn(
+    async (name, _, __, local) => {
+      assert.equal(name, "view.current");
+      return {
+        ok: true,
+        data: { focus, revision: local?.revision, node, facts: { combo } },
+      };
+    },
+    (q, evidence, execute, signal, _, budget, rejected) =>
+      runAgent(
+        q,
+        evidence,
+        execute,
+        signal,
+        async () => {
+          if (++requested === 1)
+            return Response.json({
+              choices: [
+                {
+                  message: {
+                    content: "tool-only prose; not user visible",
+                    tool_calls: [
+                      {
+                        id: "c1",
+                        type: "function",
+                        function: { name: "view_show", arguments: "{}" },
+                      },
+                      {
+                        id: "c2",
+                        type: "function",
+                        function: {
+                          name: "invented-secret-name",
+                          arguments: "{}",
+                        },
+                      },
+                    ],
+                  },
+                },
+              ],
+            });
+          return Response.json({
+            choices: [
+              {
+                message: {
+                  content: "上面已完整回答。工具调用失败（INVALID_INPUT）。",
+                },
+              },
+            ],
+          });
+        },
+        budget,
+        rejected,
+      ),
+    focus,
+  );
+  const result = outcome.parse(events.find((e) => e.type === "done").result);
+  assert.equal(requested, 2);
+  assert.equal(result.trace?.budget?.stop, "provider-incomplete");
+  assert.equal(result.trace?.budget?.status, "partial");
+  assert.match(result.answer, /提问时已核验的工作台焦点/);
+  assert.match(result.answer, /92.170%/);
+  assert.match(result.answer, /本机阶段性结果/);
+  assert.doesNotMatch(result.answer, /tool-only prose|上面已完整回答/);
+  assert.deepEqual(
+    result.trace?.events.map((e) => [e.operation, e.status, e.code]),
+    [
+      ["view.current", "ok", undefined],
+      ["view.show", "error", "INVALID_INPUT"],
+      ["tool.unknown", "error", "UNKNOWN_TOOL"],
+    ],
+  );
+  assert.ok(
+    result.visuals?.some(
+      (v) => v.kind === "strategy" && v.combo === combo.combo,
+    ),
+  );
+  assert.ok(
+    result.trace?.events.slice(1).every((e) => e.references.length === 0),
+  );
+  assert.doesNotMatch(JSON.stringify(result.trace), /invented-secret-name/);
+});
+
+test("a partial failed explicit query does not show the previous hand as the requested result", async () => {
+  const focus = { ...target, panel: "strategy" };
+  const events = await evidenceTurn(
+    async (name, _, __, local) =>
+      name === "view.current"
+        ? {
+            ok: true,
+            data: { focus, revision: local?.revision, node, facts: { combo } },
+          }
+        : { ok: false, code: "COMBO_NOT_FOUND", message: "此组合不可读" },
+    async (_, __, execute, ___, ____, budget) => {
+      assert.ok(
+        !(await execute("combo.inspect", { ...target, combo: "6s6h" })).ok,
+      );
+      return budget!.fallback("provider-incomplete");
+    },
+    focus,
+  );
+  const result = outcome.parse(events.find((e) => e.type === "done").result);
+  assert.equal(result.trace?.budget?.status, "partial");
+  assert.equal(result.visuals, undefined);
+  assert.doesNotMatch(result.answer, /92.170%/);
 });

@@ -290,6 +290,7 @@ export function embeddedAgent(
       return result;
     }
     const initialStart = Date.now();
+    const initialRevision = local.revision;
     const first =
       q.focus && !q.resultJobId ? await checkedCall("view.current", {}) : null;
     if (first)
@@ -336,6 +337,7 @@ export function embeddedAgent(
     }
     check();
     const initialCharts = evidenceCards();
+    let initialVerified: string | undefined;
     if (current && first?.ok) {
       const v = z
         .object({
@@ -348,13 +350,11 @@ export function embeddedAgent(
         .safeParse(current);
       if (v.success) {
         const { node, focus, facts } = v.data;
-        if (facts.combo)
-          initialCharts.collect("combo.inspect", {
-            node,
-            seat: focus.seat,
-            ...facts.combo,
-          });
-        else initialCharts.collect("node.inspect", node);
+        if (facts.combo) {
+          const selected = { node, seat: focus.seat, ...facts.combo };
+          initialCharts.collect("combo.inspect", selected);
+          initialVerified = comboMetrics(selected);
+        } else initialCharts.collect("node.inspect", node);
         for (const chart of initialCharts.items)
           registry.bindVisual(chart, trace.snapshot().events[0]);
       }
@@ -705,6 +705,10 @@ export function embeddedAgent(
         signal,
         undefined,
         budget,
+        (operation, started, denied) => {
+          if (!trace.record(operation, started, denied, []))
+            budget.traceOmitted();
+        },
       );
       check();
       if (budget.receipt().status === "partial" && card) {
@@ -748,7 +752,20 @@ export function embeddedAgent(
         currentKnowledge.every((k) => represented.has(k.id))
           ? knowledge.withoutCitations(answer)
           : answer;
-      const verified = review?.verified ?? contributions ?? latestCombo;
+      // A terminal non-answer can still show the already checked initial combo
+      // if it is the unchanged focus; never reuse an earlier hand after a switch.
+      const initialFallback =
+        budget.receipt().status === "partial" &&
+        !projectionAttempted &&
+        local.revision === initialRevision;
+      const verified =
+        review?.verified ??
+        contributions ??
+        latestCombo ??
+        (initialFallback && initialVerified
+          ? "提问时已核验的工作台焦点（不是未取得目标的结果）\n" +
+            initialVerified
+          : undefined);
       const evidence = [
         verified ? "Solver 核对\n" + verified : "",
         range ? "本机范围预览\n" + range : "",
