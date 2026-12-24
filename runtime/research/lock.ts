@@ -208,6 +208,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
   async function preview(plan: LockPlan) {
     check();
     if (previewing) throw problem("BUSY", "正在预览另一项约束");
+    catalog.ensureWritable();
     if (plan.root.some((step, i) => plan.path[i] !== step))
       throw problem("WINDOW_MISMATCH", "观察根必须覆盖锁定节点");
     guardMemory();
@@ -240,6 +241,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
   async function solvePreview(plan: SolvePlan) {
     check();
     if (previewing || cpu.busy()) throw problem("BUSY", "已有预检或求解在运行");
+    catalog.ensureWritable();
     const { frame, summary } = compileSolve(plan);
     const controller = (previewing = new AbortController());
     try {
@@ -362,7 +364,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
       return receipt;
     } finally {
       release();
-      if (!existsSync(join(catalog.home, "gpu-publish.json")))
+      if (!catalog.ownsPublication(jobId))
         rmSync(temp, { force: true });
       rmSync(join(dir, "cancel"), { force: true });
       if (existsSync(dir)) rmdirSync(dir);
@@ -397,6 +399,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
     submit(input: Submit) {
       return jobs.submit(input, () => {
         check();
+        catalog.ensureWritable();
         const item = issued.get(input.intentId);
         if (
           !item ||

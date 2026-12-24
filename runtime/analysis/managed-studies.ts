@@ -9,6 +9,9 @@ import {
   rmSync,
   copyFileSync,
   constants,
+  openSync,
+  readSync,
+  closeSync,
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
@@ -50,6 +53,29 @@ export function regular(path: string) {
   const s = lstatSync(path);
   if (!s.isFile()) fail("研究文件无效");
   return s.size;
+}
+
+// Both files share the claimed manifest. The incoming file was authenticated
+// by the worker before publication. A size match alone does not authenticate
+// the existing copy; compare in bounded chunks only on duplicate import.
+function sameBytes(a: string, b: string, size: number) {
+  if (a === b) return true;
+  if (regular(a) !== size || regular(b) !== size) return false;
+  const left = openSync(a, "r");
+  try {
+    const right = openSync(b, "r");
+    try {
+      const x = Buffer.allocUnsafe(1024 * 1024), y = Buffer.allocUnsafe(x.length);
+      for (let offset = 0; offset < size;) {
+        const count = Math.min(x.length, size - offset);
+        if (readSync(left, x, 0, count, offset) !== count ||
+            readSync(right, y, 0, count, offset) !== count ||
+            !x.subarray(0, count).equals(y.subarray(0, count))) return false;
+        offset += count;
+      }
+      return true;
+    } finally { closeSync(right); }
+  } finally { closeSync(left); }
 }
 
 export function managedStudies(data: string) {
@@ -126,7 +152,8 @@ export function managedStudies(data: string) {
     if (expected && key !== expected) fail("研究摘要不匹配");
     if (regular(temp) !== receipt.archiveBytes) fail("档案大小不符");
     const before = records.get(key);
-    if (before && status(before)) {
+    const target = file(key);
+    if (before && status(before) && sameBytes(target, temp, receipt.archiveBytes)) {
       if (before.trash) {
         records.set(key, { ...before, trash: false });
         try {
@@ -137,19 +164,29 @@ export function managedStudies(data: string) {
         }
       }
     } else {
-      if (existsSync(file(key))) fail("档案已存在，请先检查原档");
-      renameSync(temp, file(key));
-      records.set(key, {
-        title,
-        created: new Date().toISOString(),
-        receipt,
-      });
+      // Preserve a damaged known copy, including same-length corruption.
+      // Never overwrite an unregistered file just because its name matches.
+      let quarantined: string | undefined;
+      if (existsSync(target)) {
+        if (!before) fail("档案已存在，请先检查原档");
+        regular(target);
+        quarantined = join(folder(join(home, "quarantine")), key + "-" + randomUUID() + ".rls");
+        renameSync(target, quarantined);
+      }
+      let moved = false;
       try {
+        renameSync(temp, target);
+        moved = true;
+        records.set(key, before
+          ? { ...before, trash: false, receipt }
+          : { title, created: new Date().toISOString(), receipt });
         persist();
-      } catch (e) {
-        records.delete(key);
-        renameSync(file(key), temp);
-        throw e;
+      } catch (error) {
+        if (before) records.set(key, before);
+        else records.delete(key);
+        if (moved) renameSync(target, temp);
+        if (quarantined && !existsSync(target)) renameSync(quarantined, target);
+        throw error;
       }
     }
     return receipt;
@@ -170,18 +207,24 @@ export function managedStudies(data: string) {
     if (existsSync(temp)) {
       publish(temp, row.receipt, row.title, key);
       rmSync(temp, { force: true });
-    } else if (!records.has(key)) {
+    } else {
+      // The catalog can contain an old row even when the corresponding file
+      // is missing. Do not discard the only recovery record in that case.
       if (regular(target) !== row.receipt.archiveBytes) fail("研究档恢复失败");
-      records.set(key, {
-        title: row.title,
-        created: new Date().toISOString(),
-        receipt: row.receipt,
-      });
-      try {
-        persist();
-      } catch (error) {
-        records.delete(key);
-        throw error;
+      const before = records.get(key);
+      if (before && before.receipt.archiveBytes !== row.receipt.archiveBytes) fail("研究档恢复失败");
+      if (!before) {
+        records.set(key, {
+          title: row.title,
+          created: new Date().toISOString(),
+          receipt: row.receipt,
+        });
+        try {
+          persist();
+        } catch (error) {
+          records.delete(key);
+          throw error;
+        }
       }
     }
     rmSync(pending);
@@ -193,6 +236,20 @@ export function managedStudies(data: string) {
       // Keep the journal for retry without taking unrelated archives offline.
       console.warn("GPU Study publication still pending", error);
     }
+  }
+
+  // Reads remain available, but no new expensive writer may be admitted
+  // behind an unresolved publication. Retry only the recorded transaction.
+  function ensureWritable() {
+    if (!existsSync(pending)) return;
+    try { resumePublication(); }
+    catch { fail("研究档登记恢复失败，请保留原档与恢复记录"); }
+  }
+
+  function ownsPublication(id: string) {
+    if (!existsSync(pending)) return false;
+    try { return journal.parse(json(pending)).id === id; }
+    catch { return true; } // uncertain ownership: preserve, never discard
   }
 
   function manage(r: {
@@ -244,8 +301,10 @@ export function managedStudies(data: string) {
     revision: () => revision,
     list,
     publish,
+    ensureWritable,
+    ownsPublication,
     publishGpu(id: string, raw: unknown, title: string) {
-      if (existsSync(pending)) resumePublication();
+      ensureWritable();
       write(pending, journal.parse({ id, receipt: raw, title }));
       resumePublication();
     },

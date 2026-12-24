@@ -2,7 +2,6 @@ import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts
 import { verifySources } from "./resident-evaluation.ts";
 import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, publishFull, type FullLibrary } from "./resident-full.ts";
 import { rm } from "node:fs/promises";
-import { existsSync } from "node:fs";
 import { execFile } from "node:child_process";
 import { residentReader } from "./resident-reader.ts";
 import {
@@ -996,6 +995,10 @@ export function residentApi(install: Installation, workspace: string, registerSt
         const full=cmd.directFull ? library : undefined;
         if(cmd.directFull && (!full || !("input" in cmd.request) || current.profile!=="resident-flop-dcfr/1"))
           throw Error("CUDA_EVAL_UNAVAILABLE");
+        if (full) {
+          try { full.catalog.ensureWritable(); }
+          catch { throw Error("CUDA_LIBRARY_RECOVERY"); }
+        }
         if (cmd.op === "plan") return await estimate(install, current, folder,full);
         if (cmd.originalRanges) checkRanges(cmd.originalRanges, current.input);
         reader?.close();
@@ -1008,7 +1011,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
             return await solveJob(install,current,job,send,undefined,full);
           } finally {
             try {
-              if (!existsSync(join(full.catalog.home,"gpu-publish.json")))
+              if (!full.catalog.ownsPublication(id))
                 await rm(join(full.catalog.library,id+".rls"),{force:true});
               await rm(job,{recursive:true,force:true});
             } finally { release(); }
