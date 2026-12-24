@@ -1,6 +1,6 @@
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { verifySources } from "./resident-evaluation.ts";
-import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, publishFull, publishRecoveredFull, type FullLibrary } from "./resident-full.ts";
+import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, pendingFullPublicationCode, publishFull, publishRecoveredFull, type FullLibrary } from "./resident-full.ts";
 import { rm } from "node:fs/promises";
 import {fullSaveSeconds,fullRecoverySeconds,fullWatchdog,directFailure,classifyFullFailure,recordFullRecovery,recordCompletedFull,loadFullRecovery,recoveryArchive,clearFullRecovery,type FullRecoveryRecord,type RecoveryContext} from "./resident-recovery.ts";
 import { execFile } from "node:child_process";
@@ -546,6 +546,7 @@ async function solveJob(
     install,
     plan.timeout,
     ["solve", input, archive, ...trainingArgs(plan), ...flags,
+      ...(full && send && install.sourceCommit ? ["--phase-progress"] : []),
       ...(full?["--save-timeout",String(fullSaveSeconds),"--recovery-timeout",String(fullRecoverySeconds)]:[])],
     send && install.sourceCommit ? { send, ...stats } : undefined,
   );
@@ -619,7 +620,6 @@ async function solveJob(
       hash(await readFile(input)) !== plan.inputSha256
     )
       throw Error("CUDA_FULL_INVALID");
-    send?.({ ...final, stage: "open" });
     if(!binding||!recoveryDir)throw Error("CUDA_RECOVERY_INVALID");
     await recordCompletedFull(recoveryDir,full.catalog.library,binding,await readFile(input),{
       kind:"completed-full",manifestSha256:result.manifestSha256,archiveBytes:result.study.archiveBytes,
@@ -627,7 +627,8 @@ async function solveJob(
       quality:result.quality,qualityTargetMet:result.qualityTargetMet??null,
     });
     try{
-      const publication=await publishFull(full,archive,result,r.trainingLayout,plan.pot,plan.targetHalfPct);
+      const publication=await publishFull(full,archive,result,r.trainingLayout,plan.pot,plan.targetHalfPct,
+        () => send?.({ ...final, stage: "open" }));
       await clearFullRecovery(recoveryDir).then(async()=>{await unlink(join(recoveryDir,"frozen.json"));await rmdir(recoveryDir);})
         .catch(error=>console.warn("GPU published; receipt cleanup deferred",error));
       return publication;
@@ -637,7 +638,7 @@ async function solveJob(
         throw error;
       }
       console.warn("GPU Full publication pending",error);
-      throw Error("CUDA_FULL_RECOVERY_READY");
+      throw Error(pendingFullPublicationCode(error));
     }
   }
   const policy = receiptSchema.parse(r);
@@ -969,10 +970,13 @@ const v033ReadablePolicyBuilds = [
 export function requiresPortableStudy(producer:string) {
   return !v033ReadablePolicyBuilds.includes(producer);
 }
-function canReadPolicy(install: Installation, producer: string) {
+// Keep v0.3.4 frozen/recovery receipts readable after the stage-progress worker update.
+// Exact producer from the signed v0.3.4 GPU manifest; reader wire/layout is unchanged.
+const released034Build = "6fec2f35a5dfef6342f5c44f45c8b8a1a3dc61e0c4245c1a525e81de88003068";
+export function canReadPolicy(install: Pick<Installation, "sourceCommit" | "buildSha256">, producer: string) {
   return producer === install.buildSha256 ||
     (install.sourceCommit === mainlineWorkerSource &&
-      (v033ReadablePolicyBuilds.includes(producer) ||
+      (v033ReadablePolicyBuilds.includes(producer) || producer === released034Build ||
        producer === "62dc6f47c56c423a24356700e0a183078fed2b3ebf077fb69eca986a9e05ed9d"));
 }
 

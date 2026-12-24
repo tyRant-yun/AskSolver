@@ -20,3 +20,11 @@ test("released worker failure envelopes keep distinct diagnoses; no unverified r
     assert.equal(classifyFullFailure({phase, code, message}), expected, message);
   }
 });
+
+import {pendingFullPublicationCode} from "../../runtime/engines/resident-full.ts";
+import {OfflineReaderDeadline} from "../../runtime/engines/offline-study-reader.ts";
+test("publication errors are separate from worker save failure, without trusting raw exception text",()=>{
+  assert.equal(pendingFullPublicationCode(new OfflineReaderDeadline()),"CUDA_FULL_READER_TIMEOUT");
+  assert.equal(pendingFullPublicationCode(new Error("CUDA_FULL_INVALID")),"CUDA_FULL_BINDING_REJECTED");
+  assert.equal(pendingFullPublicationCode(new Error("unknown host path")),"CUDA_FULL_RECOVERY_READY");
+});

@@ -63,6 +63,8 @@ export async function residentRequest<T>(
   return result;
 }
 const failures: Record<string, string> = {
+  CUDA_FULL_READER_TIMEOUT: "Full 已写入，但登记时读取超时。文件及恢复记录已保留，可在研究库重试，无需重新训练。",
+  CUDA_FULL_BINDING_REJECTED: "Full 已写入，但存档信息与求解回执不一致，未登记。请保留原档与回执供检查。",
   CUDA_FULL_RECOVERY_READY: "训练已经结束，Full 文件已保留但尚未完成登记。请在研究库重新校验，无需重新训练。",
   CUDA_FULL_POLICY_RETAINED: "Full 保存失败，但冻结策略已保留。请在研究库恢复策略，再生成完整研究，无需重新训练。",
   CUDA_FULL_QUARANTINED: "训练结果的设备或文件校验未通过。候选文件已隔离，不会被当作有效研究。",

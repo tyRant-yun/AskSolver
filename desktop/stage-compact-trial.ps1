@@ -8,6 +8,9 @@ param(
 $ErrorActionPreference='Stop'
 $commit=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../contracts/solver/compact-worker.json" | ConvertFrom-Json).sourceCommit
 if($commit -notmatch '^[0-9a-f]{40}$'){throw 'Invalid Compact CPU revision'}
+# GPU publication also uses this shared reader; the CPU executable stays on its own pin.
+$studyCommit=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../contracts/solver/resident-worker.json" | ConvertFrom-Json).mainlineWorkerSource
+if($studyCommit -notmatch '^[0-9a-f]{40}$'){throw 'Invalid shared Study revision'}
 $solver=(Resolve-Path -LiteralPath $SolverSource).Path
 if(![IO.Path]::IsPathRooted($StageRoot)){throw 'Provide an absolute staging path'}
 $stage=[IO.Path]::GetFullPath($StageRoot)
@@ -74,7 +77,7 @@ for wheel in sys.argv[2:]:
   $paths=@($modules | ForEach-Object {"study/$_.py"}) +
     @('study/stream_eval.cpp','study/policy_codec.hpp','cuda/worker/game.py','cuda/worker/native.cpp')
   $adapter=Join-Path $work 'adapter.zip'
-  git -C $solver archive --format=zip -o $adapter $commit -- $paths
+  git -C $solver archive --format=zip -o $adapter $studyCommit -- $paths
   if($LASTEXITCODE){throw 'Missing pinned Study sources'}
   $source=Join-Path $root 'solver'
   [IO.Compression.ZipFile]::ExtractToDirectory($adapter,$source)
@@ -115,10 +118,10 @@ for path in sorted(root.rglob('*')):
         files.append(dict(path=path.relative_to(root).as_posix(), bytes=path.stat().st_size, sha256=digest))
 runtime = dict(python=sys.version.split()[0], numpy=numpy.__version__, zstandard=zstandard.__version__,
                pokerkit=version("pokerkit"))
-payload = dict(schema='riverline-compact-trial/1', sourceCommit=sys.argv[2], runtime=runtime, files=files)
+payload = dict(schema='riverline-compact-trial/1', sourceCommit=sys.argv[2], studySourceCommit=sys.argv[3], runtime=runtime, files=files)
 (root / 'manifest.json').write_bytes(json.dumps(payload, indent=2).encode('utf-8'))
 '@ | Set-Content -LiteralPath $check -Encoding Ascii
-  & $python -I -B $check $root $commit
+  & $python -I -B $check $root $commit $studyCommit
   if($LASTEXITCODE){throw 'Compact isolated runtime check failed'}
   $output=Join-Path $stage 'compact'
   [IO.Directory]::Move($root,$output)

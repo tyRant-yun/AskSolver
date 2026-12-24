@@ -4,7 +4,7 @@ import { createHash, randomUUID } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { residentApi, retainResidentCandidate, finishResidentPublication, requiresPortableStudy } from "../../runtime/engines/resident-flop.ts";
+import { residentApi, retainResidentCandidate, finishResidentPublication, requiresPortableStudy, canReadPolicy } from "../../runtime/engines/resident-flop.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 
 function fixture(t: TestContext){
@@ -79,4 +79,12 @@ test("raw-policy portability respects exact previous released producer identitie
   ])assert.equal(requiresPortableStudy(build),false);
   assert.equal(requiresPortableStudy("62dc6f47c56c423a24356700e0a183078fed2b3ebf077fb69eca986a9e05ed9d"),true);
   assert.equal(requiresPortableStudy("e".repeat(64)),true);
+});
+
+test("mainline keeps signed v0.3.4 recovery files readable without whitelisting arbitrary workers",()=>{
+  const producer="6fec2f35a5dfef6342f5c44f45c8b8a1a3dc61e0c4245c1a525e81de88003068";
+  const ro={buildSha256:"a".repeat(64),sourceCommit:mainlineWorkerSource};
+  assert(canReadPolicy(ro,producer));
+  assert(!canReadPolicy(ro,"f".repeat(64)));
+  assert(!canReadPolicy({buildSha256:ro.buildSha256},producer));
 });
