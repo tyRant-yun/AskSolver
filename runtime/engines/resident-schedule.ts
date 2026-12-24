@@ -4,8 +4,9 @@ import {
   dcfrMaxRounds,
 } from "../../contracts/solver/resident-worker-pin.ts";
 
-export const cfr = "alternating-cfr-plus-linear-f32/1";
-export { dcfr } from "./resident-adapter.ts";
+
+import { cfr } from "./resident-adapter.ts";
+export { cfr, dcfr } from "./resident-adapter.ts";
 const round = z.number().int().min(1).max(dcfrMaxRounds);
 export const target = z.number().positive().max(100);
 export const schedule = z.object({

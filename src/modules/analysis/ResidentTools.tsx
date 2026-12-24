@@ -1,3 +1,4 @@
+import { precisionLabel } from "./resident-precision-label";
 import { restoreMenus } from "../../../contracts/solver/resident-menus";
 import { useState } from "react";
 import {TrialLibrary} from "./StudyFiles";
@@ -153,6 +154,7 @@ export function ResidentTools({
                     {view.algorithm} · {view.rounds} 轮 ·{" "}
                     {view.nodes.toLocaleString()} 节点
                   </p>
+                  <p>训练存储：{view.precision ? precisionLabel[view.precision.mode] : "回执未提供"}</p>
                   <p>半 NashConv {view.halfPct.toFixed(4)}% · GPU 检查值</p>
                   <p>
                     {view.evaluation
