@@ -711,13 +711,13 @@ export function embeddedAgent(
         tickets.reject(card.id);
         card = undefined;
       }
-      const extracted = extractPresentation(rawAnswer);
-      const unwrapped = knowledge.withoutCitations(extracted.answer);
+      const unwrapped = knowledge.withoutCitations(rawAnswer);
+      const extracted = extractPresentation(unwrapped);
       const cleaned =
-        removeModelCitationLabels(unwrapped) ||
+        removeModelCitationLabels(extracted.answer) ||
         "模型未给出文字结论，请核对本机证据。";
       const answer =
-        unwrapped !== extracted.answer ? knowledge.disclose(cleaned) : cleaned;
+        unwrapped !== rawAnswer ? knowledge.disclose(cleaned) : cleaned;
       const context = [
         ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),

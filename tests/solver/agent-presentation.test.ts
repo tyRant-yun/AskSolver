@@ -270,3 +270,9 @@ test("registry validates exact turn, trace identity, supported view and same-con
     ).plan,
   );
 });
+
+test("unfinished declaration is discarded without hiding ordinary conclusion", () => {
+  const value = extractPresentation("保留结论。\n" + fence + "asksolver-ui\n{");
+  assert.equal(value.plan, undefined);
+  assert.equal(value.answer, "保留结论。");
+});

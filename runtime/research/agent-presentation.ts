@@ -29,8 +29,12 @@ export function extractPresentation(answer: string): {
 } {
   const fence = /^```asksolver-ui[ \t]*\r?\n([\s\S]*?)^```[ \t]*$/gm;
   const blocks = [...answer.matchAll(fence)];
-  const cleaned = answer.replace(fence, "").trim();
-  if (blocks.length !== 1 || blocks[0][1].length > 4096)
+  const remainder = answer.replace(fence, "");
+  const unfinished = remainder.search(/^```asksolver-ui[ 	]*$/m);
+  const cleaned = (
+    unfinished >= 0 ? remainder.slice(0, unfinished) : remainder
+  ).trim();
+  if (unfinished >= 0 || blocks.length !== 1 || blocks[0][1].length > 4096)
     return { answer: cleaned };
   try {
     const plan = presentationPlan.parse(JSON.parse(blocks[0][1]));
