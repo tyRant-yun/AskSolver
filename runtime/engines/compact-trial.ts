@@ -177,6 +177,7 @@ export function compactTrial(config: TrialPin, data: string) {
   }
   async function job(req: Job, upload?: IncomingMessage, publication?: Publication) {
     if (active) fail("请等待当前作业结束");
+    catalog.ensureWritable();
     const id = publication ? z.string().uuid().parse(publication.jobId) : randomUUID(),
       work = folder(join(jobs, id)),
       temp = join(library, id + (publication ? ".rls" : ".pending"));
@@ -253,7 +254,7 @@ export function compactTrial(config: TrialPin, data: string) {
     } finally {
       current = "";
       active = false;
-      if (!publication || !existsSync(join(home, "gpu-publish.json")))
+      if (!publication || !catalog.ownsPublication(id))
         rmSync(temp, { force: true });
       rmSync(work, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -321,6 +322,7 @@ export function compactTrial(config: TrialPin, data: string) {
     }
     if (r.action === "plan" || r.action === "run") {
       if (active) fail("已有 CPU 作业在运行");
+      catalog.ensureWritable();
       const params = settings.parse(r);
       if (params.threads > threadLimit)
         fail("线程数超过 CPU 引擎上限 " + threadLimit);
@@ -399,6 +401,7 @@ export function compactTrial(config: TrialPin, data: string) {
     busy: () => active,
     acquire(dir: string) {
       if (active) throw Error("CUDA_BUSY");
+      catalog.ensureWritable();
       gpuWriting = active = true;
       current = dir;
       return () => {

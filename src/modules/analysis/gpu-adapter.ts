@@ -63,6 +63,7 @@ export async function residentRequest<T>(
   return result;
 }
 const failures: Record<string, string> = {
+  CUDA_LIBRARY_RECOVERY: "此前研究档登记未能恢复，暂不开始新作业；请保留档案及恢复记录。",
   CUDA_FULL_INVALID: "研究档的求值、显存或身份校验失败，未登记。",
   CUDA_FULL_MEMORY: "主机可提交内存不足以完成 Full 编码。",
   CUDA_FULL_QUALITY: "在轮数上限内未通过目标精度复验，未发布研究档。",
