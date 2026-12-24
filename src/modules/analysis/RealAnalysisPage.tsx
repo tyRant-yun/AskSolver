@@ -338,6 +338,7 @@ function ResearchRoute() {
         study={archiveStudy}
         profile={archiveUrl.get("offlineProfile")}
         initialPath={archiveUrl.get("offlinePath")}
+        initialSeat={archiveUrl.get("offlineSeat") === "1" ? 1 : archiveUrl.get("offlineSeat") === "0" ? 0 : undefined}
       />
     );
   }
@@ -2660,7 +2661,7 @@ function ResearchPage() {
       <main className={`${s.page} riverline-study riverline-hu-product hu-compact-mode`}
         data-hu-visual={coral ? (night ? "matte" : "day") : huVisual}
         data-hu-skin={coral ? "coral" : skin} data-four-color>
-        <ResidentStudy key={residentSession.id} session={residentSession} onExit={() => showResident()}
+        <ResidentStudy key={residentSession.id + ":" + residentSession.manifest} session={residentSession} onExit={() => showResident()}
           onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
           onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage("已载入 GPU 存档的局面，修改后重新求解会保留原档。")}}
           appearance={<><button onClick={()=>setRecordsOpen(true)}>手牌记录</button>{themeSwitch}</>} />

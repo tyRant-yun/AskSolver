@@ -1,4 +1,6 @@
 import { useProductLocale } from "../../i18n/product-locale";
+import { NodeAvailability } from "./NodeAvailability";
+import type { FocusIssue } from "./node-availability";
 import {ResearchLock} from "./constraints/ResearchLock";
 import {trial} from "./compact-api";
 import { useState, type ReactNode } from "react";
@@ -159,6 +161,7 @@ function StudyEvidence({
 }
 
 export function ArchiveSource({
+  issue,
   view,
   error,
   retry,
@@ -171,6 +174,7 @@ export function ArchiveSource({
   equityLoading,
   equityError,
 }: {
+  issue: FocusIssue;
   view?: OfflineTurnView;
   error?: string;
   retry: () => void;
@@ -265,7 +269,8 @@ export function ArchiveSource({
         )}
       </div>
       <div className="hu-compact-actions">
-        {!presenting && trial && archived?.study.compactPosition && <ResearchLock view={archived} />}
+        <NodeAvailability issue={issue} />
+        {!presenting && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
             {t("openStudy")}

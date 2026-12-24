@@ -1368,8 +1368,10 @@ export function residentApi(install: Installation, workspace: string, registerSt
             encodeReducedPolicy(host, dir, cmd.manifest, out, mode, cancel, send));
         }
         await prepareEvaluation(host, dir, r, send);
-        await registerStudy?.(dir);
-        return { id: cmd.id, manifest: cmd.manifest };
+        const key = await registerStudy?.(dir);
+        // An RLP's digest is not the identity of its independently registered Full study.
+        return { id: cmd.id, manifest: cmd.manifest,
+          ...(typeof key === "string" && /^study-[0-9a-f]{64}$/.test(key) ? {study: key.slice(6)} : {}) };
       }
       const key = JSON.stringify(cmd.path);
       const position = await readResidentPosition(input, cmd.path, async (path) => {

@@ -23,7 +23,9 @@ import "./research-bubble.css";
 
 type Reply = z.infer<typeof tutorReply>;
 type Facts = Extract<Reply, { ok: true }>["facts"];
+import type { FocusIssue } from "./node-availability";
 type Props = {
+  issue: FocusIssue;
   focus: Focus | null;
   display: Display;
   sharing: boolean;
@@ -191,6 +193,7 @@ function AssistantIcon({ name }: { name: keyof typeof toolbarPaths }) {
 }
 
 export function ResearchBubble({
+  issue,
   focus,
   display,
   sharing,
@@ -363,6 +366,7 @@ export function ResearchBubble({
           settings={() => configure(true)}
           sharing={sharing}
           toggle={toggle}
+          issue={issue}
           notice={notice}
           cards={local?.ok ? local.facts.board : undefined}
           suggestionFacts={local?.ok ? local.facts : undefined}

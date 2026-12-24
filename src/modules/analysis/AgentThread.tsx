@@ -1,3 +1,4 @@
+import { focusReasons, type FocusIssue } from "./node-availability";
 import { useProductLocale } from "../../i18n/product-locale";
 import { Answer } from "./AgentAnswer";
 import { CardPicker, CardText, describeSelection } from "./AgentCards";
@@ -84,6 +85,7 @@ type Props = {
   settings: () => void;
   sharing: boolean;
   toggle: () => void;
+  issue: FocusIssue;
   notice: string;
   cards?: string[];
   suggestionFacts?: SuggestionFacts;
@@ -103,6 +105,7 @@ export function AgentThread({
   settings,
   sharing,
   toggle,
+  issue,
   notice,
   cards,
   suggestionFacts,
@@ -117,7 +120,7 @@ export function AgentThread({
   children,
   setConfirming,
 }: Props) {
-  const { t } = useProductLocale();
+  const { t, locale } = useProductLocale();
   const [picking, pick] = useState(false);
   const [attachment, attach] = useState<CardSelection>();
   const [tools, openTools] = useState(false);
@@ -576,9 +579,10 @@ export function AgentThread({
         />
       )}
       <div
-        hidden={managing || (!focus && !notice)}
+        hidden={managing}
         className="rl-tutor-context"
       >
+        {!focus && <div className="rl-tutor-muted" role="status">{focusReasons[issue][locale === "en" ? 1 : 0]}</div>}
         {focus && (
           <div className="rl-tutor-row">
             <div>

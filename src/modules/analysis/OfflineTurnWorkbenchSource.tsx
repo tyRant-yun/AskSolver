@@ -93,6 +93,7 @@ export function OfflineTurnWorkbenchSource({
   study,
   profile,
   initialPath,
+  initialSeat,
   presentation,
   navigation,
   openLibrary,
@@ -102,11 +103,12 @@ export function OfflineTurnWorkbenchSource({
   study: string;
   profile: string | null;
   initialPath: string | null;
+  initialSeat?: 0 | 1;
   presentation?: Presentation;
 }) {
   const { locale, t } = useProductLocale();
   const [pathKey, setPathKey] = useState(initialPath);
-  const [player, setPlayer] = useState<0 | 1 | null>(presentation?.seat ?? null);
+  const [player, setPlayer] = useState<0 | 1 | null>(presentation?.seat ?? initialSeat ?? null);
   const [metric, setMetric] = useState<Props["metric"]>("strategy");
   const [filter, setFilter] = useState<{
     id: string;
@@ -273,6 +275,8 @@ export function OfflineTurnWorkbenchSource({
   const position =
     view?.nonterminalEv === "ARCHIVED" &&
     !localResult &&
+    !state.error &&
+    view.key === study && (pathKey == null || view.path.join(".") === pathKey) &&
     !state.loading &&
     view.player === selected &&
     !(presentation?.finish && !target)
@@ -472,15 +476,18 @@ export function OfflineTurnWorkbenchSource({
         path: view.path.join("."),
       }).catch(() => console.warn("未能记住研究位置"));
     }
-    if (next.searchParams.get("offlinePath") === view.path.join(".")) return;
+    const recordSeat = initialSeat !== undefined && view.player !== undefined;
+    if (next.searchParams.get("offlinePath") === view.path.join(".") && (!recordSeat || next.searchParams.get("offlineSeat") === String(view.player))) return;
+    if (recordSeat) next.searchParams.set("offlineSeat",String(view.player));
     next.searchParams.set("offlinePath", view.path.join("."));
     history.replaceState(history.state, "", next);
-  }, [presentation, view, state.loading]);
+  }, [presentation, view, state.loading, initialSeat]);
   return (
     <>
       <div className="study-command-row">
         {navigation}
         <ArchiveSource
+          issue={state.error ? "read-error" : state.loading || !view ? "loading" : view.nonterminalEv !== "ARCHIVED" || localResult ? "unsupported" : "panel"}
           presenting={!!presentation}
           openLibrary={openLibrary}
           view={view}

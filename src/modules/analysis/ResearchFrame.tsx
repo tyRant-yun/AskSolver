@@ -8,7 +8,8 @@ import {
 } from "react";
 import { z } from "zod";
 import { connectAnalysis } from "./client";
-import { PublishFocus, type Focus } from "./research-focus";
+import type { FocusIssue } from "./node-availability";
+import { PublishFocusIssue, ObservedFocus, PublishFocus, type Focus } from "./research-focus";
 import { ResearchBubble } from "./ResearchBubble";
 import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { useLocation } from "react-router-dom";
@@ -25,6 +26,8 @@ const reply = z.discriminatedUnion("ok", [
 export function ResearchFrame({ children }: { children: ReactNode }) {
   const { coral, night } = useProductAppearance();
   const route = useLocation();
+  const [originalIssue, setOriginalIssue] = useState<FocusIssue>("choose");
+  const [shownIssue, setShownIssue] = useState<FocusIssue>("choose");
   const [original, set] = useState<Focus | null>(null);
   const [shown, setShown] = useState<Focus | null>(null);
   const [screen, show] = useState<Presentation>();
@@ -135,11 +138,11 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   };
   return (
     <>
-      <PublishFocus.Provider value={set}>
+      <PublishFocusIssue.Provider value={setOriginalIssue}><ObservedFocus.Provider value={original}><PublishFocus.Provider value={set}>
         <div style={{ display: screen ? "none" : "contents" }}>{children}</div>
-      </PublishFocus.Provider>
+      </PublishFocus.Provider></ObservedFocus.Provider></PublishFocusIssue.Provider>
       {screen && (
-        <PublishFocus.Provider value={setShown}>
+        <PublishFocusIssue.Provider value={setShownIssue}><ObservedFocus.Provider value={shown}><PublishFocus.Provider value={setShown}>
           <ArchiveWorkspace
             workspaceKey={screen.id}
             study={screen.study}
@@ -161,7 +164,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
               </div>
             }
           />
-        </PublishFocus.Provider>
+        </PublishFocus.Provider></ObservedFocus.Provider></PublishFocusIssue.Provider>
       )}
       {createPortal(
         <div
@@ -174,6 +177,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
           data-hu-visual={coral && night ? "matte" : "day"}
         >
           <ResearchBubble
+            issue={screen ? shownIssue : originalIssue}
             display={display}
             focus={focus}
             sharing={sharing}
