@@ -11,8 +11,6 @@ import {
   showcase,
   base,
   repo,
-  features,
-  extras,
 } from "./site/content.mjs";
 
 execFileSync(process.execPath, ["scripts/site/build.mjs", "--check"], {
@@ -57,31 +55,8 @@ for (const [i, seat] of readInputs.rangeOrder.entries()) {
   );
 }
 const mediaNames = [
-  "aces.svg",
-  "asksolver.svg",
-  "guided-river.png",
-  "hu-workbench-preview-2.png",
-  "river-workbench-preview3.png",
-  "riverline-product-tour.mp4",
-  "riverline-product-tour.webp",
-  "riverline-product-tour.en.vtt",
-  "riverline-product-tour.zh.vtt",
-  "case.json",
-  "OOP.txt",
-  "IP.txt",
-  "share.png",
-  "share-en.png",
-  "input.webp",
-  "ip.webp",
-  "lib.webp",
-  ...[
-    showcase.hero,
-    showcase.combo,
-    showcase.full,
-    showcase.poster,
-    ...[...features, ...extras, ...showcase.actions].map((f) => f.shot),
-  ].map((s) => s + ".webp"),
-  ...["mp4", "zh.vtt", "en.vtt"].map((ext) => showcase.movie + "." + ext),
+  "aces.svg", "asksolver.svg", "case.json", "OOP.txt", "IP.txt",
+  "share.png", "share-en.png", showcase.hero + ".webp", showcase.combo + ".webp",
 ];
 for (const name of mediaNames)
   assert(/^[a-z0-9.-]+\.(?:png|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
@@ -143,12 +118,6 @@ for (const path of allowed) {
 }
 assert.match(release.sha256, /^[a-f0-9]{64}$/);
 assert(release.bytes > 0);
-const timings = (lang) =>
-  read("media/" + showcase.movie + "." + lang + ".vtt")
-    .split(/\r?\n/)
-    .filter((line) => line.includes("-->"));
-assert(timings("zh").length > 0);
-assert.deepEqual(timings("en"), timings("zh"));
 const titles = new Set(),
   descriptions = new Set();
 assert.match(release.file, /^AskSolver-[\d.]+-win-x64\.exe$/);
@@ -194,13 +163,9 @@ for (const language of ["", "en/"]) {
         for (const target of [exe, offline, "WebView2", release.sha256, release.offline.sha256, dir + "SHA256.txt"])
           assert(page.includes(target));
     } else {
-      assert.equal(data[1]["@type"], "VideoObject");
-      assert.equal(
-        data[1].contentUrl,
-        base + "media/" + showcase.movie + ".mp4",
-      );
-      assert.equal(data[1].duration, "PT" + showcase.duration + "S");
-      assert(Number.isFinite(Date.parse(data[1].uploadDate)));
+      assert.equal(data.length, 1);
+      assert.equal(data[0]["@type"], "SoftwareApplication");
+      assert(!/<video\b|VideoObject|data-time=/.test(page));
     }
     for (const [, ref] of page.matchAll(
       /(?:href|src|poster|data-zoom|data-img)="([^"]+)"/g,
@@ -273,10 +238,6 @@ for (const language of ["", "en/"]) {
     "WebView2",
     'href="quick-start/"',
     'href="windows/"',
-    'preload="none"',
-    "controls playsinline",
-    showcase.movie + ".zh.vtt",
-    showcase.movie + ".en.vtt",
     repo + "/issues/new?template=bug.yml",
     repo + "/issues/new?template=collaboration.yml",
     "GPU Beta",

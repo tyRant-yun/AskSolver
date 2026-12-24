@@ -42,37 +42,23 @@ export const showcase = {
   source: "7007e10",
   hero: "hero",
   combo: "combo",
-  full: "matrix",
-  movie: "river",
-  uploadDate: "2026-12-21T23:17:38+08:00",
-  poster: "poster",
-  duration: 64,
   board: ["Qh", "8h", "5c", "2s", "Jd"],
   pot: 10,
   stack: 30,
   actions: [
-    { stake: "3.3", percent: 33, call: "72.8", fold: "27.2", shot: "call33" },
-    { stake: "7.5", percent: 75, call: "54.7", fold: "45.3", shot: "call75" },
+    { stake: "3.3", percent: 33, call: "72.8", fold: "27.2" },
+    { stake: "7.5", percent: 75, call: "54.7", fold: "45.3" },
     {
       stake: "12.5",
       percent: 125,
       call: "41.5",
       fold: "58.5",
-      shot: "call125",
     },
-  ],
-  chapters: [
-    [0, "从牌面和范围开始", "Set up the spot"],
-    [17, "设置下注尺度，启动求解", "Choose bet sizes and solve"],
-    [26, "对照组合频率与行动 EV", "Read frequencies and EV"],
-    [36, "换个尺度，看对手怎么跟", "Compare calling ranges"],
-    [52, "看权益分布，保存研究", "Compare equity and save"],
   ],
 };
 // local = development environment only. Set enabled:false to remove a module.
 export const features = [
   {
-    shot: "plot",
     label: ["双方权益", "Equity"],
     title: ["哪一方的强牌更多？", "Who has more strong hands?"],
     text: [
@@ -81,7 +67,6 @@ export const features = [
     ],
   },
   {
-    shot: "evplot",
     label: ["EV 分布", "Expected value"],
     title: ["同样的牌力，能赢多少？", "How much is each hand worth?"],
     text: [
@@ -90,7 +75,6 @@ export const features = [
     ],
   },
   {
-    shot: "group",
     label: ["策略分组", "Hand groups"],
     title: ["哪些手牌打法相近？", "Which hands play alike?"],
     text: [
@@ -99,7 +83,6 @@ export const features = [
     ],
   },
   {
-    shot: "report",
     label: ["公共牌报告", "Board report"],
     title: ["换一张转牌，策略怎么变？", "What changes on the turn?"],
     text: [
@@ -108,7 +91,6 @@ export const features = [
     ],
   },
   {
-    shot: "left",
     label: ["行动线", "Action history"],
     title: ["回到上一步，换条线走。", "Go back and try another line."],
     text: [
@@ -119,7 +101,6 @@ export const features = [
 ];
 export const extras = [
   {
-    shot: "studio",
     status: "preview",
     enabled: true,
     title: ["先画范围，再研究翻后", "Build your ranges first"],
@@ -129,7 +110,6 @@ export const extras = [
     ],
   },
   {
-    shot: "send",
     status: "local",
     enabled: true,
     title: ["把练习中的疑问带回复盘", "Revisit a practice decision"],
