@@ -99,6 +99,13 @@ export function bindEvidence(
       expect(b, ref({ studyId: q.otherStudyId, path: q.otherPath }));
       expect(ref(r.before), { studyId: a.studyId, path: a.path });
       expect(ref(r.after), { studyId: b.studyId, path: b.path });
+      if (q.requireRelation === "direct-derivation") {
+        const source = readObject(readObject(r.after).source);
+        if (r.relation !== "direct-derivation" || a.studyId === b.studyId ||
+            source.referenceStudyId !== a.studyId || !Array.isArray(source.referenceRoot) ||
+            JSON.stringify([...source.referenceRoot, ...b.path]) !== JSON.stringify(a.path))
+          throw problem("EVIDENCE_MISMATCH", "比较回执与原档派生关系不符");
+      }
       return [a, b];
     }
     case "view.current": {

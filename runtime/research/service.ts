@@ -210,6 +210,7 @@ export function researchService(
               referenceRoot,
               q.studyId,
               q.path,
+              "direct-derivation",
             );
             const beforeEv = before.ev[actor],
               afterEv = after.ev[actor];
@@ -354,7 +355,7 @@ export function researchService(
       }
       case "node.compare": {
         const q = parse(tool);
-        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath);
+        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation);
       }
     }
     if (recoveryFailed)

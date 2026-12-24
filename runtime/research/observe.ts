@@ -114,17 +114,20 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     path: Path,
     otherStudyId: string,
     otherPath: Path,
+    requireRelation?: "direct-derivation",
   ) {
     const { observation: before } = await inspect(studyId, path);
     const { observation: after } = await inspect(otherStudyId, otherPath);
     const ref = after.source;
     const linked =
+      studyId !== otherStudyId &&
       ref.referenceStudyId === studyId &&
       ref.referenceRoot &&
       hash([...ref.referenceRoot, ...otherPath]) === hash(path);
     const shape = (n: StudyNode) =>
       hash([n.board, n.kind, n.actor, n.potBb, n.actions]);
     if (
+      (requireRelation === "direct-derivation" && !linked) ||
       (!linked &&
         (before.gameId !== after.gameId || hash(path) !== hash(otherPath))) ||
       shape(before) !== shape(after) ||
@@ -141,6 +144,8 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     return {
       before,
       after,
+      // A compatible game/menu alone is not provenance for a lock experiment.
+      relation: linked ? "direct-derivation" : studyId === otherStudyId ? "same-study" : "matching-game",
       weighting: "each-policy-own-reach",
       delta: {
         ev: diff(before.ev, after.ev),
