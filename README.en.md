@@ -7,7 +7,7 @@
 
 A local Texas Hold’em solver and AI research workbench. Solve your own ranges and betting trees, investigate individual decisions, and turn opponent deviations into verifiable experiments.
 
-[**Download Windows v0.3.3**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.3/AskSolver-0.3.3-win-x64.exe) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Quick start](https://tyrant-yun.github.io/AskSolver/en/quick-start/) · [Connect AI](#connect-ai) · [中文](README.md)
+[**Download Windows v0.3.4**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Quick start](https://tyrant-yun.github.io/AskSolver/en/quick-start/) · [Connect AI](#connect-ai) · [中文](README.md)
 
 Windows 11 x64 · Local CPU solver · NVIDIA GPU Beta · Off-table study only
 
@@ -61,12 +61,14 @@ This is a local river experiment with reaching ranges fixed before the window, n
 
 ## Install
 
-1. [Standard EXE (63.93 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.3/AskSolver-0.3.3-win-x64.exe) uses the installed Microsoft Edge WebView2 Runtime.
-2. For offline setup or a missing runtime, use the [offline EXE (358.60 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.3/AskSolver-0.3.3-win-x64-offline.exe). Both variants offer the same features.
-3. Compare file hashes with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.3/SHA256.txt); stop on a mismatch. The EXEs are unsigned by a Windows publisher; keep system protections enabled.
+1. [Standard EXE (64.00 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64.exe) uses the installed Microsoft Edge WebView2 Runtime.
+2. For offline setup or a missing runtime, use the [offline EXE (358.67 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/AskSolver-0.3.4-win-x64-offline.exe). Both variants offer the same features.
+3. Compare file hashes with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/SHA256.txt); stop on a mismatch. The EXEs are unsigned by a Windows publisher; keep system protections enabled.
 4. Open the research workspace and start with a saved study or the [river tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/). No model API key is required.
 
-[Installation, update and rollback guide](https://tyrant-yun.github.io/AskSolver/en/windows/) · [v0.3.3 release notes](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.3)
+New GPU raw-policy RLP files are build-bound. Before rolling back to v0.3.3, generate a Full study from the library; the original RLP is kept and no retraining is required.
+
+[Installation, update and rollback guide](https://tyrant-yun.github.io/AskSolver/en/windows/) · [v0.3.4 release notes](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.4)
 
 ## Connect AI
 
@@ -75,9 +77,9 @@ This is a local river experiment with reaching ranges fixed before the window, n
 
 Ask an agent that can access your Windows PC to install the application:
 
-> Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.3/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
+> Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.4/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
 
-[Version-pinned installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.3.3/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.3/asksolver-research-0.3.3.zip) · [Source CLI / MCP contract](docs/research-agent.md)
+[Version-pinned installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.3.4/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.4/asksolver-research-0.3.4.zip) · [Source CLI / MCP contract](docs/research-agent.md)
 
 Your model provider may receive research data, questions and context. A temporary conversation is not saved locally, but still sends requests to the chosen provider. Manual local solving and browsing do not require a model API. Do not treat unmodeled actions as exact EV or unavailable data as zero.
 
@@ -89,7 +91,7 @@ Your model provider may receive research data, questions and context. A temporar
 | GPU Beta | Supported NVIDIA CUDA/NVML flop configurations: heads-up, no rake, equal effective stacks; FP32 default; refuse insufficient resources |
 | Node Lock | Reconstructible river window, using exact or explicitly accepted decoded references; constrained equilibrium or fixed-policy response |
 | Study archive | Strategy and reports depend on solved nodes, encoding, reach and stored coverage; missing data is not zero |
-| Current source | v0.3.3 includes evidence UI, receipt identity validation and explicit domain assumptions; subsequent main changes and shipped artifacts are verified separately |
+| Current source | v0.3.4 includes reliable Full archives and recovery, research conversation controls and AGPL licensing; subsequent main changes and shipped artifacts are verified separately |
 
 The public release, pinned native engine, current main source and the worker actually running on a PC are separate identities. [Current status and version evidence](docs/current-status.md) · [CPU/GPU performance and storage evidence](https://tyrant-yun.github.io/AskSolver/en/performance/)
 

@@ -57,8 +57,8 @@ export function guide(slug, en) {
         [
           t("保留原来的研究", "Keep your studies"),
           t(
-            "原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。",
-            "The CpuS3Trial workspace stays in use. Separate directories from other previews stay in place without automatic migration. Check Open Study (打开研究) before removing any old files.",
+            "原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。新版 GPU 原始策略 RLP 与构建绑定；回退到 v0.3.3 前，从研究库生成 Full 存档。原始 RLP 保留，无需重训。",
+            "The CpuS3Trial workspace stays in use. Separate directories from other previews stay in place without automatic migration. Check Open Study (打开研究) before removing any old files. New GPU raw-policy RLP files are build-bound. Generate a Full study before rolling back to v0.3.3; the original RLP remains intact without retraining.",
           ),
         ],
         [
