@@ -35,6 +35,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/turn-budget.test.ts":
+      "embedded multi-turn service scopes identical reads to this turn and rejects stale study receipts",
     "tests/solver/agent-local-fact.test.ts":
       "explicit Auto exact current-node facts save one provider call and retain the same bound numeric evidence",
     "tests/solver/agent-comparison-prefetch.test.ts":
@@ -86,7 +88,7 @@ export function evidencePlan(paths, pinnedPaths = []) {
     if (
       p.startsWith("runtime/research/") ||
       p.startsWith("contracts/research-") ||
-      /^tests\/solver\/(agent-|research-|provider-|knowledge-|final-answer)/.test(
+      /^tests\/solver\/(agent-|research-|provider-|knowledge-|final-answer|turn-budget)/.test(
         p,
       )
     )
