@@ -4,6 +4,7 @@ import { resolve, relative, isAbsolute } from "node:path";
 export const currentJourneys = [
   "ui-layout",
   "english-preview",
+  "english-agent-practice",
   "study-blank-draft",
   "agent-latency",
   "af",
