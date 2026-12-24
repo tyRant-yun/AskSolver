@@ -2,6 +2,7 @@ import { Answer } from "./AgentAnswer";
 import { CardPicker, CardText, describeSelection } from "./AgentCards";
 import { AgentTrace } from "./AgentTrace";
 import { AgentResult } from "./AgentResult";
+import { AgentActivity } from "./AgentActivity";
 import type { CardSelection } from "../../../contracts/research-agent";
 import { replan } from "./agent-client";
 import {
@@ -281,7 +282,17 @@ export function AgentThread({
     const steps: string[] = [];
     setTurns((items) => [
       ...items,
-      { id, question, source, snapshot, location, steps: [], selection },
+      {
+        id,
+        question,
+        source,
+        snapshot,
+        location,
+        steps: [],
+        selection,
+        startedAt: Date.now(),
+        activity: { phase: "preparing" },
+      },
     ]);
     try {
       const outcome = await askAgent(
@@ -306,6 +317,9 @@ export function AgentThread({
           patch(id, { steps: [...steps] });
         },
         display,
+        (activity) => {
+          if (!controller.signal.aborted) patch(id, { activity });
+        },
       );
       if (controller.signal.aborted) {
         if (outcome.proposal) release(outcome.proposal.id);
@@ -445,6 +459,8 @@ export function AgentThread({
             outcome,
             error,
             decision,
+            activity,
+            startedAt,
           }) => (
             <article className="rl-tutor-turn" key={id}>
               <div className="rl-tutor-question">
@@ -487,16 +503,20 @@ export function AgentThread({
                 )}
               </div>
               {outcome?.trace && <AgentTrace trace={outcome.trace} />}
-              <AgentResult
-                outcome={outcome}
-                question={question}
-                error={error}
-                waiting={!steps.length && !outcome}
-                focus={focus}
-                disabled={busy}
-                display={display}
-                edit={edit}
-              />
+              {!outcome && !error && startedAt !== undefined && activity ? (
+                <AgentActivity activity={activity} startedAt={startedAt} />
+              ) : (
+                <AgentResult
+                  outcome={outcome}
+                  question={question}
+                  error={error}
+                  waiting={!steps.length && !outcome}
+                  focus={focus}
+                  disabled={busy}
+                  display={display}
+                  edit={edit}
+                />
+              )}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
                   <details>

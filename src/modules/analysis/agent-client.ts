@@ -1,5 +1,9 @@
 import { z } from "zod";
 import {
+  researchActivityEvent,
+  type ResearchActivity,
+} from "../../../contracts/research-progress";
+import {
   agentConfig,
   proposal,
   type CardSelection,
@@ -23,6 +27,7 @@ export type Display = {
   ) => Promise<Focus | null>;
 };
 const event = z.discriminatedUnion("type", [
+  researchActivityEvent,
   z.object({ type: z.literal("display"), command: target }),
   z.object({ type: z.literal("progress"), text: z.string() }),
   z.object({ type: z.literal("error"), message: z.string() }),
@@ -97,6 +102,7 @@ export async function rejectAgent(id: string) {
 }
 const labels: Record<string, string> = {
   "theory.lookup": "查阅本地扑克理论",
+  "theory.search": "检索本地教学参考",
   "view.show": "正在展示研究节点",
   "node.inspect": "读取节点",
   "study.list": "查找研究档案",
@@ -113,6 +119,20 @@ const labels: Record<string, string> = {
   "job.list": "读取作业",
   "job.cancel": "准备取消确认",
 };
+export function activityLabel(activity: ResearchActivity) {
+  switch (activity.phase) {
+    case "preparing":
+      return "正在准备研究";
+    case "local":
+      return labels[activity.operation] ?? "正在读取本机研究";
+    case "model":
+      return "模型正在分析与生成回答";
+    case "synthesis":
+      return "模型正在综合已核实证据";
+    case "verifying":
+      return "正在核对并整理结果";
+  }
+}
 export async function askAgent(
   input: {
     config: AgentConfig;
@@ -127,11 +147,13 @@ export async function askAgent(
   signal: AbortSignal,
   progress: (text: string) => void,
   display: Display,
+  activity: (value: ResearchActivity) => void = () => undefined,
 ): Promise<Outcome> {
   if (!agentConfig.safeParse(input.config).success)
     throw Error("请检查模型设置和接口地址");
   const turn = crypto.randomUUID();
   let expected = input.focus;
+  let lastActivity = 0;
   const response = await post({ ...input, turn }, signal);
   if (
     !response.body ||
@@ -152,7 +174,17 @@ export async function askAgent(
         if (!record.success) throw Error("桌面返回未知消息。");
         const e = record.data;
         if (e.type === "error") throw Error(e.message);
-        if (e.type === "done") return e.result;
+        if (e.type === "done") {
+          if (e.result.trace && e.result.trace.turn !== turn)
+            throw Error("研究回执与本轮请求不符。");
+          return e.result;
+        }
+        if (e.type === "activity") {
+          if (e.turn !== turn || e.seq <= lastActivity) continue;
+          lastActivity = e.seq;
+          if (!signal.aborted) activity(e.activity);
+          continue;
+        }
         if (e.type === "progress") {
           progress(labels[e.text] ?? e.text);
           continue;

@@ -1,4 +1,5 @@
 import { solvePlan } from "../../contracts/research-solve.ts";
+import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import {
   planTree,
   reviewTree,
@@ -266,6 +267,7 @@ export async function runAgent(
   send = fetch,
   budget: TurnBudget = turnBudget(q.config, q.question),
   rejected: RejectedTool = () => undefined,
+  activity: (value: ResearchActivity) => void = () => undefined,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const knowledge = knowledgeContext(q.question, {
@@ -434,6 +436,7 @@ export async function runAgent(
         signal,
         AbortSignal.timeout(policy.timeoutMs),
       ]);
+      activity({ phase: budget.synthesis ? "synthesis" : "model" });
       const response = await send(endpoint, {
         method: "POST",
         signal: deadline,

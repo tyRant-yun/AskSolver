@@ -1,4 +1,5 @@
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
+import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import {
   extractPresentation,
@@ -166,6 +167,15 @@ export function embeddedAgent(
       if (!allowed()) throw Error("研究权限已关闭");
     }
     check();
+    let activitySeq = 0;
+    const activity = (value: ResearchActivity) =>
+      emit({
+        type: "activity",
+        turn: q.turn,
+        seq: ++activitySeq,
+        activity: value,
+      });
+    activity({ phase: "preparing" });
     let card: Proposal | undefined;
     const refs: string[] = [];
     const trace = evidenceTrace(q.turn);
@@ -250,6 +260,7 @@ export function embeddedAgent(
           code: "RESEARCH_BUDGET_EXHAUSTED",
           message: "本机读取或时间预算已到，请依据已获得的回执完成结论。",
         };
+      activity({ phase: "local", operation: name });
       const result = await call(name, input, true, local);
       check();
       if (!result.ok) return result;
@@ -451,6 +462,7 @@ export function embeddedAgent(
       }
       if (name === "job.cancel") {
         try {
+          activity({ phase: "local", operation: name });
           card = await tickets.cancel(
             operations["job.cancel"].parse(input).jobId,
           );
@@ -722,8 +734,10 @@ export function embeddedAgent(
           if (!trace.record(operation, started, denied, []))
             budget.traceOmitted();
         },
+        activity,
       );
       check();
+      activity({ phase: "verifying" });
       if (budget.receipt().status === "partial" && card) {
         tickets.reject(card.id);
         card = undefined;
