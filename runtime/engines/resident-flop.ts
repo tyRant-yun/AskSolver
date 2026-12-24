@@ -1,3 +1,4 @@
+import { assertSameReplayInput, replaySourceSummary } from "./resident-replay-source.ts";
 import { ResidentTrainingControl } from "./resident-training-cancel.ts";
 import { archiveReducedPolicy, finishReducedSave, recordReducedIntent, requestedReducedMode, reducedMode, type Mode } from "./resident-archive.ts";
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
@@ -973,8 +974,11 @@ export async function finishResidentPublication(directory:string,manifest:string
 // Only the frozen input can be reused across builds. Round trip it through
 // the current validator and reject any change to the original game.
 async function replayInput(folder: string, params: z.infer<typeof replay>) {
-  const { r, input } = await metadata(join(folder, params.id));
+  const directory = join(folder, params.id);
+  const { r, input, wire } = await metadata(directory);
   if (r.manifestSha256 !== params.manifest || await inRecycleBin(join(folder,params.id),params.manifest)) throw Error("CUDA_REOPEN_FAILED");
+  const archived = receiptSchema.parse(await replaySourceSummary(join(directory, "policy.rlp"), params.manifest, wire));
+  if (!isDeepStrictEqual(archived, r)) throw Error("CUDA_REOPEN_FAILED");
   const { minBet, board, pot, stack, ranges } = input;
   const restored = request.parse({
     profile: params.profile,
@@ -996,8 +1000,9 @@ async function replayInput(folder: string, params: z.infer<typeof replay>) {
       },
     },
   });
-  if (freezeResidentFlop(restored).inputSha256 !== r.inputSha256)
-    throw Error("CUDA_REOPEN_FAILED");
+  // Source bytes and manifest stay immutable; a new solve freezes canonical
+  // bytes under its own digest and receives a new independent receipt.
+  assertSameReplayInput(wire, freezeResidentFlop(restored).wire);
   return restored;
 }
 // Previously shipped v0.3.3 can authenticate these exact producers. This is

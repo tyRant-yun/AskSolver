@@ -74,18 +74,37 @@ test("real worker launcher + resident API: scoped marker/receipts, protected pub
   const buildSha256=build.digest("hex");
   const api=residentApi({worker:join(dir,"worker.py"),python,buildSha256,sourceCommit:mainlineWorkerSource},root);
   t.after(()=>api.close());
-  const original=randomUUID(), sourceDir=join(root,"resident-flop-v1",original), wire=freezeResidentFlop(request).wire;
+  const original=randomUUID(), sourceDir=join(root,"resident-flop-v1",original), canonical=freezeResidentFlop(request).wire;
+  const wire=JSON.stringify(JSON.parse(canonical),null,2);
   mkdirSync(sourceDir,{recursive:true});
-  const sourceFiles:Record<string,string>={"frozen.json":wire,"policy.rlp":"unchanged-source-fixture",
-    "receipt.json":JSON.stringify({manifestSha256:manifest,buildSha256,inputSha256:hash(wire),limitBytes:1024*MiB,
+  const summary={buildSha256,inputSha256:hash(wire),limitBytes:1024*MiB,
       estimatedGpuBufferBytes:32,runtimeMarginBytes:384*MiB,reserveBytes:512*MiB,publicNodes:17,fp32TableBytes:32,
       device:{uuid:"fixture",cudaFreeBytes:2*1024**3,nvmlFreeBytes:2*1024**3},algorithm:"alternating-cfr-plus-linear-f32/1",
       contextVerified:true,quality:"not-evaluated",stopReason:"iteration-limit",policyValidated:true,archiveVerified:false,
       gpu:{nodes:17,rounds:4,owned:32,state_bytes:32,bb_ev:0,sb_ev:0,half_pct:1},
-      memory:{resident_samples:3,local_peak:32,local_floor:32,nonlocal_peak:0,nonlocal_base:0}})};
+      memory:{resident_samples:3,local_peak:32,local_floor:32,nonlocal_peak:0,nonlocal_base:0}};
+  const data=Buffer.from(JSON.stringify({format:"riverline-resident-policy/1",outcome:"complete",input:wire,banks:[],summary}));
+  const manifest=hash(data), length=Buffer.alloc(8);
+  length.writeBigUInt64LE(BigInt(data.length));
+  const policy=Buffer.concat([Buffer.from("fixture"),data,Buffer.from(manifest,"hex"),length,Buffer.from("RLFP32V1")]);
+  const sourceFiles:Record<string,Buffer>={"frozen.json":Buffer.from(wire),"policy.rlp":policy,
+    "receipt.json":Buffer.from(JSON.stringify({...summary,manifestSha256:manifest}))};
   for(const [name,data] of Object.entries(sourceFiles))writeFileSync(join(sourceDir,name),data);
   const stop=(jobId:string)=>api({op:"cancel-training",jobId});
   const replay={id:original,manifest,vramCapBytes:request.vramCapBytes,rounds:4,profile:request.profile,preflightSeconds:37};
+  const changed=JSON.stringify({...JSON.parse(wire),pot:3000});
+  writeFileSync(join(sourceDir,"frozen.json"),changed);
+  await assert.rejects(api({op:"plan",request:replay}),/CUDA_REOPEN_FAILED/);
+  writeFileSync(join(sourceDir,"receipt.json"),JSON.stringify({...summary,inputSha256:hash(changed),manifestSha256:manifest}));
+  await assert.rejects(api({op:"plan",request:replay}),/CUDA_REOPEN_FAILED/);
+  writeFileSync(join(sourceDir,"frozen.json"),sourceFiles["frozen.json"]);
+  writeFileSync(join(sourceDir,"receipt.json"),sourceFiles["receipt.json"]);
+  await assert.rejects(api({op:"plan",request:{...replay,manifest:"c".repeat(64)}}),/CUDA_REOPEN_FAILED/);
+  const corrupt=Buffer.from(policy); corrupt[corrupt.length-49]^=1;
+  writeFileSync(join(sourceDir,"policy.rlp"),corrupt);
+  await assert.rejects(api({op:"plan",request:replay}),/CUDA_REOPEN_FAILED/);
+  writeFileSync(join(sourceDir,"policy.rlp"),policy);
+  assert.notEqual(hash(wire),hash(canonical));
   for(const mode of ["cancel","late"]){
     writeFileSync(join(dir,"mode"),mode);
     let id="",operations:Promise<unknown>[]=[];
@@ -116,6 +135,6 @@ test("real worker launcher + resident API: scoped marker/receipts, protected pub
     assert.equal(existsSync(join(root,"resident-flop-v1",id,"receipt.json")), false);
     assert.equal(readFileSync(join(dir,"preflight-timeout"),"utf8"),"37");
     assert.equal(readFileSync(join(dir,"solve-timeout"),"utf8"), mode==="cancel"?"59":"180");
-    for(const [name,data] of Object.entries(sourceFiles))assert.equal(readFileSync(join(sourceDir,name),"utf8"),data);
+    for(const [name,data] of Object.entries(sourceFiles))assert.deepEqual(readFileSync(join(sourceDir,name)),data);
   }
 });
