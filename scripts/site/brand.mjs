@@ -17,7 +17,11 @@ export function syncBrand(check) {
   if (check) {
     if (!brandSource.equals(readFileSync(target)))
       throw Error("Website mark differs from public/asksolver.svg");
-    for (const name of ["index.html", "src/shared/brand.ts"]) {
+    for (const name of [
+      "index.html",
+      "src/shared/brand.ts",
+      "public/quick-start/index.html",
+    ]) {
       if (
         !readFileSync(
           new URL("../../" + name, import.meta.url),
