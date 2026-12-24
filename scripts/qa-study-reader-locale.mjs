@@ -38,6 +38,8 @@ try {
   await language.selectOption("en");
   await check.waitFor();
   await capture("01-strategy");
+  await button("Strategy groups").click(); await capture("13-groups"); await button("Strategy").click();
+  await button("Strategy matrix height").click(); await capture("14-height-menu"); await page.keyboard.press("Escape");
   await button("Node Lock").click(); await capture("11-node-lock-flop",page.getByRole("dialog",{name:"Node Lock"})); await page.keyboard.press("Escape");
   await button("Open study").click();
   const drawer=page.getByRole("dialog").last();
@@ -91,5 +93,5 @@ try {
   }
   assert.deepEqual(errors,[]);
   if(output) await writeFile(join(output,"reader-qa.json"),JSON.stringify({evidence,rows:before.length,roundTrip:"same node, 49 card IDs, EV/EQ, chance probabilities and action frequencies"},null,2));
-  console.log("PASS: 15 rendered views; 49 report rows and their values preserved by locale switching.");
+  console.log("PASS: 17 rendered views; 49 report rows and their values preserved by locale switching.");
 } finally { await browser.close(); }
