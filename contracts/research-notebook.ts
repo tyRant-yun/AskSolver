@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { researchPresentation } from "./research-presentation.ts";
 import {
   exchange,
   taskState,
@@ -15,6 +16,7 @@ export const savedTurn = exchange
     steps: z.array(z.string().max(100)).max(30),
     task: taskState.optional(),
     trace: researchTrace.optional(),
+    presentation: researchPresentation.optional(),
     visuals: visuals.optional(),
     explanation: z.string().max(16000).optional(),
   })

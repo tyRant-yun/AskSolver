@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { researchFocus } from "./research.ts";
 import { researchBudgetMode, turnBudgetReceipt } from "./research-budget.ts";
+import {
+  researchPresentation,
+  type ResearchPresentation,
+} from "./research-presentation.ts";
 import { reasoningEffort, reasoningValid } from "./provider-reasoning.ts";
 export const agentConfig = z
   .strictObject({
@@ -197,7 +201,124 @@ export const researchTrace = z.strictObject({
 export type EvidenceRef = z.infer<typeof evidenceRef>;
 export type ResearchTrace = z.infer<typeof researchTrace>;
 
+// Recheck references when a saved result is restored or sent to the UI.
+export function validPresentation(
+  p: ResearchPresentation,
+  trace: ResearchTrace | undefined,
+  visuals: Visual[] = [],
+) {
+  if (!trace || p.turn !== trace.turn) return false;
+  const event = (seq: number) => trace.events.find((e) => e.seq === seq);
+  const pair = (value?: string) => value?.match(/../g)?.sort().join("");
+  const ids = new Set<string>();
+  for (const b of p.visuals) {
+    const e = event(b.seq),
+      v = visuals[b.visualIndex];
+    if (
+      ids.has(b.id) ||
+      b.id !== "e" + b.seq ||
+      !v ||
+      e?.status !== "ok" ||
+      e.receiptSha256 !== b.receiptSha256
+    )
+      return false;
+    ids.add(b.id);
+    const compatible = {
+      strategy: [
+        "view.current",
+        "node.inspect",
+        "combo.inspect",
+        "combo.contributions",
+      ],
+      range: ["range.report"],
+      chance: ["chance.report"],
+      preview: ["solve.preview", "range.preview"],
+    };
+    if (!compatible[v.kind].includes(e.operation)) return false;
+    if (v.kind === "preview") {
+      if (!["solve.preview", "range.preview"].includes(e.operation))
+        return false;
+    } else if (
+      !e.references.some(
+        (r) =>
+          r.studyId === v.studyId &&
+          JSON.stringify(r.path) === JSON.stringify(v.path) &&
+          (v.kind === "chance" || r.seat === undefined || r.seat === v.seat) &&
+          (v.kind !== "strategy" || pair(r.combo) === pair(v.combo)),
+      )
+    )
+      return false;
+  }
+  const knowledgeIds = new Set<string>();
+  for (const b of p.knowledge) {
+    const e = event(b.seq);
+    if (
+      knowledgeIds.has(b.id) ||
+      e?.status !== "ok" ||
+      e.receiptSha256 !== b.receiptSha256 ||
+      !e.knowledgeRefs?.some(
+        (r) =>
+          r.id === b.id &&
+          r.catalogVersion === b.catalogVersion &&
+          r.sourceVersion === b.sourceVersion &&
+          r.entrySha256 === b.entrySha256,
+      )
+    )
+      return false;
+    knowledgeIds.add(b.id);
+  }
+  const used = new Set<string>();
+  const getVisual = (id: string) =>
+    visuals[p.visuals.find((v) => v.id === id)?.visualIndex ?? -1];
+  for (const block of p.plan.blocks) {
+    if (block.kind === "evidence") {
+      const v = getVisual(block.ref);
+      if (!v || used.has(block.ref + ":" + block.view)) return false;
+      used.add(block.ref + ":" + block.view);
+      if (block.view === "frequency" && v.kind !== "strategy") return false;
+      if (
+        block.view === "ev" &&
+        (v.kind !== "strategy" ||
+          !v.combo ||
+          !v.actionEv?.some((x) => x !== null))
+      )
+        return false;
+    } else if (block.kind === "parallel") {
+      const [a, b] = block.refs.map(getVisual);
+      if (
+        !a ||
+        !b ||
+        a === b ||
+        a.kind !== "strategy" ||
+        b.kind !== "strategy" ||
+        a.seat !== b.seat ||
+        !!a.combo !== !!b.combo ||
+        a.potBb !== b.potBb ||
+        JSON.stringify(a.board) !== JSON.stringify(b.board) ||
+        JSON.stringify(a.actions) !== JSON.stringify(b.actions)
+      )
+        return false;
+      const key = block.refs.slice().sort().join(":");
+      if (used.has(key)) return false;
+      used.add(key);
+    } else if (block.kind === "knowledge") {
+      for (const id of block.ids) {
+        if (!knowledgeIds.has(id) || used.has("k:" + id)) return false;
+        used.add("k:" + id);
+      }
+    } else {
+      const e = trace.events.find(
+        (e) => e.status !== "ok" && e.code === block.code,
+      );
+      if (!e || used.has("error:" + block.code)) return false;
+      used.add("error:" + block.code);
+    }
+  }
+  return true;
+}
+
 export const outcome = z.object({
+  presentation: researchPresentation.optional(),
   trace: researchTrace.optional(),
   answer: z.string(),
   context: z.string(),

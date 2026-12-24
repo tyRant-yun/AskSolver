@@ -1,0 +1,79 @@
+/* Composition stays inside the assistant panel and uses native product tokens. */
+.rl-agent-presentation {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.rl-present-panel {
+  min-width: 0;
+  display: grid;
+  gap: 10px;
+  border: 1px solid var(--line);
+  background: var(--study-panel);
+  border-radius: 12px;
+  padding: 12px;
+}
+.rl-present-panel header {
+  display: grid;
+  gap: 4px;
+}
+.rl-present-panel header b {
+  font-size: 14px;
+}
+.rl-present-panel small {
+  font-size: 11px;
+  color: var(--study-muted);
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.rl-present-grid {
+  display: grid;
+  gap: 5px;
+}
+.rl-present-cells {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) repeat(2, minmax(0, 30%));
+  gap: 6px;
+  align-items: center;
+  font-size: 11px;
+}
+.rl-present-cells > :not(:first-child) {
+  text-align: right;
+}
+.rl-present-cells[role="row"] {
+  padding: 5px 6px;
+  border-radius: 6px;
+  background: var(--wash);
+}
+.rl-present-bar {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+.rl-present-bar i {
+  display: block;
+  height: 4px;
+  border-radius: 4px;
+}
+.rl-present-source {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+.rl-present-source a {
+  color: var(--coach-fg);
+  text-decoration: underline;
+  overflow-wrap: anywhere;
+}
+.rl-present-missing {
+  border-color: var(--coach-border);
+  background: var(--coach-bg);
+}
+.rl-present-other {
+  color: var(--study-muted);
+  font-size: 12px;
+}
+.rl-present-panel summary,
+.rl-present-other summary {
+  cursor: pointer;
+}

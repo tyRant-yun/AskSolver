@@ -1,5 +1,10 @@
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
+import {
+  extractPresentation,
+  presentationRegistry,
+  removeModelCitationLabels,
+} from "./agent-presentation.ts";
 import { evidenceCards, selectionError, sameBoard } from "./agent-visuals.ts";
 import type { AgentConfig } from "../../contracts/research-agent.ts";
 import { randomUUID } from "node:crypto";
@@ -158,6 +163,7 @@ export function embeddedAgent(
     const trace = evidenceTrace(q.turn);
     const knowledge = knowledgeContext(q.question, q);
     const charts = evidenceCards();
+    const registry = presentationRegistry();
     if (q.config.profileId) {
       if (!resolveProfile) throw Error("本机不支持保存的凭据。");
       q = { ...q, config: await resolveProfile(q.config) };
@@ -329,6 +335,39 @@ export function embeddedAgent(
       }
     }
     check();
+    const initialCharts = evidenceCards();
+    if (current && first?.ok) {
+      const v = z
+        .object({
+          focus: researchFocus,
+          node: z.unknown(),
+          facts: z.object({
+            combo: z.record(z.string(), z.unknown()).optional(),
+          }),
+        })
+        .safeParse(current);
+      if (v.success) {
+        const { node, focus, facts } = v.data;
+        if (facts.combo)
+          initialCharts.collect("combo.inspect", {
+            node,
+            seat: focus.seat,
+            ...facts.combo,
+          });
+        else initialCharts.collect("node.inspect", node);
+        for (const chart of initialCharts.items)
+          registry.bindVisual(chart, trace.snapshot().events[0]);
+      }
+    }
+    const initialOffers = initialCharts.items
+      .map(registry.offer)
+      .filter(Boolean);
+    if (current && initialOffers.length)
+      current = {
+        ...z.record(z.string(), z.unknown()).parse(current),
+        presentationEvidence: initialOffers,
+      };
+
     const executeTool = async (
       name: ResearchOperation,
       input: unknown,
@@ -617,7 +656,23 @@ export function embeddedAgent(
       // event. Existing valid cards remain untouched.
       if (!recorded) budget.traceOmitted();
       if (recorded && result.ok) {
+        const event = trace.snapshot().events.at(-1);
+        const previous = new Set(charts.items);
         for (const args of projected) charts.collect(...args);
+        const offers = charts.items
+          .filter((v) => !previous.has(v))
+          .map((v) => registry.bindVisual(v, event))
+          .filter(Boolean);
+        if (name === "theory.lookup" || name === "theory.search")
+          registry.bindKnowledge(result.data, event);
+        if (offers.length)
+          result = {
+            ok: true,
+            data: {
+              ...z.record(z.string(), z.unknown()).parse(result.data),
+              presentationEvidence: offers,
+            },
+          };
       } else {
         ({ latestCombo, contributions, range, simple, basis } = prior);
         refs.length = prior.refs;
@@ -638,7 +693,7 @@ export function embeddedAgent(
       const review = q.resultJobId
         ? await resultReview(q.resultJobId, execute)
         : undefined;
-      const answer = await engine(
+      const rawAnswer = await engine(
         q,
         review ?? current,
         review
@@ -656,6 +711,13 @@ export function embeddedAgent(
         tickets.reject(card.id);
         card = undefined;
       }
+      const extracted = extractPresentation(rawAnswer);
+      const unwrapped = knowledge.withoutCitations(extracted.answer);
+      const cleaned =
+        removeModelCitationLabels(unwrapped) ||
+        "模型未给出文字结论，请核对本机证据。";
+      const answer =
+        unwrapped !== extracted.answer ? knowledge.disclose(cleaned) : cleaned;
       const context = [
         ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),
@@ -670,27 +732,22 @@ export function embeddedAgent(
         current &&
         !review &&
         !card
-      ) {
-        const v = z
-          .object({
-            focus: researchFocus,
-            node: z.unknown(),
-            facts: z.object({
-              combo: z.record(z.string(), z.unknown()).optional(),
-            }),
-          })
-          .safeParse(current);
-        if (v.success) {
-          const { node, focus, facts } = v.data;
-          if (facts.combo)
-            charts.collect("combo.inspect", {
-              node,
-              seat: focus.seat,
-              ...facts.combo,
-            });
-          else charts.collect("node.inspect", node);
-        }
-      }
+      )
+        charts.items.push(...initialCharts.items);
+      const presentation = extracted.answer
+        ? registry.compile(extracted.plan, trace.snapshot(), charts.items)
+        : undefined;
+      const represented = new Set(presentation?.knowledge.map((k) => k.id));
+      const currentKnowledge = trace
+        .snapshot()
+        .events.flatMap((e) =>
+          e.status === "ok" ? (e.knowledgeRefs ?? []) : [],
+        );
+      const presentedText =
+        presentation?.knowledge.length &&
+        currentKnowledge.every((k) => represented.has(k.id))
+          ? knowledge.withoutCitations(answer)
+          : answer;
       const verified = review?.verified ?? contributions ?? latestCombo;
       const evidence = [
         verified ? "Solver 核对\n" + verified : "",
@@ -728,12 +785,15 @@ export function embeddedAgent(
         ...(charts.items.length
           ? {
               visuals: charts.items,
-              ...(!review && evidence
-                ? { explanation: answer.slice(0, 16000) }
+              ...((!review || presentation) && evidence
+                ? { explanation: presentedText.slice(0, 16000) }
                 : {}),
             }
           : {}),
         proposal: card,
+        ...(presentation
+          ? { presentation, explanation: presentedText.slice(0, 16000) }
+          : {}),
       };
     } catch (e) {
       if (card) tickets.reject(card.id);

@@ -142,6 +142,14 @@ export function ResearchBubble({
   const profiles = useAgentProfiles();
   const { config } = profiles;
   const [docked, dock] = useState(() => window.innerWidth >= 1440);
+  const [narrow, setNarrow] = useState(() => window.innerWidth < 1100);
+  useEffect(() => {
+    const media = window.matchMedia("(max-width: 1099px)");
+    const update = () => setNarrow(media.matches);
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+  const pinned = docked && !narrow;
   const parsed = agentConfig.safeParse(config);
   const destination = parsed.success
     ? new URL(agentEndpoint(parsed.data)).host
@@ -161,7 +169,7 @@ export function ResearchBubble({
 
   const { root, handle, moved, flip, gesture, reset } = useAssistantPosition(
     open,
-    docked,
+    pinned,
   );
   const button = useRef<HTMLButtonElement>(null);
   const minimize = useRef<HTMLButtonElement>(null);
@@ -180,7 +188,8 @@ export function ResearchBubble({
       aria-label="研究问答"
       ref={root}
       data-open={open}
-      data-docked={open && docked}
+      data-docked={open && pinned}
+      data-narrow={open && narrow}
       onKeyDown={(e) => {
         if (e.key === "Escape" && open && !e.nativeEvent.isComposing) {
           e.stopPropagation();
@@ -213,7 +222,8 @@ export function ResearchBubble({
           <button
             type="button"
             onClick={flip}
-            disabled={docked}
+            hidden={narrow}
+            disabled={pinned}
             title="移到另一侧"
             aria-label="换边"
           >
@@ -221,8 +231,9 @@ export function ResearchBubble({
           </button>
           <button
             type="button"
+            hidden={narrow}
             className="rl-pin"
-            aria-pressed={docked}
+            aria-pressed={pinned}
             onClick={() => dock(!docked)}
           >
             {docked ? "浮动" : "靠右"}
@@ -236,11 +247,11 @@ export function ResearchBubble({
           </button>
           <button
             type="button"
-            aria-label="收起研究助手"
+            aria-label={narrow ? "返回牌桌" : "收起研究助手"}
             ref={minimize}
             onClick={collapse}
           >
-            −
+            {narrow ? "返回牌桌" : "−"}
           </button>
         </div>
         {settings && (
@@ -281,7 +292,8 @@ export function ResearchBubble({
         </AgentThread>
       </div>
       {open &&
-        (docked ? ["w"] : ["n", "s", "e", "w", "ne", "nw", "se", "sw"]).map(
+        !narrow &&
+        (pinned ? ["w"] : ["n", "s", "e", "w", "ne", "nw", "se", "sw"]).map(
           (edge) => (
             <span
               aria-hidden="true"

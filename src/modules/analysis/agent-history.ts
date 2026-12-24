@@ -42,10 +42,9 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
           steps: steps.slice(-30).map((s) => s.slice(0, 100)),
           answer: outcome.answer,
           ...(outcome.trace && { trace: outcome.trace }),
-          ...(outcome.visuals && {
-            visuals: outcome.visuals,
-            explanation: outcome.explanation,
-          }),
+          ...(outcome.presentation && { presentation: outcome.presentation }),
+          ...(outcome.visuals && { visuals: outcome.visuals }),
+          ...(outcome.explanation && { explanation: outcome.explanation }),
           context: outcome.context,
           task,
         },
@@ -69,10 +68,9 @@ export function restore(saved: SavedTurn, id: number): Turn {
       answer,
       context,
       ...(saved.trace && { trace: saved.trace }),
-      ...(saved.visuals && {
-        visuals: saved.visuals,
-        explanation: saved.explanation,
-      }),
+      ...(saved.presentation && { presentation: saved.presentation }),
+      ...(saved.visuals && { visuals: saved.visuals }),
+      ...(saved.explanation && { explanation: saved.explanation }),
     },
     decision: task ? { type: "job", task } : undefined,
   };
