@@ -1,6 +1,7 @@
 import { Fragment, memo, type ReactNode } from "react";
 import { Marked, type MarkedToken, type Token, type Tokens } from "marked";
 import { CardText } from "./AgentCards";
+import type { ResearchTrace } from "../../../contracts/research-agent";
 import "./agent-answer.css";
 
 // CommonMark requires a boundary after closing punctuation. Chinese prose
@@ -58,7 +59,11 @@ function render(tokens: Token[], depth = 0): ReactNode {
         return <p>{children(t.tokens)}</p>;
       case "heading":
         return (
-          <div role="heading" aria-level={t.depth}>
+          <div
+            role="heading"
+            aria-level={t.depth}
+            data-answer-top-level={depth === 0 || undefined}
+          >
             {children(t.tokens)}
           </div>
         );
@@ -128,23 +133,141 @@ function render(tokens: Token[], depth = 0): ReactNode {
     <Fragment key={i}>{item(token as MarkedToken)}</Fragment>
   ));
 }
-// Keep the model's own opening paragraph visible alongside the evidence. Only
-// split a short, self-contained paragraph; retain headings/tables/code intact.
+// Separate only whole Markdown blocks. A short heading and its opening
+// paragraph belong together, not an isolated title or a program summary.
+// Reference definitions may be used by either half, so keep those intact.
 export function splitAnswerLead(text: string): { lead: string; rest: string } {
   try {
-    const first = markdown.lexer(text)[0];
-    if (
-      first?.type === "paragraph" &&
-      first.raw.length <= 320 &&
-      text.startsWith(first.raw) &&
-      text.slice(first.raw.length).trim()
-    ) {
-      return { lead: first.raw, rest: text.slice(first.raw.length) };
+    const tokens = markdown.lexer(text);
+    if (Object.keys(tokens.links ?? {}).length) return { lead: "", rest: text };
+    let i = 0;
+    while (tokens[i]?.type === "space") i++;
+    if (tokens[i]?.type === "heading") {
+      if (tokens[i].raw.length > 120) return { lead: "", rest: text };
+      i++;
+      while (tokens[i]?.type === "space") i++;
     }
+    if (tokens[i]?.type !== "paragraph") return { lead: "", rest: text };
+    const raw = tokens
+      .slice(0, i + 1)
+      .map((t) => t.raw)
+      .join("");
+    if (raw.length > 320 || !raw.trim()) return { lead: "", rest: text };
+    // Marked normalizes CRLF. Find the exact original boundary instead of
+    // rewriting line endings or partially splitting inline Markdown.
+    let end = 0,
+      prefix = "";
+    while (end < text.length && prefix.length < raw.length) {
+      if (text.slice(end, end + 2) === "\r\n") {
+        prefix += "\n";
+        end += 2;
+      } else {
+        prefix += text[end++];
+      }
+    }
+    if (prefix === raw && text.slice(end).trim())
+      return { lead: text.slice(0, end), rest: text.slice(end) };
   } catch {
     /* Entire response is rendered by the existing safe fallback. */
   }
   return { lead: "", rest: text };
+}
+
+// Evidence should support a complete thought rather than interrupt a section.
+// With an explicit opening heading, keep its whole section before the first
+// selected figure. Otherwise use up to two compact opening paragraphs.
+// Without a safe block boundary, let the full answer precede the figure.
+export function splitAnswerForPresentation(text: string): {
+  lead: string;
+  rest: string;
+} {
+  const whole = { lead: "", rest: text };
+  try {
+    const tokens = markdown.lexer(text);
+    if (Object.keys(tokens.links ?? {}).length) return whole;
+    const first = tokens.findIndex((t) => t.type !== "space");
+    if (first < 0) return whole;
+    let end = -1;
+    if (tokens[first].type === "heading") {
+      end = tokens.findIndex((t, i) => i > first && t.type === "heading");
+      if (end < 0) return whole;
+    } else if (tokens[first].type === "paragraph") {
+      end = first + 1;
+      while (tokens[end]?.type === "space") end++;
+      if (
+        tokens[end]?.type === "paragraph" &&
+        tokens
+          .slice(0, end + 1)
+          .map((t) => t.raw)
+          .join("").length <= 500
+      )
+        end++;
+      else end = first + 1;
+    } else return whole;
+    const raw = tokens
+      .slice(0, end)
+      .map((t) => t.raw)
+      .join("");
+    let i = 0,
+      prefix = "";
+    while (i < text.length && prefix.length < raw.length) {
+      if (text.slice(i, i + 2) === "\r\n") {
+        prefix += "\n";
+        i += 2;
+      } else prefix += text[i++];
+    }
+    if (prefix === raw && text.slice(i).trim())
+      return { lead: text.slice(0, i), rest: text.slice(i) };
+  } catch {
+    // Fallback preserves all model text.
+  }
+  return whole;
+}
+
+// A navigation aid only: labels are the original top-level headings, not
+// synthesized summaries or claims, and the destination remains this answer.
+export function answerSections(text: string): string[] {
+  if (text.length < 600) return [];
+  try {
+    return markdown
+      .lexer(text)
+      .flatMap((t) =>
+        t.type === "heading" ? [(t as Tokens.Heading).text] : [],
+      )
+      .slice(0, 8);
+  } catch {
+    return [];
+  }
+}
+
+// The runtime appends a versioned teaching footer. Move only that exact
+// trailing shape, and only when every reference belongs to this turn.
+// Arbitrary model prose, unknown/source-mismatch text, and old untraced
+// notebooks stay where they were.
+export function splitTeachingFooter(text: string, trace?: ResearchTrace) {
+  const marker = "\n\n本机教学参考（非本档求解实测）：";
+  const index = text.lastIndexOf(marker);
+  const whole = { prose: text, footer: "" };
+  if (!trace || index < 0) return whole;
+  const footer = text.slice(index);
+  if (footer.slice(marker.length).includes("\n")) return whole;
+  const refs = new Set(
+    trace.events.flatMap((e) =>
+      e.status === "ok"
+        ? (e.knowledgeRefs ?? []).map((r) => r.id + "@" + r.catalogVersion)
+        : [],
+    ),
+  );
+  const found =
+    footer.match(/[a-z][a-z0-9-]{0,63}@asksolver-theory\/\d+/g) ?? [];
+  if (
+    !found.length ||
+    found.length !== new Set(found).size ||
+    found.some((id) => !refs.has(id)) ||
+    found.length !== refs.size
+  )
+    return whole;
+  return { prose: text.slice(0, index), footer };
 }
 
 export const Answer = memo(function Answer({ text }: { text: string }) {

@@ -499,11 +499,19 @@ export function AgentThread({
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
                   <details>
-                    <summary>完整核验数据</summary>
+                    <summary>
+                      {outcome.answer.includes("\n\n模型讲解\n")
+                        ? "完整核验数据"
+                        : "完整原答与来源"}
+                    </summary>
                     <div className="rl-tutor-answer">
-                      <CardText
-                        text={outcome.answer.split("\n\n模型讲解\n")[0]}
-                      />
+                      {outcome.answer.includes("\n\n模型讲解\n") ? (
+                        <CardText
+                          text={outcome.answer.split("\n\n模型讲解\n")[0]}
+                        />
+                      ) : (
+                        <Answer text={outcome.answer} />
+                      )}
                     </div>
                   </details>
                 )}

@@ -2,11 +2,21 @@ import {
   validPresentation,
   type Outcome,
 } from "../../../contracts/research-agent";
-import { AgentPresentation } from "./AgentPresentation";
+import { useRef } from "react";
+import {
+  AgentPresentation,
+  primaryPresentationIndex,
+} from "./AgentPresentation";
 import type { Focus } from "./research-focus";
 import type { Display } from "./agent-client";
 import { AgentEvidence } from "./AgentEvidence";
-import { Answer, splitAnswerLead } from "./AgentAnswer";
+import {
+  Answer,
+  answerSections,
+  splitAnswerLead,
+  splitAnswerForPresentation,
+  splitTeachingFooter,
+} from "./AgentAnswer";
 
 export function AgentResult({
   outcome,
@@ -25,68 +35,156 @@ export function AgentResult({
   display: Display;
   edit: (text: string) => void;
 }) {
-  const text = outcome?.explanation ?? outcome?.answer ?? "";
+  const body = useRef<HTMLDivElement>(null);
+  const mainEvidence = useRef<HTMLDivElement>(null);
+  const rawText = outcome?.explanation ?? outcome?.answer ?? "";
+  const { prose: text, footer } = splitTeachingFooter(rawText, outcome?.trace);
+  const sources = footer && (
+    <details className="rl-answer-support">
+      <summary>本轮教学依据与来源</summary>
+      <Answer text={footer} />
+    </details>
+  );
+  const visuals = outcome?.visuals ?? [];
   const rich =
     !error &&
     outcome?.presentation &&
     outcome.trace &&
-    validPresentation(outcome.presentation, outcome.trace, outcome.visuals)
+    validPresentation(outcome.presentation, outcome.trace, visuals)
       ? outcome.presentation
       : undefined;
+  const primary = rich ? primaryPresentationIndex(rich) : -1;
+  const hasVisuals = visuals.length > 0;
   const { lead, rest } =
-    (outcome?.visuals?.length || rich) && !error
-      ? splitAnswerLead(text)
+    (hasVisuals || rich) && !error
+      ? rich
+        ? splitAnswerForPresentation(text)
+        : splitAnswerLead(text)
       : { lead: "", rest: text };
-  if (rich && outcome?.trace) {
+  const short = !lead && text.trim().length <= 320;
+  const front = lead || (short || rich ? text : "");
+  const remaining = lead ? rest : short || rich ? "" : text;
+  const sections = answerSections(remaining);
+  const outline = sections.length > 0 && (
+    <details className="rl-answer-outline">
+      <summary>跳到讲解章节</summary>
+      <div>
+        {sections.map((section, i) => (
+          <button
+            type="button"
+            key={i}
+            onClick={() =>
+              body.current
+                ?.querySelectorAll<HTMLElement>("[data-answer-top-level=true]")
+                [i]?.scrollIntoView({ block: "start" })
+            }
+          >
+            {section}
+          </button>
+        ))}
+      </div>
+    </details>
+  );
+  const controls = { focus, disabled, display, edit };
+  const evidence = visuals.map((v, i) => (
+    <AgentEvidence {...controls} key={i} v={v} />
+  ));
+  const goToEvidence = () => {
+    mainEvidence.current?.focus({ preventScroll: true });
+    mainEvidence.current?.scrollIntoView({ block: "start" });
+  };
+  const answerBlock = (s: string, headline = false) => (
+    <div className={"rl-tutor-answer" + (headline ? " rl-answer-lead" : "")}>
+      {headline && <div className="rl-explanation-label">研究解读</div>}
+      <Answer text={s} />
+    </div>
+  );
+  if (error || !outcome)
+    return (
+      <div className="rl-tutor-answer" role="status">
+        {error || (waiting ? "等待回答" : "")}
+      </div>
+    );
+  if (!hasVisuals && !rich)
     return (
       <>
-        <div className="rl-tutor-answer rl-answer-lead">
-          <div className="rl-explanation-label">研究解读</div>
-          <Answer text={lead || rest} />
-        </div>
-        <AgentPresentation
-          p={rich}
-          trace={outcome.trace}
-          visuals={outcome.visuals ?? []}
-          focus={focus}
-          disabled={disabled}
-          display={display}
-          edit={edit}
-        />
-        {lead && rest.trim() && (
-          <div className="rl-tutor-answer">
-            <Answer text={rest} />
+        {answerBlock(text, true)}
+        {sources}
+      </>
+    );
+
+  if (rich && outcome.trace) {
+    const selected = new Set(rich.visuals.map((v) => v.visualIndex));
+    const supports =
+      rich.plan.blocks.length > (primary >= 0 ? 1 : 0) ||
+      rich.knowledge.length > 0 ||
+      visuals.some((_, i) => !selected.has(i));
+    return (
+      <>
+        {!lead && !short && primary >= 0 && (
+          <div className="rl-answer-jump">
+            <span>完整回答</span>
+            <button type="button" onClick={goToEvidence}>
+              查看关键证据 ↓
+            </button>
           </div>
         )}
+        {front && answerBlock(front, true)}
+        {primary >= 0 && (
+          <div
+            ref={mainEvidence}
+            tabIndex={-1}
+            className="rl-answer-continuation"
+          >
+            <AgentPresentation
+              p={rich}
+              trace={outcome.trace}
+              visuals={visuals}
+              part="primary"
+              {...controls}
+            />
+          </div>
+        )}
+        {supports && (
+          <details className="rl-answer-support">
+            <summary>更多策略图与理论依据</summary>
+            <AgentPresentation
+              p={rich}
+              trace={outcome.trace}
+              visuals={visuals}
+              part="support"
+              {...controls}
+            />
+          </details>
+        )}
+        {outline}
+        {remaining.trim() && (
+          <div ref={body} tabIndex={-1} className="rl-answer-continuation">
+            {answerBlock(remaining, !front)}
+          </div>
+        )}
+        {sources}
       </>
     );
   }
   return (
     <>
-      {lead && (
-        <div className="rl-tutor-answer rl-answer-lead">
-          <div className="rl-explanation-label">研究解读</div>
-          <Answer text={lead} />
+      {front && answerBlock(front, true)}
+      {short && evidence.length === 1
+        ? evidence
+        : hasVisuals && (
+            <details className="rl-answer-support">
+              <summary>核对策略与数据 · {evidence.length} 项</summary>
+              {evidence}
+            </details>
+          )}
+      {outline}
+      {remaining.trim() && (
+        <div ref={body} tabIndex={-1} className="rl-answer-continuation">
+          {answerBlock(remaining, !front)}
         </div>
       )}
-      {outcome?.visuals?.map((v, i) => (
-        <AgentEvidence
-          key={i}
-          v={v}
-          focus={focus}
-          disabled={disabled}
-          display={display}
-          edit={edit}
-        />
-      ))}
-      <div className="rl-tutor-answer" role="status">
-        {outcome?.answer && !error && !lead && (
-          <div className="rl-explanation-label">研究解读</div>
-        )}
-        {error ||
-          (outcome?.answer && <Answer text={rest} />) ||
-          (waiting ? "等待回答" : "")}
-      </div>
+      {sources}
     </>
   );
 }
