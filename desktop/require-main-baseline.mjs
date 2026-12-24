@@ -2,9 +2,14 @@ import { execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
 
-const expectedRepo = "tyRant-yun/asksolver";
+const expectedRepo = "tyRant-yun/AskSolver";
 export function isProductOrigin(origin) {
-  return ["https://github.com/" + expectedRepo, "https://github.com/" + expectedRepo + ".git", "git@github.com:" + expectedRepo + ".git"].includes(origin);
+  if (typeof origin !== "string") return false;
+  const https = /^https:\/\/([^/]+)\/([^/]+)\/([^/]+?)(?:\.git)?$/.exec(origin);
+  const ssh = /^git@([^:]+):([^/]+)\/([^/]+?)\.git$/.exec(origin);
+  const match = https || ssh;
+  return !!match && match[0] === origin && match[1].toLowerCase() === "github.com" &&
+    (match[2] + "/" + match[3]).toLowerCase() === expectedRepo.toLowerCase();
 }
 const commit = /^[0-9a-f]{40}$/;
 

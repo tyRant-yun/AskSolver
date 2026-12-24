@@ -4,9 +4,9 @@ Ask. Solve. Understand.
 
 | 仓库 | 职责 | 迁移起点 |
 | --- | --- | --- |
-| [asksolver](https://github.com/tyRant-yun/asksolver) | 产品、双语官网、Agent 接入和 Windows 发行 | `c44719c` |
-| [asksolver-core](https://github.com/tyRant-yun/asksolver-core) | CPU/CUDA 数值核、存档和基准 | `d58b588` |
-| [asksolver-bot](https://github.com/tyRant-yun/asksolver-bot) | 训练对手、策略包和离线评测 | `d50705f` |
+| [AskSolver](https://github.com/tyRant-yun/AskSolver) | 产品、双语官网、Agent 接入和 Windows 发行 | `c44719c` |
+| [AskSolver-Core](https://github.com/tyRant-yun/AskSolver-Core) | CPU/CUDA 数值核、存档和基准 | `d58b588` |
+| [AskSolver-Bot](https://github.com/tyRant-yun/AskSolver-Bot) | 训练对手、策略包和离线评测 | `d50705f` |
 
 对应旧仓名是 `riverline`、`riverline-solver`、`riverline-bot`。原仓的 PR、标签和发行附件继续保留。旧分支从自己的提交接续，合入 AskSolver 时按功能差异审查。
 

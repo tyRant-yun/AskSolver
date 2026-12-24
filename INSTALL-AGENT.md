@@ -2,12 +2,12 @@
 
 把下面这句话发给能下载文件、操作本机的 Agent。
 
-> 请按 https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
+> 请按 https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
 
 ## 给执行安装的 Agent
 
 1. **确认环境和已有安装。** 仅支持 Windows x64。检查当前 Agent 已发现的技能、安装目录和运行中的工作台。复用可信的同版安装。已安装更名前的 v0.2.2 时，按应用内更新流程升级或手动下载新版 EXE。遇到其他版本、多个副本或来源不明的文件，先说明冲突，保留原件，不自动降级、关闭工作台或覆盖用户改动。
-2. **从同一版取件。** 在官方 [v0.3.2 发布页](https://github.com/tyRant-yun/asksolver/releases/tag/v0.3.2) 获取 `SHA256.txt`、`asksolver-research-0.3.2.zip` 和下表中的一个 EXE。仅使用该标签的发布附件，不混用源码 ZIP、其他标签或第三方镜像。已下载的文件也要核验。
+2. **从同一版取件。** 在官方 [v0.3.2 发布页](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2) 获取 `SHA256.txt`、`asksolver-research-0.3.2.zip` 和下表中的一个 EXE。仅使用该标签的发布附件，不混用源码 ZIP、其他标签或第三方镜像。已下载的文件也要核验。
 
    | 本机条件 | 选择一个启动器 |
    | --- | --- |
@@ -23,6 +23,6 @@
 
 ## English
 
-> Follow https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
+> Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
 
-On Windows x64, use the [v0.3.2 assets](https://github.com/tyRant-yun/asksolver/releases/tag/v0.3.2) listed above. Choose the standard EXE with WebView2 or the offline EXE without it. Verify both the EXE and skill ZIP against that release’s SHA256.txt before use. Stop on discrepancies. Keep Windows protections enabled. Install the single extracted asksolver-research folder only in the current agent’s skills directory. Reuse matching copies and preserve local changes. Launch the verified EXE once. Wait for the user to choose **只读** under **AI 接入**. Use the bundled CLI to check only capabilities.get and confirm data.permissions equals read. Never grant access, inspect credentials or start a solve. MCP is optional.
+On Windows x64, use the [v0.3.2 assets](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2) listed above. Choose the standard EXE with WebView2 or the offline EXE without it. Verify both the EXE and skill ZIP against that release’s SHA256.txt before use. Stop on discrepancies. Keep Windows protections enabled. Install the single extracted asksolver-research folder only in the current agent’s skills directory. Reuse matching copies and preserve local changes. Launch the verified EXE once. Wait for the user to choose **只读** under **AI 接入**. Use the bundled CLI to check only capabilities.get and confirm data.permissions equals read. Never grant access, inspect credentials or start a solve. MCP is optional.

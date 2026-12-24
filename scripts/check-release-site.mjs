@@ -16,8 +16,8 @@ import {
 execFileSync(process.execPath, ["scripts/site/build.mjs", "--check"], {
   stdio: "inherit",
 });
-assert.equal(base, "https://tyrant-yun.github.io/asksolver/");
-assert.equal(repo, "https://github.com/tyRant-yun/asksolver");
+assert.equal(base, "https://tyrant-yun.github.io/AskSolver/");
+assert.equal(repo, "https://github.com/tyRant-yun/AskSolver");
 const dir = repo + "/releases/download/" + release.tag + "/";
 const exe = dir + release.file;
 const offline = dir + release.offline.file;

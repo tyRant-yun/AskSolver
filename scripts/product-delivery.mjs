@@ -2,8 +2,16 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { isProductOrigin } from "../desktop/require-main-baseline.mjs";
 
-const repo = "tyRant-yun/asksolver";
+const repo = "tyRant-yun/AskSolver";
+const sameRepo = (value) => typeof value === "string" && value.toLowerCase() === repo.toLowerCase();
+const samePr = (value, number) => {
+  if (typeof value !== "string") return false;
+  const match = /^https:\/\/([^/]+)\/([^/]+)\/([^/]+)\/pull\/([0-9]+)$/.exec(value);
+  return !!match && match[0] === value && match[1].toLowerCase() === "github.com" &&
+    sameRepo(match[2] + "/" + match[3]) && match[4] === String(number);
+};
 const branch = "main";
 const sha = (v) => typeof v === "string" && /^[0-9a-f]{40}$/.test(v);
 const gate = (ok, why) => { if (!ok) throw new Error(why); };
@@ -22,12 +30,12 @@ export function checkBuild(build, head, uiTree) {
 }
 
 export function checkCandidate(receipt, pr, currentMain, remoteTree) {
-  gate(receipt.version === 1 && receipt.repo === repo && receipt.target === branch &&
+  gate(receipt.version === 1 && sameRepo(receipt.repo) && receipt.target === branch &&
     sha(receipt.base) && sha(receipt.head) && sha(receipt.tree) &&
     Array.isArray(receipt.scenarios) && receipt.scenarios.length > 0 &&
     receipt.scenarios.every(s => typeof s === "string" && s.length >= 8),
     "No valid browser acceptance receipt.");
-  gate(pr.url === `https://github.com/${repo}/pull/${receipt.pr}` &&
+  gate(samePr(pr.url, receipt.pr) &&
     pr.state === "OPEN" && pr.baseRefName === branch,
     "PR is not open against the product main.");
   gate(pr.headRefOid === receipt.head && remoteTree === receipt.tree,
@@ -51,10 +59,7 @@ export function checkMerged(receipt, actual) {
 const prInfo = (num) => JSON.parse(gh("pr", "view", num, "--repo", repo, "--json",
   "url,state,baseRefName,headRefOid,mergeStateStatus,statusCheckRollup,reviewDecision,mergeCommit"));
 const verifyNumber = (num) => gate(/^\d+$/.test(num ?? "") && Number(num) > 0, "Provide a product PR number.");
-const originOK = () => gate([
-  `https://github.com/${repo}.git`, `git@github.com:${repo}.git`,
-  `https://github.com/${repo}`,
-].includes(git("remote", "get-url", "origin")), "Not the production product checkout.");
+const originOK = () => gate(isProductOrigin(git("remote", "get-url", "origin")), "Not the production product checkout.");
 
 async function seal(num, url, scenarios) {
   originOK();
@@ -94,7 +99,7 @@ async function main() {
   gate(mode === "deliver" || (mode === "land" && url === undefined), "Use deliver, seal <PR> <URL> <tested scenario>... or land <PR>.");
   originOK();
   const receipt = JSON.parse(readFileSync(file, "utf8"));
-  gate(receipt.pr === Number(num) && receipt.repo === repo && receipt.target === branch && sha(receipt.tree), "Receipt belongs to a different PR or repository.");
+  gate(receipt.pr === Number(num) && sameRepo(receipt.repo) && receipt.target === branch && sha(receipt.tree), "Receipt belongs to a different PR or repository.");
   let pr = prInfo(num);
   if (pr.state !== "MERGED") {
     checkCandidate(receipt, pr, mainCommit(), commitTree(pr.headRefOid));

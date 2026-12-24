@@ -8,8 +8,8 @@ using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 
 internal sealed class DesktopUpdates {
-    private const string Feed="https://api.github.com/repos/tyRant-yun/asksolver/releases?per_page=15";
-    private const string Assets="https://github.com/tyRant-yun/asksolver/releases/download/";
+    private const string Feed="https://api.github.com/repos/tyRant-yun/AskSolver/releases?per_page=15";
+    private const string Assets="https://github.com/tyRant-yun/AskSolver/releases/download/";
     private readonly Form owner;
     private readonly CoreWebView2 web;
     private bool busy;

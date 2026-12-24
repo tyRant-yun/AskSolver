@@ -1,6 +1,6 @@
 // Frozen benchmark references. Update only with comparable inputs and timing endpoints.
 const source =
-  "https://github.com/tyRant-yun/asksolver-core/blob/1b76258357e59e7d560677fc1330608f7188faec/";
+  "https://github.com/tyRant-yun/AskSolver-Core/blob/1b76258357e59e7d560677fc1330608f7188faec/";
 export const benchmarkLinks = [
   source + "benchmarks/flop_save/README.md",
   source + "study/S3-RESULTS.md",

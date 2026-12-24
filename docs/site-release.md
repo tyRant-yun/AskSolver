@@ -1,33 +1,33 @@
 # AskSolver 官网与 Windows 分发
 
-官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/asksolver/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
+官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/AskSolver/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
 
 ## 发布入口
 
-[产品 Releases](https://github.com/tyRant-yun/asksolver/releases) 是安装包、更新附件和历史下载的统一入口。官网与应用使用同一个仓库。新版本只向此处发布，再同步官网配置及中英文 README。
+[产品 Releases](https://github.com/tyRant-yun/AskSolver/releases) 是安装包、更新附件和历史下载的统一入口。官网与应用使用同一个仓库。新版本只向此处发布，再同步官网配置及中英文 README。
 
 ## Windows x64
 
-[v0.3.2 正式版](https://github.com/tyRant-yun/asksolver/releases/tag/v0.3.2) · [安装、校验与更新](https://tyrant-yun.github.io/asksolver/windows/) · [English](https://tyrant-yun.github.io/asksolver/en/windows/)。标准 EXE 为 63.82 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe)（358.48 MB）。已启用签名更新的 v0.2.2 可通过应用内提示升级。另附 [研究 Skill ZIP](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip) 与 SHA256.txt。按[安装步骤](https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md)可让本机 Agent 代为下载与校验。同一发行页附有签名票据与完整更新包。
+[v0.3.2 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2) · [安装、校验与更新](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)。标准 EXE 为 63.82 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe)（358.48 MB）。已启用签名更新的 v0.2.2 可通过应用内提示升级。另附 [研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip) 与 SHA256.txt。按[安装步骤](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md)可让本机 Agent 代为下载与校验。同一发行页附有签名票据与完整更新包。
 
 ## 历史预览包 / Archived previews
 
-[预览版 4 / Preview 4](https://github.com/tyRant-yun/asksolver/releases/tag/v0.1.0-preview.4) · [Windows x64 GPU Beta ZIP](https://github.com/tyRant-yun/asksolver/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip)。ZIP 与哈希以该发布页实物为准。
+[预览版 4 / Preview 4](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.1.0-preview.4) · [Windows x64 GPU Beta ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.1.0-preview.4/Riverline-Windows-x64-GPU-Beta.zip)。ZIP 与哈希以该发布页实物为准。
 
 ### 历史 CPU 预览 / Archived CPU previews
 
 | 版本 · 原始说明及校验文件 | ZIP 字节数 | ZIP SHA-256 |
 | --- | ---: | --- |
-| [Preview 3](https://github.com/tyRant-yun/asksolver/releases/tag/v0.1.0-preview.3) | 334,939,868 | `85eb98d8503e9bc3184c447bc63cf8f26671753209468356240098e086f20038` |
-| [Preview 2](https://github.com/tyRant-yun/asksolver/releases/tag/v0.1.0-preview.2) | 353,196,779 | `fb1ddf3ccc4e85ca06c239d0cdfc717ad8d67a3ccaa5ba5cda73e4ee879affdc` |
+| [Preview 3](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.1.0-preview.3) | 334,939,868 | `85eb98d8503e9bc3184c447bc63cf8f26671753209468356240098e086f20038` |
+| [Preview 2](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.1.0-preview.2) | 353,196,779 | `fb1ddf3ccc4e85ca06c239d0cdfc717ad8d67a3ccaa5ba5cda73e4ee879affdc` |
 
-历史包是 Windows x64 未签名 CPU 预览版。表中数值来自 GitHub 资产元数据及原始 SHA256.txt；下载后仍应[计算本地文件哈希](../site/windows-installation.md)。Preview 2、3 完整保留原标签指向的网站快照、ZIP 和校验文件。原站的 [19 个公开提交](https://github.com/tyRant-yun/asksolver/tree/42e7524b4518519fe4528b63f04b2eb46071e9de) 已并入本仓历史。旧网址仅作兼容，构建、安装和更新均无需旧仓。不要把它们重打在当前产品提交上，也不要使用仅适用于正式版的 latest 链接。
+历史包是 Windows x64 未签名 CPU 预览版。表中数值来自 GitHub 资产元数据及原始 SHA256.txt；下载后仍应[计算本地文件哈希](../site/windows-installation.md)。Preview 2、3 完整保留原标签指向的网站快照、ZIP 和校验文件。原站的 [19 个公开提交](https://github.com/tyRant-yun/AskSolver/tree/42e7524b4518519fe4528b63f04b2eb46071e9de) 已并入本仓历史。旧网址仅作兼容，构建、安装和更新均无需旧仓。不要把它们重打在当前产品提交上，也不要使用仅适用于正式版的 latest 链接。
 
-Preview 2 and 3 retain their original website tags. For historical research, verify the ZIP against the SHA256.txt attached to that exact tag. For new installations use the [current Windows installer](https://tyrant-yun.github.io/asksolver/en/windows/).
+Preview 2 and 3 retain their original website tags. For historical research, verify the ZIP against the SHA256.txt attached to that exact tag. For new installations use the [current Windows installer](https://tyrant-yun.github.io/AskSolver/en/windows/).
 
 ## 静态站点维护与发布
 
-[中文首页](https://tyrant-yun.github.io/asksolver/) · [English](https://tyrant-yun.github.io/asksolver/en/)
+[中文首页](https://tyrant-yun.github.io/AskSolver/) · [English](https://tyrant-yun.github.io/AskSolver/en/)
 
 GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.3.2 来自 `1867551`，历史 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
 
@@ -58,4 +58,4 @@ git diff --check
 ### AskSolver 品牌迁移后的官网媒体
 
 - 2026-12-24：下线带 Riverline 标志的旧完整截图和两部影片，保留无旧品牌的真实矩阵裁图、组合详情和现有跟注/弃牌频率。功能卡片改用文字，主页转向双语快速上手指南。未重新录制、修图或计算。
-- 历史媒体完整保留于 [旧站快照 `426064f`](https://github.com/tyRant-yun/asksolver/tree/426064f72a45170ffbd13f2112394b722554fd32/site/media)，不再部署在当前官网。恢复视频时应同时恢复对应真实版本证据、字幕及 VideoObject 结构化数据。
+- 历史媒体完整保留于 [旧站快照 `426064f`](https://github.com/tyRant-yun/AskSolver/tree/426064f72a45170ffbd13f2112394b722554fd32/site/media)，不再部署在当前官网。恢复视频时应同时恢复对应真实版本证据、字幕及 VideoObject 结构化数据。

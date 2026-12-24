@@ -8,7 +8,7 @@
 
 AskSolver is a poker learning and research platform powered by a local solver and an AI research assistant.
 
-[**Download for Windows · v0.3.2**](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) · [Ask your AI to install](#install) · [First solve](https://tyrant-yun.github.io/asksolver/en/quick-start/) · [Website](https://tyrant-yun.github.io/asksolver/en/) · [简体中文](README.md)
+[**Download for Windows · v0.3.2**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) · [Ask your AI to install](#install) · [First solve](https://tyrant-yun.github.io/AskSolver/en/quick-start/) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [简体中文](README.md)
 
 Windows 11 x64 · Chinese interface · CPU or optional NVIDIA GPU · Off-table study only
 
@@ -16,7 +16,7 @@ Windows 11 x64 · Chinese interface · CPU or optional NVIDIA GPU · Off-table s
 
 ![The assistant reads 7♠7♥ on Q♠ 8♥ 4♦. The right panel compares the selected combo with the entire big blind range.](docs/media/v0.2.0/shared.png)
 
-[Download the 22-second demo · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [Full strategy grid](docs/media/v0.2.0/flop-77.png) · [Release notes](https://github.com/tyRant-yun/asksolver/releases/tag/v0.3.2)
+[Download the 22-second demo · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [Full strategy grid](docs/media/v0.2.0/flop-77.png) · [Release notes](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2)
 
 ## How much does bet size matter with pocket sevens?
 
@@ -60,22 +60,22 @@ This version supports local experiments on fully reconstructable river trees. Th
 
 **Ask your own AI.** Send this to an agent that can download files and run local programs.
 
-> Follow https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
+> Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
 
-[Setup guide](https://github.com/tyRant-yun/asksolver/blob/v0.3.2/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip)
+[Setup guide](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip)
 
-**Install manually.** Choose the standard EXE (63.82 MB) with Microsoft Edge WebView2 or the [offline EXE (358.48 MB)](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe) to include the runtime. Both have the same features.
+**Install manually.** Choose the standard EXE (63.82 MB) with Microsoft Edge WebView2 or the [offline EXE (358.48 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe) to include the runtime. Both have the same features.
 
 <details>
 <summary>Verify your download or upgrade an older version</summary>
 
-Both EXEs are unsigned. Keep Windows protections enabled. Run this command in the download folder, substituting the offline filename if necessary. Stop if the hash differs from the matching entry in [SHA256.txt](https://github.com/tyRant-yun/asksolver/releases/download/v0.3.2/SHA256.txt).
+Both EXEs are unsigned. Keep Windows protections enabled. Run this command in the download folder, substituting the offline filename if necessary. Stop if the hash differs from the matching entry in [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/SHA256.txt).
 
 ```powershell
 Get-FileHash .\AskSolver-0.3.2-win-x64.exe -Algorithm SHA256
 ```
 
-v0.2.1 can download the signed update from within the app. After the download finishes, close the app and reopen the same EXE to apply it. [Installation and rollback](https://tyrant-yun.github.io/asksolver/en/windows/)
+v0.2.1 can download the signed update from within the app. After the download finishes, close the app and reopen the same EXE to apply it. [Installation and rollback](https://tyrant-yun.github.io/AskSolver/en/windows/)
 
 </details>
 
@@ -91,11 +91,11 @@ Cloud providers may receive questions, ranges and strategies. Regular chats are 
 
 CPU solves can start on any postflop street. NVIDIA GPU Beta supports selected flop spots with a VRAM check. CPU flop studies default to Compact, with Standard and Full also available.
 
-The flop example had **395,892 public nodes**. After 220 CPU iterations the archive audit measured half NashConv at **0.0872%** of the pot. The Full archive took **166.69 MB**. [Hardware, save times and storage accuracy](https://tyrant-yun.github.io/asksolver/en/performance/)
+The flop example had **395,892 public nodes**. After 220 CPU iterations the archive audit measured half NashConv at **0.0872%** of the pot. The Full archive took **166.69 MB**. [Hardware, save times and storage accuracy](https://tyrant-yun.github.io/AskSolver/en/performance/)
 
 ## Development
 
-This repository covers the desktop app, research services, AI and releases. [Solver](https://github.com/tyRant-yun/asksolver-core) maintains algorithms and native archives. [Bot](https://github.com/tyRant-yun/asksolver-bot) maintains practice opponents.
+This repository covers the desktop app, research services, AI and releases. [Solver](https://github.com/tyRant-yun/AskSolver-Core) maintains algorithms and native archives. [Bot](https://github.com/tyRant-yun/AskSolver-Bot) maintains practice opponents.
 
 <details>
 <summary>How the desktop and both AI options access the solver</summary>
@@ -114,4 +114,4 @@ flowchart TD
 
 </details>
 
-[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Components](docs/current-status.md) · [Data sources](docs/data-sources.md) · [Agent guide](llms.txt) · [Report an issue](https://github.com/tyRant-yun/asksolver/issues/new/choose)
+[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Components](docs/current-status.md) · [Data sources](docs/data-sources.md) · [Agent guide](llms.txt) · [Report an issue](https://github.com/tyRant-yun/AskSolver/issues/new/choose)

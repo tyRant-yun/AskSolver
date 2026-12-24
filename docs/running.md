@@ -1,6 +1,6 @@
 # 源码工作台运行与数据
 
-使用 Windows 正式版请看[安装与回退](https://tyrant-yun.github.io/asksolver/windows/)和[使用手册](user/README.md)。源码启动见[贡献指南](../CONTRIBUTING.md)。下文保留开发环境及历史路径细节，桌面 CPU 与 GPU 版本见[组件地图](current-status.md)。
+使用 Windows 正式版请看[安装与回退](https://tyrant-yun.github.io/AskSolver/windows/)和[使用手册](user/README.md)。源码启动见[贡献指南](../CONTRIBUTING.md)。下文保留开发环境及历史路径细节，桌面 CPU 与 GPU 版本见[组件地图](current-status.md)。
 
 ## 即时行动与新版界面
 
