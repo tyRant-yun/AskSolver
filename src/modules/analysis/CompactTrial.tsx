@@ -41,7 +41,7 @@ export function CompactControls({
   }, [active, wait, onBusy]);
   useEffect(() => {
     let alive = true;
-    void Promise.all([call("list"), call("status")])
+    void Promise.all([call("list"), call("status", { owner: "desktop" })])
       .then(([c, st]) => {
         if (!alive) return;
         maxThreads(c.threads);
@@ -58,23 +58,29 @@ export function CompactControls({
   useEffect(() => {
     if (!active) return;
     let live = true;
+    let timer: ReturnType<typeof setTimeout>;
+    const id = s?.id;
     const poll = async () => {
       try {
-        const st = await call("status");
+        const st = await call("status", { id, owner: "desktop" });
         if (!live) return;
+        if (!id || st.id !== id) throw Error("计算作业身份不符，正在重连");
+        error("");
         set(st);
         if (st.stage === "saved" && st.key) location.assign(url(st.key));
+        if (["idle", "planned", "saved", "failed"].includes(st.stage)) return;
       } catch (e) {
-        if (live) {
-          error(String(e));
-          set(undefined);
-        }
+        if (!live) return;
+        // A transient disconnection cannot release the run button or replace
+        // this job's identity. Keep polling this job, never another one.
+        error(String(e));
       }
+      if (live) timer = setTimeout(() => void poll(), 450);
     };
-    const t = setInterval(() => void poll(), 450);
+    timer = setTimeout(() => void poll(), 450);
     return () => {
       live = false;
-      clearInterval(t);
+      clearTimeout(timer);
     };
   }, [active, s?.id]);
   async function act(action: "plan" | "run") {
@@ -194,8 +200,9 @@ export function CompactControls({
         {active ? (
           <button
             onClick={() =>
-              void call("cancel", { id: s?.id }).then(() =>
-                error("已请求取消，等待引擎退出"),
+              void call("cancel", { id: s?.id }).then(
+                () => error("已请求取消，等待引擎退出"),
+                (e) => error(String(e)),
               )
             }
           >

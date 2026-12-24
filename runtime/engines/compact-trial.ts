@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
+import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
 
@@ -106,6 +107,8 @@ export function compactTrial(config: TrialPin, data: string) {
   const list = () => ({ ...catalog.list(), threads: threadLimit });
   type Event = {
     stage: string;
+    id?: string;
+    owner?: CompactJobOwner;
     data?: Record<string, string>;
     message?: string;
     result?: unknown;
@@ -128,10 +131,12 @@ export function compactTrial(config: TrialPin, data: string) {
   let active = false,
     current = "",
     state: Event = { stage: "idle" };
+  const states = compactJobStates<Event>(state);
+  const update = (next: Event) => { state = states.set(next); };
   const cancel = () => {
     if (active && current && existsSync(current)) writeFileSync(join(current, "cancel"), "1");
   };
-  function launch(request: Record<string, unknown>, work: string) {
+  function launch(request: Record<string, unknown>, work: string, jobId?: string) {
     return new Promise<Event>((resolveJob, reject) => {
       const child = spawn(python, ["-I", "-B", bridge], {
         cwd: work,
@@ -155,12 +160,14 @@ export function compactTrial(config: TrialPin, data: string) {
             .object({ stage: z.string() })
             .passthrough()
             .parse(JSON.parse(line));
-          if (last.stage !== "saved" && last.stage !== "error")
-            state = {
+          if (jobId && state.id === jobId && last.stage !== "saved" && last.stage !== "error")
+            update({
               ...state,
               ...last,
+              id: jobId,
+              owner: state.owner,
               data: { ...state.data, ...last.data },
-            };
+            });
         } catch {
           child.kill();
           reject(Error("CPU 通信中断"));
@@ -175,16 +182,17 @@ export function compactTrial(config: TrialPin, data: string) {
       child.stdin.end(JSON.stringify(request));
     });
   }
-  async function job(req: Job, upload?: IncomingMessage, publication?: Publication) {
+  async function job(req: Job, upload?: IncomingMessage, publication?: Publication, owner: CompactJobOwner = upload ? "import" : "desktop") {
     if (active) fail("请等待当前作业结束");
     catalog.ensureWritable();
     const id = publication ? z.string().uuid().parse(publication.jobId) : randomUUID(),
-      work = folder(join(jobs, id)),
+      work = join(jobs, id),
       temp = join(library, id + (publication ? ".rls" : ".pending"));
     active = true;
     current = work;
-    state = { stage: "planning", id, name: req.name, roundsLimit: req.rounds };
+    update({ stage: "planning", id, owner, name: req.name, roundsLimit: req.rounds });
     try {
+      folder(work);
       if (upload) {
         const size = Number(upload.headers["content-length"]);
         if (
@@ -199,18 +207,19 @@ export function compactTrial(config: TrialPin, data: string) {
             cap
         )
           fail("导入文件大小或研究库配额超限");
-        state.stage = "importing";
+        update({ ...state, stage: "importing" });
         await pipeline(upload, createWriteStream(temp, { flags: "wx" }));
         if (regular(temp) !== size) fail("导入文件不完整");
       }
       const result = await launch(
         { ...req, output: temp, work, source, pin },
         work,
+        id,
       );
       if (existsSync(join(work, "cancel"))) fail("cancelled");
       if (result.stage === "plan") {
         if (req.action === "run") fail("可用资源已变化，请重新预检");
-        state = { ...state, stage: "planned" };
+        update({ ...state, stage: "planned" });
         return state;
       }
       if (result.stage !== "saved" || req.action === "plan") fail("计算尚未完成");
@@ -219,7 +228,7 @@ export function compactTrial(config: TrialPin, data: string) {
         const receipt = publication.verify(result.receipt);
         const key = studyDigest.parse(receipt.manifestSha256);
         catalog.publishGpu(id, { ...receipt, jobId: id }, req.name);
-        state = { ...state, stage: "saved", key, receipt };
+        update({ ...state, stage: "saved", key, receipt });
         return state;
       }
       const receipt = catalog.publish(
@@ -229,14 +238,14 @@ export function compactTrial(config: TrialPin, data: string) {
         upload ? req.digest : undefined,
       );
       const key = receipt.manifestSha256;
-      state = { ...state, stage: "saved", key, receipt };
+      update({ ...state, stage: "saved", key, receipt });
       return state;
     } catch (e) {
-      state = {
+      update({
         ...state,
         stage: "failed",
         message: e instanceof Error ? e.message : "作业失败",
-      };
+      });
       if (!upload && !existsSync(join(work, "cancel"))) {
         write(join(home, "last-failure.json"), {
           id,
@@ -277,6 +286,7 @@ export function compactTrial(config: TrialPin, data: string) {
         { ...params.data, action: publication ? "run" : "plan" },
         undefined,
         publication,
+        "research",
       );
     } finally {
       signal.removeEventListener("abort", cancel);
@@ -315,7 +325,11 @@ export function compactTrial(config: TrialPin, data: string) {
       child.unref();
       return list();
     }
-    if (r.action === "status") return state;
+    if (r.action === "status") {
+      const id = r.id === undefined ? undefined : z.uuid().parse(r.id);
+      const owner = r.owner === undefined ? undefined : z.literal("desktop").parse(r.owner);
+      return states.get(id, owner) ?? fail("该计算作业的状态已过期，请检查研究库");
+    }
     if (r.action === "cancel") {
       if (!gpuWriting && r.id === state.id) cancel();
       return state;
@@ -326,8 +340,10 @@ export function compactTrial(config: TrialPin, data: string) {
       const params = settings.parse(r);
       if (params.threads > threadLimit)
         fail("线程数超过 CPU 引擎上限 " + threadLimit);
-      void job({ ...params, action: r.action }).catch((e) => {
-        state = { stage: "failed", message: e.message };
+      void job({ ...params, action: r.action }).catch(() => {
+        // A cleanup or journal failure must not overwrite a newer or already
+        // verified terminal status. The per-job catch publishes its own error.
+        console.warn("CPU study job failed outside its execution phase");
       });
       return state;
     }
