@@ -29,6 +29,8 @@ import {
 } from "./gpu-adapter";
 import type { Mode as ReducedMode, ReducedSaveRecovery as Recovery } from "../../../runtime/engines/resident-archive";
 
+import type { TrainingCancelReply } from "../../../runtime/engines/resident-training-cancel";
+
 type Output = "rlp" | "full" | ReducedMode;
 const resourceLabel: Record<GpuResource["kind"], string> = {
   vram: "显存预算",
@@ -68,6 +70,8 @@ export function ResidentFlopPanel({
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
     [rounds, setRounds] = useState("64"),
+    [replaySeconds, setReplaySeconds] = useState("180"),
+    [cancel, setCancel] = useState<{id: string; pending: boolean; note: string}>(),
     [preflightSeconds, setPreflightSeconds] = useState<string>(),
     [busy, setBusy] = useState(false),
     [preflightController,setPreflightController]=useState<AbortController>(),
@@ -129,6 +133,7 @@ export function ResidentFlopPanel({
   const reducedArchive = canReduce && fresh && (output === "standard" || output === "compact") ? output : undefined;
   const config = JSON.stringify([
     source?.id,
+    source ? replaySeconds : undefined,
     draft,
     cap,
     rounds,
@@ -142,6 +147,7 @@ export function ResidentFlopPanel({
     if (disabled || busy) return;
     setBusy(true);
     setRecovery(undefined);
+    setCancel(undefined);
     const controller=op==="plan"?new AbortController():undefined;
     if (op === "plan") {
       setPreflightController(controller);
@@ -150,7 +156,7 @@ export function ResidentFlopPanel({
     }
     setMessage(op === "plan" ? "正在检查行动树和可用显存…" : "");
     try {
-      const request = gpuRequest(draft, source, rounds, cap, dcfr, goal, Number(preflightLimit));
+      const request = gpuRequest(draft, source, rounds, cap, dcfr, goal, Number(preflightLimit), Number(replaySeconds));
       if (op === "plan") {
         const r = await residentRequest<GpuPlan>({ op, request, directFull, reducedArchive },undefined,undefined,controller?.signal);
         setPlan(r);
@@ -187,6 +193,16 @@ export function ResidentFlopPanel({
       setPreflightController(undefined);
       setRunning(undefined);
       setBusy(false);
+    }
+  }
+  async function cancelTraining(id: string) {
+    setCancel({id, pending:true, note:"正在请求停止训练…"});
+    try {
+      const reply = await residentRequest<TrainingCancelReply>({op:"cancel-training",jobId:id});
+      setCancel({id, pending:true, note:reply.status === "requested" ? "已请求停止，等待引擎回执…" :
+        reply.status === "protected" ? "训练阶段已结束，不中断保存。" : "没有匹配的运行作业，请以本次回执或研究库为准。"});
+    } catch (error) {
+      setCancel({id, pending:false, note:error instanceof Error ? error.message : "取消请求未确认，可重试。"});
     }
   }
   async function retrySaved(r:Recovery) {
@@ -292,10 +308,9 @@ export function ResidentFlopPanel({
             type="number"
             min={1}
             max={600}
-            disabled={!!source}
             aria-label="GPU 时间上限"
-            value={source ? 180 : draft.maxSeconds}
-            onChange={(e) => update("maxSeconds", e.target.value)}
+            value={source ? replaySeconds : draft.maxSeconds}
+            onChange={(e) => source ? setReplaySeconds(e.target.value) : update("maxSeconds", e.target.value)}
           />
         </label>
         <label>
@@ -353,6 +368,12 @@ export function ResidentFlopPanel({
             预检资源
           </button>
         )}
+        {running?.state.canCancelTraining && running.state.jobId && (
+          <button disabled={cancel?.id === running.state.jobId && cancel.pending}
+            onClick={() => void cancelTraining(running.state.jobId!)}>取消 GPU 训练</button>
+        )}
+        {running?.state.canCancelTraining && cancel && cancel.id === running.state.jobId &&
+          <span role="status">{cancel.note}</span>}
         {preflightController && <button onClick={()=>preflightController.abort()}>取消预检</button>}
         <button
           disabled={disabled || busy || !mainline || planned !== config}

@@ -78,6 +78,7 @@ const failures: Record<string, string> = {
   CUDA_FULL_POLICY_RETAINED: "Full 保存失败，但冻结策略已保留。请在研究库恢复策略，再生成完整研究，无需重新训练。",
   CUDA_FULL_QUARANTINED: "训练结果的设备或文件校验未通过。候选文件已隔离，不会被当作有效研究。",
   CUDA_RECOVERY_INVALID: "恢复记录与原始输入或文件不匹配，文件已保留，未登记。",
+  CUDA_CANCEL_MARKER_FAILED: "未能提交取消请求，求解仍可能在运行。请检查工作区写入权限后重试。",
   CUDA_CANCELLED: "GPU 求解已取消，未登记有效研究。",
   CUDA_SAVE_TIMEOUT: "训练结束后的保存阶段超时，没有可验证的恢复回执。",
   CUDA_RECOVERY_TIMEOUT: "保存失败后的恢复阶段超时，没有可验证的恢复回执。",
@@ -184,8 +185,10 @@ export function gpuRequest(
   dcfr: boolean,
   goal: string,
   preflightSeconds: number,
+  replaySeconds = 180,
 ) {
   if (!Number.isInteger(preflightSeconds) || preflightSeconds<1 || preflightSeconds>600) throw Error("预检时限应在 1–600 秒之间。");
+  if (source && (!Number.isInteger(replaySeconds) || replaySeconds<1 || replaySeconds>600)) throw Error("求解时限应在 1–600 秒之间。");
   return source
     ? {
         id: source.id,
@@ -194,7 +197,7 @@ export function gpuRequest(
         vramCapBytes: Number(cap) * 1048576,
         ...(goal ? { targetHalfPct: Number(goal) } : {}),
         profile: dcfr ? "resident-flop-dcfr/1" : "resident-flop-cfr-plus/1",
-        maxSeconds: 180,
+        maxSeconds: replaySeconds,
         preflightSeconds,
       }
     : {...residentSettings(draft, Number(rounds), Number(cap), dcfr, goal),preflightSeconds};

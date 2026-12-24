@@ -1,3 +1,4 @@
+import { ResidentTrainingControl } from "./resident-training-cancel.ts";
 import { archiveReducedPolicy, finishReducedSave, recordReducedIntent, requestedReducedMode, reducedMode, type Mode } from "./resident-archive.ts";
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { PreflightTrace, preflightReply, remainingPreflightSeconds } from "./resident-preflight-diagnostics.ts";
@@ -375,6 +376,8 @@ async function runWorker(
             ? "CUDA_FULL_DISK"
             : reason === "gpu-out-of-memory"
               ? "CUDA_OVER_BUDGET"
+              : reason === "cancelled" && args[0] === "solve"
+                ? "CUDA_CANCELLED"
               : reason === "timeout"
                 ? "CUDA_TIMEOUT"
                 : "CUDA_WORKER_FAILED",
@@ -683,11 +686,12 @@ const replay = z
     rounds: positive.max(dcfrMaxRounds),
     profile: request.shape.profile,
     targetHalfPct: target.optional(),
-    maxSeconds: positive,
+    maxSeconds: positive.max(600).default(180),
     preflightSeconds: request.shape.preflightSeconds,
   })
   .strict();
 const command = z.discriminatedUnion("op", [
+  z.object({op:z.literal("cancel-training"),jobId:z.string().uuid()}).strict(),
   z.object({op:z.literal("recover"),id:z.string().uuid(),manifest:digest}).strict(),
   z.object({op:z.literal("manage"), id:z.string().uuid(),manifest:digest,action:z.enum(["rename","trash","restore"]),name:z.string().trim().min(1).max(96).optional()}).strict(),
   z
@@ -1101,6 +1105,7 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 
 // RLP remains immutable. The optional fixed-policy study has its own receipt.
 export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>, library?:FullLibrary) {
+  const training = new ResidentTrainingControl();
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
   const pages = new Map<string, ResidentPage>();
@@ -1129,11 +1134,13 @@ export function residentApi(install: Installation, workspace: string, registerSt
     planSignal?: AbortSignal,
   ) => {
     const cmd = command.parse(raw);
+    if (cmd.op === "cancel-training") return training.cancel(cmd.jobId);
     if (cmd.op === "catalog") return catalog(folder, install);
     if (!install.sourceCommit) throw Error("CUDA_ARCHIVE_OUTDATED");
     if (busy) throw Error("CUDA_BUSY");
     busy = true;
     let locked = true;
+    let trainingId: string | undefined;
     try {
       if (cmd.op === "plan" || cmd.op === "solve") {
         const current =
@@ -1163,6 +1170,12 @@ export function residentApi(install: Installation, workspace: string, registerSt
         reader?.close();
         const id = randomUUID();
         await mkdir(folder, { recursive: true });
+        if (send) {
+          const stream = send;
+          trainingId = id;
+          training.begin(id, full ? join(full.catalog.home, "jobs", id) : join(folder, id));
+          send = progress => stream(training.progress(id, progress));
+        }
         if(full){
           const job=join(full.catalog.home,"jobs",id);
           const release=full.acquire(job);
@@ -1185,11 +1198,12 @@ export function residentApi(install: Installation, workspace: string, registerSt
             } finally {release();}
           }
         }
+        const report = send;
         const result = await solveResidentFlop(
           install,
           current,
           join(folder, id),
-          reduced && send ? p => { if (p.stage !== "open") send(p); } : send,
+          reduced && report ? p => { if (p.stage !== "open") report(p); } : report,
           send
             ? (archive, manifest) => sessionFor(archive, manifest).ready
             : undefined,
@@ -1445,6 +1459,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
       }
       return { ...result, position: withResidentEquity(position, equity) };
     } finally {
+      if (trainingId) training.finish(trainingId);
       if (locked) busy = false;
     }
   };
