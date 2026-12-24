@@ -1,117 +1,117 @@
 <div align="center">
-
-<img src="site/media/asksolver.svg" alt="" width="48">
+<img src="site/media/asksolver.svg" alt="AskSolver" width="72">
 
 # AskSolver
 
 **Ask. Solve. Understand.**
 
-AskSolver is a poker learning and research platform powered by a local solver and an AI research assistant.
+A local Texas Hold’em solver and AI research workbench. Solve your own ranges and betting trees, investigate individual decisions, and turn opponent deviations into verifiable experiments.
 
-[**Download for Windows · v0.3.2**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) · [Ask your AI to install](#install) · [First solve](https://tyrant-yun.github.io/AskSolver/en/quick-start/) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [简体中文](README.md)
+[**Download Windows v0.3.2**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Quick start](https://tyrant-yun.github.io/AskSolver/en/quick-start/) · [Connect AI](#connect-ai) · [中文](README.md)
 
-Windows 11 x64 · Chinese interface · CPU or optional NVIDIA GPU · Off-table study only
+Windows 11 x64 · Local CPU solver · NVIDIA GPU Beta · Off-table study only
 
 </div>
 
-![The assistant reads 7♠7♥ on Q♠ 8♥ 4♦. The right panel compares the selected combo with the entire big blind range.](docs/media/v0.2.0/shared.png)
+[![Actual AskSolver workbench: strategy matrix, exact combo and local evidence](site/media/workbench.webp)](site/media/workbench.webp)
 
-[Download the 22-second demo · WebM](docs/media/v0.2.0/shared-view.webm?raw=1) · [Full strategy grid](docs/media/v0.2.0/flop-77.png) · [Release notes](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2)
+*Current main source preview with a real archived educational study and evidence replay. [Verify the local receipt](site/media/workbench-evidence.json). Not a live model response or a claim about the v0.3.2 installer.*
 
-## How much does bet size matter with pocket sevens?
+## What can I do with it?
 
-Six-handed, 100 bb deep. BTN opens to 2.5 bb. You hold **7♠7♥** in the big blind, 3-bet to 11 bb and get called. The flop comes **Q♠ 8♥ 4♦** with 22.5 bb in the pot and 89 bb behind.
+| Research question | AskSolver capability |
+| :--- | :--- |
+| What if I use my own ranges and bet sizes? | Weighted range editor, heads-up postflop tree, bet and raise configuration, resource check and local archive |
+| Why does this hand check or bet? | Strategy matrix, exact combos, action frequencies, equity and EV, blockers and hand groups |
+| What changes after another action or board card? | Action history, dealt-card branches and board reports, within the archive’s actual coverage |
+| How should I respond to opponent deviations? | Supported river Node Lock, preview and re-solve, original and derived study comparison |
+| Can an agent help me investigate a study? | In-app model API or external Skill / CLI / MCP, using the same local study service and access controls |
 
-Select **77** in the grid, then **7♠7♥**. The big blind’s range favors the larger bet, yet this combo bets small **92.2%** of the time.
+**AI does not replace the solver.** Ask a question, inspect the real numerical evidence, and decide whether to change conditions and solve again. Each reading belongs to a specific archive, node, combo and unit; model explanations can be wrong and should be verified.
 
-| BB action | Range frequency | 7♠7♥ frequency | 7♠7♥ action EV |
-| --- | ---: | ---: | ---: |
-| Check | 1.9% | 1.3% | 3.9474 bb |
-| Bet 5.63 bb | 40.1% | **92.2%** | 3.9656 bb |
-| Bet 16.88 bb | 58.0% | 6.6% | 3.9618 bb |
+## Two real research questions
 
-Using unrounded expected values (EVs), the two bets differ by just **0.0037 bb**. The frequency gap can make the cost of switching sizes look larger than it is. This example uses hand-picked ranges and a specific betting tree. [Reproduce the solve and check its accuracy](docs/examples/bb-77.md#english)
+### 01 · A range and an exact combo can play differently
 
-### Ask about the hand on screen
+The workbench above shows a separate river node-lock derivative: 9♣ 6♠ 2♦ A♣ 3♥, 22.5 bb pot. Selecting OOP’s 7♥7♠ gives:
 
-> Why does this combo bet small so often? Compare both bet sizes with 7♠7♦. Then show me the turn report if both players check.
+| Action | OOP range | 7♥7♠ | Combo action EV |
+| :--- | ---: | ---: | ---: |
+| Bet 16.88 bb | 40.2% | 1.9% | 8.504 bb |
+| Check | 59.8% | **98.1%** | 11.038 bb |
 
-Open the **AI 研究助手** bubble to check the selected combo against the solver. Switch to 7♠7♦ and the small-bet frequency drops to **77.2%**. Follow check → check to compare 49 possible turns for the two ranges. Conditioning on a specific hand such as 7♠7♥ removes additional cards.
+The raw action EV gap is **2.534137 bb**, given the recorded continuation policy. The figures are from an actual local tool receipt. Reach weights, strategy probabilities and action EV are distinct.
 
-![Turn report after check–check. Each column shows BB’s check and bet frequencies on one turn card.](docs/media/v0.2.0/report.png)
+In another reproducible [BB77 flop study](docs/examples/bb-77.md), two bet sizes have very different frequencies but their action EV gap is only about 0.0037 bb. A strategy’s colors alone do not tell you the cost of switching actions.
 
-### Should I bet more if my opponent overfolds?
+### 02 · If the opponent folds 10 percentage points more, what changes?
 
-In a separate river study on **J♠ 7♦ 2♣ 9♥ 4♠**, the pot is 20 bb with 80 bb behind. Use **Node Lock** to raise the in-position player’s (IP) fold frequency against a 15 bb bet by 10 percentage points. Solve again from **before** the out-of-position player (OOP) bets.
+A separate educational study: river J♠ 7♦ 2♣ 9♥ 4♠, 20 bb pot, 80 bb effective stack. Increase IP’s fold frequency versus a 75%-pot bet by ten points using original reach weights, then re-solve from before OOP’s opening decision.
 
-| Metric | Original | Locked |
-| --- | ---: | ---: |
-| OOP opening bet frequency | 22.482% | **52.012%** |
-| OOP range EV at the river root | 9.1804 bb | **9.6363 bb** |
-| IP fold frequency under each solution’s reach weights | 45.433% | 53.529% |
+| Metric | Original | Derived |
+| :--- | ---: | ---: |
+| OOP opening bet | 22.482% | **52.012%** |
+| OOP root range EV | 9.1804 bb | **9.6363 bb** |
+| IP fold on original reach weights | 45.433% | 55.433% |
+| IP fold on each solution’s reach | 45.433% | 53.529% |
 
-**Why did folds rise by only 8.096 percentage points?** The lock hits 55.433% under the original weights. OOP now bets a different mix of hands. Card removal changes how often each IP combo faces that bet, bringing the new weighted average to 53.529%.
+Why does the observed fold frequency increase by 8.096 points rather than ten? Re-solving changes the hands used to bet. Card removal changes the joint reaching weights, so the new measured frequency differs. [Full experiment, inputs and limitations](docs/examples/river-lock.md).
 
-![River Node Lock comparison showing the original strategy, the constrained solution and the change in EV and frequencies.](docs/media/v0.2.0/river-lock.png)
-
-This version supports local experiments on fully reconstructable river trees. The ranges entering the experiment stay fixed. [Reproduce the experiment](docs/examples/river-lock.md#english) · [View the resulting strategy](docs/media/v0.2.0/river-strategy.png)
+This is a local river experiment with reaching ranges fixed before the window, not a full-game equilibrium re-solve from the flop.
 
 ## Install
 
-**Ask your own AI.** Send this to an agent that can download files and run local programs.
+1. [Standard EXE (63.82 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64.exe) uses the installed Microsoft Edge WebView2 Runtime.
+2. For offline setup or a missing runtime, use the [offline EXE (358.48 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe). Both variants offer the same features.
+3. Compare file hashes with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/SHA256.txt); stop on a mismatch. The EXEs are unsigned by a Windows publisher; keep system protections enabled.
+4. Open the research workspace and start with a saved study or the [river tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/). No model API key is required.
+
+[Installation, update and rollback guide](https://tyrant-yun.github.io/AskSolver/en/windows/) · [v0.3.2 release notes](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.2)
+
+## Connect AI
+
+- **Built-in assistant:** Configure OpenAI, DeepSeek or a compatible tool-calling API in the research assistant. Ask about a current board, action line or combo, or prepare a solve. Choose a temporary or persisted conversation.
+- **External agent:** Codex, Claude Code and other agents with local commands or MCP can use the same study service. Start with read-only authorization; share a current node and combo explicitly. Computation, locking and job operations require corresponding access.
+
+Ask an agent that can access your Windows PC to install the application:
 
 > Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
 
-[Setup guide](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip)
+[Version-pinned installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.3.2/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/asksolver-research-0.3.2.zip) · [Source CLI / MCP contract](docs/research-agent.md)
 
-**Install manually.** Choose the standard EXE (63.82 MB) with Microsoft Edge WebView2 or the [offline EXE (358.48 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/AskSolver-0.3.2-win-x64-offline.exe) to include the runtime. Both have the same features.
+Your model provider may receive research data, questions and context. A temporary conversation is not saved locally, but still sends requests to the chosen provider. Manual local solving and browsing do not require a model API. Do not treat unmodeled actions as exact EV or unavailable data as zero.
 
-<details>
-<summary>Verify your download or upgrade an older version</summary>
+## Scope and version boundaries
 
-Both EXEs are unsigned. Keep Windows protections enabled. Run this command in the download folder, substituting the offline filename if necessary. Stop if the hash differs from the matching entry in [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.2/SHA256.txt).
+| Component | Availability |
+| :--- | :--- |
+| CPU | Two-player postflop; start on the flop, turn or river. Resource and archive mode depend on the study |
+| GPU Beta | Supported NVIDIA CUDA/NVML flop configurations: heads-up, no rake, equal effective stacks; FP32 default; refuse insufficient resources |
+| Node Lock | Reconstructible river window, using exact or explicitly accepted decoded references; constrained equilibrium or fixed-policy response |
+| Study archive | Strategy and reports depend on solved nodes, encoding, reach and stored coverage; missing data is not zero |
+| Current source | Adds later evidence UI, receipt identity validation, and explicit domain assumptions; the published v0.3.2 binary does not include those later changes |
 
-```powershell
-Get-FileHash .\AskSolver-0.3.2-win-x64.exe -Algorithm SHA256
-```
+The public release, pinned native engine, current main source and the worker actually running on a PC are separate identities. [Current status and version evidence](docs/current-status.md) · [CPU/GPU performance and storage evidence](https://tyrant-yun.github.io/AskSolver/en/performance/)
 
-v0.2.1 can download the signed update from within the app. After the download finishes, close the app and reopen the same EXE to apply it. [Installation and rollback](https://tyrant-yun.github.io/AskSolver/en/windows/)
+## Architecture and contributions
 
-</details>
-
-## Choose how to study
-
-- **On your own.** Open 研究 → 打开入门解库 to explore a starter solution. Follow the action to inspect frequencies, equity and EV. Set your own ranges and bet sizes, check resources and save a solve. Local solving and review work offline without an API key.
-- **Built-in assistant.** Configure a provider and key in 模型设置. Ask follow-ups, start or branch conversations and opt into saved preferences. Confirm solves, locks and cancellations in the app.
-- **External agent.** Use the [research skill](skills/asksolver-research/SKILL.md) with [CLI or MCP](docs/research-agent.md). In 打开研究 → AI 接入 choose 只读 (read-only). Open the AI bubble in a study and select 共享当前视图 to share your selection. In AI 接入, choose 进入 AI 演示 to allow navigation. Previewing or submitting a solve or lock requires 读写与计算. Stopping view sharing leaves library access active. Choose 关闭 in AI 接入 to revoke it.
-
-Cloud providers may receive questions, ranges and strategies. Regular chats are stored unencrypted on this PC. Temporary chats stay out of history but still send data to the model. Check AI explanations against the solver.
-
-## Compute and storage
-
-CPU solves can start on any postflop street. NVIDIA GPU Beta supports selected flop spots with a VRAM check. CPU flop studies default to Compact, with Standard and Full also available.
-
-The flop example had **395,892 public nodes**. After 220 CPU iterations the archive audit measured half NashConv at **0.0872%** of the pot. The Full archive took **166.69 MB**. [Hardware, save times and storage accuracy](https://tyrant-yun.github.io/AskSolver/en/performance/)
-
-## Development
-
-This repository covers the desktop app, research services, AI and releases. [Solver](https://github.com/tyRant-yun/AskSolver-Core) maintains algorithms and native archives. [Bot](https://github.com/tyRant-yun/AskSolver-Bot) maintains practice opponents.
-
-<details>
-<summary>How the desktop and both AI options access the solver</summary>
+This repository owns the product and research service; the numerical core and practice opponent are independent.
 
 ```mermaid
-flowchart TD
-    App["Desktop"] --> Core["Research services"]
-    Chat["Built-in assistant"] --> Core
-    Agent["External agent"] --> Tools["CLI / MCP"] --> Core
-    Core --> Model["Ranges and bet sizing"]
-    Core --> Data["Library and analysis"]
-    Core --> Job["Solve and Node Lock jobs"]
-    Job --> CPU["CPU Solver"]
-    Job --> GPU["GPU Solver · Beta"]
+flowchart LR
+  A[Desktop workbench] --> R[Research service]
+  B[Built-in AI] --> R
+  C[External agents] --> D[CLI / MCP] --> R
+  R --> L[Study archive / queries]
+  R --> J[Solve and controlled experiment jobs]
+  J --> S[CPU Solver]
+  J --> G[GPU Solver Beta]
 ```
 
-</details>
+| Repository | Responsibility |
+| :--- | :--- |
+| [AskSolver](https://github.com/tyRant-yun/AskSolver) | Product, research API, AI interface and releases |
+| [AskSolver-Core](https://github.com/tyRant-yun/AskSolver-Core) | Algorithms, CUDA, archive format and reproducible benchmarks |
+| [AskSolver-Bot](https://github.com/tyRant-yun/AskSolver-Bot) | Practice opponents, strategy packs and offline evaluation |
 
-[Documentation](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Architecture](docs/architecture.md) · [Components](docs/current-status.md) · [Data sources](docs/data-sources.md) · [Agent guide](llms.txt) · [Report an issue](https://github.com/tyRant-yun/AskSolver/issues/new/choose)
+[Development](CONTRIBUTING.md) · [Docs](docs/README.md) · [Architecture](docs/architecture.md) · [Source map](docs/source-map.md) · [Data sources](docs/data-sources.md) · [AI index](llms.txt) · [Report an issue](https://github.com/tyRant-yun/AskSolver/issues/new/choose)

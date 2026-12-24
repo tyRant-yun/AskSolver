@@ -31,6 +31,28 @@ assert.equal(typeof release.manualInstall, "boolean");
 assert(Number.isSafeInteger(release.bytes) && release.bytes > 0);
 const notes = repo + "/releases/tag/" + release.tag;
 const read = (path) => readFileSync(join("site", path), "utf8");
+const evidence = JSON.parse(read("media/workbench-evidence.json"));
+assert.equal(evidence.build.dirty, false);
+assert.match(evidence.build.productCommit, /^[0-9a-f]{40}$/);
+assert.match(evidence.studyId, /^[0-9a-f]{64}$/);
+assert.equal(evidence.scope, "complete-subtree");
+assert.equal(evidence.board.length, 5);
+assert.match(evidence.combo, /^(?:[2-9TJQKA][cdhs]){2}$/);
+for (const values of [evidence.comboStrategy, evidence.rangeFrequencies]) {
+  assert.equal(values.length, evidence.actions.length);
+  assert(values.every((p) => Number.isFinite(p) && p >= 0 && p <= 1));
+  assert(Math.abs(values.reduce((sum, p) => sum + p, 0) - 1) < 1e-6);
+}
+assert.equal(evidence.actionEv.length, evidence.actions.length);
+assert(evidence.actionEv.every(Number.isFinite));
+for (const path of ["index.html", "en/index.html"]) {
+  const html = read(path);
+  for (const image of ["workbench.webp", "evidence-panel.webp", "workbench-evidence.json"]) assert(html.includes(image));
+  const check = evidence.actions.indexOf("check");
+  assert(check >= 0);
+  assert(html.includes((100 * evidence.comboStrategy[check]).toFixed(1) + "%"));
+  assert(html.includes((100 * evidence.rangeFrequencies[check]).toFixed(1) + "%"));
+}
 const readInputs = JSON.parse(read("media/case.json"));
 assert(readInputs.build.productCommit.startsWith(showcase.source));
 assert.equal(readInputs.build.dirty, false);
@@ -56,7 +78,7 @@ for (const [i, seat] of readInputs.rangeOrder.entries()) {
   );
 }
 const mediaNames = [
-  "aces.svg", "asksolver.svg", "case.json", "OOP.txt", "IP.txt",
+  "aces.svg", "asksolver.svg", "case.json", "OOP.txt", "IP.txt", "workbench.webp", "evidence-panel.webp", "workbench-evidence.json",
   "share.png", "share-en.png", showcase.hero + ".webp", showcase.combo + ".webp",
 ];
 for (const name of mediaNames)
@@ -72,7 +94,7 @@ const allowed = new Set([
   "llms.txt",
   "performance/index.html",
   "en/performance/index.html",
-  "site.css",
+  "site.css", "home.css",
   "site.js",
   "install.js",
   "robots.txt",
@@ -174,7 +196,7 @@ for (const language of ["", "en/"]) {
       const url = new URL(ref, base + path);
       if (url.origin !== new URL(base).origin) {
         assert(
-          url.href === repo ||
+          url.href === repo || [repo + "-Core", repo + "-Bot"].includes(url.href) ||
             url.href.startsWith(repo + "/") ||
             (slug === "performance/" && benchmarkLinks.includes(url.href)),
           ref,

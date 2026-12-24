@@ -6,8 +6,8 @@ const browser = await chromium.launch({ channel: "chrome", headless: true });
 try {
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
   for (const variant of [
-    { lang: "zh-Hans", title: "本地求解，<br>与 AI 一起研究扑克。", path: "site/media/share.png" },
-    { lang: "en", title: "Local poker solver.<br>AI research assistant.", path: "site/media/share-en.png" },
+    { lang: "zh-Hans", title: "不只知道怎么打。<br>还要知道为什么。", path: "site/media/share.png" },
+    { lang: "en", title: "Know how to play.<br>Understand why.", path: "site/media/share-en.png" },
   ]) {
     await page.setContent(
       '<!doctype html><html lang="' + variant.lang + '"><meta charset="utf-8"><style>' +

@@ -9,8 +9,11 @@ export const brandVersion = createHash("sha256")
   .digest("hex")
   .slice(0, 8);
 export const brandAsset = "asksolver.svg?v=" + brandVersion;
-export const shareAsset = (en) =>
-  "share" + (en ? "-en" : "") + ".png?v=" + brandVersion;
+export function shareAsset(en) {
+  const file = "share" + (en ? "-en" : "") + ".png";
+  const bytes = readFileSync(new URL("../../site/media/" + file, import.meta.url));
+  return file + "?v=" + createHash("sha256").update(bytes).digest("hex").slice(0, 8);
+}
 
 export function syncBrand(check) {
   const target = new URL("../../site/media/asksolver.svg", import.meta.url);
