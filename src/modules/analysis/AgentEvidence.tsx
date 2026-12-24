@@ -1,6 +1,9 @@
 import { memo, useState, useEffect, useRef } from "react";
 import { type Visual } from "../../../contracts/research-agent";
 import { type Display, locate } from "./agent-client";
+import { actionDisplayOrder, actionPaint } from "./action-colors";
+import { type Focus } from "./research-focus";
+import { comboKey } from "./workbench-data";
 import { CardText } from "./AgentCards";
 import {
   lockAction,
@@ -14,62 +17,140 @@ const outcomes = {
   opponentFold: "对手弃牌",
   showdown: "摊牌",
 };
+type Reading = number | null | undefined;
+const measured = (value: Reading): value is number =>
+  value != null && Number.isFinite(value);
+
+function exactDelta(value: number) {
+  return value > 0 && value < 0.000001 ? "<0.000001" : value.toFixed(6);
+}
+
+function FrequencyCell({ value, paint }: { value: Reading; paint: string }) {
+  return (
+    <div className="rl-evidence-frequency">
+      <span>{formatNumber(measured(value) ? value * 100 : null, "%", 1)}</span>
+      {measured(value) && (
+        <div className="rl-evidence-track" aria-hidden="true">
+          <i
+            style={{
+              width: Math.max(0, Math.min(100, value * 100)) + "%",
+              background: paint,
+            }}
+          />
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
+  const menu = v.actions.map((action) =>
+    action.replace(/^(bet|raise)-to:(\d+)$/, "$1($2)"),
+  );
+  const indices = actionDisplayOrder(menu);
+  const most =
+    (v.strategy ?? v.frequencies)?.reduce<number>(
+      (best, value, i, all) =>
+        measured(value) && (best < 0 || value > (all[best] ?? -Infinity))
+          ? i
+          : best,
+      -1,
+    ) ?? -1;
+  const evs = v.actions.map((_, i) => v.actionEv?.[i]);
+  const complete = !!v.combo && evs.every(measured);
+  const bestEv = complete ? Math.max(...evs.filter(measured)) : undefined;
   return (
     <>
-      <div className="rl-chart-label">
-        <span>动作</span>
-        <span>全范围</span>
+      <div className="rl-evidence-metrics">
+        <div>
+          <span>底池</span>
+          <b>{formatNumber(v.potBb, " bb")}</b>
+        </div>
         {v.combo && (
           <>
-            <span>本手</span>
-            <span>EV / bb</span>
+            <div>
+              <span>手牌权益</span>
+              <b>{frequency(v.eq, 1)}</b>
+            </div>
+            <div>
+              <span>手牌 EV</span>
+              <b>{formatNumber(v.ev, " bb", 2)}</b>
+            </div>
           </>
         )}
       </div>
-      {v.actions.map((a, i) => {
-        const f = v.strategy?.[i] ?? v.frequencies?.[i];
-        return (
-          <div key={a} className="rl-chart-row">
-            <div className="rl-chart-label">
-              <span>{lockAction(a)}</span>
-              <span>{frequency(v.frequencies?.[i])}</span>
+      <div
+        className="rl-evidence-strategy"
+        role="table"
+        aria-label="策略行动对照"
+      >
+        <div
+          className="rl-evidence-action-grid rl-evidence-table-head"
+          role="row"
+          data-combo={!!v.combo}
+        >
+          <span role="columnheader">行动</span>
+          <span role="columnheader">全范围</span>
+          {v.combo && (
+            <>
+              <span role="columnheader">本手</span>
+              <span role="columnheader">EV / bb</span>
+            </>
+          )}
+        </div>
+        {indices.map(({ action, index: i }) => {
+          const a = v.actions[i];
+          const paint = actionPaint(action, menu);
+          const actionValue = evs[i];
+          const delta =
+            measured(actionValue) && bestEv !== undefined
+              ? Math.max(0, bestEv - actionValue)
+              : undefined;
+          return (
+            <div
+              className="rl-evidence-action-grid rl-evidence-action"
+              key={i}
+              role="row"
+              data-combo={!!v.combo}
+              data-major={i === most}
+            >
+              <span role="cell" className="rl-evidence-action-name">
+                <i style={{ background: paint }} />
+                {lockAction(a)}
+              </span>
+              <span role="cell">
+                <FrequencyCell value={v.frequencies?.[i]} paint={paint} />
+              </span>
               {v.combo && (
                 <>
-                  <b>{frequency(v.strategy?.[i])}</b>
-                  <span>{resultEv(v.actionEv?.[i])}</span>
+                  <span role="cell">
+                    <FrequencyCell value={v.strategy?.[i]} paint={paint} />
+                  </span>
+                  <span
+                    role="cell"
+                    className="rl-evidence-ev"
+                    title={measured(evs[i]) ? evs[i] + " bb" : "档案未提供"}
+                  >
+                    {formatNumber(evs[i], "", 3)}
+                    {delta !== undefined && delta > 0 && (
+                      <small>−{exactDelta(delta)}</small>
+                    )}
+                    {delta === 0 && <small>最高 EV</small>}
+                  </span>
                 </>
               )}
             </div>
-            {f != null && (
-              <div className="rl-track">
-                <div
-                  style={{
-                    width: Math.max(0, Math.min(100, f * 100)) + "%",
-                    background:
-                      a === "check" || a === "call"
-                        ? "var(--hu-action-check)"
-                        : a === "fold"
-                          ? "var(--hu-action-fold)"
-                          : "var(--hu-action-wager-large)",
-                  }}
-                />
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <div className="rl-tutor-muted">
-        底池 {formatNumber(v.potBb, " bb")}
-        {v.combo && (
-          <>
-            {" "}
-            · EQ {frequency(v.eq)} · EV {resultEv(v.ev, undefined, " bb")}
-          </>
-        )}
+          );
+        })}
       </div>
-      {v.parts && (
-        <details open>
+      {complete && (
+        <div className="rl-evidence-note">
+          EV 下方为与最高行动 EV
+          的差值（原始精度，bb），不代表改策略后的均衡收益。
+        </div>
+      )}
+      {v.parts?.length ? (
+        <details className="rl-evidence-decomposition">
           <summary>按动作和终局拆分 EV</summary>
           {v.parts.map((r, i) => (
             <div key={i} className="rl-tutor-row">
@@ -84,10 +165,11 @@ function Strategy({ v }: { v: Extract<Visual, { kind: "strategy" }> }) {
             </div>
           ))}
         </details>
-      )}
+      ) : null}
     </>
   );
 }
+
 const Range = memo(function Range({
   v,
 }: {
@@ -140,15 +222,30 @@ export function AgentEvidence({
   display,
   edit,
   disabled,
+  focus,
 }: {
   v: Visual;
   display: Display;
   edit: (q: string) => void;
   disabled: boolean;
+  focus: Focus | null;
 }) {
   const [status, say] = useState("");
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
+  const matched =
+    v.kind !== "preview" &&
+    !!focus &&
+    v.studyId === focus.studyId &&
+    JSON.stringify(v.path) === JSON.stringify(focus.path) &&
+    (v.kind === "chance" ||
+      (focus.seat === v.seat &&
+        (v.kind === "range" ||
+          !v.combo ||
+          (!!focus.combo && comboKey(focus.combo) === comboKey(v.combo)))));
+  const shown = status === "已在工作台打开" && matched;
+  const pending = status === "正在定位…";
+
   if (v.kind === "preview")
     return (
       <div className="rl-evidence">
@@ -194,16 +291,32 @@ export function AgentEvidence({
   }
   return (
     <div className="rl-evidence">
-      <div className="rl-tutor-row">
-        <b>
+      <header className="rl-evidence-header">
+        <div className="rl-evidence-kicker">
+          <span>本机证据</span>
+          <span className="rl-evidence-context" data-current={matched}>
+            {matched ? "当前节点" : "原节点 · 已保留"}
+          </span>
+        </div>
+        <h3>
           {v.kind === "chance"
-            ? "发牌概率"
+            ? "公共牌出张概率"
             : (v.seat ? "IP" : "OOP") +
-              (v.kind === "range" ? " 到达范围" : " 策略")}
-        </b>
-        <CardText text={v.board.join("")} />
-        {v.kind === "strategy" && v.combo && <CardText text={v.combo} />}
-      </div>
+              (v.kind === "range" ? " 到达范围" : " 行动策略")}
+        </h3>
+        <div className="rl-evidence-cards">
+          <div>
+            <span>公共牌</span>
+            <CardText text={v.board.join("")} />
+          </div>
+          {v.kind === "strategy" && v.combo && (
+            <div>
+              <span>本手</span>
+              <CardText text={v.combo} />
+            </div>
+          )}
+        </div>
+      </header>
       {v.kind === "strategy" ? (
         <Strategy v={v} />
       ) : v.kind === "range" ? (
@@ -238,8 +351,8 @@ export function AgentEvidence({
           {v.path.length ? "第 " + v.path.length + " 步" : "根节点"}
         </span>
         {v.kind !== "range" && (
-          <button disabled={disabled || status === "正在定位…"} onClick={show}>
-            工作台定位 ↗
+          <button disabled={disabled || pending} onClick={show}>
+            {pending ? "正在定位…" : shown ? "已定位" : "在工作台查看 ↗"}
           </button>
         )}
         {v.kind === "strategy" &&
@@ -266,7 +379,9 @@ export function AgentEvidence({
             </button>
           )}
       </div>
-      {status && <div role="status">{status}</div>}
+      {status && status !== "已在工作台打开" && !pending && (
+        <div role="status">{status}</div>
+      )}
     </div>
   );
 }

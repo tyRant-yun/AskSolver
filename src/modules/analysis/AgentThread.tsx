@@ -461,37 +461,43 @@ export function AgentThread({
                   </div>
                 )}
               </div>
-              <div className="rl-tutor-muted">{source}</div>
-              {!!steps.length && (
-                <details className="rl-tutor-steps" aria-live="polite">
-                  <summary>
-                    {outcome || error
-                      ? "研究过程 · " + steps.length + " 步"
-                      : steps.at(-1)}
-                  </summary>
-                  <ol>
-                    {steps.map((step, index) => (
-                      <li key={index}>{step}</li>
-                    ))}
-                  </ol>
-                </details>
-              )}
+              <div className="rl-evidence-process">
+                <div className="rl-tutor-muted">{source}</div>
+                {!!steps.length && (
+                  <details className="rl-tutor-steps" aria-live="polite">
+                    <summary>
+                      {outcome || error
+                        ? "研究过程 · " + steps.length + " 步"
+                        : steps.at(-1)}
+                    </summary>
+                    <ol>
+                      {steps.map((step, index) => (
+                        <li key={index}>{step}</li>
+                      ))}
+                    </ol>
+                  </details>
+                )}
+              </div>
+              {outcome?.visuals?.map((v, i) => (
+                <AgentEvidence
+                  key={i}
+                  v={v}
+                  focus={focus}
+                  disabled={busy}
+                  display={display}
+                  edit={edit}
+                />
+              ))}
               <div className="rl-tutor-answer" role="status">
+                {outcome?.answer && !error && (
+                  <div className="rl-explanation-label">研究解读</div>
+                )}
                 {error ||
                   (outcome?.answer && (
                     <Answer text={outcome.explanation ?? outcome.answer} />
                   )) ||
                   (!steps.length && !outcome ? "等待回答…" : "")}
               </div>
-              {outcome?.visuals?.map((v, i) => (
-                <AgentEvidence
-                  key={i}
-                  v={v}
-                  disabled={busy}
-                  display={display}
-                  edit={edit}
-                />
-              ))}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
                   <details>
