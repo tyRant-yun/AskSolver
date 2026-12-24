@@ -130,6 +130,7 @@ const compactAssistantTitles = [
   "compact assistant copies only the presented answer and scoped evidence, including restored history",
   "compact assistant settings and notebook stay usable with semantic toolbar icons",
   "compact assistant toolbar uses directional and standard window controls",
+  "compact assistant chat reasoning overrides the next provider request without changing its model default",
 ];
 
 // Known external prerequisites, never an arbitrary skip annotation. When the
