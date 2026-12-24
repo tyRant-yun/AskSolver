@@ -1,7 +1,11 @@
 import { z } from "zod";
+import type { ResidentPrecision } from "../../contracts/solver/resident-precision.ts";
+import { riverBinary16Storage } from "../../contracts/solver/resident-worker-pin.ts";
+
 import { observeTraining } from "./resident-progress.ts";
 
 // Worker-specific wire identities. Existing archives keep the original identity.
+export const cfr = "alternating-cfr-plus-linear-f32/1";
 export const historicalDcfr = "alternating-dcfr-1.5-0-2-f32/1";
 export const dcfr = "alternating-dcfr-1.5-0-2-f32-packed-e6m9-weyl/1";
 export const algorithmName = (id: string) =>
@@ -53,6 +57,31 @@ export function checkLayout(algorithm: string, report: Report, state?: number) {
   } else if (plan || report.policyExport) {
     throw Error("CUDA_LAYOUT_MISMATCH");
   }
+}
+
+// Decode only known identities from a validated worker reply. Never infer storage
+// from a UI choice, archive suffix, or whether optional river sharing was used.
+export function precisionFromReceipt(
+  algorithm: string,
+  report: Report & { averageStorage?: string; residentTableBytes?: number },
+): ResidentPrecision | undefined {
+  if (report.trainingLayout) {
+    if (
+      algorithm !== dcfr ||
+      report.averageStorage ||
+      report.trainingLayout.turnRiverStorage !== "e6m9-weyl/1"
+    )
+      return undefined;
+    return {
+      mode: "turn-river-e6m9",
+      stateBytes: report.trainingLayout.residentTableBytes,
+    };
+  }
+  if (algorithm !== cfr && algorithm !== historicalDcfr) return undefined;
+  if (report.averageStorage === riverBinary16Storage && algorithm === cfr)
+    return { mode: "legacy-river-fp16", stateBytes: report.residentTableBytes };
+  if (report.averageStorage) return undefined;
+  return { mode: "fp32", stateBytes: report.fp32TableBytes };
 }
 
 // Embeddable Python ignores the script directory. Supply only the verified

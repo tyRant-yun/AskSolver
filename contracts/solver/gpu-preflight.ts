@@ -1,3 +1,5 @@
+import type { ResidentPrecision } from "./resident-precision.ts";
+
 export type GpuResource = {
   kind: "vram" | "commit" | "encoding" | "disk" | "library";
   requiredBytes: number;
@@ -6,6 +8,7 @@ export type GpuResource = {
 
 export type GpuPlan = {
   supported: boolean;
+  precision?: ResidentPrecision;
   nodes: number;
   archiveBytes: number;
   resources: GpuResource[];
