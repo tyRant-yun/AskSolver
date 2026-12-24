@@ -15,17 +15,55 @@ internal sealed class DesktopUpdates {
     private bool busy;
     private UpdateTicket offer;
     private bool hasDelta;
-    private string releaseSummary;
-    private static string Summary(string body) {
-        if(String.IsNullOrWhiteSpace(body)) return null;
-        foreach(var raw in body.Split('\n')) {
+    private string[] releaseSummary;
+    // Release notes are descriptive metadata. The signed ticket still controls every download.
+    internal static string[] Summary(string body) {
+        var items=new System.Collections.Generic.List<string>();
+        if(String.IsNullOrWhiteSpace(body)) return items.ToArray();
+        if(body.Length>65536) body=body.Substring(0,65536);
+        var lines=body.Split('\n');
+        bool preferred=Array.Exists(lines,raw=> {
+            var heading=raw.Trim().TrimStart('#').Trim();
+            return raw.TrimStart().StartsWith("## ") && (heading=="中文" || heading=="简体中文");
+        });
+        bool include=!preferred;
+        string category="";
+        foreach(var raw in lines) {
             string line=raw.Trim();
-            if(!(line.StartsWith("- ") || line.StartsWith("* "))) continue;
-            line=line.Substring(2).Trim();
-            if(line.Length<5 || line.Length>120 || line.Contains("://") || line.IndexOfAny(new char[]{'`','<','[','|'})>=0) continue;
-            return line;
+            if(line.StartsWith("## ")) {
+                string heading=line.Substring(3).Trim();
+                if(heading=="中文" || heading=="简体中文") {include=true;category="";continue;}
+                if(heading=="English" || heading.StartsWith("Verification",StringComparison.OrdinalIgnoreCase) ||
+                   heading.Contains("核验") || heading.Contains("校验") || heading.Contains("构建") || heading.Contains("兼容性")) {
+                    include=false; category=""; continue;
+                }
+                if(preferred) {include=false;category="";continue;}
+                include=true;category=Category(heading);continue;
+            }
+            if(line.StartsWith("### ")) {category=Category(line.Substring(4).Trim());continue;}
+            if(!include || !(line.StartsWith("- ") || line.StartsWith("* "))) continue;
+            line=line.Substring(2).Replace("**","").Trim();
+            if(line.Length<5 || line.Contains("://") || line.IndexOfAny(new char[]{'`','<','>','[',']','|'})>=0 ||
+               Array.Exists(line.ToCharArray(),c=>Char.IsControl(c) || Char.GetUnicodeCategory(c)==System.Globalization.UnicodeCategory.Format)) continue;
+            if(category!="" && !line.StartsWith(category+"：") && !line.StartsWith(category+":")) line=category+"："+line;
+            if(line.Length>120) {
+                int end=119;
+                if(Char.IsHighSurrogate(line[end-1])) end--;
+                line=line.Substring(0,end)+"…";
+            }
+            if(!items.Contains(line)) items.Add(line);
+            if(items.Count==5) break;
         }
-        return null;
+        return items.ToArray();
+    }
+    private static string Category(string heading) {
+        switch(heading) {
+            case "新增": case "新功能": case "Added": return "新增";
+            case "修复": case "Fixed": return "修复";
+            case "体验": case "体验优化": case "Improved": return "体验";
+            case "性能": case "Performance": return "性能";
+            default: return "";
+        }
     }
     private const string PreferenceKey=@"Software\AskSolver\Interface";
     private const string NoticeKey="LastUpdateNotice";
@@ -96,7 +134,7 @@ internal sealed class DesktopUpdates {
         }
     }
     private UpdateTicket Find(int floor) {
-        hasDelta=false;
+        hasDelta=false;releaseSummary=null;
         ServicePointManager.SecurityProtocol |= SecurityProtocolType.Tls12;
         var releases=new JavaScriptSerializer().Deserialize<Release[]>(Read(Feed,1024*1024));
         UpdateTicket best=null;
@@ -192,7 +230,8 @@ internal sealed class DesktopUpdates {
                 // Recheck transport eligibility on click and retain native fallback consent.
                 Notify("offer2:"+new JavaScriptSerializer().Serialize(new {
                     version=t.Tag, kind=delta==null?"full":"delta", bytes=delta==null?t.Bytes:delta.Patch.Bytes,
-                    notes=releaseSummary, manual=!automatic, seen=AlreadyShown(t.Tag)
+                    notes=releaseSummary!=null && releaseSummary.Length>0?releaseSummary[0]:null, changes=releaseSummary,
+                    manual=!automatic, seen=AlreadyShown(t.Tag)
                 }));
             } else if(!automatic) {
                 Notify("clear-offer"); Notify("暂无适用更新。");

@@ -18,10 +18,31 @@ type Offer = {
   version: string;
   kind?: "delta" | "full";
   bytes?: number;
-  notes?: string;
+  changes?: string[];
   manual?: boolean;
   seen?: boolean;
 };
+// Keep notes strictly textual and bounded, including older bridge versions.
+export function updateNotes(values: unknown, legacy: unknown): string[] {
+  const clean = (value: unknown) => {
+    if (typeof value !== "string") return "";
+    const text = value.trim();
+    if (!text || /[<>\[\]`|\p{Cc}\p{Cf}]/u.test(text) || text.includes("://"))
+      return "";
+    const chars = [...text];
+    return chars.length > 120 ? chars.slice(0, 119).join("") + "…" : text;
+  };
+  const result: string[] = [];
+  if (Array.isArray(values)) {
+    for (const item of values.slice(0, 20)) {
+      const text = clean(item);
+      if (text && !result.includes(text)) result.push(text);
+      if (result.length === 5) break;
+    }
+  }
+  const fallback = clean(legacy);
+  return result.length ? result : fallback ? [fallback] : [];
+}
 function decode(message: string): Offer | undefined {
   if (message.startsWith("offer:") && tag.test(message.slice(6)))
     return {
@@ -54,10 +75,10 @@ function decode(message: string): Offer | undefined {
         value.bytes > 0
           ? value.bytes
           : undefined,
-      notes:
-        "notes" in value && typeof value.notes === "string"
-          ? value.notes.slice(0, 160)
-          : undefined,
+      changes: updateNotes(
+        "changes" in value ? value.changes : undefined,
+        "notes" in value ? value.notes : undefined,
+      ),
       seen: "seen" in value && value.seen === true,
       manual: "manual" in value && value.manual === true,
     };
@@ -220,7 +241,33 @@ export function DesktopUpdates() {
           <h2 id="as-update-title">
             发现新版本 <span>{offer.version}</span>
           </h2>
-          {offer.notes && <p className="as-update-notes">{offer.notes}</p>}
+          {!!offer.changes?.length && (
+            <div className="as-update-changelog">
+              <h3>本次更新</h3>
+              <ul>
+                {offer.changes.map((note) => {
+                  const match = /^(新增|修复|体验|性能)[：:]\s*(.+)$/.exec(
+                    note,
+                  );
+                  return (
+                    <li key={note}>
+                      {match ? (
+                        <>
+                          <b>{match[1]}</b>
+                          {match[2]}
+                        </>
+                      ) : (
+                        note
+                      )}
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          )}
+          {!offer.changes?.length && (
+            <p className="as-update-no-notes">暂未提供本版更新说明。</p>
+          )}
           <p id="as-update-hint">
             现在下载，下次启动时更新。当前工作不会中断。
           </p>
