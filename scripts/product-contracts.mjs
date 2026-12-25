@@ -9,6 +9,8 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "tests/solver/policy-transfer-fs.test.ts":
+      "legacy import never replaces dangling target, unknown bytes, or nonregular leaf",
     "tests/solver/storage-stage-capability.test.mjs":
       "GPU policy profile requires explicit producer, independently hashed encoder and reader pins",
     "tests/solver/storage-target.test.ts":
