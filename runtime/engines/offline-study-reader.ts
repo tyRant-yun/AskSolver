@@ -85,12 +85,12 @@ export class StudyReader {
     private readonly protocol:
       | "study"
       | "lazy-strategy"
-      | "lazy-metrics" = "study",
+      | "lazy-metrics" | "lazy-hybrid" = "study",
     metricBudgetBytes?:number,
   ) {
     if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 600_000)
       throw Error("Invalid offline reader deadline");
-    if(metricBudgetBytes!==undefined&&(protocol!=="lazy-metrics"||!Number.isSafeInteger(metricBudgetBytes)||metricBudgetBytes<1||metricBudgetBytes>256*1024**2))throw Error("Invalid lazy evaluator budget");
+    if(metricBudgetBytes!==undefined&&((protocol!=="lazy-metrics"&&protocol!=="lazy-hybrid")||!Number.isSafeInteger(metricBudgetBytes)||metricBudgetBytes<1||metricBudgetBytes>256*1024**2))throw Error("Invalid lazy evaluator budget");
     this.original = stamp(entry.archive);
     if (protocol !== "study" && "viewer" in config)
       throw Error("Lazy policy requires a pinned native host");
@@ -124,7 +124,7 @@ export class StudyReader {
           ? "serve"
           : protocol === "lazy-strategy"
             ? "strategy"
-            : "metrics",
+            : protocol === "lazy-hybrid" ? "hybrid" : "metrics",
         ...(metricBudgetBytes===undefined?[]:["--budget-bytes",String(metricBudgetBytes)]),
       ],
       { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
@@ -152,6 +152,8 @@ export class StudyReader {
       z.object({ ready: z.literal(true) })
         .strict()
         .parse(raw);
+    else if (this.protocol === "lazy-hybrid")
+      z.object({ready:z.literal(true),profile:z.literal("fixed-policy-lazy/1"),mode:z.literal("hybrid"),protocol:z.literal("fixed-policy-hybrid/1")}).strict().parse(raw);
     else
       z.object({
         ready: z.literal(true),
@@ -193,7 +195,7 @@ export class StudyReader {
       const result: unknown = JSON.parse(line.value);
       if (!result || typeof result !== "object")
         throw Error("Offline reader refused request");
-      if ("error" in result)
+      if ("error" in result && !(this.protocol==="lazy-hybrid" && "jobId" in result))
         throw Error(
           "Offline reader refused request" +
             (typeof result.error === "string"
@@ -240,9 +242,10 @@ export class StudyReader {
     schema: z.ZodType<T>,
     request:
       | {
-          op: "node" | "range" | "meta" | "chance" | "chance-menu" | "strategy-node" | "strategy-range" | "metric-range" | "verify";
+          op: "node" | "range" | "meta" | "chance" | "chance-menu" | "strategy-node" | "strategy-range" | "metric-range" | "verify" | "subscribe" | "state" | "result" | "cancel" | "release" | "pause-background" | "resume-background";
           path?: (string | number)[];
           seat?: 0 | 1;
+          subscription?:string; metric?:"equity"|"values"; consumer?:string; priority?:"foreground"|"background";
         }
       | {
           op: "contributions";
