@@ -8,7 +8,7 @@ import { verifySources } from "./resident-evaluation.ts";
 import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, pendingFullPublicationCode, publishFull, publishRecoveredFull, type FullLibrary } from "./resident-full.ts";
 import { rm } from "node:fs/promises";
 import { statfsSync } from "node:fs";
-import { archivePublicationIdentity, managedLibraryBytes, cap as libraryCap, regular } from "../analysis/managed-studies.ts";
+import { archivePublicationIdentity, managedLibraryBytes, cap as libraryCap, regular, type PublicationIdentity } from "../analysis/managed-studies.ts";
 import { storageTargetIntent, storageTargetCapability, storageTargetExpectation, frozenPolicySource, type StorageTargetIntent } from "../../contracts/solver/storage-target.ts";
 import { verifyStorageTargetBinding, assertStorageCapability } from "./storage-target-binding.ts";
 import { studyMeta, studyNode } from "../../contracts/solver/offline-study.ts";
@@ -1274,6 +1274,7 @@ async function recoverNative(install:Installation,lib:FullLibrary,id:string,send
   const info=await nativeRecoveryInfo(install,lib,id),{context,job}=info;
   const mode=nativeMode.parse(storageTargetExpectation(context.intent.profile,"gpu","flop").mode);
   let result=info.result,lease:z.infer<typeof nativeLease>|undefined;
+  let sourceIdentity:PublicationIdentity|undefined;
   const archive=join(lib.catalog.library,id+".rls");
   const release=lib.acquire(job);
   try{
@@ -1285,16 +1286,26 @@ async function recoverNative(install:Installation,lib:FullLibrary,id:string,send
          resolve(lease.leasePath)!==resolve(lib.catalog.library,leaseBase)||lease.sourceCommit!==install.sourceCommit||
          regular(lease.archivePath)!==lease.archiveBytes||hash(await readFile(lease.leasePath))!==lease.leaseSha256)
         throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+      sourceIdentity=archivePublicationIdentity(lease.archivePath);
       await writeFile(join(job,"resume-start.json"),JSON.stringify({leaseSha256:lease.leaseSha256}),{flag:"w",flush:true});
       const raw=await runWorker(install,fullRecoverySeconds,["resume-study",lease.leasePath,archive,
         "--lease-sha256",lease.leaseSha256,"--storage",mode,"--study-limit-mib",String(libraryCap/MiB),"--timeout",String(fullRecoverySeconds)]);
       if(raw.ok!==true||raw.sourceRetained!==true)throw Error("CUDA_NATIVE_RECOVERY_INVALID");
-      result=raw;await writeFile(join(job,"native-result.json"),JSON.stringify(result),{flag:"wx",flush:true});
+      if(!isDeepStrictEqual(sourceIdentity,archivePublicationIdentity(lease.archivePath))||
+         hash(await readFile(lease.leasePath))!==lease.leaseSha256)throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+      result=raw;
+      await writeFile(join(job,"native-result.json"),JSON.stringify(result),{flag:"wx",flush:true});
+      await writeFile(join(job,"native-cleanup.json"),JSON.stringify({identity:sourceIdentity,leaseSha256:lease.leaseSha256}),{flag:"wx",flush:true});
     }
     const receipt=nativeReceipt.parse(result.study);
     if(lib.catalog.find(receipt.manifestSha256)){
       await lib.open(receipt.manifestSha256);
-      return {study:receipt.manifestSha256,jobId:id,storageTarget:receipt};
+      // A previous interrupted cleanup needs explicit identity recovery, never
+      // deletion based solely on size. Keep the durable record for a later
+      // source retirement which can reauthenticate exact retained bytes.
+      const retained=nativeLease.safeParse(info.failure?.recovery);
+      if(!retained.success)await rm(job,{recursive:true,force:true});
+      return {study:receipt.manifestSha256,jobId:id,storageTarget:receipt,cleanupPending:retained.success};
     }
     send?.({stage:"verify",rounds:receipt.frozenSource.rounds,limit:receipt.frozenSource.rounds,nodes:context.nodes});
     // This candidate survived a failed/interrupted Product transaction. A full
@@ -1303,9 +1314,10 @@ async function recoverNative(install:Installation,lib:FullLibrary,id:string,send
     if(lease){
       // Source owner has now authenticated both retained source and published
       // output. Delete only the exact lease-bound files, never a broad scan.
-      try{if(regular(lease.archivePath)===lease.archiveBytes&&hash(await readFile(lease.leasePath))===lease.leaseSha256){
+      try{if(sourceIdentity&&isDeepStrictEqual(sourceIdentity,archivePublicationIdentity(lease.archivePath))&&hash(await readFile(lease.leasePath))===lease.leaseSha256){
         await unlink(lease.archivePath);await unlink(lease.leasePath);
-      }}catch(error){console.warn("Native study registered; retained source cleanup pending",error);return published;}
+      }else return {...published,cleanupPending:true};}
+      catch(error){console.warn("Native study registered; retained source cleanup pending",error);return {...published,cleanupPending:true};}
     }
     await rm(job,{recursive:true,force:true});
     return published;
