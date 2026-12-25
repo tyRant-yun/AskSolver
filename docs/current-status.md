@@ -57,3 +57,7 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 ### Next source candidate — storage performance (not released)
 
 Core PR #53 merged at `1341c936a808b13ddab8c2ec10dd60142955f555`, tree `d71aaff57a712a4ba937fef5f611b8a2e8ff8857`. The next Product source pin binds CPU and resident/shared Study to that exact commit; Study SHA-256 is `ad6594ac2d92164668d34f3cbbc635eaaa080424ad85b8f88ad4a97537bb8174` (111 tracked files). This supersedes the 0.3.8 source pin only for future builds. CPU flop fresh defaults to policy-first when the staged capability proves it; other modes remain available, EV/EQ is evaluated on explicit UI demand, and old valued archives keep their format. A new signed distributable, hardware GPU storage gate and full lifecycle are not implied.
+
+
+### Lightweight chance-navigation follow-up (unreleased source)
+Core PR #54 merged at 6ae58a2194522b48e9a3520bed7b927476239011, tree 89b361015b67e8593c1b1aa0f26ef05bcbf93f91. The CPU, resident and shared Study pins now select that exact commit; source SHA-256 bca0f1c3d902d46845c108f5a8e0d4205e8c2649f5c1200f95181b0625b0b3df covers 112 tracked source files. This extends the #53 performance candidate, not the historical 0.3.8 release. The chance-menu/1 reader protocol provides legal ordered cards and exact probabilities from parent reach without reading child strategy/EV/EQ; legacy readers negotiate the full-report fallback. Explicit chance reports continue to provide complete EV/EQ/strategy evidence. Source and host-only capability validation are not real GPU or signed lifecycle acceptance.
