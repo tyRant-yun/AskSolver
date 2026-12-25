@@ -241,6 +241,8 @@ export function turnBudget(
       operations.add(name);
     },
     fallback,
+    // Evidence coverage is separate from the provider's actual stop reason.
+    markIncomplete(){partial=true;},
     receipt,
     get hasVerified() {
       return operations.size > 0;

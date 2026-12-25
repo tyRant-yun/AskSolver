@@ -1136,3 +1136,155 @@ test("completed explanation with solely structural sparse archive gaps cannot se
     }
   }
 });
+test("known group subject requires actual matching proof; a readable model answer with no or unrelated group result is partial", async () => {
+  const { researchService } = await import("../../runtime/research/service.ts");
+  for (const wrongGroup of [false, true]) {
+    const dir = mkdtempSync(join(tmpdir(), "ask-subject-proof-"));
+    const actualNode = {
+      gameId,
+      path: [],
+      board,
+      kind: "decision" as const,
+      actor: 0 as const,
+      actions: ["check", "bet-to:500"],
+      potBb: 20,
+      absoluteReach: 1,
+      frequencies: [0.5, 0.5],
+      ev: [null, null],
+      eq: [null, null],
+      eqr: [null, null],
+    };
+    const rows = [
+      {
+        combo: "7h7d",
+        handClass: "77",
+        reach: 1,
+        opponentMass: 1,
+        jointMass: 1,
+        blocked: false,
+        eq: null,
+        ev: null,
+        eqr: null,
+        strategy: [0.5, 0.5],
+        actionEv: null,
+        bestEvBb: null,
+        actionLossBb: null,
+        strategyLossBb: null,
+      },
+    ];
+    let fullReads = 0;
+    const studies = {
+      hasArchive: async () => true,
+      research: async (_id: unknown, _path: unknown, seat?: number) => {
+        if (seat !== undefined && ++fullReads === 1)
+          throw Object.assign(Error("controlled read budget"), {
+            code: "RESOURCE_LIMIT",
+          });
+        return {
+          node: actualNode,
+          meta: {
+            gameId,
+            contextId,
+            scope: "complete-tree",
+            mode: "equilibrium",
+            game: { board, paidBb: [0, 0] },
+            units: { amount: "cbb", ev: "display-bb", frequency: "fraction" },
+            strategyEncoding: "raw-average-fp32",
+            provenance: {},
+          },
+          rootPotBb: 20,
+          valueStatus: "deferred",
+          report:
+            seat === undefined
+              ? undefined
+              : { node: actualNode, seat, rows, jointMass: 1, classes: {} },
+        };
+      },
+    } as unknown as import("../../runtime/analysis/offline-study.ts").OfflineStudies;
+    const app = researchService(
+      studies,
+      () => true,
+      undefined,
+      undefined,
+      join(dir, "research-knowledge.sqlite"),
+    );
+    const p = await testProvider((_, i, res) => {
+      if (wrongGroup && i === 0)
+        return json(res, {
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: {
+                content: null,
+                tool_calls: [
+                  {
+                    id: "unrelated",
+                    type: "function",
+                    function: {
+                      name: "range_analyze",
+                      arguments: JSON.stringify({
+                        studyId,
+                        path: [],
+                        seat: 0,
+                        groups: [
+                          {
+                            id: "unrelated-pairs",
+                            filter: {
+                              allOf: [{ kind: "hand-class", hands: ["77"] }],
+                            },
+                          },
+                        ],
+                      }),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { completion_tokens: 6 },
+        });
+      json(res, finalResponse);
+    });
+    const h = await agentHttp(app.agent);
+    try {
+      const conversation = randomUUID(),
+        q = {
+          ...request(p.endpoint),
+          question:
+            "Compare the frontdoor and backdoor draw groups in this node. Don't look up local theory.",
+        };
+      const events = parsedLines(
+        await (
+          await h.post({ action: "start-turn", conversation, request: q })
+        ).text(),
+      );
+      const a = finish(events);
+      assert.equal(a.state, "partial", JSON.stringify(events));
+      assert(a.coverage.missing.includes("GROUP_EVIDENCE_UNAVAILABLE"));
+      assert.equal(
+        a.budget?.stop,
+        "answer",
+        "valid provider stop is not an incomplete provider response",
+      );
+      if (wrongGroup)
+        assert(
+          a.evidence.some((e) => e.operation === "range.analyze"),
+          "unrelated successful group read must not count for requested groups",
+        );
+      else
+        assert(
+          !a.evidence.some(
+            (e) =>
+              e.operation === "range.analyze" ||
+              e.operation === "range.contrast",
+          ),
+        );
+      assert.equal(events.at(-1).type, "done");
+    } finally {
+      await app.close();
+      await close(h.server);
+      await close(p.provider);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});

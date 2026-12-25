@@ -27,6 +27,7 @@ import { knowledgeContext } from "./knowledge-context.ts";
 import { lineagePrefetch } from "./range-lineage.ts";
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions} from "./coach-instructions.ts";
+import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
 import {
@@ -280,6 +281,7 @@ export async function runAgent(
   replayed:readonly {name:ResearchOperation,input:unknown,result:ResearchReply}[]=[],
   replayGuard?:(name:ResearchOperation,input:unknown,result:ResearchReply)=>Promise<boolean>,
   authorize?:()=>void,
+  researchSubject:ResearchSubject={kind:"none"},
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const projectionBudget=contextProjectionBudget({maxProviderInputBytes:320000,maxTurnProviderInputBytes:2*1024*1024});
@@ -484,13 +486,34 @@ export async function runAgent(
       }
     }
     for(const item of replayed)retain(item.name,item.input,item.result);
+    let subjectPrefetch:unknown,subjectFactKey:string|undefined;
+    if(researchSubject.kind==="resolved"&&!budget.reason()){
+      authorize?.(); signal.throwIfAborted();
+      const query=subjectQuery(researchSubject);
+      // An explicit continuation may have already reauthenticated the same
+      // group receipt. Do not repeat a completed local read.
+      const key=canonicalReplayKey("range.contrast",query);
+      const prior=key?replayed.find(x=>canonicalReplayKey(x.name,x.input)===key):undefined;
+      const result=prior?.result??await execute("range.contrast",query);
+      authorize?.();signal.throwIfAborted();
+      if(result.ok){
+        const existing=publicFacts.get("range.contrast"+JSON.stringify(query));
+        subjectPrefetch=existing?.data??project(result);
+        retain("range.contrast",query,result,subjectPrefetch);
+        subjectFactKey="range.contrast"+JSON.stringify(query);
+        budget.verified("range.contrast");
+      }else subjectPrefetch=project(result);
+    }
+    const intentPayload=researchSubject.kind==="resolved"?publicSubject(researchSubject):undefined;
     messages.push({
       role: "user",
       content: JSON.stringify({
-        ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.values()],recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
+        ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
         question: q.question,
         selection: q.selection,
+        ...(intentPayload?{researchIntent:intentPayload}:{}),
+        ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
         evidence: project(evidence),
         ...(prefetched ? { prefetchedComparison: prefetched } : {}),
         localTheory: knowledge.payload(),
@@ -510,7 +533,12 @@ export async function runAgent(
       messages.splice(1,messages.length-1,{
         role:"user",content:JSON.stringify({
           question:q.question,selection:q.selection,evidence:project(evidence),
-          verified:[...publicFacts.values()],missing:lifecycle.missing,
+          // The previous user's visible subject is context, never a numeric
+          // fact. Recovery must not lose it when dropping broken provider turns.
+          priorUserQuestions:priorUserContext(q),
+          ...(intentPayload?{researchIntent:intentPayload}:{}),
+          ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
+          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:lifecycle.missing,
           localTheory:knowledge.payload(),
           instruction:"Answer once using only verified public evidence. No tools, no new actions, no invented numbers. Distinguish missing data from zero; if evidence cannot answer a comparison, say what remains unknown.",
         }),

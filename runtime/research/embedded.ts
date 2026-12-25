@@ -49,6 +49,7 @@ import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations
 import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,type TurnAttempt} from "../../contracts/research-harness.ts";
 import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
 import {hash} from "../store.ts";
+import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} from "./research-subject.ts";
 
 export type LocalView = {
   focus: ResearchFocus | null;
@@ -521,12 +522,23 @@ export function embeddedAgent(
     }
     check();
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
+    const researchSubject=resolveResearchSubject(q,current);
+    let subjectVerified=false,subjectIncomplete=false;
+    if(researchSubject.kind==="clarify"){
+      lifecycle?.noteMissing(researchSubject.reason==="source-changed"?"REFERENCE_SCOPE_CHANGED":"REFERENCE_SUBJECT_UNRESOLVED");
+      lifecycle?.markFailure(researchSubject.reason==="source-changed"?"stale-context":"tool-failure");
+      lifecycle?.markBlocked(); // Same unchanged question cannot settle ambiguity.
+      budget.markIncomplete();
+      endContext(); endFinalize=latency.begin("finalize");
+      activity({phase:"verifying"});
+      return {answer:clarifySubject(researchSubject,q.uiLocale),context:["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n"),trace:snapshot()};
+    }
     const localAnswer =
       first?.ok && current && initialRevision && !budget.reason()
         ? localFactAnswer(q, current, initialRevision)
         : undefined;
     const missingAnswer = unboundCurrentNode(q);
-    if (!lifecycle?.recovery&&(localAnswer || missingAnswer)) {
+    if (researchSubject.kind==="none"&&!lifecycle?.recovery&&(localAnswer || missingAnswer)) {
       endContext();
       endFinalize = latency.begin("finalize");
       activity({ phase: "verifying" });
@@ -886,6 +898,10 @@ export function embeddedAgent(
       // Never publish a chart for an error or an unrecorded/truncated trace
       // event. Existing valid cards remain untouched.
       if (!recorded) budget.traceOmitted();
+      if(recorded&&result.ok&&researchSubject.kind==="resolved"&&(name==="range.analyze"||name==="range.contrast")){
+        const claim=subjectEvidence(researchSubject,result.data);
+        if(claim.verified){subjectVerified=true;subjectIncomplete=subjectIncomplete||claim.incomplete;}
+      }
       if(recorded&&lifecycle){
         lifecycle.setBudget(budget.receipt());
         const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision);
@@ -1012,7 +1028,13 @@ export function embeddedAgent(
               }
             }
           }
-          if(result.ok){budget.verified(name);replayed.push({name,input:e.input,result});}
+          if(result.ok){
+            if(researchSubject.kind==="resolved"&&(name==="range.analyze"||name==="range.contrast")){
+              const claim=subjectEvidence(researchSubject,result.data);
+              if(claim.verified){subjectVerified=true;subjectIncomplete=subjectIncomplete||claim.incomplete;}
+            }
+            budget.verified(name);replayed.push({name,input:e.input,result});
+          }
         }
       }
       const rawAnswer = await engine(
@@ -1057,19 +1079,30 @@ export function embeddedAgent(
             if(data.proof.sourceQuality!==quality)return false;
           }
           try{bindEvidence(name,input,result.data);return true;}catch{return false;}
-        },check,
+        },check,researchSubject,
       );
       check();
+      if(researchSubject.kind==="resolved"){
+        if(!subjectVerified){
+          lifecycle?.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+          if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
+          budget.markIncomplete();
+        }else if(subjectIncomplete){
+          lifecycle?.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
+          if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
+          budget.markIncomplete();
+        }
+      }
       if(lifecycle&&q.focus){
         // Conservative, explicitly named required evidence. A generic theory
         // question or model answer cannot be scored as a complete research claim.
         const question=q.question;
         const groupComparison=/(?:前门.{0,36}后门|后门.{0,36}前门|front.?door.{0,50}back.?door|back.?door.{0,50}front.?door|两组|两类手牌|同类手牌|two (?:draw )?groups|range groups)/i.test(question)&&/(?:比|差异|区别|为什么|更|compare|why|differ)/i.test(question);
-        if(groupComparison&&!lifecycle.hasOperation("range.analyze")&&!lifecycle.hasOperation("range.contrast"))lifecycle.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+        if(researchSubject.kind==="none"&&groupComparison&&!lifecycle.hasOperation("range.analyze")&&!lifecycle.hasOperation("range.contrast"))lifecycle.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
         if(/(?:这里|当前|这手|这个节点|this node|this hand).{0,24}(?:各动作EV|每个动作EV|动作价值|action EV)|(?:展示|查看|读取|给我|show|read).{0,16}(?:EV|期望值)/i.test(question)&&!lifecycle.hasReadyValues())lifecycle.noteMissing("VALUE_UNAVAILABLE");
         if(lifecycle.missing.length){
           if(lifecycle.failure==="none")lifecycle.markFailure("tool-failure");
-          if(budget.receipt().status!=="partial")budget.fallback("provider-incomplete");
+          budget.markIncomplete();
         }
       }
       endFinalize = latency.begin("finalize");
@@ -1089,6 +1122,7 @@ export function embeddedAgent(
         ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),
         "最后定位 " + text(local.focus),
+        ...(subjectMarker(researchSubject)?[subjectMarker(researchSubject)!]:[]),
         ...refs.slice(-4),
       ]
         .join("\n")
