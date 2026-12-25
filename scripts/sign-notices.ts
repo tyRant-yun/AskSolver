@@ -7,12 +7,27 @@ import {
   validateNoticeTransition,
   verifyNoticeWire,
   productionNoticeKeys,
+  productionNoticePublicationEnabled,
 } from "../runtime/notices.ts";
 
-const [input, output, keyId, previous] = process.argv.slice(2);
+const [input, output, keyId, previous, extra] = process.argv
+  .slice(2)
+  .filter((x) => x !== "--fixture");
+const fixture = process.argv.includes("--fixture");
+// No real signing until publication can attest the actual deployed predecessor.
+// A local simulation may still exercise the protocol but cannot pass site gate.
+if (
+  !fixture ||
+  productionNoticePublicationEnabled ||
+  Object.keys(productionNoticeKeys).length ||
+  extra
+)
+  throw Error(
+    "Announcement production signing is disabled; use --fixture only with disposable test keys.",
+  );
 if (!input || !output || !keyId)
   throw Error(
-    "usage: sign-notices.ts input.json new-output.json key-id [previous-feed.json] < private-key.pem",
+    "usage: sign-notices.ts --fixture input.json new-output.json key-id [previous-feed.json] < disposable-private-key.pem",
   );
 const source = noticeFeed.parse(JSON.parse(await readFile(input, "utf8")));
 const key = createPrivateKey(await text(process.stdin));

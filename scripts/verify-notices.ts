@@ -1,5 +1,13 @@
 import { readFile } from "node:fs/promises";
-import { productionNoticeKeys, verifyNoticeWire } from "../runtime/notices.ts";
+import {
+  productionNoticeKeys,
+  productionNoticePublicationEnabled,
+  verifyNoticeWire,
+} from "../runtime/notices.ts";
+if (!productionNoticePublicationEnabled)
+  throw Error(
+    "Announcement production publishing is disabled pending deployed-predecessor proof.",
+  );
 const input = process.argv[2];
 if (!input) throw Error("Pass a signed notice envelope file");
 const { feed, digest } = verifyNoticeWire(

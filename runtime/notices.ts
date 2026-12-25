@@ -23,6 +23,7 @@ import {
 export const feedUrl =
   "https://tyrant-yun.github.io/AskSolver/notices/v1/feed.json";
 const MAX_WIRE = 208 * 1024;
+const MAX_LOCAL_STATE = 1024 * 1024;
 const DAY = 86400_000,
   HOUR = 3600_000;
 const skew = 10 * 60_000;
@@ -31,6 +32,27 @@ const skew = 10 * 60_000;
 // never from the feed or environment. Empty means no remote network access.
 const publicPins: Readonly<Record<string, string>> = Object.freeze({});
 export const productionNoticeKeys = publicPins;
+// Keep publishing/remote retrieval disabled until the release process can
+// authenticate the *actual deployed predecessor* and lifetime ID history.
+// Merely filling a pin map does not turn this feature on.
+export const productionNoticePublicationEnabled = false;
+export function productionNoticeRuntimeKeys() {
+  return productionNoticePublicationEnabled ? productionNoticeKeys : {};
+}
+export function assertNoticeKeySeparation(
+  keys: Readonly<Record<string, string>>,
+  updatePublicKey?: string,
+) {
+  if (!updatePublicKey) return;
+  const fingerprint = (pem: string) =>
+    createHash("sha256")
+      .update(createPublicKey(pem).export({ type: "spki", format: "der" }))
+      .digest("hex");
+  const update = fingerprint(updatePublicKey);
+  for (const pem of Object.values(keys))
+    if (fingerprint(pem) === update)
+      throw Error("Notice signing key must not reuse release update SPKI");
+}
 const stateSchema = z.strictObject({
   schema: z.literal("asksolver.notices.local/1"),
   enabled: z.boolean(),
@@ -54,6 +76,7 @@ const trustSchema = z.strictObject({
   payload: z.string().max(MAX_WIRE),
   digest: z.string().regex(/^[a-f0-9]{64}$/),
   acceptedAt: z.number().int().nonnegative(),
+  seenIds: z.array(z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/)).max(4000),
   recordSha256: z.string().regex(/^[a-f0-9]{64}$/),
 });
 const cacheSchema = z.strictObject({
@@ -147,6 +170,7 @@ export function validateNoticeTransition(
   previous: NoticeFeed,
   next: NoticeFeed,
   exact = false,
+  seenIds: ReadonlySet<string> = new Set(previous.notices.map((n) => n.id)),
 ) {
   if (
     next.generation <= previous.generation ||
@@ -154,6 +178,9 @@ export function validateNoticeTransition(
     Date.parse(next.issuedAt) < Date.parse(previous.issuedAt)
   )
     throw Error("notice generation replay");
+  for (const item of next.notices)
+    if (seenIds.has(item.id) && !previous.notices.some((n) => n.id === item.id))
+      throw Error("Notice IDs cannot be reused after retirement");
   for (const old of previous.notices) {
     const current = next.notices.find((n) => n.id === old.id);
     if (!current) {
@@ -225,7 +252,7 @@ export const pullNoticeFeed: NoticeTransport = async (etag, signal) => {
 function readState<T>(file: string, parse: (raw: unknown) => T) {
   try {
     const stat = lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_WIRE * 2)
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_LOCAL_STATE)
       throw Error("bad notice state");
     return {
       kind: "ok" as const,
@@ -243,7 +270,10 @@ function readState<T>(file: string, parse: (raw: unknown) => T) {
 function writeState(file: string, value: unknown) {
   const tmp = file + "." + randomUUID() + ".tmp";
   try {
-    writeFileSync(tmp, JSON.stringify(value), {
+    const json = JSON.stringify(value);
+    if (Buffer.byteLength(json) > MAX_LOCAL_STATE)
+      throw Error("notice local state too large");
+    writeFileSync(tmp, json, {
       flag: "wx",
       mode: 0o600,
       flush: true,
@@ -262,7 +292,13 @@ function trustedState(raw: unknown): Trusted {
       recordSha256
   )
     throw Error("bad notice high water");
-  return { ...trust, feed: parseNoticePayload(trust.payload) };
+  const feed = parseNoticePayload(trust.payload);
+  if (
+    new Set(trust.seenIds).size !== trust.seenIds.length ||
+    feed.notices.some((n) => !trust.seenIds.includes(n.id))
+  )
+    throw Error("invalid notice history");
+  return { ...trust, feed };
 }
 function cacheEtag(value: string | undefined | null): string | null {
   return typeof value === "string" &&
@@ -354,6 +390,12 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
       payload: next.payload,
       digest: next.digest,
       acceptedAt: at,
+      seenIds: [
+        ...new Set([
+          ...(ledger?.seenIds ?? []),
+          ...next.feed.notices.map((n) => n.id),
+        ]),
+      ],
     };
     const value = trustSchema.parse({
       ...body,
@@ -568,7 +610,12 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
           )
             throw Error("notice replay");
           if (ledger && feed.generation > ledger.feed.generation)
-            validateNoticeTransition(ledger.feed, feed);
+            validateNoticeTransition(
+              ledger.feed,
+              feed,
+              false,
+              new Set(ledger.seenIds),
+            );
           // Write the marker before the first trusted ledger and commit the
           // floor before its display cache. A crash can suppress display, not
           // roll the accepted generation backwards.

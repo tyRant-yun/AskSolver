@@ -106,7 +106,7 @@ export const contracts = {
   },
 };
 export function noticeImpact(path) {
-  return /^(?:contracts\/notices\.ts|runtime\/notices\.ts|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:sign|verify)-notices\.ts|tests\/solver\/(?:notices\.test\.ts|notice-center-browser\.mts))$/.test(path);
+  return /^(?:contracts\/notices\.ts|runtime\/notices\.ts|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:(?:sign|verify)-notices|verify-notice-pins)\.ts|tests\/solver\/(?:notices\.test\.ts|notice-center-browser\.mts))$/.test(path);
 }
 export function evidencePlan(paths, pinnedPaths = []) {
   if (docsOnly(paths)) return { docsOnly: true, source: false, groups: [] };

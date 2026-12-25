@@ -19,6 +19,9 @@ const cases = [
   ["notice runtime","product","runtime/notices.ts",["product-contracts","notice-browser"],["browser","native","provider","gpu-artifact","cpu-artifact"]],
   ["notice renderer","product","src/app/NoticeCenter.tsx",["product-contracts","notice-browser"],["browser","provider","gpu-performance"]],
   ["other renderer","product","src/modules/analysis/Workbench.tsx",["product-contracts","browser"],["notice-browser","provider"]],
+  ["shared shell","product","src/app/ProductShell.tsx",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],
+  ["shared runtime","product","runtime/server.ts",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],
+  ["receipt source","product","runtime/jobs/research.ts",["product-contracts","notice-browser"],["provider","gpu-performance"]],
 ];
 test("impact selection requires the affected witness and does not launch unrelated heavy work", () => {
   for (const [label,repo,path,required,irrelevant] of cases) {

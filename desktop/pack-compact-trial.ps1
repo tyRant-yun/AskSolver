@@ -15,6 +15,10 @@ $payload=Join-Path $root 'payload'
 . (Join-Path $PSScriptRoot 'sealed-file-policy.ps1')
 Assert-SealedFileSet @((Get-ChildItem -LiteralPath $payload -File -Recurse -Force).FullName)
 if([bool]$UpdatePublicKey -ne ($UpdateSequence -gt 0)){throw 'Use UpdatePublicKey and UpdateSequence together'}
+$noticeArgs=@("--import","tsx",(Join-Path $PSScriptRoot "../scripts/verify-notice-pins.ts"))
+if($UpdatePublicKey){$noticeArgs+=(Resolve-Path -LiteralPath $UpdatePublicKey).Path}
+node @noticeArgs
+if($LASTEXITCODE){throw "Announcement trust is not approved for this package"}
 $updates=@()
 $bootstrapUpdates=@()
 $uiUpdates=@()

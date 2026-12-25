@@ -1,5 +1,5 @@
 import { desktopLocale, preferencePath } from "./desktop-locale.ts";
-import { noticeCenter, productionNoticeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
+import { noticeCenter, productionNoticeRuntimeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
 import { noticePath, releaseVersion, type LocalNotice } from "../contracts/notices.ts";
 import productPackage from "../package.json";
 import { projectEnv } from "./project-env.ts";
@@ -83,7 +83,7 @@ export function startRuntime(
         version: productPackage.version.split("-")[0],
         channel: releaseVersion.safeParse(productPackage.version).success ? "stable" : "preview",
         platform: process.platform === "darwin" || process.platform === "linux" ? process.platform : "win32",
-        keys: productionNoticeKeys,
+        keys: productionNoticeRuntimeKeys(),
       }) : undefined;
   async function notificationJobs(): Promise<Omit<LocalNotice,"read">[]> {
     if (service.state.independent) return [];

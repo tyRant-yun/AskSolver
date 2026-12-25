@@ -60,6 +60,10 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     const why = repo + ":" + path;
     if (repo === "product" && productSite.test(path)) { add("site",why); continue; }
     if (repo === "product" && noticeImpact(path)) { add("notice-browser",why+"; signed fixture, revoked/cache state, actual desktop workbench renderer"); if(path.startsWith("tests/"))add("changed-tests",why); continue; }
+    // These exact shared entry points also carry notice authority/mount/receipt identity.
+    // Keep their ordinary gates; do not select notices for unrelated UI files.
+    if (repo === "product" && ["runtime/server.ts","src/app/ProductShell.tsx","runtime/jobs/research.ts"].includes(path)) add("notice-browser",why+"; shared notice route, host mount or receipt source");
+    if(repo==="product"&&path==="scripts/smoke-official-site-native.mjs"){add("native",why+"; actual WebView2 footer and fixed handoff");continue;}
     if (doc.test(path) || (repo === "core" && /^(research\/|benchmarks\/)/.test(path))) { add("docs",why); continue; }
     if (/^tests\/|(?:^|\/)test_[^/]+\.py$|(?:^|\/)[^/]+\.test\./.test(path)) {
       add("changed-tests",why);

@@ -14,6 +14,8 @@ import { join } from "node:path";
 import {
   noticeCenter,
   projectLocalNotifications,
+  assertNoticeKeySeparation,
+  productionNoticeRuntimeKeys,
   verifyNoticeWire,
   type NoticeOptions,
   type NoticeTransport,
@@ -105,6 +107,7 @@ test("offline authoring gate requires a verified preceding signed snapshot", () 
           "--import",
           "tsx",
           "scripts/sign-notices.ts",
+          "--fixture",
           src,
           out,
           "fixture",
@@ -113,7 +116,23 @@ test("offline authoring gate requires a verified preceding signed snapshot", () 
         { input: key, encoding: "utf8" },
       );
     writeFileSync(src, JSON.stringify(original));
+    assert.notEqual(
+      spawnSync(
+        process.execPath,
+        ["--import", "tsx", "scripts/sign-notices.ts", src, first, "fixture"],
+        { input: key, encoding: "utf8" },
+      ).status,
+      0,
+    );
     assert.equal(invoke(first).status, 0);
+    assert.notEqual(
+      spawnSync(
+        process.execPath,
+        ["--import", "tsx", "scripts/verify-notices.ts", first],
+        { encoding: "utf8" },
+      ).status,
+      0,
+    );
     assert.equal(
       verifyNoticeWire(readFileSync(first, "utf8"), keys).feed.generation,
       1,
@@ -135,6 +154,16 @@ test("offline authoring gate requires a verified preceding signed snapshot", () 
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
+});
+test("production trust remains disabled and equivalent update SPKI cannot be reused", () => {
+  assert.deepEqual(productionNoticeRuntimeKeys(), {});
+  assert.throws(() =>
+    assertNoticeKeySeparation(keys, keys.fixture.replace(/\n/g, "\r\n")),
+  );
+  const separate = generateKeyPairSync("rsa", { modulusLength: 3072 })
+    .publicKey.export({ type: "spki", format: "pem" })
+    .toString();
+  assert.doesNotThrow(() => assertNoticeKeySeparation(keys, separate));
 });
 test("strict signed bytes, key domain, duplicate keys, and semantic version applicability", () => {
   assert.equal(verifyNoticeWire(wire(fixture(1)), keys).feed.generation, 1);
@@ -570,6 +599,68 @@ test("corrupt local preferences opt out without erasing an intact remote high wa
     assert.equal((await settled(service)).remote[0].revision, 2);
     assert.equal(service.command({ op: "get" }, jobs).status, "rejected");
     assert.equal(service.command({ op: "get" }, jobs).local[0].read, true);
+  } finally {
+    service.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("retired notice ID cannot resurrect after omission even across restart", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "as-notice-retirement-"));
+  let now = begin,
+    current = wire(fixture(1));
+  const options: NoticeOptions = {
+    version: "0.3.6",
+    channel: "stable",
+    platform: "win32",
+    keys,
+    clock: () => now,
+    transport: async () => ({ status: 200, wire: current }),
+  };
+  let service = noticeCenter(dir, options);
+  const refresh = async () => {
+    now += 4000;
+    service.command({ op: "refresh" }, []);
+    return settled(service);
+  };
+  try {
+    assert.equal((await settled(service)).remote[0].revision, 1);
+    service.command({ op: "markRead", id: "issue-one", revision: 1 }, []);
+    current = wire(fixture(2, { status: "withdrawn" }));
+    assert.equal((await refresh()).remote.length, 0);
+    now = begin + 86400_000 + 4000;
+    const omitted = {
+      ...fixture(3),
+      issuedAt: stamp(now),
+      validUntil: stamp(now + 86400_000),
+      notices: [],
+    };
+    current = wire(omitted);
+    assert.equal((await refresh()).status, "fresh");
+    service.close();
+    service = noticeCenter(dir, options);
+    assert.equal((await settled(service)).remote.length, 0);
+    const reused: NoticeFeed = {
+      ...omitted,
+      generation: 4,
+      issuedAt: stamp(now),
+      notices: [
+        {
+          ...fixture(1).notices[0],
+          publishedAt: stamp(now),
+          expiresAt: stamp(now + 86400_000),
+        },
+      ],
+    };
+    current = wire(reused);
+    const rejected = await refresh();
+    assert.equal(rejected.status, "rejected");
+    assert.equal(rejected.remote.length, 0);
+    const newId = {
+      ...reused,
+      notices: [{ ...reused.notices[0], id: "genuinely-new" }],
+    };
+    current = wire(newId);
+    assert.equal((await refresh()).remote[0].read, false);
   } finally {
     service.close();
     rmSync(dir, { recursive: true, force: true });

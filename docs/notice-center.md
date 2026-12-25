@@ -8,7 +8,7 @@ The bell never opens itself, steals focus, emits sound or blocks solve. Importan
 
 ## Trust and publication boundary
 
-**Production key provisioning and live publication are deliberately not performed in this branch.** `runtime/notices.ts:productionNoticeKeys` begins empty: the bell shows local tasks and “remote announcements are not configured”, with zero remote requests. To enable production, review a dedicated RSA public key (>=3072 bits) in that pinned map, release the client, then deploy the signed feed to the official Pages path:
+**Production key provisioning and live publication are deliberately not performed in this branch. Production remote retrieval, signing, site publication and packaging with notice pins are hard-disabled until an independently verified deployed predecessor is available.** `runtime/notices.ts:productionNoticeKeys` begins empty: the bell shows local tasks and “remote announcements are not configured”, with zero remote requests. To enable production in a later reviewed change, establish an authenticated actual deployed predecessor and a lifetime ID ledger before relaxing the hard gate; editing the public-key map alone cannot activate it. Require a dedicated RSA public key (>=3072 bits), verify that its SPKI SHA-256 differs from the updater public key, then release the client and deploy the signed feed to the official Pages path:
 
     https://tyrant-yun.github.io/AskSolver/notices/v1/feed.json
 
@@ -16,14 +16,14 @@ Do not pin a URL-supplied key, embed an installer signing private key, or reuse 
 
 Feed source validation: `contracts/notices.ts` is strict. The envelope carries keyId, canonical compact JSON payload bytes and RSA-SHA256 signature, both base64. Signed bytes include the domain prefix `asksolver.notice/1\n<keyId>\n` before the UTF-8 payload. Use the authoring helper with a separately authorized signing environment; the private key arrives through stdin, never in the repository, manifest, web payload or normal CI logs. The command only produces a new local file; it does not upload anything.
 
-    node --import tsx scripts/sign-notices.ts source.json new-feed.json key-id [previous-feed.json]
+    node --import tsx scripts/sign-notices.ts --fixture source.json new-feed.json key-id [previous-feed.json]
 
-Initial feed generation must be 1; each later generation must be the preceding verified generation + 1. A changed notice needs increased revision. An active unexpired notice must be explicitly withdrawn (increase revision, change status) instead of disappearing. Retain withdrawn tombstones until their expiration. The public feed is a single atomic snapshot, not a chain of partially published objects.
+The local signing simulation requires initial generation 1; each later generation must be the preceding verified generation + 1. A manually provided prior file is NOT evidence of the actual deployed predecessor, so fixtures cannot be deployed through the production site gate. In production the future review must bind generation, digest and lifetime ID history to the real last deployed trusted object, deny a non-first generation reset, and cover publication out-of-band checks. A changed notice needs increased revision. An active unexpired notice must be explicitly withdrawn (increase revision, change status) instead of disappearing. Retain withdrawn tombstones until their expiration. Never reuse an ID. Clients retain a bounded cumulative ID ledger (4000 IDs, reject on saturation instead of pruning), so a previously seen ID that disappears cannot later reappear even with a new revision. Clients that missed all intermediate generations cannot infer IDs they never saw; that is why the actual deployed lifetime history is a required publication invariant, not a client substitute. The public feed is a single atomic snapshot, not a chain of partially published objects.
 
 Publication review:
 1. Check scope (affected version interval, channels, platforms) and both translations. No API keys or private study data. No arbitrary URLs, Markdown/HTML, executable instructions or remotely configurable action.
 2. Review exact signed generation, revision, lifetime and transport bytes in a fixture. The signed payload includes issuedAt and validUntil; maximum lifetime is fourteen days, publication team must refresh the feed before expiry even if there are no new notices.
-3. Stage the envelope at `site/notices/v1/feed.json` and run `node --import tsx scripts/verify-notices.ts site/notices/v1/feed.json` before deployment. The ordinary static-site gate also verifies any feed present, but permits an expired, signed historical feed so the recovery website can still be updated during an incident. Deploy the single envelope file to the fixed official URL only after approval; verify HTTP response, signature, generation and user-visible text. Publishing a new feed never downloads an update.
+3. **Future production workflow only, blocked in this branch:** stage the envelope at `site/notices/v1/feed.json` and run `node --import tsx scripts/verify-notices.ts site/notices/v1/feed.json` before deployment. The ordinary static-site gate refuses any feed while production publication is disabled. After the required deployment proof is implemented, expiry handling may permit an unchanged expired, signed history while the independent recovery website is maintained. Deploy the single envelope file to the fixed official URL only after approval; verify HTTP response, signature, generation and user-visible text. Publishing a new feed never downloads an update.
 4. If a notice is wrong, publish a higher signed generation with a higher revised or withdrawn item. Restoring an earlier file is not rollback; clients reject it. Preserve the stable known-issues guide independently.
 
 ## Local persistence and network behavior
@@ -54,5 +54,7 @@ The browser harness serves the actual built ProductShell from isolated local run
 The native exact-URL dispatch test can be run with the pinned WebView2 SDK:
 
     ./desktop/test-official-site.ps1 -WebViewFiles <pinned-sdk>
+
+For a clean committed candidate, use `ASKSOLVER_NATIVE_NOTICE_PROBE=1` and the existing `-Click` probe to exercise the actual bilingual footer in WebView2. It intercepts native handoff for evidence and will not open the system browser.
 
 Production private key / public feed deployment, packaged full upgrade/restart, and a genuine running CPU or GPU solve during notice arrival remain release-acceptance boundaries. No new package dependencies.
