@@ -13,6 +13,7 @@ import {
   independentRankSeven,
 } from "../../runtime/engines/independent-hand-rank.mjs";
 import { bindEvidence } from "../../runtime/research/evidence.ts";
+import { projectPublicEvidence } from "../../runtime/research/evidence-projection.ts";
 import {
   wireBreakdown,
   compactCoachView,
@@ -60,6 +61,7 @@ function fixture(
     | "bad-mass"
     | "sparse"
     | "cancel"
+    | "multi-size"
     | "deferred" = "normal",
 ) {
   let permitted = true;
@@ -102,8 +104,8 @@ function fixture(
       ev: 1,
       eq: 0.5,
       eqr: null,
-      strategy: reach > 0 ? [1 - bet, bet] : null,
-      actionEv: reach > 0 ? [1.25, 1.1] : null,
+      strategy: reach > 0 ? (mode === "multi-size" ? [1 - bet, bet, 0] : [1 - bet, bet]) : null,
+      actionEv: reach > 0 ? (mode === "multi-size" ? [1.25, 1.1, null] : [1.25, 1.1]) : null,
       bestEvBb: null,
       actionLossBb: null,
       strategyLossBb: null,
@@ -136,7 +138,7 @@ function fixture(
       total = rows.reduce((s, r) => s + r.jointMass, 0),
       actions = child
         ? ["fold", "call", "raise-to:300"]
-        : ["check", "bet-to:66"];
+        : (mode === "multi-size" ? ["check", "bet-to:66", "bet-to:120"] : ["check", "bet-to:66"]);
     const n: StudyNode = {
       gameId,
       path: child ? [1] : [],
@@ -468,7 +470,7 @@ async function agentRun(
         turn: randomUUID(),
         uiLocale: "en",
         focus,
-        question: "Would 88 get calls from worse hands if I bet here?",
+        question: "Would 8h8d get calls from worse hands if I bet here?",
         history,
         ...(route === "explicit-selection"
           ? { selection: { seat: 0, combo: "8h8d" } }
@@ -532,7 +534,13 @@ test("real embedded model-tool route returns typed compact receipt and no arbitr
     );
   }
   const legacy = await agentRun("legacy");
-  assert.equal(legacy.sent.length, 3);
+  assert.equal(legacy.sent.length, 4);
+  assert.equal(legacy.result.trace.budget.status, "partial");
+  assert(
+    legacy.result.trace.budget.missingEvidence.includes(
+      "ACTION_RESPONSE_MISSING",
+    ),
+  );
   console.log(
     "response-wire-fixture",
     JSON.stringify({
@@ -730,3 +738,368 @@ test("unsent reversible semantic wire projections measure actual captured bytes 
     }),
   );
 });
+
+// Keep the real embedded HTTP/service and provider request serialization; only
+// redirect the mock provider transport to our loopback fixture, never external.
+async function runCoachWire(
+  forceFull: boolean,
+  task:
+    | "value"
+    | "decision"
+    | "omitted"
+    | "expanded-cross"
+    | "expanded-preview"
+    | "missing"
+    | "wrong-target"
+    | "unrelated"
+    | "multi-size",
+) {
+  const { embeddedAgent } = await import("../../runtime/research/embedded.ts");
+  const { runAgent } = await import("../../runtime/research/agent-engine.ts");
+  const f = fixture(task === "multi-size" ? "multi-size" : "normal"),
+    sent: any[] = [];
+  const provider = createServer(async (req, res) => {
+    let raw = "";
+    for await (const b of req) raw += b.toString();
+    const body = JSON.parse(raw);
+    sent.push(body);
+    assert.equal(wireBreakdown(body).totalBytes, Buffer.byteLength(raw));
+    const n = sent.length;
+    let calls: any[] = [];
+    if (task === "value" && n === 1)
+      calls = [tool("action_response", q, "value")];
+    if (task === "decision" && n === 1)
+      calls = [
+        tool(
+          "range_analyze",
+          {
+            studyId,
+            path: [],
+            seat: 0,
+            groups: [
+              {
+                id: "pair",
+                filter: { allOf: [{ kind: "hand-class", hands: ["88"] }] },
+              },
+            ],
+            sampleLimit: 2,
+          },
+          "class",
+        ),
+      ];
+    if ((task === "omitted" && n === 1) || (task === "expanded-cross" && n < 3))
+      calls = [
+        tool(
+          "node_compare",
+          { studyId, path: [], otherStudyId: "f".repeat(64), otherPath: [] },
+          n === 1 ? "not-offered" : "expanded-outside",
+        ),
+      ];
+    if(task === "expanded-preview" && n < 3) calls=[tool("study_list",{},n===1?"not-offered":"expanded-list")];
+    if (task === "wrong-target" && n === 1)
+      calls = [
+        tool(
+          "action_response",
+          { ...q, target: { kind: "combo", combo: "AhAd" } },
+          "wrong",
+        ),
+      ];
+    if (task === "multi-size" && n === 1)
+      calls = [tool("action_response", q, "value")];
+    res.writeHead(200, { "content-type": "application/json" });
+    res.end(
+      JSON.stringify({
+        choices: [
+          {
+            finish_reason: calls.length ? "tool_calls" : "stop",
+            message: calls.length
+              ? { content: null, tool_calls: calls }
+              : {
+                  content:
+                    "The archived result is an observation, not a new equilibrium.",
+                },
+          },
+        ],
+        usage: { prompt_tokens: 100, completion_tokens: 10 },
+      }),
+    );
+  });
+  const endpoint = (await listen(provider)) + "/chat/completions";
+  const engine: typeof runAgent = (...args) => {
+    args[4] = async (url, init) => {
+      assert.match(String(url), /^https:\/\/api\.deepseek\.com\//);
+      return fetch(endpoint, init);
+    };
+    args[17] = forceFull;
+    return runAgent(...args);
+  };
+  const agent = embeddedAgent(f.service.call, () => true, engine);
+  const host = createServer(async (req, res) => {
+    let raw = "";
+    for await (const b of req) raw += b.toString();
+    await agent.serve(JSON.parse(raw), res);
+  });
+  const url = await listen(host);
+  const question =
+    task === "decision" || task === "omitted" || task === "expanded-cross" || task === "expanded-preview"
+      ? "Why does 88 check here?"
+      : task === "unrelated"
+        ? "Change the opponent range and solve a new tree."
+        : task === "multi-size"
+          ? "Would 8h8d get calls from worse hands here at each legal bet size?"
+          : "Would 8h8d get calls from worse hands if I bet here?";
+  try {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        turn: randomUUID(),
+        uiLocale: "en",
+        focus,
+        question,
+        history: [],
+        config: {
+          provider: "deepseek",
+          key: "public-test-only",
+          model: "deepseek-v4-flash",
+          reasoning: "none",
+          researchBudget: "standard",
+        },
+      }),
+    });
+    const events = (await response.text())
+      .trim()
+      .split("\n")
+      .map((x) => JSON.parse(x));
+    const done = events.at(-1);
+    assert.equal(done.type, "done", JSON.stringify(done));
+    return {
+      result: done.result,
+      sent,
+      reads: f.reads,
+      bins: sent.map(wireBreakdown),
+    };
+  } finally {
+    agent.close();
+    await close(host);
+    await close(provider);
+    await f.service.close();
+  }
+}
+function toolData(run: Awaited<ReturnType<typeof runCoachWire>>, id: string) {
+  const m = run.sent
+    .flatMap((b) => b.messages ?? [])
+    .find((m: any) => m.role === "tool" && m.tool_call_id === id);
+  assert(m);
+  return JSON.parse(m.content);
+}
+function expandColumns(v: any) {
+  const { modelProjection, ...other } = v;
+  assert.equal(modelProjection.format, "action-response-columns/1");
+  assert.equal(modelProjection.complete, true);
+  const restore = (totals: any, rows: any[]) => ({
+    ...totals,
+    actions: rows.map((row, i) => ({
+      action: modelProjection.actionOrder[i],
+      kind: modelProjection.kinds[i],
+      mass: row[0],
+      shareOfExpectedCompatibleMass: row[1],
+      made: ["worse", "tie", "better"].map((relation, j) => ({
+        relation,
+        mass: row[2 + j * 2],
+        shareWithinAction: row[3 + j * 2],
+      })),
+    })),
+  });
+  return actionResponseResult.parse({
+    ...other,
+    parentConditional: restore(
+      other.parentConditional,
+      modelProjection.parentRows,
+    ),
+    actualSelectedBet: restore(
+      other.actualSelectedBet,
+      modelProjection.actualRows,
+    ),
+  });
+}
+function sumBytes(r: Awaited<ReturnType<typeof runCoachWire>>) {
+  return r.bins.reduce((s, b) => s + b.totalBytes, 0);
+}
+
+test("same complete user value-target task: actual optimized DeepSeek wire vs full schema with identical evidence and model rounds", async () => {
+  const full = await runCoachWire(true, "value"),
+    opt = await runCoachWire(false, "value");
+  assert.equal(full.sent.length, 2);
+  assert.equal(opt.sent.length, 2);
+  assert.equal(full.reads.length, opt.reads.length);
+  assert.equal(full.result.trace.budget.status, "complete");
+  assert.equal(opt.result.trace.budget.status, "complete");
+  assert(opt.sent[0].tools.length < full.sent[0].tools.length);
+  assert.deepEqual(
+    full.result.trace.events.map((e: any) => [
+      e.operation,
+      e.status,
+      e.operation === "view.current" ? e.references : e.receiptSha256,
+    ]),
+    opt.result.trace.events.map((e: any) => [
+      e.operation,
+      e.status,
+      e.operation === "view.current" ? e.references : e.receiptSha256,
+    ]),
+  );
+  const fullView = full.sent[0].messages
+      .filter((m: any) => m.role === "user")
+      .map((m: any) => {
+        try {
+          return JSON.parse(m.content);
+        } catch {
+          return null;
+        }
+      })
+      .find((m: any) => m?.evidence),
+    optView = opt.sent[0].messages
+      .filter((m: any) => m.role === "user")
+      .map((m: any) => {
+        try {
+          return JSON.parse(m.content);
+        } catch {
+          return null;
+        }
+      })
+      .find((m: any) => m?.evidence);
+  assert.deepEqual(
+    fullView.evidence.node.harnessIdentity,
+    optView.evidence.node.harnessIdentity,
+  );
+  const a = actionResponseResult.parse(toolData(full, "value").data),
+    b = expandColumns(toolData(opt, "value").data);
+  assert.deepEqual(a, b);
+  assert(sumBytes(opt) < sumBytes(full));
+  console.log(
+    "live-wire-value",
+    JSON.stringify({
+      full: full.bins,
+      opt: opt.bins,
+      reads: opt.reads.length,
+      rounds: opt.sent.length,
+      coverage: opt.result.trace.budget.status,
+    }),
+  );
+});
+test("ordinary why-check task selects semantic range evidence, not an unnecessary response or lineage read", async () => {
+  const full = await runCoachWire(true, "decision"),
+    opt = await runCoachWire(false, "decision");
+  assert.equal(full.sent.length, 2);
+  assert.equal(opt.sent.length, 2);
+  assert.equal(full.reads.length, opt.reads.length);
+  assert.equal(full.result.trace.budget.status, "complete");
+  assert.equal(opt.result.trace.budget.status, "complete");
+  assert.deepEqual(
+    full.result.trace.events.map((e: any) => [
+      e.operation,
+      e.status,
+      e.operation === "view.current" ? e.references : e.receiptSha256,
+    ]),
+    opt.result.trace.events.map((e: any) => [
+      e.operation,
+      e.status,
+      e.operation === "view.current" ? e.references : e.receiptSha256,
+    ]),
+  );
+  assert.deepEqual(toolData(full, "class"), toolData(opt, "class"));
+  assert.equal(
+    opt.result.trace.events.filter((e: any) =>
+      ["action.response", "range.lineage"].includes(e.operation),
+    ).length,
+    0,
+  );
+  assert(sumBytes(opt) < sumBytes(full));
+  console.log(
+    "live-wire-decision",
+    JSON.stringify({
+      full: full.bins,
+      opt: opt.bins,
+      reads: opt.reads.length,
+      rounds: opt.sent.length,
+      coverage: opt.result.trace.budget.status,
+    }),
+  );
+});
+test("negative controls: omitted tool expands only next request; missing/wrong target normal stop never becomes complete; unrelated request falls back", async () => {
+  const omitted = await runCoachWire(false, "omitted");
+  assert.equal(omitted.sent.length, 2);
+  assert(omitted.sent[1].tools.length > omitted.sent[0].tools.length);
+  assert.equal(toolData(omitted, "not-offered").code, "TOOL_CATALOG_EXPANDED");
+  assert.equal(omitted.reads.length, 1);
+  for(const [task,id] of [["expanded-cross","expanded-outside"],["expanded-preview","expanded-list"]] as const){
+    const scoped=await runCoachWire(false,task);
+    assert.equal(scoped.sent.length,3);
+    assert.equal(scoped.reads.length,1);
+    assert.equal(toolData(scoped,"not-offered").code,"TOOL_CATALOG_EXPANDED");
+    assert.equal(toolData(scoped,id).code,"INFORMATION_RESTRICTED");
+  }
+  const multi=await runCoachWire(false,"multi-size");
+  assert.equal(multi.sent.length,3);
+  assert.equal(multi.reads.length,3);
+  assert.equal(multi.result.trace.budget.status,"partial");
+  assert(multi.result.trace.budget.missingEvidence.includes("ACTION_RESPONSE_MISSING"));
+  const missing = await runCoachWire(false, "missing");
+  assert.equal(missing.sent.length, 2);
+  assert.equal(missing.reads.length, 1);
+  assert.equal(missing.result.trace.budget.status, "partial");
+  assert(
+    missing.result.trace.budget.missingEvidence.includes(
+      "ACTION_RESPONSE_MISSING",
+    ),
+  );
+  assert.match(missing.result.answer, /Evidence limitation/);
+  const wrong = await runCoachWire(false, "wrong-target");
+  assert.equal(wrong.sent.length, 2);
+  assert.equal(wrong.result.trace.budget.status, "partial");
+  assert(
+    wrong.result.trace.budget.missingEvidence.includes(
+      "ACTION_RESPONSE_TARGET_MISMATCH",
+    ),
+  );
+  const unrelated = await runCoachWire(false, "unrelated"),
+    full = await runCoachWire(true, "unrelated");
+  assert.deepEqual(unrelated.sent[0].tools, full.sent[0].tools);
+  assert.equal(unrelated.reads.length, 1);
+  assert.equal(unrelated.sent.length, 1);
+  console.log(
+    "live-wire-negative",
+    JSON.stringify({
+      missing: {
+        rounds: missing.sent.length,
+        reads: missing.reads.length,
+        missing: missing.result.trace.budget.missingEvidence,
+      },
+      wrong: {
+        rounds: wrong.sent.length,
+        missing: wrong.result.trace.budget.missingEvidence,
+      },
+      omitted: {
+        rounds: omitted.sent.length,
+        readCount: omitted.reads.length,
+        catalog: [omitted.sent[0].tools.length, omitted.sent[1].tools.length],
+      },
+      fallbackTools: unrelated.sent[0].tools.length,
+    }),
+  );
+});
+
+ test("bounded typed action-response projection preserves exact identity and denominators or visibly omits action rows",async()=>{
+ const {r}=await direct("normal");
+ const original={ok:true,data:r};
+ const compact=projectPublicEvidence(original,{compactActionResponse:true,maxBytes:48000});
+ const full=projectPublicEvidence(original,{maxBytes:48000});
+ assert.equal(compact.complete,true);assert.equal(full.complete,true);
+ assert.deepEqual(expandColumns((compact.data as any).data),(full.data as any).data);
+ const tight=projectPublicEvidence(original,{compactActionResponse:true,maxBytes:256});
+ assert.equal(tight.complete,false);assert.equal((tight.data as any).truncated,true);
+ assert(tight.projectedBytes<=256);
+ const invalid=structuredClone(original);(invalid.data as any).parentConditional.expectedCompatibleMass=-1;
+ const rejected=projectPublicEvidence(invalid,{compactActionResponse:true,maxBytes:48000});
+ assert.equal(rejected.complete,false);assert.equal((rejected.data as any).reason,"invalid-shape");
+ });

@@ -42,6 +42,7 @@ import {
 import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
+import { coachReadIntent } from "./coach-wire-catalog.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -586,6 +587,8 @@ export function embeddedAgent(
         presentationEvidence: initialOffers,
       };
 
+    // Catalog discovery restores schemas, never expands this question’s authorized subject.
+    const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
     const executeTool = async (
       name: ResearchOperation,
       input: unknown,
@@ -614,6 +617,12 @@ export function embeddedAgent(
         ].includes(name)
       )
         return failure("提交只能在桌面确认卡上完成");
+      if(coachStudy){
+        const scope=valid.data as {studyId?:string;otherStudyId?:string};
+        if(["study.list","range.preview","solve.preview","constraint.preview","job.get","job.list","job.cancel"].includes(name)||
+          local.focus?.studyId!==coachStudy||[scope.studyId,scope.otherStudyId].some(id=>id!==undefined&&id!==coachStudy))
+          return failure("This current-node coaching request permits read-only evidence in the authenticated study; ask separately to change research scope.");
+      }
       if(name==="action.response"){
         const qAction=operations["action.response"].parse(valid.data);
         if(!local.focus||qAction.studyId!==local.focus.studyId||hash(qAction.path)!==hash(local.focus.path))return failure("Action-response evidence is restricted to the authenticated current parent.");

@@ -26,6 +26,7 @@ import { presentationInstructions } from "./agent-presentation.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import { lineagePrefetch } from "./range-lineage.ts";
 import {lineAttributionIntent,lineAttributionPlan,lineAttributionReceipt,lineAttributionMissingText,attributionGuidance} from "./line-attribution.ts";
+import {actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./action-coach-coverage.ts";
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
@@ -284,15 +285,19 @@ export async function runAgent(
   replayGuard?:(name:ResearchOperation,input:unknown,result:ResearchReply)=>Promise<boolean>,
   authorize?:()=>void,
   researchSubject:ResearchSubject={kind:"none"},
+  forceFullCoachWire=false,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const projectionBudget=contextProjectionBudget({maxProviderInputBytes:320000,maxTurnProviderInputBytes:2*1024*1024});
-  const project=(data:unknown)=>projectionBudget.project(data).data;
+
   // Native deferred schemas differ by provider. Only DeepSeek Chat is
   // enabled here, via its documented replacement tool array on each request.
   // Recovery and job review preserve their existing authorization scopes.
   const catalog=createCoachWireCatalog(q,evidence,tools,
-    effectiveConfig.provider!=="deepseek"||!!q.resultJobId||!!lifecycle?.recovery);
+    forceFullCoachWire||effectiveConfig.provider!=="deepseek"||!!q.resultJobId||!!lifecycle?.recovery);
+  const compactResponse=catalog.mode==="verified-decision-coach"||catalog.mode==="verified-line-coach";
+  const projectResult=(data:unknown)=>projectionBudget.project(data,{compactActionResponse:compactResponse});
+  const project=(data:unknown)=>projectResult(data).data;
   const coachGuidance=researchSubject.kind==="resolved"
     ?coachEvidenceGuidance({kind:researchSubject.metric.kind,source:"current"}):undefined;
   const knowledge = knowledgeContext(q.question, {
@@ -471,8 +476,26 @@ export async function runAgent(
     }
     return missing;
   }
+  const responseNeed=actionCoachNeed(q,evidence);
+  const responseProofs=new Map<string,string|undefined>();
+  let responseAttempted=false,responseReminded=false,responseMismatch=false;
+  const responseMissing=():string[]=>{
+    if(!responseNeed)return [];
+    if(!responseNeed.actions.length)return ["ACTION_RESPONSE_NO_LEGAL_BET"];
+    const missing=responseNeed.actions.map(a=>responseProofs.has(a)?responseProofs.get(a):"ACTION_RESPONSE_MISSING");
+    if(!responseNeed.all&&missing.some(x=>x===undefined))return [];
+    const failures=[...new Set(missing.filter((code):code is string=>!!code))];
+    if(responseMismatch&&!responseProofs.size)return ["ACTION_RESPONSE_TARGET_MISMATCH"];
+    return failures;
+  };
+  const responseRequirement=()=>responseNeed?{target:responseNeed.target,legalBetActions:responseNeed.actions,allRequestedSizes:responseNeed.all,actualPathRequested:responseNeed.actual,unreadBetActions:responseNeed.actions.filter(a=>!responseProofs.has(a)),missing:responseMissing(),instruction:"Read action_response for the requested hand-conditioned value target at a relevant recorded legal size; do not invent a size or treat parent-conditional response as the actual bet range. If the question requires all sizes, compare the recorded legal sizes only. If necessary clarify the size; never run a new solve."}:undefined;
+  function noteResponseMissing(){
+    const missing=responseMissing();if(missing.length){for(const code of missing){budget.noteMissing(code);lifecycle?.noteMissing(code);}budget.markIncomplete();}
+    return missing;
+  }
+  function finalEvidenceLimit(){return [lineAttributionMissingText(q.uiLocale,noteLineMissing()),actionCoachGapText(noteResponseMissing(),q.uiLocale)].filter(Boolean).join("\n\n");}
   function boundedLineFallback(why: Parameters<TurnBudget["fallback"]>[0]) {
-    const text = budget.fallback(why), limit = lineAttributionMissingText(q.uiLocale, noteLineMissing());
+    const text = budget.fallback(why), limit = finalEvidenceLimit();
     return limit ? limit + "\n\n" + text : text;
   }
   let activeRequest: ReturnType<TurnLatency["beginProvider"]> | undefined;
@@ -577,13 +600,14 @@ export async function runAgent(
         ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
         ...(lineRequired?{lineAttribution:linePayload()}:{}),
+        ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
         question: q.question,
         selection: q.selection,
         ...(intentPayload?{researchIntent:intentPayload}:{}),
         ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
         ...(catalog.notice?{toolCatalog:catalog.notice}:{}),
         ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-        evidence: catalog.mode==="verified-group-coach"||linePlan?compactCoachView(project(evidence)):project(evidence),
+        evidence: catalog.mode!=="full"||linePlan?compactCoachView(project(evidence)):project(evidence),
         ...(prefetched ? { prefetchedComparison: prefetched } : {}),
         localTheory: knowledge.payload(),
         ...(knowledge.optedOut
@@ -607,8 +631,9 @@ export async function runAgent(
           ...(intentPayload?{researchIntent:intentPayload}:{}),
           ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
           ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:[...new Set([...(lifecycle?.missing??[]),...lineMissing()])],
+          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:[...new Set([...(lifecycle?.missing??[]),...lineMissing(),...responseMissing()])],
           ...(lineRequired?{lineAttribution:linePayload()}:{}),
+        ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
           localTheory:knowledge.payload(),
           instruction:"Answer once, directly, with concise public reasoning and a visible conclusion. No tools, no new actions, no invented numbers. Use only verified public evidence for this node. If evidence is unavailable, give qualified general theory or ask a focused clarification; never present unverified numbers, comparisons or execution as facts. Distinguish unavailable from zero.",
         }),
@@ -865,6 +890,12 @@ export async function runAgent(
           // One bounded local recovery followed by at most one fresh, tools-free final response.
           if((attempted||lineMoved)&&budget.canSynthesize()&&freshFinal("answer"))continue;
         }
+        if(responseNeed&&responseMissing().length&&(!responseAttempted||responseNeed.all&&responseProofs.size>0&&responseNeed.actions.some(a=>!responseProofs.has(a)))&&!responseReminded&&!budget.synthesis&&!budget.reason()&&responseNeed.actions.length&&(!isDeepSeekThinking(effectiveConfig)||message.reasoning_content!=null)){
+          responseReminded=true;
+          if(isDeepSeekThinking(effectiveConfig)||message.continuation)messages.push(...continueModel(effectiveConfig,message));
+          messages.push({role:"user",content:JSON.stringify({actionResponseRequirement:responseRequirement(),reminder:"The requested hand-conditioned value-target evidence is missing. Use the advertised action_response only for the relevant recorded legal size and physical target; if the size is ambiguous, clarify rather than claim a numeric cause. Answer once with any remaining limitation."})});
+          continue;
+        }
         const readParts = parts.size > 0,
           readCombo = reads.size > 0;
         const displayed = readParts
@@ -901,7 +932,7 @@ export async function runAgent(
         }
         const fullAnswer=wantsDisplay && readCombo && !displayed
           ? "本轮未确认展示目标手牌。\n" + answer : answer;
-        const lineLimit=lineAttributionMissingText(q.uiLocale,noteLineMissing());
+        const lineLimit=finalEvidenceLimit();
         return knowledge.disclose(lineLimit?lineLimit+"\n\n"+fullAnswer:fullAnswer,()=>budget.markIncomplete("public-text-limit"));
       }
       if(!budget.countToolRound()){
@@ -1060,12 +1091,18 @@ export async function runAgent(
               .safeParse(result.data);
             shownKey = shown.success ? identity(shown.data.evidence) : "";
             shownPanel = shown.success ? shown.data.panel : "";
+            if(compactResponse&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==q.focus?.studyId||JSON.stringify(at.data.path)!==JSON.stringify(q.focus?.path))catalog.expand();}
             if(linePlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==linePlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(linePlan.identity.path))lineMoved=true;}
           }
         }
         activeToolEnd?.(result.ok ? "ok" : "error");
         activeToolEnd = undefined;
-        const projected=project(result);
+        const projection=projectResult(result);
+        const projected=projection.data;
+        if(responseNeed&&primary==="action.response"&&(result.ok||result.code!=="TOOL_CATALOG_EXPANDED")){
+          responseAttempted=true;
+          try{const input=operations["action.response"].parse(JSON.parse(call.function.arguments));const check=checkActionCoachReceipt(responseNeed,input,result,projection.complete);if(check.matches){if(!responseProofs.has(input.action)||!check.code)responseProofs.set(input.action,check.code);}else responseMismatch=true;}catch{responseMismatch=true;}
+        }
         if(result.ok)try{retain(call.function.name,JSON.parse(call.function.arguments),result,projected);}catch{/* malformed arguments never seed recovery */}
         const payload = JSON.stringify(projected);
         messages.push({
@@ -1136,7 +1173,7 @@ export async function runAgent(
     if (error instanceof AgentError) throw error;
     throw Error("模型超时、连接失败或返回格式异常，请检查网络和工具调用支持。");
   } finally {
-    if(!signal.aborted)noteLineMissing();
+    if(!signal.aborted){noteLineMissing();noteResponseMissing();}
     lifecycle?.setBudget(budget.receipt());
     const infra=projectionBudget.snapshot();
     latency?.recordInfra(infra);

@@ -491,3 +491,113 @@ test("recorded aggregate fold cannot be attributed to un-reconciled class freque
   assert.match(r.result.answer, /fold composition could not be reconciled/);
   assert.equal(r.requests.length, 1);
 });
+
+test("same complete real line-attribution task: optimized DeepSeek catalog vs full, no extra reads or missing evidence", async () => {
+  const { embeddedAgent } = await import("../../runtime/research/embedded.ts"),
+    { runAgent } = await import("../../runtime/research/agent-engine.ts"),
+    { wireBreakdown } = await import(
+      "../../runtime/research/coach-wire-catalog.ts"
+    );
+  async function runOne(full: boolean) {
+    const { service, calls } = fixture("complete"),
+      sent: any[] = [];
+    const provider = createServer(async (req, res) => {
+      let raw = "";
+      for await (const b of req) raw += b.toString();
+      const body = JSON.parse(raw);
+      sent.push(body);
+      assert.equal(wireBreakdown(body).totalBytes, Buffer.byteLength(raw));
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(
+        JSON.stringify({
+          choices: [
+            {
+              finish_reason: "stop",
+              message: {
+                content:
+                  "Both seats' stored range history is observed; causes are qualified.",
+              },
+            },
+          ],
+          usage: { prompt_tokens: 100, completion_tokens: 10 },
+        }),
+      );
+    });
+    const endpoint = (await listen(provider)) + "/chat/completions";
+    const engine: typeof runAgent = (...args) => {
+      args[4] = async (url, init) => {
+        assert.match(String(url), /^https:\/\/api\.deepseek\.com\//);
+        return fetch(endpoint, init);
+      };
+      args[17] = full;
+      return runAgent(...args);
+    };
+    const agent = embeddedAgent(service.call, () => true, engine);
+    const host = createServer(async (req, res) => {
+      let raw = "";
+      for await (const c of req) raw += c.toString();
+      await agent.serve(JSON.parse(raw), res);
+    });
+    const url = await listen(host);
+    try {
+      const response = await fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          turn: randomUUID(),
+          uiLocale: "en",
+          focus,
+          question: english,
+          history: [],
+          config: {
+            provider: "deepseek",
+            key: "public-test-only",
+            model: "deepseek-v4-flash",
+            reasoning: "none",
+            researchBudget: "standard",
+          },
+        }),
+      });
+      const done = (await response.text())
+        .trim()
+        .split("\n")
+        .map((x) => JSON.parse(x))
+        .at(-1);
+      assert.equal(done.type, "done", JSON.stringify(done));
+      return { r: done.result, sent, calls, bins: sent.map(wireBreakdown) };
+    } finally {
+      agent.close();
+      await close(host);
+      await close(provider);
+      await service.close();
+    }
+  }
+  const full = await runOne(true),
+    opt = await runOne(false);
+  assert.equal(full.sent.length, 1);
+  assert.equal(opt.sent.length, 1);
+  assert.equal(full.calls.length, opt.calls.length);
+  assert.equal(full.r.trace.budget.status, "complete");
+  assert.equal(opt.r.trace.budget.status, "complete");
+  assert.deepEqual(payload(full.sent[0]), payload(opt.sent[0]));
+  assert.deepEqual(
+    full.r.trace.events
+      .filter((e: any) => e.operation === "range.lineage")
+      .map((e: any) => e.receiptSha256),
+    opt.r.trace.events
+      .filter((e: any) => e.operation === "range.lineage")
+      .map((e: any) => e.receiptSha256),
+  );
+  assert(opt.sent[0].tools.length < full.sent[0].tools.length);
+  assert(opt.bins[0].totalBytes < full.bins[0].totalBytes);
+  console.log(
+    "live-wire-line",
+    JSON.stringify({
+      full: full.bins,
+      opt: opt.bins,
+      reads: opt.calls.length,
+      rounds: opt.sent.length,
+      coverage: opt.r.trace.budget.status,
+    }),
+  );
+});
