@@ -13,8 +13,12 @@ import {
   openSync,
   readSync,
   closeSync,
+  fsyncSync,
+  linkSync,
+  unlinkSync,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { workbenchQuality } from "../../contracts/study-quality.ts";
@@ -37,15 +41,33 @@ const fail = (message: string): never => {
 export function json(file: string) {
   return JSON.parse(readFileSync(file, "utf8"));
 }
-export function write(file: string, obj: unknown) {
-  const tmp = file + "." + randomUUID() + ".tmp";
-  try {
-    writeFileSync(tmp, JSON.stringify(obj), { flag: "wx" });
-    renameSync(tmp, file);
-  } finally {
-    rmSync(tmp, { force: true });
+/** Flush file data before atomic replacement. Node cannot portably fsync an
+ * open directory on Windows; file durability is not a power-loss proof of
+ * namespace persistence there. POSIX directory flush failures propagate. */
+function syncDirectory(path:string) {
+  if(process.platform==="win32")return;
+  const fd=openSync(path,"r");
+  try{fsyncSync(fd);}finally{closeSync(fd);}
+}
+function hasEntry(path:string){
+  try{lstatSync(path);return true;}catch(error){
+    if((error as NodeJS.ErrnoException).code==="ENOENT")return false;
+    throw error;
   }
 }
+function durableJson(file:string,obj:unknown,exclusive=false){
+  const tmp=file+"."+randomUUID()+".tmp";
+  try{
+    writeFileSync(tmp,JSON.stringify(obj),{flag:"wx",flush:true});
+    if(exclusive)linkSync(tmp,file); // no-clobber even if another writer wins the race
+    else{
+      if(hasEntry(file)&&!lstatSync(file).isFile())fail("研究记录路径无效");
+      renameSync(tmp,file);
+    }
+    syncDirectory(dirname(file));
+  }finally{rmSync(tmp,{force:true});}
+}
+export function write(file:string,obj:unknown){durableJson(file,obj);}
 export function folder(path: string) {
   mkdirSync(path, { recursive: true });
   if (!lstatSync(path).isDirectory()) fail("研究目录无效");
@@ -111,7 +133,9 @@ function sameBytes(a: string, b: string, size: number) {
   } finally { closeSync(left); }
 }
 
-export function managedStudies(data: string) {
+type PublicationCheckpoint="after-journal"|"after-archive"|"after-catalog"|"after-commit-marker";
+type PublicationOptions={checkpoint?:(phase:PublicationCheckpoint)=>void};
+export function managedStudies(data:string,options:PublicationOptions={}) {
   const home = folder(join(data, "research")),
     library = folder(join(home, "library"));
   const workspace = folder(join(home, "workspace"));
@@ -162,18 +186,14 @@ export function managedStudies(data: string) {
       return "";
     }
   };
-  const list = () => ({
-    revision,
-    home,
-    cap,
-    entries: [...records.values()]
-      .map((r) => ({
-        ...r,
-        path: position(r.receipt.manifestSha256),
-        available: status(r),
-      }))
-      .reverse(),
-  });
+  const list=()=>{
+    const unfinished=pendingKey();
+    return {revision,home,cap,entries:[...records.values()].map(r=>{
+      const pending=r.receipt.manifestSha256===unfinished;
+      return {...r,path:position(r.receipt.manifestSha256),available:status(r)&&!pending,
+        ...(pending?{publicationPending:true}:{})};
+    }).reverse()};
+  };
   function publish(
     temp: string,
     raw: unknown,
@@ -224,69 +244,141 @@ export function managedStudies(data: string) {
     }
     return receipt;
   }
-  // A verified Full file may outlive the process between rename and catalog
-  // replacement. Only resume the publication recorded by this library.
-  const pending = join(home, "gpu-publish.json");
-  const journal = z.object({
-    id: z.string().uuid(),
-    receipt: receiptSchema,
-    title: name,
+  // One durable write-ahead transaction owns the same-library publication.
+  // An interrupted process never promotes an archive on size or journal text
+  // alone. Recovery needs a trusted host's independent archive authentication.
+  const pending=join(home,"gpu-publish.json");
+  const journal=z.object({
+    format:z.literal("asksolver-publication/2").optional(),
+    id:z.string().uuid(),receipt:receiptSchema,title:name,
     identity:publicationIdentity.optional(),
+    committedIdentity:publicationIdentity.optional(),
   });
-  function resumePublication() {
-    const row = journal.parse(json(pending));
-    const key = row.receipt.manifestSha256;
-    const temp = join(library, row.id + ".rls");
-    const target = file(key);
-    if (existsSync(temp)) {
-      if(row.identity&&!samePublicationIdentity(temp,row.identity))fail("研究档已变化，需重新校验");
-      publish(temp, row.receipt, row.title, key);
-      rmSync(temp, { force: true });
-    } else {
-      // The catalog can contain an old row even when the corresponding file
-      // is missing. Do not discard the only recovery record in that case.
-      if (regular(target) !== row.receipt.archiveBytes || (row.identity&&!samePublicationIdentity(target,row.identity))) fail("研究档恢复失败");
-      const before = records.get(key);
-      if (before && before.receipt.archiveBytes !== row.receipt.archiveBytes) fail("研究档恢复失败");
-      if (!before) {
-        records.set(key, {
-          title: row.title,
-          created: new Date().toISOString(),
-          receipt: row.receipt,
-        });
-        try {
-          persist();
-        } catch (error) {
-          records.delete(key);
-          throw error;
-        }
-      }
+  type Journal=z.infer<typeof journal>;
+  let recovering=false;
+  function readJournal():Journal{
+    if(!lstatSync(pending).isFile())fail("研究登记恢复记录无效");
+    return journal.parse(json(pending));
+  }
+  function pendingKey(){
+    if(!hasEntry(pending))return undefined;
+    try{return readJournal().receipt.manifestSha256;}
+    catch{return undefined;} // unknown journal does not arbitrarily hide unrelated studies
+  }
+  function publicationPending(key:string){return pendingKey()===key;}
+  function requireIdentity(row:Journal):PublicationIdentity{
+    return row.identity??fail("旧研究登记缺少可信文件身份，需保留原档并人工重新校验");
+  }
+  function assertIdentity(path:string,identity:PublicationIdentity){
+    if(!samePublicationIdentity(path,identity))fail("研究档已变化，需重新校验");
+  }
+  function flushArchive(path:string,identity:PublicationIdentity){
+    assertIdentity(path,identity);
+    const fd=openSync(path,"r+");
+    try{fsyncSync(fd);}finally{closeSync(fd);}
+    assertIdentity(path,identity);
+  }
+  function pendingPublication(){
+    if(!hasEntry(pending))return undefined;
+    const row=readJournal(),identity=requireIdentity(row);
+    const temp=join(library,row.id+".rls"),target=file(row.receipt.manifestSha256);
+    const archive=row.committedIdentity?target:hasEntry(temp)?temp:target;
+    const expected=row.committedIdentity??identity;
+    assertIdentity(archive,expected);
+    if(regular(archive)!==row.receipt.archiveBytes)fail("研究档大小不符");
+    return {id:row.id,archive,manifestSha256:row.receipt.manifestSha256,receipt:row.receipt,identity:expected};
+  }
+  function assertCurrentJournal(row:Journal){
+    if(!isDeepStrictEqual(readJournal(),row))fail("研究档登记恢复证据已变化");
+  }
+  function finishPublication(row:Journal){
+    assertCurrentJournal(row);
+    const identity=requireIdentity(row),key=row.receipt.manifestSha256;
+    const temp=join(library,row.id+".rls"),target=file(key);
+    const before=records.get(key);
+    const hasTemp=hasEntry(temp);
+    if(hasTemp)flushArchive(temp,identity);
+    if(row.committedIdentity){
+      assertIdentity(target,row.committedIdentity);
+    }else if(hasEntry(target)){
+      // Before a crash, link may have succeeded already. A separately known
+      // registered duplicate is accepted only after exact bytes match.
+      const same=samePublicationIdentity(target,identity);
+      if(!same&&!(hasTemp&&before&&status(before)&&sameBytes(target,temp,row.receipt.archiveBytes)))
+        fail("研究档已存在或冲突，请保留原档");
+    }else{
+      if(!hasTemp)fail("研究档恢复失败，缺少原始档案");
+      // Atomic no-clobber publication. The hard link leaves the exact source
+      // present until catalog acknowledgement; unsupported filesystems fail
+      // closed rather than replacing a newly appeared target.
+      linkSync(temp,target);
+      syncDirectory(library);
     }
-    rmSync(pending);
-  }
-  if (existsSync(pending)) {
-    try {
-      resumePublication();
-    } catch (error) {
-      // Keep the journal for retry without taking unrelated archives offline.
-      console.warn("GPU Study publication still pending", error);
+    const targetIdentity=archivePublicationIdentity(target);
+    if(regular(target)!==row.receipt.archiveBytes)fail("研究档大小不符");
+    flushArchive(target,targetIdentity);
+    syncDirectory(library);
+    options.checkpoint?.("after-archive");
+    const entry:Entry=before
+      ? {...before,trash:false,receipt:row.receipt}
+      : {title:row.title,created:new Date().toISOString(),receipt:row.receipt};
+    records.set(key,entry);
+    try{
+      persist();
+      const onDisk=z.array(z.object({title:name,created:z.string(),trash:z.boolean().optional(),receipt:receiptSchema})).parse(json(catalog));
+      const matches=onDisk.filter(r=>r.receipt.manifestSha256===key);
+      if(matches.length!==1||!isDeepStrictEqual(matches[0],entry))
+        fail("研究档登记回读失败");
+    }catch(error){
+      if(before)records.set(key,before);else records.delete(key);
+      // Archive or catalog might have become visible. Never roll back the
+      // namespace blindly after a rename/flush failure; retain the journal.
+      throw error;
     }
+    options.checkpoint?.("after-catalog");
+    assertIdentity(target,targetIdentity);
+    assertCurrentJournal(row);
+    const committed=journal.parse({...row,format:"asksolver-publication/2",committedIdentity:targetIdentity});
+    durableJson(pending,committed);
+    options.checkpoint?.("after-commit-marker");
+    if(hasEntry(temp)){
+      assertIdentity(temp,identity); // only unlink our own file name/object
+      unlinkSync(temp);
+      syncDirectory(library);
+    }
+    assertIdentity(target,targetIdentity);
+    assertCurrentJournal(committed);
+    unlinkSync(pending);
+    syncDirectory(home);
+    return row.receipt;
+  }
+  async function recoverAuthenticatedPublication(authenticate:(p:NonNullable<ReturnType<typeof pendingPublication>>)=>Promise<PublicationIdentity>){
+    if(recovering)fail("研究档登记恢复正在运行");
+    const info=pendingPublication();
+    if(!info)return;
+    const raw=readFileSync(pending,"utf8"),row=journal.parse(JSON.parse(raw));
+    recovering=true;
+    try{
+      // authenticate must be a trusted host's actual full byte/semantic
+      // decoder plus root identity check, never a caller-supplied HTTP proof.
+      const verified=publicationIdentity.parse(await authenticate(info));
+      if(JSON.stringify(verified)!==JSON.stringify(info.identity)||
+         readFileSync(pending,"utf8")!==raw)fail("研究档登记恢复证据已变化");
+      assertIdentity(info.archive,verified);
+      return finishPublication(row);
+    }finally{recovering=false;}
   }
 
-  // Reads remain available, but no new expensive writer may be admitted
-  // behind an unresolved publication. Retry only the recorded transaction.
-  function ensureWritable() {
-    if (!existsSync(pending)) return;
-    try { resumePublication(); }
-    catch { fail("研究档登记恢复失败，请保留原档与恢复记录"); }
+  // Reads remain available; no new expensive writer can start behind an
+  // unresolved journal. The host must authenticate it before resuming.
+  function ensureWritable(){
+    if(hasEntry(pending)||recovering)fail("研究档登记恢复失败，请保留原档与恢复记录");
   }
-
-  function ownsPublication(id: string) {
-    if (!existsSync(pending)) return false;
-    try { return journal.parse(json(pending)).id === id; }
-    catch { return true; } // uncertain ownership: preserve, never discard
+  function ownsPublication(id:string){
+    if(!hasEntry(pending))return false;
+    try{return readJournal().id===id;}
+    catch{return true;} // uncertain ownership: preserve, never discard
   }
-
   function manage(r: {
     action: string;
     key?: unknown;
@@ -338,12 +430,24 @@ export function managedStudies(data: string) {
     publish,
     ensureWritable,
     ownsPublication,
-    publishGpu(id: string, raw: unknown, title: string, expectedIdentity?:PublicationIdentity) {
+    pendingPublication,
+    recoverAuthenticatedPublication,
+    publishGpu(id:string,raw:unknown,title:string,expectedIdentity?:PublicationIdentity){
       ensureWritable();
-      const identity=archivePublicationIdentity(join(library,z.string().uuid().parse(id)+".rls"));
+      const receipt=receiptSchema.parse(raw);
+      const temp=join(library,z.string().uuid().parse(id)+".rls");
+      // The strategy producer must bind the exact file observed during its
+      // actual readback. Old callers are kept only while their writers retire.
+      if(receipt.analysisProfile==="fixed-policy-lazy/1"&&!expectedIdentity)
+        fail("研究档缺少已认证文件身份");
+      const identity=archivePublicationIdentity(temp);
       if(expectedIdentity&&JSON.stringify(identity)!==JSON.stringify(expectedIdentity))fail("研究档已变化，需重新校验");
-      write(pending, journal.parse({ id, receipt: raw, title, identity }));
-      resumePublication();
+      if(regular(temp)!==receipt.archiveBytes)fail("档案大小不符");
+      flushArchive(temp,identity);
+      const row=journal.parse({format:"asksolver-publication/2",id,receipt,title,identity});
+      durableJson(pending,row,true);
+      options.checkpoint?.("after-journal");
+      return finishPublication(row);
     },
     manage,
     workbenchQuality(id: string, gameId: string, rootPotBb: number,
@@ -374,6 +478,7 @@ export function managedStudies(data: string) {
         entry = records.get(id);
       if (!entry) return;
       if (entry.trash) fail("研究已移至回收站");
+      if(publicationPending(id))fail("研究档登记恢复待认证");
       return { archive: file(id), digest: id, label: entry.title,
         ...(entry.receipt.analysisProfile === "fixed-policy-lazy/1" ? {analysisProfile:"fixed-policy-lazy/1" as const} : {}) };
     },
