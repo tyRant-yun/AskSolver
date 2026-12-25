@@ -88,6 +88,8 @@ try{
   if(providerError)throw providerError;
   return txt.trim().split("\n").filter(Boolean).map((x:string)=>JSON.parse(x));
  }
+ let groupConversation:string|undefined;
+ if(process.env.ASKSOLVER_E_ACK_ONLY!=="1"){
  const groupEvents=await send("请完整比较当前节点的翻牌前门花与翻牌后门花转成的直接听花的两个范围。");
  const a=turnAttempt.parse(groupEvents.filter((e:any)=>e.type==="attempt").at(-1)?.attempt);
  assert.equal(a.state,"partial");assert.equal(a.recovery,"none");
@@ -96,11 +98,12 @@ try{
  assert.ok(await groupRow.locator("[data-coach-evidence]").count()>0);
  await groupRow.locator("[data-agent-coverage=partial]").scrollIntoViewIfNeeded();
  await page.screenshot({path:join(out,"structural-partial-no-continue.png")});
- report.stages.push({id:"F21/ui",pass:true,attempt:a});
+ report.stages.push({id:"F21/ui",pass:true,attempt:a});groupConversation=a.conversation;
+ }
  mode="view";
  const e=await send("请把当前转牌节点的 Q♠J♠ 具体组合定位并展示到策略矩阵。");
  const b=turnAttempt.parse(e.filter((x:any)=>x.type==="attempt").at(-1)?.attempt);
- assert.equal(b.conversation,a.conversation);
+ if(groupConversation)assert.equal(b.conversation,groupConversation);
  const event=e.find((x:any)=>x.type==="presentation-ack");assert.ok(event,"actual B must stream typed presentation ACK");
  const ack=presentationAck.parse(event.ack);
  assert.equal(ack.status,"rendered");assert.equal(ack.turn,b.turn);assert.equal(ack.target.identity.studyId,studyId);assert.deepEqual(ack.target.identity.path,path);
@@ -111,15 +114,24 @@ try{
  assert.equal(await marker.getAttribute("data-presentation-request"),ack.requestId);
  assert.equal(await marker.getAttribute("data-rendered-revision"),ack.viewRevision);
  await page.screenshot({path:join(out,"typed-source-rendered.png")});
+ report.stages.push({id:"F15/positive",pass:true,ack});
  // Human interaction changes the actual node selection. The old ACK may
  // remain in history but must no longer be current, including after return.
  const aa=page.locator(".hu-research-workbench").getByRole("button",{name:"AA",exact:true}).first();
  await aa.click();
  await marker.and(page.locator('[data-current=false]')).waitFor();
+ report.stages.push({id:"F15/change",pass:true,current:false});
  const qjs=page.locator(".hu-research-workbench").getByRole("button",{name:"QJs",exact:true}).first();
  await qjs.click();
+ // At default 1366 floating layout the right detail controls can lie behind
+ // the assistant. Move it via its own affordance (never force-click).
+ await page.getByRole("button",{name:"将浮动窗口移到左侧",exact:true}).click();
  const alternatives=page.locator(".hu-research-workbench").getByRole("button",{name:/^(?:关注|Focus) (?:JsQs|QsJs)$/});
  await alternatives.first().click();
+ // A visible actual selected combo is necessary, not just returning to a hand.
+ const assistant=page.locator("#rl-research-assistant");
+ await assistant.getByText("未指定实体手牌",{exact:false}).waitFor({state:"hidden"});
+ assert.equal(await alternatives.first().getAttribute("aria-pressed"),"true");
  assert.equal(await marker.getAttribute("data-current"),"false","returning to prior hand does not recreate an ACK");
  await marker.scrollIntoViewIfNeeded();
  await page.screenshot({path:join(out,"typed-ack-historical.png")});
