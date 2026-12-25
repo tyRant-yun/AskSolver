@@ -1,0 +1,34 @@
+# Sealed desktop: after-use upgrade gate
+
+Run this on Windows when a change touches immutable install files, Python child processes, the bootstrap, staging or the upgrade channel. This is **not** a per-UI-change test. It does not run a solver job, contact GitHub, call a paid model, or modify a user's installation.
+
+## Two different claims
+
+1. **Metadata policy:** `desktop/test-stable-update-feed.ps1 -WebViewFiles <packaged-WebView2-SDK>` checks the native release policy. Stable requires an explicitly non-prerelease GitHub release and a plain `vX.Y.Z` tag. This does not test a network request. Stable/RC policy does not loosen signed ticket parsing or alter historical archive readers.
+2. **Native after-use:** use an isolated signed candidate, a real older offline EXE, and a standard bootstrap built from the older code with a disposable public trust anchor. Do not map release credentials or real user profiles into the guest. The stage is production code; only the delivery of already-downloaded bytes is simulated. It never writes update state by hand.
+
+Prepare a fixture directory containing:
+
+- `candidate.zip` and `candidate.ticket` from the same candidate; for an incremental also `candidate.delta` and `candidate.delta.ticket` against the standard embedded ZIP.
+- `sealed-test-launcher.exe`: older standard bootstrap that embeds exactly that old ZIP and trusts **only the disposable test anchor**. `old-pin.cs` defines its public `ReleasePin`; `embedded-pin.cs` contains its standard ZIP SHA. The **signing private key is not an input to the test**.
+- `lifecycle.json`: `{"baseOfflineExe":"AskSolver-X.Y.Z-win-x64-offline.exe","baseCommit":"<40 hex>","targetCommit":"<40 hex>","targetSerial":15}`. `targetSerial` is the signed monotonic sequence, not a version parsed from the UI.
+- Put the genuine offline baseline EXE under a separate release assets directory. The runner only copies that named EXE to the read-only guest baseline folder.
+
+Run in PowerShell 7 with the Windows Sandbox optional feature enabled:
+
+    ./desktop/test-sealed-practice.ps1 -FixtureDirectory <fixture> -ReleaseDirectory <assets> -EvidenceDirectory <new-empty-path>
+
+The fixture's test signing anchor is never a production trust override. The renderer click uses a fresh guest Edge profile and the **actual product HTTP server** started by its WebView2 desktop host. It is not a physical click on that host window. No fake response, development server or substituted study reader is used.
+
+### What constitutes PASS
+
+- Launch old EXE and create an identifiable user study before applying the update. Read a named existing solved reference and remember its solution ID.
+- In delta mode require the old standard bootstrap to create the old embedded cache; real delta staging must verify and reconstruct the candidate without silently falling back to a full ZIP. Preserve/update-checksums are checked by the real native code.
+- Confirm the exact candidate Git commit, signed serial and active ticket; play a hand, click a legal action and check settlement on the same hand. Verify inventory before and after exit, including missing, modified and extra files.
+- Two **separate, normal** cold reopens of the old bootstrap must load that same candidate, with the same sealed file tree, user study draft/ID and solved reference ID, and no pending or recovered state. It is not enough to boot once.
+- `host-files.json` contains file digests; `results/accept.log`, `status.txt` and the two Practice PNGs are the evidence. A missing status, timeout or absent final evidence is not a pass.
+- Shutdown the successful test Sandbox when done. Signing or deploying a public release requires a separately authorized production pipeline; neither the fixture release tag nor fixture version is a public release.
+
+### Block regression earlier
+
+The compact packer now rejects runtime-generated `__pycache__`, `.pyc` or `.pyo` files **before** creating anchors and again on the file list used to write the archive. It does not remove evidence or silently filter files. Leaking write paths should be corrected rather than relaxing bootstrap verification.
