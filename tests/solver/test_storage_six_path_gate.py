@@ -28,11 +28,11 @@ class GateContract(unittest.TestCase):
         stage = dict(schema="asksolver-storage-stage/1",productCommit=P,coreCommit=C,platform="UNIT",engines={})
         for b, c in (("cpu", "1"), ("gpu", "2")):
             data = self.raw(f"{b}/policy.data", b.encode())
-            stage["engines"][b] = dict(sourceCommit=C,buildSha256=D(c),studySourceSha256=D(c),supportedProfiles=[x[0] for x in gate.MODES.values()],
+            stage["engines"][b] = dict(sourceCommit=C,producerBuildSha256=D(c),sourceBuildSha256=D("4" if b=="cpu" else c),studySourceSha256=D(c),supportedProfiles=[x[0] for x in gate.MODES.values()],
                 abiProbePassed=True,sourceManifestVerified=True,artifacts=[self.raw(f"{b}/UNIT-engine.bin",b.encode())])
             src = dict(format="asksolver-frozen-policy-source/1", backend=b,
                        encoding="physical-average/2" if b == "cpu" else "research-gpu-packed-native/1",
-                       sourceCommit=C, gameId=D(c), policySha256=data["sha256"] if b == "cpu" else None,
+                       sourceCommit=C, buildSha256=stage["engines"][b]["sourceBuildSha256"], gameId=D(c), policySha256=data["sha256"] if b == "cpu" else None,
                        artifactSha256=data["sha256"], artifactBytes=data["bytes"], logicalPolicyBytes=4,
                        sourceQualitySha256=canonical({}), qualityBasis="not-evaluated")
             pin = canonical(src); policy = src["policySha256"] or D("9")
@@ -119,6 +119,17 @@ class GateContract(unittest.TestCase):
                 e=self.batch['routes'][0];p=self.root/e['route']['file'];old=p.read_bytes();self.edit(e,'route',change)
                 with self.assertRaises(ValueError):self.validate()
                 e['route']=self.raw(e['route']['file'],old)
+
+    def test_source_build_manifest_and_native_producer_are_not_interchangeable(self):
+        # Positive fixture CPU source pin differs from executable pin; GPU may be equal.
+        self.assertEqual(len(self.validate()['routes']),6)
+        stage_ref=self.batch['runtimeStage'];old=(self.root/stage_ref['file']).read_bytes()
+        stage=json.loads(old);stage['engines']['cpu']['sourceBuildSha256']=stage['engines']['cpu']['producerBuildSha256']
+        self.batch['runtimeStage']=self.json(stage_ref['file'],stage)
+        with self.assertRaisesRegex(ValueError,'frozen source producing build'):self.validate()
+        self.batch['runtimeStage']=self.raw(stage_ref['file'],old)
+        e=self.batch['routes'][0];self.edit(e,'route',lambda x:x['dispatch'].update(producerBuildSha256=D('4')))
+        with self.assertRaisesRegex(ValueError,'actual staged frozen-source Product route'):self.validate()
 
     def test_default_must_not_claim_full_or_duplicate_expensive_audit(self):
         for change in (lambda r:r['verification'].update(byteReadback='full'),lambda r:r['catalog'].update(integrity='verified'),lambda r:r['verification'].update(independentNumericAudit=True),lambda r:r['performance']['defaultPasses'].update(independentFp64Audit=1),lambda r:r['performance']['defaultPasses'].update(fullByteReadback=1),lambda r:r['verification'].update(qualityTargetMet=True)):

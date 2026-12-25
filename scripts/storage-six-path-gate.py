@@ -243,7 +243,8 @@ def validate_batch(batch, evidence, product, core, digest_receipt, read_archive,
             "actual staged runtime identity")
     exact_keys(stage.get("engines"), {"cpu", "gpu"}, "two staged engine proofs")
     for backend, engine in stage["engines"].items():
-        require(engine.get("sourceCommit") == core and sha(engine.get("buildSha256")) and sha(engine.get("studySourceSha256")) and
+        require(engine.get("sourceCommit") == core and sha(engine.get("producerBuildSha256")) and
+                sha(engine.get("sourceBuildSha256")) and sha(engine.get("studySourceSha256")) and
                 set(engine.get("supportedProfiles", [])) >= {p[0] for p in MODES.values()} and
                 true(engine.get("abiProbePassed")) and true(engine.get("sourceManifestVerified")), "staged runtime pin/capability/ABI")
         require(isinstance(engine.get("artifacts"), list) and engine["artifacts"], "missing staged engine artifact evidence")
@@ -251,6 +252,15 @@ def validate_batch(batch, evidence, product, core, digest_receipt, read_archive,
     exact_keys(batch.get("sources"), {"cpu", "gpu"}, "two frozen source descriptors")
     sources = {backend: validate_source(row, evidence, digest_receipt, canonical_sha) for backend, row in batch["sources"].items()}
     require(sources["cpu"][1] != sources["gpu"][1], "two backend sources must not collapse")
+    # CPU source receipts identify the stage candidate manifest, while the
+    # native capability/dispatch pins the executable. GPU native typically
+    # binds the same worker inventory in both positions. Both are checked,
+    # never compared as interchangeable hashes. Cross-pin source migration
+    # requires a separate authenticated compatibility gate, not this batch.
+    for backend, (descriptor, _, _) in sources.items():
+        require(descriptor.get("sourceCommit") == core and
+                descriptor.get("buildSha256") == stage["engines"][backend]["sourceBuildSha256"],
+                "frozen source producing build mismatch")
     routes = batch.get("routes")
     require(isinstance(routes, list) and len(routes) == 6, "all six production-mode routes required")
     observed, jobs, physical = set(), set(), {}
@@ -288,7 +298,7 @@ def validate_batch(batch, evidence, product, core, digest_receipt, read_archive,
         endpoint = "/api/compact" if backend == "cpu" else "/api/analysis/resident-flop"
         require(dispatch.get("entry") == endpoint and isinstance(dispatch.get("producer"), str) and dispatch["producer"] and
                 true(dispatch.get("productionPath")) and dispatch.get("mode") == mode and false(dispatch.get("trainingStarted")) and
-                dispatch.get("producerBuildSha256") == stage["engines"][backend]["buildSha256"], "not the actual staged frozen-source Product route")
+                dispatch.get("producerBuildSha256") == stage["engines"][backend]["producerBuildSha256"], "not the actual staged frozen-source Product route")
         req, resp = dispatch.get("request", {}), dispatch.get("response", {})
         require(req.get("mode") == mode and req.get("targetIntent") == intent and
                 resp.get("status") == 200 and resp.get("jobId") == job and resp.get("archiveManifestSha256") == r.get("archiveManifestSha256"),
