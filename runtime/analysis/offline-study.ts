@@ -447,6 +447,21 @@ export class OfflineStudies {
       host,
     );
   }
+  /** Internal preverified external mount: caller owns full integrity receipt
+   *  and trusted Core host. No user-facing route accepts arbitrary local paths. */
+  async mountPreverifiedPolicy(entry:{archive:string;digest:string;label:string;policySha256:string;nodes:number;sourceManifestSha256:string},host:PolicyHost){
+    const id="study-"+entry.digest;
+    if(this.books.has(id))throw fault("OFFLINE_ARCHIVE_INVALID");
+    const key=await this.trial({...entry,analysisProfile:"fixed-policy-lazy/1"},{...host,policyHost:host});
+    const book=this.books.get(key);
+    if(!book||!(book.reader instanceof PolicyArchiveReader))throw fault("OFFLINE_ARCHIVE_INVALID");
+    const p=book.reader.meta.provenance;
+    if(p.policySha256!==entry.policySha256||p.nodes!==entry.nodes||p.sourceManifestSha256!==entry.sourceManifestSha256){
+      this.books.delete(key);this.readers.delete(book.reader);await book.reader.close();
+      throw fault("OFFLINE_ARCHIVE_INVALID");
+    }
+    book.trial=false;return key;
+  }
   private async addArchive(
     archive: string,
     manifestSha256: string,

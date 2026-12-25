@@ -77,7 +77,7 @@ const chanceSchema = z.object({
     .max(49),
 });
 
-export type PolicyHost = { python: string; evaluationRoot: string; compact: true; metricBudgetBytes?:number };
+export type PolicyHost = { python: string; evaluationRoot: string; compact: true; metricBudgetBytes?:number;metricDeadlineMs?:number };
 type Entry = StudyReader["entry"];
 type Path = (string | number)[];
 type Metrics = z.infer<typeof metricSchema>;
@@ -327,7 +327,7 @@ export class PolicyArchiveReader {
           this.worker = new StudyReader(
             this.host,
             this.entry,
-            120_000,
+            this.host.metricDeadlineMs??120_000,
             "lazy-metrics",
             this.host.metricBudgetBytes,
           );
