@@ -287,7 +287,7 @@ def run_worker(q):
                          widths=game.widths,archiveMode=q["mode"],algorithm=summary["algorithm"],
                          workerSha256=None,workerIdentityReason="source RLP does not authenticate worker executable")
                 proof["quality"]=dict(status="not-observed",unit="half-nashconv-fraction-root-pot",
-                    value=None,target=None,actualRounds=summary.get("rounds",summary.get("gpu",{}).get("rounds")),
+                    value=None,target=None,actualRounds=None if q["method"]=="synthetic-fixture" else summary.get("rounds",summary.get("gpu",{}).get("rounds")),
                     precision=summary.get("trainingLayout","not-observed"),
                     reason="RLP metadata does not establish policy quality or original stop conditions")
                 estimate=archive.estimate(tree,q["mode"])
@@ -433,6 +433,7 @@ def run_strategy_worker(q):
             result=policy_archive.save_rlp_policy(source,source_manifest,dest,algorithm=q.get("algorithm"),
                 budget=Budget(library=work,library_bytes=q["maxDiskBytes"],study_bytes=q["maxDiskBytes"]),
                 cancel=stop_requested)
+            check(result.get("layout")=="policy-lossless-1","unexpected policy-only format")
             detail["nativeSpans"]=result.get("saveTimings",{})
             proof["disk"]["finalBytes"]=dest.stat().st_size
             proof["identity"]["archiveManifestSha256"]=result["manifestSha256"]
@@ -441,7 +442,7 @@ def run_strategy_worker(q):
         pin=result["manifestSha256"]
         with measured("verify","independent output chunk hashes and decompressed full policy SHA"):
             with policy_archive.open_policy(dest,pin) as db:
-                check(db.verify(stop),"output policy verification")
+                check(db._blocks.verify(stop),"output policy verification")
                 check(db.meta["gameId"]==result["gameId"],"game identity")
                 spec=db.meta["spec"];tree=db._tree
                 check(tree.nodes <= q["maxNodes"],"node budget exceeded")
@@ -452,7 +453,7 @@ def run_strategy_worker(q):
                     widths=list(tree.widths),algorithm=db.meta["provenance"]["algorithm"])
                 sq=db.meta.get("sourceQuality",{})
                 proof["quality"]=dict(status="not-observed",value=None,target=None,
-                    unit="half-nashconv-fraction-root-pot",actualRounds=sq.get("rounds"),
+                    unit="half-nashconv-fraction-root-pot",actualRounds=None if q["method"]=="synthetic-fixture" else sq.get("rounds"),
                     precision=db.meta["provenance"].get("trainingLayout","not-observed"),
                     reason="checkpoint metadata is not a verified stored-policy quality score")
             proof["verification"]["checksum"]=True
@@ -489,7 +490,7 @@ def run_strategy_worker(q):
                       acknowledged=False,archiveRetained=False) as detail:
             def cancel_probe(): raise InterruptedError("controlled verify cancellation")
             with policy_archive.open_policy(dest,pin) as db:
-                try: db.verify(cancel_probe)
+                try: db._blocks.verify(cancel_probe)
                 except InterruptedError: detail["acknowledged"]=True
             check(detail["acknowledged"],"verify ignored cancellation")
             with policy_archive.open_policy(dest,pin) as db:
