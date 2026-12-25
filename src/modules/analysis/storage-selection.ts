@@ -46,3 +46,31 @@ export function matchesStoragePlan(expected:StorageTargetIntent|undefined,actual
   const parsed=storageTargetIntent.safeParse(actual);
   return parsed.success&&parsed.data.profile===expected.profile&&parsed.data.audit===expected.audit&&parsed.data.qualityAudit===expected.qualityAudit;
 }
+
+export type CpuStoragePreference = { mode: CpuStorageMode; useLegacy: boolean };
+type CpuStoragePreferences = Partial<Record<3 | 4 | 5, CpuStoragePreference>>;
+export const cpuStoragePreferenceKey = "asksolver.cpu-storage-preferences.v1";
+export function readCpuStoragePreferences(raw: string | null): CpuStoragePreferences {
+  try {
+    const candidate = JSON.parse(raw ?? "{}");
+    if (!candidate || typeof candidate !== "object") return {};
+    const result: CpuStoragePreferences = {};
+    for (const street of [3,4,5] as const) {
+      const p = candidate[street];
+      if (p && ["compact","standard","full","policy"].includes(p.mode) &&
+          typeof p.useLegacy === "boolean" &&
+          (p.mode !== "policy" || (street === 3 && !p.useLegacy)))
+        result[street] = {mode:p.mode,useLegacy:p.useLegacy};
+    }
+    return result;
+  } catch { return {}; }
+}
+// Capability changes cannot silently overwrite the user's explicit choice.
+export function preferredCpuStorage(boardSize: number, ready: boolean, features: CpuOptionalFeatures,
+    preferences: CpuStoragePreferences): CpuStoragePreference {
+  if (boardSize===3||boardSize===4||boardSize===5) {
+    const choice = preferences[boardSize];
+    if (choice) return choice;
+  }
+  return {mode:ready && boardSize===3 && features.storageTargets?.includes("policy-lossless-1") ? "policy" : "compact",useLegacy:false};
+}

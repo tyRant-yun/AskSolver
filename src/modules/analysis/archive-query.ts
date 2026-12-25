@@ -87,6 +87,16 @@ async function readLazyMetrics(view:ArchivedStudyView,profile:string|null,signal
     throw Error("Fixed-policy evaluation identity mismatch");
   return next;
 }
+const metricCacheLimit=12;
+export function lazyMetricCacheKey(view:ArchivedStudyView) {
+  return JSON.stringify([view.identity,offlineDetailsPositionKey(view),view.player,view.actor,view.kind]);
+}
+export function rememberLazyMetrics(cache:Map<string,ArchivedStudyView>, key:string, view:ArchivedStudyView) {
+  cache.delete(key);
+  cache.set(key,view);
+  if(cache.size>metricCacheLimit)cache.delete(cache.keys().next().value!);
+}
+
 type ArchiveRootRanges = {
   board: string[];
   rows: [OfflineTurnRow[], OfflineTurnRow[]];
@@ -271,9 +281,18 @@ export function useArchiveQuery(
   const lazy=base?.nonterminalEv==="ARCHIVED"&&base.study.profile==="fixed-policy-lazy/1"?base:undefined;
   const [manual,requestMetric]=useState<Position>();
   const [metricEpoch,setMetricEpoch]=useState(0);
+  // Values are computed on explicit value-view intent, never the default
+  // strategy browse. Restore evaluated immutable nodes without a network request.
+  const metricCache=useMemo(()=>new Map<string,ArchivedStudyView>(),[study,profile,refresh]);
+  const metricKey=lazy?lazyMetricCacheKey(lazy):undefined;
+  const cachedMetrics=metricKey===undefined?undefined:metricCache.get(metricKey);
   const wantsMetrics=!!lazy&&(valueRequested||manual===position);
-  const metrics=useRequest(useMemo(()=>lazy?(signal:AbortSignal)=>readLazyMetrics(lazy,profile,signal):undefined,[lazy,profile,metricEpoch]),wantsMetrics);
-  const view=metrics?.value??base;
+  const loadMetrics=useMemo(()=>lazy&&metricKey!==undefined?(signal:AbortSignal)=>readLazyMetrics(lazy,profile,signal).then(next=>{
+    if(!signal.aborted)rememberLazyMetrics(metricCache,metricKey,next);
+    return next;
+  }):undefined,[lazy,profile,metricEpoch,metricKey,metricCache]);
+  const metrics=useRequest(loadMetrics,wantsMetrics&&!cachedMetrics);
+  const view=metrics?.value??cachedMetrics??base;
   const requestValues=useCallback(()=>{requestMetric(position);setMetricEpoch(n=>n+1);},[position]);
   // Legacy showdown requests share a single worker. Preserve ranges when that worker fails.
   const eqFirst = useLegacyEquity(
@@ -346,7 +365,7 @@ export function useArchiveQuery(
     ranges: bilateral?.ranges,
     rangeError: other?.error ?? bilateral?.error,
     requestRanges,
-    metricLoading:wantsMetrics&&!metrics,
+    metricLoading:wantsMetrics&&!metrics&&!cachedMetrics,
     metricError:metrics?.error,
     requestValues,
     loadLineReach,

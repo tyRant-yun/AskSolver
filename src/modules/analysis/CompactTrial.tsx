@@ -1,3 +1,4 @@
+import { useProductLocale } from "../../i18n/product-locale";
 import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
 import { useState, useEffect, useRef } from "react";
 import { useDesktopComputeJobs, requestComputeRefresh } from "../../app/ComputeJobs";
@@ -7,7 +8,7 @@ import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
 import { CpuArchiveProgress } from "./CpuArchiveProgress";
 import type { StudyDraft } from "./study-templates";
-import { cpuStorageSelection, matchesStoragePlan, type CpuStorageMode } from "./storage-selection";
+import { cpuStorageSelection, matchesStoragePlan, type CpuStorageMode, cpuStoragePreferenceKey, readCpuStoragePreferences, preferredCpuStorage, type CpuStoragePreference } from "./storage-selection";
 import { nativeFreezeProtocol, adaptiveCadenceProtocol, type CpuOptionalFeatures, type CpuJobOptions } from "../../../contracts/solver/cpu-optional";
 export function CompactControls({
   draft,
@@ -20,15 +21,15 @@ export function CompactControls({
   busy: boolean;
   onBusy: (busy: boolean) => void;
 }) {
+  const {locale}=useProductLocale();
   const globalJobs=useDesktopComputeJobs();
   const launched=useRef<string|undefined>(undefined);
-  const [mode, setMode] = useState<CpuStorageMode>("compact"),
+  const [preferences, setPreferences] = useState(()=>{try{return readCpuStoragePreferences(localStorage.getItem(cpuStoragePreferenceKey));}catch{return {};}}),
     [audit, setAudit] = useState(false),
     [byteAudit,setByteAudit]=useState(false),
     [features, setFeatures] = useState<CpuOptionalFeatures>({}),
     [preferNative, setPreferNative] = useState(true),
     [storageReady,setStorageReady]=useState(false),
-    [useLegacySave,setUseLegacySave]=useState(false),
     [adaptive, setAdaptive] = useState(false),
     [bits, setBits] = useState(16),
     [threads, setThreads] = useState(0),
@@ -37,6 +38,15 @@ export function CompactControls({
     [err, error] = useState(""),
     [checked, check] = useState(""),
     [wait, lock] = useState(false);
+  const selection=preferredCpuStorage(boardSize,storageReady,features,preferences);
+  const {mode,useLegacy:useLegacySave}=selection;
+  function chooseStorage(choice:CpuStoragePreference){
+    if(boardSize!==3&&boardSize!==4&&boardSize!==5)return;
+    const next={...preferences,[boardSize]:choice};
+    setPreferences(next);
+    try{localStorage.setItem(cpuStoragePreferenceKey,JSON.stringify(next));}catch{/* Choice remains available in this session. */}
+    if(choice.mode==="policy")setAudit(false);
+  }
   const street = boardSize === 5 ? setupLabel("河牌") : boardSize === 4 ? setupLabel("转牌") : setupLabel("翻牌");
   const workers = boardSize === 5 ? 1 : threads;
   const storage=cpuStorageSelection({ready:storageReady,mode,boardSize,bits,features,useLegacy:useLegacySave,preferNative,
@@ -147,12 +157,12 @@ export function CompactControls({
         <label>{setupLabel("存储模式")}<select
             disabled={disabled}
             value={mode}
-            onChange={(e) => {setMode(e.target.value as CpuStorageMode);setUseLegacySave(false);if(e.target.value==="policy")setAudit(false);}}
+            onChange={(e) => chooseStorage({mode:e.target.value as CpuStorageMode,useLegacy:false})}
           >
             <option value="compact">{setupLabel("精简")}</option>
             <option value="standard">{setupLabel("标准")}</option>
             <option value="full">{setupLabel("完整")}</option>
-            {features.storageTargets?.includes("policy-lossless-1")&&boardSize===3&&<option value="policy">{setupLabel("策略优先（EV/EQ 按需计算）")}</option>}
+            {boardSize===3&&(features.storageTargets?.includes("policy-lossless-1")||mode==="policy")&&<option value="policy" disabled={!features.storageTargets?.includes("policy-lossless-1")}>{setupLabel("策略优先（EV/EQ 按需计算）")}</option>}
           </select>
         </label>
         <label>{setupLabel("训练表")}<select
@@ -179,6 +189,9 @@ export function CompactControls({
         </label>
       </div>
       <small data-rule-profile={gameRules.compact.id}>{setupLabel("新研究最低下注 ")}{gameRules.compact.minBetCbb / 100}{setupLabel(" bb；不合法尺度会被过滤。 CPU 按菜单添加加注和全下，不自动加入低 SPR 全下。")}</small>
+      {mode==="policy" && <small data-policy-storage-notice role="note">
+        {locale==="en"?"Complete three-street strategy and reach. EV/EQ calculated on demand; Node Lock requires a valued archive.":"完整三街策略和到达率。EV/EQ 按需计算；节点锁定请选有值存档。"}
+      </small>}
       {bits === 8 && <p>{setupLabel("8 位会使小概率行动舍入为零，可能影响收敛。")}</p>}
       {err && <p role="alert">{setupDiagnostic(err)}</p>}
       {adaptiveInvalid && <p role="alert">{setupLabel("自适应精度检查需要正的目标误差")}</p>}
@@ -262,7 +275,7 @@ export function CompactControls({
       )}
       <div className="cs-row">
         {!active&&storageReady&&mode!=="policy"&&!features.storageTargets?.includes(`s3-valued-${mode}/1`)&&(
-          <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={useLegacySave} onChange={e=>setUseLegacySave(e.target.checked)}/>{setupLabel("使用旧版 CPU 保存（兼容）")}</label>)}
+          <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={useLegacySave} onChange={e=>chooseStorage({mode,useLegacy:e.target.checked})}/>{setupLabel("使用旧版 CPU 保存（兼容）")}</label>)}
         {!active&&storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前引擎未确认所选存储路径。请更新求解器或明确选择兼容路径。")}</small>}
         {!active&&storage.blocked==="street"&&<small role="alert">{setupLabel("策略优先仅支持翻牌起算。")}</small>}
         {!active && storage.nativeAvailable && (

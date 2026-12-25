@@ -1,0 +1,40 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { nativeFreezeProtocol } from "../../contracts/solver/cpu-optional.ts";
+import type { StorageProfile } from "../../contracts/solver/storage-target.ts";
+import type { ArchivedStudyView } from "../../contracts/solver/offline-turn-source.ts";
+import { preferredCpuStorage, readCpuStoragePreferences, cpuStorageSelection } from "../../src/modules/analysis/storage-selection.ts";
+import { lazyMetricCacheKey, rememberLazyMetrics } from "../../src/modules/analysis/archive-query.ts";
+
+const storageTargets:StorageProfile[]=["policy-lossless-1","s3-valued-compact/1","s3-valued-standard/1","s3-valued-full/1"];
+const features={storageTargets,nativeFreeze:nativeFreezeProtocol};
+test("default policy storage is restricted to confirmed CPU flop capability; explicit prior mode/legacy is preserved",()=>{
+  assert.equal(preferredCpuStorage(3,false,features,{}).mode,"compact");
+  assert.equal(preferredCpuStorage(3,true,{},{}).mode,"compact");
+  assert.equal(preferredCpuStorage(4,true,features,{}).mode,"compact");
+  assert.equal(preferredCpuStorage(5,true,features,{}).mode,"compact");
+  assert.deepEqual(preferredCpuStorage(3,true,features,{}),{mode:"policy",useLegacy:false});
+  const prefs=readCpuStoragePreferences('{"3":{"mode":"full","useLegacy":true},"4":{"mode":"standard","useLegacy":false},"5":{"mode":"policy","useLegacy":false}}');
+  assert.deepEqual(preferredCpuStorage(3,true,features,prefs),{mode:"full",useLegacy:true});
+  assert.deepEqual(preferredCpuStorage(4,true,features,prefs),{mode:"standard",useLegacy:false});
+  assert.equal(preferredCpuStorage(5,true,features,prefs).mode,"compact");
+  assert.deepEqual(readCpuStoragePreferences("broken"),{});
+  const policy=readCpuStoragePreferences('{"3":{"mode":"policy","useLegacy":false}}');
+  const choice=preferredCpuStorage(3,true,{},policy);
+  assert.equal(choice.mode,"policy","explicit prior choice is not silently replaced");
+  const route=cpuStorageSelection({ready:true,mode:choice.mode,useLegacy:choice.useLegacy,boardSize:3,bits:16,features:{},preferNative:true,byteAudit:false,qualityAudit:false});
+  assert.equal(route.blocked,"unavailable");
+});
+test("value cache separates physical path, seat and source, and has a fixed bound",()=>{
+  const view={identity:"archive-a",key:"study-archive-a",path:[0,2],publicBoard:["5h","Jc","7c"],player:0,actor:0,kind:"decision"} as unknown as ArchivedStudyView;
+  const key=lazyMetricCacheKey(view);
+  assert.notEqual(key,lazyMetricCacheKey({...view,path:[0,3]}));
+  assert.notEqual(key,lazyMetricCacheKey({...view,player:1}));
+  assert.notEqual(key,lazyMetricCacheKey({...view,identity:"archive-b"}));
+  const cache=new Map<string,ArchivedStudyView>();
+  for(let n=0;n<13;n++)rememberLazyMetrics(cache,String(n),view);
+  assert.equal(cache.size,12);
+  assert.equal(cache.has("0"),false);
+  rememberLazyMetrics(cache,"12",view);
+  assert.equal(cache.size,12);
+});
