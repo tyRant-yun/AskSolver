@@ -240,7 +240,7 @@ export function ArchiveSource({
   return (
     <section className="rl-source hu-compact-bar" aria-label={t("archiveSource")}>
       <div className="hu-compact-identity">
-        <b>{title}</b>
+        <b data-policy-archive={study?.profile==="fixed-policy-lazy/1"||undefined}>{study?.profile==="fixed-policy-lazy/1"?(locale==="en"?"Policy-first · ":"策略优先 · "):""}{title}</b>
         <span className="rl-source-status" data-rare-reach={study&&study.absoluteReach!=null&&study.absoluteReach>0&&study.absoluteReach<rareStudyNodeReach||undefined} title={study?status+" · "+studyText("studyRootReachExact")+" · "+rawProbability(study.absoluteReach):status}>
           {study && !lock && study.mode === "fixed-policy" && !error
             ? t("readReach") + frequency(study.absoluteReach)

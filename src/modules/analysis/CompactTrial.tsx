@@ -190,7 +190,7 @@ export function CompactControls({
       </div>
       <small data-rule-profile={gameRules.compact.id}>{setupLabel("新研究最低下注 ")}{gameRules.compact.minBetCbb / 100}{setupLabel(" bb；不合法尺度会被过滤。 CPU 按菜单添加加注和全下，不自动加入低 SPR 全下。")}</small>
       {mode==="policy" && <small data-policy-storage-notice role="note">
-        {locale==="en"?"Complete three-street strategy and reach. EV/EQ calculated on demand; Node Lock requires a valued archive.":"完整三街策略和到达率。EV/EQ 按需计算；节点锁定请选有值存档。"}
+        {locale==="en"?"Complete three-street strategy and reach. EV/EQ calculated on demand; For Node Lock, choose a valued archive before solving.":"完整三街策略和到达率。EV/EQ 按需计算；需要节点锁定时，请在求解前选择有值档。"}
       </small>}
       {bits === 8 && <p>{setupLabel("8 位会使小概率行动舍入为零，可能影响收敛。")}</p>}
       {err && <p role="alert">{setupDiagnostic(err)}</p>}
@@ -274,7 +274,7 @@ export function CompactControls({
         </div>
       )}
       <div className="cs-row">
-        {!active&&storageReady&&mode!=="policy"&&!features.storageTargets?.includes(`s3-valued-${mode}/1`)&&(
+        {!active&&storageReady&&mode!=="policy"&&(useLegacySave||!features.storageTargets?.includes(`s3-valued-${mode}/1`))&&(
           <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={useLegacySave} onChange={e=>chooseStorage({mode,useLegacy:e.target.checked})}/>{setupLabel("使用旧版 CPU 保存（兼容）")}</label>)}
         {!active&&storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前引擎未确认所选存储路径。请更新求解器或明确选择兼容路径。")}</small>}
         {!active&&storage.blocked==="street"&&<small role="alert">{setupLabel("策略优先仅支持翻牌起算。")}</small>}
