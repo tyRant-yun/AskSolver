@@ -103,12 +103,12 @@ class Evidence:
             with path.open("rb") as fd:
                 actual = file_digest(fd, "sha256").hexdigest()
             after = path.stat()
-            require((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns) ==
-                    (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns), "artifact changed while hashing")
-            self.cache[path] = (actual, after.st_size, after.st_mtime_ns)
+            require((before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns, before.st_ctime_ns) ==
+                    (after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns), "artifact changed while hashing")
+            self.cache[path] = (actual, after.st_dev, after.st_ino, after.st_size, after.st_mtime_ns, after.st_ctime_ns)
         else:
             st = path.stat()
-            require((st.st_size, st.st_mtime_ns) == old[1:], "artifact changed during batch")
+            require((st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns) == old[1:], "artifact changed during batch")
         require(self.cache[path][0] == item["sha256"], "artifact SHA-256 mismatch")
         return path
 

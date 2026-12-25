@@ -3,6 +3,7 @@ import copy
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 import json
+import os
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
@@ -143,6 +144,16 @@ class GateContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'intermediate'):self.validate()
         self.edit(e,'route',lambda r:r['inventory'].update(durableIntermediateRlpBytes=0));self.edit(e,'route',lambda r:r['performance'].update(sampledPeakRssBytes=1001))
         with self.assertRaisesRegex(ValueError,'budget'): self.validate()
+
+    def test_cached_evidence_same_size_and_mtime_replacement_is_rejected(self):
+        item=self.raw('cached.bin',b'good')
+        witness=gate.Evidence(self.root,1000)
+        path=witness.resolve(item);st=path.stat()
+        replaced=self.root/'replacement.bin';replaced.write_bytes(b'evil')
+        os.utime(replaced,ns=(st.st_atime_ns,st.st_mtime_ns))
+        os.replace(replaced,path)
+        with self.assertRaisesRegex(ValueError,'artifact changed during batch'):
+            witness.resolve(item)
 
     def test_actual_raw_artifact_tamper_or_path_escape_rejected(self):
         e=self.batch['sources']['cpu']['rawFiles'][0];(self.root/e['file']).write_bytes(b'bad')
