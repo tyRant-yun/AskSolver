@@ -124,7 +124,9 @@ export function actionCoachGapText(codes: string[], locale?: string) {
   if (!codes.length) return "";
   const en = locale === "en";
   const reasons = codes.map((c) =>
-    c === "ACTION_RESPONSE_NO_LEGAL_BET"
+    c === "ACTION_RESPONSE_DISPLAY_SCOPE_CHANGED"
+      ? en ? "the displayed physical target changed after value-response evidence was requested" : "展示的实体牌或节点已改变，原应对证据不是当前局面的证据"
+    : c === "ACTION_RESPONSE_NO_LEGAL_BET"
       ? en
         ? "no legal bet/raise child is recorded at this node"
         : "此节点未记录合法下注/加注子节点"

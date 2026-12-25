@@ -627,6 +627,12 @@ test(
     // THIS IS A TEST DOUBLE for the yet-unintegrated Product equity worker. The
     // returned numerical oracle is the stored Full archive of the SAME public
     // frozen source; strategy rows are real policy reader rows. It never calls EV.
+    t.mock.method(
+      lib,
+      "hasFixedPolicyEquity",
+      async (studyId?: string) =>
+        studyId === undefined || studyId === p.manifestSha256,
+    );
     (lib as OfflineStudies & FixedEquityProvider).researchEquity = async (
       id,
       path,
