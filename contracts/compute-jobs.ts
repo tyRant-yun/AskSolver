@@ -19,7 +19,7 @@ export const computeJob = z.object({
   board: board.optional(),
   pot: count.optional(), stack: count.optional(),
   inputSha256: digest,
-  storage: z.enum(["full", "standard", "compact", "rlp"]),
+  storage: z.enum(["full", "standard", "compact", "rlp", "policy"]),
   source: source.optional(),
   status: z.enum(["running", "saved", "failed", "cancelled", "interrupted", "recovery"]),
   startedAt: count, updatedAt: count,

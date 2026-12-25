@@ -6,6 +6,17 @@ export const storageProfile = z.enum([
   "policy-lossless-1", "resident-policy/1",
 ]);
 export type StorageProfile = z.infer<typeof storageProfile>;
+export const policyStreet=z.enum(["flop","turn","river"]);
+export type PolicyStreet=z.infer<typeof policyStreet>;
+export const policyStartStreets=z.array(policyStreet).min(1).max(3).refine(x=>new Set(x).size===x.length);
+// Existing authenticated CPU capability covered only flop; later streets need explicit proof.
+export function policyStartSupported(profiles:readonly StorageProfile[]|undefined,streets:readonly PolicyStreet[]|undefined,street:PolicyStreet){
+  return !!profiles?.includes("policy-lossless-1")&&(streets??["flop"]).includes(street);
+}
+export function requireFreshPolicy(intent:StorageTargetIntent|undefined){
+  if(intent?.profile!=="policy-lossless-1"||intent.qualityAudit)throw Error("POLICY_STORAGE_REQUIRED");
+  return intent;
+}
 export const storageTargetIntent = z.strictObject({
   profile: storageProfile,
   audit: z.enum(["writer-and-index","independent-full"]),
@@ -57,7 +68,6 @@ export const storageTargetWitness=z.strictObject({
 export function storageTargetExpectation(profile:StorageProfile,backend:"cpu"|"gpu",street:"flop"|"turn"|"river"){
   if(backend==="gpu"&&street!=="flop")throw Error("GPU storage requires flop-start");
   if(profile==="policy-lossless-1"){
-    if(street!=="flop")throw Error("Policy-only storage requires flop-start");
     return {mode:"compact",layout:profile,strategyEncoding:"raw-average-fp32",valueCoverage:"strategy-reach-only/fixed-policy-lazy"};
   }
   if(profile==="resident-policy/1"){
@@ -100,6 +110,8 @@ export function storageVerificationLabel(raw:unknown,locale:"zh-CN"|"en",coverag
 export const storageTargetCapability=z.strictObject({
  protocol:z.literal("asksolver-storage-target/1"),sourceCommit:z.string().regex(/^[a-f0-9]{40}$/),
  buildSha256:studyDigest,profiles:z.array(storageProfile).min(1).max(5).refine(x=>new Set(x).size===x.length),
+ policyStartStreets:policyStartStreets.optional(),
+ gpuPolicy:z.strictObject({producer:z.literal("gpu-native-frozen-policy/1"),encoderSha256:studyDigest,recovery:z.literal("asksolver-gpu-native-policy-recovery/1")}).optional(),
  files:z.array(z.strictObject({path:z.string().regex(/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)+$/).refine(p=>!p.split("/").some(x=>x==="."||x==="..")),sha256:studyDigest})).min(1).max(128),
-}).refine(x=>new Set(x.files.map(f=>f.path)).size===x.files.length);
+}).refine(x=>new Set(x.files.map(f=>f.path)).size===x.files.length&&(!x.policyStartStreets||x.profiles.includes("policy-lossless-1"))&&(!x.gpuPolicy||x.profiles.includes("policy-lossless-1")));
 export type StorageTargetCapability=z.infer<typeof storageTargetCapability>;

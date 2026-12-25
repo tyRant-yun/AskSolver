@@ -80,7 +80,7 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
   const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
-  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost):undefined;
+  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost,true):undefined;
   const vault=profiles(directory);
   if(!options.toolAllowlist)maintainAgentDevTraces(directory);
   const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;

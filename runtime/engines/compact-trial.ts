@@ -21,13 +21,13 @@ import { acceptCpuSaveProgress, cpuSaveResourcesSchema, type CpuSaveProgress, ty
 import type { DesktopComputeJobs } from "../desktop-compute-jobs.ts";
 import { compactPhaseClock } from "./compact-job-progress.ts";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
-import { storageTargetIntent, frozenPolicySource, storageTargetExpectation } from "../../contracts/solver/storage-target.ts";
+import { storageTargetIntent, frozenPolicySource, storageTargetExpectation, policyStartSupported, requireFreshPolicy } from "../../contracts/solver/storage-target.ts";
 import { assertStorageCapability, frozenSourceDigest, verifyStorageTargetBinding } from "./storage-target-binding.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
 import { assertCpuJobOptions, assertCpuOptionalReceipt, cpuOptionalSettings,
-  verifyCpuOptionalProof, type CpuJobOptions } from "../../contracts/solver/cpu-optional.ts";
+  verifyCpuOptionalProof, type CpuJobOptions, type CpuOptionalFeatures } from "../../contracts/solver/cpu-optional.ts";
 
 import {
   managedStudies,
@@ -109,7 +109,7 @@ const keys = [
   }));
 }
 
-export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost) {
+export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost, productPolicyOnly=false) {
   const { root, pin } = config,
     dep = join(root, "compact"),
     manifest = join(dep, "manifest.json");
@@ -147,7 +147,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     "compact/solver/study/frozen_source.py","compact/solver/study/storage_target.py",
   ],hash(exe));
   const policyHost=externalPolicyHost??(storageCap?.profiles.includes("policy-lossless-1")?{python,evaluationRoot:join(dep,"solver"),compact:true as const}:undefined);
-  const features={...optionalFeatures,...(storageCap?{storageTargets:storageCap.profiles}:{})};
+  const features={...optionalFeatures,...(storageCap?{storageTargets:storageCap.profiles,...(storageCap.policyStartStreets?{policyStartStreets:storageCap.policyStartStreets}:{})}:{})};
   const nativeThreads = Number(
     execFileSync(exe, ["--max-threads"], {
       windowsHide: true,
@@ -211,8 +211,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     rows.splice(7,0,...Array.from({length:skip},()=>"-"));
     return createHash("sha256").update(rows.join("\n"),"ascii").digest("hex");
   }
-  function assertTarget(params:z.infer<typeof settings>){
+  function assertTarget(params:z.infer<typeof settings>,fresh=false){
+    if(fresh&&productPolicyOnly)requireFreshPolicy(params.targetIntent);
     if(!params.targetIntent)return;
+    if(params.targetIntent.profile==="policy-lossless-1"&&!policyStartSupported(features.storageTargets,features.policyStartStreets,startStreet(params.frame)))fail("CPU_STORAGE_TARGET_UNAVAILABLE");
     const expected=storageTargetExpectation(params.targetIntent.profile,"cpu",startStreet(params.frame));
     if(expected.mode!==params.mode||params.audit!==params.targetIntent.qualityAudit||
        (expected.layout==="policy-lossless-1"&&!policyHost))fail("CPU_STORAGE_TARGET_UNAVAILABLE");
@@ -372,7 +374,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     if(owner==="desktop" && (req.action==="run"||req.action==="resume") && req.frame && req.mode && desktopJobs) {
       const [,cards,pot,stack]=req.frame.split("\n");
       desktopJobs.start({id,engine:"cpu",name:req.name,board:cards?.split(","),pot:Number(pot),stack:Number(stack),
-        inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.mode},"planning",req.rounds);
+        inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.targetIntent?.profile==="policy-lossless-1"?"policy":req.mode},"planning",req.rounds);
     }
     update({ stage: "planning", id, owner, name: req.name, roundsLimit: req.rounds });
     try {
@@ -562,7 +564,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     if (!params.success)
       throw Object.assign(Error("请检查求解参数和目标误差"), { code: "INVALID_INPUT" });
     assertCpuJobOptions(features, params.data);
-    assertTarget(params.data);
+    assertTarget(params.data,true);
     signal.addEventListener("abort", cancel, { once: true });
     try {
       return await job(
@@ -634,7 +636,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       catalog.ensureWritable();
       const params = settings.parse(r);
       assertCpuJobOptions(features, params);
-      assertTarget(params);
+      assertTarget(params,true);
       if (params.threads > threadLimit)
         fail("线程数超过 CPU 引擎上限 " + threadLimit);
       void job({ ...params, action: r.action }).catch(() => {
@@ -711,6 +713,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       };
     },
     host,
+    ...({features} as {readonly features?:Readonly<CpuOptionalFeatures>}),
     solveSource: pin, // verified manifest and native CPU handshake above
     lockSource: dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined,
     catalog,

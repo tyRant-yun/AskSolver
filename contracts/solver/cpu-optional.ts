@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { storageTargetIntent, type StorageTargetIntent, type StorageProfile } from "./storage-target";
+import { storageTargetIntent, type StorageTargetIntent, type StorageProfile,type PolicyStreet } from "./storage-target";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const nativeFreezeProtocol = "physical-average-native/1" as const;
@@ -19,6 +19,7 @@ export type CpuOptionalFeatures = {
   nativeFreeze?: typeof nativeFreezeProtocol;
   adaptiveCadence?: typeof adaptiveCadenceProtocol;
   storageTargets?: readonly StorageProfile[];
+  policyStartStreets?: readonly PolicyStreet[];
 };
 
 export const cpuQualityCadence = z.object({

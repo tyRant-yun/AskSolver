@@ -1,4 +1,4 @@
-import { storageTargetIntent, type StorageProfile, type StorageTargetIntent } from "../../../contracts/solver/storage-target";
+import { storageTargetIntent, policyStartSupported, type StorageProfile, type StorageTargetIntent } from "../../../contracts/solver/storage-target";
 import { nativeFreezeProtocol, type CpuOptionalFeatures } from "../../../contracts/solver/cpu-optional";
 
 export type ValuedStorageMode = "full" | "standard" | "compact";
@@ -73,4 +73,24 @@ export function preferredCpuStorage(boardSize: number, ready: boolean, features:
     if (choice) return choice;
   }
   return {mode:ready && boardSize===3 && features.storageTargets?.includes("policy-lossless-1") ? "policy" : "compact",useLegacy:false};
+}
+
+// New Product calculations have one explicit storage intent. The legacy
+// selectors are kept only for internal compatibility/research tooling.
+export function productCpuStorage(input:{ready:boolean;boardSize:number;bits:number;features:CpuOptionalFeatures;preferNative:boolean;byteAudit:boolean}) {
+  const {ready,boardSize,bits,features,preferNative,byteAudit}=input;
+  const street=boardSize===3?"flop":boardSize===4?"turn":boardSize===5?"river":undefined;
+  const supported=!!street&&policyStartSupported(features.storageTargets,features.policyStartStreets,street);
+  const nativeAvailable=features.nativeFreeze===nativeFreezeProtocol&&(bits===8||bits===16);
+  return {mode:"policy" as const,archiveMode:"compact" as const,
+    blocked:!ready?"checking":!street||street!=="flop"&&!supported?"street":!supported?"unavailable":undefined,
+    target:ready&&supported?intent("policy-lossless-1",byteAudit,false):undefined,
+    nativeAvailable,nativeExport:ready&&nativeAvailable&&preferNative} as const;
+}
+export function productGpuStorage(input:{ready:boolean;dcfr:boolean;profiles:readonly StorageProfile[];byteAudit:boolean}) {
+  const {ready,dcfr,profiles,byteAudit}=input;
+  const supported=dcfr&&profiles.includes("policy-lossless-1");
+  return {blocked:!ready?"checking":!dcfr?"algorithm":!supported?"unavailable":undefined,
+    targetIntent:ready&&supported?intent("policy-lossless-1",byteAudit,false):undefined,
+    directFull:false,reducedArchive:undefined,independentByteReadback:false} as const;
 }

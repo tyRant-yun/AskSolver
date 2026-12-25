@@ -8,7 +8,8 @@ import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
 import { CpuArchiveProgress } from "./CpuArchiveProgress";
 import type { StudyDraft } from "./study-templates";
-import { cpuStorageSelection, matchesStoragePlan, type CpuStorageMode, cpuStoragePreferenceKey, readCpuStoragePreferences, preferredCpuStorage, type CpuStoragePreference } from "./storage-selection";
+import { productCpuStorage, matchesStoragePlan } from "./storage-selection";
+import { policyStartStreets } from "../../../contracts/solver/storage-target";
 import { nativeFreezeProtocol, adaptiveCadenceProtocol, type CpuOptionalFeatures, type CpuJobOptions } from "../../../contracts/solver/cpu-optional";
 export function CompactControls({
   draft,
@@ -24,9 +25,7 @@ export function CompactControls({
   const {locale}=useProductLocale();
   const globalJobs=useDesktopComputeJobs();
   const launched=useRef<string|undefined>(undefined);
-  const [preferences, setPreferences] = useState(()=>{try{return readCpuStoragePreferences(localStorage.getItem(cpuStoragePreferenceKey));}catch{return {};}}),
-    [audit, setAudit] = useState(false),
-    [byteAudit,setByteAudit]=useState(false),
+  const [byteAudit,setByteAudit]=useState(false),
     [features, setFeatures] = useState<CpuOptionalFeatures>({}),
     [preferNative, setPreferNative] = useState(true),
     [storageReady,setStorageReady]=useState(false),
@@ -38,19 +37,9 @@ export function CompactControls({
     [err, error] = useState(""),
     [checked, check] = useState(""),
     [wait, lock] = useState(false);
-  const selection=preferredCpuStorage(boardSize,storageReady,features,preferences);
-  const {mode,useLegacy:useLegacySave}=selection;
-  function chooseStorage(choice:CpuStoragePreference){
-    if(boardSize!==3&&boardSize!==4&&boardSize!==5)return;
-    const next={...preferences,[boardSize]:choice};
-    setPreferences(next);
-    try{localStorage.setItem(cpuStoragePreferenceKey,JSON.stringify(next));}catch{/* Choice remains available in this session. */}
-    if(choice.mode==="policy")setAudit(false);
-  }
   const street = boardSize === 5 ? setupLabel("河牌") : boardSize === 4 ? setupLabel("转牌") : setupLabel("翻牌");
   const workers = boardSize === 5 ? 1 : threads;
-  const storage=cpuStorageSelection({ready:storageReady,mode,boardSize,bits,features,useLegacy:useLegacySave,preferNative,
-    byteAudit,qualityAudit:audit});
+  const storage=productCpuStorage({ready:storageReady,boardSize,bits,features,preferNative,byteAudit});
   const {target,archiveMode,nativeExport}=storage;
   const options: CpuJobOptions = {
     ...(target?{targetIntent:target}:{}),
@@ -60,10 +49,9 @@ export function CompactControls({
   const adaptiveInvalid = adaptive && !(Number(draft.targetQuality)>0);
   const signature = JSON.stringify([
     { ...draft, name: undefined },
-    mode,
+    storage.mode,
     bits,
     workers,
-    audit,
     options,
   ]);
   const active =
@@ -85,6 +73,7 @@ export function CompactControls({
           ...(c.nativeFreeze===nativeFreezeProtocol?{nativeFreeze:nativeFreezeProtocol}:{}),
           ...(c.adaptiveCadence===adaptiveCadenceProtocol?{adaptiveCadence:adaptiveCadenceProtocol}:{}),
           ...(Array.isArray(c.storageTargets)?{storageTargets:c.storageTargets}:{}),
+          ...(policyStartStreets.safeParse(c.policyStartStreets).success?{policyStartStreets:c.policyStartStreets}:{}),
         });
         setStorageReady(true);
         if (!["idle", "planned", "saved", "failed"].includes(st.stage)) {
@@ -130,7 +119,7 @@ export function CompactControls({
     error("");
     set(undefined);
     try {
-      const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, archiveMode, bits, workers, street, mode==="policy"?false:audit, options);
+      const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, archiveMode, bits, workers, street, false, options);
       if(action==="plan"&&st.stage==="planned"&&(!matchesStoragePlan(target,st.plan?.targetIntent)||
           nativeExport!==(st.plan?.sourceSpoolEncoding===nativeFreezeProtocol)))
         throw Error(setupLabel("资源预检未确认所选存储路径，请更新求解器。"));
@@ -154,17 +143,6 @@ export function CompactControls({
     <section className="compact-run">
       {active && <strong>{s?.name}</strong>}
       <div className="cc-options">
-        <label>{setupLabel("存储模式")}<select
-            disabled={disabled}
-            value={mode}
-            onChange={(e) => chooseStorage({mode:e.target.value as CpuStorageMode,useLegacy:false})}
-          >
-            <option value="compact">{setupLabel("精简")}</option>
-            <option value="standard">{setupLabel("标准")}</option>
-            <option value="full">{setupLabel("完整")}</option>
-            {boardSize===3&&(features.storageTargets?.includes("policy-lossless-1")||mode==="policy")&&<option value="policy" disabled={!features.storageTargets?.includes("policy-lossless-1")}>{setupLabel("策略优先（EV/EQ 按需计算）")}</option>}
-          </select>
-        </label>
         <label>{setupLabel("训练表")}<select
             disabled={disabled}
             value={bits}
@@ -189,9 +167,9 @@ export function CompactControls({
         </label>
       </div>
       <small data-rule-profile={gameRules.compact.id}>{setupLabel("新研究最低下注 ")}{gameRules.compact.minBetCbb / 100}{setupLabel(" bb；不合法尺度会被过滤。 CPU 按菜单添加加注和全下，不自动加入低 SPR 全下。")}</small>
-      {mode==="policy" && <small data-policy-storage-notice role="note">
-        {locale==="en"?"Complete three-street strategy and reach. EV/EQ calculated on demand; For Node Lock, choose a valued archive before solving.":"完整三街策略和到达率。EV/EQ 按需计算；需要节点锁定时，请在求解前选择有值档。"}
-      </small>}
+      <small data-policy-storage-notice role="note">
+        {locale==="en"?"Complete strategy and reach. EV/EQ automatically calculated when viewing a position.":"完整保存策略与到达率，查看节点时自动计算 EV/EQ。"}
+      </small>
       {bits === 8 && <p>{setupLabel("8 位会使小概率行动舍入为零，可能影响收敛。")}</p>}
       {err && <p role="alert">{setupDiagnostic(err)}</p>}
       {adaptiveInvalid && <p role="alert">{setupLabel("自适应精度检查需要正的目标误差")}</p>}
@@ -274,10 +252,8 @@ export function CompactControls({
         </div>
       )}
       <div className="cs-row">
-        {!active&&storageReady&&mode!=="policy"&&(useLegacySave||!features.storageTargets?.includes(`s3-valued-${mode}/1`))&&(
-          <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={useLegacySave} onChange={e=>chooseStorage({mode,useLegacy:e.target.checked})}/>{setupLabel("使用旧版 CPU 保存（兼容）")}</label>)}
-        {!active&&storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前引擎未确认所选存储路径。请更新求解器或明确选择兼容路径。")}</small>}
-        {!active&&storage.blocked==="street"&&<small role="alert">{setupLabel("策略优先仅支持翻牌起算。")}</small>}
+        {!active&&storage.blocked==="unavailable"&&<small role="alert">{locale==="en"?"This engine cannot save complete strategy. Update the solver before starting.":"当前引擎未验证完整策略保存能力，请更新求解器后开始。"}</small>}
+        {!active&&storage.blocked==="street"&&<small role="alert">{locale==="en"?"Strategy storage is not available for this starting street in the installed engine.":"当前引擎未支持该起始街的完整策略保存。"}</small>}
         {!active && storage.nativeAvailable && (
           <label className="cpu-audit" title={setupLabel("减少临时策略文件，不增加策略量化误差，不保证最终存档缩小或计算提速。")}>
             <input type="checkbox" disabled={disabled} checked={nativeExport}
@@ -294,10 +270,6 @@ export function CompactControls({
         {!active && target && (
           <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={byteAudit} onChange={e=>setByteAudit(e.target.checked)}/>
             {setupLabel("全存档字节校验（可选）")}</label>)}
-        {!active && mode!=="policy" && (
-          <label className="cpu-audit" title={setupLabel("额外读取存档，复核策略与 EV。耗时和内存计入预检。")}>
-            <input type="checkbox" disabled={disabled} checked={audit} onChange={(e) => setAudit(e.target.checked)} />{setupLabel(target?"独立高精度数值复核（可选）":"独立复核存档")}</label>
-        )}
         {active ? (
           <button
             disabled={s?.cancelRequested}

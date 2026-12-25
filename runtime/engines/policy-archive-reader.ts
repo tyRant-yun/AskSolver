@@ -9,6 +9,7 @@ import {
   studyChanceMenu,
   legacyChanceMenu,
 } from "../../contracts/solver/offline-study.ts";
+import { frozenPolicySource } from "../../contracts/solver/storage-target.ts";
 import { StudyReader, OfflineReaderDeadline } from "./offline-study-reader.ts";
 
 const profile = "fixed-policy-lazy/1";
@@ -18,12 +19,15 @@ const metaSchema = studyMeta
     strategyEncoding: z.literal("raw-average-fp32"),
     storageMode: z.literal("compact"),
     metricsState: z.literal("not-materialized"),
+    policyGeometry:z.literal("current-street-physical/1").optional(),
     sourceKind: z.enum(["cpu-physical-average/2", "resident-policy/1"]),
     qualityBasis: z.enum(["training-source", "gpu-checkpoint-not-evaluated"]),
     provenance: studyMeta.shape.provenance.extend({
       policySha256: studyDigest,
       topologySha256: studyDigest,
       sourceManifestSha256: studyDigest.optional(),
+      nativeSourceManifestSha256: studyDigest.optional(),producer:z.string().optional(),encoderSha256:studyDigest.optional(),
+      frozenSource:frozenPolicySource.optional(),frozenSourceSha256:studyDigest.optional(),physicalPolicySha256:studyDigest.optional(),
     }),
     sourceQuality: z.object({
       quality: z.literal("not-evaluated").optional(),

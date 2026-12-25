@@ -92,6 +92,9 @@ async function readArchiveMetrics(view:ArchivedStudyView,profile:string|null,sig
     throw Error("Archived value identity mismatch");
   return next;
 }
+export function automaticallyReadValues(view:ArchivedStudyView|undefined,autoStoredValues=true){
+  return view?.kind!=="chance"&&(view?.study.profile==="fixed-policy-lazy/1"||autoStoredValues&&view?.study.profile==="stored-values/1");
+}
 const metricCacheLimit=12;
 export function lazyMetricCacheKey(view:ArchivedStudyView) {
   return JSON.stringify([view.identity,offlineDetailsPositionKey(view),view.player,view.actor,view.kind,view.study?.profile]);
@@ -288,13 +291,13 @@ export function useArchiveQuery(
   const [manual,requestMetric]=useState<Position>();
   const [metricEpoch,setMetricEpoch]=useState(0);
   // Stored metrics are read only after strategy is usable, for the visible
-  // seat/terminal summary or explicit value view. Policy-only metrics remain
-  // explicit computation. Both are identity-bound and independently abortable.
+  // seat/terminal summary or explicit value view. Full strategy archives
+  // automatically compute the selected position after strategy arrives.
+  // Both are identity-bound and independently abortable.
   const metricCache=useMemo(()=>new Map<string,ArchivedStudyView>(),[study,profile,refresh]);
   const metricKey=metricSource?lazyMetricCacheKey(metricSource):undefined;
   const cachedMetrics=metricKey===undefined?undefined:metricCache.get(metricKey);
-  const visibleStored=autoStoredValues&&metricSource?.study.profile==="stored-values/1"&&metricSource.kind!=="chance";
-  const wantsMetrics=!!metricSource&&(valueRequested||manual===position||visibleStored||wantsRanges&&metricSource.study.profile==="stored-values/1");
+  const wantsMetrics=!!metricSource&&(automaticallyReadValues(metricSource,autoStoredValues)||valueRequested||manual===position||wantsRanges&&metricSource.study.profile==="stored-values/1");
   const loadMetrics=useMemo(()=>metricSource&&metricKey!==undefined?(signal:AbortSignal)=>readArchiveMetrics(metricSource,profile,signal).then(next=>{
     if(!signal.aborted)rememberLazyMetrics(metricCache,metricKey,next);
     return next;

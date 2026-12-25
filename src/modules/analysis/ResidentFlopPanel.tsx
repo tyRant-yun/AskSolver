@@ -12,8 +12,7 @@ import { ResidentProgressPanel } from "./ResidentProgress";
 import type { ResidentProgress } from "../../../runtime/engines/resident-progress";
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
 import { url } from "./study-file-info";
-import { trial } from "./compact-api";
-import { gpuStorageSelection, matchesStoragePlan } from "./storage-selection";
+import { productGpuStorage, matchesStoragePlan } from "./storage-selection";
 import { Board } from "../../shared/ui";
 import { connectAnalysis } from "./client";
 import type { StudyDraft } from "./study-templates";
@@ -30,11 +29,10 @@ import {
   residentRanges,
   type ResidentKey,
 } from "./gpu-adapter";
-import type { Mode as ReducedMode, ReducedSaveRecovery as Recovery } from "../../../runtime/engines/resident-archive";
+import type { ReducedSaveRecovery as Recovery } from "../../../runtime/engines/resident-archive";
 
 import type { TrainingCancelReply } from "../../../runtime/engines/resident-training-cancel";
 
-type Output = "rlp" | "full" | ReducedMode;
 const resourceLabel = (): Record<GpuResource["kind"], string> => ({
   vram: setupLabel("显存预算"),
   commit: setupLabel("主机可提交内存"),
@@ -127,14 +125,9 @@ export function ResidentFlopPanel({
     [reuseDismissed,setReuseDismissed]=useState(false),
     [cap, setCap] = useState("4096"),
     [mainline, setMainline] = useState(false),
-    [canWriteFull, setCanWriteFull] = useState(false),
-    [canReduce, setCanReduce] = useState(false),
-    [output,setOutput] = useState<Output>("full"),
     [storageReady,setStorageReady]=useState(false),
     [archiveByteAudit,setArchiveByteAudit]=useState(false),
     [nativeProfiles,setNativeProfiles]=useState<readonly import("../../../contracts/solver/storage-target").StorageProfile[]>([]),
-    [useLegacySave,setUseLegacySave]=useState(false),
-    [qualityAudit,setQualityAudit]=useState(false),
     [recovery,setRecovery] = useState<Recovery>(),
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
@@ -154,8 +147,6 @@ export function ResidentFlopPanel({
       .then((c) => {
         if (current) {
           setMainline(c.residentDcfr === true);
-          setCanWriteFull(trial && c.residentDirectFull === true);
-          setCanReduce(trial && c.residentReducedSave === true);
           setNativeProfiles(c.residentStorageTargets??[]);
           setStorageReady(true);
           if(!reuse)setDcfr(c.residentDcfr === true);
@@ -203,8 +194,6 @@ export function ResidentFlopPanel({
     setSource(undefined);
     setReuseDismissed(true);
     setDcfr(mainline);
-    setOutput("full");
-    setUseLegacySave(false);
     setMessage("");
   }
   function open(key: ResidentKey) {
@@ -212,9 +201,7 @@ export function ResidentFlopPanel({
   }
   const otherLive=globalJobs?.jobs.some(j=>j.engine==="gpu"&&j.status==="running");
   const preflightLimit=preflightSeconds??(source?"180":"30");
-  const storage = gpuStorageSelection({ready:storageReady,mode:output,dcfr,archiveReplay:!!source,
-    profiles:nativeProfiles,legacyFull:canWriteFull,legacyReduced:canReduce,useLegacy:useLegacySave,
-    byteAudit:archiveByteAudit,qualityAudit});
+  const storage = productGpuStorage({ready:storageReady,dcfr,profiles:nativeProfiles,byteAudit:archiveByteAudit});
   const {targetIntent,directFull,reducedArchive,independentByteReadback}=storage;
   const controlsBusy=disabled||busy||!!otherLive;
   const runBlocked=controlsBusy||!!storage.blocked||!!(reuse&&!reuseDismissed&&!source);
@@ -341,8 +328,6 @@ export function ResidentFlopPanel({
               setSource(undefined);
               setReuseDismissed(true);
               setDcfr(mainline);
-              setOutput("full");
-              setUseLegacySave(false);
               setMessage("");
             }}
           >{setupLabel("使用当前局面")}</button>
@@ -358,7 +343,7 @@ export function ResidentFlopPanel({
           <label>{setupLabel("求解算法")}<select
               aria-label={setupLabel("GPU 求解算法")}
               value={dcfr ? "DCFR" : "CFR+"}
-              onChange={(e) => {setDcfr(e.target.value === "DCFR");setUseLegacySave(false);}}
+              onChange={(e) => {setDcfr(e.target.value === "DCFR");}}
             >
               <option value="DCFR">{setupLabel("DCFR · 转河 E6M9")}</option>
               <option value="CFR+">{setupLabel("CFR+ · 全街 FP32")}</option>
@@ -412,39 +397,12 @@ export function ResidentFlopPanel({
             value={preflightLimit} onChange={e=>setPreflightSeconds(e.target.value)} />
         </label>
       </fieldset>
-      {mainline && (!reuse||reuseDismissed) && !source && (
-        <div className={s.output}>
-          <label>{setupLabel("保存方式")}<select
-              aria-label={setupLabel("GPU 保存方式")}
-              disabled={disabled||busy||!!otherLive}
-              value={output}
-              onChange={(e) => {setOutput(e.target.value as Output);setUseLegacySave(false);}}
-            >
-              <option value="rlp">{setupLabel("仅保留原始策略 RLP")}</option>
-              <option value="full">{setupLabel("直接生成研究档 S3 Full")}</option>
-              <option value="standard">{setupLabel("标准整树 S3 Standard")}</option>
-              <option value="compact">{setupLabel("精简整树 S3 Compact")}</option>
-            </select>
-          </label>
-          {((storage.legacy&&output!=="rlp")||directFull||targetIntent)&&
-            <fieldset className={s.saveOptions}>
-              <legend>{setupLabel("保存与校验选项")}</legend>
-              {storage.legacy&&output!=="rlp"&&<label>
-                <input type="checkbox" disabled={disabled||busy||!!otherLive} checked={useLegacySave} onChange={e=>setUseLegacySave(e.target.checked)}/>
-                <span>{setupLabel(output==="full"?"使用旧版 Full 保存（兼容）":"使用旧版 RLP 转存（兼容）")}</span>
-              </label>}
-              {targetIntent&&<label>
-                <input type="checkbox" disabled={busy} checked={qualityAudit} onChange={e=>setQualityAudit(e.target.checked)}/>
-                <span>{setupLabel("独立高精度数值复核（可选）")}</span>
-              </label>}
-              {(directFull||targetIntent)&&<label>
-                <input type="checkbox" disabled={busy} checked={archiveByteAudit} onChange={e=>setArchiveByteAudit(e.target.checked)}/>
-                <span>{setupLabel("全存档字节校验（可选）")}</span>
-              </label>}
-            </fieldset>}
-          {storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前引擎未确认直接保存支持。请选择明确的兼容路径或 RLP，或更新求解器。")}</small>}
-          {storage.blocked==="algorithm"&&<small role="alert">{setupLabel("所选算法仅支持明确选择 RLP；整树研究档需要 DCFR。")}</small>}
-
+      {mainline && (
+        <div className={s.output} data-policy-storage-notice>
+          <small>{setupLabel("完整保存策略与到达率，查看节点时自动计算 EV/EQ。")}</small>
+          {targetIntent&&<label><input type="checkbox" disabled={busy} checked={archiveByteAudit} onChange={e=>setArchiveByteAudit(e.target.checked)}/><span>{setupLabel("全存档字节校验（可选）")}</span></label>}
+          {storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前 GPU 引擎未验证完整策略保存能力，请更新求解器后开始。")}</small>}
+          {storage.blocked==="algorithm"&&<small role="alert">{setupLabel("当前 GPU 完整策略保存仅支持 DCFR。")}</small>}
         </div>
       )}
       <p>

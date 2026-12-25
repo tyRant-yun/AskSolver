@@ -9,8 +9,8 @@ const names = () => ({
   prepare: setupLabel("构建行动树，准备 GPU"),
   train: setupLabel("GPU 迭代中"),
   save: setupLabel("写入策略存档"),
-  audit: setupLabel("正在逐块校验 Full 存档字节"),
-  recover: setupLabel("Full 写入未完成，正在保留可恢复策略"),
+  audit: setupLabel("正在逐块校验存档字节"),
+  recover: setupLabel("写入未完成，正在保留可恢复策略"),
   verify: setupLabel("核对求解回执与存档数据"),
   open: setupLabel("正在打开研究工作台"),
 });
@@ -37,6 +37,7 @@ export function ResidentProgressPanel({
   const { stage, rounds, limit, nodes, reachedTarget } = state;
   const preparing = stage === "preflight" || stage === "prepare";
   const training = stage === "train";
+  const measured=training||stage==="evaluate";
   const units = stage === "evaluate" ? setupLabel(" 组") : setupLabel(" 轮");
   const percent = Math.floor((100 * rounds) / limit);
   return (
@@ -61,14 +62,14 @@ export function ResidentProgressPanel({
         aria-label={stage === "evaluate" ? setupLabel("整树转存进度") : setupLabel("GPU 迭代进度")}
         aria-valuemin={0}
         aria-valuemax={limit}
-        aria-valuenow={preparing ? undefined : rounds}
+        aria-valuenow={measured ? rounds : undefined}
         aria-valuetext={
-          preparing ? names()[stage] : rounds + " / " + limit + units
+          !measured ? names()[stage] : rounds + " / " + limit + units
         }
       >
         <i
           style={
-            preparing ? undefined : { width: (rounds / limit) * 100 + "%" }
+            !measured ? undefined : { width: (rounds / limit) * 100 + "%" }
           }
         />
       </div>
@@ -78,7 +79,7 @@ export function ResidentProgressPanel({
         </span>
         <b>
           {reachedTarget ? setupLabel("GPU 检查达标 · ") : ""}
-          {preparing ? setupLabel("上限 ") + limit + setupLabel(" 轮") : rounds + " / " + limit + units}
+          {preparing ? setupLabel("上限 ") + limit + setupLabel(" 轮") : measured ? rounds + " / " + limit + units : setupLabel("训练已完成 ") + rounds + setupLabel(" 轮")}
           {training && rounds < limit && " · " + percent + "%"}
         </b>
       </div>
