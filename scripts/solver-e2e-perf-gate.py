@@ -10,6 +10,7 @@ import ctypes
 from hashlib import sha256
 import json
 import math
+import ntpath
 import os
 from pathlib import Path
 import platform
@@ -560,36 +561,99 @@ def sample_process(pid):
     raise ValueError("memory measurement unavailable for this OS")
 
 
-def competing_solver(excluded):
-    """Conservative field-run admission: process names only, never command lines."""
+# WDDM's C+G context is common for the Windows desktop and browser.
+# Only recognized graphics executables with observed G/C+G type and low
+# GPU utilization are exempt. N/A memory alone grants no exemption.
+GRAPHICS_NAMES={
+    "dwm.exe","explorer.exe","shellhost.exe","crossdeviceresume.exe","searchhost.exe",
+    "startmenuexperiencehost.exe","shellexperiencehost.exe","textinputhost.exe","taskmgr.exe",
+    "nvidia overlay.exe","msedgewebview2.exe","msedge.exe","chrome.exe","firefox.exe",
+    "legionzone.exe","steamwebhelper.exe","qq.exe","razerappengine.exe","tailscale-ipn.exe",
+    "chatgpt.exe","codex-computer-use-swift.exe","applicationframehost.exe","systemsettings.exe",
+    "widgets.exe","lockapp.exe",
+}
+
+
+def wddm_processes(text):
+    """Extract PID/type/basename only. Never record private executable paths."""
+    result={}
+    pid=None
+    for line in text.splitlines():
+        key, sep, value=line.strip().partition(":")
+        if not sep: continue
+        key,value=key.strip(),value.strip()
+        if key=="Process ID":
+            pid=int(value) if value.isdigit() else None
+            if pid is not None:result[pid]={}
+        elif pid is not None and key=="Type":
+            result[pid]["type"]=value.upper()
+        elif pid is not None and key=="Name":
+            result[pid]["name"]=ntpath.basename(value).lower()
+    return result
+
+
+def wddm_busy(compute_pids, details, utilization, excluded):
+    if not finite(utilization) or utilization >= 35:
+        return True
+    for pid in (set(compute_pids)|set(details))-excluded:
+        process=details.get(pid,{})
+        if process.get("type") not in ("G","C+G") or process.get("name") not in GRAPHICS_NAMES:
+            return True
+    return False
+
+
+def competing_solver(excluded, telemetry=None):
+    """Conservative field admission; WDDM graphics contexts aren't compute evidence."""
     names={"python.exe","pythonw.exe","python","python3","compact-cpu.exe","compact-cpu",
-           "riverline-solver.exe","riverline-solver","asksolver-worker.exe","asksolver-worker"}
+           "riverline-solver.exe","riverline-solver","asksolver-worker.exe","asksolver-worker","py.exe"}
+    def solver_process(name):
+        return name.lower() in names or bool(re.fullmatch(r"python3(?:\.\d+)?(?:w)?(?:\.exe)?",name.lower()))
+    flags=subprocess.CREATE_NO_WINDOW if os.name=="nt" else 0
     if os.name=="nt":
         import csv,io
         rows=csv.reader(io.StringIO(subprocess.check_output(
             ["tasklist","/FO","CSV","/NH"],text=True,encoding="mbcs",errors="replace",timeout=5,
-            creationflags=subprocess.CREATE_NO_WINDOW)))
+            creationflags=flags)))
         for row in rows:
-            if len(row)>=2 and row[0].lower() in names and row[1].isdigit() and int(row[1]) not in excluded:
+            if len(row)>=2 and solver_process(row[0]) and row[1].isdigit() and int(row[1]) not in excluded:
                 return True
     else:
         for p in Path("/proc").iterdir():
             if p.name.isdigit() and int(p.name) not in excluded:
                 try:
-                    if (p/"comm").read_text().strip().lower() in names: return True
+                    if solver_process((p/"comm").read_text().strip()): return True
                 except (FileNotFoundError,PermissionError,ProcessLookupError): pass
-    # An additional GPU compute PID is a reason not to start. No NVML
-    # capability or WDDM process visibility is fabricated if unavailable.
     nvidia=shutil.which("nvidia-smi")
-    if nvidia:
-        try:
-            text=subprocess.check_output([nvidia,"--query-compute-apps=pid","--format=csv,noheader,nounits"],
-                text=True,timeout=3,stderr=subprocess.DEVNULL,
-                creationflags=subprocess.CREATE_NO_WINDOW if os.name=="nt" else 0)
-            if any(s.strip().isdigit() and int(s.strip()) not in excluded for s in text.splitlines()):
-                return True
-        except (OSError,subprocess.SubprocessError): pass
-    return False
+    if not nvidia:
+        if telemetry is not None:telemetry.update(gpuObservation="nvidia-smi-unavailable")
+        return False
+    def gpu_query(*args):
+        return subprocess.check_output([nvidia,*args],text=True,timeout=3,stderr=subprocess.DEVNULL,
+                                       creationflags=flags)
+    try:
+        text=gpu_query("--query-compute-apps=pid","--format=csv,noheader,nounits")
+        pids={int(s.strip()) for s in text.splitlines() if s.strip().isdigit()}
+    except (OSError,subprocess.SubprocessError):
+        if telemetry is not None:telemetry.update(gpuObservation="compute-query-unavailable")
+        return False
+    try:
+        gpu_rows=[s.split(",") for s in gpu_query("--query-gpu=driver_model.current,utilization.gpu",
+                  "--format=csv,noheader,nounits").splitlines() if s.strip()]
+        wddm=bool(gpu_rows) and all(x[0].strip()=="WDDM" for x in gpu_rows)
+        util=max(float(x[1].strip()) for x in gpu_rows) if wddm else None
+    except (OSError,subprocess.SubprocessError,ValueError,IndexError):
+        wddm=False;util=None
+    if os.name=="nt" and wddm:
+        details=wddm_processes(gpu_query("-q","-d","PIDS"))
+        if telemetry is not None:
+            types={}
+            for item in details.values():
+                kind=item.get("type","unknown");types[kind]=types.get(kind,0)+1
+            telemetry.update(gpuObservation="wddm-graphics-aware",gpuUtilizationPct=util,
+                             reportedContextTypes=types,reportedContextCount=len(details))
+        return wddm_busy(pids,details,util,excluded)
+    if telemetry is not None:telemetry.update(gpuObservation="strict-compute-pids",reportedComputeCount=len(pids))
+    return bool(pids-excluded)
 
 
 def allocated_files(work):
@@ -634,11 +698,13 @@ def run_supervisor(a):
         check(source.is_file() and source.suffix.lower()==".rlp","source is not a regular RLP")
         initial=identity(source)
         check(initial[2]==a.expected_source_bytes,"source bytes mismatch")
-        check(not competing_solver({os.getpid()}),"competing solver/Python or GPU compute process; defer field run")
+        admission={}
+        check(not competing_solver({os.getpid()},admission),"competing solver/Python or GPU compute process; defer field run")
         method,tier="frozen-rlp-host","T2"
     else:
         check(a.fixture,"select public fixture or authorised RLP")
         source=initial=None
+        admission={}
         method,tier="synthetic-fixture","T1"
     work=Path(tempfile.mkdtemp(prefix="solver-perf-",dir=parent))
     q=dict(runId=str(uuid.uuid4()),tier=tier,method=method,core=str(core),work=str(work),
@@ -649,7 +715,8 @@ def run_supervisor(a):
                logicalCpu=os.cpu_count() or 1,python=platform.python_version(),
                runtime="single host-only frozen writer; no browser or native training",
                cache="fresh reader objects; host filesystem cache not flushed",
-               concurrency="field process-name / optional GPU compute-PID guard; operator also ensures no competing work"))
+               concurrency="field process-name / GPU compute guard; WDDM graphics contexts distinguished; operator also ensures no competing work",
+               initialGpuGuard=admission))
     request=work/"request.private.json"
     request.write_text(json.dumps(q),encoding="utf-8")
     peak_rss=peak_private=peak_disk=samples=0
