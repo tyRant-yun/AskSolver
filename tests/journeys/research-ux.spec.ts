@@ -415,6 +415,19 @@ test("Range Studio 整包预览使用本席分母，确认后只替换所选位�
     ),
   };
   await page.goto("/ranges");
+  // Establish the previously saved HU line by importing an explicit fixture.
+  // Fresh studios intentionally have no bet sizes or ranges.
+  await page.getByLabel("行动线文件").setInputFiles({
+    name: "existing-hu.json",
+    mimeType: "application/json",
+    buffer: Buffer.from(
+      JSON.stringify({ format: "riverline-hu-line/1", data: hu }),
+    ),
+  });
+  await page.getByRole("button", { name: "确认替换" }).click();
+  const storedHu = () =>
+    page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), pairKey());
+  await expect.poll(storedHu).toEqual(hu);
   const choose = page.getByRole("combobox", { name: "选择研究行动线" });
   const load = async () => page.getByLabel("行动线文件").setInputFiles(pack);
   await load();
@@ -426,6 +439,7 @@ test("Range Studio 整包预览使用本席分母，确认后只替换所选位�
   await expect(
     page.getByRole("heading", { name: "SB · 开池 2.5" }),
   ).toBeVisible();
+  expect(await storedHu()).toEqual(hu);
   await load();
   await choose.selectOption("0");
   await page.getByRole("button", { name: "确认替换" }).click();
@@ -440,6 +454,7 @@ test("Range Studio 整包预览使用本席分母，确认后只替换所选位�
   await expect(
     page.getByRole("complementary").getByRole("button").first(),
   ).toContainText("75%");
+  expect(await storedHu()).toEqual(hu);
 });
 
 test("统一研究：原手记录、旧链接、真实混频与曲线、回放和同场练习", async ({
@@ -711,6 +726,17 @@ test("Range Studio 滑块跨过空预览后仍可拖出轨道、折返并精确�
   await page.goto("/ranges");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
+  // Deliberately establish the prior 75% range through the actual editor.
+  // Undo must restore this edit, not a former product default.
+  await page.getByLabel("初始筹码", { exact: true }).fill("100");
+  await page.getByLabel("开池至", { exact: true }).fill("2.5");
+  await button("生成范围").click();
+  await button("线性").click();
+  await page.getByRole("spinbutton", { name: /目标覆盖率/ }).fill("75");
+  await button("应用到 SB 开池").click();
+  await expect(
+    page.getByRole("complementary").getByRole("button").first(),
+  ).toContainText("75%");
   await button("生成范围").click();
   await button("线性").click();
   const slider = page.getByRole("slider", { name: "目标覆盖率滑块" });
@@ -753,6 +779,17 @@ test("Range Studio 从首入展开，六人桌盲位战保留 SB 翻后先行动
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });
   const rail = page.getByRole("complementary");
+  const stack = page.getByLabel("初始筹码", { exact: true });
+  const open = page.getByLabel("开池至", { exact: true });
+  const three = page.getByLabel("3-bet 至", { exact: true });
+  const createStudy = page.getByRole("button", { name: /新建翻后研究/ });
+  await expect(stack).toHaveValue("");
+  await expect(open).toHaveValue("");
+  await expect(rail.getByRole("button").first()).toContainText("0%");
+  await expect(createStudy).toBeDisabled();
+  await stack.fill("100");
+  await open.fill("2.5");
+  await three.fill("10");
   await expect(
     page.getByRole("heading", { name: "SB · 开池 2.5" }),
   ).toBeVisible();
@@ -766,13 +803,34 @@ test("Range Studio 从首入展开，六人桌盲位战保留 SB 翻后先行动
   await button("六人桌").click();
   await page.getByLabel("开池位置").selectOption("SB");
   await expect(page.getByLabel("应对位置")).toHaveValue("BB");
+  await expect(stack).toHaveValue("");
+  await expect(open).toHaveValue("");
+  await expect(createStudy).toBeDisabled();
+  await stack.fill("100");
+  await open.fill("3");
+  // Explicit, non-overlapping legal test ranges instead of implicit defaults.
+  await page
+    .locator("[data-range-cell]")
+    .filter({ hasText: /^AA$/ })
+    .click();
   await button("应用到本牌类").click();
   await rail.getByRole("button", { name: /^BB 跟注/ }).click();
+  await page
+    .locator("[data-range-cell]")
+    .filter({ hasText: /^KK$/ })
+    .click();
   await button("应用到本牌类").click();
   await button("新建翻后研究　→").click();
   await expect(page.getByLabel("根底池 bb", { exact: true })).toHaveValue("6");
   await expect(page.getByRole("button", { name: /OOP SB 范围/ })).toBeVisible();
   await expect(page.getByRole("button", { name: /IP BB 范围/ })).toBeVisible();
+  const draft = await page.evaluate(() => history.state.usr.studioDraft);
+  const oop = Object.keys(parseRange(draft.oop));
+  const ip = Object.keys(parseRange(draft.ip));
+  expect(oop).toHaveLength(6);
+  expect(ip).toHaveLength(6);
+  expect(oop.every((c) => c[0] === "A" && c[2] === "A")).toBe(true);
+  expect(ip.every((c) => c[0] === "K" && c[2] === "K")).toBe(true);
 });
 
 // The compact desktop build exposes the actual floating research assistant.
