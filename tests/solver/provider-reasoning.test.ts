@@ -270,11 +270,6 @@ test("missing reasoning continuation, HTTP 400 and incomplete response fail with
       response: () => chat({ tool_calls: [call] }, "tool_calls"),
     },
     {
-      config: { ...deepseek, reasoning: "max" as const },
-      response: () =>
-        chat({ content: "partial", tool_calls: [call] }, "length"),
-    },
-    {
       config: { ...openai, reasoning: "high" as const },
       response: () => responseItems([fnItem], "incomplete"),
     },

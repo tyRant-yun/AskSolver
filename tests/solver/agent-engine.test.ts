@@ -263,7 +263,7 @@ test("transport, malformed, excessive and non-text responses fail safely", async
     },
     async () => new Response(q.config.key),
     async () => new Response(q.config.key.repeat(30000)),
-    async () => reply({ content: "a".repeat(16001) }),
+    async () => reply({ content: "a".repeat(96001) }),
     async () => reply({ content: null, reasoning_content: q.config.key }),
     async () => reply({ tool_calls: [call("x", "job_list")] }),
   ]) {

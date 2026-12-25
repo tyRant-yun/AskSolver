@@ -419,17 +419,19 @@ export function contextProjectionBudget(
     },
     // Call only when the request would actually be sent. If denied, no model
     // request should be admitted, and the caller retains public evidence.
-    admitProviderInput(inputBytes: number, completionTokens: number) {
+    admitProviderInput(inputBytes: number, completionTokens: number, reserveInputBytes = 0) {
       if (
         !Number.isSafeInteger(inputBytes) ||
         inputBytes < 0 ||
         !Number.isSafeInteger(completionTokens) ||
-        completionTokens < 0
+        completionTokens < 0 ||
+        !Number.isSafeInteger(reserveInputBytes) || reserveInputBytes < 0 ||
+        reserveInputBytes > limits.maxTurnProviderInputBytes
       )
         throw Error("invalid request accounting");
       if (
         inputBytes > limits.maxProviderInputBytes ||
-        s.providerInputBytes + inputBytes > limits.maxTurnProviderInputBytes
+        s.providerInputBytes + inputBytes + reserveInputBytes > limits.maxTurnProviderInputBytes
       ) {
         s.providerInputDenied++;
         return false;

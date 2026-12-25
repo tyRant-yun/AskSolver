@@ -132,6 +132,9 @@ function configScope(config: Question["config"], fixedReasoning?: true) {
     config.reasoning ?? null,
     config.researchBudget ?? null,
     !!fixedReasoning,
+    // Preserve scope hashes for all historical configurations without overrides.
+    ...(config.maxOutputTokens === undefined && config.maxModelRequests === undefined && config.maxToolRounds === undefined
+      ? [] : [config.maxOutputTokens ?? null, config.maxModelRequests ?? null, config.maxToolRounds ?? null]),
   ]);
 }
 function scope(
@@ -749,11 +752,11 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       get missing() {
         return missing();
       },
-      canSynthesize() {
+      canSynthesize(allowNoEvidence = false) {
         return (
           !blocked &&
           !closed &&
-          refs.size > 0 &&
+          (refs.size > 0 || allowNoEvidence) &&
           ![
             "revoked",
             "stale-context",

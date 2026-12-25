@@ -100,6 +100,9 @@ function summary(data: Vault) {
       endpoint: config.endpoint,
       reasoning: config.reasoning,
       researchBudget: config.researchBudget,
+      maxOutputTokens: config.maxOutputTokens,
+      maxModelRequests: config.maxModelRequests,
+      maxToolRounds: config.maxToolRounds,
       hasKey: !!config.key,
     })),
   });
@@ -118,12 +121,18 @@ function unlock(config: AgentConfig, data: Vault): AgentConfig {
   const {
     reasoning: _old,
     researchBudget: _budget,
+    maxOutputTokens: _output,
+    maxModelRequests: _requests,
+    maxToolRounds: _rounds,
     ...credential
   } = saved.config;
   return agentConfig.parse({
     ...credential,
     model: config.model,
     ...(config.reasoning === undefined ? {} : { reasoning: config.reasoning }),
+    ...(config.maxOutputTokens === undefined ? {} : { maxOutputTokens: config.maxOutputTokens }),
+    ...(config.maxModelRequests === undefined ? {} : { maxModelRequests: config.maxModelRequests }),
+    ...(config.maxToolRounds === undefined ? {} : { maxToolRounds: config.maxToolRounds }),
     ...(config.researchBudget === undefined
       ? {}
       : { researchBudget: config.researchBudget }),

@@ -9,8 +9,8 @@ const localOperation = z
 export const researchActivity = z.discriminatedUnion("phase", [
   z.strictObject({ phase: z.literal("preparing") }),
   z.strictObject({ phase: z.literal("local"), operation: localOperation }),
-  z.strictObject({ phase: z.literal("model") }),
-  z.strictObject({ phase: z.literal("synthesis") }),
+  z.strictObject({ phase: z.literal("model"), progress:z.enum(["waiting","receiving","public-text"]).optional(), request:z.number().int().min(1).max(24).optional() }),
+  z.strictObject({ phase: z.literal("synthesis"), progress:z.enum(["waiting","receiving","public-text"]).optional(), request:z.number().int().min(1).max(24).optional() }),
   z.strictObject({ phase: z.literal("verifying") }),
 ]);
 export type ResearchActivity = z.infer<typeof researchActivity>;
