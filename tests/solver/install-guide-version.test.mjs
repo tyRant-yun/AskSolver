@@ -18,6 +18,16 @@ test("bundle install guide follows the actual package, not the last public downl
   for(const file of [`AskSolver-${version}-win-x64.exe`,`AskSolver-${version}-win-x64-offline.exe`,`asksolver-research-${version}.zip`])
     assert(rendered.includes(file));
   assert(rendered.includes("v0.2.2"));
+  const published=version==="0.3.7"?"0.3.6":"0.3.7";
+  const publicGuide=packagedInstallGuide(guide,published);
+  assert(publicGuide.includes("releases/tag/v"+published));
+  assert(publicGuide.includes("blob/v"+published+"/INSTALL-AGENT.md"));
+  assert.notEqual(publicGuide,guide);
+  assert(!publicGuide.includes(tagGuide),"The still-public site must not point at the candidate tag");
+  assert.notEqual(packagedInstallGuide(publicGuide,version),publicGuide,
+    "A stale public guide must not pass the exact candidate guide check");
+  assert.equal(packagedInstallGuide(publicGuide,version),guide,
+    "A still-published website can project a version-specific prompt without changing the candidate guide");
   assert.throws(()=>packagedInstallGuide("",version));
   assert.throws(()=>packagedInstallGuide(guide,"wrong"));
 });
