@@ -44,7 +44,7 @@ const provider=createServer(async(req,res)=>{
   calls.push({mode,focus:actual,toolOk:results.map((r:any)=>r.ok)});
   let m:any;
   if(!results.length){
-   m={finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"typed-"+mode,type:"function",function:{name:mode==="group"?"range_contrast":"view_show",arguments:JSON.stringify(mode==="group"?args:{studyId,path,seat,panel:"strategy",combo})}}]}};
+   m={finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"typed-"+mode,type:"function",function:{name:mode==="group"?"range_contrast":"view_show",arguments:JSON.stringify(mode==="group"?args:{studyId,path:["OOP:check","IP:check","2h"],seat,panel:"strategy",combo})}}]}};
   }else{
    assert.ok(results.every((r:any)=>r.ok),JSON.stringify(results));
    m={finish_reason:"stop",message:{content:mode==="group"?"只解释已观察到的两类范围，缺少的合法组合无法视为零，也不是因果结论。":"已定位确切的黑桃 QJ，展示其在此节点的策略。"}};
