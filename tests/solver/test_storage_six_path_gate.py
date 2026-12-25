@@ -62,7 +62,8 @@ class GateContract(unittest.TestCase):
                            kind="decision",actions=["check"],path=[],seat=0,
                            summary=dict(board=["2c","7d","Jh","9s","4c"][:n],actions=["check"]),page={}) for n in (3,4,5)]
                 oracle=dict(source="independent-fixed-policy-oracle",frozenSourceSha256=pin,archiveManifestSha256=m,
-                    scope="complete-blocks-sampled-values",authenticatedBlocks=1,semanticBlocks=1,physicalRowsCompared=40,
+                    scope="complete-blocks-sampled-values",archivedSourceTripleVerified=True,archivedPhysicalPolicySha256=policy,
+                    missingArchivedBindingFieldsRejected=3,authenticatedBlocks=1,semanticBlocks=1,physicalRowsCompared=40,
                     rowsCompared=10,actionsCompared=12,supportMismatches=0,identityMismatches=0,
                     sampledPaths=[[],[0,0,"9s"],[0,0,"9s",0,0,"4c"]],frontPolicyExact=True,rawPolicyExact=True,
                     codecMaximumError=dict.fromkeys(gate.ERROR_LIMITS[mode],0),maximumError=dict.fromkeys(gate.ERROR_LIMITS[mode],0),
@@ -157,6 +158,13 @@ class GateContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'intermediate'):self.validate()
         self.edit(e,'route',lambda r:r['inventory'].update(durableIntermediateRlpBytes=0));self.edit(e,'route',lambda r:r['performance'].update(sampledPeakRssBytes=1001))
         with self.assertRaisesRegex(ValueError,'budget'): self.validate()
+
+    def test_actual_archive_source_triple_and_all_missing_fields_negatives_required(self):
+        e=self.batch['routes'][0];old=(self.root/e['oracle']['file']).read_bytes()
+        for change in (lambda x:x.pop('archivedSourceTripleVerified'), lambda x:x.update(archivedPhysicalPolicySha256=D('f')),lambda x:x.update(missingArchivedBindingFieldsRejected=2)):
+            self.edit(e,'oracle',change)
+            with self.assertRaisesRegex(ValueError,'actual archived provenance'):self.validate()
+            e['oracle']=self.raw(e['oracle']['file'],old)
 
     def test_full_codec_exact_and_independent_float_error_are_distinct(self):
         e=self.batch['routes'][0]

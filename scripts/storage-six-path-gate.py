@@ -193,9 +193,13 @@ def check_readback(rows, archive_sha, game_id):
         require(row.get("seat") in (0, 1) and type(row.get("seat")) is int, "readback seat")
 
 
-def check_oracle(report, mode, source_pin, manifest, block_count):
+def check_oracle(report, mode, source_pin, manifest, block_count, physical_policy_sha):
     require(report.get("source") == "independent-fixed-policy-oracle" and report.get("frozenSourceSha256") == source_pin
             and report.get("archiveManifestSha256") == manifest and report.get("scope") == "complete-blocks-sampled-values", "oracle scope/identity")
+    require(true(report.get("archivedSourceTripleVerified")) and
+            report.get("archivedPhysicalPolicySha256") == physical_policy_sha and
+            type(report.get("missingArchivedBindingFieldsRejected")) is int and
+            report["missingArchivedBindingFieldsRejected"] == 3, "oracle actual archived provenance binding/negative proof missing")
     require(positive_int(block_count) and type(report.get("authenticatedBlocks")) is int
             and report["authenticatedBlocks"] == block_count and type(report.get("semanticBlocks")) is int
             and report["semanticBlocks"] == block_count, "oracle block coverage")
@@ -353,7 +357,7 @@ def validate_batch(batch, evidence, product, core, digest_receipt, read_archive,
                 meta["provenance"].get("frozenSourceSha256") == source_pin, "archive provenance not bound to frozen source")
         require(meta["provenance"].get("physicalPolicySha256") == policy,
                 "archive physical policy pin mismatch")
-        check_oracle(evidence.json(entry["oracle"]), mode, source_pin, manifest_sha, len(manifest["blocks"]))
+        check_oracle(evidence.json(entry["oracle"]), mode, source_pin, manifest_sha, len(manifest["blocks"]), policy)
         check_faults(evidence.json(entry["faults"]), source_pin, mode)
         summary.append(dict(backend=backend,mode=mode,manifestSha256=manifest_sha,archiveBytes=path.stat().st_size,
                             saveSeconds=perf["saveSeconds"],peakTempBytes=perf["sampledTempPeakBytes"],peakRssBytes=perf["sampledPeakRssBytes"]))
