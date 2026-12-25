@@ -25,6 +25,8 @@
 | Product `1de44f43aaaef868996fcb0d9283d20d2a7aec9a`，tree `041e4f3ab6ffedba66e2cd57547a620e6a953aab` | TS 与 10 个定向合同；独立干净前端构建、8/8 浏览器实际渲染（3 份真实 native 数值捕获渲染、其余合成交互与恢复，包含 window no-hybrid 负例）；共享严格状态 schema；新协议仅按实际 reader 宣告；stage/pack 新依赖声明及正负合同 | 捕获传输渲染不是最终安装态 Windows native E2E；尚未生成同源 staged binary |
 | Product `c6c0d2ddb2b1728b3197be6b68f5dd1097269be2` | 新增 CPU 冻源恢复精确游戏/策略/目标校验，7/7 合同；本地限定公开已冻结 window/root 双 host 1/1，真实状态字段、严格拒绝 EQ-only/root，选中点数值正确，未训练 | 不代表真实 CPU 首次发布完整生命周期；后续候选仍需确定性组合回归 |
 
+实际本地官方等价命名源门发现新 Range Studio/策略 UI 浏览器文件未登记，拒绝通过；登记4个现行 journey 并扩展 inventory 回归后，真实13/13定向与UI命名组64 tests/19 named anchors 通过。新策略存档、stage 源闭包、恢复精确身份、Range Studio质量、AI lineage、UI状态纯合同进入现有 fixed source gate。独立native/浏览器真实夹具门仍分离。
+
 阶段记录以所列独立源候选为准，后续安全修复和 AI 能力范围修复还需作者实际交付后纳入。当前正式 Core 仍未合入；Product 的源 pin 不得在官方具名 CI 合入前替换。G0/G1/G2/G11、代表性固定源端到端成本与设备门仍未完成。
 
 所有候选均非本次已公开发行。发布负责人只有在可访问候选对象的 commit/tree/base 和 bundle 实际验证一致后，才将对应 lane 记入联合证据。未提交工作副本、不可恢复对象与只报哈希的记录不是可发布输入。如果后来修复或整合改变 tree，按变更影响重验；不能把上述计数相加成最终门禁总票数。
