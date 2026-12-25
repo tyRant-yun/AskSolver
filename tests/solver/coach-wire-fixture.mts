@@ -104,5 +104,3 @@ try{
   return {question,candidate,first:subset[0].records[0],second:subset[0].records[1],serializationMs:{p50:percentile(times,.5),p95:percentile(times,.95)}};
  }))},null,2));
 }finally{server.close();await service.close();await lib.close();}
-
-

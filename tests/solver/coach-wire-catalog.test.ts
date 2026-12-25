@@ -70,4 +70,3 @@ test("UTF8 wire accounting partition is exact, no persisted content, private con
  assert.equal(rr.totalBytes,Buffer.byteLength(JSON.stringify(response)));assert.ok(rr.continuation>0&&rr.toolReplies>0);
  assert(!JSON.stringify(rr).includes("test-encrypted"));
 });
-

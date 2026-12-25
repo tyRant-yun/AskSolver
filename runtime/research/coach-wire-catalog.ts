@@ -127,4 +127,3 @@ export function compactCoachView(projected:unknown) {
     modelViewProjection:{format:"same-view-fact-aliases/1",complete:true,description:"Each listed missing facts field is identical to the same-name field under node. Read that field from node; other fields remain at their original location.",factsAliasesInNode:aliases}};
   return bytes(compact)<bytes(src)?compact:projected;
 }
-
