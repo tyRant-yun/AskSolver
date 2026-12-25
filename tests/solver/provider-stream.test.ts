@@ -179,6 +179,7 @@ test("truncated or incomplete SSE cannot become a successful final answer or too
 });
 test("real run requests official SSE, previews only bounded public prose and never stores reasoning or retries", async () => {
   const draft: string[] = [];
+  const stages:string[]=[];
   let sends = 0;
   const text = "这是一份用于验证公开正文流式渲染的说明。".repeat(12);
   const q = {
@@ -210,11 +211,12 @@ test("real run requests official SSE, previews only bounded public prose and nev
     },
     undefined,
     undefined,
-    undefined,
+    (activity)=>{if(activity.phase==="model"||activity.phase==="synthesis")stages.push(activity.progress??"legacy");},
     (preview) => draft.push(preview),
   );
   assert.equal(answer, text);
   assert.equal(sends, 1);
+  assert.deepEqual(stages,["waiting","receiving","public-text"]);
   assert(draft.length > 0);
   assert(
     draft.every((t) => t.length < text.length && !t.includes("隐藏的模型推理")),

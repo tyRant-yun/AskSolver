@@ -155,6 +155,9 @@ test("selected reasoning is saved and reloaded; probes use selected API, without
     model: "gpt-6.3-astra",
     key: "synthetic-openai-key",
     reasoning: "high",
+    maxOutputTokens: 16384,
+    maxModelRequests: 16,
+    maxToolRounds: 10,
   };
   const requests: Request[] = [];
   t.mock.method(globalThis, "fetch", async (url: string, init: RequestInit) => {
@@ -191,10 +194,15 @@ test("selected reasoning is saved and reloaded; probes use selected API, without
   );
   const item = saved.items[0];
   assert.equal(item.reasoning, "high");
+  assert.equal(item.maxOutputTokens,16384);
+  assert.equal(item.maxModelRequests,16);
+  assert.equal(item.maxToolRounds,10);
   assert(!JSON.stringify(saved).includes(official.key));
   const restarted = profiles(dir);
   const ref = { ...official, key: "", profileId: item.id };
   assert.deepEqual(await restarted.resolve(ref), official);
+  assert.equal((await restarted.resolve({...ref,maxOutputTokens:8192})).maxOutputTokens,8192);
+  assert.equal((await restarted.resolve({...ref,maxOutputTokens:undefined})).maxOutputTokens,undefined);
   await restarted.control({
     action: "test",
     config: { ...ref, reasoning: "low" },

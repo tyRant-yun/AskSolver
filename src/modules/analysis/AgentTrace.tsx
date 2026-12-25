@@ -183,6 +183,13 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
             {reportText("单次生成上限")} {budget.limitOutputTokens.toLocaleString()} token
             {budget.finalOutputTokens!==undefined?` · ${reportText("最终轮额度")} ${budget.finalOutputTokens.toLocaleString()}`:""}
           </span>}
+          {budget.providerFinishes?.length ? <span>
+            {reportText("模型返回状态")} {budget.providerFinishes.map(stop=>({
+              stop:reportText("正常结束"),completed:reportText("正常结束"),tool_calls:reportText("请求工具"),
+              length:reportText("生成截断"),incomplete:reportText("答复不完整"),empty:reportText("无可见正文"),
+              protocol:reportText("协议异常"),network:reportText("网络或超时"),cancelled:reportText("已取消"),other:reportText("其他状态"),
+            })[stop]).join(" → ")}
+          </span>:null}
           <span>
             {reportText("结束原因：")}{" "}
             {

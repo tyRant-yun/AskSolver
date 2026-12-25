@@ -42,6 +42,7 @@ import {
 import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
+import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
@@ -1119,7 +1120,7 @@ export function embeddedAgent(
         removeModelCitationLabels(extracted.answer) ||
         "模型未给出文字结论，请核对本机证据。";
       const answer =
-        unwrapped !== rawAnswer ? knowledge.disclose(cleaned) : cleaned;
+        unwrapped !== rawAnswer ? knowledge.disclose(cleaned,()=>budget.markIncomplete("public-text-limit")) : cleaned;
       const context = [
         ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),
@@ -1229,16 +1230,15 @@ export function embeddedAgent(
           trace: snapshot(),
         };
       }
+      const combined=boundPublicAnswer(evidence
+        ? evidence+(budget.receipt().status==="partial"?"\n\n本机阶段性说明\n":"\n\n模型讲解\n")+answer
+        :answer,q.uiLocale==="en");
+      if(combined.truncated){
+        budget.markIncomplete("public-text-limit");
+        if(card){tickets.reject(card.id);card=undefined;}
+      }
       return {
-        answer: evidence
-          ? (
-              evidence +
-              (budget.receipt().status === "partial"
-                ? "\n\n本机阶段性说明\n"
-                : "\n\n模型讲解\n") +
-              answer
-            ).slice(0, 16000)
-          : answer,
+        answer: combined.text,
         context,
         trace: snapshot(),
         ...(charts.items.length

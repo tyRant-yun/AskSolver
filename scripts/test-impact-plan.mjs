@@ -118,10 +118,11 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
         add("gpu-artifact",why+"; shared reader");
       }
     }
-    if (/^runtime\/research\/|^contracts\/research-/.test(path)) {
+    if (/^runtime\/research\/|^contracts\/research-|^contracts\/(?:agent-profiles|provider-reasoning)\.ts$/.test(path)) {
       add("browser",why+"; selected-node and structured answer");
-      if (/(?:provider|agent-engine|model|protocol|reasoning|stream)/i.test(path)) add("provider",why+"; provider behavior changed");
+      if (/(?:provider|agent-engine|model|protocol|reasoning|stream|budget|profiles|progress|final-answer|evidence-projection)/i.test(path)) add("provider",why+"; provider behavior changed");
     }
+    if (/^src\/modules\/analysis\/(?:AgentProfiles|AgentBudgetSettings|ChatReasoning|agent-client)\.(?:tsx|ts)$/.test(path)) add("provider",why+"; actual selected settings need their wire witness");
     if (/^src\//.test(path) || /^runtime\/server\.ts$/.test(path)) {
       add("browser",why);
       if (/^runtime\/server\.ts$/.test(path)) add("review",why+"; shared entry point");

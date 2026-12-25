@@ -59,6 +59,8 @@ export const contracts = {
       "real authenticated embedded-Agent endpoint writes traces only with the explicit runtime environment flag",
     "tests/solver/research-jobs.test.ts":
       "lost replies and aliases replay one durable job before new admission checks",
+    "tests/solver/agent-runtime-budget-controls.test.ts":
+      "oversized real continuation is not sent; fresh final keeps verified facts but removes opaque provider state",
     "tests/solver/turn-budget.test.ts":
       "embedded multi-turn service scopes identical reads to this turn and rejects stale study receipts",
     "tests/solver/agent-local-fact.test.ts":
@@ -137,6 +139,7 @@ export function evidencePlan(paths, pinnedPaths = []) {
     if (
       p.startsWith("runtime/research/") ||
       p.startsWith("contracts/research-") ||
+      ["contracts/agent-profiles.ts","contracts/provider-reasoning.ts"].includes(p) ||
       /^tests\/solver\/(agent-|research-|provider-|knowledge-|final-answer|turn-budget)/.test(
         p,
       )

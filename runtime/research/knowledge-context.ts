@@ -5,6 +5,7 @@ import {
 } from "../../contracts/research-knowledge.ts";
 import type { ResearchReply } from "../../contracts/research.ts";
 import type { z } from "zod";
+import {boundPublicAnswer} from "./final-answer.ts";
 
 export type KnowledgeCall = (
   name: "theory.lookup" | "theory.search",
@@ -427,16 +428,17 @@ export function knowledgeContext(question: string, context: Context = {}) {
         .join("；")
     );
   }
-  function disclose(answer: string) {
-    if (!requested && !refs.size) return answer;
+  function disclose(answer: string,onTruncated?:()=>void) {
+    const bounded=(suffix="")=>{const result=boundPublicAnswer(answer,!/\p{Script=Han}/u.test(question),suffix);if(result.truncated)onTruncated?.();return result.text;};
+    if (!requested && !refs.size) return bounded();
     if (requested && !refs.size && route.kind==="reasoning" && context.verifiedSolver) {
       const note=/\p{Script=Han}/u.test(question)? "\n\n本地教学参考暂不可用；这里只陈述核实过的求解器事实，解释未得到资料支持。":"\n\nLocal teaching references are unavailable. The checked solver facts are separate from any unverified explanation.";
-      return answer.slice(0,16000-note.length)+note;
+      return bounded(note);
     }
     if (requested && !refs.size)
       return "本轮未取得本机教学参考，无法按要求提供经本地知识库核实的解释。可改用更具体的检索主题，或只读取当前已核对的数字。";
     const suffix = citationSuffix();
-    return answer.slice(0, 16000 - suffix.length) + suffix;
+    return bounded(suffix);
   }
   function withoutCitations(answer: string) {
     const suffix = citationSuffix();

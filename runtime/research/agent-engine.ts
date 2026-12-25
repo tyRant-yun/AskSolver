@@ -773,8 +773,10 @@ export async function runAgent(
         (key.length >= 8
           ? JSON.stringify(message).includes(key)
           : JSON.stringify(message).includes("Bearer " + key))
-      )
+      ) {
+        budget.providerFinish("protocol");
         throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
+      }
       const batch = message.tool_calls;
       budget.providerFinish(batch?.length?"tool_calls":!message.content?.trim()||!hasVisibleAnswer(message.content)?"empty":message.providerStop==="completed"?"completed":message.providerStop==="stop"?"stop":"other");
       if ((budget.synthesis || q.resultJobId) && batch?.length) {
@@ -833,9 +835,7 @@ export async function runAgent(
         }
         const fullAnswer=wantsDisplay && readCombo && !displayed
           ? "本轮未确认展示目标手牌。\n" + answer : answer;
-        const suffix=q.uiLocale==="en"?"\n\n[Local display limit reached; the remaining model text was not retained.]":"\n\n[本机文字显示上限已到；未保留剩余模型正文。]";
-        if(fullAnswer.length>16000)budget.markIncomplete("public-text-limit");
-        return knowledge.disclose(fullAnswer.length>16000?fullAnswer.slice(0,16000-suffix.length)+suffix:fullAnswer);
+        return knowledge.disclose(fullAnswer,()=>budget.markIncomplete("public-text-limit"));
       }
       if(!budget.countToolRound()){
         lifecycle?.markFailure("budget");
