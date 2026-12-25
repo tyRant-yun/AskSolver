@@ -85,6 +85,13 @@ try{
  for(const [id,name] of [[full,"controlled-full.rls"],[policy,"controlled-policy.rls"]]){
   const r=await fetch(base+"/api/compact/import?"+new URLSearchParams({digest:id,name}),{method:"POST",headers:{"x-riverline-session":token},body:readFileSync(join(fixture,name))});assert.ok(r.ok,await r.text());
  }
+ const uiPaths=new Map<string,string>();
+ for(const id of [full,policy]){
+  const r=await fetch(base+"/api/research/agent",{method:"POST",headers:{"x-riverline-session":token,"Content-Type":"application/json",Origin:base},body:JSON.stringify({action:"locate",target:{studyId:id,path,seat:0,panel:"strategy"}})});
+  const reply=await r.json();assert.equal(reply.ok,true,JSON.stringify(reply));assert.equal(reply.data.study,"study-"+id);
+  assert.match(reply.data.initialPath,/^\d+(?:\.\d+)*$/);
+  uiPaths.set(id,reply.data.initialPath);
+ }
  browser=await chromium.launch({channel:"msedge",headless:true});
  const page=await browser.newPage({viewport:{width:1366,height:768}});
  page.setDefaultTimeout(18000);page.on("pageerror",(e:any)=>report.errors.push(e.message));
@@ -98,9 +105,10 @@ try{
  });
  const rows=page.locator(".rl-tutor-turn");
  async function open(id:string,n:number){
-  await page.goto(base+"/solver/real?offlineProfile=solutions&offlineStudy=study-"+id+"&offlinePath=0.0.2h");
+  const routePath=uiPaths.get(id)!;
+  await page.goto(base+"/solver/real?offlineProfile=solutions&offlineStudy=study-"+id+"&offlinePath="+routePath);
   const wb=page.locator(".hu-research-workbench");await wb.waitFor({timeout:45000});
-  assert.equal(new URL(page.url()).searchParams.get("offlinePath"),"0.0.2h");
+  assert.equal(new URL(page.url()).searchParams.get("offlinePath"),routePath);
   if(!await page.locator("#rl-research-assistant[data-open=true]").count())await page.locator("button.rl-tutor-launch").click();
   if(!(await page.locator(".rl-composer-model").allTextContents()).some((t:string)=>t.includes("e-independent-loopback"))){
    await page.getByRole("button",{name:"模型设置",exact:true}).click();
