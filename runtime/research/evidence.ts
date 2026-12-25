@@ -1,6 +1,7 @@
 import { rangeAnalyzeQuery,rangeAnalyzeResult,rangeContrastQuery,rangeContrastResult } from "../../contracts/research-matrix.ts";
 import { matrixQuerySha } from "./range-matrix.ts";
 import { lineageQuery, lineageResult } from "../../contracts/research-lineage.ts";
+import {equityQuery,equityResult} from "../../contracts/research-numeric.ts";
 import {actionResponseQuery,actionResponseResult} from "../../contracts/research-action-response.ts";
 import { z } from "zod";
 import {
@@ -106,6 +107,11 @@ export function bindEvidence(
       expect(child,{studyId:q.studyId,path:[...q.path,r.actionIndex],seat:1-q.seat as 0|1});
       return [parent,child];
     }
+    case "range.equity": {
+      const q=equityQuery.parse(input),r=equityResult.parse(data);
+      if(JSON.stringify(q)!==JSON.stringify(r.query))throw problem("EVIDENCE_MISMATCH","Equity query mismatch");
+      const actual=ref(r.identity);expect(actual,ref(q));return [actual];
+    }
     case "range.lineage": {
       const t = lineageResult.parse(data), request = lineageQuery.parse(input);
       if (
@@ -114,7 +120,8 @@ export function bindEvidence(
         (request.includeValues===true && t.status==="complete" &&
           t.harnessIdentity?.archiveKind==="legacy-valued" &&
           t.harnessIdentity.valueAvailability!=="archived-ready") ||
-        t.steps.some((step, i) => JSON.stringify(step.path) !== JSON.stringify(request.path.slice(0, i))) ||
+        t.steps.some((step, i) => JSON.stringify(step.path) !== JSON.stringify(request.path.slice(0, i))||step.equityEvaluation&&step.equityEvaluation.archiveSha256!==request.studyId) ||
+        (t.harnessIdentity?.archiveKind==="policy-lossless-1"&&request.includeValues===true&&t.steps.some(step=>step.rangeEquity!=null&&!step.equityEvaluation)) ||
         (t.status === "complete" && (t.stop !== null || t.steps.length !== request.path.length + 1)) ||
         (t.status === "partial" && (t.stop === null || t.steps.length > request.path.length))
       )

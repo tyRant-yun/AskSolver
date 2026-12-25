@@ -330,7 +330,7 @@ export class PolicyArchiveReader {
     let item = this.pending.get(key);
     if (!item) {
       if (this.pending.size >= 4 || pendingGlobal >= 8)
-        throw Error("Fixed-policy evaluator busy");
+        throw Object.assign(Error("Fixed-policy evaluator busy"),{code:"BUSY"});
       pendingGlobal++;
       const fresh: Pending = {
         waiters: 0,

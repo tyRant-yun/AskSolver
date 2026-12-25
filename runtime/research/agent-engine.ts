@@ -30,6 +30,7 @@ import {actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./acti
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
+import {currentNumericPlan,explicitCurrentNumeric,numericProof,numericGapText,type NumericProof} from "./numeric-coach.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
@@ -378,6 +379,7 @@ export async function runAgent(
     "range_analyze",
     "range_contrast",
     "range_lineage",
+    "range_equity",
     "action_response",
     "chance_report",
     "theory_lookup",
@@ -433,6 +435,8 @@ export async function runAgent(
   const lineMissing = (): string[] => {
     if (!lineRequired) return [];
     if (lineMoved || !linePlan) return ["LINEAGE_SCOPE_UNVERIFIED"];
+    const pins=new Set([...lineReceipts.values()].flatMap(r=>r.data?.steps.flatMap(s=>s.equityEvaluation?[s.equityEvaluation.evaluatorSha256]:[])??[]));
+    if(pins.size>1)return ["LINEAGE_IDENTITY_MISMATCH"];
     return [...new Set(linePlan.queries.map(x => lineReceipts.get(x.seat)?.code ??
       (lineReceipts.has(x.seat) ? undefined : "LINEAGE_READ_BUDGET"))
       .filter((code): code is string => !!code))];
@@ -445,7 +449,7 @@ export async function runAgent(
       seat: v.data.seat, studyId: v.data.studyId, gameId: v.data.gameId, path: v.data.path,
       status: v.data.status, rootStreet: v.data.rootStreet, scope: v.data.scope,
       steps: v.data.steps.map(s => ({ path: s.path, board: s.board, incoming: s.incoming,
-        rangeJointMass: s.rangeJointMass, coverage: s.observedRangeCoverage, equity: s.rangeEquity,
+        rangeJointMass: s.rangeJointMass, coverage: s.observedRangeCoverage, equity: s.rangeEquity, equityEvaluation:s.equityEvaluation,equityReadError:s.equityReadError,
         leadingClasses: s.leadingClasses, foldComposition: s.foldComposition })),
       note: "Joint shares refer to compatible mass in the archived node; top classes are representative, not exhaustive.",
     }] : []) }),
@@ -493,7 +497,21 @@ export async function runAgent(
     const missing=responseMissing();if(missing.length){for(const code of missing){budget.noteMissing(code);lifecycle?.noteMissing(code);}budget.markIncomplete();}
     return missing;
   }
-  function finalEvidenceLimit(){return [lineAttributionMissingText(q.uiLocale,noteLineMissing()),actionCoachGapText(noteResponseMissing(),q.uiLocale)].filter(Boolean).join("\n\n");}
+  const numericPlan=currentNumericPlan(q,evidence),numericUnresolved=explicitCurrentNumeric(q,evidence)&&!numericPlan;
+  let numericResult:ResearchReply|undefined,numericReceipt:NumericProof|undefined,numericMoved=false;
+  const numericMissing=()=>numericUnresolved?"NUMERIC_TARGET_UNRESOLVED":numericPlan?(numericMoved?"NUMERIC_IDENTITY_UNVERIFIED":numericReceipt?.code??(numericReceipt?undefined:"NUMERIC_UNAVAILABLE")):undefined;
+  const numericPayload=()=>numericPlan?{kind:"current-fixed-policy-numeric",metric:numericPlan.metric,target:numericPlan.target,physicalIdentity:numericPlan.identity,complete:!numericMissing(),missing:numericMissing(),...(numericMoved?{}:{receipt:numericReceipt?.data}),note:"Use this exact current-parent/hand evidence together with action-response compatible masses when explaining thin value; do not compare against another path, infer EV from frequencies, or repeat a successful numeric query. EQ-only never authorizes EV replay."}:numericUnresolved?{kind:"current-fixed-policy-numeric",complete:false,missing:"NUMERIC_TARGET_UNRESOLVED",note:"Clarify the requested physical subject or seat; do not treat strategy frequencies as values."}:undefined;
+  async function readNumeric(){
+    if(!numericPlan)return;
+    if(numericPlan.menuMissing){numericReceipt={code:"NUMERIC_ACTION_MENU_UNAVAILABLE"};return;}
+    if(budget.reason()||!budget.countSemantic())return;
+    authorize?.();signal.throwIfAborted();
+    numericResult=await execute(numericPlan.request.name,numericPlan.request.input,"numeric-current");
+    authorize?.();signal.throwIfAborted();numericReceipt=numericProof(numericPlan,numericResult);
+    if(numericResult.ok&&numericReceipt.data)budget.verified(numericPlan.request.name);
+  }
+  function noteNumericMissing(){const code=numericMissing();if(code){budget.noteMissing(code);lifecycle?.noteMissing(code);budget.markIncomplete();}return code;}
+  function finalEvidenceLimit(){return [lineAttributionMissingText(q.uiLocale,noteLineMissing()),actionCoachGapText(noteResponseMissing(),q.uiLocale),numericGapText(noteNumericMissing(),q.uiLocale)].filter(Boolean).join("\n\n");}
   function boundedLineFallback(why: Parameters<TurnBudget["fallback"]>[0]) {
     const text = budget.fallback(why), limit = finalEvidenceLimit();
     return limit ? limit + "\n\n" + text : text;
@@ -517,6 +535,7 @@ export async function runAgent(
     signal.throwIfAborted();
     if (knowledge.clarification) return knowledge.clarification;
     if(lineRequired)await readLine();
+    if(numericPlan)await readNumeric();
     const endKnowledge = latency?.begin("knowledge");
     try {
       await knowledge.prefetch(async (name, input) => {
@@ -601,6 +620,7 @@ export async function runAgent(
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
         ...(lineRequired?{lineAttribution:linePayload()}:{}),
         ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
+        ...(numericPlan||numericUnresolved?{numericEvidence:numericPayload()}:{}),
         question: q.question,
         selection: q.selection,
         ...(intentPayload?{researchIntent:intentPayload}:{}),
@@ -631,9 +651,10 @@ export async function runAgent(
           ...(intentPayload?{researchIntent:intentPayload}:{}),
           ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
           ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:[...new Set([...(lifecycle?.missing??[]),...lineMissing(),...responseMissing()])],
+          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:[...new Set([...(lifecycle?.missing??[]),...lineMissing(),...responseMissing(),...(numericMissing()?[numericMissing()]:[])])],
           ...(lineRequired?{lineAttribution:linePayload()}:{}),
         ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
+          ...(numericPlan||numericUnresolved?{numericEvidence:numericPayload()}:{}),
           localTheory:knowledge.payload(),
           instruction:"Answer once, directly, with concise public reasoning and a visible conclusion. No tools, no new actions, no invented numbers. Use only verified public evidence for this node. If evidence is unavailable, give qualified general theory or ask a focused clarification; never present unverified numbers, comparisons or execution as facts. Distinguish unavailable from zero.",
         }),
@@ -1010,6 +1031,11 @@ export async function runAgent(
             result={ok:false,code:"TOOL_CATALOG_EXPANDED",message:"This operation was not advertised in this request and did not execute. The full catalog will be available on the next turn; request it again if needed."};
           }else result={ok:false,code:"INFORMATION_RESTRICTED",message:"This operation is outside the authorized tool set for this request."};
         }
+        else if(numericPlan&&numericResult?.ok&&!numericMoved&&primary===numericPlan.request.name&&memoKey===primary.replace(".","_")+JSON.stringify(normalized(numericPlan.request.input))){
+          // The same live attempt, same exact request, already authorized and
+          // returned by the shared backend. No second subscriber/evaluation.
+          authorize?.();signal.throwIfAborted();result=numericResult;budget.reused();reused=true;
+        }
         else if(replayedMatch&&lifecycle?.recovery){
           const found=replayedMatch;
           if(replayGuard&&await replayGuard(found.name,found.input,found.result)){
@@ -1092,6 +1118,7 @@ export async function runAgent(
             shownKey = shown.success ? identity(shown.data.evidence) : "";
             shownPanel = shown.success ? shown.data.panel : "";
             if(compactResponse&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==q.focus?.studyId||JSON.stringify(at.data.path)!==JSON.stringify(q.focus?.path))catalog.expand();}
+            if(numericPlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==numericPlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(numericPlan.identity.path))numericMoved=true;}
             if(linePlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==linePlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(linePlan.identity.path))lineMoved=true;}
           }
         }
