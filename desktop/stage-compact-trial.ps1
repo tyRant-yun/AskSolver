@@ -78,8 +78,21 @@ for wheel in sys.argv[2:]:
   $optionalModule=git -C $solver ls-tree --name-only $studyCommit -- study/frozen_policy.py
   if($LASTEXITCODE){throw 'Cannot inspect pinned optional CPU module'}
   if($optionalModule -ceq 'study/frozen_policy.py'){$modules+= 'frozen_policy'}
+  # Policy-only reader is an opt-in research host, not the production storage
+  # default. Ship its complete read-only dependency closure together or fail.
+  $policyModules=@('study/policy_archive.py','study/policy_view.py','study/policy_views.py')
+  $policyPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $policyModules)
+  if($LASTEXITCODE){throw 'Cannot inspect pinned policy archive modules'}
+  if($policyPaths.Count -notin @(0,$policyModules.Count)){throw 'Incomplete pinned policy archive reader'}
+  $rlpReaderModules=@()
+  if($policyPaths.Count){
+    $modules+= @('policy_archive','policy_view','policy_views')
+    # CUDA-free verified RLP metadata/policy access; no worker, GPU training,
+    # native packed research CLI or device DLL is enabled by this closure.
+    $rlpReaderModules=@(@('reader','build','audit','resident_layout','e6m9','discount') | ForEach-Object {"cuda/worker/$_.py"})
+  }
   $paths=@($modules | ForEach-Object {"study/$_.py"}) +
-    @('study/stream_eval.cpp','study/policy_codec.hpp','cuda/worker/game.py','cuda/worker/native.cpp')
+    @('study/stream_eval.cpp','study/policy_codec.hpp','cuda/worker/game.py','cuda/worker/native.cpp') + $rlpReaderModules
   $adapter=Join-Path $work 'adapter.zip'
   git -C $solver archive --format=zip -o $adapter $studyCommit -- $paths
   if($LASTEXITCODE){throw 'Missing pinned Study sources'}
@@ -109,6 +122,14 @@ sys.path.insert(0, str(root / 'solver'))
 from study import archive, compact, candidate
 import research_lock
 from study.stream_eval import _library
+
+if (root / 'solver/study/policy_archive.py').is_file():
+    from study import policy_archive, policy_view, policy_views, rlp
+    if not callable(policy_archive.open_policy) or not callable(policy_views.metric_query):
+        raise RuntimeError('Policy archive research host contract mismatch')
+    # This imports the exact packaged CPU-side reader without opening an archive,
+    # invoking a compiler, starting the CUDA worker, or touching device state.
+    rlp._reader(None)
 
 native = candidate.manifest(root / 'compact-cpu.exe')
 if (native['sourceCommit'] != sys.argv[2] or native['protocol'] != 'compact-study/2'

@@ -27,3 +27,7 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 - 练习对手与求解器职责分离。实战频率、独立求解的局部 EV 和训练评分各有前提。[数据来源](data-sources.md) · [职责边界](repository-boundaries.md)
 
 早期实现、原型及已知限制见[历史状态快照](archive/pre-0.1.0/current-status.md)。旧记录仅说明当时的构建。
+
+## 2026-12-25 候选基线（未发布）
+
+CPU、共享 Study 与主线 GPU 已选择已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`，传统兼容 Worker 仍按组件锁独立绑定。实际构建仍以 [原生求解器更新说明](desktop-solver-upgrades.md) 和独立 stage 回执为准。Native freeze / adaptive cadence 是单独选择的 CPU 能力，非新的默认配置；新策略无损档案现只支持内部显式读取，不替代历史默认落盘方式。GPU native packed 仍是研究入口，不能声称正式产品已接入或实测大树。正式安装及升级验收通过后才能改变发布状态。

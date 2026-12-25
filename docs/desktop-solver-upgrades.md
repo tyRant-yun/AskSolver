@@ -92,3 +92,9 @@ v0.3.4 本机观察：正式进程使用 product `05b2a416`、worker `db2578cd`�
 ### 2026-12-25 共享 Study 读档更新
 
 本轮候选的 GPU worker 与共享 Study reader 固定于 Core `6e8a4806f2681ced534b8481ee2f348b75308a0f`，CUDA 与 CPU 可执行源未改变。Full 字节校验对大块使用有界暂存；独立 Core 质量评估避免冗余显示回放。实测范围见 Core `benchmarks/full_readback/README.md`，不宣称产品界面求解速度提高。发布前重新暂存 Compact 和 Resident 载荷，并验证旧档案。
+
+### 2026-12-25 — unified Core source candidate (not a release)
+
+Compact CPU executable, Compact's bundled Study provider and the Resident GPU worker/Study runtime now select the published Core `de712efa690186c597960b72b5c96f7409a2d048` ([Core PR #51](https://github.com/tyRant-yun/AskSolver-Core/pull/51)); the legacy compatibility `components.lock.json` remains independent. The shared Study source digest is `c022de34bf85de1af57dd3dfc979f91aafaf02d118a2e8edfb4dcdb7fde0de03`.
+
+The exact stage probes the independent native-width freeze and adaptive cadence capabilities; neither becomes a default. The policy-lossless reader and its CPU-only RLP dependency closure are packaged and pinned, but access still requires a trusted internal Product `policyHost` injection. Existing Full/Standard/Compact/RLP paths and the default export codecs are unchanged. GPU direct native packed remains a Core research route, not a GUI-enabled save option. Preserve the original thirteen-module production GPU hash; the Core opt-in native hash is a different identity. No new GPU training or wide solve is implied by pin or stage validation. Use the actual build receipt and verify small real CPU save/readback, old archive and source notices separately before release.
