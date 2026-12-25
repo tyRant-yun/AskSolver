@@ -18,6 +18,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+from threading import Event, Thread
 import time
 import uuid
 
@@ -104,6 +105,9 @@ def validate(r, expected=None):
           "worker identity or explicit unknown")
     check(ids["sourceRole"] == "frozen-average-not-optimizer-checkpoint", "source role")
     check(strategy_only == (ids["archiveMode"]=="strategy-only"),"scope/archive mismatch")
+    if strategy_only:
+        check(isinstance(ids.get("sourcePolicySha256"),str) and HEX.fullmatch(ids["sourcePolicySha256"]),
+              "missing verified consumed policy hash")
     check(integer(ids["sourceBytes"], 1), "source bytes")
     for k in ("physicalNodes", "physicalActionCells"):
         check(integer(ids[k], 1), k)
@@ -123,11 +127,14 @@ def validate(r, expected=None):
     check(integer(r["host"]["logicalCpu"], 1), "logical CPU count")
     stages = r["stages"]
     check(type(stages) is list and tuple(x.get("stage") for x in stages) == STAGES, "missing/duplicate/out-of-order stage")
+    elapsed=0.
     for item in stages:
         name = item["stage"]
         check(isinstance(item.get("method"), str) and item["method"], "stage method: " + name)
         if item.get("status") == "measured":
             check(finite(item.get("seconds")), "stage seconds: " + name)
+            elapsed+=item["seconds"]
+            check(not(strategy_only and name=="open-first-ev"),"strategy benchmark must not call EV")
         elif item.get("status") == "not-applicable":
             check((r["method"] != "production-installed" and name in FROZEN_NA or
                    strategy_only and name=="open-first-ev") and
@@ -135,7 +142,12 @@ def validate(r, expected=None):
         else:
             raise ValueError("stage missing or not measured: " + name)
         if name == "cache":
-            check(item.get("samples") == 3 and item.get("percentiles") is None, "cache sample claim")
+            obs=item.get("observationsSeconds")
+            check(item.get("samples")==3 and item.get("percentiles") is None and
+                  type(obs) is list and len(obs)==3 and all(finite(x) for x in obs) and
+                  sum(obs) <= item["seconds"]+1e-6,"cache sample claim")
+        if strategy_only and name in ("open-first-strategy","turn","river","cache"):
+            check(item.get("observationKind")=="policy-only","strategy route not identified")
         if name == "cancel":
             check(item.get("acknowledged") is True and item.get("archiveRetained") is True and
                   item.get("scope") in ("archive-checksum-read","fixed-policy-metrics","production-job"),
@@ -157,9 +169,11 @@ def validate(r, expected=None):
           max(resources["peakRssBytes"],resources.get("peakPrivateBytes") or 0) <= resources["memoryLimitBytes"] and
           finite(resources.get("wallSeconds")) and finite(resources.get("timeLimitSeconds")) and
           resources["wallSeconds"] <= resources["timeLimitSeconds"] and
+          elapsed <= resources["wallSeconds"]+1e-6 and
           integer(r["disk"].get("limitBytes"),1) and r["disk"]["sampledPeakBytes"] <= r["disk"]["limitBytes"],
           "resource budget exceeded or unobserved")
-    check(r["verification"]["checksum"] is True and r["verification"]["sourceUnchanged"] is True and
+    check(r["verification"]["checksum"] is True and r["verification"].get("sourceBankShaVerified") is True and
+          r["verification"]["sourceUnchanged"] is True and
           r["verification"]["archiveReopened"] is True and (
               r["verification"].get("rootMetricsMaterialized") is False if strategy_only
               else r["verification"].get("rootFinite") is True),"verification incomplete")
@@ -317,6 +331,7 @@ def run_worker(q):
                 check(result["nodes"] == tree.nodes and result["gameId"]==meta["gameId"], "archive identity mismatch")
         check(identity(source)==initial, "source changed")
         proof["verification"]["sourceUnchanged"]=True
+        proof["verification"]["sourceBankShaVerified"]=True
         source_size=initial[2]
         del inputs, game, tree, meta
         archive_pin=result["manifestSha256"]
@@ -439,16 +454,18 @@ def run_strategy_worker(q):
             proof["identity"]["archiveManifestSha256"]=result["manifestSha256"]
         check(identity(source)==initial,"source changed")
         proof["verification"]["sourceUnchanged"]=True
+        proof["verification"]["sourceBankShaVerified"]=True
         pin=result["manifestSha256"]
         with measured("verify","independent output chunk hashes and decompressed full policy SHA"):
             with policy_archive.open_policy(dest,pin) as db:
-                check(db._blocks.verify(stop),"output policy verification")
                 check(db.meta["gameId"]==result["gameId"],"game identity")
                 spec=db.meta["spec"];tree=db._tree
                 check(tree.nodes <= q["maxNodes"],"node budget exceeded")
+                check(db._blocks.verify(stop),"output policy verification")
                 proof["identity"].update(gameSpecSha256=digest(spec),rangeSha256=digest(spec["ranges"]),
                     legalTreeSha256=digest({k:v for k,v in spec.items() if k!="ranges"}),
                     physicalNodes=tree.nodes,physicalActionCells=tree.turn_cells+tree.river_cells,
+                    sourcePolicySha256=db.meta["provenance"]["policySha256"],
                     representativeNodes=None,representativeReason="source does not persist exact representative geometry",
                     widths=list(tree.widths),algorithm=db.meta["provenance"]["algorithm"])
                 sq=db.meta.get("sourceQuality",{})
@@ -460,7 +477,8 @@ def run_strategy_worker(q):
         def no_metrics(x):
             check(x["metricsState"]=="not-materialized" and x["ev"]==[None,None] and
                   x["eq"]==[None,None],"strategy reader unexpectedly evaluated metrics")
-        with measured("open-first-strategy","fresh strategy-only reader, actual root frequencies and policy page, no EV"):
+        with measured("open-first-strategy","fresh strategy-only reader, actual root frequencies and policy page, no EV",
+                      observationKind="policy-only"):
             with policy_archive.open_policy(dest,pin) as db:
                 info=db.policy_summary([]);no_metrics(info)
                 check(info["actor"] is not None and info["frequencies"] is not None,"root strategy missing")
@@ -475,11 +493,12 @@ def run_strategy_worker(q):
             method="intentionally excluded from archive benchmark",reason="root EV separately scheduled; no metrics call"))
         proof["verification"]["pathsSha256"]=digest([paths[k] for k in (3,4,5)])
         for street,name in ((4,"turn"),(5,"river")):
-            with measured(name,"fresh strategy-only reader targeted policy summary; not EV"):
+            with measured(name,"fresh strategy-only reader targeted policy summary; not EV",observationKind="policy-only"):
                 with policy_archive.open_policy(dest,pin) as db:
                     info=db.policy_summary(list(paths[street]));no_metrics(info)
                     check(len(info["board"])==street and info["actor"] is not None,"strategy node unavailable")
-        with measured("cache","same reader repeated river policy summary, no EV",samples=3,percentiles=None) as detail:
+        with measured("cache","same reader repeated river policy summary, no EV",samples=3,percentiles=None,
+                      observationKind="policy-only") as detail:
             with policy_archive.open_policy(dest,pin) as db:
                 db.policy_summary(list(paths[5]))
                 times=[]
@@ -541,6 +560,38 @@ def sample_process(pid):
     raise ValueError("memory measurement unavailable for this OS")
 
 
+def competing_solver(excluded):
+    """Conservative field-run admission: process names only, never command lines."""
+    names={"python.exe","pythonw.exe","python","python3","compact-cpu.exe","compact-cpu",
+           "riverline-solver.exe","riverline-solver","asksolver-worker.exe","asksolver-worker"}
+    if os.name=="nt":
+        import csv,io
+        rows=csv.reader(io.StringIO(subprocess.check_output(
+            ["tasklist","/FO","CSV","/NH"],text=True,encoding="mbcs",errors="replace",timeout=5,
+            creationflags=subprocess.CREATE_NO_WINDOW)))
+        for row in rows:
+            if len(row)>=2 and row[0].lower() in names and row[1].isdigit() and int(row[1]) not in excluded:
+                return True
+    else:
+        for p in Path("/proc").iterdir():
+            if p.name.isdigit() and int(p.name) not in excluded:
+                try:
+                    if (p/"comm").read_text().strip().lower() in names: return True
+                except (FileNotFoundError,PermissionError,ProcessLookupError): pass
+    # An additional GPU compute PID is a reason not to start. No NVML
+    # capability or WDDM process visibility is fabricated if unavailable.
+    nvidia=shutil.which("nvidia-smi")
+    if nvidia:
+        try:
+            text=subprocess.check_output([nvidia,"--query-compute-apps=pid","--format=csv,noheader,nounits"],
+                text=True,timeout=3,stderr=subprocess.DEVNULL,
+                creationflags=subprocess.CREATE_NO_WINDOW if os.name=="nt" else 0)
+            if any(s.strip().isdigit() and int(s.strip()) not in excluded for s in text.splitlines()):
+                return True
+        except (OSError,subprocess.SubprocessError): pass
+    return False
+
+
 def allocated_files(work):
     # Only the new isolated work directory is enumerated. The original source
     # can be many GiB and is deliberately never traversed or copied.
@@ -583,6 +634,7 @@ def run_supervisor(a):
         check(source.is_file() and source.suffix.lower()==".rlp","source is not a regular RLP")
         initial=identity(source)
         check(initial[2]==a.expected_source_bytes,"source bytes mismatch")
+        check(not competing_solver({os.getpid()}),"competing solver/Python or GPU compute process; defer field run")
         method,tier="frozen-rlp-host","T2"
     else:
         check(a.fixture,"select public fixture or authorised RLP")
@@ -597,7 +649,7 @@ def run_supervisor(a):
                logicalCpu=os.cpu_count() or 1,python=platform.python_version(),
                runtime="single host-only frozen writer; no browser or native training",
                cache="fresh reader objects; host filesystem cache not flushed",
-               concurrency="operator must ensure no concurrent solve or conversion"))
+               concurrency="field process-name / optional GPU compute-PID guard; operator also ensures no competing work"))
     request=work/"request.private.json"
     request.write_text(json.dumps(q),encoding="utf-8")
     peak_rss=peak_private=peak_disk=samples=0
@@ -609,6 +661,18 @@ def run_supervisor(a):
         proc=subprocess.Popen([sys.executable,"-B",str(Path(__file__).resolve()),"_worker",str(request)],
             cwd=work,stdout=log,stderr=subprocess.STDOUT,creationflags=flags)
         cancel_at=None
+        guard_stop, guard_conflict=Event(),Event()
+        def guard():
+            while not guard_stop.wait(2):
+                try:
+                    if competing_solver({os.getpid(),proc.pid}):
+                        guard_conflict.set();return
+                except Exception:
+                    # Losing monitoring on a field run is a reason to stop,
+                    # not an invitation to claim uncontended measurement.
+                    guard_conflict.set();return
+        guard_thread = Thread(target=guard,daemon=True) if source else None
+        if guard_thread: guard_thread.start()
         try:
             while True:
                 row=sample_process(proc.pid)
@@ -627,6 +691,7 @@ def run_supervisor(a):
                     elif age>a.max_seconds: limit="time-budget"
                     elif external_cancel and external_cancel.exists(): limit="external-cancel"
                     elif row is None and age>1 and not samples and proc.poll() is None: limit="memory-observability"
+                    elif guard_conflict.is_set(): limit="competing-solver-process-or-guard-failure"
                     if limit is not None:
                         (work/"cancel").touch()
                         cancel_at=time.monotonic()
@@ -644,6 +709,8 @@ def run_supervisor(a):
             try: proc.wait(timeout=2)
             except subprocess.TimeoutExpired: proc.kill();proc.wait()
             limit=limit or "supervisor-interrupted"
+        finally:
+            guard_stop.set()
         returncode=proc.wait()
     evidence=work/"worker-evidence.json"
     if evidence.exists():
@@ -681,7 +748,7 @@ def run_supervisor(a):
     else:
         try:
             validate(r,dict(productCommit=a.product_commit,coreCommit=a.core_commit,evaluatorSha256=a.evaluator_sha256,
-                            **({"sourceManifestSha256":a.source_manifest} if a.source else {})))
+                            **({"sourceManifestSha256":a.source_manifest,"sourceBytes":a.expected_source_bytes} if a.source else {})))
         except (ValueError,KeyError,TypeError) as exc:
             r["outcome"]="failed"; error=str(exc)
     r["supervisor"]["gateError"]=error
