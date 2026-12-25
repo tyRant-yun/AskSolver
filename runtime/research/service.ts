@@ -14,6 +14,7 @@ import { sharedView, viewEvidence } from "./context.ts";
 import { tutor } from "./tutor.ts";
 import { embeddedAgent, type LocalView } from "./embedded.ts";
 import { presentation } from "./presentation.ts";
+import {presentationTarget} from "../../contracts/research-harness.ts";
 import { researchAccess } from "./access.ts";
 import { rangePreview } from "./model.ts";
 import { bindEvidence } from "./evidence.ts";
@@ -264,12 +265,25 @@ export function researchService(
           }
         };
         const diff = await comparison();
+        // Chance reports have no acting seat. Legacy/manual displays do not
+        // have an authenticated attempt; neither can claim a typed ACK.
+        let proofTarget:z.infer<typeof presentationTarget>|undefined;
+        if(local?.authorizationScopeSha256&&local.guardRead&&local.signal&&q.panel!=="report"){
+          const i=n.harnessIdentity;
+          if(!i)throw problem("EVIDENCE_MISMATCH","The archive cannot prove an authenticated display identity.");
+          const parsed=presentationTarget.safeParse({identity:i,panel:q.panel,...(selected.combo?{combo:selected.combo}:{})});
+          if(!parsed.success||i.kind!=="decision"||i.studyId!==q.studyId||
+            JSON.stringify(i.path)!==JSON.stringify(q.path)||i.seat!==selected.seat||i.actor!==selected.seat)
+            throw problem("EVIDENCE_MISMATCH","The display target is not the authenticated decision.");
+          proofTarget=parsed.data;
+        }
         const target = {
           study,
           initialPath,
           panel: q.panel,
           ...selected,
           comparison: diff,
+          ...(proofTarget?{proofTarget}:{}),
         };
         const shown = local
           ? await local.show(target, q.path)

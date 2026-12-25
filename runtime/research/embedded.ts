@@ -46,7 +46,7 @@ import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
 import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,sameImmutable} from "./turn-recovery.ts";
-import type { TurnAttempt } from "../../contracts/research-harness.ts";
+import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,type TurnAttempt} from "../../contracts/research-harness.ts";
 import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
 import {hash} from "../store.ts";
 
@@ -78,6 +78,8 @@ const ack = z.strictObject({
   turn: z.uuid(),
   id: z.uuid(),
   focus: researchFocus.nullable(),
+  // Parse optional actual at the pending request; malformed proof is never accepted.
+  actual:z.unknown().optional(),
 });
 const action = z.discriminatedUnion("action", [
   ack,
@@ -252,6 +254,7 @@ export function embeddedAgent(
     let simple = true;
     let basis: unknown[] | undefined;
     let contributions: string | undefined;
+    let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
@@ -262,40 +265,106 @@ export function embeddedAgent(
       show: async (target, path) => {
         check();
         const id = randomUUID();
+        const parsed=target.proofTarget?presentationTarget.safeParse(target.proofTarget):undefined;
+        if(parsed&&!parsed.success)throw problem("EVIDENCE_MISMATCH","Invalid authenticated display target.");
+        const proof=parsed?.data;
+        if(proof&&(proof.identity.studyId!==target.study.slice(6)||JSON.stringify(proof.identity.path)!==JSON.stringify(path)||
+          proof.identity.actor!==target.seat||proof.identity.seat!==target.seat||proof.panel!==target.panel||
+          keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
+          throw problem("EVIDENCE_MISMATCH","Display command identity mismatch.");
         const endAck = latency.begin("displayAck", undefined, undefined, id);
-        const focus = await new Promise<ResearchFocus>((resolve, reject) => {
-          function end(value?: ResearchFocus | null) {
+        type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
+        let published=false;
+        function publish(status:PresentationAck["status"],actual:PresentationAck["actual"]=null){
+          if(!proof||published)return;
+          const ack=presentationAck.parse({version:harnessVersion,turn:q.turn,requestId:id,viewRevision:local.revision!,target:proof,status,actual});
+          published=true;
+          emit({type:"presentation-ack",ack});
+        }
+        const result = await new Promise<DisplayResult>((resolve) => {
+          let settled=false;
+          function end(value:DisplayResult) {
+            if(settled)return;
+            settled=true;
             waiting.delete(id);
             clearTimeout(timer);
             signal.removeEventListener("abort", abort);
-            endAck(value ? "ok" : signal.aborted ? "cancelled" : "error");
-            if (value) resolve(value);
-            else
-              reject(
-                problem("VIEW_UNAVAILABLE", "未收到指定研究视图的显示确认"),
-              );
+            endAck(value.status==="accepted"?"ok":value.status==="cancelled"?"cancelled":"error");
+            resolve(value);
           }
-          const abort = () => end();
-          const timer = setTimeout(abort, 18000);
+          const abort = () => end({status:"cancelled"});
+          const timer = setTimeout(()=>end({status:"unavailable"}),Math.max(1,Math.min(18000,budget.remainingMs())));
           signal.addEventListener("abort", abort, { once: true });
           waiting.set(id, (a) => {
+            // A late/foreign request must not consume the valid waiter.
             if (a.turn !== q.turn) throw Error("展示窗口不匹配");
+            if(signal.aborted){end({status:"cancelled"});return;}
+            if(!allowed()){end({status:"unavailable"});return;}
             const f = a.focus;
-            end(
-              f &&
-                f.studyId === target.study.slice(6) &&
-                f.panel === target.panel &&
-                JSON.stringify(f.path) === JSON.stringify(path) &&
-                (target.seat === undefined || f.seat === target.seat) &&
-                (!target.combo || keyOf(f.combo) === keyOf(target.combo))
-                ? f
-                : null,
-            );
+            if(!f){end({status:"unavailable"});return;}
+            const matches=f.studyId===target.study.slice(6)&&f.panel===target.panel&&
+              JSON.stringify(f.path)===JSON.stringify(path)&&
+              (target.seat===undefined||f.seat===target.seat)&&
+              (!target.combo||keyOf(f.combo)===keyOf(target.combo));
+            if(!matches){end({status:"stale"});return;}
+            if(!proof){end({status:"accepted",focus:f,actual:null});return;}
+            const actual=presentationTarget.safeParse(a.actual);
+            if(!actual.success){end({status:a.actual==null?"unavailable":"stale"});return;}
+            // Physical combo ordering is irrelevant; all source identity fields are exact.
+            const physical=actual.data;
+            if(proof.combo&&keyOf(physical.combo)===keyOf(proof.combo))physical.combo=proof.combo;
+            if(JSON.stringify(physical)!==JSON.stringify(proof)){
+              end({status:"stale"});return;
+            }
+            end({status:"accepted",focus:f,actual:physical});
           });
+          if(signal.aborted){abort();return;}
           emit({ type: "display", command: { id, ...target } });
         });
-        local.focus = focus;
-        local.revision = randomUUID();
+        if(result.status!=="accepted"){
+          publish(result.status);
+          throw problem("VIEW_UNAVAILABLE","未收到指定研究视图的显示确认");
+        }
+        if(proof){
+          // Renderer checked the loaded physical view. Re-read the source
+          // after its ACK, never infer actual identity from the requested one.
+          const verification=AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(3000,budget.remainingMs())))]);
+          const nextRevision=randomUUID();
+          function verifyGuard(){check();verification.throwIfAborted();}
+          let stop:()=>void=()=>{};
+          try{
+            verifyGuard();
+            const cancelled=new Promise<never>((_,reject)=>{
+              stop=()=>reject(problem("VIEW_UNAVAILABLE","Display proof revalidation timed out or was cancelled."));
+              verification.addEventListener("abort",stop,{once:true});
+              if(verification.aborted)stop();
+            });
+            const fresh=await Promise.race([
+              // This is the real post-display view.current read, including any
+              // selected combo. Reuse that exact receipt in executeTool below.
+              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard}),
+              cancelled,
+            ]);
+            verifyGuard();
+            const i=fresh.ok?evidenceIdentity(fresh.data,proof.identity.seat):undefined;
+            const actual=presentationTarget.safeParse({identity:i,panel:result.actual?.panel, ...(result.actual?.combo?{combo:result.actual.combo}:{})});
+            if(!fresh.ok||!actual.success||JSON.stringify(actual.data)!==JSON.stringify(proof)||JSON.stringify(actual.data)!==JSON.stringify(result.actual)){
+              publish(fresh.ok?"stale":"unavailable");
+              throw problem("EVIDENCE_MISMATCH","Rendered position no longer matches the authenticated archive.");
+            }
+            local.focus=result.focus;
+            local.revision=nextRevision;
+            displayedCurrent={revision:nextRevision,result:fresh};
+            publish("rendered",actual.data);
+          }catch(error){
+            publish(signal.aborted?"cancelled":"unavailable");
+            throw error;
+          }finally{verification.removeEventListener("abort",stop);}
+        }else{
+          check();
+          local.focus = result.focus;
+          local.revision = randomUUID();
+        }
         return {
           status: "shown",
           panel: target.panel,
@@ -309,7 +378,9 @@ export function embeddedAgent(
     async function checkedCallImpl(
       name: ResearchOperation,
       input: unknown,
+      view:LocalView=local,
     ): Promise<ResearchReply> {
+      view.guardRead?.();
       if (!budget.localRead())
         return {
           ok: false,
@@ -317,7 +388,8 @@ export function embeddedAgent(
           message: "本机读取或时间预算已到，请依据已获得的回执完成结论。",
         };
       activity({ phase: "local", operation: name });
-      const result = await call(name, input, true, local);
+      const result = await call(name, input, true, view);
+      view.guardRead?.();
       check();
       if (!result.ok) return result;
       const invalid = (): ResearchReply => ({
@@ -339,7 +411,7 @@ export function embeddedAgent(
               revision: z.uuid().optional(),
             })
             .parse(result.data);
-          const expected = local.focus;
+          const expected = view.focus;
           if (
             !expected ||
             focus.studyId !== expected.studyId ||
@@ -348,7 +420,7 @@ export function embeddedAgent(
             focus.panel !== expected.panel ||
             keyOf(focus.combo) !== keyOf(expected.combo) ||
             focus.hand !== expected.hand ||
-            (revision !== undefined && revision !== local.revision)
+            (revision !== undefined && revision !== view.revision)
           )
             return invalid();
         }
@@ -377,10 +449,10 @@ export function embeddedAgent(
     const menuKey = (node: { studyId: string; path: (string | number)[] }) =>
       JSON.stringify([node.studyId, node.path]);
 
-    async function checkedCall(name: ResearchOperation, input: unknown) {
+    async function checkedCall(name: ResearchOperation, input: unknown, view:LocalView=local) {
       const end = latency.begin("local", name);
       try {
-        const result = await checkedCallImpl(name, input);
+        const result = await checkedCallImpl(name, input,view);
         if (name === "node.inspect" && result.ok && menus.size < 64) {
           const at = operations["node.inspect"].safeParse(input);
           const fields = menuFields.safeParse(result.data);
@@ -676,7 +748,9 @@ export function embeddedAgent(
           if (!interpreted.ok) return interpreted;
           const confirmedLine = interpreted.line;
           if (name === "view.show") {
-            const here = await checkedCall("view.current", {});
+            const here=displayedCurrent?.revision===local.revision
+              ?displayedCurrent!.result:await checkedCall("view.current",{});
+            displayedCurrent=undefined;
             if (!here.ok) return here;
             emit({
               type: "progress",

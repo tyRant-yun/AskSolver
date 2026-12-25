@@ -487,6 +487,20 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       });
     }
     function canContinue(failure: Failure) {
+      const gaps = missing();
+      // A readable answer with only immutable archive omissions cannot be
+      // improved by another paid request at that same frozen source. This
+      // must NOT suppress recovery of an interrupted provider synthesis.
+      if (
+        failure === "tool-failure" &&
+        gaps.length &&
+        gaps.every(
+          (code) =>
+            code === "RANGE_EVIDENCE_INCOMPLETE" ||
+            code === "VALUE_ABSENT_IN_ARCHIVE",
+        )
+      )
+        return false;
       return (
         !!home &&
         !blocked &&
@@ -653,7 +667,12 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
           ?.includeValues &&
         ["deferred", "absent", "error"].includes(identity.valueAvailability)
       )
-        failed.set(key, "VALUE_UNAVAILABLE");
+        failed.set(
+          key,
+          identity.valueAvailability === "absent"
+            ? "VALUE_ABSENT_IN_ARCHIVE"
+            : "VALUE_UNAVAILABLE",
+        );
       shadow();
       return ref;
     }

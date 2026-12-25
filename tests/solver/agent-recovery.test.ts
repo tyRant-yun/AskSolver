@@ -990,3 +990,149 @@ test("same-attempt duplicate verified range query is reauthorized, not another r
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test("completed explanation with solely structural sparse archive gaps cannot sell a pointless Continue; provider failure remains recoverable", async () => {
+  const { researchService } = await import("../../runtime/research/service.ts");
+  for (const transient of [false, true]) {
+    const dir = mkdtempSync(join(tmpdir(), "ask-recovery-structural-"));
+    const actualNode = {
+      gameId,
+      path: [],
+      board,
+      kind: "decision" as const,
+      actor: 0 as const,
+      actions: ["check", "bet-to:500"],
+      potBb: 20,
+      absoluteReach: 1,
+      frequencies: [0.5, 0.5],
+      ev: [null, null],
+      eq: [null, null],
+      eqr: [null, null],
+    };
+    const rows = [
+      {
+        combo: "7h7d",
+        handClass: "77",
+        reach: 1,
+        opponentMass: 1,
+        jointMass: 1,
+        blocked: false,
+        eq: null,
+        ev: null,
+        eqr: null,
+        strategy: [0.5, 0.5],
+        actionEv: null,
+        bestEvBb: null,
+        actionLossBb: null,
+        strategyLossBb: null,
+      },
+    ];
+    const studies = {
+      hasArchive: async () => true,
+      research: async (_id: unknown, _path: unknown, seat?: number) => ({
+        node: actualNode,
+        meta: {
+          gameId,
+          contextId,
+          scope: "complete-tree",
+          mode: "equilibrium",
+          game: { board, paidBb: [0, 0] },
+          units: { amount: "cbb", ev: "display-bb", frequency: "fraction" },
+          strategyEncoding: "raw-average-fp32",
+          provenance: {},
+        },
+        rootPotBb: 20,
+        valueStatus: "deferred",
+        report:
+          seat === undefined
+            ? undefined
+            : { node: actualNode, seat, rows, jointMass: 1, classes: {} },
+      }),
+    } as unknown as import("../../runtime/analysis/offline-study.ts").OfflineStudies;
+    const app = researchService(
+      studies,
+      () => true,
+      undefined,
+      undefined,
+      join(dir, "research-knowledge.sqlite"),
+    );
+    const input = {
+      studyId,
+      path: [],
+      seat: 0,
+      groups: [{ id: "whole", filter: { allOf: [] } }],
+    };
+    const p = await testProvider((_, i, res) => {
+      if (i === 0)
+        return json(res, {
+          choices: [
+            {
+              finish_reason: "tool_calls",
+              message: {
+                content: null,
+                tool_calls: [
+                  {
+                    id: "sparse-1",
+                    type: "function",
+                    function: {
+                      name: "range_analyze",
+                      arguments: JSON.stringify(input),
+                    },
+                  },
+                ],
+              },
+            },
+          ],
+          usage: { completion_tokens: 5 },
+        });
+      if (transient) return json(res, { error: "busy" }, 429);
+      json(res, {
+        choices: [
+          {
+            finish_reason: "stop",
+            message: {
+              content:
+                "The archive only contains an observed subset, not the full legal range.",
+            },
+          },
+        ],
+      });
+    });
+    const h = await agentHttp(app.agent);
+    try {
+      const conversation = randomUUID(),
+        q = {
+          ...request(p.endpoint),
+          question: "Explain this node; don't look up local theory.",
+        };
+      const events = parsedLines(
+        await (
+          await h.post({ action: "start-turn", conversation, request: q })
+        ).text(),
+      );
+      const a = finish(events);
+      assert.equal(a.state, "partial", JSON.stringify(events));
+      assert(a.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE"));
+      assert.equal(
+        a.failure,
+        transient ? "provider-rate-limit" : "tool-failure",
+      );
+      assert.equal(a.recovery, transient ? "explicit-continue" : "none");
+      const list = await (
+        await h.post({
+          action: "recoverable-turns",
+          conversation,
+          config: q.config,
+        })
+      ).json();
+      assert.equal(list.data.length, transient ? 1 : 0);
+      assert.equal(p.bodies.length, 2);
+      if (!transient)
+        assert(events.at(-1).result.answer.includes("observed subset"));
+    } finally {
+      await app.close();
+      await close(h.server);
+      await close(p.provider);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }
+});
