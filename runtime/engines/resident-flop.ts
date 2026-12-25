@@ -1295,7 +1295,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
           (path,digest)=>call(install,600,"open",path,"--manifest",digest));
         return summary(cmd.id,recovered);
       }
-      const { r, input } = await metadata(dir);
+      const { r, input, wire } = await metadata(dir);
       if(r.manifestSha256!==cmd.manifest)throw Error("CUDA_REOPEN_FAILED");
       if(cmd.op==="manage")return await manageResident(dir,cmd,cmd.action,cmd.name);
       if(await inRecycleBin(dir,cmd.manifest))throw Error("CUDA_REOPEN_FAILED");
@@ -1319,6 +1319,20 @@ export function residentApi(install: Installation, workspace: string, registerSt
           r,
           await query(install, archive, r, cmd.path, cmd.start),
         );
+      // Portable conversion independently authenticates every RLP bank. On
+      // retry, check the same complete source receipt through its bounded
+      // manifest first, without launching a second persistent reader that
+      // rescans the entire RLP and retains the tree during encoding.
+      if (cmd.op === "archive" && cmd.storageMode) {
+        if (!library || !install.evaluationRoot) throw Error("CUDA_EVAL_UNAVAILABLE");
+        const archived = receiptSchema.parse(await replaySourceSummary(archive, cmd.manifest, wire));
+        if (!isDeepStrictEqual(archived, r)) throw Error("CUDA_REOPEN_FAILED");
+        reader?.close();
+        const host = { python: install.python, evaluationRoot: install.evaluationRoot };
+        const mode = cmd.storageMode;
+        return await archiveReducedPolicy(library, {...r, board:input.board, pot:input.pot}, mode, (out, cancel) =>
+          encodeReducedPolicy(host, dir, cmd.manifest, out, mode, cancel, send));
+      }
       const session = sessionFor(archive, cmd.manifest);
       if (
         JSON.stringify(receiptSchema.parse(await session.ready)) !==
@@ -1366,12 +1380,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
       }
       if (cmd.op === "archive" || cmd.op === "evaluate") {
         if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
-        if (cmd.op === "archive" && cmd.storageMode) {
-          if (!library) throw Error("CUDA_EVAL_UNAVAILABLE");
-          const mode = cmd.storageMode;
-          return await archiveReducedPolicy(library, {...r, board:input.board, pot:input.pot}, mode, (out, cancel) =>
-            encodeReducedPolicy(host, dir, cmd.manifest, out, mode, cancel, send));
-        }
+
         await prepareEvaluation(host, dir, r, send);
         const key = await registerStudy?.(dir);
         // An RLP's digest is not the identity of its independently registered Full study.
