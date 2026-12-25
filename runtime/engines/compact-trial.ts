@@ -646,13 +646,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       if(active)fail("已有 CPU 作业在运行");
       catalog.ensureWritable();
       const retained=readFrozen(z.string().uuid().parse(r.id));
-      const already=catalog.list().entries.find(e=>e.available&&e.receipt.frozenSourceSha256===retained.source.receiptSha256);
-      // A recovered catalog publication can precede the frozen-source marker.
-      // The authenticated strategy is already durable; never repeat writer work.
-      if(already){storeFrozen({...retained,publishedStudy:already.receipt.manifestSha256});fail("CPU_FROZEN_ALREADY_PUBLISHED");}
-      if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
       const params=settings.parse(retained.request);
       assertCpuJobOptions(features,params);assertTarget(params,true);
+      const already=catalog.list().entries.find(e=>e.available&&e.receipt.frozenSourceSha256===retained.source.receiptSha256);
+      // A catalog commit can precede the cleanup marker; only the identical
+      // authenticated policy target is evidence of a completed publication.
+      if(already){
+        const published=storageTargetIntent.safeParse(already.receipt.targetIntent);
+        if(already.receipt.analysisProfile!=="fixed-policy-lazy/1"||already.receipt.gameId!==retained.source.receipt.gameId||
+           !published.success||JSON.stringify(published.data)!==JSON.stringify(params.targetIntent))fail("CPU_FROZEN_PUBLICATION_MISMATCH");
+        storeFrozen({...retained,publishedStudy:already.receipt.manifestSha256});fail("CPU_FROZEN_ALREADY_PUBLISHED");
+      }
+      if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
       void job({...params,action:"resume",recovery:retained}).catch(()=>console.warn("CPU source resume failed"));
       return state;
     }
