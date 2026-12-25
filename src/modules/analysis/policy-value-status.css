@@ -15,3 +15,29 @@
 .policy-root-progress progress{width:100%;grid-column:1/-1;accent-color:var(--rl-accent,#e47754);height:8px;}
 .policy-root-actions{display:flex;gap:6px;flex-wrap:wrap}
 @media(max-width:1100px){.policy-current-status>[data-current-value]{padding-inline:3px}.policy-current-status>[data-state=ready]>span:not(i){display:none}.policy-root-status summary{padding-inline:4px;gap:3px}}
+
+/* Policy chips add real information, not a second command row. The identity
+ * column yields its label before controls can overlap at narrow desktop widths. */
+.rl-fixed-archive .study-command-row:has(.policy-root-status) .hu-compact-identity{
+  min-width:0;overflow:hidden;max-width:100%;
+}
+.rl-fixed-archive .study-command-row:has(.policy-root-status) .hu-compact-identity > b{
+  flex:0 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;
+}
+.rl-fixed-archive .study-command-row:has(.policy-root-status) .hu-compact-identity .rl-source-status{
+  flex:0 1 auto;min-width:0;
+}
+.rl-fixed-archive .study-command-row:has(.policy-root-status) .policy-root-status{
+  margin:0!important;padding:0!important;align-self:center;
+}
+.rl-fixed-archive .study-command-row:has(.policy-root-status) .policy-root-status summary{
+  margin:0!important;height:30px;min-height:0;
+}
+.rl-fixed-archive .study-command-row:has(.policy-root-status) .policy-current-status > [data-current-value]{
+  height:26px;min-height:0;
+}
+@media(max-width:1100px){
+ .rl-fixed-archive .study-command-row:has(.policy-root-status) .hu-compact-identity .rl-source-status{display:none}
+ .rl-fixed-archive .study-command-row:has(.policy-root-status) .hu-compact-identity .rl-quality-badge{display:none}
+ .policy-current-status>[data-state=ready]:after{content:"✓";color:var(--study-text,#1c2530)}
+}

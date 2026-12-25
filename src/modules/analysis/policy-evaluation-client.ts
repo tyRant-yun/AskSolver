@@ -32,7 +32,7 @@ export async function rootPolicyEvaluation(action:RootEvaluationAction,studyId:s
   const {token}=await connectAnalysis();
   if(signal.aborted)throw new DOMException("Aborted","AbortError");
   const response=await fetch("/api/analysis/policy-evaluation",{method:"POST",signal,cache:"no-store",
-    headers:{"Content-Type":"application/json","X-Riverline-Session":token},body:JSON.stringify({action,studyId})});
+    headers:{"Content-Type":"application/json","X-Riverline-Session":token},body:JSON.stringify({action,studyId:identity})});
   const data:unknown=await response.json().catch(()=>null);
   if(!response.ok)throw Error("POLICY_ROOT_STATUS_UNAVAILABLE");
   return validateRootPolicyEvaluation(data,identity);

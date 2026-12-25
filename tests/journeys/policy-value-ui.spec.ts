@@ -39,7 +39,7 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
     try{await json(route,view(path,seat,mode));}catch{/* navigation aborted the delayed request */}
   });
   await page.route("**/api/analysis/policy-evaluation",async route=>{
-    const request=route.request().postDataJSON();expect(request.studyId).toBe(study);
+    const request=route.request().postDataJSON();expect(request.studyId).toBe(archive);
     if(request.action==="start-root"){starts++;rootStatus="running";}
     if(request.action==="pause")rootStatus="paused";
     if(request.action==="resume")rootStatus="running";
@@ -56,6 +56,11 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   await expect(workbench).toHaveAttribute("data-policy-eq","loading");
   await expect(workbench).toHaveAttribute("data-policy-ev","deferred");
   await expect(page.locator("[data-root-policy-status]")).toHaveAttribute("data-root-policy-status","running");
+  const b=await page.locator(".hu-compact-identity").boundingBox(), a=await page.locator(".hu-compact-actions").boundingBox();
+  expect(b).not.toBeNull();expect(a).not.toBeNull();expect(b!.x+b!.width).toBeLessThanOrEqual(a!.x+1);
+  const rootSummary=await page.locator(".policy-root-status summary").boundingBox();
+  const chips=await page.locator(".policy-current-status").boundingBox();
+  expect(Math.abs((rootSummary!.y+rootSummary!.height/2)-(chips!.y+chips!.height/2))).toBeLessThan(3);
   expect(eqRequests).toBe(1);expect(evRequests).toBe(0);
   const readings=page.locator(".rl-node-readings");
   if(await readings.isVisible())await expect(readings).toContainText("—");
@@ -64,9 +69,9 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   await expect(workbench).toHaveAttribute("data-policy-eq","ready");
   await expect(workbench).toHaveAttribute("data-policy-ev","loading");
   await expect.poll(()=>evRequests).toBe(1);
-  if(await readings.isVisible()){await expect(readings).toContainText("60%");await expect(readings).toContainText("—");}
+  if(await readings.isVisible()){await expect(readings).toContainText("60.00%");await expect(readings).toContainText("—");}
   await page.screenshot({path:testInfo.outputPath(`policy-equity-only-${locale}-${width}.png`)});
-  const next=page.locator(".rl-choice").first().locator("button").last();
+  const next=page.getByRole("button",{name:en?"Check · follow this line":"过牌 · 走这条线",exact:true});
   await expect(next).toBeEnabled();await next.click();
   await expect(workbench).toHaveAttribute("data-policy-ev","ready");
   await expect(workbench).toHaveAttribute("data-policy-eq","ready");
