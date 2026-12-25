@@ -357,13 +357,15 @@ export function GeneratorControls({
     <section className={s.generator} data-profile={parameterized ? "continuous" : undefined} data-reaction={reacting||undefined} aria-label={label + setupLabel("范围生成预览")}>
       <div className={s.heading}>
         <strong>{setupLabel("生成预览")}</strong>
-        <span>{shape === "fit" ? setupLabel("实验拟合") : setupLabel("模拟范围")}{setupLabel(" · 非 GTO")}</span>
+        <span>{shape === "fit" ? setupLabel("实验拟合") : profile ? tr("启发式","Heuristic") : setupLabel("模拟范围")}{setupLabel(" · 非 GTO")}</span>
       </div>
       <div className={s.shortcuts}>
         {modes.map(([key, title]) => (
           <button
             key={key}
             aria-pressed={shape === key || (key === "reaction" && band)}
+            aria-label={title}
+            title={modes.find(m=>m[0]===key)?.[2]}
             onClick={() => {
               if (key === "reaction" && band) { onSettings({...settings,shape:"reaction",upper:"0",lower:"0"}); return; }
               if (key !== shape)
@@ -380,7 +382,7 @@ export function GeneratorControls({
                 });
             }}
           >
-            {title}
+            {profile && isSetupEnglish() && key === "polar" ? "Polar" : profile && isSetupEnglish() && key === "condensed" ? "Call bias" : title}
           </button>
         ))}
         {studioHint && current > 0 && (
