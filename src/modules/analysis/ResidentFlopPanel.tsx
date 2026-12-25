@@ -71,6 +71,10 @@ export function ResidentFlopPanel({
     [canWriteFull, setCanWriteFull] = useState(false),
     [canReduce, setCanReduce] = useState(false),
     [output,setOutput] = useState<Output>("rlp"),
+    [archiveByteAudit,setArchiveByteAudit]=useState(false),
+    [nativeProfiles,setNativeProfiles]=useState<readonly import("../../../contracts/solver/storage-target").StorageProfile[]>([]),
+    [preferNative,setPreferNative]=useState(false),
+    [qualityAudit,setQualityAudit]=useState(false),
     [recovery,setRecovery] = useState<Recovery>(),
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
@@ -91,6 +95,7 @@ export function ResidentFlopPanel({
           setMainline(c.residentDcfr === true);
           setCanWriteFull(trial && c.residentDirectFull === true);
           setCanReduce(trial && c.residentReducedSave === true);
+          setNativeProfiles(c.residentStorageTargets??[]);
           setOutput(trial && c.residentDirectFull === true ? "full" : "rlp");
           setDcfr(c.residentDcfr === true);
         }
@@ -136,8 +141,12 @@ export function ResidentFlopPanel({
   const runBlocked=disabled || busy || !!otherLive;
   const preflightLimit=preflightSeconds??(source?"180":"30");
   const fresh = dcfr && !source && !reuse;
-  const directFull = canWriteFull && fresh && output === "full";
-  const reducedArchive = canReduce && fresh && (output === "standard" || output === "compact") ? output : undefined;
+  const nativeProfile=(`s3-valued-${output}/1`) as import("../../../contracts/solver/storage-target").StorageProfile;
+  const targetIntent=preferNative&&fresh&&output!=="rlp"&&nativeProfiles.includes(nativeProfile)?
+    {profile:nativeProfile,audit:archiveByteAudit?"independent-full" as const:"writer-and-index" as const,qualityAudit}:undefined;
+  const directFull = !targetIntent && canWriteFull && fresh && output === "full";
+  const reducedArchive = !targetIntent && canReduce && fresh && (output === "standard" || output === "compact") ? output : undefined;
+  const independentByteReadback=directFull&&archiveByteAudit;
   const config = JSON.stringify([
     source?.id,
     source ? replaySeconds : undefined,
@@ -148,6 +157,8 @@ export function ResidentFlopPanel({
     dcfr,
     directFull,
     reducedArchive,
+    independentByteReadback,
+    targetIntent,
     preflightLimit,
   ]);
   async function submit(op: "plan" | "solve") {
@@ -165,7 +176,7 @@ export function ResidentFlopPanel({
     try {
       const request = gpuRequest(draft, source, rounds, cap, dcfr, goal, Number(preflightLimit), Number(replaySeconds));
       if (op === "plan") {
-        const r = await residentRequest<GpuPlan>({ op, request, directFull, reducedArchive },undefined,undefined,controller?.signal);
+        const r = await residentRequest<GpuPlan>({ op, request, directFull, reducedArchive, independentByteReadback, targetIntent },undefined,undefined,controller?.signal);
         setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
@@ -182,21 +193,21 @@ export function ResidentFlopPanel({
           {
             op,
             request,
-            directFull, reducedArchive,
+            directFull, reducedArchive, independentByteReadback,targetIntent,
             originalRanges: source ? undefined : residentRanges(draft),
           },
           update,
         );
         requestComputeRefresh();
         if(!alive.current) return;
-        if ("status" in result) {
+        if ("study" in result && !("status" in result && result.status === "registered-open-failed")) location.assign(url(result.study));
+        else if ("status" in result) {
           setRecovery(result);
           setPlanned(""); // Retry the saved strategy, not the original solve.
           setMessage(result.status === "registered-open-failed" ? setupLabel("研究档已入库，但首次打开失败。") :
             setupLabel("GPU 训练已完成，原始 RLP 已保留。") + (result.reason === "disk" ? setupLabel("磁盘或库空间不足。") :
               result.reason === "binding" ? setupLabel("转存的来源校验未通过。") : setupLabel("整树转存或登记未完成。")));
-        } else if ("study" in result) location.assign(url(result.study));
-        else open(result);
+        } else open(result);
       }
     } catch (error) {
       requestComputeRefresh();
@@ -328,7 +339,7 @@ export function ResidentFlopPanel({
           <label>{setupLabel("保存方式")}<select
               aria-label={setupLabel("GPU 保存方式")}
               disabled={!dcfr || busy}
-              value={directFull ? "full" : reducedArchive ?? "rlp"}
+              value={output}
               onChange={(e) => setOutput(e.target.value as Output)}
             >
               <option value="rlp">{setupLabel("仅保留原始策略 RLP")}</option>
@@ -337,8 +348,21 @@ export function ResidentFlopPanel({
               {canReduce && <option value="compact">{setupLabel("精简整树 S3 Compact")}</option>}
             </select>
           </label>
+          {nativeProfiles.includes(nativeProfile)&&fresh&&output!=="rlp"&&<label>
+            <input type="checkbox" disabled={busy} checked={preferNative} onChange={e=>setPreferNative(e.target.checked)}/>
+            {setupLabel("直接保存（不生成中间 RLP，实验）")}
+          </label>}
+          {targetIntent&&<label>
+            <input type="checkbox" disabled={busy} checked={qualityAudit} onChange={e=>setQualityAudit(e.target.checked)}/>
+            {setupLabel("独立高精度数值复核（可选）")}
+          </label>}
+          {(directFull||targetIntent)&&<label>
+            <input type="checkbox" disabled={busy} checked={archiveByteAudit} onChange={e=>setArchiveByteAudit(e.target.checked)}/>
+            {setupLabel("全存档字节校验（可选）")}
+          </label>}
           <small>
-            {reducedArchive ? setupLabel("训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。") :
+            {(directFull||targetIntent)&&setupLabel("默认检查写入与索引，并复读根节点；全字节复读不重新计算 EV 或 BR。")}
+            {targetIntent?setupLabel("直接生成所选存储档，未选择高精度复核时不额外计算全树 EV/BR。"):reducedArchive ? setupLabel("训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。") :
               setupLabel("Full 直接入库；RLP 保留原始策略，稍后可从研究库转存，无需重新训练。")}
           </small>
         </div>

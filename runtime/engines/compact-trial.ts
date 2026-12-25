@@ -7,11 +7,13 @@ import {
   existsSync,
   readdirSync,
   rmSync,
+  renameSync,
+  lstatSync,
   createWriteStream,
 } from "node:fs";
 import { pipeline } from "node:stream/promises";
 import { createInterface } from "node:readline";
-import { join } from "node:path";
+import { join, basename } from "node:path";
 import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
@@ -19,6 +21,8 @@ import { acceptCpuSaveProgress, cpuSaveResourcesSchema, type CpuSaveProgress, ty
 import type { DesktopComputeJobs } from "../desktop-compute-jobs.ts";
 import { compactPhaseClock } from "./compact-job-progress.ts";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
+import { storageTargetIntent, frozenPolicySource, storageTargetExpectation } from "../../contracts/solver/storage-target.ts";
+import { assertStorageCapability, frozenSourceDigest, verifyStorageTargetBinding } from "./storage-target-binding.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
@@ -30,6 +34,8 @@ import {
   name,
   folder,
   regular,
+  managedLibraryBytes,
+  archivePublicationIdentity,
   json,
   cap,
   write,
@@ -60,7 +66,7 @@ export interface TrialPin {
   pin: string;
   adapter: string;
 }
-export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, policyHost?: PolicyHost) {
+export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost) {
   const { root, pin } = config,
     dep = join(root, "compact"),
     manifest = join(dep, "manifest.json");
@@ -91,8 +97,14 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       " average=physical-average/2 rounds=1000 bits=8,16,32 streets=3,4,5"
   )
     fail("CPU 握手失败");
-  const features = verifyCpuOptionalProof(dist, source, mainlineWorkerSource, (flag) =>
+  const optionalFeatures = verifyCpuOptionalProof(dist, source, mainlineWorkerSource, (flag) =>
     execFileSync(exe, [flag], { windowsHide:true,encoding:"utf8",timeout:10000 }).trim());
+  const storageCap=dist.storageTargets===undefined?undefined:assertStorageCapability(root,dist.storageTargets,source,[
+    "compact/compact-cpu.exe","compact/solver/study/candidate.py","compact/solver/study/cpu_frozen.py",
+    "compact/solver/study/frozen_source.py","compact/solver/study/storage_target.py",
+  ],hash(exe));
+  const policyHost=externalPolicyHost??(storageCap?.profiles.includes("policy-lossless-1")?{python,evaluationRoot:join(dep,"solver"),compact:true as const}:undefined);
+  const features={...optionalFeatures,...(storageCap?{storageTargets:storageCap.profiles}:{})};
   const nativeThreads = Number(
     execFileSync(exe, ["--max-threads"], {
       windowsHide: true,
@@ -116,6 +128,52 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   const catalog = managedStudies(data);
   const { home, library } = catalog;
   const jobs = folder(join(home, "jobs"));
+  // Private durable source references stay outside the ephemeral work folder.
+  const frozenRecords=folder(join(home,"frozen-sources"));
+  const frozenEvent=z.strictObject({receipt:frozenPolicySource,receiptSha256:studyDigest,recoverySha256:studyDigest});
+  const frozenRecord=z.object({id:z.string().uuid(),request:settings,source:frozenEvent,publishedStudy:studyDigest.optional()}).strict();
+  type FrozenRecord=z.infer<typeof frozenRecord>;
+  const recordPath=(id:string)=>join(frozenRecords,z.string().uuid().parse(id)+".json");
+  const sourceDir=(id:string)=>join(library,".cpu-frozen-"+z.string().uuid().parse(id));
+  function storeFrozen(record:FrozenRecord){
+    const file=recordPath(record.id),tmp=file+"."+randomUUID()+".tmp";
+    try{writeFileSync(tmp,JSON.stringify(frozenRecord.parse(record)),{flag:"wx",flush:true});renameSync(tmp,file);}
+    finally{rmSync(tmp,{force:true});}
+  }
+  function readFrozen(id:string){
+    const file=recordPath(id),st=lstatSync(file);
+    if(!st.isFile()||st.size>512*1024)fail("CPU_FROZEN_RECOVERY_INVALID");
+    const value=frozenRecord.parse(json(file));
+    if(value.id!==id||value.source.receiptSha256!==frozenSourceDigest(value.source.receipt)||
+       value.source.receipt.sourceCommit!==source||value.source.receipt.buildSha256!==pin)
+      fail("CPU_FROZEN_RECOVERY_INVALID");
+    return value;
+  }
+  function frozenList(){
+    return readdirSync(frozenRecords).flatMap(file=>{
+      try{
+        if(!file.endsWith(".json"))return [];
+        const r=readFrozen(basename(file,".json"));
+        return [{id:r.id,name:r.request.name,mode:r.request.mode,targetIntent:r.request.targetIntent,
+          frozenSourceSha256:r.source.receiptSha256,cleanupPending:!!r.publishedStudy}];
+      }catch{return [];}
+    });
+  }
+  function startStreet(frame:string){
+    const board=frame.split("\n")[1].split(","); return board.length===3?"flop":board.length===4?"turn":"river";
+  }
+  function normalizedInput(frame:string){
+    const rows=frame.split("\n"), skip=rows[1].split(",").length-3;
+    rows[0]="riverline-flop-capacity/1";
+    rows.splice(7,0,...Array.from({length:skip},()=>"-"));
+    return createHash("sha256").update(rows.join("\n"),"ascii").digest("hex");
+  }
+  function assertTarget(params:z.infer<typeof settings>){
+    if(!params.targetIntent)return;
+    const expected=storageTargetExpectation(params.targetIntent.profile,"cpu",startStreet(params.frame));
+    if(expected.mode!==params.mode||params.audit!==params.targetIntent.qualityAudit||
+       (expected.layout==="policy-lossless-1"&&!policyHost))fail("CPU_STORAGE_TARGET_UNAVAILABLE");
+  }
   const list = () => {
     const current=catalog.list();
     return {...current,threads:threadLimit,entries:current.entries.map(row=>
@@ -150,6 +208,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     target?: number;
     ms?: number;
     mode?: "compact" | "standard" | "full";
+    recovery?:FrozenRecord;
   };
   type Publication = {
     jobId: string;
@@ -188,7 +247,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         update({ ...state, cancelRequested: true });
     }
   };
-  function launch(request: Record<string, unknown>, work: string, jobId?: string) {
+  function launch(request: Record<string, unknown>, work: string, jobId?: string, onFrozen?:(raw:unknown)=>void) {
     return new Promise<Event>((resolveJob, reject) => {
       const child = spawn(python, ["-I", "-B", bridge], {
         cwd: work,
@@ -212,6 +271,12 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
             .object({ stage: z.string() })
             .passthrough()
             .parse(JSON.parse(line));
+          if(last.stage==="frozen"||last.stage==="frozen-recovered"){
+            if(!onFrozen)throw Error("Unexpected frozen source event");
+            onFrozen(last.result);
+            if(jobId&&state.id===jobId)update({...state,stage:"freezing",recoverableSource:true});
+            return;
+          }
           if (last.stage === "save-resources") {
             if (jobId && state.id === jobId) {
               const parsed = cpuSaveResourcesSchema.safeParse(last.saveResources);
@@ -255,10 +320,13 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     catalog.ensureWritable();
     const id = publication ? z.string().uuid().parse(publication.jobId) : randomUUID(),
       work = join(jobs, id),
-      temp = join(library, id + (publication ? ".rls" : ".pending"));
+      temp = join(library, id + (publication || req.targetIntent ? ".rls" : ".pending"));
+    const durable=!!req.targetIntent&&req.action!=="plan"&&!upload;
+    let retained=req.recovery;
+    const originalSource=retained?.id??id;
     active = true;
     current = work;
-    if(owner==="desktop" && req.action==="run" && req.frame && req.mode && desktopJobs) {
+    if(owner==="desktop" && (req.action==="run"||req.action==="resume") && req.frame && req.mode && desktopJobs) {
       const [,cards,pot,stack]=req.frame.split("\n");
       desktopJobs.start({id,engine:"cpu",name:req.name,board:cards?.split(","),pot:Number(pot),stack:Number(stack),
         inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.mode},"planning",req.rounds);
@@ -273,10 +341,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
           size < 24 ||
           size > cap ||
           size +
-            readdirSync(library).reduce(
-              (n, f) => n + regular(join(library, f)),
-              0,
-            ) >
+            managedLibraryBytes(library) >
             cap
         )
           fail("导入文件大小或研究库配额超限");
@@ -292,7 +357,21 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
           archive:temp,manifestSha256:req.digest,label:req.name,
         })};
       } else {
-        result = await launch({ ...req, output: temp, work, source, pin }, work, id);
+        const {recovery,...fields}=req;
+        result = await launch({ ...fields, output: temp, work, source, pin,
+          ...(durable?{freezeDir:sourceDir(originalSource)}:{}),
+          ...(recovery?{frozenReceiptSha256:recovery.source.receiptSha256,recoverySha256:recovery.source.recoverySha256}:{})
+        }, work, id,durable?raw=>{
+          const event=frozenEvent.parse(raw),r=event.receipt;
+          if(r.backend!=="cpu"||r.sourceCommit!==source||r.buildSha256!==pin||r.inputSha256!==normalizedInput(req.frame!)||
+             event.receiptSha256!==frozenSourceDigest(r))fail("CPU_FROZEN_SOURCE_BINDING");
+          if(retained){
+            if(retained.source.receiptSha256!==event.receiptSha256||retained.source.recoverySha256!==event.recoverySha256)fail("CPU_FROZEN_SOURCE_BINDING");
+          }else{
+            retained={id:originalSource,request:settings.parse(req),source:event};
+            storeFrozen(retained);
+          }
+        }:undefined);
       }
       if (existsSync(join(work, "cancel"))) fail("cancelled");
       if (result.stage === "plan") {
@@ -301,15 +380,47 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         return state;
       }
       if (result.stage !== "saved" || req.action === "plan") fail("计算尚未完成");
-      if (req.action === "run")
+      if (req.action === "run" || req.action==="resume")
         assertCpuOptionalReceipt({ nativeExport:req.nativeExport,qualityCadence:req.qualityCadence,
           bits:req.bits!,rounds:req.rounds!,target:req.target!,ms:req.ms! }, result.receipt);
+      if(req.targetIntent){
+        if(!durable||!retained)throw Error("CPU_FROZEN_SOURCE_MISSING");
+        const receipt=z.object({targetIntent:storageTargetIntent,targetWitness:z.unknown(),frozenSource:frozenPolicySource,
+          frozenSourceSha256:studyDigest,physicalPolicySha256:studyDigest,logicalPolicyBytesConsumed:z.number().int().positive(),
+          recoverySha256:studyDigest,manifestSha256:studyDigest,gameId:studyDigest,mode:z.string(),archiveBytes:z.number().int().positive()}).passthrough().parse(result.receipt);
+        if(JSON.stringify(receipt.targetIntent)!==JSON.stringify(req.targetIntent)||
+           receipt.frozenSourceSha256!==retained.source.receiptSha256||receipt.recoverySha256!==retained.source.recoverySha256||
+           receipt.gameId!==receipt.frozenSource.gameId||receipt.mode!==req.mode||
+           receipt.physicalPolicySha256!==(receipt.targetWitness as {physicalPolicySha256?:unknown})?.physicalPolicySha256)
+          fail("CPU_STORAGE_TARGET_MISMATCH");
+        const actual=verifyStorageTargetBinding(req.targetIntent,receipt.frozenSource,receipt.targetWitness,startStreet(req.frame!),receipt.logicalPolicyBytesConsumed);
+        result.receipt={...receipt,storageVerification:actual.verification,valueCoverage:actual.valueCoverage,
+          ...(actual.layout==="policy-lossless-1"?{analysisProfile:"fixed-policy-lazy/1"}:{})};
+      }
       update({ ...state, stage: "publishing" });
       const publishStarted = performance.now();
       const publishedData = () => ({
         ...state.data, ...result.data,
         catalog_publish_s: ((performance.now() - publishStarted) / 1000).toFixed(6),
       });
+      if(durable&&retained){
+        const receipt=z.object({manifestSha256:studyDigest}).passthrough().parse(result.receipt);
+        const validated=publication?publication.verify(receipt):receipt;
+        const key=studyDigest.parse(validated.manifestSha256);
+        catalog.publishGpu(id,{...validated,jobId:id},req.name,archivePublicationIdentity(temp));
+        // Archive is now registered. Keep a durable cleanup-pending marker if
+        // safe exact source retirement cannot be completed.
+        retained={...retained,publishedStudy:key};
+        try{
+          storeFrozen(retained);
+          const released=await launch({action:"release-source",output:join(library,key+".rls"),work,
+            freezeDir:sourceDir(retained.id),frozenReceiptSha256:retained.source.receiptSha256,recoverySha256:retained.source.recoverySha256,digest:key},work);
+          if(released.stage==="released"&&z.object({released:z.literal(true)}).passthrough().safeParse(released.result).success)rmSync(recordPath(retained.id));
+          else throw Error("CPU_FROZEN_RELEASE_PENDING");
+        }catch(error){console.warn("CPU archive saved; source cleanup deferred",error);}
+        update({...state,stage:"saved",key,receipt:validated,data:publishedData(),recoverableSource:existsSync(recordPath(retained.id))});
+        return state;
+      }
       if (publication) {
         // Use the managed library's resumable rename + catalog transaction.
         const receipt = publication.verify(result.receipt);
@@ -332,6 +443,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         ...state,
         stage: "failed",
         failedPhase: state.stage,
+        recovery:retained?{id:retained.id,frozenSourceSha256:retained.source.receiptSha256}:undefined,
         failedPhaseElapsedMs: phases.currentElapsed(id),
         message: e instanceof Error ? e.message : "作业失败",
       });
@@ -418,7 +530,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       }
       current = "";
       active = false;
-      if (!publication || !catalog.ownsPublication(id))
+      if (!(publication||durable) || !catalog.ownsPublication(id))
         rmSync(temp, { force: true });
       rmSync(work, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -436,6 +548,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     if (!params.success)
       throw Object.assign(Error("请检查求解参数和目标误差"), { code: "INVALID_INPUT" });
     assertCpuJobOptions(features, params.data);
+    assertTarget(params.data);
     signal.addEventListener("abort", cancel, { once: true });
     try {
       return await job(
@@ -471,6 +584,17 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     }
     const r = JSON.parse(text);
     if (r.action === "capabilities") return { threads: threadLimit, ...features };
+    if(r.action==="frozen-sources")return frozenList();
+    if(r.action==="resume-frozen"){
+      if(active)fail("已有 CPU 作业在运行");
+      catalog.ensureWritable();
+      const retained=readFrozen(z.string().uuid().parse(r.id));
+      if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
+      const params=settings.parse(retained.request);
+      assertCpuJobOptions(features,params);assertTarget(params);
+      void job({...params,action:"resume",recovery:retained}).catch(()=>console.warn("CPU source resume failed"));
+      return state;
+    }
     if (r.action === "list") return r.ifRevision === catalog.revision() ? null : list();
     if (r.action === "folder") {
       const child = spawn(
@@ -496,6 +620,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       catalog.ensureWritable();
       const params = settings.parse(r);
       assertCpuJobOptions(features, params);
+      assertTarget(params);
       if (params.threads > threadLimit)
         fail("线程数超过 CPU 引擎上限 " + threadLimit);
       void job({ ...params, action: r.action }).catch(() => {

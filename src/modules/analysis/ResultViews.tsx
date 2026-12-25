@@ -103,7 +103,7 @@ export function ResultMatrix({
   matrixRole = "strategy",
   label = studyText("solvedStrategyMatrix"),
   seatLabel,
-  showStrategyEv = false,
+  strategyOverlay = null,
   highlightAction,
   disableEmpty = false,
   lineReach,
@@ -129,7 +129,7 @@ export function ResultMatrix({
   onPreview?: (hand?: string) => void;
   showNumbers?: boolean;
   showMetricValues?: boolean;
-  showStrategyEv?: boolean;
+  strategyOverlay?: "ev" | "equity" | null;
   highlightAction?: string;
   disableEmpty?: boolean;
 }) {
@@ -155,6 +155,7 @@ export function ResultMatrix({
         aria-label={label}
         data-matrix-role={matrixRole}
         data-matrix-metric={metric}
+        data-strategy-overlay={metric==="strategy" ? strategyOverlay ?? undefined : undefined}
         onPointerLeave={() => onPreview?.()}
         onBlur={(event) => {
           if (!event.currentTarget.contains(event.relatedTarget)) onPreview?.();
@@ -168,7 +169,7 @@ export function ResultMatrix({
             group = live.get(h.label) ?? [],
             weight = group.reduce((n, r) => n + r.conditionalProbability!, 0);
           const mean = (field: "equity" | "evBb") =>
-            weight > 0 && group.every((r) => r[field] !== null)
+            weight > 0 && group.every((r) => typeof r[field] === "number" && Number.isFinite(r[field]))
               ? group.reduce(
                   (n, r) => n + r.conditionalProbability! * r[field]!,
                   0,
@@ -369,7 +370,7 @@ export function ResultMatrix({
               </span>
               {showNumbers && !muted &&
                 heightView?.entry &&
-                !showStrategyEv &&
+                !strategyOverlay &&
                 entryWeight != null &&
                 entryWeight > 0 && (
                   <small
@@ -383,12 +384,12 @@ export function ResultMatrix({
               {showMetricValues &&
                 metric === "weight" &&
                 probability !== null && <small>{pct(probability)}</small>}
-              {showMetricValues && metric === "equity" && mass > 0 && (
-                <small>{pct(equity)}</small>
+              {showMetricValues && (metric === "equity" || (metric === "strategy" && strategyOverlay==="equity")) && mass > 0 && (
+                <small data-matrix-eq data-metric-ready={equity!==null}>{pct(equity)}</small>
               )}
               {showMetricValues && !muted &&
                 (metric === "ev" ||
-                  (metric === "strategy" && showStrategyEv)) &&
+                  (metric === "strategy" && strategyOverlay==="ev")) &&
                 mass > 0 && (
                   <small data-matrix-ev>{resultEv(ev, 2)}</small>
                 )}

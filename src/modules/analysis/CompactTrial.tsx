@@ -7,6 +7,7 @@ import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
 import { CpuArchiveProgress } from "./CpuArchiveProgress";
 import type { StudyDraft } from "./study-templates";
+import { storageTargetIntent } from "../../../contracts/solver/storage-target";
 import { nativeFreezeProtocol, adaptiveCadenceProtocol, type CpuOptionalFeatures, type CpuJobOptions } from "../../../contracts/solver/cpu-optional";
 export function CompactControls({
   draft,
@@ -23,6 +24,7 @@ export function CompactControls({
   const launched=useRef<string|undefined>(undefined);
   const [mode, setMode] = useState("compact"),
     [audit, setAudit] = useState(false),
+    [byteAudit,setByteAudit]=useState(false),
     [features, setFeatures] = useState<CpuOptionalFeatures>({}),
     [nativeExport, setNativeExport] = useState(false),
     [adaptive, setAdaptive] = useState(false),
@@ -35,7 +37,11 @@ export function CompactControls({
     [wait, lock] = useState(false);
   const street = boardSize === 5 ? setupLabel("河牌") : boardSize === 4 ? setupLabel("转牌") : setupLabel("翻牌");
   const workers = boardSize === 5 ? 1 : threads;
+  const selectedProfile=mode==="policy"?"policy-lossless-1":`s3-valued-${mode}/1`;
+  const target=features.storageTargets?.some(p=>p===selectedProfile)?storageTargetIntent.parse({profile:selectedProfile,audit:byteAudit?"independent-full":"writer-and-index",qualityAudit:mode==="policy"?false:audit}):undefined;
+  const archiveMode=mode==="policy"?"compact":mode;
   const options: CpuJobOptions = {
+    ...(target?{targetIntent:target}:{}),
     ...(nativeExport ? {nativeExport:true} : {}),
     ...(adaptive ? {qualityCadence:{profile:"adaptive-v1",maxGap:50}} : {}),
   };
@@ -66,6 +72,7 @@ export function CompactControls({
         setFeatures({
           ...(c.nativeFreeze===nativeFreezeProtocol?{nativeFreeze:nativeFreezeProtocol}:{}),
           ...(c.adaptiveCadence===adaptiveCadenceProtocol?{adaptiveCadence:adaptiveCadenceProtocol}:{}),
+          ...(Array.isArray(c.storageTargets)?{storageTargets:c.storageTargets}:{}),
         });
         if (!["idle", "planned", "saved", "failed"].includes(st.stage)) {
           set(st);
@@ -109,7 +116,7 @@ export function CompactControls({
     error("");
     set(undefined);
     try {
-      const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, mode, bits, workers, street, audit, options);
+      const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, archiveMode, bits, workers, street, mode==="policy"?false:audit, options);
       check(signature);
       if(action==="run") {launched.current=st.id;requestComputeRefresh();}
       set(st);
@@ -133,11 +140,12 @@ export function CompactControls({
         <label>{setupLabel("存储模式")}<select
             disabled={disabled}
             value={mode}
-            onChange={(e) => setMode(e.target.value)}
+            onChange={(e) => {setMode(e.target.value);if(e.target.value==="policy")setAudit(false);}}
           >
             <option value="compact">{setupLabel("精简")}</option>
             <option value="standard">{setupLabel("标准")}</option>
             <option value="full">{setupLabel("完整")}</option>
+            {features.storageTargets?.includes("policy-lossless-1")&&boardSize===3&&<option value="policy">{setupLabel("策略优先（EV/EQ 按需计算）")}</option>}
           </select>
         </label>
         <label>{setupLabel("训练表")}<select
@@ -259,9 +267,12 @@ export function CompactControls({
               checked={adaptive} onChange={(e)=>setAdaptive(e.target.checked)} />{setupLabel("自适应精度检查（实验）")}
           </label>
         )}
-        {!active && (
+        {!active && target && (
+          <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={byteAudit} onChange={e=>setByteAudit(e.target.checked)}/>
+            {setupLabel("全存档字节校验（可选）")}</label>)}
+        {!active && mode!=="policy" && (
           <label className="cpu-audit" title={setupLabel("额外读取存档，复核策略与 EV。耗时和内存计入预检。")}>
-            <input type="checkbox" disabled={disabled} checked={audit} onChange={(e) => setAudit(e.target.checked)} />{setupLabel("独立复核存档")}</label>
+            <input type="checkbox" disabled={disabled} checked={audit} onChange={(e) => setAudit(e.target.checked)} />{setupLabel(target?"独立高精度数值复核（可选）":"独立复核存档")}</label>
         )}
         {active ? (
           <button

@@ -111,6 +111,7 @@ export function OfflineTurnWorkbenchSource({
   const [pathKey, setPathKey] = useState(initialPath);
   const [player, setPlayer] = useState<0 | 1 | null>(presentation?.seat ?? initialSeat ?? null);
   const [metric, setMetric] = useState<Props["metric"]>("strategy");
+  const [strategyOverlay, setStrategyOverlay]=useState<"ev"|"equity"|null>(null);
   const [filter, setFilter] = useState<{
     id: string;
     value: NonNullable<Props["filters"]>;
@@ -131,8 +132,8 @@ export function OfflineTurnWorkbenchSource({
     pathKey,
     player,
     refresh,
-    metric === "equity",
-    metric==="ev"||metric==="equity",
+    metric === "equity" || (metric==="strategy"&&strategyOverlay==="equity"),
+    metric==="ev"||metric==="equity"||(metric==="strategy"&&strategyOverlay!==null),
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const target =
@@ -714,6 +715,7 @@ export function OfflineTurnWorkbenchSource({
                 }
                 onFilters={(value) => setFilter({ id: currentFilter, value })}
                 onMetric={setMetric}
+                onStrategyOverlay={setStrategyOverlay}
                 onPlayer={(p) => {
                   if (
                     !localResult &&

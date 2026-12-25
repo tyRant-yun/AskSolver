@@ -6,6 +6,7 @@ import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
 import { connectAnalysis } from "./client";
 import { useOfflineTurnCatalog } from "./OfflineTurnStudyList";
+import { storageVerificationLabel } from "../../../contracts/solver/storage-target";
 import { studyQuality } from "../../../contracts/study-quality";
 import { Board } from "../../shared/ui";
 import { ResearchAccess } from "./ResearchAccess";
@@ -32,6 +33,8 @@ type Entry = {
     referencePolicy?: string;
     scoreSource?: "physical" | "training" | null;
     audited?: boolean;
+    storageVerification?:unknown;
+    valueCoverage?:unknown;
     halfCbb?: number;
     pot: number;
     archiveBytes: number;
@@ -466,6 +469,7 @@ export function TrialLibrary({
                 a.strategyEncoding?.startsWith("river-positive-simplex/") ? studyText("quantizedRiverStrategy") :
                 !a.strategyEncoding && a.mode === "compact" && a.board.length === 3 ? studyText("verifyPrecisionBeforeNodeLocking") : ""}
               {studyQuality(a, a.pot, locale)}
+              {a.storageVerification!==undefined&&<span> · {storageVerificationLabel(a.storageVerification,locale,a.valueCoverage)}</span>}
             </div>
             <div className="cs-row">
               <small>{new Date(r.created).toLocaleString(locale)}</small>

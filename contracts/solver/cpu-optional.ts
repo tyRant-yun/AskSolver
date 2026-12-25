@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { storageTargetIntent, type StorageTargetIntent, type StorageProfile } from "./storage-target";
 
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
 export const nativeFreezeProtocol = "physical-average-native/1" as const;
@@ -17,6 +18,7 @@ export const cpuOptionalProofSchema = z.object({
 export type CpuOptionalFeatures = {
   nativeFreeze?: typeof nativeFreezeProtocol;
   adaptiveCadence?: typeof adaptiveCadenceProtocol;
+  storageTargets?: readonly StorageProfile[];
 };
 
 export const cpuQualityCadence = z.object({
@@ -25,11 +27,13 @@ export const cpuQualityCadence = z.object({
 
 export type CpuJobOptions = {
   nativeExport?: boolean;
+  targetIntent?: StorageTargetIntent;
   qualityCadence?: z.infer<typeof cpuQualityCadence>;
 };
 
 export const cpuOptionalSettings = {
   nativeExport: z.boolean().default(false),
+  targetIntent:storageTargetIntent.optional(),
   qualityCadence: cpuQualityCadence.optional(),
 };
 
@@ -68,6 +72,7 @@ export function assertCpuJobOptions(
   features: CpuOptionalFeatures,
   request: CpuJobOptions & { target:number; rounds:number },
 ) {
+  if(request.targetIntent&&!features.storageTargets?.includes(request.targetIntent.profile))throw Error("CPU_STORAGE_TARGET_UNAVAILABLE");
   if (request.nativeExport && !features.nativeFreeze)
     throw Error("CPU_NATIVE_EXPORT_UNAVAILABLE");
   if (request.qualityCadence) {

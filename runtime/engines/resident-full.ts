@@ -1,7 +1,7 @@
 import { gpuResourcesFit, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
 import { isDeepStrictEqual } from "node:util";
-import { basename, join } from "node:path";
-import { readdirSync, statfsSync } from "node:fs";
+import { basename } from "node:path";
+import { statfsSync } from "node:fs";
 import { z } from "zod";
 import {
   studyDigest,
@@ -11,6 +11,8 @@ import {
 import {
   cap,
   regular,
+  archivePublicationIdentity,
+  managedLibraryBytes,
   type managedStudies,
 } from "../analysis/managed-studies.ts";
 import { OfflineReaderDeadline } from "./offline-study-reader.ts";
@@ -154,10 +156,7 @@ export type FullLibrary = {
 };
 function archiveResources(library: string, requiredBytes: number): GpuResource[] {
   const disk = statfsSync(library);
-  const used = readdirSync(library).reduce(
-    (total, file) => total + regular(join(library, file)),
-    0,
-  );
+  const used = managedLibraryBytes(library);
   return [
     { kind: "disk", requiredBytes, availableBytes: disk.bavail * disk.bsize },
     { kind: "library", requiredBytes, availableBytes: Math.max(0, cap - used) },
@@ -197,6 +196,7 @@ export async function publishFull(
   pot: number,
   target?: number,
   onRegistered?: () => void,
+  independentByteReadback = false,
 ) {
   const manifestSha256 = r.manifestSha256;
   if (Math.abs(r.quality.halfPct - (5000 * r.quality.nashConvBb) / pot) > 1e-8)
@@ -232,11 +232,19 @@ export async function publishFull(
       !isDeepStrictEqual(root.board, meta.game.board)
     )
       throw Error("CUDA_FULL_INVALID");
+    // The worker's archiveVerified flag is producer evidence, not an
+    // independent consumer readback. Full-byte SHA scan does no EV/BR replay.
+    const independentlyVerified=independentByteReadback||r.archiveVerified;
+    if(independentlyVerified) await reader.request(z.object({verified:z.literal(true)}),{op:"verify"});
+    const fileIdentity=archivePublicationIdentity(archive);
     await reader.close();
     lib.catalog.publishGpu(
       basename(archive, ".rls"),
       {
         ...r.study,
+        archiveVerified:independentlyVerified,
+        storageVerification:{byteScope:independentlyVerified?"full-readback":"writer-index",rootReadback:true,indexedOnAccess:true,numericAudit:"not-independent"},
+        valueCoverage:"precomputed-front/lossless-river-replay",
         board: root.board,
         source: "GPU",
         pot,
@@ -250,7 +258,7 @@ export async function publishFull(
         targetMet: target === undefined ? undefined : r.quality.halfPct <= target,
         stop: target !== undefined && r.quality.halfPct <= target ? "target" : "rounds",
       },
-      title,
+      title,fileIdentity,
     );
   } finally {
     await reader.close();
@@ -294,6 +302,10 @@ export async function publishRecoveredFull(lib:FullLibrary,archive:string,r:Full
        root.gameId!==meta.gameId||root.path.length||root.kind!=="decision"||!root.actions.length||
        !isDeepStrictEqual(root.board,c.board)||!isDeepStrictEqual(meta.game.board,c.board))
       throw Error("CUDA_RECOVERY_INVALID");
+    // A recovered candidate crosses an uncertain trust boundary; size/root
+    // alone cannot establish integrity of unread river chunks.
+    await reader.request(z.object({verified:z.literal(true)}),{op:"verify"});
+    const fileIdentity=archivePublicationIdentity(archive);
     await reader.close();
     if(!alreadyRegistered)lib.catalog.publishGpu(c.id,{
        pipeline:"gpu-direct-full/1",mode:"full",manifestSha256:r.manifestSha256,gameId:meta.gameId,
@@ -302,8 +314,10 @@ export async function publishRecoveredFull(lib:FullLibrary,archive:string,r:Full
        rounds:p.rounds,trainingLayout:p.trainingLayout,scoreSource:"physical",
        halfCbb:q.halfPct*c.pot/100,targetCbb:c.target===null?undefined:c.target*c.pot/100,
        targetMet:r.qualityTargetMet??undefined,stop:r.qualityTargetMet===true?"target":"rounds",
-       archiveVerified:r.archiveByteVerified,archiveSemanticVerified:false,recovered:true,
-    },"GPU 恢复研究");
+       archiveVerified:true,archiveSemanticVerified:false,recovered:true,
+       storageVerification:{byteScope:"full-readback",rootReadback:true,indexedOnAccess:true,numericAudit:"not-independent"},
+       valueCoverage:"precomputed-front/lossless-river-replay",
+    },"GPU 恢复研究",fileIdentity);
   }finally{await reader.close();}
   return {study:r.manifestSha256};
 }

@@ -134,6 +134,7 @@ export const catalog = {
   equity: { "zh-CN": "权益", en: "Equity" },
   slots: { "zh-CN": "策略 · 组合槽位", en: "Strategy · Combo slots" },
   strategyEv: { "zh-CN": "策略 + EV", en: "Strategy + EV" },
+  strategyEq: { "zh-CN": "策略 + EQ", en: "Strategy + EQ" },
   rangeWeight: { "zh-CN": "范围占比", en: "Range weight" },
   reach: { "zh-CN": "行动线到达率", en: "Line reach" },
   awaitDeal: { "zh-CN": "等待发牌", en: "Awaiting deal" },

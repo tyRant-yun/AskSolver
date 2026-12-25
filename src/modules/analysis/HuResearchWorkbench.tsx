@@ -133,6 +133,7 @@ type Props = {
   filters?: NodeFilters;
   onFilters: (next: NodeFilters) => void;
   onMetric: (next: Metric) => void;
+  onStrategyOverlay?: (next: "ev" | "equity" | null) => void;
   onPlayer: (next: 0 | 1) => void;
   onInspect: (combo: string) => void;
   onContinue: (index: number) => void;
@@ -367,7 +368,7 @@ export function HuResearchWorkbench(e: Props) {
       ["left", "top"],
       "top",
     ),
-    [u, d] = k.useState(!1),
+    [strategyOverlay, setStrategyOverlay] = k.useState<"ev" | "equity" | null>(null),
     [comboSlots, setComboSlots] = k.useState(false),
     [showActionLine, setShowActionLine] = k.useState(false),
     [heightMode, setHeightMode] = k.useState<StrategyHeightMode>(() => {
@@ -1137,19 +1138,21 @@ export function HuResearchWorkbench(e: Props) {
                       : !e.preflop && e.metric === `strategy`
                         ? comboSlots
                           ? `strategy-slots`
-                          : u
-                            ? `strategy-ev`
-                            : `strategy`
+                          : strategyOverlay === "ev"
+                            ? "strategy-ev"
+                            : strategyOverlay === "equity" ? "strategy-eq" : "strategy"
                         : e.metric
                   }
                   onChange={(t) => {
                     let n = t.target.value;
                     setShowActionLine(n === "line-reach");
+                    const overlay = n === "strategy-ev" ? "ev" : n === "strategy-eq" ? "equity" : null;
+                    setStrategyOverlay(overlay);
+                    e.onStrategyOverlay?.(overlay);
                     if (n === "line-reach") return;
-                    d(n === `strategy-ev`);
                     setComboSlots(n === `strategy-slots`);
                     e.onMetric(
-                      n === `strategy-ev` || n === `strategy-slots`
+                      overlay || n === "strategy-slots"
                         ? `strategy`
                         : (n as Metric),
                     );
@@ -1158,7 +1161,8 @@ export function HuResearchWorkbench(e: Props) {
                   {<option value={`strategy`}>{tr("strategy")}</option>}
                   {!e.preflop && (
                     <>
-                      <option value={`strategy-slots`}>{tr("slots")}</option>
+                      <option value="strategy-slots">{tr("slots")}</option>
+                      <option value="strategy-eq">{tr("strategyEq")}</option>
                       {!strategyOnly && (
                         <option value={`strategy-ev`}>{tr("strategyEv")}</option>
                       )}
@@ -1170,8 +1174,8 @@ export function HuResearchWorkbench(e: Props) {
                   )}
                   {!e.preflop && (
                     <>
-                      {<option value={`equity`}>{tr("equity")}</option>}
-                      {!strategyOnly && <option value={`ev`}>{`EV`}</option>}
+                      {<option value="equity">{locale === "en" ? "EQ (Equity)" : "EQ（权益）"}</option>}
+                      {!strategyOnly && <option value="ev">{locale === "en" ? "EV (Expected value)" : "EV（期望值）"}</option>}
                     </>
                   )}
                 </select>
@@ -1225,7 +1229,7 @@ export function HuResearchWorkbench(e: Props) {
                 )}
               {strategyHeight &&
                 n === "strategy" &&
-                !u &&
+                !strategyOverlay &&
                 !comboSlots &&
                 !showActionLine &&
                 e.metric === "strategy" && (
@@ -1423,7 +1427,7 @@ export function HuResearchWorkbench(e: Props) {
                                   )
                               : undefined
                           }
-                          showStrategyEv={u}
+                          strategyOverlay={strategyOverlay}
                           highlightAction={te}
                         />
                       )}
