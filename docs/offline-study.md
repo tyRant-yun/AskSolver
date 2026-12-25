@@ -86,3 +86,5 @@ npm start
 不是写入存档的格式升级，已保存的 Full / Standard / Compact / policy 档无需转换。
 返回值校验父局面、实体牌顺序、概率守恒以及不可达状态，仅适用于导航，不含 EV/EQ。
 显式 `report=chance` 保留原有完整跨牌面分析合同。
+
+A known conditional deal distribution is preserved even when a subnormal positive parent mass makes the absolute root reach round to zero. This is not an unreachable node: only unavailable conditional probability uses null. Do not infer probabilityStatus from absoluteReach for negotiated chance-menu/1.

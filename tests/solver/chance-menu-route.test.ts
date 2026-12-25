@@ -98,6 +98,11 @@ test("chance-menu schema rejects out-of-order, missing, duplicate, null-known an
   const board=["Jh","9d","2d"], cards=[..."23456789TJQKA"].flatMap(r=>[..."cdhs"].map(s=>r+s)).filter(c=>!board.includes(c)).map(card=>({card,probability:1/49}));
   const ok={schema:"chance-menu/1",gameId:"a".repeat(64),path:[0,0],board,absoluteReach:.1,probabilityStatus:"known",cards};
   assert.ok(studyChanceMenu.safeParse(ok).success);
+  // A representable conditional distribution can coexist with an absolute
+  // reach rounded to zero (subnormal parent mass); this is not unreachable.
+  const underflow = studyChanceMenu.parse({...ok,absoluteReach:0});
+  assert.equal(underflow.probabilityStatus,"known");
+  assert.deepEqual(underflow.cards,cards);
   for(const bad of [cards.slice(1),[...cards].reverse(),[cards[0],...cards.slice(0,-1)],[{card:cards[0].card,probability:null},...cards.slice(1)],[{card:cards[0].card,probability:0},...cards.slice(1)]])
     assert.equal(studyChanceMenu.safeParse({...ok,cards:bad}).success,false);
   assert.ok(studyChanceMenu.safeParse({...ok,absoluteReach:0,probabilityStatus:"unreachable",cards:cards.map(c=>({...c,probability:null}))}).success);
