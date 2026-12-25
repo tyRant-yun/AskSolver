@@ -23,6 +23,7 @@ function NodeComparison({ plan, studyId, root }: {
     void research("node.compare", {
       studyId: plan.studyId, path: root ? plan.root : plan.path,
       otherStudyId: studyId, otherPath: root ? [] : plan.path.slice(plan.root.length),
+      requireRelation:"direct-derivation",includeValues:true,
     }, comparison, controller.signal).then(value => {
       if (!controller.signal.aborted) setData(value);
     }, reason => {

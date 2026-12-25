@@ -49,7 +49,7 @@ export function lockBlock(
   if (![3, 4, 5].includes(view.publicBoard.length) || view.kind !== "decision") return "decision";
   if (view.study.actions.length < 2) return "forced";
   if (!(view.study.absoluteReach > 0)) return "unreachable";
-  if (view.study.lockReference?.policy === "unsupported") return "encoding";
+  if (!view.study.lockReference || view.study.lockReference.policy === "unsupported") return "encoding";
   return undefined;
 }
 export const lockReasons = {
@@ -62,8 +62,8 @@ export const lockReasons = {
     "Wait for the node to finish loading and verifying.",
   ],
   unmanaged: [
-    "请从研究库打开受管理的研究档。原始 GPU 策略请先转存为标准或精简档。",
-    "Open a managed study from the library. For a raw GPU policy, convert to Standard or Compact first.",
+    "请从研究库打开受管理的研究档。原始 GPU 策略请先保存完整策略档。",
+    "Open a managed study from the library. For a raw GPU policy, save a complete strategy archive first.",
   ],
   decision: [
     "请沿行动线进入有至少两个合法动作的翻后决策。发牌和终局不是可锁定的决策。",
@@ -78,8 +78,8 @@ export const lockReasons = {
     "This node is unreachable under the reference strategy. Choose a postflop decision with positive reach.",
   ],
   encoding: [
-    "此档的策略编码暂不支持锁定。请打开支持的标准、精简或完整研究档。",
-    "This policy encoding cannot be locked. Open a supported Standard, Compact, or Full study.",
+    "此档或当前街不支持锁定。完整策略档目前支持河牌决策；已派生锁定档暂不可再次锁定。",
+    "Locking is unavailable for this archive or street. Complete strategy archives currently support river decisions; derived locked windows cannot be locked again yet.",
   ],
 } as const;
 

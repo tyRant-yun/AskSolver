@@ -1194,7 +1194,9 @@ export async function publishNative(install:Installation,lib:FullLibrary,plan:Pi
     if(!lib.host.policyHost||!install.storageTargets?.gpuPolicy)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
     const reader=await PolicyArchiveReader.open(lib.host.policyHost,{archive,manifestSha256:s.manifestSha256,label:"GPU"},600_000);
     try{
-      const meta=reader.meta,root=await reader.node([]),p=meta.provenance;
+      const meta=reader.meta,root=await reader.node([]);
+      if(meta.sourceKind!=="resident-policy/1")throw Error("CUDA_STORAGE_TARGET_BINDING");
+      const p=meta.provenance;
       if(meta.gameId!==s.gameId||meta.storageMode!==s.mode||p.frozenSourceSha256!==s.frozenSourceSha256||p.physicalPolicySha256!==s.physicalPolicySha256||p.policySha256!==s.physicalPolicySha256||!isDeepStrictEqual(p.frozenSource,source)||
          p.producer!==s.pipeline||p.encoderSha256!==install.storageTargets.gpuPolicy.encoderSha256||p.nativeSourceManifestSha256!==source.artifactSha256||p.sourceManifestSha256!==source.artifactSha256||root.gameId!==s.gameId||root.path.length||root.kind!=="decision"||!root.actions.length||root.valueStatus!=="deferred"||!isDeepStrictEqual(root.board,meta.game.board))throw Error("CUDA_STORAGE_TARGET_BINDING");
       board=root.board;if(uncertain&&!s.archiveByteVerified)await reader.verify();

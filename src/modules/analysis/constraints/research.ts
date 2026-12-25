@@ -8,6 +8,9 @@ const pair = z.tuple([z.number().nullable(), z.number().nullable()]);
 const referenceFields = {
   referencePolicy: z.enum(["exact", "decoded"]).optional(),
   referenceEncoding: z.string().min(1).optional(),
+  referenceStudyId:lockPlan.shape.studyId.optional(),
+  referencePath:lockPlan.shape.path.optional(),
+  referencePolicySha256:lockPlan.shape.studyId.optional(),
 };
 const node = z.object({
   actions: z.array(z.string()),
@@ -44,7 +47,7 @@ const solution = z.object({
   targets: z.array(z.object({
     action: z.string(),
     target: z.number(),
-    onReference: z.number(),
+    onReference: z.number().nullable(),
     achieved: z.number().nullable(),
   })),
   responseComparison: z.object({

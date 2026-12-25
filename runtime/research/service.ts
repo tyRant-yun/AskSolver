@@ -124,12 +124,13 @@ export function researchService(
           operations: [
             ...readOperations,
             ...(compute && locks ? ["solve.preview", "solve.submit", "job.get", "job.list", "job.cancel"] : []),
-            ...(compute && locks && cpu?.lockSource ? ["constraint.preview", "experiment.submit"] : []),
+            ...(compute && locks && (cpu?.lockSource||cpu?.policyLockSource) ? ["constraint.preview", "experiment.submit"] : []),
           ],
-          lock: locks && compute && cpu?.lockSource
+          lock: locks && compute && (cpu?.lockSource||cpu?.policyLockSource)
             ? {
                 street: "river", // v1 clients read this baseline; new clients use streets + preview.
-                streets: ["flop", "turn", "river"],
+                streets: cpu?.policyLockSource&&!cpu.lockSource?["river"]:["flop", "turn", "river"],
+                ...(cpu?.policyLockSource?{policyWindow:"policy-explicit-river-window/1",policyWindowStreets:["river"]}:{}),
                 source:
                   "complete, budget-admitted managed postflop window; inspect node.lockReference and preview first",
                 referencePolicy: {
@@ -461,7 +462,7 @@ export function researchService(
       }
       case "node.compare": {
         const q = parse(tool);
-        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation);
+        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation,q.includeValues);
       }
     }
     if (recoveryFailed)
@@ -469,7 +470,7 @@ export function researchService(
         "RECOVERY_FAILED",
         "实验记录无法恢复，已暂停计算。请保留原记录并检查磁盘或备份。",
       );
-    if ((tool === "constraint.preview" || tool === "experiment.submit") && !cpu?.lockSource)
+    if ((tool === "constraint.preview" || tool === "experiment.submit") && !(cpu?.lockSource||cpu?.policyLockSource))
       throw problem("LOCK_UNAVAILABLE", "未安装支持 Node Lock 的 CPU 模块");
     if (!locks) throw problem("SOLVE_UNAVAILABLE", "未安装或未就绪的 CPU 求解器");
     switch (tool) {

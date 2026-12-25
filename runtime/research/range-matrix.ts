@@ -49,7 +49,7 @@ export async function readRangeSnapshot(q:Query,read:RangeRead,guard=()=>{},sign
     report.seat!==i.seat||report.node.gameId!==i.gameId||!same(report.node.path,i.path)||
     !same(report.node.board,i.board)||report.node.kind!==i.kind||report.node.actor!==i.actor||!same(report.node.actions,i.actions)||
     report.node.potBb!==n.potBb||report.node.absoluteReach!==n.absoluteReach)throw mismatch();
- if(i.archiveKind==="policy-lossless-1"&&(q.includeValues===true?i.valueAvailability!=="fixed-policy-ready":i.valueAvailability!=="deferred"))throw mismatch();
+ if(i.archiveKind!=="legacy-valued"&&(q.includeValues===true?i.valueAvailability!=="fixed-policy-ready":i.valueAvailability!=="deferred"))throw mismatch();
  if(q.includeValues===true&&i.valueAvailability==="stored-deferred")throw mismatch();
  const quality=n.assessment;
  return {identity:i,report,sourceQuality:n.harnessSourceQuality??(quality?.audited&&quality.scoreSource!=="training"&&quality.targetMet!=null?quality.targetMet?"met":"unmet":"unknown"),
@@ -189,7 +189,7 @@ function proof(snapshot:RangeSnapshot,q:Query,groups:ReturnType<typeof group>[])
  return {identity:snapshot.identity,querySha256:matrixQuerySha(q),projection:groups.some(g=>g.coverage.completeness==="incomplete")?"incomplete":"exact",
   classificationVersion:rangeClassificationVersion,denominators:harnessDenominatorValues,sourceQuality:snapshot.sourceQuality,reads:snapshot.reads,cache:snapshot.cache};
 }
-function assertSnapshotTarget(q:Query,snapshot:RangeSnapshot){const i=snapshot.identity;if(q.studyId!==i.studyId||q.seat!==i.seat||!same(q.path,i.path)||i.archiveKind==="policy-lossless-1"&&(q.includeValues===true?i.valueAvailability!=="fixed-policy-ready":i.valueAvailability!=="deferred")||q.includeValues===true&&i.valueAvailability==="stored-deferred")throw mismatch();}
+function assertSnapshotTarget(q:Query,snapshot:RangeSnapshot){const i=snapshot.identity;if(q.studyId!==i.studyId||q.seat!==i.seat||!same(q.path,i.path)||i.archiveKind!=="legacy-valued"&&(q.includeValues===true?i.valueAvailability!=="fixed-policy-ready":i.valueAvailability!=="deferred")||q.includeValues===true&&i.valueAvailability==="stored-deferred")throw mismatch();}
 function bounded<T>(result:T):T{if(Buffer.byteLength(JSON.stringify(result),"utf8")>64*1024)throw problem("RESOURCE_LIMIT","Matrix projection exceeds 64 KiB; request fewer groups or representative samples.");return result;}
 const base=(snapshot:RangeSnapshot)=>({version:harnessVersion,rootRelativeReach:snapshot.rootRelativeReach,sourceLineReach:snapshot.sourceLineReach});
 export function analyzeRange(raw:RangeAnalyzeQuery,snapshot:RangeSnapshot,guard=()=>{}):RangeAnalyzeResult{

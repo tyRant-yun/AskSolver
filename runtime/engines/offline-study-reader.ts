@@ -85,12 +85,12 @@ export class StudyReader {
     private readonly protocol:
       | "study"
       | "lazy-strategy"
-      | "lazy-metrics" = "study",
+      | "lazy-metrics" | "window-strategy" | "window-metrics" = "study",
     metricBudgetBytes?:number,
   ) {
     if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 600_000)
       throw Error("Invalid offline reader deadline");
-    if(metricBudgetBytes!==undefined&&(protocol!=="lazy-metrics"||!Number.isSafeInteger(metricBudgetBytes)||metricBudgetBytes<1||metricBudgetBytes>256*1024**2))throw Error("Invalid lazy evaluator budget");
+    if(metricBudgetBytes!==undefined&&(!["lazy-metrics","window-metrics"].includes(protocol)||!Number.isSafeInteger(metricBudgetBytes)||metricBudgetBytes<1||metricBudgetBytes>256*1024**2))throw Error("Invalid lazy evaluator budget");
     this.original = stamp(entry.archive);
     if (protocol !== "study" && "viewer" in config)
       throw Error("Lazy policy requires a pinned native host");
@@ -115,14 +115,16 @@ export class StudyReader {
               "-c",
               protocol === "study"
                 ? "import sys;sys.path.insert(0,sys.argv.pop(1));from study.view import main;raise SystemExit(main())"
-                : "import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_view import main;raise SystemExit(main())",
+                : protocol.startsWith("window-")
+                  ? "import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_window_view import main;raise SystemExit(main())"
+                  : "import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_view import main;raise SystemExit(main())",
               config.evaluationRoot,
             ]),
         entry.archive,
         entry.manifestSha256,
         protocol === "study"
           ? "serve"
-          : protocol === "lazy-strategy"
+          : protocol.endsWith("-strategy")
             ? "strategy"
             : "metrics",
         ...(metricBudgetBytes===undefined?[]:["--budget-bytes",String(metricBudgetBytes)]),
@@ -157,7 +159,7 @@ export class StudyReader {
         ready: z.literal(true),
         profile: z.literal("fixed-policy-lazy/1"),
         mode: z.literal(
-          this.protocol === "lazy-strategy" ? "strategy" : "metrics",
+          this.protocol.endsWith("-strategy") ? "strategy" : "metrics",
         ),
       })
         .strict()
