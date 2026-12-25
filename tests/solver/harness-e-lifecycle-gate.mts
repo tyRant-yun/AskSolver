@@ -30,7 +30,7 @@ globalThis.fetch=(i:any,init:any)=>{
  if(h!=="127.0.0.1"&&h!=="localhost")throw Error("non-loopback forbidden by independent gate");
  return originalFetch(i,init);
 };
-type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"hold"|"good";
+type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"hold"|"good";
 let fault:Fault="good";
 let bodies:any[]=[];
 let held:ServerResponse|undefined;
@@ -43,7 +43,13 @@ const final={choices:[{finish_reason:"stop",message:{content:"当前节点的已
 const provider=createServer(async(req,res)=>{
  let body="";for await(const c of req)body+=c.toString();
  const data=JSON.parse(body);bodies.push(data);const i=bodies.length-1;
- if(i===0){send(res,response(fault==="duplicate"?2:1));return;}
+ if(i===0){
+  if(fault==="cache-scope"){
+   const reqs=[[0,false],[1,false],[0,true]];
+   send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:reqs.map(([seat,includeValues],n)=>({id:"scope-"+n,type:"function",function:{name:"range_analyze",arguments:JSON.stringify({studyId,path,seat,includeValues,groups:[{id:"whole",filter:{allOf:[]}}]})}}))}}],usage:{completion_tokens:10}});return;
+  }
+  send(res,response(fault==="duplicate"?2:1));return;
+ }
  if(i>1){send(res,fault==="synth-tool"?response(1):final);return;}
  switch(fault){
  case "synth-tool":
@@ -56,6 +62,7 @@ const provider=createServer(async(req,res)=>{
  case "sse-cut":res.writeHead(200,{"Content-Type":"text/event-stream"});res.end('data: {"choices":[{"delta":{"content":"unfinished"}}]}\n\n');break;
  case "protocol":send(res,{choices:[]});break;
  case "hold":held=res;holdNotify();break;
+ case "cache-scope":send(res,final);break;
  default:send(res,final);
  }
 });
@@ -131,6 +138,16 @@ try{
  await testCase("F08","duplicate",(_,a)=>{assert.equal(bodies.length,2);assert.equal(a.state,"complete");assert.ok(a.budget.reusedReads>0||a.budget.rejectedToolAttempts>0,"duplicate tool read must reuse verified identity or reject");});
  await testCase("F03/sse-cut","sse-cut",(_,a)=>{assert.equal(bodies.length,2);assert.equal(a.failure,"provider-network-unknown-spend");assert.notEqual(a.state,"complete");assert.equal(a.budget.providerRequests,2);});
  await testCase("F11","synth-tool",(_,a)=>{assert.equal(bodies.length,3);assert.equal(bodies[2].tools,undefined);assert.notEqual(a.state,"complete");assert.equal(a.sideEffectIds.length,0);});
+ await testCase("F17","cache-scope",(_,a)=>{
+  assert.equal(bodies.length,2);assert.equal(a.state,"complete");
+  const toolResults=bodies[1].messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content));
+  assert.equal(toolResults.length,3);assert.ok(toolResults.every((r:any)=>r.ok));
+  const ids=toolResults.map((r:any)=>r.data.proof.identity);
+  assert.deepEqual(ids.map((p:any)=>p.seat),[0,1,0]);
+  assert.deepEqual(ids.map((p:any)=>p.valueAvailability),["deferred","deferred","fixed-policy-ready"]);
+  assert.notEqual(ids[2].evaluatorSha256,null);
+  assert.ok(toolResults.every((r:any)=>r.data.proof.cache==="read"),"incomplete legal support cannot be falsely marked immutable exact cache hit");
+ });
  // Actual application control endpoints and streamed attempt IDs.
  for(const explicit of [true,false]){
   const id=explicit?"F06":"F07";fault="hold";bodies=[];
