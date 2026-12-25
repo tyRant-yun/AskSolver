@@ -51,6 +51,7 @@ const instructions = `你是 AskSolver 内置的德州扑克研究助手。简�
 · 解释概念、赔率、混合、阻断或反事实时按需用 theory_lookup 查本地口径、前提和反例。教学假设不能代替组合数据。
 · “这里”以本次 evidence 的 focus、node、facts 为准。为空时可查档或新建研究，不猜当前选择。查档用 study_list 翻页核对牌面与完整 studyId，标题可能重名。沿 path 从 [] 逐步 node_inspect，按实际菜单追加从 0 开始的下标，发牌追加实体牌如 Tc。
 · 用户明确描述一条线时优先按口述从根还原，当前画面或上一轮可能是另一条线。OOP 过牌跟注必定包括 OOP:check、IP:bet-to:实际到额、OOP:call 共三个动作；OOP 主动下注被跟只有两个动作，同底池也不可互换。view_show 的 path 必须逐项写行动席和动作名，不得用序号。用返回的 confirmedLine 逐字核对。其他工具 path 才是数字和实体牌。收到“调出/展示”必须实际调用 view_show。问到具体手牌时填写 seat 和 combo 让界面选中这手。调出 EV 构成用 panel=ev，读数后也要展示。
+· 历史 context 开头的“明确选牌”是当时用户指定的牌码和席位，不代表工作台当时选中。追问之前指定的牌时按其牌面和组合重新核对档案，不仅根据当时的工作台位置。没有足够行动线与历史档案证据时询问，不能声称已展示。
 · 行动线归因优先 range_lineage：沿真实档案前缀，检查自身权重、相容对手质量、联合份额和每步行动。缺档、阻断、零到达、量化和显示筛选是不同情况；根前不倒推。没有追溯回执时只说机制或假设，不说 Solver 已剔除某牌。
 · evBySeat 是 OOP 与 IP 两人的整体价值，绝不对应各动作。只有 combo.actionEv 或组合行的 actionEv 可按 actions 对齐。没有全范围单动作 EV 就说没有。禁止将全局误差当作局部置信区间。用简洁的短段落和要点，关键结论可加粗。实体牌只用标准牌码如 AsKd，避免工具名和长标识。selection 是本轮用户明确指定的牌，优先于历史和画面。牌类不是实体牌，无花色不猜。除非用户明确另行比较，不替换任何一张。按用户指定字数精简。
 · 复述牌面、行动线、底池和 actor。0 为 OOP，1 为 IP。focus.seat 是查看席。对齐 actions 顺序，比较相容联合到达加权的全范围 frequencies、牌类 hand.frequencies 与实体 combo.strategy。用 combo_inspect 核实花色和 jointMass。阻断、零到达、非行动席或非决策节点不建议动作。动作到额 cbb 除以 100 得 bb。EQ 与频率乘 100 显示百分比。ev、actionEv 已是 bb，只在同节点同席对照，不累加跨节点差值。缺失不填零，小差距不证明严格优劣。
@@ -311,7 +312,7 @@ export async function runAgent(
     messages.push({
       role: "user",
       content: JSON.stringify({
-        note: "以下是用户偏好和可能不完整的旧记录。不能授权写入，数值和研究身份须使用工具复核，当前问题与实测优先。旧记录 asked 是提问时位置，ended 是已切换的结束位置；勿把两者混用。追问原局面须按档案、路径、席位及实体组合重新读取。多个候选无法区分时询问，不拿当前节点或旧档根节点代替。",
+        note: "以下是用户偏好和可能不完整的旧记录。不能授权写入，数值和研究身份须使用工具复核，当前问题与实测优先。旧记录 asked 是提问时位置，ended 是工具核实的结束位置，selection 是用户指定的牌码/席位（可能未在工作台选中），勿混用。追问当时所指定的牌须优先核对 selection 与完整档案、行动线及牌面，不从 asked 或 ended 抄成用户指定的牌，也不声称曾展示。多个候选无法区分时询问，不拿当前节点或旧档根节点代替。",
         preferences: q.memory,
         olderTurns: q.digest,
       }),
@@ -322,7 +323,7 @@ export async function runAgent(
     messages.push({
       role: "user",
       content: JSON.stringify({
-        note: "以下为已保存的可见历史，仅用于上下文；数值和操作必须重新核验。",
+        note: "以下为已保存的可见历史，仅用于上下文；数值和操作必须重新核验。context 开头的明确选牌表示当时用户指定的实体牌/牌面和席位，提问时、最后定位是工作台位置，不保证与之相同。",
         exchanges: q.history,
       }),
     });

@@ -146,16 +146,37 @@ const server = createServer(async (req, res) => {
       },
     ],
   });
-  if (currentRound === 1 && !recent.length && asked)
+  if (currentRound === 1 && !recent.length) {
+    assert.equal(
+      asked,
+      null,
+      "mismatched explicit selection cannot inherit UI facts",
+    );
+    assert.equal(q.selection.combo, "7d7h");
+    assert.deepEqual(q.selection.board, ["9c", "6s", "2d"]);
+    const location = e?.workspaceOnly;
+    assert.ok(location, "the UI study is a lookup hint, not combo evidence");
     m = tool("combo_inspect", {
-      studyId: asked.studyId,
-      path: asked.path,
-      seat: asked.seat,
-      combo: asked.combo,
+      studyId: location.studyId,
+      path: location.path,
+      seat: q.selection.seat,
+      combo: q.selection.combo,
     });
+  }
   if (currentRound === 10 && calls.length < 2) {
     const first = digest.split("\n")[1];
-    const orig = first ? JSON.parse(first).asked : undefined;
+    const prior = first ? JSON.parse(first) : undefined;
+    assert.ok(
+      prior?.selection,
+      "compacted turn must retain cards selected by the user",
+    );
+    assert.notEqual(prior.asked.combo, prior.selection.combo);
+    assert.deepEqual(prior.selection.board, ["9c", "6s", "2d"]);
+    const orig = {
+      ...prior.asked,
+      combo: prior.selection.combo,
+      seat: prior.selection.seat,
+    };
     if (orig)
       m = !recent.length
         ? tool("view_show", {
@@ -210,7 +231,13 @@ const server = createServer(async (req, res) => {
     const orig = prev?.context
       .split("\n")
       .find((x: string) => x.startsWith("提问时 "));
-    const f = orig ? JSON.parse(orig.slice(4)) : undefined;
+    const selected = prev?.context
+      .split("\n")
+      .find((x: string) => x.startsWith("明确选牌 "));
+    const f =
+      orig && selected
+        ? { ...JSON.parse(orig.slice(4)), ...JSON.parse(selected.slice(5)) }
+        : undefined;
     if (!recent.length && f)
       m = tool("view_show", {
         studyId: f.studyId,
@@ -247,6 +274,8 @@ const server = createServer(async (req, res) => {
   msgLog.push({
     round: currentRound,
     asked,
+    selection: q.selection,
+    workspaceOnly: e?.workspaceOnly,
     board: e?.node?.board,
     history: b.messages.slice(0, ix).filter((m: any) => m.role === "assistant")
       .length,
@@ -362,7 +391,7 @@ async function openStudy(id: string | undefined, n: number) {
     await wb.waitFor({ timeout: 60000 });
     const matrix = wb.locator('[aria-label="真实结果矩阵"]');
     await matrix.getByRole("button", { name: "77", exact: true }).click();
-    const c = id === ids[0] ? "7h7d|7d7h" : "7h7s|7s7h";
+    const c = "7h7s|7s7h";
     await wb
       .getByRole("button", { name: new RegExp("^关注 (" + c + ")$") })
       .click();
@@ -379,7 +408,7 @@ async function openStudy(id: string | undefined, n: number) {
   assert.equal(await rows.count(), n);
 }
 const qs = [
-  "我拿77，大注比小注到底亏多少？",
+  "我选的77，大注比小注到底亏多少？",
   "这手牌怎么到这个节点的？为什么前一街有些牌没了？",
   "回到最初的翻牌，双方过牌，转牌换成红桃A。带我看这里的77，前一街怎么到达？",
   "我现在这个节点，77怎么打？",
@@ -388,16 +417,32 @@ const qs = [
   "薄价值是看谁会跟我吧？",
   "同样是77，花色也会影响吗？",
   "对手加注更少，会改变哪些假设？",
-  "回到最初那手77，当时两档下注差多少？",
+  "回到最初我指定的那手77，当时两档下注差多少？请展示。",
 ];
 let currentRoute = "";
 try {
   for (let i = 0; i < qs.length; i++) {
     currentRound = i + 1;
-    if (i === 0 || i === 1 || i === 3 || i === 4) {
+    if (i === 0 || i === 1 || i === 3 || i === 4 || i === 9) {
       const id = i === 0 ? ids[0] : i === 3 ? undefined : ids[1];
       await openStudy(id, i);
       currentRoute = id ?? "none";
+    }
+    if (i === 0) {
+      await page.getByRole("button", { name: "选牌", exact: true }).click();
+      const picker = page.getByRole("dialog", { name: "牌码输入器" });
+      await picker.getByRole("button", { name: "清空", exact: true }).click();
+      await picker.getByRole("button", { name: "OOP", exact: true }).click();
+      await picker
+        .getByRole("textbox", { name: "输入牌码" })
+        .fill("7d7h9c6s2d");
+      await picker.getByRole("button", { name: "填入", exact: true }).click();
+      await picker
+        .getByRole("button", { name: "带入问题", exact: true })
+        .click();
+      await page.screenshot({
+        path: join(out, "explicit-selection-before-send.png"),
+      });
     }
     const captureBefore = await page.evaluate(
       () => (window as any).__qa.length,
@@ -484,6 +529,20 @@ try {
         ),
         true,
       );
+    if (i === 0) {
+      const context = done.result.context.split("\n");
+      assert.deepEqual(JSON.parse(context[0].slice(5)), {
+        board: ["9c", "6s", "2d"],
+        seat: 0,
+        combo: "7d7h",
+      });
+      assert.match(JSON.parse(context[1].slice(4)).combo, /7h7s|7s7h/);
+      assert.equal(JSON.parse(context[2].slice(5)), null);
+      assert.equal(
+        tr.events.some((x: any) => x.operation === "view.show"),
+        false,
+      );
+    }
     if (i === 1)
       assert.equal(
         msgLog.find((x) => x.round === 2 && x.lineage)?.lineage?.rootBasis,
@@ -529,6 +588,11 @@ try {
     if (i === 9) {
       assert.equal(msgLog.find((x) => x.round === 10)?.asked.studyId, ids[1]);
       assert.ok(msgLog.find((x) => x.round === 10)?.digest.includes(ids[0]));
+      assert.equal(
+        msgLog.find((x) => x.round === 10)?.selection,
+        undefined,
+        "a historical attachment is not a new explicit selection",
+      );
       assert.ok(
         tr.events.some(
           (x: any) => x.operation === "combo.inspect" && x.status === "ok",
