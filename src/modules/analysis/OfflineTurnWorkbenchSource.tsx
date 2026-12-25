@@ -602,6 +602,8 @@ export function OfflineTurnWorkbenchSource({
                             </div>
                           )
                       : undefined,
+                  absoluteReach: !localResult && view?.nonterminalEv === "ARCHIVED"
+                    ? view.study.absoluteReach : undefined,
                   canSwitch:
                     !localResult &&
                     (view?.kind === "decision" ||

@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { handClasses } from "../study/domain";
 import type { ActionLineReach } from "./action-line-reach";
 
@@ -124,10 +125,4 @@ export function strategyHeightForSubset(
     : { mode: "full", classMaximum: 0, comboMaximum: 0 };
 }
 
-export function formatEntryReach(value: number | null) {
-  if (value === null || !Number.isFinite(value)) return "—";
-  const percent = value * 100;
-  return percent > 0 && percent < 0.01
-    ? "<0.01%"
-    : percent.toFixed(2).replace(/\.00$/, "") + "%";
-}
+export function formatEntryReach(value: number | null) { return formatProbability(value); }

@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
 import { useMemo, useState } from "react";
@@ -17,7 +18,7 @@ type Props = {
   sizeContext?: ActionSizeContext;
   inspect: (combo: string) => void;
 };
-const pct = (value: number) => (value * 100).toFixed(1) + "%";
+const pct = (value: number) => formatProbability(value,{digits:1});
 const points = (v: number) => Math.abs(v) < .0005 ? "0.0" : (v > 0 ? "+" : "") + (100 * v).toFixed(1);
 
 export function HuBlockerComparison({hands, opponents, hero, board, actions, sizeContext, inspect}: Props) {

@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { Card } from "../../shared/ui";
 import { comboSuitSymbols } from "./combo-slot-matrix";
@@ -6,7 +7,7 @@ import { actionPaint as actionColor } from "./action-colors";
 import type { ChanceReportRow } from "./chance-report";
 
 const percent = (value: number | null) =>
-  value === null ? "—" : (value * 100).toFixed(1) + "%";
+  value === null ? "—" : formatProbability(value,{digits:1});
 const fieldLabels = {
   strategy: "策略",
   eq0: "OOP 权益",

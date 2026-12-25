@@ -1,5 +1,7 @@
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
+import { comboKey } from "./workbench-data";
+import { rawJointShare, type ReachPresentation } from "./effective-reach";
 import { resultEv } from "./result-display";
 import { useMemo, useState } from "react";
 import { ComboCards } from "../../shared/ui";
@@ -72,13 +74,14 @@ export function HuComboSummary({
   actions,
   sizeContext,
   preflop,
-  onInspect,
+  onInspect, reachPresentation, showRawReach,
 }: {
   rows: ResultRow[];
   actions: string[];
   sizeContext?: ActionSizeContext;
   preflop: boolean;
   onInspect: (combo: string) => void;
+  reachPresentation?: ReachPresentation; showRawReach?: boolean;
 }) {
   const [sort, setSort] = useState<{ key: SortKey; ascending: boolean }>({
     key: "conditionalProbability",
@@ -145,8 +148,10 @@ export function HuComboSummary({
         </tr>
       </thead>
       <tbody>
-        {sorted.map((row) => (
-          <tr key={row.combo}>
+        {sorted.map((row) => {
+          const status=reachPresentation?.rows.get(comboKey(row.combo))?.status;
+          const muted=status==="effective-zero"&&!showRawReach;
+          return <tr key={row.combo} data-effective-reach={status} data-effective-muted={muted||undefined}>
             <td>
               <button
                 type="button"
@@ -158,26 +163,26 @@ export function HuComboSummary({
             </td>
             {!!actions.length && (
               <td>
-                <HuInspectorMix
+                {muted ? <span className="rl-reach-note">{studyText("effectiveZeroReach")}</span> : <HuInspectorMix
                   row={row}
                   actions={actions}
                   sizeContext={sizeContext}
-                />
+                />}
               </td>
             )}
             <td
               title={
                 row.conditionalProbability == null
                   ? undefined
-                  : (row.conditionalProbability * 100).toFixed(4) + "%"
+                  : rawJointShare(row.conditionalProbability)
               }
             >
               {pct(row.conditionalProbability)}
             </td>
-            {!preflop && <td>{resultEv(row.evBb, 2)}</td>}
-            {!preflop && <td>{pct(row.equity)}</td>}
+            {!preflop && <td>{muted ? "—" : resultEv(row.evBb, 2)}</td>}
+            {!preflop && <td>{muted ? "—" : pct(row.equity)}</td>}
           </tr>
-        ))}
+        })}
       </tbody>
     </table>
   );

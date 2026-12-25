@@ -51,7 +51,7 @@ test("缺失或无效读数不生成行动色块或零值", () => {
   assert.equal(formatNodeEv(0), "0.00 bb");
 });
 
-test("日常 EV 和频率只在显示时归零，阈值和缺失值可区分", () => {
+test("EV显示容差与正概率格式化独立，缺失值不伪造", () => {
   for (const value of [-0.009999, -1e-12, -0, 0, 1e-12, 0.009999]) {
     assert.equal(resultEv(value), "0");
     assert.equal(formatNodeEv(value), "0.00 bb");
@@ -60,8 +60,8 @@ test("日常 EV 和频率只在显示时归零，阈值和缺失值可区分", (
   assert.equal(resultEv(-0.01), "-0.01");
   assert.equal(formatNodeEv(0.01), "0.01 bb");
   assert.equal(resultEv(-1.23456), "-1.235");
-  assert.equal(resultFrequency(0.00009999), "0%");
-  assert.equal(resultFrequency(1e-12, 2), "0.00%");
+  assert.equal(resultFrequency(0.00009999), "0.01%");
+  assert.equal(resultFrequency(1e-12, 2), "1E-10%");
   assert.equal(resultFrequency(0.0001), "0.01%");
   assert.equal(formatNodePercent(0.0001), "0.01%");
   assert.equal(resultFrequency(0.0002), "0.02%");

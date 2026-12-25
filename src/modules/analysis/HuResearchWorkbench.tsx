@@ -4,7 +4,7 @@ import "./study-workspace.css";
 import * as k from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import type { ReactNode } from "react";
-import { Board, ComboCards } from "../../shared/ui";
+import { Board, ComboCards, Icon } from "../../shared/ui";
 import type { TurnPath } from "../../../contracts/solver/turn";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import { actionColor, ResultMatrix, type ResultRow } from "./ResultViews";
@@ -23,6 +23,8 @@ import { postflopActionLineReach } from "./postflop-line-reach";
 import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
 import { HuComboSummary } from "./HuComboSummary";
 import { HuComboCards } from "./HuComboCards";
+import { classifyEffectiveReach, formatJointShare, rawJointShare, localResidualNoticeBb } from "./effective-reach";
+import { formatProbability, setProbabilityUnit, useProbabilityUnit } from "./probability-display";
 import { formatNodeEv as ws, formatNodePercent as Cs } from "./combo-strategy";
 import { HuEquityBuckets, type HuEquitySelection } from "./HuEquityBuckets";
 import {
@@ -62,6 +64,7 @@ import { usePublishFocus, type Focus } from "./research-focus";
 import { PresentationComparison } from "./PresentationComparison";
 import "./HuResearchWorkbench.css";
 import "./hu-strategy-scope.css";
+import "./effective-reach.css";
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition" | "report" | "ev";
 type Inspect = "prior" | "combos" | "summary" | "filter" | "block";
@@ -77,6 +80,7 @@ type Props = {
     onHand?: (hand: string) => void;
     resident?: boolean;
     hasValues?: boolean;
+    absoluteReach?: number;
     canSwitch: boolean;
     terminalEv?: [number | null, number | null];
     identity: string;
@@ -258,6 +262,7 @@ function WorkbenchFocus({ value }: { value: Focus }) {
 
 export function HuResearchWorkbench(e: Props) {
   const { locale, t: tr } = useProductLocale();
+  const probabilityUnit=useProbabilityUnit();
   const strategyOnly = e.archive?.resident && !e.archive.hasValues;
   let t = k.useRef<HTMLDivElement>(null);
   const dealTrigger = k.useRef<HTMLButtonElement>(null);
@@ -436,6 +441,19 @@ export function HuResearchWorkbench(e: Props) {
       );
     }, [m, C, e.loading, e.error, e.kind, x]));
   const inspectionKey = C + ":" + e.player;
+  const reachPresentation=k.useMemo(()=>!e.preflop && !e.loading && !e.error && e.kind==="decision" && e.actor===e.player
+    ? classifyEffectiveReach(e.rows,e.archive?.absoluteReach) : undefined,
+    [e.preflop,e.loading,e.error,e.kind,e.actor,e.player,e.rows,e.archive?.absoluteReach]);
+  const [rawReachKey,setRawReachKey]=k.useState<string>();
+  const showRawReach=rawReachKey===inspectionKey;
+  k.useEffect(()=>setRawReachKey(undefined),[inspectionKey]);
+  const reachToggle=reachPresentation?.hiddenCount ? (
+    <button type="button" className="hu-effective-toggle" data-effective-toggle aria-pressed={showRawReach}
+      title={studyText("effectiveZeroScope",reachPresentation.hiddenCount,rawJointShare(reachPresentation.hiddenMass))}
+      onClick={()=>setRawReachKey(showRawReach?undefined:inspectionKey)}>
+      <Icon name="info" size={13}/>{studyText(showRawReach?"hideRawEffectiveZero":"showRawEffectiveZero",reachPresentation.hiddenCount)}
+    </button>
+  ):null;
   const decisions =
     !e.preflop && !!(e.solution || e.archive?.resident || e.branch);
   const horizontal = orientation === "top";
@@ -698,7 +716,7 @@ export function HuResearchWorkbench(e: Props) {
       result?.meanEquity &&
       result.meanEquity > 0 &&
       result.meanEvBb !== null
-      ? Cs(result.meanEvBb / (e.pot * result.meanEquity))
+      ? formatProbability(result.meanEvBb / (e.pot * result.meanEquity),{allowAboveOne:true,digits:1})
       : "—";
   };
   const comboReach = (player: 0 | 1) => {
@@ -750,6 +768,8 @@ export function HuResearchWorkbench(e: Props) {
       : undefined;
   const selected = actual ?? fallback ?? usable[0];
   const picked = selected?.row;
+  const pickedReach=picked?reachPresentation?.rows.get(comboKey(picked.combo)):undefined;
+  const hidePicked=pickedReach?.status==="effective-zero"&&!showRawReach;
   const displayedCombo = selected?.combo;
   const requested = e.presentation?.combo;
   const strategyReady =
@@ -779,6 +799,11 @@ export function HuResearchWorkbench(e: Props) {
             ? studyText("value0Reachable1Unknown", usable.length, unknown)
             : studyText("value01Reachable", usable.length, items.length)}
         </small>
+        {reachToggle}
+        {pickedReach?.status === "unknown" && <small className="rl-reach-note" title={studyText("unverifiedReachExplanation")}>{studyText("unverifiedJointReach")}</small>}
+        {pickedReach?.status === "effective-zero" && !showRawReach && <small className="rl-reach-note" title={studyText("effectiveZeroExplanation")}>{studyText("effectiveZeroReach")} · {formatJointShare(picked?.conditionalProbability,locale)}</small>}
+        {pickedReach?.status === "low-reach" && <small className="rl-reach-note" title={studyText("lowReachExplanation")}>{studyText("lowReachEvidence")}</small>}
+        {!hidePicked && pickedReach?.residualBb != null && pickedReach.residualBb > localResidualNoticeBb && <small className="rl-reach-note" title={studyText("localPolicyResidualExplanation")} data-local-residual={pickedReach.residualBb}>{studyText("localPolicyResidual",ws(pickedReach.residualBb))}</small>}
         {picked && displayedCombo && !e.preflop ? (
           <div className="hu-combo-values">
             <span>
@@ -791,7 +816,7 @@ export function HuResearchWorkbench(e: Props) {
               <small>
                 <span>{studyText("equity2")}</span> EQ
               </small>
-              <strong>{Cs(picked.equity)}</strong>
+              <strong>{hidePicked?"—":Cs(picked.equity)}</strong>
             </span>
             <span>
               <small>
@@ -804,7 +829,7 @@ export function HuResearchWorkbench(e: Props) {
                 )}
               </small>
               <strong>
-                {strategyOnly ? Cs(picked.ownReachWeight) : ws(picked.evBb)}
+                {hidePicked?"—":strategyOnly ? formatJointShare(picked.ownReachWeight,locale) : ws(picked.evBb)}
               </strong>
             </span>
           </div>
@@ -822,7 +847,7 @@ export function HuResearchWorkbench(e: Props) {
             {seat}{studyText("notTheActingPlayerNoActionFrequencyAt")}</small>
         )}
       </div>
-      {showActions && picked && (
+      {showActions && picked && !hidePicked && (
         <details className="hu-focused-actions">
           <summary>{studyText("focusedComboActionDetails")}</summary>
           <table
@@ -881,6 +906,7 @@ export function HuResearchWorkbench(e: Props) {
         sizeContext={e.sizeContext}
         preflop={Boolean(e.preflop)}
         strategyOnly={Boolean(strategyOnly)}
+        reachPresentation={reachPresentation} showRawReach={showRawReach}
         onInspect={(combo) => {
           A(comboHand(combo));
           e.onInspect(combo);
@@ -898,10 +924,10 @@ export function HuResearchWorkbench(e: Props) {
           combined
             ? {
                 combo: displayedCombo,
-                frequency: (index) => Cs(picked?.allocation?.[index]),
+                frequency: (index) => hidePicked?"—":Cs(picked?.allocation?.[index]),
                 ev: strategyOnly
                   ? undefined
-                  : (index) => ws(picked?.actionEvBb?.[index]),
+                  : (index) => hidePicked?"—":ws(picked?.actionEvBb?.[index]),
               }
             : undefined
         }
@@ -1210,8 +1236,13 @@ export function HuResearchWorkbench(e: Props) {
                     onClick={() =>
                       setNumbers(numbers === "show" ? "hide" : "show")
                     }
-                  >{studyText("weight")}</button>
+                  >{studyText("weight").replace("%",probabilityUnit)}</button>
                 )}
+              <select data-probability-unit={probabilityUnit} className="hu-probability-unit" value={probabilityUnit}
+                aria-label={studyText("probabilityUnit")} title={studyText("probabilityUnitExplanation")}
+                onChange={event=>setProbabilityUnit(event.target.value==="‰"?"‰":"%") }>
+                <option value="%">%</option><option value="‰">‰</option>
+              </select>
               {f?.identity === inspectionKey && (
                 <button
                   type={`button`}
@@ -1339,7 +1370,7 @@ export function HuResearchWorkbench(e: Props) {
                       !showActionLine &&
                       e.metric === "strategy" ? (
                         <ComboSlotMatrix
-                          strategyHeight={strategyHeight}
+                          strategyHeight={strategyHeight} reachPresentation={reachPresentation} showRawReach={showRawReach}
                           threshold={suitThreshold / 100}
                           rows={e.rows}
                           visibleRows={O}
@@ -1357,7 +1388,7 @@ export function HuResearchWorkbench(e: Props) {
                       ) : (
                         <ResultMatrix
                           seatLabel={seat}
-                          strategyHeight={strategyHeight}
+                          strategyHeight={strategyHeight} reachPresentation={reachPresentation} showRawReach={showRawReach}
                           rows={O}
                           classes={matrixClasses}
                           actions={e.actions}
@@ -1890,8 +1921,10 @@ export function HuResearchWorkbench(e: Props) {
                             <small className="rl-scope-caption">{studyText("currentSubset")}{detailScope.rows.length}{studyText("hands2")}</small>
                           </div>
                         )}
+                        {reachToggle}
                         <HuComboSummary
                           rows={detailScope?.rows ?? O}
+                          reachPresentation={!detailScope?reachPresentation:undefined} showRawReach={showRawReach}
                           actions={
                             (detailScope ? detailScope.player === e.actor : D)
                               ? e.actions

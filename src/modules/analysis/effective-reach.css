@@ -1,0 +1,6 @@
+/* Display-only cues; never reuse physical blocker hatching. */
+.hu-probability-unit { font: inherit; font-size: .75rem; color: inherit; padding: .3rem .4rem; border-radius: 5px; border: 1px solid var(--study-line,#d8e0eb); background: var(--study-panel,#fff); }
+.hu-effective-toggle { font: inherit; font-size: .7rem; display: inline-flex; align-items: center; gap: 4px; padding: .25rem .4rem; border: 1px solid var(--study-line,#d8e0eb); border-radius: 5px; background: var(--study-panel,#fff); color: inherit; white-space: nowrap; }
+.rl-reach-note { display: inline-block; font-size: .7rem; color: var(--study-muted,#64748b); }
+[data-effective-muted=true] { outline: 1px dashed var(--study-muted,#64748b); outline-offset: -2px; }
+[data-combo-slot][data-effective-muted=true] { background: var(--rl-wash,#f1f4f7); }
