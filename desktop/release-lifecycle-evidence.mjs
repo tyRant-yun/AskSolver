@@ -17,7 +17,10 @@ const zip='Riverline-win-x64.zip', ticket='Riverline-win-x64.ticket', patch='Riv
 const exeName=tag=>'AskSolver-'+tag.slice(1)+'-win-x64.exe';
 const offlineName=tag=>'AskSolver-'+tag.slice(1)+'-win-x64-offline.exe';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
-const proofFiles=['status.txt','observations.json','accept.log','practice-before-action.png','practice-after-action.png'];
+const nativePhases=['practice','restart-1','restart-2'];
+const nativeName=phase=>'native-'+phase+'.png';
+const nativeFiles=nativePhases.map(nativeName);
+const proofFiles=[...nativeFiles,'status.txt','observations.json','accept.log','practice-before-action.png','practice-after-action.png'];
 const scripts=['test-sealed-practice-guest.ps1','test-sealed-practice-click.mjs','test-sealed-practice-stage.cs','test-sealed-practice.ps1','inspect-release-lifecycle.ps1','release-lifecycle-evidence.mjs','UpdateStore.cs','UpdateDelta.cs'];
 export const scriptHashes=()=>Object.fromEntries(scripts.map(f=>[f,digest(join(here,f))]));
 const modes=f=>f.deltaSha256?['full','delta']:['full'];
@@ -48,9 +51,33 @@ export async function releaseFacts({key,serial,assets,tag,previousDir,previousTa
  return {head,base,tag,previousTag,serial:Number(serial),baseSerial:Number(prior[1]),zipSha256:target[4],baseZipSha256:prior[4],standardSha256:inspect.standard.sha256,oldStandardSha256:inspect.oldStandard.sha256,oldOfflineSha256:inspect.oldOffline.sha256,ticketSha256:digest(join(assets,ticket)),baseTicketSha256:digest(join(previousDir,ticket)),historySha256:basis.historySha256,deltaSha256:delta?digest(join(assets,patch)):null,deltaTicketSha256:delta?digest(join(assets,patch+'.ticket')):null,wire,files:inspect.files};
 }
 export const publicFacts=({wire,files,...f})=>f;
-export function expectedCase(f,nonce){return {...publicFacts(f),formal:true,nonce,baseCommit:f.base,targetCommit:f.head,baseTag:f.previousTag,targetTag:f.tag,targetSerial:f.serial,baseOfflineExe:offlineName(f.previousTag)};}
+export function expectedCase(f,nonce){return {...publicFacts(f),formal:true,nativeReadyProtocol:"cover-retired/1",nonce,baseCommit:f.base,targetCommit:f.head,baseTag:f.previousTag,targetTag:f.tag,targetSerial:f.serial,baseOfflineExe:offlineName(f.previousTag)};}
 function png(b){return b.length>1000&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&b.readUInt32BE(16)===1280&&b.readUInt32BE(20)===800;}
-export function validateLifecycleRun(f,mode,observations,nonce,log,before,after,status){
+function validateNativeStartup(phase,record,image,log){
+ const name=nativeName(phase);
+ check(record && Number.isInteger(record.pid) && record.pid>0 && record.foregroundPid===record.pid && record.image===name &&
+  Number.isInteger(record.elapsedMs) && record.elapsedMs>0 && record.elapsedMs<=250000,
+  'missing foreground native editor '+phase);
+ const trace=record.trace;
+ check(Array.isArray(trace)&&trace.every(x=>typeof x==='string'&&/^\d+\t[^\r\n]+$/.test(x)), 'missing native phase trace '+phase);
+ const steps=trace.map(x=>{const [ms,step]=x.split('\t');return {ms:Number(ms),step};});
+ check(steps.every((x,i)=>Number.isSafeInteger(x.ms)&&x.ms>=0&&(!i||x.ms>=steps[i-1].ms)&&x.ms<=record.elapsedMs),
+  'native readiness trace timing differs from this launch '+phase);
+ const find=name=>steps.map(x=>x.step).flatMap((x,i)=>x===name?[i]:[]);
+ const first=['desktop-start','desktop-pid:'+record.pid,'local-child-started','pinned-runtime-ready; preparing WebView2','webview-runtime-present','webview-initialized','navigating'].map(find);
+ check(first.every((v,i)=>v.length===1&&(!i||v[0]>first[i-1][0]))&&
+   steps.filter(x=>x.step.startsWith('desktop-pid:')).length===1&& !steps.some(x=>x.step==='startup-failed'||x.step==='offline-page-failed'),
+  'stale native process or incomplete startup milestones '+phase);
+ for(const name of ['offline-page-loaded','editor-ready']){
+  const at=find(name);check(at.length===1&&at[0]>first.at(-1)[0], 'missing native '+name+' '+phase);
+ }
+ check(Buffer.isBuffer(image)&&image.length>1000&&image.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&
+   Number.isInteger(record.width)&&record.width>=600&&record.width<=4096&&Number.isInteger(record.height)&&record.height>=400&&record.height<=4096&&
+   image.readUInt32BE(16)===record.width&&image.readUInt32BE(20)===record.height&&sha(image)===record.sha256,
+   'native workbench screenshot missing or inconsistent '+phase);
+ check(log.includes('native editor-ready screenshot '+name+' pid='+record.pid),'native editor evidence event missing '+phase);
+}
+export function validateLifecycleRun(f,mode,observations,nonce,log,before,after,status,nativeImages={}){
  const r=observations,c=r?.case;
  check(status.trim()==='PASS'&&r?.schema===1&&r.guest==='WDAGUtilityAccount'&&r.transport===mode,'missing isolated native PASS observation');
  check(equal(c,expectedCase(f,nonce)),'receipt belongs to another candidate, old baseline or test run');
@@ -61,9 +88,10 @@ export function validateLifecycleRun(f,mode,observations,nonce,log,before,after,
  const old=r.old, study={id:old?.id,version:1,board:'9c 6s 2d',solutionId:old?.solutionId};
  check(old&&build(old.build,f.base,f.previousTag)&&old.exitCode===0&&old.exeSha256===f.oldOfflineSha256&&/^study-[\w-]+$/.test(old.id)&&/^real-solution-[\w-]+$/.test(old.solutionId)&&old.version===1&&old.board===study.board,'prior user study and old solved reference not established');
  check(r.pending?.Highest===f.serial&&r.pending.Pending===f.wire,'actual signed pending update was not observed');
- check(Array.isArray(r.phases)&&r.phases.map(p=>p.phase).join(',')==='practice,restart-1,restart-2','practice and two ordered cold restarts required');
+ check(Array.isArray(r.phases)&&r.phases.map(p=>p.phase).join(',')===nativePhases.join(','),'practice and two ordered cold restarts required');
  check(Object.keys(f.files).length>0&&Object.values(f.files).every(x=>hex.test(x)),'target per-entry manifest absent');
  for(const p of r.phases){
+   validateNativeStartup(p.phase,p.native,nativeImages[nativeName(p.phase)],log);
    check(build(p.build,f.head,f.tag)&&p.exeSha256===f.oldStandardSha256&&p.exitCode===0&&equal(p.study,study),'wrong native launcher/version, abnormal exit or lost user data in '+p.phase);
    for(const point of ['open','closed']){
      const st=p.state?.[point],inv=p.inventory?.[point];
@@ -91,7 +119,7 @@ export function verifyLifecycleEvidence(f,root,receiptName='lifecycle-receipt.js
   if(run.mode==='delta')Object.assign(requiredInputs,{'candidate.delta':f.deltaSha256,'candidate.delta.ticket':f.deltaTicketSha256});
   check(Object.entries(requiredInputs).every(([n,h])=>observed[n]===h)&&hex.test(observed['stage.exe'])&&hex.test(observed['lifecycle.json']),'actual test harness or read-only asset mount differs');
   check(equal(run.artifacts,Object.fromEntries(proofFiles.map(n=>{const p=join(folder,n);check(lstatSync(p).isFile()&&lstatSync(p).size>0&&lstatSync(p).size<=8*1024*1024,'invalid artifact '+n);return [n,digest(p)];}))),'changed/missing replay artifact');
-  validateLifecycleRun(f,run.mode,json(join(folder,'observations.json')),receipt.nonce,read(join(folder,'accept.log')),readFileSync(join(folder,'practice-before-action.png')),readFileSync(join(folder,'practice-after-action.png')),read(join(folder,'status.txt')));
+  validateLifecycleRun(f,run.mode,json(join(folder,'observations.json')),receipt.nonce,read(join(folder,'accept.log')),readFileSync(join(folder,'practice-before-action.png')),readFileSync(join(folder,'practice-after-action.png')),read(join(folder,'status.txt')),Object.fromEntries(nativeFiles.map(n=>[n,readFileSync(join(folder,n))])));
  }
  return {afterUse:modes(f),receiptSha256:digest(join(root,receiptName))};
 }

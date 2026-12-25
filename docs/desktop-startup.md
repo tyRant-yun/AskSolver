@@ -16,7 +16,7 @@ For native startup changes, use a trusted staged release on Windows; avoid openi
 
 Review the screenshots and probe.json. The output directory includes a separate copied payload and profile. These are diagnostic files, not release assets. A native probe is necessary but not sufficient evidence for final distribution: repeat the real signed launcher→upgrade→cold restart acceptance gate for a release, independently verify its signatures, and use a clean Windows environment to test offline WebView2 installation. Browser installation is not part of the probe above.
 
-The native workbench's local startup-phases.txt gives monotonic elapsed milliseconds and phase names, with no session IDs, ports or user content. It does not measure standalone launcher verification or prove rendered input is usable. Combine it with a browser check that actually edits a field after the real native service has loaded. Do not infer speed gains from comparing the very first run of one build with a subsequent warm file-cache run of another.
+The native workbench's local startup-phases.txt gives monotonic elapsed milliseconds and phase names, with the transient desktop PID (to bind readiness to one process), no session IDs, ports or user content. It does not measure standalone launcher verification or prove rendered input is usable. Combine it with a browser check that actually edits a field after the real native service has loaded. Do not infer speed gains from comparing the very first run of one build with a subsequent warm file-cache run of another.
 
 ## Package tradeoffs
 

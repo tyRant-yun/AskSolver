@@ -35,7 +35,7 @@ try {
         $phase=Get-Content -LiteralPath "$probeHome\startup-phases.txt" -Raw
         [pscustomobject]@{exit=$app.ExitCode;elapsedMs=$clock.ElapsedMilliseconds;phases=$phase} |
             ConvertTo-Json | Set-Content -LiteralPath "$out\probe.json" -Encoding utf8
-        if($app.ExitCode -ne 0 -or $phase -notmatch 'editor-ready'){throw 'Local editor-ready handshake not verified'}
+        if($app.ExitCode -ne 0 -or $phase -notmatch '(?m)^\d+\teditor-ready\r?$' -or $phase -notmatch ("(?m)^\d+\tdesktop-pid:$($app.Id)\r?$") -or $phase -notmatch '(?m)^\d+\toffline-page-loaded\r?$'){throw 'Current native process editor-ready handshake not verified'}
     } finally {$app.Dispose()}
 } finally {$env:RIVERLINE_UPDATE_TEST_HOME=$prior}
 Write-Output "Startup readiness and native cover render passed: $out"

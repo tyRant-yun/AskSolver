@@ -40,8 +40,10 @@ internal sealed class IndependentCpuDesktop : Form {
                 if(readyForUse) return;
                 if(runtime==null || runtime.HasExited) {Environment.ExitCode=13; Close(); return;}
                 readyForUse=true;watchdog.Stop();
-                TracePhase("editor-ready");
                 FinishStartup();
+                // The editor handshake alone is not evidence the cover retired.
+                if(!view.Visible || cover.Visible) {Environment.ExitCode=11;Close();return;}
+                TracePhase("editor-ready");
                 if(probeHome!=null) {
                     Environment.ExitCode=0;
                     BeginInvoke((Action)(()=>Close()));return;
@@ -232,6 +234,7 @@ internal sealed class IndependentCpuDesktop : Form {
             diagnostics=Path.Combine(home,"last-start.txt");
             try { File.WriteAllText(Path.Combine(home,"startup-phases.txt"),""); } catch(IOException) {} catch(UnauthorizedAccessException) {}
             Mark("desktop-start");
+            TracePhase("desktop-pid:"+Process.GetCurrentProcess().Id);
             cover.SetPhase(StartupPhase.StartingLocal);
             string engine = Path.Combine(app, "native");
 #if RIVERLINE_PARALLEL_CPU
