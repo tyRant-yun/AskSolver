@@ -2,6 +2,8 @@
 
 Status: P0 plan and acceptance contract; the research storage profiles are not production defaults yet. Do not infer completion from a small fixture or from a successful archive checksum. Keep user-specific range data, exact local paths and live diagnostics out of public artifacts.
 
+For the strategy-only production cutover, see [candidate pre-release evidence matrix](policy-only-pre-release-review.md): exact integration, actual tiny native flows, identity/recovery, EV/EQ and installed gates are separate from representative wide-source performance.
+
 ## 1. One immutable evidence identity
 
 Each performance sample binds Product/Core/worker/evaluator versions and digests, CPU/GPU device/OS/runtime, legal GameSpec and action/raise rules, board, two weighted ranges, physical and canonical node/action-cell counts, precision of regrets/averages and archive codec, target (half NashConv as fraction of **root** pot), round/schedule/time limits, actual stop reason, archive digest, and run context (cold/warm, concurrent load, RAM/VRAM/commit/disk budgets). A benchmark compares identical legal inputs and precision unless the difference is the subject of the experiment; log it explicitly. Never compare 8-bit experimental training with 16-bit or FP32 as if the quality were interchangeable.
