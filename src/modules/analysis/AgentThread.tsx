@@ -9,7 +9,7 @@ import { AgentTrace } from "./AgentTrace";
 import { AgentResult } from "./AgentResult";
 import { AgentActivity } from "./AgentActivity";
 import { AgentLatency } from "./AgentLatency";
-import { ChatReasoning } from "./ChatReasoning";
+import { AgentComposer } from "./AgentComposer";
 import { PromptSuggestions } from "./PromptSuggestions";
 import {
   suggestedPrompts,
@@ -1018,36 +1018,13 @@ export function AgentThread({
           </div>
         )}
         {!starterInScreen && suggestionChips}
-        <textarea
-          aria-label={t("question")}
-          maxLength={2000}
-          value={draft}
-          ref={input}
-          onChange={(e) => setDraft(e.target.value)}
-          onCompositionStart={() => setComposing(true)}
-          onCompositionEnd={() => setComposing(false)}
-          onKeyDown={(e) => {
-            if (
-              e.key === "Escape" &&
-              candidates.length &&
-              !composing &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              e.stopPropagation();
-              dismissPromptSuggestions();
-              return;
-            }
-            if (
-              e.key === "Enter" &&
-              !e.shiftKey &&
-              !composing &&
-              !e.nativeEvent.isComposing
-            ) {
-              e.preventDefault();
-              submit();
-            }
-          }}
+        <AgentComposer input={input} draft={draft} active={active&&!managing}
+          changeDraft={setDraft}
+          onCompositionStart={()=>setComposing(true)}
+          onCompositionEnd={()=>setComposing(false)}
+          composing={composing}
+          suggestionsAvailable={!!candidates.length}
+          dismissSuggestions={dismissPromptSuggestions}
           placeholder={
             ready
               ? t("askPrompt")
@@ -1057,78 +1034,17 @@ export function AgentThread({
                   ? status
                   : t("needConfig")
           }
+          chooseCards={()=>{openTools(false);pick(true);}}
+          toolsOpen={tools} toggleTools={()=>openTools(!tools)}
+          config={config} override={override} chooseReasoning={chooseReasoning}
+          destination={destination} transportRequired={transportRequired} ready={ready}
+          busy={!!busy} waiting={waiting} settings={settings} send={submit} stop={stop}
+          contextDescription={
+            (destination ? destination+" "+aiUi("· 推理选择")+" "+reasoningLabel(effectiveConfig)+"\n" : "")+
+            aiUi("会发送对话、摘要")+(memory?aiUi("、偏好记忆"):"")+
+            aiUi("和工具数据。可多次调用并切换画面，计算需确认。")
+          }
         />
-        <div className="rl-tutor-row rl-send">
-          <button
-            onClick={() => {
-              openTools(false);
-              pick(true);
-            }}
-            aria-label={t("chooseCards")}
-          >
-            ♠ {t("chooseCards")}
-          </button>
-          <button onClick={() => openTools(!tools)} aria-expanded={tools}>
-            {t("tools")}
-          </button>
-          <span
-            className="rl-tutor-muted"
-            title={
-              (destination
-                ? destination +
-                  " " +
-                  aiUi("· 推理选择") +
-                  " " +
-                  reasoningLabel(effectiveConfig) +
-                  "\n"
-                : "") +
-              aiUi("会发送对话、摘要") +
-              (memory ? aiUi("、偏好记忆") : "") +
-              aiUi("和工具数据。可多次调用并切换画面，计算需确认。")
-            }
-          >
-            {destination ? (
-              <>
-                <span className="rl-composer-provider">
-                  {providers[provider]}
-                </span>
-                <span className="rl-composer-model"> · {model.trim()}</span>
-              </>
-            ) : (
-              t("noModel")
-            )}
-          </span>
-          <ChatReasoning
-            config={config}
-            override={override}
-            change={chooseReasoning}
-            ready={!!destination}
-            busy={busy}
-          />
-          {!destination || transportRequired ? (
-            <button className="rl-tutor-primary" onClick={settings}>
-              {t("configModel")}
-            </button>
-          ) : waiting ? (
-            <button
-              type="button"
-              onClick={(e) => {
-                if (e.detail < 2) stop();
-              }}
-            >
-              {t("stop")}
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="rl-tutor-primary"
-              disabled={busy || !ready || !draft.trim()}
-              onClick={submit}
-            >
-              {t("send")}
-            </button>
-          )}
-        </div>
       </div>
     </div>
   );
