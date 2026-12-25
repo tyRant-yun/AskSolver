@@ -110,6 +110,10 @@ export function bindEvidence(
       const t = lineageResult.parse(data), request = lineageQuery.parse(input);
       if (
         JSON.stringify(t.target) !== JSON.stringify(request.target) ||
+        !!t.includeValues !== !!request.includeValues ||
+        (request.includeValues===true && t.status==="complete" &&
+          t.harnessIdentity?.archiveKind==="legacy-valued" &&
+          t.harnessIdentity.valueAvailability!=="archived-ready") ||
         t.steps.some((step, i) => JSON.stringify(step.path) !== JSON.stringify(request.path.slice(0, i))) ||
         (t.status === "complete" && (t.stop !== null || t.steps.length !== request.path.length + 1)) ||
         (t.status === "partial" && (t.stop === null || t.steps.length > request.path.length))

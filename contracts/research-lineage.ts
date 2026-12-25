@@ -30,6 +30,9 @@ export const lineageQuery = z.strictObject({
   path: lineagePath,
   seat,
   target,
+  // Explicit archived equity intent, not permission to evaluate an entire
+  // fixed-policy tree. The result may honestly retain unknown values.
+  includeValues: z.boolean().optional(),
 });
 const mass = z.number().nonnegative().nullable();
 const count = z.number().int().nonnegative();
@@ -65,6 +68,7 @@ export const lineageResult = z.strictObject({
   path: lineagePath,
   seat,
   target,
+  includeValues: z.boolean().optional(),
   gameId: studyId,
   status: z.enum(["complete", "partial"]),
   stop: z
@@ -76,7 +80,7 @@ export const lineageResult = z.strictObject({
   encoding: z.string(),
   referenceStudyId: studyId.optional(),
   referenceRoot: lineagePath.optional(),
-  reads: z.number().int().nonnegative().max(25),
+  reads: z.number().int().nonnegative().max(26),
   harnessIdentity: harnessNodeIdentity.optional(),
   positiveAtLast: z
     .array(z.strictObject({ label: z.string().max(8), jointMass: mass }))

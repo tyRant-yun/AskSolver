@@ -76,6 +76,7 @@ export function lineAttributionPlan(
   )
     return;
   // A selected visual hand must not silently narrow a whole-range question.
+  const needsEquity = /权益|胜率|equity|\bEQ\b|range advantage/iu.test(q.question);
   return {
     identity: i,
     queries: ([0, 1] as const).map((seat) =>
@@ -84,9 +85,10 @@ export function lineAttributionPlan(
         path: i.path,
         seat,
         target: { kind: "range" },
+        ...(needsEquity && i.valueAvailability==="stored-deferred" ? {includeValues:true} : {}),
       }),
     ),
-    needsEquity: /权益|胜率|equity|\bEQ\b|range advantage/iu.test(q.question),
+    needsEquity,
     needsFold: /弃牌|fold/iu.test(q.question),
     requiresEarlier: /前街|上一街|之前|previous street|earlier/iu.test(
       q.question,
@@ -137,6 +139,7 @@ export function lineAttributionReceipt(
     r.gameId !== plan.identity.gameId ||
     !same(r.path, input.path) ||
     r.target.kind !== "range" ||
+    !!r.includeValues !== !!input.includeValues ||
     r.steps.some((s, j) => !same(s.path, input.path.slice(0, j)))
   )
     return { code: "LINEAGE_IDENTITY_MISMATCH", retry: false };

@@ -29,6 +29,9 @@ type Read = (
   studyId: string,
   path: StudyNode["path"],
   seat: Seat,
+  includeLedger?: boolean,
+  includeValues?: boolean,
+  signal?: AbortSignal,
 ) => Promise<{
   observation: Node;
   report?: { node: StudyNode; seat: Seat; jointMass: number; rows: StudyRow[] };
@@ -56,6 +59,7 @@ export async function rangeLineage(
   guard = () => {},
   now = Date.now,
   admit = () => true,
+  signal?: AbortSignal,
 ): Promise<LineageResult> {
   const q = lineageQuery.parse(input);
   const keys =
@@ -96,7 +100,30 @@ export async function rangeLineage(
     let data: Awaited<ReturnType<Read>>;
     try {
       reads++;
-      data = await read(q.studyId, path, q.seat);
+      // Determine the archive capability through its authenticated root.
+      // Legacy-valued rows can be recovered from storage. Do not turn an
+      // all-street lineage into a new fixed-policy subtree calculation.
+      data = await read(q.studyId, path, q.seat, false,
+        q.includeValues===true && root?.harnessIdentity?.archiveKind==="legacy-valued", signal);
+      if (i===0 && q.includeValues===true &&
+          data.observation.harnessIdentity?.valueAvailability==="stored-deferred") {
+        guard();signal?.throwIfAborted();
+        if (!admit()) {
+          // Retain the genuine strategy-only prefix but do not pretend the
+          // requested equity was read. Budget exhaustion is explicit.
+          stop="read-budget";
+        } else {
+          const initial=data;
+          reads++;
+          data=await read(q.studyId,path,q.seat,false,true,signal);
+          const a=initial.observation,b=data.observation;
+          if (b.harnessIdentity?.valueAvailability!=="archived-ready"||
+              !same({...a.harnessIdentity,valueAvailability:"archived-ready"},b.harnessIdentity)||
+              a.absoluteReach!==b.absoluteReach||a.potBb!==b.potBb||
+              !same(a.frequencies,b.frequencies)||initial.report?.jointMass!==data.report?.jointMass)
+            throw identityFailure();
+        }
+      }
     } catch (e) {
       guard();
       if (
@@ -380,6 +407,7 @@ export async function rangeLineage(
     });
     prev = n;
     previousRows = rows;
+    if(stop!==null)break;
   }
   if (!root) throw problem("REPORT_UNAVAILABLE", "原档无可用范围");
   const supported = new Map<string, number>();

@@ -372,7 +372,7 @@ export function researchService(
             if (!allowed()) throw problem("INFORMATION_RESTRICTED", "研究权限已关闭");
             local?.guardRead?.();
           },
-          Date.now, local?.admitRead,
+          Date.now, local?.admitRead, local?.signal,
         );
       case "range.analyze":
       case "range.contrast": {
