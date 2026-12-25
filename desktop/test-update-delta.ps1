@@ -60,7 +60,7 @@ try {
     }
     $zip=Join-Path $dir 'Riverline-win-x64.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,$compression,$false)
-    $binding=@{serial=$i;sha256=(Get-Digest $zip);anchor=(Get-Digest $anchor)}
+    $binding=@{productVersion="0.0.$i";serial=$i;sha256=(Get-Digest $zip);anchor=(Get-Digest $anchor)}
     [IO.File]::WriteAllText("$zip.build.json",($binding|ConvertTo-Json -Compress))
     $sign=@($tool,'sign',$key,$i,"$test/release$i","v0.0.$i",$zip,$anchor)
     $history=Join-Path $test "history$i.json"

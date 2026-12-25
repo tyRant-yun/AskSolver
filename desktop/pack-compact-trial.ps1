@@ -124,6 +124,6 @@ if($UpdatePublicKey){
  $updateZip=Join-Path $root 'Riverline-win-x64.zip'
  [IO.File]::Move($zip,$updateZip)
  $zipHash=(Get-FileHash $updateZip).Hash.ToLowerInvariant()
- $binding=@{serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
+ $binding=@{productVersion=$build.productVersion;serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
  [IO.File]::WriteAllText("$updateZip.build.json",($binding|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
 }
