@@ -211,6 +211,14 @@ export function CompactControls({
               )}
             </span>
           )}
+          {active && s?.saveResources && ["encoding", "saving"].includes(s.stage) && (
+            <>
+              {!(s.stage === "saving" && s.saveProgress) && (
+                <span> · {setupLabel("编码线程")} {s.saveResources.encoderWorkers}</span>
+              )}
+              {s.saveResources.encoderFallback && <span>{setupLabel("内存余量不足，使用单线程编码")}</span>}
+            </>
+          )}
           {active && s?.saveProgress && s.stage === "saving" && (
             <CpuArchiveProgress progress={s.saveProgress} />
           )}

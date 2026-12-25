@@ -1,4 +1,4 @@
-import type { CpuSaveProgress } from "../../../contracts/solver/cpu-save-progress";
+import type { CpuSaveProgress, CpuSaveResources } from "../../../contracts/solver/cpu-save-progress";
 import { hasResidentJamAny } from "../../../contracts/solver/resident-menus";
 import { encodeCpuMenu } from "../../../contracts/solver/cpu-menu";
 import { openingPercentList } from "./opening-percent";
@@ -137,6 +137,7 @@ export type State = {
   roundsLimit?: number;
   phaseStartedAt?: number;
   saveProgress?: CpuSaveProgress;
+  saveResources?: CpuSaveResources;
   failedPhase?: string;
   failedPhaseElapsedMs?: number;
   cancelRequested?: boolean;

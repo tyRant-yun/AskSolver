@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { acceptCpuSaveProgress } from "../../contracts/solver/cpu-save-progress.ts";
+import { acceptCpuSaveProgress, cpuSaveResourcesSchema } from "../../contracts/solver/cpu-save-progress.ts";
 
 const prepare = { phase:"prepare-frozen", group:null, completedGroups:0, totalGroups:null,
   encoderWorkers:2, elapsedSeconds:0, estimatedRemainingSeconds:null };
@@ -23,4 +23,12 @@ test("optional save-group telemetry validates native phase, typed counts and ETA
   assert.equal(acceptCpuSaveProgress({...writing,completedGroups:1,estimatedRemainingSeconds:null},acceptCpuSaveProgress(writing)),undefined);
   assert.equal(acceptCpuSaveProgress({...writing,phase:"flush-manifest",group:null,completedGroups:50,estimatedRemainingSeconds:0})?.completedGroups,50);
   assert.equal(acceptCpuSaveProgress({...writing,phase:"flush-manifest",group:null,completedGroups:1,totalGroups:1,estimatedRemainingSeconds:null})?.completedGroups,1);
+});
+
+test("save resource fallback cannot invent parallel workers or expose machine details", () => {
+  const value = {encoderWorkers:1, encoderFallback:"memory-headroom"};
+  assert.deepEqual(cpuSaveResourcesSchema.parse(value),value);
+  assert.equal(cpuSaveResourcesSchema.safeParse({...value,encoderWorkers:2}).success,false);
+  assert.equal(cpuSaveResourcesSchema.safeParse({...value,memory:1234}).success,false);
+  assert.deepEqual(cpuSaveResourcesSchema.parse({encoderWorkers:2}),{encoderWorkers:2});
 });

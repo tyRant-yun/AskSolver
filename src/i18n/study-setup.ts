@@ -576,6 +576,7 @@ const english = {
   "预计编码线程": "Planned encoding workers",
   "预计组写入剩余约 ": "Approx. group write remaining: ",
   "编码线程": "Encoding workers",
+  "内存余量不足，使用单线程编码": "Memory headroom reduced; encoding with one worker",
   "已写入档案块": "Archive blocks written",
   "训练轮数": "Training rounds",
   "任务进度": "Job progress",

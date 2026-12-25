@@ -39,7 +39,7 @@ SAVE_TIMINGS = (
     "manifest_write_wall_s", "flush_wall_s",
     "fsync_wall_s", "publication_wall_s",
     "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
-    "spool_hash_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
+    "spool_hash_wall_s", "raw_prepare_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
     "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
     "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
     "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
@@ -190,6 +190,14 @@ def main():
         elif stage == "evaluate":
             post_train_started = perf_counter()
             send("encoding")
+        elif stage == "resources" and event.get("phase") == "save":
+            # The actual admitted encoder width may be smaller than preflight.
+            # Old workers without this optional field remain indeterminate.
+            if type(event.get("encoderWorkers")) is int:
+                resources = {"encoderWorkers": event["encoderWorkers"]}
+                if event.get("encoderFallback") == "memory-headroom":
+                    resources["encoderFallback"] = "memory-headroom"
+                send("save-resources", saveResources=resources)
         elif stage == "save-progress":
             # Only the typed fields of this optional native progress event cross the bridge.
             data = event.get("data")

@@ -43,3 +43,12 @@ export function acceptCpuSaveProgress(input: unknown, previous?: CpuSaveProgress
       (previous.totalGroups !== null && next.totalGroups !== previous.totalGroups))) return;
   return next;
 }
+
+export const cpuSaveResourcesSchema = z.object({
+  encoderWorkers: z.number().int().min(1).max(8),
+  encoderFallback: z.literal("memory-headroom").optional(),
+}).strict().superRefine((p, ctx) => {
+  if (p.encoderFallback && p.encoderWorkers !== 1)
+    ctx.addIssue({ code: "custom", message: "Fallback must use one worker" });
+});
+export type CpuSaveResources = z.infer<typeof cpuSaveResourcesSchema>;

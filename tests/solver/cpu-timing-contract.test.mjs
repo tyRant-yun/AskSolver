@@ -40,6 +40,8 @@ def synthetic(args, frame, emit):
     emit("solver", data={"replay_and_final_s":"0.3"})
     emit("solver", data={"freeze_s":"6"})
     emit("evaluate")
+    emit("resources", phase="save", encoderWorkers=1, encoderFallback="memory-headroom",
+         memory=1234, disk=5678)
     emit("save-progress", data=dict(phase="prepare-frozen", group=None, completedGroups=0,
         totalGroups=None, encoderWorkers=2, elapsedSeconds=0, estimatedRemainingSeconds=None,
         localFile="hidden"))
@@ -52,7 +54,7 @@ def synthetic(args, frame, emit):
     emit("saved", result={"audited":False,"manifestSha256":"synthetic",
                           "maxRootErrorCbb":None,"seconds":3.25,"gameId":"game","nodes":3,"mode":"full","archiveBytes":123,
                           "nativeTimings":{"train_s":5,"freeze_s":6},
-                          "saveTimings":{"group_native_eval_task_s":4.5,"raw_eval_wall_s":1.0,
+                          "saveTimings":{"group_native_eval_task_s":4.5,"raw_prepare_wall_s":0.1,"raw_eval_wall_s":1.0,
                               "fsync_wall_s":0,"password":"hidden"}})
 
 candidate.run=synthetic
@@ -132,6 +134,7 @@ bridge.main()
       "freezing",
       "freezing",
       "encoding",
+      "save-resources",
       "save-progress",
       "save-progress",
       "saving",
@@ -145,6 +148,8 @@ bridge.main()
   assert.equal(events.find((x) => x.data?.checks_s).data.checks_s, "1.000000");
   assert.equal(events.find((x) => x.data?.freeze_s).data.freeze_s, "6.000000");
   assert.equal(events.find((x) => x.stage === "saving").done, 49);
+  assert.deepEqual(events.find((x) => x.stage === "save-resources").saveResources,
+    {encoderWorkers:1,encoderFallback:"memory-headroom"});
   const phases = events.filter((x) => x.stage === "save-progress");
   assert.equal(phases.length,2);
   assert.equal(phases[0].saveProgress.totalGroups,null);
@@ -161,6 +166,7 @@ bridge.main()
     "post_train_elapsed_s",
     "post_train_s",
     "raw_eval_wall_s",
+    "raw_prepare_wall_s",
     "train_s",
     "writer_s",
   ]);

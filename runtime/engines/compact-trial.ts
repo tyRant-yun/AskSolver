@@ -14,7 +14,7 @@ import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
-import { acceptCpuSaveProgress, type CpuSaveProgress } from "../../contracts/solver/cpu-save-progress.ts";
+import { acceptCpuSaveProgress, cpuSaveResourcesSchema, type CpuSaveProgress, type CpuSaveResources } from "../../contracts/solver/cpu-save-progress.ts";
 import { compactPhaseClock } from "./compact-job-progress.ts";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
@@ -116,6 +116,7 @@ export function compactTrial(config: TrialPin, data: string) {
     data?: Record<string, string>;
     phaseStartedAt?: number;
     saveProgress?: CpuSaveProgress;
+    saveResources?: CpuSaveResources;
     failedPhase?: string;
     failedPhaseElapsedMs?: number;
     cancelRequested?: boolean;
@@ -183,6 +184,13 @@ export function compactTrial(config: TrialPin, data: string) {
             .object({ stage: z.string() })
             .passthrough()
             .parse(JSON.parse(line));
+          if (last.stage === "save-resources") {
+            if (jobId && state.id === jobId) {
+              const parsed = cpuSaveResourcesSchema.safeParse(last.saveResources);
+              if (parsed.success) update({ ...state, saveResources: parsed.data });
+            }
+            return;
+          }
           if (last.stage === "save-progress") {
             if (jobId && state.id === jobId) {
               const progress = acceptCpuSaveProgress(last.saveProgress, state.saveProgress);
@@ -326,7 +334,7 @@ export function compactTrial(config: TrialPin, data: string) {
             "manifest_write_wall_s", "flush_wall_s",
             "fsync_wall_s", "publication_wall_s",
             "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
-            "spool_hash_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
+            "spool_hash_wall_s", "raw_prepare_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
             "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
             "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
             "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
@@ -357,6 +365,7 @@ export function compactTrial(config: TrialPin, data: string) {
             failedPhase: state.failedPhase,
             observedPhaseSeconds: phases.seconds(id),
             saveProgress: state.saveProgress,
+            saveResources: state.saveResources,
             time: new Date().toISOString(),
             timings,
           });
@@ -514,6 +523,7 @@ export function compactTrial(config: TrialPin, data: string) {
         roundsLimit: count(state.roundsLimit),
         ...(stage === "saving" ? state.saveProgress ? { saveProgress: state.saveProgress }
           : { done: count(state.done), total: count(state.total) } : {}),
+        ...(state.saveResources && ["encoding", "saving"].includes(stage) ? { saveResources: state.saveResources } : {}),
       };
     },
     host,

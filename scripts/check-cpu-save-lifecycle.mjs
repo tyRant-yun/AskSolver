@@ -110,13 +110,13 @@ try {
   assert.deepEqual(Object.keys(caps), ["threads"]);
   for (const mode of ["compact", "standard", "full"]) {
     const input = expectGroups
-      ? options(mode, "2c,3d,7h", ["0/-/-/-/-", "0/-/-/-/-", "0/-/-/-/-"])
+      ? options(mode, "2c,3d,7h", ["0/5000/-/-/-", "0/-/-/-/-", "0/-/-/-/-"])
       : options(mode, "2c,3d,7h,9s,Jc", ["0/5000/-/-/-"]);
     const plan = await api.request({ ...input, action: "plan" });
     const p = await wait(api, plan.id, ["planned", "failed"]);
     assert.equal(p.state.stage, "planned", JSON.stringify(p.state));
     assert.deepEqual(p.state.plan.blocked, []);
-    assert(p.state.plan.nodes < 10000, "Test fixture unexpectedly large");
+    assert(p.state.plan.nodes < (expectGroups ? 30000 : 10000), "Test fixture unexpectedly large");
     const run = await api.request(input);
     const r = await wait(api, run.id, ["saved", "failed"]);
     assert.equal(r.state.stage, "saved", JSON.stringify(r.state));
@@ -148,9 +148,12 @@ try {
       );
     if (expectGroups) {
       assert(Number.isFinite(diagnostics.timings.save_total_wall_s));
+      assert.equal(diagnostics.saveResources?.encoderWorkers, p.state.plan.encoderWorkers);
+      assert.equal(r.state.saveResources?.encoderWorkers, diagnostics.saveResources?.encoderWorkers);
       assert(Number.isFinite(diagnostics.timings.train_s));
       if (mode !== "full") {
         assert.equal(diagnostics.timings.bank_groups_completed, 50);
+        assert(Number.isFinite(diagnostics.timings.raw_prepare_wall_s));
         assert.equal(diagnostics.saveProgress?.phase, "flush-manifest");
       }
     }
