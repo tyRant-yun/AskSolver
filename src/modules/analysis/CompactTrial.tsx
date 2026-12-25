@@ -7,7 +7,7 @@ import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
 import { CpuArchiveProgress } from "./CpuArchiveProgress";
 import type { StudyDraft } from "./study-templates";
-import { storageTargetIntent } from "../../../contracts/solver/storage-target";
+import { cpuStorageSelection, matchesStoragePlan, type CpuStorageMode } from "./storage-selection";
 import { nativeFreezeProtocol, adaptiveCadenceProtocol, type CpuOptionalFeatures, type CpuJobOptions } from "../../../contracts/solver/cpu-optional";
 export function CompactControls({
   draft,
@@ -22,11 +22,13 @@ export function CompactControls({
 }) {
   const globalJobs=useDesktopComputeJobs();
   const launched=useRef<string|undefined>(undefined);
-  const [mode, setMode] = useState("compact"),
+  const [mode, setMode] = useState<CpuStorageMode>("compact"),
     [audit, setAudit] = useState(false),
     [byteAudit,setByteAudit]=useState(false),
     [features, setFeatures] = useState<CpuOptionalFeatures>({}),
-    [nativeExport, setNativeExport] = useState(false),
+    [preferNative, setPreferNative] = useState(true),
+    [storageReady,setStorageReady]=useState(false),
+    [useLegacySave,setUseLegacySave]=useState(false),
     [adaptive, setAdaptive] = useState(false),
     [bits, setBits] = useState(16),
     [threads, setThreads] = useState(0),
@@ -37,9 +39,9 @@ export function CompactControls({
     [wait, lock] = useState(false);
   const street = boardSize === 5 ? setupLabel("河牌") : boardSize === 4 ? setupLabel("转牌") : setupLabel("翻牌");
   const workers = boardSize === 5 ? 1 : threads;
-  const selectedProfile=mode==="policy"?"policy-lossless-1":`s3-valued-${mode}/1`;
-  const target=features.storageTargets?.some(p=>p===selectedProfile)?storageTargetIntent.parse({profile:selectedProfile,audit:byteAudit?"independent-full":"writer-and-index",qualityAudit:mode==="policy"?false:audit}):undefined;
-  const archiveMode=mode==="policy"?"compact":mode;
+  const storage=cpuStorageSelection({ready:storageReady,mode,boardSize,bits,features,useLegacy:useLegacySave,preferNative,
+    byteAudit,qualityAudit:audit});
+  const {target,archiveMode,nativeExport}=storage;
   const options: CpuJobOptions = {
     ...(target?{targetIntent:target}:{}),
     ...(nativeExport ? {nativeExport:true} : {}),
@@ -74,6 +76,7 @@ export function CompactControls({
           ...(c.adaptiveCadence===adaptiveCadenceProtocol?{adaptiveCadence:adaptiveCadenceProtocol}:{}),
           ...(Array.isArray(c.storageTargets)?{storageTargets:c.storageTargets}:{}),
         });
+        setStorageReady(true);
         if (!["idle", "planned", "saved", "failed"].includes(st.stage)) {
           set(st);
         }
@@ -112,11 +115,15 @@ export function CompactControls({
     };
   }, [active, s?.id]);
   async function act(action: "plan" | "run") {
+    if(storage.blocked)return;
     lock(true);
     error("");
     set(undefined);
     try {
       const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, archiveMode, bits, workers, street, mode==="policy"?false:audit, options);
+      if(action==="plan"&&st.stage==="planned"&&(!matchesStoragePlan(target,st.plan?.targetIntent)||
+          nativeExport!==(st.plan?.sourceSpoolEncoding===nativeFreezeProtocol)))
+        throw Error(setupLabel("资源预检未确认所选存储路径，请更新求解器。"));
       check(signature);
       if(action==="run") {launched.current=st.id;requestComputeRefresh();}
       set(st);
@@ -140,7 +147,7 @@ export function CompactControls({
         <label>{setupLabel("存储模式")}<select
             disabled={disabled}
             value={mode}
-            onChange={(e) => {setMode(e.target.value);if(e.target.value==="policy")setAudit(false);}}
+            onChange={(e) => {setMode(e.target.value as CpuStorageMode);setUseLegacySave(false);if(e.target.value==="policy")setAudit(false);}}
           >
             <option value="compact">{setupLabel("精简")}</option>
             <option value="standard">{setupLabel("标准")}</option>
@@ -153,7 +160,6 @@ export function CompactControls({
             value={bits}
             onChange={(e) => {
               const value=Number(e.target.value);
-              if(value===32)setNativeExport(false);
               setBits(value);
             }}
           >
@@ -255,12 +261,17 @@ export function CompactControls({
         </div>
       )}
       <div className="cs-row">
-        {!active && features.nativeFreeze && (
+        {!active&&storageReady&&mode!=="policy"&&!features.storageTargets?.includes(`s3-valued-${mode}/1`)&&(
+          <label className="cpu-audit"><input type="checkbox" disabled={disabled} checked={useLegacySave} onChange={e=>setUseLegacySave(e.target.checked)}/>{setupLabel("使用旧版 CPU 保存（兼容）")}</label>)}
+        {!active&&storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前引擎未确认所选存储路径。请更新求解器或明确选择兼容路径。")}</small>}
+        {!active&&storage.blocked==="street"&&<small role="alert">{setupLabel("策略优先仅支持翻牌起算。")}</small>}
+        {!active && storage.nativeAvailable && (
           <label className="cpu-audit" title={setupLabel("减少临时策略文件，不增加策略量化误差，不保证最终存档缩小或计算提速。")}>
-            <input type="checkbox" disabled={disabled || bits===32} checked={nativeExport}
-              onChange={(e)=>setNativeExport(e.target.checked)} />{setupLabel("原生宽度落盘（无损）")}
+            <input type="checkbox" disabled={disabled} checked={nativeExport}
+              onChange={(e)=>setPreferNative(e.target.checked)} />{setupLabel("原生宽度落盘（无损）")}
           </label>
         )}
+        {!active&&storageReady&&bits!==32&&!storage.nativeAvailable&&<small>{setupLabel("当前引擎不支持原生宽度落盘，将使用无损 FP32 临时策略文件。")}</small>}
         {!active && features.adaptiveCadence && (
           <label className="cpu-audit" title={setupLabel("实验性调整精度检查间隔，训练精度和目标不变，最终轮仍检查。")}>
             <input type="checkbox" disabled={disabled || (!adaptive && !(Number(draft.targetQuality)>0))}
@@ -297,7 +308,7 @@ export function CompactControls({
             <button
               disabled={
                 disabled ||
-                adaptiveInvalid ||
+                !!storage.blocked || adaptiveInvalid ||
                 !Number.isInteger(workers) ||
                 workers < 1 ||
                 workers > max
@@ -306,7 +317,7 @@ export function CompactControls({
             >{setupLabel("预检资源")}</button>
             <button
               className="cc-primary"
-              disabled={!ok || disabled || adaptiveInvalid}
+              disabled={!ok || disabled || !!storage.blocked || adaptiveInvalid}
               onClick={() => void act("run")}
             >{setupLabel("开始分析并保存")}</button>
           </>
