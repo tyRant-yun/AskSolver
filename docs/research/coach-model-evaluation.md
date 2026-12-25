@@ -49,4 +49,6 @@ node --import tsx tests/solver/coach-eval-browser.mts --live --case=sequence
 
 性能报告至少展示同机每轮客户端发送至可见答案、首次正文（如有）、服务器provider请求/用量、local/工具、UI ACK各阶段；嵌套阶段不可累加。比较两模型要保持相同候选、原生reader、档案哈希、预算和场景；分开冷/暖启动，至少三次独立会话，报告p50/p95及样本量、失败/截断率。单次脚本快不能证明真实服务快。
 
+runner 另外写 `review-packet.json` 作为先看正文的评审包；截图仍可能显示模型名，待文本评分锁定后再看 UI，不能称为全流程双盲。`evaluation.json` 还包含三个冻结receipt、脚本/实际provider可见的数字字段（从工具协议提取、不存model隐藏推理和完整请求）、阶段性能分位点/样本数。两位审阅者分别输出 JSON `{ "evaluationSha256": "<evaluation.json的SHA256小写>", "reviews": {"01": {"reviewer":"A","scores":{"intent":2,"correctness":2,"causalContrast":2,"evidenceAndBoundaries":2,"transferAndPresentation":2},"hardFailures":[],"rationale":"简要判断和反例，至少10字符"} } }`。运行 `node --import tsx tests/solver/coach-eval-score.mts evaluation.json reviewer-a.json reviewer-b.json`，复算机器门与双人得分。评分文件绑定同一 run 字节，单轮缺评或出错绝不能得到整轮通过；脚本不可通过评分器转为真实模型认证。
+
 后续留出集：匿名真实中文手牌/问法、不同牌面同名与同牌面不同树、缺行动EV可用仅策略档、真实多人HU迁移和ICM不可用。先冻结后再盲评，不根据失败案例重写题库以取得好分数。
