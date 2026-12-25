@@ -43,7 +43,7 @@ import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { turnBudget } from "./turn-budget.ts";
-import { localFactAnswer } from "./local-fact.ts";
+import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
 
 export type LocalView = {
   focus: ResearchFocus | null;
@@ -107,6 +107,7 @@ function safe(error: unknown) {
 function keyOf(c?: string) {
   return c?.match(/../g)?.sort().join("");
 }
+const menuFields = z.object({ actor: z.number().nullable(), kind: z.string(), actions: z.string().array() });
 const text = (value: unknown) => JSON.stringify(value).slice(0, 1100);
 export function embeddedAgent(
   call: Call,
@@ -340,10 +341,23 @@ export function embeddedAgent(
       }
       return result;
     }
+    // A display resolves named steps against authenticated parent menus. Nested
+    // explanation used to walk every prefix again (quadratic local reads).
+    // Cache only the three immutable menu fields, for this turn and archive.
+    // Never cache a current view, permission, action EV or display ACK.
+    const menus = new Map<string, { ok: true; data: { actor: number | null; kind: string; actions: string[] } }>();
+    const menuKey = (node: { studyId: string; path: (string | number)[] }) =>
+      JSON.stringify([node.studyId, node.path]);
+
     async function checkedCall(name: ResearchOperation, input: unknown) {
       const end = latency.begin("local", name);
       try {
         const result = await checkedCallImpl(name, input);
+        if (name === "node.inspect" && result.ok && menus.size < 64) {
+          const at = operations["node.inspect"].safeParse(input);
+          const fields = menuFields.safeParse(result.data);
+          if (at.success && fields.success) menus.set(menuKey(at.data), { ok: true, data: fields.data });
+        }
         end(result.ok ? "ok" : "error");
         return result;
       } catch (error) {
@@ -402,12 +416,13 @@ export function embeddedAgent(
       first?.ok && current && initialRevision && !budget.reason()
         ? localFactAnswer(q, current, initialRevision)
         : undefined;
-    if (localAnswer) {
+    const missingAnswer = unboundCurrentNode(q);
+    if (localAnswer || missingAnswer) {
       endContext();
       endFinalize = latency.begin("finalize");
       activity({ phase: "verifying" });
       return {
-        answer: localAnswer,
+        answer: (localAnswer ?? missingAnswer)!,
         context: [
           "提问时 " + text(q.focus), "结束位置 " + text(local.focus),
         ].join("\n"),
@@ -600,7 +615,7 @@ export function embeddedAgent(
             at.path,
             async (q) => {
               check();
-              return checkedCall("node.inspect", q);
+              return menus.get(menuKey(q)) ?? checkedCall("node.inspect", q);
             },
           );
           if (!interpreted.ok) return interpreted;

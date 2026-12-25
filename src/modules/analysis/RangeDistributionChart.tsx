@@ -729,7 +729,7 @@ export function RangeDistributionChart({
                   <p>
                     <span
                       className={s.comboValue}
-                      aria-label={studyText("value0PercentileHand1", item.label, segment.combo)}
+                      data-surface="percentile-hand" aria-label={studyText("value0PercentileHand1", item.label, segment.combo)}
                     >
                       <ComboCards combo={segment.combo} />
                       <b>{metricValue(segment.value, metric)}</b>

@@ -10,7 +10,7 @@
   white-space: nowrap;
 }
 #rl-research-assistant .rl-chat-reasoning select {
-  width: 98px;
+  width: max-content;
   height: 29px;
   box-sizing: border-box;
   padding: 3px 5px;
@@ -39,7 +39,7 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@container assistant (max-width: 410px) {
+@container assistant (max-width: 540px) {
   #rl-research-assistant .rl-tutor-compose .rl-send {
     display: grid;
     grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
@@ -57,7 +57,7 @@
   }
   #rl-research-assistant .rl-send .rl-chat-reasoning select {
     width: auto;
-    max-width: 100px;
+    max-width: none;
     flex: 1 1 auto;
   }
   #rl-research-assistant .rl-send > button:last-child {
@@ -65,7 +65,7 @@
     grid-row: 1;
   }
 }
-@container assistant (max-width: 345px) {
+@container assistant (max-width: 470px) {
   #rl-research-assistant .rl-tutor-compose .rl-send {
     grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
   }

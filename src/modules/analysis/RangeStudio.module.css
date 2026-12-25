@@ -122,7 +122,7 @@
   padding-inline: 6px;
   white-space: nowrap;
 }
-.root.embedded .canvas section[aria-label$="图形范围"] {
+.root.embedded .canvas section[data-surface="range-editor"] {
   --range-reserve: inherit;
 }
 .studio svg {

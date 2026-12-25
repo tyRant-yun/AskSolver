@@ -121,8 +121,8 @@
   width: auto;
   margin: 0;
 }
-:global(.riverline-study) .root [aria-label="翻前全范围矩阵"] button,
-:global(.riverline-study) .root [aria-label$="翻前范围矩阵"] button {
+:global(.riverline-study) .root [data-matrix-role="strategy"] button,
+:global(.riverline-study) .root [data-matrix-role="range"] button {
   aspect-ratio: auto;
   min-height: 0;
   height: clamp(23px, calc((100vh - 416px) / 13), 45px);

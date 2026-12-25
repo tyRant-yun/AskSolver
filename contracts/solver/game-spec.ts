@@ -13,7 +13,7 @@ export const gameRules = {
     id: "nlhe-resident-spr-jam/1",
     // Re-verified on db2578c: the game builder and training/layout/reader
     // blobs are unchanged from 8f44632; only the worker save lifecycle changed.
-    verifiedWorkerSource: "3730a1bedf7283a10ca62059e60e44c7754cbbca",
+    verifiedWorkerSource: "6e8a4806f2681ced534b8481ee2f348b75308a0f",
     minBetCbb: minimumBetCbb,
     allIn: "implicit-after-call-spr-1.5",
     explicitJam: "seat-street-menu-regardless-of-ordinary-cap",

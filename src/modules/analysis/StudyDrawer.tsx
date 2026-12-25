@@ -6,12 +6,14 @@ export function StudyDrawer({
   title,
   children,
   headerActions,
+  surface,
   label = title,
 }: {
   open: boolean;
   onClose: () => void;
   title: string;
   label?: string;
+  surface?: "study-library";
   children: ReactNode;
   headerActions?: ReactNode;
 }) {
@@ -38,6 +40,7 @@ export function StudyDrawer({
     <dialog
       ref={dialog}
       className="study-drawer"
+      data-surface={surface}
       aria-label={label}
       onCancel={(e) => {
         // Escape in a nested dialog (e.g. AI access) dismisses only that dialog.

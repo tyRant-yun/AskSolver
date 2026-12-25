@@ -375,7 +375,7 @@
       .study-range-chart:not(.study-chart-expanded)
         .study-chart-readouts
         > [data-side]
-        [aria-label*="分位手牌"] {
+        [data-surface="percentile-hand"] {
         margin: 1px 0 !important;
       }
       .study-range-chart:not(.study-chart-expanded)
@@ -430,7 +430,7 @@
       .study-range-chart:not(.study-chart-expanded)
         .study-chart-readouts
         > [data-side]
-        [aria-label*="分位手牌"] {
+        [data-surface="percentile-hand"] {
         margin: 0 !important;
       }
     }

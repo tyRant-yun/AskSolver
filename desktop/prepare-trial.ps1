@@ -18,6 +18,15 @@ $readerManifest=Get-Content -Raw -LiteralPath (Join-Path $readerRoot manifest.js
 if($readerManifest.studySourceCommit -ne $expectedStudy -or $readerManifest.sourceCommit -ne $expectedCpu){
   throw "Compact bundle source mismatch; restage desktop/stage-compact-trial.ps1 before packaging."
 }
+# Core pins do not include the Product-owned Python adapter. An old compact
+# payload can otherwise ship a river-only worker behind a multistreet UI.
+$lockEntry=@($readerManifest.files | Where-Object { $_.path -ceq 'solver/research_lock.py' })
+$sourceLock=Get-AssetProof (Join-Path $PSScriptRoot 'research_lock.py')
+$bundledLock=Get-AssetProof (Join-Path $readerRoot 'solver/research_lock.py')
+if($lockEntry.Count -ne 1 -or $lockEntry[0].sha256 -cne $sourceLock.sha256 -or
+   $bundledLock.sha256 -cne $sourceLock.sha256 -or $lockEntry[0].bytes -ne $sourceLock.bytes){
+  throw "Compact Node Lock adapter mismatch; restage desktop/stage-compact-trial.ps1 before packaging."
+}
 if(!$UpdateCode){
   if(Test-Path -LiteralPath $payload){throw 'Use fresh staging'}
   New-Item -ItemType Directory -Path $native|Out-Null

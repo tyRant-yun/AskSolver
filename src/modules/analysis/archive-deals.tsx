@@ -19,7 +19,7 @@ export function ArchiveDeals({
   const reportsProbability =
     gpu || ("nonterminalEv" in view && view.nonterminalEv === "ARCHIVED");
   return (
-    <section className="rl-archive-deals" aria-label={studyText("legalBoardCards")}>
+    <section className="rl-archive-deals" data-surface="board-deals" aria-label={studyText("legalBoardCards")}>
       <h3>
         {river ? studyText("chooseRiverCard") : studyText("chooseTurnCard")} · {count}{studyText("available")}</h3>
       <p>

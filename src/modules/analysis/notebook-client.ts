@@ -1,9 +1,12 @@
+import { researchFocus } from "../../../contracts/research";
 import { aiUi } from "../../i18n/ai-messages";
 import { z } from "zod";
 import { notebook, type Notebook } from "../../../contracts/research-notebook";
 import {
   agentEndpoint,
+  cardSelection,
   type AgentConfig,
+  type CardSelection,
   type Exchange,
 } from "../../../contracts/research-agent";
 import { connectAnalysis } from "./client";
@@ -54,26 +57,110 @@ export function writeNotebook(scope: string, data: Notebook) {
   return request(scope, data);
 }
 
+const selectionPrefix = "明确选牌 ";
+// Only inspect the leading application context field, never the user's
+// question, model answer or a line appended after tool evidence. The current
+// v1 notebook already has a separate selection field; this fallback is for
+// old contexts whose leading field is the only retained copy.
+export function legacySelection(context: string): CardSelection | undefined {
+  const head = context.split("\n", 1)[0];
+  if (!head.startsWith(selectionPrefix)) return;
+  try {
+    const parsed = cardSelection.safeParse(
+      JSON.parse(head.slice(selectionPrefix.length)),
+    );
+    if (parsed.success) return parsed.data;
+  } catch {
+    /* A truncated or malformed attachment must not become a selected hand. */
+  }
+}
+export function historyContext(
+  context: string,
+  selected?: CardSelection,
+  action?: string,
+): string {
+  const parsed =
+    selected === undefined
+      ? legacySelection(context)
+      : cardSelection.safeParse(selected).data;
+  // Canonicalize once and place before optional status text and truncation.
+  return [
+    ...(parsed ? [selectionPrefix + JSON.stringify(parsed)] : []),
+    ...(action
+      ? ["作业状态 " + action.replace(/[\r\n]/g, " ").slice(0, 500)]
+      : []),
+    ...context.split("\n").filter((line) => !line.startsWith(selectionPrefix)),
+  ]
+    .join("\n")
+    .slice(0, 3000);
+}
+
 // Deterministic, free of model calls. Retain the original research goal and
 // high-value evidence pointers. Old answers are hints to re-check, not facts.
 export function summarize(older: Exchange[]): string {
   if (!older.length) return "";
-  const lines = ["早期研究目标 " + older[0].question.slice(0, 320)];
-  for (const [index, t] of older.entries()) {
+  // Notebook v1 already records the focus in application-owned context lines.
+  // Keep initial and final locations separate: a tool may have moved the
+  // workbench. A missing focus is not the root of a previously visited study.
+  function pointer(t: Exchange, prefix: string) {
+    const line = t.context.split("\n").find((s) => s.startsWith(prefix + " "));
+    if (!line) return;
+    try {
+      const raw = JSON.parse(line.slice(prefix.length + 1));
+      if (raw === null) return null;
+      const parsed = researchFocus.safeParse(raw);
+      if (parsed.success) return parsed.data;
+    } catch {
+      /* Legacy or truncated pointer: never infer a replacement. */
+    }
+  }
+  function entry(t: Exchange, i: number, compact = false) {
+    const asked = pointer(t, "提问时");
+    const last = pointer(t, "最后定位");
+    const ended = last === undefined ? pointer(t, "结束位置") : last;
     const ids = [
       ...new Set(t.context.match(/[a-f0-9]{64}|[a-f0-9-]{36}/gi) ?? []),
-    ].slice(0, 3);
-    const line =
-      "第" +
-      (index + 1) +
-      "轮 " +
-      t.question.slice(0, 150) +
-      " / " +
-      t.answer.slice(0, 160) +
-      " " +
-      ids.join(" ");
-    lines.push(line);
-    while (lines.join("\n").length > 5100) lines.splice(1, 1);
+    ]
+      .filter((id) => id !== asked?.studyId && id !== ended?.studyId)
+      .slice(0, 3);
+    return JSON.stringify({
+      turn: i + 1,
+      question: t.question.slice(0, compact ? 60 : 150),
+      selection: legacySelection(t.context),
+      asked,
+      ...(ended !== undefined && JSON.stringify(asked) !== JSON.stringify(ended)
+        ? { ended }
+        : {}),
+      ...(!compact && ids.length ? { refsToRecheck: ids } : {}),
+      ...(!compact ? { hint: t.answer.slice(0, 140) } : {}),
+    });
   }
-  return lines.join("\n");
+  // Preserve the first exchange even under digest pressure; “the original
+  // spot” should not resolve to the most recent study with a similar board.
+  const goal =
+    "早期研究目标 " + older[0].question.slice(0, 320).replace(/[\r\n]/g, " ");
+  const firstSpot = older.findIndex(
+    (t) =>
+      !!pointer(t, "提问时") ||
+      !!pointer(t, "最后定位") ||
+      !!pointer(t, "结束位置"),
+  );
+  const firstSelection = older.findIndex((t) => !!legacySelection(t.context));
+  const anchored = new Set(
+    [0, firstSpot, firstSelection].filter((i) => i >= 0),
+  );
+  const anchorRows = (compact: boolean) =>
+    [...anchored].sort((a, b) => a - b).map((i) => entry(older[i], i, compact));
+  let first = [goal, ...anchorRows(false)].join("\n");
+  if (first.length > 5100) first = [goal, ...anchorRows(true)].join("\n");
+  const tail: string[] = [];
+  let size = first.length;
+  for (let i = older.length - 1; i > 0; i--) {
+    if (anchored.has(i)) continue;
+    const row = entry(older[i], i);
+    if (size + 1 + row.length > 5100) break;
+    tail.push(row);
+    size += 1 + row.length;
+  }
+  return [first, ...tail.reverse()].join("\n");
 }

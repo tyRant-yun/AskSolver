@@ -1,3 +1,4 @@
+import { setupDiagnostic } from "../../i18n/study-setup";
 import { studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import { useState, useRef, useEffect } from "react";
@@ -303,8 +304,8 @@ export function TrialLibrary({
         />
         <span>{total} {t(total === 1 ? "singleStudy" : "studyCount")} </span>
       </div>
-      {msg && <p role="status">{msg}</p>}
-      {gpuError && <p role="alert">{gpuError}</p>}
+      {msg && <p role="status">{setupDiagnostic(msg)}</p>}
+      {gpuError && <p role="alert">{setupDiagnostic(gpuError)}</p>}
       {!!offline.failures.length && (
         <p role="alert">{offline.failures.join("、")}{studyText("readFailed")}</p>
       )}

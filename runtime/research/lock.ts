@@ -96,12 +96,17 @@ import sys,json
 from pathlib import Path
 sys.path.insert(0,sys.argv[1])
 from study.store import open_study
-from research_lock import handle
+from research_lock import handle, reader_reservation, LockMemoryError
 q=json.load(sys.stdin)
 try:
+    memory=int(sys.argv[3])
+    reader=reader_reservation(sys.argv[2],int(sys.argv[4]),memory)
     with open_study(Path(sys.argv[2]),q['studyId']) as db:
-        result=handle(db,q)
+        result=handle(db,q,memory_bytes=memory-reader)
+        result['cost']['estimatedReaderBytes']=reader
     print(json.dumps(dict(result=result),allow_nan=False))
+except (LockMemoryError,MemoryError):
+    print(json.dumps(dict(error='约束窗口内存预算不足，请缩小观察范围或释放内存',code='RESOURCE_LIMIT')))
 except (ValueError,KeyError,IndexError) as e:
     print(json.dumps(dict(error=str(e)[:300] if isinstance(e,ValueError) else '无效节点或组合')))
 `;
@@ -109,9 +114,22 @@ function worker(
   cpu: Cpu,
   plan: LockPlan,
   signal: AbortSignal,
+  memoryBytes: number,
   output?: string,
 ) {
   const entry = cpu.find(plan.studyId);
+  const sourceNodes = cpu.catalog
+    .list()
+    .entries.find(
+      (r) =>
+        r.receipt.manifestSha256 === plan.studyId && r.available && !r.trash,
+    )?.receipt.nodes;
+  if (
+    typeof sourceNodes !== "number" ||
+    !Number.isSafeInteger(sourceNodes) ||
+    sourceNodes <= 0
+  )
+    throw problem("RESOURCE_LIMIT", "缺少有效的参考研究节点预算");
   if (!entry || !cpu.lockSource)
     throw problem(
       "REFERENCE_REQUIRED",
@@ -120,7 +138,16 @@ function worker(
   return new Promise<Record<string, unknown>>((accept, reject) => {
     const child = spawn(
       cpu.host.python,
-      ["-I", "-B", "-c", script, cpu.host.evaluationRoot, entry.archive],
+      [
+        "-I",
+        "-B",
+        "-c",
+        script,
+        cpu.host.evaluationRoot,
+        entry.archive,
+        String(memoryBytes),
+        String(sourceNodes),
+      ],
       {
         windowsHide: true,
         env: { ...process.env, OPENBLAS_NUM_THREADS: "1" },
@@ -149,7 +176,15 @@ function worker(
       try {
         if (code !== 0) throw Error();
         const reply = JSON.parse(raw);
-        if (reply.error) return reject(problem("LOCK_INVALID", reply.error));
+        if (reply.error)
+          return reject(
+            problem(
+              reply.code === "RESOURCE_LIMIT"
+                ? "RESOURCE_LIMIT"
+                : "LOCK_INVALID",
+              reply.error,
+            ),
+          );
         if (!reply.result || reply.result.referenceStudyId !== plan.studyId)
           throw Error();
         accept(reply.result);
@@ -168,7 +203,11 @@ function worker(
   });
 }
 
-export function lockService(cpu: Cpu, allowed: () => boolean) {
+export function lockService(
+  cpu: Cpu,
+  allowed: () => boolean,
+  available = freemem,
+) {
   const { catalog } = cpu;
   const issued = new Map<
     string,
@@ -210,26 +249,35 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
     if (!cpu.lockSource)
       throw problem("LOCK_UNAVAILABLE", "当前 CPU 模块未包含锁定求解器");
   }
-  function guardMemory(required = 0) {
-    if (freemem() < 768 * M + required)
+  function guardMemory(required = 258 * M) {
+    const free = available();
+    if (
+      !Number.isSafeInteger(free) ||
+      !Number.isSafeInteger(required) ||
+      required < 0 ||
+      free - 768 * M < required
+    )
       throw problem("RESOURCE_LIMIT", "可用内存不足，请先释放内存");
+    return Math.min(2 * 1024 * M, free - 768 * M);
   }
+  const windowCost = z.object({
+    estimatedBytes: size.positive().max(1024 * M),
+    estimatedReaderBytes: size.positive().max(2 * 1024 * M),
+    estimatedArchiveBytes: size.positive().max(1024 * M),
+  });
   async function preview(plan: LockPlan) {
     check(plan);
-    if (previewing) throw problem("BUSY", "正在预览另一项约束");
+    if (previewing || cpu.busy()) throw problem("BUSY", "正在预览另一项约束");
     catalog.ensureWritable();
     if (plan.root.some((step, i) => plan.path[i] !== step))
       throw problem("WINDOW_MISMATCH", "观察根必须覆盖锁定节点");
-    guardMemory();
+    const release = cpu.acquire("");
     const controller = (previewing = new AbortController());
     try {
-      const result = await worker(cpu, plan, controller.signal);
+      const result = await worker(cpu, plan, controller.signal, guardMemory());
       check(plan);
-      const cost = result.cost as {
-        estimatedBytes: number;
-        estimatedArchiveBytes: number;
-      };
-      guardMemory(cost.estimatedBytes);
+      const cost = windowCost.parse(result.cost);
+      guardMemory(cost.estimatedBytes + cost.estimatedReaderBytes);
       const fs = statfsSync(catalog.library);
       if (
         cost.estimatedArchiveBytes >
@@ -245,6 +293,7 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
       return { ...result, ...issue(plan) };
     } finally {
       previewing = undefined;
+      release();
     }
   }
   async function solvePreview(plan: SolvePlan) {
@@ -311,16 +360,17 @@ export function lockService(cpu: Cpu, allowed: () => boolean) {
       throw problem("STALE_PREVIEW", "求解器已更新，请重新预览");
     const source = cpu.find(plan.studyId);
     if (!source) throw problem("REFERENCE_REQUIRED", "无法找到参考档");
-    guardMemory();
     const dir = join(home, jobId);
     // Another desktop solver may own the publisher even when the lock queue is empty.
-    if (cpu.busy())
+    if (cpu.busy() || previewing)
       throw problem("BUSY", "其他求解任务占用解库，请在其完成后重新预览");
     const release = cpu.acquire(dir);
     const temp = pending(jobId);
     try {
       mkdirSync(dir);
-      const result = await worker(cpu, plan, signal, temp);
+      const result = await worker(cpu, plan, signal, guardMemory(), temp);
+      const cost = windowCost.parse(result.cost);
+      guardMemory(cost.estimatedBytes + cost.estimatedReaderBytes);
       const studyId = studyDigest.parse(result.manifestSha256);
       const reader = new StudyS1({
         archive: temp,

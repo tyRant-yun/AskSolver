@@ -10,7 +10,7 @@
 
 ## Node Lock
 
-只支持受管理的可用河牌窗口，上游到达固定。想观察我方首注变化，root 取下注前的河牌节点，path 取对手面对该下注的决策节点，两者均从原始研究根算起。更早街的偏差需要新研究，不能用这里的局部结果代替整树。
+支持资源预检通过且可完整回读的受管理翻后窗口，上游到达固定。想观察我方首注变化，root 取下注前的河牌节点，path 取对手面对该下注的决策节点，两者均从原始研究根算起。要检验更早街的偏差，回到对应原始节点另行预览；没有完整后续街或超预算不能省略分支，不能用局部结果代替整树。
 
 - 先查两处 node.inspect。lockReference.policy 为 exact 时省略 referencePolicy。decoded 需说明量化策略并获用户明确接受，才填 referencePolicy 为 decoded。unsupported 或缺失停在读解。检查菜单确有目标动作。
 - constraint.preview 示例（仅适用根在河牌、动作 1 为目标下注），{"studyId":"原摘要","root":[],"path":[1],"rounds":80,"mode":"equilibrium","rule":{"kind":"aggregate","action":"fold","deltaPp":8}}。aggregate 按原相容联合到达调整百分点，重算后实际到达下的频率可能不同。ev 规则另加正的 temperature 按损失分配。manual 规则用 rows 映射实体组合到各动作概率，按 0–1 填完整分布。不要把全范围偏差直接平摊给每手。区分 equilibrium 受限均衡和 response 对固定策略求回应。aggregate 只支持 equilibrium。aggregate 或 response 时检查 frozenAncestors，说明为保持基准到达冻结了哪些同席前序决策。

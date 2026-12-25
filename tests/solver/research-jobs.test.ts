@@ -434,3 +434,44 @@ test("an unverifiable publication is interrupted without poisoning the next job"
   assert.equal(jobs.get(good).status, "succeeded");
   await jobs.close();
 });
+test("Node Lock preview denies low host memory before starting a worker and releases ownership", async (t) => {
+  const root = workspace(t);
+  let busy = false;
+  let acquired = 0;
+  let calls = 0;
+  const cpu = {
+    catalog: managedStudies(root),
+    lockSource: "test",
+    busy: () => busy,
+    acquire() {
+      assert(!busy);
+      busy = true;
+      acquired++;
+      return () => {
+        busy = false;
+      };
+    },
+    find() {
+      calls++;
+      throw Error("worker must not start");
+    },
+  } as unknown as Cpu;
+  const api = lockService(
+    cpu,
+    () => true,
+    () => 800 * 1024 ** 2,
+  );
+  try {
+    await assert.rejects(api.preview(request().plan), {
+      code: "RESOURCE_LIMIT",
+    });
+    assert.equal(acquired, 1);
+    assert.equal(busy, false);
+    assert.equal(calls, 0);
+    busy = true;
+    await assert.rejects(api.preview(request().plan), { code: "BUSY" });
+    assert.equal(acquired, 1);
+  } finally {
+    await api.close();
+  }
+});

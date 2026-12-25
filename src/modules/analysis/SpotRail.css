@@ -173,7 +173,7 @@
           padding-inline: 5px !important;
         }
         &.hu-view-toolbar {
-          flex-wrap: nowrap !important;
+          flex-wrap: wrap !important;
         }
         select:not(.hu-matrix-metric) {
           width: 74px !important;

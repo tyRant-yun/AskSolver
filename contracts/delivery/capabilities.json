@@ -10,7 +10,7 @@
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "3730a1bedf7283a10ca62059e60e44c7754cbbca"
+      "reviewed": "6e8a4806f2681ced534b8481ee2f348b75308a0f"
     }
   },
   "sharedStudyUses": "resident",
@@ -332,7 +332,7 @@
     {
       "id": "lock.multistreet.gpu",
       "state": "research",
-      "surface": "Core has independent lock worker; no production multi-street UI claim",
+      "surface": "Core has an independent GPU lock worker; the bounded managed CPU multistreet path does not make it a production GPU route",
       "pins": [
         "resident"
       ],
@@ -427,8 +427,8 @@
       "evidence": [
         "https://github.com/tyRant-yun/AskSolver/tree/d3dd0017f2822c6fae8c8d153882c0c43bb80039"
       ],
-      "gap": "Only suitable managed river decision nodes qualify; forced actions, unreachable nodes, missing provenance and earlier streets do not. Does not grant GPU training locks.",
-      "next": "Open actual eligible river and ineligible prior-street or forced action; display reason.",
+      "gap": "Only positive-reach managed decision nodes with at least two actions and a verified reference encoding qualify. All three streets require complete, budget-admitted continuations; no GPU-training lock is implied.",
+      "next": "Check the bounded CPU turn walkthrough, original river regression, and rejection of over-budget earlier streets; verify the signed release separately.",
       "acceptance": {
         "evidence": "https://github.com/tyRant-yun/AskSolver/tree/d3dd0017f2822c6fae8c8d153882c0c43bb80039",
         "test": "tests/solver/workbench-node-availability.test.ts",

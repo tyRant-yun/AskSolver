@@ -1,3 +1,4 @@
+import { studyTerm } from "../../i18n/study-copy";
 import { StudyInspector } from "./StudyInspector";
 import { summarizeRange } from "./range-distribution";
 import { StudyActions } from "./StudyActions";
@@ -334,7 +335,7 @@ function WorkbenchNode(
   }
 
   return (
-    <section className={s.root} aria-label="固定解研究工作台">
+    <section className={s.root} data-surface="fixed-workbench" aria-label={studyTerm("固定解研究工作台")}>
       <header className={s.heading}>
         <div>
           <p className={s.eyebrow}>
@@ -431,7 +432,7 @@ function WorkbenchNode(
               />
             )}
           </section>
-          <aside className={s.comboPanel} aria-label="具体组合明细">
+          <aside className={s.comboPanel} data-surface="combo-details" aria-label={studyTerm("具体组合明细")}>
             <StudyActions
               actions={actions}
               frequencies={rangeActions}
@@ -450,7 +451,7 @@ function WorkbenchNode(
                     onChange={setFilters}
                     actions={actions}
                   />
-                  <p className={s.hint} aria-label="筛选统计">
+                  <p className={s.hint} data-surface="filter-stats" aria-label={studyTerm("筛选统计")}>
                     显示 {visibleRows.length} / {rows.length} 组合；所选概率质量{" "}
                     {percent(rangeSelectionStats(visibleRows).mass)}
                     。顶部行动条为全范围；矩阵与动作构成表为所选部分，概率分母保持全范围。
@@ -654,7 +655,7 @@ function WorkbenchNode(
                         {whole.mass === 0 ? " · 当前路径零到达" : ""}
                       </p>
                       <ResultMatrix
-                        label={`${series.label}范围矩阵`}
+                        matrixRole="range" label={`${series.label}范围矩阵`}
                         rows={rangeResultRows(filtered)}
                         classes={rangeClasses(filtered)}
                         actions={actions}

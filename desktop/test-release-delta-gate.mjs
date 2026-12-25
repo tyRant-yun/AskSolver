@@ -33,9 +33,16 @@ test("release gate: signed adjacent assets, omitted/single/altered and no-gain c
  const feed=tags=>writeFileSync(history,JSON.stringify(tags.map(tag_name=>({tag_name,draft:false,prerelease:false,assets:[zip,"Riverline-win-x64.ticket"].map(name=>({name,state:"uploaded"}))}))));
  function pack(i,prev,same){const build=join(root,"b"+i),out=join(root,"r"+i);mkdirSync(build);
  const p=join(build,zip),pin=join(build,"ReleasePin.cs");const z=archive([["node.exe",Buffer.alloc(65536,same?80:42)],["ui.txt",Buffer.from("version "+i)]]);
- run("anchor",pub,i,pin);writeFileSync(p,z);writeFileSync(p+".build.json",JSON.stringify({serial:i,sha256:hash(z),anchor:hash(readFileSync(pin))}));
+ run("anchor",pub,i,pin);writeFileSync(p,z);writeFileSync(p+".build.json",JSON.stringify({productVersion:"0.0."+i,serial:i,sha256:hash(z),anchor:hash(readFileSync(pin))}));
  feed(i===1?[]:Array.from({length:i-1},(_,j)=>"v0.0."+(j+1)));
  const args=[pem,i,out,"v0.0."+i,p,pin];
+ const metadata=JSON.parse(readFileSync(p+".build.json","utf8"));
+ for(const productVersion of [undefined,"0.0.999"]) {
+   writeFileSync(p+".build.json",JSON.stringify({...metadata,productVersion}));
+   assert.throws(()=>run("sign",...args,"--no-compatible-base","First signed rollout on this channel",history),/Stable release tag differs from the packaged product version/);
+   assert.ok(!existsSync(out),"rejected version must not emit release assets");
+ }
+ writeFileSync(p+".build.json",JSON.stringify(metadata));
  assert.throws(()=>run("sign",...args));
  if(prev) assert.throws(()=>run("sign",...args,"--no-compatible-base","v0.0."+(i-1)+" claimed missing",history));
  run("sign",...args,...(prev?[prev,"v0.0."+(i-1)]:["--no-compatible-base","First signed rollout on this channel"]),history);return out;}

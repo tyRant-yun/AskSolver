@@ -789,7 +789,7 @@ export function HuResearchWorkbench(e: Props) {
             </span>
             <span>
               <small>
-                <span>{studyText("equity2")}</span>EQ
+                <span>{studyText("equity2")}</span> EQ
               </small>
               <strong>{Cs(picked.equity)}</strong>
             </span>
@@ -799,7 +799,7 @@ export function HuResearchWorkbench(e: Props) {
                   studyText("ownReach2")
                 ) : (
                   <>
-                    <span>{studyText("expectedValue")}</span>EV
+                    <span>{studyText("expectedValue")}</span> EV
                   </>
                 )}
               </small>
@@ -826,7 +826,7 @@ export function HuResearchWorkbench(e: Props) {
         <details className="hu-focused-actions">
           <summary>{studyText("focusedComboActionDetails")}</summary>
           <table
-            aria-label={
+            data-surface="combo-actions" aria-label={
               e.preflop || strategyOnly
                 ? studyText("actionFrequenciesForFocusedCombo")
                 : studyText("actionFrequenciesAndEvForFocusedCombo")
@@ -1288,10 +1288,10 @@ export function HuResearchWorkbench(e: Props) {
             </div>
           }
           {e.error ? (
-            <p className="hu-alert hu-node-status" role="alert">
-              {studyText("couldNotLoadCurrentNode")}
-              {e.error}
-            </p>
+            <div className="hu-alert hu-node-status" role="alert">
+              {studyText(e.error.includes("ENGINE_UNAVAILABLE") ? "nativeEngineRequired" : "nodeUnavailable")}
+              <details><summary>{studyText("nodeDiagnostics")}</summary><code>{e.error}</code></details>
+            </div>
           ) : e.loading ? (
             <p className="hu-alert hu-node-status" role="status">
               {e.loadingLabel ?? (e.retainNodeWhileLoading
@@ -1459,7 +1459,7 @@ export function HuResearchWorkbench(e: Props) {
                             }
                             {
                               <ResultMatrix
-                                label={t.label + studyText("rangeMatrix")}
+                                matrixRole="range" label={t.label + studyText("rangeMatrix")}
                                 rows={rangeResultRows(t.rows)}
                                 showMetricValues={detailsNumbers === "show"}
                                 classes={rangeClasses(t.rows)}
@@ -1880,7 +1880,7 @@ export function HuResearchWorkbench(e: Props) {
                       (ee && ie.length
                         ? showHands()
                         : fe(
-                            ee ? studyText("noCombosMatchTheCurrentFilters") : studyText("loadingCombos"),
+                            e.error ? studyText("comboUnavailable") : ee ? studyText("noCombosMatchTheCurrentFilters") : studyText("loadingCombos"),
                           ))}
                     {i === "summary" && ee && (
                       <>

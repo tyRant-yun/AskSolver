@@ -12,6 +12,8 @@ $ErrorActionPreference='Stop'
 Set-Location (Resolve-Path "$PSScriptRoot/..")
 $root=(Resolve-Path -LiteralPath $Stage).Path
 $payload=Join-Path $root 'payload'
+. (Join-Path $PSScriptRoot 'sealed-file-policy.ps1')
+Assert-SealedFileSet @((Get-ChildItem -LiteralPath $payload -File -Recurse -Force).FullName)
 if([bool]$UpdatePublicKey -ne ($UpdateSequence -gt 0)){throw 'Use UpdatePublicKey and UpdateSequence together'}
 $updates=@()
 $bootstrapUpdates=@()
@@ -95,6 +97,7 @@ Add-Type -AssemblyName System.IO.Compression.FileSystem
 $archive=[IO.Compression.ZipFile]::Open($zip,[IO.Compression.ZipArchiveMode]::Create)
 try{
  $files=Get-ChildItem -LiteralPath $payload -File -Recurse -Force
+ Assert-SealedFileSet @($files.FullName)
  if($files.Count -gt 4096 -or ($files|Measure-Object Length -Sum).Sum -gt 650MB){throw 'Bootstrap size exceeded'}
  foreach($f in $files){
    $relative=[IO.Path]::GetRelativePath($payload,$f.FullName).Replace('\','/')
@@ -121,6 +124,6 @@ if($UpdatePublicKey){
  $updateZip=Join-Path $root 'Riverline-win-x64.zip'
  [IO.File]::Move($zip,$updateZip)
  $zipHash=(Get-FileHash $updateZip).Hash.ToLowerInvariant()
- $binding=@{serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
+ $binding=@{productVersion=$build.productVersion;serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
  [IO.File]::WriteAllText("$updateZip.build.json",($binding|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
 }

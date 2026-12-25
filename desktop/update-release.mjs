@@ -68,6 +68,8 @@ if (op === "anchor") {
     throw Error("Release sequence or signer differs from the packaged client.");
   const { size, digest } = await describeZip(zip);
   const binding = JSON.parse(await readFile(zip + ".build.json","utf8"));
+  if (stableTag.test(tag) && (typeof binding.productVersion !== "string" || "v"+binding.productVersion !== tag))
+    throw Error("Stable release tag differs from the packaged product version; rebuild the matching clean stage.");
   if (binding.sha256 !== digest || binding.serial !== Number(serial) || binding.anchor !== createHash("sha256").update(anchor).digest("hex"))
     throw Error("Payload does not match this build.");
   const text = [protocol,serial,tag,size,digest].join("\n");

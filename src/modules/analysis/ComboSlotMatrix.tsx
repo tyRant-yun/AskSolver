@@ -61,6 +61,7 @@ export function ComboSlotMatrix({
     <>
       <div
         className={`${s.matrix} ${s.comboMatrix}`}
+        data-matrix-role="strategy"
         aria-label={studyText("solvedStrategyMatrix")}
         data-matrix-metric="strategy"
         data-matrix-presentation="combo-slots"
@@ -200,7 +201,7 @@ export function ComboSlotMatrix({
       </div>
       <div
         className={s.scale}
-        aria-label={studyText("matrixLegend")}
+        data-surface="matrix-legend" aria-label={studyText("matrixLegend")}
         title={studyText("eachSlotIsOneComboHatchingMarksBoard")}
       >
         {strategyHeight ? strategyHeight.mode==="full" ? studyText("eachSlotIsALegalComboFullHeight")

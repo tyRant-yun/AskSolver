@@ -46,7 +46,7 @@ export function lockBlock(
   if (pending) return "loading";
   if (!view || !managedRuntime || !view.study.compactPosition)
     return "unmanaged";
-  if (view.publicBoard.length !== 5 || view.kind !== "decision") return "river";
+  if (![3, 4, 5].includes(view.publicBoard.length) || view.kind !== "decision") return "decision";
   if (view.study.actions.length < 2) return "forced";
   if (!(view.study.absoluteReach > 0)) return "unreachable";
   if (view.study.lockReference?.policy === "unsupported") return "encoding";
@@ -65,17 +65,17 @@ export const lockReasons = {
     "请从研究库打开受管理的研究档。原始 GPU 策略请先转存为标准或精简档。",
     "Open a managed study from the library. For a raw GPU policy, convert to Standard or Compact first.",
   ],
-  river: [
-    "目前支持河牌局部实验；请沿行动线进入有至少两个合法动作的河牌决策。",
-    "Currently available for a local river experiment. Navigate to a river decision with at least two legal actions.",
+  decision: [
+    "请沿行动线进入有至少两个合法动作的翻后决策。发牌和终局不是可锁定的决策。",
+    "Follow the line to a postflop decision with at least two legal actions. Chance and terminal nodes cannot be locked.",
   ],
   forced: [
-    "这里只有一个合法动作。请选择有多个动作的河牌决策。",
-    "This node has only one legal action. Select a river decision with multiple actions.",
+    "这里只有一个合法动作。请选择有多个动作的翻后决策。",
+    "This node has only one legal action. Select a postflop decision with multiple actions.",
   ],
   unreachable: [
-    "此节点在参考策略下不可达。请选择有正到达权重的河牌决策。",
-    "This node is unreachable under the reference strategy. Choose a river decision with positive reach.",
+    "此节点在参考策略下不可达。请选择有正到达权重的翻后决策。",
+    "This node is unreachable under the reference strategy. Choose a postflop decision with positive reach.",
   ],
   encoding: [
     "此档的策略编码暂不支持锁定。请打开支持的标准、精简或完整研究档。",

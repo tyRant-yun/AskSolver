@@ -33,6 +33,7 @@ export const preview = z.object({
     nodes: z.number(),
     pairCells: z.number(),
     estimatedBytes: z.number(),
+    estimatedReaderBytes: z.number().optional(),
   }),
 });
 const audit = z.object({ halfNashConvPctPot: z.number() });

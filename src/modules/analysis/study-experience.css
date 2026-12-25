@@ -179,9 +179,8 @@
 .study-grid-focus > aside {
   display: none;
 }
-.riverline-study [aria-label="真实结果矩阵"] button,
-.riverline-study [aria-label="翻前全范围矩阵"] button,
-.riverline-study [aria-label$="范围矩阵"] button {
+.riverline-study [data-matrix-role="strategy"] button,
+.riverline-study [data-matrix-role="range"] button {
   aspect-ratio: 1;
   min-height: 42px;
 }
@@ -200,8 +199,7 @@
   height: auto;
   min-height: 320px;
 }
-.riverline-study .study-grid-focus [aria-label="真实结果矩阵"],
-.riverline-study .study-grid-focus [aria-label="翻前全范围矩阵"] {
+.riverline-study .study-grid-focus [data-matrix-role="strategy"] {
   width: 100%;
 }
 @media (min-width: 1800px) {
@@ -265,7 +263,7 @@
 .study-editor-focus .study-editor-body {
   padding-top: 0;
 }
-.study-editor [aria-label$="图形范围"] {
+.study-editor [data-surface="range-editor"] {
   border-color: var(--study-line);
   padding: 12px;
 }
@@ -276,7 +274,7 @@
 .study-range-focus .study-range-edit-grid > div:first-child button {
   font-size: clamp(14px, 1.2vw, 22px) !important;
 }
-.riverline-study .study-grid-focus [aria-label*="矩阵"] button span {
+.riverline-study .study-grid-focus [data-matrix-role] button span {
   font-size: clamp(14px, 1.2vw, 22px) !important;
   line-height: 1.4;
 }
@@ -346,7 +344,7 @@
 .hu-editor-mode .study-range-switch button span {
   margin-top: 1px;
 }
-.hu-editor-mode .study-editor [aria-label$="图形范围"] {
+.hu-editor-mode .study-editor [data-surface="range-editor"] {
   padding: 6px 8px;
 }
 .hu-editor-mode .study-range-edit-grid {
@@ -527,7 +525,7 @@
   margin: 0;
   font-size: 11px;
 }
-.hu-editor-mode .study-editor [aria-label$="图形范围"] {
+.hu-editor-mode .study-editor [data-surface="range-editor"] {
   margin: 0;
   padding: 5px;
 }

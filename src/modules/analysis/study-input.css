@@ -222,7 +222,7 @@
     grid-column: 1 / -1;
     min-width: 0;
   }
-  & .study-range-workspace-tools ~ .study-situation-ranges [aria-label$="图形范围"] {
+  & .study-range-workspace-tools ~ .study-situation-ranges [data-surface="range-editor"] {
     --range-reserve: 188px;
   }
   & .study-range-workspace-tools h2 {
@@ -717,4 +717,10 @@
   & .run-form .compact-run {
     min-width: 0;
   }
+}
+
+
+/* Reserve the collapsed coach's corner without changing persisted drag coordinates. */
+.riverline-study.hu-editor-mode .study-editor.input-design > .study-editor-footer {
+  padding-inline-end: max(76px, var(--pad)) !important;
 }

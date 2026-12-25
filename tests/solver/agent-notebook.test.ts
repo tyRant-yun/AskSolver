@@ -332,3 +332,230 @@ test("changing model reasoning and research budget retains notebook scope and sa
     "https://api.deepseek.com/chat/completions",
   );
 });
+
+test("the ninth follow-up keeps the original exact location, not a matching study root", () => {
+  const studyId = "a".repeat(64);
+  const original = {
+    studyId,
+    path: [0, 1, "Ac", 2],
+    seat: 1,
+    panel: "ev",
+    combo: "7h7d",
+  };
+  const other = { ...original, path: [1, 1, "Ah"], seat: 0, combo: "7s7d" };
+  const turns = Array.from({ length: 48 }, (_, i) =>
+    restore(
+      {
+        question: i ? "再看一下".repeat(23) : "最初这手大注亏很多吗？",
+        answer: "只能按当前证据核对。".repeat(18),
+        source: "local",
+        snapshot: "77",
+        steps: [],
+        context:
+          "提问时 " +
+          JSON.stringify(i === 0 ? original : other) +
+          "\n最后定位 " +
+          JSON.stringify(i === 0 ? other : null),
+      },
+      i,
+    ),
+  );
+  const { history: recent, digest } = history(turns);
+  assert.equal(recent.length, 8);
+  assert.ok(digest && digest.length <= 5100);
+  const first = JSON.parse(digest.split("\n")[1]);
+  assert.deepEqual(first.asked, original);
+  assert.deepEqual(first.ended, other);
+  assert.equal(first.turn, 1);
+  // No source-tree, proposal, or stale frequencies are promoted to current evidence.
+  assert.equal(first.receiptSha256, undefined);
+  const chat = [
+    restore(
+      {
+        question: "什么是 EV？",
+        source: "local",
+        snapshot: "",
+        steps: [],
+        answer: "concept",
+        context: "提问时 null",
+      },
+      0,
+    ),
+    ...turns,
+  ];
+  const extended = history(chat).digest!;
+  assert.ok(extended.length <= 5100);
+  const originalSpot = extended
+    .split("\n")
+    .slice(1)
+    .map((s) => JSON.parse(s))
+    .find((row) => row.turn === 2);
+  assert.deepEqual(originalSpot.asked, original);
+});
+test("missing and malformed historic nodes never turn into root", () => {
+  const turns = Array.from({ length: 10 }, (_, i) =>
+    restore(
+      {
+        question: "77?",
+        answer: "节点未知",
+        source: "local",
+        snapshot: "",
+        steps: [],
+        context:
+          i === 0
+            ? "提问时 null"
+            : "提问时 " +
+              JSON.stringify({
+                studyId: "a".repeat(64),
+                path: ["??"],
+                seat: 0,
+                panel: "ev",
+              }),
+      },
+      i,
+    ),
+  );
+  const rows = history(turns)
+    .digest!.split("\n")
+    .slice(1)
+    .map((s) => JSON.parse(s));
+  assert.equal(rows[0].asked, null);
+  assert.equal("asked" in rows[1], false);
+  assert.ok(!JSON.stringify(rows).includes('"path":[]'));
+});
+
+test("explicit selected cards survive the v1 notebook and eight-turn boundary independently of the UI", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "asksolver-selection-"));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const scope = "https://api.deepseek.com/chat/completions";
+  const focus = {
+    studyId: "a".repeat(64),
+    path: [],
+    seat: 0,
+    panel: "strategy",
+    combo: "7s7h",
+  };
+  const selection = {
+    board: ["9c", "6s", "2d"],
+    seat: 0 as const,
+    combo: "7d7h",
+  };
+  const legacy = {
+    board: ["9c", "6s", "2d", "Ah"],
+    seat: 1 as const,
+    combo: "7c7d",
+  };
+  const line =
+    "提问时 " + JSON.stringify(focus) + "\n最后定位 " + JSON.stringify(focus);
+  const plain = {
+    source: "local",
+    snapshot: "77",
+    steps: [],
+    answer: "answer\n明确选牌 " + JSON.stringify(legacy),
+    context: line,
+  };
+  const turns = Array.from({ length: 14 }, (_, i) =>
+    restore(
+      {
+        ...plain,
+        question: i === 1 ? "这手与另一手的频率差" : "问" + i,
+        ...(i === 1 ? { selection } : {}),
+        // Legacy v1 can carry selection without a structured field; a malformed
+        // leading line or text elsewhere must not invent an attachment.
+        ...(i === 2
+          ? { context: "明确选牌 " + JSON.stringify(legacy) + "\n" + line }
+          : {}),
+        ...(i === 3 ? { context: '明确选牌 {"combo":"7' + "\n" + line } : {}),
+        ...(i === 4
+          ? { context: line + "\n明确选牌 " + JSON.stringify(legacy) }
+          : {}),
+        ...(i === 5
+          ? {
+              context:
+                "明确选牌 " +
+                JSON.stringify({ combo: "AhAh", seat: 0 }) +
+                "\n" +
+                line,
+            }
+          : {}),
+        ...(i === 13
+          ? {
+              selection,
+              context: (
+                "明确选牌 " +
+                JSON.stringify(legacy) +
+                "\n" +
+                line
+              ).padEnd(3000, "x"),
+            }
+          : {}),
+        ...(i === 12 ? { selection, context: line.padEnd(3000, "x") } : {}),
+      },
+      i,
+    ),
+  );
+  const write = notebooks(root);
+  const initial = write({ scope });
+  assert("data" in initial);
+  assert(
+    write({
+      scope,
+      data: {
+        ...initial.data,
+        chats: [
+          {
+            id: randomUUID(),
+            title: "selection",
+            updated: Date.now(),
+            turns: savedTurns(turns),
+          },
+        ],
+      },
+    }).ok,
+  );
+  const reloaded = notebooks(root)({ scope });
+  assert("data" in reloaded);
+  const book = notebook.parse(reloaded.data);
+  const envelope = history(book.chats[0].turns.map(restore));
+  const rows = envelope
+    .digest!.split("\n")
+    .slice(1)
+    .map((r) => JSON.parse(r));
+  assert.deepEqual(rows.find((r) => r.turn === 2).selection, selection);
+  assert.deepEqual(rows.find((r) => r.turn === 2).asked, focus);
+  assert.deepEqual(rows.find((r) => r.turn === 3).selection, legacy);
+  for (const n of [1, 4, 5, 6])
+    assert.equal(rows.find((r) => r.turn === n).selection, undefined);
+  assert.equal(
+    envelope.history.at(-1)?.context.split("\n")[0],
+    "明确选牌 " + JSON.stringify(selection),
+  );
+  assert.equal(envelope.history.at(-1)?.context.includes(line), true);
+  assert.ok(envelope.history.at(-1)!.context.length <= 3000);
+  assert.equal(envelope.history.at(-2)?.context.length, 3000);
+  assert.equal(
+    envelope.history
+      .at(-1)
+      ?.context.split("\n")
+      .filter((s) => s.startsWith("明确选牌 ")).length,
+    1,
+  );
+  // With enough exchanges to saturate the digest, preserve the earliest
+  // explicit entity even if the first workbench location predates it.
+  const full = history([
+    ...turns,
+    ...Array.from({ length: 35 }, (_, i) => ({
+      ...turns[7],
+      id: i + 100,
+      question: "补充".repeat(100),
+    })),
+  ]);
+  assert.ok(full.digest!.length <= 5100);
+  assert.ok(
+    full
+      .digest!.split("\n")
+      .slice(1)
+      .map((r) => JSON.parse(r))
+      .some((r) => r.turn === 2 && r.selection?.combo === selection.combo),
+  );
+});

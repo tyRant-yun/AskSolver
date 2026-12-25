@@ -2709,12 +2709,12 @@ function ResearchPage() {
                 title={
                   phase === "preflop"
                     ? studyTerm(preflopSourceNames[preflopDataset])
-                    : studyName || draft.name
+                    : mountedReference ? studyTerm(studyName || draft.name) : studyName || draft.name
                 }
               >
                 {phase === "preflop"
                   ? studyTerm(preflopSourceNames[preflopDataset])
-                  : studyName || draft.name}
+                  : mountedReference ? studyTerm(studyName || draft.name) : studyName || draft.name}
               </span>
               {phase === "postflop" && dirty.current && (
                 <span className="hu-draft-note">{studyText("navUnappliedChanges")}</span>
@@ -2722,7 +2722,7 @@ function ResearchPage() {
             </div>
             <div className="hu-compact-actions" data-reference={referenceOnly}>
               {fisherCompact && !fixedEditor && message?.startsWith("独立研究已保存") && (
-                <span className="study-saved" role="status" title={message}>{studyText("navSaved")}</span>
+                <span className="study-saved" role="status" title={studyTerm(message)}>{studyText("navSaved")}</span>
               )}
               {referenceOnly && (
                 <span className="hu-reference-status">{studyText("navReadOnlyLibrary")}</span>
@@ -2805,7 +2805,7 @@ function ResearchPage() {
                 ? studyText("navHand0Decision1",handStudy.hand.number,(handStudy.decision ?? 0)+1)
                 : phase === "preflop"
                   ? studyTerm(preflopSourceNames[preflopDataset])
-                  : studyName || draft.name
+                  : mountedReference ? studyTerm(studyName || draft.name) : studyName || draft.name
             }
             phase={phase}
             inputAvailable={
@@ -2929,11 +2929,12 @@ function ResearchPage() {
         open={libraryOpen}
         onClose={() => setLibraryOpen(false)}
         title={t("library")}
+        surface="study-library"
         label={t("openPanel")}
         headerActions={<WorkbenchGuide />}
       >
         {!referenceOnly && referenceEntry && (
-          <section className={s.fixedReferenceCard} aria-label={t("rootAccess")}>
+          <section className={s.fixedReferenceCard} data-surface="starter-reference" aria-label={t("rootAccess")}>
             <div>
               <strong>{t("examples")}</strong>
               <small>
@@ -3025,7 +3026,7 @@ function ResearchPage() {
         className="study-postflop"
       >
         {origin && (
-          <details className={s.researchContext} aria-label="原决策与当前研究">
+          <details className={s.researchContext} data-surface="decision-context" aria-label={studyTerm("原决策与当前研究")}>
             <summary>
               原手与当前研究 ·{" "}
               {researchMode === "original" ? "原手固定参考" : "自定义假设"}
@@ -3279,7 +3280,7 @@ function ResearchPage() {
             className={s.source}
             open={sourceExpanded}
             onToggle={(e) => setSourceExpanded(e.currentTarget.open)}
-            aria-label="原手牌研究来源"
+            data-surface="hand-source" aria-label={studyTerm("原手牌研究来源")}
           >
             <summary>原决策与研究笔记</summary>
             <div>
@@ -3370,7 +3371,7 @@ function ResearchPage() {
             className={`${s.notice}${fisherCompact ? (/研究档已写入|独立研究已保存|失败|错误|无法|不允许/.test(message) ? " hu-save-toast" : " hu-notice-offscreen") : ""}`}
             role="status"
           >
-            {message}
+            {studyTerm(message)}
           </div>
         )}
         {nodeError && !fisherCompact && (
@@ -3384,10 +3385,10 @@ function ResearchPage() {
         {(solution || research) && (
           <small
             className={fisherCompact ? "hu-sr-status" : undefined}
-            aria-label="研究位置保存状态"
+            data-surface="save-status" aria-label={studyTerm("研究位置保存状态")}
             aria-live="polite"
           >
-            {browseStatus}
+            {studyTerm(browseStatus)}
           </small>
         )}
         <div
@@ -3963,9 +3964,9 @@ function ResearchPage() {
                           referenceOnly ? (
                             <div className="hu-empty" role="note">
                               <strong>
-                                只有一个已解翻牌，跨翻牌聚合不可用。
+                                {studyText("singleFlopAggregateUnavailable")}
                               </strong>
-                              <p>可沿行动线读取这棵固定树的转牌和河牌报告。</p>
+                              <p>{studyText("followLineToRunouts")}</p>
                             </div>
                           ) : (
                             <Suspense
@@ -4030,7 +4031,7 @@ function ResearchPage() {
                       }
                       chance={
                         query?.node.kind === "chance" ? (
-                          <section className={s.chance} aria-label="合法公共牌">
+                          <section className={s.chance} data-surface="board-deals" aria-label={studyTerm("合法公共牌")}>
                             {query.node.chanceCards?.some(c => !c.probability) && (
                               <p className={s.muted}>— 缺少概率 · 0% 无法到达</p>
                             )}

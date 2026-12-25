@@ -104,9 +104,10 @@ export function researchService(
           ],
           lock: locks && compute && cpu?.lockSource
             ? {
-                street: "river",
+                street: "river", // v1 clients read this baseline; new clients use streets + preview.
+                streets: ["flop", "turn", "river"],
                 source:
-                  "managed river window, inspect node.lockReference first",
+                  "complete, budget-admitted managed postflop window; inspect node.lockReference and preview first",
                 referencePolicy: {
                   exact: "omit referencePolicy",
                   decoded:

@@ -60,19 +60,19 @@ dialog:has(.resident-tools) {
   width: 100%;
 }
 @media (max-width: 1450px) {
-  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-actions > small {
+  .hu-compact-bar[data-surface="resident-tools"] .hu-compact-actions > small {
     display: none !important;
   }
 }
 @media (max-width: 1190px) {
-  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-actions {
+  .hu-compact-bar[data-surface="resident-tools"] .hu-compact-actions {
     gap: 3px !important;
   }
-  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-actions button {
+  .hu-compact-bar[data-surface="resident-tools"] .hu-compact-actions button {
     padding-inline: 5px !important;
     font-size: 12px !important;
   }
-  .hu-compact-bar[aria-label="GPU 研究工具"] .hu-compact-identity span {
+  .hu-compact-bar[data-surface="resident-tools"] .hu-compact-identity span {
     display: none;
   }
 }

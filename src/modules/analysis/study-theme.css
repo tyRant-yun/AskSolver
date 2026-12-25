@@ -108,12 +108,11 @@
 .study-grid > section {
   overflow-x: auto;
 }
-.riverline-study [aria-label*="矩阵"] {
+.riverline-study [data-matrix-role] {
   max-width: 100%;
 }
-.riverline-study [aria-label="真实结果矩阵"],
-.riverline-study [aria-label="翻前全范围矩阵"],
-.riverline-study [aria-label$="范围矩阵"] {
+.riverline-study [data-matrix-role="strategy"],
+.riverline-study [data-matrix-role="range"] {
   width: 100%;
   min-width: 480px;
   max-width: none;
@@ -121,7 +120,7 @@
   grid-template-columns: repeat(13, minmax(34px, 1fr));
   gap: 3px;
 }
-.riverline-study [aria-label*="矩阵"] button {
+.riverline-study [data-matrix-role] button {
   background: var(--matrix-fill, #263442) !important;
   color: var(--matrix-ink, #fff) !important;
   border-color: #ffffff26 !important;
@@ -136,7 +135,7 @@
   align-items: center;
   justify-content: center;
 }
-.riverline-study [aria-label*="矩阵"] button span {
+.riverline-study [data-matrix-role] button span {
   padding: 1px 2px;
   background: #10161e88;
   color: inherit;
@@ -144,33 +143,33 @@
   line-height: 16px;
   white-space: nowrap;
 }
-.riverline-study [aria-label*="矩阵"] button small {
+.riverline-study [data-matrix-role] button small {
   color: inherit;
   background: #10161e88;
   font-size: 10px;
   line-height: 13px;
 }
-.riverline-study [aria-label*="矩阵"] button[aria-pressed="true"] {
+.riverline-study [data-matrix-role] button[aria-pressed="true"] {
   outline: 2px solid #d7ffef;
   outline-offset: 0;
   box-shadow: inset 0 0 0 2px #10161e;
 }
-.riverline-study [aria-label="矩阵色标"] {
+.riverline-study [data-surface="matrix-legend"] {
   font-size: 11px;
   color: var(--study-muted);
   margin: 5px 0;
 }
-.riverline-study [aria-label="具体组合明细"] {
+.riverline-study [data-surface="combo-details"] {
   background: var(--study-panel);
   border-color: var(--study-line);
   overflow: visible;
 }
-.riverline-study [aria-label="具体组合明细"] article {
+.riverline-study [data-surface="combo-details"] article {
   border-color: var(--study-line);
   color: var(--study-text);
 }
 .riverline-study
-  [aria-label="具体组合明细"]
+  [data-surface="combo-details"]
   article
   [class*="comboActions"]
   > div {
@@ -178,7 +177,7 @@
   border: 1px solid var(--study-line);
   border-radius: 4px;
 }
-.riverline-study [aria-label="具体组合明细"] article i,
+.riverline-study [data-surface="combo-details"] article i,
 .study-action-chip i,
 .study-combo-frequencies i {
   display: inline-block;
@@ -209,31 +208,31 @@
 .study-combo-frequencies b {
   margin-left: auto;
 }
-.riverline-study [aria-label="筛选统计"] {
+.riverline-study [data-surface="filter-stats"] {
   font-size: 11px;
   margin: 6px 0;
   color: var(--study-muted);
 }
-.riverline-study [aria-label="固定解研究工作台"] {
+.riverline-study [data-surface="fixed-workbench"] {
   color: var(--study-text);
   background: var(--study-panel);
   border-color: var(--study-line);
   margin-top: 8px;
 }
-.riverline-study [aria-label="固定解研究工作台"] > header {
+.riverline-study [data-surface="fixed-workbench"] > header {
   padding: 8px 16px;
 }
-.riverline-study [aria-label="固定解研究工作台"] > header p {
+.riverline-study [data-surface="fixed-workbench"] > header p {
   margin: 0;
   font-size: 11px;
 }
-.riverline-study [aria-label="固定解研究工作台"] > header h3 {
+.riverline-study [data-surface="fixed-workbench"] > header h3 {
   margin: 2px 0;
 }
-.riverline-study [aria-label="固定解研究工作台"] [role="tabpanel"] {
+.riverline-study [data-surface="fixed-workbench"] [role="tabpanel"] {
   padding: 12px 16px;
 }
-.riverline-study [aria-label="Hero行动EV图"] {
+.riverline-study [data-surface="hero-ev"] {
   background: var(--study-raised);
   color: var(--study-text);
   padding: 10px;
@@ -316,12 +315,12 @@
   background: #1b302c;
   border-left: 3px solid #8fe4c4;
 }
-.study-postflop > [aria-label="研究位置保存状态"] {
+.study-postflop > [data-surface="save-status"] {
   display: block;
   margin: 4px 0;
   font-size: 11px;
 }
-.study-postflop [aria-label="原决策与当前研究"] {
+.study-postflop [data-surface="decision-context"] {
   position: static;
   max-height: none;
   padding: 8px 12px;
@@ -329,10 +328,10 @@
   background: var(--study-panel);
   border-color: var(--study-line);
 }
-.study-postflop [aria-label="原决策与当前研究"] > p {
+.study-postflop [data-surface="decision-context"] > p {
   margin: 3px 0;
 }
-.study-postflop [aria-label="原手牌研究来源"] {
+.study-postflop [data-surface="hand-source"] {
   padding: 6px;
   margin: 6px 0;
   font-size: 11px;
@@ -542,12 +541,12 @@
   .study-hand-selection label {
     max-width: 100%;
   }
-  .riverline-study [aria-label="固定解研究工作台"] [role="tabpanel"] {
+  .riverline-study [data-surface="fixed-workbench"] [role="tabpanel"] {
     padding: 8px;
   }
 }
 /* Study keeps the same full-range data while using a denser chart layout. */
-.riverline-study [aria-label="双方范围权益与EV对比"] {
+.riverline-study [data-surface="range-comparison"] {
   background: var(--study-panel);
   color: var(--study-text);
   border-color: var(--study-line);

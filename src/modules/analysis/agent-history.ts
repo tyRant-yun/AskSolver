@@ -1,7 +1,7 @@
 import type { Exchange, Outcome } from "../../../contracts/research-agent";
 import type { SavedTurn } from "../../../contracts/research-notebook";
 import type { Decision } from "./AgentProposal";
-import { summarize } from "./notebook-client";
+import { historyContext, summarize } from "./notebook-client";
 
 export type Turn = {
   id: number;
@@ -86,19 +86,19 @@ export function restore(saved: SavedTurn, id: number): Turn {
 }
 
 export function history(turns: Turn[]) {
-  const all: Exchange[] = turns.flatMap(({ question, outcome, decision }) => {
-    if (!outcome) return [];
-    let action = "";
-    if (decision?.type === "job") {
-      const { jobId, status, studyId } = decision.task;
-      action = JSON.stringify({ jobId, status, studyId });
-    } else if (decision?.type === "closed") action = decision.text;
-    else if (outcome.proposal) action = "未确认，方案已放弃";
-    const context = action
-      ? (action + "\n" + outcome.context).slice(0, 3000)
-      : outcome.context;
-    return [{ question, answer: outcome.answer, context }];
-  });
+  const all: Exchange[] = turns.flatMap(
+    ({ question, selection, outcome, decision }) => {
+      if (!outcome) return [];
+      let action = "";
+      if (decision?.type === "job") {
+        const { jobId, status, studyId } = decision.task;
+        action = JSON.stringify({ jobId, status, studyId });
+      } else if (decision?.type === "closed") action = decision.text;
+      else if (outcome.proposal) action = "未确认，方案已放弃";
+      const context = historyContext(outcome.context, selection, action);
+      return [{ question, answer: outcome.answer, context }];
+    },
+  );
   return {
     history: all.slice(-8),
     digest: summarize(all.slice(0, -8)) || undefined,

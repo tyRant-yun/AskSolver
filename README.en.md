@@ -93,7 +93,7 @@ Your model provider may receive research data, questions and context. A temporar
 | :--- | :--- |
 | CPU | Two-player postflop; start on the flop, turn or river. Resource and archive mode depend on the study |
 | GPU Beta | Supported NVIDIA CUDA/NVML flop configurations: heads-up, no rake, equal effective stacks; FP32 default; refuse insufficient resources |
-| Node Lock | Reconstructible river window, using exact or explicitly accepted decoded references; constrained equilibrium or fixed-policy response |
+| Node Lock | v0.3.6 ships river windows. Current source adds [budgeted flop and turn CPU windows](docs/examples/postflop-window-lock.md) with complete verifiable continuations; this is not full-tree GPU retraining. |
 | Study archive | Strategy and reports depend on solved nodes, encoding, reach and stored coverage; missing data is not zero |
 | Current source | v0.3.6 expands the English preview, fixes language persistence and blank study setup, and opens the matching website; subsequent main changes and shipped artifacts are verified separately |
 

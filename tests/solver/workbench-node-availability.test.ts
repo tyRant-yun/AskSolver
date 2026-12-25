@@ -34,9 +34,9 @@ test("explain each real lock boundary; decoded references can enter but must sti
       true,
       false,
     ),
-    "river",
+    undefined,
   );
-  assert.equal(lockBlock({ ...river, kind: "terminal" }, true, false), "river");
+  assert.equal(lockBlock({ ...river, kind: "terminal" }, true, false), "decision");
   assert.equal(
     lockBlock(
       { ...river, study: { ...river.study, actions: ["check"] } },

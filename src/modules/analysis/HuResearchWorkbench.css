@@ -185,10 +185,10 @@
   background: #f3f8fb;
 }
 .hu-research-workbench .hu-center > .hu-node-status {
-  position: absolute;
-  z-index: 3;
-  top: 36px;
-  right: 8px;
+  flex: none;
+  max-height: 25%;
+  overflow: auto;
+  overflow-wrap: anywhere;
   max-width: calc(100% - 16px);
   margin: 0;
   padding: 5px 9px;
@@ -197,7 +197,6 @@
   background: var(--study-panel, #f3f8fb);
   color: var(--study-text, inherit);
   font-size: 12px;
-  pointer-events: none;
 }
 
 .hu-research-workbench .hu-metric {
@@ -223,8 +222,8 @@
   padding: 0 7px;
   overflow: hidden;
 }
-.hu-research-workbench .hu-main-matrix > div[aria-label="真实结果矩阵"],
-.hu-research-workbench .hu-range-grid > div[aria-label$="范围矩阵"] {
+.hu-research-workbench .hu-main-matrix > div[data-matrix-role="strategy"],
+.hu-research-workbench .hu-range-grid > div[data-matrix-role="range"] {
   flex: 1;
   min-height: 0;
   display: grid;
@@ -234,8 +233,8 @@
   margin: 0;
   background: #fbfdfe;
 }
-.hu-research-workbench .hu-main-matrix > div[aria-label="真实结果矩阵"] button,
-.hu-research-workbench .hu-range-grid > div[aria-label$="范围矩阵"] button {
+.hu-research-workbench .hu-main-matrix > div[data-matrix-role="strategy"] button,
+.hu-research-workbench .hu-range-grid > div[data-matrix-role="range"] button {
   min-height: 0 !important;
   text-align: left;
   display: flex;
@@ -249,21 +248,21 @@
 }
 .hu-research-workbench
   .hu-main-matrix
-  > div[aria-label="真实结果矩阵"]
+  > div[data-matrix-role="strategy"]
   button:not([style*="background"]),
 .hu-research-workbench
   .hu-range-grid
-  > div[aria-label$="范围矩阵"]
+  > div[data-matrix-role="range"]
   button:not([style*="background"]) {
   background: repeating-linear-gradient(135deg, #fbfdfe 0 5px, #f5f9fa 5px 9px);
   color: #8197a5;
 }
 .hu-research-workbench
   .hu-main-matrix
-  > div[aria-label="真实结果矩阵"]
+  > div[data-matrix-role="strategy"]
   button
   small,
-.hu-research-workbench .hu-range-grid > div[aria-label$="范围矩阵"] button small {
+.hu-research-workbench .hu-range-grid > div[data-matrix-role="range"] button small {
   font-size: 0.78em;
 }
 .hu-research-workbench .hu-main-matrix > p,
@@ -540,7 +539,7 @@
 }
 .riverline-study.riverline-hu-product
   .study-postflop
-  [aria-label="研究位置保存状态"] {
+  [data-surface="save-status"] {
   margin: 2px 0;
   padding: 2px 5px;
   font-size: 11px;
@@ -561,17 +560,17 @@
 .riverline-hu-product
   .hu-research-workbench
   .hu-main-matrix
-  > div[aria-label="真实结果矩阵"],
+  > div[data-matrix-role="strategy"],
 .riverline-hu-product
   .hu-research-workbench
   .hu-range-grid
-  > div[aria-label$="范围矩阵"] {
+  > div[data-matrix-role="range"] {
   min-width: 0 !important;
   margin: 0;
   gap: 1px;
   grid-template-columns: repeat(13, minmax(0, 1fr));
 }
-.riverline-hu-product .hu-research-workbench [aria-label="矩阵色标"] {
+.riverline-hu-product .hu-research-workbench [data-surface="matrix-legend"] {
   display: block;
   flex: none;
   white-space: nowrap;
@@ -582,13 +581,13 @@
 }
 .riverline-hu-product
   .hu-research-workbench
-  [aria-label$="范围矩阵"]
-  + [aria-label="矩阵色标"] {
+  [data-matrix-role="range"]
+  + [data-surface="matrix-legend"] {
   display: none;
 }
 .riverline-study.riverline-hu-product
   .hu-research-workbench
-  [aria-label$="矩阵"]
+  [data-matrix-role]
   button {
   background: var(
     --matrix-fill,
@@ -599,8 +598,8 @@
   aspect-ratio: auto !important;
   line-height: 1 !important;
 }
-.riverline-hu-product .hu-research-workbench [aria-label$="矩阵"] button span,
-.riverline-hu-product .hu-research-workbench [aria-label$="矩阵"] button small {
+.riverline-hu-product .hu-research-workbench [data-matrix-role] button span,
+.riverline-hu-product .hu-research-workbench [data-matrix-role] button small {
   background: #ffffffb0 !important;
   color: #294353 !important;
   padding: 0 2px !important;
@@ -609,7 +608,7 @@
 }
 .riverline-hu-product
   .hu-research-workbench
-  [aria-label$="矩阵"]
+  [data-matrix-role]
   button[aria-pressed="true"] {
   outline: 1px solid #32668f;
   outline-offset: -1px;
@@ -618,14 +617,14 @@
 .riverline-hu-product
   .hu-research-workbench
   .hu-range-grid
-  [aria-label$="范围矩阵"]
+  [data-matrix-role="range"]
   button {
   font-size: clamp(7px, 0.57vw, 11px) !important;
 }
 .riverline-hu-product
   .hu-research-workbench
   .hu-range-grid
-  [aria-label$="范围矩阵"]
+  [data-matrix-role="range"]
   button
   small {
   font-size: 0.78em !important;
@@ -1933,4 +1932,29 @@
   border-top: 1px solid var(--hu-soft-line,#d7e2e9);
   color: var(--hu-inactive-ink,#536c7d);
   font-size: 10px;
+}
+
+/* Keep the bottom of the scrollable inspector reachable beside the default assistant launcher. */
+@media (min-width: 1000px) and (max-height: 860px) {
+  body:has(.rl-tutor[data-open="false"]) .hu-research-workbench .hu-right {
+    margin-block-end: 64px !important;
+  }
+}
+
+/* Preserve the matrix's usable area, including when the assistant is docked.
+   Full view navigation stays together; a constrained toolbar can use a
+   second row for its controls instead of clipping actions at the right edge. */
+.riverline-study .hu-research-workbench .hu-center {
+  container: matrix-panel / inline-size;
+}
+@container matrix-panel (max-width: 900px) {
+  .riverline-study .hu-center > .hu-view-toolbar {
+    flex-wrap: wrap !important;
+    height: auto !important;
+  }
+  .riverline-study .hu-center > .hu-view-toolbar:has([data-hu-view="ev"]):has(.hu-matrix-metric)::before {
+    content: "";
+    flex: 0 0 100%;
+    order: 0;
+  }
 }

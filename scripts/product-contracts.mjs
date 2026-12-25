@@ -27,6 +27,8 @@ export const contracts = {
       "after freeze: publish only the selected encoding, keep RLP, distinguish open failure from encode failure",
     "tests/solver/cpu-timing-contract.test.mjs":
       "CPU bridge distinguishes native freeze from save and preserves measured timing fields",
+    "desktop/test-release-lifecycle-gate.mjs":
+      "signed after-use gate requires full candidate identity, rendered Practice, old study and two immutable cold restarts",
     "desktop/test-release-delta-gate.mjs":
       "release gate: signed adjacent assets, omitted/single/altered and no-gain cases",
     "tests/solver/source-license.test.mjs":
