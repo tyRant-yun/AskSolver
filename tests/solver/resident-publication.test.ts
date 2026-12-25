@@ -88,3 +88,12 @@ test("mainline keeps signed v0.3.4 recovery files readable without whitelisting 
   assert(!canReadPolicy(ro,"f".repeat(64)));
   assert(!canReadPolicy({buildSha256:ro.buildSha256},producer));
 });
+
+
+test("new pinned mainline reads exact signed 0.3.7 GPU RLP producer only",()=>{
+  const producer="b5d5a459ca0b4deaf1f50a967b0ab5ef3f8e05fc0a3ce85152b45fb21dd16ae4";
+  const ro={buildSha256:"a".repeat(64),sourceCommit:mainlineWorkerSource};
+  assert(canReadPolicy(ro,producer));
+  assert(!canReadPolicy(ro,producer.slice(0,-1)+"5"));
+  assert(!canReadPolicy({buildSha256:ro.buildSha256},producer));
+});
