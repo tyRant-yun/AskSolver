@@ -1152,7 +1152,7 @@ async function nativeQuote(install:Installation,lib:FullLibrary,plan:Frozen,inpu
   return {t,q,admitted,archiveLimit,vramSupported:measurement.supported,view:{supported:measurement.supported&&gpuResourcesFit(resources)&&archiveLimit>0,nodes:admitted.publicNodes,archiveBytes:b.archiveEstimateBytes, vram:measurement.vram,
     precision:precisionFromReceipt(plan.algorithm,admitted),handSharing:!!admitted.trainingLayout?.riverHandMapping,
     layoutSavedMiB:(admitted.layoutSelection?.netBytesSaved??0)/MiB,resources,targetIntent:intent,
-    nativeHostAdmission:{phase:"preflight" as const,plannedEncoderWorkers:b.encoderWorkers,serialFloorBytes:b.reopenHostEstimateBytes,physicalAvailableBytes:q.hostAvailable.ram,commitAvailableBytes:q.hostAvailable.commit,effectiveAvailableBytes:Math.min(q.hostAvailable.ram,q.hostAvailable.commit)}}};
+    nativeHostAdmission:{phase:"preflight" as const,plannedEncoderWorkers:b.encoderWorkers,plannedHostRequirementBytes:b.reopenHostEstimateBytes,physicalAvailableBytes:q.hostAvailable.ram,commitAvailableBytes:q.hostAvailable.commit,effectiveAvailableBytes:Math.min(q.hostAvailable.ram,q.hostAvailable.commit)}}};
 }
 type PolicyNativeReceipt=Extract<NativeReceipt,{pipeline:"gpu-native-frozen-policy/1"}>;
 const policyLeaseJournal=z.strictObject({sourceIdentity:z.strictObject({dev:z.string(),ino:z.string(),size:z.string(),mtimeNs:z.string()}),leaseSha256:digest});

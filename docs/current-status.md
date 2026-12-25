@@ -61,3 +61,7 @@ Core PR #53 merged at `1341c936a808b13ddab8c2ec10dd60142955f555`, tree `d71aaff5
 
 ### Lightweight chance-navigation follow-up (unreleased source)
 Core PR #54 merged at 6ae58a2194522b48e9a3520bed7b927476239011, tree 89b361015b67e8593c1b1aa0f26ef05bcbf93f91. The CPU, resident and shared Study pins now select that exact commit; source SHA-256 bca0f1c3d902d46845c108f5a8e0d4205e8c2649f5c1200f95181b0625b0b3df covers 112 tracked source files. This extends the #53 performance candidate, not the historical 0.3.8 release. The chance-menu/1 reader protocol provides legal ordered cards and exact probabilities from parent reach without reading child strategy/EV/EQ; legacy readers negotiate the full-report fallback. Explicit chance reports continue to provide complete EV/EQ/strategy evidence. Source and host-only capability validation are not real GPU or signed lifecycle acceptance.
+
+### Unreleased policy-only cutover candidate
+
+The new creation policy and capability gates are specified in [policy-production-cutover.md](policy-production-cutover.md). The previous release remains historical; this candidate must not be described as shipped. Node Lock reference support, measured installed hardware paths, agent integration and publication gates remain prerequisites.

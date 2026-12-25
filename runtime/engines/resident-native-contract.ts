@@ -38,6 +38,13 @@ export function assertNativeProducer(s:NativeReceipt,intent:z.infer<typeof stora
   const policy=intent.profile==="policy-lossless-1";
   if(policy!==(s.pipeline==="gpu-native-frozen-policy/1")||!isDeepStrictEqual(s.targetIntent,intent)||
      (policy&&(s.frozenSource.backend!=="gpu"||s.frozenSource.encoding!=="research-gpu-packed-native/1")))throw Error("CUDA_STORAGE_TARGET_BINDING");
+  if(s.pipeline==="gpu-native-frozen-policy/1"){
+    // A profile label alone cannot establish that no value planes were built.
+    const p=z.object({profile:z.literal("policy-lossless-1"),mode:z.literal("compact"),valueEvaluationBytes:z.literal(0),encoderWorkers:positive}).parse(s.plan);
+    const t=z.object({encoder_workers:positive}).parse(s.saveTimings);
+    const verification=z.object({sourcePolicyShaComputed:z.literal(true),sourceBankShaAuthenticated:z.literal(true),frozenRawAndLogicalAuthenticated:z.literal(true)}).parse(s.writerVerification);
+    if(p.encoderWorkers!==t.encoder_workers||!verification.frozenRawAndLogicalAuthenticated)throw Error("CUDA_STORAGE_TARGET_BINDING");
+  }
   if(s.pipeline==="gpu-native-frozen-s3/1"&&s.encoderAdmission){
     const p=z.object({encoderWorkers:positive,reopenHostEstimateBytes:positive}).parse(s.plan),t=z.object({encoder_workers:positive.optional()}).parse(s.saveTimings);
     if(p.encoderWorkers!==s.encoderAdmission.encoderWorkers||(s.mode!=="full"?t.encoder_workers!==p.encoderWorkers:t.encoder_workers!==undefined&&t.encoder_workers!==p.encoderWorkers)||
