@@ -38,7 +38,7 @@ import {
   AgentResponseError,
   confirmAgent,
   rejectAgent,
-  recoverableAgent, cancelAgentAttempt,
+  recoverableAgent, recoverableConversations, cancelAgentAttempt,
   type Display,
 } from "./agent-client";
 import { AgentProposal, JobProgress } from "./AgentProposal";
@@ -152,6 +152,9 @@ export function AgentThread({
   const [turns, setTurns] = useState<Turn[]>([]);
   const [recoverable,setRecoverable]=useState<RecoverableTurn[]>([]);
   const [continuing,setContinuing]=useState<string>();
+  const [discovered,setDiscovered]=useState<RecoverableTurn[]>([]);
+  const [discoveryStatus,setDiscoveryStatus]=useState("");
+  const discoverySequence=useRef(0);
   const attemptRef=useRef<import("../../../contracts/research-harness").TurnAttempt|undefined>(undefined);
   const [nodeOnly, showNode] = useState(false);
   const scope = notebookScope(config);
@@ -253,6 +256,23 @@ export function AgentThread({
     let valid=true; void refreshRecovery(chatId).then(rows=>{if(valid)setRecoverable(rows);});
     return ()=>{valid=false;};
   },[active,chatId,selected?.id,reasoningKey,override,scope,config.key,config.researchBudget,busy,latest?.attempt?.state]);
+  useEffect(()=>{discoverySequence.current++;setDiscovered([]);setDiscoveryStatus("");},[scope,reasoningKey,override,config.key,config.researchBudget,managing]);
+  async function discoverRecovery(){
+    const n=++discoverySequence.current;setDiscovered([]);setDiscoveryStatus(coachText("正在查找…","Finding unfinished analyses…"));
+    try{
+      const rows=await recoverableConversations({...effectiveConfig,model:model.trim(),key:key.trim(),endpoint:config.endpoint?.trim()});
+      if(n!==discoverySequence.current)return;
+      setDiscovered(rows.filter(r=>!book?.chats.some(c=>c.id===r.attempt.conversation)));
+      setDiscoveryStatus(rows.some(r=>!book?.chats.some(c=>c.id===r.attempt.conversation))?"":coachText("没有未列出的待续问题。","No unlisted unfinished analyses."));
+    } catch{if(n===discoverySequence.current)setDiscoveryStatus(coachText("无法查找待续问题；请检查研究助手连接。","Could not find unfinished analyses; check the assistant connection."));}
+  }
+  function openDiscovered(row:RecoverableTurn){
+    if(!book||storageError||busy||book.chats.length>=80)return;
+    const id=row.attempt.conversation;
+    const chat=book.chats.find(c=>c.id===id)??{id,title:row.question.slice(0,60),turns:[],updated:Date.now()};
+    notebook.change(data=>data.chats.some(c=>c.id===id)?data:{...data,chats:[chat,...data.chats]});
+    select(chat);
+  }
   const ready =
     !!destination &&
     !transportRequired &&
@@ -639,6 +659,21 @@ export function AgentThread({
           {sharing ? aiUi("停止共享") : aiUi("共享当前视图")}
         </button>
       </div>
+      {managing && (
+        <section className="rl-agent-recovery" aria-label={coachText("查找待续问题","Find unfinished analyses")}>
+          <button type="button" disabled={!book||!!storageError||!destination||busy} onClick={()=>void discoverRecovery()}>
+            {coachText("查找其他未完成对话","Find other unfinished conversations")}
+          </button>
+          {discoveryStatus&&<small role="status">{discoveryStatus}</small>}
+          {discovered.slice(0,6).map(row=><div className="rl-answer-support" key={row.attempt.attempt} data-discovered-recovery>
+            <div>{row.question}</div>
+            {row.attempt.frozenIdentity&&<small><CardText text={row.attempt.frozenIdentity.board.join("")}/> · {row.attempt.frozenIdentity.seat===0?"OOP":"IP"}</small>}
+            <button type="button" disabled={!book||book.chats.length>=80||busy} onClick={()=>openDiscovered(row)}>
+              {coachText("打开待续对话","Open unfinished conversation")}
+            </button>
+          </div>)}
+        </section>
+      )}
       {managing && (
         <AgentNotebook
           key={book ? "loaded" : "loading"}

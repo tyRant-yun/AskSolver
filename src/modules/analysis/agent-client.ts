@@ -94,6 +94,9 @@ async function control(input: unknown) {
 export async function recoverableAgent(conversation:string,config:AgentConfig){
   return recoverableTurn.array().max(32).parse(await control({action:"recoverable-turns",conversation,config}));
 }
+export async function recoverableConversations(config:AgentConfig){
+  return recoverableTurn.array().max(32).parse(await control({action:"recoverable-conversations",config}));
+}
 export async function cancelAgentAttempt(conversation:string,turn:string,attempt:string){
   return control({action:"cancel-turn",conversation,turn,attempt});
 }
