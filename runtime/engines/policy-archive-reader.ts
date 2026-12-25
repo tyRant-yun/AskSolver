@@ -6,6 +6,8 @@ import {
   studyMeta,
   studyNode,
   studyRange,
+  studyChanceMenu,
+  legacyChanceMenu,
 } from "../../contracts/solver/offline-study.ts";
 import { StudyReader, OfflineReaderDeadline } from "./offline-study-reader.ts";
 
@@ -203,6 +205,9 @@ export class PolicyArchiveReader {
     await reader?.close();
   }
   private requestStrategy<T>(schema:z.ZodType<T>,req:Parameters<StudyReader["request"]>[1]){
+    return this.withStrategy(reader => reader.request(schema,req));
+  }
+  private withStrategy<T>(read:(reader:StudyReader)=>Promise<T>){
     const result=this.strategyTail.then(async()=>{
       clearTimeout(this.strategyIdle);this.check();
       if(!this.strategy?.available()){
@@ -211,7 +216,7 @@ export class PolicyArchiveReader {
         this.strategy=new StudyReader(this.host,this.entry,this.deadlineMs,"lazy-strategy");
         await this.strategy.start();
       }
-      const value=await this.strategy.request(schema,req);
+      const value=await read(this.strategy);
       this.check();
       this.strategyIdle=setTimeout(()=>void this.releaseStrategy(),20_000);
       this.strategyIdle.unref();
@@ -245,6 +250,20 @@ export class PolicyArchiveReader {
     this.check();
     return r;
   }
+  async chanceMenu(path: Path) {
+    const snapshot = [...path];
+    const r = studyChanceMenu.parse(await this.withStrategy(reader => reader.chanceMenu(snapshot,async()=>{
+      const old = await reader.request(chanceSchema,{op:"chance",path:snapshot});
+      this.validateChance(old,snapshot);
+      return legacyChanceMenu(old);
+    })));
+    if (r.gameId !== this.meta.gameId ||
+        JSON.stringify(r.path) !== JSON.stringify(snapshot) ||
+        JSON.stringify(r.board) !== JSON.stringify([...this.meta.game.board,...snapshot.filter(s=>typeof s==="string")]))
+      invalid();
+    this.check();
+    return r;
+  }
   async chance(path: Path) {
     this.check();
     const snapshot = [...path];
@@ -252,6 +271,10 @@ export class PolicyArchiveReader {
       op: "chance",
       path: snapshot,
     });
+    this.validateChance(r,snapshot);
+    return r;
+  }
+  private validateChance(r:z.infer<typeof chanceSchema>,snapshot:Path){
     exactPath(r.node, this.meta, snapshot);
     deferred(r.node);
     if (
@@ -270,7 +293,6 @@ export class PolicyArchiveReader {
     )
       invalid();
     this.check();
-    return r;
   }
   async verify() {
     this.check();

@@ -56,7 +56,14 @@ export class StudyStream {
     return this.project((host, entry) =>
       readStudyEvBreakdown(host, entry, path, seat, signal));
   }
+  chanceMenu(path: (string|number)[]) {
+    const snapshot = [...path];
+    return this.read(reader => reader.chanceMenu(snapshot));
+  }
   request<T>(schema: z.ZodType<T>, q: Parameters<StudyReader["request"]>[1]) {
+    return this.read(reader => reader.request(schema,q));
+  }
+  private read<T>(read: (reader: StudyReader)=>Promise<T>) {
     const result = this.tail.then(async () => {
       clearTimeout(this.timer);
       if (!this.available()) throw Error("Study unavailable");
@@ -66,7 +73,7 @@ export class StudyStream {
         this.reader = new StudyReader(this.host, this.entry,this.deadlineMs);
         await this.reader.start();
       }
-      const value = await this.reader.request(schema, q);
+      const value = await read(this.reader);
       if (!this.available()) throw Error("Study changed");
       this.timer = setTimeout(() => void this.release(), 20000);
       this.timer.unref();

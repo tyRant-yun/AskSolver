@@ -12,6 +12,7 @@ const studyId = "a".repeat(64),
   gameId = "b".repeat(64),
   board = ["9c", "6s", "2d"];
 const key = (path: StudyNode["path"]) => JSON.stringify(path);
+const cards=[..."23456789TJQKA"].flatMap(r=>[..."cdhs"].map(s=>r+s)).filter(c=>!board.includes(c));
 function fixture(stack: number | undefined = 10000) {
   const nodes = new Map<string, StudyNode>();
   function add(
@@ -68,7 +69,7 @@ function fixture(stack: number | undefined = 10000) {
       const node = nodes.get(key(q.path));
       assert.ok(node, key(q.path));
       if (q.op === "chance")
-        return { node, cards: [{ card: "Ts", probability: 1 }] };
+        return { node, cards: cards.map(card=>({card,probability:card==="Ts"?1:0})) };
       return node;
     },
     available: () => true,
@@ -156,11 +157,11 @@ test("physical deal walk is one traversal, resets street commitments, and all-in
   assert.equal(fold.remainingStacksBb, null);
   assert.equal(fold.callCostBb, null);
   assert.deepEqual(fold.actions, []);
-  const ui = await navigateOfflinePosition(f.book, "1.1.0.1");
+  const ui = await navigateOfflinePosition(f.book, `1.1.${cards.indexOf("Ts")}.1`);
   assert.deepEqual(ui.investedBb, turn.streetCommitmentsBb);
   assert.deepEqual(ui.stacksBb, turn.remainingStacksBb);
   await assert.rejects(
-    () => navigateOfflinePosition(f.book, [1, 1, "8d"]),
+    () => navigateOfflinePosition(f.book, [1, 1, "9c"]),
     /INVALID_PATH/,
   );
 });

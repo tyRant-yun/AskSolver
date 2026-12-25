@@ -76,3 +76,13 @@ npm start
 运行 `node --import tsx --test tests/local/offline-study.test.ts`。
 该测试需要真实档案，缺少配置会失败。它打开普通产品服务，检查坏摘要、
 行动与发牌、五张牌双席范围、逐手动作收益、真实零值与空值、关闭和重开。
+
+### 发牌导航与跨牌面报告（chance-menu/1）
+
+普通工作台发牌选择及路径索引仅需要父节点的物理候选牌/条件发牌概率，
+不应为选择一张河牌重放全部 48 个子节点。Core JSONL `meta` 响应的
+`readerProtocol: "chance-menu/1"` 表示支持独立 `chance-menu` 请求；
+旧 reader 不宣告时继续走原有 `chance` 路径。此声明来自受信 reader，
+不是写入存档的格式升级，已保存的 Full / Standard / Compact / policy 档无需转换。
+返回值校验父局面、实体牌顺序、概率守恒以及不可达状态，仅适用于导航，不含 EV/EQ。
+显式 `report=chance` 保留原有完整跨牌面分析合同。

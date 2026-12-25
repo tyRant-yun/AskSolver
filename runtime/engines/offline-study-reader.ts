@@ -4,7 +4,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { studyDigest } from "../../contracts/solver/offline-study.ts";
+import { studyDigest, studyChance, studyChanceMenu, legacyChanceMenu, type StudyChanceMenu } from "../../contracts/solver/offline-study.ts";
 
 const absolute = z.string().refine(isAbsolute);
 const settings = z
@@ -29,7 +29,7 @@ const settings = z
 type Settings = z.infer<typeof settings>;
 type Entry = Settings["archives"][number];
 
-const limits = { node: 24, chance: 4, range: 2 };
+const limits = { node: 24, chance: 4, "chance-menu": 12, range: 2 };
 type Cached<T = unknown> = { line: string; schema: z.ZodType<T>; value: T };
 
 function stamp(file: string) {
@@ -66,9 +66,11 @@ export class StudyReader {
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
   private stderrTail = "";
+  private readerProtocol?: boolean;
   private readonly recent: Record<keyof typeof limits, Cached[]> = {
     node: [],
     chance: [],
+    "chance-menu": [],
     range: [],
   };
 
@@ -205,11 +207,20 @@ export class StudyReader {
     }
   }
 
+  async chanceMenu(path: (string | number)[], legacy?:()=>Promise<StudyChanceMenu>) {
+    const snapshot = [...path];
+    if (this.readerProtocol === undefined)
+      await this.request(z.object({ readerProtocol: z.string().optional() }), {op:"meta"});
+    return this.readerProtocol
+      ? this.request(studyChanceMenu,{op:"chance-menu",path:snapshot})
+      : legacy ? legacy() : legacyChanceMenu(await this.request(studyChance,{op:"chance",path:snapshot}));
+  }
+
   request<T>(
     schema: z.ZodType<T>,
     request:
       | {
-          op: "node" | "range" | "meta" | "chance" | "metric-range" | "verify";
+          op: "node" | "range" | "meta" | "chance" | "chance-menu" | "metric-range" | "verify";
           path?: (string | number)[];
           seat?: 0 | 1;
         }
@@ -223,7 +234,7 @@ export class StudyReader {
     // Snapshot the full physical path and seat before entering the serial queue.
     const op = request.op;
     const kind =
-      op === "node" || op === "chance" || op === "range" ? op : undefined;
+      op === "node" || op === "chance" || op === "chance-menu" || op === "range" ? op : undefined;
     const line = JSON.stringify(request, Object.keys(request).sort());
     const result = this.pending.then(async () => {
       if (this.closed) throw Error("Offline study closed");
@@ -244,7 +255,10 @@ export class StudyReader {
         }
       }
       this.child.stdin.write(line + "\n");
-      const value = schema.parse(await this.receive());
+      const raw = await this.receive();
+      if (op === "meta")
+        this.readerProtocol = z.object({readerProtocol:z.literal("chance-menu/1")}).safeParse(raw).success;
+      const value = schema.parse(raw);
       if (kind && !this.closed) {
         const entries = this.recent[kind];
         entries.push({ line, schema, value: structuredClone(value) });

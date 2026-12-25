@@ -6,6 +6,8 @@ import { projectLedgerFacts } from "./study-ledger.ts";
 import {
   lockReference,
   studyChance,
+  studyChanceMenu,
+  legacyChanceMenu,
   studyCombo,
   studyMeta,
   studyNode,
@@ -39,7 +41,7 @@ import {
   readdirSync,
 } from "node:fs";
 import { dirname, join } from "node:path";
-type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available">;
+type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available"> & Partial<Pick<StudyReader,"chanceMenu">>;
 type Book = {
   trial?: boolean;
   recycleMarker?: string;
@@ -140,6 +142,18 @@ async function readChanceReport(book: Book, node: StudyNode) {
   };
 }
 
+async function readChanceMenu(book: Book, path: StudyNode["path"]) {
+  const reader = book.reader;
+  const result = studyChanceMenu.parse(reader.chanceMenu
+    ? await reader.chanceMenu(path)
+    : legacyChanceMenu(await reader.request(studyChance,{op:"chance",path})));
+  if (result.gameId !== book.meta.gameId ||
+      JSON.stringify(result.path) !== JSON.stringify(path) ||
+      JSON.stringify(result.board) !== JSON.stringify([...book.meta.game.board,...path.filter(s=>typeof s==="string")]))
+    throw fault("OFFLINE_ARCHIVE_INVALID");
+  return result;
+}
+
 async function menu(
   book: Book,
   node: StudyNode,
@@ -156,11 +170,8 @@ async function menu(
         item.action = "AllIn(" + item.sizeCbb + ")";
       return item;
     });
-  const result = await book.reader.request(studyChance, {
-    op: "chance",
-    path: node.path,
-  });
-  assertNode(result.node, book.meta, node.path);
+  const result = await readChanceMenu(book,node.path);
+  if (result.absoluteReach !== node.absoluteReach) throw fault("OFFLINE_ARCHIVE_INVALID");
   return result.cards.map(({ card, probability }, index) => ({
     card,
     index,
@@ -616,8 +627,7 @@ export class OfflineStudies {
       if (typeof step === "number") result.push(step);
       else {
         const prefix = path.slice(0, result.length);
-        const response = await book.reader.request(studyChance, {op:"chance",path:prefix});
-        assertNode(response.node,book.meta,prefix);
+        const response = await readChanceMenu(book,prefix);
         const index=response.cards.findIndex(c => c.card === step);
         if(index<0) throw fault("INVALID_PATH");
         result.push(index);
