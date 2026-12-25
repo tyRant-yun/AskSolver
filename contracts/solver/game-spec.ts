@@ -5,14 +5,14 @@ export const minimumBetCbb = 100;
 export const gameRules = {
   compact: {
     id: "nlhe-explicit-menu/1",
-    verifiedWorkerSource: "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5",
+    verifiedWorkerSource: "d3d7830221c168f8500e548cf7599d80393da78f",
     minBetCbb: minimumBetCbb,
     allIn: "explicit-menu-only",
   },
   resident: {
     id: "nlhe-resident-spr-jam/1",
     // Re-verified on the storage candidate: game.py and src/cpu legal action sources are unchanged; small legal-action tests pass.
-    verifiedWorkerSource: "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5",
+    verifiedWorkerSource: "d3d7830221c168f8500e548cf7599d80393da78f",
     minBetCbb: minimumBetCbb,
     allIn: "implicit-after-call-spr-1.5",
     explicitJam: "seat-street-menu-regardless-of-ordinary-cap",
