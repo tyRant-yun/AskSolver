@@ -124,21 +124,23 @@ try{
   if(error)throw error;
   return events;
  }
- let conversation="";
- const ids=["H01","H03","H06","H09","H10","H12","H16","H17","H02"];
+ let conversation="",expectedStored=0;
+ const ids=["H01","H03","H06","H09","H10","H04","H16","H17","H02"];
  for(let i=0;i<ids.length;i++){
   scriptTurn=i+1;phase=0;recover=false;
   expectedStudy=i<3?policy:i<6?full:policy;
-  if(i===0||i===3||i===6)await open(expectedStudy,i);
+  if(i===0||i===3||i===6)await open(expectedStudy,expectedStored);
   const events=await capture(async()=>{
-   await page.locator("#rl-research-assistant textarea").last().fill(question(ids[i]));
+   await page.locator("#rl-research-assistant textarea").last().fill(question(ids[i])+" 请比较当前节点这两类完整范围（翻牌前门花与后门花在转牌形成直听）。");
    await page.locator(".rl-send .rl-tutor-primary").click();
   });
   const a=turnAttempt.parse(events.filter((e:any)=>e.type==="attempt").at(-1)?.attempt);
   if(!conversation)conversation=a.conversation;else assert.equal(a.conversation,conversation);
   assert.equal(a.frozenIdentity?.studyId,expectedStudy);
   const ev=events.filter((e:any)=>e.type==="coach-evidence").map((e:any)=>coachEvidenceEvent.parse(e));
-  assert.ok(ev.length>0);for(const e of ev){assert.equal(e.ref.identity.studyId,expectedStudy);assert.ok(a.coverage.verified.includes(e.ref.receiptSha256));}
+  assert.ok(ev.length>0);for(const e of ev){assert.equal(e.ref.identity.studyId,expectedStudy);assert.ok(a.coverage.verified.includes(e.ref.receiptSha256));assert.equal(e.data.proof.projection,"incomplete");}
+  assert.equal(a.state,"partial","explicit complete-range comparison over sparse support must remain partial");
+  if(events.some((x:any)=>x.type==="done"))expectedStored++;
   const newest=rows.last();await newest.waitFor();const card=newest.locator("[data-coach-evidence]").last();await card.waitFor();
   assert.equal(await card.getAttribute("data-source-rendered"),"false");
   if(i===0||i===3||i===6){
@@ -156,9 +158,10 @@ try{
    recover=true;
    const contEvents=await capture(async()=>{await page.locator("[data-recoverable-turn]").last().getByRole("button",{name:"继续",exact:true}).click();});
    const b=turnAttempt.parse(contEvents.filter((e:any)=>e.type==="attempt").at(-1)?.attempt);
-   assert.equal(b.parentAttempt,a.attempt);assert.equal(b.conversation,conversation);assert.equal(b.state,"complete");
+   assert.equal(b.parentAttempt,a.attempt);assert.equal(b.conversation,conversation);assert.equal(b.state,"partial","continuation cannot fix missing legal support");
+   if(contEvents.some((x:any)=>x.type==="done"))expectedStored++;
    await screenshot(page,"continued.png");
-  }else assert.equal(a.state,"complete");
+  }
   report.rounds.push({id:ids[i],study:expectedStudy,attempt:a,cardText:originalCardText,conversation});
   if(i===8)await screenshot(page,"conversation-last.png");
  }
