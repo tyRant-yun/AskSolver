@@ -115,8 +115,7 @@
     }
     &
       :is(input, select, button):not(
-        [aria-label^="OOP "],
-        [aria-label^="IP "]
+        [data-range-cell]
       ) {
       border-color: var(--hu-soft-line) !important;
     }
@@ -143,7 +142,7 @@
     & .study-editor-body {
       gap: 10px;
     }
-    & .study-range-edit-grid > [aria-label$="牌类"] {
+    & .study-range-edit-grid > [data-surface="range-classes"] {
       gap: 2px !important;
       & button {
         border: 0 !important;
@@ -257,10 +256,10 @@
     & .hu-main-matrix {
       padding: 6px;
     }
-    & .hu-main-matrix > [aria-label="真实结果矩阵"] {
+    & .hu-main-matrix > [data-matrix-role="strategy"] {
       background: var(--study-panel) !important;
     }
-    & .hu-main-matrix > [aria-label="真实结果矩阵"] {
+    & .hu-main-matrix > [data-matrix-role="strategy"] {
       gap: 2px !important;
       & button {
         border-radius: 4px !important;
@@ -365,7 +364,7 @@
     }
     &
       .hu-main-matrix
-      > [aria-label="真实结果矩阵"][data-matrix-metric="strategy"]
+      > [data-matrix-role="strategy"][data-matrix-metric="strategy"]
       button {
       align-items: center !important;
       justify-content: center !important;
@@ -411,12 +410,12 @@
         color: var(--hu-focus);
       }
     }
-    & .hu-inspector table[aria-label*="逐行动"] :is(th, td) {
+    & .hu-inspector table[data-surface="combo-actions"] :is(th, td) {
       font-size: 12px;
       padding: 6px 4px;
       white-space: normal;
     }
-    & .hu-inspector table[aria-label*="逐行动"] :is(th, td):not(:first-child) {
+    & .hu-inspector table[data-surface="combo-actions"] :is(th, td):not(:first-child) {
       text-align: right;
       white-space: nowrap;
     }
@@ -424,11 +423,11 @@
 }
 
 .riverline-study.riverline-hu-product[data-hu-visual][data-hu-skin] {
-  & .study-drawer[aria-label="打开研究面板"] {
+  & .study-drawer[data-surface="study-library"] {
     & header {
       border-bottom: 0 !important;
     }
-    & section[aria-label="预计算固定参考"] {
+    & section[data-surface="starter-reference"] {
       display: grid;
       grid-template-columns: 1fr auto;
       gap: 9px;
@@ -483,7 +482,7 @@
         margin-top: 3px;
         padding: 5px 7px;
       }
-      & .hu-inspector table[aria-label*="逐行动"] :is(th, td) {
+      & .hu-inspector table[data-surface="combo-actions"] :is(th, td) {
         padding: 4px 3px;
       }
     }

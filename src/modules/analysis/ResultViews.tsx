@@ -97,6 +97,7 @@ export function ResultMatrix({
   previewHand,
   showNumbers = true,
   showMetricValues = true,
+  matrixRole = "strategy",
   label = studyText("solvedStrategyMatrix"),
   seatLabel,
   showStrategyEv = false,
@@ -118,6 +119,7 @@ export function ResultMatrix({
   selected: string;
   onSelect: (hand: string) => void;
   label?: string;
+  matrixRole?: "strategy" | "range";
   seatLabel?: string;
   previewHand?: string;
   onPreview?: (hand?: string) => void;
@@ -147,6 +149,7 @@ export function ResultMatrix({
       <div
         className={s.matrix}
         aria-label={label}
+        data-matrix-role={matrixRole}
         data-matrix-metric={metric}
         onPointerLeave={() => onPreview?.()}
         onBlur={(event) => {
@@ -210,7 +213,7 @@ export function ResultMatrix({
               <div className="rl-matrix-summary" aria-label={studyText("weightedHandClassSummary")}>
                 <b>
                   {seatLabel && seatLabel + " · "}
-                  {h.label} · <i className="rl-mean-scope">{studyText("handClass")}</i>{studyText("mean")}</b>
+                  {h.label} · <i className="rl-mean-scope">{studyText("handClass")}</i>{" "}{studyText("mean")}</b>
                 {equity != null && <> EQ {pct(equity)}</>}
                 {ev != null && <> EV {resultEv(ev, 2)} bb</>}
                 {strategyMix.map(([act, percent]) => (
@@ -390,7 +393,7 @@ export function ResultMatrix({
       </div>
       <div
         className={s.scale}
-        aria-label={studyText("matrixLegend")}
+        data-surface="matrix-legend" aria-label={studyText("matrixLegend")}
         title={metric === "line-reach" ? reachDescription : undefined}
       >
         {preview ??
@@ -452,7 +455,7 @@ export function HeroEvChart({
 }) {
   const max = Math.max(0.001, ...(row.actionEvBb ?? []).map(Math.abs));
   return (
-    <figure className={s.ev} aria-label={studyText("heroActionEvChart")}>
+    <figure className={s.ev} data-surface="hero-ev" aria-label={studyText("heroActionEvChart")}>
       <figcaption>{studyText("evByAction")}<small>{studyText("currentNodeBbCenteredOnZero")}</small>
       </figcaption>
       {actions.map((a, i) => {

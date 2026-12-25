@@ -1,4 +1,4 @@
-import { setupLabel } from "../../i18n/study-setup";
+import { setupLabel, seatSetupLabel } from "../../i18n/study-setup";
 import { useProductLocale } from "../../i18n/product-locale";
 import { memo, useRef, type PointerEvent } from "react";
 import { handClasses, type RangeWeights } from "../study/domain";
@@ -96,7 +96,7 @@ export function RangeBuilderMatrix({
   return (
     <div
       className={s.matrix}
-      aria-label={label + setupLabel("牌类")}
+      data-surface="range-classes" aria-label={seatSetupLabel(label, "牌类")}
       data-painting={brush !== undefined || undefined}
       data-erasing={(preview?.weight ?? brush) === 0 || undefined}
       onContextMenu={(e) => {

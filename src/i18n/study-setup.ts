@@ -2,6 +2,9 @@ import { getProductLocale } from "./product-locale";
 
 // Only authored interface copy belongs here. Never translate user-authored values.
 const english = {
+  "无效的计算作业状态": "The solver returned an invalid job status.",
+  "研究服务不可用": "Study service unavailable.",
+  "未知业务工具": "This build does not provide the requested study service.",
   "请先运行 npm run solver:build 构建开发用引擎。": "Run npm run solver:build to build the development engine first.",
   "请解压单独的 Windows x64 Solver 包，在 AskSolver 托盘选择「设置解算器目录」，然后重启。": "Extract the separate Windows x64 Solver package. Choose Set solver directory from the AskSolver tray menu, then restart.",
   "尚未设置 Solver。": "No solver is configured.",
@@ -420,6 +423,7 @@ const english = {
   "范围预设已保存至工作区": "Range preset saved to workspace",
   "工作区预设 · ": "Workspace preset · ",
   "加载范围预设": "Load range preset",
+  "载入…": "Load…",
   "加载命名预设": "Load named preset",
   "范围预设名称": "Range preset name",
   "预设名称": "Preset name",
@@ -739,6 +743,9 @@ const english = {
 } as const;
 export function setupLabel(source: keyof typeof english): string {
   return getProductLocale() === "en" ? english[source] : source;
+}
+export function seatSetupLabel(seat: string, source: keyof typeof english): string {
+  return getProductLocale() === "en" ? `${seat} ${english[source]}` : seat + source;
 }
 export const isSetupEnglish = () => getProductLocale() === "en";
 // Use only for known shared model labels, built-in presets or engine messages.

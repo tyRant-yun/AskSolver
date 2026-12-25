@@ -88,7 +88,7 @@ export function SolvedRangeComparison({
   );
   if (embedded)
     return (
-      <section aria-label={studyText("bothPlayersEquityAndEv")}>
+      <section data-surface="range-comparison" aria-label={studyText("bothPlayersEquityAndEv")}>
         <h4>{studyText("equityCurvesForBothRanges")}</h4>
         {content}
       </section>

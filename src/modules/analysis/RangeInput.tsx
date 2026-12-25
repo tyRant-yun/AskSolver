@@ -1,4 +1,4 @@
-import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
+import { setupDiagnostic, setupLabel, seatSetupLabel } from "../../i18n/study-setup";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { allCombos, handClasses, type RangeWeights } from "../study/domain";
 import { parseRange, rangeText } from "./range-text";
@@ -225,7 +225,7 @@ export function RangeInput({
   return (
     <section
       className={s.editor}
-      aria-label={label + setupLabel("图形范围")}
+      data-surface="range-editor" aria-label={seatSetupLabel(label, "图形范围")}
       onKeyDown={(e) => {
         if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target))
           return;
@@ -292,7 +292,7 @@ export function RangeInput({
           dialogRef={dialog}
           inline={inline}
           className={s.dialog + " " + (focus ? s.focus : "")}
-          aria-label={label + setupLabel("范围编辑器")}
+          aria-label={seatSetupLabel(label, "范围编辑器")}
           onClose={() => setExpanded(false)}
         >
           {!inline && (
@@ -466,7 +466,7 @@ export function RangeInput({
                     !preview.issue &&
                     summary?.effectiveCount
                   )
-                    commit(preview.next, setupLabel("已应用 ") + label + setupLabel(" 模拟范围"));
+                    commit(preview.next, setupLabel("已应用 ") + seatSetupLabel(label, " 模拟范围"));
                 }}
                 onCancel={() => setGenerating(false)}
               />
@@ -536,7 +536,7 @@ export function RangeInput({
                 <div>
                   <strong>{setupLabel("粘贴范围 · 百分比")}</strong>
                   <textarea
-                    aria-label={label + setupLabel("导入范围文本")}
+                    aria-label={seatSetupLabel(label, "导入范围文本")}
                     placeholder="AA, AKs:37.125, AcAd:100"
                     value={text}
                     onChange={(e) => setText(e.target.value)}
@@ -577,7 +577,7 @@ export function RangeInput({
               label={label}
               board={cards}
               onApply={(next) =>
-                commit(next, setupLabel("已导入 ") + label + setupLabel(" 模拟范围 · Range Studio"))
+                commit(next, setupLabel("已导入 ") + seatSetupLabel(label, " 模拟范围 · Range Studio"))
               }
             />
             {advanced}

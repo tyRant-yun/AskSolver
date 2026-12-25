@@ -830,3 +830,9 @@ dialog.dialog {
 .presets [role="status"] {
   grid-column: 1/-1;
 }
+
+.presets select {
+  width: 100%;
+  min-width: min(100%, 11em);
+  box-sizing: border-box;
+}

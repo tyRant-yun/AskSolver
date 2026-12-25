@@ -1,3 +1,4 @@
+import { studyTerm } from "../../i18n/study-copy";
 import {
   useState,
   useRef,
@@ -219,7 +220,7 @@ export function ResidentStudy({
     <>
       <div className="study-command-row">
         <div className="hu-nav-controls">{appearance}</div>
-        <header className="hu-compact-bar" aria-label="GPU 研究工具">
+        <header className="hu-compact-bar" data-surface="resident-tools" aria-label={studyTerm("GPU 研究工具")}>
           <div className="hu-compact-identity">
             <b>GPU</b>
             <span

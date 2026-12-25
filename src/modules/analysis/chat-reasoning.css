@@ -10,7 +10,8 @@
   white-space: nowrap;
 }
 #rl-research-assistant .rl-chat-reasoning select {
-  width: 98px;
+  width: max-content;
+  min-inline-size: 9em;
   height: 29px;
   box-sizing: border-box;
   padding: 3px 5px;
@@ -57,7 +58,7 @@
   }
   #rl-research-assistant .rl-send .rl-chat-reasoning select {
     width: auto;
-    max-width: 100px;
+    max-width: none;
     flex: 1 1 auto;
   }
   #rl-research-assistant .rl-send > button:last-child {

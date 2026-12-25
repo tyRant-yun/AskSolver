@@ -86,12 +86,13 @@ export function RangePresetControls({
       <strong>{setupLabel("工作区预设 · ")}{presets.length}</strong>
       <select
         aria-label={setupLabel("加载范围预设")}
+        title={setupLabel("加载命名预设")}
         value=""
         onChange={(e) => {
           if (e.target.value) void load(e.target.value);
         }}
       >
-        <option value="">{setupLabel("加载命名预设")}</option>
+        <option value="">{setupLabel("载入…")}</option>
         {presets.map((v) => (
           <option key={v.name}>{v.name}</option>
         ))}

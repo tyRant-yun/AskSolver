@@ -1,3 +1,4 @@
+import { readCompactReply } from "./compact-reply";
 import { connectAnalysis } from "./client";
 export const trial =
   (import.meta as ImportMeta & { env?: Record<string, string> }).env
@@ -20,6 +21,5 @@ export async function call(
     },
   );
   const data = await res.json();
-  if (!res.ok) throw Error(data.message ?? "研究服务不可用");
-  return data;
+  return readCompactReply(action, res.ok, data);
 }

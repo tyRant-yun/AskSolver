@@ -377,7 +377,8 @@
         margin-inline-start: 8px !important;
       }
       & .hu-view-toolbar > .hu-strategy-height-toggle {
-        width: 118px;
+        width: max-content;
+        flex: 0 0 auto;
         white-space: nowrap;
       }
       & .hu-view-toolbar > .hu-refresh {
@@ -739,7 +740,7 @@
         border-left: 5px solid var(--rl-move);
         padding-left: 4px;
       }
-      & .hu-main-matrix > [aria-label="矩阵色标"] {
+      & .hu-main-matrix > [data-surface="matrix-legend"] {
         font-size: clamp(11px, 0.81vw, 14px) !important;
         color: var(--study-muted) !important;
         margin: 5px 0 !important;
@@ -900,12 +901,12 @@
       & .hu-filter-row small {
         font-size: 12px !important;
       }
-      & .hu-inspector table[aria-label*="逐行动"] th:first-child {
+      & .hu-inspector table[data-surface="combo-actions"] th:first-child {
         text-align: left !important;
       }
       &
         .hu-inspector
-        table[aria-label*="逐行动"]
+        table[data-surface="combo-actions"]
         :is(th, td):not(:first-child) {
         text-align: right !important;
         white-space: nowrap !important;
@@ -963,7 +964,7 @@
           color: var(--study-text) !important;
         }
       }
-      & .hu-inspector table[aria-label*="逐行动"] {
+      & .hu-inspector table[data-surface="combo-actions"] {
         width: 100% !important;
         border-collapse: collapse !important;
         & :is(th, td) {
@@ -1175,7 +1176,7 @@
           & .hu-combo-values {
             padding: 3px 8px !important;
           }
-          & .hu-inspector table[aria-label*="逐行动"] :is(th, td) {
+          & .hu-inspector table[data-surface="combo-actions"] :is(th, td) {
             padding: 4px 3px !important;
           }
         }

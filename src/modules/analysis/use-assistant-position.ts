@@ -1,3 +1,4 @@
+import { studyText } from "../../i18n/study-copy";
 import {
   useRef,
   useState,
@@ -181,8 +182,8 @@ export function useAssistantPosition(open: boolean, docked: boolean) {
   const handle = {
     ...gesture,
     title: open
-      ? "拖动边框调整大小，双击标题恢复默认尺寸。Shift + 方向键调整大小"
-      : "拖动或用方向键移动",
+      ? studyText("resizeCoach")
+      : studyText("moveCoach"),
     onKeyDown(e: KeyboardEvent<HTMLElement>) {
       const p = point.current;
       if (

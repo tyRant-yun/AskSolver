@@ -63,16 +63,16 @@
         white-space: nowrap !important;
         font-size: 12px !important;
       }
-      .study-chart-readouts > [data-side] [aria-label*="分位手牌"] {
+      .study-chart-readouts > [data-side] [data-surface="percentile-hand"] {
         margin: 3px 0 !important;
       }
-      .study-chart-readouts > [data-side] [aria-label*="分位手牌"] > b {
+      .study-chart-readouts > [data-side] [data-surface="percentile-hand"] > b {
         font-size: 14px !important;
       }
       .study-chart-readouts > [data-side] p > span:last-child {
         font-size: 12px !important;
       }
-      .hu-inspector table[aria-label^="关注组合"] td:first-child {
+      .hu-inspector table[data-surface="combo-actions"] td:first-child {
         font-weight: 550;
       }
       .hu-center {
@@ -1617,7 +1617,7 @@
     .hu-path .hu-board-card [data-suit] {
       line-height: 1.05;
     }
-    .hu-group-detail .hu-main-matrix [aria-label="矩阵色标"] {
+    .hu-group-detail .hu-main-matrix [data-surface="matrix-legend"] {
       font-size: 11px !important;
       color: var(--study-muted) !important;
     }
@@ -1789,7 +1789,7 @@
     .hu-center > .hu-scroll:has(.hu-chance-report) {
       padding: 9px !important;
     }
-    .hu-center [aria-label="合法公共牌"] > div {
+    .hu-center [data-surface="board-deals"] > div {
       display: grid !important;
       grid-template-columns: repeat(8, minmax(0, 1fr)) !important;
       &[data-suit-rows] {
