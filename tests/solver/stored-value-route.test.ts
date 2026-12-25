@@ -118,9 +118,27 @@ test("actual stored strategy HTTP route, true archived value parity, separate ca
   assert.equal(node.harnessIdentity.valueAvailability,"archived-ready");
   assert.ok(node.ev.some(v=>v!==null));
  }
- const policyKey=await mount("policy"),policy=await get(policyKey,"");
+});
+test("actual lazy-policy host retains distinct deferred and ready contracts",{skip:!enabled},async(t)=>{
+ // Separate processes from the three valued profiles above: fixed-policy's real
+ // bounded host-memory admission must not depend on unrelated open test archives.
+ const directory=mkdtempSync(join(tmpdir(),"asksolver-lazy-value-"));
+ const rt=startRuntime({directory,workspaceId:"lazy-value-fixture",port:0});
+ t.after(async()=>{await rt.close();rmSync(directory,{recursive:true,force:true});});
+ await once(rt.server,"listening");const address=rt.server.address();assert.ok(address&&typeof address==="object");
+ const host={python:python!,evaluationRoot:core!,compact:true as const};
+ const f=input("policy"),policyKey=await rt.service.real.offlineStudies.trial({
+  archive:f.archive,digest:f.manifestSha256,label:f.label,analysisProfile:"fixed-policy-lazy/1",
+ },{...host,policyHost:host});
+ const get=async(path:string,values=false)=>{
+  const res=await fetch("http://127.0.0.1:"+address.port+"/api/analysis/offline-turn?"+new URLSearchParams({profile:"solutions",board:policyKey,path,...(values?{values:"1"}:{})}));
+  const view=await res.json() as View;assert.equal(res.status,200,JSON.stringify(view).slice(0,700));return view;
+ };
+ const policy=await get("");
  assert.equal(policy.study.profile,"fixed-policy-lazy/1");assert.equal(policy.study.valueStatus,"deferred");
- const ready=await get(policyKey,index,undefined,true);
+ const turn=await get("0.0"),i=turn.menu.findIndex(c=>c.card==="2c");assert.ok(i>=0);
+ const parent=`0.0.${i}.0.0`,river=await get(parent),j=river.menu.findIndex(c=>c.card==="2h");assert.ok(j>=0);
+ const ready=await get(`${parent}.${j}`,true);
  assert.equal(ready.study.profile,"fixed-policy-lazy/1");assert.equal(ready.study.valueStatus,"ready");assert.ok(ready.study.evaluation);
 });
 test("old valued Core host retains complete original metrics on ordinary HTTP",{skip:!enabled},async(t)=>{
