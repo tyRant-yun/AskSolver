@@ -43,7 +43,7 @@ import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import {requestedNumeric} from "./numeric-coach.ts";
+import {currentNumericPlan,requestedNumeric} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -592,6 +592,7 @@ export function embeddedAgent(
     const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
     const currentPolicy=evidenceIdentity(current)?.archiveKind==="policy-lossless-1";
     const requestedValue=requestedNumeric(q.question);
+    const currentValuePlan=currentNumericPlan(q,current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
       name: ResearchOperation,
@@ -632,6 +633,7 @@ export function embeddedAgent(
       if(numericRead){
         if(!requestedValue)return failure("This strategy-only question did not request fixed-policy values.");
         if(name!=="range.lineage"){
+          if(currentValuePlan?.boardBlocked||currentValuePlan?.menuMissing)return failure("The specified physical target or action comparison is impossible in the recorded current node; no value calculation is relevant.");
           if(requestedValue.metric==="equity"&&name!=="range.equity")return failure("An equity-only question must use the separate reached-equity capability, not EV replay.");
           if(local.focus?.studyId!==valueInput.studyId||hash(local.focus?.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus?.seat))return failure("Numeric evidence is scoped to the authenticated current node and seat.");
         }
