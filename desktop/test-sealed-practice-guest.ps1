@@ -30,6 +30,7 @@ function Read-OldStudy {
 # A browser window (including the external Edge used by the Practice driver)
 # cannot prove this signed native workbench has dismissed its own cover.
 function Capture-NativeEditor($process,[string]$phaseName,$rows,[long]$elapsedMs) {
+ $captureClock=[Diagnostics.Stopwatch]::StartNew()
  Require ($phaseName -cin @('practice','restart-1','restart-2')) 'invalid native evidence phase'
  if(-not ('AskSolverNativeWindow' -as [type])){
   Add-Type -AssemblyName System.Drawing
@@ -47,6 +48,55 @@ public static class AskSolverNativeWindow {
  [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
  [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd,int cmd);
+ [StructLayout(LayoutKind.Sequential)] public struct Point {public int X,Y;}
+ [StructLayout(LayoutKind.Sequential)] private struct MouseInput {
+  public int dx,dy;public uint mouseData,flags,time;public IntPtr extraInfo;
+ }
+ [StructLayout(LayoutKind.Sequential)] private struct Input {public uint type;public MouseInput mouse;}
+ [DllImport("user32.dll")] private static extern IntPtr WindowFromPoint(Point point);
+ [DllImport("user32.dll")] private static extern IntPtr GetAncestor(IntPtr hwnd,uint kind);
+ [DllImport("user32.dll")] private static extern IntPtr SendMessageTimeout(IntPtr hwnd,uint msg,IntPtr wparam,IntPtr lparam,uint flags,uint timeout,out IntPtr result);
+ [DllImport("user32.dll")] private static extern bool SetCursorPos(int x,int y);
+ [DllImport("user32.dll")] private static extern bool GetCursorPos(out Point point);
+ [DllImport("user32.dll")] private static extern uint SendInput(uint count,[In] Input[] inputs,int size);
+ // Windows can deny a background test process foreground rights. Use one
+ // genuine pointer click on the identified window's non-interactive caption,
+ // not a topmost override or a weakened screenshot/foreground predicate.
+ public static Point[] CaptionCandidates(Rect r) {
+  if(r.Right-r.Left<600||r.Bottom-r.Top<400) return new Point[0];
+  int x=r.Left+(r.Right-r.Left)/2;
+  return new Point[] {new Point{X=x,Y=r.Top+12},new Point{X=x,Y=r.Top+18},new Point{X=x,Y=r.Top+24}};
+ }
+ private static bool CaptionHit(IntPtr hwnd,uint expectedPid,Point p) {
+  uint owner;
+  if(!IsWindowVisible(hwnd)||IsIconic(hwnd)||GetWindowThreadProcessId(hwnd,out owner)==0||owner!=expectedPid) return false;
+  if(p.X<short.MinValue||p.X>short.MaxValue||p.Y<short.MinValue||p.Y>short.MaxValue) return false;
+  IntPtr hit=WindowFromPoint(p);
+  if(hit==IntPtr.Zero||GetAncestor(hit,2)!=hwnd||GetWindowThreadProcessId(hit,out owner)==0||owner!=expectedPid) return false;
+  // WM_NCHITTEST == HTCAPTION excludes client controls, system buttons,
+  // resize borders, other windows and unsupported custom title bars.
+  IntPtr result;
+  int packed=(p.X&0xffff)|((p.Y&0xffff)<<16);
+  return SendMessageTimeout(hwnd,0x84,IntPtr.Zero,new IntPtr(packed),3,250,out result)!=IntPtr.Zero&&result.ToInt64()==2;
+ }
+ public static bool ClickVerifiedCaption(IntPtr hwnd,uint expectedPid,Rect visible) {
+  Rect current;
+  if(!GetWindowRect(hwnd,out current))return false;
+  foreach(Point point in CaptionCandidates(visible)) {
+   if(point.X<current.Left||point.X>=current.Right||point.Y<current.Top||point.Y>=current.Bottom||!CaptionHit(hwnd,expectedPid,point))continue;
+   if(!SetCursorPos(point.X,point.Y))return false;
+   Point actual;
+   if(!GetCursorPos(out actual)||actual.X!=point.X||actual.Y!=point.Y||!CaptionHit(hwnd,expectedPid,actual))return false;
+   var down=new Input{mouse=new MouseInput{flags=2}};
+   var up=new Input{mouse=new MouseInput{flags=4}};
+   int size=Marshal.SizeOf(typeof(Input));
+   uint sent=SendInput(2,new Input[]{down,up},size);
+   if(sent==1) SendInput(1,new Input[]{up},size); // release incomplete press, then fail
+   return sent==2;
+  }
+  return false;
+ }
+
 }
 "@
   [void][AskSolverNativeWindow]::SetProcessDPIAware()
@@ -60,7 +110,24 @@ public static class AskSolverNativeWindow {
  do{
   Start-Sleep -Milliseconds 150
   [void][AskSolverNativeWindow]::GetWindowThreadProcessId([AskSolverNativeWindow]::GetForegroundWindow(),[ref]$foregroundId)
- }while($foregroundId -ne $process.Id -and (Get-Date)-lt $until)
+ }while(($foregroundId -ne $process.Id -or [AskSolverNativeWindow]::GetForegroundWindow() -ne $hwnd) -and (Get-Date)-lt $until)
+ if($foregroundId -ne $process.Id -or [AskSolverNativeWindow]::GetForegroundWindow() -ne $hwnd){
+  Require ($env:USERNAME -ceq 'WDAGUtilityAccount' -and $case.formal -and $inputRoot -ceq 'C:\Input' -and $out -ceq 'C:\Results') 'native pointer input is allowed only for this isolated formal guest'
+  $process.Refresh()
+  Require (!$process.HasExited -and $process.MainWindowHandle -eq $hwnd -and [AskSolverNativeWindow]::IsWindowVisible($hwnd) -and ![AskSolverNativeWindow]::IsIconic($hwnd)) 'native workbench changed before input'
+  $bounds=New-Object AskSolverNativeWindow+Rect
+  Require ([AskSolverNativeWindow]::GetWindowRect($hwnd,[ref]$bounds)) 'could not identify native caption region'
+  $clip=[Drawing.Rectangle]::Intersect([Drawing.Rectangle]::FromLTRB($bounds.Left,$bounds.Top,$bounds.Right,$bounds.Bottom),[Windows.Forms.SystemInformation]::VirtualScreen)
+  $clipRect=New-Object AskSolverNativeWindow+Rect
+  $clipRect.Left=$clip.Left;$clipRect.Top=$clip.Top;$clipRect.Right=$clip.Right;$clipRect.Bottom=$clip.Bottom
+  Require ([AskSolverNativeWindow]::ClickVerifiedCaption($hwnd,[uint32]$process.Id,$clipRect)) 'verified native caption input failed'
+  Log "native verified caption click pid=$($process.Id) requested foreground"
+  $until=(Get-Date).AddSeconds(5)
+  do{
+   Start-Sleep -Milliseconds 150
+   [void][AskSolverNativeWindow]::GetWindowThreadProcessId([AskSolverNativeWindow]::GetForegroundWindow(),[ref]$foregroundId)
+  }while(($foregroundId -ne $process.Id -or [AskSolverNativeWindow]::GetForegroundWindow() -ne $hwnd) -and (Get-Date)-lt $until)
+ }
  Require ($foregroundId -eq $process.Id -and [AskSolverNativeWindow]::GetForegroundWindow() -eq $hwnd -and ![AskSolverNativeWindow]::IsIconic($hwnd)) 'the signed native workbench is not foreground'
  # Let the real native window repaint following the readiness transition; no product delay is introduced.
  Start-Sleep -Milliseconds 300
@@ -82,7 +149,7 @@ public static class AskSolverNativeWindow {
   Require ($colors.Count -ge 8) 'native evidence is blank or occluded'
   $bmp.Save($path,[Drawing.Imaging.ImageFormat]::Png)
  }finally{$bmp.Dispose()}
- return @{pid=$process.Id;elapsedMs=$elapsedMs;trace=@($rows);foregroundPid=$foregroundId;image=$name;sha256=(Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant();width=$visible.Width;height=$visible.Height}
+ return @{pid=$process.Id;elapsedMs=($elapsedMs+$captureClock.ElapsedMilliseconds);trace=@($rows);foregroundPid=$foregroundId;image=$name;sha256=(Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant();width=$visible.Width;height=$visible.Height}
 }
 function Open-App([string]$exe,[string]$commit){
  if(Test-Path -LiteralPath $mark){Remove-Item -LiteralPath $mark}

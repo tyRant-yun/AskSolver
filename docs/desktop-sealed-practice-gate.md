@@ -29,6 +29,27 @@ The fixture's test signing anchor is never a production trust override. The rend
 - `host-files.json` contains file digests; `results/accept.log`, `status.txt` and the two Practice PNGs are the evidence. A missing status, timeout or absent final evidence is not a pass.
 - Shutdown the successful test Sandbox when done. Signing or deploying a public release requires a separately authorized production pipeline; neither the fixture release tag nor fixture version is a public release.
 
+
+### Guest foreground activation
+
+The actual editor-ready window must remain the foreground window for the
+native screenshot. Windows can deny programmatic foreground activation even
+if the native editor is already visible
+([SetForegroundWindow](https://learn.microsoft.com/windows/win32/api/winuser/nf-winuser-setforegroundwindow)).
+In the isolated formal guest only, if the existing activation attempts do not
+focus the verified workbench, the runner may issue one native pointer click
+on its safe caption. It must first match the current process/window and
+screen-visible bounds, validate the hit window and its root/PID, and require
+the native non-client hit test to classify the location as the caption.
+If no such point exists or input cannot establish the exact foreground
+window, the run fails. It does not click client controls, force a topmost
+window, waive the foreground check, or interact with the host user's desktop.
+
+Before launching a new guest, run `desktop/test-sealed-focus-fallback.ps1`
+from Windows PowerShell to compile the actual guest helper and check the
+bounded caption geometry and native input ABI without sending host input.
+The real signed lifecycle remains the behavioral gate.
+
 ### Block regression earlier
 
 The compact packer now rejects runtime-generated `__pycache__`, `.pyc` or `.pyo` files **before** creating anchors and again on the file list used to write the archive. It does not remove evidence or silently filter files. Leaking write paths should be corrected rather than relaxing bootstrap verification.
