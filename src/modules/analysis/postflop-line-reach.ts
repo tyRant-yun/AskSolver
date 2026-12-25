@@ -1,6 +1,6 @@
 import { comboHand, comboKey } from "./workbench-data";
 import type { RangeDistributionRow } from "./range-distribution";
-import type { ActionLineReach } from "./action-line-reach";
+import type { ActionLineReach, ActionLineReachDetail, ComboLineReach } from "./action-line-reach";
 
 type MassRow = Pick<
   RangeDistributionRow,
@@ -40,13 +40,13 @@ function weights(rows: MassRow[], board: string[]) {
 }
 
 /** Computes P(action sequence | hand class, observed board), starting at the saved solution's root. */
-export function postflopActionLineReach(
+export function postflopActionLineReachDetail(
   root: [MassRow[], MassRow[]],
   rootBoard: string[],
   current: MassRow[],
   board: string[],
   player: 0 | 1,
-): ActionLineReach {
+): ActionLineReachDetail {
   if (
     !rootBoard.length ||
     board.length > 5 ||
@@ -57,9 +57,13 @@ export function postflopActionLineReach(
     opponent = root[player === 0 ? 1 : 0];
   const rootOppMass = weights(opponent, rootBoard);
   const laterOppMass = weights(opponent, board);
-  const currentMass = new Map(
-    current.map((row) => [comboKey(row.combo), row.compatibleMass]),
-  );
+  const currentMass = new Map<string, number | undefined>();
+  for (const row of current) {
+    const key = comboKey(row.combo);
+    if (currentMass.has(key)) throw Error("Duplicate current combo");
+    currentMass.set(key, row.compatibleMass);
+  }
+  const combos: Record<string, ComboLineReach> = {};
   const classes = new Map<
     string,
     { numerator: number; denominator: number; unavailable: boolean }
@@ -71,24 +75,72 @@ export function postflopActionLineReach(
     if (Math.abs(base - row.compatibleMass) > 1e-8 + 5e-6 * base)
       throw Error("固定解的根节点联合权重未通过校验");
     const denominator = row.ownReachWeight * laterOppMass(row.combo);
-    if (denominator <= 0) continue;
+    const key = comboKey(row.combo);
+    if (Object.hasOwn(combos, key)) throw Error("Duplicate root combo");
+    if (denominator <= 0) {
+      combos[key] = { probability: null, status: "no-denominator", denominator };
+      continue;
+    }
     const hand = comboHand(row.combo);
     const g = classes.get(hand) ?? {
       numerator: 0,
       denominator: 0,
       unavailable: false,
     };
-    const observed = currentMass.get(comboKey(row.combo));
+    const observed = currentMass.get(key);
     g.denominator += denominator;
-    if (!positive(observed) || observed > denominator * (1 + 3e-5) + 1e-10)
+    if (!positive(observed) || observed > denominator * (1 + 3e-5) + 1e-10) {
       g.unavailable = true;
-    else g.numerator += observed;
+      combos[key] = { probability: null, status: "unknown", denominator };
+    } else {
+      g.numerator += observed;
+      combos[key] = { probability: Math.min(1, observed / denominator), status: "available", numerator: observed, denominator };
+    }
     classes.set(hand, g);
   }
-  return Object.fromEntries(
+  return { classes: Object.fromEntries(
     [...classes].map(([hand, g]) => [
       hand,
       g.unavailable ? null : Math.min(1, g.numerator / g.denominator),
     ]),
-  );
+  ), combos };
+}
+
+/** Retained for class-only reports and regression comparisons. */
+export function postflopActionLineReach(
+  ...args: Parameters<typeof postflopActionLineReachDetail>
+): ActionLineReach {
+  return postflopActionLineReachDetail(...args).classes;
+}
+
+/** The offline source already exports numerator/denominator per physical combo. */
+export function postflopLineReachFromInputs(
+  entries: readonly { combo: string; numerator: number; denominator: number }[],
+): ActionLineReachDetail {
+  const combos: Record<string, ComboLineReach> = {};
+  const sums = new Map<string, { numerator: number; denominator: number; unknown: boolean }>();
+  for (const { combo, numerator, denominator } of entries) {
+    const key = comboKey(combo), hand = comboHand(key), [a, b] = cards(key);
+    if (!a || !b || a === b || !hand || Object.hasOwn(combos, key)) throw Error("Invalid or duplicate line-reach combo");
+    if (!positive(denominator) || denominator <= 0) {
+      combos[key] = { probability: null, status: denominator === 0 ? "no-denominator" : "unknown" };
+      if (denominator !== 0) {
+        const g = sums.get(hand) ?? { numerator: 0, denominator: 0, unknown: false };
+        g.unknown = true;
+        sums.set(hand, g);
+      }
+      continue;
+    }
+    const g = sums.get(hand) ?? { numerator: 0, denominator: 0, unknown: false };
+    g.denominator += denominator;
+    if (!positive(numerator) || numerator > denominator * (1 + 3e-5) + 1e-10) {
+      g.unknown = true;
+      combos[key] = { probability: null, status: "unknown", denominator };
+    } else {
+      g.numerator += numerator;
+      combos[key] = { probability: Math.min(1, numerator / denominator), status: "available", numerator, denominator };
+    }
+    sums.set(hand, g);
+  }
+  return { combos, classes: Object.fromEntries([...sums].map(([hand, g]) => [hand, g.unknown ? null : Math.min(1, g.numerator / g.denominator)])) };
 }

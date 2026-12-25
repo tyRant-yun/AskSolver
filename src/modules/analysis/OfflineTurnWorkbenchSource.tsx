@@ -1,3 +1,4 @@
+import { postflopLineReachFromInputs } from "./postflop-line-reach";
 import { useProductLocale } from "../../i18n/product-locale";
 import { call as studyCall } from "./compact-api";
 import { CompactChanceReport } from "./CompactReports";
@@ -299,26 +300,9 @@ export function OfflineTurnWorkbenchSource({
   const river = view?.kind === "river";
   const terminal = view?.terminalEvBb;
   const prior = view?.actionHistory?.priorAction;
-  const lineReach = useMemo(() => {
-    if (!view?.lineReachInputs) return undefined;
-    const result = new Map<
-      string,
-      { denominator: number; numerator: number }
-    >();
-    for (const entry of view.lineReachInputs) {
-      const hand = comboHand(entry.combo);
-      const sums = result.get(hand) ?? { denominator: 0, numerator: 0 };
-      sums.denominator += entry.denominator;
-      sums.numerator += entry.numerator;
-      result.set(hand, sums);
-    }
-    return Object.fromEntries(
-      [...result].map(([hand, r]) => [
-        hand,
-        r.denominator > 0 ? Math.min(1, r.numerator / r.denominator) : null,
-      ]),
-    );
-  }, [view]);
+  const lineReach = useMemo(() => view?.lineReachInputs
+    ? postflopLineReachFromInputs(view.lineReachInputs)
+    : undefined, [view]);
   const details = localResult
     ? "EV 从河牌开始计算，单位 bb。仅适用于这个分支的到达范围与原树菜单。"
     : river && Array.isArray(view.reachCombos)

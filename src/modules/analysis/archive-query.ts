@@ -10,7 +10,7 @@ import {
   offlineDetailsPositionKey,
 } from "./offline-range-details";
 import { comboHand } from "./workbench-data";
-import { postflopActionLineReach } from "./postflop-line-reach";
+import { postflopActionLineReachDetail } from "./postflop-line-reach";
 
 type Seat = 0 | 1;
 type Position = { study: string; profile: string | null; path: string | null };
@@ -337,7 +337,6 @@ export function useArchiveQuery(
     if (
       view?.kind !== "decision" ||
       view.nonterminalEv !== "ARCHIVED" ||
-      (!view.study.reports&&view.study.profile!=="fixed-policy-lazy/1") ||
       view.study.scope !== "complete-tree" ||
       view.player === undefined
     )
@@ -345,7 +344,7 @@ export function useArchiveQuery(
     const player = view.player;
     return async () => {
       const root = await rootReader.read(view);
-      return postflopActionLineReach(
+      return postflopActionLineReachDetail(
         root.rows,
         root.board,
         rows,

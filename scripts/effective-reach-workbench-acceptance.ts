@@ -38,15 +38,15 @@ try {
   let lineEvidence:any=null;
   if(await metric.locator('option[value="line-reach"]').count()){
    await metric.selectOption("line-reach");
-   await p.locator('[data-matrix-metric="line-reach"] button[data-line-reach]').first().waitFor();
-   const cells=p.locator('[data-matrix-metric="line-reach"] button[data-line-reach]');
+   await p.locator('[data-matrix-metric="line-reach"] [data-combo-slot][data-line-reach]').first().waitFor();
+   const cells=p.locator('[data-matrix-metric="line-reach"] [data-combo-slot][data-line-reach]');
    const rawBefore=await cells.evaluateAll(es=>es.map(e=>[(e as HTMLElement).dataset.lineReach,(e as HTMLElement).dataset.reachBand]));
-   const legendPermille=await p.locator('[data-surface="matrix-legend"]').innerText();assert.match(legendPermille,/\u2030/);
+   const legendPermille=await p.locator('[data-surface="combo-suit-legend"]').innerText();assert.match(legendPermille,/\u2030/);
    await p.screenshot({path:join(out,"real-line-"+locale+"-permille.png")});
    await p.locator('[data-probability-unit]').selectOption("%");
    const rawAfter=await cells.evaluateAll(es=>es.map(e=>[(e as HTMLElement).dataset.lineReach,(e as HTMLElement).dataset.reachBand]));
    assert.deepEqual(rawAfter,rawBefore);
-   const legendPercent=await p.locator('[data-surface="matrix-legend"]').innerText();assert.match(legendPercent,/%/);assert.doesNotMatch(legendPercent,/\u2030/);
+   const legendPercent=await p.locator('[data-surface="combo-suit-legend"]').innerText();assert.match(legendPercent,/%/);assert.doesNotMatch(legendPercent,/\u2030/);
    await p.screenshot({path:join(out,"real-line-"+locale+"-percent.png")});
    lineEvidence={cells:rawBefore.length,legendPermille,legendPercent,paletteUnchanged:true};
    await metric.selectOption("strategy");await p.locator('[data-probability-unit]').selectOption("\u2030");

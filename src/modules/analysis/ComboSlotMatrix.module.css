@@ -1,0 +1,130 @@
+/* Only the exact suit-combo view. Preserve generic ResultMatrix and action theme. */
+.tools,.matrix {
+  --hu-action-wager-small:#f58a2c;
+  --hu-action-wager-large:#c92e4d;
+  --hu-action-check:#16866d;
+  --hu-action-call:#16866d;
+  --hu-action-fold:#286fad;
+  --hu-action-allin:#91213e;
+  --combo-paper:#fffefa;
+  --combo-outline:#d6d7d4;
+  --combo-ink:#172735;
+  --combo-dot:#8296a2;
+}
+:global([data-hu-visual="night"]) .matrix {
+  --combo-paper:var(--study-panel,#202c38);
+  --combo-outline:var(--study-line,#526373);
+  --combo-ink:var(--study-text,#ecf0f4);
+  --combo-dot:#a7b3bc;
+}
+.tools {
+  display:flex;flex-wrap:wrap;align-items:center;gap:3px 6px;
+  font-size:10px;line-height:1.2;flex:0 0 auto;padding:3px 1px;
+  border-bottom:1px solid var(--study-line,#ded8cc);
+}
+.legendCaption {font-weight:650;white-space:nowrap}
+.assignment {font-size:9px;white-space:nowrap;color:var(--study-muted,#65737f)}
+.pairKeys,.suitedKeys {display:grid;gap:1px;grid-template-columns:repeat(3,24px)}
+.suitedKeys {grid-template-columns:repeat(2,19px)}
+.pairKeys button,.suitedKeys button {
+  min-width:0;padding:0!important;height:14px!important;line-height:1;
+  display:flex;justify-content:center;gap:1px;align-items:center;
+  background:var(--study-panel,#fffefa);border:1px solid var(--study-line,#d6d7d4)!important;
+  border-radius:2px!important;font-size:10px!important;
+}
+.tools button[aria-pressed=true] {outline:1.5px solid #a73b2b;outline-offset:-1px}
+.tools i[data-suit] {font-style:normal}
+.tools i[data-suit="s"]{color:var(--hu-spade,#273743)}
+.tools i[data-suit="h"]{color:var(--hu-heart,#b44c56)}
+.tools i[data-suit="d"]{color:var(--hu-diamond,#4074a4)}
+.tools i[data-suit="c"]{color:var(--hu-club,#397a67)}
+.actionKey,.heatKey {display:flex;align-items:center;flex-wrap:wrap;gap:3px 5px;margin-left:auto}
+.actionKey span {display:flex;align-items:center;white-space:nowrap;gap:2px}
+.actionKey i,.ramp i {width:8px;height:8px;display:block;border-radius:1px}
+.ramp {display:flex;gap:1px}
+.ramp i {background:var(--reach-day)}
+:global([data-hu-visual="night"]) .ramp i {background:var(--reach-night)}
+.heatKey button {font-size:10px!important;min-height:0!important;padding:2px 3px!important;white-space:nowrap}
+:global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout] {
+  background:transparent!important;gap:2px!important;
+}
+:global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout] > button[data-hand] {
+  display:grid!important;grid-template-columns:minmax(14px,30%) minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;gap:2px!important;
+  background:var(--combo-paper)!important;color:var(--combo-ink)!important;
+  border:1px solid var(--combo-outline)!important;border-radius:3px!important;
+  padding:2px!important;align-items:stretch!important;justify-content:stretch!important;overflow:hidden;
+  container-type:inline-size;
+}
+:global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout] > button[data-hand][aria-pressed=true] {
+  outline:2px solid #a73b2b!important;outline-offset:-1px!important;
+}
+.name {
+  display:grid;place-items:center;min-width:0;overflow:hidden;white-space:nowrap;
+  font:800 clamp(8px,15cqw,13px)/1.1 Arial,sans-serif;letter-spacing:-.35px;
+  color:var(--combo-ink)!important;
+}
+.slots {display:grid;grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:repeat(2,minmax(0,1fr));align-self:stretch;min-height:0;min-width:0;gap:2px}
+.slots[data-suited=true] {grid-template-columns:repeat(2,minmax(0,1fr))}
+.group {display:flex;flex-direction:column;gap:1px;min-width:0;min-height:0}
+.group[data-group-muted=true] {opacity:.18}
+.combo {
+  position:relative;display:block;flex:1;min-width:0;min-height:0;
+  border-radius:1px;overflow:hidden;background:transparent!important;
+  outline:none!important;cursor:crosshair;
+}
+.combo[data-range-unknown=true] {outline:1px dashed var(--combo-dot)!important;outline-offset:-1px!important}
+.combo[data-low-dot=true]::after {content:"";position:absolute;top:50%;left:50%;width:3px;height:3px;transform:translate(-50%,-50%);border-radius:50%;background:var(--combo-dot)}
+.combo[data-reach-band] {background:var(--reach-day)!important}
+:global([data-hu-visual="night"]) .combo[data-reach-band] {background:var(--reach-night)!important}
+.combo:hover {outline:1px solid currentColor!important;outline-offset:-1px!important}
+.fill {position:absolute;inset:auto 0 0;display:flex;overflow:hidden;border-radius:1px}
+.fill i {display:block;flex:none;height:100%}
+.notes {color:var(--study-muted,#526478);display:flex;flex-wrap:wrap;justify-content:space-between;gap:3px;line-height:1.25;font-size:10px;padding:3px 0;flex:0 0 auto}
+
+/* The compact research workspace intentionally gives its layout layer
+ * precedence. An exact combo matrix owns its cell geometry in that layer too. */
+@layer study-layout {
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] {
+    background:transparent!important;gap:2px!important;
+  }
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] > button[data-hand] {
+    display:grid!important;grid-template-columns:minmax(14px,30%) minmax(0,1fr)!important;grid-template-rows:minmax(0,1fr)!important;gap:2px!important;
+    background:var(--combo-paper)!important;color:var(--combo-ink)!important;
+    border:1px solid var(--combo-outline)!important;border-radius:3px!important;
+    padding:2px!important;align-items:stretch!important;justify-content:stretch!important;overflow:hidden;
+    min-height:0!important;aspect-ratio:auto!important;
+  }
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] > button[data-hand][aria-pressed=true] {
+    outline:2px solid #a73b2b!important;outline-offset:-1px!important;box-shadow:none!important;
+  }
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] .slots {
+    width:100%;height:100%;display:grid!important;background:transparent!important;
+    align-items:stretch!important;justify-content:stretch!important;
+  }
+}
+
+@layer study-layout {
+  /* Product chrome assigns padding/background to generic button descendants.
+   * These spans are data marks, not button labels; their geometry is exact. */
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] > button[data-hand] {
+    grid-template-columns:minmax(16px,29%) minmax(0,1fr)!important;
+    padding:2px!important;
+  }
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] :is(.group,.combo,.fill) {
+    padding:0!important;margin:0!important;min-width:0!important;
+    background:transparent!important;border:0!important;
+  }
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] .combo[data-reach-band] {
+    background:var(--reach-day)!important;
+  }
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual="night"]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] .combo[data-reach-band] {
+    background:var(--reach-night)!important;
+  }
+}
+@layer study-layout {
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .notes[data-surface="matrix-legend"] {
+    display:flex!important;flex-wrap:wrap!important;white-space:normal!important;
+    overflow:visible!important;text-overflow:clip!important;line-height:1.25!important;
+    font-size:10px!important;margin:2px 0!important;gap:2px 7px!important;
+  }
+}

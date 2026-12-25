@@ -41,3 +41,27 @@ test("identity, missing combos and impossible mass fail closed", () => {
     /牌面/,
   );
 });
+
+test("physical combo values survive canonicalization and class weighting unchanged", async () => {
+  const { postflopActionLineReachDetail, postflopLineReachFromInputs } = await import("../../src/modules/analysis/postflop-line-reach.ts");
+  const detail = postflopActionLineReachDetail([our,opp],flop,
+    [h("AhAs",.15,.15),h("AcAd",.45,.45)],turn,0);
+  assert.equal(detail.combos.AhAs.status,"available");
+  assert.equal(detail.combos.AcAd.status,"available");
+  assert.ok(Math.abs(detail.combos.AhAs.probability!-.3)<1e-12);
+  assert.ok(Math.abs(detail.combos.AcAd.probability!-(.45/.7))<1e-12);
+  assert.ok(Math.abs(detail.classes.AA!-.5)<1e-12);
+  const source=postflopLineReachFromInputs([
+    {combo:"KsQh", numerator:.01, denominator:.1},
+    {combo:"KhQs", numerator:0, denominator:.9},
+    {combo:"KdQc", numerator:2, denominator:1},
+    {combo:"KcQd", numerator:0, denominator:0}
+  ]);
+  assert.ok(Math.abs(source.combos.KsQh.probability!-.1)<1e-12 || Math.abs(source.combos.QhKs.probability!-.1)<1e-12);
+  assert.equal(source.combos.KhQs.status,"available");
+  assert.equal(source.combos.KhQs.probability,0);
+  assert.equal(source.combos.KdQc.status,"unknown");
+  assert.equal(source.combos.KcQd.status,"no-denominator");
+  assert.equal(source.classes.KQo,null);
+  assert.throws(()=>postflopLineReachFromInputs([{combo:"KsQh",numerator:.1,denominator:1},{combo:"QhKs",numerator:.1,denominator:1}]),/duplicate/);
+});
