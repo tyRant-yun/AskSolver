@@ -43,6 +43,80 @@ const resourceLabel = (): Record<GpuResource["kind"], string> => ({
   library: setupLabel("研究库剩余配额"),
 });
 
+// Older workers may only report the effective resource row. Do not infer
+// device free memory, reserve or GPU identity from that row.
+type VramMeasurements = {
+  userCapBytes: number;
+  cudaFreeBytes: number;
+  nvmlFreeBytes: number;
+  reserveBytes: number;
+  estimatedGpuBufferBytes: number;
+  runtimeMarginBytes: number;
+  requiredBytes: number;
+  effectiveAvailableBytes: number;
+  deviceName?: string;
+};
+
+function PreflightResources({plan}: {plan: GpuPlan}) {
+  const measured = (plan as GpuPlan & {vram?: VramMeasurements}).vram;
+  const vram = plan.resources.find(row => row.kind === "vram");
+  const valid = measured && [measured.userCapBytes, measured.cudaFreeBytes,
+    measured.nvmlFreeBytes, measured.reserveBytes, measured.estimatedGpuBufferBytes,
+    measured.runtimeMarginBytes, measured.requiredBytes, measured.effectiveAvailableBytes]
+    .every(value => Number.isSafeInteger(value) && value >= 0);
+  const free = valid ? Math.min(measured.cudaFreeBytes, measured.nvmlFreeBytes) : undefined;
+  const required = vram?.requiredBytes;
+  const available = vram?.availableBytes;
+  const deficit = required !== undefined && available !== undefined ? Math.max(0, required-available) : undefined;
+  const budgetBlocked=valid && measured.requiredBytes>measured.userCapBytes;
+  const memoryBlocked=valid && measured.requiredBytes>Math.max(0,free!-measured.reserveBytes);
+  const headline = budgetBlocked && memoryBlocked ? "显存上限与实际可用显存均不足" :
+    budgetBlocked ? "设定的显存上限不足" : memoryBlocked ? "设备当前可用显存不足" :
+    deficit ? "有效显存不足，具体限制未报告" : plan.supported ? "预检通过" : "预检未通过";
+  const rows = plan.resources.filter(row => row.kind !== "vram");
+  const metric = (label: Parameters<typeof setupLabel>[0], bytes: number | undefined, key: string) => (
+    <div data-vram-metric={key}>
+      <span>{setupLabel(label)}</span>
+      <b title={bytes===undefined?undefined:bytes.toLocaleString()+" B"}>{bytes===undefined?setupLabel("回执未提供"):size(bytes)}</b>
+    </div>
+  );
+  return <section className={s.preflight} data-preflight-result={plan.supported?"pass":"blocked"}
+    aria-label={setupLabel("GPU 预检资源")}>
+    <header>
+      <strong role="status">{setupLabel(headline)}</strong>
+      <span>{setupLabel("GPU 型号")} · {valid && measured.deviceName ? measured.deviceName : setupLabel("回执未提供")}</span>
+    </header>
+    <div className={s.vramMetrics}>
+      {metric("估算所需显存",required,"required")}
+      {metric("设定的显存上限",valid?measured.userCapBytes:undefined,"cap")}
+      {metric("设备当前空闲显存",free,"free")}
+      {metric("扣除预留后的有效显存",available,"available")}
+      {metric("显存缺口",deficit,"deficit")}
+    </div>
+    {!plan.supported&&<p>{setupLabel("未开始求解；没有自动转 CPU 或缩小行动树。")}{budgetBlocked?" "+setupLabel("可核对显存上限。"):""}{memoryBlocked?" "+setupLabel("请释放设备显存或手动简化行动树。"):""}</p>}
+    {rows.length>0&&<details className={s.preflightDetails} open={rows.some(r=>r.requiredBytes>r.availableBytes)||undefined}>
+      <summary>{setupLabel("其他预检资源")}</summary>
+      <table className={s.resources}>
+        <thead><tr><th scope="col">{setupLabel("资源")}</th><th scope="col">{setupLabel("需要")}</th><th scope="col">{setupLabel("可用 / 上限")}</th><th scope="col">{setupLabel("结果")}</th></tr></thead>
+        <tbody>{rows.map(({kind,requiredBytes,availableBytes})=>{
+          const blocked=requiredBytes>availableBytes;
+          return <tr key={kind} data-blocked={blocked}><th scope="row">{resourceLabel()[kind]}</th>
+            <td title={requiredBytes.toLocaleString()+" B"}>{size(requiredBytes)}</td>
+            <td title={availableBytes.toLocaleString()+" B"}>{size(availableBytes)}</td>
+            <td>{blocked?setupLabel("不足"):setupLabel("通过")}</td></tr>;
+        })}</tbody>
+      </table>
+    </details>}
+    {valid&&<details className={s.preflightDetails}><summary>{setupLabel("显存估算明细")}</summary>
+      <div className={s.vramMetrics}>
+        {metric("GPU 缓冲区估算",measured.estimatedGpuBufferBytes,"buffers")}
+        {metric("运行余量",measured.runtimeMarginBytes,"margin")}
+        {metric("设备保留显存",measured.reserveBytes,"reserve")}
+      </div>
+    </details>}
+  </section>;
+}
+
 export function ResidentFlopPanel({
   draft,
   disabled,
@@ -88,6 +162,7 @@ export function ResidentFlopPanel({
     [busy, setBusy] = useState(false),
     [preflightController,setPreflightController]=useState<AbortController>(),
     [message, setMessage] = useState(""),
+    [preflightFailure,setPreflightFailure]=useState(false),
     [plan, setPlan] = useState<GpuPlan>(),
     [planned, setPlanned] = useState("");
   useEffect(() => {
@@ -179,6 +254,7 @@ export function ResidentFlopPanel({
     setBusy(true);
     setRecovery(undefined);
     setCancel(undefined);
+    setPreflightFailure(false);
     const controller=op==="plan"?new AbortController():undefined;
     if (op === "plan") {
       setPreflightController(controller);
@@ -193,9 +269,7 @@ export function ResidentFlopPanel({
         if(!matchesStoragePlan(targetIntent,r.targetIntent)) throw Error(setupLabel("资源预检未确认所选存储路径，请更新求解器。"));
         setPlan(r);
         setPlanned(r.supported ? config : "");
-        setMessage(
-          r.supported ? setupLabel("预检通过") : setupLabel("预检未通过"),
-        );
+        setMessage("");
       } else {
         const started = performance.now();
         const update = (state: ResidentProgress) => {
@@ -226,6 +300,7 @@ export function ResidentFlopPanel({
     } catch (error) {
       requestComputeRefresh();
       if(!alive.current)return;
+      if(op==="plan"&&!controller?.signal.aborted)setPreflightFailure(true);
       setMessage(controller?.signal.aborted?setupLabel("已取消资源预检，未开始求解。"):error instanceof Error ? error.message : setupLabel("GPU 请求失败。"));
     } finally {
       setPreflightController(undefined);
@@ -265,6 +340,7 @@ export function ResidentFlopPanel({
   useEffect(() => {
     setRecovery(undefined);
     setMessage("");
+    setPreflightFailure(false);
     setPlan(undefined);
     setPlanned("");
   }, [config]);
@@ -367,25 +443,25 @@ export function ResidentFlopPanel({
               <option value="compact">{setupLabel("精简整树 S3 Compact")}</option>
             </select>
           </label>
-          {storage.legacy&&output!=="rlp"&&<label>
-            <input type="checkbox" disabled={disabled||busy||!!otherLive} checked={useLegacySave} onChange={e=>setUseLegacySave(e.target.checked)}/>
-            {setupLabel(output==="full"?"使用旧版 Full 保存（兼容）":"使用旧版 RLP 转存（兼容）")}
-          </label>}
+          {((storage.legacy&&output!=="rlp")||directFull||targetIntent)&&
+            <fieldset className={s.saveOptions}>
+              <legend>{setupLabel("保存与校验选项")}</legend>
+              {storage.legacy&&output!=="rlp"&&<label>
+                <input type="checkbox" disabled={disabled||busy||!!otherLive} checked={useLegacySave} onChange={e=>setUseLegacySave(e.target.checked)}/>
+                <span>{setupLabel(output==="full"?"使用旧版 Full 保存（兼容）":"使用旧版 RLP 转存（兼容）")}</span>
+              </label>}
+              {targetIntent&&<label>
+                <input type="checkbox" disabled={busy} checked={qualityAudit} onChange={e=>setQualityAudit(e.target.checked)}/>
+                <span>{setupLabel("独立高精度数值复核（可选）")}</span>
+              </label>}
+              {(directFull||targetIntent)&&<label>
+                <input type="checkbox" disabled={busy} checked={archiveByteAudit} onChange={e=>setArchiveByteAudit(e.target.checked)}/>
+                <span>{setupLabel("全存档字节校验（可选）")}</span>
+              </label>}
+            </fieldset>}
           {storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前引擎未确认直接保存支持。请选择明确的兼容路径或 RLP，或更新求解器。")}</small>}
           {storage.blocked==="algorithm"&&<small role="alert">{setupLabel("所选算法仅支持明确选择 RLP；整树研究档需要 DCFR。")}</small>}
-          {targetIntent&&<label>
-            <input type="checkbox" disabled={busy} checked={qualityAudit} onChange={e=>setQualityAudit(e.target.checked)}/>
-            {setupLabel("独立高精度数值复核（可选）")}
-          </label>}
-          {(directFull||targetIntent)&&<label>
-            <input type="checkbox" disabled={busy} checked={archiveByteAudit} onChange={e=>setArchiveByteAudit(e.target.checked)}/>
-            {setupLabel("全存档字节校验（可选）")}
-          </label>}
-          <small>
-            {(directFull||targetIntent)&&setupLabel("默认检查写入与索引，并复读根节点；全字节复读不重新计算 EV 或 BR。")}
-            {targetIntent?setupLabel("直接生成所选存储档，未选择高精度复核时不额外计算全树 EV/BR。"):reducedArchive ? setupLabel("训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。") :
-              directFull?setupLabel("使用旧版 Full 直接保存，不生成原始 RLP。") : output==="rlp"?setupLabel("仅保存原始策略 RLP，可从研究库转存，无需重新训练。") : ""}
-          </small>
+
         </div>
       )}
       <p>
@@ -400,7 +476,7 @@ export function ResidentFlopPanel({
       <small data-rule-profile={gameRules.resident.id}>
         {source
           ? setupLabel("旧档重算使用原始冻结规则。")
-          : setupLabel("新研究最低下注 ") + gameRules.resident.minBetCbb / 100 + setupLabel(" bb；不合法尺度会被过滤。")}{setupLabel("GPU 跟平后 SPR ≤ 1.5 时额外允许全下，与 CPU 菜单树可能不同。")}</small>
+          : setupLabel("新研究最低下注 ") + gameRules.resident.minBetCbb / 100 + setupLabel(" bb；不合法尺度会被过滤。")} {setupLabel("GPU 跟平后 SPR ≤ 1.5 时额外允许全下，与 CPU 菜单树可能不同。")}</small>
       {!mainline && <p role="alert">{setupLabel("请更新 GPU 引擎后再求解或重算旧档。")}</p>}
 
       <div className="cs-row gpu-actions">
@@ -425,6 +501,14 @@ export function ResidentFlopPanel({
 
         <WorkbenchGuide topic="gpu" label={setupLabel("求解说明")} />
       </div>
+      {plan&&<PreflightResources plan={plan}/>}
+      {preflightFailure&&message&&!plan&&(
+        <section className={s.preflight} data-preflight-result="unknown" aria-label={setupLabel("GPU 预检资源")}>
+          <header><strong role="status">{setupLabel("资源预检未通过")}</strong></header>
+          <p>{setupDiagnostic(message)}</p>
+          <p>{setupLabel("本次没有有效资源回执；所需与可用显存未知。未开始求解。")}</p>
+        </section>
+      )}
       {plan && (
         <dl className="resource-plan">
           <dt>{setupLabel("预检训练存储")}</dt>
@@ -439,26 +523,6 @@ export function ResidentFlopPanel({
           <dd>{size(plan.archiveBytes)}</dd>
         </dl>
       )}
-      {plan && (
-        <table className={s.resources} aria-label={setupLabel("GPU 预检资源")}>
-          <thead>
-            <tr><th scope="col">{setupLabel("资源")}</th><th scope="col">{setupLabel("需要")}</th><th scope="col">{setupLabel("可用 / 上限")}</th><th scope="col">{setupLabel("结果")}</th></tr>
-          </thead>
-          <tbody>
-            {plan.resources.map(({ kind, requiredBytes, availableBytes }) => {
-              const blocked = requiredBytes > availableBytes;
-              return (
-                <tr key={kind} data-blocked={blocked}>
-                  <th scope="row">{resourceLabel()[kind]}</th>
-                  <td title={requiredBytes.toLocaleString() + " B"}>{size(requiredBytes)}</td>
-                  <td title={availableBytes.toLocaleString() + " B"}>{size(availableBytes)}</td>
-                  <td>{blocked ? setupLabel("不足") : setupLabel("通过")}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      )}
       {plan?.workerCommitRejected && !plan.resources.some(
         (row) => (row.kind === "commit" || row.kind === "encoding") &&
           row.requiredBytes > row.availableBytes,
@@ -468,7 +532,7 @@ export function ResidentFlopPanel({
       {plan?.handSharing && dcfr && (
         <small>{setupLabel("私牌共享与到达缓冲节省 ")}{plan.layoutSavedMiB.toFixed(1)} MiB</small>
       )}
-      {message && (
+      {message && !preflightFailure && (
         <strong
           role="status"
           className={planned === config ? "plan-ok" : undefined}
