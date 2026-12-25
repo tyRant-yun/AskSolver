@@ -40,7 +40,11 @@ export function requireGrant(env: NodeJS.ProcessEnv): Grant {
     },
   };
 }
-export function restrictFetch(original: typeof fetch, grant?: Grant) {
+export function restrictFetch(
+  original: typeof fetch,
+  grant?: Grant,
+  observe?: (body: unknown) => void,
+) {
   const usage: Budget = { requests: 0, inputBytes: 0, outputTokens: 0 };
   let denied = 0;
   const reject = () => {
@@ -97,6 +101,7 @@ export function restrictFetch(original: typeof fetch, grant?: Grant) {
     usage.requests++;
     usage.inputBytes += bytes;
     usage.outputTokens += output;
+    observe?.(body);
     // Disallow redirect to any other origin, even if the provider changes its endpoint.
     return original(input, { ...init, redirect: "error" });
   };

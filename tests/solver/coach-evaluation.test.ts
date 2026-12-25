@@ -9,6 +9,8 @@ import {
   preparation,
   fixtures,
   dimensions,
+  summarizePerformance,
+  providerToolFacts,
 } from "./coach-evaluation.ts";
 import { requireGrant, restrictFetch } from "./coach-evaluation-budget.ts";
 
@@ -155,4 +157,44 @@ test("no implicit paid request, no redirect, caps reserved before dispatch inclu
   );
   assert.equal(invoked, 1);
   assert.equal(g.receipt().outputTokens, 10);
+});
+
+test("provider-visible facts exclude prose, reasoning and credentials; latency missing is unknown", () => {
+  const body = {
+    messages: [
+      {
+        role: "assistant",
+        reasoning_content: "private-NEVER",
+        content: "invalid-NEVER",
+      },
+      { role: "user", content: "prompt-NEVER" },
+      {
+        role: "tool",
+        tool_call_id: "x",
+        content: JSON.stringify({
+          ok: true,
+          data: {
+            node: {
+              studyId: fixtures.A.id,
+              path: [],
+              frequencies: [0.1, 0.9],
+              secret: "private-NEVER",
+            },
+            combo: "7h7d",
+            actionEv: [1, 2],
+            secret: "private-NEVER",
+          },
+        }),
+      },
+    ],
+    authorization: "private-NEVER",
+  };
+  const facts = providerToolFacts(body);
+  assert.equal(facts.length, 1);
+  assert(!JSON.stringify(facts).includes("NEVER"));
+  assert.match(JSON.stringify(facts), /actionEv/);
+  const p = summarizePerformance([valid]);
+  assert.equal(p.clientElapsed.n, 1);
+  assert.equal(p.providerTokens.input.sum, null);
+  assert.equal(p.providerRequestMs.n, 0);
 });

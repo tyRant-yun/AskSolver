@@ -25,6 +25,8 @@ import {
   sequence,
   assessMachine,
   adjudicate,
+  summarizePerformance,
+  providerToolFacts,
   type Focus,
   type Observation,
   type Scenario,
@@ -95,7 +97,18 @@ mkdirSync(qaRoot, { recursive: true });
 mkdirSync(fresh);
 mkdirSync(out, { recursive: true });
 process.env.PYTHONDONTWRITEBYTECODE = "1";
-const guard = restrictFetch(globalThis.fetch.bind(globalThis), grant);
+const providerFacts = new Map<string, unknown[]>();
+const fixtureReceipts: unknown[] = [];
+function capture(body: unknown) {
+  const rows = providerToolFacts(body);
+  const before = providerFacts.get(current.step) ?? [];
+  providerFacts.set(current.step, [
+    ...new Map(
+      [...before, ...rows].map((r) => [JSON.stringify(r), r]),
+    ).values(),
+  ]);
+}
+const guard = restrictFetch(globalThis.fetch.bind(globalThis), grant, capture);
 globalThis.fetch = guard.send;
 const catalog = managedStudies(fresh);
 const rounds: {
@@ -115,6 +128,7 @@ const server = createServer(async (req, res) => {
   for await (const b of req) raw += b.toString();
   const input = JSON.parse(raw),
     messages = input.messages as any[];
+  capture(input);
   const currentIndex = messages
     .map(
       (m) =>
@@ -246,6 +260,7 @@ try {
     );
     const receipt = JSON.parse(readFileSync(join(dir, "receipt.json"), "utf8"));
     assert.equal(receipt.manifestSha256, f.id);
+    fixtureReceipts.push(receipt);
     const tmp = join(fresh, f.id + ".tmp");
     copyFileSync(archive, tmp);
     catalog.publish(tmp, receipt, receipt.title, f.id);
@@ -415,6 +430,7 @@ try {
         "Transport or render timeout/failure (not a model correctness pass)";
     }
     let displayed;
+    let displayedDomTitles: string[] = [];
     const ended = data?.context
       ?.split("\n")
       .find((s: string) => s.startsWith("最后定位 "));
@@ -428,15 +444,21 @@ try {
             seat: e.seat,
             combo: e.combo,
           });
-          const comboTitle = await page
-            .locator(".hu-combo-values > span:first-child strong")
-            .first()
-            .getAttribute("title")
-            .catch(() => null);
+          displayedDomTitles = await page
+            .locator(".hu-combo-values > span:first-child strong:visible")
+            .evaluateAll((nodes) => [
+              ...new Set(
+                nodes
+                  .map((n) => n.getAttribute("title"))
+                  .filter((x): x is string => !!x),
+              ),
+            ]);
           const pair = (s: string) => s.match(/../g)?.sort().join("");
           if (
             verified.success &&
-            (!e.combo || (comboTitle && pair(comboTitle) === pair(e.combo)))
+            (!e.combo ||
+              (displayedDomTitles.length === 1 &&
+                pair(displayedDomTitles[0]) === pair(e.combo)))
           )
             displayed = verified.data;
         }
@@ -458,6 +480,7 @@ try {
       trace: data?.trace,
       proposal: !!data?.proposal,
       displayed,
+      displayedDomTitles,
       elapsed: Math.round(performance.now() - elapsedStart),
       error: err,
     };
@@ -506,14 +529,52 @@ try {
         fixtures,
         plan: plan.map((s) => s.step),
         rounds,
+        fixtureReceipts,
+        providerVisibleToolFacts: Object.fromEntries(providerFacts),
         completed:
           rounds.length === plan.length &&
-          rounds.every((r) => !r.observation.error),
+          rounds.every((r) => !r.observation.error) &&
+          browserErrors.length === 0 &&
+          guard.receipt().denied === 0,
         browserErrors,
         requestBudget: guard.receipt(),
         modelQuality: "requires independent human review",
+        performance: summarizePerformance(rounds.map((r) => r.observation)),
         noNewSolves: true,
       },
+      null,
+      2,
+    ),
+  );
+  // Separate identity-free text packet; UI screenshots may still show the model
+  // label, so review the text first and reveal screenshots only for UI scoring.
+  writeFileSync(
+    join(out, "review-packet.json"),
+    JSON.stringify(
+      rounds.map((r) => ({
+        step: r.scenario.step,
+        caseId: r.scenario.caseId,
+        question: r.scenario.question,
+        reference: r.scenario.manual,
+        answer: r.observation.answer,
+        explanation: r.observation.explanation,
+        publicFacts: r.publicFacts,
+        trace: r.observation.trace,
+        checked: r.assessment,
+        screen: r.screen,
+        reviewTemplate: {
+          reviewer: "",
+          scores: {
+            intent: null,
+            correctness: null,
+            causalContrast: null,
+            evidenceAndBoundaries: null,
+            transferAndPresentation: null,
+          },
+          hardFailures: [],
+          rationale: "",
+        },
+      })),
       null,
       2,
     ),

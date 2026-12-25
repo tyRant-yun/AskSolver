@@ -386,6 +386,7 @@ export type Observation = {
   trace?: unknown;
   proposal?: boolean;
   displayed?: EvidenceRef;
+  displayedDomTitles?: string[];
   elapsed: number;
   error?: string;
 };
@@ -453,9 +454,146 @@ export function assessMachine(s: Scenario, o: Observation) {
   return {
     status: errors.length ? "fail" : "evidence-pass",
     errors,
+    requiredEvidenceChecks: (s.gate?.length ?? 0) + Number(!!s.display),
     manual: "ungraded" as const,
     modelGrade: "not-certified" as const,
   };
+}
+
+function percentiles(values: number[]) {
+  const sorted = values.slice().sort((a, b) => a - b);
+  return sorted.length
+    ? {
+        n: sorted.length,
+        p50: sorted[Math.ceil(sorted.length * 0.5) - 1],
+        p95: sorted[Math.ceil(sorted.length * 0.95) - 1],
+      }
+    : { n: 0, p50: null, p95: null };
+}
+export function summarizePerformance(observations: Observation[]) {
+  const complete = observations.filter((o) => !o.error),
+    latencies = complete.flatMap((o) => {
+      const result = researchTrace.safeParse(o.trace);
+      return result.success && result.data.latency ? [result.data.latency] : [];
+    });
+  const requests = latencies.flatMap((l) => l.requests),
+    spans = latencies.flatMap((l) => l.phases);
+  const sumKnown = (values: (number | null)[]) => ({
+    observed: values.filter((v) => v !== null).length,
+    total: values.length,
+    sum:
+      values.every((v) => v !== null) && values.length
+        ? values.reduce<number>((a, b) => a + (b ?? 0), 0)
+        : null,
+  });
+  return {
+    attempted: observations.length,
+    completed: complete.length,
+    clientElapsed: percentiles(complete.map((o) => o.elapsed)),
+    serverElapsed: percentiles(latencies.map((l) => l.elapsedMs)),
+    providerRequestMs: percentiles(requests.map((r) => r.endMs - r.startMs)),
+    providerFirstPublicMs: percentiles(
+      requests.flatMap((r) =>
+        r.firstPublicTextMs === undefined
+          ? []
+          : [r.firstPublicTextMs - r.startMs],
+      ),
+    ),
+    localSpanMs: percentiles(
+      spans.filter((s) => s.phase === "local").map((s) => s.endMs - s.startMs),
+    ),
+    displayAckMs: percentiles(
+      spans
+        .filter((s) => s.phase === "displayAck")
+        .map((s) => s.endMs - s.startMs),
+    ),
+    providerTokens: {
+      input: sumKnown(requests.map((r) => r.usage.input)),
+      completion: sumKnown(requests.map((r) => r.usage.completion)),
+      reasoning: sumKnown(requests.map((r) => r.usage.reasoning)),
+    },
+    note: "Nested spans are not additive. Single run percentiles describe observed turns, not independent samples or real model quality.",
+  };
+}
+
+// Extract only public numeric/local solver fields from actual tool protocol
+// messages, never system/user/model text or reasoning continuation. This is
+// needed for comparing a model's wording against node.compare/lineage results
+// that need not also be visible as product cards.
+export function providerToolFacts(body: unknown) {
+  const b = body as { messages?: unknown[]; input?: unknown[] };
+  const messages = b?.messages ?? b?.input ?? [];
+  const pick = (value: any, keys: string[]) =>
+    Object.fromEntries(
+      keys
+        .filter((k) => value && Object.hasOwn(value, k))
+        .map((k) => [k, value[k]]),
+    );
+  const node = (value: any) =>
+    pick(value, [
+      "studyId",
+      "path",
+      "board",
+      "actor",
+      "potBb",
+      "actions",
+      "frequencies",
+      "ev",
+      "eq",
+    ]);
+  const rows: unknown[] = [];
+  for (const raw of messages) {
+    const m = raw as {
+      role?: string;
+      type?: string;
+      tool_call_id?: string;
+      call_id?: string;
+      content?: string;
+      output?: string;
+    };
+    if (!(m?.role === "tool" || m?.type === "function_call_output")) continue;
+    const content = m.content ?? m.output;
+    if (typeof content !== "string") continue;
+    try {
+      const envelope = JSON.parse(content),
+        d = envelope?.ok === true ? envelope.data : null;
+      if (!d || typeof d !== "object") continue;
+      const facts: Record<string, unknown> = {};
+      if (d.node?.studyId) facts.node = node(d.node);
+      if (d.before?.studyId && d.after?.studyId) {
+        facts.before = node(d.before);
+        facts.after = node(d.after);
+      }
+      if (d.studyId && d.path) facts.identity = node(d);
+      if (Array.isArray(d.actionEv) && typeof d.combo === "string")
+        Object.assign(
+          facts,
+          pick(d, [
+            "combo",
+            "seat",
+            "jointMass",
+            "actionEv",
+            "strategy",
+            "ev",
+            "eq",
+          ]),
+        );
+      if (d.studyId && Array.isArray(d.steps)) {
+        Object.assign(
+          facts,
+          pick(d, ["rootBasis", "rootStreet", "status", "seat"]),
+        );
+        facts.steps = d.steps.map((s: any) =>
+          pick(s, ["path", "board", "reach", "opponentMass", "jointShare"]),
+        );
+      }
+      if (Object.keys(facts).length)
+        rows.push({ id: m.tool_call_id ?? m.call_id, ...facts });
+    } catch {
+      /* not numeric tool evidence */
+    }
+  }
+  return rows;
 }
 
 export const dimensions = [
