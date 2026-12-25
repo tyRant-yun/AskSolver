@@ -148,6 +148,7 @@ try{
    assert.match(await card.innerText(),/未计算|固定行动 EV|固定动作 EV/);
    await screenshot(page,"source-shown-"+scriptTurn+".png");
   }
+  const originalCardText=await card.innerText();
   if(scriptTurn===5){
    assert.equal(a.state,"partial");assert.equal(a.failure,"provider-rate-limit");
    await page.locator("[data-recoverable-turn]").last().waitFor();
@@ -158,7 +159,7 @@ try{
    assert.equal(b.parentAttempt,a.attempt);assert.equal(b.conversation,conversation);assert.equal(b.state,"complete");
    await screenshot(page,"continued.png");
   }else assert.equal(a.state,"complete");
-  report.rounds.push({id:ids[i],study:expectedStudy,attempt:a,cardText:await card.innerText(),conversation});
+  report.rounds.push({id:ids[i],study:expectedStudy,attempt:a,cardText:originalCardText,conversation});
   if(i===8)await screenshot(page,"conversation-last.png");
  }
  assert.ok(providerLog.some((x:any)=>x.turn===9&&(x.olderContainsPolicy||x.prior>0)),"same conversation must retain historical context");
