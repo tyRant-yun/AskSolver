@@ -59,7 +59,7 @@ export function loadedHarnessIdentity(view:OfflineTurnView|undefined):HarnessNod
   if(view?.nonterminalEv!=="ARCHIVED"||view.player===undefined)return;
   const study=view.study;
   const lazy=study.profile==="fixed-policy-lazy/1";
-  if(lazy&&study.valueStatus!=="ready"&&study.valueStatus!=="deferred")return;
+  if(lazy&&!["ready","deferred","equity-ready"].includes(String(study.valueStatus)))return;
   const deals=study.path.filter(x=>typeof x==="string").length;
   return harnessNodeIdentity.safeParse({
     version:harnessVersion,studyId:view.identity,gameId:study.gameId,contextId:study.contextId,
@@ -125,7 +125,7 @@ export function matchesPresentation(
     return false;
   if (
     panel === "ev" &&
-    (!view.study.reports || (view.study.valueStatus==="deferred"||view.study.valueStatus==="stored-deferred") ||
+    (!view.study.reports || (["deferred","stored-deferred","equity-ready"].includes(String(view.study.valueStatus))) ||
       view.study.scope !== "complete-tree" ||
       view.publicBoard.length < 4)
   )

@@ -112,8 +112,8 @@ export function HuComboCards({
                         <i aria-hidden="true" />
                         <span className={s.actionName}>{name}</span>
                         <b>{displayLabel}</b>
-                        {hasEv && evBb != null && Number.isFinite(evBb) && (
-                          <span className={s.actionEv}>
+                        {hasEv && (
+                          <span className={s.actionEv} data-value-state={evBb!=null&&Number.isFinite(evBb)?"ready":"unavailable"}>
                             EV {formatNodeEv(evBb)}
                           </span>
                         )}

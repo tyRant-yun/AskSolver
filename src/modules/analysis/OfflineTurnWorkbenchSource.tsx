@@ -20,6 +20,7 @@ import type {
 import { ArchiveSource } from "./archive-source";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
+import { useRootPolicyEvaluation } from "./policy-evaluation-client";
 import {
   matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
@@ -133,21 +134,22 @@ export function OfflineTurnWorkbenchSource({
     player,
     refresh,
     metric === "equity" || (metric==="strategy"&&strategyOverlay==="equity"),
-    presentation?.panel==="ev"||metric==="ev"||metric==="equity"||(metric==="strategy"&&strategyOverlay!==null),
+    presentation?.panel==="ev"||metric==="ev"||(metric==="strategy"&&strategyOverlay==="ev"),
     !presentation||presentation?.proofTarget?.identity.valueAvailability!=="stored-deferred",
+    !presentation||presentation?.proofTarget?.identity.valueAvailability!=="deferred",
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
+  const rootEvaluation=useRootPolicyEvaluation(study,view,!presentation);
   const target =
     presentation && matchesPresentation(view, presentation)
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
       : undefined;
+  const awaitingRequestedValues=presentation?.proofTarget?.identity.valueAvailability==="fixed-policy-ready"||presentation?.proofTarget?.identity.valueAvailability==="archived-ready"||presentation?.panel==="ev";
+  const presentationPending=state.loading||!!awaitingRequestedValues&&state.metricLoading;
   useLayoutEffect(()=>{
-    if(presentation?.proofTarget&&(state.loading||state.metricLoading||!target))presentation.invalidateProof?.();
-  },[presentation?.invalidateProof,presentation?.proofTarget,state.loading,state.metricLoading,!!target]);
-  usePresentationResult(
-    presentation,
-    state.loading || state.metricLoading || target ? undefined : false,
-  );
+    if(presentation?.proofTarget&&(presentationPending||!target))presentation.invalidateProof?.();
+  },[presentation?.invalidateProof,presentation?.proofTarget,presentationPending,!!target]);
+  usePresentationResult(presentation,presentationPending||target?undefined:false);
   const riverSolve = useLocalRiver(view, study, profile);
   const batch = useRiverCardBatch(view, state.loading, study, profile);
   const singleResult = riverSolve.current?.value;
@@ -487,6 +489,7 @@ export function OfflineTurnWorkbenchSource({
           equityLoading={state.equityLoading}
           equityError={state.equityError}
           metricLoading={state.metricLoading} metricError={state.metricError} requestValues={state.requestValues}
+          currentPolicyMetrics={state.currentPolicyMetrics} requestPolicyEquity={state.requestPolicyEquity} rootEvaluation={rootEvaluation}
           retry={() => setRefresh((n) => n + 1)}
           reset={() => {
             setPathKey("");
@@ -599,6 +602,7 @@ export function OfflineTurnWorkbenchSource({
                       ? view.study.evBb
                       : undefined,
                   identity,
+                  policyMetrics: localResult ? undefined : state.currentPolicyMetrics,
                   notice:
                     view?.nonterminalEv === "ARCHIVED"
                       ? view.study.scope === "complete-tree"

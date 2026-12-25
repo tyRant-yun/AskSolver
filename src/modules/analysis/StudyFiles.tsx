@@ -1,7 +1,8 @@
 import { setupDiagnostic } from "../../i18n/study-setup";
 import { studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
-import { useState, useRef, useEffect } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
+import { StudyRecoveryShelf } from "./StudyRecoveryShelf";
 import { residentRequest, type ResidentKey } from "./gpu-adapter";
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
 import { connectAnalysis } from "./client";
@@ -76,6 +77,7 @@ export function TrialLibrary({
     [trash, showTrash] = useState(false),
     [msg, note] = useState(""),
     [busy, wait] = useState(false),
+    [recovering,setRecovering]=useState(false),
     [editing, edit] = useState(""),
     [rename, type] = useState("");
   async function manageGpu(
@@ -149,7 +151,7 @@ export function TrialLibrary({
   // External clients can publish while the shelf is open. The revision check is
   // constant-time and fetches no bookmarks or file metadata until a change.
   useEffect(() => {
-    if (!trial || !book?.revision || busy || editing) return;
+    if (!trial || !book?.revision || busy || recovering || editing) return;
     let active = true;
     let timer = 0;
     async function refresh() {
@@ -166,7 +168,15 @@ export function TrialLibrary({
     }
     timer = window.setTimeout(refresh, 1500);
     return () => { active = false; window.clearTimeout(timer); };
-  }, [book, busy, editing]);
+  }, [book, busy, recovering, editing]);
+  const reloadOffline=useRef(offline.reload);
+  reloadOffline.current=offline.reload;
+  const refreshRecoveries=useCallback(async()=>{
+    const c=await connectAnalysis();
+    if(trial)set(await call("list"));
+    if(c.residentFlop)setGpu(await residentRequest<ResidentCatalog>({op:"catalog"}));
+    reloadOffline.current();
+  },[]);
   const all = book?.entries ?? [];
 
   const match = (text: string) =>
@@ -223,7 +233,7 @@ export function TrialLibrary({
         {trial && <ResearchAccess />}
         {trial && (
           <>
-            <button disabled={busy} onClick={() => input.current?.click()}>
+            <button disabled={busy||recovering} onClick={() => input.current?.click()}>
               {t("import")}
             </button>
             <input
@@ -298,6 +308,7 @@ export function TrialLibrary({
         />
         <span>{total} {t(total === 1 ? "singleStudy" : "studyCount")} </span>
       </div>
+      {!trash&&<StudyRecoveryShelf cpuEnabled={trial} disabled={busy} refreshLibrary={refreshRecoveries} onBusy={setRecovering}/>}
       {msg && <p role="status">{setupDiagnostic(msg)}</p>}
       {gpuError && <p role="alert">{setupDiagnostic(gpuError)}</p>}
       {!!offline.failures.length && (
@@ -326,7 +337,7 @@ export function TrialLibrary({
                   <span title={a.recoveryCode==="save-timeout"?studyText("saveTimedOut"):a.recoveryCode==="save-rejected"?studyText("saveVerificationFailed"):a.recoveryCode==="save-io"?studyText("fileWriteError"):a.recoveryCode==="product-publication"?studyText("verificationBeforeRegistrationFailed"):undefined}>{a.recoveryKind==="quarantined-full"?studyText("fullCandidateQuarantined"):
                     a.recoveryKind==="frozen-policy"?studyText("fullSaveFailedStrategyRetained"):
                     a.recoveryKind?studyText("fullRetainedAwaitingRegistration"):studyText("strategySavedAwaitingVerification")} · {size(a.archiveBytes)}</span>
-                  {a.recoveryKind!=="quarantined-full"&&<button disabled={busy || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>
+                  {a.recoveryKind!=="quarantined-full"&&<button disabled={busy || recovering || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>
                     {a.recoveryKind==="frozen-policy"?studyText("recoverStrategySource"):studyText("verifyAgain")}
                   </button>}
                 </>
@@ -339,7 +350,7 @@ export function TrialLibrary({
                     onChange={(e) => type(e.target.value)}
                   />
                   <button
-                    disabled={busy || !rename.trim()}
+                    disabled={busy || recovering || !rename.trim()}
                     onClick={() => void manageGpu(a, "rename")}
                   >
                     {t("saveName")}
@@ -348,7 +359,7 @@ export function TrialLibrary({
                 </>
               ) : trash ? (
                 <button
-                  disabled={busy}
+                  disabled={busy||recovering}
                   onClick={() => void manageGpu(a, "restore")}
                 >
                   {t("restore")}
@@ -382,7 +393,7 @@ export function TrialLibrary({
                     <a href={"/solver/real?new=1&reuseGpu=" + a.id}>{studyText("legacyReuseInputs")}</a>
                   )}
                   <button
-                    disabled={busy}
+                    disabled={busy||recovering}
                     onClick={() => {
                       edit(a.id);
                       type(a.saved?.name || "GPU · " + a.board.join(" "));
@@ -392,14 +403,14 @@ export function TrialLibrary({
                   </button>
                   {a.compatible && (
                     <button
-                      disabled={busy}
+                      disabled={busy||recovering}
                       onClick={() => void manageGpu(a, "export")}
                     >
                       {t("export")}
                     </button>
                   )}
                   <button
-                    disabled={busy}
+                    disabled={busy||recovering}
                     onClick={() => void manageGpu(a, "trash")}
                   >
                     {t("toTrash")}
@@ -455,7 +466,7 @@ export function TrialLibrary({
                     onChange={(e) => type(e.target.value)}
                   />
                   <button
-                    disabled={busy || !rename.trim()}
+                    disabled={busy || recovering || !rename.trim()}
                     onClick={() =>
                       void exec("rename", { key: k, name: rename })
                     }
@@ -466,7 +477,7 @@ export function TrialLibrary({
                 </>
               ) : trash ? (
                 <button
-                  disabled={busy}
+                  disabled={busy||recovering}
                   onClick={() => void exec("restore", { key: k })}
                 >
                   {t("restore")}
@@ -492,13 +503,13 @@ export function TrialLibrary({
                     {t("rename")}
                   </button>
                   <button
-                    disabled={busy || !r.available}
+                    disabled={busy || recovering || !r.available}
                     onClick={() => void exec("export", { key: k })}
                   >
                     {t("export")}
                   </button>
                   <button
-                    disabled={busy}
+                    disabled={busy||recovering}
                     onClick={() => void exec("trash", { key: k })}
                   >
                     {t("toTrash")}

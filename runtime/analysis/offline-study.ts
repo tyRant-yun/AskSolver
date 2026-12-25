@@ -779,7 +779,7 @@ export class OfflineStudies {
     const player = seat ?? base.actor ?? 0;
     const reader=book.reader; const lazy=reader instanceof PolicyArchiveReader;
     const stored=reader instanceof StudyStream&&book.root.valueStatus==="stored-deferred";
-    if((metricSignal&&!lazy&&!stored)||(equityOnly&&!lazy))throw fault("INVALID_PATH");
+    if((metricSignal&&!lazy&&!stored)||(equityOnly&&(!lazy||!reader.supportsHybrid())))throw fault("INVALID_PATH");
     const evaluated = lazy && metricSignal
       ? equityOnly?await reader.equityRange(base.path,player,metricSignal):await reader.metricRange(base.path,player,metricSignal)
       : undefined;
@@ -827,7 +827,7 @@ export class OfflineStudies {
         reports: supportsReports(book.reader),
         compactPosition: !!book.trial,
         lockReference: managedLockReference(book.meta,!!book.trial,node.board,!!book.policyLock,lazy?false:book.legacyLock??true),
-        ...(lazy?{policyLayout:book.meta.sourceKind==="locked-river-window/1"?"policy-explicit-river-window/1" as const:"policy-lossless-1" as const}:{}),
+        ...(lazy?{...(reader.supportsHybrid()?{policyEvaluationProtocol:"fixed-policy-hybrid/1" as const}:{}),policyLayout:book.meta.sourceKind==="locked-river-window/1"?"policy-explicit-river-window/1" as const:"policy-lossless-1" as const}:{}),
         ...(lazy?{valueStatus:deferred?"deferred" as const:equityOnly?"equity-ready" as const:"ready" as const,profile:"fixed-policy-lazy/1" as const,evaluation:evaluated?.evaluation}:
           stored?{valueStatus:deferred?"stored-deferred" as const:"stored-ready" as const,profile:"stored-values/1" as const}:{}),
         gameId,
