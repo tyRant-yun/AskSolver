@@ -37,6 +37,25 @@ Historical evidence: Core #38 direct Full 10M-node fixed-work end-to-first-query
 
 Current research evidence: Core e4570a9 same frozen 87,967-node 64/96 combo Standard 1.011→0.652s and Compact 0.991→0.667s, identical archive SHA. New 20.16MB frozen strategy-only prototype 0.062s/2.87MB; strategy pages cold ~2.87ms, exact policy. Separate reader small-source root ~388ms, turn ~4ms, river ~0.48ms, fixed-policy metrics within 2e-6bb vs existing Full. None are wide-case throughput guarantees. Exact source and accepted build must be confirmed before use in release notes.
 
+### T2 field witness: strategy-only archive
+
+A read-only host-only run of an existing 5,619,442-node GPU frozen average (2,201,920,515 physical action cells, 8,807,699,603 bytes), using independent research Core 05ba540 and Product benchmark runner d6f0766, retained the original source unchanged and produced a separately authenticated 3,137,957,184-byte policy-lossless-1 archive (64.37% fewer bytes). These are an observed single field run on Windows, 28 logical CPU cores. No CFR, GPU transfer, or EV/EQ evaluation ran.
+
+| Phase | Seconds |
+| --- | ---: |
+| Save, including original bank authentication and durable publication | 49.191 |
+| Geometry preparation / source raw read / source validation and hash | 1.564 / 3.384 / 8.629 |
+| Compression / file writes / fsync | 33.562 / 1.125 / 0.560 |
+| Independent full output decompression and policy SHA verification | 35.134 |
+| Fresh root strategy / turn strategy / river strategy | 1.595 / 1.592 / 1.656 |
+| Warm river summary, 3 reads (same reader) | 0.000794–0.000823 |
+| Actual checksum-read cancellation and reopen | 3.257 |
+| Full harness wall | 96.047 |
+
+Peak private committed memory 1,097,281,536 B; peak RSS 299,737,088 B; sampled temporary output peak 3,137,966,003 B. The 4 GiB private/RSS, 12 GiB output, 900 s supervisor limits were not exceeded. The output policy was verified, and three physical paths reopened with value fields still deferred. The stored-policy global quality was not independently evaluated; source training receipt remains distinct. A prior attempt was stopped by the concurrency guard and did not publish an artifact. The full output decompression pass here is an independent field test, not automatically a required synchronous fresh-save operation.
+
+This is not a paired GPU native export measurement, an installed UI verification, a full root EV benchmark, or evidence for all CPU trees. The actual source is local field data, not included in this repository. A later release proof must reuse its claim only for identical source/reader/codec scope and separately validate any changed native export, reader, or default.
+
 ## 5. Release decision
 
 A default is acceptable only if the real product admits the exact requested tree, completes with honest quality status, writes a single trusted intended artifact without whole-tree value recomputation, renders the strategy independent of expensive value evaluation, and preserves compatible existing research. Full precomputed-value mode remains a distinct opt-in. The measurement receipt must make all stage costs visible, including failure/cancel. A calculated training budget is not an end-to-end time limit. No performance percentage is a universal guarantee; compare actual phase budgets on each target hardware. Block distribution on P0 correctness, operability, or a known severe regression; label unsupported hardware/cases instead of claiming universal support.
