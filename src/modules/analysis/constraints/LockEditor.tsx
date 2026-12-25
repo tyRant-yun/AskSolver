@@ -69,7 +69,7 @@ function makeRule(draft: Draft): LockPlan["rule"] {
 
 export function referenceIssue(view: ArchivedStudyView, useDecoded: boolean) {
   const reference = view.study.lockReference;
-  if (reference?.policy === "unsupported")
+  if (!reference || reference.policy === "unsupported")
     return studyText("nodeLockIsUnavailableForThisArchiveEncoding");
   if (reference?.policy === "decoded" && !useDecoded)
     return studyText("confirmUseOfTheDecodedStrategyFirst");

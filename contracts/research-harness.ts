@@ -23,7 +23,7 @@ export const metricNumber=z.discriminatedUnion("state",[
 export type MetricNumber=z.infer<typeof metricNumber>;
 export const harnessNodeIdentity=z.strictObject({
  version:z.literal(harnessVersion),...canonicalNodeTarget.shape,
- gameId:sha,contextId:sha,archiveKind:z.enum(["legacy-valued","policy-lossless-1"]),
+ gameId:sha,contextId:sha,archiveKind:z.enum(["legacy-valued","policy-lossless-1","policy-explicit-river-window/1"]),
  rootBoard:physicalBoard,board:physicalBoard,kind:z.enum(["decision","chance","terminal"]),
  actor:positionSeat.nullable(),actions:actionId.array().max(256),
  scope:z.enum(["complete-tree","complete-subtree"]),encoding:z.string().min(1).max(96),
@@ -35,7 +35,7 @@ export const harnessNodeIdentity=z.strictObject({
  if(new Set(i.actions).size!==i.actions.length)bad("duplicate actions");
  if(i.kind==="decision"?(i.actor===null||!i.actions.length):(i.actor!==null||i.actions.length>0))bad("actor and action menu disagree");
  if(i.archiveKind==="legacy-valued"&&(!["archived-ready","stored-deferred","absent","error"].includes(i.valueAvailability)||i.evaluatorSha256!==null))bad("legacy cannot claim lazy policy evaluation");
- if(i.archiveKind==="policy-lossless-1"&&["archived-ready","stored-deferred"].includes(i.valueAvailability))bad("policy archive values are not stored legacy EV");
+ if(i.archiveKind!=="legacy-valued"&&["archived-ready","stored-deferred"].includes(i.valueAvailability))bad("policy archive values are not stored legacy EV");
  if((i.valueAvailability==="fixed-policy-ready")!==(i.evaluatorSha256!==null))bad("evaluator identity required only for materialized fixed-policy metrics");
 });
 export type HarnessNodeIdentity=z.infer<typeof harnessNodeIdentity>;

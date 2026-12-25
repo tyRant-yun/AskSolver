@@ -49,7 +49,7 @@ export function lockBlock(
   if (![3, 4, 5].includes(view.publicBoard.length) || view.kind !== "decision") return "decision";
   if (view.study.actions.length < 2) return "forced";
   if (!(view.study.absoluteReach > 0)) return "unreachable";
-  if (view.study.lockReference?.policy === "unsupported") return "encoding";
+  if (!view.study.lockReference || view.study.lockReference.policy === "unsupported") return "encoding";
   return undefined;
 }
 export const lockReasons = {
@@ -78,8 +78,8 @@ export const lockReasons = {
     "This node is unreachable under the reference strategy. Choose a postflop decision with positive reach.",
   ],
   encoding: [
-    "此档的策略编码暂不支持锁定。请打开支持的研究档。",
-    "This policy encoding cannot be locked. Open a supported study.",
+    "此档或当前街不支持锁定。完整策略档目前支持河牌决策；已派生锁定档暂不可再次锁定。",
+    "Locking is unavailable for this archive or street. Complete strategy archives currently support river decisions; derived locked windows cannot be locked again yet.",
   ],
 } as const;
 

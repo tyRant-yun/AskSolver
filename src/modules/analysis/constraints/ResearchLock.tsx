@@ -22,10 +22,14 @@ import "./research-lock.css";
 type Props = { view: ArchivedStudyView };
 
 function matchesReference(view: ArchivedStudyView, decoded: boolean,
-  receipt: Pick<Preview, "referencePolicy" | "referenceEncoding">) {
+  receipt: Pick<Preview, "referencePolicy" | "referenceEncoding" | "referenceStudyId" | "referencePath" | "referencePolicySha256">) {
   if (decoded)
     return receipt.referencePolicy === "decoded" && !!receipt.referenceEncoding
       && receipt.referenceEncoding === view.study.lockReference?.encoding;
+  if(view.study.lockReference?.sourcePolicySha256)
+    return receipt.referencePolicy==="exact"&&receipt.referenceEncoding===view.study.lockReference.encoding&&
+      receipt.referenceStudyId===view.identity&&JSON.stringify(receipt.referencePath)===JSON.stringify(view.study.path)&&
+      receipt.referencePolicySha256===view.study.lockReference.sourcePolicySha256;
   return receipt.referencePolicy !== "decoded";
 }
 

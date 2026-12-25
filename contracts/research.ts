@@ -97,6 +97,7 @@ export const operations = {
     .object({
       ...node, otherStudyId: digest, otherPath: path,
       requireRelation: z.literal("direct-derivation").optional(),
+      includeValues:z.boolean().optional(),
     })
     .strict(),
   "range.preview": spot,

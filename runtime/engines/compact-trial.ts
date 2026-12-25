@@ -1,5 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
-import { authenticateFrozenPolicyPublication } from "./policy-publication.ts";
+import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication } from "./policy-publication.ts";
 import { isLazyPolicyArchive, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -147,7 +147,17 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     "compact/compact-cpu.exe","compact/solver/study/candidate.py","compact/solver/study/cpu_frozen.py",
     "compact/solver/study/frozen_source.py","compact/solver/study/storage_target.py",
   ],hash(exe));
-  const policyHost=externalPolicyHost??(storageCap?.profiles.includes("policy-lossless-1")?{python,evaluationRoot:join(dep,"solver"),compact:true as const}:undefined);
+  // The window reader and lock producer are one verified module closure; an
+  // external policy reader root cannot confer the CPU constraint capability.
+  const lockModules=["policy_lock.py","policy_lock_cli.py","policy_window.py","policy_window_view.py"];
+  const presentLocks=lockModules.filter(name=>dist.files.some((f:{path:string})=>f.path==="solver/study/"+name));
+  if(presentLocks.length&&presentLocks.length!==lockModules.length)fail("Incomplete policy window modules");
+  const policyLockSource=presentLocks.length===lockModules.length&&storageCap?.profiles.includes("policy-lossless-1")?pin:undefined;
+  const packagedPolicyHost=storageCap?.profiles.includes("policy-lossless-1")?{python,evaluationRoot:join(dep,"solver"),compact:true as const,
+    ...(policyLockSource?{policyWindow:true as const}:{})}:undefined;
+  // Prefer the verified packaged Core closure when it includes the window reader.
+  const policyHost=policyLockSource?packagedPolicyHost:externalPolicyHost??packagedPolicyHost;
+  const legacyLockSource=!productPolicyOnly&&dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined;
   const features={...optionalFeatures,...(storageCap?{storageTargets:storageCap.profiles,...(storageCap.policyStartStreets?{policyStartStreets:storageCap.policyStartStreets}:{})}:{})};
   const nativeThreads = Number(
     execFileSync(exe, ["--max-threads"], {
@@ -168,6 +178,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     evaluationRoot: join(dep, "solver"),
     compact: true as const,
     ...(policyHost ? { policyHost } : {}),
+    ...(productPolicyOnly?{legacyLock:false as const}:legacyLockSource?{legacyLock:true as const}:{}),
   };
   const catalog = managedStudies(data);
   const { home, library } = catalog;
@@ -396,7 +407,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         if (regular(temp) !== size) fail("导入文件不完整");
       }
       let result: Event;
-      if (upload && req.digest && policyHost && isLazyPolicyArchive(temp, req.digest)) {
+      if (upload && req.digest && isLazyPolicyArchive(temp, req.digest)) {
         if (!policyHost) fail("POLICY_ARCHIVE_NOT_ENABLED");
         update({ ...state, stage: "verifying" });
         result = {stage:"saved", receipt:await verifyPolicyImport(policyHost!,{
@@ -608,17 +619,25 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       try{
         const p=catalog.pendingPublication();
         return p?{id:p.id,manifestSha256:p.manifestSha256,board:p.receipt.board,source:p.receipt.source,
-          profile:p.receipt.analysisProfile??null,blocked:p.receipt.analysisProfile!=="fixed-policy-lazy/1"||!policyHost}:null;
+          profile:p.receipt.analysisProfile??null,blocked:!canAuthenticateManagedPolicyPublication(policyHost,p.receipt)}:null;
       }catch{return {blocked:true,reason:"untrusted-publication-journal"};}
     }
     if(r.action==="recover-publication"){
       if(active)fail("已有 CPU 作业在运行");
       const authenticatedHost=policyHost;
       if(!authenticatedHost)throw Error("POLICY_ARCHIVE_NOT_ENABLED");
+      const id=z.string().uuid().parse(r.id),manifest=studyDigest.parse(r.manifestSha256);
+      const selected=catalog.pendingPublication();
+      if(!selected||selected.id!==id||selected.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
+      if(!canAuthenticateManagedPolicyPublication(authenticatedHost,selected.receipt))throw Error("POLICY_PUBLICATION_BINDING");
       active=true;
       try{
-        const recovered=await catalog.recoverAuthenticatedPublication(p=>authenticateFrozenPolicyPublication(authenticatedHost,p.archive,p.receipt,true));
-        return recovered?{study:recovered.manifestSha256}:null;
+        const recovered=await catalog.recoverAuthenticatedPublication(p=>{
+          if(p.id!==id||p.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
+          return authenticateManagedPolicyPublication(authenticatedHost,p.archive,p.receipt);
+        });
+        if(!recovered||recovered.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
+        return {study:recovered.manifestSha256};
       }finally{active=false;}
     }
     if(r.action==="frozen-sources")return frozenList();
@@ -740,7 +759,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     host,
     ...({features} as {readonly features?:Readonly<CpuOptionalFeatures>}),
     solveSource: pin, // verified manifest and native CPU handshake above
-    lockSource: dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined,
+    lockSource: legacyLockSource,
+    ...(policyLockSource?{policyLockSource}:{}),
     catalog,
     busy: () => active,
     acquire(dir: string) {

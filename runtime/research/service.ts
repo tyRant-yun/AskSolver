@@ -42,6 +42,7 @@ export function researchService(
   const viewer = presentation();
   const read = observations(studies, cpu);
   const solveStreets=()=>policySolveStreets(cpu);
+  const lockReady=()=>!!(cpu?.policyLockSource&&cpu.host?.policyHost?.policyWindow);
   const context = sharedView();
   const evidence = viewEvidence(read);
   // Only an explicitly scoped, live embedded attempt may retain a read snapshot.
@@ -129,9 +130,17 @@ export function researchService(
             ...readOperations,
             ...(compute && locks ? ["job.get", "job.list", "job.cancel"] : []),
             ...(compute && locks && solveStreets().length ? ["solve.preview", "solve.submit"] : []),
+            ...(compute && locks && lockReady() ? ["constraint.preview", "experiment.submit"] : []),
           ],
-          lock: null,
-          lockUnavailableReason: newNodeLockUnavailable,
+          lock: locks && compute && lockReady()
+            ? {
+                street:"river",streets:["river"],policyWindow:"policy-explicit-river-window/1",policyWindowStreets:["river"],
+                source:"complete, budget-admitted river window on an exact original strategy archive; inspect node.lockReference and preview first",
+                referencePolicy:{exact:"omit referencePolicy",decoded:"not a production writer",unsupported:"read only"},
+                maxRounds:1000,maxPairCells:20000000,previewSeconds:900,
+              }
+            : null,
+          ...(!lockReady()?{lockUnavailableReason:newNodeLockUnavailable}:{}),
           rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
             actionAmount: "cbb",
@@ -459,7 +468,7 @@ export function researchService(
       }
       case "node.compare": {
         const q = parse(tool);
-        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation);
+        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation,q.includeValues);
       }
     }
     if (recoveryFailed)
@@ -467,10 +476,14 @@ export function researchService(
         "RECOVERY_FAILED",
         "实验记录无法恢复，已暂停计算。请保留原记录并检查磁盘或备份。",
       );
-    if (tool === "constraint.preview" || tool === "experiment.submit")
+    if ((tool === "constraint.preview" || tool === "experiment.submit")&&!lockReady())
       throw problem("LOCK_UNAVAILABLE",newNodeLockUnavailable);
     if (!locks) throw problem("SOLVE_UNAVAILABLE", "未安装或未就绪的 CPU 求解器");
     switch (tool) {
+      case "constraint.preview":
+        return locks.preview(parse(tool));
+      case "experiment.submit":
+        return locks.submit(parse(tool));
       case "solve.preview":
         return locks.solvePreview(parse(tool));
       case "solve.submit":

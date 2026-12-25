@@ -15,9 +15,13 @@ test("explain each real lock boundary; decoded references can enter but must sti
       compactPosition: true,
       actions: ["check", "b75"],
       absoluteReach: 0.01,
+      lockReference:{policy:"exact" as const,encoding:"raw-average-fp32",requiresOptIn:false},
     },
   };
   assert.equal(lockBlock(river, true, false), undefined);
+  assert.equal(lockBlock({...river,study:{...river.study,lockReference:undefined}},true,false),"encoding");
+  assert.equal(lockBlock({...river,study:{...river.study,lockReference:{policy:"unsupported",encoding:"normalized-policy-fp64/1",requiresOptIn:false}}},true,false),"encoding");
+  assert.equal(lockBlock({...river,study:{...river.study,lockReference:{policy:"decoded",encoding:"river-positive-simplex/1",requiresOptIn:true}}},true,false),undefined);
   assert.equal(lockBlock(river, false, false), "unmanaged");
   assert.equal(
     lockBlock(

@@ -1,7 +1,7 @@
 import type { OfflineStudies } from "../analysis/offline-study.ts";
 import type { compactTrial } from "../engines/compact-trial.ts";
 import {
-  lockReference,
+  lockReference, managedLockReference,
   type StudyNode,
 } from "../../contracts/solver/offline-study.ts";
 import { harnessNodeIdentity, harnessVersion } from "../../contracts/research-harness.ts";
@@ -92,9 +92,9 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     const lazy=valueStatus==="deferred"||valueStatus==="ready";
     const identity=evidenceSeat==null?undefined:harnessNodeIdentity.safeParse({
       version:harnessVersion,studyId,path:node.path,seat:evidenceSeat,gameId:node.gameId,contextId:meta.contextId,
-      archiveKind:lazy?"policy-lossless-1":"legacy-valued",rootBoard:meta.game?.board,board:node.board,
+      archiveKind:lazy?(meta.sourceKind==="locked-river-window/1"?"policy-explicit-river-window/1":"policy-lossless-1"):"legacy-valued",rootBoard:meta.game?.board,board:node.board,
       kind:node.kind,actor:node.actor,actions:node.actions,scope:meta.scope,
-      encoding:lockReference(meta,!!entry&&!!cpu?.lockSource&&!lazy).encoding,
+      encoding:managedLockReference(meta,!!entry,node.board,!!cpu?.policyLockSource,!!cpu?.lockSource).encoding,
       valueAvailability:valueStatus==="ready"?"fixed-policy-ready":valueStatus==="deferred"?"deferred":valueStatus==="stored-deferred"?"stored-deferred":"archived-ready",
       evaluatorSha256:valueStatus==="ready"?evaluation?.evaluatorSha256:null,
     });
@@ -114,7 +114,7 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
         meta.provenance.absoluteReach == null
           ? null
           : meta.provenance.absoluteReach * node.absoluteReach,
-      lockReference: lockReference(meta, !!entry && !!cpu?.lockSource && !lazy),
+      lockReference: managedLockReference(meta,!!entry,node.board,!!cpu?.policyLockSource,!!cpu?.lockSource),
       ...(valueStatus?{valueStatus,evaluation,valueMethod:lazy?"fixed-policy-only-not-re-solved":"archived-values-not-read"}:{}),
       assessment,
       metricFacts: nodeMetricsEvidence(node, meta, assessment, rootPotBb),
@@ -131,15 +131,18 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     otherStudyId: string,
     otherPath: Path,
     requireRelation?: "direct-derivation",
+    includeValues=true,
   ) {
-    let { observation: before } = await inspect(studyId, path);
-    let { observation: after } = await inspect(otherStudyId, otherPath);
+    let { observation: before } = await inspect(studyId,path,undefined,false,includeValues);
+    let { observation: after } = await inspect(otherStudyId,otherPath,undefined,false,includeValues);
     if(before.valueStatus==="stored-deferred")before=(await inspect(studyId,path,undefined,false,true)).observation;
     if(after.valueStatus==="stored-deferred")after=(await inspect(otherStudyId,otherPath,undefined,false,true)).observation;
     const ref = after.source;
     const linked =
       studyId !== otherStudyId &&
       ref.referenceStudyId === studyId &&
+      (ref.referenceGameId===undefined||ref.referenceGameId===before.gameId)&&
+      (ref.referenceContextId===undefined||ref.referenceContextId===before.contextId)&&
       ref.referenceRoot &&
       hash([...ref.referenceRoot, ...otherPath]) === hash(path);
     const shape = (n: StudyNode) =>

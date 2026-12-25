@@ -15,7 +15,7 @@ import { setImmediate as tick } from "node:timers/promises";
 import { researchJobs, type Submit } from "../../runtime/jobs/research.ts";
 import type { LockPlan } from "../../contracts/research.ts";
 import type { SolvePlan } from "../../contracts/research-solve.ts";
-import { managedStudies } from "../../runtime/analysis/managed-studies.ts";
+import { managedStudies,archivePublicationIdentity } from "../../runtime/analysis/managed-studies.ts";
 import { researchService } from "../../runtime/research/service.ts";
 import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
 import { lockService } from "../../runtime/research/lock.ts";
@@ -301,7 +301,7 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
       });
       const { jobId } = publication;
       writeFileSync(join(catalog.library, jobId + ".rls"), "x");
-      catalog.publishGpu(jobId, { ...receipt, jobId }, plan.name);
+      catalog.publishGpu(jobId, { ...receipt, jobId }, plan.name,archivePublicationIdentity(join(catalog.library,jobId+".rls")));
       beforeSuccess = readFileSync(log, "utf8");
       if (lostReply)
         throw Error("executor reply lost after catalog publication");

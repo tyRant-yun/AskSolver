@@ -60,6 +60,14 @@ if($storagePin.storageTargetProtocol -eq 'asksolver-storage-target/1'){
  $cpuMeta=Get-Content -LiteralPath "$payload/compact/manifest.json" -Raw|ConvertFrom-Json
  Assert-StorageCapability $cpuMeta.storageTargets $cpuPin.sourceCommit @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1','policy-lossless-1')
  if(($cpuMeta.storageTargets.policyStartStreets -join '|') -cne 'flop|turn|river'){throw 'New Product policy storage requires verified CPU all-street capability'}
+ foreach($module in @('policy_lock.py','policy_lock_cli.py','policy_window.py','policy_window_view.py')){
+  $relative="solver/study/$module"
+  $bound=@($cpuMeta.files | Where-Object {$_.path -ceq $relative})
+  $file=Join-Path "$payload/compact" $relative
+  if($bound.Count -ne 1 -or !(Test-Path -LiteralPath $file -PathType Leaf) -or
+     $bound[0].sha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant() -cne $bound[0].sha256){throw 'Verified policy window module closure required'}
+ }
+
  if(Test-Path -LiteralPath "$payload/gpu"){
   $gpuMeta=Get-Content -LiteralPath "$payload/gpu/resident-manifest.json" -Raw|ConvertFrom-Json
   $policy=$gpuMeta.storageTargets.gpuPolicy

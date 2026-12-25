@@ -13,7 +13,7 @@ import { frozenPolicySource } from "../../contracts/solver/storage-target.ts";
 import { StudyReader, OfflineReaderDeadline } from "./offline-study-reader.ts";
 
 const profile = "fixed-policy-lazy/1";
-const metaSchema = studyMeta
+const physicalMetaSchema = studyMeta
   .extend({
     analysisProfile: z.literal(profile),
     strategyEncoding: z.literal("raw-average-fp32"),
@@ -54,6 +54,29 @@ const metaSchema = studyMeta
           !!m.provenance.sourceManifestSha256
         : m.qualityBasis === "training-source"),
   );
+const windowMetaSchema=studyMeta.extend({
+  analysisProfile:z.literal(profile),
+  strategyEncoding:z.literal("normalized-policy-fp64/1"),
+  storageMode:z.literal("compact"),
+  metricsState:z.literal("not-materialized"),
+  sourceKind:z.literal("locked-river-window/1"),
+  policyGeometry:z.never().optional(),
+  scope:z.literal("complete-subtree"),
+  mode:z.enum(["response","equilibrium"]),
+  nodeLock:studyMeta.shape.nodeLock.unwrap(),
+  game:studyMeta.shape.game.extend({potBb:z.number().positive(),board:studyMeta.shape.game.shape.board.refine(v=>v.length===5)}),
+  capabilities:z.tuple([z.literal("strategy"),z.literal("reach")]),
+  provenance:studyMeta.shape.provenance.extend({
+    policySha256:studyDigest,referenceStudyId:studyDigest,referenceGameId:studyDigest,
+    referenceContextId:studyDigest,referencePolicy:z.literal("exact"),
+    referenceEncoding:z.literal("raw-average-fp32"),referencePolicySha256:studyDigest,
+    referenceReportSha256:studyDigest,constraintSha256:studyDigest,
+    referenceRoot:studyMeta.shape.provenance.shape.referenceRoot.unwrap(),
+    referencePath:studyMeta.shape.provenance.shape.referencePath.unwrap(),
+    streetBaseCbb:z.number().int().nonnegative(),
+  }),
+}).refine(m=>m.mode===m.nodeLock.mode && m.provenance.referenceRoot.every((s,i)=>m.provenance.referencePath[i]===s));
+const metaSchema=z.union([physicalMetaSchema,windowMetaSchema]);
 const nodeSchema = studyNode.and(
   z.object({ valueStatus: z.enum(["deferred", "ready"]) }),
 );
@@ -61,7 +84,7 @@ const rangeSchema = studyRange.extend({ node: nodeSchema });
 const metricSchema = rangeSchema.extend({
   evaluation: z
     .object({
-      method: z.literal("fixed-subtree-native/1"),
+      method: z.enum(["fixed-subtree-native/1","explicit-river-window-fixed-policy/1"]),
       evaluatorSha256: studyDigest,
       archiveSha256: studyDigest,
       cacheHit: z.boolean(),
@@ -83,7 +106,7 @@ const chanceSchema = z.object({
     .max(49),
 });
 
-export type PolicyHost = { python: string; evaluationRoot: string; compact: true; metricBudgetBytes?:number;metricDeadlineMs?:number };
+export type PolicyHost = { python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number };
 type Entry = StudyReader["entry"];
 type Path = (string | number)[];
 type Metrics = z.infer<typeof metricSchema>;
@@ -178,16 +201,21 @@ export class PolicyArchiveReader {
     private host: PolicyHost,
     readonly entry: Entry,
     readonly meta: z.infer<typeof metaSchema>,
-    reader: StudyReader, private readonly deadlineMs:number,
+    reader: StudyReader, private readonly deadlineMs:number, private readonly window:boolean,
   ) {
     this.strategy = reader; this.originalStamp=this.stamp();
   }
   static async open(host: PolicyHost, entry: Entry, deadlineMs=30_000) {
-    const reader = new StudyReader(host, entry, deadlineMs, "lazy-strategy");
+    const layout=policyArchiveLayout(entry.archive,entry.manifestSha256);
+    if(!layout)throw Error("Unsupported policy archive layout");
+    const window=layout==="policy-explicit-river-window/1";
+    if(window&&!host.policyWindow)throw Error("Policy window reader not enabled");
+    const reader = new StudyReader(host, entry, deadlineMs, window?"window-strategy":"lazy-strategy");
     try {
       await reader.start();
       const meta = await reader.request(metaSchema, { op: "meta" });
-      const obj = new PolicyArchiveReader(host, {...entry}, meta, reader,deadlineMs);
+      if(window!==(meta.sourceKind==="locked-river-window/1"))invalid();
+      const obj = new PolicyArchiveReader(host, {...entry}, meta, reader,deadlineMs,window);
       await obj.node([]);
       return obj;
     } catch (e) {
@@ -217,7 +245,7 @@ export class PolicyArchiveReader {
       if(!this.strategy?.available()){
         await this.releaseStrategy();
         this.check();
-        this.strategy=new StudyReader(this.host,this.entry,this.deadlineMs,"lazy-strategy");
+        this.strategy=new StudyReader(this.host,this.entry,this.deadlineMs,this.window?"window-strategy":"lazy-strategy");
         await this.strategy.start();
       }
       const value=await read(this.strategy);
@@ -255,6 +283,7 @@ export class PolicyArchiveReader {
     return r;
   }
   async chanceMenu(path: Path) {
+    if(this.window)throw Error("River window does not contain chance nodes");
     const snapshot = [...path];
     const r = studyChanceMenu.parse(await this.withStrategy(reader => reader.chanceMenu(snapshot,async()=>{
       const old = await reader.request(chanceSchema,{op:"chance",path:snapshot});
@@ -269,6 +298,7 @@ export class PolicyArchiveReader {
     return r;
   }
   async chance(path: Path) {
+    if(this.window)throw Error("River window does not contain chance nodes");
     this.check();
     const snapshot = [...path];
     const r = await this.requestStrategy(chanceSchema, {
@@ -354,7 +384,7 @@ export class PolicyArchiveReader {
             this.host,
             this.entry,
             this.host.metricDeadlineMs??120_000,
-            "lazy-metrics",
+            this.window?"window-metrics":"lazy-metrics",
             this.host.metricBudgetBytes,
           );
           await this.worker.start();
@@ -369,6 +399,8 @@ export class PolicyArchiveReader {
         exactPath(r.node, this.meta, snapshot);
         checkRange(r, seat, "ready");
         if (
+          r.evaluation.method!==(this.window?"explicit-river-window-fixed-policy/1":"fixed-subtree-native/1") ||
+          (this.window&&r.evaluation.route!=="local") ||
           r.evaluation.archiveSha256 !== this.entry.manifestSha256 ||
           (this.evaluator !== undefined &&
             r.evaluation.evaluatorSha256 !== this.evaluator)
@@ -425,7 +457,7 @@ export class PolicyArchiveReader {
 /** Determine layout from the bounded, digest-authenticated S3 manifest.
  *  This is format routing only; then the authoritative pinned Core reader
  *  checks index, source identity and every chunk on explicit import. */
-export function isLazyPolicyArchive(file:string,digest:string) {
+export function policyArchiveLayout(file:string,digest:string):"policy-lossless-1"|"policy-explicit-river-window/1"|false {
   const fd=openSync(file,"r");
   try{
     const size=lstatSync(file).size;
@@ -440,13 +472,15 @@ export function isLazyPolicyArchive(file:string,digest:string) {
     const hash=createHash("sha256").update(raw).digest("hex");
     if(hash!==digest||hash!==footer.subarray(0,32).toString("hex"))throw Error("Archive manifest digest mismatch");
     const parsed=JSON.parse(raw.toString("utf8"));
-    return parsed.layout==="policy-lossless-1";
+    return parsed.layout==="policy-lossless-1"||parsed.layout==="policy-explicit-river-window/1"?parsed.layout:false;
   }finally{closeSync(fd);}
 }
 
+export function isLazyPolicyArchive(file:string,digest:string){return !!policyArchiveLayout(file,digest);}
+
 /** An RLP conversion preserves its checkpoint metadata, not a convergence proof. */
-export function policyImportSourceQuality(sourceKind:z.infer<typeof metaSchema>["sourceKind"],
-  sourceQuality:z.infer<typeof metaSchema>["sourceQuality"]){
+export function policyImportSourceQuality(sourceKind:z.infer<typeof physicalMetaSchema>["sourceKind"],
+  sourceQuality:z.infer<typeof physicalMetaSchema>["sourceQuality"]){
   if(sourceKind==="resident-policy/1")return {source:"GPU",rounds:sourceQuality.rounds};
   return {source:"CPU",scoreSource:sourceQuality.scoreSource,halfCbb:sourceQuality.halfCbb,
     targetMet:sourceQuality.targetMet,targetCbb:sourceQuality.targetCbb,solverTargetMet:sourceQuality.solverTargetMet,
@@ -458,6 +492,18 @@ export async function verifyPolicyImport(host:PolicyHost,entry:Entry){
   try{
     await reader.verify();
     const meta=reader.meta;
+    if(meta.sourceKind==="locked-river-window/1")return {
+      archiveBytes:lstatSync(entry.archive).size,mode:"compact",manifestSha256:entry.manifestSha256,
+      gameId:meta.gameId,board:meta.game.board,pot:Math.round(meta.game.potBb*100),nodes:meta.provenance.nodes,
+      analysisProfile:profile,strategyEncoding:meta.strategyEncoding,sourceKind:meta.sourceKind,source:"Node Lock",
+      layout:"policy-explicit-river-window/1",referenceStudyId:meta.provenance.referenceStudyId,
+      referenceGameId:meta.provenance.referenceGameId,referenceContextId:meta.provenance.referenceContextId,
+      referenceRoot:meta.provenance.referenceRoot,referencePath:meta.provenance.referencePath,
+      referencePolicy:meta.provenance.referencePolicy,referenceEncoding:meta.provenance.referenceEncoding,
+      referencePolicySha256:meta.provenance.referencePolicySha256,reportSha256:meta.provenance.referenceReportSha256,
+      logicalPolicySha256:meta.provenance.policySha256,constraintSha256:meta.provenance.constraintSha256,
+      lockMode:meta.mode,
+    };
     return {archiveBytes:lstatSync(entry.archive).size,mode:"compact",manifestSha256:entry.manifestSha256,
       gameId:meta.gameId,board:meta.game.board,pot:Math.round(meta.game.potBb*100),nodes:meta.provenance.nodes,analysisProfile:profile,
       sourceManifestSha256:meta.provenance.sourceManifestSha256,

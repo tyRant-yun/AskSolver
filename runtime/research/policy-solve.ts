@@ -23,4 +23,4 @@ export function requirePolicySolve(cpu:Cpu,plan:SolvePlan) {
   return parsed.data;
 }
 export const newNodeLockUnavailable =
-  "Node Lock 暂不能发布完整策略档，已有 Node Lock 结果仍可读取。新实验暂不可提交。";
+  "当前已认证的 CPU 主机不具备完整策略档河牌锁定能力；已有结果仍可读取，不会回退旧值档写入。";

@@ -4,7 +4,7 @@ import { remainingStacksFromCommitments } from "../../contracts/solver/remaining
 import type { LedgerFacts } from "../../contracts/research-ledger.ts";
 import { projectLedgerFacts } from "./study-ledger.ts";
 import {
-  lockReference,
+  managedLockReference,
   studyChance,
   studyChanceMenu,
   legacyChanceMenu,
@@ -43,6 +43,7 @@ import {
 import { dirname, join } from "node:path";
 type Reader = Pick<StudyReader, "entry" | "request" | "close" | "available"> & Partial<Pick<StudyReader,"chanceMenu">>;
 type Book = {
+  policyLock?:boolean; legacyLock?:boolean;
   trial?: boolean;
   recycleMarker?: string;
   reader: Reader;
@@ -445,7 +446,7 @@ export class OfflineStudies {
   }
   async trial(
     entry: { archive: string; digest: string; label: string; analysisProfile?: "fixed-policy-lazy/1" },
-    host: StudyHost & { compact: true; policyHost?:PolicyHost },
+    host: StudyHost & { compact: true; policyHost?:PolicyHost;legacyLock?:boolean },
   ) {
     const key = "study-" + entry.digest;
     const old = this.books.get(key);
@@ -466,7 +467,7 @@ export class OfflineStudies {
           const prior=this.books.get(key);
           if(prior){this.readers.delete(prior.reader);await prior.reader.close();}
           this.readers.add(reader);
-          this.books.set(key,{reader,meta:reader.meta,root,trial:true});
+          this.books.set(key,{reader,meta:reader.meta,root,trial:true,policyLock:!!policyHost.policyWindow,legacyLock:!!host.legacyLock});
           return key;
         }catch(e){await reader.close();throw e;}
       })();
@@ -489,6 +490,7 @@ export class OfflineStudies {
     const key=await this.trial({...entry,analysisProfile:"fixed-policy-lazy/1"},{...host,policyHost:host});
     const book=this.books.get(key);
     if(!book||!(book.reader instanceof PolicyArchiveReader))throw fault("OFFLINE_ARCHIVE_INVALID");
+    if(book.reader.meta.sourceKind==="locked-river-window/1"){this.books.delete(key);this.readers.delete(book.reader);await book.reader.close();throw fault("POLICY_ARCHIVE_NOT_ENABLED");}
     const p=book.reader.meta.provenance;
     if(p.policySha256!==entry.policySha256||p.nodes!==entry.nodes||p.sourceManifestSha256!==entry.sourceManifestSha256){
       this.books.delete(key);this.readers.delete(book.reader);await book.reader.close();
@@ -501,7 +503,7 @@ export class OfflineStudies {
     manifestSha256: string,
     label: string,
     gpu?: ReturnType<typeof residentStudyFiles>,
-    trialHost?: StudyHost & { compact: true },
+    trialHost?: StudyHost & { compact: true;legacyLock?:boolean },
   ) {
     const key = "study-" + manifestSha256;
     const existing = this.books.get(key);
@@ -566,6 +568,7 @@ export class OfflineStudies {
         meta,
         root,
         trial: !!trialHost,
+        legacyLock:trialHost?.legacyLock,
         recycleMarker: gpu
           ? join(dirname(archive), "recycled.json")
           : undefined,
@@ -798,7 +801,8 @@ export class OfflineStudies {
         rootPotBb: book.root.potBb,
         reports: supportsReports(book.reader),
         compactPosition: !!book.trial,
-        lockReference: lockReference(book.meta, !!book.trial && !lazy),
+        lockReference: managedLockReference(book.meta,!!book.trial,node.board,!!book.policyLock,lazy?false:book.legacyLock??true),
+        ...(lazy?{policyLayout:book.meta.sourceKind==="locked-river-window/1"?"policy-explicit-river-window/1" as const:"policy-lossless-1" as const}:{}),
         ...(lazy?{valueStatus:deferred?"deferred" as const:"ready" as const,profile:"fixed-policy-lazy/1" as const,evaluation:evaluated?.evaluation}:
           stored?{valueStatus:deferred?"stored-deferred" as const:"stored-ready" as const,profile:"stored-values/1" as const}:{}),
         gameId,

@@ -93,6 +93,13 @@ for wheel in sys.argv[2:]:
   $policyPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $policyModules)
   if($LASTEXITCODE){throw 'Cannot inspect pinned policy archive modules'}
   if($policyPaths.Count -notin @(0,$policyModules.Count)){throw 'Incomplete pinned policy archive reader'}
+  $lockModules=@('study/policy_lock.py','study/policy_lock_cli.py','study/policy_window.py','study/policy_window_view.py')
+  $lockPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $lockModules)
+  if($LASTEXITCODE -or $lockPaths.Count -notin @(0,$lockModules.Count)){throw 'Incomplete policy window module closure'}
+  if($lockPaths.Count){
+    if(!$policyPaths.Count -or $studyCommit -cne $commit){throw 'Policy window requires matching pinned policy Core'}
+    $modules+= @('policy_lock','policy_lock_cli','policy_window','policy_window_view')
+  }
   $rlpReaderModules=@()
   if($policyPaths.Count){
     $modules+= @('policy_archive','policy_view','policy_views')
