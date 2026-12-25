@@ -713,6 +713,8 @@ const messages = {
   quantizedRiverStrategy: ["· 河牌策略已量化 ", "· Quantized river strategy "],
   verifyPrecisionBeforeNodeLocking: ["· 锁定前请核对策略精度 ", "· Verify precision before node locking "],
   managedStorage: ["托管空间 ·", "Managed storage ·"],
+  flopRoot: ["翻牌起点", "Flop root"],
+  turnRoot: ["转牌起点", "Turn root"],
   riverRoot: ["河牌起点", "River root"],
   archiveRoot: ["档案起点", "Archive root"],
   afterStep: ["第 ", "After step "],

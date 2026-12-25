@@ -287,7 +287,7 @@ test("actual High trial R1/R2/R5 retrieves corrected causes and pure-switch teac
       assert.ok(reads <= 3);
       const refs = c.payload()?.references ?? [];
       assert.ok(refs.length && refs.length <= 3);
-      assert.ok(refs.every((r) => r.catalogVersion === "asksolver-theory/4"));
+      assert.ok(refs.every((r) => r.catalogVersion === "asksolver-theory/5"));
       assert.ok(refs.some((r) => r.id === "global-error" || r.id === "mixing"));
       if (i === 1) {
         const counterfactual = refs.find((r) => r.id === "local-policy-change");

@@ -1,4 +1,4 @@
-"""Reconstruct one complete river window from an authenticated Study."""
+"""Reconstruct one complete, budgeted postflop window from an authenticated Study."""
 from hashlib import sha256
 import json
 from math import fsum, isclose
@@ -56,7 +56,7 @@ def _validate(db, q):
            and path[:len(root)] == root, "观察根必须位于锁定节点的路径上")
     for key in (root, path):
         node = db.summary(key)
-        _check(len(node["board"]) == 5 and node["kind"] == "decision", "观察根和锁点必须是河牌决策节点")
+        _check(3 <= len(node["board"]) <= 5 and node["kind"] == "decision", "观察根和锁点必须是翻后决策节点")
         _check(node["absoluteReach"] > 0, "观察根或锁定节点不可达")
     _check(len(node["actions"]) >= 2, "强制行动节点不能锁定")
     _check(q["mode"] != "response" or q["rule"]["kind"] != "aggregate",
@@ -74,7 +74,7 @@ def _cost(count, widths, depth, rounds):
     archive = (1 << 20) + count * 2048 + rows * 512
     _check(count <= 20_000 and cells <= 20_000_000 and depth <= 96
            and memory <= 1 << 30 and archive <= 1 << 30,
-           "完整河牌窗口超出节点或内存预算，请缩小观察范围")
+           "完整多街窗口超出节点或内存预算，请缩小观察范围")
     _check(cells * rounds <= 4_000_000_000 and count * rounds <= 1_000_000,
            "计算量超出预算，请减少轮数或缩小观察范围")
     return dict(nodes=count, pairCells=cells, estimatedBytes=memory,
@@ -85,6 +85,12 @@ def _window(db, q, rounds):
     root = tuple(q["root"])
     initial = db.summary(root)
     board = tuple(initial["board"])
+    if len(board) < 5:
+        # A complete window must contain at least one showdown for every
+        # ordered physical runout. Refuse clearly oversized windows before
+        # paging any private-hand rows from a large archive.
+        slots = (52-len(board)) * (48 if len(board) == 3 else 1)
+        _cost(slots + 1, tuple(map(len, db.meta["game"]["hands"])), 1, rounds)
     rows = [list(reports._rows(db, root, s)) for s in (0, 1)]
     hands = tuple(tuple(r["combo"] for r in side) for side in rows)
     widths = tuple(map(len, hands))
@@ -102,25 +108,45 @@ def _window(db, q, rounds):
         pot = matched
     _check(pot > 0, "底池必须为正")
     policy = {}
-    terminals = []
+    comparisons = {}
     count = depth = 0
     # Raise-to labels are relative to the start of the street. A selected
     # window may start partway through it, after earlier bets were matched.
-    offset = None if max(paid) else 0
+    root_offset = None if max(paid) else 0
 
-    def visit(path, current, commitments, folder=None):
-        nonlocal count, depth, offset
+    def visit(path, current, commitments, board, street_base, folder=None):
+        nonlocal count, depth, root_offset
         count += 1
         depth = max(depth, len(path))
         _cost(count, widths, depth, rounds)
         _check(tuple(current["board"]) == board and current["gameId"] == db.meta["gameId"]
-               and _cbb(current["potBb"]) == pot + sum(commitments), "河牌窗口身份或支付金额不一致")
+               and _cbb(current["potBb"]) == pot + sum(commitments), "窗口牌面、身份或支付金额不一致")
         node = Node(board, tuple(x / 100 for x in commitments))
         if current["kind"] == "terminal":
             _check(commitments[0] == commitments[1], "终局未退还未跟注额")
-            terminals.append((node, folder, current["potBb"] / 2))
+            half = current["potBb"] / 2
+            if folder is not None:
+                node.payoff = np.full(widths, -half if folder == 0 else half)
+            else:
+                _check(len(board) == 5, "非弃牌终局缺少完整公共牌，不支持估算价值")
+                key = tuple(sorted(board))
+                if key not in comparisons:
+                    comparisons[key] = showdown(board, hands)
+                node.payoff = comparisons[key] * half
             return node
-        _check(current["kind"] == "decision" and folder is None, "河牌窗口包含不支持的分支")
+        if current["kind"] == "chance":
+            _check(folder is None and len(board) < 5 and commitments[0] == commitments[1],
+                   "发牌节点存在未匹配下注或牌面无效")
+            deck = [r+s for r in "23456789TJQKA" for s in "cdhs" if r+s not in board]
+            # The evaluator applies hand-specific blockers. Missing or sampled
+            # physical runouts must not silently become a different game.
+            _cost(count + len(deck), widths, depth + 1, rounds)
+            for card in deck:
+                child_path = path + (card,)
+                child = db.summary(root + child_path)
+                node.children[card] = visit(child_path, child, commitments, board + (card,), commitments[0])
+            return node
+        _check(current["kind"] == "decision" and folder is None, "窗口包含不支持的分支")
         actor = node.actor = current["actor"]
         node.actions = tuple(current["actions"])
         facing = commitments[actor] < commitments[1-actor]
@@ -131,7 +157,8 @@ def _window(db, q, rounds):
         # Board-blocked rows carry zero reach. Only those rows may have
         # missing policy, as in the Solver's own RLP window importer.
         mix = []
-        for row in side:
+        for expected, row in zip(hands[actor], side, strict=True):
+            _check(expected == row["combo"], "档内组合排序不一致")
             values = row["strategy"]
             if values is None:
                 combo = row["combo"]
@@ -153,21 +180,25 @@ def _window(db, q, rounds):
                 _check(re.fullmatch(verb + r":[1-9][0-9]{0,9}", label), "无法还原下注尺度")
                 amount = int(label.split(":")[1])
                 target = _cbb(child["potBb"]) - pot - commitments[1-actor]
-                if offset is None:
-                    offset = amount - target
-                _check(offset >= 0 and target == amount - offset and target > max(commitments),
+                if street_base is None:
+                    if root_offset is None:
+                        root_offset = amount - target
+                    expected = amount - root_offset
+                    _check(root_offset >= 0, "加注金额偏移无效")
+                else:
+                    expected = street_base + amount
+                _check(target == expected and target > max(commitments),
                        "加注金额与研究档底池不一致")
                 next_paid[actor] = target
             _check((child["kind"] == "terminal" and label in ("call", "fold", "check")) or
-                   (child["actor"] == 1-actor and label not in ("call", "fold")), "河牌后续行动不完整")
-            node.children[i] = visit(child_path, child, next_paid, actor if label == "fold" else None)
+                   (child["kind"] == "chance" and label in ("call", "check")) or
+                   (child["kind"] == "decision" and child["actor"] == 1-actor
+                    and label not in ("call", "fold")), "节点后续行动不完整")
+            node.children[i] = visit(child_path, child, next_paid, board, street_base, actor if label == "fold" else None)
         return node
 
-    tree = visit((), initial, paid)
-    comparison = showdown(board, hands)
-    for node, folder, half in terminals:
-        node.payoff = (comparison * half if folder is None else
-                       np.full(widths, -half if folder == 0 else half))
+    tree = visit((), initial, paid, board, None if max(paid) else 0)
+    comparisons.clear()
     parent = db.meta["provenance"]
     source = dict(referenceStudyId=q["studyId"], referenceRoot=q["root"], referencePath=q["path"],
                   referenceGameId=db.meta["gameId"], manifestSha256=q["studyId"],

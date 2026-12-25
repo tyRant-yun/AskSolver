@@ -1,4 +1,4 @@
-"""Run with the compact Python runtime, -I -B and the pinned solver root as argument."""
+"""Run with the compact Python runtime, -I -B and the complete pinned Study source (or packaged study-runtime) as argument."""
 from pathlib import Path
 import sys
 from tempfile import TemporaryDirectory
@@ -13,6 +13,9 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "desktop"))
 
 from research_lock import handle
 from study import archive, compact, store
+from study.evaluate import reports as evaluate
+from study.rlp import from_spec
+from research_lock import UNITS
 from study.replay import Layout, Replay
 
 
@@ -146,6 +149,91 @@ class RiverLock(unittest.TestCase):
                                              action=action, output=str(output)))
         self.assertFalse(output.exists())
 
+
+class StreetLock(unittest.TestCase):
+    def test_turn_bet_call_resets_river_bet_to_not_the_pot(self):
+        menus = {s: [{"bet":"", "raise":""}, {"bet":"", "raise":""}]
+                 for s in ("flop","turn","river")}
+        menus["turn"][0]["bet"] = "50%"
+        menus["river"][0]["bet"] = "50%"
+        game, policy = from_spec(dict(format="riverline-resident-flop/1",
+                 board=["2c","7d","Jh"], pot=200, stack=1000, minBet=100, streetMenus=menus,
+                 ranges=[{"AcAd":1, "QcQd":.3}, {"KcKd":1, "AcKh":.6}]), [0,0,"9s"])
+        with TemporaryDirectory() as folder:
+            base = Path(folder)/"turn.rls"
+            meta=dict(scope="complete-subtree", currency="bb", units=UNITS, gameId=game.identity(),
+                      contextId="4"*64, game=dict(board=game.root.board, hands=game.hands), provenance=game.source)
+            digest=store.write(base, meta, evaluate(game, policy))
+            with store.open_study(base,digest) as db:
+                lock=dict(studyId=digest, root=[], path=[1,1,"4c",1], rounds=1, mode="equilibrium",
+                          rule=dict(kind="aggregate",action="fold",deltaPp=10), action="preview")
+                preview=handle(db,lock)
+                self.assertEqual(preview["board"],["2c","7d","Jh","9s","4c"])
+                self.assertEqual(preview["actor"],1)
+                self.assertAlmostEqual(preview["target"],db.summary(lock["path"])["frequencies"][0]+.1)
+                self.assertIn([1],preview["frozenAncestors"])
+                # Even a corrupted non-target chance sibling invalidates the experiment.
+                summary=db.summary
+                def bad(path):
+                    row=summary(path)
+                    if list(path)==[1,1,"4s",1]:
+                        row["potBb"]+=1
+                    return row
+                with patch.object(db,"summary",bad), self.assertRaisesRegex(ValueError,"不一致"):
+                    handle(db,lock)
+                # No private row should be read for an archive whose bare runouts
+                # alone exceed the budget.
+                with patch.dict(db.meta["game"],hands=[["AA"]*1326,["KK"]*1326]), \
+                     patch("research_lock.reports._rows",side_effect=AssertionError("unexpected private row read")), \
+                     self.assertRaisesRegex(ValueError,"预算"):
+                    handle(db,lock)
+
+    def test_turn_facing_and_flop_facing_complete_allin_runout(self):
+        deck = [r+s for r in "23456789TJQKA" for s in "cdhs"]
+        for street, prefix in (("turn", [0, 0, "9s", 1]), ("flop", [1])):
+            with self.subTest(street=street), TemporaryDirectory() as tmp:
+                menus = {s: [{"bet":"", "raise":""}, {"bet":"", "raise":""}]
+                         for s in ("flop", "turn", "river")}
+                menus[street][0]["bet"] = "jam"
+                spec = dict(format="riverline-resident-flop/1", board=["2c","7d","Jh"],
+                            pot=200, stack=400, minBet=100, streetMenus=menus,
+                            ranges=[{"AcAd":1, "QcQd":.2}, {"KcKd":1, "AcKh":.5}])
+                game, baseline = from_spec(spec, prefix)
+                game_id = game.identity()
+                meta = dict(scope="complete-subtree", currency="bb", units=UNITS,
+                            gameId=game_id, contextId="3"*64, game=dict(board=game.root.board,
+                            hands=game.hands), provenance=game.source)
+                base = Path(tmp)/"base.rls"
+                digest = store.write(base, meta, evaluate(game, baseline))
+                original = base.read_bytes()
+                with store.open_study(base, digest) as db:
+                    plan = dict(studyId=digest, root=[], path=[], rounds=1, mode="response",
+                                rule=dict(kind="manual",rows={"KcKd":{"call":.8}}))
+                    preview = handle(db, dict(plan, action="preview"))
+                    self.assertEqual(preview["board"], list(game.root.board))
+                    output = Path(tmp)/"derived.rls"
+                    result = handle(db, dict(plan, action="solve", output=str(output)))
+                    # Isolate lock effect from solver drift by comparing to the original
+                    # with identical response privileges and the reference frequency.
+                    null = Path(tmp)/"control.rls"
+                    ctrl = handle(db, dict(plan, action="solve", output=str(null),
+                                           rule=dict(kind="manual", rows={"KcKd":{"call":.5}})))
+                    with store.open_study(output,result["manifestSha256"]) as derived, \
+                         store.open_study(null,ctrl["manifestSha256"]) as control:
+                        node = derived.summary([])
+                        self.assertEqual(derived.meta["provenance"]["referenceStudyId"], digest)
+                        self.assertEqual(node["actions"], db.summary([])["actions"])
+                        self.assertEqual(node["potBb"], db.summary([])["potBb"])
+                        self.assertEqual(node["potBb"], 6)
+                        self.assertEqual(derived.meta["game"]["weights"], [v.tolist() for v in game.weights])
+                        self.assertEqual(set(n["board"][-1] for n in derived.children([1])),
+                                         set(deck)-set(node["board"]))
+                        self.assertTrue(derived.verify())
+                        self.assertTrue(control.verify())
+                        p = next(r for r in derived.page([],1)["rows"] if r["combo"]=="KcKd")
+                        self.assertAlmostEqual(p["strategy"][1],.8)
+                        self.assertEqual(control.summary([])["frequencies"],db.summary([])["frequencies"])
+                    self.assertEqual(base.read_bytes(),original)
 
 if __name__ == "__main__":
     unittest.main()

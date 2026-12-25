@@ -139,7 +139,7 @@ test("real embedded answer compiles model-selected current receipt view and exac
   assert.ok(result.presentation.knowledge.length > 0);
   assert.ok(
     result.presentation.knowledge.every(
-      (k) => k.catalogVersion === "asksolver-theory/4",
+      (k) => k.catalogVersion === "asksolver-theory/5",
     ),
   );
   assert.ok(!result.answer.includes("old-id@asksolver-theory/1"));

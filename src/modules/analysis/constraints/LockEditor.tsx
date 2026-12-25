@@ -21,13 +21,13 @@ type Draft = {
   manual: { combo: string; values: Record<string, string> }[];
 };
 
-function riverStart(path: LockPlan["path"]) {
+function streetStart(path: LockPlan["path"]) {
   return path.reduce<number>((depth, step, i) => typeof step === "string" ? i + 1 : depth, 0);
 }
 
 export function position(view: ArchivedStudyView, depth: number) {
-  const start = riverStart(view.study.path);
-  if (depth === start) return start || view.study.scope === "complete-tree" ? studyText("riverRoot") : studyText("archiveRoot");
+  const start = streetStart(view.study.path);
+  if (depth === start) return start || view.study.scope === "complete-tree" ? studyText(({3:"flopRoot",4:"turnRoot",5:"riverRoot"} as const)[view.publicBoard.length as 3|4|5]) : studyText("archiveRoot");
   const step = view.steps[depth - 1];
   const index = view.study.path[depth - 1];
   const action = typeof index === "number" ? step?.decision?.actions[index] : undefined;
@@ -40,7 +40,7 @@ export function initialDraft(view: ArchivedStudyView): Draft {
   const current = view.menu?.find(m => m.index === view.study.actions.indexOf(action))?.frequency;
   return {
     useDecoded: false,
-    depth: riverStart(view.study.path), rounds: "100", kind: "aggregate", mode: "equilibrium",
+    depth: streetStart(view.study.path), rounds: "100", kind: "aggregate", mode: "equilibrium",
     action, delta: current != null && current > .9 ? "-10" : "10", temperature: "0.05",
     manual: [{ combo: "", values: {} }],
   };
@@ -137,7 +137,7 @@ export function LockEditor({ view, draft, change, preview, busy }: {
   busy: boolean;
 }) {
   const { actions, path, lockReference } = view.study;
-  const start = riverStart(path);
+  const start = streetStart(path);
   const index = actions.indexOf(draft.action);
   const reference = preview?.frequencies[index] ?? view.menu?.find(m => m.index === index)?.frequency;
   const estimate = reference != null && draft.delta !== "" ? reference + Number(draft.delta) / 100 : null;

@@ -150,7 +150,7 @@ const guide: Record<TheoryTopic, [string, string, string[], string[]]> = {
   ],
 };
 
-export const knowledgeCatalogVersion = "asksolver-theory/4";
+export const knowledgeCatalogVersion = "asksolver-theory/5";
 const knowledgeSeedV1: KnowledgeEntry[] = [
   ...Object.entries(lessons).map(([id, lesson]) => {
     const topic = id as TheoryTopic;
@@ -288,30 +288,10 @@ const publishedV3 = knowledgeSeedV3.map((entry) => {
     ? { ...entry, furtherReading: old.furtherReading }
     : entry;
 });
-export const historicalKnowledge = [
-  {
-    version: "asksolver-theory/1",
-    contentHash:
-      "3b698f6a0238ec7e40642fb6c5887ba02286627e5f5c822d7fe00d869a769ceb",
-    entries: knowledgeSeedV1,
-  },
-  {
-    version: "asksolver-theory/2",
-    contentHash:
-      "e821a30cb40909c5321f01657f555c774c4ba934328b6c608b5c957e0a7e27ef",
-    entries: knowledgeSeedV2,
-  },
-  {
-    version: "asksolver-theory/3",
-    contentHash:
-      "e4f2006b8a8d3941f292235ff04e400c9d5d8a12b74b472a60133b7d9b5f3f96",
-    entries: publishedV3,
-  },
-] as const;
 // v4 corrects the causal boundary, without changing any of the prior entries
 // or their historical citations. Observed archive differences identify no
 // particular numerical cause, and a local policy edit is not a new equilibrium.
-export const knowledgeSeed = publishedV3.map((entry) => {
+const publishedV4 = publishedV3.map((entry) => {
   switch (entry.id) {
     case "mixing":
       return {
@@ -361,4 +341,39 @@ export const knowledgeSeed = publishedV3.map((entry) => {
     default:
       return entry;
   }
+});
+
+export const historicalKnowledge = [
+  {
+    version: "asksolver-theory/1",
+    contentHash:
+      "3b698f6a0238ec7e40642fb6c5887ba02286627e5f5c822d7fe00d869a769ceb",
+    entries: knowledgeSeedV1,
+  },
+  {
+    version: "asksolver-theory/2",
+    contentHash:
+      "e821a30cb40909c5321f01657f555c774c4ba934328b6c608b5c957e0a7e27ef",
+    entries: knowledgeSeedV2,
+  },
+  {
+    version: "asksolver-theory/3",
+    contentHash:
+      "e4f2006b8a8d3941f292235ff04e400c9d5d8a12b74b472a60133b7d9b5f3f96",
+    entries: publishedV3,
+  },
+  {
+    version: "asksolver-theory/4",
+    contentHash: "8b2be3069b49ac31463df01b65a66f13eef7550ecbe081537ad97f34ba636977",
+    entries: publishedV4,
+  },
+] as const;
+// Vintage citations remain content-addressed; only current capability guidance changes.
+export const knowledgeSeed = publishedV4.map(entry => {
+  const applicability = ({
+    "node-lock": "完整受管翻后窗口通过资源预检才可锁定。root 是 path 的前缀；root 以上双方到达不变。允许的下注、加注、出牌与当前参考档一致。",
+    "lock-reference-weight": "窗口须完整、受管且通过资源预检。明确锁点、参考权重、约束规则和正联合到达；区分以参考到达衡量的目标与派生到达下的实际频率。",
+    "best-response-vs-lock": "response 仅为指定完整窗口内对固定对手的回应。翻牌、转牌、河牌均须通过资源预检；root 之前的到达不再优化，不外推为整局最佳回应。",
+  } as Record<string,string>)[entry.id];
+  return applicability ? {...entry, applicability} : entry;
 });
