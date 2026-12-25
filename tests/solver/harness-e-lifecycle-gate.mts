@@ -30,7 +30,7 @@ globalThis.fetch=(i:any,init:any)=>{
  if(h!=="127.0.0.1"&&h!=="localhost")throw Error("non-loopback forbidden by independent gate");
  return originalFetch(i,init);
 };
-type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"hold"|"good";
+type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"budget"|"hold"|"good";
 let fault:Fault="good";
 let bodies:any[]=[];
 let held:ServerResponse|undefined;
@@ -43,6 +43,10 @@ const final={choices:[{finish_reason:"stop",message:{content:"当前节点的已
 const provider=createServer(async(req,res)=>{
  let body="";for await(const c of req)body+=c.toString();
  const data=JSON.parse(body);bodies.push(data);const i=bodies.length-1;
+ if(fault==="budget"){
+  const q={studyId,path:i%2===0?path:[1,1,"2h"],seat:i%2};
+  send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"budget-"+i,type:"function",function:{name:"range_report",arguments:JSON.stringify(q)}}]}}]});return;
+ }
  if(i===0){
   if(fault==="cache-scope"){
    const reqs=[[0,false],[1,false],[0,true]];
@@ -96,7 +100,7 @@ const ask=(turn=randomUUID())=>({turn,config,focus,question,history:[]});
 const start=(conversation:string,q:any,signal?:AbortSignal)=>agent({action:"start-turn",conversation,request:q},signal);
 async function testCase(id:string,f:Fault,fn:(ev:any[],a:any,c:string,q:any)=>Promise<void>|void){
  fault=f;bodies=[];
- const c=randomUUID(),q=ask(),beg=performance.now();
+ const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};
  let got:any;
  try{
   const ev=lines(await(await start(c,q)).text());const a=receipt(ev);got=a;
@@ -147,6 +151,12 @@ try{
   assert.deepEqual(ids.map((p:any)=>p.valueAvailability),["deferred","deferred","fixed-policy-ready"]);
   assert.notEqual(ids[2].evaluatorSha256,null);
   assert.ok(toolResults.every((r:any)=>r.data.proof.cache==="read"),"incomplete legal support cannot be falsely marked immutable exact cache hit");
+ });
+ await testCase("F16","budget",(_,a)=>{
+  assert.ok(bodies.length<=3,"quick request cap must never be exceeded");
+  assert.notEqual(a.state,"complete","provider never supplied a complete answer");
+  assert.ok(a.budget.providerRequests<=a.budget.limitRequests);
+  assert.ok(a.budget.chargedCompletionUpperBound>0,"missing usage cannot imply zero charged output");
  });
  // Actual application control endpoints and streamed attempt IDs.
  for(const explicit of [true,false]){
