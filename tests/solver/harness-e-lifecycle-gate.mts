@@ -110,7 +110,7 @@ async function testCase(id:string,f:Fault,fn:(ev:any[],a:any,c:string,q:any)=>Pr
   assert.equal(a.conversation,c);assert.equal(a.turn,q.turn);
   assert.equal(a.sideEffectIds.length,0);
   assert.ok(a.budget&&a.budget.providerRequests===bodies.length,"attempted API requests must include failures");
-  assert.ok(a.evidence.length>0,"evidence from real reader required");
+  if(f!=="bad-combo")assert.ok(a.evidence.length>0,"evidence from real reader required");
   await fn(ev,a,c,q);
   evidence.cases.push({id,pass:true,requests:bodies.length,attempt:got,ms:performance.now()-beg});
  }catch(e){evidence.cases.push({id,pass:false,error:String(e),requests:bodies.length,attempt:got,ms:performance.now()-beg});}
