@@ -332,7 +332,16 @@
 .preflight[data-preflight-result="blocked"] [data-vram-metric="deficit"] b {
   color: var(--study-danger, #b44723);
 }
-.preflightDetails summary {
+.preflight .preflightDetails {
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0;
+  background: transparent;
+  min-height: 0;
+}
+.preflight .preflightDetails summary {
+  padding: 3px 0;
+  line-height: 1.4;
   cursor: pointer;
 }
 .preflightDetails .vramMetrics {

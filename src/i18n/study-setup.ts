@@ -572,7 +572,7 @@ const english = {
   "未开始求解；没有自动转 CPU 或缩小行动树。": "No solve started; no CPU fallback or automatic tree reduction.",
   "可核对显存上限。": "Review the configured cap.",
   "请释放设备显存或手动简化行动树。": "Free device memory or simplify the tree manually.",
-  "其他预检资源": "Other resource checks",
+  "其他资源与估算明细": "Other resources and estimate details",
   "显存估算明细": "VRAM estimate details",
   "GPU 缓冲区估算": "GPU buffer estimate",
   "运行余量": "Runtime margin",

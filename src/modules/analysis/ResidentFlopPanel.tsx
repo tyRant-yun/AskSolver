@@ -43,22 +43,8 @@ const resourceLabel = (): Record<GpuResource["kind"], string> => ({
   library: setupLabel("研究库剩余配额"),
 });
 
-// Older workers may only report the effective resource row. Do not infer
-// device free memory, reserve or GPU identity from that row.
-type VramMeasurements = {
-  userCapBytes: number;
-  cudaFreeBytes: number;
-  nvmlFreeBytes: number;
-  reserveBytes: number;
-  estimatedGpuBufferBytes: number;
-  runtimeMarginBytes: number;
-  requiredBytes: number;
-  effectiveAvailableBytes: number;
-  deviceName?: string;
-};
-
 function PreflightResources({plan}: {plan: GpuPlan}) {
-  const measured = (plan as GpuPlan & {vram?: VramMeasurements}).vram;
+  const measured = plan.vram;
   const vram = plan.resources.find(row => row.kind === "vram");
   const valid = measured && [measured.userCapBytes, measured.cudaFreeBytes,
     measured.nvmlFreeBytes, measured.reserveBytes, measured.estimatedGpuBufferBytes,
@@ -84,7 +70,7 @@ function PreflightResources({plan}: {plan: GpuPlan}) {
     aria-label={setupLabel("GPU 预检资源")}>
     <header>
       <strong role="status">{setupLabel(headline)}</strong>
-      <span>{setupLabel("GPU 型号")} · {valid && measured.deviceName ? measured.deviceName : setupLabel("回执未提供")}</span>
+      <span>{setupLabel("GPU 型号")} · {setupLabel("回执未提供")}</span>
     </header>
     <div className={s.vramMetrics}>
       {metric("估算所需显存",required,"required")}
@@ -94,9 +80,9 @@ function PreflightResources({plan}: {plan: GpuPlan}) {
       {metric("显存缺口",deficit,"deficit")}
     </div>
     {!plan.supported&&<p>{setupLabel("未开始求解；没有自动转 CPU 或缩小行动树。")}{budgetBlocked?" "+setupLabel("可核对显存上限。"):""}{memoryBlocked?" "+setupLabel("请释放设备显存或手动简化行动树。"):""}</p>}
-    {rows.length>0&&<details className={s.preflightDetails} open={rows.some(r=>r.requiredBytes>r.availableBytes)||undefined}>
-      <summary>{setupLabel("其他预检资源")}</summary>
-      <table className={s.resources}>
+    {(rows.length>0||valid)&&<details className={s.preflightDetails} open={rows.some(r=>r.requiredBytes>r.availableBytes)||undefined}>
+      <summary>{setupLabel("其他资源与估算明细")}</summary>
+      {rows.length>0&&<table className={s.resources}>
         <thead><tr><th scope="col">{setupLabel("资源")}</th><th scope="col">{setupLabel("需要")}</th><th scope="col">{setupLabel("可用 / 上限")}</th><th scope="col">{setupLabel("结果")}</th></tr></thead>
         <tbody>{rows.map(({kind,requiredBytes,availableBytes})=>{
           const blocked=requiredBytes>availableBytes;
@@ -105,16 +91,13 @@ function PreflightResources({plan}: {plan: GpuPlan}) {
             <td title={availableBytes.toLocaleString()+" B"}>{size(availableBytes)}</td>
             <td>{blocked?setupLabel("不足"):setupLabel("通过")}</td></tr>;
         })}</tbody>
-      </table>
-    </details>}
-    {valid&&<details className={s.preflightDetails}><summary>{setupLabel("显存估算明细")}</summary>
-      <div className={s.vramMetrics}>
+      </table>}
+      {valid&&<div className={s.vramMetrics}>
         {metric("GPU 缓冲区估算",measured.estimatedGpuBufferBytes,"buffers")}
         {metric("运行余量",measured.runtimeMarginBytes,"margin")}
         {metric("设备保留显存",measured.reserveBytes,"reserve")}
-      </div>
-    </details>}
-  </section>;
+      </div>}
+    </details>}  </section>;
 }
 
 export function ResidentFlopPanel({
