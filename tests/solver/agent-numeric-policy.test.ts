@@ -15,6 +15,7 @@ import { studyRange } from "../../contracts/solver/offline-study.ts";
 import { wireBreakdown } from "../../runtime/research/coach-wire-catalog.ts";
 import type { FixedEquityProvider } from "../../runtime/research/equity-evidence.ts";
 import { comboKey } from "../../src/modules/analysis/workbench-data.ts";
+import { independentRankMade } from "../../runtime/engines/independent-hand-rank.mjs";
 const fixtures = process.env.POLICY_QA_FILES,
   core = process.env.POLICY_QA_CORE,
   python = process.env.POLICY_QA_PYTHON;
@@ -323,6 +324,232 @@ test(
       ).code,
       "INFORMATION_RESTRICTED",
     );
+    // Phase 2: the same current parent and physical hand must bind both
+    // numeric fixed-policy evidence and conditional opponent response.
+    const betAction = strategy.node.actions.find((a) =>
+      a.startsWith("bet-to:"),
+    )!;
+    const betIndex = strategy.node.actions.indexOf(betAction);
+    const child = await baseline.request(studyRange, {
+      op: "range",
+      path: [...path, betIndex],
+      seat: 0,
+    });
+    const physical = comboKey(row.combo);
+    const heroCards = new Set(physical.match(/../g)!);
+    const compatible = child.rows.filter(
+      (y) => !y.combo.match(/../g)!.some((c) => heroCards.has(c)),
+    );
+    const expectedMass = compatible.reduce(
+      (sum, y) => sum + row.reach * y.reach,
+      0,
+    );
+    const responseActions = child.node.actions.map((action, index) => ({
+      action,
+      mass: compatible.reduce(
+        (sum, y) => sum + row.reach * y.reach * (y.strategy?.[index] ?? 0),
+        0,
+      ),
+    }));
+    const actionInput = {
+      studyId: focus.studyId,
+      path,
+      seat,
+      target: { kind: "combo", combo: physical },
+      action: betAction,
+    };
+    let responseState: string | undefined;
+    meter.length = 0;
+    h.set((body, i) => {
+      const x = userContext(body);
+      assert.equal(x.numericEvidence?.complete, true);
+      const ev = x.numericEvidence.receipt;
+      assert.equal(ev.identity.studyId, focus.studyId);
+      assert.deepEqual(ev.identity.path, path);
+      assert.equal(comboKey(ev.target.combo), physical);
+      assert.deepEqual(
+        ev.actions.map((a: any) => a.fixedActionEvBb),
+        expected.actionEv,
+      );
+      if (i === 1)
+        return {
+          content: null,
+          tool_calls: [tool("action_response", actionInput, "response")],
+        };
+      const result = JSON.parse(
+        body.messages.find((m: any) => m.tool_call_id === "response").content,
+      );
+      assert.equal(result.ok, true, JSON.stringify(result));
+      const r = result.data;
+      responseState = r.status;
+      assert.deepEqual(r.parent.path, path);
+      assert.equal(r.parent.studyId, ev.identity.studyId);
+      assert.equal(comboKey(r.query.target.combo), physical);
+      assert(
+        Math.abs(r.parentConditional.expectedCompatibleMass - expectedMass) <
+          Math.max(1e-10, expectedMass * 1e-6),
+      );
+      const projection = r.modelProjection;
+      assert.equal(projection?.format, "action-response-columns/1");
+      assert.equal(projection.complete, true);
+      const massIndex = projection.columns.indexOf("mass");
+      assert(massIndex >= 0);
+      for (const a of responseActions) {
+        const actual =
+          projection.parentRows[projection.actionOrder.indexOf(a.action)];
+        assert(actual);
+        assert(
+          Math.abs(actual[massIndex] - a.mass) < Math.max(1e-10, a.mass * 1e-6),
+        );
+      }
+      return {
+        content:
+          "A thin value answer depends on fixed action EV and these separately conditioned opponent responses, not raw equity alone.",
+      };
+    });
+    const thin = await h.ask(
+      `Why would ${physical} use a thin value bet here? Which worse hands call it?`,
+      focus,
+    );
+    assert(responseState);
+    assert.equal(
+      thin.result.trace.budget.status,
+      responseState === "complete-observed" ? "complete" : "partial",
+    );
+    const wire = h.sent.map((x) => wireBreakdown(x));
+    console.log(
+      "phase2-real-thin-value",
+      JSON.stringify({
+        status: responseState,
+        answerStatus: thin.result.trace.budget.status,
+        responseActions,
+        expectedMass,
+        requests: h.sent.length,
+        wire: wire.map((x) => ({
+          totalBytes: x.totalBytes,
+          currentEvidence: x.currentEvidence,
+          prefetchedEvidence: x.prefetchedEvidence,
+          toolReplies: x.toolReplies,
+          toolSchemas: x.toolSchemas,
+        })),
+      }),
+    );
+    // A strategy-only bluff-composition question can inspect actual betting
+    // weights. High-card and pair categories are evidence, not proof of bluff
+    // intent or payoff. Classify independently with native-pair Full rows.
+    const deck = [..."23456789TJQKA"].flatMap((rank) =>
+      [..."cdhs"].map((suit) => rank + suit),
+    );
+    const groupQuery = {
+      studyId: focus.studyId,
+      path,
+      seat,
+      includeValues: false,
+      sampleLimit: 0,
+      groups: [
+        {
+          id: "high-card",
+          filter: {
+            allOf: [{ kind: "made", street: "current", made: "high-card" }],
+          },
+        },
+        {
+          id: "pair",
+          filter: {
+            allOf: [{ kind: "made", street: "current", made: "pair" }],
+          },
+        },
+      ],
+    };
+    const byCategory = [0, 1].map((rank, index) => {
+      const rows = original.rows.filter(
+        (x) =>
+          x.jointMass > 0 &&
+          !x.blocked &&
+          independentRankMade(
+            [...original.node.board, ...x.combo.match(/../g)!].map((c) =>
+              deck.indexOf(c),
+            ),
+          ) >>
+            20 ===
+            rank,
+      );
+      const total = rows.reduce((m, x) => m + x.jointMass, 0);
+      const selected = rows.reduce(
+        (m, x) => m + x.jointMass * (x.strategy?.[betIndex] ?? 0),
+        0,
+      );
+      return { id: groupQuery.groups[index].id, total, selected };
+    });
+    meter.length = 0;
+    h.set((body, i) => {
+      assert.equal(userContext(body).numericEvidence, undefined);
+      if (i === 1)
+        return {
+          content: null,
+          tool_calls: [tool("range_analyze", groupQuery, "bluff_groups")],
+        };
+      const r = JSON.parse(
+        body.messages.find((m: any) => m.tool_call_id === "bluff_groups")
+          .content,
+      );
+      assert(r.ok, JSON.stringify(r));
+      const projection = r.data.modelProjection;
+      assert.equal(projection.format, "range-evidence-columns/1");
+      assert(projection.complete);
+      const selectedIndex =
+          projection.actionColumns.indexOf("selectedJointMass"),
+        conditionalIndex = projection.actionColumns.indexOf(
+          "conditionalFrequency",
+        ),
+        contributionIndex = projection.actionColumns.indexOf(
+          "observedRangeContribution",
+        );
+      for (const oracle of byCategory) {
+        const actual = r.data.groups.find((g: any) => g.id === oracle.id);
+        const a = actual.actionRows[projection.actionOrder.indexOf(betAction)];
+        assert(
+          Math.abs(actual.coverage.jointMass - oracle.total) <
+            Math.max(1e-10, oracle.total * 1e-6),
+        );
+        assert(
+          Math.abs(a[selectedIndex] - oracle.selected) <
+            Math.max(1e-10, oracle.selected * 1e-6),
+        );
+        if (oracle.total > 0) {
+          assert.equal(a[conditionalIndex][0], "ready");
+          assert(
+            Math.abs(a[conditionalIndex][1] - oracle.selected / oracle.total) <
+              1e-6,
+          );
+          assert(
+            Math.abs(
+              a[contributionIndex][1] - oracle.selected / original.jointMass,
+            ) < 1e-6,
+          );
+        } else assert.notEqual(a[conditionalIndex][0], "ready");
+      }
+      return {
+        content:
+          "The measured group distributions identify betting candidates and contributions, not which bets are profitable bluffs.",
+      };
+    });
+    const bluff = await h.ask(
+      "Which high-card hands are bluff candidates here, and what portion of the bet frequency comes from high-card versus pair groups?",
+      focus,
+    );
+    assert(!meter.includes("metric-range"));
+    console.log(
+      "phase2-real-bluff-composition",
+      JSON.stringify({
+        byCategory,
+        denominator: original.jointMass,
+        providerRequests: h.sent.length,
+        status: bluff.result.trace.budget.status,
+        wire: h.sent.map((x) => wireBreakdown(x).totalBytes),
+        metricRangeCalls: 0,
+      }),
+    );
     console.log(
       "actual-numeric-shared",
       JSON.stringify({
@@ -482,6 +709,125 @@ test(
     assert.equal(line.result.trace.budget.status, "complete");
     assert.equal(reads.length, 8);
     assert(!meter.includes("metric-range"));
+    // A legitimate lower-street disappearance: a physical blocker moved onto
+    // the board, not a strategy-frequency prune. The exact frozen Full archive
+    // is the independent observed source for root and final support.
+    const root = await baseline.request(studyRange, {
+      op: "range",
+      path: [],
+      seat: 0,
+    });
+    const lost = root.rows.find((x) => x.jointMass > 0);
+    assert(lost, "public root has positive support");
+    const physical = comboKey(lost.combo),
+      card = physical.slice(0, 2);
+    const lostPath: any[] = [0, 0, card];
+    const lostFocus = { ...focus, path: lostPath };
+    const turn = await baseline.request(studyRange, {
+      op: "range",
+      path: lostPath,
+      seat: 0,
+    });
+    const query = {
+      studyId: p.manifestSha256,
+      path: lostPath,
+      seat: 0,
+      target: { kind: "combo", combo: physical },
+    };
+    assert(turn.node.board.includes(card));
+    const final = turn.rows.find((x) => comboKey(x.combo) === physical);
+    assert(!final || final.blocked || final.jointMass === 0);
+    const lineReadsBefore = reads.length;
+    h.set((body, i) => {
+      const context = userContext(body);
+      assert.equal(context.numericEvidence, undefined);
+      if (i === 1)
+        return {
+          content: null,
+          tool_calls: [tool("range_lineage", query, "lost")],
+        };
+      const response = JSON.parse(
+        body.messages.find((x: any) => x.tool_call_id === "lost").content,
+      );
+      assert.equal(response.ok, true, JSON.stringify(response));
+      assert.equal(response.data.steps[0].jointMass, lost.jointMass);
+      const last = response.data.steps.at(-1);
+      assert.equal(last.incoming.kind, "chance");
+      assert.equal(last.incoming.card, card);
+      assert.equal(last.boardBlocked, 1);
+      assert.equal(last.positiveSupport, 0);
+      assert.equal(last.zeroOwnAction, 0);
+      return {
+        content:
+          "This combo is physically blocked by the dealt board card, not removed because of an EV or strategic fold.",
+      };
+    });
+    const disappeared = await h.ask(
+      `Why did ${physical} disappear from the range at this node?`,
+      lostFocus,
+    );
+    assert.equal(reads.length, lineReadsBefore);
+    assert(!meter.includes("metric-range"));
+    console.log(
+      "phase2-real-range-disappearance",
+      JSON.stringify({
+        rootJointMass: lost.jointMass,
+        card,
+        blocked: 1,
+        actualProviderRequests: h.sent.length,
+        answerStatus: disappeared.result.trace.budget.status,
+        wire: h.sent.map((x) => wireBreakdown(x).totalBytes),
+      }),
+    );
+    meter.length = 0;
+    h.set((body, i) => {
+      const x = userContext(body);
+      assert.equal(x.numericEvidence.complete, false);
+      assert.equal(x.numericEvidence.missing, "NUMERIC_TARGET_BOARD_BLOCKED");
+      if (i === 1)
+        return {
+          content: null,
+          tool_calls: [
+            tool(
+              "combo_inspect",
+              {
+                studyId: focus.studyId,
+                path: lostPath,
+                seat: 0,
+                combo: physical,
+                includeValues: true,
+              },
+              "blocked_retry",
+            ),
+          ],
+        };
+      const r = JSON.parse(
+        body.messages.find((m: any) => m.tool_call_id === "blocked_retry")
+          .content,
+      );
+      assert.equal(r.code, "INFORMATION_RESTRICTED");
+      return {
+        content:
+          "A blocked physical hand has no defined conditional EV or equity in this node.",
+      };
+    });
+    const blocked = await h.ask(
+      `What is the EV for ${physical} here?`,
+      lostFocus,
+    );
+    assert.equal(blocked.result.trace.budget.status, "partial");
+    assert.match(blocked.result.answer, /public board card/);
+    assert(!meter.includes("metric-range"));
+    assert.equal(reads.length, lineReadsBefore);
+    console.log(
+      "phase2-physical-blocked-no-evaluator",
+      JSON.stringify({
+        requests: h.sent.length,
+        metricRangeCalls: 0,
+        equityRequests: 0,
+        reason: "NUMERIC_TARGET_BOARD_BLOCKED",
+      }),
+    );
     wrong = true;
     h.set((body) => {
       const x = userContext(body);

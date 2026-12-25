@@ -175,7 +175,17 @@ export function currentNumericPlan(q: Question, raw: unknown) {
               ],
             }),
           };
-  return { ...want, identity: i, target: t, request, menuMissing };
+  const boardBlocked =
+    t.kind === "combo" &&
+    t.combo.match(/../g)!.some((card) => i.board.includes(card));
+  return {
+    ...want,
+    identity: i,
+    target: t,
+    request,
+    menuMissing,
+    boardBlocked,
+  };
 }
 export type NumericPlan = NonNullable<ReturnType<typeof currentNumericPlan>>;
 export type NumericProof = { code?: string; data?: unknown };
@@ -342,37 +352,41 @@ export function numericGapText(code: string | undefined, locale?: string) {
   if (!code) return "";
   const en = locale === "en";
   const why =
-    code === "NUMERIC_TARGET_UNRESOLVED"
+    code === "NUMERIC_TARGET_BOARD_BLOCKED"
       ? en
-        ? "the requested numeric subject or seat could not be uniquely resolved; clarify which physical hand or range"
-        : "待比较的数值对象或席位无法唯一定位，请明确物理手牌或范围"
-      : code === "NUMERIC_ACTION_MENU_UNAVAILABLE"
+        ? "the specified physical hand overlaps a public board card and has no conditional EV or equity"
+        : "指定实体手牌包含公共牌，条件 EV 或权益无定义"
+      : code === "NUMERIC_TARGET_UNRESOLVED"
         ? en
-          ? "the requested comparison is not present in the recorded legal action menu"
-          : "原档合法行动菜单不包含所请求的比较"
-        : code === "NUMERIC_WAIT_EXPIRED"
+          ? "the requested numeric subject or seat could not be uniquely resolved; clarify which physical hand or range"
+          : "待比较的数值对象或席位无法唯一定位，请明确物理手牌或范围"
+        : code === "NUMERIC_ACTION_MENU_UNAVAILABLE"
           ? en
-            ? "the answer stopped waiting for the shared value evaluation; a separate UI subscriber may still be waiting"
-            : "本轮结束了对共享价值求值的等待；若界面也已订阅，它可能仍在计算"
-          : code === "NUMERIC_EQUITY_UNAVAILABLE"
+            ? "the requested comparison is not present in the recorded legal action menu"
+            : "原档合法行动菜单不包含所请求的比较"
+          : code === "NUMERIC_WAIT_EXPIRED"
             ? en
-              ? "the separate reached-equity capability is unavailable"
-              : "独立权益求值能力尚不可用"
-            : code === "NUMERIC_RESOURCE_LIMIT" || code === "NUMERIC_TIMEOUT"
+              ? "the answer stopped waiting for the shared value evaluation; a separate UI subscriber may still be waiting"
+              : "本轮结束了对共享价值求值的等待；若界面也已订阅，它可能仍在计算"
+            : code === "NUMERIC_EQUITY_UNAVAILABLE"
               ? en
-                ? "local evaluator time or memory budget was insufficient"
-                : "本地求值时间或内存预算不足"
-              : code === "NUMERIC_IDENTITY_UNVERIFIED"
+                ? "the separate reached-equity capability is unavailable"
+                : "独立权益求值能力尚不可用"
+              : code === "NUMERIC_RESOURCE_LIMIT" || code === "NUMERIC_TIMEOUT"
                 ? en
-                  ? "the requested physical node and value receipt could not be authenticated"
-                  : "当前物理节点与求值证据未能核实"
-                : code === "NUMERIC_COVERAGE_INCOMPLETE"
+                  ? "local evaluator time or memory budget was insufficient"
+                  : "本地求值时间或内存预算不足"
+                : code === "NUMERIC_IDENTITY_UNVERIFIED"
                   ? en
-                    ? "the requested hand class has incomplete observed support"
-                    : "指定手牌类别的可观测覆盖不完整"
-                  : en
-                    ? "the requested conditional mass or values are unavailable"
-                    : "要求的条件质量或价值尚不可用";
+                    ? "the requested physical node and value receipt could not be authenticated"
+                    : "当前物理节点与求值证据未能核实"
+                  : code === "NUMERIC_COVERAGE_INCOMPLETE"
+                    ? en
+                      ? "the requested hand class has incomplete observed support"
+                      : "指定手牌类别的可观测覆盖不完整"
+                    : en
+                      ? "the requested conditional mass or values are unavailable"
+                      : "要求的条件质量或价值尚不可用";
   return en
     ? `Evidence limitation: ${why}. No missing value is zero; the explanation cannot establish a numeric EV/EQ cause from strategy frequencies alone.`
     : `证据限制：${why}。缺失不等于零，单靠策略频率无法证实具体 EV/EQ 原因。`;

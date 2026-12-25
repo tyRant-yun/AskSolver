@@ -503,6 +503,7 @@ export async function runAgent(
   const numericPayload=()=>numericPlan?{kind:"current-fixed-policy-numeric",metric:numericPlan.metric,target:numericPlan.target,physicalIdentity:numericPlan.identity,complete:!numericMissing(),missing:numericMissing(),...(numericMoved?{}:{receipt:numericReceipt?.data}),note:"Use this exact current-parent/hand evidence together with action-response compatible masses when explaining thin value; do not compare against another path, infer EV from frequencies, or repeat a successful numeric query. EQ-only never authorizes EV replay."}:numericUnresolved?{kind:"current-fixed-policy-numeric",complete:false,missing:"NUMERIC_TARGET_UNRESOLVED",note:"Clarify the requested physical subject or seat; do not treat strategy frequencies as values."}:undefined;
   async function readNumeric(){
     if(!numericPlan)return;
+    if(numericPlan.boardBlocked){numericReceipt={code:"NUMERIC_TARGET_BOARD_BLOCKED"};return;}
     if(numericPlan.menuMissing){numericReceipt={code:"NUMERIC_ACTION_MENU_UNAVAILABLE"};return;}
     if(budget.reason()||!budget.countSemantic())return;
     authorize?.();signal.throwIfAborted();
