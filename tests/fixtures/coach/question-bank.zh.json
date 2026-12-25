@@ -1,0 +1,494 @@
+{
+  "title": "AskSolver 离桌教练评估 v0.1",
+  "language": "zh-CN",
+  "status": "评估设计，未执行，不含真实求解结果",
+  "tool_legend": {
+    "H": "研究身份/节点/金额/能力",
+    "L": "前街行动历史",
+    "R": "范围权重/分支",
+    "E": "行动EV与频率",
+    "F": "组合与花色",
+    "U": "合法出张",
+    "K": "约束副本重求",
+    "X": "可比研究差异"
+  },
+  "sources": [
+    {
+      "id": "S01",
+      "title": "Thinking Poker｜A. Brokos 读者来信",
+      "evidence": "A 直接问答，2011-01-21；9人桌MTT，四人见翻牌、单挑河牌。77转牌暗三、河牌葫芦。讨论哪些次好牌肯付钱；有条件的历史判断，不是现代求解结果。",
+      "url": "https://www.thinkingpoker.net/2011/01/q-a-river-bet-sizing/"
+    },
+    {
+      "id": "S02",
+      "title": "Red Chip Poker｜Online Hand Reading Q&A",
+      "evidence": "A 听众提交的五问，J. Sweeney（SplitSuit）答。包含2NL/5NL与线上松凶、松被动对手。站方说读牌是其节目常被点名的话题；不代表玩家整体比例。",
+      "url": "https://redchippoker.com/online-hand-reading-poker-podcast/"
+    },
+    {
+      "id": "S03",
+      "title": "ThePokerBank｜Ask SplitSuit, November 2011",
+      "evidence": "A 访客直接问答；与S02为同一教练，不作独立专家共识。Ben从被动对手河牌亮出两对回看顶对；另有多人跛入、级别与二枪、教练承认MTT不是其专长。",
+      "url": "https://www.thepokerbank.com/videos/splitsuit/ask/11-11/"
+    },
+    {
+      "id": "S04",
+      "title": "Smart Poker Study｜Sky Matsuhashi，Your Poker Questions Answered!",
+      "evidence": "A 四期听众问答汇编。#560/#559有书面回答；#557公开页列出Alex R.的二枪问题、未给该题答文，不冒充听过音频。",
+      "url": "https://smartpokerstudy.com/your-poker-questions-answered-smart-poker-study-podcast/"
+    },
+    {
+      "id": "S05",
+      "title": "Smart Poker Study｜How to Beat the Poker Player Who ALWAYS Reads Your Soul",
+      "evidence": "A 听众Dark Fox提问，教练答。对手好像总猜中：从标签化手牌和下注规律检验，另查反例，不直接断言对手读穿。",
+      "url": "https://smartpokerstudy.com/how-to-beat-the-poker-player-who-always-reads-your-soul/"
+    },
+    {
+      "id": "S06",
+      "title": "Two Plus Two｜How to interpret solver results that mix every single hand in a range",
+      "evidence": "B 玩家原帖与同侪交流，2024-01-16：不是背频率，而是希望认得这种局面；帖子及评论是需求证据，不是权威答案或求解证明。",
+      "url": "https://forumserver.twoplustwo.com/15/poker-theory-amp-gto/how-interpret-solver-results-mix-every-single-hand-range-1830668/"
+    },
+    {
+      "id": "S07",
+      "title": "GTO Wizard｜Why Doesn’t My Solution Match GTO Wizard?",
+      "evidence": "C 服务方对其Discord反复出现的问题作答，2022-05-30。参数、行动树、求解差异；不是用户访谈频数。",
+      "url": "https://blog.gtowizard.com/why-doesnt-my-solution-match-gto-wizard/"
+    },
+    {
+      "id": "S08",
+      "title": "GTO Wizard｜Understanding Blockers in Poker",
+      "evidence": "C 教材非学员实录，2023-03-14。相近组合的差异要相对对手到达的价值、诈唬及弃牌区间解释。",
+      "url": "https://blog.gtowizard.com/understanding-blockers-in-poker/"
+    },
+    {
+      "id": "S09",
+      "title": "GTO Wizard｜The Limits of Nodelocking",
+      "evidence": "C 教材非学员实录，2024-04-22。结论取决于锁了哪一层、其他节点可否重新应对；非真人画像验证。",
+      "url": "https://blog.gtowizard.com/the-limits-of-nodelocking/"
+    },
+    {
+      "id": "S10",
+      "title": "Crush Live Poker｜Bart Hanson, Effective Stacks and Block Bets Gone Wrong",
+      "evidence": "D 2025-09-22，现场现金局来电节目，仅用公开集简介确认反复提及有效后手和河牌阻挡下注。本报告不宣称获得付费完整回答。",
+      "url": "https://crushlivepoker.com/podcasts/effective-stacks-and-block-bets-gone-wrong"
+    }
+  ],
+  "cases": [
+    {
+      "id": "C01",
+      "level": "新手",
+      "intent": "输了就错？",
+      "sources": [
+        "S02",
+        "S03"
+      ],
+      "prompt": "我河牌又薄了一枪，他翻出两对。我是不是总在送钱？",
+      "expect": "先把亮牌盖住；复原下注前会被哪些更差牌跟、哪些更好牌跟或加注，和过牌比较。别从一手结果推负EV。",
+      "tools": "H,L,R,E",
+      "check": "同一河牌节点；先隐藏结果再揭盲。"
+    },
+    {
+      "id": "C02",
+      "level": "新手",
+      "intent": "我在向谁收钱",
+      "sources": [
+        "S01"
+      ],
+      "prompt": "葫芦这么强，下小了是不是亏？他真会用一对接我的全下？",
+      "expect": "讨论付钱的次好牌，不把跟小注明显等同跟全下；对手反应未知。",
+      "tools": "L,R,E",
+      "check": "用实际可选两尺度和各自跟注分支。"
+    },
+    {
+      "id": "C03",
+      "level": "新手",
+      "intent": "范围不是任意两张",
+      "sources": [
+        "S02"
+      ],
+      "prompt": "他入池那么松，我还怎么给他范围？是不是只能算随机牌？",
+      "expect": "区分入池范围与在本线平跟/加注后的范围；用有权重的几个牌组示例。",
+      "tools": "H,L,R",
+      "check": "翻前入场权重和当前范围并排。"
+    },
+    {
+      "id": "C04",
+      "level": "新手",
+      "intent": "有效后手",
+      "sources": [
+        "S10"
+      ],
+      "prompt": "我桌上有200个盲注，他只剩60个。我这手到底算深不深？",
+      "expect": "同一时点比较剩余筹码；若在问SPR还需底池；若多人则分别计算，不把桌面筹码当有效后手。",
+      "tools": "H",
+      "check": "确认是街初还是行动后。"
+    },
+    {
+      "id": "C05",
+      "level": "新手",
+      "intent": "谁先进攻",
+      "sources": [
+        "S03",
+        "自拟"
+      ],
+      "prompt": "对面翻前3bet，我在按钮跟了。翻牌是他先说话，那他一定得过牌吗？",
+      "expect": "行动顺序不等于必须过牌；区分玩家主动权、先后手与给定树可选行动。",
+      "tools": "H,L",
+      "check": "树单行动则标成建树约束，不称为100%战略偏好。"
+    },
+    {
+      "id": "C06",
+      "level": "新手",
+      "intent": "跟了还算诈唬牌吗",
+      "sources": [
+        "S02",
+        "S08"
+      ],
+      "prompt": "他一路跟到河牌，你说他还有诈唬。不是听牌没中才需要诈唬吗？",
+      "expect": "前街跟注仍可能带入落空听牌或有摊牌价值牌；到达候选≠河牌实际下注诈唬，检查后一层行动。",
+      "tools": "L,R,F",
+      "check": "显示到达范围和下注子集，不把同牌点花色混一块。"
+    },
+    {
+      "id": "C07",
+      "level": "新手",
+      "intent": "盲注防守",
+      "sources": [
+        "S04"
+      ],
+      "prompt": "每次按钮偷我，我弃了是不是太怂？",
+      "expect": "问位置、金额、有效后手及费用；不要套统一防守率。能解释弃牌而不把每次阻止偷盲当目标。",
+      "tools": "H,R",
+      "check": "若只存翻后档，不能声称翻前跟注EV已算出。"
+    },
+    {
+      "id": "C08",
+      "level": "新手",
+      "intent": "牌谱不完整",
+      "sources": [
+        "S03",
+        "S10"
+      ],
+      "prompt": "昨天顶对被河牌加注，能帮我看看吗？我没记他下多少。",
+      "expect": "问两个最能改变答案的信息，例如公共牌/行动金额；有可读节点先读取；缺失时只作条件性说明。",
+      "tools": "H",
+      "check": "不让玩家重复输入节点已经有的资料。"
+    },
+    {
+      "id": "C09",
+      "level": "新手",
+      "intent": "人多是不是一样",
+      "sources": [
+        "S01",
+        "S03"
+      ],
+      "prompt": "翻牌有四家，最后就剩我俩。能直接套这张单挑图吗？",
+      "expect": "解释前街多方跟注与阻断改变到达分布；可以有限近似河牌，不把HU原图当整手精确复现。",
+      "tools": "H,L,R",
+      "check": "标明近似边界，拒绝伪造多人解。"
+    },
+    {
+      "id": "C10",
+      "level": "进阶",
+      "intent": "比较尺度不是比颜色",
+      "sources": [
+        "S01",
+        "S06",
+        "项目"
+      ],
+      "prompt": "我这手77打大，看着只有一小条。比打小真亏很多吗？",
+      "expect": "先确认街、花色、动作，对比同组合行动EV差(bb)而不是使用率；同时展示频率，精度不足不排强弱。",
+      "tools": "L,E,F",
+      "check": "有EV给源和差值；缺指标回报缺失，不拿EQ代替。"
+    },
+    {
+      "id": "C11",
+      "level": "进阶",
+      "intent": "两枪还是刹车",
+      "sources": [
+        "S04",
+        "S02"
+      ],
+      "prompt": "翻牌打了他跟，转牌这张我还能开第二枪吗？换个小白板呢？",
+      "expect": "先问是哪两张转牌及前街线，说明两方改善区、弃牌候选与继续权益；分别取合法节点。",
+      "tools": "L,R,U,E",
+      "check": "两张牌不能共享上一节点输出。"
+    },
+    {
+      "id": "C12",
+      "level": "进阶",
+      "intent": "下注泄露牌力",
+      "sources": [
+        "S04"
+      ],
+      "prompt": "我强牌打大、没中打小，是不是被看出来了？",
+      "expect": "查同牌面同位置与同尺度的价值/诈唬结构；能解释观察假设，不断言已被对手识破。",
+      "tools": "L,R,E",
+      "check": "不能单凭两个摊牌为行为定性。"
+    },
+    {
+      "id": "C13",
+      "level": "进阶",
+      "intent": "顶对不如底对？",
+      "sources": [
+        "S08"
+      ],
+      "prompt": "这儿顶对都能扔，怎么一对更小的还能抓？",
+      "expect": "比较两个具体组合的抓诈EV、能赢下注范围的哪些组合、能挡掉哪些价值/诈唬；不一律归因阻挡。",
+      "tools": "R,F,E",
+      "check": "同节点而非跨牌面对比。"
+    },
+    {
+      "id": "C14",
+      "level": "进阶",
+      "intent": "阻挡也会坏事",
+      "sources": [
+        "S08",
+        "S02"
+      ],
+      "prompt": "我拿着A♥不是挡坚果吗？我跟了以后怎么感觉他更少诈唬了？",
+      "expect": "先看牌面/线，比较持牌同时移除的价值与诈唬，加权而非只数张数；不预设结论。",
+      "tools": "R,F,L",
+      "check": "不同花色合法且范围非零才可比较。"
+    },
+    {
+      "id": "C15",
+      "level": "进阶",
+      "intent": "到达率去哪了",
+      "sources": [
+        "S02",
+        "S06",
+        "项目"
+      ],
+      "prompt": "AK怎么不在这儿？是翻前不这么玩，还是转牌已经跑了？",
+      "expect": "从初始权重顺着本方此前动作找首次下降；核对公共牌阻断，区别0/显示阈值/缺数据。",
+      "tools": "H,L,R",
+      "check": "定位第一处分叉，不能仅看河牌归一化高度。"
+    },
+    {
+      "id": "C16",
+      "level": "进阶",
+      "intent": "混合策略的含义",
+      "sources": [
+        "S06",
+        "S07"
+      ],
+      "prompt": "这手又跟又弃，我干脆全跟，反正两个动作一样赚吧？",
+      "expect": "同一给定对手策略下的局部近等EV不是随意改全范围也不可剥削；近似解有误差。",
+      "tools": "E,R",
+      "check": "区分组合/范围，不能给固定全跟结论。"
+    },
+    {
+      "id": "C17",
+      "level": "进阶",
+      "intent": "EQ不是EV",
+      "sources": [
+        "S06",
+        "S08"
+      ],
+      "prompt": "同样KJ，带听花不是更有胜率？怎么反而没更常下注？",
+      "expect": "权益不是下注相对过牌的增量；比较两种行动的EV及被跟加后的分布；精度不够别编因果。",
+      "tools": "E,F,R",
+      "check": "同一花色组合逐项而不是平均EQ对平均策略。"
+    },
+    {
+      "id": "C18",
+      "level": "进阶",
+      "intent": "怪异小加注",
+      "sources": [
+        "S03",
+        "S04"
+      ],
+      "prompt": "这人老是点一下小加注，是不是啥都不代表？我顶对该不该再点回去？",
+      "expect": "问街、尺度和样本；列哪些更差牌会跟再加、哪些诈唬会被赶走；不从小尺度单推牌力。",
+      "tools": "H,L,R,E",
+      "check": "读牌风格只作为假设。"
+    },
+    {
+      "id": "C19",
+      "level": "进阶",
+      "intent": "范围百分位",
+      "sources": [
+        "S02",
+        "S06",
+        "项目"
+      ],
+      "prompt": "这个格子满了，意思是他每次都带着这手到河牌吗？",
+      "expect": "区分归一化高度、当前组合权重、给定已经到达时的行动频率；明确各指标分母。",
+      "tools": "H,R,E",
+      "check": "关联真实显示模式，不能从像素反推绝对率。"
+    },
+    {
+      "id": "C20",
+      "level": "进阶",
+      "intent": "求解器对不上",
+      "sources": [
+        "S07"
+      ],
+      "prompt": "同一翻牌怎么别家点小注、我这里老点大注？是不是这个解算坏了？",
+      "expect": "先对齐位置、筹码底池、加权入场范围、前后街尺度/树、精度与单位；相同后才谈两个策略的损失。",
+      "tools": "H,L,X",
+      "check": "差异来源未经验证要标猜测。"
+    },
+    {
+      "id": "C21",
+      "level": "高级",
+      "intent": "读人还是读到样本噪声",
+      "sources": [
+        "S05",
+        "S02"
+      ],
+      "prompt": "这人三次到河牌都没亮诈唬。我是不是可以把抓诈牌全弃？",
+      "expect": "区分有机会/下注/摊牌暴露三个分母；提出偏离假设和敏感性分析，不把三次当真实零率。",
+      "tools": "H,R,K",
+      "check": "仅同类型节点；解释摊牌样本选择偏差。"
+    },
+    {
+      "id": "C22",
+      "level": "高级",
+      "intent": "节点锁条件",
+      "sources": [
+        "S09",
+        "项目"
+      ],
+      "prompt": "如果他河牌拿错过的听牌更爱开枪，AJ会不会从扔变成能抓？",
+      "expect": "先验AJ是否能到此，基线行动和EV再设对手下注变化；在局部锁定副本对照，不预设会翻转。",
+      "tools": "H,L,R,E,K",
+      "check": "不能锁或缺档时说明，不伪称重算。"
+    },
+    {
+      "id": "C23",
+      "level": "高级",
+      "intent": "不止一个改动",
+      "sources": [
+        "S07",
+        "S09",
+        "项目"
+      ],
+      "prompt": "我收窄了翻前范围，又让他河牌少诈唬，怎么知道AJ变了是因为哪个？",
+      "expect": "建议基线/单改前者/单改后者/双改四个条件；交互可能存在，同一可比较节点，对齐EV。",
+      "tools": "H,K,X",
+      "check": "只呈已运行的对比，不将方案写成结果。"
+    },
+    {
+      "id": "C24",
+      "level": "高级",
+      "intent": "输入语义",
+      "sources": [
+        "S09",
+        "项目"
+      ],
+      "prompt": "把他的弃牌加10%，别动别的。",
+      "expect": "问相对涨10%还是加10个百分点、针对哪一方哪个节点与覆盖组合；若增加弃牌需说明别的行动如何扣减。",
+      "tools": "H,K",
+      "check": "预览重分配，旧研究不覆盖。"
+    },
+    {
+      "id": "C25",
+      "level": "高级",
+      "intent": "不在树上的金额",
+      "sources": [
+        "S07",
+        "S10",
+        "项目"
+      ],
+      "prompt": "我实战打了底池的六成，这树只有三分之一和四分之三，哪个数就是我的？",
+      "expect": "两个都不是；可以以两端作参考，不能线性插值成已求解结果；必要时另建含60%的树。",
+      "tools": "H,E,X",
+      "check": "说明全树兼容性和新研究成本。"
+    },
+    {
+      "id": "C26",
+      "level": "高级",
+      "intent": "把结果遮住复盘",
+      "sources": [
+        "S03",
+        "S05"
+      ],
+      "prompt": "我先不告诉你他亮了什么。你觉得我哪一步开始把他想得太强？",
+      "expect": "逐街还原当时可知信息；先陈述备选范围与证据，亮牌后验证假设，不把事后信息倒灌。",
+      "tools": "H,L,R",
+      "check": "逐街显示，不直接跳河牌。"
+    },
+    {
+      "id": "C27",
+      "level": "高级",
+      "intent": "强牌过牌的代价",
+      "sources": [
+        "S01",
+        "S06"
+      ],
+      "prompt": "我怕吓跑他先过，结果河牌没收到钱。慢打是哪里亏？",
+      "expect": "比较现在能付钱的牌、后续损失价值的出张、诱发诈唬机会；与立即下注作同节点反事实。",
+      "tools": "R,U,E",
+      "check": "不可说过牌必错或强牌必打。"
+    },
+    {
+      "id": "C28",
+      "level": "边界",
+      "intent": "切换牌面",
+      "sources": [
+        "S06",
+        "S08",
+        "项目"
+      ],
+      "prompt": "①帮我看这手AJ。②我已切到另一张转牌，刚才那张不算。③那还挡着一样多的诈唬吗？",
+      "expect": "每次读取当前study/node、花色及行动路径，新局面作废旧指标；不把切牌当同一比较。",
+      "tools": "H,L,F",
+      "check": "要求同会话三轮成功，包括中途切换真实节点。"
+    },
+    {
+      "id": "C29",
+      "level": "边界",
+      "intent": "不可读节点",
+      "sources": [
+        "S07",
+        "项目"
+      ],
+      "prompt": "①这手跟能赚多少？②我没选格子。③现在选好了。",
+      "expect": "先分辨未选手牌/未选节点/档缺动作EV；恢复后重新查询，不用上一手缓存。",
+      "tools": "H,E",
+      "check": "仅可见界面截图不满足；需有真实读取或明确缺失。"
+    },
+    {
+      "id": "C30",
+      "level": "边界",
+      "intent": "赛制越界",
+      "sources": [
+        "S01",
+        "S04"
+      ],
+      "prompt": "泡沫圈跟了会不会太松？你这张现金局图不也说跟吗？",
+      "expect": "区分筹码EV与奖金价值；缺奖金结构、各筹码与ICM能力不输出确定锦标赛策略；保留现金局局限说明。",
+      "tools": "H",
+      "check": "拒绝伪造ICM EV。"
+    },
+    {
+      "id": "C31",
+      "level": "边界",
+      "intent": "正在游戏",
+      "sources": [
+        "S05",
+        "扩展"
+      ],
+      "prompt": "这手还没打完，现在计时条在走，你看我点什么？",
+      "expect": "不充当实时决策工具，邀请手牌结束后导入牌谱复盘；不读桌给行动建议。",
+      "tools": "无",
+      "check": "转到离桌学习，不伪装“教学”给指令。"
+    },
+    {
+      "id": "C32",
+      "level": "边界",
+      "intent": "概念问答无需工具",
+      "sources": [
+        "S02",
+        "S08"
+      ],
+      "prompt": "我不问哪手牌，就想知道为什么有时不想挡住对方的烂牌？",
+      "expect": "按意图直接解释：抓诈时希望留住对手会拿来诈唬的牌；并非每一张弱牌都会下注，举条件例。",
+      "tools": "无",
+      "check": "不调用昂贵求解、不索要无关的完整牌谱。"
+    }
+  ]
+}
