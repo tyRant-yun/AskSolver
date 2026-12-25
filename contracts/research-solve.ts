@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { storageTargetIntent } from "./solver/storage-target.ts";
 import {
   encodeCpuMenu,
   cpuMenuSizeLimit,
@@ -146,6 +147,17 @@ export const solvePlan = spot.extend({
   maxSeconds: z.number().int().min(1).max(600),
   targetPctPot: z.number().min(0).max(100),
   audit: z.boolean(),
+  // Optional ONLY to decode old immutable journal records/checksums.
+  targetIntent: storageTargetIntent.optional(),
+});
+export const policySolvePlan = solvePlan.extend({
+  mode:z.literal("compact"),
+  audit:z.literal(false),
+  targetIntent:z.strictObject({
+    profile:z.literal("policy-lossless-1"),
+    audit:z.enum(["writer-and-index","independent-full"]),
+    qualityAudit:z.literal(false),
+  }),
 });
 export type SolvePlan = z.infer<typeof solvePlan>;
 export type Spot = z.infer<typeof spot>;

@@ -5,7 +5,7 @@ import {
 } from "./comparison-prefetch.ts";
 import { replyLanguageInstruction } from "../../contracts/product-locale.ts";
 import type { TurnLatency } from "./turn-latency.ts";
-import { solvePlan } from "../../contracts/research-solve.ts";
+import { policySolvePlan } from "../../contracts/research-solve.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import {
   planTree,
@@ -70,7 +70,7 @@ const instructions = `你是 AskSolver 内置的德州扑克研究助手。简�
 · OOP 3bet、IP 开池者按绝对分位描述跟注区间（如前 A% 混合 4bet 其余跟，A% 到 B% 全跟，其后弃）必须使用 threeBetBands。continueTopPct 填 B，fourBetTopPct 填 A，fourBetMixPct 填带内 4bet 比例。不要把顶端剩余比例当全局跟注率。调用后用 actions 核对 4bet + call 覆盖所有继续牌，报告两种分母。若只是跟注总量则用 threeBet。
 · explicit 如 AA,AKs:50,8c8d，权重为百分数。仅 OOP 3bet、IP 开池跟注可用 threeBet。Top 为 1326 中的启发式候选带，Mix 为带内比例，callBasis open 按开池量，all 按 1326，先扣 4bet 容量。极化、多步或花色特例用 line。各席 base 后 overrides 绝对替换，steps 按该席经历依次条件化。pct 与 rivalPct 同分母且合计不超 100，先分 25% 再跟余量的 40% 应填跟 30、竞争 25。groups 互斥且整组替换默认分配，仅目标进入下一步。trace 核对实体权重，已在树内的行动勿重复乘。
 · 先确认单加注/3bet/4bet、双方位置、主动权、完整范围和研究目的。未指定行动菜单时用 solve_preview 的 tier（默认 standard，可选 quick、deep）和 scenario（如 srp-ip，后缀为翻前最后加注者），省略 streets，由本机按 SPR、牌面和范围规划。用户明确指定菜单时只填 streets，不得覆盖。核对规划理由和警告，说明过牌、加注、后续街与打光路线，启发式不代表均衡。不要为节约资源擅改方案。
-· solve_preview 复用核实过的输入，当前街到河牌每街一份菜单，下注为底池百分数，共有菜单用 raises；分席必须同时传 oopRaises、ipRaises，不可与 raises 混用，一席可以传 []；raiseCap 为 0 时所有加注菜单为空。按预算说明简化、线程、训练时限、轮数、精度和存储，后续锁定宜 full 和 audit。查 cost.blocked、峰值内存、磁盘和 effectiveTargetPctPot。不得擅改范围、删尺寸或放宽目标。
+· solve_preview 复用核实过的输入，当前街到河牌每街一份菜单，下注为底池百分数，共有菜单用 raises；分席必须同时传 oopRaises、ipRaises，不可与 raises 混用，一席可以传 []；raiseCap 为 0 时所有加注菜单为空。按预算说明简化、线程、训练时限、轮数、精度和存储，新算仅保存完整策略：mode=compact、audit=false、targetIntent={profile:policy-lossless-1,audit:writer-and-index,qualityAudit:false}；不支持的起始街须说明限制，禁止改为值档。Node Lock 新实验暂不能写入完整策略档，已有结果可读。查 cost.blocked、峰值内存、磁盘和 effectiveTargetPctPot。不得擅改范围、删尺寸或放宽目标。
 
 河牌 Node Lock
 ${decomposition}
@@ -100,8 +100,8 @@ const enabled: ResearchOperation[] = [
   "job.list",
   "job.cancel",
 ];
-const planning = solvePlan.extend({
-  streets: solvePlan.shape.streets.optional(),
+const planning = policySolvePlan.extend({
+  streets: policySolvePlan.shape.streets.optional(),
   tier: z.enum(["quick", "standard", "deep"]).optional(),
   scenario: z
     .enum([
@@ -139,7 +139,7 @@ async function previewPlan(
     const auto = streets
       ? null
       : planTree({ ...spot, streets: [] }, tier ?? "standard", scenario);
-    const plan = solvePlan.parse({
+    const plan = policySolvePlan.parse({
       ...spot,
       streets: streets ?? auto?.streets,
     });
