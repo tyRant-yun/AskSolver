@@ -28,6 +28,14 @@ for missing in (None, [], False, "unknown", {}):
 assert bridge.timing_data({"worker_path":"/private", "flush_wall_s": True,
                            "fsync_wall_s": float("inf"), "spool_read_wall_s": -0.1},
                           bridge.SAVE_TIMINGS) == {}
+assert bridge.timing_data({"source_logical_bank_bytes":120000000001,
+    "dense_evaluation_bytes":230000000000,"owned_policy_banks":49,
+    "policy_copy_bytes":0,"policy_copy_wall_s":0.002,"archive_packet_bytes":400025},
+    bridge.SAVE_TIMINGS) == {"source_logical_bank_bytes":"120000000001.000000",
+    "dense_evaluation_bytes":"230000000000.000000","owned_policy_banks":"49.000000",
+    "policy_copy_bytes":"0.000000","policy_copy_wall_s":"0.002000","archive_packet_bytes":"400025.000000"}
+assert bridge.timing_data({"owned_policy_banks":0.5,"policy_copy_bytes":2**53,
+    "dense_evaluation_bytes":True,"source_logical_bank_bytes":-1},bridge.SAVE_TIMINGS)=={}
 def synthetic(args, frame, emit):
     emit("native", census={"plan_s":"0.5"})
     emit("allocate")
@@ -55,7 +63,7 @@ def synthetic(args, frame, emit):
                           "maxRootErrorCbb":None,"seconds":3.25,"gameId":"game","nodes":3,"mode":"full","archiveBytes":123,
                           "nativeTimings":{"train_s":5,"freeze_s":6},
                           "saveTimings":{"group_native_eval_task_s":4.5,"raw_prepare_wall_s":0.1,"raw_eval_wall_s":1.0,
-                              "fsync_wall_s":0,"password":"hidden"}})
+                              "fsync_wall_s":0,"source_logical_bank_bytes":120000000001,"dense_evaluation_bytes":230000000000,"owned_policy_banks":49,"policy_copy_bytes":0,"policy_copy_wall_s":0.002,"archive_packet_bytes":400025,"password":"hidden"}})
 
 candidate.run=synthetic
 def validate(path, digest, *, fresh=False, measures=None, policy_only=False):
@@ -159,21 +167,33 @@ bridge.main()
   assert.equal(phases[1].saveProgress.completedGroups,3);
   assert(!("localFile" in phases[0].saveProgress));
   assert.deepEqual(Object.keys(events.at(-1).data).sort(), [
+    "archive_packet_bytes",
+    "dense_evaluation_bytes",
     "freeze_s",
     "fresh_open_s",
     "fresh_readback_s",
     "fresh_root_summary_s",
     "fsync_wall_s",
     "group_native_eval_task_s",
+    "owned_policy_banks",
+    "policy_copy_bytes",
+    "policy_copy_wall_s",
     "post_train_elapsed_s",
     "post_train_s",
     "raw_eval_wall_s",
     "raw_prepare_wall_s",
+    "source_logical_bank_bytes",
     "train_s",
     "writer_s",
   ]);
   assert.equal(events.at(-1).data.group_native_eval_task_s, "4.500000");
   assert.equal(events.at(-1).data.fsync_wall_s, "0.000000");
+  assert.equal(events.at(-1).data.source_logical_bank_bytes,"120000000001.000000");
+  assert.equal(events.at(-1).data.dense_evaluation_bytes,"230000000000.000000");
+  assert.equal(events.at(-1).data.owned_policy_banks,"49.000000");
+  assert.equal(events.at(-1).data.policy_copy_bytes,"0.000000");
+  assert.equal(events.at(-1).data.policy_copy_wall_s,"0.002000");
+  assert.equal(events.at(-1).data.archive_packet_bytes,"400025.000000");
   assert.equal(events.at(-1).data.writer_s, "3.250000");
   assert.ok(Number(events.at(-1).data.post_train_s) >= 0);
 });

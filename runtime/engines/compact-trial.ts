@@ -66,6 +66,49 @@ export interface TrialPin {
   pin: string;
   adapter: string;
 }
+// Trusted bridge fields are projected into the bounded terminal diagnostic.
+// Byte counters are logical in-process extents, never measured SSD traffic.
+const exactSaveCounters = new Set([
+  "source_logical_bank_bytes", "dense_evaluation_bytes", "owned_policy_banks",
+  "policy_copy_bytes", "archive_packet_bytes",
+]);
+export function cpuTerminalTimings(data: Record<string, unknown> | undefined) {
+const keys = [
+  "plan_s", "prepare_s", "train_s", "checks_s", "audit_s", "step_s", "final_quality_s",
+  "replay_and_final_s", "freeze_s", "post_train_s", "post_train_elapsed_s", "writer_s",
+  "fresh_readback_s", "fresh_open_s", "fresh_root_summary_s", "verify_readback_s", "catalog_publish_s",
+  // Optional compact CPU Full writer spans. Concurrent task times overlap.
+  "geometry_prepare_wall_s", "spool_read_wall_s",
+  "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
+  "group_setup_task_s", "group_native_eval_task_s",
+  "group_finite_check_task_s", "group_front_pack_task_s",
+  "group_shuffle_task_s", "group_river_pack_task_s",
+  "group_hash_task_s", "group_wait_wall_s",
+  "group_reduce_wall_s", "group_write_wall_s",
+  "group_pipeline_wall_s", "root_quality_pack_wall_s",
+  "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
+  "manifest_write_wall_s", "flush_wall_s",
+  "fsync_wall_s", "publication_wall_s",
+  "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
+  "spool_hash_wall_s", "raw_prepare_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
+  "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
+  "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
+  "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
+  "encoder_workers", "bank_groups_started", "bank_groups_completed", "failed_task_count",
+  "maximum_pending_banks", "planned_encoder_workers", "memory_fallback",
+  "admission_room_bytes", "admission_disk_bytes",
+  "source_logical_bank_bytes", "dense_evaluation_bytes", "owned_policy_banks",
+  "policy_copy_bytes", "policy_copy_wall_s", "archive_packet_bytes",
+];
+  return Object.fromEntries(keys.flatMap(key => {
+    const raw = data?.[key];
+    if (typeof raw !== "number" && (typeof raw !== "string" || !raw.trim())) return [];
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 &&
+      (!exactSaveCounters.has(key) || Number.isSafeInteger(value)) ? [[key,value]] : [];
+  }));
+}
+
 export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost) {
   const { root, pin } = config,
     dep = join(root, "compact"),
@@ -470,36 +513,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         // One bounded, local diagnostic record; no input frame, range or file path.
         // Diagnostic I/O must not change a successful publication into a failed job.
         try {
-          const keys = [
-            "plan_s", "prepare_s", "train_s", "checks_s", "audit_s", "step_s", "final_quality_s",
-            "replay_and_final_s", "freeze_s", "post_train_s", "post_train_elapsed_s", "writer_s",
-            "fresh_readback_s", "fresh_open_s", "fresh_root_summary_s", "verify_readback_s", "catalog_publish_s",
-            // Optional compact CPU Full writer spans. Concurrent task times overlap.
-            "geometry_prepare_wall_s", "spool_read_wall_s",
-            "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
-            "group_setup_task_s", "group_native_eval_task_s",
-            "group_finite_check_task_s", "group_front_pack_task_s",
-            "group_shuffle_task_s", "group_river_pack_task_s",
-            "group_hash_task_s", "group_wait_wall_s",
-            "group_reduce_wall_s", "group_write_wall_s",
-            "group_pipeline_wall_s", "root_quality_pack_wall_s",
-            "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
-            "manifest_write_wall_s", "flush_wall_s",
-            "fsync_wall_s", "publication_wall_s",
-            "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
-            "spool_hash_wall_s", "raw_prepare_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
-            "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
-            "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
-            "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
-            "encoder_workers", "bank_groups_started", "bank_groups_completed", "failed_task_count",
-            "maximum_pending_banks", "planned_encoder_workers", "memory_fallback",
-            "admission_room_bytes", "admission_disk_bytes",
-          ];
-          const timings = Object.fromEntries(keys.flatMap((key) => {
-            const value = state.data?.[key];
-            return value !== undefined && Number.isFinite(Number(value)) && Number(value) >= 0
-              ? [[key, Number(value)]] : [];
-          }));
+          const timings = cpuTerminalTimings(state.data);
           write(join(home, "last-cpu-timings.json"), {
             schema: "compact-cpu-timings/1",
             id,
