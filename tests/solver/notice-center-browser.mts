@@ -1,7 +1,7 @@
 import { strict as assert } from "node:assert";
 import { createServer } from "node:http";
 import { generateKeyPairSync, sign } from "node:crypto";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
@@ -192,7 +192,122 @@ try {
   await page.screenshot({ path: join(output, "notice-narrow-disabled.png") });
   const extent = await page.locator(".as-notice-panel").boundingBox();
   assert.ok(extent && extent.x >= 0 && extent.x + extent.width <= 520);
-  assert.deepEqual(errors, []);
+  assert.equal(errors.length, 0);
+  // A second genuine workbench runtime proves broken remote state cannot lock
+  // local receipt interaction. The terminal receipt is an isolated synthetic
+  // fixture in this runtime only; no training or private user state is touched.
+  const damagedDirectory = await mkdtemp(
+    join(tmpdir(), "asksolver-notice-damaged-"),
+  );
+  await writeFile(
+    join(damagedDirectory, "notices.v1.json"),
+    JSON.stringify({
+      schema: "asksolver.notices.local/1",
+      enabled: true,
+      wire: "invalid-signature",
+      acceptedAt: now,
+      etag: null,
+      read: {},
+      localRead: [],
+    }),
+  );
+  const damaged = startRuntime({
+    port: 0,
+    serve: true,
+    frontendDirectory: resolve("dist"),
+    directory: damagedDirectory,
+    workspaceId: "notice-broken-fixture",
+    desktopUiCulture: "en",
+    noticeOptions: {
+      version: "0.3.6",
+      platform: "win32",
+      channel: "stable",
+      keys: { fixture: publicKey },
+      transport: async () => {
+        requests++;
+        throw Error("must not fetch without trusted floor");
+      },
+    },
+  });
+  try {
+    if (!damaged.server.listening)
+      await new Promise<void>((resolve) =>
+        damaged.server.once("listening", resolve),
+      );
+    const ref = {
+      id: "synthetic-terminal-receipt",
+      kind: "real-job",
+      version: 1,
+      contentHash: "0".repeat(64),
+    };
+    damaged.service.state.real = {
+      contract: "riverline-real-analysis/1",
+      cases: {},
+      specs: {},
+      solutions: {},
+      jobs: {
+        [ref.id]: {
+          ref,
+          spec: ref,
+          attempt: 1,
+          status: "failed",
+          events: [{ status: "failed", at: new Date(now).toISOString() }],
+          iterations: 0,
+          exploitabilityBb: null,
+        },
+      },
+    };
+    const damagedPage = await browser.newPage({
+      viewport: { width: 1366, height: 768 },
+    });
+    damagedPage.on("pageerror", (e) => errors.push(e.message));
+    await damagedPage.goto(
+      "http://127.0.0.1:" +
+        (damaged.server.address() as { port: number }).port +
+        "/play",
+    );
+    const damagedBell = damagedPage.locator(".as-notice-trigger");
+    await damagedBell.click();
+    await damagedPage
+      .getByText(
+        "Announcement history cannot be verified. Remote checks paused; local tasks are unaffected.",
+        { exact: true },
+      )
+      .waitFor();
+    await damagedPage.getByText("Solver · Failed", { exact: true }).waitFor();
+    await damagedPage.screenshot({
+      path: join(output, "damaged-remote-local-receipt.png"),
+    });
+    await damagedPage
+      .getByRole("button", { name: "Mark read", exact: true })
+      .click();
+    await damagedBell
+      .locator(".as-notice-count")
+      .waitFor({ state: "detached" });
+    await damagedPage
+      .getByRole("checkbox", { name: "Automatic announcements" })
+      .click();
+    await damagedPage.getByText("Announcements off", { exact: true }).waitFor();
+    await damagedPage.reload();
+    await damagedBell.click();
+    await damagedPage.getByText("Announcements off", { exact: true }).waitFor();
+    await damagedPage.getByText("Solver · Failed", { exact: true }).waitFor();
+    assert.equal(
+      await damagedPage
+        .getByRole("button", { name: "Mark read", exact: true })
+        .count(),
+      0,
+    );
+    assert.equal(requests, before);
+    await damagedPage.screenshot({
+      path: join(output, "damaged-remote-opt-out.png"),
+    });
+    await damagedPage.close();
+  } finally {
+    await damaged.close();
+    await rm(damagedDirectory, { recursive: true, force: true });
+  }
+  assert.equal(errors.length, 0);
   console.log(
     JSON.stringify({
       status: "PASS",

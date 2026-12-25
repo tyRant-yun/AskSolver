@@ -54,6 +54,8 @@ const wording = {
     busy: "Checking announcements…",
     stale: "Cached information may be outdated.",
     rejected: "Unable to verify announcements. The app remains usable.",
+    "trust-blocked":
+      "Announcement history cannot be verified. Remote checks paused; local tasks are unaffected.",
     offline: "Unable to reach announcements.",
     known: "Known issues and recovery",
     important: "Important",
@@ -85,6 +87,7 @@ const wording = {
     busy: "正在检查公告…",
     stale: "缓存信息可能已过时。",
     rejected: "公告验证未成功，产品仍可正常使用。",
+    "trust-blocked": "公告信任记录无法验证，已暂停远端检查。本机任务不受影响。",
     offline: "暂时无法连接公告。",
     known: "已知问题与恢复指引",
     important: "重要",
@@ -281,7 +284,8 @@ export function NoticeCenter() {
                   saving ||
                   !data?.enabled ||
                   !data.configured ||
-                  data.status === "busy"
+                  data.status === "busy" ||
+                  data.status === "trust-blocked"
                 }
                 onClick={() => void fetchNotice({ op: "refresh" })}
               >
@@ -308,6 +312,7 @@ export function NoticeCenter() {
                 "disabled",
                 "stale",
                 "rejected",
+                "trust-blocked",
                 "offline",
                 "busy",
               ].includes(data.status) && (
@@ -319,6 +324,7 @@ export function NoticeCenter() {
                         | "disabled"
                         | "stale"
                         | "rejected"
+                        | "trust-blocked"
                         | "offline"
                         | "busy"
                     ]

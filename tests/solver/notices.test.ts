@@ -13,6 +13,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   noticeCenter,
+  projectLocalNotifications,
   verifyNoticeWire,
   type NoticeOptions,
   type NoticeTransport,
@@ -57,17 +58,20 @@ function fixture(
     ],
   };
 }
-function wire(feed: NoticeFeed | string) {
+function wire(feed: NoticeFeed | string, keyId = "fixture", signer = pair) {
   const bytes = Buffer.from(
     typeof feed === "string" ? feed : JSON.stringify(feed),
   );
   return JSON.stringify({
-    keyId: "fixture",
+    keyId,
     payload: bytes.toString("base64"),
     signature: sign(
       "RSA-SHA256",
-      Buffer.concat([Buffer.from("asksolver.notice/1\nfixture\n"), bytes]),
-      pair.privateKey,
+      Buffer.concat([
+        Buffer.from("asksolver.notice/1\n" + keyId + "\n"),
+        bytes,
+      ]),
+      signer.privateKey,
     ).toString("base64"),
   });
 }
@@ -312,6 +316,260 @@ test("unconfigured trust makes zero network calls and local receipt identities r
         jobs,
       ),
     );
+  } finally {
+    service.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("a rejected legacy remote cache cannot lock local receipts or opt-out", () => {
+  const dir = mkdtempSync(join(tmpdir(), "as-notice-badcache-"));
+  const jobs = [
+    { source: "solver" as const, id: "local-one", status: "failed" as const },
+  ];
+  const file = join(dir, "notices.v1.json");
+  writeFileSync(
+    file,
+    JSON.stringify({
+      schema: "asksolver.notices.local/1",
+      enabled: true,
+      wire: "invalid signature",
+      acceptedAt: begin,
+      etag: null,
+      read: {},
+      localRead: [],
+    }),
+  );
+  let calls = 0;
+  const options: NoticeOptions = {
+    version: "0.3.6",
+    channel: "stable",
+    platform: "win32",
+    keys,
+    clock: () => begin,
+    transport: async () => {
+      calls++;
+      return { status: 200, wire: wire(fixture(1)) };
+    },
+  };
+  let service = noticeCenter(dir, options);
+  try {
+    assert.equal(service.command({ op: "get" }, jobs).remote.length, 0);
+    assert.equal(
+      service.command({ op: "markLocalRead", ...jobs[0] }, jobs).local[0].read,
+      true,
+    );
+    assert.equal(
+      service.command({ op: "setEnabled", enabled: false }, jobs).enabled,
+      false,
+    );
+    service.close();
+    service = noticeCenter(dir, options);
+    assert.equal(service.command({ op: "get" }, jobs).local[0].read, true);
+    assert.equal(service.command({ op: "get" }, jobs).enabled, false);
+    assert.equal(calls, 0);
+  } finally {
+    service.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("newest twenty research terminal receipts survive active jobs and do not include oldest entries", () => {
+  const rows = Array.from({ length: 25 }, (_, i) => ({
+    jobId: "job-" + (25 - i),
+    status: "succeeded",
+    result: { secret: "not exposed" },
+  }));
+  rows.splice(2, 0, {
+    jobId: "running",
+    status: "running",
+    result: { secret: "not exposed" },
+  });
+  const local = projectLocalNotifications([], rows);
+  assert.equal(local.length, 20);
+  assert.deepEqual(
+    local.map((j) => j.id),
+    Array.from({ length: 20 }, (_, i) => "job-" + (25 - i)),
+  );
+  assert.equal(
+    local.some((j) => j.id === "job-5" || j.id === "running" || "result" in j),
+    false,
+  );
+});
+test("corrupt cache and old-pin retirement recover only at the preserved high water", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "as-notice-rotate-"));
+  const cacheFile = join(dir, "notices.cache.v2.json"),
+    trustFile = join(dir, "notices.trust.v2.json");
+  let now = begin,
+    calls = 0,
+    current = wire(fixture(2)),
+    condition: string | null = null,
+    notModified = false;
+  const jobs = [
+    { source: "research" as const, id: "local", status: "succeeded" as const },
+  ];
+  const transport: NoticeTransport = async (etag) => {
+    condition = etag;
+    calls++;
+    return notModified
+      ? { status: 304 }
+      : { status: 200, wire: current, etag: '"live"' };
+  };
+  const options: NoticeOptions = {
+    version: "0.3.6",
+    channel: "stable",
+    platform: "win32",
+    keys,
+    clock: () => now,
+    transport,
+  };
+  let service = noticeCenter(dir, options);
+  const refresh = async () => {
+    now += 4000;
+    service.command({ op: "refresh" }, []);
+    return settled(service);
+  };
+  try {
+    assert.equal((await settled(service)).remote[0].revision, 2);
+    service.close();
+    writeFileSync(cacheFile, "corrupt bytes");
+    current = wire(fixture(1));
+    service = noticeCenter(dir, options);
+    assert.equal((await settled(service)).remote.length, 0);
+    assert.equal(condition, null);
+    const read = service.command({ op: "markLocalRead", ...jobs[0] }, jobs);
+    assert.equal(read.local[0].read, true);
+    assert.equal(read.status, "rejected");
+    current = wire(fixture(3));
+    assert.equal((await refresh()).remote[0].revision, 3);
+    service.command({ op: "markRead", id: "issue-one", revision: 3 }, []);
+    service.close();
+    const rotated = generateKeyPairSync("rsa", { modulusLength: 3072 });
+    const rotatedKeys = {
+      new: rotated.publicKey.export({ type: "spki", format: "pem" }).toString(),
+    };
+    service = noticeCenter(dir, { ...options, keys: rotatedKeys });
+    notModified = true;
+    assert.equal((await settled(service)).remote.length, 0);
+    assert.equal(condition, null);
+    notModified = false;
+    current = wire(fixture(2), "new", rotated);
+    assert.equal((await refresh()).remote.length, 0);
+    // Re-signing the identical accepted payload with the current pin is safe.
+    current = wire(fixture(3), "new", rotated);
+    assert.equal((await refresh()).remote[0].read, true);
+    assert.equal(service.command({ op: "get" }, jobs).local[0].read, true);
+    service.close();
+    const trust = JSON.parse(readFileSync(trustFile, "utf8"));
+    trust.digest = "0".repeat(64);
+    writeFileSync(trustFile, JSON.stringify(trust));
+    service = noticeCenter(dir, { ...options, keys: rotatedKeys });
+    const before = calls;
+    assert.equal(
+      service.command({ op: "refresh" }, jobs).status,
+      "trust-blocked",
+    );
+    assert.equal(service.command({ op: "get" }, jobs).remote.length, 0);
+    assert.equal(calls, before);
+    service.close();
+    // Deleting both remote files must not silently create a fresh first-install floor.
+    rmSync(trustFile);
+    rmSync(cacheFile);
+    service = noticeCenter(dir, { ...options, keys: rotatedKeys });
+    assert.equal(
+      service.command({ op: "refresh" }, jobs).status,
+      "trust-blocked",
+    );
+    assert.equal(
+      service.command({ op: "setEnabled", enabled: false }, jobs).enabled,
+      false,
+    );
+    assert.equal(
+      service.command({ op: "setEnabled", enabled: true }, jobs).status,
+      "trust-blocked",
+    );
+    assert.equal(service.command({ op: "get" }, jobs).local[0].read, true);
+    assert.equal(calls, before);
+  } finally {
+    service.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("observing corrupt ledger marks previous remote history even if old preferences did not", () => {
+  const dir = mkdtempSync(join(tmpdir(), "as-notice-damaged-marker-"));
+  let calls = 0;
+  const options: NoticeOptions = {
+    version: "0.3.6",
+    channel: "stable",
+    platform: "win32",
+    keys,
+    clock: () => begin,
+    transport: async () => {
+      calls++;
+      return { status: 200, wire: wire(fixture(1)) };
+    },
+  };
+  let service = noticeCenter(dir, { ...options, keys: {} });
+  try {
+    service.close();
+    const trust = join(dir, "notices.trust.v2.json");
+    writeFileSync(trust, "invalid");
+    service = noticeCenter(dir, options);
+    assert.equal(service.command({ op: "get" }, []).status, "trust-blocked");
+    service.close();
+    rmSync(trust);
+    service = noticeCenter(dir, options);
+    assert.equal(
+      service.command({ op: "refresh" }, []).status,
+      "trust-blocked",
+    );
+    assert.equal(calls, 0);
+  } finally {
+    service.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("corrupt local preferences opt out without erasing an intact remote high water", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "as-notice-bad-preferences-"));
+  let calls = 0,
+    current = wire(fixture(2));
+  const jobs = [
+    {
+      source: "solver" as const,
+      id: "after-damage",
+      status: "failed" as const,
+    },
+  ];
+  const options: NoticeOptions = {
+    version: "0.3.6",
+    channel: "stable",
+    platform: "win32",
+    keys,
+    clock: () => begin,
+    transport: async () => {
+      calls++;
+      return { status: 200, wire: current };
+    },
+  };
+  let service = noticeCenter(dir, options);
+  try {
+    assert.equal((await settled(service)).remote[0].revision, 2);
+    service.close();
+    writeFileSync(
+      join(dir, "notices.local.v2.json"),
+      "corrupted local preferences",
+    );
+    service = noticeCenter(dir, options);
+    const before = calls;
+    assert.equal(service.command({ op: "get" }, jobs).enabled, false);
+    assert.equal(calls, before);
+    assert.equal(
+      service.command({ op: "markLocalRead", ...jobs[0] }, jobs).local[0].read,
+      true,
+    );
+    current = wire(fixture(1));
+    service.command({ op: "setEnabled", enabled: true }, jobs);
+    assert.equal((await settled(service)).remote[0].revision, 2);
+    assert.equal(service.command({ op: "get" }, jobs).status, "rejected");
+    assert.equal(service.command({ op: "get" }, jobs).local[0].read, true);
   } finally {
     service.close();
     rmSync(dir, { recursive: true, force: true });

@@ -88,6 +88,7 @@ export const noticeResponse = z.strictObject({
     "stale",
     "offline",
     "rejected",
+    "trust-blocked",
     "busy",
   ]),
   checkedAt: z.number().int().nonnegative().nullable(),

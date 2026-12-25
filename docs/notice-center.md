@@ -28,7 +28,14 @@ Publication review:
 
 ## Local persistence and network behavior
 
-The sole persistent file is `notices.v1.json` under runtime application data, not the sealed installation. Preferences, signed cache and per-domain read markers are replaced atomically; a malformed or unverifiable cache fails closed rather than resetting anti-replay counters. First-ever install or maliciously erased local data cannot provide a prior trusted generation; bad system clock also limits freshness guarantees. No claim of full TUF semantics.
+Three runtime-data files deliberately separate failure domains, all atomically replaced:
+- `notices.local.v2.json`: user preference, remote and local read markers, and a marker that a remote trust floor has existed.
+- `notices.trust.v2.json`: previously verified raw payload, digest and accepted time, protected by a record checksum. It defines the high-water generation and revision/tombstone constraints, never active display.
+- `notices.cache.v2.json`: signed envelope and conditional-fetch token. Reverify against current pins and the ledger identity before displaying it.
+
+Commit the establishment marker and trust ledger before committing a display cache. A crash may suppress a notice; it may not roll back a trusted generation. Corrupt or missing cache, or retirement of its signer, does not disable local read/opt-out. When the ledger remains intact, recover only from a current pinned signature with the exact same accepted digest or a newer valid transition. No stale ETag for an invalid cache. If the ledger is malformed or missing although any local marker/cache indicates earlier trust, remote checks stay blocked, even after opt-in or restart; restore a verified intact ledger backup or ship an explicitly reviewed new trust epoch, never delete the ledger to recover. Local tasks and their preferences remain independent.
+
+The legacy `notices.v1.json` is retained. A valid legacy signed cache can be migrated only when no separated state has been established; unverifiable legacy cache cannot prove any former floor, so remote stays blocked while its valid local prefs migrate. A bad local preference file defaults to remote opt-out and does not erase the remote ledger. As with other local-first storage, malicious erasure of **all** files defeats prior-state knowledge; a wrong clock also limits freshness. This is not a claim of full TUF semantics.
 
 The HTTPS endpoint is fixed, redirects prohibited, no credentials or user/workspace context sent; body, feed size and schema are bounded. Same-origin local UI session authentication is required even to read cached/local notifications. Independent teaching sessions do not receive job notifications. Only a visible product polls the local snapshot, and the runtime coalesces remote checks at 5.5–6.5 h jitter intervals. A manual refresh is throttled; timeout/backoff and ETag avoid repeated requests. A 304 cannot renew signed freshness. Expired verified items appear as history and never produce unread alerts. Explicitly disabling aborts in-flight requests; a late result cannot become live.
 

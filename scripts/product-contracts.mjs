@@ -75,6 +75,8 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/notices.test.ts":
+      "a rejected legacy remote cache cannot lock local receipts or opt-out",
     "tests/solver/desktop-locale.test.ts":
       "stable preferences override stale origin migrations after restarts and culture changes",
     "tests/solver/study-setup-language.test.ts":
@@ -103,6 +105,9 @@ export const contracts = {
       "a run with only skips, no matches, missing reports or flaky retries cannot be reported as a passing gate",
   },
 };
+export function noticeImpact(path) {
+  return /^(?:contracts\/notices\.ts|runtime\/notices\.ts|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:sign|verify)-notices\.ts|tests\/solver\/(?:notices\.test\.ts|notice-center-browser\.mts))$/.test(path);
+}
 export function evidencePlan(paths, pinnedPaths = []) {
   if (docsOnly(paths)) return { docsOnly: true, source: false, groups: [] };
   const groups = new Set();
@@ -116,6 +121,7 @@ export function evidencePlan(paths, pinnedPaths = []) {
       ),
   );
   for (const p of paths) {
+    if (noticeImpact(p)) { groups.add("ui"); continue; }
     if (p === "desktop/IndependentCpuDesktop.cs" || p.includes("OfficialSite") || p.includes("official-site")) groups.add("ui");
     if (
       docsOnly([p]) ||

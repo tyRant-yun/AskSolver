@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
-import { contracts, evidencePlan } from "./product-contracts.mjs";
+import { contracts, evidencePlan, noticeImpact } from "./product-contracts.mjs";
 
 const sha = value => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const tests = {
@@ -10,6 +10,7 @@ const tests = {
   "product-contracts": ["node/python", "node scripts/product-contracts.mjs run <selected-groups>"],
   "changed-tests": ["reviewed local runner", "Run changed test files or their named reviewed replacements"],
   "browser": ["browser", "npm run e2e -- <selected user journeys>"],
+  "notice-browser": ["browser", "npm run build && node --import tsx tests/solver/notice-center-browser.mts <fresh-evidence-dir>"],
   "native": ["windows-webview2", "Packaged UI: real clicks/system handoff when affected"],
   "cpu-correctness": ["rust/python", "Core trusted numerical oracle and frozen fixtures"],
   "gpu-correctness": ["python", "Core worker schema, pure host layout and reader contracts"],
@@ -58,6 +59,7 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
   for (const {repo, path} of changes) {
     const why = repo + ":" + path;
     if (repo === "product" && productSite.test(path)) { add("site",why); continue; }
+    if (repo === "product" && noticeImpact(path)) { add("notice-browser",why+"; signed fixture, revoked/cache state, actual desktop workbench renderer"); if(path.startsWith("tests/"))add("changed-tests",why); continue; }
     if (doc.test(path) || (repo === "core" && /^(research\/|benchmarks\/)/.test(path))) { add("docs",why); continue; }
     if (/^tests\/|(?:^|\/)test_[^/]+\.py$|(?:^|\/)[^/]+\.test\./.test(path)) {
       add("changed-tests",why);
@@ -123,7 +125,7 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     add("gpu-performance","Explicit performance claim (conservative until engine scope reviewed)");
   }
   if (stage === "release") {
-    for (const id of ["product-contracts","browser","native","cpu-artifact","gpu-artifact","archive","pack","update"])
+    for (const id of ["product-contracts","browser","notice-browser","native","cpu-artifact","gpu-artifact","archive","pack","update"])
       add(id,"Release candidate must substantiate advertised installed behavior; reuse frozen artifacts where possible");
   }
 

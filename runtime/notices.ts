@@ -12,6 +12,7 @@ import {
   noticeCommand,
   noticeEnvelope,
   noticeFeed,
+  localNotice,
   noticeResponse,
   releaseVersion,
   type LocalNotice,
@@ -39,7 +40,30 @@ const stateSchema = z.strictObject({
   read: z.record(z.string().max(90), z.number().int().min(1).max(999_999_999)),
   localRead: z.array(z.string().max(160)).max(80),
 });
-type State = z.infer<typeof stateSchema>;
+const preferencesSchema = z
+  .strictObject({
+    schema: z.literal("asksolver.notices.preferences/2"),
+    enabled: z.boolean(),
+    remoteEstablished: z.boolean(),
+    read: stateSchema.shape.read,
+    localRead: stateSchema.shape.localRead,
+  })
+  .refine((s) => Object.keys(s.read).length <= 80);
+const trustSchema = z.strictObject({
+  schema: z.literal("asksolver.notices.trust/2"),
+  payload: z.string().max(MAX_WIRE),
+  digest: z.string().regex(/^[a-f0-9]{64}$/),
+  acceptedAt: z.number().int().nonnegative(),
+  recordSha256: z.string().regex(/^[a-f0-9]{64}$/),
+});
+const cacheSchema = z.strictObject({
+  schema: z.literal("asksolver.notices.cache/2"),
+  wire: z.string().max(MAX_WIRE),
+  etag: stateSchema.shape.etag,
+});
+type Preferences = z.infer<typeof preferencesSchema>;
+type Trusted = z.infer<typeof trustSchema> & { feed: NoticeFeed };
+type Cache = z.infer<typeof cacheSchema>;
 type FetchResult = { status: 200 | 304; wire?: string; etag?: string };
 export type NoticeTransport = (
   etag: string | null,
@@ -91,6 +115,14 @@ export function verifyNoticeWire(wire: string, keys: NoticeOptions["keys"]) {
   if (!verify("RSA-SHA256", signed, key, decode64(env.signature)))
     throw Error("invalid notice signature");
   const payload = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+  const feed = parseNoticePayload(payload);
+  return {
+    feed,
+    payload,
+    digest: createHash("sha256").update(bytes).digest("hex"),
+  };
+}
+function parseNoticePayload(payload: string) {
   const feed = noticeFeed.parse(exactJson(payload));
   const issued = Date.parse(feed.issuedAt),
     expiry = Date.parse(feed.validUntil);
@@ -109,7 +141,7 @@ export function verifyNoticeWire(wire: string, keys: NoticeOptions["keys"]) {
       throw Error("invalid notice identity");
     seen.add(n.id);
   }
-  return { feed, digest: createHash("sha256").update(bytes).digest("hex") };
+  return feed;
 }
 export function validateNoticeTransition(
   previous: NoticeFeed,
@@ -187,76 +219,258 @@ export const pullNoticeFeed: NoticeTransport = async (etag, signal) => {
     etag: response.headers.get("etag") ?? undefined,
   };
 };
+// Preferences and read markers are never used as a remote trust proof.  The
+// ledger contains the exact previously verified payload and its digest; those
+// bytes only establish an anti-replay floor, never an active display.
+function readState<T>(file: string, parse: (raw: unknown) => T) {
+  try {
+    const stat = lstatSync(file);
+    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_WIRE * 2)
+      throw Error("bad notice state");
+    return {
+      kind: "ok" as const,
+      value: parse(exactJson(readFileSync(file, "utf8"))),
+    };
+  } catch (e) {
+    return {
+      kind:
+        (e as NodeJS.ErrnoException).code === "ENOENT"
+          ? ("missing" as const)
+          : ("invalid" as const),
+    };
+  }
+}
+function writeState(file: string, value: unknown) {
+  const tmp = file + "." + randomUUID() + ".tmp";
+  try {
+    writeFileSync(tmp, JSON.stringify(value), {
+      flag: "wx",
+      mode: 0o600,
+      flush: true,
+    });
+    renameSync(tmp, file);
+  } finally {
+    rmSync(tmp, { force: true });
+  }
+}
+function trustedState(raw: unknown): Trusted {
+  const trust = trustSchema.parse(raw);
+  const { recordSha256, ...body } = trust;
+  if (
+    createHash("sha256").update(trust.payload).digest("hex") !== trust.digest ||
+    createHash("sha256").update(JSON.stringify(body)).digest("hex") !==
+      recordSha256
+  )
+    throw Error("bad notice high water");
+  return { ...trust, feed: parseNoticePayload(trust.payload) };
+}
+function cacheEtag(value: string | undefined | null): string | null {
+  return typeof value === "string" &&
+    value.length <= 160 &&
+    !/[\x00-\x1f\x7f]/.test(value)
+    ? value
+    : null;
+}
+// Research journal list() is already newest-first. Filter before taking the
+// newest twenty terminal receipts so old jobs cannot displace recent tasks.
+export function projectLocalNotifications(
+  solver: readonly {
+    ref: { id: string };
+    status: string;
+    events: readonly { at: string }[];
+  }[],
+  research: unknown,
+): Omit<LocalNotice, "read">[] {
+  const terminal = localNotice.omit({ read: true });
+  const solverRows = [...solver]
+    .sort((a, b) =>
+      (b.events.at(-1)?.at ?? "").localeCompare(a.events.at(-1)?.at ?? ""),
+    )
+    .flatMap((j) => {
+      const parsed = terminal.safeParse({
+        source: "solver",
+        id: j.ref.id,
+        status: j.status,
+      });
+      return parsed.success ? [parsed.data] : [];
+    });
+  const researchRows = Array.isArray(research)
+    ? research.flatMap((j) => {
+        const parsed = terminal.safeParse({
+          source: "research",
+          id: j?.jobId,
+          status: j?.status,
+        });
+        return parsed.success ? [parsed.data] : [];
+      })
+    : [];
+  return [...solverRows.slice(0, 20), ...researchRows.slice(0, 20)];
+}
 export function noticeCenter(directory: string, options: NoticeOptions) {
-  const file = join(directory, "notices.v1.json");
+  const legacyFile = join(directory, "notices.v1.json");
+  const prefsFile = join(directory, "notices.local.v2.json");
+  const trustFile = join(directory, "notices.trust.v2.json");
+  const cacheFile = join(directory, "notices.cache.v2.json");
   const clock = options.clock ?? Date.now,
     jitter = options.jitter ?? Math.random;
   const configured =
     Object.keys(options.keys).length > 0 &&
     releaseVersion.safeParse(options.version).success;
-  const initial: State = {
-    schema: "asksolver.notices.local/1",
+  const defaults: Preferences = {
+    schema: "asksolver.notices.preferences/2",
     enabled: true,
-    wire: null,
-    acceptedAt: 0,
-    etag: null,
+    remoteEstablished: false,
     read: {},
     localRead: [],
   };
-  let state = initial,
-    accepted: ReturnType<typeof verifyNoticeWire> | undefined;
-  let corrupt = false;
-  try {
-    const stat = lstatSync(file);
-    if (!stat.isFile() || stat.isSymbolicLink() || stat.size > MAX_WIRE * 2)
-      throw Error();
-    state = stateSchema.parse(JSON.parse(readFileSync(file, "utf8")));
-    if (Object.keys(state.read).length > 80) throw Error();
-    if (state.wire) accepted = verifyNoticeWire(state.wire, options.keys);
-  } catch (e) {
-    if ((e as NodeJS.ErrnoException).code !== "ENOENT") {
-      corrupt = true;
-      state = { ...initial, enabled: false };
+  const savedPrefs = readState(prefsFile, (x) => preferencesSchema.parse(x));
+  const savedTrust = readState(trustFile, trustedState);
+  const savedCache = readState(cacheFile, (x) => cacheSchema.parse(x));
+  const legacy =
+    savedPrefs.kind === "missing"
+      ? readState(legacyFile, (x) => stateSchema.parse(x))
+      : undefined;
+  let state: Preferences =
+    savedPrefs.kind === "ok" ? savedPrefs.value : defaults;
+  let ledger: Trusted | undefined =
+    savedTrust.kind === "ok" ? savedTrust.value : undefined;
+  let cache: Cache | undefined =
+    savedCache.kind === "ok"
+      ? { ...savedCache.value, etag: cacheEtag(savedCache.value.etag) }
+      : undefined;
+  let accepted: ReturnType<typeof verifyNoticeWire> | undefined;
+  let remoteBlocked = savedTrust.kind === "invalid";
+  let cacheRejected = savedCache.kind === "invalid";
+  function persist(next: Preferences) {
+    writeState(prefsFile, preferencesSchema.parse(next));
+    state = next;
+  }
+  function persistLedger(
+    next: ReturnType<typeof verifyNoticeWire>,
+    at: number,
+  ) {
+    const body = {
+      schema: "asksolver.notices.trust/2",
+      payload: next.payload,
+      digest: next.digest,
+      acceptedAt: at,
+    };
+    const value = trustSchema.parse({
+      ...body,
+      recordSha256: createHash("sha256")
+        .update(JSON.stringify(body))
+        .digest("hex"),
+    });
+    writeState(trustFile, value);
+    ledger = { ...value, feed: next.feed };
+  }
+  function persistCache(next: Cache) {
+    writeState(cacheFile, cacheSchema.parse(next));
+    cache = next;
+  }
+  // Legacy files have never been in a release with this branch's protocol.
+  // Migrate only once, never use a leftover v1 file to replace a missing v2
+  // floor after a newer generation was accepted.  Legacy data is retained.
+  if (savedPrefs.kind === "invalid") {
+    state = { ...defaults, enabled: false, remoteEstablished: true };
+  } else if (savedPrefs.kind === "missing" && legacy?.kind === "ok") {
+    const old = legacy.value;
+    state = {
+      ...defaults,
+      enabled: old.enabled,
+      remoteEstablished: !!old.wire || old.acceptedAt > 0,
+      read: Object.keys(old.read).length <= 80 ? old.read : {},
+      localRead: old.localRead,
+    };
+    if (
+      !ledger &&
+      !remoteBlocked &&
+      savedCache.kind === "missing" &&
+      old.wire
+    ) {
+      try {
+        const verified = verifyNoticeWire(old.wire, options.keys);
+        persistLedger(verified, old.acceptedAt);
+        persistCache({
+          schema: "asksolver.notices.cache/2",
+          wire: old.wire,
+          etag: cacheEtag(old.etag),
+        });
+      } catch {
+        cacheRejected = true;
+      }
     }
+  } else if (savedPrefs.kind === "missing" && legacy?.kind === "invalid") {
+    state = { ...defaults, enabled: false, remoteEstablished: true };
+  }
+  // Missing anti-replay history is not a new installation if another local
+  // marker or old cache indicates previous trust. A malformed trust ledger may
+  // not be replaced by a freshly fetched (possibly replayed) signed message.
+  if (!ledger && (state.remoteEstablished || savedCache.kind !== "missing"))
+    remoteBlocked = true;
+  if (
+    (ledger ||
+      savedTrust.kind !== "missing" ||
+      savedCache.kind !== "missing") &&
+    !state.remoteEstablished
+  )
+    state = { ...state, remoteEstablished: true };
+  if (
+    savedPrefs.kind !== "ok" ||
+    (state.remoteEstablished && !savedPrefs.value.remoteEstablished)
+  ) {
+    try {
+      persist(state);
+    } catch {
+      /* startup and local reads remain usable */
+    }
+  }
+  if (!remoteBlocked && ledger && cache) {
+    try {
+      const verified = verifyNoticeWire(cache.wire, options.keys);
+      if (
+        verified.digest !== ledger.digest ||
+        verified.feed.generation !== ledger.feed.generation
+      )
+        throw Error("cache differs from trust floor");
+      accepted = verified;
+    } catch {
+      cacheRejected = true;
+      cache = undefined;
+    }
+  }
+  if (ledger && !accepted) cacheRejected = true;
+  if (remoteBlocked) {
+    accepted = undefined;
+    cache = undefined;
   }
   let active: AbortController | undefined,
     due = 0,
     checkedAt: number | null = null,
     failures = 0,
     closed = false;
-  let status: NoticeResponse["status"] = corrupt
-    ? "rejected"
-    : !configured
-      ? "unconfigured"
-      : state.enabled
-        ? "empty"
-        : "disabled";
-  function persist(next: State) {
-    if (corrupt) throw Error("notice state unavailable");
-    const tmp = file + "." + randomUUID() + ".tmp";
-    try {
-      writeFileSync(tmp, JSON.stringify(stateSchema.parse(next)), {
-        flag: "wx",
-        mode: 0o600,
-        flush: true,
-      });
-      renameSync(tmp, file);
-      state = next;
-    } finally {
-      rmSync(tmp, { force: true });
-    }
-  }
+  let status: NoticeResponse["status"] =
+    remoteBlocked || cacheRejected
+      ? "rejected"
+      : accepted
+        ? "fresh"
+        : !configured
+          ? "unconfigured"
+          : state.enabled
+            ? "empty"
+            : "disabled";
   function fresh(at: number) {
     return (
       accepted &&
-      at + skew >= state.acceptedAt &&
+      ledger &&
+      at + skew >= ledger.acceptedAt &&
       at + skew >= Date.parse(accepted.feed.issuedAt) &&
       at < Date.parse(accepted.feed.validUntil)
     );
   }
   function snapshot(jobs: Omit<LocalNotice, "read">[]): NoticeResponse {
-    const now = clock();
-    const isFresh = fresh(now);
+    const now = clock(),
+      isFresh = fresh(now);
     const relevant = (accepted?.feed.notices ?? []).filter(
       (n) => applicable(n, options) && n.status === "active",
     );
@@ -265,7 +479,7 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
       read: (state.read[n.id] ?? 0) >= n.revision,
     });
     const remote =
-      state.enabled && isFresh
+      state.enabled && configured && isFresh
         ? relevant
             .filter(
               (n) =>
@@ -274,18 +488,18 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
             )
             .map(toDisplay)
         : [];
-    // Outdated or offline cached information is history, never an actionable alert.
-    const history = state.enabled
-      ? relevant
-          .filter((n) => !remote.some((x) => x.id === n.id))
-          .map(toDisplay)
-      : [];
-    const currentStatus = corrupt
-      ? "rejected"
-      : !state.enabled
-        ? "disabled"
-        : !configured
-          ? "unconfigured"
+    const history =
+      state.enabled && configured
+        ? relevant
+            .filter((n) => !remote.some((x) => x.id === n.id))
+            .map(toDisplay)
+        : [];
+    const currentStatus = !state.enabled
+      ? "disabled"
+      : !configured
+        ? "unconfigured"
+        : remoteBlocked
+          ? "trust-blocked"
           : active
             ? "busy"
             : accepted && !isFresh
@@ -311,21 +525,20 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
   function schedule(force = false) {
     if (
       closed ||
-      corrupt ||
+      remoteBlocked ||
       !configured ||
       !state.enabled ||
       active ||
       (!force && clock() < due)
     )
       return;
-    // No tight manual retry loop: user refresh is still rate-limited.
     if (force && checkedAt !== null && clock() - checkedAt < 3000) return;
     const a = (active = new AbortController());
     const timer = setTimeout(() => a.abort(), 10000);
     void (async () => {
       let received = false;
       try {
-        const etag = accepted ? state.etag : null;
+        const etag = accepted ? (cache?.etag ?? null) : null;
         const result = await (options.transport ?? pullNoticeFeed)(
           etag,
           a.signal,
@@ -339,34 +552,35 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
             throw Error("expired conditional reply");
         } else {
           if (!result.wire) throw Error("missing notice");
-          const next = verifyNoticeWire(result.wire, options.keys);
-          const { feed } = next;
+          const next = verifyNoticeWire(result.wire, options.keys),
+            { feed } = next;
           if (
             Date.parse(feed.issuedAt) > now + skew ||
             Date.parse(feed.validUntil) <= now ||
-            now + skew < state.acceptedAt
+            now + skew < (ledger?.acceptedAt ?? 0)
           )
             throw Error("notice clock");
           if (
-            accepted &&
-            (feed.generation < accepted.feed.generation ||
-              (feed.generation === accepted.feed.generation &&
-                next.digest !== accepted.digest))
+            ledger &&
+            (feed.generation < ledger.feed.generation ||
+              (feed.generation === ledger.feed.generation &&
+                next.digest !== ledger.digest))
           )
             throw Error("notice replay");
-          if (accepted && feed.generation > accepted.feed.generation)
-            validateNoticeTransition(accepted.feed, feed);
-          const cleanEtag =
-            typeof result.etag === "string" &&
-            result.etag.length <= 160 &&
-            !/[\x00-\x1f\x7f]/.test(result.etag)
-              ? result.etag
-              : null;
-          persist({
-            ...state,
+          if (ledger && feed.generation > ledger.feed.generation)
+            validateNoticeTransition(ledger.feed, feed);
+          // Write the marker before the first trusted ledger and commit the
+          // floor before its display cache. A crash can suppress display, not
+          // roll the accepted generation backwards.
+          if (!state.remoteEstablished)
+            persist({ ...state, remoteEstablished: true });
+          persistLedger(next, Math.max(now, ledger?.acceptedAt ?? 0));
+          accepted = undefined;
+          cache = undefined;
+          persistCache({
+            schema: "asksolver.notices.cache/2",
             wire: result.wire,
-            acceptedAt: Math.max(now, state.acceptedAt),
-            etag: cleanEtag,
+            etag: cacheEtag(result.etag),
           });
           accepted = next;
         }
@@ -375,13 +589,15 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
         due = now + (5.5 + jitter()) * HOUR;
       } catch {
         if (!state.enabled || closed) return;
-        // Only retry an expired 304 unconditionally; it cannot renew freshness.
-        if (accepted && !fresh(clock()) && state.etag)
+        if (accepted && !fresh(clock()) && cache?.etag) {
+          const pending = { ...cache, etag: null };
+          cache = pending;
           try {
-            persist({ ...state, etag: null });
+            persistCache(pending);
           } catch {
-            /* keep old state */
+            /* memory still retries unconditionally */
           }
+        }
         status = a.signal.aborted || !received ? "offline" : "rejected";
         due =
           clock() +
@@ -404,7 +620,8 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
             status = "disabled";
           } else {
             due = 0;
-            status = "empty";
+            status =
+              remoteBlocked || (!accepted && !!ledger) ? "rejected" : "empty";
           }
         }
       } else if (command.op === "markRead") {

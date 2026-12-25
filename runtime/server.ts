@@ -1,6 +1,6 @@
 import { desktopLocale, preferencePath } from "./desktop-locale.ts";
-import { noticeCenter, productionNoticeKeys, type NoticeOptions } from "./notices.ts";
-import { localNotice, noticePath, releaseVersion, type LocalNotice } from "../contracts/notices.ts";
+import { noticeCenter, productionNoticeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
+import { noticePath, releaseVersion, type LocalNotice } from "../contracts/notices.ts";
 import productPackage from "../package.json";
 import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
@@ -87,16 +87,9 @@ export function startRuntime(
       }) : undefined;
   async function notificationJobs(): Promise<Omit<LocalNotice,"read">[]> {
     if (service.state.independent) return [];
-    const terminal=localNotice.omit({read:true});
-    const solver=Object.values(service.state.real?.jobs??{}).sort((a,b)=>(b.events.at(-1)?.at??"").localeCompare(a.events.at(-1)?.at??""))
-      .flatMap(j=>{const parsed=terminal.safeParse({source:"solver",id:j.ref.id,status:j.status});return parsed.success?[parsed.data]:[];});
     const agent=await research?.call("job.list",{},true);
-    const researchJobs=agent?.ok&&Array.isArray(agent.data)?agent.data.slice().reverse().flatMap(j=>{
-      const parsed=terminal.safeParse({source:"research",id:j.jobId,status:j.status});
-      return parsed.success?[parsed.data]:[];
-    }):[];
     // Preserve each authoritative job domain; don't combine identities or expose private outputs.
-    return [...solver.slice(0,20),...researchJobs.slice(0,20)];
+    return projectLocalNotifications(Object.values(service.state.real?.jobs??{}),agent?.ok?agent.data:undefined);
   }
   const attach = async (key: string | null) => {
     if (!key || !cpu || await studies.hasArchive(key)) return;
