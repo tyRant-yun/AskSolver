@@ -1,0 +1,151 @@
+import assert from "node:assert/strict";
+import test from "node:test";
+import { createHash } from "node:crypto";
+import { mkdirSync, mkdtempSync, readFileSync, writeFileSync, rmSync } from "node:fs";
+import { basename, dirname, join } from "node:path";
+import { tmpdir } from "node:os";
+import { mainlineWorkerSource, mainlineModules } from "../../contracts/solver/resident-worker-pin.ts";
+import { storageIntentForMode } from "../../contracts/solver/storage-target.ts";
+import { managedStudies } from "../../runtime/analysis/managed-studies.ts";
+import { residentApi, freezeResidentFlop, measuredResidentPreflight } from "../../runtime/engines/resident-flop.ts";
+
+const M=2**20;
+const menu=()=>({bet:"33%,75%",raise:"@1:60%"});
+const request={
+  profile:"resident-flop-dcfr/1",minBetCbb:100,vramCapBytes:8000*M,
+  input:{caseId:"preflight-fixture",schemaVersion:8,board:["5h","Jc","7c"],pot:500,stack:10000,
+    ranges:[{AsAh:1,KhKd:1},{QdQs:1,"8h8d":1}],
+    streetMenus:{flop:[menu(),menu()],turn:[menu(),menu()],river:[menu(),menu()]},
+    locks:[],limits:{maxIterations:128,maxMemoryBytes:2048*M,maxSeconds:30,targetExploitability:0}},
+};
+const plan=freezeResidentFlop(request);
+function record(native:boolean, ok=false) {
+  const cap=request.vramCapBytes, free=6500*M;
+  return {protocol:"riverline-cuda-worker/1",ok,...(ok?{admission:"estimated"}:{code:"gpu-out-of-memory"}),
+    inputSha256:plan.inputSha256,publicNodes:123456,limitBytes:cap,availableBytes:free-512*M,
+    estimatedGpuBufferBytes:(ok?5000:7000)*M,runtimeMarginBytes:384*M,reserveBytes:512*M,
+    fp32TableBytes:2048*M,device:{cudaFreeBytes:6800*M,nvmlFreeBytes:free,uuid:"fixture"},
+    policyExport:native?"gpu-native-frozen-s3/1":"physical-pipeline/1",
+    trainingLayout:{version:"resident-dcfr-layout/1",turnRiverStorage:"e6m9-weyl/1",archiveAverageEncoding:"little-endian-fp32",
+      residentTableBytes:768*M,physicalPolicyBytes:1024*M}};
+}
+
+test("validated native and RLP preflight preserve the same actual measurements and distinguish reserves",()=>{
+  for (const ok of [true,false]) {
+    const native=measuredResidentPreflight(record(true,ok),plan,false,true);
+    const rlp=measuredResidentPreflight(record(false,ok),plan);
+    assert.equal(native.supported,ok);
+    assert.equal(native.supported,rlp.supported);
+    assert.deepEqual(native.vram,rlp.vram);
+    assert.equal(native.vram.requiredBytes,(ok?5384:7384)*M);
+    assert.equal(native.vram.effectiveAvailableBytes,5988*M);
+    assert.equal(native.vram.userCapBytes,8000*M);
+    assert.equal(native.data.publicNodes,123456);
+  }
+  const depleted=measuredResidentPreflight({...record(true),device:{cudaFreeBytes:0,nvmlFreeBytes:0,uuid:"fixture"},availableBytes:-512*M},plan,false,true);
+  assert.equal(depleted.resource.availableBytes,0);
+  assert.equal(depleted.supported,false);
+});
+
+test("malformed, inconsistent or misbound rejection never yields a verified measurement",()=>{
+  const raw=record(true);
+  for (const invalid of [
+    {...raw,inputSha256:"f".repeat(64)},{...raw,limitBytes:1},{...raw,availableBytes:0},
+    {...raw,runtimeMarginBytes:0},{...raw,fp32TableBytes:undefined},{...raw,device:undefined},
+    {...raw,publicNodes:undefined},{...raw,policyExport:"physical-pipeline/1"},
+    {...raw,estimatedGpuBufferBytes:1},{...raw,code:"timeout"},{...raw,ok:true,admission:"estimated"},
+  ]) assert.throws(()=>measuredResidentPreflight(invalid,plan,false,true));
+});
+
+// Deterministic child fixture, not a GPU benchmark. Executes the real residentApi
+// plan/solve dispatch, trusted worker verification, process boundary, trace and
+// JSON adapter for every direct storage mode and the legacy route.
+const python=process.env.ASKSOLVER_TEST_PREFLIGHT_FIXTURE_PYTHON;
+const evaluationRoot=process.env.ASKSOLVER_TEST_PREFLIGHT_FIXTURE_EVALUATION_ROOT;
+test("resident API dispatch: all direct modes retain measured OOM, preserve trace and block solve", {skip:process.platform!=="win32"||!python||!evaluationRoot}, async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"ask-resident-plan-fixture-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const installRoot=join(dir,"install"), workerRoot=join(installRoot,"gpu","cuda","worker");
+  const worker=join(workerRoot,"worker.py");
+  const make=(file:string,contents:string)=>{mkdirSync(dirname(file),{recursive:true});writeFileSync(file,contents);return file;};
+  const sha=(data:Buffer|string)=>createHash("sha256").update(data).digest("hex");
+  // Use the same worker.main() isolated boot as the actual installed program.
+  const source=[
+    "import sys, json, hashlib",
+    "def main():",
+    "    assert sys.argv[1] == 'preflight', 'training must never start after negative admission'",
+    "    args=sys.argv[2:]",
+    "    mode=args[args.index('--direct-study')+1] if '--direct-study' in args else ('legacyfull' if '--direct-full' in args else None)",
+    "    result=json.loads("+JSON.stringify(JSON.stringify(record(false)))+")",
+    "    result['inputSha256']=hashlib.sha256(open(args[0],'rb').read()).hexdigest()",
+    "    result['limitBytes']=int(args[args.index('--cap')+1])",
+    "    if mode in ['full','standard','compact']:",
+    "        result.update(policyExport='gpu-native-frozen-s3/1',requestedMode=mode,encoderSha256='a'*64,hostAvailable={'commit':16<<30,'ram':16<<30},studyPlan={'mode':mode,'archiveEstimateBytes':1048576,'nativeStagingUpperBytes':1048576,'estimatedTemporaryPeakBytes':2097152,'physicalPolicyBytes':1024,'reopenHostEstimateBytes':1048576,'encoderWorkers':1})",
+    "    if mode=='legacyfull':",
+    "        result.update(policyExport='gpu-direct-full/1',encoderSha256='a'*64,hostAvailable={'commit':16<<30,'ram':16<<30},fullPlan={'archiveBytes':1048576,'taskBytes':1048576,'reserveBytes':1048576})",
+    "    if result['limitBytes']==9000*1048576:",
+    "        result.update(ok=True,admission='estimated',estimatedGpuBufferBytes=5000*1048576)",
+    "        del result['code']",
+    "    if result['limitBytes']==7000*1048576: del result['device']",
+    "    print(json.dumps(result))",
+    "    return 0 if result['ok'] else 1",
+  ].join("\n");
+  const moduleFiles=mainlineModules.map(stem=>make(join(workerRoot,stem+".py"),stem==="worker"?source:"# fixture only"));
+  mkdirSync(join(workerRoot,"kernels"));
+  const dll=make(join(installRoot,"gpu","target","resident","resident.dll"),"fixture");
+  const packed=make(join(workerRoot,"packed_native.py"),"# fixture");
+  const deps=["gpu/cuda/worker/packed_native.py","study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py","study-runtime/study/storage_target.py"];
+  const files=deps.map(path=>({path,sha256:sha(readFileSync(path===deps[0]?packed:make(join(installRoot,...path.split("/")),"# fixture")))}));
+  const build=(input:string[])=>{
+    const h=createHash("sha256");
+    for(const file of [...input].sort())h.update(basename(file)+"\0").update(createHash("sha256").update(readFileSync(file)).digest());
+    return h.digest("hex");
+  };
+  const buildSha256=build([...moduleFiles,dll]);
+  const install={python:python!,worker,buildSha256,sourceCommit:mainlineWorkerSource,evaluationRoot:evaluationRoot!,
+    storageTargets:{protocol:"asksolver-storage-target/1" as const,sourceCommit:mainlineWorkerSource,
+      buildSha256:build([...moduleFiles,dll,packed]),profiles:["s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1"] as const,files}};
+  const data=join(dir,"workspace"),catalog=managedStudies(data);
+  mkdirSync(join(catalog.home,"jobs"),{recursive:true});
+  const api=residentApi({...install,storageTargets:{...install.storageTargets,profiles:[...install.storageTargets.profiles]}},data,undefined,{
+    catalog,host:{python:python!,evaluationRoot:evaluationRoot!,compact:true},
+    acquire:()=>()=>{},open:async()=>{throw Error("Unexpected publication");},
+  });
+  t.after(()=>api.close());
+  const trace=()=>JSON.parse(readFileSync(join(data,"resident-flop-v1","last-gpu-preflight.json"),"utf8"));
+  const old=await api({op:"plan",request});
+  assert.ok("vram" in old && "supported" in old);
+  assert.equal(old.supported,false);
+  assert.equal(trace().state,"resource-rejected");
+  const previousFull=await api({op:"plan",request,directFull:true});
+  assert.ok("vram" in previousFull && "supported" in previousFull);
+  assert.equal(previousFull.supported,false);
+  assert.deepEqual(previousFull.vram,old.vram);
+  const supportedRequest={...request,vramCapBytes:9000*M};
+  const legacyPass=await api({op:"plan",request:supportedRequest});
+  assert.ok("vram" in legacyPass && "supported" in legacyPass);
+  assert.equal(legacyPass.supported,true);
+  for(const mode of ["full","standard","compact"] as const){
+    const targetIntent=storageIntentForMode(mode);
+    const result=await api({op:"plan",request,targetIntent});
+    assert.ok("vram" in result && "supported" in result && "targetIntent" in result);
+    assert.equal(result.supported,false);
+    assert.deepEqual(result.vram,old.vram);
+    assert.deepEqual(result.targetIntent,targetIntent);
+    const proof=trace();
+    assert.equal(proof.state,"resource-rejected");
+    assert.equal(proof.probes[0].classification,"CUDA_OVER_BUDGET");
+    assert.equal(proof.result.nodes,123456);
+    assert.deepEqual(proof.result.vram,old.vram);
+    await assert.rejects(api({op:"solve",request,targetIntent}),/CUDA_OVER_BUDGET/);
+    assert.equal(trace().probes.length,1);
+    assert.equal(catalog.list().entries.length,0);
+    const success=await api({op:"plan",request:supportedRequest,targetIntent});
+    assert.ok("vram" in success && "supported" in success);
+    assert.equal(success.supported,true);
+    assert.deepEqual(success.vram,legacyPass.vram);
+    await assert.rejects(api({op:"plan",request:{...request,vramCapBytes:7000*M},targetIntent}),/CUDA_PREFLIGHT_REJECTED/);
+    assert.equal(trace().state,"failed");
+    assert.equal(trace().failure,"CUDA_PREFLIGHT_REJECTED");
+  }
+});
