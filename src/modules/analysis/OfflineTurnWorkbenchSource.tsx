@@ -20,6 +20,7 @@ import type {
 import { ArchiveSource } from "./archive-source";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
+import { useRootPolicyEvaluation } from "./policy-evaluation-client";
 import {
   matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
@@ -137,6 +138,7 @@ export function OfflineTurnWorkbenchSource({
     !presentation||presentation?.proofTarget?.identity.valueAvailability!=="stored-deferred",
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
+  const rootEvaluation=useRootPolicyEvaluation(study,view,!presentation);
   const target =
     presentation && matchesPresentation(view, presentation)
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
@@ -487,6 +489,7 @@ export function OfflineTurnWorkbenchSource({
           equityLoading={state.equityLoading}
           equityError={state.equityError}
           metricLoading={state.metricLoading} metricError={state.metricError} requestValues={state.requestValues}
+          currentPolicyMetrics={state.currentPolicyMetrics} requestPolicyEquity={state.requestPolicyEquity} rootEvaluation={rootEvaluation}
           retry={() => setRefresh((n) => n + 1)}
           reset={() => {
             setPathKey("");
@@ -599,6 +602,7 @@ export function OfflineTurnWorkbenchSource({
                       ? view.study.evBb
                       : undefined,
                   identity,
+                  policyMetrics: localResult ? undefined : state.currentPolicyMetrics,
                   notice:
                     view?.nonterminalEv === "ARCHIVED"
                       ? view.study.scope === "complete-tree"

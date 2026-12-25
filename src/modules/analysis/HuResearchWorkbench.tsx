@@ -66,6 +66,7 @@ import { PresentationComparison } from "./PresentationComparison";
 import "./HuResearchWorkbench.css";
 import "./hu-strategy-scope.css";
 import "./effective-reach.css";
+import type { CurrentPolicyMetrics } from "./policy-evaluation-client";
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition" | "report" | "ev";
 type Inspect = "prior" | "combos" | "summary" | "filter" | "block";
@@ -81,6 +82,7 @@ type Props = {
     onHand?: (hand: string) => void;
     resident?: boolean;
     hasValues?: boolean;
+    policyMetrics?: CurrentPolicyMetrics;
     absoluteReach?: number;
     canSwitch: boolean;
     terminalEv?: [number | null, number | null];
@@ -266,6 +268,7 @@ export function HuResearchWorkbench(e: Props) {
   const { locale, t: tr } = useProductLocale();
   const probabilityUnit=useProbabilityUnit();
   const strategyOnly = e.archive?.resident && !e.archive.hasValues;
+  const policyMetrics=e.archive?.policyMetrics;
   let t = k.useRef<HTMLDivElement>(null);
   const dealTrigger = k.useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = k.useState<string>();
@@ -962,6 +965,8 @@ export function HuResearchWorkbench(e: Props) {
       className={
         "hu-research-workbench" + (rightSummary ? " hu-horizontal" : "")
       }
+      data-policy-eq={policyMetrics?.equity}
+      data-policy-ev={policyMetrics?.ev}
       data-line={horizontal ? "top" : "left"}
       data-table={table}
       data-tab={n}

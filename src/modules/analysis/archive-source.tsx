@@ -24,6 +24,8 @@ import {
   type RootMenu,
 } from "./archive-display";
 import "./archive-source.css";
+import { CurrentPolicyValueStatus, RootPolicyValueStatus } from "./PolicyValueStatus";
+import type { CurrentPolicyMetrics, RootPolicyEvaluationState } from "./policy-evaluation-client";
 
 type Study = ArchivedStudyView["study"];
 const modes: Record<Study["mode"], string> = {
@@ -165,7 +167,7 @@ export function ArchiveSource({
   children,
   local,
   equityLoading,
-  equityError,metricLoading,metricError,requestValues,
+  equityError,metricLoading,metricError,requestValues,currentPolicyMetrics,requestPolicyEquity,rootEvaluation,
 }: {
   issue: FocusIssue;
   view?: OfflineTurnView;
@@ -180,6 +182,7 @@ export function ArchiveSource({
   equityLoading: boolean;
   equityError?: string;
   metricLoading?:boolean;metricError?:string;requestValues?:()=>void;
+  currentPolicyMetrics?:CurrentPolicyMetrics;requestPolicyEquity?:()=>void;rootEvaluation?:RootPolicyEvaluationState;
 }) {
   const { t, locale } = useProductLocale();
   useProbabilityUnit();
@@ -292,16 +295,11 @@ export function ArchiveSource({
           metricLoading?<span role="status" data-stored-values="loading">{locale==="en"?"Reading archived EV / EQ…":"正在读取已归档 EV / EQ…"}</span>:
           metricError?<button type="button" data-stored-values="error" title={metricError} onClick={requestValues}>{locale==="en"?"Retry archived values":"重读已归档价值"}</button>:null
         )}
-        {study?.profile==="fixed-policy-lazy/1" && study.valueStatus==="deferred" && (
-          metricLoading ? <span role="status" data-policy-values="loading">{locale==="en"?"Calculating fixed-policy values…":"正在计算固定策略价值…"}</span> :
-          <button type="button" data-policy-values={metricError?"error":"deferred"} onClick={requestValues}
-             title={metricError?(locale==="en"?"Values unavailable, strategy remains usable":"价值暂不可用，策略仍可浏览"):undefined}>
-            {metricError?(metricError==="POLICY_VALUE_RESOURCE_LIMIT"?(locale==="en"?"Memory limit · Retry":"内存预算不足 · 重试"):metricError==="POLICY_VALUE_TIMEOUT"?(locale==="en"?"Timed out · Retry":"计算超时 · 重试"):(locale==="en"?"Retry values":"重试价值计算")):(locale==="en"?"Retry EV / EQ":"重试 EV / EQ")}
-          </button>
+        {study?.profile==="fixed-policy-lazy/1"&&currentPolicyMetrics&&requestValues&&requestPolicyEquity&&(
+          <CurrentPolicyValueStatus value={currentPolicyMetrics} retryEv={requestValues} retryEq={requestPolicyEquity}/>
         )}
-        {study?.profile==="fixed-policy-lazy/1" && study.valueStatus==="ready" && (
-          <span role="status" data-policy-values="ready" title={locale==="en"?"Fixed-policy values":"固定策略价值"}>{locale==="en"?"Values ready":"价值已就绪"}</span>
-        )}        {equityLoading && <span role="status">{studyText("readingEquity")}</span>}
+        {rootEvaluation&&<RootPolicyValueStatus state={rootEvaluation}/>}
+        {equityLoading && <span role="status">{studyText("readingEquity")}</span>}
         {equityError && (
           <button type="button" title={equityError} onClick={retry}>
             {t("retryEquity")}
