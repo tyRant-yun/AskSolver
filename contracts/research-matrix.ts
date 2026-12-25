@@ -39,10 +39,10 @@ const groupAction=z.strictObject({
 export const groupEvidence=z.strictObject({
  id:groupRequest.shape.id,filter:rangeFilter,coverage:groupCoverage,
  share:fractionMetric,evBb:metricNumber,equity:fractionMetric,actions:groupAction.array().max(256),
- samples:z.strictObject({combo:studyCombo,availability:rowAvailability,jointMass:mass,
+ samples:z.strictObject({combo:studyCombo,availability:rowAvailability,jointMass:mass.nullable(),
   equity:fractionMetric,evBb:metricNumber,frequencies:fraction.array().max(256).nullable()}).array().max(12),
 }).superRefine((g,c)=>{
- if(new Set(g.actions.map(a=>a.action)).size!==g.actions.length||g.samples.some(s=>s.frequencies!==null&&s.frequencies.length!==g.actions.length))
+ if(new Set(g.actions.map(a=>a.action)).size!==g.actions.length||g.samples.some(s=>(s.availability==="absent")!==(s.jointMass===null)||s.frequencies!==null&&s.frequencies.length!==g.actions.length))
   c.addIssue({code:"custom",message:"action menu mismatch"});
  if(g.coverage.jointMass===0&&(g.evBb.state==="ready"||g.equity.state==="ready"||g.actions.some(a=>a.conditionalFrequency.state==="ready"||a.fixedActionEvBb.state==="ready"||a.selectionConditionedEvBb.state==="ready")))
   c.addIssue({code:"custom",message:"zero denominator is unavailable, never a ready zero mean"});
@@ -60,5 +60,5 @@ export const rangeContrastResult=z.strictObject({
  matchedPairs:count,unmatchedLeft:count,unmatchedRight:count,
  matchedLeftJointMass:mass,matchedRightJointMass:mass,
  matchedActions:z.strictObject({action:actionId,leftFrequency:fractionMetric,rightFrequency:fractionMetric,delta:metricNumber.refine(v=>v.state!=="ready"||(v.value>=-1&&v.value<=1))}).array().max(256),
-}).refine(v=>v.left.id!==v.right.id&&(v.match!=="none"||v.matchedPairs===0&&v.matchedActions.length===0)&&v.matchedPairs<=Math.min(v.left.coverage.positive,v.right.coverage.positive)&&[v.left,v.right].every(g=>JSON.stringify(g.actions.map(a=>a.action))===JSON.stringify(v.proof.identity.actor===v.proof.identity.seat?v.proof.identity.actions:[])));
+}).refine(v=>v.left.id!==v.right.id&&(v.match!=="none"||v.matchedPairs===0&&v.matchedActions.length===0)&&v.matchedPairs<=Math.min(v.left.coverage.positive,v.right.coverage.positive)&&JSON.stringify(v.matchedActions.map(a=>a.action))===JSON.stringify(v.match!=="none"&&v.proof.identity.kind==="decision"&&v.proof.identity.actor===v.proof.identity.seat?v.proof.identity.actions:[])&&[v.left,v.right].every(g=>JSON.stringify(g.actions.map(a=>a.action))===JSON.stringify(v.proof.identity.actor===v.proof.identity.seat?v.proof.identity.actions:[])));
 export type RangeContrastResult=z.infer<typeof rangeContrastResult>;

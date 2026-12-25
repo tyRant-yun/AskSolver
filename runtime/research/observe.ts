@@ -4,6 +4,7 @@ import {
   lockReference,
   type StudyNode,
 } from "../../contracts/solver/offline-study.ts";
+import { harnessNodeIdentity, harnessVersion } from "../../contracts/research-harness.ts";
 import { hash } from "../store.ts";
 import { describeDomainModel } from "./domain-assumptions.ts";
 import { nodeMetricsEvidence } from "./metric-facts.ts";
@@ -78,7 +79,7 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
       total: entries.size,
     };
   }
-  async function inspect(studyId: string, path: Path, seat?: 0 | 1, includeLedger=false, includeValues=false, valueSignal?:AbortSignal) {
+  async function inspect(studyId: string, path: Path, seat?: 0 | 1, includeLedger=false, includeValues=false, valueSignal?:AbortSignal,identitySeat?:0|1) {
     const entry = cpu?.find(studyId);
     if (cpu && entry) await studies.trial(entry, cpu.host);
     else if (!(await studies.hasArchive("study-" + studyId)))
@@ -86,9 +87,22 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     const { node, meta, report, rootPotBb,ledger,valueStatus,evaluation } = await studies.research(studyId, path, seat, includeLedger, includeValues, valueSignal);
     const quality = cpu?.catalog.assessment(studyId);
     const assessment = quality ? {...quality, targetCbb: quality.targetCbb ?? meta.provenance.targetCbb ?? null} : null;
+    // Authenticated reader metadata, never inferred from a visible board alone.
+    const evidenceSeat=seat??identitySeat??(node.kind==="decision"?node.actor:undefined);
+    const identity=evidenceSeat==null?undefined:harnessNodeIdentity.safeParse({
+      version:harnessVersion,studyId,path:node.path,seat:evidenceSeat,gameId:node.gameId,contextId:meta.contextId,
+      archiveKind:valueStatus?"policy-lossless-1":"legacy-valued",rootBoard:meta.game?.board,board:node.board,
+      kind:node.kind,actor:node.actor,actions:node.actions,scope:meta.scope,
+      encoding:lockReference(meta,!!entry&&!!cpu?.lockSource&&!valueStatus).encoding,
+      valueAvailability:valueStatus==="ready"?"fixed-policy-ready":valueStatus==="deferred"?"deferred":"archived-ready",
+      evaluatorSha256:valueStatus==="ready"?evaluation?.evaluatorSha256:null,
+    });
     const observation = {
       ...node,
       studyId,
+      contextId:meta.contextId,
+      ...("qualityBasis" in meta&&meta.qualityBasis==="gpu-checkpoint-not-evaluated"?{harnessSourceQuality:"not-evaluated" as const}:{}),
+      ...(identity?.success?{harnessIdentity:identity.data}:{}),
       scope: meta.scope,
       mode: meta.mode,
       units: meta.units,

@@ -18,6 +18,7 @@ import { rangePreview } from "./model.ts";
 import { bindEvidence } from "./evidence.ts";
 import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
+import { analyzeRange,contrastRange,readRangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
 import { lockService } from "./lock.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
@@ -121,6 +122,7 @@ export function researchService(
                 previewSeconds: 900,
               }
             : null,
+          rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
             actionAmount: "cbb",
             ev: "node-display-bb",
@@ -324,6 +326,17 @@ export function researchService(
           },
           Date.now, local?.admitRead,
         );
+      case "range.analyze":
+      case "range.contrast": {
+        const guard=()=>{
+          if(!allowed())throw problem("INFORMATION_RESTRICTED","Range access revoked.");
+          local?.guardRead?.();
+        };
+        const q=parse(tool);
+        const snapshot=await readRangeSnapshot(q,read.inspect,guard,local?.signal);
+        const result=tool==="range.analyze"?analyzeRange(operations["range.analyze"].parse(q),snapshot,guard):contrastRange(operations["range.contrast"].parse(q),snapshot,guard);
+        guard();return result;
+      }
       case "range.report":
       case "combo.inspect": {
         const q = parse(tool);

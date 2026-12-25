@@ -1,3 +1,5 @@
+import { rangeAnalyzeQuery,rangeAnalyzeResult,rangeContrastQuery,rangeContrastResult } from "../../contracts/research-matrix.ts";
+import { matrixQuerySha } from "./range-matrix.ts";
 import { lineageQuery, lineageResult } from "../../contracts/research-lineage.ts";
 import { z } from "zod";
 import {
@@ -78,6 +80,23 @@ export function bindEvidence(
       )
         throw problem("EVIDENCE_MISMATCH", "Hand class evidence mismatch");
       return [a];
+    }
+    case "range.analyze":
+    case "range.contrast": {
+      const parsedInput=operation==="range.analyze"?rangeAnalyzeQuery.safeParse(input):rangeContrastQuery.safeParse(input);
+      const parsedResult=operation==="range.analyze"?rangeAnalyzeResult.safeParse(data):rangeContrastResult.safeParse(data);
+      if(!parsedInput.success||!parsedResult.success)throw problem("EVIDENCE_MISMATCH","Invalid matrix evidence schema");
+      const request=parsedInput.data, result=parsedResult.data, proof=result.proof;
+      const actual=ref(proof.identity);expect(actual,ref(request));
+      if(proof.querySha256!==matrixQuerySha(request)||proof.identity.archiveKind==="policy-lossless-1"&&(request.includeValues===true?proof.identity.valueAvailability!=="fixed-policy-ready":proof.identity.valueAvailability!=="deferred"))
+        throw problem("EVIDENCE_MISMATCH","Range evidence query or value capability mismatch");
+      const requestedGroups="groups" in request?request.groups:[request.left,request.right];
+      const returnedGroups="groups" in result?result.groups:[result.left,result.right];
+      if(requestedGroups.length!==returnedGroups.length||requestedGroups.some((g,i)=>g.id!==returnedGroups[i].id||JSON.stringify(g.filter)!==JSON.stringify(returnedGroups[i].filter)))
+        throw problem("EVIDENCE_MISMATCH","Range group filters mismatch");
+      if("match" in request&&(!("match" in result)||request.match!==result.match||request.matchedWeight!==result.matchedWeight))
+        throw problem("EVIDENCE_MISMATCH","Range contrast matching mismatch");
+      return [actual];
     }
     case "range.lineage": {
       const t = lineageResult.parse(data), request = lineageQuery.parse(input);
