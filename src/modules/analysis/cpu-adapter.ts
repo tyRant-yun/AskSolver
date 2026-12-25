@@ -1,3 +1,4 @@
+import type { CpuSaveProgress } from "../../../contracts/solver/cpu-save-progress";
 import { hasResidentJamAny } from "../../../contracts/solver/resident-menus";
 import { encodeCpuMenu } from "../../../contracts/solver/cpu-menu";
 import { openingPercentList } from "./opening-percent";
@@ -135,6 +136,7 @@ export type State = {
   message?: string;
   roundsLimit?: number;
   phaseStartedAt?: number;
+  saveProgress?: CpuSaveProgress;
   failedPhase?: string;
   failedPhaseElapsedMs?: number;
   cancelRequested?: boolean;
@@ -148,6 +150,7 @@ export type State = {
     room: number;
     disk: number;
     blocked: string[];
+    encoderWorkers?: number;
   };
 };
 

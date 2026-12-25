@@ -39,7 +39,8 @@ const settings = {
   },
 };
 const home = join(selection.directory, "research");
-const report = { runs: [], reopen: [], cancel: null, imports: [] };
+const expectGroups = process.env.ASKSOLVER_EXPECT_SAVE_GROUPS === "1";
+const report = { runs: [], reopen: [], cancel: null, imports: [], groupTelemetry: expectGroups };
 let runtime, browser;
 const open = async () => {
   runtime = startRuntime(settings);
@@ -60,13 +61,22 @@ const open = async () => {
   return { url, token, request };
 };
 const wait = async (api, id, terminal, onProgress = () => {}) => {
-  const steps = [];
+  const steps = [], observations = [];
+  let previous;
   for (let i = 0; i < 2500; i++) {
     const state = await api.request({ action: "status", id, owner: "desktop" });
     assert.equal(state.id, id);
     if (steps.at(-1) !== state.stage) steps.push(state.stage);
+    if (state.saveProgress && JSON.stringify(state.saveProgress) !== JSON.stringify(previous)) {
+      const { completedGroups, totalGroups, estimatedRemainingSeconds } = state.saveProgress;
+      assert(completedGroups >= (previous?.completedGroups ?? 0));
+      if (totalGroups !== null) assert(completedGroups <= totalGroups);
+      if (completedGroups < 3) assert.equal(estimatedRemainingSeconds, null);
+      observations.push(state.saveProgress);
+      previous = state.saveProgress;
+    }
     await onProgress(state);
-    if (terminal.includes(state.stage)) return { state, steps };
+    if (terminal.includes(state.stage)) return { state, steps, observations };
     await sleep(20);
   }
   throw Error("Timed out waiting on CPU job " + id);
@@ -99,7 +109,9 @@ try {
   assert(Number.isInteger(caps.threads) && caps.threads >= 1);
   assert.deepEqual(Object.keys(caps), ["threads"]);
   for (const mode of ["compact", "standard", "full"]) {
-    const input = options(mode, "2c,3d,7h,9s,Jc", ["0/5000/-/-/-"]);
+    const input = expectGroups
+      ? options(mode, "2c,3d,7h", ["0/-/-/-/-", "0/-/-/-/-", "0/-/-/-/-"])
+      : options(mode, "2c,3d,7h,9s,Jc", ["0/5000/-/-/-"]);
     const plan = await api.request({ ...input, action: "plan" });
     const p = await wait(api, plan.id, ["planned", "failed"]);
     assert.equal(p.state.stage, "planned", JSON.stringify(p.state));
@@ -108,6 +120,11 @@ try {
     const run = await api.request(input);
     const r = await wait(api, run.id, ["saved", "failed"]);
     assert.equal(r.state.stage, "saved", JSON.stringify(r.state));
+    if (expectGroups && mode !== "full") {
+      assert.equal(r.state.saveProgress?.completedGroups, 50);
+      assert.equal(r.state.saveProgress?.totalGroups, 50);
+      assert.equal(r.state.saveProgress?.phase, "flush-manifest");
+    }
     const receipt = r.state.receipt;
     assert.equal(receipt.mode, mode);
     assert.equal(receipt.source, "CPU");
@@ -129,6 +146,14 @@ try {
         Number.isFinite(diagnostics.timings[k]) && diagnostics.timings[k] >= 0,
         "Missing " + k,
       );
+    if (expectGroups) {
+      assert(Number.isFinite(diagnostics.timings.save_total_wall_s));
+      assert(Number.isFinite(diagnostics.timings.train_s));
+      if (mode !== "full") {
+        assert.equal(diagnostics.timings.bank_groups_completed, 50);
+        assert.equal(diagnostics.saveProgress?.phase, "flush-manifest");
+      }
+    }
     const entry = (await api.request({ action: "list" })).entries.find(
       (x) => x.receipt.manifestSha256 === r.state.key,
     );
@@ -140,6 +165,7 @@ try {
       bytes: receipt.archiveBytes,
       sha: fileSha(archive),
       steps: r.steps,
+      observations: r.observations,
       diagnostics,
     });
   }
@@ -200,6 +226,7 @@ try {
     message: terminal.state.message,
     failedPhase: terminal.state.failedPhase,
     steps: terminal.steps,
+    observations: terminal.observations,
     diagnostics: diag,
   };
   assert(requested, "Small fixture never reached an observable save phase");
@@ -208,6 +235,13 @@ try {
   assert.equal(diag.id, run.id);
   assert.equal(diag.outcome, "cancelled");
   assert.equal(diag.failedPhase, "saving");
+  if (expectGroups) {
+    assert(terminal.observations.length > 0, "New save-group events not observable");
+    assert(Number.isFinite(diag.timings.train_s));
+    // A cancellation ahead of the writer admission may have no recorded total.
+    // The final partial receipt must not be represented as publication.
+    assert.equal(terminal.state.saveProgress?.totalGroups ?? null, diag.saveProgress?.totalGroups ?? null);
+  }
   assert(
     diag.observedPhaseSeconds.saving >= 0 &&
       Number.isFinite(diag.timings.post_train_elapsed_s),

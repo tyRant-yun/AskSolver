@@ -14,16 +14,18 @@ Completed writer spans are sent before root readback, so a readback failure or l
 
 A user cancel retains the current actual phase while acknowledgement is pending. A failed terminal result displays the phase and elapsed wall time. Successful archive navigation is only after a matching terminal saved receipt. The signed installation and release policy are unchanged.
 
+The new shared writer can report typed progress for the physical S3 bank groups: prepared, evaluating, quantizing/replaying, encoding, writing, checking root and flushing. Group progress is *not* physical block count, bytes written, training iterations or finalization progress. It is only determinate once the real group count is known. Partial observations and native timings travel with failed/cancelled jobs; ETA remains absent until three groups are committed and is only a rough estimate of remaining group writes (not root checking or publication). The Full fast path and older workers without group events retain their actual block-based or indeterminate status. The user interface never indicates publication from an all-groups-written event.
+
 ## Acceptance
 
 Run the tight timing/phase-contract tests and the small product path below against a trusted pinned CPU payload copied to a disposable workspace (no resident GPU backend is configured). Build the compact production UI first.
 
 ```text
-node --import tsx --test tests/solver/compact-job-progress.test.ts tests/solver/compact-job-state.test.ts tests/solver/cpu-timing-contract.test.mjs
+node --import tsx --test tests/solver/compact-job-progress.test.ts tests/solver/compact-job-state.test.ts tests/solver/cpu-timing-contract.test.mjs tests/solver/cpu-save-progress.test.ts
 node --import tsx scripts/check-cpu-save-lifecycle.mjs <isolated-launch.json> <pinned-cpu-payload> <evidence>
 ```
 
-The real integration solves six-node river fixtures in Compact/Standard/Full with Packed8, imports a duplicate, rejects a same-manifest damaged upload, requests cancellation during a bounded check-only flop save, and reopens all three successfully saved archives in a fresh CPU-only runtime. A fast fixture that never exposes a saving state is not counted as a successful save-phase cancellation. No wide-range benchmark or real user's study is involved.
+The real integration solves six-node river fixtures in Compact/Standard/Full with Packed8, imports a duplicate, rejects a same-manifest damaged upload, requests cancellation during a bounded check-only flop save, and reopens all three successfully saved archives in a fresh CPU-only runtime. A fast fixture that never exposes a saving state is not counted as a successful save-phase cancellation. No wide-range benchmark or real user's study is involved. Set `ASKSOLVER_EXPECT_SAVE_GROUPS=1` when using the paired updated Core writer; the same gate instead uses bounded check-only flop fixtures for the three modes to verify the final group telemetry, new timing fields, and cancellation before publication. It must not be set on legacy workers.
 
 ## Separate follow-up: crash recovery
 

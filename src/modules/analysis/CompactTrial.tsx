@@ -4,7 +4,45 @@ import { gameRules } from "../../../contracts/solver/game-spec";
 import { call } from "./compact-api";
 import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
+import type { CpuSaveProgress } from "../../../contracts/solver/cpu-save-progress";
 import type { StudyDraft } from "./study-templates";
+const savePhaseLabels: Record<CpuSaveProgress["phase"], Parameters<typeof setupLabel>[0]> = {
+  "prepare-frozen": "准备冻结策略",
+  "evaluate-bank": "计算档案数据",
+  "encode-bank": "编码档案组",
+  "wait-encode": "等待编码完成",
+  "write-bank": "写入档案组",
+  "quantize-policy": "压缩策略频率",
+  "replay-quantized": "复算压缩策略",
+  "encode-residual": "编码数值差量",
+  "compress-policy": "压缩档案数据",
+  "root-check": "核对根节点",
+  "flush-manifest": "写入目录及落盘",
+};
+
+export function CpuArchiveProgress({ progress, stopped = false }: {
+  progress: CpuSaveProgress;
+  stopped?: boolean;
+}) {
+  const complete = progress.totalGroups !== null && progress.completedGroups === progress.totalGroups;
+  const label = setupLabel("已写入档案组");
+  return (
+    <div data-save-progress-phase={progress.phase}>
+      <span>{setupLabel(savePhaseLabels[progress.phase])}</span>
+      {progress.totalGroups !== null && (
+        <span> · {label} {progress.completedGroups}/{progress.totalGroups}</span>
+      )}
+      {!stopped && <span> · {setupLabel("编码线程")} {progress.encoderWorkers}</span>}
+      {!stopped && !complete && progress.estimatedRemainingSeconds !== null && (
+        <span> · {setupLabel("预计组写入剩余约 ")}{Math.ceil(progress.estimatedRemainingSeconds)}{setupLabel(" 秒")}</span>
+      )}
+      {!stopped && !complete && (
+        <progress aria-label={label} max={progress.totalGroups ?? undefined}
+          value={progress.totalGroups === null ? undefined : progress.completedGroups} />
+      )}
+    </div>
+  );
+}
 export function CompactControls({
   draft,
   boardSize,
@@ -155,6 +193,9 @@ export function CompactControls({
           <dd>{size(p.estimate)}</dd>
           <dt>{setupLabel("临时磁盘峰值")}</dt>
           <dd>{size(p.disk)}</dd>
+          {p.encoderWorkers !== undefined && (
+            <><dt>{setupLabel("预计编码线程")}</dt><dd>{p.encoderWorkers}</dd></>
+          )}
         </dl>
       )}
       {(active || checked === signature || s?.stage === "failed") && (
@@ -170,22 +211,29 @@ export function CompactControls({
               )}
             </span>
           )}
-          {active && s?.data?.iteration && (
+          {active && s?.saveProgress && s.stage === "saving" && (
+            <CpuArchiveProgress progress={s.saveProgress} />
+          )}
+          {s?.stage === "failed" && s.failedPhase === "saving" && s.saveProgress && (
+            <CpuArchiveProgress progress={s.saveProgress} stopped />
+          )}
+          {active && s?.data?.iteration && ["running", "iteration", "quality", "check"].includes(s.stage) && (
             <span>
               　{s.data.iteration} / {s.roundsLimit}{setupLabel(" 轮")}</span>
           )}
-          {active && s?.data?.half_cbb && (
+          {active && s?.data?.half_cbb && ["running", "iteration", "quality", "check"].includes(s.stage) && (
             <span>{setupLabel("　半 NashConv ")}{Number(s.data.half_cbb).toFixed(3)} cbb</span>
           )}
           {active && s?.phaseStartedAt !== undefined &&
             !["running", "iteration", "quality"].includes(s.stage) && (
             <span title={setupLabel("当前阶段已过去的时间，不是预计剩余时间")}>{setupLabel("当前阶段 ")}{Math.max(0, Math.floor((Date.now() - s.phaseStartedAt) / 1000))}{setupLabel(" 秒")}</span>
           )}
-          {active && (
+          {active && !(s?.stage === "saving" && s.saveProgress) && (
             <progress
-              max={s?.stage === "saving" ? s.total : s?.roundsLimit}
+              aria-label={setupLabel(s?.stage === "saving" ? "已写入档案块" : s?.stage === "iteration" ? "训练轮数" : "任务进度")}
+              max={s?.stage === "saving" ? s.total : s?.stage === "iteration" ? s.roundsLimit : undefined}
               value={
-                s?.stage === "saving"
+                s?.stage === "saving" && s.total !== undefined && s.done !== undefined && s.done < s.total
                   ? s.done
                   : s?.stage === "iteration"
                     ? Number(s.data?.iteration)

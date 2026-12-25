@@ -26,7 +26,7 @@ NATIVE_TIMINGS = ("plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
 
 # Optional receipt telemetry for the CPU Full spool. Task spans run concurrently
 # and must not be added to pipeline or writer wall time.
-FULL_SAVE_TIMINGS = (
+SAVE_TIMINGS = (
     "geometry_prepare_wall_s", "spool_read_wall_s",
     "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
     "group_setup_task_s", "group_native_eval_task_s",
@@ -38,6 +38,14 @@ FULL_SAVE_TIMINGS = (
     "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
     "manifest_write_wall_s", "flush_wall_s",
     "fsync_wall_s", "publication_wall_s",
+    "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
+    "spool_hash_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
+    "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
+    "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
+    "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
+    "encoder_workers", "bank_groups_started", "bank_groups_completed", "failed_task_count",
+    "maximum_pending_banks", "planned_encoder_workers", "memory_fallback",
+    "admission_room_bytes", "admission_disk_bytes",
 )
 
 
@@ -167,6 +175,7 @@ def main():
                 estimate=p["archiveEstimate"], disk=p["temporaryPeakBytes"],
                 blocked=list(dict.fromkeys(reasons)), activeThreads=p["activeThreads"],
                 startStreet=p["startStreet"],
+                **{key:p[key] for key in ("encoderWorkers", "serialSaveBytes", "parallelGroupBytes") if key in p},
             ))
         elif stage == "native":
             native_plan = timing_data(event["census"])
@@ -181,6 +190,19 @@ def main():
         elif stage == "evaluate":
             post_train_started = perf_counter()
             send("encoding")
+        elif stage == "save-progress":
+            # Only the typed fields of this optional native progress event cross the bridge.
+            data = event.get("data")
+            if isinstance(data, dict):
+                fields = ("phase", "group", "completedGroups", "totalGroups",
+                          "encoderWorkers", "elapsedSeconds", "estimatedRemainingSeconds")
+                try:
+                    progress = {key: data[key] for key in fields}
+                    # Avoid failing a valid save on a non-finite optional metric.
+                    if all(not isinstance(v, float) or math.isfinite(v) for v in progress.values()):
+                        send("save-progress", saveProgress=progress)
+                except (KeyError, TypeError, ValueError):
+                    pass
         elif stage == "write":
             send("saving", done=event["completed"], total=event["total"])
         elif stage == "publish":
@@ -202,7 +224,8 @@ def main():
             data = partial_timings
             if post_train_started is not None:
                 data["post_train_s"] = f"{post-post_train_started:.6f}"
-            data.update(timing_data(result.get("saveTimings"), FULL_SAVE_TIMINGS))
+            data.update(timing_data(result.get("nativeTimings"), NATIVE_TIMINGS))
+            data.update(timing_data(result.get("saveTimings"), SAVE_TIMINGS))
             seconds = result.get("seconds")
             if isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds >= 0:
                 data["writer_s"] = f"{seconds:.6f}"
@@ -231,6 +254,8 @@ def main():
         # Report measured wall time since post-training began without inventing
         # individual writer spans; the parent retains the last actual phase.
         data = dict(partial_timings)
+        data.update(timing_data(getattr(args, "native_timings", None), NATIVE_TIMINGS))
+        data.update(timing_data(getattr(args, "save_timings", None), SAVE_TIMINGS))
         if post_train_started is not None:
             data["post_train_elapsed_s"] = f"{perf_counter()-post_train_started:.6f}"
         message = "cancelled" if isinstance(exc, InterruptedError) else (str(exc)[:180] or type(exc).__name__)

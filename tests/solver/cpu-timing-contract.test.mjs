@@ -24,10 +24,10 @@ assert bridge.timing_data({"train_s": "10", "checks_s":"NaN", "freeze_s":"-1",
 
 # Compatibility: old or malformed optional metadata must not fail a successful job.
 for missing in (None, [], False, "unknown", {}):
-    assert bridge.timing_data(missing, bridge.FULL_SAVE_TIMINGS) == {}
+    assert bridge.timing_data(missing, bridge.SAVE_TIMINGS) == {}
 assert bridge.timing_data({"worker_path":"/private", "flush_wall_s": True,
                            "fsync_wall_s": float("inf"), "spool_read_wall_s": -0.1},
-                          bridge.FULL_SAVE_TIMINGS) == {}
+                          bridge.SAVE_TIMINGS) == {}
 def synthetic(args, frame, emit):
     emit("native", census={"plan_s":"0.5"})
     emit("allocate")
@@ -40,11 +40,19 @@ def synthetic(args, frame, emit):
     emit("solver", data={"replay_and_final_s":"0.3"})
     emit("solver", data={"freeze_s":"6"})
     emit("evaluate")
+    emit("save-progress", data=dict(phase="prepare-frozen", group=None, completedGroups=0,
+        totalGroups=None, encoderWorkers=2, elapsedSeconds=0, estimatedRemainingSeconds=None,
+        localFile="hidden"))
+    emit("save-progress", data=dict(phase="write-bank", group=3, completedGroups=3,
+        totalGroups=50, encoderWorkers=2, elapsedSeconds=12, estimatedRemainingSeconds=188))
+    emit("save-progress", data=dict(phase="write-bank", group=3, completedGroups=3,
+        totalGroups=50, encoderWorkers=2, elapsedSeconds=float("nan"), estimatedRemainingSeconds=188))
     emit("write", completed=49, total=2402)
     emit("publish")
     emit("saved", result={"audited":False,"manifestSha256":"synthetic",
                           "maxRootErrorCbb":None,"seconds":3.25,"gameId":"game","nodes":3,"mode":"full","archiveBytes":123,
-                          "saveTimings":{"group_native_eval_task_s":4.5,
+                          "nativeTimings":{"train_s":5,"freeze_s":6},
+                          "saveTimings":{"group_native_eval_task_s":4.5,"raw_eval_wall_s":1.0,
                               "fsync_wall_s":0,"password":"hidden"}})
 
 candidate.run=synthetic
@@ -60,6 +68,8 @@ bridge.main()
 def failing(args, frame, emit):
     emit("evaluate")
     emit("write", completed=49, total=2402)
+    args.native_timings={"train_s":5,"freeze_s":7}
+    args.save_timings={"raw_eval_wall_s":0.2}
     raise InterruptedError()
 candidate.run=failing
 sys.stdin=io.StringIO(json.dumps(dict(action="run", output="unopened", work="uncreated",
@@ -105,7 +115,9 @@ bridge.main()
     ["encoding", "saving", "error"],
   );
   assert.equal(cancelled[2].message, "cancelled");
-  assert.deepEqual(Object.keys(cancelled[2].data), ["post_train_elapsed_s"]);
+  assert.deepEqual(Object.keys(cancelled[2].data).sort(), ["freeze_s","post_train_elapsed_s","raw_eval_wall_s","train_s"]);
+  assert.equal(cancelled[2].data.raw_eval_wall_s,"0.200000");
+  assert.equal(cancelled[2].data.freeze_s,"7.000000");
   assert.ok(Number(cancelled[2].data.post_train_elapsed_s) >= 0);
   assert.deepEqual(
     events.map((x) => x.stage),
@@ -120,6 +132,8 @@ bridge.main()
       "freezing",
       "freezing",
       "encoding",
+      "save-progress",
+      "save-progress",
       "saving",
       "publishing",
       "readback",
@@ -131,7 +145,14 @@ bridge.main()
   assert.equal(events.find((x) => x.data?.checks_s).data.checks_s, "1.000000");
   assert.equal(events.find((x) => x.data?.freeze_s).data.freeze_s, "6.000000");
   assert.equal(events.find((x) => x.stage === "saving").done, 49);
+  const phases = events.filter((x) => x.stage === "save-progress");
+  assert.equal(phases.length,2);
+  assert.equal(phases[0].saveProgress.totalGroups,null);
+  assert.equal(phases[0].saveProgress.estimatedRemainingSeconds,null);
+  assert.equal(phases[1].saveProgress.completedGroups,3);
+  assert(!("localFile" in phases[0].saveProgress));
   assert.deepEqual(Object.keys(events.at(-1).data).sort(), [
+    "freeze_s",
     "fresh_open_s",
     "fresh_readback_s",
     "fresh_root_summary_s",
@@ -139,6 +160,8 @@ bridge.main()
     "group_native_eval_task_s",
     "post_train_elapsed_s",
     "post_train_s",
+    "raw_eval_wall_s",
+    "train_s",
     "writer_s",
   ]);
   assert.equal(events.at(-1).data.group_native_eval_task_s, "4.500000");
