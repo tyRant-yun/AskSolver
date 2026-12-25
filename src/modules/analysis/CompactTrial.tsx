@@ -43,7 +43,7 @@ export function CompactControls({
   }, [active, wait, onBusy]);
   useEffect(() => {
     let alive = true;
-    void Promise.all([call("list"), call("status", { owner: "desktop" })])
+    void Promise.all([call("capabilities"), call("status", { owner: "desktop" })])
       .then(([c, st]) => {
         if (!alive) return;
         maxThreads(c.threads);
@@ -157,9 +157,19 @@ export function CompactControls({
           <dd>{size(p.disk)}</dd>
         </dl>
       )}
-      {(active || checked === signature) && (
+      {(active || checked === signature || s?.stage === "failed") && (
         <div role="status">
           <strong className={ok ? "plan-ok" : undefined}>{setupDiagnostic(status)}</strong>
+          {active && s?.cancelRequested && (
+            <span>{setupLabel("已请求取消，等待引擎退出")}</span>
+          )}
+          {s?.stage === "failed" && s.failedPhase && (
+            <span>{setupLabel("停止阶段：")}{setupDiagnostic(stages[s.failedPhase] ?? s.failedPhase)}
+              {s.failedPhaseElapsedMs !== undefined && (
+                <> · {setupLabel("本阶段已用时 ")}{Math.floor(s.failedPhaseElapsedMs / 1000)}{setupLabel(" 秒")}</>
+              )}
+            </span>
+          )}
           {active && s?.data?.iteration && (
             <span>
               　{s.data.iteration} / {s.roundsLimit}{setupLabel(" 轮")}</span>
@@ -197,9 +207,18 @@ export function CompactControls({
         )}
         {active ? (
           <button
+            disabled={s?.cancelRequested}
             onClick={() =>
               void call("cancel", { id: s?.id }).then(
-                () => error(setupLabel("已请求取消，等待引擎退出")),
+                (st) => {
+                  if (st.id !== s?.id) { error(setupLabel("计算作业身份不符，正在重连")); return; }
+                  set((prev) =>
+                    prev && prev.id === st.id &&
+                    !["idle", "planned", "saved", "failed"].includes(prev.stage)
+                      ? st : prev,
+                  );
+                  if (st.stage === "saved" && st.key) location.assign(url(st.key));
+                },
                 (e) => error(String(e)),
               )
             }

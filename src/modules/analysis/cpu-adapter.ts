@@ -135,6 +135,9 @@ export type State = {
   message?: string;
   roundsLimit?: number;
   phaseStartedAt?: number;
+  failedPhase?: string;
+  failedPhaseElapsedMs?: number;
+  cancelRequested?: boolean;
   done?: number;
   total?: number;
   data?: Record<string, string>;

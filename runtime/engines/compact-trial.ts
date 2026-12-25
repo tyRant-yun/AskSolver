@@ -14,6 +14,7 @@ import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
+import { compactPhaseClock } from "./compact-job-progress.ts";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
@@ -114,6 +115,8 @@ export function compactTrial(config: TrialPin, data: string) {
     data?: Record<string, string>;
     phaseStartedAt?: number;
     failedPhase?: string;
+    failedPhaseElapsedMs?: number;
+    cancelRequested?: boolean;
     message?: string;
     result?: unknown;
     receipt?: unknown;
@@ -126,6 +129,7 @@ export function compactTrial(config: TrialPin, data: string) {
     digest?: string;
     threads?: number;
     bits?: number;
+    mode?: "compact" | "standard" | "full";
   };
   type Publication = {
     jobId: string;
@@ -136,7 +140,9 @@ export function compactTrial(config: TrialPin, data: string) {
     current = "",
     state: Event = { stage: "idle" };
   const states = compactJobStates<Event>(state);
+  const phases = compactPhaseClock();
   const update = (next: Event) => {
+    phases.observe(next.id, next.stage);
     const samePhase = state.id === next.id && state.stage === next.stage;
     state = states.set({
       ...next,
@@ -144,7 +150,12 @@ export function compactTrial(config: TrialPin, data: string) {
     });
   };
   const cancel = () => {
-    if (active && current && existsSync(current)) writeFileSync(join(current, "cancel"), "1");
+    if (active && current && existsSync(current)) {
+      const flag = join(current, "cancel");
+      if (!existsSync(flag)) writeFileSync(flag, "1");
+      if (!gpuWriting && state.id && !state.cancelRequested)
+        update({ ...state, cancelRequested: true });
+    }
   };
   function launch(request: Record<string, unknown>, work: string, jobId?: string) {
     return new Promise<Event>((resolveJob, reject) => {
@@ -178,7 +189,7 @@ export function compactTrial(config: TrialPin, data: string) {
               owner: state.owner,
               data: { ...state.data, ...last.data },
             });
-          else if (jobId && state.id === jobId && last.stage === "saved" && last.data)
+          else if (jobId && state.id === jobId && ["saved", "error"].includes(last.stage) && last.data)
             update({ ...state, data: { ...state.data, ...last.data } });
         } catch {
           child.kill();
@@ -263,10 +274,12 @@ export function compactTrial(config: TrialPin, data: string) {
         ...state,
         stage: "failed",
         failedPhase: state.stage,
+        failedPhaseElapsedMs: phases.currentElapsed(id),
         message: e instanceof Error ? e.message : "作业失败",
       });
-      if (!upload && !existsSync(join(work, "cancel"))) {
-        write(join(home, "last-failure.json"), {
+      if (!upload && state.message !== "cancelled") {
+        try {
+          write(join(home, "last-failure.json"), {
           id,
           name: req.name,
           time: new Date().toISOString(),
@@ -276,7 +289,10 @@ export function compactTrial(config: TrialPin, data: string) {
           bits: req.bits,
           source,
           message: state.message,
-        });
+          phase: state.failedPhase,
+          cancelRequested: state.cancelRequested === true,
+          });
+        } catch { /* The original failure remains authoritative. */ }
       }
       return state;
     } finally {
@@ -286,8 +302,8 @@ export function compactTrial(config: TrialPin, data: string) {
         try {
           const keys = [
             "plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
-            "replay_and_final_s", "freeze_s", "post_train_s", "writer_s",
-            "fresh_readback_s", "verify_readback_s", "catalog_publish_s",
+            "replay_and_final_s", "freeze_s", "post_train_s", "post_train_elapsed_s", "writer_s",
+            "fresh_readback_s", "fresh_open_s", "fresh_root_summary_s", "verify_readback_s", "catalog_publish_s",
             // Optional compact CPU Full writer spans. Concurrent task times overlap.
             "geometry_prepare_wall_s", "spool_read_wall_s",
             "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
@@ -310,8 +326,19 @@ export function compactTrial(config: TrialPin, data: string) {
             schema: "compact-cpu-timings/1",
             id,
             action: req.action,
+            mode: req.mode,
+            bits: req.bits,
+            threads: req.threads,
+            roundsLimit: req.rounds,
             status: state.stage,
+            // A cancelled save does not overwrite last-failure.json, but it has
+            // its own complete terminal record here.
+            outcome: state.stage === "saved" ? "saved" :
+              state.message === "cancelled" ? "cancelled" : "failed",
+            cancelRequested: state.cancelRequested === true,
+            terminalReason: state.message && /^[a-z][a-z-]{0,40}$/.test(state.message) ? state.message : undefined,
             failedPhase: state.failedPhase,
+            observedPhaseSeconds: phases.seconds(id),
             time: new Date().toISOString(),
             timings,
           });
@@ -372,6 +399,7 @@ export function compactTrial(config: TrialPin, data: string) {
       if (text.length > 320000) fail("请求过大");
     }
     const r = JSON.parse(text);
+    if (r.action === "capabilities") return { threads: threadLimit };
     if (r.action === "list") return r.ifRevision === catalog.revision() ? null : list();
     if (r.action === "folder") {
       const child = spawn(

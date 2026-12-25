@@ -43,34 +43,103 @@ def synthetic(args, frame, emit):
     emit("write", completed=49, total=2402)
     emit("publish")
     emit("saved", result={"audited":False,"manifestSha256":"synthetic",
-                          "maxRootErrorCbb":None,"seconds":3.25,
+                          "maxRootErrorCbb":None,"seconds":3.25,"gameId":"game","nodes":3,"mode":"full","archiveBytes":123,
                           "saveTimings":{"group_native_eval_task_s":4.5,
                               "fsync_wall_s":0,"password":"hidden"}})
 
 candidate.run=synthetic
-def validate(path, digest, *, fresh=False):
+def validate(path, digest, *, fresh=False, measures=None):
     assert fresh is True and digest=="synthetic"
-    return {}
+    measures.update(fresh_open_s="0.010000", fresh_root_summary_s="0.020000")
+    return dict(manifestSha256=digest, gameId="game", nodes=3, mode="full", archiveBytes=123)
 bridge.validate=validate
 sys.stdin=io.StringIO(json.dumps(dict(action="run", output="unopened", work="uncreated",
     source="pinned", pin="test", mode="full", bits=16, threads=2,
     rounds=1, ms=1000, target=0, frame="not a real solve")))
 bridge.main()
+def failing(args, frame, emit):
+    emit("evaluate")
+    emit("write", completed=49, total=2402)
+    raise InterruptedError()
+candidate.run=failing
+sys.stdin=io.StringIO(json.dumps(dict(action="run", output="unopened", work="uncreated",
+    source="pinned", pin="test", mode="standard", bits=8, threads=2,
+    rounds=1, ms=1000, target=0, frame="not a real solve")))
+bridge.main()
+def complete_but_bad_readback(args, frame, emit):
+    emit("evaluate")
+    emit("write", completed=1, total=1)
+    emit("saved", result={"audited":False,"manifestSha256":"synthetic",
+                          "maxRootErrorCbb":None,"seconds":2.5,
+                          "gameId":"game","nodes":3,"mode":"full","archiveBytes":123})
+def unreadable(path, digest, *, fresh=False, measures=None):
+    measures["fresh_open_s"]="0.100000"
+    raise ValueError("verification")
+bridge.validate=unreadable
+candidate.run=complete_but_bad_readback
+sys.stdin=io.StringIO(json.dumps(dict(action="run", output="unopened", work="uncreated",
+    source="pinned", pin="test", mode="full", bits=8, threads=2,
+    rounds=1, ms=1000, target=0, frame="not a real solve")))
+bridge.main()
 `;
   const python = process.platform === "win32" ? "python" : "python3";
-  const events = execFileSync(python, ["-B", "-c", script], { encoding: "utf8" })
-    .trim().split(/\r?\n/).map(JSON.parse);
-  assert.deepEqual(events.map((x) => x.stage), [
-    "running", "running", "iteration", "quality", "check", "check", "check",
-    "freezing", "freezing", "encoding", "saving", "publishing", "readback", "saved",
-  ]);
+  const events = execFileSync(python, ["-B", "-c", script], {
+    encoding: "utf8",
+  })
+    .trim()
+    .split(/\r?\n/)
+    .map(JSON.parse);
+  const failed = events.splice(-4);
+  assert.deepEqual(
+    failed.map((x) => x.stage),
+    ["encoding", "saving", "readback", "error"],
+  );
+  assert.equal(failed[3].message, "verification");
+  assert.equal(failed[2].data.writer_s, "2.500000");
+  assert.equal(failed[3].data.writer_s, "2.500000");
+  assert.equal(failed[3].data.fresh_open_s, "0.100000");
+  assert.ok(!("fresh_root_summary_s" in failed[3].data));
+  const cancelled = events.splice(-3);
+  assert.deepEqual(
+    cancelled.map((x) => x.stage),
+    ["encoding", "saving", "error"],
+  );
+  assert.equal(cancelled[2].message, "cancelled");
+  assert.deepEqual(Object.keys(cancelled[2].data), ["post_train_elapsed_s"]);
+  assert.ok(Number(cancelled[2].data.post_train_elapsed_s) >= 0);
+  assert.deepEqual(
+    events.map((x) => x.stage),
+    [
+      "running",
+      "running",
+      "iteration",
+      "quality",
+      "check",
+      "check",
+      "check",
+      "freezing",
+      "freezing",
+      "encoding",
+      "saving",
+      "publishing",
+      "readback",
+      "saved",
+    ],
+  );
   assert.equal(events[0].data.plan_s, "0.500000");
   assert.equal(events.find((x) => x.data?.train_s).data.train_s, "5.000000");
   assert.equal(events.find((x) => x.data?.checks_s).data.checks_s, "1.000000");
   assert.equal(events.find((x) => x.data?.freeze_s).data.freeze_s, "6.000000");
   assert.equal(events.find((x) => x.stage === "saving").done, 49);
   assert.deepEqual(Object.keys(events.at(-1).data).sort(), [
-    "fresh_readback_s", "fsync_wall_s", "group_native_eval_task_s", "post_train_s", "writer_s",
+    "fresh_open_s",
+    "fresh_readback_s",
+    "fresh_root_summary_s",
+    "fsync_wall_s",
+    "group_native_eval_task_s",
+    "post_train_elapsed_s",
+    "post_train_s",
+    "writer_s",
   ]);
   assert.equal(events.at(-1).data.group_native_eval_task_s, "4.500000");
   assert.equal(events.at(-1).data.fsync_wall_s, "0.000000");

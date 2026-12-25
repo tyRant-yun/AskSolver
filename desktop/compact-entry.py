@@ -68,7 +68,7 @@ def native_progress(fields):
     return None, data
 
 
-def validate(path, digest, *, fresh=False):
+def validate(path, digest, *, fresh=False, measures=None):
     with path.open("rb") as fp:
         magic = fp.read(8)
         fp.seek(-8, 2)
@@ -78,10 +78,25 @@ def validate(path, digest, *, fresh=False):
         version = "s1"
     if not version:
         raise ValueError("unknown format")
+    started = perf_counter()
     with open_study(path, digest) as db:
+        if measures is not None:
+            measures["fresh_open_s"] = f"{perf_counter()-started:.6f}"
         if not fresh and not db.verify():
             raise ValueError("checksum")
+        started = perf_counter()
         root = db.summary([])
+        if measures is not None:
+            measures["fresh_root_summary_s"] = f"{perf_counter()-started:.6f}"
+        if fresh:
+            # Preserve a real root decode/readback. The Core writer's numerical
+            # comparison is not a substitute for reading the published bytes.
+            for key in ("ev", "eq"):
+                values = root[key]
+                if len(values) != 2 or any(v is not None and not math.isfinite(v) for v in values) or (key == "ev" and any(v is None for v in values)):
+                    raise ValueError("verification")
+                if key == "eq" and any(v is not None and not -1e-9 <= v <= 1+1e-9 for v in values):
+                    raise ValueError("verification")
         meta = db.meta
         p = meta["provenance"]
         mode = meta.get("storageMode", "standard") if version=="s3" else version
@@ -135,10 +150,11 @@ def main():
 
     post_train_started = None
     native_plan = {}
+    partial_timings = {}
 
     def emit(stage, **event):
         nonlocal post_train_started, native_plan
-        if cancel.exists():
+        if cancel.exists() and stage != "saved":
             raise InterruptedError()
         if stage == "preflight":
             p = event["result"]
@@ -180,22 +196,45 @@ def main():
             # Only the file just atomically published by this job may skip a second
             # full block scan. Imports always authenticate every block.
             post = perf_counter()
-            send("readback")
-            receipt = validate(out, result["manifestSha256"], fresh=True)
-            data = dict(fresh_readback_s=f"{perf_counter()-post:.6f}")
+            # The writer has already completed. Publish known spans before
+            # potentially expensive independent readback so a later readback
+            # failure/cancel cannot erase actual writer evidence.
+            data = partial_timings
             if post_train_started is not None:
                 data["post_train_s"] = f"{post-post_train_started:.6f}"
             data.update(timing_data(result.get("saveTimings"), FULL_SAVE_TIMINGS))
             seconds = result.get("seconds")
             if isinstance(seconds, (int, float)) and math.isfinite(seconds) and seconds >= 0:
                 data["writer_s"] = f"{seconds:.6f}"
+            if cancel.exists():
+                raise InterruptedError()
+            send("readback", data=data)
+            receipt = validate(out, result["manifestSha256"], fresh=True, measures=data)
+            for key in ("manifestSha256", "gameId", "nodes", "mode", "archiveBytes"):
+                if receipt[key] != result[key]:
+                    raise ValueError("verification")
+            data["fresh_readback_s"] = f"{perf_counter()-post:.6f}"
+            if post_train_started is not None:
+                data["post_train_elapsed_s"] = f"{perf_counter()-post_train_started:.6f}"
+            if cancel.exists():
+                raise InterruptedError()
             receipt.update(targetCbb=args.target, audited=result['audited'],
                            maxRootErrorCbb=result['maxRootErrorCbb'])
             send("saved", receipt=receipt, data=data)
 
     # One authenticated product bundle. Let the pinned adapter own frame normalization,
     # capacity, topology, independent replay and the atomic S3 publication boundary.
-    candidate.run(args, q["frame"].encode("ascii"), emit)
+    try:
+        candidate.run(args, q["frame"].encode("ascii"), emit)
+    except Exception as exc:
+        # On cancellation/failure Core may have no completed writer receipt.
+        # Report measured wall time since post-training began without inventing
+        # individual writer spans; the parent retains the last actual phase.
+        data = dict(partial_timings)
+        if post_train_started is not None:
+            data["post_train_elapsed_s"] = f"{perf_counter()-post_train_started:.6f}"
+        message = "cancelled" if isinstance(exc, InterruptedError) else (str(exc)[:180] or type(exc).__name__)
+        send("error", message=message, data=data)
 
 
 if __name__=="__main__":

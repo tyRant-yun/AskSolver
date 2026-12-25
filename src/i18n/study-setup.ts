@@ -559,6 +559,8 @@ const english = {
   " 轮": " iterations",
   "　半 NashConv ": " · Half NashConv ",
   "当前阶段已过去的时间，不是预计剩余时间": "Elapsed time in the current stage, not estimated time remaining",
+  "停止阶段：": "Stopped during: ",
+  "本阶段已用时 ": "Stage elapsed: ",
   "当前阶段 ": "Current stage ",
   " 秒": " s",
   "额外读取存档，复核策略与 EV。耗时和内存计入预检。": "Read the saved archive independently to check strategy and EV. Preflight includes the extra time and memory.",
