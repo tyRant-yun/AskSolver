@@ -161,10 +161,15 @@ try{
   const originalCardText=await card.innerText();
   if(scriptTurn===5){
    assert.equal(a.state,"partial");assert.equal(a.failure,"provider-rate-limit");
-   await page.locator("[data-recoverable-turn]").last().waitFor();
+   const currentRecovery=page.locator("[data-recoverable-turn]").filter({hasText:question("H10").slice(0,18)});
+   await currentRecovery.waitFor();
+   const activeButton=currentRecovery.getByRole("button",{name:"继续",exact:true});
+   assert.equal(await activeButton.isEnabled(),true,"this checkpoint and current Full focus must match");
+   const historical=page.locator("[data-recoverable-turn]").filter({hasText:question("H06").slice(0,18)});
+   if(await historical.count())assert.equal(await historical.getByRole("button",{name:"继续",exact:true}).isEnabled(),false,"historical Policy checkpoint must not resume on Full focus");
    await screenshot(page,"recoverable.png");
    recover=true;
-   const contEvents=await capture(async()=>{await page.locator("[data-recoverable-turn]").last().getByRole("button",{name:"继续",exact:true}).click();});
+   const contEvents=await capture(async()=>{await activeButton.click();});
    const b=turnAttempt.parse(contEvents.filter((e:any)=>e.type==="attempt").at(-1)?.attempt);
    assert.equal(b.parentAttempt,a.attempt);assert.equal(b.conversation,conversation);assert.equal(b.state,"partial","continuation cannot fix missing legal support");
    if(contEvents.some((x:any)=>x.type==="done"))expectedStored++;
