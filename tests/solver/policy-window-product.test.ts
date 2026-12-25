@@ -187,3 +187,28 @@ test("actual derived policy window recovers interrupted publication only through
   assert(restored.find(proof.derived.digest));assert.equal(restored.pendingPublication(),undefined);
  }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("dual-capability host exposes hybrid only on actual complete physical archive; window combined values remain exact",{
+ skip:!core||!files||!python,
+},async t=>{
+ const proof=JSON.parse(readFileSync(join(files!,"proof.json"),"utf8"));
+ const host={python:python!,evaluationRoot:core!,compact:true as const,policyWindow:true as const,evaluationProtocol:"fixed-policy-hybrid/1" as const};
+ const studies=new OfflineStudies(()=>true);t.after(()=>studies.close());
+ const attach=async(r:{file:string;digest:string})=>studies.trial({
+  archive:join(files!,r.file),digest:r.digest,label:"public",analysisProfile:"fixed-policy-lazy/1"
+ },{...host,policyHost:host});
+ const physical=await attach(proof.reference),window=await attach(proof.derived);
+ const source=await studies.view(physical,null,0),derived=await studies.view(window,null,0);
+ assert.equal(source.study.policyEvaluationProtocol,"fixed-policy-hybrid/1");
+ assert.equal(derived.study.policyLayout,"policy-explicit-river-window/1");
+ assert.equal(derived.study.policyEvaluationProtocol,undefined);
+ await assert.rejects(studies.researchEquity(proof.derived.digest,[],0));
+ await assert.rejects(studies.policyEvaluation(proof.derived.digest,"start-root"));
+ await assert.rejects(studies.view(window,null,0,null,new AbortController().signal,true));
+ const values=await studies.view(window,null,0,null,new AbortController().signal);
+ assert.equal(values.study.evaluation?.method,"explicit-river-window-fixed-policy/1");
+ assert.deepEqual(values.study.evBb,proof.metrics.ev);
+ const eq=await studies.researchEquity(proof.reference.digest,[],0);
+ assert.equal(eq.node.valueStatus,"equity-ready");
+ assert.deepEqual(eq.node.ev,[null,null]);
+});
