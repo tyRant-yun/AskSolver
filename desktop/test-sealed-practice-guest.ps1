@@ -164,7 +164,7 @@ function Open-App([string]$exe,[string]$commit){
   Start-Sleep -Milliseconds 350
   if($launcher.HasExited){throw "launcher exited $($launcher.ExitCode)"}
   if(Test-Path -LiteralPath $mark){
-   try{$line=Get-Content -LiteralPath $mark -Raw -ErrorAction Stop}catch{continue}
+   try{$line=[IO.File]::ReadAllText($mark)}catch{continue}
    if ($line.Trim() -ne $priorMark) {
       $priorMark=$line.Trim(); Log ("startup milestone at "+$elapsed.ElapsedMilliseconds+" ms: "+$priorMark)
    }
@@ -174,7 +174,9 @@ function Open-App([string]$exe,[string]$commit){
     Require ($build.productCommit -eq $commit -and !$build.dirty) "unexpected installed source: $($build.productCommit)"
     if($case.formal){$wantVersion=if($commit -ceq $case.baseCommit){$case.baseTag.Substring(1)}else{$case.targetTag.Substring(1)};Require ($build.productVersion -ceq $wantVersion) "installed version differs from signed tag";$script:current.build=@{commit=$build.productCommit;version=$build.productVersion;dirty=$build.dirty};$script:current.exeSha256=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()}
     $rows=@()
-    if(Test-Path -LiteralPath $trace){try{$rows=@(Get-Content -LiteralPath $trace -ErrorAction Stop)}catch{continue}}
+    # PS5 Get-Content decorates each line with provider metadata. Serializing
+    # those wrapped objects at depth 18 can traverse the provider graph.
+    if(Test-Path -LiteralPath $trace){try{$rows=@([IO.File]::ReadAllLines($trace))}catch{continue}}
     if($requireReady -or $rows.Count -gt 0){
       # The original published baseline may legitimately predate startup phases.
       # A candidate must never fall back to navigation-only readiness.
@@ -229,13 +231,13 @@ function Assert-Inventory([string]$folder,[string]$point="unknown") {
  }finally{$zip.Dispose()}
 }
 function Assert-Active([string]$point="unknown") {
- $st=Get-Content -LiteralPath $statePath -Raw|ConvertFrom-Json
+ $st=[IO.File]::ReadAllText($statePath)|ConvertFrom-Json
  Require ($st.Highest -eq $targetSerial -and $st.Active -ceq $wire -and !$st.Pending -and !$st.Recovered -and !$st.Rollback) 'unexpected active state / recovery occurred'
  if($case.formal){$script:current.state[$point]=$st}
  Log "signed candidate active: serial $targetSerial, no rollback or recovery"
 }
 try{
- $case=Get-Content -LiteralPath "$inputRoot\lifecycle.json" -Raw|ConvertFrom-Json
+ $case=[IO.File]::ReadAllText("$inputRoot\lifecycle.json")|ConvertFrom-Json
  if($case.formal){Require ($case.nativeReadyProtocol -ceq "cover-retired/1") "unknown native startup proof contract"}
  Require ($case.baseCommit -cmatch '^[0-9a-f]{40}$' -and $case.targetCommit -cmatch '^[0-9a-f]{40}$' -and $case.baseCommit -ne $case.targetCommit) 'bad fixture commits'
  Require ($case.baseOfflineExe -cmatch '^AskSolver-[0-9]+\.[0-9]+\.[0-9]+-win-x64-offline\.exe$') 'bad fixture source'
@@ -263,7 +265,7 @@ try{
  Require ((Get-FileHash "$inputRoot\candidate.zip" -Algorithm SHA256).Hash.ToLowerInvariant() -eq $digest) 'test signed payload digest mismatch'
  & "$inputRoot\stage.exe"
  Require ($LASTEXITCODE -eq 0) 'production update staging failed'
- $staged=Get-Content -LiteralPath $statePath -Raw|ConvertFrom-Json
+ $staged=[IO.File]::ReadAllText($statePath)|ConvertFrom-Json
  Require ($staged.Pending -ceq $wire -and $staged.Highest -eq $targetSerial) 'staging did not persist signed pending ticket'
  $transport=if(Test-Path "$inputRoot\candidate.delta.ticket"){'delta'}else{'full'}
  Log "production $transport UpdateStage.Apply authenticated and staged via offline fixture transport"
@@ -296,7 +298,10 @@ try{
    $inputHashes=@{};foreach($n in @('candidate-standard.exe','candidate.zip','candidate.ticket','sealed-test-launcher.exe')){ $inputHashes[$n]=(Get-FileHash -LiteralPath (Join-Path $inputRoot $n)).Hash.ToLowerInvariant() }
    if($transport -eq 'delta'){foreach($n in @('candidate.delta','candidate.delta.ticket')){$inputHashes[$n]=(Get-FileHash -LiteralPath (Join-Path $inputRoot $n)).Hash.ToLowerInvariant()}}
    $report=@{schema=1;case=$case;guest=$env:USERNAME;transport=$transport;old=$old;pending=$staged;phases=$phases;inputHashes=$inputHashes}
-   $report|ConvertTo-Json -Depth 18 -Compress | Set-Content -LiteralPath "$out\observations.json" -Encoding UTF8
+   # Serialize only the observed plain field graph and write the complete JSON.
+   # No provider-decorated file reads enter the receipt.
+   $serialized=$report|ConvertTo-Json -Depth 18 -Compress
+   [IO.File]::WriteAllText("$out\observations.json",$serialized,[Text.UTF8Encoding]::new($false))
  }
  Set-Content -LiteralPath "$out\status.txt" -Value 'PASS'
 }catch{Log ("FAIL "+$_+" at "+$_.ScriptStackTrace);Set-Content -LiteralPath "$out\status.txt" -Value 'FAIL'}
