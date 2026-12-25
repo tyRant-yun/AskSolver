@@ -1,3 +1,5 @@
+import { useProbabilityUnit, formatProbability, rawProbability } from "./probability-display";
+import { rareStudyNodeReach } from "./effective-reach";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
@@ -96,7 +98,7 @@ function StudyEvidence({
         </section>
       )}
       <section aria-label={studyText("archiveNodeMetrics")}>
-        <h3>{studyText("currentNodeIncludingChanceReach")}{frequency(study.absoluteReach)}</h3>
+        <h3 title={rawProbability(study.absoluteReach)}>{studyText("currentNodeIncludingChanceReach")}{frequency(study.absoluteReach)}</h3>
         <table aria-label={studyText("nodeMetricsBySeat")}>
           <thead>
             <tr>
@@ -178,6 +180,7 @@ export function ArchiveSource({
   metricLoading?:boolean;metricError?:string;requestValues?:()=>void;
 }) {
   const { t, locale } = useProductLocale();
+  useProbabilityUnit();
   const [open, setOpen] = useState(false);
   // A deep link may never have rendered the root.
   const archived = view?.nonterminalEv === "ARCHIVED" ? view : undefined;
@@ -235,22 +238,19 @@ export function ArchiveSource({
     <section className="rl-source hu-compact-bar" aria-label={t("archiveSource")}>
       <div className="hu-compact-identity">
         <b>{title}</b>
-        <span className="rl-source-status" title={status}>
+        <span className="rl-source-status" data-rare-reach={study&&study.absoluteReach!=null&&study.absoluteReach>0&&study.absoluteReach<rareStudyNodeReach||undefined} title={study?status+" · "+studyText("studyRootReachExact")+" · "+rawProbability(study.absoluteReach):status}>
           {study && !lock && study.mode === "fixed-policy" && !error
             ? t("readReach") + frequency(study.absoluteReach)
             : status}
         </span>
+        {study && study.absoluteReach!=null && study.absoluteReach>0 && study.absoluteReach<rareStudyNodeReach && <small className="rl-reach-note" title={studyText("studyRootReachExact")+rawProbability(study.absoluteReach)}>{studyText("rareStudyNode")}</small>}
         {study && view?.kind === "decision" && (
           <div className="rl-node-readings" aria-label={studyText("seatMetricsSummary")}>
             {(["OOP", "IP"] as const).map((seat, i) => (
               <span key={seat}>
                 <b>{seat}</b> EQ{" "}
                 <strong>
-                  {archiveNumber(
-                    study.equity[i] == null ? null : study.equity[i] * 100,
-                    "%",
-                    2,
-                  )}
+                  {formatProbability(study.equity[i],{digits:2})}
                 </strong>
                 EV <strong>{archiveNumber(study.evBb[i], " bb", 2)}</strong>
               </span>

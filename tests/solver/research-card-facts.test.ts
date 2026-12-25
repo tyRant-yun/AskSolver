@@ -232,3 +232,36 @@ test("the shared service, current view and tutor contract use one result; trunca
     await service.close();
   }
 });
+test("deferred positive policy cards are available; values remain unavailable and are never requested implicitly", async () => {
+  const at = {studyId,path:[],seat:0 as const};
+  const target={...at,combo:"7h7d"};
+  const deferredRow = row("7h7d",{ev:null,eq:null,eqr:null,actionEv:null,bestEvBb:null,actionLossBb:null,strategyLossBb:null});
+  const deferredNode={...node(),ev:[null,null],eq:[null,null],eqr:[null,null]};
+  const requests:boolean[]=[];
+  let state:"deferred"|"ready"|undefined="deferred";
+  const studies={
+    hasArchive:async()=>true,
+    research:async (_id:unknown,_path:unknown,_seat:unknown,_ledger:boolean,includeValues:boolean)=>{
+      requests.push(includeValues);
+      return {node:deferredNode,meta:{scope:"complete-tree",mode:"fixed-policy",units:{},provenance:{},strategyEncoding:"raw-average-fp32"},report:{rows:[deferredRow],jointMass:1,classes:{}},valueStatus:state};
+    },
+  } as unknown as OfflineStudies;
+  const service=researchService(studies,()=>true);
+  try {
+    const direct=await service.call("combo.inspect",target,false);
+    assert.ok(direct.ok,JSON.stringify(direct));
+    const result=direct.data as any;
+    assert.equal(result.cardFacts.availability,"available");
+    assert.equal(result.ev,null);assert.deepEqual(result.strategy,[.5,.5]);assert.equal(result.node.valueStatus,"deferred");
+    const cls=await service.call("range.report",{...at,hand:"77"},false);
+    assert.ok(cls.ok,JSON.stringify(cls));
+    assert.equal((cls.data as any).handCardFacts.rows[0].availability,"available");
+    const view=await service.call("view.current",{},false,{focus:{...target,panel:"strategy"},revision:"revision"} as never);
+    assert.ok(view.ok,JSON.stringify(view));
+    assert.equal((view.data as any).facts.cardFacts.availability,"available");
+    assert.ok(requests.every(v=>!v));
+    // Legacy and already-valued readers must not accept null as completed value.
+    state=undefined;assert.equal((await service.call("combo.inspect",target,false)).ok,false);
+    state="ready";assert.equal((await service.call("combo.inspect",target,false)).ok,false);
+  } finally {await service.close();}
+});

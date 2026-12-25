@@ -38,12 +38,16 @@ import {
   AgentResponseError,
   confirmAgent,
   rejectAgent,
+  recoverableAgent, recoverableConversations, cancelAgentAttempt,
   type Display,
 } from "./agent-client";
 import { AgentProposal, JobProgress } from "./AgentProposal";
 import type { Conversation } from "../../../contracts/research-notebook";
 import { AgentNotebook, useAgentNotebook } from "./AgentNotebook";
 import { notebookScope } from "./notebook-client";
+import { canRecover, type RecoverableTurn } from "./agent-recovery";
+import { matchesProofFocus } from "./presentation";
+import { confirmedCoachEvidence } from "../../../contracts/research-coach";
 import { history, restore, savedTurns, type Turn } from "./agent-history";
 import type { Focus } from "./research-focus";
 
@@ -147,6 +151,12 @@ export function AgentThread({
   const [composing, setComposing] = useState(false);
   const [dismissedSuggestions, dismissSuggestions] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [recoverable,setRecoverable]=useState<RecoverableTurn[]>([]);
+  const [continuing,setContinuing]=useState<string>();
+  const [discovered,setDiscovered]=useState<RecoverableTurn[]>([]);
+  const [discoveryStatus,setDiscoveryStatus]=useState("");
+  const discoverySequence=useRef(0);
+  const attemptRef=useRef<import("../../../contracts/research-harness").TurnAttempt|undefined>(undefined);
   const [nodeOnly, showNode] = useState(false);
   const scope = notebookScope(config);
   const notebook = useAgentNotebook(scope, active);
@@ -196,6 +206,7 @@ export function AgentThread({
     firstDraftCommittedMs?: number;
   } | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const stopping=useRef(false);
   const preview = useRef<string | null>(null);
   const submitting = useRef(false);
   const log = useRef<HTMLDivElement>(null);
@@ -234,6 +245,34 @@ export function AgentThread({
       if (next.size > 160) next.delete(next.keys().next().value!);
       return next;
     });
+  }
+  const coachText=(zh:string,en:string)=>locale==="en"?en:zh;
+  const refreshRecovery=useEffectEvent(async (conversation:string)=>{
+    const c={...effectiveConfig,model:model.trim(),key:key.trim(),endpoint:config.endpoint?.trim()};
+    try{return await recoverableAgent(conversation,c);}catch{return [];}
+  });
+  useEffect(()=>{
+    setRecoverable([]);
+    if(!active||!chatId||!selected&&!latest?.attempt||busy)return;
+    let valid=true; void refreshRecovery(chatId).then(rows=>{if(valid)setRecoverable(rows);});
+    return ()=>{valid=false;};
+  },[active,chatId,selected?.id,reasoningKey,override,scope,config.key,config.researchBudget,busy,latest?.attempt?.state]);
+  useEffect(()=>{discoverySequence.current++;setDiscovered([]);setDiscoveryStatus("");},[scope,reasoningKey,override,config.key,config.researchBudget,managing]);
+  async function discoverRecovery(){
+    const n=++discoverySequence.current;setDiscovered([]);setDiscoveryStatus(coachText("正在查找…","Finding unfinished analyses…"));
+    try{
+      const rows=await recoverableConversations({...effectiveConfig,model:model.trim(),key:key.trim(),endpoint:config.endpoint?.trim()});
+      if(n!==discoverySequence.current)return;
+      setDiscovered(rows.filter(r=>!book?.chats.some(c=>c.id===r.attempt.conversation)));
+      setDiscoveryStatus(rows.some(r=>!book?.chats.some(c=>c.id===r.attempt.conversation))?"":coachText("没有未列出的待续问题。","No unlisted unfinished analyses."));
+    } catch{if(n===discoverySequence.current)setDiscoveryStatus(coachText("无法查找待续问题；请检查研究助手连接。","Could not find unfinished analyses; check the assistant connection."));}
+  }
+  function openDiscovered(row:RecoverableTurn){
+    if(!book||storageError||busy||book.chats.length>=80)return;
+    const id=row.attempt.conversation;
+    const chat=book.chats.find(c=>c.id===id)??{id,title:row.question.slice(0,60),turns:[],updated:Date.now()};
+    notebook.change(data=>data.chats.some(c=>c.id===id)?data:{...data,chats:[chat,...data.chats]});
+    select(chat);
   }
   const ready =
     !!destination &&
@@ -413,6 +452,7 @@ export function AgentThread({
     openTools(false);
     if (chat === null) nextTemporaryId(crypto.randomUUID());
     setChatId(chat === null ? null : (chat?.id ?? crypto.randomUUID()));
+    setRecoverable([]); setContinuing(undefined); attemptRef.current=undefined;
     setTurns(chat?.turns.map((t) => restore(t, ++sequence.current)) ?? []);
     setDraft("");
     showNode(false);
@@ -459,8 +499,18 @@ export function AgentThread({
     question: string,
     resultJobId?: string,
     selection?: CardSelection,
+    recovery?: RecoverableTurn,
   ) {
     if (!question || !ready || pending.current || submitting.current) return;
+    if(recovery&&(!chatId||!canRecover(recovery,display.current(),chatId)))return;
+    if(recovery)setContinuing(recovery.attempt.attempt);
+    // A saved chat begins with an empty v1 shell. If the very first attempt
+    // fails, a cold reopen can still discover its separately stored checkpoint.
+    // No incomplete answer, request config or provider state is persisted.
+    if(chatId&&!temporary&&book&&!selected){
+      notebook.change(data=>data.chats.some(c=>c.id===chatId)||data.chats.length>=80?data:{...data,chats:[{id:chatId,title:question.slice(0,60),turns:[],updated:Date.now()},...data.chats]});
+    }
+    attemptRef.current=undefined;
     dismiss();
     showNode(false);
     const controller = new AbortController();
@@ -474,7 +524,7 @@ export function AgentThread({
       key: key.trim(),
       endpoint: config.endpoint?.trim(),
     };
-    const fixedReasoning = override !== undefined && override !== "default";
+    const fixedReasoning = recovery ? recovery.fixedReasoning===true : override !== undefined && override !== "default";
     const source =
       providers[provider] +
       " · " +
@@ -529,6 +579,11 @@ export function AgentThread({
           if (!controller.signal.aborted) patch(id, { draft });
         },
         start,
+        chatId?{conversation:chatId,parentAttempt:recovery?.attempt.attempt,
+          attempt:(attempt)=>{if(!controller.signal.aborted){attemptRef.current=attempt;patch(id,{attempt});}},
+          coachEvidence:(e)=>{if(!controller.signal.aborted)setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
+          presentationAck:(a)=>{if(!controller.signal.aborted)setTurns(items=>items.map(t=>t.id===id?{...t,presentationAcks:[...(t.presentationAcks??[]),a].slice(-16)}:t));},
+        }:undefined,
       );
       if (controller.signal.aborted) {
         if (outcome.proposal) release(outcome.proposal.id);
@@ -546,6 +601,7 @@ export function AgentThread({
         });
     } finally {
       if (pending.current === controller) pending.current = null;
+      setContinuing(undefined);
     }
   }
   function submit() {
@@ -555,11 +611,24 @@ export function AgentThread({
     openTools(false);
     setDraft("");
   }
-  function stop() {
-    if (!pending.current || !latest) return;
-    pending.current.abort();
-    pending.current = null;
-    patch(latest.id, { error: aiUi("已停止等待。") });
+  async function stop() {
+    if (!pending.current || !latest || stopping.current) return;
+    stopping.current=true;
+    const c=pending.current, a=attemptRef.current;
+    let confirmed=false;
+    if(chatId&&a?.state==="running") {
+      try{confirmed=await Promise.race([
+        cancelAgentAttempt(chatId,a.turn,a.attempt).then(()=>true),
+        new Promise<boolean>(resolve=>window.setTimeout(()=>resolve(false),1500))
+      ]);}catch{/* disconnected; do not claim server cancellation */}
+    }
+    c.abort();
+    stopping.current=false;
+    if(pending.current===c)pending.current=null;
+    setContinuing(undefined);
+    patch(latest.id,{coachEvidence:[],presentationAcks:[],error:confirmed?
+      coachText("已取消本轮。","Turn cancelled."):
+      coachText("已停止本地等待；远端请求可能已产生费用。","Stopped waiting locally; the provider request may already have incurred cost.")});
   }
   function edit(text: string) {
     openTools(false);
@@ -567,6 +636,22 @@ export function AgentThread({
     input.current?.focus();
   }
 
+  function recoveryCard(row:RecoverableTurn){
+            const available=!!chatId&&canRecover(row,focus,chatId);
+            return <div key={row.attempt.attempt} className="rl-answer-support" data-recoverable-turn>
+              <div className="rl-tutor-row"><b>{coachText("继续分析","Continue analysis")}</b>
+                <button type="button" disabled={!available||!ready||busy||!!continuing}
+                  onClick={()=>void send(row.question,undefined,row.selection,row)}>
+                  {coachText("继续","Continue")}
+                </button>
+              </div>
+              <div className="rl-recovery-question" title={row.question}>{row.question}</div>
+              {row.focus&&<small>{coachText("原节点","Original node")} · {row.focus.seat===0?"OOP":"IP"} · {row.focus.path.length?row.focus.path.join(" / "):coachText("根节点","Root")}</small>}
+              <small>{available?coachText("继续可能产生新的模型费用。","Continuing may incur a new provider charge."):
+                coachText("请先回到原来的节点、席位与选牌。","Return to the original node, seat and selection first.")}</small>
+            </div>;
+  }
+  const orderedRecovery=[...recoverable].sort((a,b)=>Number(!!chatId&&canRecover(b,focus,chatId))-Number(!!chatId&&canRecover(a,focus,chatId))||b.createdAtMs-a.createdAtMs);
   return (
     <div className="rl-tutor-thread" hidden={!active}>
       <div className="rl-tutor-row rl-tutor-session">
@@ -599,6 +684,21 @@ export function AgentThread({
           scope={scope}
           selected={selected}
           select={select}
+          recovery={
+        <section className="rl-agent-recovery" aria-label={coachText("查找待续问题","Find unfinished analyses")}>
+          <button type="button" disabled={!book||!!storageError||!destination||busy} onClick={()=>void discoverRecovery()}>
+            {coachText("查找其他未完成对话","Find other unfinished conversations")}
+          </button>
+          {discoveryStatus&&<small role="status">{discoveryStatus}</small>}
+          {discovered.slice(0,6).map(row=><div className="rl-answer-support" key={row.attempt.attempt} data-discovered-recovery>
+            <div>{row.question}</div>
+            {row.focus&&<small>{coachText("原节点","Original node")} · {row.focus.seat===0?"OOP":"IP"} · {row.focus.path.length?row.focus.path.join(" / "):coachText("根节点","Root")}</small>}
+            <button type="button" disabled={!book||book.chats.length>=80||busy} onClick={()=>openDiscovered(row)}>
+              {coachText("打开待续对话","Open unfinished conversation")}
+            </button>
+          </div>)}
+        </section>
+          }
         />
       )}
       <div hidden={managing} className="rl-tutor-context">
@@ -667,6 +767,7 @@ export function AgentThread({
             outcome,
             error,
             errorLatency,
+            attempt,coachEvidence,presentationAcks,
             decision,
             activity,
             startedAt,
@@ -716,8 +817,26 @@ export function AgentThread({
                   </details>
                 )}
               </div>
-              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
+              {presentationAcks?.length&&!["revoked","stale-context","cancelled"].includes(attempt?.failure??"")&&(()=>{
+                const a=presentationAcks.at(-1)!;
+                const live=display.renderedProof?.(a.requestId);
+                const current=a.status==="rendered"&&!!a.actual&&!!live&&JSON.stringify(live)===JSON.stringify(a.actual)&&matchesProofFocus(focus,a.actual);
+                return <small className="rl-tutor-muted" data-presentation-ack={a.status}
+                  data-presentation-request={a.requestId} data-rendered-revision={a.viewRevision} data-current={current}>
+                  {a.status==="rendered"?(current?coachText("来源视图已核实","Source view verified"):coachText("原来源曾显示","Previous source view verified")):
+                    coachText("未确认来源视图","Source view not confirmed")}
+                </small>;
+              })()}              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
               {errorLatency && <AgentLatency latency={errorLatency} />}
+              {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
+                <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
+                  <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
+                  <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
+                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("此档缺少部分合法组合，重试不会自动补齐。","The archive lacks some legal rows; retrying will not fill them.")}</small>}
+                  {attempt.coverage.missing.includes("VALUE_ABSENT_IN_ARCHIVE")&&<small>{coachText("此档未提供所需价值数据。","The archive does not provide the requested values.")}</small>}
+                  {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
+                </div>
+              )}
               {!outcome && !error && startedAt !== undefined && activity ? (
                 <AgentActivity
                   activity={activity}
@@ -727,6 +846,7 @@ export function AgentThread({
               ) : (
                 <AgentResult
                   outcome={outcome}
+                  coachEvidence={confirmedCoachEvidence(coachEvidence??[],attempt)}
                   question={question}
                   error={error}
                   waiting={!steps.length && !outcome}
@@ -826,6 +946,15 @@ export function AgentThread({
         )}
       </div>
       <div className="rl-tutor-compose" hidden={managing}>
+      {!managing && !!recoverable.length && (
+        <section className="rl-agent-recovery" aria-label={coachText("待续问题","Recoverable questions")}>
+          {orderedRecovery[0]&&recoveryCard(orderedRecovery[0])}
+          {orderedRecovery.length>1&&<details>
+            <summary>{coachText("其他待续","Other unfinished")} · {orderedRecovery.length-1}</summary>
+            {orderedRecovery.slice(1,6).map(recoveryCard)}
+          </details>}
+        </section>
+      )}
         {active && picking && (
           <CardPicker
             selected={attachment}

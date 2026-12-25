@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { validateStudySpot } from "./study-input-validation";
@@ -181,8 +182,7 @@ const statuses: Record<RealJob["status"], string> = {
   failed: "失败",
   interrupted: "已中断",
 };
-const pct = (n: number | null) =>
-  n === null ? "—" : `${(n * 100).toFixed(2)}%`;
+const pct = (n: number | null) => formatProbability(n,{digits:2});
 const bb = (n: number | null) => (n === null ? "—" : `${n.toFixed(4)} bb`);
 function formatTree(tree: CaseTree) {
   return tree.lines

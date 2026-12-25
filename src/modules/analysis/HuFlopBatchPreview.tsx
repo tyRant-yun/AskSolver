@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { HuFlopCatalog } from "./HuFlopCatalog";
 import { HuFlopBatchRunner } from "./HuFlopBatchRunner";
 import { inspectFlopBatchInput } from "./flop-report-batch-input";
@@ -17,7 +18,7 @@ type Snapshot = {
 };
 
 const boardKey = (cards: string[]) => [...cards].sort().join("");
-const pct = (value: number) => (100 * value).toFixed(4) + "%";
+const pct = (value: number) => formatProbability(value,{digits:4});
 
 export function HuFlopBatchPreview({
   solution,

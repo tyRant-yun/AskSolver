@@ -1,3 +1,6 @@
+import { comboKey } from "./workbench-data";
+import { type ReachPresentation } from "./effective-reach";
+import { formatProbability, rawProbability, getProbabilityUnit } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
 import { formatNodePercent as pct, resultEv, resultFrequency } from "./result-display";
@@ -106,7 +109,7 @@ export function ResultMatrix({
   lineReach,
   onLineReachError,
   lineReachScope = "preflop",
-  strategyHeight,
+  strategyHeight, reachPresentation, showRawReach,
 }: {
   rows: ResultRow[];
   classes: { hand: string; probability: number | null }[];
@@ -116,6 +119,7 @@ export function ResultMatrix({
   onLineReachError?: string;
   lineReachScope?: "preflop" | "postflop";
   strategyHeight?: StrategyHeightView;
+  reachPresentation?: ReachPresentation; showRawReach?:boolean;
   selected: string;
   onSelect: (hand: string) => void;
   label?: string;
@@ -173,15 +177,15 @@ export function ResultMatrix({
           const equity = mean("equity"),
             ev = mean("evBb");
           const reach = lineReach?.[h.label] ?? null;
-          const reachLabel =
-            reach !== null && reach > 0 && reach < 0.001 ? "<0.1%" : pct(reach);
+          const reachLabel = formatProbability(reach);
+          const muted = metric==="strategy"&&!showRawReach&&group.length>0&&group.every(row=>reachPresentation?.rows.get(comboKey(row.combo))?.status==="effective-zero");
           let background: string | undefined;
           const strategyMix: [string, number][] = [];
           const reachBand =
             metric === "line-reach" ? reachBandIndex(reach) : undefined;
           if (reachBand !== undefined) background = "var(--reach-fill)";
           if (
-            metric === "strategy" &&
+            metric === "strategy" && !muted &&
             weight > 0 &&
             group.every(
               (r) =>
@@ -208,7 +212,7 @@ export function ResultMatrix({
             if (stops.length)
               background = `linear-gradient(to right,${stops.join(",")})`;
           }
-          if (metric === "strategy" && h.label === previewHand && weight > 0) {
+          if (metric === "strategy" && !muted && h.label === previewHand && weight > 0) {
             preview = (
               <div className="rl-matrix-summary" aria-label={studyText("weightedHandClassSummary")}>
                 <b>
@@ -287,13 +291,14 @@ export function ResultMatrix({
                   ? reach === 0 || undefined
                   : probability === 0 || undefined
               }
+              data-effective-muted={muted||undefined}
               data-reach-band={reachBand}
               data-line-reach={
                 metric === "line-reach" ? (reach ?? undefined) : undefined
               }
               aria-pressed={selected === h.label}
               title={
-                heightView
+                muted ? h.label+" · "+studyText("effectiveZeroReach")+" · "+rawProbability(probability) : heightView
                   ? [
                       h.label,
                       heightView.entry
@@ -311,7 +316,7 @@ export function ResultMatrix({
                         : studyText("noStrategyMatchesTheseFilters"),
                     ].join(" · ")
                   : metric === "line-reach"
-                    ? studyText("value0LineProbabilityGivenThisHandClass1", h.label, reachLabel)
+                    ? studyText("value0LineProbabilityGivenThisHandClass1", h.label, reachLabel)+" · "+rawProbability(reach)+" · "+reachDescription
                     : studyText("value0ConditionalShare1Equity2Ev3", h.label, pct(probability), pct(equity), resultEv(ev, 4))
               }
               style={matrixStyle}
@@ -362,7 +367,7 @@ export function ResultMatrix({
               >
                 {h.label}
               </span>
-              {showNumbers &&
+              {showNumbers && !muted &&
                 heightView?.entry &&
                 !showStrategyEv &&
                 entryWeight != null &&
@@ -381,7 +386,7 @@ export function ResultMatrix({
               {showMetricValues && metric === "equity" && mass > 0 && (
                 <small>{pct(equity)}</small>
               )}
-              {showMetricValues &&
+              {showMetricValues && !muted &&
                 (metric === "ev" ||
                   (metric === "strategy" && showStrategyEv)) &&
                 mass > 0 && (
@@ -407,7 +412,7 @@ export function ResultMatrix({
                   ? studyText("highest") +
                     formatEntryReach(heightView.classMaximum) +
                     studyText("atFullHeightRawValuesPreserved")
-                  : studyText("value100IsFullHeight"))
+                  : studyText("probabilityFullHeight",formatProbability(1)))
               )
             ) : (
               studyText("redBetRaiseGreenCheckCallBlueFold")
@@ -428,7 +433,7 @@ export function ResultMatrix({
                       data-reach-band={index}
                       style={reachBandVariables(index)}
                     />
-                    {label}
+                    {getProbabilityUnit()==="%"?label:label.replace(/(\d+)/g,value=>String(Number(value)*10)).replace("%","‰")}
                   </span>
                 ))}
                 <span>
@@ -436,7 +441,7 @@ export function ResultMatrix({
               </span>
             )
           ) : metric === "equity" ? (
-            studyText("equity0LightTo100DarkGrayMeans")
+            studyText("probabilityEquityLegend", formatProbability(0),formatProbability(1))
           ) : (
             studyText("evNegativeRedToPositiveGreenScale0", maxEv.toFixed(2))
           ))}

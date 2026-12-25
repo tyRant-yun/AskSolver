@@ -1,3 +1,4 @@
+import {dirname} from "node:path";
 import { theoryRepository } from "./theory.ts";
 import type { z } from "zod";
 import {
@@ -13,13 +14,17 @@ import { sharedView, viewEvidence } from "./context.ts";
 import { tutor } from "./tutor.ts";
 import { embeddedAgent, type LocalView } from "./embedded.ts";
 import { presentation } from "./presentation.ts";
+import {presentationTarget} from "../../contracts/research-harness.ts";
 import { researchAccess } from "./access.ts";
 import { rangePreview } from "./model.ts";
 import { bindEvidence } from "./evidence.ts";
 import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
+import { analyzeRange,contrastRange,readRangeSnapshot,validateRangeSnapshot,rangeClassificationVersion,type RangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
 import { lockService } from "./lock.ts";
+import { createRangeSnapshotCache } from "./evidence-cache.ts";
+import { hash } from "../store.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
 
 export function researchService(
@@ -36,6 +41,23 @@ export function researchService(
   const read = observations(studies, cpu);
   const context = sharedView();
   const evidence = viewEvidence(read);
+  // Only an explicitly scoped, live embedded attempt may retain a read snapshot.
+  // CLI/MCP/HTTP without this internal context remain one-shot authenticated reads.
+  const attemptCaches=new WeakMap<LocalView,{scope:string;cache:ReturnType<typeof createRangeSnapshotCache<RangeSnapshot>>}>();
+  function attemptScope(local?:LocalView):string|undefined{
+    if(!local||!local.guardRead||!local.signal||local.signal.aborted)return undefined;
+    const scope="authorizationScopeSha256" in local?local.authorizationScopeSha256:undefined;
+    return typeof scope==="string"&&/^[a-f0-9]{64}$/.test(scope)?scope:undefined;
+  }
+  function attemptCache(local:LocalView,scope:string){
+    let entry=attemptCaches.get(local);
+    if(!entry||entry.scope!==scope){
+      entry?.cache.clear();entry={scope,cache:createRangeSnapshotCache<RangeSnapshot>()};attemptCaches.set(local,entry);
+      const active=entry;local.signal!.addEventListener("abort",()=>{active.cache.clear();if(attemptCaches.get(local)===active)attemptCaches.delete(local)},{once:true});
+    }
+    return entry.cache;
+  }
+
   let locks: ReturnType<typeof lockService> | undefined;
   let recoveryFailed = false;
   if (cpu?.solveSource) {
@@ -121,6 +143,7 @@ export function researchService(
                 previewSeconds: 900,
               }
             : null,
+          rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
             actionAmount: "cbb",
             ev: "node-display-bb",
@@ -242,12 +265,25 @@ export function researchService(
           }
         };
         const diff = await comparison();
+        // Chance reports have no acting seat. Legacy/manual displays do not
+        // have an authenticated attempt; neither can claim a typed ACK.
+        let proofTarget:z.infer<typeof presentationTarget>|undefined;
+        if(local?.authorizationScopeSha256&&local.guardRead&&local.signal&&q.panel!=="report"){
+          const i=n.harnessIdentity;
+          if(!i)throw problem("EVIDENCE_MISMATCH","The archive cannot prove an authenticated display identity.");
+          const parsed=presentationTarget.safeParse({identity:i,panel:q.panel,...(selected.combo?{combo:selected.combo}:{})});
+          if(!parsed.success||i.kind!=="decision"||i.studyId!==q.studyId||
+            JSON.stringify(i.path)!==JSON.stringify(q.path)||i.seat!==selected.seat||i.actor!==selected.seat)
+            throw problem("EVIDENCE_MISMATCH","The display target is not the authenticated decision.");
+          proofTarget=parsed.data;
+        }
         const target = {
           study,
           initialPath,
           panel: q.panel,
           ...selected,
           comparison: diff,
+          ...(proofTarget?{proofTarget}:{}),
         };
         const shown = local
           ? await local.show(target, q.path)
@@ -324,6 +360,66 @@ export function researchService(
           },
           Date.now, local?.admitRead,
         );
+      case "range.analyze":
+      case "range.contrast": {
+        const guard=()=>{
+          if(!allowed())throw problem("INFORMATION_RESTRICTED","Range access revoked.");
+          local?.guardRead?.();
+        };
+        const q=parse(tool);
+        guard();
+        const scope=attemptScope(local);
+        let snapshot:RangeSnapshot;
+        if(!scope||!local){
+          if(local){attemptCaches.get(local)?.cache.clear();attemptCaches.delete(local);}
+          snapshot=await readRangeSnapshot(q,read.inspect,guard,local?.signal);
+        }
+        else {
+          // Catalog quality is mutable even while an archive manifest is immutable.
+          const qualityRevision=()=>hash({studyId:q.studyId,assessment:cpu?.catalog.assessment(q.studyId)??null});
+          const revision=qualityRevision();
+          const authorize=()=>{
+            guard();
+            if(attemptScope(local)!==scope)throw problem("INFORMATION_RESTRICTED","Range authorization scope changed.");
+          };
+          let loaded=false,revalidated=false;
+          const cached=await attemptCache(local,scope).read({
+            authorizationScopeSha256:scope,studyId:q.studyId,path:q.path,seat:q.seat,includeValues:q.includeValues===true,
+            classificationVersion:rangeClassificationVersion,qualityRevisionSha256:revision,
+          },{
+            authorize,signal:local.signal,
+            load:async()=>{
+              authorize();
+              // First semantic read is reserved by the embedded runtime; a miss
+              // after a real node revalidation needs additional read admission.
+              if(revalidated&&!local.admitRead?.())throw problem("RESOURCE_LIMIT","Range reread exceeds the attempt budget.");
+              loaded=true;
+              const value=await readRangeSnapshot(q,read.inspect,guard,local.signal);
+              const {complete}=validateRangeSnapshot(value,guard);
+              return {value,identity:value.identity,complete};
+            },
+            revalidate:async(key)=>{
+              authorize();
+              // Never re-evaluate lazy metrics to check a cache hit. Without a
+              // separate authenticated evaluator witness this mode is uncached.
+              if(key.identity.valueAvailability==="fixed-policy-ready"||qualityRevision()!==revision)return false;
+              // A fresh cache candidate's recheck is additional to the initial read.
+              if(loaded&&!local.admitRead?.())return false;
+              revalidated=true;
+              const {observation}=await read.inspect(q.studyId,q.path,undefined,false,false,local.signal,q.seat);
+              authorize();
+              if(!observation.harnessIdentity||hash(observation.harnessIdentity)!==hash(key.identity))
+                throw problem("EVIDENCE_MISMATCH","Range archive identity changed before reuse.");
+              return qualityRevision()===revision;
+            },
+          });
+          // Cache data are frozen. The proof belongs to the current request,
+          // so only clone the wrapper, never mutate its immutable raw rows.
+          snapshot=cached.reused?{...cached.value,cache:"verified-reuse",reads:0}:cached.value;
+        }
+        const result=tool==="range.analyze"?analyzeRange(operations["range.analyze"].parse(q),snapshot,guard):contrastRange(operations["range.contrast"].parse(q),snapshot,guard);
+        guard();return result;
+      }
       case "range.report":
       case "combo.inspect": {
         const q = parse(tool);
@@ -344,7 +440,7 @@ export function researchService(
             node,
             seat: q.seat,
             ...row,
-            cardFacts: comboCardFacts(node, q.seat, row),
+            cardFacts: comboCardFacts(node, q.seat, row, node.valueStatus),
             comboMetricFacts: comboMetricsEvidence(node, q.seat, row, node.lockReference.encoding),
             evidence: { ...node.evidence, combo: row.combo },
           };
@@ -354,7 +450,7 @@ export function researchService(
           seat: q.seat,
           jointMass: report.jointMass,
           classes: report.classes,
-          ...(q.hand ? { handCardFacts: classCardFacts(node, q.seat, q.hand, report.rows) } : {}),
+          ...(q.hand ? { handCardFacts: classCardFacts(node, q.seat, q.hand, report.rows, node.valueStatus) } : {}),
         };
       }
       case "node.compare": {
@@ -422,7 +518,7 @@ export function researchService(
       };
     }
   }
-  const agent = embeddedAgent(call, allowed, undefined, resolveProfile, traceFactory);
+  const agent = embeddedAgent(call, allowed, undefined, resolveProfile, traceFactory, knowledgeFile ? dirname(knowledgeFile) : undefined);
   return {
     access,
     context,

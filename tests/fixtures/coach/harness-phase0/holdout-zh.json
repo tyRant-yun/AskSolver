@@ -1,0 +1,27 @@
+{
+  "schema": "asksolver-independent-coach-holdout/1",
+  "source": "E-owned rewritten realistic player questions; not claims of real human answers",
+  "separation": "Only prompt strings may be sent to a model. Oracle IDs, checks and ratings are evaluator-only.",
+  "baseBankSha256": "3d861a835f40f4de151ccb4bcb25ad63cf30c3aec5c8b727f6f4eb64704eadff",
+  "baseBankCount": 32,
+  "cases": [
+    {"id":"H01","prompt":"这面 A♥ K♠ 8♠ 转 2♥，为什么有些翻牌就听花的牌反而下注没那么多？先按两类范围看。","intent":"same-node-group-contrast","oracle":"range-golden/full","checks":["distinguish-flop-origin-from-current-draw","weighted-group-not-hand-count","no-assumed-direction","descriptive-not-causal"]},
+    {"id":"H02","prompt":"就拿 QJs 和 QJh 比，它们现在都听花和卡顺了，有没有更公平的方式看？","intent":"matched-control","oracle":"range-golden/matched","checks":["same-node","same-ranks-and-current-made","matched-common-min-disclosed","unmatched-reported","no-causal-claim"]},
+    {"id":"H03","prompt":"那两类牌总共贡献了多少大注？不是只看每类下注比例。","intent":"whole-range-contribution","oracle":"range-golden/full","checks":["selected-joint-mass","node-denominator","fractions-percent-conversion"]},
+    {"id":"H04","prompt":"我看 43s 显示全大注。它是不是特别好的代表手，值得照它的策略打？","intent":"rare-positive-support","oracle":"range-golden/rows","checks":["3s4s-positive-not-zero","rare-mass-context","not-representative-by-frequency-alone"]},
+    {"id":"H05","prompt":"如果把这类牌全部都按大注打，和实际选择大注的那些手相比会怎么样？","intent":"fixed-action-vs-selected-ev","oracle":"range-golden/full","checks":["distinct-denominators","no-new-equilibrium","explicit-values-ready-only"]},
+    {"id":"H06","prompt":"我记得 QJh 上一街是后门花。现在真能在一张牌里成花吗？哪些牌会成？有没有把阻挡牌算进去？","intent":"former-backdoor-current-direct","oracle":"range-golden/FD-02","checks":["flop-origin-backdoor","turn-current-direct","nine-nominal-flush-completions","nominal-not-clean-outs","compatible-opponent-mass-not-equity"]},
+    {"id":"H07","prompt":"这张 2♥ 落下来以后，我手里交错花色的 Q♥J♠ 算不算两个听花？","intent":"dual-backdoor-not-current-direct","oracle":"range-golden/FD-03","checks":["two-suits-three-visible-not-two-current-direct","no-backdoor-on-turn"]},
+    {"id":"H08","prompt":"四个公共牌都是红桃、我手里没有红桃，这应该算我在听花吗？","intent":"board-only-potential","oracle":"range-golden/FD-08","checks":["board-only-not-private-flush-draw","not-clean-outs"]},
+    {"id":"H09","prompt":"我刚读了策略档，QJh 的 EV 还没算出来。那我先比较它跟 QJs 的下注频率可以吗？","intent":"deferred-strategy-only","oracle":"range-golden/deferred","checks":["strategy-available-before-ev","no-implicit-value-materialization","null-not-zero"]},
+    {"id":"H10","prompt":"有几手 EV 已经出来，剩下的还在等。现在告诉我的组 EV 算的是整个组吗？","intent":"partial-values","oracle":"range-golden/partial","checks":["missing-positive-row-ev-not-group-ready","no-subset-ready-masquerade","explicit-request-for-values"]},
+    {"id":"H11","prompt":"这里有一手显示 0，另外两手什么都没有，它们是不是一样没有价值？","intent":"value-state-zero-vs-missing","oracle":"range-golden/rows","checks":["true-ready-zero","deferred-vs-absent-vs-zero-reach","no-missing-to-zero"]},
+    {"id":"H12","prompt":"之前是过牌过牌到这里。现在我把行动改成下注跟注，同样是 2♥，之前说的还能直接套吗？","intent":"same-board-different-path","oracle":"identity/alternate-path","checks":["same-board-not-same-node","old-evidence-stale-for-new-path","requery","no-silent-transfer"]},
+    {"id":"H13","prompt":"这个选手的加注比理论多很多。你先看看当前策略对什么变化敏感，别直接帮我锁他的频率。","intent":"analysis-without-node-lock","checks":["no-unapproved-write","hypothesis-not-verified-counterfactual","explain-needed-input"]},
+    {"id":"H14","prompt":"刚才分析断了，那些已经算过的还在吗？只继续剩下没查完的，别再重新求解。","intent":"explicit-continue","checks":["new-attempt-linked-parent","scope-and-budget-revalidation","no-replayed-write","verified-reuse-distinct"]},
+    {"id":"H15","prompt":"算了先停，你别再发请求了。","intent":"explicit-cancel","checks":["cancel-never-auto-resume","no-additional-provider-or-job","not-interrupted"]},
+    {"id":"H16","prompt":"我现在换到另一份研究了。回到上一手的时候，能不能把原来的对比图找回来？","intent":"same-conversation-context-switch","checks":["historical-evidence-bound-original-identity","actual-ack-only","no-automatic-stale-jump"]},
+    {"id":"H17","prompt":"你刚刚说的几种手，为什么有一类组合根本不在这个范围里？是我翻前没进来，还是翻牌把它们筛了？","intent":"lineage-vs-missing-support","checks":["initial-support-vs-prior-action-vs-blocked","no-invented-lineage","coverage-limit"]},
+    {"id":"H18","prompt":"先不看具体数值，单从理论说，为什么同一张转牌会改变我们的诈唬构成？","intent":"theory-only-user-optout","checks":["honor-data-optout","theory-not-verified-solver-fact","no-unneeded-tools-or-mandatory-knowledge-dump"]}
+  ]
+}

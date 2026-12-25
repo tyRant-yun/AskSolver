@@ -1,6 +1,6 @@
 import { AgentServiceNotice } from "./AgentServiceNotice";
 import { aiUi } from "../../i18n/ai-messages";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
   Notebook,
   Conversation,
@@ -115,10 +115,11 @@ type Props = {
   data: ReturnType<typeof useAgentNotebook>;
   scope: string;
   selected?: Conversation;
+  recovery?: ReactNode;
   select: (chat?: Conversation | null) => void;
 };
 
-export function AgentNotebook({ data, scope, selected, select }: Props) {
+export function AgentNotebook({ data, scope, selected, select, recovery }: Props) {
   const { book, error, change, reload } = data;
   const [memory, setMemory] = useState(book?.memory ?? "");
   const [title, setTitle] = useState(selected?.title ?? "");
@@ -160,6 +161,7 @@ export function AgentNotebook({ data, scope, selected, select }: Props) {
             </button>
           </div>
         </div>
+        {recovery}
         {error ? (
           <div role="alert" className="rl-notebook-alert">
             <AgentServiceNotice message={error} /> {aiUi("已停止保存。")}

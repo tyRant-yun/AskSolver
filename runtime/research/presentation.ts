@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { problem } from "./observe.ts";
+import type { presentationTarget } from "../../contracts/research-harness.ts";
 
 const viewer = z.string().uuid();
 const desktopMessage = z.discriminatedUnion("action", [
@@ -23,6 +24,8 @@ export type Target = {
   panel: "strategy" | "ev" | "report";
   seat?: 0 | 1;
   combo?: string;
+  /** Only a trusted, authenticated embedded decision target has this proof. */
+  proofTarget?: z.infer<typeof presentationTarget>;
   comparison?: {
     actions: string[];
     before: number[];

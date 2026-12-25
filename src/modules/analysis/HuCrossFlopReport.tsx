@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import {
   loadFlopMother,
   prepareFlopJob,
@@ -105,12 +106,7 @@ type Report = {
   actor: 0 | 1;
   line?: string;
 };
-const pct = (n: number | null, digits = 1) =>
-  n === null
-    ? "—"
-    : n > 0 && n < 0.5 * 10 ** (-digits - 2)
-      ? "<" + (10 ** -digits).toFixed(digits) + "%"
-      : (100 * n).toFixed(digits) + "%";
+const pct = (n: number | null, digits = 1) => formatProbability(n,{digits,allowAboveOne:true});
 const bb = (n: number | null) => (n === null ? "—" : n.toFixed(2) + " bb");
 const boardKey = (cards: string[]) => [...cards].sort().join("");
 const rowEqr = (row: Row) => flopEqr(row.ev, flopEquityValue(row));

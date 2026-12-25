@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
@@ -27,7 +28,7 @@ type ChanceNode = {
   };
 };
 const number = (v: number | null, pct = false) =>
-  v === null ? studyText("unknown") : pct ? `${(v * 100).toFixed(2)}%` : v.toFixed(4);
+  v === null ? studyText("unknown") : pct ? formatProbability(v,{digits:2}) : v.toFixed(4);
 export function ChanceReport({
   solution,
   bigBlind = 100,

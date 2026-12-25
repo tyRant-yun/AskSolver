@@ -30,4 +30,14 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 ## 2026-12-25 候选基线（未发布）
 
+### Agent Harness 与研究界面（源码候选）
+
+统一候选在源码提交 `3ef93e8b1fca56824e0b69b51a96be85baf199e6` 已完成本轮实现与独立验证；该标识是候选源码证据，不是正式安装包或发布 tag。现有安装仍以实际版本、签名包和运行回执为准。
+
+- 研究界面概率显示支持百分比/千分比切换，默认百分比且记忆选择；近零到达组合只在有完整联合权重证据时默认淡化，可以展开原值，不改变解、汇总、AI 查询或档案。参见[概率显示与到达率](design/workbench-probability-display.md)。
+- 共享研究服务新增 `range.analyze` / `range.contrast`：在同一真实节点和席位按相容联合到达做语义分组、覆盖核对和配对对照；策略档默认读取不触发 EV 求值。内置 Agent 使用相同证据契约，显式恢复仅用于符合条件的失败尝试，不能补全档案本身缺失的数据。参见[研究接口](research-agent.md)、[共享契约](design/agent-harness-contract-v1.md)。
+- 已验证真实小 Full/同源 Policy 档案、外部 CLI/MCP、实际工作台的中英文展示、同会话多轮、失败后的显式恢复、结构性缺失及真实视图确认。详见[独立验收报告](research/agent-harness-independent-gate.md)。模型使用受控脚本服务，不是实际付费模型效果评测；未执行新的宽树训练。最终发布/安装/增量升级验收不在本次源码证据范围内。
+
+### 求解器与档案
+
 CPU、共享 Study 与主线 GPU 已选择已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`，传统兼容 Worker 仍按组件锁独立绑定。实际构建仍以 [原生求解器更新说明](desktop-solver-upgrades.md) 和独立 stage 回执为准。Native freeze / adaptive cadence 是单独选择的 CPU 能力，非新的默认配置；新策略无损档案现只支持内部显式读取，不替代历史默认落盘方式。GPU native packed 仍是研究入口，不能声称正式产品已接入或实测大树。正式安装及升级验收通过后才能改变发布状态。

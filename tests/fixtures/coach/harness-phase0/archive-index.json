@@ -1,0 +1,33 @@
+{
+  "schema": "asksolver-harness-archive-fixture-index/1",
+  "root": "E:/AskSolver/deliverables/1225-policy-consumer",
+  "purpose": "Existing public synthetic frozen CPU strategy, no paid provider or new training. Full vs policy comparison only, not the arithmetic oracle board.",
+  "source": {
+    "gameId": "238854033c15d39fbd7d6df635c834412eef2ad62c06bdb783a6ba06996b54ec",
+    "manifestSha256": "da42587094952c3b980d87c47bd0d450c7d607c26b1ad464c69197f372b74e8e",
+    "board": [
+      "Jh",
+      "9d",
+      "2d"
+    ],
+    "nodes": 87967,
+    "precision": "Packed8",
+    "receipt": "evaluator-witness.json"
+  },
+  "files": [
+    {
+      "name": "small-full.rls",
+      "bytes": 1562884,
+      "sha256": "ad8004acf8bac197d37186fff9fe06164f7dbbbb388261448f8c5d91f0dd4820",
+      "manifestSha256": "3246f350b5980cf08bae6e44b8d31c6828fe5b802116b3844ae6634c7c77ef3b",
+      "receipt": "full-receipt.json"
+    },
+    {
+      "name": "small-policy-v2.rls",
+      "bytes": 542816,
+      "sha256": "809c39766042816d4d040ba27f1af7d830b58a21bbb2725c3936006bf7ed4001",
+      "manifestSha256": "2e4d2dfc8afbf847b3daa3c082f3c2c788fba17873f7bebacbf88fc316bf53fc",
+      "receipt": "lazy-receipt-v2.json"
+    }
+  ]
+}

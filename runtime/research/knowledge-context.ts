@@ -25,6 +25,8 @@ type Context = {
   history?: readonly { question: string; context?: string }[];
   resultJobId?: string;
   jobComparison?: boolean;
+  /** True only from authenticated service result, never the requested focus. */
+  verifiedSolver?: boolean;
 };
 type Route =
   | {
@@ -53,7 +55,7 @@ const topics: [TheoryTopic, RegExp][] = [
     "node-lock",
     /锁定|锁频|node.?lock|受限均衡|对手建模|对手模型|过弃|underbluff|overfold|对手类型|小样本|置信区间|观察次数|观察机会|行动机会|多少.{0,4}次机会|零偏差|\+0pp|重算漂移|样本分层|摊牌偏差|策略漂移|Wilson|opponent modeling|对手.{0,8}(?:偏差|倾向|更[多少]|改变)|反事实|controlled lock/i,
   ],
-  ["blockers", /阻断|阻挡|花色.{0,8}(?:差异|不同)|后门同花|后门花|blocker/i],
+  ["blockers", /阻断|阻挡|花色.{0,8}(?:差异|不同)|后门同花|后门花|blocker|backdoor flush|frontdoor flush|nut blocker/i],
   [
     "mixing",
     /混合|无差异|正概率|纯策略|纯化|频率简化|全频|信息集|遗憾|CFR|平均策略|下注.{0,8}频率|维持.{0,8}频率|不被剥削|不可剥削|(?:大注.{0,18}小注|小注.{0,18}大注)|mixing|indifference|pure strategy/i,
@@ -66,7 +68,7 @@ const topics: [TheoryTopic, RegExp][] = [
   ["defense", /弃牌率|防守率|最低防守|MDF|防守频率|诈唬频率|半诈唬|薄价值/i],
   [
     "realization",
-    /权益实现|权益|EQR|equity|realization|公共牌报告|公告牌报告|公牌下一张|发牌概率|合法牌|出张|转移|跨街|后续街|runout/i,
+    /权益实现|权益|EQR|equity|realization|公共牌报告|公告牌报告|公牌下一张|发牌概率|合法牌|出张|转移|跨街|后续街|runout|equity realization|direct draw|backdoor draw|flop origin|future street/i,
   ],
   [
     "sizing",
@@ -427,6 +429,10 @@ export function knowledgeContext(question: string, context: Context = {}) {
   }
   function disclose(answer: string) {
     if (!requested && !refs.size) return answer;
+    if (requested && !refs.size && route.kind==="reasoning" && context.verifiedSolver) {
+      const note=/\p{Script=Han}/u.test(question)? "\n\n本地教学参考暂不可用；这里只陈述核实过的求解器事实，解释未得到资料支持。":"\n\nLocal teaching references are unavailable. The checked solver facts are separate from any unverified explanation.";
+      return answer.slice(0,16000-note.length)+note;
+    }
     if (requested && !refs.size)
       return "本轮未取得本机教学参考，无法按要求提供经本地知识库核实的解释。可改用更具体的检索主题，或只读取当前已核对的数字。";
     const suffix = citationSuffix();
@@ -455,6 +461,6 @@ export function knowledgeContext(question: string, context: Context = {}) {
     payload,
     disclose,
     withoutCitations,
-    blocked: () => requested && !refs.size,
+    blocked: () => requested && !refs.size && !(route.kind==="reasoning"&&context.verifiedSolver),
   };
 }

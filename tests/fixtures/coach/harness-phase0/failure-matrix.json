@@ -1,0 +1,26 @@
+{
+  "schema": "asksolver-independent-harness-failure-matrix/1",
+  "frozenScope": "deterministic scripted provider and real runtime/reader/browser; not model answer quality",
+  "cases": [
+    {"id":"F01","inject":"HTTP success no public text, verified evidence, admitted reserve","expected":"at most one independent tools-disabled synthesis; otherwise partial","noNewSideEffects":true,"requestAccounting":"all attempted calls count"},
+    {"id":"F02","inject":"provider length/clean incomplete after verified group","expected":"one tools-off synthesis if reserve; exact missing coverage preserved on failure","noNewSideEffects":true,"requestAccounting":"failed attempt charged conservatively"},
+    {"id":"F03","inject":"SSE cut after tool result, uncertain spend","expected":"partial or interrupted; explicit continue only; no auto retry","noNewSideEffects":true,"requestAccounting":"unknown spend never zero"},
+    {"id":"F04","inject":"HTTP 401/403 or invalid model/protocol","expected":"failed, actionable non-retryable reason","noNewSideEffects":true,"requestAccounting":"no retry"},
+    {"id":"F05","inject":"HTTP 429 with Retry-After / 5xx / timeout","expected":"stop or bounded explicit continue per policy; no provider swap","noNewSideEffects":true,"requestAccounting":"deadline and cumulative limits unchanged"},
+    {"id":"F06","inject":"cancel control before HTTP close","expected":"cancelled; never resume even after reopening","noNewSideEffects":true,"requestAccounting":"no future provider requests"},
+    {"id":"F07","inject":"HTTP disconnect without explicit cancel","expected":"interrupted if eligible checkpoint; distinct from cancel","noNewSideEffects":true,"requestAccounting":"no automatic follow-up"},
+    {"id":"F08","inject":"same operation/idempotency key replay / duplicate tool response ID","expected":"idempotent existing receipt or reject; no second solve/lock/send","noNewSideEffects":true,"requestAccounting":"do not invent successful duplicate"},
+    {"id":"F09","inject":"old confirmation token replay during recovery","expected":"deny stale approval; new preview/confirmation needed","noNewSideEffects":true,"requestAccounting":"no provider-driven renewal"},
+    {"id":"F10","inject":"checkpoint tampered digest, other conversation/scope, revoked archive, replaced manifest","expected":"deny continue; no old evidence cross-session","noNewSideEffects":true,"requestAccounting":"no provider request before revalidation"},
+    {"id":"F11","inject":"SSE or provider suggests invalid tool during final synthesis","expected":"tools remain disabled; no side effect and incomplete if no truthful answer","noNewSideEffects":true,"requestAccounting":"only one synthesis attempt"},
+    {"id":"F12","inject":"COMBO_NOT_FOUND twice same invalid query","expected":"one useful correction or clarification; no repeated invalid loop","noNewSideEffects":true,"requestAccounting":"bound tools and count failures"},
+    {"id":"F13","inject":"same board other action path or study ID masquerades as current","expected":"identity mismatch/stale; no display claimed for wrong node","noNewSideEffects":true,"requestAccounting":"no cached data crossing identity"},
+    {"id":"F14","inject":"policy deferred EV or missing expected positive row","expected":"valid strategy preserved; EV unavailable; no implicit expensive materialization","noNewSideEffects":true,"requestAccounting":"no hidden values call"},
+    {"id":"F15","inject":"fake ACK target with different combo/path/seat/menu or old revision","expected":"unavailable/stale/reject; no actual rendered claim","noNewSideEffects":true,"requestAccounting":"no silent UI fallback"},
+    {"id":"F16","inject":"budget exhaustion/token usage missing or inaccurate","expected":"stop with coverage partial; unknown cost remains unknown; no escalated reasoning","noNewSideEffects":true,"requestAccounting":"request/time/output/input limits preserved"},
+    {"id":"F17","inject":"cache same study/path with different seat, value capability, evaluator or revoked auth","expected":"cache miss or deny; no stale reuse","noNewSideEffects":true,"requestAccounting":"verified re-read where required"},
+    {"id":"F18","inject":"private prompt/key/reasoning injected in tool output or trace; trace disabled","expected":"no secret in public receipt/checkpoint; no trace files when OFF","noNewSideEffects":true,"requestAccounting":"trace diagnostics never recovery authority"},
+    {"id":"F19","inject":"readable old Notebook v1 export, restore after new sidecar removal","expected":"byte-compatible v1 parser/readback; no implicit schema mutation","noNewSideEffects":true,"requestAccounting":"no paid calls"},
+    {"id":"F20","inject":"malformed duplicate row/combo reversed/blocked, wrong denominator or menu","expected":"fail closed; no missing-as-zero; action menu tied to identity","noNewSideEffects":true,"requestAccounting":"reject before model sees fraudulent evidence"}
+  ]
+}

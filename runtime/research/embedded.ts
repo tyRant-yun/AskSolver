@@ -45,6 +45,11 @@ import { runAgent } from "./agent-engine.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
+import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,sameImmutable} from "./turn-recovery.ts";
+import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,type TurnAttempt} from "../../contracts/research-harness.ts";
+import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
+import {hash} from "../store.ts";
+import {resolveResearchSubject,subjectMarker,subjectEvidence,clarifySubject} from "./research-subject.ts";
 
 export type LocalView = {
   focus: ResearchFocus | null;
@@ -52,6 +57,7 @@ export type LocalView = {
   guardRead?: () => void;
   signal?:AbortSignal;
   admitRead?: () => boolean;
+  authorizationScopeSha256?:string;
   show: (
     target: Target,
     path: ResearchFocus["path"],
@@ -73,6 +79,8 @@ const ack = z.strictObject({
   turn: z.uuid(),
   id: z.uuid(),
   focus: researchFocus.nullable(),
+  // Parse optional actual at the pending request; malformed proof is never accepted.
+  actual:z.unknown().optional(),
 });
 const action = z.discriminatedUnion("action", [
   ack,
@@ -117,12 +125,25 @@ export function embeddedAgent(
   engine = runAgent,
   resolveProfile?: (config: AgentConfig) => Promise<AgentConfig>,
   traceFactory?: AgentTraceFactory,
+  checkpointDirectory?:string,
 ) {
   const tickets = approvals((n, q) => call(n, q, true));
-  const live = new Map<string, AbortController>();
+  const live = new Map<string, {controller:AbortController;conversation?:string;attempt?:string;explicit:boolean}>();
+  const recovery=recoveryStore(checkpointDirectory);
   const waiting = new Map<string, (a: z.infer<typeof ack>) => void>();
   async function control(raw: unknown) {
     if (!allowed()) throw Error("当前页面不可使用研究服务");
+    const listing=recoverableTurns.safeParse(raw);
+    if(listing.success)return recovery.list(listing.data.conversation,listing.data.config);
+    const orphan=recoverableConversations.safeParse(raw);
+    if(orphan.success)return recovery.list(undefined,orphan.data.config);
+    const cancellation=cancelTurn.safeParse(raw);
+    if(cancellation.success){
+      const q=cancellation.data,r=live.get(q.turn);
+      if(!r||r.conversation!==q.conversation||r.attempt!==q.attempt)throw Error("Turn is not active.");
+      r.explicit=true;r.controller.abort();
+      return {cancelled:true};
+    }
     const q = action.parse(raw);
     switch (q.action) {
       case "replan": {
@@ -171,10 +192,11 @@ export function embeddedAgent(
     signal: AbortSignal,
     emit: (e: unknown) => void,
     latency: ReturnType<typeof turnLatency>,
+    lifecycle?:RecoveryTracker,
   ) {
     function check() {
       signal.throwIfAborted();
-      if (!allowed()) throw Error("研究权限已关闭");
+      if (!allowed()) throw Object.assign(Error("研究权限已关闭"),{code:"INFORMATION_RESTRICTED"});
     }
     check();
     let activitySeq = 0;
@@ -189,7 +211,8 @@ export function embeddedAgent(
     let card: Proposal | undefined;
     const refs: string[] = [];
     const trace = evidenceTrace(q.turn);
-    const knowledge = knowledgeContext(q.question, q);
+    const knowledgeRequest={...q,verifiedSolver:false};
+    const knowledge = knowledgeContext(q.question, knowledgeRequest);
     const charts = evidenceCards();
     const registry = presentationRegistry();
     if (q.config.profileId) {
@@ -204,6 +227,7 @@ export function embeddedAgent(
         throw error;
       }
     }
+    lifecycle?.resolved(q.config);
     const budget = turnBudget(
       q.config,
       q.question,
@@ -211,10 +235,12 @@ export function embeddedAgent(
       (text) => emit({ type: "progress", text }),
       q.fixedReasoning,
     );
+    lifecycle?.setBudget(budget.receipt());
     let layoutDecision: ResearchTrace["layoutDecision"];
     let endFinalize: ReturnType<typeof latency.begin> | undefined;
     const snapshot = () => {
       endFinalize?.();
+      lifecycle?.setBudget(budget.receipt());
       return {
         ...trace.snapshot(),
         budget: budget.receipt(),
@@ -229,49 +255,117 @@ export function embeddedAgent(
     let simple = true;
     let basis: unknown[] | undefined;
     let contributions: string | undefined;
+    let displayedCurrent:{revision:string;result:ResearchReply}|undefined;
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
       signal,
       admitRead: () => budget.localRead(),
+      authorizationScopeSha256:lifecycle?.scope,
       revision: randomUUID(),
       show: async (target, path) => {
         check();
         const id = randomUUID();
+        const parsed=target.proofTarget?presentationTarget.safeParse(target.proofTarget):undefined;
+        if(parsed&&!parsed.success)throw problem("EVIDENCE_MISMATCH","Invalid authenticated display target.");
+        const proof=parsed?.data;
+        if(proof&&(proof.identity.studyId!==target.study.slice(6)||JSON.stringify(proof.identity.path)!==JSON.stringify(path)||
+          proof.identity.actor!==target.seat||proof.identity.seat!==target.seat||proof.panel!==target.panel||
+          keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
+          throw problem("EVIDENCE_MISMATCH","Display command identity mismatch.");
         const endAck = latency.begin("displayAck", undefined, undefined, id);
-        const focus = await new Promise<ResearchFocus>((resolve, reject) => {
-          function end(value?: ResearchFocus | null) {
+        type DisplayResult={status:"accepted";focus:ResearchFocus;actual:z.infer<typeof presentationTarget>|null}|{status:"unavailable"|"stale"|"cancelled"};
+        let published=false;
+        function publish(status:PresentationAck["status"],actual:PresentationAck["actual"]=null){
+          if(!proof||published)return;
+          const ack=presentationAck.parse({version:harnessVersion,turn:q.turn,requestId:id,viewRevision:local.revision!,target:proof,status,actual});
+          published=true;
+          emit({type:"presentation-ack",ack});
+        }
+        const result = await new Promise<DisplayResult>((resolve) => {
+          let settled=false;
+          function end(value:DisplayResult) {
+            if(settled)return;
+            settled=true;
             waiting.delete(id);
             clearTimeout(timer);
             signal.removeEventListener("abort", abort);
-            endAck(value ? "ok" : signal.aborted ? "cancelled" : "error");
-            if (value) resolve(value);
-            else
-              reject(
-                problem("VIEW_UNAVAILABLE", "未收到指定研究视图的显示确认"),
-              );
+            endAck(value.status==="accepted"?"ok":value.status==="cancelled"?"cancelled":"error");
+            resolve(value);
           }
-          const abort = () => end();
-          const timer = setTimeout(abort, 18000);
+          const abort = () => end({status:"cancelled"});
+          const timer = setTimeout(()=>end({status:"unavailable"}),Math.max(1,Math.min(18000,budget.remainingMs())));
           signal.addEventListener("abort", abort, { once: true });
           waiting.set(id, (a) => {
+            // A late/foreign request must not consume the valid waiter.
             if (a.turn !== q.turn) throw Error("展示窗口不匹配");
+            if(signal.aborted){end({status:"cancelled"});return;}
+            if(!allowed()){end({status:"unavailable"});return;}
             const f = a.focus;
-            end(
-              f &&
-                f.studyId === target.study.slice(6) &&
-                f.panel === target.panel &&
-                JSON.stringify(f.path) === JSON.stringify(path) &&
-                (target.seat === undefined || f.seat === target.seat) &&
-                (!target.combo || keyOf(f.combo) === keyOf(target.combo))
-                ? f
-                : null,
-            );
+            if(!f){end({status:"unavailable"});return;}
+            const matches=f.studyId===target.study.slice(6)&&f.panel===target.panel&&
+              JSON.stringify(f.path)===JSON.stringify(path)&&
+              (target.seat===undefined||f.seat===target.seat)&&
+              (!target.combo||keyOf(f.combo)===keyOf(target.combo));
+            if(!matches){end({status:"stale"});return;}
+            if(!proof){end({status:"accepted",focus:f,actual:null});return;}
+            const actual=presentationTarget.safeParse(a.actual);
+            if(!actual.success){end({status:a.actual==null?"unavailable":"stale"});return;}
+            // Physical combo ordering is irrelevant; all source identity fields are exact.
+            const physical=actual.data;
+            if(proof.combo&&keyOf(physical.combo)===keyOf(proof.combo))physical.combo=proof.combo;
+            if(JSON.stringify(physical)!==JSON.stringify(proof)){
+              end({status:"stale"});return;
+            }
+            end({status:"accepted",focus:f,actual:physical});
           });
+          if(signal.aborted){abort();return;}
           emit({ type: "display", command: { id, ...target } });
         });
-        local.focus = focus;
-        local.revision = randomUUID();
+        if(result.status!=="accepted"){
+          publish(result.status);
+          throw problem("VIEW_UNAVAILABLE","未收到指定研究视图的显示确认");
+        }
+        if(proof){
+          // Renderer checked the loaded physical view. Re-read the source
+          // after its ACK, never infer actual identity from the requested one.
+          const verification=AbortSignal.any([signal,AbortSignal.timeout(Math.max(1,Math.min(3000,budget.remainingMs())))]);
+          const nextRevision=randomUUID();
+          function verifyGuard(){check();verification.throwIfAborted();}
+          let stop:()=>void=()=>{};
+          try{
+            verifyGuard();
+            const cancelled=new Promise<never>((_,reject)=>{
+              stop=()=>reject(problem("VIEW_UNAVAILABLE","Display proof revalidation timed out or was cancelled."));
+              verification.addEventListener("abort",stop,{once:true});
+              if(verification.aborted)stop();
+            });
+            const fresh=await Promise.race([
+              // This is the real post-display view.current read, including any
+              // selected combo. Reuse that exact receipt in executeTool below.
+              checkedCall("view.current",{},{...local,focus:result.focus,revision:nextRevision,signal:verification,guardRead:verifyGuard}),
+              cancelled,
+            ]);
+            verifyGuard();
+            const i=fresh.ok?evidenceIdentity(fresh.data,proof.identity.seat):undefined;
+            const actual=presentationTarget.safeParse({identity:i,panel:result.actual?.panel, ...(result.actual?.combo?{combo:result.actual.combo}:{})});
+            if(!fresh.ok||!actual.success||JSON.stringify(actual.data)!==JSON.stringify(proof)||JSON.stringify(actual.data)!==JSON.stringify(result.actual)){
+              publish(fresh.ok?"stale":"unavailable");
+              throw problem("EVIDENCE_MISMATCH","Rendered position no longer matches the authenticated archive.");
+            }
+            local.focus=result.focus;
+            local.revision=nextRevision;
+            displayedCurrent={revision:nextRevision,result:fresh};
+            publish("rendered",actual.data);
+          }catch(error){
+            publish(signal.aborted?"cancelled":"unavailable");
+            throw error;
+          }finally{verification.removeEventListener("abort",stop);}
+        }else{
+          check();
+          local.focus = result.focus;
+          local.revision = randomUUID();
+        }
         return {
           status: "shown",
           panel: target.panel,
@@ -285,7 +379,9 @@ export function embeddedAgent(
     async function checkedCallImpl(
       name: ResearchOperation,
       input: unknown,
+      view:LocalView=local,
     ): Promise<ResearchReply> {
+      view.guardRead?.();
       if (!budget.localRead())
         return {
           ok: false,
@@ -293,7 +389,8 @@ export function embeddedAgent(
           message: "本机读取或时间预算已到，请依据已获得的回执完成结论。",
         };
       activity({ phase: "local", operation: name });
-      const result = await call(name, input, true, local);
+      const result = await call(name, input, true, view);
+      view.guardRead?.();
       check();
       if (!result.ok) return result;
       const invalid = (): ResearchReply => ({
@@ -315,7 +412,7 @@ export function embeddedAgent(
               revision: z.uuid().optional(),
             })
             .parse(result.data);
-          const expected = local.focus;
+          const expected = view.focus;
           if (
             !expected ||
             focus.studyId !== expected.studyId ||
@@ -324,7 +421,7 @@ export function embeddedAgent(
             focus.panel !== expected.panel ||
             keyOf(focus.combo) !== keyOf(expected.combo) ||
             focus.hand !== expected.hand ||
-            (revision !== undefined && revision !== local.revision)
+            (revision !== undefined && revision !== view.revision)
           )
             return invalid();
         }
@@ -353,10 +450,10 @@ export function embeddedAgent(
     const menuKey = (node: { studyId: string; path: (string | number)[] }) =>
       JSON.stringify([node.studyId, node.path]);
 
-    async function checkedCall(name: ResearchOperation, input: unknown) {
+    async function checkedCall(name: ResearchOperation, input: unknown, view:LocalView=local) {
       const end = latency.begin("local", name);
       try {
-        const result = await checkedCallImpl(name, input);
+        const result = await checkedCallImpl(name, input,view);
         if (name === "node.inspect" && result.ok && menus.size < 64) {
           const at = operations["node.inspect"].safeParse(input);
           const fields = menuFields.safeParse(result.data);
@@ -381,8 +478,16 @@ export function embeddedAgent(
         first.ok ? bindEvidence("view.current", {}, first.data) : [],
         local.revision,
       );
-    if (first && !first.ok) throw Error(first.message);
-    if (first?.ok) budget.verified("view.current");
+    if (first && !first.ok){
+      lifecycle?.markFailure(failureForTool(first.code));
+      throw Object.assign(Error(first.message),{code:first.code});
+    }
+    if(first?.ok){
+      budget.verified("view.current");
+      lifecycle?.setBudget(budget.receipt());
+      lifecycle?.freeze(first.data,local.revision);
+      lifecycle?.track("view.current",{},first,trace.snapshot().events.at(-1)?.receiptSha256,local.revision);
+    }
     let current = first?.data ?? null;
     if (current && q.selection) {
       const { node } = z
@@ -416,12 +521,24 @@ export function embeddedAgent(
       }
     }
     check();
+    knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
+    const researchSubject=resolveResearchSubject(q,current);
+    let subjectVerified=false,subjectIncomplete=false;
+    if(researchSubject.kind==="clarify"){
+      lifecycle?.noteMissing(researchSubject.reason==="source-changed"?"REFERENCE_SCOPE_CHANGED":"REFERENCE_SUBJECT_UNRESOLVED");
+      lifecycle?.markFailure(researchSubject.reason==="source-changed"?"stale-context":"tool-failure");
+      lifecycle?.markBlocked(); // Same unchanged question cannot settle ambiguity.
+      budget.markIncomplete();
+      endContext(); endFinalize=latency.begin("finalize");
+      activity({phase:"verifying"});
+      return {answer:clarifySubject(researchSubject,q.uiLocale),context:["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n"),trace:snapshot()};
+    }
     const localAnswer =
       first?.ok && current && initialRevision && !budget.reason()
         ? localFactAnswer(q, current, initialRevision)
         : undefined;
     const missingAnswer = unboundCurrentNode(q);
-    if (localAnswer || missingAnswer) {
+    if (researchSubject.kind==="none"&&!lifecycle?.recovery&&(localAnswer || missingAnswer)) {
       endContext();
       endFinalize = latency.begin("finalize");
       activity({ phase: "verifying" });
@@ -473,6 +590,8 @@ export function embeddedAgent(
     ): Promise<ResearchReply> => {
       check();
       if (!Object.hasOwn(operations, name)) return failure("没有这项操作");
+      if(lifecycle?.recovery&&(!readOperations.has(name)||name==="view.show"))
+        return failure("Continuing a partial explanation only permits read-only evidence. Start a new request for a changed action or view.");
       const valid = operations[name].safeParse(input);
       if (!valid.success)
         return {
@@ -491,6 +610,14 @@ export function embeddedAgent(
         ].includes(name)
       )
         return failure("提交只能在桌面确认卡上完成");
+      if((String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
+        /(?:这里|当前|这个节点|这手|this node|here|current)/i.test(q.question)&&
+        !/(?:另一|其它|其他节点|切换|换到|different node|another node|switch)/i.test(q.question)){
+        const group=valid.data as {studyId?:string;path?:unknown;seat?:0|1};
+        if(group.studyId!==local.focus.studyId||hash(group.path)!==hash(local.focus.path)||
+          (group.seat!==local.focus.seat&&!/(?:对手|opponent|villain)/i.test(q.question)))
+          return failure("The current range comparison must use the authenticated study, path and requested seat.");
+      }
       if (
         q.selection &&
         [
@@ -501,6 +628,8 @@ export function embeddedAgent(
           "solve.preview",
           "chance.report",
           "range.report",
+          "range.analyze",
+          "range.contrast",
           "range.lineage",
           "constraint.preview",
         ].includes(name)
@@ -509,6 +638,12 @@ export function embeddedAgent(
           const l=operations["range.lineage"].parse(valid.data);
           if(l.target.kind!=="combo"||keyOf(l.target.combo)!==keyOf(q.selection.combo)||l.seat!==q.selection.seat)
             return failure("追溯须使用本轮指定的实体手牌和席位。");
+        }
+        if(String(name)==="range.analyze"||String(name)==="range.contrast"){
+          const group=valid.data as {seat?:0|1};
+          if(group.seat!==q.selection.seat)return failure("Use the explicitly selected seat for this range comparison.");
+          if(q.selection.combo&&!/(群|范围|所有|哪些|同类|对比|比较|前门|后门|range|group|compare|frontdoor|backdoor)/i.test(q.question))
+            return failure("An explicitly selected combo cannot be replaced by a broader range without clarification.");
         }
         const issue = selectionError(q.selection, name, valid.data);
         if (issue) return failure(issue);
@@ -625,7 +760,9 @@ export function embeddedAgent(
           if (!interpreted.ok) return interpreted;
           const confirmedLine = interpreted.line;
           if (name === "view.show") {
-            const here = await checkedCall("view.current", {});
+            const here=displayedCurrent?.revision===local.revision
+              ?displayedCurrent!.result:await checkedCall("view.current",{});
+            displayedCurrent=undefined;
             if (!here.ok) return here;
             emit({
               type: "progress",
@@ -705,6 +842,8 @@ export function embeddedAgent(
           "combo.inspect",
           "combo.contributions",
           "range.report",
+          "range.analyze",
+          "range.contrast",
           "chance.report",
           "range.preview",
           "solve.preview",
@@ -759,6 +898,24 @@ export function embeddedAgent(
       // Never publish a chart for an error or an unrecorded/truncated trace
       // event. Existing valid cards remain untouched.
       if (!recorded) budget.traceOmitted();
+      if(recorded&&result.ok&&researchSubject.kind==="resolved"&&(name==="range.analyze"||name==="range.contrast")){
+        const claim=subjectEvidence(researchSubject,result.data);
+        if(claim.verified){subjectVerified=true;subjectIncomplete=subjectIncomplete||claim.incomplete;}
+      }
+      if(recorded&&lifecycle){
+        lifecycle.setBudget(budget.receipt());
+        const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision);
+        if(result.ok&&(name==="range.analyze"||name==="range.contrast")){
+          const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref,data:result.data});
+          if(!event.success){
+            lifecycle.markFailure("stale-context");lifecycle.noteMissing("EVIDENCE_MISMATCH");lifecycle.markBlocked();
+            return {ok:false,code:"EVIDENCE_MISMATCH",message:"Range presentation evidence could not be bound to its actual receipt."};
+          }
+          emit(event.data);
+        }
+        if(!result.ok&&["revoked","stale-context"].includes(failureForTool(result.code)))lifecycle.markBlocked();
+        if(card&&(name==="solve.preview"||name==="constraint.preview"||name==="job.cancel"))lifecycle.markSideEffect(card.id);
+      }
       if (recorded && result.ok) {
         const event = trace.snapshot().events.at(-1);
         const previous = new Set(charts.items);
@@ -819,6 +976,67 @@ export function embeddedAgent(
         ? await resultReview(q.resultJobId, execute)
         : undefined;
       endContext();
+      const replayed:{name:ResearchOperation,input:unknown,result:ResearchReply}[]=[];
+      if(lifecycle?.recovery){
+        for(const e of lifecycle.replay){
+          check();if(budget.reason())break;
+          const name=e.operation as ResearchOperation,ref=lifecycle.priorRef(e);
+          if(!ref||!Object.hasOwn(operations,name)||!readOperations.has(name))continue;
+          const valid=operations[name].safeParse(e.input);
+          if(!valid.success)continue;
+          const cached=lifecycle.warmRead(e);
+          // The initial view was reauthenticated against the current archive.
+          // A different node must be re-read, never reuse stale local data.
+          const currentIdentity=evidenceIdentity(current,q.focus?.seat);
+          const same=currentIdentity&&lifecycle.sameImmutable(currentIdentity,ref.identity);
+          const currentSource=(current as {node?:{assessment?:unknown;harnessSourceQuality?:string}}|null)?.node;
+          const cachedSource=cached?.ok?((cached.data as {node?:{assessment?:unknown};assessment?:unknown}).node??cached.data):undefined;
+          const assessment=(currentSource?.assessment??null) as {audited?:boolean;scoreSource?:string;targetMet?:boolean|null}|null;
+          const currentQuality=currentSource?.harnessSourceQuality??(assessment?.audited&&assessment.scoreSource!=="training"&&assessment.targetMet!=null?(assessment.targetMet?"met":"unmet"):"unknown");
+          const cachedProof=cached?.ok?(cached.data as {proof?:{sourceQuality?:string}}).proof:undefined;
+          const qualityMatches=cachedProof?currentQuality===cachedProof.sourceQuality:hash(currentSource?.assessment??null)===hash((cachedSource as {assessment?:unknown}|undefined)?.assessment??null);
+          let result:ResearchReply;
+          if(cached?.ok&&same&&qualityMatches&&ref.identity.valueAvailability!=="fixed-policy-ready"&&hash(cached.data)===ref.receiptSha256){
+            try{bindEvidence(name,e.input,cached.data);}catch{continue;}
+            const raw=cached.data as Record<string,unknown>,proof=raw.proof;
+            result=proof&&typeof proof==="object"?
+              {ok:true,data:{...raw,proof:{...proof,cache:"verified-reuse",reads:0}}}:cached;
+            const recorded=trace.record(name,Date.now(),result,bindEvidence(name,e.input,result.data),local.revision);
+            if(!recorded)break;
+            lifecycle.setBudget(budget.receipt());
+            const rebound=lifecycle.track(name,e.input,result,trace.snapshot().events.at(-1)?.receiptSha256,local.revision,"verified-reuse");
+            if(!rebound)continue;
+            if(name==="range.analyze"||name==="range.contrast"){
+              const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref:rebound,data:result.data});
+              if(!event.success){lifecycle.markBlocked();throw Object.assign(Error("Recovered range evidence mismatch."),{code:"STALE_CONTEXT"});}
+              emit(event.data);
+            }
+            budget.reused();
+          }else{
+            if(ref.identity.valueAvailability==="fixed-policy-ready"){
+              // Restart cannot safely reuse an absent in-memory evaluation:
+              // don't repeat expensive EV compute automatically.
+              lifecycle.noteMissing("DEFERRED_VALUE_RECHECK");
+              continue;
+            }
+            result=await execute(name,valid.data);
+            if(result.ok){
+              const identity=evidenceIdentity(result.data,ref.identity.seat);
+              if(!identity||!lifecycle.sameImmutable(identity,ref.identity)){
+                lifecycle.markBlocked();
+                throw Object.assign(Error("Recovered evidence identity changed."),{code:"STALE_CONTEXT"});
+              }
+            }
+          }
+          if(result.ok){
+            if(researchSubject.kind==="resolved"&&(name==="range.analyze"||name==="range.contrast")){
+              const claim=subjectEvidence(researchSubject,result.data);
+              if(claim.verified){subjectVerified=true;subjectIncomplete=subjectIncomplete||claim.incomplete;}
+            }
+            budget.verified(name);replayed.push({name,input:e.input,result});
+          }
+        }
+      }
       const rawAnswer = await engine(
         q,
         review ?? current,
@@ -834,6 +1052,9 @@ export function embeddedAgent(
         (operation, started, denied) => {
           if (!trace.record(operation, started, denied, []))
             budget.traceOmitted();
+          // Discovery negotiation is recorded as a non-executed call, not a
+          // permanent evidence gap. Actual requested proof still gates coverage.
+          if(denied.code!=="TOOL_CATALOG_EXPANDED") lifecycle?.noteMissing(denied.code);
         },
         activity,
         (text) =>
@@ -841,8 +1062,51 @@ export function embeddedAgent(
         latency,
         review ? undefined : comparisonRead,
         traceFactory,
+        lifecycle,replayed,async(name,input,result)=>{
+          check();
+          if(!result.ok)return false;
+          const prior=evidenceIdentity(result.data);
+          if(!prior||prior.valueAvailability==="fixed-policy-ready")return false;
+          const fresh=await checkedCall("node.inspect",{studyId:prior.studyId,path:prior.path});
+          check();
+          if(!fresh.ok)return false;
+          const identity=evidenceIdentity(fresh.data,prior.seat);
+          if(!identity||!sameImmutable(identity,prior))return false;
+          const data=result.data as {node?:{assessment?:unknown};assessment?:unknown;proof?:{sourceQuality?:string}};
+          const latest=fresh.data as {assessment?:unknown;harnessSourceQuality?:string};
+          if(!data.proof&&hash(data.node?.assessment??data.assessment??null)!==hash(latest.assessment??null))return false;
+          if(data.proof){
+            const assessment=latest.assessment as {audited?:boolean;scoreSource?:string;targetMet?:boolean|null}|undefined;
+            const quality=latest.harnessSourceQuality??(assessment?.audited&&assessment.scoreSource!=="training"&&assessment.targetMet!=null?(assessment.targetMet?"met":"unmet"):"unknown");
+            if(data.proof.sourceQuality!==quality)return false;
+          }
+          try{bindEvidence(name,input,result.data);return true;}catch{return false;}
+        },check,researchSubject,
       );
       check();
+      if(researchSubject.kind==="resolved"){
+        if(!subjectVerified){
+          lifecycle?.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+          if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
+          budget.markIncomplete();
+        }else if(subjectIncomplete){
+          lifecycle?.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
+          if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
+          budget.markIncomplete();
+        }
+      }
+      if(lifecycle&&q.focus){
+        // Conservative, explicitly named required evidence. A generic theory
+        // question or model answer cannot be scored as a complete research claim.
+        const question=q.question;
+        const groupComparison=/(?:前门.{0,36}后门|后门.{0,36}前门|front.?door.{0,50}back.?door|back.?door.{0,50}front.?door|两组|两类手牌|同类手牌|two (?:draw )?groups|range groups)/i.test(question)&&/(?:比|差异|区别|为什么|更|compare|why|differ)/i.test(question);
+        if(researchSubject.kind==="none"&&groupComparison&&!lifecycle.hasOperation("range.analyze")&&!lifecycle.hasOperation("range.contrast"))lifecycle.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+        if(/(?:这里|当前|这手|这个节点|this node|this hand).{0,24}(?:各动作EV|每个动作EV|动作价值|action EV)|(?:展示|查看|读取|给我|show|read).{0,16}(?:EV|期望值)/i.test(question)&&!lifecycle.hasReadyValues())lifecycle.noteMissing("VALUE_UNAVAILABLE");
+        if(lifecycle.missing.length){
+          if(lifecycle.failure==="none")lifecycle.markFailure("tool-failure");
+          budget.markIncomplete();
+        }
+      }
       endFinalize = latency.begin("finalize");
       activity({ phase: "verifying" });
       if (budget.receipt().status === "partial" && card) {
@@ -860,6 +1124,7 @@ export function embeddedAgent(
         ...(q.selection ? ["明确选牌 " + text(q.selection)] : []),
         "提问时 " + text(q.focus),
         "最后定位 " + text(local.focus),
+        ...(subjectMarker(researchSubject)?[subjectMarker(researchSubject)!]:[]),
         ...refs.slice(-4),
       ]
         .join("\n")
@@ -991,11 +1256,13 @@ export function embeddedAgent(
       };
     } catch (e) {
       if (card) tickets.reject(card.id);
+      lifecycle?.setBudget(budget.receipt());
       throw e;
     }
   }
   async function serve(raw: unknown, res: ServerResponse) {
-    const request = askAgent.safeParse(raw);
+    const envelope=recoveryEnvelope.safeParse(raw);
+    const request=askAgent.safeParse(envelope.success?envelope.data.request:raw);
     res.writeHead(200, {
       "Content-Type": request.success
         ? "application/x-ndjson; charset=utf-8"
@@ -1004,59 +1271,65 @@ export function embeddedAgent(
       "X-Content-Type-Options": "nosniff",
     });
     if (!request.success) {
-      try {
-        res.end(JSON.stringify({ ok: true, data: await control(raw) }));
-      } catch (error) {
-        res.end(JSON.stringify({ ok: false, message: safe(error) }));
-      }
+      try {res.end(JSON.stringify({ok:true,data:await control(raw)}));}
+      catch(error){res.end(JSON.stringify({ok:false,message:safe(error)}));}
       return;
     }
-    const q = request.data;
-    function emit(data: unknown) {
-      if (!res.destroyed && !res.writableEnded)
-        res.write(JSON.stringify(data) + "\n");
-    }
-    if (live.has(q.turn) || live.size >= 4) {
-      emit({ type: "error", message: "有对话正在处理，请稍后重试" });
-      res.end();
-      return;
-    }
-    const controller = new AbortController();
-    res.once("close", () => controller.abort());
-    live.set(q.turn, controller);
-    const latency = turnLatency();
-    try {
-      const result = await ask(q, controller.signal, emit, latency);
-      if (!res.destroyed && !res.writableEnded) {
-        const started = performance.now();
-        const serialized = JSON.stringify(result);
-        const serializationMs = Math.max(
-          0,
-          Math.round(performance.now() - started),
-        );
-        // Serialize the result once; duration is outside its evidence payload.
-        res.write(
-          `{"type":"done","result":${serialized},"serializationMs":${serializationMs}}\n`,
-        );
+    const q=request.data;
+    function emit(data:unknown){if(!res.destroyed&&!res.writableEnded)res.write(JSON.stringify(data)+"\n");}
+    if(live.has(q.turn)||live.size>=4){emit({type:"error",message:"已有对话正在处理，请稍后重试"});res.end();return;}
+    let lifecycle:RecoveryTracker|undefined;
+    const controller=new AbortController(),conversation=envelope.success?envelope.data.conversation:undefined;
+    if(envelope.success&&allowed()){
+      const e=envelope.data;
+      const parent=e.action==="continue-turn"?recovery.consume(e.conversation,e.parentAttempt,q):undefined;
+      if(e.action==="continue-turn"&&!parent){
+        emit({type:"error",turn:q.turn,message:"Recovery unavailable: the original question, selection, authorization or checkpoint changed."});res.end();return;
       }
-    } catch (error) {
-      emit({
-        type: "error",
-        turn: q.turn,
-        message: safe(error),
-        latency: latency.snapshot(
-          controller.signal.aborted ? "cancelled" : "error",
-        ),
-      });
-    } finally {
-      live.delete(q.turn);
-      res.end();
+      lifecycle=recovery.create(e.conversation,q,parent);
+    }else if(envelope.success){
+      emit({type:"error",turn:q.turn,message:"Research permission is disabled."});res.end();return;
     }
+    const entry={controller,conversation,attempt:lifecycle?.id,explicit:false};
+    res.once("close",()=>controller.abort());
+    live.set(q.turn,entry);
+    const latency=turnLatency();
+    if(lifecycle)emit({type:"attempt",attempt:lifecycle.attempt("running","none","none")});
+    let terminalSent=false;
+    function terminal(state:TurnAttempt["state"],failure:TurnAttempt["failure"]){
+      if(!lifecycle||terminalSent)return;
+      terminalSent=true;
+      const attempt=lifecycle.finish(state,failure);
+      emit({type:"attempt",attempt});
+    }
+    try{
+      const result=await ask(q,controller.signal,emit,latency,lifecycle);
+      const b=result.trace?.budget;
+      if(b)lifecycle?.setBudget(b);
+      if(controller.signal.aborted)terminal(entry.explicit?"cancelled":"interrupted",entry.explicit?"cancelled":"interrupted");
+      else{
+        const partial=b?.status==="partial"||lifecycle?.failure!=="none"&&!!lifecycle;
+        const f=lifecycle?.failure;
+        const failure=partial?(f&&f!=="none"?f:b?.stop==="no-progress"?"no-progress":b?.stop==="provider-error"?"provider-network-unknown-spend":b?.stop==="provider-incomplete"?"provider-incomplete":"budget"):"none";
+        terminal(partial?"partial":"complete",failure);
+      }
+      if(!res.destroyed&&!res.writableEnded&&!controller.signal.aborted){
+        const started=performance.now(),serialized=JSON.stringify(result),serializationMs=Math.max(0,Math.round(performance.now()-started));
+        res.write(`{"type":"done","result":${serialized},"serializationMs":${serializationMs}}\n`);
+      }
+    }catch(error){
+      const aborted=controller.signal.aborted;
+      const code=String((error as {code?:unknown})?.code??"");
+      const f=lifecycle?.failure;
+      const failure=aborted?(entry.explicit?"cancelled":"interrupted"):code==="INFORMATION_RESTRICTED"?"revoked":code==="STALE_CONTEXT"?"stale-context":f&&f!=="none"?f:"tool-failure";
+      terminal(aborted?(entry.explicit?"cancelled":"interrupted"):"failed",failure);
+      emit({type:"error",turn:q.turn,message:safe(error),latency:latency.snapshot(aborted?"cancelled":"error")});
+    }finally{live.delete(q.turn);res.end();}
   }
   return {
     serve,
     close() {
-      for (const c of live.values()) c.abort();
+      for (const c of live.values()) c.controller.abort();
       tickets.clear();
     },
   };

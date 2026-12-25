@@ -216,6 +216,7 @@ export function CompactEvReport({
               visible[0].key === requested &&
               !!focused &&
               comboKey(focused) === requested)),
+    {panel:"ev",combo:detail?.combo},
   );
   const resetScroll = () => scroll.current?.scrollTo({ top: 0 });
   const sortColumn = (by: Sort) => {

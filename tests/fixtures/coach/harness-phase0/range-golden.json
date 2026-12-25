@@ -1,0 +1,1807 @@
+{
+  "schema": "asksolver-independent-range-oracle-golden/1",
+  "inputSha256": "7292e56b1e69b0e9e0611b973ac6684665a3f05d239e97df5ae515dc02a1cf75",
+  "denominator": "actor reach times compatible opponent mass, exact fractions",
+  "wholeRangeMass": "2390761/500000",
+  "wholeRange": {
+    "rows": 13,
+    "positiveRows": 12,
+    "mass": "2390761/500000",
+    "share": "1",
+    "frequencies": [
+      "64375/140633",
+      "603625/2390761",
+      "692761/2390761"
+    ],
+    "wholeRangeBranchContribution": [
+      "64375/140633",
+      "603625/2390761",
+      "692761/2390761"
+    ],
+    "readyRows": 12,
+    "readyMass": "2390761/500000",
+    "readyCoverage": "1",
+    "readySelectedMass": [
+      "1751/800",
+      "4829/4000",
+      "692761/500000"
+    ],
+    "readyFixedActionEvBb": [
+      "-26133/140633",
+      "3507772/2390761",
+      "236165/140633"
+    ],
+    "readySelectionConditionedEvBb": [
+      "-2283/8755",
+      "686/439",
+      "1687305/692761"
+    ],
+    "readyWeightedStrategyEvBb": "2345180/2390761",
+    "readyWeightedEq": "3718211/9563044",
+    "valueScope": "all-positive-rows"
+  },
+  "legalCoverage": {
+    "frontdoor-current-direct": {
+      "legal": 55,
+      "archivedLegal": 6,
+      "absentLegal": 49,
+      "positive": 5,
+      "zeroReach": 1
+    },
+    "backdoor-current-direct": {
+      "legal": 55,
+      "archivedLegal": 5,
+      "absentLegal": 50,
+      "positive": 5,
+      "zeroReach": 0
+    },
+    "other": {
+      "legal": 1018,
+      "archivedLegal": 2,
+      "absentLegal": 1016,
+      "positive": 2,
+      "zeroReach": 0
+    }
+  },
+  "rows": [
+    {
+      "combo": "JsQs",
+      "reach": "7/10",
+      "opponentMass": "39/20",
+      "jointMass": "273/200",
+      "group": "frontdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "JhQh",
+      "reach": "7/20",
+      "opponentMass": "19/10",
+      "jointMass": "133/200",
+      "group": "backdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Kh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "Kh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "deferred",
+      "positive": true
+    },
+    {
+      "combo": "TsJs",
+      "reach": "1/5",
+      "opponentMass": "21/10",
+      "jointMass": "21/50",
+      "group": "frontdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "Q"
+        ],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Qs",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Qc",
+          "Qd",
+          "Qh",
+          "Qs",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "ThJh",
+      "reach": "1/20",
+      "opponentMass": "41/20",
+      "jointMass": "41/400",
+      "group": "backdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "Q"
+        ],
+        "nominalFlushCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Qh",
+          "Kh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Qc",
+          "Qd",
+          "Qh",
+          "Qs",
+          "Kh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "6s7s",
+      "reach": "1/10",
+      "opponentMass": "9/4",
+      "jointMass": "9/40",
+      "group": "frontdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "9s",
+          "Ts",
+          "Js",
+          "Qs",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "9s",
+          "Ts",
+          "Js",
+          "Qs",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "deferred",
+      "positive": true
+    },
+    {
+      "combo": "6h7h",
+      "reach": "2/5",
+      "opponentMass": "37/20",
+      "jointMass": "37/50",
+      "group": "backdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [
+          "3h",
+          "4h",
+          "5h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh",
+          "Qh",
+          "Kh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "3h",
+          "4h",
+          "5h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh",
+          "Qh",
+          "Kh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "3s4s",
+      "reach": "1/100000",
+      "opponentMass": "11/5",
+      "jointMass": "11/500000",
+      "group": "frontdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "5"
+        ],
+        "nominalFlushCards": [
+          "2s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "Js",
+          "Qs",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "5c",
+          "5d",
+          "5h",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "Js",
+          "Qs",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "3h4h",
+      "reach": "1/5",
+      "opponentMass": "9/4",
+      "jointMass": "9/20",
+      "group": "backdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "5"
+        ],
+        "nominalFlushCards": [
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh",
+          "Qh",
+          "Kh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "5c",
+          "5d",
+          "5h",
+          "5s",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh",
+          "Qh",
+          "Kh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "absent",
+      "positive": true
+    },
+    {
+      "combo": "QhKh",
+      "reach": "3/20",
+      "opponentMass": "21/10",
+      "jointMass": "63/200",
+      "group": "backdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "pair"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "QsAs",
+      "reach": "1/25",
+      "opponentMass": "37/20",
+      "jointMass": "37/500",
+      "group": "frontdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "Js"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "Js"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "pair"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "AcAd",
+      "reach": "1/10",
+      "opponentMass": "43/20",
+      "jointMass": "43/200",
+      "group": "other",
+      "classification": {
+        "blocked": false,
+        "origin": [],
+        "current": [],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "set-or-trips"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "JsQh",
+      "reach": "1/10",
+      "opponentMass": "21/10",
+      "jointMass": "21/100",
+      "group": "other",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [
+          "Tc",
+          "Td",
+          "Th",
+          "Ts"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "ready",
+      "positive": true
+    },
+    {
+      "combo": "TsQs",
+      "reach": "0",
+      "opponentMass": "9/5",
+      "jointMass": "0",
+      "group": "frontdoor-current-direct",
+      "classification": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "J"
+        ],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Js",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Jc",
+          "Jd",
+          "Jh",
+          "Js",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      },
+      "partial": "unreachable",
+      "positive": false
+    }
+  ],
+  "full": {
+    "frontdoor-current-direct": {
+      "rows": 6,
+      "positiveRows": 5,
+      "mass": "1042011/500000",
+      "share": "1042011/2390761",
+      "frequencies": [
+        "603250/1042011",
+        "225250/1042011",
+        "213511/1042011"
+      ],
+      "wholeRangeBranchContribution": [
+        "603250/2390761",
+        "13250/140633",
+        "213511/2390761"
+      ],
+      "readyRows": 5,
+      "readyMass": "1042011/500000",
+      "readyCoverage": "1",
+      "readySelectedMass": [
+        "2413/2000",
+        "901/2000",
+        "213511/500000"
+      ],
+      "readyFixedActionEvBb": [
+        "-660511/1042011",
+        "32186/38593",
+        "1056055/1042011"
+      ],
+      "readySelectionConditionedEvBb": [
+        "-1313/2413",
+        "770/901",
+        "286555/213511"
+      ],
+      "readyWeightedStrategyEvBb": "150805/1042011",
+      "readyWeightedEq": "552137/1389348",
+      "valueScope": "all-positive-rows"
+    },
+    "backdoor-current-direct": {
+      "rows": 5,
+      "positiveRows": 5,
+      "mass": "909/400",
+      "share": "1136250/2390761",
+      "frequencies": [
+        "514/1515",
+        "1301/4545",
+        "1702/4545"
+      ],
+      "wholeRangeBranchContribution": [
+        "385500/2390761",
+        "325250/2390761",
+        "425500/2390761"
+      ],
+      "readyRows": 5,
+      "readyMass": "909/400",
+      "readyCoverage": "1",
+      "readySelectedMass": [
+        "771/1000",
+        "1301/2000",
+        "851/1000"
+      ],
+      "readyFixedActionEvBb": [
+        "-85/909",
+        "589/303",
+        "2105/909"
+      ],
+      "readySelectionConditionedEvBb": [
+        "-151/1542",
+        "2573/1301",
+        "2264/851"
+      ],
+      "readyWeightedStrategyEvBb": "1390/909",
+      "readyWeightedEq": "1767/5050",
+      "valueScope": "all-positive-rows"
+    },
+    "other": {
+      "rows": 2,
+      "positiveRows": 2,
+      "mass": "17/40",
+      "share": "12500/140633",
+      "frequencies": [
+        "169/340",
+        "1/4",
+        "43/170"
+      ],
+      "wholeRangeBranchContribution": [
+        "105625/2390761",
+        "3125/140633",
+        "53750/2390761"
+      ],
+      "readyRows": 2,
+      "readyMass": "17/40",
+      "readyCoverage": "1",
+      "readySelectedMass": [
+        "169/800",
+        "17/160",
+        "43/400"
+      ],
+      "readyFixedActionEvBb": [
+        "129/85",
+        "172/85",
+        "131/85"
+      ],
+      "readySelectionConditionedEvBb": [
+        "129/169",
+        "172/85",
+        "5"
+      ],
+      "readyWeightedStrategyEvBb": "43/20",
+      "readyWeightedEq": "943/1700",
+      "valueScope": "all-positive-rows"
+    }
+  },
+  "partial": {
+    "frontdoor-current-direct": {
+      "rows": 6,
+      "positiveRows": 5,
+      "mass": "1042011/500000",
+      "share": "1042011/2390761",
+      "frequencies": [
+        "603250/1042011",
+        "225250/1042011",
+        "213511/1042011"
+      ],
+      "wholeRangeBranchContribution": [
+        "603250/2390761",
+        "13250/140633",
+        "213511/2390761"
+      ],
+      "readyRows": 4,
+      "readyMass": "929511/500000",
+      "readyCoverage": "103279/115779",
+      "readySelectedMass": [
+        "2263/2000",
+        "751/2000",
+        "176011/500000"
+      ],
+      "readyFixedActionEvBb": [
+        "-435511/929511",
+        "84058/103279",
+        "96005/84501"
+      ],
+      "readySelectionConditionedEvBb": [
+        "-1013/2263",
+        "620/751",
+        "286555/176011"
+      ],
+      "readyWeightedStrategyEvBb": "188305/929511",
+      "readyWeightedEq": "45967/112668",
+      "valueScope": "subset-only"
+    },
+    "backdoor-current-direct": {
+      "rows": 5,
+      "positiveRows": 5,
+      "mass": "909/400",
+      "share": "1136250/2390761",
+      "frequencies": [
+        "514/1515",
+        "1301/4545",
+        "1702/4545"
+      ],
+      "wholeRangeBranchContribution": [
+        "385500/2390761",
+        "325250/2390761",
+        "425500/2390761"
+      ],
+      "readyRows": 3,
+      "readyMass": "463/400",
+      "readyCoverage": "463/909",
+      "readySelectedMass": [
+        "137/250",
+        "589/2000",
+        "63/200"
+      ],
+      "readyFixedActionEvBb": [
+        "-85/463",
+        "1055/463",
+        "501/463"
+      ],
+      "readySelectionConditionedEvBb": [
+        "-151/1096",
+        "1329/589",
+        "26/21"
+      ],
+      "readyWeightedStrategyEvBb": "1958/2315",
+      "readyWeightedEq": "4323/11575",
+      "valueScope": "subset-only"
+    },
+    "other": {
+      "rows": 2,
+      "positiveRows": 2,
+      "mass": "17/40",
+      "share": "12500/140633",
+      "frequencies": [
+        "169/340",
+        "1/4",
+        "43/170"
+      ],
+      "wholeRangeBranchContribution": [
+        "105625/2390761",
+        "3125/140633",
+        "53750/2390761"
+      ],
+      "readyRows": 2,
+      "readyMass": "17/40",
+      "readyCoverage": "1",
+      "readySelectedMass": [
+        "169/800",
+        "17/160",
+        "43/400"
+      ],
+      "readyFixedActionEvBb": [
+        "129/85",
+        "172/85",
+        "131/85"
+      ],
+      "readySelectionConditionedEvBb": [
+        "129/169",
+        "172/85",
+        "5"
+      ],
+      "readyWeightedStrategyEvBb": "43/20",
+      "readyWeightedEq": "943/1700",
+      "valueScope": "all-positive-rows"
+    }
+  },
+  "deferred": {
+    "frontdoor-current-direct": {
+      "rows": 6,
+      "positiveRows": 5,
+      "mass": "1042011/500000",
+      "share": "1042011/2390761",
+      "frequencies": [
+        "603250/1042011",
+        "225250/1042011",
+        "213511/1042011"
+      ],
+      "wholeRangeBranchContribution": [
+        "603250/2390761",
+        "13250/140633",
+        "213511/2390761"
+      ],
+      "readyRows": 0,
+      "readyMass": "0",
+      "readyCoverage": "0",
+      "readySelectedMass": [
+        "0",
+        "0",
+        "0"
+      ],
+      "readyFixedActionEvBb": [
+        null,
+        null,
+        null
+      ],
+      "readySelectionConditionedEvBb": [
+        null,
+        null,
+        null
+      ],
+      "readyWeightedStrategyEvBb": null,
+      "readyWeightedEq": null,
+      "valueScope": "unavailable"
+    },
+    "backdoor-current-direct": {
+      "rows": 5,
+      "positiveRows": 5,
+      "mass": "909/400",
+      "share": "1136250/2390761",
+      "frequencies": [
+        "514/1515",
+        "1301/4545",
+        "1702/4545"
+      ],
+      "wholeRangeBranchContribution": [
+        "385500/2390761",
+        "325250/2390761",
+        "425500/2390761"
+      ],
+      "readyRows": 0,
+      "readyMass": "0",
+      "readyCoverage": "0",
+      "readySelectedMass": [
+        "0",
+        "0",
+        "0"
+      ],
+      "readyFixedActionEvBb": [
+        null,
+        null,
+        null
+      ],
+      "readySelectionConditionedEvBb": [
+        null,
+        null,
+        null
+      ],
+      "readyWeightedStrategyEvBb": null,
+      "readyWeightedEq": null,
+      "valueScope": "unavailable"
+    },
+    "other": {
+      "rows": 2,
+      "positiveRows": 2,
+      "mass": "17/40",
+      "share": "12500/140633",
+      "frequencies": [
+        "169/340",
+        "1/4",
+        "43/170"
+      ],
+      "wholeRangeBranchContribution": [
+        "105625/2390761",
+        "3125/140633",
+        "53750/2390761"
+      ],
+      "readyRows": 0,
+      "readyMass": "0",
+      "readyCoverage": "0",
+      "readySelectedMass": [
+        "0",
+        "0",
+        "0"
+      ],
+      "readyFixedActionEvBb": [
+        null,
+        null,
+        null
+      ],
+      "readySelectionConditionedEvBb": [
+        null,
+        null,
+        null
+      ],
+      "readyWeightedStrategyEvBb": null,
+      "readyWeightedEq": null,
+      "valueScope": "unavailable"
+    }
+  },
+  "matched": {
+    "weightMethod": "min-joint-mass",
+    "pairCount": 4,
+    "commonMass": "496261/500000",
+    "pairs": [
+      {
+        "front": "JsQs",
+        "back": "JhQh",
+        "commonMass": "133/200",
+        "frontMass": "273/200",
+        "backMass": "133/200"
+      },
+      {
+        "front": "TsJs",
+        "back": "ThJh",
+        "commonMass": "41/400",
+        "frontMass": "21/50",
+        "backMass": "41/400"
+      },
+      {
+        "front": "6s7s",
+        "back": "6h7h",
+        "commonMass": "9/40",
+        "frontMass": "9/40",
+        "backMass": "37/50"
+      },
+      {
+        "front": "3s4s",
+        "back": "3h4h",
+        "commonMass": "11/500000",
+        "frontMass": "11/500000",
+        "backMass": "9/20"
+      }
+    ],
+    "commonWeightedFrequencies": {
+      "front": [
+        "272875/496261",
+        "114250/496261",
+        "5744/26119"
+      ],
+      "back": [
+        "665011/2481305",
+        "882511/2481305",
+        "933783/2481305"
+      ]
+    },
+    "positiveUnmatched": [
+      "QsAs",
+      "QhKh"
+    ]
+  },
+  "incomplete": {
+    "missingExpectedCombo": "JhQh",
+    "fullMassKnownToOracle": "2390761/500000",
+    "observedMass": "2058261/500000",
+    "observedFraction": "2058261/2390761",
+    "exact": false
+  },
+  "zeroCompatible": [
+    {
+      "combo": "AdAs",
+      "opponentMass": "0",
+      "jointMass": "0"
+    },
+    {
+      "combo": "7d7h",
+      "opponentMass": "3/2",
+      "jointMass": "3/4"
+    }
+  ],
+  "drawCases": [
+    {
+      "id": "FD-01",
+      "combo": "JsQs",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-02",
+      "combo": "JhQh",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Kh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "Kh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-03",
+      "combo": "JsQh",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [
+          "Tc",
+          "Td",
+          "Th",
+          "Ts"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-04",
+      "combo": "JdQs",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "Js",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "Js",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-05",
+      "combo": "JsQs",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "made"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [
+          "Tc",
+          "Td",
+          "Th",
+          "Ts"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "flush"
+      }
+    },
+    {
+      "id": "FD-06",
+      "combo": "JhQh",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "made"
+          }
+        ],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "flush"
+      }
+    },
+    {
+      "id": "FD-07",
+      "combo": "JsQs",
+      "facts": {
+        "blocked": false,
+        "origin": [],
+        "current": [],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [
+          "Tc",
+          "Td",
+          "Th",
+          "Ts"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [
+          "h"
+        ],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-08",
+      "combo": "JsQs",
+      "facts": {
+        "blocked": false,
+        "origin": [],
+        "current": [],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [
+          "Tc",
+          "Td",
+          "Th",
+          "Ts"
+        ],
+        "boardOnlyFlushSuits": [
+          "h"
+        ],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-09",
+      "combo": "JsQh",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [
+          "2h",
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "9h",
+          "Th",
+          "Jh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2h",
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "9h",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "Jh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-10",
+      "combo": "QhAh",
+      "facts": {
+        "blocked": true,
+        "origin": [],
+        "current": [],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": null
+      }
+    },
+    {
+      "id": "FD-11",
+      "combo": "QhKh",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "3h",
+          "4h",
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "pair"
+      }
+    },
+    {
+      "id": "FD-12",
+      "combo": "3h4h",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "backdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "5"
+        ],
+        "nominalFlushCards": [
+          "5h",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh",
+          "Qh",
+          "Kh"
+        ],
+        "nominalCombinedCompletionCards": [
+          "5c",
+          "5d",
+          "5h",
+          "5s",
+          "6h",
+          "7h",
+          "8h",
+          "9h",
+          "Th",
+          "Jh",
+          "Qh",
+          "Kh"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-13",
+      "combo": "TsQs",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "J"
+        ],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Js",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Jc",
+          "Jd",
+          "Jh",
+          "Js",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-14",
+      "combo": "JsQs",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "s",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "s",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "T"
+        ],
+        "nominalFlushCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Ts",
+          "As"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2s",
+          "3s",
+          "4s",
+          "5s",
+          "6s",
+          "7s",
+          "9s",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "As"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-15",
+      "combo": "JsQd",
+      "facts": {
+        "blocked": false,
+        "origin": [],
+        "current": [],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [
+          "h"
+        ],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "flush"
+      }
+    },
+    {
+      "id": "FD-16",
+      "combo": "KdAc",
+      "facts": {
+        "blocked": false,
+        "origin": [],
+        "current": [],
+        "straightCompletionRanks": [],
+        "nominalFlushCards": [],
+        "nominalCombinedCompletionCards": [],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [
+          "5",
+          "T"
+        ],
+        "made": "high-card"
+      }
+    },
+    {
+      "id": "FD-17",
+      "combo": "7h8h",
+      "facts": {
+        "blocked": false,
+        "origin": [
+          {
+            "suit": "h",
+            "kind": "frontdoor"
+          }
+        ],
+        "current": [
+          {
+            "suit": "h",
+            "kind": "direct"
+          }
+        ],
+        "straightCompletionRanks": [
+          "5",
+          "T"
+        ],
+        "nominalFlushCards": [
+          "2h",
+          "3h",
+          "4h",
+          "5h",
+          "Th",
+          "Jh",
+          "Qh",
+          "Kh",
+          "Ah"
+        ],
+        "nominalCombinedCompletionCards": [
+          "2h",
+          "3h",
+          "4h",
+          "5c",
+          "5d",
+          "5h",
+          "5s",
+          "Tc",
+          "Td",
+          "Th",
+          "Ts",
+          "Jh",
+          "Qh",
+          "Kh",
+          "Ah"
+        ],
+        "boardOnlyFlushSuits": [],
+        "boardOnlyFlushBackdoorSuits": [],
+        "boardOnlyMadeFlushSuits": [],
+        "boardOnlyStraightCompletionRanks": [],
+        "made": "high-card"
+      }
+    }
+  ]
+}

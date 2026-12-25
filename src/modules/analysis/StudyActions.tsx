@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { actionPaint as actionColor } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import s from "./StudyActions.module.css";
@@ -40,7 +41,7 @@ export function StudyActions({
           <b>
             {frequencies[i]?.frequency == null
               ? "未提供"
-              : `${(100 * frequencies[i].frequency!).toFixed(1)}%`}
+              : formatProbability(frequencies[i].frequency,{digits:1})}
           </b>
           <button
             onClick={() => onRange(action)}

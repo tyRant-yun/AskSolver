@@ -207,10 +207,10 @@ export function turnBudget(
       omittedReceipts: omitted,
       ...(rejected ? { rejectedToolAttempts: rejected } : {}),
       elapsedMs: Math.max(0, Math.floor(clock() - start)),
-      inputTokens: knownInput ? input : null,
-      completionTokens: knownCompletion ? completion : null,
-      reasoningTokens: knownReasoning ? reasoning : null,
-      chargedCompletionUpperBound: charged,
+      inputTokens: knownInput&&!pending ? input : null,
+      completionTokens: knownCompletion&&!pending ? completion : null,
+      reasoningTokens: knownReasoning&&!pending ? reasoning : null,
+      chargedCompletionUpperBound: charged+(pending?beforeCharge:0),
       synthesis,
       status: partial ? "partial" : "complete",
       stop,
@@ -225,6 +225,7 @@ export function turnBudget(
     finish,
     discardPending,
     startSynthesis,
+    canSynthesize:()=>!pending&&!synthesis&&requests<limit.requests&&remainingMs()>0&&remainingTokens()>0,
     localRead,
     countSemantic,
     traceOmitted() {
@@ -240,6 +241,8 @@ export function turnBudget(
       operations.add(name);
     },
     fallback,
+    // Evidence coverage is separate from the provider's actual stop reason.
+    markIncomplete(){partial=true;},
     receipt,
     get hasVerified() {
       return operations.size > 0;

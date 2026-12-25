@@ -12,6 +12,8 @@ import {
 } from "../../contracts/provider-reasoning.ts";
 
 import type { Usage } from "./turn-budget.ts";
+import {harnessFailure} from "../../contracts/research-harness.ts";
+export type ProviderFailure=z.infer<typeof harnessFailure>;
 
 export class AgentError extends Error {
   constructor(
@@ -19,6 +21,7 @@ export class AgentError extends Error {
     readonly incomplete = false,
     readonly usage?: Usage,
     readonly providerStop?: string,
+    readonly failure:ProviderFailure="provider-protocol",
   ) {
     super(message);
   }
@@ -211,9 +214,11 @@ export function continueModel(config: AgentConfig, message: ModelMessage) {
 async function readJson(response: Response) {
   if (!response.ok) {
     await response.body?.cancel();
-    throw new AgentError(
-      `模型服务返回 ${response.status}，请检查密钥、模型、推理强度及协议支持。未自动重试。`,
-    );
+    const failure:ProviderFailure =
+      response.status===401||response.status===403 ? "provider-auth" :
+      response.status===429 ? "provider-rate-limit" :
+      response.status>=500 ? "provider-server" : "provider-protocol";
+    throw new AgentError(`模型服务返回 ${response.status}，未自动重试。`,false,undefined,undefined,failure);
   }
   const reader = response.body?.getReader();
   if (!reader) throw new AgentError("模型未返回内容。");
@@ -313,6 +318,8 @@ export async function readProvider(
       "模型流未完整结束或协议异常，未提交不完整回复。",
       true,
       usage,
+      undefined,
+      "provider-network-unknown-spend",
     );
   if (reasoningTransport(config) === "chat") {
     const { finish_reason, message } = chatReply.parse(data).choices[0];
@@ -322,6 +329,7 @@ export async function readProvider(
         true,
         usage,
         finish_reason,
+          "provider-length",
       );
     if (
       finish_reason != null &&
@@ -356,6 +364,7 @@ export async function readProvider(
       true,
       usage,
       header.status,
+      header.status==="incomplete"?"provider-incomplete":"provider-protocol",
     );
   const { output } = responsesReply.parse(data);
   const content: string[] = [];

@@ -118,7 +118,7 @@ export function viewEvidence(reader: Reader) {
       studyId,
       path,
       combo || hand ? seat : undefined,
-      true,
+      true, false, undefined, seat,
     );
     const rootPotBb = node.metricFacts.quality.rootPotBb;
     const line: string[] = node.ledgerFacts?.history.map(step=>
@@ -174,8 +174,8 @@ export function viewEvidence(reader: Reader) {
       metricFacts: node.metricFacts,
       ledgerFacts: node.ledgerFacts,
       comboMetricFacts: row ? comboMetricsEvidence(node, seat, row, node.lockReference.encoding) : undefined,
-      cardFacts: row ? comboCardFacts(node, seat, row) : undefined,
-      handCardFacts: hand && !combo && report ? classCardFacts(node, seat, hand, report.rows) : undefined,
+      cardFacts: row ? comboCardFacts(node, seat, row, node.valueStatus) : undefined,
+      handCardFacts: hand && !combo && report ? classCardFacts(node, seat, hand, report.rows, node.valueStatus) : undefined,
       hand: hand && !combo ? (report?.classes[hand] ?? null) : undefined,
     };
     return { facts, node };

@@ -10,6 +10,7 @@ import {
 } from "./combo-strategy";
 import { comboKey, type handComboDetails } from "./workbench-data";
 import s from "./HuComboCards.module.css";
+import { formatJointShare, rawJointShare, localResidualNoticeBb, type ReachPresentation } from "./effective-reach";
 
 export function HuComboCards({
   items,
@@ -19,6 +20,7 @@ export function HuComboCards({
   preflop,
   strategyOnly,
   onInspect,
+  reachPresentation, showRawReach=false,
 }: {
   items: ReturnType<typeof handComboDetails>;
   selectedCombo?: string;
@@ -27,14 +29,23 @@ export function HuComboCards({
   preflop: boolean;
   strategyOnly: boolean;
   onInspect: (combo: string) => void;
+  reachPresentation?: ReachPresentation; showRawReach?: boolean;
 }) {
   const selectedKey = selectedCombo ? comboKey(selectedCombo) : undefined;
   const hasEv = !preflop && !strategyOnly;
   return (
     <div className={s.cards} aria-label={studyText("handCombinations")} data-count={items.length}>
       {items.map(({ combo, row, blocked, reachable, reason }) => {
+        const status=reachPresentation?.rows.get(comboKey(combo));
+        const hidden=status?.status==="effective-zero"&&!showRawReach;
+        const share=formatJointShare(row?.conditionalProbability,getProductLocale());
+        const explanation=hidden||status?.status==="effective-zero"?studyText("effectiveZeroExplanation"):
+          status?.status==="low-reach"?studyText("lowReachExplanation"):
+          status?.status==="unknown"?studyText("unverifiedReachExplanation"):undefined;
+        const tooltip=[row&&studyText("jointShareExact")+rawJointShare(row.conditionalProbability),explanation,
+          !hidden&&status?.residualBb!=null&&status.residualBb>localResidualNoticeBb?studyText("localPolicyResidual",formatNodeEv(status.residualBb))+" · "+studyText("localPolicyResidualExplanation"):undefined].filter(Boolean).join(" · ");
         const entries =
-          reachable && row && !reason
+          reachable && row && !reason && !hidden
             ? comboStrategyEntries(row, actions, sizeContext, getProductLocale())
             : [];
         const content = (
@@ -43,7 +54,7 @@ export function HuComboCards({
               <ComboCards combo={combo} />
               {row && reachable && (
                 <span className={s.badge}>
-                  {hasEv ? (
+                  {hidden ? studyText("effectiveZeroReach") : hasEv ? (
                     <>
                       <span className={s.evLabel}>EV </span>
                       <b>{formatNodeEv(row.evBb)}</b>
@@ -57,18 +68,20 @@ export function HuComboCards({
             <span
               className={s.metrics}
               title={
-                reachable ? studyText("thisComboSConditionalShareAtTheNode") : (reason ? studyTerm(reason) : undefined)
+                reachable ? tooltip : (reason ? studyTerm(reason) : undefined)
               }
             >
               {reachable ? (
                 <>
-                  <span>{studyText("nodeShare")}{formatNodePercent(row?.conditionalProbability)}
+                  <span>{studyText("nodeShare")}{" "}{share}
                   </span>
-                  {!preflop && (
+                  {!preflop && !hidden && (
                     <span className={s.equity}>
                       EQ <b>{formatNodePercent(row?.equity)}</b>
                     </span>
                   )}
+                  {status?.status==="low-reach" && <span className={s.reachLabel}>{studyText("lowReachEvidence")}</span>}
+                  {status?.status==="unknown" && <span className={s.reachLabel}>{studyText("unverifiedJointReach")}</span>}
                 </>
               ) : (
                 reason && studyTerm(reason)
@@ -147,12 +160,13 @@ export function HuComboCards({
             key={combo}
             data-blocked={blocked}
             data-available={reachable === true}
+            data-effective-reach={status?.status} data-effective-muted={hidden||undefined}
           >
             {row && reachable ? (
               <button
                 type="button"
                 className={s.surface}
-                aria-label={studyText("focus0", combo)}
+                aria-label={studyText("focus0", combo)+(hidden?" · "+studyText("effectiveZeroReach"):"")} title={tooltip||undefined}
                 aria-pressed={comboKey(combo) === selectedKey}
                 onClick={() => onInspect(combo)}
               >

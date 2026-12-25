@@ -1,3 +1,4 @@
+import {useProductLocale} from "../../i18n/product-locale";
 import { createPortal } from "react-dom";
 import {
   useEffect,
@@ -15,7 +16,7 @@ import { ArchiveWorkspace } from "./ArchiveWorkspace";
 import { useLocation } from "react-router-dom";
 import { useProductAppearance } from "../../app/product-appearance";
 import type { Display } from "./agent-client";
-import type { Presentation } from "./presentation";
+import {matchesProofFocus,type ActualPresentation,type Presentation} from "./presentation";
 import s from "./RealAnalysisPage.module.css";
 
 const reply = z.discriminatedUnion("ok", [
@@ -25,6 +26,7 @@ const reply = z.discriminatedUnion("ok", [
 
 export function ResearchFrame({ children }: { children: ReactNode }) {
   const { coral, night } = useProductAppearance();
+  const {locale}=useProductLocale();
   const route = useLocation();
   const [originalIssue, setOriginalIssue] = useState<FocusIssue>("choose");
   const [shownIssue, setShownIssue] = useState<FocusIssue>("choose");
@@ -35,8 +37,14 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   const [sharing, share] = useState(false);
   const [notice, say] = useState("");
   const current = useRef(focus);
+  const lastRendered=useRef<{id:string;actual:ActualPresentation}|null>(null);
+  const [,bumpProof]=useState(0);
+  function clearProof(id?:string){
+    if(lastRendered.current&&(!id||lastRendered.current.id===id)){lastRendered.current=null;bumpProof(v=>v+1);}
+  }
   useLayoutEffect(() => {
     current.current = focus;
+    if(lastRendered.current&&!matchesProofFocus(focus,lastRendered.current.actual))clearProof();
   }, [focus]);
   useEffect(() => {
     if (!sharing) return;
@@ -107,32 +115,41 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
   // The embedded view is local to this tab, independent of external grants.
   const pending = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
-    show(undefined);
+    show(undefined);clearProof();
     return () => pending.current?.();
   }, [route.key]);
   const display: Display = {
     current: () => current.current,
+    renderedProof: id=>{
+      const r=lastRendered.current;
+      return r?.id===id&&matchesProofFocus(current.current,r.actual)?r.actual:null;
+    },
     show(command, signal) {
       return new Promise((resolve) => {
         if (signal.aborted || pending.current) {
           resolve(null);
           return;
         }
+        clearProof();
+        const retained:Presentation={...command,invalidateProof:()=>clearProof(command.id)};
         const fail = () => finish("failed");
         const timer = window.setTimeout(fail, 15500);
-        function finish(status: "shown" | "failed") {
+        function finish(status: "shown" | "failed",proof?:ActualPresentation) {
           if (pending.current !== fail) return;
           pending.current = null;
           clearTimeout(timer);
           signal.removeEventListener("abort", fail);
-          const actual = status === "shown" ? current.current : null;
-          show(actual ? command : undefined);
+          const f=status==="shown"?current.current:null;
+          const proven=!!proof&&!!command.proofTarget&&JSON.stringify(proof)===JSON.stringify(command.proofTarget)&&matchesProofFocus(f,proof);
+          const actual=command.proofTarget&&!proven?null:f;
+          if(proven&&actual&&proof)lastRendered.current={id:command.id,actual:proof};
+          show(actual ? retained : undefined);
           resolve(actual);
         }
         pending.current = fail;
         signal.addEventListener("abort", fail, { once: true });
         setShown(null);
-        show({ ...command, finish });
+        show({ ...retained, finish });
       });
     },
   };
@@ -151,15 +168,15 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
             presentation={screen}
             navigation={
               <div className="hu-nav-controls rl-present-controls">
-                <strong>AI 讲解</strong>
+                <strong>{locale==="en"?"AI explanation":"AI 讲解"}</strong>
                 <button
                   type="button"
                   onClick={() => {
-                    pending.current?.();
+                    pending.current?.();clearProof();
                     show(undefined);
                   }}
                 >
-                  返回原画面
+                  {locale==="en"?"Back to original view":"返回原画面"}
                 </button>
               </div>
             }

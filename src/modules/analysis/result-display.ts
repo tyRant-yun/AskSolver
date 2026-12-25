@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 // Rendering only. Do not apply the display threshold to weights, actions or solver inputs.
 type Reading = number | null | undefined;
 
@@ -18,9 +19,7 @@ export function resultEv(value: Reading, digits?: number, unit = "") {
 }
 
 export function resultFrequency(value: Reading, digits?: number) {
-  return value == null || !Number.isFinite(value)
-    ? "—"
-    : label(value * 100, digits) + "%";
+  return formatProbability(value,{digits});
 }
 
 export const formatNodePercent = (value: Reading) => resultFrequency(value, 1);

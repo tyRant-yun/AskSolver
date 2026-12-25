@@ -262,3 +262,5 @@
     }
   }
 }
+
+.reachLabel { font-size: .65rem; color: var(--study-muted,#64748b); overflow-wrap: anywhere; }

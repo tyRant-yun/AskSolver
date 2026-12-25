@@ -1,3 +1,6 @@
+import { comboKey } from "./workbench-data";
+import { type ReachPresentation } from "./effective-reach";
+import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { formatNodePercent as pct } from "./result-display";
@@ -30,7 +33,7 @@ export function ComboSlotMatrix({
   selected,
   onSelect,
   highlightAction,
-  threshold,
+  threshold, reachPresentation, showRawReach,
 }: {
   strategyHeight?: StrategyHeightView;
   rows: ResultRow[];
@@ -43,6 +46,7 @@ export function ComboSlotMatrix({
   onSelect: (hand: string, combo?: string) => void;
   highlightAction?: string;
   threshold: number;
+  reachPresentation?: ReachPresentation; showRawReach?:boolean;
 }) {
   const byCombo = useMemo(() => comboMap(rows), [rows]);
   const visible = useMemo(
@@ -79,7 +83,8 @@ export function ComboSlotMatrix({
           const legal = slots.filter(
             (slot) => slot.status !== "blocked",
           ).length;
-          const shared = sharedComboPaint(slots, threshold);
+          const mutedSlot=(combo:string)=>!showRawReach&&reachPresentation?.rows.get(comboKey(combo))?.status==="effective-zero";
+          const shared = slots.some(slot=>mutedSlot(slot.combo))?undefined:sharedComboPaint(slots, threshold);
           const boardCount = studyText("value0UnblockedCombos12", label, legal, combos.length);
           const inspectable = slots.filter(
             (slot) =>
@@ -127,7 +132,9 @@ export function ComboSlotMatrix({
                 }}
               >
                 {slots.map(({ combo, reach, allocation, status }) => {
-                  const segments =
+                  const hidden=mutedSlot(combo);
+                  const effectiveStatus=reachPresentation?.rows.get(comboKey(combo))?.status;
+                  const segments = !hidden &&
                     allocation &&
                     displayOrder.filter(({ index }) => allocation[index] > 0);
                   const paint =
@@ -139,7 +146,7 @@ export function ComboSlotMatrix({
                     displayOrder.filter(
                       ({ index }) => paint.allocation![index] > 0,
                     );
-                  const canPaint=reach!==null && reach>0 &&
+                  const canPaint=!hidden && reach!==null && reach>0 &&
                     ["strategy","no-strategy","filtered","unreachable","unknown"].includes(status);
                   const height=strategyHeight
                     ? strategyHeightFraction(strategyHeight.mode,reach,strategyHeight.comboMaximum,canPaint && status !== "filtered")
@@ -147,9 +154,10 @@ export function ComboSlotMatrix({
                   const description = [
                     cards(combo),
                     studyTerm(comboSlotStatus[status]),
+                    hidden && studyText("effectiveZeroReach"),
                     reach!==null && (!strategyHeight||strategyHeight.entry) &&
                       (studyText("ownReach") + formatEntryReach(reach)),
-                    ...(segments ?? []).map(
+                    ...(segments || []).map(
                       ({ action, index }) =>
                         `${actionLabel(action, sizeContext, getProductLocale())} ${pct(allocation![index])}`,
                     ),
@@ -161,6 +169,8 @@ export function ComboSlotMatrix({
                       key={combo}
                       data-combo-slot={combo}
                       data-slot-status={status}
+                      data-effective-reach={effectiveStatus}
+                      data-effective-muted={hidden||undefined}
                       data-own-reach={reach ?? undefined}
                       data-slot-height={strategyHeight?height:undefined}
                       title={description}
@@ -205,7 +215,7 @@ export function ComboSlotMatrix({
         title={studyText("eachSlotIsOneComboHatchingMarksBoard")}
       >
         {strategyHeight ? strategyHeight.mode==="full" ? studyText("eachSlotIsALegalComboFullHeight")
-          : studyText("eachSlotIsOneComboHeightShowsOwn")+(strategyHeight.mode==="normalized"?studyText("highest")+formatEntryReach(strategyHeight.comboMaximum)+studyText("atFullHeightValuesAreUnscaled"):studyText("value100IsFullHeight"))
+          : studyText("eachSlotIsOneComboHeightShowsOwn")+(strategyHeight.mode==="normalized"?studyText("highest")+formatEntryReach(strategyHeight.comboMaximum)+studyText("atFullHeightValuesAreUnscaled"):studyText("probabilityFullHeight",formatProbability(1)))
           : studyText("eachSlotIsOneComboHeightShowsOwn")}
       </div>
     </>

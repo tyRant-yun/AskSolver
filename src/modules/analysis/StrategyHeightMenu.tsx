@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useEffect, useId, useRef, useState } from "react";
 import {
@@ -143,7 +144,7 @@ export function StrategyHeightMenu({
             <strong>{studyTerm(names[v])}</strong>
             <small>
               {v === "range"
-                ? studyText("value100AtFullHeight")
+                ? studyText("probabilityAtFullHeight", formatProbability(1))
                 : v === "normalized"
                   ? available
                     ? formatEntryReach(maximum) + studyText("atFullHeight")

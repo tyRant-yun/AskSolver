@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import type { ProductLocale } from "../../../contracts/product-locale";
 import {
   physicalFlopKey,
@@ -37,7 +38,7 @@ export function archiveNumber(
 }
 
 export function frequency(value: number | null | undefined) {
-  return archiveNumber(value == null ? null : value * 100, "%");
+  return formatProbability(value,{allowAboveOne:true});
 }
 
 export const cardName = (card: string) =>

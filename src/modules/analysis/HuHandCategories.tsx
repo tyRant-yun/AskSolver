@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useMemo, useState, type ReactNode } from "react";
 import { classifyCombo, madeLabels, drawLabels } from "./hand-classification";
@@ -109,7 +110,7 @@ export function HuHandCategories({
                 >
                   <strong>{studyTerm(label)}</strong>
                   <span>
-                    {(share * 100).toFixed(1)}% · {combos.length}{studyText("hands2")}</span>
+                    {formatProbability(share,{digits:1})} · {combos.length}{studyText("hands2")}</span>
                 </button>
               );
             })}

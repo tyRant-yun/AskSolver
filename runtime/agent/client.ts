@@ -41,6 +41,8 @@ export const descriptions: Record<ResearchOperation, string> = {
     "Inspect a physical hand such as AsKd for seat 0 (OOP) or 1 (IP) at path [] or a descendant. A missing value is unknown.",
   "range.lineage":
     "Trace the selected physical combo, hand class or entire seat from the same archive root through its actual action and deal prefixes. Distinguish own reach, joint share, blocked, missing and decoded support; no pre-root inference.",
+  "range.analyze": "Read joint-reach weighted semantic groups at one exact physical study node and seat. Use typed allOf filters, current versus flop-origin geometry, coverage, bounded representative samples. Explicit includeValues:true requests fixed-policy values; default never evaluates. Frequencies and whole observed-range contributions use different denominators.",
+  "range.contrast": "Describe two groups at the SAME node/seat using optional same-ranks or same-ranks-and-current-made matching; own-reach and common-min are distinct. No causal claims, no missing/zero conflation; bind exact coverage and source quality.",
   "range.report":
     "Report the range for seat 0 (OOP) or 1 (IP) at the study path, e.g. [1]. Distinguish reach weights from action probabilities (0 to 1). Optional hand, e.g. 87s, returns bounded card facts for that archived class only.",
   "node.compare":

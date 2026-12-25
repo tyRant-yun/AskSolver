@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { z } from "zod";
+import { harnessVersion,harnessNodeIdentity,presentationTarget,type HarnessNodeIdentity } from "../../../contracts/research-harness";
+import type {Focus} from "./research-focus";
 import type { OfflineTurnView } from "../../../contracts/solver/offline-turn-source";
 import { comboKey } from "./workbench-data";
 import { connectAnalysis } from "./client";
@@ -31,17 +33,68 @@ export const target = z.object({
     .optional(),
   panel: z.enum(["strategy", "ev", "report"]),
   comparison: comparison.optional(),
+  proofTarget:presentationTarget.optional(),
+}).superRefine((command,ctx)=>{
+  const p=command.proofTarget;
+  if(p&&(command.study!=="study-"+p.identity.studyId||command.panel!==p.panel||
+    command.seat!==p.identity.seat||command.combo!==p.combo||p.querySha256!==undefined))
+    ctx.addIssue({code:"custom",message:"Presentation source claim does not match command"});
 });
 const response = z.object({ active: z.boolean(), command: target.nullable() });
 export type PresentationCommand = z.infer<typeof target>;
 type Result = "shown" | "failed";
 export type Presentation = PresentationCommand & {
-  finish?: (status: Result) => void;
+  /** Derived independently from the actual loaded archive, never from a model or command claim. */
+  loadedIdentity?:HarnessNodeIdentity;
+  invalidateProof?:()=>void;
+  finish?: (status: Result,actual?:z.infer<typeof presentationTarget>) => void;
 };
 
+export type ActualPresentation=z.infer<typeof presentationTarget>;
+
+// The real archived view carries physical path, manifest identity, source
+// metadata, actor/seat and evaluated/deferred capability. Derive; do not echo
+// the requested proof. Root board is actual visible board minus actual deals.
+export function loadedHarnessIdentity(view:OfflineTurnView|undefined):HarnessNodeIdentity|undefined {
+  if(view?.nonterminalEv!=="ARCHIVED"||view.player===undefined)return;
+  const study=view.study;
+  const lazy=study.profile==="fixed-policy-lazy/1";
+  if(lazy&&study.valueStatus!=="ready"&&study.valueStatus!=="deferred")return;
+  const deals=study.path.filter(x=>typeof x==="string").length;
+  return harnessNodeIdentity.safeParse({
+    version:harnessVersion,studyId:view.identity,gameId:study.gameId,contextId:study.contextId,
+    archiveKind:lazy?"policy-lossless-1":"legacy-valued",rootBoard:view.publicBoard.slice(0,view.publicBoard.length-deals),
+    board:view.publicBoard,kind:view.kind,actor:view.actor??null,seat:view.player,path:study.path,actions:study.actions,
+    scope:study.scope,encoding:study.lockReference?.encoding,
+    valueAvailability:lazy?(study.valueStatus==="ready"?"fixed-policy-ready":"deferred"):"archived-ready",
+    evaluatorSha256:lazy&&study.valueStatus==="ready"?study.evaluation?.evaluatorSha256:null,
+  }).data;
+}
+const same = (a:unknown,b:unknown)=>JSON.stringify(a)===JSON.stringify(b);
+export function matchesProofFocus(focus:Focus|null,actual:ActualPresentation) {
+  const i=actual.identity;
+  return !!focus&&focus.studyId===i.studyId&&same(focus.path,i.path)&&
+    focus.seat===i.seat&&focus.panel===actual.panel&&
+    (!actual.combo||!!focus.combo&&comboKey(focus.combo)===comboKey(actual.combo));
+}
+/** Construct a receipt only from independent loaded identity AND the panel's
+ * verified actual selection. An unsupported filter is never acknowledged. */
+export function actualPresentation(
+  requested:ActualPresentation,loaded:HarnessNodeIdentity|undefined,
+  selection: {panel:"strategy"|"ev"|"report";combo?:string}|undefined,
+):ActualPresentation|undefined {
+  if(!loaded||!selection||requested.querySha256!==undefined)return;
+  const parsed=presentationTarget.safeParse({
+    identity:loaded,panel:selection.panel,
+    ...(requested.combo!==undefined?{combo:selection.combo}:{}),
+  });
+  if(!parsed.success||requested.combo!==undefined&&parsed.data.combo===undefined||
+    !same(parsed.data,requested))return;
+  return parsed.data;
+}
 export function matchesPresentation(
   view: OfflineTurnView | undefined,
-  { study, initialPath, seat, combo, panel, comparison }: Presentation,
+  { study, initialPath, seat, combo, panel, comparison,proofTarget }: Presentation,
 ) {
   if (
     view?.nonterminalEv !== "ARCHIVED" ||
@@ -50,6 +103,7 @@ export function matchesPresentation(
     (seat !== undefined && view.player !== seat)
   )
     return false;
+  if(proofTarget&&(!same(loadedHarnessIdentity(view),proofTarget.identity)||proofTarget.querySha256!==undefined))return false;
   if (panel === "report")
     return (
       view.kind === "chance" && view.study.reports && !combo && !comparison
@@ -71,7 +125,7 @@ export function matchesPresentation(
     return false;
   if (
     panel === "ev" &&
-    (!view.study.reports ||
+    (!view.study.reports || view.study.valueStatus==="deferred" ||
       view.study.scope !== "complete-tree" ||
       view.publicBoard.length < 4)
   )
@@ -193,11 +247,15 @@ export function startPresentation(
 export function usePresentationResult(
   presentation: Presentation | undefined,
   ready: boolean | undefined,
+  selection?:{panel:"strategy"|"ev"|"report";combo?:string},
 ) {
   const finish = presentation?.finish;
+  const proof=presentation?.proofTarget;
+  const actual=proof?actualPresentation(proof,presentation?.loadedIdentity,selection):undefined;
+  const actualKey=JSON.stringify(actual);
   useEffect(() => {
     if (!finish || ready === undefined) return;
-    if (!ready) {
+    if (!ready || (proof&&!actual)) {
       finish("failed");
       return;
     }
@@ -207,7 +265,7 @@ export function usePresentationResult(
       if (!document.hidden)
         frame = requestAnimationFrame(() => {
           frame = requestAnimationFrame(() => {
-            if (!document.hidden) finish?.("shown");
+            if (!document.hidden) finish?.("shown",actual);
           });
         });
     }
@@ -217,5 +275,5 @@ export function usePresentationResult(
       cancelAnimationFrame(frame);
       document.removeEventListener("visibilitychange", visible);
     };
-  }, [finish, ready]);
+  }, [finish, ready,actualKey]);
 }

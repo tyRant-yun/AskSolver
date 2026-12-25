@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useMemo, useState, type ReactNode } from "react";
@@ -54,8 +55,8 @@ export function NodeFilterControls({
     const label = studyTerm(rawLabel);
     if (!rows) return <button key={rawLabel} type="button" aria-label={type+" "+label} aria-pressed={selected} onClick={apply}>{label}</button>;
     const data=filterPreview(facts.filter(matches).map(f=>f.row),total,actions.length);
-    const percent=data.share===null?null: data.share>0&&data.share<0.0001?"<0.01%":(100*data.share).toFixed(data.share<0.01&&data.share>0?2:1)+"%";
-    const summary=actionOrder.flatMap(({action,index})=>data.mix ? [actionLabel(action, undefined, getProductLocale())+" "+(100*data.mix[index]).toFixed(1)+"%"] : []);
+    const percent=data.share===null?null:formatProbability(data.share,{digits:1});
+    const summary=actionOrder.flatMap(({action,index})=>data.mix ? [actionLabel(action, undefined, getProductLocale())+" "+formatProbability(data.mix[index],{digits:1})] : []);
     return <button key={rawLabel} type="button" className="hu-filter-row" aria-label={type+" "+label}
       aria-pressed={selected} onClick={apply} title={[label,
         percent===null?studyText("rangeShareUnavailable"):studyText("currentNodeRangeShare")+percent,

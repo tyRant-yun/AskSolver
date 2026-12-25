@@ -80,8 +80,22 @@ function initialDockPreference() {
   }
 }
 
+function hostActionLine(line:string[],locale:string){
+  if(locale!=="en")return line.join(" → ");
+  return line.map(x=>x.replace(/^发牌 /,"Deal ").replace(/ 过牌$/," check")
+    .replace(/ 跟注$/," call").replace(/ 弃牌$/," fold")
+    .replace(/ 下注到 /," bet to ").replace(/ 加注到 /," raise to ")).join(" → ");
+}
+function hostQuality(value:string,locale:string){
+  if(locale!=="en")return value;
+  return value.replace("精度未知","Accuracy unknown").replace("训练","training")
+    .replace("存档已复核","archive verified").replace("物理复验","physically re-evaluated")
+    .replace("已达目标","target met").replace("未达目标","target not met")
+    .replace("受限误差","restricted error").replace("底池","of pot");
+}
 function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
   const { actor, combo, hand } = facts;
+  const {locale}=useProductLocale();
   const available =
     !combo?.blocked && (combo?.jointMass ?? hand?.jointMass ?? 0) > 0;
   const selected = available && actor === focus.seat;
@@ -102,7 +116,7 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
         )}
       </div>
       <div>
-        <CardText text={facts.line.join(" → ") || aiUi("根节点")} />
+        <CardText text={hostActionLine(facts.line,locale) || aiUi("根节点")} />
       </div>
       <div>
         {aiUi("查看")} {player(focus.seat)} ·{" "}
@@ -161,7 +175,7 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
         <div>{aiUi("查看席未行动，仅显示行动席的整体策略。")}</div>
       )}
       <div className="rl-tutor-muted">
-        {aiUi("本机档案 ·")} {facts.quality} {aiUi("· — 表示无可用数据")}
+        {aiUi("本机档案 ·")} {hostQuality(facts.quality,locale)} {aiUi("· — 表示无可用数据")}
       </div>
     </div>
   );
@@ -219,7 +233,7 @@ export function ResearchBubble({
   toggle,
   notice,
 }: Props) {
-  const { t } = useProductLocale();
+  const { t,locale } = useProductLocale();
   const [open, setOpen] = useState(false);
   const [settings, configure] = useState(false);
   const { appearance, selectAppearance } = useCoachAppearance();
@@ -393,7 +407,7 @@ export function ResearchBubble({
           suggestionFacts={local?.ok ? local.facts : undefined}
           active={active}
           focus={focus}
-          line={local?.ok ? local.facts.line.join(" → ") : ""}
+          line={local?.ok ? hostActionLine(local.facts.line,locale) : ""}
           board={local?.ok ? local.facts.board.map(cardName).join(" ") : ""}
           panel={focus ? (panelNames()[focus.panel] ?? focus.panel) : ""}
           config={config}

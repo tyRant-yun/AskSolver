@@ -1,3 +1,4 @@
+import { formatProbability, getProbabilityUnit } from "./probability-display";
 import { studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
 import { ScrubSlider } from "../../shared/ScrubSlider";
@@ -15,7 +16,6 @@ import {
   distributionSegments,
   summarizeRange,
   adjacentQuantile,
-  quantileLabel,
   segmentAtQuantile as atQuantile,
   type DistributionMetric,
   type RangeDistributionSeries,
@@ -260,7 +260,7 @@ export function RangeDistributionChart({
                 {item.label}
               </strong>
             ))}
-            <span>{metric === "equity" ? studyText("equity") : "EV · bb"}</span>
+            <span>{metric === "equity" ? studyText("equity").replace("%",getProbabilityUnit()) : "EV · bb"}</span>
           </div>
         )}
         {compact && (
@@ -383,7 +383,7 @@ export function RangeDistributionChart({
       <figure className={`${s.figure} study-chart-figure`}>
         {!compact && (
           <p className={s.axisTitle}>
-            {metric === "equity" ? studyText("equity3") : studyText("comboEvBb")}
+            {metric === "equity" ? studyText("equity3").replace("%",getProbabilityUnit()) : studyText("comboEvBb")}
           </p>
         )}
         {hasCurve ? (
@@ -435,7 +435,7 @@ export function RangeDistributionChart({
                     className={s.tick}
                   >
                     {metric === "equity"
-                      ? `${Math.round(value * 100)}%`
+                      ? formatProbability(value)
                       : axisLabel(value, maxY - minY)}
                   </text>
                   <text
@@ -444,7 +444,7 @@ export function RangeDistributionChart({
                     textAnchor="middle"
                     className={s.tick}
                   >
-                    {fraction * 100}%
+                    {formatProbability(fraction)}
                   </text>
                 </g>
               );
@@ -472,7 +472,7 @@ export function RangeDistributionChart({
               >
                 <rect x={-26} y={-9} width={52} height={18} rx={4} />
                 <text textAnchor="middle" y={4}>
-                  {quantileLabel(quantile)}
+                  {formatProbability(quantile/100)}
                 </text>
               </g>
             )}
@@ -580,7 +580,7 @@ export function RangeDistributionChart({
         <div className={s.inspectionTitle}>
           <label className={s.sliderLabel} htmlFor={`${id}-quantile`}>
             {compact ? studyText("rangePercentile") : studyText("inspectRangePercentile")}{" "}
-            <strong>{quantileLabel(quantile)}</strong>
+            <strong>{formatProbability(quantile/100)}</strong>
           </label>
           <button
             type="button"
@@ -604,7 +604,7 @@ export function RangeDistributionChart({
           step="any"
           value={quantile}
           disabled={!hasCurve}
-          aria-valuetext={studyText("value0RangePercentile", quantileLabel(quantile))}
+          aria-valuetext={studyText("value0RangePercentile", formatProbability(quantile/100))}
           aria-describedby={`${id}-inspection-hint`}
           onGrab={() => {
             cancelReading();
@@ -688,19 +688,19 @@ export function RangeDistributionChart({
           </button>
           <button
             type="button"
-            aria-label={compact && !expanded ? "0%" : studyText("leftmost0")}
+            aria-label={compact && !expanded ? formatProbability(0) : studyText("leftmost0").replace("0%",formatProbability(0))}
             disabled={!hasCurve}
             onClick={() => setQuantile(0)}
           >
-            {compact ? "0%" : studyText("leftmost0")}
+            {compact ? formatProbability(0) : studyText("leftmost0").replace("0%",formatProbability(0))}
           </button>
           <button
             type="button"
-            aria-label={compact && !expanded ? "100%" : studyText("rightmost100")}
+            aria-label={compact && !expanded ? formatProbability(1) : studyText("rightmost100").replace("100%",formatProbability(1))}
             disabled={!hasCurve}
             onClick={() => setQuantile(100)}
           >
-            {compact ? "100%" : studyText("rightmost100")}
+            {compact ? formatProbability(1) : studyText("rightmost100").replace("100%",formatProbability(1))}
           </button>
         </div>
         <p
@@ -768,7 +768,7 @@ export function RangeDistributionChart({
             （{series[hero.player].label}
             ）：
             {heroSegment
-              ? studyText("value0RangePercentile12", metricValue(heroSegment.value, metric), quantileLabel(heroSegment.x0 * 100), quantileLabel(heroSegment.x1 * 100))
+              ? studyText("value0RangePercentile12", metricValue(heroSegment.value, metric), formatProbability(heroSegment.x0), formatProbability(heroSegment.x1))
               : studyText("noPercentileForTheCurrentCombo")}
           </p>
         )}
