@@ -110,7 +110,7 @@ try{
  await card.scrollIntoViewIfNeeded();await page.screenshot({path:join(out,"contribution-zh.png")});
  await page.locator(".product-language-select").selectOption("en");
  await card.getByText("Node contribution",{exact:true}).first().waitFor();
- await page.locator(".hu-probability-unit").selectOption("‰");
+ await page.locator(".hu-probability-unit:visible").first().selectOption("‰");
  assert.deepEqual(await large.locator("[data-node-contribution]").allTextContents(),["89.31‰","178‰"]);
  assert.ok((await large.locator("[data-fixed-action-ev]").allTextContents()).every((x:string)=>x==="Not evaluated"));
  await card.scrollIntoViewIfNeeded();await page.screenshot({path:join(out,"contribution-en-per-mille.png")});
