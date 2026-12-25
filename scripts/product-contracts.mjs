@@ -9,6 +9,12 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "tests/solver/storage-stage-capability.test.mjs":
+      "GPU policy profile requires explicit producer, independently hashed encoder and reader pins",
+    "tests/solver/storage-target.test.ts":
+      "recovered CPU receipt only acknowledges the exact strategy, frozen hash and game",
+    "tests/solver/policy-publication-lifecycle.test.ts":
+      "fresh commit returns after visible catalog and exact archive, then removes only its own pending source",
     "tests/solver/desktop-compute-jobs.test.ts":
       "server-owned jobs survive UI reattachment; only a new runtime invalidates in-flight ownership",
     "tests/solver/resident-replay-source.test.ts":
@@ -55,6 +61,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/range-lineage.test.ts":
+      "explicitly zero own decision, zero compatible opponent, and unknown omitted row stay distinct",
     "tests/solver/agent-dev-trace.test.ts":
       "real authenticated embedded-Agent endpoint writes traces only with the explicit runtime environment flag",
     "tests/solver/research-jobs.test.ts":
@@ -81,6 +89,12 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/policy-ui-state.test.ts":
+      "root status is exact archive-bound, root-only, monotone-counted; cancelled/evicted not automatically restarted",
+    "tests/game/range-studio-production.test.ts":
+      "production split on exact generated continuing range preserves per-combo mass and atomic downstream legality",
+    "tests/game/range-studio-calibration.test.ts":
+      "continuous activation maintains exact weighted physical mass, monotonic endpoints and hand control",
     "tests/solver/notice-publication.test.ts": "ordinary Pages exact committed snapshot cannot be omitted, advanced or overwritten; explicit publication is CAS-only",
     "tests/solver/notice-http.test.ts": "actual desktop HTTP route persists signed notice reads across service restart and removes withdrawn revision",
     "tests/solver/notices.test.ts":
