@@ -150,7 +150,7 @@ const fullMeta = studyMeta.extend({
 });
 export type FullLibrary = {
   catalog: ReturnType<typeof managedStudies>;
-  host: StudyHost & { compact: true };
+  host: StudyHost & { compact: true; policyHost?:import("./policy-archive-reader.ts").PolicyHost };
   acquire: (dir: string) => () => void;
   open: (digest: string) => Promise<void>;
 };

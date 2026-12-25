@@ -137,7 +137,7 @@ export function startRuntime(
           directory,
           (dir) => studies.addGpu(dir),
           direct,
-          desktopJobs,
+          desktopJobs,true,
         )
       : undefined;
   const referenceToken = randomUUID();
@@ -512,7 +512,7 @@ export function startRuntime(
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
-          ...(direct ? {residentDirectFull:true, residentReducedSave:true,...(options.residentFlop?.storageTargets?{residentStorageTargets:options.residentFlop.storageTargets.profiles}:{})}:{}),
+          ...(direct ? {residentDirectFull:true, residentReducedSave:true,...(options.residentFlop?.storageTargets?{residentStorageTargets:options.residentFlop.storageTargets.profiles.filter(p=>p!=="policy-lossless-1"||!!(direct.host.policyHost&&options.residentFlop?.storageTargets?.gpuPolicy))}:{})}:{}),
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),

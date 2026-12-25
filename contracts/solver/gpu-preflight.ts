@@ -30,6 +30,8 @@ export type GpuPlan = {
   // Keep a rejected worker admission blocked even when sampled resources recover.
   workerCommitRejected?: true;
   targetIntent?: StorageTargetIntent;
+  nativeHostAdmission?: { phase:"preflight";plannedEncoderWorkers:number;serialFloorBytes:number;
+    physicalAvailableBytes:number;commitAvailableBytes:number;effectiveAvailableBytes:number };
 };
 
 export function gpuResourcesFit(resources: readonly GpuResource[]) {
