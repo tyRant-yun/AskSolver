@@ -89,7 +89,7 @@ class EvidenceGate(unittest.TestCase):
 
 class FieldGuard(unittest.TestCase):
     def test_wddm_graphics_contexts_at_idle_are_not_compute_evidence(self):
-        details=perf.wddm_processes("""
+        details=perf.wddm_processes(r"""
          Process ID : 11
           Type : C+G
           Name : C:\Windows\System32\dwm.exe
