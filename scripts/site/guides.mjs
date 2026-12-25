@@ -79,8 +79,8 @@ export function guide(slug, en) {
             "Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, AskSolver verifies the update on the next launch.",
           ),
           t(
-            "本版支持后续增量更新。匹配当前版本时，程序只下载变化的内容，校验签名并还原完整包。离线版首次更新可能需要完整包。增量失败后，可选择改下完整包。",
-            "This version supports future delta updates. When a match is available, AskSolver downloads only the changes, verifies the signature and rebuilds the full package. The offline edition may need a full first update. If a delta fails, you can choose the full download.",
+            "匹配上一稳定版精确基线时，程序可下载签名增量并还原完整包。离线版首次更新或无法匹配基线时可能需要完整包。完整升级后实机验收例外见本版发布说明。WebView2 出现启动故障时，使用微软官方 Evergreen 安装器修复，不要降级已有较新运行时。",
+            "When the exact preceding stable baseline matches, AskSolver can download the signed delta and reconstruct the full package. The offline edition or an unmatched baseline may need a complete download. See this release’s notes for the post-use lifecycle acceptance exception. If WebView2 cannot start, use Microsoft’s official Evergreen repair/installer rather than downgrade an existing newer runtime.",
           ),
         ],
         [

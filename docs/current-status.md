@@ -13,7 +13,7 @@
 | 官网提供的下载 | [官方发行附件](https://github.com/tyRant-yun/AskSolver/releases/latest) · [官网元数据](../scripts/site/content.mjs) | 通过实际 tag、附件及哈希确认。站点元数据不是本机安装证明 |
 | AI 研究助手 | [安装与接入](../INSTALL-AGENT.md) · [研究接口](research-agent.md) · [Skill](../skills/asksolver-research/SKILL.md) | 内置助手可配置模型密钥，外部 Agent 使用 CLI 或 MCP。开启视图共享后，可读取当前选择。Node Lock 支持可重建河牌及预算受限的翻牌/转牌 CPU 窗口 |
 | 桌面多尺度 CPU | [Compact 合同](../contracts/solver/compact-worker.json) · [控制面板](../src/modules/analysis/CompactTrial.tsx) | 翻牌、转牌、河牌起算。翻牌保存 S3，转河直接起算使用无损 current-1。默认快速保存，独立复核可选 |
-| 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。支持 Direct Full 的新 DCFR 研究默认保存 S3 Full；可选 RLP 原始策略源并在研究库生成完整研究 |
+| 桌面 GPU Beta | [Resident 合同](../contracts/solver/resident-worker.json) · [适配器](../runtime/engines/resident-adapter.ts) | 限定翻牌起点。已认证直写 producer 的新研究默认生成所选 Full / Standard / Compact S3；不支持时明确选择旧版兼容路径或 RLP |
 | 内嵌源码快照与 Bot pin | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot；不代表桌面原生 worker 或本机正在运行的版本 |
 | 当前产品源码或本机实际运行 | 产品 `origin/main`（源码）, [工作台与发行识别](workbench-baseline.md), 实际求解器握手/构建清单/运行回执 | 先确认具体构建或运行目标。仅知道合同 pin 或 Core/Bot HEAD 不足以证明本机实际使用；没有回执就记录未核实 |
 | 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
@@ -28,14 +28,14 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 早期实现、原型及已知限制见[历史状态快照](archive/pre-0.1.0/current-status.md)。旧记录仅说明当时的构建。
 
-## 2026-12-25：v0.3.8 统一候选（未发行）
+## 2026-12-25：正式发行 v0.3.8
 
-候选恢复源为 776624966b23dd7bb9f45e9eb06ebffb1cb2fe8d（Git tree f4b980b3f73aaf552063459f828a3fa96bc4fc1d）；本轮另加入 v0.3.8 版本元数据和实际回读通过的公告信任配置。Core Compact 与 Resident/Study pin 均为 d3d7830221c168f8500e548cf7599d80393da78f（Core PR #52 已合并）。发行仍为 v0.3.7；官网、README 的正式下载入口与校验值继续指向 v0.3.7；源码 INSTALL-AGENT.md 与未来包、tag 契约使用 v0.3.8（未发行时需等待，不替换正式版）。网站门禁以同一指南投影正式发行号核对安装提示。
+候选恢复源为 776624966b23dd7bb9f45e9eb06ebffb1cb2fe8d（Git tree f4b980b3f73aaf552063459f828a3fa96bc4fc1d）；本轮另加入 v0.3.8 版本元数据和实际回读通过的公告信任配置。Core Compact 与 Resident/Study pin 均为 d3d7830221c168f8500e548cf7599d80393da78f（Core PR #52 已合并）。正式发行 [v0.3.8](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.8) 对应产品提交 `cdb242afcd98b069e495c4cc2d45e72b315a0638`、官方 Node.js 24.24.0 LTS 与更新序列 16；公开全部八个附件的 SHA-256 与待发布制品一致。签名、上一稳定版差分重构、源码门禁、14 项工作台 UI 检查及测试编译的 Windows 原生启动已验证。独立 Windows Sandbox 无法初始化旧正式版的 WebView2；因此该版正式 EXE 全量/增量升级后使用及两次冷启动未完成，在维护者明确批准的一次性例外下发行，不视为完整实机门禁通过。
 
 - 保存链路：已认证 GPU producer 的 Full / Standard / Compact 默认直接生成所选 S3 档；CPU 已认证 8/16 位训练表默认原生宽度冻结；显式旧版转换及 RLP 仍保留。后处理无需默认重复独立 FP64 / BR 审计。实际新机 CPU compact 构建和 resident Study/GPU host-only storage-capabilities 握手已通过；不等价于六路径原生保存或宽树性能验收。
 - 结果显示：低 reach/条件动作投影是显示层行为，底层策略、求解和归档不更改；相对着色保留绝对值和未知状态。
 - AI：有界可调预算、最终回答恢复及上下文投影，配套压缩控制栏与输入交互；提供契约和实际 UI 门禁，不将模拟 Provider 结果宣称为真实模型质量。
-- 公告：独立 RSA 公钥与 updater 公钥分离，空 generation 1 已由官方 Pages 发布（[gh-pages commit](https://github.com/tyRant-yun/AskSolver/commit/afe95ea760e74e4473c4c30b7dd68237036fc450)，deployment 8841771570）。正式 URL 与不可变部署 tip 实际读回完全一致；认证 payload SHA-256 为 ffc95ea44124dee011c7bf3fa609d8aca945d5e2ebae94bbcc9bbfa2d9e2d6c8；active pin 门禁通过，有效期至 2027-01-01T10:38:47Z。当前正式客户端 v0.3.7 不具备此功能，候选尚要完成真实渲染和正式发布门禁，不能称为已发行能力。
+- 公告：独立 RSA 公钥与 updater 公钥分离，空 generation 1 已由官方 Pages 发布（[gh-pages commit](https://github.com/tyRant-yun/AskSolver/commit/afe95ea760e74e4473c4c30b7dd68237036fc450)，deployment 8841771570）。正式 URL 与不可变部署 tip 实际读回完全一致；认证 payload SHA-256 为 ffc95ea44124dee011c7bf3fa609d8aca945d5e2ebae94bbcc9bbfa2d9e2d6c8；active pin 门禁通过，有效期至 2027-01-01T10:38:47Z。v0.3.8 已内置公告信任配置，旧 v0.3.7 客户端不具备此功能。公告数据与发行产物分别取证。
 
 详细设计、约束与证据参见 [存档验收设计](design/storage-six-path-acceptance.md)、[硬件及原生求解器更新](desktop-solver-upgrades.md)、[Agent 运行预算](design/agent-runtime-budget.md)、[公告中心](notice-center.md)；实际签名安装/升级/重启、相关真实 UI/Native 和运行时字段证据必须绑定本轮合并后的精确源码。
 
@@ -53,4 +53,4 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 ### 求解器与档案
 
-正式 v0.3.7 的 CPU、共享 Study 与主线 GPU 使用已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`。本轮未发布的存储候选源码 pin 为 `d3d7830221c168f8500e548cf7599d80393da78f`，共享 Study 源摘要 `f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce`（107 个跟踪源文件）。此 pin 修复了 CPU valued Full/Standard/Compact 归档来源哈希未写入 manifest 的问题，来源绑定必须在原子发布前通过；实际旧候选的 Windows Full 失败记录仍有效，修复候选须重新验收。传统兼容 Worker 仍按组件锁独立绑定。候选的 direct storage 能力必须经过真实 stage 的已认证 CPU/GPU producer probe、exact manifest 和运行校验后才能出现；不能从源码存在或旧 directFull 标志推断。未发布候选的工作台在已认证 producer 支持时，GPU Full/Standard/Compact 默认直接生成所选档，不先写 RLP；不支持时须明确选择旧版兼容路径或 RLP。CPU 已认证 8/16 位训练表默认原生宽度无损冻结，32 位或用户取消时使用原始 FP32 临时策略。普通新保存不默认增加独立全树 FP64/BR 审计；策略优先档明确延迟值，旧档和显式 RLP 语义不迁移。本候选尚未证明 Windows 正式包的 native-GPU/CPU 六路径全量实际验收或新的宽树训练性能；未通过 [原生求解器更新说明](desktop-solver-upgrades.md) 的统一真实交付门不得发布。
+正式 v0.3.7 的 CPU、共享 Study 与主线 GPU 使用已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`。v0.3.8 存储源码 pin 为 `d3d7830221c168f8500e548cf7599d80393da78f`，共享 Study 源摘要 `f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce`（107 个跟踪源文件）。此 pin 修复了 CPU valued Full/Standard/Compact 归档来源哈希未写入 manifest 的问题，来源绑定必须在原子发布前通过；实际旧候选的 Windows Full 失败记录仍有效，修复候选须重新验收。传统兼容 Worker 仍按组件锁独立绑定。候选的 direct storage 能力必须经过真实 stage 的已认证 CPU/GPU producer probe、exact manifest 和运行校验后才能出现；不能从源码存在或旧 directFull 标志推断。v0.3.8 的工作台在已认证 producer 支持时，GPU Full/Standard/Compact 默认直接生成所选档，不先写 RLP；不支持时须明确选择旧版兼容路径或 RLP。CPU 已认证 8/16 位训练表默认原生宽度无损冻结，32 位或用户取消时使用原始 FP32 临时策略。普通新保存不默认增加独立全树 FP64/BR 审计；策略优先档明确延迟值，旧档和显式 RLP 语义不迁移。本轮仍未证明新的宽树训练性能或 Windows native-GPU/CPU 六路径全量实机验收；一般交付仍遵守 [原生求解器更新说明](desktop-solver-upgrades.md) 的统一真实交付门，上述一次性发行例外不变更通用门禁。
