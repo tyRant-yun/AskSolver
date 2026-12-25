@@ -1,6 +1,6 @@
 import { spawn, execFileSync } from "node:child_process";
-import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication } from "./policy-publication.ts";
-import { isLazyPolicyArchive, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
+import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication,authenticatePolicyImport } from "./policy-publication.ts";
+import { isLazyPolicyArchive, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   readFileSync,
@@ -377,9 +377,11 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     catalog.ensureWritable();
     const id = publication ? z.string().uuid().parse(publication.jobId) : randomUUID(),
       work = join(jobs, id),
-      temp = join(library, id + (publication || req.targetIntent ? ".rls" : ".pending"));
+      temp = join(library, id + (publication || req.targetIntent || upload ? ".rls" : ".pending"));
     const durable=!!req.targetIntent&&req.action!=="plan"&&!upload;
     let retained=req.recovery;
+    let importedTransfer:Awaited<ReturnType<typeof authenticatePolicyImport>>|undefined;
+    let uploadIdentity:ReturnType<typeof archivePublicationIdentity>|undefined;
     const originalSource=retained?.id??id;
     active = true;
     current = work;
@@ -405,15 +407,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         update({ ...state, stage: "importing" });
         await pipeline(upload, createWriteStream(temp, { flags: "wx" }));
         if (regular(temp) !== size) fail("导入文件不完整");
+        uploadIdentity=archivePublicationIdentity(temp);
       }
       let result: Event;
       if (upload && req.digest && isLazyPolicyArchive(temp, req.digest)) {
         if (!policyHost) fail("POLICY_ARCHIVE_NOT_ENABLED");
         update({ ...state, stage: "verifying" });
-        result = {stage:"saved", receipt:await verifyPolicyImport(policyHost!,{
-          archive:temp,manifestSha256:req.digest,label:req.name,
-        })};
+        const imported=await authenticatePolicyImport(policyHost!,temp,req.digest);
+        if(!uploadIdentity||JSON.stringify(uploadIdentity)!==JSON.stringify(imported.identity))fail("POLICY_PUBLICATION_BINDING");
+        importedTransfer=imported;
+        result = {stage:"saved",receipt:imported.receipt};
       } else {
+        if(upload&&productPolicyOnly)fail("POLICY_IMPORT_REQUIRED");
         const {recovery,...fields}=req;
         result = await launch({ ...fields, output: temp, work, source, pin,
           ...(durable?{freezeDir:sourceDir(originalSource)}:{}),
@@ -479,6 +484,12 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
           else throw Error("CPU_FROZEN_RELEASE_PENDING");
         }catch(error){console.warn("CPU archive saved; source cleanup deferred",error);}
         update({...state,stage:"saved",key,receipt:validated,data:publishedData(),recoverableSource:existsSync(recordPath(retained.id))});
+        return state;
+      }
+      if(importedTransfer){
+        const receipt=catalog.publishGpu(id,{...importedTransfer.receipt,jobId:id},req.name,importedTransfer.identity);
+        const key=receipt.manifestSha256;
+        update({...state,stage:"saved",key,receipt,data:publishedData()});
         return state;
       }
       if (publication) {
@@ -561,7 +572,13 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       }
       current = "";
       active = false;
-      if (!(publication||durable) || !catalog.ownsPublication(id))
+      if(upload){
+        // A pending authenticated transfer must retain its candidate. Never
+        // unlink a substituted path or an upload we did not exclusively own.
+        if(uploadIdentity&&!catalog.ownsPublication(id)){
+          try{if(JSON.stringify(archivePublicationIdentity(temp))===JSON.stringify(uploadIdentity))rmSync(temp,{force:true});}catch{/* Preserve unrecognized or already published entry. */}
+        }
+      }else if (!(publication||durable) || !catalog.ownsPublication(id))
         rmSync(temp, { force: true });
       rmSync(work, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -731,6 +748,15 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       } finally {
         reading = false;
       }
+    }
+    if(r.action==="export"){
+      if(active)fail("已有 CPU 作业在运行");
+      const host=policyHost;
+      if(!host)throw Error("POLICY_ARCHIVE_NOT_ENABLED");
+      return catalog.exportAuthenticated(studyDigest.parse(r.key),p=>{
+        if(!canAuthenticateManagedPolicyPublication(host,p.receipt))throw Error("POLICY_EXPORT_REQUIRED");
+        return authenticateManagedPolicyPublication(host,p.archive,p.receipt);
+      });
     }
     return catalog.manage(r);
   }

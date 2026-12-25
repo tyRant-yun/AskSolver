@@ -43,8 +43,32 @@ const windowReceipt=z.object({
   referenceStudyId:studyDigest,referenceGameId:studyDigest,referenceContextId:studyDigest,referenceRoot:path,referencePath:path,referencePolicy:z.literal("exact"),referenceEncoding:z.literal("raw-average-fp32"),
   referencePolicySha256:studyDigest,reportSha256:studyDigest,logicalPolicySha256:studyDigest,constraintSha256:studyDigest,lockMode:z.enum(["response","equilibrium"]),
 });
+const importedReceipt=z.object({publicationOrigin:z.literal("policy-import/1"),
+  analysisProfile:z.literal("fixed-policy-lazy/1"),mode:z.literal("compact"),
+  manifestSha256:studyDigest,gameId:studyDigest,board:z.array(z.string()),
+  nodes:z.number().int().positive(),archiveBytes:z.number().int().positive(),
+  sourceKind:z.string(),strategyEncoding:z.string(),jobId:z.uuid().optional(),
+}).passthrough();
+function imported(raw:unknown){
+  return typeof raw==="object"&&raw!==null&&"publicationOrigin" in raw;
+}
+function wire(raw:unknown){return JSON.parse(JSON.stringify(raw));}
+/** Import proves the foreign archive's strategy identity, not a local
+ * frozen-source execution/lease. Recovery must use the same actual decoder. */
+export async function authenticatePolicyImport(host:PolicyHost,archive:string,manifestSha256:string){
+  const identity=archivePublicationIdentity(archive);
+  const actual=await verifyPolicyImport(host,{archive,manifestSha256:studyDigest.parse(manifestSha256),label:"verified policy transfer"});
+  const receipt=importedReceipt.parse(wire({...actual,publicationOrigin:"policy-import/1"}));
+  if(Number(identity.size)!==receipt.archiveBytes||!isDeepStrictEqual(identity,archivePublicationIdentity(archive)))
+    throw Error("POLICY_PUBLICATION_BINDING");
+  return {receipt,identity};
+}
 export function canAuthenticateManagedPolicyPublication(host:PolicyHost|undefined,raw:unknown){
   if(!host)return false;
+  if(imported(raw)){
+    const r=importedReceipt.safeParse(raw);
+    return r.success&&(r.data.sourceKind!=="locked-river-window/1"||!!host.policyWindow);
+  }
   if(typeof raw==="object"&&raw!==null&&"sourceKind" in raw&&raw.sourceKind==="locked-river-window/1")
     return !!host.policyWindow&&windowReceipt.safeParse(raw).success;
   return frozenReceipt.safeParse(raw).success;
@@ -53,6 +77,12 @@ export function canAuthenticateManagedPolicyPublication(host:PolicyHost|undefine
  * A derived bounded river window is not a complete physical source. Never
  * dispatch it through the native frozen policy reader or legacy value decoder. */
 export async function authenticateManagedPolicyPublication(host:PolicyHost,archive:string,raw:unknown):Promise<PublicationIdentity>{
+  if(imported(raw)){
+    const {jobId,...expected}=importedReceipt.parse(raw);
+    const verified=await authenticatePolicyImport(host,archive,expected.manifestSha256);
+    if(!isDeepStrictEqual(wire(expected),wire(verified.receipt)))throw Error("POLICY_PUBLICATION_BINDING");
+    return verified.identity;
+  }
   if(typeof raw==="object"&&raw!==null&&"sourceKind" in raw&&raw.sourceKind==="locked-river-window/1"){
     if(!host.policyWindow)throw Error("POLICY_WINDOW_NOT_ENABLED");
     const r=windowReceipt.parse(raw),before=archivePublicationIdentity(archive);
