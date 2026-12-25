@@ -50,6 +50,17 @@ from Windows PowerShell to compile the actual guest helper and check the
 bounded caption geometry and native input ABI without sending host input.
 The real signed lifecycle remains the behavioral gate.
 
+Run `desktop/test-sealed-receipt-serialization.ps1` in Windows PowerShell
+before packaging. The guest takes startup trace lines through
+`[IO.File]::ReadAllLines` and reads state/fixture JSON as plain text:
+Windows PowerShell 5.1 can attach file-provider metadata to
+`Get-Content` results. Deep JSON serialization of those wrappers can
+stall even after all native lifecycle operations have finished. The
+regression roundtrips three phases and six 568-file inventories, preserving
+trace strings and all receipt fields. It does not waive the actual
+`observations.json`, `status.txt`, or verifier requirements.
+
+
 ### Block regression earlier
 
 The compact packer now rejects runtime-generated `__pycache__`, `.pyc` or `.pyo` files **before** creating anchors and again on the file list used to write the archive. It does not remove evidence or silently filter files. Leaking write paths should be corrected rather than relaxing bootstrap verification.
