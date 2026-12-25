@@ -599,7 +599,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       if (text.length > 320000) fail("请求过大");
     }
     const r = JSON.parse(text);
-    if (r.action === "capabilities") return { threads: threadLimit, ...features };
+    if (r.action === "capabilities") return { threads: threadLimit, ...features,...(productPolicyOnly?{storageTargets:features.storageTargets?.filter(x=>x==="policy-lossless-1")??[]}: {}) };
     if(r.action==="frozen-sources")return frozenList();
     if(r.action==="resume-frozen"){
       if(active)fail("已有 CPU 作业在运行");
@@ -607,7 +607,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       const retained=readFrozen(z.string().uuid().parse(r.id));
       if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
       const params=settings.parse(retained.request);
-      assertCpuJobOptions(features,params);assertTarget(params);
+      assertCpuJobOptions(features,params);assertTarget(params,true);
       void job({...params,action:"resume",recovery:retained}).catch(()=>console.warn("CPU source resume failed"));
       return state;
     }

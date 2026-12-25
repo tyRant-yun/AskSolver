@@ -61,7 +61,6 @@ import { practiceReplayUrl, practiceSeed } from "./practice-origin";
 import { PracticeOriginStrip } from "./PracticeOriginStrip";
 import {
   usesNativeFile,
-  usesPagedPath,
   hasStreetMenus,
 } from "../../../contracts/solver/model-capabilities.ts";
 import {
@@ -2211,74 +2210,6 @@ function ResearchPage() {
     queryTick,
     query,
   ]);
-  const [studyArchive, setStudyArchive] = useState<{
-    source: string;
-    message: string;
-    key?: string;
-  }>();
-  const archiveSource = JSON.stringify([
-    solution?.ref.contentHash,
-    turnPath.slice(0, turnPath.map((p) => p.kind).lastIndexOf("deal") + 1),
-  ]);
-  const studyWrite = useRef<AbortController | undefined>(undefined);
-  useEffect(() => () => studyWrite.current?.abort(), [archiveSource]);
-  useEffect(() => {
-    if (!message?.startsWith("研究档已写入")) return;
-    const timer = setTimeout(() => setMessage(""), 3000);
-    return () => clearTimeout(timer);
-  }, [message]);
-  const canArchiveCpu =
-    solution?.algorithm === "upstream-dcfr-gamma3-v1" &&
-    usesPagedPath(solution.queryModel) &&
-    !referenceOnly;
-  async function saveArchive() {
-    if (!canArchiveCpu || !solution) return;
-    const source = archiveSource;
-    const controller = new AbortController();
-    studyWrite.current = controller;
-    setStudyArchive({ source, message: "正在保存当前街及后续完整分支…" });
-    try {
-      const session = await connectAnalysis();
-      const res = await fetch("/api/analysis/cpu-study", {
-        method: "POST",
-        signal: controller.signal,
-        headers: {
-          "content-type": "application/json",
-          "x-riverline-session": session.token,
-        },
-        body: JSON.stringify({
-          solutionId: solution.ref.id,
-          contentHash: solution.ref.contentHash,
-          path: turnPath,
-        }),
-      });
-      const data = await res.json();
-      if (controller.signal.aborted) return;
-      if (!res.ok || !/^study-[a-f0-9]{64}$/.test(data.key))
-        throw Error(data.message ?? "保存研究档失败");
-      setStudyArchive({
-        source,
-        key: data.key,
-        message: "打开 " + data.format + " · " + data.nodes + " 节点",
-      });
-      setMessage("研究档已写入离线解库 · " + (data.format === "S2" ? "S2 整树" : turnPath.some(p=>p.kind==="deal") ? "S1 子树" : "S1 完整分支"));
-    } catch (e) {
-      if (controller.signal.aborted) {
-        setStudyArchive(undefined);
-        setMessage("已停止保存研究档。");
-        return;
-      }
-      setMessage(
-        "研究档保存失败，原解保留。" + (e instanceof Error ? e.message : ""),
-      );
-      setStudyArchive({
-        source,
-        message: e instanceof Error ? e.message : "保存研究档失败",
-      });
-    } finally {
-      studyWrite.current = undefined;
-    }
-  }
 
   async function backup() {
     const item = await invoke<{ ref: Ref; pages: number }>("workspace_export");
@@ -2772,15 +2703,11 @@ function ResearchPage() {
                       await pendingSave.current?.();
                       await researchQueue.current;
                     } else await saveStudy(false);
-                    if(canArchiveCpu)await saveArchive();
                   })
                 }
               >
-                {busy && studyWrite.current ? studyText("navSavingStudy") : studyText("navSaveStudy")}
+                {studyText("navSaveStudy")}
               </button>
-              {busy && studyWrite.current && (
-                <button type="button" onClick={()=>studyWrite.current?.abort()}>{studyText("navStopSaving")}</button>
-              )}
               {phase === "postflop" && !referenceOnly && (
                 <button
                   type="button"
@@ -2798,7 +2725,7 @@ function ResearchPage() {
         <>
           <StudyToolbar
             configuring={fixedEditor}
-            canArchive={canArchiveCpu}
+            canArchive={false}
             tools={fixedEditor && <div className="hu-nav-controls">
               <button onClick={() => setRecordsOpen(true)}>{studyText("navHandHistory")}</button>
               {themeSwitch}
@@ -2825,7 +2752,6 @@ function ResearchPage() {
                   await pendingSave.current?.();
                   await researchQueue.current;
                 } else await saveStudy(false);
-                if(canArchiveCpu)await saveArchive();
               })
             }
             busy={busy}
@@ -3510,12 +3436,6 @@ function ResearchPage() {
                 <div className="hu-tool-links">
                   <a href="/solver/real?new=1">新建研究</a>
                   <UpdateActions />
-                  {canArchiveCpu && <button type="button" disabled={busy} onClick={()=>void run(saveArchive)}>
-                    保存当前街 .rls
-                  </button>}
-                  {studyArchive?.source===archiveSource && (studyArchive.key ?
-                    <a href={"/solver/real?offlineProfile=solutions&offlineStudy="+studyArchive.key}>{studyArchive.message}</a>
-                    : <span role="status">{studyArchive.message}</span>)}
                   <button
                     type="button"
                     disabled={busy}

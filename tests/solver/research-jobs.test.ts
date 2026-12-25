@@ -569,11 +569,11 @@ test("Node Lock strategy publication unavailable is visible and denied before ow
 test("authenticated strategy producer capability, not reader presence, controls supported starting streets",()=>{
   const readOnly={solveSource:"test",host:{policyHost:{}}} as unknown as Cpu;
   assert.deepEqual(policySolveStreets(readOnly),[]);
-  const old={...readOnly,features:{storageTargets:["policy-lossless-1"]}};
+  const old={...readOnly,features:{storageTargets:["policy-lossless-1"] as const}};
   assert.deepEqual(policySolveStreets(old),["flop"]);
-  const current={...old,features:{storageTargets:["policy-lossless-1"],policyStartStreets:["flop","turn","river"]}};
+  const current={...old,features:{storageTargets:["policy-lossless-1"] as const,policyStartStreets:["flop","turn","river"] as const}};
   assert.deepEqual(policySolveStreets(current),["flop","turn","river"]);
-  const invalid={...current,features:{...current.features,storageTargets:["s3-valued-compact/1"]}};
+  const invalid={...current,features:{...current.features,storageTargets:["s3-valued-compact/1"] as const}};
   assert.deepEqual(policySolveStreets(invalid),[]);
   assert.deepEqual(policySolveStreets({...current,host:{...current.host,policyHost:undefined}}),[]);
 });

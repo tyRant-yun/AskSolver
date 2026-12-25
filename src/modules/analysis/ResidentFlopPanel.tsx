@@ -25,11 +25,9 @@ import s from "./ResidentFlopPanel.module.css";
 import {
   gpuRequest,
   residentRequest,
-  ResidentRequestError,
   residentRanges,
   type ResidentKey,
 } from "./gpu-adapter";
-import type { ReducedSaveRecovery as Recovery } from "../../../runtime/engines/resident-archive";
 
 import type { TrainingCancelReply } from "../../../runtime/engines/resident-training-cancel";
 
@@ -102,7 +100,6 @@ export function ResidentFlopPanel({
   draft,
   disabled,
   update,
-  onOpen,
   onBusy,
   reuse,
 }: {
@@ -128,7 +125,6 @@ export function ResidentFlopPanel({
     [storageReady,setStorageReady]=useState(false),
     [archiveByteAudit,setArchiveByteAudit]=useState(false),
     [nativeProfiles,setNativeProfiles]=useState<readonly import("../../../contracts/solver/storage-target").StorageProfile[]>([]),
-    [recovery,setRecovery] = useState<Recovery>(),
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
     [rounds, setRounds] = useState("64"),
@@ -196,9 +192,6 @@ export function ResidentFlopPanel({
     setDcfr(mainline);
     setMessage("");
   }
-  function open(key: ResidentKey) {
-    onOpen({ id: key.id, manifest: key.manifest });
-  }
   const otherLive=globalJobs?.jobs.some(j=>j.engine==="gpu"&&j.status==="running");
   const preflightLimit=preflightSeconds??(source?"180":"30");
   const storage = productGpuStorage({ready:storageReady,dcfr,profiles:nativeProfiles,byteAudit:archiveByteAudit});
@@ -222,7 +215,6 @@ export function ResidentFlopPanel({
   async function submit(op: "plan" | "solve") {
     if (runBlocked) return;
     setBusy(true);
-    setRecovery(undefined);
     setCancel(undefined);
     setPreflightFailure(false);
     const controller=op==="plan"?new AbortController():undefined;
@@ -247,7 +239,7 @@ export function ResidentFlopPanel({
         };
         update({ stage: "preflight", rounds: 0, limit: Number(rounds) });
         requestComputeRefresh();
-        const result = await residentRequest<ResidentKey | { study: string } | Recovery>(
+        const result = await residentRequest<{ study: string }>(
           {
             op,
             request,
@@ -258,14 +250,8 @@ export function ResidentFlopPanel({
         );
         requestComputeRefresh();
         if(!alive.current) return;
-        if ("study" in result && !("status" in result && result.status === "registered-open-failed")) location.assign(url(result.study));
-        else if ("status" in result) {
-          setRecovery(result);
-          setPlanned(""); // Retry the saved strategy, not the original solve.
-          setMessage(result.status === "registered-open-failed" ? setupLabel("研究档已入库，但首次打开失败。") :
-            setupLabel("GPU 训练已完成，原始 RLP 已保留。") + (result.reason === "disk" ? setupLabel("磁盘或库空间不足。") :
-              result.reason === "binding" ? setupLabel("转存的来源校验未通过。") : setupLabel("整树转存或登记未完成。")));
-        } else open(result);
+        if(!result.study||!/^[a-f0-9]{64}$/.test(result.study))throw Error("GPU 未返回已登记的完整策略档，请检查研究库；不会启动旧值档转存。");
+        location.assign(url(result.study));
       }
     } catch (error) {
       requestComputeRefresh();
@@ -288,27 +274,7 @@ export function ResidentFlopPanel({
       setCancel({id, pending:false, note:error instanceof Error ? error.message : setupLabel("取消请求未确认，可重试。")});
     }
   }
-  async function retrySaved(r:Recovery) {
-    if (busy || disabled) return;
-    if (r.status === "registered-open-failed") {location.assign(url(r.study)); return;}
-    setBusy(true);
-    setMessage(setupLabel("正在从已保留的 RLP 转存，无需重新求解…"));
-    try {
-      const started=performance.now();
-      const saved=await residentRequest<{study:string}>({op:"archive", ...r.source, storageMode:r.mode},
-        state=>setRunning({started,state}));
-      requestComputeRefresh();
-      if(alive.current) location.assign(url(saved.study));
-    } catch (error) {
-      requestComputeRefresh();
-      if(!alive.current)return;
-      // The manual archive API also distinguishes registration from first open.
-      setMessage(error instanceof Error ? error.message : setupLabel("转存未完成，原始策略仍在研究库。"));
-      if (error instanceof ResidentRequestError && error.code === "CUDA_FULL_SAVED") setRecovery(undefined);
-    } finally {setRunning(undefined);setBusy(false);}
-  }
   useEffect(() => {
-    setRecovery(undefined);
     setMessage("");
     setPreflightFailure(false);
     setPlan(undefined);
@@ -481,12 +447,6 @@ export function ResidentFlopPanel({
           {setupDiagnostic(message)}
         </strong>
       )}
-      {recovery && <div className={s.actions}>
-        <button disabled={controlsBusy} onClick={() => void retrySaved(recovery)}>
-          {recovery.status === "registered-open-failed" ? setupLabel("打开已保存研究") : setupLabel("从原始策略重试转存")}
-        </button>
-        <small>{setupLabel("原策略 ")}{recovery.source.manifest.slice(0,12)}{setupLabel(" · 也可从研究库恢复")}</small>
-      </div>}
       {running && (
         <ResidentProgressPanel {...running} directFull={directFull} />
       )}

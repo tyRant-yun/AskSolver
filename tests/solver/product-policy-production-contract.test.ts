@@ -2,6 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
+import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import { startRuntime } from "../../runtime/server.ts";
 import { tmpdir } from "node:os";
 import { productCpuStorage,productGpuStorage } from "../../src/modules/analysis/storage-selection.ts";
 import { automaticallyReadValues } from "../../src/modules/analysis/archive-query.ts";
@@ -38,6 +41,21 @@ test("actual native argument builder uses dedicated policy producer; desktop gua
  const target=nativeTarget(install(cap),frozen,intent);assert(target.flags.includes("--direct-policy-study"));assert(!target.flags.includes("--direct-study"));assert(nativeTarget(install(cap),frozen,{...intent,profile:"s3-valued-compact/1"}).flags.includes("--direct-study"));
  const dir=mkdtempSync(join(tmpdir(),"policy-product-guard-"));const api=residentApi(install(cap),dir,undefined,undefined,undefined,true);
  try{for(const op of ["plan","solve"]){await assert.rejects(api({op,request}),/CUDA_POLICY_STORAGE_REQUIRED/);await assert.rejects(api({op,request,targetIntent:{...intent,profile:"s3-valued-compact/1"}}),/CUDA_POLICY_STORAGE_REQUIRED/);}}finally{api.close();rmSync(dir,{recursive:true,force:true});}
+});
+test("actual HTTP production routes retire all legacy valued archive conversion requests before work",async()=>{
+ const dir=mkdtempSync(join(tmpdir(),"policy-production-retired-"));
+ const runtime=startRuntime({directory:dir,workspaceId:"policy-retired-http",port:0,serve:true,residentFlop:install(capBase)});
+ try{
+  await once(runtime.server,"listening");const address=runtime.server.address();assert(address&&typeof address!=="string");
+  const base="http://127.0.0.1:"+address.port;const session=await(await fetch(base+"/api/analysis/session")).json();
+  assert.equal(session.residentFlop,true);assert.notEqual(session.residentDirectFull,true);assert.notEqual(session.residentReducedSave,true);
+  const post=async(path:string,body:unknown)=>{const res=await fetch(base+path,{method:"POST",headers:{"content-type":"application/json","x-riverline-session":session.token},body:JSON.stringify(body)});return {status:res.status,body:await res.json()};};
+  const cpu=await post("/api/analysis/cpu-study",{solutionId:"legacy",contentHash:digest,path:[]});assert.equal(cpu.status,422);assert.equal(cpu.body.code,"CPU_POLICY_STORAGE_REQUIRED");
+  const id=randomUUID();for(const cmd of [{op:"archive"},{op:"archive",storageMode:"standard"},{op:"archive",storageMode:"compact"},{op:"evaluate"}]){
+    const r=await post("/api/analysis/resident-flop",{...cmd,id,manifest:digest});assert.equal(r.status,422);assert.equal(r.body.code,"CUDA_LEGACY_WRITER_RETIRED");
+  }
+  const catalog=await post("/api/analysis/resident-flop",{op:"catalog"});assert.equal(catalog.status,200);assert.deepEqual(catalog.body,[]);assert(!existsSync(join(dir,"resident-flop-v1",id)));
+ }finally{await runtime.close();rmSync(dir,{recursive:true,force:true});}
 });
 test("valued telemetry is separately validated; profile cannot pass as policy",()=>{
  const valued={...intent,profile:"s3-valued-compact/1"} as const,source={format:"asksolver-frozen-policy-source/1",backend:"gpu",encoding:"research-gpu-packed-native/1",inputSha256:digest,topologySha256:digest,gameId:digest,sourceCommit:mainlineWorkerSource,buildSha256:digest,algorithm:dcfr,rounds:4,publicNodes:100,scope:"complete-tree",qualityBasis:"not-evaluated",sourceQualitySha256:digest,artifactSha256:digest,artifactBytes:100,logicalPolicyBytes:120,policySha256:null,mappingSha256:digest,trainingLayoutSha256:digest,precisionSha256:digest};

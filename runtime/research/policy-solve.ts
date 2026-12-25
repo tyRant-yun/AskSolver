@@ -2,21 +2,14 @@ import type { Cpu } from "./observe.ts";
 import { policySolvePlan } from "../../contracts/research-solve.ts";
 import type { SolvePlan } from "../../contracts/research-solve.ts";
 import { problem } from "./observe.ts";
+import { policyStartSupported } from "../../contracts/solver/storage-target.ts";
 
 type Street = "flop" | "turn" | "river";
-type StorageCapabilities = {
-  storageTargets?: readonly string[];
-  policyStartStreets?: readonly string[];
-};
 /** Only capabilities returned by the authenticated compactTrial manifest are
  * accepted. A reader alone (including a legacy/import host) is not a producer. */
 export function policySolveStreets(cpu?: Cpu): Street[] {
   if(!cpu?.solveSource||!cpu.host.policyHost) return [];
-  const features=(cpu as Cpu & {features?:Readonly<StorageCapabilities>}).features;
-  if(!features?.storageTargets?.includes("policy-lossless-1")) return [];
-  // Previous authenticated policy capability was flop-only.
-  const supplied=features.policyStartStreets??["flop"];
-  return (["flop","turn","river"] as const).filter(x=>supplied.includes(x));
+  return (["flop","turn","river"] as const).filter(street=>policyStartSupported(cpu.features?.storageTargets,cpu.features?.policyStartStreets,street));
 }
 export function policySolveStreet(plan: Pick<SolvePlan,"board">): Street {
   return plan.board.length===3?"flop":plan.board.length===4?"turn":"river";

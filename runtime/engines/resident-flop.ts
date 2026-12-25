@@ -1309,12 +1309,13 @@ async function nativeRecoveries(install:Installation,lib:FullLibrary){
   }));
   return items.filter(x=>x&&x.kind!=="unavailable");
 }
-async function recoverNative(install:Installation,lib:FullLibrary,id:string,send?:ProgressSink){
+async function recoverNative(install:Installation,lib:FullLibrary,id:string,send?:ProgressSink,policyOnly=false){
   await verifyInstall(install,true);
   lib.catalog.ensureWritable();
   const info=await nativeRecoveryInfo(install,lib,id),{context,job}=info;
   const mode=nativeMode.parse(storageTargetExpectation(context.intent.profile,"gpu","flop").mode);
   const policy=context.intent.profile==="policy-lossless-1";
+  if(policyOnly&&!policy)throw Error("CUDA_LEGACY_WRITER_RETIRED");
   if(policy&&(!lib.host.policyHost||!install.storageTargets?.gpuPolicy))throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
   let result=info.result,lease:z.infer<typeof nativeLease>|undefined;
   let sourceIdentity:PublicationIdentity|undefined;
@@ -1407,6 +1408,9 @@ export function residentApi(install: Installation, workspace: string, registerSt
     planSignal?: AbortSignal,
   ) => {
     const cmd = command.parse(raw);
+    // The compatibility decoder and old experiments remain available, but
+    // production must not generate a new valued archive from an old RLP.
+    if(productPolicyOnly&&(cmd.op==="archive"||cmd.op==="evaluate"))throw Error("CUDA_LEGACY_WRITER_RETIRED");
     if (cmd.op === "cancel-training") {
       const reply=training.cancel(cmd.jobId);
       if(reply.status==="requested")desktopJobs?.progress(cmd.jobId,{cancelRequested:true,canCancel:false});
@@ -1436,7 +1440,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
       return value;
     }
     try {
-      if(cmd.op==="native-recover"){if(!library)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");return await recoverNative(install,library,cmd.id,send);}
+      if(cmd.op==="native-recover"){if(!library)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");return await recoverNative(install,library,cmd.id,send,productPolicyOnly);}
       if (cmd.op === "plan" || cmd.op === "solve") {
         if(productPolicyOnly&&(cmd.targetIntent?.profile!=="policy-lossless-1"||cmd.targetIntent.qualityAudit))throw Error("CUDA_POLICY_STORAGE_REQUIRED");
         const current =
@@ -1806,7 +1810,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
         if(reason==="CUDA_FULL_SAVED"&&key)desktopJobs.finish(desktopJobId,{status:"saved",reason:"registered-open-failed",output:{kind:"study",key}});
         else if(cmd.op==="archive"||cmd.op==="evaluate")desktopJobs.finish(desktopJobId,{status:"recovery",reason,output:{kind:"gpu",id:cmd.id,manifest:cmd.manifest}});
         else desktopJobs.finish(desktopJobId,{status:reason==="CUDA_CANCELLED"?"cancelled":
-          ["CUDA_FULL_SAVED","CUDA_FULL_RECOVERY_READY","CUDA_FULL_POLICY_RETAINED","CUDA_RLP_PENDING"].includes(reason)?"recovery":"failed",reason});
+          ["CUDA_FULL_SAVED","CUDA_FULL_RECOVERY_READY","CUDA_FULL_POLICY_RETAINED","CUDA_RLP_PENDING","CUDA_NATIVE_SOURCE_RETAINED"].includes(reason)?"recovery":"failed",reason});
       }
       throw error;
     } finally {

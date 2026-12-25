@@ -66,6 +66,8 @@ export async function residentRequest<T>(
 }
 export const residentJobDiagnostic=(code:string)=>failures[code]??code;
 const failures: Record<string, string> = {
+  CUDA_POLICY_STORAGE_REQUIRED: "新求解必须保存完整策略；请更新求解器。",
+  CUDA_LEGACY_WRITER_RETIRED: "旧值档转存已退役。原策略和已存研究仍保留，不会覆盖或删除。",
   CUDA_STORAGE_TARGET_UNAVAILABLE: "直接保存能力未验证，请检查求解器版本。",
   CUDA_STORAGE_TARGET_BINDING: "研究档来源校验失败，未登记有效研究。",
   CUDA_NATIVE_SOURCE_RETAINED: "直接保存未完成，原生冻结策略已保留，可从研究库恢复，无需重新训练。",

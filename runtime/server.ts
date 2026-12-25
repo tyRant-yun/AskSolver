@@ -512,7 +512,7 @@ export function startRuntime(
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
-          ...(direct ? {residentDirectFull:true, residentReducedSave:true,...(options.residentFlop?.storageTargets?{residentStorageTargets:options.residentFlop.storageTargets.profiles.filter(p=>p!=="policy-lossless-1"||!!(direct.host.policyHost&&options.residentFlop?.storageTargets?.gpuPolicy))}:{})}:{}),
+          ...(direct&&options.residentFlop?.storageTargets?{residentStorageTargets:options.residentFlop.storageTargets.profiles.filter(p=>p==="policy-lossless-1"&&!!(direct.host.policyHost&&options.residentFlop?.storageTargets?.gpuPolicy))}:{}),
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),
@@ -643,17 +643,9 @@ export function startRuntime(
         return;
       }
       if (req.url === "/api/analysis/cpu-study" && !tools && !isReference) {
-        const stop = new AbortController();
-        res.once("close", () => stop.abort());
-        try {
-          respond(200, await service.real.saveCpuStudy(body, stop.signal));
-        } catch (error) {
-          const message =
-            error instanceof Error && /^[\u4e00-\u9fff]/.test(error.message)
-              ? error.message
-              : "无法保存完整研究档，请检查可用空间和求解状态。";
-          respond(422, { message });
-        }
+        // Legacy CPU study conversion wrote valued S1/S2. New durable work
+        // must pass the authenticated strategy-only producer, not this route.
+        respond(422,{code:"CPU_POLICY_STORAGE_REQUIRED",message:"旧值档写入已退役，只支持新完整策略存档。原文件不会删除。"});
         return;
       }
 
