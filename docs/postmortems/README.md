@@ -1,0 +1,39 @@
+# 工程事故复盘与知识索引
+
+工程事故应是一份可追溯、可验证的因果记录，而非聊天摘要或第二套需求管理。这里是 AskSolver Product、Core、Bot 三仓的**跨仓事故目录**；各仓原有设计、基准、原始证据继续归各自所有者维护。
+
+## 已有基础与本次补足
+
+从 [文档导航](../README.md)、[版本证据](../current-status.md)、[能力台账](../capability-delivery-ledger.md)、[交付门禁](../product-delivery.md) 和 [Core 工程复盘](https://github.com/tyRant-yun/AskSolver-Core/blob/a121a3870497edadcb0fb5a92d520e75e0ddff5e/benchmarks/ENGINEERING-LESSONS.zh-CN.md) 可以找到旧决策与实测，但之前没有一个可检索的跨层事故索引。Bot 的历史接受证据同样保存在 [Bot 归档](https://github.com/tyRant-yun/AskSolver-Bot/blob/aa5f908da810a3f52d7c60ed773a7be8b246fd06/docs/archive/README.md) 中。本目录只补充事故的证据链、失效边界、修复与取舍，不迁移或删除原文。
+
+## 事故索引
+
+| ID / 日期 | 领域与事故 | 状态 |
+| --- | --- | --- |
+| PM-001 / 12-13 | [交付状态错判、旧分支修复未入主产品](2026-12-13-delivery-identity.md) | 已有交付约束；历史功能需按实际版本对账 |
+| PM-002 / 12-24–25 | [运行生成 Python 缓存触发安全降级](2026-12-24-sealed-cache.md) | 修复与回归约束已合入；各次发行验收独立 |
+| PM-003 / 12-25 | [英文布局与真实渲染门禁失效](2026-12-25-locale-layout.md) | 局部修复与真实验收；不能泛称全页无问题 |
+| PM-004 / 12-24 | [CPU/GPU 最小下注契约分歧](2026-12-24-gamespec-minimum.md) | 最小额已统一；全下拓扑仍有区别 |
+| PM-005 / 12-25 | [CPU Compact 存档等待 688 秒](2026-12-25-cpu-valued-save.md) | 已观察；优化方案待正式同源对照 |
+| PM-006 / 12-25 | [GPU RLP 中转及档案来源/校验契约](2026-12-25-storage-pipeline.md) | 已合入受能力约束直写；大树与恢复仍需证据 |
+| PM-007 / 12-25 | [GPU OOM 测量信息在新路径丢失](2026-12-25-gpu-admission.md) | PR #153 已合入；尚未进入 v0.3.8 标签 |
+| PM-008 / 12-24–25 | [AI 上下文、节点证据与失败恢复](2026-12-25-agent-evidence.md) | 多项契约修复；现场 partial、lineage、授权 scope、token 投影仍待处理 |
+| PM-009 / 12-25 | [发行运行时漂移与 Windows Sandbox WebView2 例外](2026-12-25-release-exception.md) | v0.3.8 已公开，一次性例外仍待实机补证 |
+| PM-010 / 12-25 | [低到达率导致显示误导](2026-12-25-low-reach-display.md) | 已有显示层约束；求解精度与新 UI 设计仍独立 |
+| PM-011 / 12-25 | [旧值档案的河牌选择延迟与发牌报告混入导航](2026-12-25-river-read-latency.md) | 实机只读观察；读取分层和轻量菜单待实现 |
+
+[现有证据与缺口检查](INVENTORY.md) · [新增事故最小模板](TEMPLATE.md)
+
+## 事故、决策、实验三类记录
+
+- **事故**：已经观察到的错误、回归、性能尾部或验证失败。写明日期、影响、真实构建/输入身份、触发、因果证据及未验证项；严重级别为团队风险判断，不以用户数、停机时长猜测。
+- **决策（ADR）**：选择与放弃某实现、适用条件、权衡及改判触发条件。原文件保留在 [设计目录](../design/) 或所属源仓；本目录建立关联，不另抄一份。提案即使听起来正确也不等于修复。
+- **实验**：固定输入与对照、指标单位、环境和版本、结果及反例，保留在研究/benchmark 所属位置。小样本、源级集成、实际安装、公开发行和宽树性能是不同证据。
+
+发生重大事故后写一篇短记录即可。相关行为变更在已有 PR 模板的 Know Why / Know How 内引用对应 ID，说明复用旧约束或为什么改变；验收时仅运行其影响范围内的回归。事故文档不是新的全局发布门禁，不引入自动化模型调用，也不让脚本通过“写了报告”替代真实验收。后续发现新证据直接在对应事故追加日期与版本，不删除历史失败。固定已知公开源链接使用完整 commit；现行合同用仓内相对链接。所有可发布材料去除私人范围、牌谱、设备标识、路径、凭据、私有日志及会话。
+
+## 参考的实际工程做法
+
+已查阅 [Alma 的 postmortem 目录](https://github.com/yetone/alma/tree/a7b54450f43acb132a8b7310040d3aa297b41b3a/postmortem)、[索引](https://github.com/yetone/alma/blob/a7b54450f43acb132a8b7310040d3aa297b41b3a/postmortem/README.md)，代表性记录包括 [线程切换数据泄漏](https://github.com/yetone/alma/blob/a7b54450f43acb132a8b7310040d3aa297b41b3a/postmortem/003-thread-switching-data-leakage.md) 与 [Chat 流和重试问题](https://github.com/yetone/alma/blob/a7b54450f43acb132a8b7310040d3aa297b41b3a/postmortem/004-chat-streaming-retry.md)。其事故描述、影响、时间线、代码定位和预防措施值得借鉴；也可查看其 [发布前检查](https://github.com/yetone/alma/blob/a7b54450f43acb132a8b7310040d3aa297b41b3a/.github/workflows/postmortem-check.yml) 和 [发布后生成](https://github.com/yetone/alma/blob/a7b54450f43acb132a8b7310040d3aa297b41b3a/.github/workflows/postmortem-generate.yml) 工作流。前者是手动触发检查、是否失败阻断为输入选项；不能把这当作我们或其仓所有发布都必过的证明。后者由 tag 或手动触发，自动产生报告并非人工事实核证。Alma 的文件还出现重复编号，因此本仓索引使用稳定 PM ID 与日期主题文件名，避免仅凭编号或全量 fix commit 自动总结。
+
+本目录首轮核查基线：Product `96c39fd0dec48e4cc24e010fb399e6de8892be65`、Core `a121a3870497edadcb0fb5a92d520e75e0ddff5e`、Bot `aa5f908da810a3f52d7c60ed773a7be8b246fd06`（正式 v0.3.8 标签仍是另一个已核验提交）。报告不代表这些主线在未来不再变化。

@@ -29,6 +29,6 @@
 
 ## 我要找决策或历史证据
 
-[开发工作入口](development-plan.md) · [任务记录分类索引](task-packs/README.md) · [设计与决策](design/solver-product-decisions-2026-12-09.md) · [原型](prototypes/) · [历史归档](archive/README.md) · [旧版能力与限制](archive/pre-0.1.0/current-status.md) · [旧版计划](archive/pre-0.1.0/development-plan.md)
+[事故复盘与工程知识](postmortems/README.md) · [开发工作入口](development-plan.md) · [任务记录分类索引](task-packs/README.md) · [设计与决策](design/solver-product-decisions-2026-12-09.md) · [原型](prototypes/) · [历史归档](archive/README.md) · [旧版能力与限制](archive/pre-0.1.0/current-status.md) · [旧版计划](archive/pre-0.1.0/development-plan.md)
 
 日期、平台、产品提交和引擎提交决定一份报告能说明什么。下载版功能以相应 Release 为准，源码行为以目标提交和对应测试为准。
