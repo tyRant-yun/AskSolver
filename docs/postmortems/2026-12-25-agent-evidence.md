@@ -30,4 +30,13 @@ Agent 读数引用实际 study/node/actor/path/单位；typed view ACK 要由真
 - **防复发提案（未实施）：** 持久化结构化 partial reason code（例：证据覆盖缺失、预算耗尽、provider 不完整、失败/取消、未知）及安全计数，默认可诊断、不保存原始牌局或模型私有状态；不能确认原因时保留 unknown。将行动线归因按真实语义意图识别，并在回答具体前街动作导致组合消失/变化时要求真实 prior-street lineage coverage；缺档、超预算或未授权则明确缺证，不强制每个普通策略问答额外读历史。选择可观测的最低附加成本，而不是一律增加工具调用。
 - **最小复归：** 使用独立合成语义变体（中英文、line、口语）及真实多轮路径，验证该类问题必有 lineage 证据或明确缺证；不要求模型编造前街。单独注入正常 provider stop、真正预算耗尽与无 trace 的 partial，核对理由码及同会话恢复。实际 provider 与产品 UI 仍需受控验收，此案尚未修复。
 
+## 追加现场：第二轮对话的授权范围与 token 放大（2026-12-25）
+
+第二轮实际匿名诊断记录：6 次模型请求累计 100.932s，累计 358,972 input tokens / 21,724 output tokens，达到语义调用预算 12/12；`range.analyze` 两次被拒，`view.current` 一次记录 16.356s。累计 token 不是单次上下文窗口占用或账单金额，单次工具耗时也不等于模型延迟。没有记录用户原问题、牌面、范围、模型原回答或私有路径。第一轮 provider stop 未耗尽的 partial 与第二轮实际耗尽语义预算是两个不同场景，不混为一例。
+
+该结果表明当前问句的研究授权 scope 与上下文证据投影仍需审查：有实际拒绝与高 token 累计，但尚未独立证实两次拒绝分别在哪一个权限/身份检查分支，也未量化各 prompt/history/tool result 的 token 贡献。对 `view.current` 的单次 16.356s 记录须拆分定位、复用、读取与序列化再判断根因。**当前问句授权 scope 与 token 投影尚未修复。** 已存在的 [运行预算合同](../design/agent-runtime-budget.md)、[证据投影](https://github.com/tyRant-yun/AskSolver/blob/96c39fd0dec48e4cc24e010fb399e6de8892be65/runtime/research/evidence-projection.ts) 与 [会话执行](https://github.com/tyRant-yun/AskSolver/blob/96c39fd0dec48e4cc24e010fb399e6de8892be65/runtime/research/embedded.ts) 是接下来分析的起点，不是本问题的已验证修复。
+
+- **预防提案（未实施）：** 以当前用户问题和当前证据节点明确最小必要分析 scope；允许合法已授权分析，不通过广泛放开 scope 绕过拒绝。区分拒绝原因码和用户侧可说明限制；对确定性、多次重复的权限拒绝避免继续发送相同工具请求。按请求记录上下文来源分项 token（初始系统提示、对话投影、工具结果、必要保留证据），重复证据使用身份引用与有界精确投影而非整段重送；保证不遗漏用户要求的 prior-street coverage、必要组合/单位和身份引用，不用删除有效证据换低 token。模型请求、工具等待、服务读取与渲染耗时分别记录。
+- **回归验收（未实施）：** 对具有合法当前 scope 与必须拒绝 scope 的两组真实合成研究请求做多轮对照；验证不越权、无重复无效调用、正确证据覆盖及明确部分答案。在同一模型/推理/固定任务条件下分请求比较输入、输出 token、拒绝数、工具/模型 wall 与最终事实正确性；不得声称某一 token 数就是目标上限或现在已有节省比例。
+
 [索引](README.md)
