@@ -418,6 +418,15 @@ export function isLazyPolicyArchive(file:string,digest:string) {
   }finally{closeSync(fd);}
 }
 
+/** An RLP conversion preserves its checkpoint metadata, not a convergence proof. */
+export function policyImportSourceQuality(sourceKind:z.infer<typeof metaSchema>["sourceKind"],
+  sourceQuality:z.infer<typeof metaSchema>["sourceQuality"]){
+  if(sourceKind==="resident-policy/1")return {source:"GPU",rounds:sourceQuality.rounds};
+  return {source:"CPU",scoreSource:sourceQuality.scoreSource,halfCbb:sourceQuality.halfCbb,
+    targetMet:sourceQuality.targetMet,targetCbb:sourceQuality.targetCbb,solverTargetMet:sourceQuality.solverTargetMet,
+    stop:sourceQuality.stop,rounds:sourceQuality.rounds};
+}
+
 export async function verifyPolicyImport(host:PolicyHost,entry:Entry){
   const reader=await PolicyArchiveReader.open(host,entry,600_000);
   try{
@@ -427,8 +436,6 @@ export async function verifyPolicyImport(host:PolicyHost,entry:Entry){
       gameId:meta.gameId,board:meta.game.board,pot:Math.round(meta.game.potBb*100),nodes:meta.provenance.nodes,analysisProfile:profile,
       sourceManifestSha256:meta.provenance.sourceManifestSha256,
       strategyEncoding:meta.strategyEncoding,sourceKind:meta.sourceKind,qualityBasis:meta.qualityBasis,
-      sourceQuality:meta.sourceQuality,source:meta.sourceKind==="resident-policy/1"?"GPU":"CPU",
-      scoreSource:meta.sourceQuality.scoreSource,halfCbb:meta.sourceQuality.halfCbb,
-      targetMet:meta.sourceQuality.targetMet,targetCbb:meta.sourceQuality.targetCbb,solverTargetMet:meta.sourceQuality.solverTargetMet,rounds:meta.sourceQuality.rounds};
+      sourceQuality:meta.sourceQuality,...policyImportSourceQuality(meta.sourceKind,meta.sourceQuality)};
   }finally{await reader.close();}
 }

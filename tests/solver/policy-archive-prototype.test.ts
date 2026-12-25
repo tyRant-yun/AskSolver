@@ -10,7 +10,7 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { performance } from "node:perf_hooks";
-import { PolicyArchiveReader } from "../../runtime/engines/policy-archive-reader.ts";
+import { PolicyArchiveReader, policyImportSourceQuality } from "../../runtime/engines/policy-archive-reader.ts";
 import { StudyReader } from "../../runtime/engines/offline-study-reader.ts";
 
 const hostRoot = process.env.POLICY_QA_CORE;
@@ -140,3 +140,14 @@ test(
     assert.ok(metrics.evaluation.evaluatorSha256);
   },
 );
+
+test("policy imports preserve CPU stop reasons but never elevate GPU checkpoint metadata to assessed quality",async()=>{
+  const {workbenchQuality}=await import("../../contracts/study-quality.ts");
+  const claims={scoreSource:"training" as const,halfCbb:79,targetCbb:0.5,targetMet:false,stop:"rounds",rounds:100};
+  assert.deepEqual(workbenchQuality({pot:500,...policyImportSourceQuality("cpu-physical-average/2",claims)},5),{
+    state:"unmet",actualPct:15.8,targetPct:0.1,basis:"training",stop:"rounds",
+  });
+  const checkpoint={...claims,quality:"not-evaluated" as const,checkpointHalfPct:0.2};
+  assert.deepEqual(policyImportSourceQuality("resident-policy/1",checkpoint),{source:"GPU",rounds:100});
+  assert.deepEqual(workbenchQuality({pot:500,...policyImportSourceQuality("resident-policy/1",checkpoint)},5),{state:"unknown"});
+});
