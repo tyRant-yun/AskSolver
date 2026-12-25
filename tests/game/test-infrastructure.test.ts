@@ -25,7 +25,7 @@ test("browser inventory covers current SNG/review and explicitly retained legacy
   assertJourneyInventory();
   const normal = journeyPlan([]),
     all = journeyPlan(["--suite=all"]);
-  for (const name of ["sng", "reference-repair", "real-solver"])
+  for (const name of ["sng", "reference-repair", "real-solver", "range-studio-production", "policy-value-ui", "policy-value-actual-route", "policy-window-ux"])
     assert(normal.files.includes(name));
   assert(!normal.files.includes("teaching"));
   assert(all.files.includes("teaching"));

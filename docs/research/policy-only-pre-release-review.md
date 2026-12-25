@@ -15,7 +15,7 @@
 | Product `bb3582cb0b4ba425d4a17cc53fa6e10ebdbe3fcc`, tree `fe2191d55194b818554b48ab641c3985018b8ea7` | TS；17/17实际公开小NodeLock/CLI/MCP/恢复、审批及边界 | 非正式Windows安装握手；未证明其他待合入 lane 的联合状态 |
 | AI Phase1 `5732ca0a02849ce3a51b0c04485b7cfe4afc610e`, tree `c04a80844495480935a1d75ad3fbe0f67a037b5c`（base 64490b4） | 作者确认120/120相关测试；公开同源 Policy/Full、小 native host、Product HTTP 与 loopback scripted provider；同物理节点 EV/actionEV、策略-only无授权值读取拒绝、AI 超时不取消 UI | EQ 此轮为同源 Full oracle 测试适配而非新 Core EQ；无付费模型或真实用户问答；未见联合分支 |
 | 后台/按需值 Core `90183a07fa778b4d246a3b1a624a9ee191d28fe2` | 作者确认真 native small14/14；Product未提交阶段3公开87,967节点3/5 policy/full HTTP1/1，根49/49，UI/AI共享worker访问 | 未提交 Product 状态只作独立观察，不作精确候选通过；不存在已证实整树后台物化，更无正式 package pin |
- 
+
 ### 联合候选追加证据（仍未发布）
 
 | 精确候选 | 真实执行 | 不能冒称 |
