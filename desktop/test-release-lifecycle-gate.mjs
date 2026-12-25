@@ -83,3 +83,27 @@ test('publication refuses missing, tampered, stale and incomplete after-use rece
  assert.throws(()=>execFileSync(process.execPath,[cli,'public.pem','15','assets','v0.3.7','old','v0.3.6','history','field.json','standard.exe'],{stdio:'pipe'}),/LIFECYCLE_DIR/);
  }finally{rmSync(root,{recursive:true,force:true});}
 });
+
+test('reduced transport still requires the exact same native evidence and cannot be selected by a receipt',()=>{
+ const root=mkdtempSync(join(tmpdir(),'asksolver-ui-lifecycle-'));
+ try{
+  const candidate={...f,releaseTier:{tier:'UI_PATCH',reason:'reviewed style bytes unchanged'}};
+  const mode='delta',folder=join(root,mode,'results');mkdirSync(folder,{recursive:true});
+  const row=fixture(mode);row.case=expectedCase(candidate,nonce);
+  const artifacts={...nativeImages,'status.txt':'PASS','observations.json':JSON.stringify(row),'accept.log':log(mode),'practice-before-action.png':png(1),'practice-after-action.png':png(2)};
+  for(const [n,b] of Object.entries(artifacts))writeFileSync(join(folder,n),b);
+  const files={...row.inputHashes,'AskSolver-0.3.6-win-x64-offline.exe':f.oldOfflineSha256,'guest.ps1':scriptHashes()['test-sealed-practice-guest.ps1'],'test-sealed-practice-click.mjs':scriptHashes()['test-sealed-practice-click.mjs'],'stage.exe':h,'lifecycle.json':h};
+  for(const n of ['UpdateStore.cs','UpdateDelta.cs','test-sealed-practice-stage.cs'])files[n]=scriptHashes()[n];
+  const manifest=JSON.stringify(Object.entries(files).map(([file,sha256])=>({file,bytes:1,sha256})));writeFileSync(join(root,mode,'host-files.json'),manifest);
+  const run={mode,hostManifestSha256:hash(manifest),artifacts:Object.fromEntries(Object.entries(artifacts).map(([n,b])=>[n,hash(b)]))};
+  const receipt={schema:1,nonce,assets:publicFacts(candidate),scripts:scriptHashes(),runs:[run]};
+  const path=join(root,'lifecycle-receipt.json');writeFileSync(path,JSON.stringify(receipt));
+  const result=verifyLifecycleEvidence(candidate,root);assert.deepEqual(result.afterUse,['delta']);assert.deepEqual(result.notRequired,['full']);
+  assert.throws(()=>verifyLifecycleEvidence({...candidate,releaseTier:{tier:'FULL',reason:'protected byte drift'}},root),/binding/);
+  assert.throws(()=>verifyLifecycleEvidence(f,root),/binding/);
+  const changed=structuredClone(row);changed.phases[2].inventory.closed.extras.push('extra.pyc');
+  const body=JSON.stringify(changed);writeFileSync(join(folder,'observations.json'),body);
+  const r=structuredClone(receipt);r.runs[0].artifacts['observations.json']=hash(body);writeFileSync(path,JSON.stringify(r));
+  assert.throws(()=>verifyLifecycleEvidence(candidate,root),/unknown installed file/);
+ }finally{rmSync(root,{recursive:true,force:true});}
+});

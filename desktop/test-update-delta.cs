@@ -107,6 +107,27 @@ internal static partial class IndependentCpuBootstrap {
         Environment.SetEnvironmentVariable("RIVERLINE_EMBEDDED_SHA256",DesktopPayloadPin.Sha256);
         string old=Prepare(Host,null);
         if(args[1]=="negative") {Negative(ticket);return;}
+        if(args[1]=="webview-active") {
+            UpdateStage.Apply(Target,Delta,Fetch);
+            int probeCount=0,activeCount=0,embeddedCount=0,reports=0;
+            int dependencyCode=WebViewStartupReport.ExitCode("runtime-registered-unavailable");
+            LaunchCurrent(Host,(exe,probe)=>{
+                if(probe) {probeCount++;return 0;}
+                if(exe!=old) {activeCount++;return dependencyCode;}
+                embeddedCount++;return 0;
+            },(code,path)=>{reports++;});
+            var recovered=UpdateStore.Load();
+            Require(probeCount==1 && activeCount==1 && embeddedCount==1 && reports==0 &&
+                recovered.Active==null && recovered.Pending==null && recovered.Highest==Target.Serial && recovered.Recovered && Environment.ExitCode==0);
+            string reportedPath=null;
+            LaunchCurrent(Host,(exe,probe)=>{
+                Require(!probe && exe==old);embeddedCount++;return dependencyCode;
+            },(code,path)=>{Require(code==dependencyCode && embeddedCount==2);reportedPath=path;reports++;});
+            Require(reports==1 && reportedPath==Path.Combine(home,"last-start.txt") && Environment.ExitCode==dependencyCode);
+            Environment.ExitCode=0; // test runner success, not simulated child success
+            Console.WriteLine("PASS WebView dependency: active nonzero rolls back without dialog; terminal embedded failure reports once after exit.");
+            return;
+        }
         if(args[1]=="active") {
             // A v1 launcher may have an active signed ZIP but no embedded cache.
             var active=UpdateTicket.Parse(File.ReadAllText(Path.Combine(

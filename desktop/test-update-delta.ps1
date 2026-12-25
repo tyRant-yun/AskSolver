@@ -1,6 +1,6 @@
 # PowerShell 7 / Windows. Optional paired clean stages contain payload + BuildPin.cs.
 # Keys, versions and user data are disposable, never a release or live installation.
-param([string]$BeforeStage,[string]$AfterStage,[ValidateRange(0,1000)][int]$Mbps=0,[switch]$LargeFixture)
+param([string]$BeforeStage,[string]$AfterStage,[ValidateRange(0,1000)][int]$Mbps=0,[switch]$LargeFixture,[switch]$WebViewRecoveryOnly)
 $ErrorActionPreference='Stop'
 if ([bool]$BeforeStage -ne [bool]$AfterStage) {throw 'Provide both stages or neither'}
 if ($BeforeStage -and $LargeFixture) {throw 'LargeFixture requires synthetic stages'}
@@ -85,7 +85,7 @@ try {
     "$PSScriptRoot\StartupCover.cs","$PSScriptRoot\IndependentCpuBootstrap.cs","$PSScriptRoot\test-update-delta.cs")
   Invoke-Checked $csc ($common+$testArgs+@($store,$delta))
   $probe=if($BeforeStage){'probe'}else{'fixture'}
-  foreach($mode in 'negative','active','full','delta') {
+  foreach($mode in $(if($WebViewRecoveryOnly){ @('negative','webview-active') }else{ @('negative','active','full','delta','webview-active') })) {
     $env:RIVERLINE_UPDATE_TEST_HOME=Join-Path $test $mode
     Invoke-Checked $runner @("$test/release2",$mode,($Mbps*1000000),$probe)
   }
