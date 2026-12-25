@@ -25,6 +25,7 @@ import { domainModelInstructions } from "./domain-assumptions.ts";
 import { presentationInstructions } from "./agent-presentation.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import { lineagePrefetch } from "./range-lineage.ts";
+import {lineAttributionIntent,lineAttributionPlan,lineAttributionReceipt,lineAttributionMissingText,attributionGuidance} from "./line-attribution.ts";
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
@@ -418,6 +419,60 @@ export async function runAgent(
     const { studyId, path, seat, combo } = parsed.data;
     return JSON.stringify([studyId, path, seat, combo.match(/../g)?.sort()]);
   };
+  const lineRequired = !!q.focus && !q.selection && !q.resultJobId && lineAttributionIntent(q.question);
+  const linePlan = lineAttributionPlan(q, evidence);
+  const lineReceipts = new Map<number, ReturnType<typeof lineAttributionReceipt>>();
+  let lineMoved = false, lineRetried = false;
+  const lineMissing = (): string[] => {
+    if (!lineRequired) return [];
+    if (lineMoved || !linePlan) return ["LINEAGE_SCOPE_UNVERIFIED"];
+    return [...new Set(linePlan.queries.map(x => lineReceipts.get(x.seat)?.code ??
+      (lineReceipts.has(x.seat) ? undefined : "LINEAGE_READ_BUDGET"))
+      .filter((code): code is string => !!code))];
+  };
+  const linePayload = () => lineRequired ? {
+    kind: "both-seat-line-attribution", complete: lineMissing().length === 0,
+    missing: lineMissing(), guidance: attributionGuidance,
+    identity: lineMoved ? undefined : linePlan?.identity,
+    ...(lineMoved ? {} : { seats: [...lineReceipts.values()].flatMap(v => v.data ? [{
+      seat: v.data.seat, studyId: v.data.studyId, gameId: v.data.gameId, path: v.data.path,
+      status: v.data.status, rootStreet: v.data.rootStreet, scope: v.data.scope,
+      steps: v.data.steps.map(s => ({ path: s.path, board: s.board, incoming: s.incoming,
+        rangeJointMass: s.rangeJointMass, coverage: s.observedRangeCoverage, equity: s.rangeEquity,
+        leadingClasses: s.leadingClasses, foldComposition: s.foldComposition })),
+      note: "Joint shares refer to compatible mass in the archived node; top classes are representative, not exhaustive.",
+    }] : []) }),
+  } : undefined;
+  async function readLine(retry = false) {
+    if (!linePlan || lineMoved) return false;
+    let attempted = false;
+    for (const input of linePlan.queries) {
+      const old = lineReceipts.get(input.seat);
+      // No repeated successful proof or permanent missing archive capability.
+      if (old && (!retry || !old.retry)) continue;
+      authorize?.(); signal.throwIfAborted();
+      if (budget.reason() || !budget.countSemantic()) continue;
+      attempted = true;
+      const result = await execute("range.lineage", input);
+      authorize?.(); signal.throwIfAborted();
+      const checked = lineAttributionReceipt(linePlan, input, result);
+      lineReceipts.set(input.seat, checked);
+      if (checked.data) budget.verified("range.lineage");
+    }
+    return attempted;
+  }
+  function noteLineMissing() {
+    const missing = lineMissing();
+    if (missing.length) {
+      for (const code of missing) { budget.noteMissing(code); lifecycle?.noteMissing(code); }
+      budget.markIncomplete();
+    }
+    return missing;
+  }
+  function boundedLineFallback(why: Parameters<TurnBudget["fallback"]>[0]) {
+    const text = budget.fallback(why), limit = lineAttributionMissingText(q.uiLocale, noteLineMissing());
+    return limit ? limit + "\n\n" + text : text;
+  }
   let activeRequest: ReturnType<TurnLatency["beginProvider"]> | undefined;
   let activeToolEnd: ReturnType<TurnLatency["begin"]> | undefined;
   let devTrace: AgentDevTurn | undefined;
@@ -436,6 +491,7 @@ export async function runAgent(
     const endpoint = providerEndpoint(effectiveConfig);
     signal.throwIfAborted();
     if (knowledge.clarification) return knowledge.clarification;
+    if(lineRequired)await readLine();
     const endKnowledge = latency?.begin("knowledge");
     try {
       await knowledge.prefetch(async (name, input) => {
@@ -480,7 +536,7 @@ export async function runAgent(
           prefetched = projection;
       }
     }
-    const lineageInput = lineagePrefetch(q, evidence);
+    const lineageInput = lineRequired?undefined:lineagePrefetch(q, evidence);
     let lineage: ResearchReply | undefined;
     let lineageProjection:unknown;
     if (lineageInput && !budget.reason()) {
@@ -518,13 +574,14 @@ export async function runAgent(
       content: JSON.stringify({
         ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
+        ...(lineRequired?{lineAttribution:linePayload()}:{}),
         question: q.question,
         selection: q.selection,
         ...(intentPayload?{researchIntent:intentPayload}:{}),
         ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
         ...(catalog.notice?{toolCatalog:catalog.notice}:{}),
         ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-        evidence: catalog.mode==="verified-group-coach"?compactCoachView(project(evidence)):project(evidence),
+        evidence: catalog.mode==="verified-group-coach"||linePlan?compactCoachView(project(evidence)):project(evidence),
         ...(prefetched ? { prefetchedComparison: prefetched } : {}),
         localTheory: knowledge.payload(),
         ...(knowledge.optedOut
@@ -541,14 +598,15 @@ export async function runAgent(
       budget.startSynthesis(why);
       messages.splice(1,messages.length-1,{
         role:"user",content:JSON.stringify({
-          question:q.question,selection:q.selection,evidence:project(evidence),
+          question:q.question,selection:q.selection,evidence:lineMoved?{note:"The current position changed; no prior line evidence is authorized as current."}:project(evidence),
           // The previous user's visible subject is context, never a numeric
           // fact. Recovery must not lose it when dropping broken provider turns.
           priorUserQuestions:priorUserContext(q),
           ...(intentPayload?{researchIntent:intentPayload}:{}),
           ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
           ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:lifecycle?.missing ?? [],
+          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:[...new Set([...(lifecycle?.missing??[]),...lineMissing()])],
+          ...(lineRequired?{lineAttribution:linePayload()}:{}),
           localTheory:knowledge.payload(),
           instruction:"Answer once, directly, with concise public reasoning and a visible conclusion. No tools, no new actions, no invented numbers. Use only verified public evidence for this node. If evidence is unavailable, give qualified general theory or ask a focused clarification; never present unverified numbers, comparisons or execution as facts. Distinguish unavailable from zero.",
         }),
@@ -576,7 +634,7 @@ export async function runAgent(
         });
       }
       const policy = budget.begin(budget.synthesis);
-      if (!policy) return budget.fallback(limit ?? "time-limit");
+      if (!policy) return boundedLineFallback(limit ?? "time-limit");
       let body: string;
       // Freeze the outbound schema set and omissions for this entire reply,
       // not the mutable future catalog. Mid-batch discovery cannot authorize a
@@ -723,7 +781,7 @@ export async function runAgent(
       }catch(error){
         const kind=deadline.aborted?"provider-network-unknown-spend":error instanceof AgentError?error.failure:"provider-protocol";
         budget.finish(error instanceof AgentError?error.usage:undefined);
-        budget.providerFinish(signal.aborted?"cancelled":kind==="provider-length"?"length":kind==="provider-incomplete"?"incomplete":kind==="provider-network-unknown-spend"?"network":"protocol");
+        budget.providerFinish(signal.aborted?"cancelled":kind==="provider-length"?"length":kind==="provider-incomplete"?"incomplete":kind==="provider-network-unknown-spend"?"network":"protocol",error instanceof AgentError?error.providerStop:undefined);
         providerPending=false;
         if(previousDraft)draft("");
         if(!deadline.aborted&&oneShot(kind)){
@@ -774,11 +832,11 @@ export async function runAgent(
           ? JSON.stringify(message).includes(key)
           : JSON.stringify(message).includes("Bearer " + key))
       ) {
-        budget.providerFinish("protocol");
+        budget.providerFinish("protocol",message.providerStop);
         throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
       }
       const batch = message.tool_calls;
-      budget.providerFinish(batch?.length?"tool_calls":!message.content?.trim()||!hasVisibleAnswer(message.content)?"empty":message.providerStop==="completed"?"completed":message.providerStop==="stop"?"stop":"other");
+      budget.providerFinish(batch?.length?"tool_calls":!message.content?.trim()||!hasVisibleAnswer(message.content)?"empty":message.providerStop==="completed"?"completed":message.providerStop==="stop"?"stop":"other",message.providerStop);
       if ((budget.synthesis || q.resultJobId) && batch?.length) {
         for (const call of batch) {
           record(t=>({event:"tool-disposition",round:traceRound,callId:t.sanitize.text(call.id),status:"not-executed",reason:"final-or-review-tools-forbidden"}));
@@ -790,14 +848,20 @@ export async function runAgent(
           });
         }
         lifecycle?.markFailure("provider-protocol");
-        return budget.fallback("provider-incomplete");
+        return boundedLineFallback("provider-incomplete");
       }
       if (!batch?.length) {
         const answer = message.content?.trim();
         if (!answer || !hasVisibleAnswer(answer)){
           if(oneShot("provider-empty"))continue;
           lifecycle?.markFailure("provider-empty");
-          return budget.fallback("provider-incomplete");
+          return boundedLineFallback("provider-incomplete");
+        }
+        if(lineRequired&&lineMissing().length&&!lineRetried&&!budget.synthesis){
+          lineRetried=true;
+          const attempted=await readLine(true);
+          // One bounded local recovery followed by at most one fresh, tools-free final response.
+          if((attempted||lineMoved)&&budget.canSynthesize()&&freshFinal("answer"))continue;
         }
         const readParts = parts.size > 0,
           readCombo = reads.size > 0;
@@ -835,12 +899,13 @@ export async function runAgent(
         }
         const fullAnswer=wantsDisplay && readCombo && !displayed
           ? "本轮未确认展示目标手牌。\n" + answer : answer;
-        return knowledge.disclose(fullAnswer,()=>budget.markIncomplete("public-text-limit"));
+        const lineLimit=lineAttributionMissingText(q.uiLocale,noteLineMissing());
+        return knowledge.disclose(lineLimit?lineLimit+"\n\n"+fullAnswer:fullAnswer,()=>budget.markIncomplete("public-text-limit"));
       }
       if(!budget.countToolRound()){
         lifecycle?.markFailure("budget");
         if(budget.canSynthesize()&&freshFinal("tool-round-limit"))continue;
-        return budget.fallback("tool-round-limit");
+        return boundedLineFallback("tool-round-limit");
       }
       let newEvidence = false;
       const successfulReadKeys: string[] = [];
@@ -859,7 +924,7 @@ export async function runAgent(
           });
         }
         lifecycle?.markFailure("provider-protocol");
-        return budget.fallback("provider-incomplete");
+        return boundedLineFallback("provider-incomplete");
       }
       for (const call of batch) callIdsSeen.add(call.id);
       messages.push(...continueModel(effectiveConfig, message));
@@ -973,6 +1038,9 @@ export async function runAgent(
         if (!result.ok && !primaryExecuted && !reused)
           rejected(traceOperation(call.function.name), started, result);
         if (localTheoryCall && !knowledge.optedOut) knowledge.collect(result);
+        if(linePlan&&primary==="range.lineage"){
+          try{const query=operations["range.lineage"].parse(JSON.parse(call.function.arguments));if(query.target.kind==="range"&&query.studyId===linePlan.identity.studyId&&JSON.stringify(query.path)===JSON.stringify(linePlan.identity.path)){const checked=lineAttributionReceipt(linePlan,query,result);if(!lineReceipts.has(query.seat)||!checked.code)lineReceipts.set(query.seat,checked);}}catch{/* the ordinary tool already rejects malformed arguments */}
+        }
         if (result.ok) {
           const name = call.function.name;
           if (name === "combo_inspect" || name === "combo_contributions") {
@@ -990,6 +1058,7 @@ export async function runAgent(
               .safeParse(result.data);
             shownKey = shown.success ? identity(shown.data.evidence) : "";
             shownPanel = shown.success ? shown.data.panel : "";
+            if(linePlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==linePlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(linePlan.identity.path))lineMoved=true;}
           }
         }
         activeToolEnd?.(result.ok ? "ok" : "error");
@@ -1057,7 +1126,7 @@ export async function runAgent(
     budget.finish(error instanceof AgentError ? error.usage : undefined);
     if (signal.aborted) throw Error("已停止本次提问。");
     if (budget.synthesis || explored || budget.hasVerified)
-      return budget.fallback(
+      return boundedLineFallback(
         error instanceof AgentError && error.incomplete
           ? "provider-incomplete"
           : "provider-error",
@@ -1065,6 +1134,7 @@ export async function runAgent(
     if (error instanceof AgentError) throw error;
     throw Error("模型超时、连接失败或返回格式异常，请检查网络和工具调用支持。");
   } finally {
+    if(!signal.aborted)noteLineMissing();
     lifecycle?.setBudget(budget.receipt());
     const infra=projectionBudget.snapshot();
     latency?.recordInfra(infra);

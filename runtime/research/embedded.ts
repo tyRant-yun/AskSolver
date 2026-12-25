@@ -239,7 +239,10 @@ export function embeddedAgent(
     lifecycle?.setBudget(budget.receipt());
     let layoutDecision: ResearchTrace["layoutDecision"];
     let endFinalize: ReturnType<typeof latency.begin> | undefined;
+    const failedReads=new Map<string,string>();
     const snapshot = () => {
+      if(budget.receipt().status==="partial")for(const code of failedReads.values())budget.noteMissing(code);
+      for(const code of lifecycle?.missing??[])budget.noteMissing(code);
       endFinalize?.();
       lifecycle?.setBudget(budget.receipt());
       return {
@@ -877,6 +880,7 @@ export function embeddedAgent(
           };
         }
       }
+      if(readOperations.has(name)){const key=name+hash(input);if(result.ok)failedReads.delete(key);else if(failedReads.size<32)failedReads.set(key,result.code);}
       if (name === "theory.lookup" || name === "theory.search")
         knowledge.collect(result);
       const revision = references.some(
@@ -1055,7 +1059,7 @@ export function embeddedAgent(
             budget.traceOmitted();
           // Discovery negotiation is recorded as a non-executed call, not a
           // permanent evidence gap. Actual requested proof still gates coverage.
-          if(denied.code!=="TOOL_CATALOG_EXPANDED") lifecycle?.noteMissing(denied.code);
+          if(denied.code!=="TOOL_CATALOG_EXPANDED"){lifecycle?.noteMissing(denied.code);if(failedReads.size<32)failedReads.set("denied:"+operation,denied.code);}
         },
         activity,
         (text) =>
@@ -1088,10 +1092,12 @@ export function embeddedAgent(
       if(researchSubject.kind==="resolved"){
         if(!subjectVerified){
           lifecycle?.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+          budget.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
           if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
           budget.markIncomplete();
         }else if(subjectIncomplete){
           lifecycle?.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
+          budget.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
           if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
           budget.markIncomplete();
         }

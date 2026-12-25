@@ -107,6 +107,7 @@ export function bindEvidence(
         (t.status === "partial" && (t.stop === null || t.steps.length > request.path.length))
       )
         throw problem("EVIDENCE_MISMATCH", "范围追溯身份不符");
+      if(t.harnessIdentity&&(t.status!=="complete"||t.harnessIdentity.studyId!==request.studyId||t.harnessIdentity.gameId!==t.gameId||t.harnessIdentity.seat!==request.seat||JSON.stringify(t.harnessIdentity.path)!==JSON.stringify(request.path)||JSON.stringify(t.harnessIdentity.board)!==JSON.stringify(t.steps.at(-1)?.board)))throw problem("EVIDENCE_MISMATCH","Lineage harness identity mismatch");
       const a = ref({ ...t, combo: t.target.kind === "combo" ? t.target.combo : undefined });
       expect(a, ref(request));
       return t.status === "partial" ? [{ ...a, path: t.steps.at(-1)!.path }] : [a];

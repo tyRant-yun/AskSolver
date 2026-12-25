@@ -99,7 +99,7 @@ export function wireBreakdown(request: unknown) {
         for(const k of ["question","selection","researchIntent"]){if(Object.hasOwn(data,k))bins.currentQuestion+=escapedValue(data[k]);}
         for(const k of ["evidence"]){if(Object.hasOwn(data,k))bins.currentEvidence+=escapedValue(data[k]);}
         for(const k of ["localTheory","knowledgePreference"]){if(Object.hasOwn(data,k))bins.localKnowledge+=escapedValue(data[k]);}
-        for(const k of ["prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
+        for(const k of ["prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence","lineAttribution"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
         for(const k of ["priorUserQuestions"]){if(Object.hasOwn(data,k))bins.visibleHistory+=escapedValue(data[k]);}
         for(const k of ["recoveredVerifiedEvidence","verified"]){if(Object.hasOwn(data,k))bins.recoveredEvidence+=escapedValue(data[k]);}
         continue;

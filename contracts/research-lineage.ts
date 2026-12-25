@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { studyCombo } from "./solver/offline-study.ts";
+import { harnessNodeIdentity } from "./research-harness.ts";
 const ranks = "AKQJT98765432";
 const hand = z
   .string()
@@ -38,11 +39,23 @@ const incoming = z.discriminatedUnion("kind", [
     actor: seat,
     action: z.string(),
     selectedJointWeightedFrequency: mass,
+    recordedRangeActionFrequency: z
+      .number()
+      .min(0)
+      .max(1)
+      .nullable()
+      .optional(),
   }),
   z.strictObject({
     kind: z.literal("opponent-action"),
     actor: seat,
     action: z.string(),
+    recordedRangeActionFrequency: z
+      .number()
+      .min(0)
+      .max(1)
+      .nullable()
+      .optional(),
   }),
   z.strictObject({ kind: z.literal("chance"), card: z.string() }),
 ]);
@@ -64,6 +77,7 @@ export const lineageResult = z.strictObject({
   referenceStudyId: studyId.optional(),
   referenceRoot: lineagePath.optional(),
   reads: z.number().int().nonnegative().max(25),
+  harnessIdentity: harnessNodeIdentity.optional(),
   positiveAtLast: z
     .array(z.strictObject({ label: z.string().max(8), jointMass: mass }))
     .max(12),
@@ -88,6 +102,36 @@ export const lineageResult = z.strictObject({
         zeroOwnAction: count,
         zeroOpponentMass: count,
         otherZero: count,
+        // Additive observed data. Omitted compatibility rows are never imputed.
+        rangeEquity: z.number().min(0).max(1).nullable().optional(),
+        observedRangeCoverage: z.number().min(0).max(1).nullable().optional(),
+        foldComposition: z
+          .strictObject({
+            recordedFrequency: z.number().min(0).max(1).nullable(),
+            observedNodeContribution: z.number().nonnegative().nullable(),
+            knownCoverage: z.number().min(0).max(1).nullable(),
+            matchesRecorded: z.boolean(),
+            classes: z
+              .array(
+                z.strictObject({
+                  hand: z.string().max(8),
+                  nodeContribution: z.number().nonnegative(),
+                  withinClassFrequency: z.number().min(0).max(1).nullable(),
+                }),
+              )
+              .max(6),
+          })
+          .optional(),
+        leadingClasses: z
+          .array(
+            z.strictObject({
+              hand: z.string().max(8),
+              jointShare: z.number().nonnegative(),
+              equity: z.number().min(0).max(1).nullable(),
+            }),
+          )
+          .max(6)
+          .optional(),
       }),
     )
     .min(1)
