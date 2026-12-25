@@ -87,12 +87,18 @@ for wheel in sys.argv[2:]:
     if($commit -cne $studyCommit){throw 'Storage targets require matching CPU and Study source pins'}
     $modules+= @('frozen_source','storage_target','cpu_frozen')
   }
-  # Policy-only reader is an opt-in research host, not the production storage
-  # default. Ship its complete read-only dependency closure together or fail.
+  # The policy producer and lazy evaluators form one verified staged closure.
   $policyModules=@('study/policy_archive.py','study/policy_view.py','study/policy_views.py')
   $policyPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $policyModules)
   if($LASTEXITCODE){throw 'Cannot inspect pinned policy archive modules'}
   if($policyPaths.Count -notin @(0,$policyModules.Count)){throw 'Incomplete pinned policy archive reader'}
+  $hybridModules=@('study/policy_equity.py','study/policy_hybrid.py')
+  $hybridPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $hybridModules)
+  if($LASTEXITCODE -or $hybridPaths.Count -notin @(0,$hybridModules.Count)){throw 'Incomplete pinned policy evaluation modules'}
+  if($hybridPaths.Count){
+    if(!$policyPaths.Count -or $studyCommit -cne $commit){throw 'Policy evaluation requires matching pinned policy Core'}
+    $modules+= @('policy_equity','policy_hybrid')
+  }
   $lockModules=@('study/policy_lock.py','study/policy_lock_cli.py','study/policy_window.py','study/policy_window_view.py')
   $lockPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $lockModules)
   if($LASTEXITCODE -or $lockPaths.Count -notin @(0,$lockModules.Count)){throw 'Incomplete policy window module closure'}
@@ -237,6 +243,16 @@ if (root / 'solver/study/storage_target.py').is_file():
     storage_targets = dict(protocol='asksolver-storage-target/1',sourceCommit=sys.argv[2],
         buildSha256=cap['executableSha256'],profiles=profiles,policyStartStreets=policy_streets,
         files=[dict(path=p,sha256=h) for p,h in sorted(inventory.items())])
+    evaluation_modules = ['policy_view.py','policy_views.py','policy_equity.py','policy_hybrid.py']
+    hybrid_present = [(root / 'solver/study' / name).is_file() for name in evaluation_modules[-2:]]
+    if any(hybrid_present):
+        if not all(hybrid_present) or any('compact/solver/study/'+name not in inventory for name in evaluation_modules):
+            raise RuntimeError('Missing pinned policy evaluator dependency')
+        from study.policy_equity import equity_query
+        from study.policy_hybrid import serve_hybrid
+        if not callable(equity_query) or not callable(serve_hybrid):
+            raise RuntimeError('Invalid policy evaluator entry points')
+        storage_targets['policyEvaluationProtocol']='fixed-policy-hybrid/1'
 files = []
 for path in sorted(root.rglob('*')):
     if path.is_file():

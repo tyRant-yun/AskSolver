@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync, statSync, writeFileSync, utimesSync, readFileSync,
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { randomUUID } from "node:crypto";
-import { storageIntentForMode, modeForStorageProfile, assertStorageVerification, storageVerificationLabel } from "../../contracts/solver/storage-target.ts";
+import { storageTargetCapability, storageIntentForMode, modeForStorageProfile, assertStorageVerification, storageVerificationLabel } from "../../contracts/solver/storage-target.ts";
 import { managedStudies, archivePublicationIdentity } from "../../runtime/analysis/managed-studies.ts";
 const digest="a".repeat(64), proof={byteScope:"writer-index",rootReadback:true,indexedOnAccess:true,numericAudit:"not-independent"};
 test("full storage is a mode, not independently verified bytes/EV; policy metrics explicitly deferred",()=>{
@@ -38,4 +38,16 @@ test("publication checks exact immutable file identity, not just same-length con
   assert.equal(c.list().entries[0].receipt.storageVerification instanceof Object,true);
   assert.equal(c.list().entries[0].receipt.archiveVerified,undefined);
  }finally{rmSync(dir,{recursive:true,force:true});}
+});
+
+test("hybrid CPU capability requires complete explicit source closure without claiming GPU reader capability",()=>{
+ const names=["policy_view.py","policy_views.py","policy_equity.py","policy_hybrid.py"];
+ const cap={protocol:"asksolver-storage-target/1",sourceCommit:"a".repeat(40),buildSha256:digest,
+ profiles:["policy-lossless-1"],policyEvaluationProtocol:"fixed-policy-hybrid/1",
+ files:names.map(name=>({path:"compact/solver/study/"+name,sha256:digest}))};
+ assert.equal(storageTargetCapability.parse(cap).policyEvaluationProtocol,"fixed-policy-hybrid/1");
+ for(const name of names) assert(!storageTargetCapability.safeParse({...cap,files:cap.files.filter(f=>!f.path.endsWith("/"+name))}).success);
+ assert(!storageTargetCapability.safeParse({...cap,profiles:["s3-valued-full/1"]}).success);
+ assert(!storageTargetCapability.safeParse({...cap,policyEvaluationProtocol:"guessed"}).success);
+ assert(storageTargetCapability.safeParse({...cap,policyEvaluationProtocol:undefined,files:cap.files.slice(0,1)}).success);
 });

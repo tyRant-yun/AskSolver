@@ -111,7 +111,8 @@ export const storageTargetCapability=z.strictObject({
  protocol:z.literal("asksolver-storage-target/1"),sourceCommit:z.string().regex(/^[a-f0-9]{40}$/),
  buildSha256:studyDigest,profiles:z.array(storageProfile).min(1).max(5).refine(x=>new Set(x).size===x.length),
  policyStartStreets:policyStartStreets.optional(),
+ policyEvaluationProtocol:z.literal("fixed-policy-hybrid/1").optional(),
  gpuPolicy:z.strictObject({producer:z.literal("gpu-native-frozen-policy/1"),encoderSha256:studyDigest,recovery:z.literal("asksolver-gpu-native-policy-recovery/1")}).optional(),
  files:z.array(z.strictObject({path:z.string().regex(/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)+$/).refine(p=>!p.split("/").some(x=>x==="."||x==="..")),sha256:studyDigest})).min(1).max(128),
-}).refine(x=>new Set(x.files.map(f=>f.path)).size===x.files.length&&(!x.policyStartStreets||x.profiles.includes("policy-lossless-1"))&&(!x.gpuPolicy||x.profiles.includes("policy-lossless-1")));
+}).refine(x=>new Set(x.files.map(f=>f.path)).size===x.files.length&&(!x.policyStartStreets||x.profiles.includes("policy-lossless-1"))&&(!x.gpuPolicy||x.profiles.includes("policy-lossless-1"))&&(!x.policyEvaluationProtocol||(!x.gpuPolicy&&x.profiles.includes("policy-lossless-1")&&["policy_view.py","policy_views.py","policy_equity.py","policy_hybrid.py"].every(name=>x.files.some(f=>f.path==="compact/solver/study/"+name)))));
 export type StorageTargetCapability=z.infer<typeof storageTargetCapability>;

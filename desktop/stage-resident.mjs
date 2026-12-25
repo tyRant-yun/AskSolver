@@ -238,7 +238,7 @@ export function residentStorageCapability(probe,commit,nativeHash,workerRoot,stu
     const policyFiles=["gpu_policy_frozen.py","gpu_frozen.py","policy_archive.py","codec.py","capacity.py","frozen_source.py","storage_target.py"];
     const policyEncoder=createHash("sha256");
     for(const name of policyFiles){if(!files.has("study-runtime/study/"+name))throw Error("Missing policy encoder source pin: "+name);policyEncoder.update(sha(readFileSync(join(studyRoot,"study",name))));}
-    for(const name of ["policy_view.py","policy_views.py"]){if(!files.has("study-runtime/study/"+name))throw Error("Missing policy reader source pin: "+name);}
+    for(const name of ["policy_view.py","policy_views.py","policy_equity.py","policy_hybrid.py"]){if(!files.has("study-runtime/study/"+name))throw Error("Missing policy reader source pin: "+name);}
     for(const path of [join(workerRoot,"cuda/worker/export_fast.py"),join(workerRoot,"cuda/worker/packed_native.py"),evaluator])policyEncoder.update(sha(readFileSync(path)));
     if(policyEncoder.digest("hex")!==probe.policyEncoderSha256)throw Error("Policy encoder identity mismatch");
   }

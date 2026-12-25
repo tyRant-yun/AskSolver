@@ -60,7 +60,8 @@ if($storagePin.storageTargetProtocol -eq 'asksolver-storage-target/1'){
  $cpuMeta=Get-Content -LiteralPath "$payload/compact/manifest.json" -Raw|ConvertFrom-Json
  Assert-StorageCapability $cpuMeta.storageTargets $cpuPin.sourceCommit @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1','policy-lossless-1')
  if(($cpuMeta.storageTargets.policyStartStreets -join '|') -cne 'flop|turn|river'){throw 'New Product policy storage requires verified CPU all-street capability'}
- foreach($module in @('policy_lock.py','policy_lock_cli.py','policy_window.py','policy_window_view.py')){
+ if($cpuMeta.storageTargets.policyEvaluationProtocol -cne 'fixed-policy-hybrid/1'){throw 'Verified hybrid policy evaluator required'}
+ foreach($module in @('policy_equity.py','policy_hybrid.py','policy_lock.py','policy_lock_cli.py','policy_window.py','policy_window_view.py')){
   $relative="solver/study/$module"
   $bound=@($cpuMeta.files | Where-Object {$_.path -ceq $relative})
   $file=Join-Path "$payload/compact" $relative
@@ -73,6 +74,9 @@ if($storagePin.storageTargetProtocol -eq 'asksolver-storage-target/1'){
   $policy=$gpuMeta.storageTargets.gpuPolicy
   if(!$policy -or $policy.producer -cne 'gpu-native-frozen-policy/1' -or $policy.encoderSha256 -cnotmatch '^[0-9a-f]{64}$' -or
      $policy.recovery -cne 'asksolver-gpu-native-policy-recovery/1' -or (($gpuMeta.storageTargets.policyStartStreets -join '|') -cne 'flop')){throw 'New Product GPU policy capability not sealed'}
+  foreach($module in @('policy_equity.py','policy_hybrid.py')){
+   if(@($gpuMeta.storageTargets.files | Where-Object {$_.path -ceq "study-runtime/study/$module"}).Count -ne 1){throw 'GPU policy evaluator dependency not sealed'}
+  }
   Assert-StorageCapability $gpuMeta.storageTargets $storagePin.mainlineWorkerSource @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1','policy-lossless-1')
  }
 }

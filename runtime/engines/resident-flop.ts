@@ -318,7 +318,7 @@ async function verifyInstall(install: Installation,native=false) {
     .map((stem) => join(root, stem + ".py"));
   if(native){
     if(!install.sourceCommit||!install.storageTargets)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
-    assertStorageCapability(resolve(root,"../../.."),install.storageTargets,install.sourceCommit,["gpu/cuda/worker/packed_native.py","study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py","study-runtime/study/storage_target.py",...(install.storageTargets.gpuPolicy?["study-runtime/study/gpu_policy_frozen.py","study-runtime/study/policy_archive.py","study-runtime/study/policy_view.py","study-runtime/study/policy_views.py"]:[])]);
+    assertStorageCapability(resolve(root,"../../.."),install.storageTargets,install.sourceCommit,["gpu/cuda/worker/packed_native.py","study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py","study-runtime/study/storage_target.py",...(install.storageTargets.gpuPolicy?["study-runtime/study/gpu_policy_frozen.py","study-runtime/study/policy_archive.py","study-runtime/study/policy_view.py","study-runtime/study/policy_views.py","study-runtime/study/policy_equity.py","study-runtime/study/policy_hybrid.py"]:[])]);
     files.push(join(root,"packed_native.py"));
   }
   for (const file of await readdir(join(root, "kernels")))

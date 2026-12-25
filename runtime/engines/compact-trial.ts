@@ -154,9 +154,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   if(presentLocks.length&&presentLocks.length!==lockModules.length)fail("Incomplete policy window modules");
   const policyLockSource=presentLocks.length===lockModules.length&&storageCap?.profiles.includes("policy-lossless-1")?pin:undefined;
   const packagedPolicyHost=storageCap?.profiles.includes("policy-lossless-1")?{python,evaluationRoot:join(dep,"solver"),compact:true as const,
-    ...(policyLockSource?{policyWindow:true as const}:{})}:undefined;
+    ...(policyLockSource?{policyWindow:true as const}:{}),
+    ...(storageCap.policyEvaluationProtocol?{evaluationProtocol:storageCap.policyEvaluationProtocol}:{})}:undefined;
   // Prefer the verified packaged Core closure when it includes the window reader.
-  const policyHost=policyLockSource?packagedPolicyHost:externalPolicyHost??packagedPolicyHost;
+  const policyHost=policyLockSource||storageCap?.policyEvaluationProtocol?packagedPolicyHost:externalPolicyHost??packagedPolicyHost;
   const legacyLockSource=!productPolicyOnly&&dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined;
   const features={...optionalFeatures,...(storageCap?{storageTargets:storageCap.profiles,...(storageCap.policyStartStreets?{policyStartStreets:storageCap.policyStartStreets}:{})}:{})};
   const nativeThreads = Number(
