@@ -31,7 +31,7 @@ globalThis.fetch=(i:any,init:any)=>{
  if(h!=="127.0.0.1"&&h!=="localhost")throw Error("non-loopback forbidden by independent gate");
  return originalFetch(i,init);
 };
-type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"budget"|"bad-combo"|"missing-group"|"hold"|"good";
+type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"off-seat"|"budget"|"bad-combo"|"missing-group"|"hold"|"good";
 let fault:Fault="good";
 let bodies:any[]=[];
 let held:ServerResponse|undefined;
@@ -52,6 +52,9 @@ const provider=createServer(async(req,res)=>{
   send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"budget-"+i,type:"function",function:{name:"range_report",arguments:JSON.stringify(q)}}]}}]});return;
  }
  if(i===0){
+  if(fault==="off-seat"){
+   send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"unasked-seat",type:"function",function:{name:"range_analyze",arguments:JSON.stringify({studyId,path,seat:1,includeValues:false,groups:[{id:"whole",filter:{allOf:[]}}]})}}]}}],usage:{completion_tokens:10}});return;
+  }
   if(fault==="cache-scope"){
    const reqs=[[0,false],[1,false],[0,true]];
    send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:reqs.map(([seat,includeValues],n)=>({id:"scope-"+n,type:"function",function:{name:"range_analyze",arguments:JSON.stringify({studyId,path,seat,includeValues,groups:[{id:"whole",filter:{allOf:[]}}]})}}))}}],usage:{completion_tokens:10}});return;
@@ -104,7 +107,7 @@ const ask=(turn=randomUUID())=>({turn,config,focus,question,history:[]});
 const start=(conversation:string,q:any,signal?:AbortSignal)=>agent({action:"start-turn",conversation,request:q},signal);
 async function testCase(id:string,f:Fault,fn:(ev:any[],a:any,c:string,q:any)=>Promise<void>|void){
  fault=f;bodies=[];
- const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};if(f==="missing-group"||f==="cache-scope")q.question=groupQuestion;
+ const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};if(f==="missing-group")q.question=groupQuestion;if(f==="cache-scope")q.question=groupQuestion+" 同时对照双方范围和对手在同一节点的策略，必要时计算我的行动 EV。";
  let got:any;
  try{
   const ev=lines(await(await start(c,q)).text());const a=receipt(ev);got=a;
@@ -174,6 +177,11 @@ try{
   assert.notEqual(a.state,"complete","range.report is not substantiation of the explicitly requested group contrast");
   assert.notEqual(a.coverage.state,"complete");assert.ok(a.coverage.missing.length>0);
   assert.ok(a.evidence.every((e:any)=>e.operation!=="range.contrast"&&e.operation!=="range.analyze"));
+ });
+ await testCase("F17/opponent-unasked","off-seat",(_,a)=>{
+  const got=bodies.flatMap(b=>b.messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content)));
+  assert.ok(got.length>=1&&got.every(r=>!r.ok),"focus seat alone must not authorize a contrary seat without user intent");
+  assert.ok(a.evidence.every((e:any)=>e.identity.seat!==1),"no unauthorized opponent evidence may leak");
  });
  // Actual application control endpoints and streamed attempt IDs.
  for(const explicit of [true,false]){
