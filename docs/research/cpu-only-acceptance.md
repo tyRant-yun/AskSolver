@@ -30,9 +30,11 @@
 
 - Native `Layout.resident_bytes` = `cells * pair_bytes(2/4/8)` + `scale_rows*8` + `plan_bytes`，8/16/32分别是两组训练表2/4/8字节/slot；scale、模板、工作空间没有等比例消失。压缩落盘模式不同于训练表，精简档不能保证能训练超大树，更不能提升均衡质量。
 - `compact_cpu.rs::headroom`：独立保留物理可用量的 max(1/8,768MiB) 与 commit 的 max(1/8,1GiB)，取限制；再查可用量。`candidate.capacity` 取训练+replay/restore+controller、编码、独立复核、重开的最高峰；spool 与档案共占磁盘。UI“可用内存”room 是预算上限，不一定是操作系统原始free，不应重复扣留。用户真实 15.71GiB 总 RAM 与约6.24GiB预检额度并不矛盾。Windows Job Object 保护安装失败会拒绝任务；这需要真正无 NVIDIA 的干净 Windows 与受限进程环境另验。
-- `CompactTrial` 默认逻辑线程上限（含超线程），并非已测吞吐最优。`Kernel::pass` 每半轮创建 `std::thread::scope` 的工作线程并由 Mutex 分发 turn jobs；训练2遍，每次 quality evaluate 4遍。28线程×2×330（尚未计质量检查）就有18,480次线程启动机会；宽树里是否主要瓶颈取决于 task 粒度、拓扑、内存带宽/NUMA、工作线程数量，必须实测。优化方向：明确 persistent scoped pool 及分块队列、固定同树和收敛点对照；不要盲目把线程拉最大。
+- `CompactTrial` 默认逻辑线程上限（含超线程），并非已测吞吐最优。`Kernel::pass` 每半轮创建 `std::thread::scope` 的工作线程并由 Mutex 分发 turn jobs；训练2遍，每次 quality evaluate 4遍。28线程×2×158（尚未计质量检查）就有8,848次线程启动机会；宽树里是否主要瓶颈取决于 task 粒度、拓扑、内存带宽/NUMA、工作线程数量，必须实测。优化方向：明确 persistent scoped pool 及分块队列、固定同树和收敛点对照；不要盲目把线程拉最大。
 - 默认30s是 **训练阶段预算**，包含每10轮的quality检查；检查4次遍历而训练1轮2次遍历，因此10轮20 pass加4 pass仅作为遍历数量估计，非实际%时耗。最后检查无缓存则额外evaluate，可能还有物理replay；冻结、编码、校验、原子发布、读取均在训练后。现有独立 timing 字段分别记 `train_s`,`checks_s`,`audit_s`,`freeze_s`,`post_train_s`,`fresh_readback_s`；嵌套区间不能相加。UI建议改名“训练时间上限”，另显总耗时和当前阶段。CPU native/packaged/API 固定1000轮上限，无resume；即使用户输入更多研究轮数或更长秒数也可能只跑1000。测试用同一目标、同一精度、节点和输入来确定每轮耗时及达标率，再考虑版本化提高上限或可续算；不是将时间改长就证明完成。
 - 质量检查保留 `last`（仅当前轮），没有“最佳已见策略 checkpoint”。如果目标未达，保存最终策略而非最佳曾见值。建议先显示最佳与最终质量作为诊断；若考虑 checkpoint，测 snapshot/重算/内存与磁盘成本，不在每次检查默默复制整个大树；Packed8不可把少量低运行成本包装成生产级收敛。
+
+用户现场观测（非本次重跑、非计时基准）：宽 SRP 的 300s 训练预算、Packed8、界面实际显示 S3 158/1000 轮、half=73.218cbb（14.6436% pot）；冻结策略 12.614GB、保存已超过448s，Python 约占1核心。训练预算不覆盖保存阶段；冻结/保存问题由独立存储链路审计负责，本文不将截屏数值当作本次独立重现实证。线程启动次数是有并行 jobs 时的代码结构推算，非 profiler 实测。
 
 ## 可重复验收
 
