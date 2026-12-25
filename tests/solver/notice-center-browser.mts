@@ -155,6 +155,18 @@ try {
     .getByText("Fixture: archive verification", { exact: true })
     .waitFor();
   await page.screenshot({ path: join(output, "notice-en.png") });
+  // Synthetic revocation response: keep no previously authorized display after a 403.
+  await page.route("**/api/product/notices/v1", (route) =>
+    route.fulfill({ status: 403, body: "{}" }),
+  );
+  await bell.click();
+  await bell.waitFor({ state: "detached" });
+  await page.unroute("**/api/product/notices/v1");
+  await page.reload();
+  await bell.click();
+  await page
+    .getByText("Fixture: archive verification", { exact: true })
+    .waitFor();
   await page.getByRole("button", { name: "Mark read", exact: true }).click();
   await bell.locator(".as-notice-count").waitFor({ state: "detached" });
   await page.getByRole("checkbox", { name: "Automatic announcements" }).click();

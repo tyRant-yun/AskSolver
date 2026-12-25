@@ -286,6 +286,26 @@ test("unconfigured trust makes zero network calls and local receipt identities r
     );
     assert.equal(result.local[0].read, true);
     assert.equal(result.local[1].read, false);
+    assert.equal(
+      service.command({ op: "setEnabled", enabled: false }, jobs).status,
+      "disabled",
+    );
+    const later = noticeCenter(dir, {
+      version: "0.3.6",
+      channel: "stable",
+      platform: "win32",
+      keys,
+      transport: async () => {
+        calls++;
+        throw Error();
+      },
+    });
+    try {
+      assert.equal(later.command({ op: "refresh" }, jobs).enabled, false);
+      assert.equal(calls, 0);
+    } finally {
+      later.close();
+    }
     assert.throws(() =>
       service.command(
         { op: "markRead", id: "evil", revision: 1, command: "update" },

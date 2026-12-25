@@ -132,13 +132,17 @@ export function NoticeCenter() {
       }
     } catch (e) {
       if (current === sequence.current) {
-        if (
-          command.op === "get" &&
-          !dataRef.current &&
-          (e as { status?: number }).status === 404
-        )
+        const status = (e as { status?: number }).status;
+        // Never leave a previously authorized local receipt or active badge
+        // on screen after authority is removed or the runtime is unavailable.
+        if (status === 403 || status === 404) {
+          setData(undefined);
+          setOpen(false);
           setAvailable(false);
-        else setError(true);
+        } else {
+          if (command.op === "get") setData(undefined);
+          setError(true);
+        }
       }
     } finally {
       if (mutation) {
@@ -287,8 +291,8 @@ export function NoticeCenter() {
             <label className="as-notice-preference">
               <input
                 type="checkbox"
-                checked={!!data?.enabled && !!data.configured}
-                disabled={saving || !data?.configured}
+                checked={!!data?.enabled}
+                disabled={saving || !data}
                 onChange={(e) =>
                   void fetchNotice({
                     op: "setEnabled",
