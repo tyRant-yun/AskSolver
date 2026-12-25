@@ -206,7 +206,7 @@ test("dual-capability host exposes hybrid only on actual complete physical archi
  await assert.rejects(studies.policyEvaluation(proof.derived.digest,"start-root"));
  await assert.rejects(studies.view(window,null,0,null,new AbortController().signal,true));
  const values=await studies.view(window,null,0,null,new AbortController().signal);
- assert.equal(values.study.evaluation?.method,"explicit-river-window-fixed-policy/1");
+ assert("evaluation" in values.study);assert.equal(values.study.evaluation?.method,"explicit-river-window-fixed-policy/1");
  assert.deepEqual(values.study.evBb,proof.metrics.ev);
  const eq=await studies.researchEquity(proof.reference.digest,[],0);
  assert.equal(eq.node.valueStatus,"equity-ready");
