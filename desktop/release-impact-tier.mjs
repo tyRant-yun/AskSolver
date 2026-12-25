@@ -74,11 +74,11 @@ function buildMatches(x,head,tag,tree){
 // characters, script sources and HTML remain byte identical.
 function normalizeIndex(text,inventory){
  if(typeof text!=='string'||text.length>1024*1024)return null;
- let links=0, valid=true;
+ const linked=new Set(); let valid=true;
  const normalized=text.replace(/(<link\b[^>]*\brel=["']stylesheet["'][^>]*\bhref=["'])(\/assets\/[^"'\s]+\.css)(["'][^>]*>)/g,
-  (_,prefix,href,suffix)=>{const p='dist'+href;if(!cssAsset(p)||!inventory[p])valid=false;links++;return prefix+href.replace(/-[A-Za-z0-9_-]{8}\.css$/,'-<content>.css')+suffix;});
+  (_,prefix,href,suffix)=>{const p='dist'+href;if(!cssAsset(p)||!inventory[p])valid=false;linked.add(p);return prefix+href.replace(/-[A-Za-z0-9_-]{8}\.css$/,'-<content>.css')+suffix;});
  // Vite may place href before rel: no inferred normalization in that case.
- return valid&&links>0?normalized:null;
+ return valid&&linked.size>0?{normalized,linked}:null;
 }
 const textHash=(text,digest)=>typeof text==='string'&&hash(text)===digest;
 export function classifyArtifacts({source,paths,oldFiles,files,oldBuild,build,oldText,text,base,head,baseTree,headTree,previousTag,tag}){
@@ -89,20 +89,25 @@ export function classifyArtifacts({source,paths,oldFiles,files,oldBuild,build,ol
  for(const p of ['dist/build.json','dist/index.html','CORRESPONDING-SOURCE.md','node.exe','NODE-LICENSE.txt','server.mjs','research.cjs','AskSolver-Workbench.exe','Riverline-CPU-Workbench.exe','components.lock.json','compact/manifest.json','compact/python/python.exe','native/solver-manifest.json','engines/rules/helper.py','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll'])
   if(!oldFiles[p]||!files[p])return full('required packed entry missing: '+p);
  if(!buildMatches(oldBuild,base,previousTag,baseTree)||!buildMatches(build,head,tag,headTree))return full('packed build identity not established');
+ const index='dist/index.html',oldIndex=oldText?.[index],nextIndex=text?.[index];
+ if(!textHash(oldIndex,oldFiles[index])||!textHash(nextIndex,files[index]))return full('missing exact stylesheet reference evidence');
+ const oldLinks=normalizeIndex(oldIndex,oldFiles),links=normalizeIndex(nextIndex,files);
+ if(!oldLinks||!links||oldLinks.normalized!==links.normalized)return full('unproved or unknown HTML difference');
  const changed=[...new Set([...oldKeys,...keys])].filter(p=>oldFiles[p]!==files[p]).sort();
  for(const p of changed){
-  if(cssAsset(p)||p==='dist/build.json')continue;
+  if(cssAsset(p)){
+   // A new/removed content-addressed style must be referenced by its own index.
+   // A changed body under the same content-address is an unproved artifact drift.
+   if((oldFiles[p]&&files[p])||(oldFiles[p]&&!oldLinks.linked.has(p))||(files[p]&&!links.linked.has(p)))
+    return full('unproved stylesheet identity or reference: '+p);
+   continue;
+  }
+  if(p==='dist/build.json'||p===index)continue;
   if(p==='CORRESPONDING-SOURCE.md'){
    const a=oldText?.[p],b=text?.[p];
    if(textHash(a,oldFiles[p])&&textHash(b,files[p])&&a.includes(base)&&a.replaceAll(base,head)===b)continue;
   }
-  if(p==='dist/index.html'){
-   const a=oldText?.[p],b=text?.[p];
-   if(textHash(a,oldFiles[p])&&textHash(b,files[p])){
-    const x=normalizeIndex(a,oldFiles),y=normalizeIndex(b,files);
-    if(x!==null&&x===y)continue;
-   }
-  }
+
   return full('protected, unproved, or unknown packed byte drift: '+p);
  }
  if(!changed.some(cssAsset))return full('style source change produced no identified CSS artifact change');
@@ -120,6 +125,9 @@ export function sourceInputs(base,head,previousTag,tag,git=(...args)=>execFileSy
   if(source.tier!=='FULL'){
    for(const p of paths)for(const rev of [base,head]){
     const entry=git('ls-tree','-z',rev,'--',p);
+    if(!entry&&source.tier==='UI_CANDIDATE'&&(styles.has(p)||versionPaths.includes(p))){
+     source={tier:'FULL',reason:'style or version input added or removed: '+p};break;
+    }
     if(entry&&!/^100644 blob [0-9a-f]{40}\t[^\0]+\0$/.test(entry)){
      source={tier:'FULL',reason:'unsupported source mode: '+p};break;
     }

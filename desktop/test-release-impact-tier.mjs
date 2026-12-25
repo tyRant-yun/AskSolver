@@ -30,6 +30,29 @@ test('only reviewed no-binary or style/version source changes can lower risk',()
  const git=(...args)=>args[0]==='diff'?style+'\0':args[0]==='ls-tree'?'120000 blob '+base+'\t'+style+'\0':'';
  assert.equal(sourceInputs(base,head,previousTag,tag,git).source.tier,'FULL');
 });
+test('known style source edits must be ordinary files on both adjacent trees',()=>{
+ const paths=[style,'package.json','package-lock.json'];
+ const git=(...args)=>{
+  if(args[0]==='diff')return paths.join('\0')+'\0';
+  if(args[0]==='show'){const version=args[1].startsWith(base)?'0.3.8':'0.3.9';return JSON.stringify(args[1].endsWith(':package-lock.json')?{version,packages:{'':{version}}}:{version});}
+  if(args[0]==='ls-tree')return args[2]===base&&args[4]===style?'':'100644 blob '+base+'\t'+args[4]+'\0';
+  return '';
+ };
+ assert.equal(sourceInputs(base,head,previousTag,tag,git).source.tier,'FULL');
+ const both=(...args)=>args[0]==='ls-tree'?'100644 blob '+base+'\t'+args[4]+'\0':git(...args);
+ assert.equal(sourceInputs(base,head,previousTag,tag,both).source.tier,'UI_CANDIDATE');
+});
+test('an unlinked new hashed CSS or mutation under the same content-address must remain full',()=>{
+ const unlinked=sample();unlinked.files['dist/assets/background-cccccccc.css']=h('other CSS');
+ assert.equal(classifyArtifacts(unlinked).tier,'FULL');
+ const unchangedPath=sample();
+ const css='dist/assets/index-aaaaaaaa.css';
+ unchangedPath.files[css]=h('changed despite identical content-address');
+ delete unchangedPath.files['dist/assets/index-bbbbbbbb.css'];
+ unchangedPath.text['dist/index.html']=unchangedPath.oldText['dist/index.html'];
+ unchangedPath.files['dist/index.html']=unchangedPath.oldFiles['dist/index.html'];
+ assert.equal(classifyArtifacts(unchangedPath).tier,'FULL');
+});
 test('actual adjacent bytes and generated identity must prove scope',()=>{
  const valid=classifyArtifacts(sample());assert.equal(valid.tier,'UI_PATCH');
  assert.deepEqual(requiredTransportModes({releaseTier:valid,deltaSha256:h('delta')}),['delta']);

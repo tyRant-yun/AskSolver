@@ -28,7 +28,7 @@ node desktop/release-impact-tier.mjs $PreviousCommit $CandidateCommit $PreviousT
 
 ## 速度与当前限制
 
-这是可验证的最小快速路径，不是宣称所有普通补丁现在都能快速出包。当前 Vite 的每次构建 id 可能进入 JS，服务端嵌入产品 version，native csc 通常重编，会使实际 manifest 出现未证明 byte drift，自动回到 FULL；首个引入此政策的版本本身也应 FULL。CSS 样式由真实源和受影响 field 检查约束；CSS 产物及精确 index 的样式 href 可变，脚本内容/引用、Node/Python/runtime、两份 native inner EXE 不能变。外层 standard EXE 因嵌入新 ZIP 整体 SHA 本来会变，依旧检查其嵌入物/公钥/序号及未改动构建源；它不是“外层 EXE 逐字节相等”的证明。既有生命周期用真实旧 launcher 进入新签名内层 EXE，不证明新外层 standalone 的零 Runtime 首装，另按产品安装契约真实验收。
+这是可验证的最小快速路径，不是宣称所有普通补丁现在都能快速出包。当前 Vite 的每次构建 id 可能进入 JS，服务端嵌入产品 version，native csc 通常重编，会使实际 manifest 出现未证明 byte drift，自动回到 FULL；首个引入此政策的版本本身也应 FULL。CSS 样式由真实源和受影响 field 检查约束；只接受两份精确 index 中分别引用的新增/移除 content-addressed CSS，拒绝无引用 CSS 漂移及同一 content-address 下内容改变；已审查的样式源码与版本文件也必须在相邻两树中均为普通文件。CSS 产物及精确 index 的样式 href 可变，脚本内容/引用、Node/Python/runtime、两份 native inner EXE 不能变。外层 standard EXE 因嵌入新 ZIP 整体 SHA 本来会变，依旧检查其嵌入物/公钥/序号及未改动构建源；它不是“外层 EXE 逐字节相等”的证明。既有生命周期用真实旧 launcher 进入新签名内层 EXE，不证明新外层 standalone 的零 Runtime 首装，另按产品安装契约真实验收。
 
 实际快速化的下一步是 build 可复现、版本 metadata 与服务逻辑分离、native/runtime 按源码与工具哈希稳定复用、UI bundle identity 与包 manifest 可证明分离。Go 后端迁移可以保留这份 release protocol（source identity + dependency closure + packed identity + signed adjacent update + affected behavior evidence），但不应为目前 Node 临时重写大型工具治理。版本字符串或“理论上无关”不能当作未验证的运行时差异豁免。
 
