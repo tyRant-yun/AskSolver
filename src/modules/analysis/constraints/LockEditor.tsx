@@ -216,7 +216,7 @@ export function LockEditor({ view, draft, change, preview, busy }: {
         <dt>{studyText("frozenAncestors")}</dt><dd>{preview ? preview.frozenAncestors.map(p => position(view, p.length)).join("、") || studyText("none") : "—"}</dd>
         <dt>{studyText("nodesInWindow")}</dt><dd>{preview?.cost.nodes.toLocaleString() ?? "—"}</dd>
         <dt>{studyText("comboPairWorkUnits")}</dt><dd>{preview?.cost.pairCells.toLocaleString() ?? "—"}</dd>
-        <dt>{studyText("estimatedMemory")}</dt><dd>{preview ? size(preview.cost.estimatedBytes) : "—"}</dd>
+        <dt>{studyText("estimatedMemory")}</dt><dd>{preview ? size(preview.cost.estimatedBytes + (preview.cost.estimatedReaderBytes ?? 0)) : "—"}</dd>
       </dl>
       <p>{draft.depth === path.length
         ? studyText("onlyTheLockAndItsDescendantsAreRe")

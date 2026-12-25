@@ -11,12 +11,16 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(sys.argv.pop(1)).resolve(strict=True)))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "desktop"))
 
-from research_lock import handle
+from research_lock import handle as budgeted_handle
 from study import archive, compact, store
 from study.evaluate import reports as evaluate
 from study.rlp import from_spec
 from research_lock import UNITS
 from study.replay import Layout, Replay
+
+
+def handle(db, plan):
+    return budgeted_handle(db, plan, memory_bytes=1 << 30)
 
 
 # Synthetic, nonuniform combo weights with a blocker and a possible re-raise.
@@ -46,6 +50,24 @@ class RiverLock(unittest.TestCase):
         self.source = self.enterContext(store.open_study(source, digest))
         self.plan = dict(studyId=digest, root=[], path=[1], mode="equilibrium", rounds=4,
                          rule=dict(kind="aggregate", action="fold", deltaPp=10))
+
+    def test_memory_change_blocks_solver_and_keeps_reference(self):
+        from research_lock import LockMemoryError, MIB, OS_RESERVE
+        plan = dict(self.plan, action="solve", output=str(self.folder / "locked.rls"))
+        # First admit reconstruction; after reference evaluation finish,
+        # another process consumes the free headroom.
+        from research_lock import _request
+        with patch("research_lock._available", return_value=4 << 30) as available:
+            def changed(*args):
+                result = _request(*args)
+                available.return_value = OS_RESERVE + MIB
+                return result
+            with patch("research_lock._request", side_effect=changed), \
+                 patch("research_lock.solve", side_effect=AssertionError("must not train")), \
+                 self.assertRaises(LockMemoryError):
+                handle(self.source, plan)
+        self.assertFalse(Path(plan["output"]).exists())
+        self.assertGreater(self.source.summary([])["absoluteReach"], 0)
 
     def test_aggregate_and_reopen(self):
         plan = dict(self.plan, path=[0, 1])
@@ -234,6 +256,28 @@ class StreetLock(unittest.TestCase):
                         self.assertAlmostEqual(p["strategy"][1],.8)
                         self.assertEqual(control.summary([])["frequencies"],db.summary([])["frequencies"])
                     self.assertEqual(base.read_bytes(),original)
+
+
+# Worker must reject a tiny or absent trusted budget before opening private rows.
+class MemoryAdmission(unittest.TestCase):
+    def test_budget_is_required_and_precedes_source_access(self):
+        from research_lock import handle, LockMemoryError
+        from unittest.mock import Mock
+        db = Mock()
+        for value in (None, True, -1, float('nan'), 1024):
+            with self.subTest(value=value), self.assertRaises(LockMemoryError):
+                handle(db, {}, memory_bytes=value)
+        db.summary.assert_not_called()
+
+    def test_archive_reader_budget_before_open(self):
+        from research_lock import reader_reservation, LockMemoryError, MIB
+        with TemporaryDirectory() as directory, patch("research_lock._available", return_value=4 << 30):
+            path = Path(directory) / "source.rls"
+            path.write_bytes(b"{}" + (2).to_bytes(8, "little") + b"RLSTUDY1")
+            for count in (None, True, -1, 1_000_000):
+                with self.subTest(count=count), self.assertRaises(LockMemoryError):
+                    reader_reservation(path, count, 300*MIB)
+            self.assertGreater(reader_reservation(path, 10, 300*MIB), 256*MIB)
 
 if __name__ == "__main__":
     unittest.main()
