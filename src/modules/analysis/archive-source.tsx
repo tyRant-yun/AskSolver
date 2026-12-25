@@ -272,6 +272,7 @@ export function ArchiveSource({
       <div className="hu-compact-actions">
         <NodeAvailability issue={issue} />
         {!presenting && study?.profile!=="fixed-policy-lazy/1" && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
+        {!presenting && study?.profile==="fixed-policy-lazy/1" && <button type="button" disabled data-policy-lock-unavailable title={locale==="en"?"Exact policy Node Lock is not implemented yet":"完整策略档的精确节点锁定尚未接入"}>{locale==="en"?"Node Lock · unavailable":"节点锁定 · 暂未接入"}</button>}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
             {t("openStudy")}
