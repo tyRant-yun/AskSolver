@@ -1342,3 +1342,18 @@
 #rl-research-assistant .rl-agent-recovery [data-discovered-recovery] > button {
   margin-top: 5px;
 }
+#rl-research-assistant .rl-coach-action-row {
+  display: grid;
+  grid-template-columns: minmax(48px, 0.9fr) minmax(0, 1fr) minmax(0, 1.12fr) minmax(0, 1fr);
+  gap: 5px;
+  padding: 4px 0;
+  align-items: baseline;
+  font-variant-numeric: tabular-nums;
+}
+#rl-research-assistant .rl-coach-action-row [role=columnheader] {
+  color: var(--study-muted);
+  line-height: 1.2;
+}
+#rl-research-assistant .rl-coach-action-row [data-node-contribution] {
+  font-weight: 600;
+}

@@ -4,7 +4,7 @@ import {randomUUID} from "node:crypto";
 import {harnessDenominatorValues,harnessNodeIdentity,turnAttempt} from "../../contracts/research-harness.ts";
 import {coachEvidenceEvent,confirmedCoachEvidence} from "../../contracts/research-coach.ts";
 import {canRecover,acceptAttempt,recoverableTurn,isGroupSource} from "../../src/modules/analysis/agent-recovery.ts";
-import {coachInstructions} from "../../runtime/research/coach-instructions.ts";
+import {coachInstructions,coachEvidenceGuidance} from "../../runtime/research/coach-instructions.ts";
 import {knowledgeContext} from "../../runtime/research/knowledge-context.ts";
 const sha=(s:string)=>s.repeat(64), turn=randomUUID(), conversation=randomUUID(), attemptId=randomUUID();
 const identity=harnessNodeIdentity.parse({
@@ -67,4 +67,22 @@ test("missing local theory does not erase verified facts, but explicit knowledge
  const strict=knowledgeContext("Why does my range bet more here?",{focus:{panel:"strategy"}});
  await strict.prefetch(unavailable);assert.equal(strict.blocked(),true);
  const words=coachInstructions();for(const term of ["range.analyze","range.contrast","compatible joint mass","causal","global solver target","view acknowledgment","model cost"])assert(words.includes(term));
+});
+
+test("coach contribution, conditional probability, EV and size keep different denominators and stale scope",()=>{
+  const hint=(kind:Parameters<typeof coachEvidenceGuidance>[0]["kind"],source:Parameters<typeof coachEvidenceGuidance>[0]["source"]="current")=>coachEvidenceGuidance({kind,source});
+  assert.match(hint("group-frequency-contribution"),/observedRangeContribution.*conditionalFrequency.*never bb/);
+  assert.match(hint("group-frequency-contribution"),/nonoverlapping groups.*observed-only/);
+  assert.match(hint("group-frequency-contribution","changed"),/Do not transfer prior numbers/);
+  assert.match(hint("group-comparison"),/common-min weights.*not causal/);
+  assert.match(hint("chip-amount"),/explicit chip.*bet size/);
+  assert.match(hint("action-ev"),/EV in bb.*Missing\/deferred/);
+  assert.match(hint("theory"),/without requiring new solver calculations/);
+  assert.match(hint("ambiguous","unconfirmed"),/one concise clarification/);
+});
+test("a frequency-contribution numeric follow-up does not initiate unnecessary theory retrieval",async()=>{
+  const history=[{question:"这面 A♥ K♠ 8♠ 转 2♥，为什么有些翻牌就听花的牌反而下注没那么多？先按两类范围看。",context:""}];
+  const q=knowledgeContext("那两类牌总共贡献了多少大注？不是只看每类下注比例。",{history,focus,verifiedSolver:true});
+  await q.prefetch(async()=>{throw Error("direct contribution question does not need theory prefetch");});
+  assert.equal(q.requested,false);
 });
