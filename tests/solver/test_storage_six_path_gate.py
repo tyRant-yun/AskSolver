@@ -39,7 +39,7 @@ class GateContract(unittest.TestCase):
             self.batch['sources'][b] = dict(descriptor=self.json(f"{b}/source.json",src), sourceQuality=self.json(f"{b}/source-quality.json",{}), rawFiles=[data], origin="controlled-frozen-fixture")
             for j, (mode, (profile, layout, encoding)) in enumerate(gate.MODES.items()):
                 key = f"{b}/{mode}"; m = sha256(key.encode()).hexdigest()
-                self.manifests[m] = dict(layout=layout,storageMode=mode,meta=dict(gameId=src["gameId"],strategyEncoding=encoding,
+                self.manifests[m] = dict(layout=layout,storageMode=mode,blocks=[{}],meta=dict(gameId=src["gameId"],strategyEncoding=encoding,
                                     provenance=dict(frozenSource=src,frozenSourceSha256=pin,physicalPolicySha256=policy)))
                 archive = self.raw(key+"/archive.rls", key.encode())
                 phases=[dict(stage=s,status="measured",seconds=.01,method="unit fabricated") for s in gate.STAGES]
@@ -62,8 +62,10 @@ class GateContract(unittest.TestCase):
                            kind="decision",actions=["check"],path=[],seat=0,
                            summary=dict(board=["2c","7d","Jh","9s","4c"][:n],actions=["check"]),page={}) for n in (3,4,5)]
                 oracle=dict(source="independent-fixed-policy-oracle",frozenSourceSha256=pin,archiveManifestSha256=m,
-                    scope="complete-small-fixture",rowsCompared=10,actionsCompared=12,supportMismatches=0,identityMismatches=0,
-                    maximumError=dict.fromkeys(gate.ERROR_LIMITS[mode],0),
+                    scope="complete-blocks-sampled-values",authenticatedBlocks=1,semanticBlocks=1,physicalRowsCompared=40,
+                    rowsCompared=10,actionsCompared=12,supportMismatches=0,identityMismatches=0,
+                    sampledPaths=[[],[0,0,"9s"],[0,0,"9s",0,0,"4c"]],frontPolicyExact=True,rawPolicyExact=True,
+                    codecMaximumError=dict.fromkeys(gate.ERROR_LIMITS[mode],0),maximumError=dict.fromkeys(gate.ERROR_LIMITS[mode],0),
                     display=dict(reachDefinition="joint-mass",nearZeroJointMassThreshold=1e-12,reachableRows=7,nearZeroRows=2,blockedOrAbsentRows=1,
                                  evBb=0,actionEvBb=0,frequency=0,eq=0))
                 faults=[]
@@ -144,6 +146,18 @@ class GateContract(unittest.TestCase):
         with self.assertRaisesRegex(ValueError,'intermediate'):self.validate()
         self.edit(e,'route',lambda r:r['inventory'].update(durableIntermediateRlpBytes=0));self.edit(e,'route',lambda r:r['performance'].update(sampledPeakRssBytes=1001))
         with self.assertRaisesRegex(ValueError,'budget'): self.validate()
+
+    def test_full_codec_exact_and_independent_float_error_are_distinct(self):
+        e=self.batch['routes'][0]
+        self.edit(e,'oracle',lambda x:x['maximumError'].update(evBb=1e-7))
+        self.assertEqual(len(self.validate()['routes']),6)
+        self.edit(e,'oracle',lambda x:x['codecMaximumError'].update(evBb=1e-7))
+        with self.assertRaisesRegex(ValueError,'profile codec error'):self.validate()
+        self.edit(e,'oracle',lambda x:x['codecMaximumError'].update(evBb=0))
+        self.edit(e,'oracle',lambda x:x.update(rawPolicyExact=False))
+        with self.assertRaisesRegex(ValueError,'lossless'):self.validate()
+        self.edit(e,'oracle',lambda x:x.update(rawPolicyExact=True,semanticBlocks=0))
+        with self.assertRaisesRegex(ValueError,'block coverage'):self.validate()
 
     def test_cached_evidence_same_size_and_mtime_replacement_is_rejected(self):
         item=self.raw('cached.bin',b'good')

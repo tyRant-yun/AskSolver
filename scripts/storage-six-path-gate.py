@@ -193,16 +193,35 @@ def check_readback(rows, archive_sha, game_id):
         require(row.get("seat") in (0, 1) and type(row.get("seat")) is int, "readback seat")
 
 
-def check_oracle(report, mode, source_pin, manifest):
+def check_oracle(report, mode, source_pin, manifest, block_count):
     require(report.get("source") == "independent-fixed-policy-oracle" and report.get("frozenSourceSha256") == source_pin
-            and report.get("archiveManifestSha256") == manifest and report.get("scope") == "complete-small-fixture", "oracle scope/identity")
-    require(positive_int(report.get("rowsCompared")) and positive_int(report.get("actionsCompared")) and
-            type(report.get("supportMismatches")) is int and report["supportMismatches"] == 0 and
-            type(report.get("identityMismatches")) is int and report["identityMismatches"] == 0, "oracle incomplete/support mismatch")
-    actual = report.get("maximumError")
-    require(isinstance(actual, dict) and set(ERROR_LIMITS[mode]) <= set(actual), "missing profile error evidence")
+            and report.get("archiveManifestSha256") == manifest and report.get("scope") == "complete-blocks-sampled-values", "oracle scope/identity")
+    require(positive_int(block_count) and type(report.get("authenticatedBlocks")) is int
+            and report["authenticatedBlocks"] == block_count and type(report.get("semanticBlocks")) is int
+            and report["semanticBlocks"] == block_count, "oracle block coverage")
+    require(positive_int(report.get("physicalRowsCompared")) and positive_int(report.get("rowsCompared"))
+            and positive_int(report.get("actionsCompared")) and type(report.get("supportMismatches")) is int
+            and report["supportMismatches"] == 0 and type(report.get("identityMismatches")) is int
+            and report["identityMismatches"] == 0, "oracle incomplete/support mismatch")
+    paths = report.get("sampledPaths")
+    require(isinstance(paths, list) and all(isinstance(p, list) for p in paths) and [] in paths
+            and any(len(p) >= 3 and isinstance(p[2], str) for p in paths)
+            and any(len(p) >= 6 and isinstance(p[5], str) for p in paths), "oracle root/turn/river sample missing")
+    # Exhaustive codec/source comparison is a separate gate from a separately
+    # implemented arithmetic oracle. Full's raw FP32 preservation can be exact;
+    # a separately ordered FP64 mathematical calculation need not be bit-identical.
+    codec = report.get("codecMaximumError")
+    require(isinstance(codec, dict) and set(ERROR_LIMITS[mode]) <= set(codec), "missing existing profile codec error evidence")
     for key, limit in ERROR_LIMITS[mode].items():
-        require(number(actual[key]) and actual[key] <= limit, "profile oracle error exceeds existing S3 contract: " + key)
+        require(number(codec[key]) and codec[key] <= limit, "profile codec error exceeds existing S3 contract: " + key)
+    require(true(report.get("frontPolicyExact")) and (mode != "full" or true(report.get("rawPolicyExact"))),
+            "lossless raw/front strategy identity missing")
+    actual = report.get("maximumError")
+    math_limits = dict(strategy=.001, normalization=1e-6, eq=.001, evBb=.01,
+                       actionEvBb=.01, rootEvBb=.01, nashConvBb=.01)
+    require(isinstance(actual, dict) and set(math_limits) <= set(actual), "missing sampled independent arithmetic evidence")
+    for key, limit in math_limits.items():
+        require(number(actual[key]) and actual[key] <= limit, "independent arithmetic tolerance exceeded: " + key)
     display = report.get("display", {})
     require(display.get("reachDefinition") == "joint-mass" and number(display.get("nearZeroJointMassThreshold")) and
             positive_int(display.get("reachableRows")) and type(display.get("nearZeroRows")) is int and display["nearZeroRows"] >= 0 and
@@ -324,7 +343,7 @@ def validate_batch(batch, evidence, product, core, digest_receipt, read_archive,
                 meta["provenance"].get("frozenSourceSha256") == source_pin, "archive provenance not bound to frozen source")
         require(meta["provenance"].get("physicalPolicySha256") == policy,
                 "archive physical policy pin mismatch")
-        check_oracle(evidence.json(entry["oracle"]), mode, source_pin, manifest_sha)
+        check_oracle(evidence.json(entry["oracle"]), mode, source_pin, manifest_sha, len(manifest["blocks"]))
         check_faults(evidence.json(entry["faults"]), source_pin, mode)
         summary.append(dict(backend=backend,mode=mode,manifestSha256=manifest_sha,archiveBytes=path.stat().st_size,
                             saveSeconds=perf["saveSeconds"],peakTempBytes=perf["sampledTempPeakBytes"],peakRssBytes=perf["sampledPeakRssBytes"]))
