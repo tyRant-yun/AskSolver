@@ -29,6 +29,7 @@ export function validateRootPolicyEvaluation(value:unknown,identity:string):Root
   return r;
 }
 export async function rootPolicyEvaluation(action:RootEvaluationAction,studyId:string,identity:string,signal:AbortSignal){
+  if(studyId!=="study-"+identity)throw Error("POLICY_ROOT_STATUS_IDENTITY");
   const {token}=await connectAnalysis();
   if(signal.aborted)throw new DOMException("Aborted","AbortError");
   const response=await fetch("/api/analysis/policy-evaluation",{method:"POST",signal,cache:"no-store",
