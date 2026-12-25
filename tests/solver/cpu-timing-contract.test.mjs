@@ -58,7 +58,8 @@ def synthetic(args, frame, emit):
                               "fsync_wall_s":0,"password":"hidden"}})
 
 candidate.run=synthetic
-def validate(path, digest, *, fresh=False, measures=None):
+def validate(path, digest, *, fresh=False, measures=None, policy_only=False):
+    assert policy_only is False and fresh is True
     assert fresh is True and digest=="synthetic"
     measures.update(fresh_open_s="0.010000", fresh_root_summary_s="0.020000")
     return dict(manifestSha256=digest, gameId="game", nodes=3, mode="full", archiveBytes=123)
@@ -84,7 +85,8 @@ def complete_but_bad_readback(args, frame, emit):
     emit("saved", result={"audited":False,"manifestSha256":"synthetic",
                           "maxRootErrorCbb":None,"seconds":2.5,
                           "gameId":"game","nodes":3,"mode":"full","archiveBytes":123})
-def unreadable(path, digest, *, fresh=False, measures=None):
+def unreadable(path, digest, *, fresh=False, measures=None, policy_only=False):
+    assert policy_only is False and fresh is True
     measures["fresh_open_s"]="0.100000"
     raise ValueError("verification")
 bridge.validate=unreadable
