@@ -88,7 +88,13 @@ internal sealed class DesktopUpdates {
         public string tag_name {get;set;}
         public string body {get;set;}
         public bool draft {get;set;}
+        public bool? prerelease {get;set;}
         public Asset[] assets {get;set;}
+    }
+    // Visibility and stability are independent: an RC can also be marked as a normal release.
+    internal static bool StableRelease(bool draft, bool? prerelease, string tag) {
+        return !draft && prerelease==false && tag!=null && tag.Length<=60 &&
+            System.Text.RegularExpressions.Regex.IsMatch(tag,@"\Av[0-9]+\.[0-9]+\.[0-9]+\z");
     }
     internal DesktopUpdates(Form form,CoreWebView2 core) {owner=form;web=core;}
     private void Notify(string text) {
@@ -140,7 +146,7 @@ internal sealed class DesktopUpdates {
         UpdateTicket best=null;
         int count=0;
         foreach(var r in releases) {
-            if(r.draft || r.assets==null || String.IsNullOrEmpty(r.tag_name) ||
+            if(r==null || !StableRelease(r.draft,r.prerelease,r.tag_name) || r.assets==null ||
                 !Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.ticket") ||
                 !Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.zip")) continue;
             if(++count>4) break;
