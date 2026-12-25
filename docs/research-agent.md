@@ -36,7 +36,7 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 ## 从一手牌新建研究
 
-[AskSolver Skill](../skills/asksolver-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。开启只读时有 14 项操作，启用计算并安装相应模块后共 21 项，实时清单以 capabilities.get 为准。
+[AskSolver Skill](../skills/asksolver-research/SKILL.md) 可整目录分发。桌面勾选授权，保持本机产品运行。先用 capabilities.get 或 list tools 查看当前版本实际支持的操作；只读与计算权限的工具清单不同，不把固定数量当作兼容保证。
 
 1. 按[范围和预算示例](../skills/asksolver-research/references/build.md)确定双方到达、牌面、位置、底池和后手。range.preview 不建树。结果同时给出带权组合数、去除公共牌后的数量和起手牌模型假设。
 2. solve.preview 接收完整计划。比较多个预检，受阻计划不能提交。返回的 cost 以字节计内存与磁盘，targetCbb 为实际阈值。solve.submit 只传选定的 plan、previewId、intentId，可额外指定 requestId。它与 experiment.submit 共用单写者、作业查询、取消和恢复机制。基础解可由 job.get 取回原始计划。授权计算会让受信任客户端能看到这些计划。
@@ -44,7 +44,7 @@ MCP 工具用下划线替换点号，如 `node_inspect`。读取 `structuredCont
 
 ## 实时工作台
 
-解库页右下 AI 悬浮球可查看当前数据。外部访问授权后，另点「共享当前视图」才允许 view.current 读取当前档案和已选组合。该操作通过两次心跳核对选择，返回 focus、revision、facts 和 node。切换中不会沿用旧值。停止共享不撤销解库授权。内置 Agent 通过同一领域服务查询研究。模型可调用 19 个工具，求解和锁定的提交由确认卡执行，取消也必须确认。内置界面自动将带席位的展示动作转换为真实菜单下标；外部协议的 path 保持不变。theory.lookup 按主题读取本机教学参考；theory.search 按关键词和/或主题检索。会话按模型服务地址分开保存，可临时使用，外部 Agent 无权读取内置聊天。
+解库页右下 AI 悬浮球可查看当前数据。外部访问授权后，另点「共享当前视图」才允许 view.current 读取当前档案和已选组合。该操作通过两次心跳核对选择，返回 focus、revision、facts 和 node。切换中不会沿用旧值。停止共享不撤销解库授权。内置 Agent 通过同一领域服务查询研究。模型的可用工具由当前版本、授权和会话能力决定，求解和锁定的提交由确认卡执行，取消也必须确认。内置界面自动将带席位的展示动作转换为真实菜单下标；外部协议的 path 保持不变。theory.lookup 按主题读取本机教学参考；theory.search 按关键词和/或主题检索。会话按模型服务地址分开保存，可临时使用，外部 Agent 无权读取内置聊天。
 
 桌面进入「打开研究 → AI 接入」，选择权限并点击「进入 AI 演示」。建议先保存编辑。文档中的只读权限允许浏览已有研究和在主动开启的演示窗口切换视图。view.show 会切换当前画面，MCP 的 readOnlyHint 为 false。退出演示即可停止展示，关闭授权可撤销后续接口调用。演示窗口不持久化接收到的手牌和历史列表。
 
@@ -77,6 +77,46 @@ Invoke-ResearchTool 'node.inspect' @{studyId=$id; path=$path}
 `root` 和 `path` 都从原档根 `[]` 开始，数字为从 0 开始的动作下标。上例在 OOP 下注前开始重算，`path` 末尾的 `2` 选择 75% 底池下注。确认该动作金额正确、IP 菜单有 `fold` 后再预览。若从对手面对下注时才开始重算，就看不到我方首注策略的变化。若原档从河牌开始、目标下注在下标 1，请改用 `$root = @()` 和 `$path = @(1)` 并重新检查两个节点。
 
 `combo.inspect` 可用 `seat` 和 `combo` 查询实体组合，如 `AsKd`。`range.report` 读取指定席位的范围。0 表示 OOP，1 表示 IP。动作金额单位 cbb，100 cbb 等于 1 bb。节点 EV 单位 bb。概率取值 0 到 1，`deltaPp: 10` 表示加 10 个百分点。到达权重与动作概率分别解读。遇到 `null` 请查看不可达或缺失原因。
+
+### 语义范围与配对对照（源码候选新增）
+
+先用 `capabilities.get` 确认 `operations` 中包含 `range.analyze` / `range.contrast`。两者为只读操作（MCP 名 `range_analyze` / `range_contrast`），不提交求解、不改范围、不改档案。未安装支持该契约的版本时可用 `range.report` / `combo.inspect` 与 `range.lineage` 逐项核对，明确范围内只能回答什么，不将几个抽样组合说成整个群体的结论。
+
+调用以同一 `studyId`、实体路径 `path` 和 `seat` 为准。先通过 node.inspect 核实路径、牌面、行动者和菜单。此处 path 仍是外部协议的数字行动下标和实体发牌，不是工作台显示顺序或仅从当前牌面推测。每个 group 的 `filter.allOf` 为合取，空数组表示全范围；支持牌类、实体组合、含特定牌、成牌、同花听牌和顺子听牌等受控谓词。最多 8 组、每组最多 6 个谓词和 12 个代表样本（默认 4），不回传整张矩阵；超出响应预算时缩小查询，不拼接不完整的 JSON。
+
+例如，要对照翻牌已经听黑桃、转牌仍听黑桃，与翻牌后门红桃、转牌成为直接听红桃的两个群体，可先构造同节点两组合取条件。以下仅示例输入结构，替换为已经核实的研究 ID、实际行动路径和席位；并不是通用牌面或求解结果。
+
+```json
+{
+  "studyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+  "path": [0, 0, "2h"],
+  "seat": 0,
+  "sampleLimit": 4,
+  "left": {"id": "front-spades", "filter": {"allOf": [
+    {"kind": "flush-draw", "street": "flop-origin", "draw": "direct", "suit": "s"},
+    {"kind": "flush-draw", "street": "current", "draw": "direct", "suit": "s"}
+  ]}},
+  "right": {"id": "backdoor-hearts", "filter": {"allOf": [
+    {"kind": "flush-draw", "street": "flop-origin", "draw": "backdoor", "suit": "h"},
+    {"kind": "flush-draw", "street": "current", "draw": "direct", "suit": "h"}
+  ]}},
+  "match": "same-ranks-and-current-made",
+  "matchedWeight": "common-min"
+}
+```
+
+把上述请求用于 `range.contrast`；需要独立查看多个群体时，将 left/right 放到 `groups`，删除 match/matchedWeight 后用 `range.analyze`。可用 `match: "none"`（此时 matchedWeight 必须是 own-reach）、same-ranks 或 same-ranks-and-current-made；需注意翻牌来源是按最初三张公共牌判断的手牌几何标签，不代表档案根之前的行动或范围已被证实，原行动线仍需 range.lineage。
+
+解读响应时注意：
+
+- `proof.identity` 绑定档案摘要、gameId/contextId、实际 path/board、席位、行动菜单、编码和值状态；`querySha256` 绑定本次分组条件。相同牌面并不等于相同节点。sourceQuality 与按需固定策略求值分开，不能把重新计算 EV 称为新均衡或训练达标。
+- `coverage` 区分合法组合、物理阻断、档案中存在的合法行、合法但缺行、正联合到达、真实零到达；缺行不是阻断也不是零。几何分类只枚举当前牌面合法组合；按实体组合/牌类等选择可明确统计被阻断的组合。completeness 为 incomplete 时只能讨论已观察部分；多个重叠群体不能直接相加。样本中 absent 的 jointMass 为 null，blocked / zero-reach 为零；极小正到达仍是正值，与 UI 淡化显示无关。
+- 对每行的联合质量用 `w = 自身到达 × 相容对手质量`。组质量 Wg 为组内 w 之和，share = Wg / 当前节点该席位已读全范围联合质量 Wall。行动的 conditionalFrequency = sum(w × p) / Wg，observedRangeContribution = sum(w × p) / Wall。前者是组内行动频率，后者是该组对已读全范围行动的贡献，不能互换。绝对节点到达 rootRelativeReach 是相对当前研究根且包含发牌概率；sourceLineReach 若不可证实为 null。
+- fixedActionEvBb 按组内 w 平均固定选择该动作的 EV，selectionConditionedEvBb 按 w × p 平均实际选择该动作的 EV；后者只使用该动作正选择质量。分母为零或相关正权重价值缺失时结果不伪造均值。只读取了部分合法行时必须说明实际分母及覆盖。
+- Policy 无损策略档默认 `includeValues: false`（也可省略），正到达策略、频率与分类仍有效；EV/EQ 可能是 deferred，绝不是零。仅用户需要数值时才明确传 includeValues:true 请求资源预算内的固定策略求值；结果有 evaluator 身份，仍非再次训练。每个 MetricNumber 的 state 为 ready/deferred/absent/error，只有 ready 的数值 0 是零。不能用缺失值替代真实值，或用重新计算回避档案中的结构性缺行。
+- contrast 是 same-node-descriptive-not-causal。两侧各自按联合到达汇总；配对可选 own-reach 或 common-min（每对以较小的联合质量作为共同权重）。核对配对数、未配对数、两侧匹配质量和对应动作的频率差（右减左，fraction）；这不是因果识别，范围、阻断、权益、线路和策略条件仍可能不同。不同节点或牌面应分别定位和解释，不混用此配对接口。
+
+详见 [语义范围与证据](../skills/asksolver-research/references/evidence.md) 和 [共享契约](design/agent-harness-contract-v1.md)。这些工具在当前源码候选的真实小档案及独立测试中已验证；正式安装能力仍由客户端的实际工具列表确认。
 
 ### 判断参考策略和精度
 
@@ -126,7 +166,7 @@ if ($job.status -eq 'succeeded') {
 
 如仍在等待，稍后只重复 `job.get`，成功后再比较。`result.studyId` 可直接用于 `node.inspect`。若原档带有河牌前缀，比较时原档路径保留前缀，派生档从自己的根 `[]` 开始。
 
-当前实验仅支持可重建的完整河牌窗口。窗口之前的到达固定。`aggregate` 以原始相容联合到达加权，调整后实际到达下的频率可能不同。`ev` 按行动损失分配偏差，`manual` 指定实体组合的行动概率。区分受限均衡和固定对手最佳回应，结合运行质量判断，不将两种结果直接混用。
+当前源码支持通过资源预检且可完整回读的翻牌、转牌和河牌窗口；旧版或不支持的档案以 capabilities.get、lockReference 与 constraint.preview 的实际回执为准。窗口之前的到达固定。`aggregate` 以原始相容联合到达加权，调整后实际到达下的频率可能不同。`ev` 按行动损失分配偏差，`manual` 指定实体组合的行动概率。区分受限均衡和固定对手最佳回应，结合运行质量判断，不将两种结果直接混用。
 
 ## 断线、取消和数据边界
 
@@ -141,9 +181,11 @@ if ($job.status -eq 'succeeded') {
 
 **推理强度与服务协议。** 先选择服务商和模型 ID，再选择模型实际支持的档位。新建 DeepSeek V4 配置推荐 `high`；可关闭思考、选 `low`、`high`、`max` 或模型默认。原先没有强度字段的 DeepSeek 档仍保持不启用思考。官方 OpenAI 已确认的推理模型选择强度或模型默认时使用 `/v1/responses`，包括 GPT-6.3 Astra 的 `low/medium/high/xhigh/max`；并非所有模型或 Chat Completions 工具调用都支持这些档位。已知必须使用 Responses 的 GPT-6 Astra 系列旧配置会提示显式选择，不自动切换产生额外费用。普通/未知 OpenAI 模型沿用原 Chat Completions；兼容端默认不发推理字段，只有接口明确支持 `reasoning_effort` 时才手动设置。连接测试使用同一协议，但不证明工具调用能力。
 
-思考档通常消耗更多输出 token 并增加延迟；设置页显示单次生成及等待上限。研究预算与模型推理强度分开：快速（3 次模型请求、4 次语义工具）、标准（6/12）、深入（12/24）、自动（依据当前问题在这些档内分配，可降低已明确选择的推理档但不会提高），旧配置沿用 12/24。每次上限含一轮保留的最终综合回答；同轮另限制本机读取次数、生成 token 和整体时间。DeepSeek 同次工具往返只临时保存 `reasoning_content`，已保存历史作为非权威可见文本提供；OpenAI Responses 设置 `store:false`，只在本次请求链传回加密 reasoning items。内部思考不进入本机会话档案、UI、日志或后续问答。协议不支持、超时、生成未完成时停止，不自动降档或重复发送。参考：[DeepSeek Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/)、[OpenAI Reasoning Models](https://developers.openai.com/api/docs/guides/reasoning)、[OpenAI Responses Migration](https://developers.openai.com/api/docs/guides/migrate-to-responses)。
+思考档通常消耗更多输出 token 并增加延迟；设置页显示单次生成及等待上限。研究预算与模型推理强度分开：快速（3 次模型请求、4 次语义工具）、标准（6/12）、深入（12/24）、自动（依据当前问题在这些档内分配，可降低已明确选择的推理档但不会提高），旧配置沿用 12/24。每次上限含一轮保留的最终综合回答；同轮另限制本机读取次数、生成 token 和整体时间。DeepSeek 同次工具往返只临时保存 `reasoning_content`，已保存历史作为非权威可见文本提供；OpenAI Responses 设置 `store:false`，只在本次请求链传回加密 reasoning items。内部思考不进入本机会话档案、UI、日志或后续问答。协议不支持、超时、生成未完成时不会无边界自动降档或重发；若已有核验证据且剩余预算允许，受控的一次不再调用工具的最终综合可能被执行，否则保留未完成状态。参考：[DeepSeek Thinking Mode](https://api-docs.deepseek.com/guides/thinking_mode/)、[OpenAI Reasoning Models](https://developers.openai.com/api/docs/guides/reasoning)、[OpenAI Responses Migration](https://developers.openai.com/api/docs/guides/migrate-to-responses)。
 
 **实时研究状态。** 运行中显示正在准备、具体本机查询、模型分析、最终综合或核验阶段，以及本轮实际等待时间；没有新返回内容时计时仍更新。停止后清理等待状态，异常明确显示；阶段提示不代表模型已返回答案，不展示模型内部思考。只有最终可见答复写入会话，临时进度不留档。官方 DeepSeek / OpenAI 主 Agent 请求服务端事件流（SSE），接收公开正文时显示「生成中的回答草稿 · 尚未核对」。工具调用、失败、停止或正式回执会清理草稿；已核验的数字与证据仅从最终业务回执生成。不展示原始思考内容、加密推理或协议字段。自定义兼容服务沿用 JSON 请求，不保证服务支持流式；如果没有正文增量，仍显示真实阶段与计时。
+
+**部分回答、失败恢复和费用。** 内置会话候选区分可继续的传输/模型失败、取消、授权撤销、过期视图以及数据结构性缺失。已有证据可以保留，缺失工作明确列出。真正可继续的失败才可能显示「继续」，使用前重新核验研究、选择、权限、已有回执和预算；继续是用户触发的新的模型请求，可能收费，并不意味着供应商上一次请求未计费，也不自动重放求解或写操作。用户取消、权限失效、档案/视图身份不符时不继续。模型已正常结束但档案合法行缺失时保留部分答案，不把收费的重复生成伪装为修复。独立恢复记录不修改 Notebook v1，不保存凭据、原始请求体、系统提示词或内部推理。当前实际链路以 [独立验收报告](research/agent-harness-independent-gate.md) 为准（受控脚本模型，不是实际付费回答质量评测）。
 
 **运行耗时诊断。** 已完成的研究可在证据来源中展开运行耗时：服务端按同轮单调相对时间记录上下文、知识预取、请求序列化、模型按请求编号记录响应头/首个协议事件/首个公开文本/草稿送出/结束及公开 token 与缓存用量；本机工具和显示确认是独立的嵌套区间，不能与父区间相加。浏览器单独记录接收、实际 DOM 提交、目标显示确认及 ACK 往返；两个时钟不可直接相减。未提供的时点或服务商用量标记未知，不从完整耗时反推内部推理或网络耗时。只记录固定阶段名、相对毫秒、公开计数和关联 ID，不保存原始提示词、凭据或内部思考。耗时诊断保留在当前运行的会话并可手动导出 JSON；不写入严格的 notebook v1，避免旧版回退时无法读取已保存对话。用户主动停止后连接已关闭时，不保证收到服务端最终诊断。
 
