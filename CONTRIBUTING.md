@@ -40,3 +40,5 @@ git diff --check
 提交 PR 时写清用户遇到的问题、影响范围、已验证的路径和未验证项。请勿提交私人研究、牌谱、密钥、日志或构建目录。需要复现实验时先限定输出和预算，结束后清理临时产物并核对空间。
 
 [产品交付](docs/product-delivery.md) · [Windows 打包](docs/product-release-baseline.md) · [官网发布](docs/site-release.md) · [问题反馈](https://github.com/tyRant-yun/AskSolver/issues/new/choose)
+
+所有 PR 按 [PR 模板](.github/pull_request_template.md) 说明历史决策（Know Why）、实现复用及取舍（Know How）、相关证据和真实验收。小变更可简述，不得跳过与改动直接相关的历史性能/正确性保障。
