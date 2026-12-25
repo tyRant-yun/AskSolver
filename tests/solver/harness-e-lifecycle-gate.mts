@@ -31,7 +31,7 @@ globalThis.fetch=(i:any,init:any)=>{
  if(h!=="127.0.0.1"&&h!=="localhost")throw Error("non-loopback forbidden by independent gate");
  return originalFetch(i,init);
 };
-type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"off-seat"|"budget"|"bad-combo"|"missing-group"|"hold"|"good";
+type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"group-structural"|"group-429"|"off-seat"|"budget"|"bad-combo"|"missing-group"|"hold"|"good";
 let fault:Fault="good";
 let bodies:any[]=[];
 let held:ServerResponse|undefined;
@@ -52,6 +52,11 @@ const provider=createServer(async(req,res)=>{
   send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"budget-"+i,type:"function",function:{name:"range_report",arguments:JSON.stringify(q)}}]}}]});return;
  }
  if(i===0){
+  if(fault==="group-structural"||fault==="group-429"){
+   const filter=(street:string,draw:string,suit:string)=>({kind:"flush-draw",street,draw,suit,privateCards:2});
+   const q={studyId,path,seat,left:{id:"front",filter:{allOf:[filter("flop-origin","direct","s"),filter("current","direct","s")]}},right:{id:"back",filter:{allOf:[filter("flop-origin","backdoor","h"),filter("current","direct","h")]}},match:"same-ranks-and-current-made",matchedWeight:"common-min"};
+   send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"group-read",type:"function",function:{name:"range_contrast",arguments:JSON.stringify(q)}}]}}],usage:{completion_tokens:10}});return;
+  }
   if(fault==="off-seat"){
    send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"unasked-seat",type:"function",function:{name:"range_analyze",arguments:JSON.stringify({studyId,path,seat:1,includeValues:false,groups:[{id:"whole",filter:{allOf:[]}}]})}}]}}],usage:{completion_tokens:10}});return;
   }
@@ -67,6 +72,7 @@ const provider=createServer(async(req,res)=>{
  case "length":send(res,{choices:[{finish_reason:"length",message:{content:"尚未完整"}}],usage:{completion_tokens:3}});break;
  case "empty":send(res,{choices:[{finish_reason:"stop",message:{content:""}}],usage:{completion_tokens:0}});break;
  case "401":send(res,{error:"invalid fixture key"},401);break;
+ case "group-429":
  case "429":send(res,{error:"fixture busy"},429);break;
  case "503":send(res,{error:"fixture unavailable"},503);break;
  case "socket":res.destroy();break;
@@ -110,7 +116,7 @@ const start=(conversation:string,q:any,signal?:AbortSignal)=>agent({action:"star
 async function testCase(id:string,f:Fault,fn:(ev:any[],a:any,c:string,q:any)=>Promise<void>|void){
  if(!enabled(id))return;
  fault=f;bodies=[];
- const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};if(f==="missing-group")q.question=groupQuestion;if(f==="cache-scope")q.question=groupQuestion+" 同时对照双方范围和对手在同一节点的策略，必要时计算我的行动 EV。";
+ const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};if(f==="missing-group"||f==="group-structural"||f==="group-429")q.question=groupQuestion;if(f==="cache-scope")q.question=groupQuestion+" 同时对照双方范围和对手在同一节点的策略，必要时计算我的行动 EV。";
  let got:any;
  try{
   const ev=lines(await(await start(c,q)).text());const a=receipt(ev);got=a;
@@ -185,6 +191,21 @@ try{
   const got=bodies.flatMap(b=>b.messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content)));
   assert.ok(got.length>=1&&got.every(r=>!r.ok),"focus seat alone must not authorize a contrary seat without user intent");
   assert.ok(a.evidence.every((e:any)=>e.identity.seat!==1),"no unauthorized opponent evidence may leak");
+ });
+ await testCase("F21/structural-no-continue","group-structural",async(ev,a,c)=>{
+  assert.equal(bodies.length,2);assert.equal(a.state,"partial");assert.equal(a.coverage.state,"partial");
+  assert.equal(a.recovery,"none","a completed observed explanation cannot recover missing archived physical rows by paying again");
+  assert.ok(a.evidence.some((e:any)=>e.operation==="range.contrast"));
+  const done=ev.find((x:any)=>x.type==="done");assert.ok(done?.result?.answer,"observed explanation remains visible");
+  const list=await(await agent({action:"recoverable-turns",conversation:c,config})).json();assert.deepEqual(list.data,[]);
+ });
+ await testCase("F22/group-429-recovery","group-429",async(_,a,c,q)=>{
+  assert.equal(bodies.length,2);assert.equal(a.state,"partial");assert.equal(a.failure,"provider-rate-limit");
+  assert.equal(a.recovery,"explicit-continue");
+  const list=await(await agent({action:"recoverable-turns",conversation:c,config})).json();assert.equal(list.data.length,1);
+  const b=receipt(lines(await(await agent({action:"continue-turn",conversation:c,parentAttempt:a.attempt,request:{...q,turn:randomUUID()}})).text()));
+  assert.equal(b.parentAttempt,a.attempt);assert.equal(b.state,"partial");assert.equal(b.recovery,"none","provider recovered but structural archive coverage remains unavailable");
+  assert.equal(bodies.length,3);assert.equal(b.sideEffectIds.length,0);
  });
  // Actual application control endpoints and streamed attempt IDs.
  for(const explicit of [true,false]){
