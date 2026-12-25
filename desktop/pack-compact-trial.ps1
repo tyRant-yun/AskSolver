@@ -59,9 +59,13 @@ if($storagePin.storageTargetProtocol -eq 'asksolver-storage-target/1'){
  $cpuPin=Get-Content -LiteralPath "$PSScriptRoot/../contracts/solver/compact-worker.json" -Raw|ConvertFrom-Json
  $cpuMeta=Get-Content -LiteralPath "$payload/compact/manifest.json" -Raw|ConvertFrom-Json
  Assert-StorageCapability $cpuMeta.storageTargets $cpuPin.sourceCommit @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1','policy-lossless-1')
+ if(($cpuMeta.storageTargets.policyStartStreets -join '|') -cne 'flop|turn|river'){throw 'New Product policy storage requires verified CPU all-street capability'}
  if(Test-Path -LiteralPath "$payload/gpu"){
   $gpuMeta=Get-Content -LiteralPath "$payload/gpu/resident-manifest.json" -Raw|ConvertFrom-Json
-  Assert-StorageCapability $gpuMeta.storageTargets $storagePin.mainlineWorkerSource @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1')
+  $policy=$gpuMeta.storageTargets.gpuPolicy
+  if(!$policy -or $policy.producer -cne 'gpu-native-frozen-policy/1' -or $policy.encoderSha256 -cnotmatch '^[0-9a-f]{64}$' -or
+     $policy.recovery -cne 'asksolver-gpu-native-policy-recovery/1' -or (($gpuMeta.storageTargets.policyStartStreets -join '|') -cne 'flop')){throw 'New Product GPU policy capability not sealed'}
+  Assert-StorageCapability $gpuMeta.storageTargets $storagePin.mainlineWorkerSource @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1','policy-lossless-1')
  }
 }
 $proofName=if($UpdatePublicKey){"upgrade.ok"}else{"final.ok"}

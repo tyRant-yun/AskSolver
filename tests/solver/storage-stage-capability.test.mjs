@@ -72,3 +72,15 @@ test("wrong native hash, initialized CUDA, partial producer, tampered files do n
   writeFileSync(join(f.gpu,"cuda/worker/packed_native.py"),"corrupt");
   assert.throws(()=>f.run(),/source hash mismatch/);
 });
+
+test("GPU policy profile requires explicit producer, independently hashed encoder and reader pins",t=>{
+ const f=fixture();t.after(()=>rmSync(f.root,{recursive:true,force:true}));const p=f.probe;
+ p.profiles.policy={profile:"policy-lossless-1",mode:"compact",layout:"policy-lossless-1",strategyEncoding:"raw-average-fp32",valueCoverage:"strategy-reach-only/fixed-policy-lazy"};
+ p.policyProducer="gpu-native-frozen-policy/1";p.policyRecovery="asksolver-gpu-native-policy-recovery/1";
+ for(const name of ["gpu_policy_frozen.py","policy_view.py","policy_views.py"]){const value=Buffer.from(name);writeFileSync(join(f.study,"study",name),value);p.studyPins[name]=hash(value);}
+ const encoder=createHash("sha256");for(const name of ["gpu_policy_frozen.py","gpu_frozen.py","policy_archive.py","codec.py","capacity.py","frozen_source.py","storage_target.py"])encoder.update(Buffer.from(p.studyPins[name],"hex"));
+ for(const name of ["export_fast.py","packed_native.py"])encoder.update(Buffer.from(p.workerPins[name],"hex"));encoder.update(Buffer.from(hash("not a real evaluator: fixture"),"hex"));p.policyEncoderSha256=encoder.digest("hex");
+ const result=f.run();assert.equal(result.gpuPolicy.encoderSha256,p.policyEncoderSha256);assert.deepEqual(result.policyStartStreets,["flop"]);assert.equal(result.profiles.at(-1),"policy-lossless-1");
+ assert.throws(()=>f.run({...p,policyProducer:undefined}));assert.throws(()=>f.run({...p,policyEncoderSha256:"d".repeat(64)}),/Policy encoder identity/);
+ assert.throws(()=>f.run({...p,profiles:{...p.profiles,policy:{...p.profiles.policy,layout:"physical-2"}}}));assert.throws(()=>f.run({...p,studyPins:Object.fromEntries(Object.entries(p.studyPins).filter(([k])=>k!=="policy_view.py"))}),/Missing policy reader/);
+});

@@ -223,8 +223,12 @@ if (root / 'solver/study/storage_target.py').is_file():
                 'compact/solver/study/storage_target.py','compact/solver/study/policy_archive.py']
     if any(p not in inventory for p in required) or len(inventory) > 128:
         raise RuntimeError("Missing storage target dependency")
+    policy_streets=cap.get('storagePolicyStreets',['flop'])
+    if (not isinstance(policy_streets,list) or not policy_streets or len(policy_streets)!=len(set(policy_streets))
+            or any(s not in ('flop','turn','river') for s in policy_streets)):
+        raise RuntimeError("Invalid storage policy starting streets")
     storage_targets = dict(protocol='asksolver-storage-target/1',sourceCommit=sys.argv[2],
-        buildSha256=cap['executableSha256'],profiles=profiles,
+        buildSha256=cap['executableSha256'],profiles=profiles,policyStartStreets=policy_streets,
         files=[dict(path=p,sha256=h) for p,h in sorted(inventory.items())])
 files = []
 for path in sorted(root.rglob('*')):

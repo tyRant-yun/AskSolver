@@ -188,7 +188,10 @@ export function residentStorageCapability(probe,commit,nativeHash,workerRoot,stu
     if(!p||p.profile!==e.name||p.mode!==mode||p.layout!==e.layout||p.strategyEncoding!==e.strategyEncoding||p.valueCoverage!==e.valueCoverage)
       throw Error("Resident storage target profile mismatch");
   }
-  if(Object.keys(probe.profiles).length!==3)throw Error("Unexpected resident storage target profile");
+  const policy=probe.profiles?.policy;
+  const advertisesPolicy=policy!==undefined||probe.policyProducer!==undefined||probe.policyEncoderSha256!==undefined||probe.policyRecovery!==undefined;
+  if(advertisesPolicy&&(!policy||policy.profile!=="policy-lossless-1"||policy.mode!=="compact"||policy.layout!=="policy-lossless-1"||policy.strategyEncoding!=="raw-average-fp32"||policy.valueCoverage!=="strategy-reach-only/fixed-policy-lazy"||probe.policyProducer!=="gpu-native-frozen-policy/1"||!isSha(probe.policyEncoderSha256)||probe.policyRecovery!=="asksolver-gpu-native-policy-recovery/1"))throw Error("Resident policy capability mismatch");
+  if(Object.keys(probe.profiles).length!==(advertisesPolicy?4:3))throw Error("Unexpected resident storage target profile");
   const files=new Map();
   const record=(path,digest)=>{
     const rel=relative(payloadRoot,path).replaceAll("\\","/");
@@ -231,6 +234,14 @@ export function residentStorageCapability(probe,commit,nativeHash,workerRoot,stu
       .concat([join(workerRoot,"cuda/worker/export_fast.py"),join(workerRoot,"cuda/worker/packed_native.py"),evaluator]))
     encoder.update(sha(readFileSync(file)));
   if(encoder.digest("hex")!==probe.encoderSha256)throw Error("Storage encoder identity mismatch");
+  if(advertisesPolicy){
+    const policyFiles=["gpu_policy_frozen.py","gpu_frozen.py","policy_archive.py","codec.py","capacity.py","frozen_source.py","storage_target.py"];
+    const policyEncoder=createHash("sha256");
+    for(const name of policyFiles){if(!files.has("study-runtime/study/"+name))throw Error("Missing policy encoder source pin: "+name);policyEncoder.update(sha(readFileSync(join(studyRoot,"study",name))));}
+    for(const name of ["policy_view.py","policy_views.py"]){if(!files.has("study-runtime/study/"+name))throw Error("Missing policy reader source pin: "+name);}
+    for(const path of [join(workerRoot,"cuda/worker/export_fast.py"),join(workerRoot,"cuda/worker/packed_native.py"),evaluator])policyEncoder.update(sha(readFileSync(path)));
+    if(policyEncoder.digest("hex")!==probe.policyEncoderSha256)throw Error("Policy encoder identity mismatch");
+  }
   const mapping=createHash("sha256");
   for(const name of ["game.py","e6m9.py","resident_layout.py","reader.py","packed_native.py"])
     mapping.update(name+"\0").update(sha(readFileSync(join(workerRoot,"cuda/worker",name))));
@@ -241,5 +252,6 @@ export function residentStorageCapability(probe,commit,nativeHash,workerRoot,stu
   const ordered=[...files].sort(([a],[b])=>a.localeCompare(b)).map(([path,sha256])=>({path,sha256}));
   if(ordered.length>128)throw Error("Storage capability inventory too large");
   return {protocol:"asksolver-storage-target/1",sourceCommit:commit,buildSha256:nativeHash,
-    profiles:Object.values(targetProfiles).map(x=>x.name),files:ordered};
+    profiles:[...Object.values(targetProfiles).map(x=>x.name),...(advertisesPolicy?["policy-lossless-1"]:[])],
+    ...(advertisesPolicy?{policyStartStreets:["flop"],gpuPolicy:{producer:probe.policyProducer,encoderSha256:probe.policyEncoderSha256,recovery:probe.policyRecovery}}:{}),files:ordered};
 }
