@@ -383,6 +383,8 @@ const english = {
   "极化": "Polarized",
   "优先分配 25% 给同花 A、K 与连张等，余量按线性顺序填充。": "Allocate 25% first to suited aces, suited kings and connectors, then fill the rest in linear order.",
   "裁剪": "Clip",
+  "基于未应用的生成预览裁剪": "Clip the unapplied generated preview",
+  "基于未应用的生成预览裁剪 · 加权 ": "Clip the unapplied generated preview · weighted ",
   "按示例顺序，截取本席原始加权范围的一段，边界牌类按原花色比例保留。": "Keep a slice of this seat’s original weighted range in sample ranking order. Boundary classes retain their original suit proportions.",
   "滑块": " slider",
   "范围生成预览": "Range generation preview",

@@ -91,12 +91,20 @@ export function RangeInput({
   const [settings, setSettings] = useState<GeneratorSettings>(() =>
     initialSettings(studio?.startFit),
   );
+  // This is a private, disposable checkpoint of the generator, not the
+  // persisted seat/slot range. Every clip edit reads the same checkpoint.
+  const [cropSource, setCropSource] = useState<{
+    weights?: RangeWeights;
+    settings: GeneratorSettings;
+    issue?: string;
+  }>();
   const [previous, setHistory] = useState(() => historyFor(weights));
   const history = historyFor(weights, previous);
   if (history !== previous) {
     setHistory(history);
     setMessage("");
     setGenerating(false);
+    setCropSource(undefined);
     setStroke(undefined);
   }
   const sources = useRef<HTMLDivElement>(null);
@@ -140,6 +148,7 @@ export function RangeInput({
   }
   function commit(next: RangeWeights, notice = "") {
     setGenerating(false);
+    setCropSource(undefined);
     setMessage(notice);
     const updated = recordRange(history, next);
     if (!error && updated === history) return;
@@ -172,6 +181,19 @@ export function RangeInput({
       // No sorting or projection on entry, including tiny suit weights.
       if (shape === "tune" && Number(upper) === center)
         return { next: weights, issue: "" };
+      if (shape === "band" && cropSource) {
+        if (cropSource.issue || !cropSource.weights)
+          return {
+            next: {},
+            issue: cropSource.issue || setupLabel("请输入范围比例"),
+          };
+        return {
+          next: generateRange(
+            "band", Number(upper), cropSource.weights, Number(lower),
+          ),
+          issue: "",
+        };
+      }
       if (studio)
         return { next: studio.constrain(studio.generate(settings)), issue: "" };
       if (shape === "fit" || shape === "tune")
@@ -184,7 +206,35 @@ export function RangeInput({
         issue: e instanceof Error ? e.message : String(e),
       };
     }
-  }, [generating, settings, weights, studio, center]);
+  }, [generating, settings, weights, studio, center, cropSource]);
+  function changeSettings(next: GeneratorSettings) {
+    if (settings.shape !== "band" && next.shape === "band") {
+      // Capture the exact, already capacity-constrained physical weights,
+      // not a reconstruction from the displayed rounded coverage.
+      if (preview?.next === weights && !preview.issue)
+        setCropSource(undefined);
+      else
+        setCropSource({
+          weights: preview?.next,
+          issue: preview?.issue,
+          settings,
+        });
+    } else if (settings.shape === "band" && next.shape !== "band" && cropSource) {
+      const source = cropSource.settings;
+      setCropSource(undefined);
+      setSettings(
+        next.shape === source.shape
+          ? source
+          : { ...next, upper: source.upper, relative: source.relative },
+      );
+      return;
+    }
+    setSettings(next);
+  }
+  function cancelPreview() {
+    setCropSource(undefined);
+    setGenerating(false);
+  }
   const visible = stroke
     ? (studio?.constrain(stroke.weights) ?? stroke.weights)
     : (studio?.anchorPreview ?? preview?.next ?? weights);
@@ -234,7 +284,7 @@ export function RangeInput({
           const source = sources.current?.querySelector<HTMLDetailsElement>(
             ":scope > details[open]",
           );
-          if (generating) setGenerating(false);
+          if (generating) cancelPreview();
           else if (focus) changeFocus(false);
           else if (source) {
             source.open = false;
@@ -293,25 +343,36 @@ export function RangeInput({
           inline={inline}
           className={s.dialog + " " + (focus ? s.focus : "")}
           aria-label={seatSetupLabel(label, "范围编辑器")}
-          onClose={() => setExpanded(false)}
+          onClose={() => {
+            cancelPreview();
+            setExpanded(false);
+          }}
         >
           {!inline && (
             <header className={s.header}>
               <h2>{label}{setupLabel(" · 原始范围权重")}</h2>
-              <button onClick={() => setExpanded(false)}>{setupLabel("完成范围编辑")}</button>
+              <button onClick={() => {
+                cancelPreview();
+                setExpanded(false);
+              }}>{setupLabel("完成范围编辑")}</button>
             </header>
           )}
           <div className={s.toolbar}>
             <div className={s.modes}>
               <button
                 aria-pressed={!generating}
-                onClick={() => setGenerating(false)}
+                onClick={cancelPreview}
               >{setupLabel("手工编辑")}</button>
               <button
                 aria-pressed={generating}
                 onClick={() => {
                   changeFocus(false);
-                  if (!generating && studio) setSettings(initialSettings());
+                  if (!generating) {
+                    setCropSource(undefined);
+                    if (studio) setSettings(initialSettings());
+                    else if (settings.shape === "band")
+                      setSettings({ ...settings, upper: "100", lower: "0" });
+                  }
                   setGenerating(true);
                   setMessage("");
                 }}
@@ -449,7 +510,9 @@ export function RangeInput({
                 fitCount={studio?.fitCount}
                 label={label}
                 settings={settings}
-                onSettings={setSettings}
+                onSettings={changeSettings}
+                cropFromPreview={!!cropSource}
+                cropSourceMass={cropSource?.weights && weightedCombos(cropSource.weights)}
                 issue={
                   preview?.issue ||
                   boardError ||
@@ -468,7 +531,7 @@ export function RangeInput({
                   )
                     commit(preview.next, setupLabel("已应用 ") + seatSetupLabel(label, " 模拟范围"));
                 }}
-                onCancel={() => setGenerating(false)}
+                onCancel={cancelPreview}
               />
             ) : (
               !focus && (

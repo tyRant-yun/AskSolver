@@ -2,11 +2,251 @@ import { test, expect } from "./test";
 import { test as browserTest } from "@playwright/test";
 import type { HandView, HandSummary } from "../../src/modules/play/domain";
 import type { ReviewReport } from "../../src/modules/play/review";
-import { blankStudio } from "../../src/modules/analysis/studio-session";
+import {
+  blankStudio,
+  pairKey,
+  transfer,
+  slots,
+} from "../../src/modules/analysis/studio-session";
+import {
+  generateRange,
+  weightedCombos,
+} from "../../src/modules/analysis/range-builder-model";
+import { capacity, editSlot } from "../../src/modules/analysis/studio-line";
+import {
+  effectiveStudyRanges,
+  parseRange,
+} from "../../src/modules/analysis/range-text";
+
+for (const locale of ["zh-CN", "en"] as const) {
+  browserTest(
+    `Range Studio unsaved generated range can be clipped once (${locale})`,
+    async ({ page }, testInfo) => {
+      const data = blankStudio();
+      const key = pairKey();
+      await page.addInitScript(
+        ({ key, data }) => {
+          if (!localStorage.getItem(key))
+            localStorage.setItem(key, JSON.stringify(data));
+        },
+        { key, data },
+      );
+      await page.goto("/ranges");
+      await page.locator(".product-language-select").selectOption(locale);
+      const en = locale === "en";
+      const button = (zh: string, english: string) =>
+        page.getByRole("button", { name: en ? english : zh, exact: true });
+      const matrix = () =>
+        page
+          .locator("[data-range-cell]")
+          .evaluateAll((cells) =>
+            cells.map((cell) => [
+              cell.getAttribute("title"),
+              cell.firstElementChild?.getAttribute("style"),
+            ]),
+          );
+      const stored = () =>
+        page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key);
+      const original = await matrix();
+      expect(original).toHaveLength(169);
+      expect(weightedCombos(data.ranges.open)).toBeGreaterThan(1);
+      async function generate(shape: "linear" | "polar", pct: number) {
+        await button("生成范围", "Generate range").click();
+        await (
+          shape === "linear"
+            ? button("线性", "Linear")
+            : button("极化", "Polarized")
+        ).click();
+        await page
+          .getByRole("spinbutton", {
+            name: en ? /Target coverage/ : /目标覆盖率/,
+          })
+          .fill(String(pct));
+        expect(await matrix()).not.toEqual(original);
+        return matrix();
+      }
+      const clip = button("裁剪", "Clip");
+      const lower = page.getByRole("spinbutton", {
+        name: en ? /Exclude top/ : /排除前段/,
+      });
+      const upper = page.getByRole("spinbutton", {
+        name: en ? /Clip at/ : /截取至/,
+      });
+      const shape = en ? "polar" : "linear";
+      const pct = 13.25;
+      const first = await generate(shape, pct);
+      await clip.click();
+      await expect(upper).toHaveValue("100");
+      await expect(lower).toHaveValue("0");
+      expect(await matrix()).toEqual(first);
+      await upper.fill("63");
+      await lower.fill("11");
+      const clipped = await matrix();
+      expect(clipped).not.toEqual(first);
+      expect((await stored()).ranges).toEqual(data.ranges);
+      await page.screenshot({
+        path: testInfo.outputPath("crop-unsaved-" + locale + ".png"),
+      });
+      // Leaving crop mode restores the uncommitted generated draft, not the
+      // earlier saved range and not the already-cropped output.
+      await (
+        shape === "linear"
+          ? button("线性", "Linear")
+          : button("极化", "Polarized")
+      ).click();
+      expect(await matrix()).toEqual(first);
+      await clip.click();
+      await expect(upper).toHaveValue("100");
+      await upper.fill("63");
+      await lower.fill("11");
+      expect(await matrix()).toEqual(clipped);
+      await button("取消预览", "Cancel preview").click();
+      expect(await matrix()).toEqual(original);
+      expect((await stored()).ranges).toEqual(data.ranges);
+
+      await generate(shape, pct);
+      await page
+        .getByRole("spinbutton", {
+          name: en ? /Target coverage/ : /目标覆盖率/,
+        })
+        .fill("0");
+      await clip.click();
+      await expect(
+        page.getByRole("button", {
+          name: en ? /^Apply to SB Open/ : /^应用到 SB 开池/,
+        }),
+      ).toBeDisabled();
+      expect((await stored()).ranges).toEqual(data.ranges);
+      await button("取消预览", "Cancel preview").click();
+
+      expect(await generate(shape, pct)).toEqual(first);
+      await clip.click();
+      await upper.fill("63");
+      await lower.fill("11");
+      await button("应用到 SB 开池", "Apply to SB Open").click();
+      const generated = generateRange(shape, pct, data.ranges.open);
+      const expected = editSlot(
+        data.ranges,
+        "open",
+        generateRange("band", 63, generated, 11),
+      );
+      await expect.poll(async () => (await stored()).ranges).toEqual(expected);
+      expect(await matrix()).toEqual(clipped);
+      expect(Object.keys(expected.open).length).toBeLessThanOrEqual(1326);
+      expect(
+        Object.entries(expected.open).every(
+          ([c, w]) => w > 0 && w <= generated[c],
+        ),
+      ).toBe(true);
+      await page.screenshot({
+        path: testInfo.outputPath("crop-applied-" + locale + ".png"),
+      });
+      await button("撤销范围编辑", "Undo range edit").click();
+      await expect
+        .poll(async () => (await stored()).ranges)
+        .toEqual(data.ranges);
+      await button("重做范围编辑", "Redo range edit").click();
+      await expect.poll(async () => (await stored()).ranges).toEqual(expected);
+      // The applied slot and its dependent reaches must reach the solver handoff unchanged.
+      const next = transfer({ ...data, ranges: expected }, slots.open[1]);
+      await page
+        .getByRole("button", {
+          name: en ? /New postflop study/ : /新建翻后研究/,
+        })
+        .click();
+      const transferred = await page.evaluate(
+        () => history.state.usr.studioDraft,
+      );
+      expect(parseRange(transferred.oop)).toEqual(parseRange(next.oop));
+      expect(parseRange(transferred.ip)).toEqual(parseRange(next.ip));
+      // Verify the actual solver-facing case request after board blockers,
+      // without launching a solve. Preserve original draft frequencies too.
+      const board = "2c 3d 7h 8s 9c";
+      await page
+        .getByRole("textbox", { name: en ? "Board" : "公共牌", exact: true })
+        .fill(board);
+      await page
+        .getByRole("tab", { name: en ? "Compute" : "计算", exact: true })
+        .click();
+      const request = page.waitForRequest(
+        (r) =>
+          r.url().endsWith("/api/analysis/call") &&
+          r.method() === "POST" &&
+          r.postDataJSON()?.tool === "real_case_create",
+      );
+      await page
+        .getByRole("button", {
+          name: en ? /Save inputs and run preflight/ : /保存输入并预检/,
+        })
+        .click();
+      const received = await request;
+      const payload = received.postDataJSON().input;
+      expect(payload.ranges).toEqual(
+        effectiveStudyRanges(next.oop, next.ip, board).ranges.map(
+          (r) => r.weights,
+        ),
+      );
+      const response = await received.response();
+      expect(await response?.json()).toMatchObject({ ok: true });
+    },
+  );
+}
+
+browserTest(
+  "Range Studio clipping preserves suit weights in a capacity-constrained preview",
+  async ({ page }) => {
+    const data = blankStudio();
+    data.ranges.call = { AsAh: 2000, KsKh: 6000 };
+    data.ranges.three = { AsAh: 5000, AdAc: 7500 };
+    data.ranges.last = {};
+    const key = pairKey();
+    await page.addInitScript(
+      ({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+      { key, data },
+    );
+    await page.goto("/ranges");
+    await page
+      .getByRole("complementary")
+      .getByRole("button", { name: /^BB 跟注/ })
+      .click();
+    const button = (name: string) =>
+      page.getByRole("button", { name, exact: true });
+    await button("生成范围").click();
+    await button("线性").click();
+    await page.getByRole("spinbutton", { name: /目标覆盖率/ }).fill("1");
+    await button("裁剪").click();
+    await page.getByRole("spinbutton", { name: /截取至/ }).fill("25");
+    await button("应用到 BB 跟注").click();
+    const limit = capacity(data.ranges, "call");
+    const source = Object.fromEntries(
+      Object.entries(generateRange("linear", 1, {})).map(([combo, weight]) => [
+        combo,
+        Math.min(weight, limit[combo] ?? 0),
+      ]),
+    );
+    const clipped = generateRange("band", 25, source);
+    await expect
+      .poll(() =>
+        page.evaluate(
+          (key) => JSON.parse(localStorage.getItem(key)!).ranges,
+          key,
+        ),
+      )
+      .toEqual(editSlot(data.ranges, "call", clipped));
+    expect(clipped.AsAh / clipped.AdAc).toBe(2);
+  },
+);
 
 browserTest(
   "Range Studio 裁剪默认保留整段；只在进入裁剪时重置端点",
   async ({ page }, testInfo) => {
+    await page.addInitScript(
+      ({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+      {
+        key: pairKey(),
+        data: blankStudio(),
+      },
+    );
     await page.goto("/ranges");
     const button = (name: string) =>
       page.getByRole("button", { name, exact: true });
@@ -51,6 +291,13 @@ browserTest(
 test("Range Studio 微调按当前覆盖起步，预览可取消、应用后能撤销", async ({
   page,
 }) => {
+  await page.addInitScript(
+    ({ key, data }) => localStorage.setItem(key, JSON.stringify(data)),
+    {
+      key: pairKey(),
+      data: blankStudio(),
+    },
+  );
   await page.goto("/ranges");
   const button = (name: string) =>
     page.getByRole("button", { name, exact: true });

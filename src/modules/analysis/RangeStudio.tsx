@@ -1,4 +1,5 @@
 import { isSetupEnglish, setupDiagnostic, setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
+import { useProductLocale } from "../../i18n/product-locale";
 import { StudioPositionPresets } from "./StudioPositionPresets";
 import { StudioLineImport } from "./StudioLineImport";
 import { prepareCallFit, prepareTuning } from "./studio-adjustment";
@@ -127,6 +128,8 @@ export function RangeStudio({
     onApply: (ranges: StudioRangeSetup) => void;
   };
 }) {
+  // setupLabel reads the shared locale; subscribe this standalone workspace.
+  useProductLocale();
   const { coral, night } = useProductAppearance();
   const picker = useRef<HTMLInputElement>(null);
   const fitGuide = useRef<HTMLDialogElement>(null);

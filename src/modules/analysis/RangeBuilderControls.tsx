@@ -227,6 +227,8 @@ export function GeneratorControls({
   available,
   current,
   generated,
+  cropFromPreview,
+  cropSourceMass,
 }: {
   label: string;
   studioHint?: string;
@@ -241,6 +243,8 @@ export function GeneratorControls({
   available: number;
   current: number;
   generated: number | undefined;
+  cropFromPreview?: boolean;
+  cropSourceMass?: number;
 }) {
   const modes = getModes();
   const { shape, upper, lower } = settings;
@@ -315,7 +319,11 @@ export function GeneratorControls({
         )}
       </div>
       <div className={s.hint}>
-        {shape === "tune"
+        {band && cropFromPreview
+          ? cropSourceMass !== undefined
+            ? setupLabel("基于未应用的生成预览裁剪 · 加权 ") + amount(cropSourceMass) + setupLabel(" 组")
+            : setupLabel("基于未应用的生成预览裁剪")
+          : shape === "tune"
           ? setupLabel("先调已有混频，再扩展或收缩牌类。")
           : shape === "fit"
             ? setupLabel("按其他开池位的 ") + fitCount + setupLabel(" 条线拟合，可能增加低频组合。")
