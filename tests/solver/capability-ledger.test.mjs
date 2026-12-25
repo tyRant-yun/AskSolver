@@ -9,7 +9,7 @@ test("declared capability claims match the product contracts, worker pins and re
 
 test("a Core change cannot silently advance prior Product verification or conflate Study and CPU", () => {
   const input=loadAudit(), p=livePinEvidence();
-  for (const key of ["resident","cpu","residentRuntime","cpuGame","residentGame","legacyResident"]) {
+  for (const key of ["resident","cpu","residentRuntime","cpuGame","residentGame","legacyResident","studySource","studyRuntime"]) {
     assert.throws(()=>validate(input,{...p,[key]:"f".repeat(40)}),/pin|source|rules/);
   }
   input.registry.sharedStudyUses="cpu";
@@ -34,4 +34,26 @@ test("stale, duplicate and unlocatable evidence fails closed",()=>{
     [a=>a.ledger.entries[0].checkpoints[0].path="../.git/index",/full commit/],
     [a=>a.ledger.entries[0].next="",/missing next/],
   ]){ const a=loadAudit();change(a);assert.throws(()=>validate(a),pattern); }
+});
+
+
+test("reviewed Study source digest cannot be silently swapped or mistaken for a Core commit",()=>{
+  const input=loadAudit();
+  for(const field of ["reviewed","coreCommit"]) {
+    const a=structuredClone(input);
+    a.registry.reviewedStudy[field]="b".repeat(field==="reviewed"?64:40);
+    assert.throws(()=>validate(a),/Study source pin drift/);
+  }
+  const a=structuredClone(input);delete a.registry.reviewedStudy;
+  assert.throws(()=>validate(a),/Study source authority/);
+});
+
+test("frozen valued storage host evidence does not imply staged native Product delivery",()=>{
+  const {registry}=loadAudit();
+  for(const id of ["gpu.archive.exports","cpu.archive.frozen-targets"]){
+    const row=registry.capabilities.find(r=>r.id===id);
+    assert.equal(row.state,"research");
+    assert.ok(!row.acceptance && !row.release);
+    assert.ok(row.gap.includes("host") && row.gap.includes("Windows"));
+  }
 });

@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "de712efa690186c597960b72b5c96f7409a2d048"
+      "reviewed": "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "de712efa690186c597960b72b5c96f7409a2d048"
+      "reviewed": "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5"
     }
   },
   "sharedStudyUses": "resident",
@@ -18,8 +18,8 @@
   "capabilities": [
     {
       "id": "gpu.archive.exports",
-      "state": "integrated",
-      "surface": "GUI / four requested archive outputs after frozen resident solve",
+      "state": "research",
+      "surface": "GUI / explicit Full, Standard, Compact and RLP targets; frozen native valued exports rather than hidden RLP conversion",
       "pins": [
         "resident",
         "study"
@@ -27,25 +27,50 @@
       "owner": "Storage",
       "contracts": [
         "runtime/engines/resident-flop.ts",
-        "contracts/solver/resident-worker-pin.ts"
+        "contracts/solver/resident-worker-pin.ts",
+        "contracts/solver/storage-target.ts",
+        "scripts/storage-six-path-gate.py"
       ],
       "requiredTests": [
         "tests/solver/resident-archive.test.ts",
-        "tests/solver/resident-publication.test.ts"
+        "tests/solver/resident-publication.test.ts",
+        "tests/solver/storage-target.test.ts",
+        "tests/solver/storage-lifecycle.test.ts",
+        "tests/solver/test_storage_six_path_gate.py"
       ],
       "evidence": [
         "https://github.com/tyRant-yun/AskSolver/pull/135",
         "https://github.com/tyRant-yun/AskSolver/pull/136",
         "https://github.com/tyRant-yun/AskSolver-Core/pull/49"
       ],
-      "gap": "Does not certify unlimited tree sizes or any particular hardware.",
-      "next": "Round-trip each selected format, inspect actual session and staged Study pin.",
-      "acceptance": {
-        "evidence": "https://github.com/tyRant-yun/AskSolver/pull/135",
-        "test": "tests/solver/resident-archive.test.ts",
-        "anchor": "after freeze: publish only the selected encoding, keep RLP",
-        "scope": "Integrated batch PR includes real small-width direct GPU artifacts, four formats. Not an extreme-width guarantee."
-      }
+      "gap": "Historical PR135 integrated real small-width artifacts for the prior export pipeline. Current fe8c4eb direct native valued writer passed the controlled-frozen host oracle in all three modes, not actual staged Windows GPU/Product routes, driver teardown, wide-tree performance or signed release.",
+      "next": "Require the complete storage-six-path gate with actual staged two-backend Product publication/readback and fault/recovery evidence. RLP is explicit/recovery; a strategy-only artifact cannot substitute for valued storage."
+    },
+    {
+      "id": "cpu.archive.frozen-targets",
+      "state": "research",
+      "surface": "GUI / Full, Standard, Compact from an exact immutable CPU freeze; resume without native training",
+      "pins": [
+        "cpu",
+        "study"
+      ],
+      "owner": "Storage",
+      "contracts": [
+        "runtime/engines/compact-trial.ts",
+        "contracts/solver/storage-target.ts",
+        "scripts/storage-six-path-gate.py"
+      ],
+      "requiredTests": [
+        "tests/solver/storage-target.test.ts",
+        "tests/solver/storage-lifecycle.test.ts",
+        "tests/solver/test_storage_six_path_gate.py"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver/tree/fcee8fca7a4672c3262399b193b072824769cabe",
+        "https://github.com/tyRant-yun/AskSolver-Core/pull/49"
+      ],
+      "gap": "Prior public baseline documents the existing CPU storage path. Current fe8c4eb controlled-frozen actual host resume/encoding passed all three valued targets, exact source/strict codec and sampled independent arithmetic. Actual user-facing staged Windows CPU/Product routes and signed artifact are not verified. Strategy-only is explicitly separate.",
+      "next": "Require complete six-path staged Product/native gate, independent source and failures/cancel/recovery evidence, true final registration and readback; no default unrelated full quality replay."
     },
     {
       "id": "gpu.training.storage",
@@ -436,5 +461,12 @@
         "scope": "Navigation and admission only; editor still validates source and constraints."
       }
     }
-  ]
+  ],
+  "reviewedStudy": {
+    "path": "contracts/solver/resident-worker.json",
+    "field": "residentEvaluationSourceSha256",
+    "reviewed": "c23f77cf8595cd7f52ffa9b47cc789aca9fa6b5354e662d7d14fe8981f4289d1",
+    "coreCommit": "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5",
+    "scope": "Exact Git source hash, source-contract and controlled-frozen-host oracle reviewed; actual staged Windows Product delivery not yet verified."
+  }
 }

@@ -3,7 +3,7 @@ import { readFileSync, statSync } from "node:fs";
 import { dirname, resolve, isAbsolute } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { gameRules } from "../contracts/solver/game-spec.ts";
-import { mainlineWorkerSource, residentWorkerSource } from "../contracts/solver/resident-worker-pin.ts";
+import { mainlineWorkerSource, residentWorkerSource, residentEvaluationSourceSha256 } from "../contracts/solver/resident-worker-pin.ts";
 import { sourceGuide } from "../desktop/source-license.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -43,6 +43,8 @@ export function livePinEvidence() {
     cpuGame: gameRules.compact.verifiedWorkerSource,
     residentGame: gameRules.resident.verifiedWorkerSource,
     residentRuntime: mainlineWorkerSource, legacyResident: residentWorkerSource,
+    studySource: read("contracts/solver/resident-worker.json").residentEvaluationSourceSha256,
+    studyRuntime: residentEvaluationSourceSha256,
   };
 }
 export function validate({registry, ledger}, bindings = livePinEvidence(), fileExists = fileAt, readText = p => readFileSync(resolve(root,p), 'utf8')) {
@@ -58,6 +60,12 @@ export function validate({registry, ledger}, bindings = livePinEvidence(), fileE
     valid(bindings[key+"Game"] === bindings[key], key + ": advertised game rules and actual worker pin disagree");
   }
   valid(bindings.residentRuntime === bindings.resident, "resident runtime pin disagrees with packaged contract");
+  const study = registry.reviewedStudy;
+  valid(study?.path === "contracts/solver/resident-worker.json" &&
+        study.field === "residentEvaluationSourceSha256", "invalid reviewed Study source authority");
+  valid(study.coreCommit === bindings.resident && /^[a-f0-9]{64}$/.test(study.reviewed) &&
+        study.reviewed === bindings.studySource && study.reviewed === bindings.studyRuntime &&
+        nonempty(study.scope), "reviewed Study source pin drift; review tracked source digest and evidence");
   valid(registry.sharedStudyUses === "resident", "shared Study runtime must follow the pinned resident reader, not the CPU binary");
   valid(commit.test(registry.legacyResident) && registry.legacyResident === bindings.legacyResident, "legacy resident source drift");
   index(registry.capabilities, "capabilities");

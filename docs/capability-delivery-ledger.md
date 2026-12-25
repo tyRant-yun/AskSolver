@@ -23,3 +23,27 @@
 The mandatory positive Product gate now includes the capability ledger plus cross-platform cancellation/replay, explicit jam, independent CPU raise and Study/node availability contracts; the original 30 anchors remain. Windows-specific launcher verification and pinned Core legal-action verification are separate targeted gates, not skipped mandatory tests. The latter uses the exact Core Git object, and does not start training.
 
 Only a compatible RLP converted into a receipt-bound Study is available for coach context; raw RLP direct reads are unsupported. Explicit GPU jam-any is not a depth-specific jam. Node Lock is exposed only for eligible managed river decisions, while normal CPU solve does not depend on the optional lock service. Linux is an opt-in research worker (WSL x86_64 tested); macOS is not enabled. A successful local capability check is not evidence of a packaged release.
+
+
+## Storage P0 source review (not a release)
+
+The reviewed CPU and resident source pins are `fe8c4eb287c741cd26a7ff4d63cab0e66638dec5`.
+The shared Study source digest is
+`c23f77cf8595cd7f52ffa9b47cc789aca9fa6b5354e662d7d14fe8981f4289d1`.
+The digest was recomputed from the exact Core Git object using the stage source
+selection (107 files). The separate `reviewedStudy` field binds it to the
+resident Core commit and the actual runtime pin; it is not a Core commit ID.
+
+The independent controlled-frozen host oracle at that exact source accepted
+six actual valued storage outputs with complete byte/semantic blocks,
+exhaustive raw/quantized strategy comparison, sampled independent EV/EQ/action
+EV and independently enumerated root best response. It verified root readback
+before final publication and retained source on error. Both CPU and GPU
+fixture producers reused one immutable logical policy each; GPU fake pulls
+and CPU synthetic source receipts are **not** native hardware measurements.
+The prototype status of the newly changed valued storage routes is explicit:
+the earlier PR135 small-width GPU evidence belongs to the **previous** route,
+not the new GPU native direct writer. Historical UI/lock/legal-action
+acceptance statements retain their original release/code scope, not a claim
+that a new Windows package passed. Actual staged CPU/GPU Product routes and
+signed release still require the complete [six-path gate](../scripts/storage-six-path-gate.py).
