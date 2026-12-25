@@ -70,14 +70,28 @@ export async function verifyStudyStepLayout(page: Page) {
   );
   await shared.save.click();
   await expect(
+    editor.getByRole("status").filter({ hasText: "需要补全或修正：" }),
+  ).toBeVisible();
+  await expect(
+    editor.getByRole("textbox", { name: "公共牌", exact: true }),
+  ).toHaveAttribute("aria-invalid", "true");
+  const rejected = await expectStableControls(shared, start, "拒绝空草稿后");
+  await template.click();
+  await editor.getByRole("button", { name: /入门 · 河牌小范围/ }).click();
+  await expect(
+    editor.getByRole("textbox", { name: "公共牌", exact: true }),
+  ).toHaveValue("2c 3d 7h 9s Jc");
+  await shared.save.click();
+  await expect(
     editor.getByText("独立研究已保存；刷新或重启后可从研究库打开。"),
   ).toBeVisible();
-  const saved = await expectStableControls(shared, start, "保存草稿后");
+  const saved = await expectStableControls(shared, start, "保存有效草稿后");
   return {
     start,
     tree: treeControls,
     compute: computeControls,
     restored,
+    rejected,
     saved,
   };
 }

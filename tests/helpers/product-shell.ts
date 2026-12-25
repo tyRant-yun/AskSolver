@@ -7,7 +7,7 @@ export async function verifyProductShell(page: Page) {
   const study = nav.getByRole("link", { name: "研究", exact: true });
   const practice = nav.getByRole("link", { name: "练习", exact: true });
   const controls = {
-    brand: header.getByRole("link", { name: "AskSolver", exact: true }),
+    brand: header.getByRole("link", { name: "打开 AskSolver 官网", exact: true }),
     study,
     practice,
     theme: header.getByRole("button", { name: "暖白珊瑚主题", exact: true }),
@@ -15,7 +15,7 @@ export async function verifyProductShell(page: Page) {
   const name = page.getByRole("textbox", { name: "作品名称", exact: true });
   const assertOrder = () =>
     expect(nav.getByRole("link")).toHaveText(["研究", "练习"]);
-  const workspace = page.locator(".product-workspace > main");
+  const workspace = page.locator(".product-workspace").getByRole("main");
 
   await expect(study).toHaveAttribute("aria-current", "page");
   await name.fill("切换时保留的草稿");
