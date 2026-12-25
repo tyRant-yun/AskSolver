@@ -258,6 +258,7 @@ browserTest(
             cell.firstElementChild?.getAttribute("style"),
           ]),
         );
+    await expect(page.locator("[data-range-cell]")).toHaveCount(169);
     const original = await matrix();
     expect(original).toHaveLength(169);
     await button("生成范围").click();
