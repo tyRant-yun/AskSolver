@@ -1,3 +1,4 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { studyTerm, studyText } from "../../i18n/study-copy";
@@ -23,6 +24,7 @@ type Props = {
   onOpen: (card: string) => void;
 };
 export function HuReportPlot({ rows, actions, onOpen }: Props) {
+  const raw=useRawConditionalFrequencies();
   const [selected, setSelected] = useState("");
   const [metric, setMetric] = useState<Metric>("strategy");
   const focus =
@@ -91,10 +93,10 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
           {formatProbability(focus.probability,{digits:1})} · OOP EQ {percent(focus.eq0)} · IP EQ{" "}
           {percent(focus.eq1)}
           {metric === "strategy" &&
-            focus.actions.map((a) => (
+            focus.actions.map((a,i) => (
               <span key={a.action}>
                 {" "}
-                · {labels.get(a.action) ?? a.action} {percent(a.frequency)}
+                · {labels.get(a.action) ?? a.action} {conditionalFrequencyLabel(projectConditionalFrequency(focus.actions.map(v=>v.frequency),focus.actions.length,raw),i)}
               </span>
             ))}
           <button
@@ -113,6 +115,7 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
       >
         {rows.map((r) => {
           const s = status(r);
+          const display=projectConditionalFrequency(r.actions.map(a=>a.frequency),r.actions.length,raw);
           const value = metric === "strategy" ? null : r[metric];
           const h =
             value === null
@@ -124,10 +127,10 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
             metric === "strategy"
               ? r.actions
                   .map(
-                    (a) =>
+                    (a,i) =>
                       (labels.get(a.action) ?? a.action) +
                       " " +
-                      percent(a.frequency),
+                      conditionalFrequencyLabel(display,i),
                   )
                   .join("；")
               : isEv
@@ -153,11 +156,11 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
               >
                 {s === "已查询" &&
                   metric === "strategy" &&
-                  r.actions.map((a) => (
+                  r.actions.map((a,i) => (
                     <i
                       key={a.action}
                       style={{
-                        height: `${100 * a.frequency!}%`,
+                        height: `${100*(display.values[i]??0)}%`,
                         background: actionColor(a.action, domain),
                       }}
                     />

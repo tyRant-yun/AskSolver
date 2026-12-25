@@ -1,3 +1,4 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies} from "./conditional-frequency-display";
 import { studyTerm } from "../../i18n/study-copy";
 import { StudyInspector } from "./StudyInspector";
 import { summarizeRange } from "./range-distribution";
@@ -268,6 +269,7 @@ function WorkbenchNode(
       ),
     [filteredRows, actions, selectedActions],
   );
+  const rawConditional=useRawConditionalFrequencies();
   const frequencies = actionComposition(
     rows,
     actions.map((_, index) => index),
@@ -504,7 +506,7 @@ function WorkbenchNode(
                                   />
                                   {actionLabel(action, sizeContext)}
                                 </span>
-                                <b>{percent(row?.allocation?.[index])}</b>
+                                <b>{conditionalFrequencyLabel(projectConditionalFrequency(row?.allocation,actions.length,rawConditional),index)}</b>
                               </div>
                             ))
                           ) : (

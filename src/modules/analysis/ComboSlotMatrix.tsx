@@ -1,9 +1,9 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies} from "./conditional-frequency-display";
 import { comboKey } from "./workbench-data";
-import { type ReachPresentation } from "./effective-reach";
+import { strategyReachEmphasis,strategyReachPaint,type ReachPresentation } from "./effective-reach";
 import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
-import { formatNodePercent as pct } from "./result-display";
 import { useMemo } from "react";
 import { handClasses } from "../study/domain";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
@@ -48,6 +48,8 @@ export function ComboSlotMatrix({
   threshold: number;
   reachPresentation?: ReachPresentation; showRawReach?:boolean;
 }) {
+  const raw=useRawConditionalFrequencies();
+  const rawFrequency=showRawReach??raw;
   const byCombo = useMemo(() => comboMap(rows), [rows]);
   const visible = useMemo(
     () => new Set(comboMap(visibleRows).keys()),
@@ -134,18 +136,17 @@ export function ComboSlotMatrix({
                 {slots.map(({ combo, reach, allocation, status }) => {
                   const hidden=mutedSlot(combo);
                   const effectiveStatus=reachPresentation?.rows.get(comboKey(combo))?.status;
-                  const segments = !hidden &&
-                    allocation &&
-                    displayOrder.filter(({ index }) => allocation[index] > 0);
+                  const emphasis=strategyReachEmphasis(effectiveStatus,showRawReach??raw);
+                  const distribution=projectConditionalFrequency(allocation,actions.length,rawFrequency);
+                  const segments = !hidden && allocation &&
+                    displayOrder.filter(({ index }) => (distribution.values[index]??0) > 0);
                   const paint =
                     status === "strategy" && shared
                       ? shared
                       : { reach, allocation };
-                  const drawnSegments =
-                    paint.allocation &&
-                    displayOrder.filter(
-                      ({ index }) => paint.allocation![index] > 0,
-                    );
+                  const paintDisplay=projectConditionalFrequency(paint.allocation,actions.length,rawFrequency);
+                  const drawnSegments = paint.allocation &&
+                    displayOrder.filter(({ index }) => (paintDisplay.values[index]??0) > 0);
                   const canPaint=!hidden && reach!==null && reach>0 &&
                     ["strategy","no-strategy","filtered","unreachable","unknown"].includes(status);
                   const height=strategyHeight
@@ -159,7 +160,7 @@ export function ComboSlotMatrix({
                       (studyText("ownReach") + formatEntryReach(reach)),
                     ...(segments || []).map(
                       ({ action, index }) =>
-                        `${actionLabel(action, sizeContext, getProductLocale())} ${pct(allocation![index])}`,
+                        `${actionLabel(action, sizeContext, getProductLocale())} ${conditionalFrequencyLabel(distribution,index)}`,
                     ),
                   ]
                     .filter(Boolean)
@@ -171,6 +172,7 @@ export function ComboSlotMatrix({
                       data-slot-status={status}
                       data-effective-reach={effectiveStatus}
                       data-effective-muted={hidden||undefined}
+                      data-reach-emphasis={emphasis}
                       data-own-reach={reach ?? undefined}
                       data-slot-height={strategyHeight?height:undefined}
                       title={description}
@@ -183,13 +185,13 @@ export function ComboSlotMatrix({
                                 key={index}
                                 data-combo-action={action}
                                 style={{
-                                  ...(strategyHeight ? {width:paint.allocation![index]*100+"%"}
-                                    : {height:paint.allocation![index]*100+"%"}),
+                                  ...(strategyHeight ? {width:(paintDisplay.values[index]??0)*100+"%"}
+                                    : {height:(paintDisplay.values[index]??0)*100+"%"}),
                                   background:
                                     highlightAction &&
                                     highlightAction !== action
                                       ? "var(--hu-action-muted)"
-                                      : actionPaint(action, actions),
+                                      : strategyReachPaint(actionPaint(action, actions),emphasis),
                                 }}
                               />
                             ))}

@@ -1,3 +1,4 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { useProductLocale } from "../../i18n/product-locale";
@@ -60,6 +61,7 @@ export function ChanceReport({
   onNavigate: (path: TurnPath, labels: string[]) => void;
 }) {
   const { locale } = useProductLocale();
+  const rawConditional=useRawConditionalFrequencies();
   const [rows, setRows] = useState<ChanceReportRow[]>([]);
   const [domain, setDomain] = useState(0);
   const [publicDomain, setPublicDomain] = useState(0);
@@ -221,6 +223,7 @@ export function ChanceReport({
     <section className="hu-chance-report" aria-label={studyText("sameSolutionRunoutReport")}>
       <div className="report-heading">
         <h3>{studyText("runoutReport")}</h3>
+        {rows.some(row=>projectConditionalFrequency(row.actions.map(a=>a.frequency),row.actions.length).projected)&&<button type="button" aria-pressed={rawConditional} onClick={()=>setRawConditionalFrequencies(!rawConditional)}>{locale==="en"?(rawConditional?"Mute tiny":"Show raw"):(rawConditional?"淡化近零":"显示近零原值")}</button>}
         <StudyHelp label={studyText("howToReadTheRunoutReport")}>
           <p>{studyText("compareTheNextBoardCardsInThisSolution")}</p>
           <p>{studyText("meansAreWeightedByDealProbabilityFiltersAffect")}</p>
@@ -389,14 +392,14 @@ export function ChanceReport({
                   <td>{number(row.eq1, true)}</td>
                   <td>
                     {row.actions.length
-                      ? row.actions.map((v) => (
+                      ? row.actions.map((v,i) => (
                           <span className="study-action-chip" key={v.action}>
                             <i
                               style={{
                                 background: actionColor(v.action, actionDomain),
                               }}
                             />
-                            {v.label} {number(v.frequency, true)}
+                            {v.label} {conditionalFrequencyLabel(projectConditionalFrequency(row.actions.map(a=>a.frequency),row.actions.length,rawConditional),i,2)}
                           </span>
                         ))
                       : studyText("noActionOrUnknown")}

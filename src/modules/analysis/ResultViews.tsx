@@ -1,5 +1,6 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
 import { comboKey } from "./workbench-data";
-import { type ReachPresentation } from "./effective-reach";
+import { strategyShareEmphasis,strategyReachPaint,type ReachPresentation } from "./effective-reach";
 import { formatProbability, rawProbability, getProbabilityUnit } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
@@ -49,18 +50,20 @@ export function ActionDistribution({
   sizeContext?: ActionSizeContext;
   emptyMessage?: string;
 }) {
+  const raw=useRawConditionalFrequencies();
+  const display=projectConditionalFrequency(values.map(v=>v.frequency),values.length,raw);
   return (
     <figure className={s.distribution} aria-label={studyText("actionDistributionForThisRange")}>
       <figcaption>{studyText("currentRangeActions")}</figcaption>
       {values.some((v) => v.frequency !== null) ? (
         <>
           <div className={s.stack}>
-            {values.map((v) => (
+            {values.map((v,i) => (
               <span
                 key={v.action}
-                title={`${actionLabel(v.action, sizeContext, getProductLocale())} ${pct(v.frequency)}`}
+                title={`${actionLabel(v.action, sizeContext, getProductLocale())} ${conditionalFrequencyLabel(display,i)}`}
                 style={{
-                  width: `${(v.frequency ?? 0) * 100}%`,
+                  width: `${(display.values[i]??0) * 100}%`,
                   background: actionColor(
                     v.action,
                     values.map((v) => v.action),
@@ -70,7 +73,7 @@ export function ActionDistribution({
             ))}
           </div>
           <div className={s.legend}>
-            {values.map((v) => (
+            {values.map((v,i) => (
               <span key={v.action}>
                 <i
                   style={{
@@ -80,7 +83,7 @@ export function ActionDistribution({
                     ),
                   }}
                 />
-                {actionLabel(v.action, sizeContext, getProductLocale())} <b>{pct(v.frequency)}</b>
+                {actionLabel(v.action, sizeContext, getProductLocale())} <b>{conditionalFrequencyLabel(display,i)}</b>
               </span>
             ))}
           </div>
@@ -135,6 +138,8 @@ export function ResultMatrix({
   highlightAction?: string;
   disableEmpty?: boolean;
 }) {
+  const raw=useRawConditionalFrequencies();
+  const rawFrequency=showRawReach??raw;
   const heightView = metric === "strategy" ? strategyHeight : undefined;
   const [heatScale,setHeatScale]=useStudyPreference("asksolver.matrix.probabilityColor.v1",["local","absolute"] as const,"local");
   const probabilityMetric=metric==="line-reach"||metric==="weight";
@@ -190,8 +195,10 @@ export function ResultMatrix({
           const reach = lineReach?.[h.label] ?? null;
           const reachLabel = formatProbability(reach);
           const muted = metric==="strategy"&&!showRawReach&&group.length>0&&group.every(row=>reachPresentation?.rows.get(comboKey(row.combo))?.status==="effective-zero");
+          const emphasis=strategyShareEmphasis(probability,reachPresentation?.verified===true,rawFrequency);
           let background: string | undefined;
-          const strategyMix: [string, number][] = [];
+          const strategyMix: [string, number,string][] = [];
+          let projectedClass=false;
           const intensity=probabilityMetric?probabilityHeatIntensity(metric==="line-reach"?reach:probability,maxHeat):null;
           const reachBand = metric==="line-reach"?reachBandIndex(heatScale==="absolute"?reach:intensity):metric==="weight"&&intensity===null?-1:undefined;
           if (reachBand !== undefined) background = "var(--reach-fill)";
@@ -204,21 +211,15 @@ export function ResultMatrix({
                 r.allocation.every(Number.isFinite),
             )
           ) {
-            let end = 0;
-            const stops = displayOrder.flatMap(({ action: a, index: i }) => {
-              const from = end;
-              end +=
-                (group.reduce(
-                  (n, r) => n + r.conditionalProbability! * r.allocation![i],
-                  0,
-                ) /
-                  weight) *
-                100;
-              if (end <= from) return [];
-              strategyMix.push([a, end - from]);
-              return [
-                `${highlightAction && highlightAction !== a ? "var(--hu-action-muted, #e4edf1)" : actionColor(a, actions)} ${from}% ${end}%`,
-              ];
+            const rawClass=actions.map((_,i)=>group.reduce((n,r)=>n+r.conditionalProbability!*r.allocation![i],0)/weight);
+            const display=projectConditionalFrequency(rawClass,actions.length,rawFrequency);
+            projectedClass=display.projected;
+            let end=0;
+            const stops=displayOrder.flatMap(({action:a,index:i})=>{
+              const from=end;end+=(display.values[i]??0)*100;
+              if(end<=from)return [];
+              strategyMix.push([a,end-from,conditionalFrequencyLabel(display,i)]);
+              return [`${highlightAction&&highlightAction!==a?"var(--hu-action-muted, #e4edf1)":strategyReachPaint(actionColor(a,actions),emphasis)} ${from}% ${end}%`];
             });
             if (stops.length)
               background = `linear-gradient(to right,${stops.join(",")})`;
@@ -231,7 +232,7 @@ export function ResultMatrix({
                   {h.label} · <i className="rl-mean-scope">{studyText("handClass")}</i>{" "}{studyText("mean")}</b>
                 {equity != null && <> EQ {resultFrequency(equity,2)}</>}
                 {ev != null && <> EV {resultEv(ev, 2)} bb</>}
-                {strategyMix.map(([act, percent]) => (
+                {strategyMix.map(([act, , label]) => (
                   <span
                     key={act}
                     style={
@@ -241,7 +242,7 @@ export function ResultMatrix({
                     }
                   >
                     {actionLabel(act, undefined, getProductLocale())}{" "}
-                    {pct(percent / 100)}
+                    {label}
                   </span>
                 ))}
               </div>
@@ -303,6 +304,8 @@ export function ResultMatrix({
                   : probability === 0 || undefined
               }
               data-effective-muted={muted||undefined}
+              data-reach-emphasis={metric==="strategy"?emphasis:undefined}
+              data-conditional-frequency-projected={projectedClass||undefined}
               data-reach-band={reachBand}
               data-heat-intensity={probabilityMetric?intensity??undefined:undefined}
               data-heat-unavailable={probabilityMetric&&intensity===null||undefined}
@@ -322,8 +325,8 @@ export function ResultMatrix({
                         ? studyText("horizontalActionFrequencies") +
                           strategyMix
                             .map(
-                              ([a, p]) =>
-                                actionLabel(a, undefined, getProductLocale()) + " " + resultFrequency(p / 100, 2),
+                              ([a, , label]) =>
+                                actionLabel(a, undefined, getProductLocale()) + " " + label,
                             )
                             .join(" / ")
                         : studyText("noStrategyMatchesTheseFilters"),
@@ -457,6 +460,7 @@ export function ResultMatrix({
           ) : (
             studyText("evNegativeRedToPositiveGreenScale0", maxEv.toFixed(2))
           ))}
+        {metric==="strategy"&&showRawReach===undefined&&rows.some(row=>row.allocation?.length===actions.length)&&<button type="button" aria-pressed={rawFrequency} onClick={()=>setRawConditionalFrequencies(!rawFrequency)}>{getProductLocale()==="en"?(rawFrequency?"Mute tiny":"Show raw"):(rawFrequency?"淡化近零":"显示近零原值")}</button>}
         {probabilityMetric&&<button type="button" className={s.heatScaleToggle} data-heat-scale-toggle={heatScale}
           title={scaleHelp} onClick={()=>setHeatScale(heatScale==="local"?"absolute":"local")}>{scaleLabel}</button>}
       </div>
@@ -472,6 +476,8 @@ export function HeroEvChart({
   actions: string[];
   sizeContext?: ActionSizeContext;
 }) {
+  const raw=useRawConditionalFrequencies();
+  const display=projectConditionalFrequency(row.allocation,actions.length,raw);
   const max = Math.max(0.001, ...(row.actionEvBb ?? []).map(Math.abs));
   return (
     <figure className={s.ev} data-surface="hero-ev" aria-label={studyText("heroActionEvChart")}>
@@ -484,7 +490,7 @@ export function HeroEvChart({
           <div key={a} className={s.evRow}>
             <span>
               {actionLabel(a, sizeContext, getProductLocale())}{" "}
-              <small>{pct(row.allocation?.[i] ?? null)}</small>
+              <small>{conditionalFrequencyLabel(display,i)}</small>
             </span>
             <div className={s.plot}>
               <i className={s.axis} />

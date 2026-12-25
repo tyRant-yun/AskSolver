@@ -1,3 +1,4 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
@@ -357,6 +358,7 @@ function ResearchRoute() {
   return <ResearchPage key={route.pathname + route.search + handoff} />;
 }
 function ResearchPage() {
+  const rawConditional=useRawConditionalFrequencies();
   const { t } = useProductLocale();
   const mountedReference = isMountedReference();
   const referenceOnly =
@@ -4484,6 +4486,7 @@ function ResearchPage() {
                         >
                           {showAll ? "只看输入范围" : "显示全部 1,326 组合"}
                         </button>
+                        {query?.items.some(r=>projectConditionalFrequency(r.allocation,query.node.actions.length).projected)&&<button type="button" aria-pressed={rawConditional} onClick={()=>setRawConditionalFrequencies(!rawConditional)}>{rawConditional?"淡化近零":"显示近零原值"}</button>}
                         {aggregate?.frequencies.map((a) => (
                           <span className={s.stat} key={a.action}>
                             {nodeLabel(a.action)} {formatStrategyProbability(a.frequency,{digits:2})}
@@ -4529,8 +4532,8 @@ function ResearchPage() {
                                   {r.allocation
                                     ? r.allocation
                                         .map(
-                                          (n, i) =>
-                                            `${nodeLabel(query.node.actions[i])} ${formatStrategyProbability(n,{digits:2})}`,
+                                          (_, i) =>
+                                            `${nodeLabel(query.node.actions[i])} ${conditionalFrequencyLabel(projectConditionalFrequency(r.allocation,query.node.actions.length,rawConditional),i,2)}`,
                                         )
                                         .join(" / ")
                                     : r.availability === "dead"

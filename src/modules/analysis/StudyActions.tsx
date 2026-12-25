@@ -1,4 +1,4 @@
-import { formatStrategyProbability } from "./probability-display";
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies} from "./conditional-frequency-display";
 import { actionPaint as actionColor } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import s from "./StudyActions.module.css";
@@ -16,6 +16,8 @@ export function StudyActions({
   onContinue?: (index: number) => void;
   onRange: (action: string) => void;
 }) {
+  const raw=useRawConditionalFrequencies();
+  const display=projectConditionalFrequency(frequencies.map(v=>v.frequency),actions.length,raw);
   return (
     <section aria-label="当前节点行动" role="group" className={s.root}>
       <h3>
@@ -41,7 +43,7 @@ export function StudyActions({
           <b>
             {frequencies[i]?.frequency == null
               ? "未提供"
-              : formatStrategyProbability(frequencies[i].frequency,{digits:1})}
+              : conditionalFrequencyLabel(display,i)}
           </b>
           <button
             onClick={() => onRange(action)}

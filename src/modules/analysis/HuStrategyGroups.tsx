@@ -1,7 +1,8 @@
+import {strategyShareEmphasis,strategyReachPaint,type ReachPresentation} from "./effective-reach";
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
-import { formatNodePercent as pct } from "./result-display";
 import { StudyHelp } from "./StudyHelp";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ResultMatrix, type ResultRow } from "./ResultViews";
@@ -36,7 +37,7 @@ type Selection = { group: number; column?: string };
 
 export function HuStrategyGroups({
   rows,
-  strategyHeight,
+  strategyHeight,reachPresentation,
   board,
   actions,
   sizeContext,
@@ -49,6 +50,7 @@ export function HuStrategyGroups({
 }: {
   rows: ResultRow[];
   strategyHeight?: StrategyHeightView;
+  reachPresentation?:ReachPresentation;
   board: string[];
   actions: string[];
   sizeContext?: ActionSizeContext;
@@ -89,20 +91,18 @@ export function HuStrategyGroups({
     () => strategyHeightForSubset(strategyHeight, visible, board),
     [strategyHeight, visible, board],
   );
+  const raw=useRawConditionalFrequencies();
   const shares = groupActionShare(visible, actions.length);
+  const displayedShares=projectConditionalFrequency(shares,actions.length,raw);
   const order = actionDisplayOrder(actions);
   const allMass = data.coveredMass;
   const maxMass = Math.max(...groups.map((g) => g.mass), Number.EPSILON);
-  const bars = (frequencies: (number | null)[]) =>
-    order.map(({ action, index }) => (
-      <i
-        key={index}
-        style={{
-          width: (frequencies[index]??0)*100+"%",
-          background: actionColor(action, actions),
-        }}
-      />
-    ));
+  const bars = (frequencies: (number | null)[],mass:number) => {
+    const display=projectConditionalFrequency(frequencies,actions.length,raw);
+    return order.map(({action,index})=><i key={index} style={{
+      width:(display.values[index]??0)*100+"%",background:strategyReachPaint(actionColor(action,actions),strategyShareEmphasis(mass,reachPresentation?.verified===true,raw))
+    }}/>);
+  };
   if (!available || !data.rows.length)
     return (
       <div className="hu-empty">
@@ -199,7 +199,7 @@ export function HuStrategyGroups({
                             width: scaled ? 100*g.mass/maxMass+"%" : "100%",
                           }}
                         >
-                          {bars(g.frequencies)}
+                          {bars(g.frequencies,g.mass)}
                         </span>
                       </span>
                     </button>
@@ -288,6 +288,7 @@ export function HuStrategyGroups({
             actions={actions}
             metric="strategy"
             strategyHeight={subsetHeight}
+            reachPresentation={reachPresentation} showRawReach={raw}
             showNumbers={false}
             selected={hand}
             onSelect={onHand}
@@ -313,7 +314,7 @@ export function HuStrategyGroups({
               }
             >
               <span>{actionLabel(action, sizeContext, getProductLocale())}</span>
-              <b>{pct(shares[index])}</b>
+              <b>{conditionalFrequencyLabel(displayedShares,index)}</b>
             </button>
           ))}
         </aside>
