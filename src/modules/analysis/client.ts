@@ -12,6 +12,7 @@ export type Connection = {
   residentDirectFull?: boolean;
   residentReducedSave?: boolean;
   residentIssue?: "python" | "driver";
+  agentDevTrace?: boolean;
   apiBase?: string;
 };
 export const isMountedReference = () =>

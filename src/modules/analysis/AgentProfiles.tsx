@@ -1,6 +1,7 @@
 import { AgentServiceNotice } from "./AgentServiceNotice";
 import { uiReasoningLabel as reasoningLabel } from "./ui-reasoning-label";
 import { aiUi } from "../../i18n/ai-messages";
+import { useProductLocale } from "../../i18n/product-locale";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import {
@@ -184,6 +185,13 @@ export function AgentProfiles({
   profiles: ReturnType<typeof useAgentProfiles>;
   disabled: boolean;
 }) {
+  const {locale}=useProductLocale();
+  const [devTrace,setDevTrace]=useState(false);
+  useEffect(()=>{
+    let live=true;
+    void connectAnalysis().then(v=>{if(live)setDevTrace(v.agentDevTrace===true);}).catch(()=>{});
+    return ()=>{live=false;};
+  },[]);
   const { config, setConfig, selected, list } = p;
   const parsed = agentConfig.safeParse(config);
   const custom = config.provider === "compatible";
@@ -227,6 +235,9 @@ export function AgentProfiles({
             : aiUi("临时配置")}
         </span>
       </header>
+      {devTrace&&<p className="rl-dev-trace-notice" role="status" data-dev-trace="enabled">
+        {locale==="en"?"Developer trace enabled. Local debugging records may contain private research; do not share them.":"开发调试日志已开启。本地记录可能含私人研究信息，请勿分享。"}
+      </p>}
 
       <section className="rl-profile-section rl-profile-connection">
         <h3>{aiUi("模型连接")}</h3>

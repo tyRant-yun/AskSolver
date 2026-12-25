@@ -55,6 +55,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/agent-dev-trace.test.ts":
+      "real authenticated embedded-Agent endpoint writes traces only with the explicit runtime environment flag",
     "tests/solver/research-jobs.test.ts":
       "lost replies and aliases replay one durable job before new admission checks",
     "tests/solver/turn-budget.test.ts":

@@ -20,6 +20,7 @@ import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
 import { rangeLineage } from "./range-lineage.ts";
 import { lockService } from "./lock.ts";
+import type { AgentTraceFactory } from "./dev-trace.ts";
 
 export function researchService(
   studies: OfflineStudies,
@@ -27,6 +28,7 @@ export function researchService(
   cpu?: Cpu,
   resolveProfile?: Parameters<typeof embeddedAgent>[3],
   knowledgeFile?: string,
+  traceFactory?: AgentTraceFactory,
 ) {
   const knowledge = theoryRepository(knowledgeFile);
   const access = researchAccess();
@@ -420,7 +422,7 @@ export function researchService(
       };
     }
   }
-  const agent = embeddedAgent(call, allowed, undefined, resolveProfile);
+  const agent = embeddedAgent(call, allowed, undefined, resolveProfile, traceFactory);
   return {
     access,
     context,

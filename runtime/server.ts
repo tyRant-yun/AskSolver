@@ -8,6 +8,7 @@ import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
+import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
@@ -81,8 +82,10 @@ export function startRuntime(
   const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
   const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost):undefined;
   const vault=profiles(directory);
+  if(!options.toolAllowlist)maintainAgentDevTraces(directory);
+  const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
   const research = options.toolAllowlist ? undefined :
-    researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"));
+    researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent);
   const notices = !options.toolAllowlist && options.serve && (options.desktopUiCulture !== undefined || options.noticeOptions)
     ? noticeCenter(directory, options.noticeOptions ?? {
         version: productPackage.version.split("-")[0],
@@ -513,6 +516,7 @@ export function startRuntime(
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),
         ...(desktopJobs && !isReference && !service.state.independent ? {desktopComputeJobs:true}:{}),
+        ...(debugAgent && !isReference && !service.state.independent ? {agentDevTrace:true}:{}),
         ...(options.residentIssue && !isReference && !tools ? {residentIssue:options.residentIssue}:{}),
         revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),

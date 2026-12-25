@@ -19,6 +19,7 @@ test-results/
 Thumbs.db
 .data/
 .artifacts/
+agent-dev-traces/
 .tmp/
 *.tsbuildinfo
 **/target/

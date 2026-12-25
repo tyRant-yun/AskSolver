@@ -20,6 +20,7 @@ const cases = [
   ["notice renderer","product","src/app/NoticeCenter.tsx",["product-contracts","notice-browser"],["browser","provider","gpu-performance","compute-browser"]],
   ["compute jobs UI","product","src/app/ComputeJobs.tsx",["product-contracts","compute-browser"],["provider","gpu-performance"]],
   ["compute ownership","product","runtime/desktop-compute-jobs.ts",["product-contracts","compute-browser"],["provider","gpu-performance"]],
+  ["trace opt-in settings","product","src/modules/analysis/AgentProfiles.tsx",["product-contracts","agent-trace-browser"],["gpu-performance","cpu-performance"]],
   ["other renderer","product","src/modules/analysis/Workbench.tsx",["product-contracts","browser"],["notice-browser","provider"]],
   ["shared shell","product","src/app/ProductShell.tsx",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],
   ["shared runtime","product","runtime/server.ts",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],

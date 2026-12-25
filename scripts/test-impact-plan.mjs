@@ -11,6 +11,7 @@ const tests = {
   "changed-tests": ["reviewed local runner", "Run changed test files or their named reviewed replacements"],
   "browser": ["browser", "npm run e2e -- <selected user journeys>"],
   "compute-browser": ["windows-cpu", "VITE_COMPACT_TRIAL=1 npm run build; node --import tsx scripts/check-compute-continuity.mjs <pinned-cpu-payload> <fresh-evidence-dir>"],
+  "agent-trace-browser": ["browser", "npm run build; node --import tsx scripts/check-agent-dev-trace-ui.mjs <fresh-evidence-dir>"],
   "notice-browser": ["browser", "npm run build && node --import tsx tests/solver/notice-center-browser.mts <fresh-evidence-dir>"],
   "native": ["windows-webview2", "Packaged UI: real clicks/system handoff when affected"],
   "cpu-correctness": ["rust/python", "Core trusted numerical oracle and frozen fixtures"],
@@ -62,6 +63,8 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     if (repo === "product" && productSite.test(path)) { add("site",why); continue; }
     if(repo==="product" && /^(?:contracts\/compute-jobs\.ts|runtime\/(?:desktop-compute-jobs|server|engines\/(?:compact-trial|resident-flop|resident-full))\.ts|src\/app\/(?:ComputeJobs\.tsx|compute-jobs\.css|ProductShell\.tsx)|src\/modules\/analysis\/(?:CompactTrial|CpuArchiveProgress|ResidentFlopPanel)\.tsx|scripts\/check-compute-continuity\.mjs|tests\/solver\/desktop-compute-jobs\.test\.ts)$/.test(path))
       add("compute-browser",why+"; actual small CPU run, page change, same job identity, cancel, reopen");
+    if(repo==="product" && /^(?:runtime\/research\/dev-trace\.ts|scripts\/(?:agent-dev-traces|check-agent-dev-trace-ui)\.mjs|src\/modules\/analysis\/(?:AgentProfiles\.tsx|agent-profiles\.css)|tests\/solver\/agent-dev-trace\.test\.ts)$/.test(path))
+      add("agent-trace-browser",why+"; default-off and enabled bilingual rendering, no paid model or solver");
     if (repo === "product" && noticeImpact(path)) { add("notice-browser",why+"; signed fixture, revoked/cache state, actual desktop workbench renderer"); if(path.startsWith("tests/"))add("changed-tests",why); continue; }
     // These exact shared entry points also carry notice authority/mount/receipt identity.
     // Keep their ordinary gates; do not select notices for unrelated UI files.
