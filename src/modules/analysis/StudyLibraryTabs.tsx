@@ -1,3 +1,4 @@
+import { setupDiagnostic } from "../../i18n/study-setup";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import {TrialLibrary} from "./StudyFiles";
@@ -113,7 +114,7 @@ export function StudyLibraryTabs({
         ) : (
           <p>{studyText("noRangePresetsYet")}</p>
         )}
-        {error && <p role="alert">{error}</p>}
+        {error && <p role="alert">{setupDiagnostic(error)}</p>}
         {saved}
       </div>
     </>

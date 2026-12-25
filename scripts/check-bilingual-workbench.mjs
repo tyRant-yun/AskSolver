@@ -135,6 +135,18 @@ try {
       const lib = page.locator('dialog[data-surface="study-library"][open]');
       const link = lib.locator('[data-surface="starter-reference"] a');
       await expect(link).toBeVisible();
+      if (en) {
+        // Check authored messages only: imported study names may legitimately be Chinese.
+        const notices = lib.locator(
+          '[role="status"]:visible, [role="alert"]:visible',
+        );
+        assert(
+          !(await notices.allInnerTexts()).some((s) =>
+            /未知业务工具|研究服务不可用|无效的计算作业状态/.test(s),
+          ),
+          "Library exposed an untranslated native diagnostic",
+        );
+      }
       const href = await link.getAttribute("href");
       await link.click();
       await expect(page).toHaveURL(url + href);

@@ -11,7 +11,6 @@
 }
 #rl-research-assistant .rl-chat-reasoning select {
   width: max-content;
-  min-inline-size: 9em;
   height: 29px;
   box-sizing: border-box;
   padding: 3px 5px;
@@ -40,7 +39,7 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@container assistant (max-width: 410px) {
+@container assistant (max-width: 540px) {
   #rl-research-assistant .rl-tutor-compose .rl-send {
     display: grid;
     grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
@@ -66,7 +65,7 @@
     grid-row: 1;
   }
 }
-@container assistant (max-width: 345px) {
+@container assistant (max-width: 470px) {
   #rl-research-assistant .rl-tutor-compose .rl-send {
     grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
   }
