@@ -11,6 +11,7 @@ import {chromium} from "playwright";
 import {startRuntime} from "../../runtime/server.ts";
 import {turnAttempt} from "../../contracts/research-harness.ts";
 import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
+import type {RangeContrastResult} from "../../contracts/research-matrix.ts";
 const [stage,fixture,out]=process.argv.slice(2).map(p=>resolve(p));
 assert(stage&&fixture&&out);assert(!existsSync(out));mkdirSync(out,{recursive:true});
 const read=(p:string)=>JSON.parse(readFileSync(p,"utf8"));
@@ -90,7 +91,7 @@ const format=(x:number)=>Number((x*100).toFixed(4));
 const publicText=(u:any)=>{
  if(!u?.prefetchedGroupEvidence?.ok)return "只有现有证据；分组资料未核实，不应断言数值。";
  // Fake model uses its actual supplied evidence, not the evaluator golden.
- const a=u.prefetchedGroupEvidence.data;const v=groupColumns(a).map(g=>{const row=g.actions.find(x=>x.action==="bet-to:1500");assert.equal(row.observedRangeContribution.state,"ready");return row.observedRangeContribution.value;});
+ const a=u.prefetchedGroupEvidence.data;const v=groupColumns(a).map(g=>{const row=g.actions.find((x:Pick<RangeContrastResult["left"]["actions"][number],"action"|"observedRangeContribution">)=>x.action==="bet-to:1500");assert.equal(row.observedRangeContribution.state,"ready");return row.observedRangeContribution.value;});
  return "观察范围的节点大注频率贡献："+format(v[0])+"% + "+format(v[1])+"% = "+format(v[0]+v[1])+"%。分母是节点已观察联合权重；不是大盲金额，也不是完整合法范围。";
 };
 const send=(r:ServerResponse,obj:unknown,status=200)=>{r.writeHead(status,{"Content-Type":"application/json"});r.end(JSON.stringify(obj))};
@@ -222,7 +223,7 @@ try{
   assert.equal(errors.length,0);await browser.close();browser=undefined;page=undefined;
   return {conversation:a2.conversation,group,pcts,pm,screenshots:["H03-visible-percent-1920.png","H03-visible-permille-1920.png","H03-visible-permille-en-1366.png"]};
  });
- report.pass=report.cases.length>0&&report.cases.every(c=>c.pass)&&!report.nonlocalAttempts;
+ report.pass=report.cases.length>0&&report.cases.every((c:{name:string;pass:boolean;ms:number})=>c.pass)&&!report.nonlocalAttempts;
 }finally{
  if(browser)await browser.close();
  if(runtime)await runtime.close();
