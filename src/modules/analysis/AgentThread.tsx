@@ -256,8 +256,8 @@ export function AgentThread({
     if(!active||!chatId||!selected&&!latest?.attempt||busy)return;
     let valid=true; void refreshRecovery(chatId).then(rows=>{if(valid)setRecoverable(rows);});
     return ()=>{valid=false;};
-  },[active,chatId,selected?.id,reasoningKey,override,scope,config.key,config.researchBudget,busy,latest?.attempt?.state]);
-  useEffect(()=>{discoverySequence.current++;setDiscovered([]);setDiscoveryStatus("");},[scope,reasoningKey,override,config.key,config.researchBudget,managing]);
+  },[active,chatId,selected?.id,reasoningKey,override,scope,config.key,config.researchBudget,config.maxOutputTokens,config.maxModelRequests,config.maxToolRounds,busy,latest?.attempt?.state]);
+  useEffect(()=>{discoverySequence.current++;setDiscovered([]);setDiscoveryStatus("");},[scope,reasoningKey,override,config.key,config.researchBudget,config.maxOutputTokens,config.maxModelRequests,config.maxToolRounds,managing]);
   async function discoverRecovery(){
     const n=++discoverySequence.current;setDiscovered([]);setDiscoveryStatus(coachText("正在查找…","Finding unfinished analyses…"));
     try{

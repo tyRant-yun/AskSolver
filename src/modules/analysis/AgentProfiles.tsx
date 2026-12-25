@@ -26,6 +26,9 @@ import {
 } from "../../../contracts/research-budget";
 import { connectAnalysis } from "./client";
 import "./agent-profiles.css";
+import { AgentBudgetSettings } from "./AgentBudgetSettings";
+import { agentConfigFromSavedProfile } from "./agent-profile-selection";
+import { budgetSettingsReadout } from "./agent-budget-settings";
 
 const initial: AgentConfig = { provider: "openai", model: "", key: "" };
 const providers = agentConfig.shape.provider;
@@ -75,19 +78,7 @@ export function useAgentProfiles() {
     const item = data?.items.find((p) => p.id === id);
     select(item?.id ?? "");
     rename(item?.name ?? "");
-    edit(
-      item
-        ? {
-            profileId: item.id,
-            provider: item.provider,
-            model: item.model,
-            endpoint: item.endpoint,
-            reasoning: item.reasoning,
-            researchBudget: item.researchBudget,
-            key: "",
-          }
-        : initial,
-    );
+    edit(item?agentConfigFromSavedProfile(item):initial);
     confirmDelete(false);
     notify("");
   }
@@ -213,6 +204,7 @@ export function AgentProfiles({
         ? "deep"
         : (config.researchBudget ?? "legacy")
     ];
+  const {requests,autoRoute:autoRequests,output:visibleOutput}=budgetSettingsReadout(config);
   const needsTransport = requiresExplicitOpenAITransport(config);
   const saved = list?.items.find((item) => item.id === config.profileId);
   const status = saved?.hasKey
@@ -410,19 +402,19 @@ export function AgentProfiles({
             >
               <option value="legacy">{aiUi("沿用旧配置")}</option>
               <option value="auto">{aiUi("自动 · 按问题分配")}</option>
-              <option value="quick">{aiUi("快速 · 最多 3 次")}</option>
-              <option value="standard">{aiUi("标准 · 最多 6 次")}</option>
-              <option value="deep">{aiUi("深入 · 最多 12 次")}</option>
+              <option value="quick">{config.maxModelRequests!==undefined?(locale==="en"?"Quick · other quotas":"快速 · 其余限额"):aiUi("快速 · 最多 3 次")}</option>
+              <option value="standard">{config.maxModelRequests!==undefined?(locale==="en"?"Standard · other quotas":"标准 · 其余限额"):aiUi("标准 · 最多 6 次")}</option>
+              <option value="deep">{config.maxModelRequests!==undefined?(locale==="en"?"Deep · other quotas":"深入 · 其余限额"):aiUi("深入 · 最多 12 次")}</option>
             </select>
           </label>
         </div>
         <div className="rl-settings-metrics">
           <span>
-            <b>{budget.outputTokens.toLocaleString("en-US")}</b>
+            <b>{visibleOutput?.toLocaleString("en-US")??"—"}</b>
             <small>{aiUi("单次生成 token")}</small>
           </span>
           <span>
-            <b>{turnLimit.requests}</b>
+            <b>{autoRequests?"≤":""}{requests}</b>
             <small>{aiUi("模型请求上限")}</small>
           </span>
           <span>
@@ -446,6 +438,7 @@ export function AgentProfiles({
               ? aiUi("仅在接口明确支持 reasoning_effort 时使用。")
               : aiUi("更高推理强度可能增加耗时与费用。")}
         </p>
+        <AgentBudgetSettings config={config} change={setConfig}/>
         <details className="rl-profile-details">
           <summary>{aiUi("协议与预算详情")}</summary>
           <p>
@@ -455,7 +448,9 @@ export function AgentProfiles({
           </p>
           <p>
             {config.researchBudget === "auto"
-              ? aiUi("自动按问题分配轮数，可降低已选推理强度，但不会提高。")
+              ? config.maxModelRequests!==undefined
+                ? (locale==="en"?"Manual model request cap overrides the automatic request count; the other profile ceilings remain.":"已手动指定模型请求上限；其他自动预设限制仍然适用。")
+                : aiUi("自动按问题分配轮数，可降低已选推理强度，但不会提高。")
               : aiUi("手动选择预算；最后保留一轮无工具综合回答。")}
           </p>
           <p>

@@ -211,3 +211,26 @@
   display: flex;
   justify-content: flex-end;
 }
+
+
+.rl-study-reader .rl-tutor .rl-tutor-settings .rl-agent-profiles {
+  & .rl-budget-details {
+    padding: 6px 0 0;
+    border-top: 1px solid var(--line);
+  }
+  & .rl-budget-details summary small { font-weight: 400; }
+  & .rl-budget-fields {
+    display: grid;
+    grid-template-columns: repeat(auto-fit,minmax(min(100%,150px),1fr));
+    gap: 7px 10px;
+    padding: 7px 0 5px;
+  }
+  & .rl-budget-fields label,
+  & .rl-budget-fields select { min-width: 0; }
+  & .rl-budget-fields label { display: grid; }
+  & .rl-budget-fields select { text-overflow: ellipsis; }
+  & .rl-budget-details [data-budget-effective] {
+    font-variant-numeric: tabular-nums;
+    overflow-wrap: anywhere;
+  }
+}
