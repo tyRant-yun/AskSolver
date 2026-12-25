@@ -10,7 +10,7 @@
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "3730a1bedf7283a10ca62059e60e44c7754cbbca"
+      "reviewed": "6e8a4806f2681ced534b8481ee2f348b75308a0f"
     }
   },
   "sharedStudyUses": "resident",
