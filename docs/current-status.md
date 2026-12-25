@@ -18,6 +18,8 @@
 | 当前产品源码或本机实际运行 | 产品 `origin/main`（源码）, [工作台与发行识别](workbench-baseline.md), 实际求解器握手/构建清单/运行回执 | 先确认具体构建或运行目标。仅知道合同 pin 或 Core/Bot HEAD 不足以证明本机实际使用；没有回执就记录未核实 |
 | 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
 
+**下一版本存储策略（已决策，未发布）**：所有新 CPU/GPU 求解仅保存完整策略，自动按需 EV/EQ；取消现行旧 Full / Standard / Compact / RLP 新写入口，无兼容写 fallback。已有档案不主动删除，保留其原义或明确拒绝未知格式。实际旧版能力仍如上表，只有生产入口、真实 staged producer、重开及宽树门禁验证后才更新发行能力。[决策](design/solver-storage-decision-2026-12-25.md) · [入口退役审计](design/strategy-writer-retirement.md) · [现场复盘](postmortems/2026-12-25-valued-writer-retirement.md)。
+
 Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，不手工同步到这个表。按[原生升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。历史版本从其发行 tag 下读取同名合同。
 
 ## 支持范围
