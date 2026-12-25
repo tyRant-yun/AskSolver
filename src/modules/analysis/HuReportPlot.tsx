@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { Card } from "../../shared/ui";
@@ -7,7 +8,7 @@ import { actionPaint as actionColor } from "./action-colors";
 import type { ChanceReportRow } from "./chance-report";
 
 const percent = (value: number | null) =>
-  value === null ? "—" : formatProbability(value,{digits:1});
+  value === null ? "—" : formatStrategyProbability(value,{digits:1});
 const fieldLabels = {
   strategy: "策略",
   eq0: "OOP 权益",
@@ -87,7 +88,7 @@ export function HuReportPlot({ rows, actions, onOpen }: Props) {
       {focus && (
         <div className="hu-report-selection" aria-label={studyText("selectedRunout")}>
           <Card card={focus.card} small />{studyText("dealProbability")}{" "}
-          {percent(focus.probability)} · OOP EQ {percent(focus.eq0)} · IP EQ{" "}
+          {formatProbability(focus.probability,{digits:1})} · OOP EQ {percent(focus.eq0)} · IP EQ{" "}
           {percent(focus.eq1)}
           {metric === "strategy" &&
             focus.actions.map((a) => (

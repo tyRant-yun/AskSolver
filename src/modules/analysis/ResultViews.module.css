@@ -347,3 +347,18 @@
 .comboReach[data-strategy-slot-fill="horizontal"] {
   flex-direction: row;
 }
+
+
+.heatScaleToggle {
+  flex: none;
+  margin-inline-start: auto;
+  font-size: 10px !important;
+  padding: 2px 5px !important;
+  line-height: 1.2;
+}
+:global(.riverline-study.riverline-hu-product) .matrix[data-matrix-metric="weight"] button[data-heat-unavailable] {
+  background: var(--reach-fill) !important;
+}
+:global(.riverline-study.riverline-hu-product) .matrix[data-matrix-metric="weight"] button[data-heat-unavailable] :is(span,small) {
+  color: var(--reach-ink) !important;
+}

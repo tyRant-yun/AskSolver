@@ -1,3 +1,4 @@
+import { formatProbability, formatStrategyProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { comboKey } from "./workbench-data";
@@ -177,10 +178,10 @@ export function HuComboSummary({
                   : rawJointShare(row.conditionalProbability)
               }
             >
-              {pct(row.conditionalProbability)}
+              {formatProbability(row.conditionalProbability,{digits:1})}
             </td>
             {!preflop && <td>{muted ? "—" : resultEv(row.evBb, 2)}</td>}
-            {!preflop && <td>{muted ? "—" : pct(row.equity)}</td>}
+            {!preflop && <td>{muted ? "—" : formatStrategyProbability(row.equity,{digits:2})}</td>}
           </tr>
         })}
       </tbody>

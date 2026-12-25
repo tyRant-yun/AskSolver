@@ -5,6 +5,7 @@ import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
 import { formatNodePercent as pct, resultEv, resultFrequency } from "./result-display";
 import type { CSSProperties } from "react";
+import { useStudyPreference } from "./use-study-preference";
 import { rangeWeightStyle } from "../../shared/range-heat";
 import { handClasses } from "../study/domain";
 import { actionLabel, type ActionSizeContext } from "./action-label";
@@ -20,6 +21,7 @@ import {
   reachBandIndex,
   reachBands,
   reachBandVariables,
+  probabilityHeatMax,probabilityHeatIntensity,
 } from "./reach-palette";
 import {
   actionPaint as actionColor,
@@ -134,6 +136,12 @@ export function ResultMatrix({
   disableEmpty?: boolean;
 }) {
   const heightView = metric === "strategy" ? strategyHeight : undefined;
+  const [heatScale,setHeatScale]=useStudyPreference("asksolver.matrix.probabilityColor.v1",["local","absolute"] as const,"local");
+  const probabilityMetric=metric==="line-reach"||metric==="weight";
+  const maxHeat=probabilityHeatMax(metric==="line-reach"?handClasses.map(h=>lineReach?.[h.label]):handClasses.map(h=>classes.find(c=>c.hand===h.label)?.probability),heatScale);
+  const en=getProductLocale()==="en";
+  const scaleLabel=heatScale==="local"?(en?"Local color · max ":"节点色阶 · 最大 ")+(maxHeat>0?formatProbability(maxHeat):(en?"no positive values":"无正值")):(en?"Absolute color · 0–":"绝对色阶 · 0–")+formatProbability(1);
+  const scaleHelp=en?(heatScale==="absolute"&&metric==="line-reach"?"Fixed absolute probability bands; colors are comparable across nodes.":"Colors use a square-root scale for contrast; displayed values remain in the selected unit."):(heatScale==="absolute"&&metric==="line-reach"?"固定绝对概率色阶，可跨节点比较。":"色彩使用平方根映射加强对比；数值仍按所选单位显示，不做归一化。");
   const reachDescription =
     lineReachScope === "postflop"
       ? studyText("givenThisBoardAndHandClassAtThe")
@@ -161,6 +169,8 @@ export function ResultMatrix({
           if (!event.currentTarget.contains(event.relatedTarget)) onPreview?.();
         }}
         data-strategy-height={heightView?.mode}
+        data-probability-color={probabilityMetric?heatScale:undefined}
+        data-probability-color-max={probabilityMetric?maxHeat:undefined}
       >
         {handClasses.map((h) => {
           const probability =
@@ -182,8 +192,8 @@ export function ResultMatrix({
           const muted = metric==="strategy"&&!showRawReach&&group.length>0&&group.every(row=>reachPresentation?.rows.get(comboKey(row.combo))?.status==="effective-zero");
           let background: string | undefined;
           const strategyMix: [string, number][] = [];
-          const reachBand =
-            metric === "line-reach" ? reachBandIndex(reach) : undefined;
+          const intensity=probabilityMetric?probabilityHeatIntensity(metric==="line-reach"?reach:probability,maxHeat):null;
+          const reachBand = metric==="line-reach"?reachBandIndex(heatScale==="absolute"?reach:intensity):metric==="weight"&&intensity===null?-1:undefined;
           if (reachBand !== undefined) background = "var(--reach-fill)";
           if (
             metric === "strategy" && !muted &&
@@ -219,7 +229,7 @@ export function ResultMatrix({
                 <b>
                   {seatLabel && seatLabel + " · "}
                   {h.label} · <i className="rl-mean-scope">{studyText("handClass")}</i>{" "}{studyText("mean")}</b>
-                {equity != null && <> EQ {pct(equity)}</>}
+                {equity != null && <> EQ {resultFrequency(equity,2)}</>}
                 {ev != null && <> EV {resultEv(ev, 2)} bb</>}
                 {strategyMix.map(([act, percent]) => (
                   <span
@@ -248,8 +258,8 @@ export function ResultMatrix({
               )
             : 0;
           if (heightView) background = "var(--hu-empty-cell,#f3f6fa)";
-          if (metric === "weight")
-            background = rangeWeightStyle(mass).background;
+          const weightPaint=metric==="weight"&&intensity!==null?rangeWeightStyle(intensity*intensity):undefined;
+          if (metric === "weight"&&weightPaint)background=weightPaint.background;
           if (metric === "equity" && equity !== null)
             background = `rgba(32,146,116,${0.06 + equity * 0.75})`;
           if (metric === "ev" && ev !== null)
@@ -268,13 +278,13 @@ export function ResultMatrix({
                 }
               : {}),
             "--hu-weight-lightness":
-              metric === "weight"
-                ? String(Math.min(100, mass * 6500)) + "%"
+              metric === "weight"&&intensity!==null
+                ? String(intensity*100) + "%"
                 : undefined,
-            ...(metric === "weight"
+            ...(weightPaint
               ? {
-                  color: rangeWeightStyle(mass).color,
-                  "--matrix-ink": rangeWeightStyle(mass).color,
+                  color: weightPaint.color,
+                  "--matrix-ink": weightPaint.color,
                 }
               : {}),
           };
@@ -294,6 +304,8 @@ export function ResultMatrix({
               }
               data-effective-muted={muted||undefined}
               data-reach-band={reachBand}
+              data-heat-intensity={probabilityMetric?intensity??undefined:undefined}
+              data-heat-unavailable={probabilityMetric&&intensity===null||undefined}
               data-line-reach={
                 metric === "line-reach" ? (reach ?? undefined) : undefined
               }
@@ -318,7 +330,7 @@ export function ResultMatrix({
                     ].join(" · ")
                   : metric === "line-reach"
                     ? studyText("value0LineProbabilityGivenThisHandClass1", h.label, reachLabel)+" · "+rawProbability(reach)+" · "+reachDescription
-                    : studyText("value0ConditionalShare1Equity2Ev3", h.label, pct(probability), pct(equity), resultEv(ev, 4))
+                    : studyText("value0ConditionalShare1Equity2Ev3", h.label, formatProbability(probability), pct(equity), resultEv(ev, 4))+(metric==="weight"?" · "+rawProbability(probability)+" · "+scaleLabel:"")
               }
               style={matrixStyle}
               onPointerEnter={(event) => {
@@ -382,10 +394,9 @@ export function ResultMatrix({
                 )}
               {metric === "line-reach" && <small>{reachLabel}</small>}
               {showMetricValues &&
-                metric === "weight" &&
-                probability !== null && <small>{pct(probability)}</small>}
+                metric === "weight" && <small>{formatProbability(probability)}</small>}
               {showMetricValues && (metric === "equity" || (metric === "strategy" && strategyOverlay==="equity")) && mass > 0 && (
-                <small data-matrix-eq data-metric-ready={equity!==null}>{pct(equity)}</small>
+                <small data-matrix-eq data-metric-ready={equity!==null}>{resultFrequency(equity,2)}</small>
               )}
               {showMetricValues && !muted &&
                 (metric === "ev" ||
@@ -419,7 +430,7 @@ export function ResultMatrix({
               studyText("redBetRaiseGreenCheckCallBlueFold")
             )
           ) : metric === "weight" ? (
-            studyText("lightToDarkHandClassShareOfConditional")
+            <span>{studyText("lightToDarkHandClassShareOfConditional")}</span>
           ) : metric === "line-reach" ? (
             onLineReachError ? (
               studyText("couldNotReadLineReachUnknownValuesAre")
@@ -427,7 +438,7 @@ export function ResultMatrix({
               studyText("readingLineReach")
             ) : (
               <span className={s.reachLegend} aria-label={reachDescription}>
-                {reachBands.map(({ label }, index) => (
+                {heatScale==="absolute"?reachBands.map(({ label }, index) => (
                   <span key={label}>
                     <i
                       aria-hidden="true"
@@ -436,16 +447,18 @@ export function ResultMatrix({
                     />
                     {getProbabilityUnit()==="%"?label:label.replace(/(\d+)/g,value=>String(Number(value)*10)).replace("%","‰")}
                   </span>
-                ))}
+                )):<><span><i aria-hidden="true" data-reach-band={0} style={reachBandVariables(0)}/>{formatProbability(0)}</span><span><i aria-hidden="true" data-reach-band={reachBands.length-1} style={reachBandVariables(reachBands.length-1)}/>{formatProbability(maxHeat)}</span></>}
                 <span>
                   <i aria-hidden="true" data-reach-band={-1} />{studyText("unavailable")}</span>
               </span>
             )
           ) : metric === "equity" ? (
-            studyText("probabilityEquityLegend", formatProbability(0),formatProbability(1))
+            studyText("probabilityEquityLegend", resultFrequency(0),resultFrequency(1))
           ) : (
             studyText("evNegativeRedToPositiveGreenScale0", maxEv.toFixed(2))
           ))}
+        {probabilityMetric&&<button type="button" className={s.heatScaleToggle} data-heat-scale-toggle={heatScale}
+          title={scaleHelp} onClick={()=>setHeatScale(heatScale==="local"?"absolute":"local")}>{scaleLabel}</button>}
       </div>
     </>
   );

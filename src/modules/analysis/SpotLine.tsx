@@ -1,4 +1,4 @@
-import { formatProbability } from "./probability-display";
+import { formatStrategyProbability } from "./probability-display";
 import { useProductLocale } from "../../i18n/product-locale";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import {
@@ -142,7 +142,7 @@ export function RailRange({
         </svg>
         <div>
           <span>
-            EQ <b>{formatProbability(summary.meanEquity,{digits:1})}</b>
+            EQ <b>{formatStrategyProbability(summary.meanEquity,{digits:1})}</b>
           </span>
           {summary.meanEvBb != null && (
             <span>

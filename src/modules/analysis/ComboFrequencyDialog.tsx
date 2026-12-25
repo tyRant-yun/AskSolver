@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
 import { formatNodePercent as percent } from "./result-display";
@@ -161,7 +162,7 @@ export function ComboFrequencyDialog({
                   >
                     <div className={s.comboHeader}>
                       <ComboCards combo={combo} />
-                      <span className={s.weight}>{studyText("conditionalShare")}<b>{percent(row?.conditionalProbability)}</b>
+                      <span className={s.weight}>{studyText("conditionalShare")}<b>{formatProbability(row?.conditionalProbability,{digits:1})}</b>
                       </span>
                     </div>
                     {reason ? (

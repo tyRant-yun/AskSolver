@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
@@ -28,7 +29,7 @@ type ChanceNode = {
   };
 };
 const number = (v: number | null, pct = false) =>
-  v === null ? studyText("unknown") : pct ? formatProbability(v,{digits:2}) : v.toFixed(4);
+  v === null ? studyText("unknown") : pct ? formatStrategyProbability(v,{digits:2}) : v.toFixed(4);
 export function ChanceReport({
   solution,
   bigBlind = 100,
@@ -381,7 +382,7 @@ export function ChanceReport({
                       <Card card={row.card} small />
                     </button>
                   </td>
-                  <td>{number(row.probability, true)}</td>
+                  <td>{formatProbability(row.probability,{digits:2})}</td>
                   <td>{number(row.ev0)}</td>
                   <td>{number(row.ev1)}</td>
                   <td>{number(row.eq0, true)}</td>

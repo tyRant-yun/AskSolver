@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
@@ -58,7 +59,7 @@ export function HuBlockerComparison({hands, opponents, hero, board, actions, siz
       </div>
       <table aria-label={studyText("cardRemovalEffects")}>
         <thead><tr><th>{studyText("opponentAction")}</th><th>{studyText("baseline")}</th><th>{studyText("conditional")}</th><th>{studyText("difference")}</th></tr></thead>
-        <tbody>{result.actions.map((v,i) => <tr key={actions[i]}><td>{actionLabel(actions[i],sizeContext, getProductLocale())}</td><td>{pct(v.baseline)}</td><td>{pct(v.conditioned)}</td><td>{points(v.delta)}{studyText("pp")}</td></tr>)}</tbody>
+        <tbody>{result.actions.map((v,i) => <tr key={actions[i]}><td>{actionLabel(actions[i],sizeContext, getProductLocale())}</td><td>{formatStrategyProbability(v.baseline,{digits:1})}</td><td>{formatStrategyProbability(v.conditioned,{digits:1})}</td><td>{points(v.delta)}{studyText("pp")}</td></tr>)}</tbody>
       </table>
     </> : <p>{studyText("insufficientOpponentStrategyOrCompatibleWeightToEvaluate")}</p>}
     {eligible.length === 1 ? <p>{studyText("onlyOneReachableHandForTheNonActing")}</p> : <>

@@ -1,5 +1,6 @@
+import { formatStrategyProbability } from "./probability-display";
 import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
-import { useProbabilityUnit, formatProbability, rawProbability } from "./probability-display";
+import { useProbabilityUnit, rawProbability } from "./probability-display";
 import { rareStudyNodeReach } from "./effective-reach";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
@@ -79,10 +80,10 @@ function StudyEvidence({
                               : t.kind}{" "}{studyText("path")}{JSON.stringify(t.path)}
                         </small>
                       </th>
-                      <td>{frequency(t.reference)}</td>
-                      <td>{frequency(t.target)}</td>
-                      <td>{frequency(t.onReference)}</td>
-                      <td>{frequency(t.achieved)}</td>
+                      <td>{formatStrategyProbability(t.reference,{digits:2})}</td>
+                      <td>{formatStrategyProbability(t.target,{digits:2})}</td>
+                      <td>{formatStrategyProbability(t.onReference,{digits:2})}</td>
+                      <td>{formatStrategyProbability(t.achieved,{digits:2})}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -114,8 +115,8 @@ function StudyEvidence({
               <tr key={seat}>
                 <th scope="row">{seat}</th>
                 <td>{bb(study.evBb[i])}</td>
-                <td>{frequency(study.equity[i])}</td>
-                <td>{frequency(study.eqr[i])}</td>
+                <td>{formatStrategyProbability(study.equity[i],{digits:2})}</td>
+                <td>{formatStrategyProbability(study.eqr[i],{digits:2,allowAboveOne:true})}</td>
               </tr>
             ))}
           </tbody>
@@ -260,7 +261,7 @@ export function ArchiveSource({
               <span key={seat}>
                 <b>{seat}</b> EQ{" "}
                 <strong>
-                  {formatProbability(study.equity[i],{digits:2})}
+                  {formatStrategyProbability(study.equity[i],{digits:2})}
                 </strong>
                 EV <strong>{archiveNumber(study.evBb[i], " bb", 2)}</strong>
               </span>

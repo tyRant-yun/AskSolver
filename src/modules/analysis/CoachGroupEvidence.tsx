@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import {useEffect,useRef,useState} from "react";
 import {useProductLocale} from "../../i18n/product-locale";
 import type {CoachEvidenceEvent} from "../../../contracts/research-coach";
@@ -28,8 +29,8 @@ function combineFilter(filter:RangeFilter,en:boolean){
     }
   }).join(" · ");
 }
-function metric(v:MetricNumber,en:boolean,kind:"frequency"|"ev"){
-  if(v.state==="ready")return kind==="frequency"?resultFrequency(v.value):resultEv(v.value,undefined," bb");
+function metric(v:MetricNumber,en:boolean,kind:"frequency"|"ev"|"share"){
+  if(v.state==="ready")return kind==="frequency"?resultFrequency(v.value):kind==="share"?formatProbability(v.value):resultEv(v.value,undefined," bb");
   return v.state==="deferred"?(en?"Not evaluated":"未计算"):
     v.state==="absent"?(en?"Unavailable":"无可用值"):(en?"Read failed":"读取失败");
 }
@@ -73,8 +74,8 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
       <small>{identity.studyId.slice(0,8)} · {identity.path.length?t("行动线","Action line")+" "+identity.path.join(" / "):t("根节点","Root")}</small>
     </header>
     <div className="rl-tutor-muted">
-      {t("根节点相对到达率","Relative reach from root")} {resultFrequency(data.rootRelativeReach)}
-      {data.sourceLineReach!==null&&<> · {t("来源行动线","Source line")} {resultFrequency(data.sourceLineReach)}</>}
+      {t("根节点相对到达率","Relative reach from root")} {formatProbability(data.rootRelativeReach)}
+      {data.sourceLineReach!==null&&<> · {t("来源行动线","Source line")} {formatProbability(data.sourceLineReach)}</>}
     </div>
     {data.proof.projection!=="exact"&&<p className="rl-tutor-muted">{t("证据覆盖不完整；下列频率只描述档内已观察范围，不能代表完整合法范围。","Incomplete or sampled coverage; frequencies describe only archived observations, not the entire legal range.")}</p>}
     {data.rootRelativeReach>0&&data.rootRelativeReach<0.001&&<small className="rl-tutor-muted">{t("此节点到达率极低；不要把它当作常见局面。","Very low node reach; not representative of common situations.")}</small>}
@@ -85,14 +86,14 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
       <span> · {g.coverage.positive} {t("有效组合","positive-reach combos")} / {g.coverage.legal} {t("合法","legal")}</span>
       {g.coverage.absentLegal>0&&<div>{g.coverage.absentLegal} {t("合法组合缺失（不能按零权重处理）","legal rows absent (not assumed zero)")}</div>}
       {g.coverage.zeroReach>0&&<small>{g.coverage.zeroReach} {t("零到达","zero reach")}</small>}
-      <div>{t("已观察节点范围份额","Observed node-range share")} {metric(g.share,en,"frequency")} · EV {metric(g.evBb,en,"ev")}</div>
+      <div>{t("已观察节点范围份额","Observed node-range share")} {metric(g.share,en,"share")} · EV {metric(g.evBb,en,"ev")}</div>
       {g.share.state==="ready"&&g.share.value>0&&g.share.value<0.001&&<small className="rl-tutor-muted">{t("范围份额极低；组内高频不代表全范围贡献高。","Very low group share; a high within-group frequency need not contribute much to the range.")}</small>}
       {rendered&&g.actions.length>0&&<div role="table" aria-label={t("分组行动频率与EV","Group action frequency and EV")} className="rl-coach-action-table">
         <div role="row" className="rl-coach-action-row"><small role="columnheader">{t("行动","Action")}</small><small role="columnheader">{t("组内频率","Within group")}</small><small role="columnheader">{t("节点频率贡献","Node contribution")}</small><small role="columnheader">{t("固定动作 EV","Fixed-action EV")}</small></div>
         {g.actions.map(a=><div role="row" className="rl-coach-action-row" key={a.action} data-action={a.action}>
           <span role="cell">{agentActionLabel(a.action)}</span>
           <span role="cell" data-group-frequency>{metric(a.conditionalFrequency,en,"frequency")}</span>
-          <span role="cell" data-node-contribution>{metric(a.observedRangeContribution,en,"frequency")}</span>
+          <span role="cell" data-node-contribution>{metric(a.observedRangeContribution,en,"share")}</span>
           <span role="cell" data-fixed-action-ev>{metric(a.fixedActionEvBb,en,"ev")}</span>
         </div>)}
       </div>}

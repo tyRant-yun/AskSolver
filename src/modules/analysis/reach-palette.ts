@@ -89,3 +89,19 @@ export function reachBandVariables(
     }
   );
 }
+
+
+// Color domain only; never transform range weights, node reach or labels.
+export type ProbabilityHeatScale="local"|"absolute";
+const isProbability=(n:unknown):n is number=>typeof n==="number"&&Number.isFinite(n)&&n>=0&&n<=1;
+export function probabilityHeatMax(values:readonly (number|null|undefined)[],scale:ProbabilityHeatScale){
+  if(scale==="absolute")return 1;
+  return values.reduce<number>((max,n)=>isProbability(n)&&n>max?n:max,0);
+}
+export function probabilityHeatIntensity(value:number|null|undefined,maximum:number){
+  if(!isProbability(value))return null;
+  if(value===0)return 0;
+  if(!Number.isFinite(maximum)||maximum<=0||maximum>1||value>maximum)return null;
+  // Square root boosts visibility of smaller valid cells, monotonic.
+  return Math.sqrt(value/maximum);
+}

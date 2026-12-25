@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
 import { studyTerm, studyText } from "../../i18n/study-copy";
@@ -4450,7 +4451,7 @@ function ResearchPage() {
                                 <td>
                                   {nodeLabel(query?.node.actions[i] ?? "")}
                                 </td>
-                                <td>{pct(f)}</td>
+                                <td>{formatStrategyProbability(f,{digits:2})}</td>
                                 <td>
                                   {bb(
                                     heroRow.actionEvBb?.[i] === undefined
@@ -4485,7 +4486,7 @@ function ResearchPage() {
                         </button>
                         {aggregate?.frequencies.map((a) => (
                           <span className={s.stat} key={a.action}>
-                            {nodeLabel(a.action)} {pct(a.frequency)}
+                            {nodeLabel(a.action)} {formatStrategyProbability(a.frequency,{digits:2})}
                           </span>
                         ))}
                       </div>
@@ -4518,7 +4519,7 @@ function ResearchPage() {
                                   {pct(r.inputWeight)} / {pct(r.ownReachWeight)}
                                 </td>
                                 <td>{pct(r.conditionalProbability)}</td>
-                                <td>{pct(r.equity)}</td>
+                                <td>{formatStrategyProbability(r.equity,{digits:2})}</td>
                                 <td>
                                   {bb(
                                     r.evBb === null ? null : r.evBb * evScale,
@@ -4529,7 +4530,7 @@ function ResearchPage() {
                                     ? r.allocation
                                         .map(
                                           (n, i) =>
-                                            `${nodeLabel(query.node.actions[i])} ${pct(n)}`,
+                                            `${nodeLabel(query.node.actions[i])} ${formatStrategyProbability(n,{digits:2})}`,
                                         )
                                         .join(" / ")
                                     : r.availability === "dead"

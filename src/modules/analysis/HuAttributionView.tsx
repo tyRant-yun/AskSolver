@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
@@ -510,7 +511,7 @@ export function HuAttributionView({
                       <td>
                         {weight(a.combo) === null
                           ? "—"
-                          : evPercent(weight(a.combo)!)}
+                          : formatProbability(weight(a.combo)!,{digits:2})}
                       </td>
                       {a.coverage === "zero-reach" ? (
                         <td colSpan={3}>{studyText("zeroReachAttributionUnavailable")}</td>

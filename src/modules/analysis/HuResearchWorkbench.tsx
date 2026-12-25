@@ -24,7 +24,7 @@ import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
 import { HuComboSummary } from "./HuComboSummary";
 import { HuComboCards } from "./HuComboCards";
 import { classifyEffectiveReach, formatJointShare, rawJointShare, localResidualNoticeBb } from "./effective-reach";
-import { formatProbability, setProbabilityUnit, useProbabilityUnit } from "./probability-display";
+import { formatProbability, formatStrategyProbability, setProbabilityUnit, useProbabilityUnit } from "./probability-display";
 import { formatNodeEv as ws, formatNodePercent as Cs } from "./combo-strategy";
 import { HuEquityBuckets, type HuEquitySelection } from "./HuEquityBuckets";
 import {
@@ -231,7 +231,7 @@ function PriorActionRange({
                           <ComboCards combo={row.combo} />
                         </td>
                         <td>{Cs(row.frequency)}</td>
-                        <td>{Cs(row.mass / total)}</td>
+                        <td>{formatProbability(row.mass / total)}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -818,7 +818,7 @@ export function HuResearchWorkbench(e: Props) {
               <small>
                 <span>{studyText("equity2")}</span> EQ
               </small>
-              <strong>{hidePicked?"—":Cs(picked.equity)}</strong>
+              <strong>{hidePicked?"—":formatStrategyProbability(picked.equity,{digits:2})}</strong>
             </span>
             <span>
               <small>
@@ -1519,9 +1519,9 @@ export function HuResearchWorkbench(e: Props) {
                             {<b>{`OOP`}</b>}
                             {<b>{studyText("currentRange")}</b>}
                             {<b>{`IP`}</b>}
-                            {<span>{Cs(ue?.[0]?.meanEquity)}</span>}
+                            {<span>{formatStrategyProbability(ue?.[0]?.meanEquity,{digits:2})}</span>}
                             {<span>{`EQ`}</span>}
-                            {<span>{Cs(ue?.[1]?.meanEquity)}</span>}
+                            {<span>{formatStrategyProbability(ue?.[1]?.meanEquity,{digits:2})}</span>}
                             {<span>{ws(ue?.[0]?.meanEvBb)}</span>}
                             {<span>{`EV`}</span>}
                             {<span>{ws(ue?.[1]?.meanEvBb)}</span>}

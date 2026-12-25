@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import type { CSSProperties } from "react";
@@ -77,7 +78,7 @@ export function HuComboCards({
                   </span>
                   {!preflop && !hidden && (
                     <span className={s.equity}>
-                      EQ <b>{formatNodePercent(row?.equity)}</b>
+                      EQ <b>{formatStrategyProbability(row?.equity,{digits:2})}</b>
                     </span>
                   )}
                   {status?.status==="low-reach" && <span className={s.reachLabel}>{studyText("lowReachEvidence")}</span>}

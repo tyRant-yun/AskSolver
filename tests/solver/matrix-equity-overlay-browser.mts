@@ -12,13 +12,14 @@ await server.listen();
 const address=server.httpServer?.address();
 assert(address&&typeof address==="object");
 const executablePath=["/usr/bin/chromium","C:/Program Files/Google/Chrome/Application/chrome.exe","C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
-const browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox"]});
+let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
 try{
+ browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox"]});
  const page=await browser.newPage({viewport:{width:1366,height:768}});
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto("http://127.0.0.1:"+address.port+"/tests/fixtures/matrix-overlay/");
  const control=page.locator(".hu-matrix-metric"), matrix=page.locator('[data-matrix-role="strategy"][data-matrix-metric="strategy"]');
- const cell=(hand:string)=>matrix.locator("button").filter({has:page.locator("span").getByText(hand,{exact:true})}).first();
+ const cell=(hand:string)=>matrix.locator("button").filter({has:page.getByText(hand,{exact:true})}).first();
  await control.waitFor();assert.equal(await matrix.locator("button").count(),169);
  const gradient=()=>cell("AA").evaluate(el=>el.querySelector("[data-strategy-fill]")?.getAttribute("style") ?? el.getAttribute("style"));
  const before=await gradient();assert.ok(before?.includes("linear-gradient"));
@@ -29,13 +30,28 @@ try{
    assert.equal(await matrix.getAttribute("data-strategy-overlay"),"equity");
    assert.equal(await page.locator("[data-fixture-overlay]").getAttribute("data-fixture-overlay"),"equity");
    const a=cell("AA").locator("[data-matrix-eq]"),k=cell("KK").locator("[data-matrix-eq]"),q=cell("QQ").locator("[data-matrix-eq]");
-   assert.match((await a.innerText()).trim(),/^55(?:\.0)?%$/);
-   assert.match((await k.innerText()).trim(),/^0(?:\.0)?%$/);assert.equal(await k.getAttribute("data-metric-ready"),"true");
+   assert.match((await a.innerText()).trim(),/^55(?:\.0+)?%$/);
+   assert.match((await k.innerText()).trim(),/^0(?:\.0+)?%$/);assert.equal(await k.getAttribute("data-metric-ready"),"true");
    assert.equal(await q.innerText(),"—");assert.equal(await q.getAttribute("data-metric-ready"),"false");
    assert.equal(await gradient(),before);
    assert.equal(await control.locator('option[value="strategy-eq"]').innerText(),language==="en"?"Strategy + EQ":"策略 + EQ");
    assert.equal(await control.locator('option[value="equity"]').innerText(),language==="en"?"EQ (Equity)":"EQ（权益）");
+   await page.locator(".hu-probability-unit").selectOption("‰");
+   assert.match((await a.innerText()).trim(),/^55(?:\.0+)?%$/);
    await page.screenshot({path:join(out,language+"-strategy-eq.png")});
+   await control.selectOption("weight");
+   const weight=page.locator('[data-matrix-role="strategy"][data-matrix-metric="weight"]');
+   const aa=weight.locator("button").filter({has:page.getByText("AA",{exact:true})}).first();
+   assert.equal(await weight.getAttribute("data-probability-color"),"local");
+   assert.equal(await aa.getAttribute("data-heat-intensity"),"1");
+   const raw=await aa.locator("small").innerText();assert.match(raw,/‰$/);
+   await page.locator('[data-heat-scale-toggle="local"]').click();
+   assert.equal(await weight.getAttribute("data-probability-color"),"absolute");
+   assert.equal(await aa.locator("small").innerText(),raw);
+   assert(Number(await aa.getAttribute("data-heat-intensity"))<1);
+   await page.screenshot({path:join(out,language+"-absolute-share.png")});
+   await page.locator('[data-heat-scale-toggle="absolute"]').click();
+   await page.locator(".hu-probability-unit").selectOption("%");
    await control.selectOption("strategy-ev");
    assert.equal(await matrix.getAttribute("data-strategy-overlay"),"ev");
    assert.equal(await gradient(),before);
@@ -46,4 +62,4 @@ try{
  await page.screenshot({path:join(out,"en-wide-strategy-eq.png")});
  assert.deepEqual(errors,[]);
  console.log(JSON.stringify({status:"PASS",scope:"actual HuResearchWorkbench and ResultMatrix rendered with controlled rows; not native solver/archive",cells:169,weightedEq:.55,trueZero:0,missing:null,strategyGradientPreserved:true,languages:["zh-CN","en"],errors}));
-}finally{await browser.close();await server.close();}
+}finally{await browser?.close();await server.close();}
