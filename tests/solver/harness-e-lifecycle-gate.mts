@@ -82,6 +82,8 @@ const providerUrl="http://127.0.0.1:"+(provider.address() as {port:number}).port
 const config={provider:"compatible",model:"independent-loopback-fixture",key:"E_GATE_SECRET_NOT_A_REAL_KEY",endpoint:providerUrl,researchBudget:"standard"};
 const evidence:any={pass:false,productCommit:sourceHead,fixture:ix,stagePin:sha(join(stage,"compact/manifest.json")),provider:"scripted",cases:[]};
 let runtime:any;
+const selected=new Set((process.env.ASKSOLVER_E_CASES??"").split(",").filter(Boolean));
+const enabled=(id:string)=>!selected.size||selected.has(id);
 let base="",headers:any;
 const profile=join(out,"profile");
 const findDir=(parent:string,name:string):string|undefined=>{
@@ -106,6 +108,7 @@ const receipt=(events:any[])=>turnAttempt.parse(events.filter(e=>e.type==="attem
 const ask=(turn=randomUUID())=>({turn,config,focus,question,history:[]});
 const start=(conversation:string,q:any,signal?:AbortSignal)=>agent({action:"start-turn",conversation,request:q},signal);
 async function testCase(id:string,f:Fault,fn:(ev:any[],a:any,c:string,q:any)=>Promise<void>|void){
+ if(!enabled(id))return;
  fault=f;bodies=[];
  const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};if(f==="missing-group")q.question=groupQuestion;if(f==="cache-scope")q.question=groupQuestion+" 同时对照双方范围和对手在同一节点的策略，必要时计算我的行动 EV。";
  let got:any;
@@ -185,7 +188,7 @@ try{
  });
  // Actual application control endpoints and streamed attempt IDs.
  for(const explicit of [true,false]){
-  const id=explicit?"F06":"F07";fault="hold";bodies=[];
+  const id=explicit?"F06":"F07";if(!enabled(id))continue;fault="hold";bodies=[];
   const c=randomUUID(),q=ask(),controller=new AbortController();let initial:any;
   notifyHeld=new Promise<void>(r=>holdNotify=r);
   const beg=performance.now();
@@ -202,9 +205,17 @@ try{
     const cancel=await(await agent({action:"cancel-turn",conversation:c,turn:q.turn,attempt:initial.attempt})).json();
     assert.equal(cancel.ok,true);
    }
-   clearTimeout(timer);controller.abort();held?.destroy();held=undefined;
-   await new Promise(r=>setTimeout(r,350));
-   const list=await(await agent({action:"recoverable-turns",conversation:c,config})).json();
+   clearTimeout(timer);controller.abort();
+   // Inject exactly one fault: transport disconnect. Leave the provider open
+   // until the host observes that disconnect; destroying both sides races with
+   // a provider-network-unknown-spend classification rather than F07.
+   let list:any;
+   for(let poll=0;poll<12;poll++){
+    await new Promise(r=>setTimeout(r,250));
+    list=await(await agent({action:"recoverable-turns",conversation:c,config})).json();
+    if(explicit||list.data?.length)break;
+   }
+   held?.destroy();held=undefined;
    if(explicit)assert.deepEqual(list.data,[]);
    else{assert.equal(list.data.length,1);assert.equal(list.data[0].attempt.failure,"interrupted");}
    assert.equal(bodies.length,2);
@@ -235,7 +246,7 @@ try{
  const leakPaths:string[]=[];
  const checkSidecar=(dir:string)=>{if(!existsSync(dir))return;for(const f of readdirSync(dir)){if(f.endsWith(".json")&&!noSecret(readFileSync(join(dir,f),"utf8")))leakPaths.push(f);}};
  if(sidecar)checkSidecar(sidecar);
- evidence.cases.push({id:"F18",pass:!!sidecar&&noSecret(JSON.stringify(evidence))&&!leakPaths.length&&!traceDir,leakPaths,tracePresent:!!traceDir,checkpointDirectoryPresent:!!sidecar});
+ if(enabled("F18"))evidence.cases.push({id:"F18",pass:!!sidecar&&noSecret(JSON.stringify(evidence))&&!leakPaths.length&&!traceDir,leakPaths,tracePresent:!!traceDir,checkpointDirectoryPresent:!!sidecar});
  evidence.pass=evidence.cases.length>0&&evidence.cases.every((c:any)=>c.pass);
 }finally{
  if(runtime)await runtime.close();
