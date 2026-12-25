@@ -78,7 +78,7 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
     {groups.map(g=><div key={g.id} className="rl-evidence-note">
       <b>{combineFilter(g.filter,en)}</b>
       <span> · {g.coverage.positive} {t("有效组合","positive-reach combos")} / {g.coverage.legal} {t("合法","legal")}</span>
-      {g.coverage.absentLegal>0&&<div>{g.coverage.absentLegal} {t("合法组合缺失（非零权重）","legal rows absent (not assumed zero)")}</div>}
+      {g.coverage.absentLegal>0&&<div>{g.coverage.absentLegal} {t("合法组合缺失（不能按零权重处理）","legal rows absent (not assumed zero)")}</div>}
       {g.coverage.zeroReach>0&&<small>{g.coverage.zeroReach} {t("零到达","zero reach")}</small>}
       <div>{t("节点范围份额","Observed node-range share")} {metric(g.share,en,"frequency")} · EV {metric(g.evBb,en,"ev")}</div>
       {rendered&&g.actions.length>0&&<div role="table" aria-label={t("分组行动频率与EV","Group action frequency and EV")} className="rl-evidence-table">

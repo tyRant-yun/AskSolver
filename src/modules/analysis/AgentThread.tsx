@@ -483,6 +483,12 @@ export function AgentThread({
     if (!question || !ready || pending.current || submitting.current) return;
     if(recovery&&(!chatId||!canRecover(recovery,display.current(),chatId)))return;
     if(recovery)setContinuing(recovery.attempt.attempt);
+    // A saved chat begins with an empty v1 shell. If the very first attempt
+    // fails, a cold reopen can still discover its separately stored checkpoint.
+    // No incomplete answer, request config or provider state is persisted.
+    if(chatId&&!temporary&&book&&!selected){
+      notebook.change(data=>data.chats.some(c=>c.id===chatId)||data.chats.length>=80?data:{...data,chats:[{id:chatId,title:question.slice(0,60),turns:[],updated:Date.now()},...data.chats]});
+    }
     attemptRef.current=undefined;
     dismiss();
     showNode(false);
