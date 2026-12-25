@@ -1,0 +1,24 @@
+.rl-study-reader .rl-archive-quality {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 3px 12px;
+  padding: 4px 10px;
+  margin: -3px 0 5px;
+  color: var(--study-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  font-variant-numeric: tabular-nums;
+}
+.rl-study-reader .rl-archive-quality[data-quality="unmet"] {
+  border-inline-start: 2px solid var(--rl-accent, #e47754);
+  background: color-mix(
+    in srgb,
+    var(--rl-accent, #e47754) 8%,
+    var(--study-panel)
+  );
+  color: var(--study-text);
+}
+.rl-study-reader .rl-archive-quality strong {
+  font-weight: 600;
+}

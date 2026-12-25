@@ -125,6 +125,7 @@ type PolicyView = OfflinePosition & {
 export type ArchivedStudyView = OfflinePosition & {
   kind: "decision" | "chance" | "terminal";
   nonterminalEv: "ARCHIVED";
+  quality?: import("../study-quality").WorkbenchQuality;
   stacksBb: [number, number] | null;
   study: Pick<
     import("./offline-study").StudyMeta,
@@ -137,6 +138,7 @@ export type ArchivedStudyView = OfflinePosition & {
     | "provenance"
     | "nodeLock"
   > & {
+    rootPotBb?: number;
     reports?: boolean;
     compactPosition?: boolean;
     lockReference?: ReturnType<typeof import("./offline-study").lockReference>;

@@ -16,6 +16,7 @@ import {
 import { join } from "node:path";
 import { z } from "zod";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
+import { workbenchQuality } from "../../contracts/study-quality.ts";
 export const M = 1024 * 1024,
   cap = 50 * 1024 * M;
 export const name = z.string().trim().min(1).max(100);
@@ -309,6 +310,14 @@ export function managedStudies(data: string) {
       resumePublication();
     },
     manage,
+    workbenchQuality(id: string, gameId: string, rootPotBb: number,
+      recorded?: { halfCbb?: number | null; targetCbb?: number | null }) {
+      const entry = records.get(id);
+      const receipt = entry && !entry.trash && entry.receipt.gameId === gameId && status(entry)
+        ? entry.receipt
+        : undefined;
+      return workbenchQuality(receipt, rootPotBb, recorded);
+    },
     assessment(id: string) {
       const entry = records.get(id);
       if (!entry || entry.trash) return null;

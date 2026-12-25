@@ -4,6 +4,59 @@
 // Do not round a fractional centiblind to the physical betting increment.
 export const qualityTargetCbb = (targetPctPot: number, rootPotCbb: number) =>
   (targetPctPot * rootPotCbb) / 100;
+export type WorkbenchQuality =
+  | { state: "unknown" }
+  | {
+      state: "met" | "unmet";
+      actualPct: number;
+      targetPct: number;
+      basis: "training" | "physical";
+      stop: "time" | "rounds" | "target" | "unknown";
+    };
+
+const validNumber = (value: unknown): value is number =>
+  typeof value === "number" && Number.isFinite(value);
+
+// Archive integrity is not a convergence certificate. Trust a solver's
+// assessment only when its evidence is internally consistent and tied to
+// the actual archive root pot, never the pot at the currently selected node.
+export function workbenchQuality(
+  receipt: Record<string, unknown> | undefined,
+  rootPotBb: number,
+  recorded?: { halfCbb?: number | null; targetCbb?: number | null },
+): WorkbenchQuality {
+  if (!receipt) return { state: "unknown" };
+  const { pot, halfCbb, targetCbb, targetMet, scoreSource, stop } = receipt;
+  if (
+    !validNumber(rootPotBb) ||
+    rootPotBb <= 0 ||
+    !validNumber(pot) ||
+    Math.abs(pot - rootPotBb * 100) > 1e-6 ||
+    !validNumber(halfCbb) ||
+    halfCbb < 0 ||
+    !validNumber(targetCbb) ||
+    targetCbb <= 0 ||
+    typeof targetMet !== "boolean" ||
+    targetMet !== halfCbb <= targetCbb ||
+    (scoreSource !== "training" && scoreSource !== "physical") ||
+    (validNumber(recorded?.targetCbb) &&
+      Math.abs(recorded.targetCbb - targetCbb) > 1e-8) ||
+    (receipt.source === "CPU" &&
+      validNumber(recorded?.halfCbb) &&
+      Math.abs(recorded.halfCbb - halfCbb) > 1e-8)
+  )
+    return { state: "unknown" };
+  return {
+    state: targetMet ? "met" : "unmet",
+    actualPct: halfCbb / rootPotBb,
+    targetPct: targetCbb / rootPotBb,
+    basis: scoreSource,
+    stop:
+      stop === "time" || stop === "rounds" || stop === "target"
+        ? stop
+        : "unknown",
+  };
+}
 export function studyQuality(
   q: {
     scoreSource?: string | null;

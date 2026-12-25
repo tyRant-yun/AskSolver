@@ -433,7 +433,9 @@ export function startRuntime(
             if (!res.destroyed) respond(200, report);
             return;
           }
-          respond(200, await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo")));
+          const view = await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo"));
+          const quality = cpu?.catalog.workbenchQuality(view.identity, view.study.gameId, view.study.rootPotBb, view.study.provenance);
+          respond(200, { ...view, quality: quality ?? { state: "unknown" } });
         } else {
           if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}
           const view = source.view(key,q.get("path"),seat===null?null:seat==="0"?0:1);

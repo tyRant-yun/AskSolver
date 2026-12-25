@@ -707,6 +707,7 @@ export class OfflineStudies {
       key,
       identity: book.reader.entry.manifestSha256,
       study: {
+        rootPotBb: book.root.potBb,
         reports: supportsReports(book.reader),
         compactPosition: !!book.trial,
         lockReference: lockReference(book.meta, !!book.trial),
