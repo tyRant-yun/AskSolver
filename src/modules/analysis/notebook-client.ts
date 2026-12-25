@@ -1,3 +1,4 @@
+import { researchFocus } from "../../../contracts/research";
 import { aiUi } from "../../i18n/ai-messages";
 import { z } from "zod";
 import { notebook, type Notebook } from "../../../contracts/research-notebook";
@@ -58,22 +59,68 @@ export function writeNotebook(scope: string, data: Notebook) {
 // high-value evidence pointers. Old answers are hints to re-check, not facts.
 export function summarize(older: Exchange[]): string {
   if (!older.length) return "";
-  const lines = ["早期研究目标 " + older[0].question.slice(0, 320)];
-  for (const [index, t] of older.entries()) {
+  // Notebook v1 already records the focus in application-owned context lines.
+  // Keep initial and final locations separate: a tool may have moved the
+  // workbench. A missing focus is not the root of a previously visited study.
+  function pointer(t: Exchange, prefix: string) {
+    const line = t.context.split("\n").find((s) => s.startsWith(prefix + " "));
+    if (!line) return;
+    try {
+      const raw = JSON.parse(line.slice(prefix.length + 1));
+      if (raw === null) return null;
+      const parsed = researchFocus.safeParse(raw);
+      if (parsed.success) return parsed.data;
+    } catch {
+      /* Legacy or truncated pointer: never infer a replacement. */
+    }
+  }
+  function entry(t: Exchange, i: number) {
+    const asked = pointer(t, "提问时");
+    const last = pointer(t, "最后定位");
+    const ended = last === undefined ? pointer(t, "结束位置") : last;
     const ids = [
       ...new Set(t.context.match(/[a-f0-9]{64}|[a-f0-9-]{36}/gi) ?? []),
-    ].slice(0, 3);
-    const line =
-      "第" +
-      (index + 1) +
-      "轮 " +
-      t.question.slice(0, 150) +
-      " / " +
-      t.answer.slice(0, 160) +
-      " " +
-      ids.join(" ");
-    lines.push(line);
-    while (lines.join("\n").length > 5100) lines.splice(1, 1);
+    ]
+      .filter((id) => id !== asked?.studyId && id !== ended?.studyId)
+      .slice(0, 3);
+    return JSON.stringify({
+      turn: i + 1,
+      question: t.question.slice(0, 150),
+      asked,
+      ...(ended !== undefined && JSON.stringify(asked) !== JSON.stringify(ended)
+        ? { ended }
+        : {}),
+      ...(ids.length ? { refsToRecheck: ids } : {}),
+      hint: t.answer.slice(0, 140),
+    });
   }
-  return lines.join("\n");
+  // Preserve the first exchange even under digest pressure; “the original
+  // spot” should not resolve to the most recent study with a similar board.
+  let first =
+    "早期研究目标 " +
+    older[0].question.slice(0, 320) +
+    "\n" +
+    entry(older[0], 0);
+  const firstSpot = older.findIndex(
+    (t) =>
+      !!pointer(t, "提问时") ||
+      !!pointer(t, "最后定位") ||
+      !!pointer(t, "结束位置"),
+  );
+  if (firstSpot > 0) {
+    const spot = entry(older[firstSpot], firstSpot);
+    if (first.length + 1 + spot.length > 5100)
+      first = "早期研究目标 " + older[0].question.slice(0, 320);
+    first += "\n" + spot;
+  }
+  const tail: string[] = [];
+  let size = first.length;
+  for (let i = older.length - 1; i > 0; i--) {
+    if (i === firstSpot) continue;
+    const row = entry(older[i], i);
+    if (size + 1 + row.length > 5100) break;
+    tail.push(row);
+    size += 1 + row.length;
+  }
+  return [first, ...tail.reverse()].join("\n");
 }

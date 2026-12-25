@@ -332,3 +332,94 @@ test("changing model reasoning and research budget retains notebook scope and sa
     "https://api.deepseek.com/chat/completions",
   );
 });
+
+test("the ninth follow-up keeps the original exact location, not a matching study root", () => {
+  const studyId = "a".repeat(64);
+  const original = {
+    studyId,
+    path: [0, 1, "Ac", 2],
+    seat: 1,
+    panel: "ev",
+    combo: "7h7d",
+  };
+  const other = { ...original, path: [1, 1, "Ah"], seat: 0, combo: "7s7d" };
+  const turns = Array.from({ length: 48 }, (_, i) =>
+    restore(
+      {
+        question: i ? "再看一下".repeat(23) : "最初这手大注亏很多吗？",
+        answer: "只能按当前证据核对。".repeat(18),
+        source: "local",
+        snapshot: "77",
+        steps: [],
+        context:
+          "提问时 " +
+          JSON.stringify(i === 0 ? original : other) +
+          "\n最后定位 " +
+          JSON.stringify(i === 0 ? other : null),
+      },
+      i,
+    ),
+  );
+  const { history: recent, digest } = history(turns);
+  assert.equal(recent.length, 8);
+  assert.ok(digest && digest.length <= 5100);
+  const first = JSON.parse(digest.split("\n")[1]);
+  assert.deepEqual(first.asked, original);
+  assert.deepEqual(first.ended, other);
+  assert.equal(first.turn, 1);
+  // No source-tree, proposal, or stale frequencies are promoted to current evidence.
+  assert.equal(first.receiptSha256, undefined);
+  const chat = [
+    restore(
+      {
+        question: "什么是 EV？",
+        source: "local",
+        snapshot: "",
+        steps: [],
+        answer: "concept",
+        context: "提问时 null",
+      },
+      0,
+    ),
+    ...turns,
+  ];
+  const extended = history(chat).digest!;
+  assert.ok(extended.length <= 5100);
+  const originalSpot = extended
+    .split("\n")
+    .slice(1)
+    .map((s) => JSON.parse(s))
+    .find((row) => row.turn === 2);
+  assert.deepEqual(originalSpot.asked, original);
+});
+test("missing and malformed historic nodes never turn into root", () => {
+  const turns = Array.from({ length: 10 }, (_, i) =>
+    restore(
+      {
+        question: "77?",
+        answer: "节点未知",
+        source: "local",
+        snapshot: "",
+        steps: [],
+        context:
+          i === 0
+            ? "提问时 null"
+            : "提问时 " +
+              JSON.stringify({
+                studyId: "a".repeat(64),
+                path: ["??"],
+                seat: 0,
+                panel: "ev",
+              }),
+      },
+      i,
+    ),
+  );
+  const rows = history(turns)
+    .digest!.split("\n")
+    .slice(1)
+    .map((s) => JSON.parse(s));
+  assert.equal(rows[0].asked, null);
+  assert.equal("asked" in rows[1], false);
+  assert.ok(!JSON.stringify(rows).includes('"path":[]'));
+});

@@ -9,6 +9,7 @@ import { embeddedAgent } from "../../runtime/research/embedded.ts";
 import {
   localFactAnswer,
   localFactIntent,
+  unboundCurrentNode,
 } from "../../runtime/research/local-fact.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
 import { routeResearch } from "../../runtime/research/turn-budget.ts";
@@ -379,4 +380,39 @@ test("fixed per-turn override keeps the selected supported effort while Auto sti
     }).success,
     false,
   );
+});
+
+test("a missing current decision never dispatches a model or silently opens the previous root", async () => {
+  const app = stub();
+  try {
+    const q = question("我现在这个节点，77怎么打？", {
+      focus: null,
+      history: [
+        { question: "77?", answer: "previous", context: JSON.stringify(focus) },
+      ],
+    });
+    const { result } = await app.ask(q);
+    assert.equal(app.numProvider(), 0);
+    assert.equal(app.numReads(), 0);
+    assert.match(result.answer, /没有选中/);
+    assert.deepEqual(result.trace?.events, []);
+    assert.equal(
+      unboundCurrentNode({ ...q, question: "回到刚才那个节点，77怎么打？" }),
+      undefined,
+    );
+    assert.equal(
+      unboundCurrentNode({ ...q, question: "如果转牌是 Ac，这个节点怎么打？" }),
+      undefined,
+    );
+    assert.match(
+      unboundCurrentNode({
+        ...q,
+        uiLocale: "en",
+        question: "Should I call at this node?",
+      })!,
+      /No current decision/,
+    );
+  } finally {
+    app.close();
+  }
 });

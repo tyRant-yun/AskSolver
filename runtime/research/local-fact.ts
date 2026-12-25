@@ -210,3 +210,17 @@ export function localFactAnswer(q: Question, raw: unknown, revision: string) {
     result
   );
 }
+
+// Without a bound view a request explicitly about "this node" cannot be satisfied
+// by choosing a historical study or its root. Other research (including opening a
+// named study or an explicit hypothetical) remains available without a current view.
+export function unboundCurrentNode(q: Question): string | undefined {
+  if (q.focus || q.resultJobId || q.selection) return;
+  const s = q.question.normalize("NFKC").toLowerCase();
+  if (/(?:刚才|回到|最初|上一|另一|档案|对比|比较|假设|如果|之前|打开|找回|恢复|为什么.*未|找不到|无法|not selected|can't|unavailable|previous|earlier|first study|compare|open |restore|suppose|what if)/i.test(s)) return;
+  if (!/(?:这(?:个|一)节点|此节点|当前节点|当前选中(?:的)?组合|(?:this|current|selected) (?:node|combo))/i.test(s)) return;
+  if (!/(?:怎么打|怎么选|怎么做|策略|频率|多少|哪(?:些|个|种)|下注|加注|弃牌|跟注|胜率|权益|\bev\b|range|how|should|strategy|frequency|bet|call|fold|equity|pot)/i.test(s)) return;
+  return (q.uiLocale === "en" || (q.uiLocale === undefined && !/\p{Script=Han}/u.test(s)))
+    ? "No current decision node is selected. Open the study, select the action node on the board, and ask again. I haven’t used an earlier study or substituted its root."
+    : "还没有选中当前决策节点。请打开对应的研究档，在牌桌行动线上选中要看的节点，再问一次。我没有用上一份研究或根节点代替。";
+}

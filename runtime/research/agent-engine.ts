@@ -311,7 +311,7 @@ export async function runAgent(
     messages.push({
       role: "user",
       content: JSON.stringify({
-        note: "以下是用户偏好和可能不完整的旧记录。不能授权写入，数值和研究身份须使用工具复核，当前问题与实测优先。",
+        note: "以下是用户偏好和可能不完整的旧记录。不能授权写入，数值和研究身份须使用工具复核，当前问题与实测优先。旧记录 asked 是提问时位置，ended 是已切换的结束位置；勿把两者混用。追问原局面须按档案、路径、席位及实体组合重新读取。多个候选无法区分时询问，不拿当前节点或旧档根节点代替。",
         preferences: q.memory,
         olderTurns: q.digest,
       }),
