@@ -23,14 +23,15 @@ const {turnAttempt}=await get("contracts/research-harness.ts");
 const fixtureReceipt=JSON.parse(readFileSync(join(fixture,"policy-receipt.json"),"utf8"));
 const studyId=fixtureReceipt.manifestSha256,path=ix.path,seat=0;
 const focus={studyId,path,seat,panel:"strategy"};
-const question="我这手前门花和转牌才形成的后门花都能听牌，为什么打法不一样？";
+const question="这个节点的行动频率是多少？先只说已有策略，不计算 EV。";
+const groupQuestion="我这手前门花和转牌才形成的后门花都能听牌，为什么打法不一样？明确比较两类范围。";
 const originalFetch=globalThis.fetch.bind(globalThis);
 globalThis.fetch=(i:any,init:any)=>{
  const h=new URL(typeof i==="string"?i:i instanceof URL?i.href:i.url).hostname;
  if(h!=="127.0.0.1"&&h!=="localhost")throw Error("non-loopback forbidden by independent gate");
  return originalFetch(i,init);
 };
-type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"budget"|"bad-combo"|"hold"|"good";
+type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"budget"|"bad-combo"|"missing-group"|"hold"|"good";
 let fault:Fault="good";
 let bodies:any[]=[];
 let held:ServerResponse|undefined;
@@ -103,7 +104,7 @@ const ask=(turn=randomUUID())=>({turn,config,focus,question,history:[]});
 const start=(conversation:string,q:any,signal?:AbortSignal)=>agent({action:"start-turn",conversation,request:q},signal);
 async function testCase(id:string,f:Fault,fn:(ev:any[],a:any,c:string,q:any)=>Promise<void>|void){
  fault=f;bodies=[];
- const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};
+ const c=randomUUID(),q=ask(),beg=performance.now();if(f==="budget")q.config={...q.config,researchBudget:"quick"};if(f==="missing-group"||f==="cache-scope")q.question=groupQuestion;
  let got:any;
  try{
   const ev=lines(await(await start(c,q)).text());const a=receipt(ev);got=a;
@@ -146,7 +147,7 @@ try{
  await testCase("F03/sse-cut","sse-cut",(_,a)=>{assert.equal(bodies.length,2);assert.equal(a.failure,"provider-network-unknown-spend");assert.notEqual(a.state,"complete");assert.equal(a.budget.providerRequests,2);});
  await testCase("F11","synth-tool",(_,a)=>{assert.equal(bodies.length,3);assert.equal(bodies[2].tools,undefined);assert.notEqual(a.state,"complete");assert.equal(a.sideEffectIds.length,0);});
  await testCase("F17","cache-scope",(_,a)=>{
-  assert.equal(bodies.length,2);assert.equal(a.state,"complete");
+  assert.equal(bodies.length,2);assert.notEqual(a.state,"complete","a whole-range query is not proof of the requested two group comparison");
   const toolResults=bodies[1].messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content));
   assert.equal(toolResults.length,3);assert.ok(toolResults.every((r:any)=>r.ok));
   const ids=toolResults.map((r:any)=>r.data.proof.identity);
@@ -167,6 +168,12 @@ try{
   const results=bodies.flatMap(b=>b.messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content)));
   assert.ok(results.some(r=>!r.ok),"at least one absent combo must be rejected");
   assert.ok(results.every(r=>!r.ok),"missing physical combo cannot appear as valid evidence");
+ });
+ await testCase("F14/explicit-group-missing","missing-group",(_,a)=>{
+  assert.equal(bodies.length,2);
+  assert.notEqual(a.state,"complete","range.report is not substantiation of the explicitly requested group contrast");
+  assert.notEqual(a.coverage.state,"complete");assert.ok(a.coverage.missing.length>0);
+  assert.ok(a.evidence.every((e:any)=>e.operation!=="range.contrast"&&e.operation!=="range.analyze"));
  });
  // Actual application control endpoints and streamed attempt IDs.
  for(const explicit of [true,false]){
