@@ -1,6 +1,7 @@
 import { rangeAnalyzeQuery,rangeAnalyzeResult,rangeContrastQuery,rangeContrastResult } from "../../contracts/research-matrix.ts";
 import { matrixQuerySha } from "./range-matrix.ts";
 import { lineageQuery, lineageResult } from "../../contracts/research-lineage.ts";
+import {actionResponseQuery,actionResponseResult} from "../../contracts/research-action-response.ts";
 import { z } from "zod";
 import {
   knowledgeReference,
@@ -97,6 +98,13 @@ export function bindEvidence(
       if("match" in request&&(!("match" in result)||request.match!==result.match||request.matchedWeight!==result.matchedWeight))
         throw problem("EVIDENCE_MISMATCH","Range contrast matching mismatch");
       return [actual];
+    }
+    case "action.response": {
+      const q=actionResponseQuery.parse(input),r=actionResponseResult.parse(data);
+      if(JSON.stringify(r.query)!==JSON.stringify(q))throw problem("EVIDENCE_MISMATCH","Action response query mismatch");
+      const parent=ref(r.parent),child=ref(r.child);expect(parent,ref(q));
+      expect(child,{studyId:q.studyId,path:[...q.path,r.actionIndex],seat:1-q.seat as 0|1});
+      return [parent,child];
     }
     case "range.lineage": {
       const t = lineageResult.parse(data), request = lineageQuery.parse(input);

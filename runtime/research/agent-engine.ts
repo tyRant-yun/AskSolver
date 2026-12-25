@@ -373,6 +373,7 @@ export async function runAgent(
     "range_analyze",
     "range_contrast",
     "range_lineage",
+    "action_response",
     "chance_report",
     "theory_lookup",
     "theory_search",
@@ -388,7 +389,8 @@ export async function runAgent(
     return value;
   }
   function readKey(call: z.infer<typeof toolCall>) {
-    if (!immutableReads.has(call.function.name)) return undefined;
+    // Action response binds two physical nodes; always reauthenticate via the dedicated live service rather than memoizing only one identity.
+    if (call.function.name==="action_response"||!immutableReads.has(call.function.name)) return undefined;
     try {
       return (
         call.function.name +

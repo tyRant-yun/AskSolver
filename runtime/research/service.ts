@@ -22,6 +22,7 @@ import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
 import { analyzeRange,contrastRange,readRangeSnapshot,validateRangeSnapshot,rangeClassificationVersion,type RangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
+import {actionResponse} from "./action-response.ts";
 import { lockService } from "./lock.ts";
 import { createRangeSnapshotCache } from "./evidence-cache.ts";
 import { hash } from "../store.ts";
@@ -354,6 +355,15 @@ export function researchService(
           node,
           result: await studies.report(key, path, "chance", null, null),
         };
+      }
+      case "action.response": {
+        const q=parse(tool),focus=local?.focus,revision=local?.revision;
+        const guard=()=>{
+          if(!allowed())throw problem("INFORMATION_RESTRICTED","Action-response access revoked.");
+          local?.guardRead?.();
+          if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Action response must use the authenticated current parent position.");
+        };
+        guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead);
       }
       case "range.lineage":
         return rangeLineage(

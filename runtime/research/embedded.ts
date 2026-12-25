@@ -614,6 +614,12 @@ export function embeddedAgent(
         ].includes(name)
       )
         return failure("提交只能在桌面确认卡上完成");
+      if(name==="action.response"){
+        const qAction=operations["action.response"].parse(valid.data);
+        if(!local.focus||qAction.studyId!==local.focus.studyId||hash(qAction.path)!==hash(local.focus.path))return failure("Action-response evidence is restricted to the authenticated current parent.");
+        if(q.selection&&qAction.seat!==q.selection.seat)return failure("Action-response must use the explicitly selected seat.");
+        if(q.selection?.combo&&(qAction.target.kind!=="combo"||keyOf(qAction.target.combo)!==keyOf(q.selection.combo)||qAction.seat!==q.selection.seat))return failure("Action-response must use the explicitly selected physical hand and seat.");
+      }
       if((String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
         /(?:这里|当前|这个节点|这手|this node|here|current)/i.test(q.question)&&
         !/(?:另一|其它|其他节点|切换|换到|different node|another node|switch)/i.test(q.question)){
@@ -635,6 +641,7 @@ export function embeddedAgent(
           "range.analyze",
           "range.contrast",
           "range.lineage",
+          "action.response",
           "constraint.preview",
         ].includes(name)
       ) {
