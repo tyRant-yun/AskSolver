@@ -13,6 +13,7 @@ import type { StudyDraft } from "./study-templates";
 import { RangeInput } from "./RangeInput";
 import { amount } from "./RangeBuilderControls";
 import { generateRange, weightedCombos } from "./range-builder-model";
+import { basisMass, commitReactionSplit, continuingRange, editConditional, profileAllocation, profileExample, profileVersion, reactionSlots, type ReactionSplit } from "./range-studio-profile";
 import {
   capacity,
   editSlot,
@@ -46,7 +47,9 @@ import {
   readPreflopTableContext,
 } from "./preflop-table-context";
 import s from "./RangeStudio.module.css";
+import { studioModelContext, profilePreferences, updateProfilePreferences } from "./studio-profile-settings";
 
+const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
 const noBoard: string[] = [];
 const packKey = "riverline.rangeStudio.imported.v1";
 function readLibrary() {
@@ -145,6 +148,7 @@ export function RangeStudio({
   const lastSix = useRef<Pair>(start.data.pair ?? ["BTN", "BB"]);
   const [data, setData] = useState(start.data);
   const [saveIssue, setSaveIssue] = useState("");
+  const [keepConditional, setKeepConditional] = useState(false);
   const [redistribute, setRedistribute] = useState(false),
     [mixed, setMixed] = useState(false);
   const [past, setPast] = useState<Ranges[]>([]),
@@ -172,6 +176,7 @@ export function RangeStudio({
     setIncoming(undefined);
     setAnchorTarget(undefined);
     setRedistribute(false);
+    setKeepConditional(false);
     setNote("");
     if (next.pair) lastSix.current = next.pair;
   }
@@ -258,6 +263,24 @@ export function RangeStudio({
     raisePct = parent ? (100 * weightedCombos(raise)) / parent : 0;
   const onLine = path[slot];
   const upstream = useMemo(() => capacity(r, slot, true), [r, slot]);
+  const splitSource = useMemo(() => continuingRange(r, slot), [r, slot]);
+  function applyReaction(split: ReactionSplit) {
+    const pair = reactionSlots(slot);
+    if (!pair) return false;
+    try {
+      const next = commitReactionSplit(r, slot, split, keepConditional);
+      setPast([...past.slice(-49), r]);
+      setFuture([]);
+      setData({ ...data, ranges: next, slot: pair.call });
+      setMixed(true);
+      setAnchorTarget(undefined);
+      setNote(tr("跟注与反击已同时应用 · 可撤销", "Call and reaction applied together · undo available"));
+      return true;
+    } catch {
+      setNote(tr("分拆超出当前行动线容量，原范围未更改", "Split exceeds current line capacity; original ranges unchanged"));
+      return false;
+    }
+  }
   const constrain = (w: RangeWeights) => {
     const out: RangeWeights = {};
     for (const c of Object.keys(w)) out[c] = Math.min(w[c], limit[c] ?? 0);
@@ -285,12 +308,12 @@ export function RangeStudio({
     setNote("");
   }
   function edit(desired: RangeWeights) {
-    const next = editSlot(r, slot, desired, redistribute);
+    const next = keepConditional ? editConditional(r, slot, desired, redistribute) : editSlot(r, slot, desired, redistribute);
     const clipped = weightedCombos(desired) - weightedCombos(next[slot]);
     const changed = lineKeys.filter(
       (k) =>
         k !== slot &&
-        Math.abs(weightedCombos(r[k]) - weightedCombos(next[k])) > 1e-7,
+        (Object.keys(r[k]).some(c => r[k][c] !== next[k][c]) || Object.keys(next[k]).some(c => next[k][c] !== r[k][c])),
     );
     setNote(
       [
@@ -464,6 +487,7 @@ export function RangeStudio({
               <input
                 aria-label={label}
                 inputMode="decimal"
+                disabled={blocked}
                 maxLength={12}
                 onFocus={(e) => e.target.select()}
                 value={sizes[key]}
@@ -578,6 +602,20 @@ export function RangeStudio({
                   </div>
                 ))}
             </div>
+            {lineKeys.every((k) => Object.keys(r[k]).length === 0) && (
+              <div className={s.suggest}>
+                <button disabled={blocked} title={tr("使用已填尺寸；全空时以 100bb、2.5/10/24bb 示例填入。范围为启发式。", "Uses entered sizes; if all blank, fills the explicit 100bb, 2.5/10/24bb example. Heuristic ranges.")} onClick={() => {
+                  try {
+                    const exampleSizes = Object.values(sizes).every(v => !v) ? { stack: "100", open: "2.5", three: "10", four: "24" } : sizes;
+                    const ranges = profileExample(pair, exampleSizes);
+                    setPast([...past.slice(-49), r]);
+                    setFuture([]);
+                    setData({ ...data, ranges, sizes: exampleSizes, slot: "open", reference: profileVersion });
+                    setNote(tr("已载入启发式示例；撤销仅恢复范围，保留尺寸", "Heuristic example loaded; undo restores ranges, retains sizes"));
+                  } catch { setNote(tr("请填写完整合法的筹码与加注至金额", "Enter complete legal stack and raise-to amounts")); }
+                }}>{tr("启发式行动线示例", "Heuristic line example")}</button>
+              </div>
+            )}
             {pair && lineKeys.every((k) => Object.keys(r[k]).length === 0) && (
               <div className={s.suggest}>
                 <StudioPositionPresets
@@ -788,10 +826,17 @@ export function RangeStudio({
                   <input
                     type="checkbox"
                     checked={redistribute}
+                    disabled={isPreview}
                     onChange={(e) => setRedistribute(e.target.checked)}
                   />{setupLabel("允许重分配")}</label>
               )}
-              <div className={s.push}>
+              {(slot === "open" || slot === "three" || (slot === "call" && redistribute)) && (
+                <label title={tr("保持已有组合的下游条件行动比例；新出现组合不补猜策略", "Preserve downstream conditional action ratios on existing combos; no inferred policy for newly supported hands")}>
+                  <input type="checkbox" aria-label={tr("保持下游条件频率", "Keep downstream conditional rates")} checked={keepConditional} disabled={isPreview} onChange={e => setKeepConditional(e.target.checked)} />{tr("保持条件频率", "Keep conditional")}
+                </label>
+              )}
+              <div className={s.push} aria-label={tr("已应用的上游内行动占比", "Applied within-parent action share")}>
+                {isPreview && <small title={tr("上方行动占比为已应用范围，右侧为预览", "Top action shares reflect the applied range; the panel shows preview")}>{tr("已应用", "Applied")}</small>}
                 {pair &&
                 !Object.keys(call).length &&
                 !Object.keys(raise).length ? (
@@ -819,7 +864,7 @@ export function RangeStudio({
                         { "--dot": "var(--mix-fold)" } as React.CSSProperties
                       }
                     >
-                      {data.reference ? setupLabel("其余") : setupLabel("弃牌")}{" "}
+                      {data.reference || slot === "last" ? setupLabel("其余") : setupLabel("弃牌")}{" "}
                       <b>{percent(Math.max(0, 100 - callPct - raisePct))}</b>
                     </span>
                   </>
@@ -855,6 +900,17 @@ export function RangeStudio({
                     redo: future.length ? () => travel(true) : undefined,
                     constrain,
                     maximum: coverage(limit),
+                    profile: {
+                      context: { pair, sizes, slot }, parent: upstream, capacity: limit, parentMass: parent,
+                      readPreferences: (mode) => profilePreferences(data.profiles, { pair, sizes, slot }, mode),
+                      savePreferences: (mode, preferences) => setData(previous => {
+                        try {
+                          const profiles = updateProfilePreferences(previous.profiles, { pair, sizes, slot }, mode, preferences);
+                          return JSON.stringify(previous.profiles) === JSON.stringify(profiles) ? previous : {...previous, profiles};
+                        } catch { return previous; }
+                      }),
+                    },
+                    split: splitSource === undefined ? undefined : { combined: splitSource, apply: applyReaction },
                     startFit: fitRequest > 0,
                     showFitHelp: () => fitGuide.current?.showModal(),
                     fitCount:
@@ -862,7 +918,21 @@ export function RangeStudio({
                       (slot === "call" || slot === "defend" || slot === "last")
                         ? (fit?.samples ?? 0)
                         : undefined,
-                    generate: ({ shape, upper, lower }) => {
+                    generate: ({ shape, upper, lower, basis = "deck", overrides, continuing = false }) => {
+                      if (shape === "linear" || shape === "polar" || shape === "condensed") {
+                        try {
+                          studioModelContext({ pair, sizes, slot });
+                          return profileAllocation({ shape, context: { pair, sizes, slot }, overrides, capacity: continuing && splitSource !== undefined ? upstream : limit, parentMass: parent, basis, percent: Number(upper) }).weights;
+                        } catch (e) {
+                          if (e instanceof Error && e.message === "profile-target-capacity") {
+                            const denom = basisMass(basis, parent);
+                            throw Error(tr("目标超出可用份额，上限 ", "Target exceeds available capacity; ceiling ") + amount(denom ? weightedCombos(continuing && splitSource !== undefined ? upstream : limit) / denom * 100 : 0, 3) + "%");
+                          }
+                          if (e instanceof Error && ["profile-scenario-amount","range-model-context"].includes(e.message))
+                            throw Error(tr("先填写合法筹码与本行动所需加注额", "Enter legal stack and raise-to amounts for this action"));
+                          throw Error(tr("检查目标比例与激活参数", "Check target and activation parameters"));
+                        }
+                      }
                       if (shape === "tune") {
                         if (!tune) throw Error(setupLabel("微调需要当前范围"));
                         return tune(Number(upper));
@@ -874,6 +944,7 @@ export function RangeStudio({
                           );
                         return fit.allocate(limit, Number(upper));
                       }
+                      if (shape === "reaction") throw Error(tr("先冻结继续范围", "Freeze the continuing source first"));
                       return generateRange(
                         shape,
                         Number(upper),
@@ -885,7 +956,7 @@ export function RangeStudio({
                       );
                     },
                     generatorHint:
-                      setupLabel("已限制在可用份额内 · 应用后下游超额部分同步收缩，可撤销"),
+                      keepConditional ? tr("应用后保持已有组合下游条件频率 · 可撤销", "Preserve downstream rates on existing combos · undo available") : setupLabel("已限制在可用份额内 · 应用后下游超额部分同步收缩，可撤销"),
                   }}
                 />
               </fieldset>
@@ -899,7 +970,7 @@ export function RangeStudio({
                     (pair && !Object.keys(weights).length
                       ? setupLabel("该动作尚无范围，可手工编辑、生成或导入预设")
                       : data.reference
-                        ? setupLabel("参考 ") + (data.reference === "工作区位置预设" ? setupLabel("工作区位置预设") : data.reference) + setupLabel(" · 其余含弃牌及未建模动作")
+                        ? setupLabel("参考 ") + (data.reference === profileVersion ? tr("启发式示例 · 非GTO", "Heuristic example · not GTO") : data.reference === "工作区位置预设" ? setupLabel("工作区位置预设") : data.reference) + setupLabel(" · 其余含弃牌及未建模动作")
                         : setupLabel("模拟范围 · 非 GTO　　动作占比按本席到达量计算"))}
               <span>{setupLabel("可分配上限 ")}{percent(coverage(limit))}{setupLabel(" · 加权")}{" "}
                 {amount(weightedCombos(limit))}{setupLabel(" 组")}</span>
