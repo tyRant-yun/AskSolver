@@ -40,6 +40,7 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
   const groups="relation" in data?[data.left,data.right]:data.groups;
   const [ack,setAck]=useState(false),[status,setStatus]=useState("");
   const request=useRef<AbortController|null>(null);
+  const card=useRef<HTMLElement|null>(null);
   const matched=isGroupSource(focus,identity);
   // If a human changes the study or selected node, the previous location is
   // historical. Returning to it manually does not resurrect our old ACK.
@@ -47,6 +48,7 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
   useEffect(()=>()=>request.current?.abort(),[]);
   const canLocate=identity.kind==="decision"&&identity.seat===identity.actor;
   const rendered=ack&&matched;
+  useEffect(()=>{if(rendered)card.current?.scrollIntoView({block:"nearest"});},[rendered]);
   async function show(){
     if(disabled||request.current||!canLocate)return;
     const c=new AbortController();request.current=c;setStatus(t("正在定位…","Locating…"));
@@ -58,7 +60,7 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
       if(!c.signal.aborted){setAck(false);setStatus(t("无法定位此节点；不会显示为当前筛选。","Could not locate this node; no active filter is claimed."));}
     }finally{request.current=null;}
   }
-  return <section className="rl-evidence" data-coach-evidence={ref.receiptSha256} data-source-rendered={rendered}>
+  return <section ref={card} className="rl-evidence" data-coach-evidence={ref.receiptSha256} data-source-rendered={rendered}>
     <header className="rl-evidence-header">
       <div className="rl-evidence-kicker">
         <span>{t("已核实范围证据","Verified range evidence")}</span>
@@ -75,7 +77,7 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
     {data.proof.projection!=="exact"&&<p className="rl-tutor-muted">{t("证据覆盖不完整；只描述已观察部分。","Incomplete or sampled evidence; observed part only.")}</p>}
     {data.proof.sourceQuality==="unmet"&&<p className="rl-tutor-muted">{t("源策略全局精度未达目标。","Source strategy did not meet its global target.")}</p>}
     {data.proof.sourceQuality==="unknown"&&<p className="rl-tutor-muted">{t("源策略精度未知。","Source strategy accuracy is unknown.")}</p>}
-    {groups.map(g=><div key={g.id} className="rl-evidence-note">
+    {groups.map(g=><div key={g.id} className="rl-coach-group">
       <b>{combineFilter(g.filter,en)}</b>
       <span> · {g.coverage.positive} {t("有效组合","positive-reach combos")} / {g.coverage.legal} {t("合法","legal")}</span>
       {g.coverage.absentLegal>0&&<div>{g.coverage.absentLegal} {t("合法组合缺失（不能按零权重处理）","legal rows absent (not assumed zero)")}</div>}
@@ -89,7 +91,7 @@ export function CoachGroupEvidence({evidence,focus,display,disabled}:{
         </div>)}
       </div>}
     </div>)}
-    {rendered&&"relation" in data&&<div className="rl-evidence-note">
+    {rendered&&"relation" in data&&<div className="rl-coach-group">
       <b>{t("同节点描述性对照（非因果证明）","Same-node descriptive comparison (not causal)")}</b>
       {data.match!=="none"&&<div>{data.matchedPairs} {t("配对","matched pairs")} · {data.matchedWeight==="common-min"?t("共同最小权重","Common-min weight"):t("各自到达权重","Own reach weights")}</div>}
       {data.matchedActions.map(a=><div className="rl-tutor-row" key={a.action}>

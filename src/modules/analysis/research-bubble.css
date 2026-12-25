@@ -1299,3 +1299,46 @@
   background: var(--wash) !important;
   color: var(--study-text) !important;
 }
+
+/* Recovery sits within the existing composer/notebook grid, never an
+   implicit fifth row that compresses the conversation scroll viewport. */
+#rl-research-assistant .rl-agent-recovery {
+  display: grid;
+  gap: 6px;
+  font-size: 12px;
+  overflow: auto;
+  max-height: 112px;
+  margin-bottom: 8px;
+  overscroll-behavior: contain;
+}
+#rl-research-assistant .rl-notebook .rl-agent-recovery {
+  max-height: min(240px, 40vh);
+}
+#rl-research-assistant .rl-recovery-question {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#rl-research-assistant .rl-coach-group {
+  margin: 8px 0;
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+  font-size: 12.5px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+#rl-research-assistant .rl-coach-group [role=table] {
+  margin: 6px 0 2px;
+  border-top: 1px solid var(--line);
+}
+#rl-research-assistant .rl-coach-group [role=row] {
+  min-height: 25px;
+  align-items: center;
+}
+#rl-research-assistant .rl-agent-recovery .rl-answer-support > small {
+  display: block;
+  margin-top: 3px;
+}
+#rl-research-assistant .rl-agent-recovery [data-discovered-recovery] > button {
+  margin-top: 5px;
+}

@@ -1,3 +1,4 @@
+import {useProductLocale} from "../../i18n/product-locale";
 import { createPortal } from "react-dom";
 import {
   useEffect,
@@ -25,6 +26,7 @@ const reply = z.discriminatedUnion("ok", [
 
 export function ResearchFrame({ children }: { children: ReactNode }) {
   const { coral, night } = useProductAppearance();
+  const {locale}=useProductLocale();
   const route = useLocation();
   const [originalIssue, setOriginalIssue] = useState<FocusIssue>("choose");
   const [shownIssue, setShownIssue] = useState<FocusIssue>("choose");
@@ -151,7 +153,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
             presentation={screen}
             navigation={
               <div className="hu-nav-controls rl-present-controls">
-                <strong>AI 讲解</strong>
+                <strong>{locale==="en"?"AI explanation":"AI 讲解"}</strong>
                 <button
                   type="button"
                   onClick={() => {
@@ -159,7 +161,7 @@ export function ResearchFrame({ children }: { children: ReactNode }) {
                     show(undefined);
                   }}
                 >
-                  返回原画面
+                  {locale==="en"?"Back to original view":"返回原画面"}
                 </button>
               </div>
             }

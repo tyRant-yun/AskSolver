@@ -660,6 +660,13 @@ export function AgentThread({
         </button>
       </div>
       {managing && (
+        <AgentNotebook
+          key={book ? "loaded" : "loading"}
+          data={notebook}
+          scope={scope}
+          selected={selected}
+          select={select}
+          recovery={
         <section className="rl-agent-recovery" aria-label={coachText("查找待续问题","Find unfinished analyses")}>
           <button type="button" disabled={!book||!!storageError||!destination||busy} onClick={()=>void discoverRecovery()}>
             {coachText("查找其他未完成对话","Find other unfinished conversations")}
@@ -667,20 +674,13 @@ export function AgentThread({
           {discoveryStatus&&<small role="status">{discoveryStatus}</small>}
           {discovered.slice(0,6).map(row=><div className="rl-answer-support" key={row.attempt.attempt} data-discovered-recovery>
             <div>{row.question}</div>
-            {row.attempt.frozenIdentity&&<small><CardText text={row.attempt.frozenIdentity.board.join("")}/> · {row.attempt.frozenIdentity.seat===0?"OOP":"IP"}</small>}
+            {row.focus&&<small>{coachText("原节点","Original node")} · {row.focus.seat===0?"OOP":"IP"} · {row.focus.path.length?row.focus.path.join(" / "):coachText("根节点","Root")}</small>}
             <button type="button" disabled={!book||book.chats.length>=80||busy} onClick={()=>openDiscovered(row)}>
               {coachText("打开待续对话","Open unfinished conversation")}
             </button>
           </div>)}
         </section>
-      )}
-      {managing && (
-        <AgentNotebook
-          key={book ? "loaded" : "loading"}
-          data={notebook}
-          scope={scope}
-          selected={selected}
-          select={select}
+          }
         />
       )}
       <div hidden={managing} className="rl-tutor-context">
@@ -801,6 +801,13 @@ export function AgentThread({
               </div>
               {outcome?.trace && <AgentTrace trace={outcome.trace} />}
               {errorLatency && <AgentLatency latency={errorLatency} />}
+              {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
+                <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
+                  <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
+                  <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
+                  {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
+                </div>
+              )}
               {!outcome && !error && startedAt !== undefined && activity ? (
                 <AgentActivity
                   activity={activity}
@@ -819,13 +826,6 @@ export function AgentThread({
                   display={display}
                   edit={edit}
                 />
-              )}
-              {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
-                <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
-                  <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
-                  <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
-                  {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
-                </div>
               )}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
@@ -916,6 +916,7 @@ export function AgentThread({
           ),
         )}
       </div>
+      <div className="rl-tutor-compose" hidden={managing}>
       {!managing && !!recoverable.length && (
         <section className="rl-agent-recovery" aria-label={coachText("待续问题","Recoverable questions")}>
           {recoverable.slice(0,3).map(row=>{
@@ -927,14 +928,14 @@ export function AgentThread({
                   {coachText("继续","Continue")}
                 </button>
               </div>
-              <div>{row.question}</div>
-              {row.attempt.frozenIdentity&&<small><CardText text={row.attempt.frozenIdentity.board.join("")}/> · {row.attempt.frozenIdentity.seat===0?"OOP":"IP"}</small>}
+              <div className="rl-recovery-question" title={row.question}>{row.question}</div>
+              {row.focus&&<small>{coachText("原节点","Original node")} · {row.focus.seat===0?"OOP":"IP"} · {row.focus.path.length?row.focus.path.join(" / "):coachText("根节点","Root")}</small>}
               <small>{available?coachText("继续可能产生新的模型费用。","Continuing may incur a new provider charge."):
                 coachText("请先回到原来的节点、席位与选牌。","Return to the original node, seat and selection first.")}</small>
             </div>;
           })}
         </section>
-      )}      <div className="rl-tutor-compose" hidden={managing}>
+      )}
         {active && picking && (
           <CardPicker
             selected={attachment}
