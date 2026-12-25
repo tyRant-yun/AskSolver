@@ -21,4 +21,3 @@ Board 2c 7d Jh 9s, OOP AcAd/QcQd:50 vs IP KcKd/AcAh, pot 20bb, effective stack 2
 ## What remains
 
 Wide flop and deep turn windows need a different execution adapter (direct verified pinned RLP input + lock worker admission/cancel/reopen + comparable no-lock control); do not increase the explicit CPU caps or label a narrowed tree a lock. No end-to-end GPU lock, wide-flop performance, arbitrary nodelock support in turn-only archives, installer upgrade, or convergence claim follows from these checks.
-
