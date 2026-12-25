@@ -408,6 +408,7 @@ try {
         await rows
           .nth(i)
           .locator(".rl-tutor-answer")
+          .first()
           .waitFor({ timeout: 15000 });
     } catch {
       err =
