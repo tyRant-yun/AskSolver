@@ -28,6 +28,17 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 早期实现、原型及已知限制见[历史状态快照](archive/pre-0.1.0/current-status.md)。旧记录仅说明当时的构建。
 
+## 2026-12-25：v0.3.8 统一候选（未发行）
+
+候选恢复源为 776624966b23dd7bb9f45e9eb06ebffb1cb2fe8d（Git tree f4b980b3f73aaf552063459f828a3fa96bc4fc1d）；本轮另加入 v0.3.8 版本元数据和实际回读通过的公告信任配置。Core Compact 与 Resident/Study pin 均为 d3d7830221c168f8500e548cf7599d80393da78f（Core PR #52 已合并）。发行仍为 v0.3.7；官网、公开 INSTALL-AGENT.md、下载校验值继续指向该正式版本，打包时通过 install-guide-version.mjs 生成 v0.3.8 指南。
+
+- 保存链路：已认证 GPU producer 的 Full / Standard / Compact 默认直接生成所选 S3 档；CPU 已认证 8/16 位训练表默认原生宽度冻结；显式旧版转换及 RLP 仍保留。后处理无需默认重复独立 FP64 / BR 审计。实际新机 CPU compact 构建和 resident Study/GPU host-only storage-capabilities 握手已通过；不等价于六路径原生保存或宽树性能验收。
+- 结果显示：低 reach/条件动作投影是显示层行为，底层策略、求解和归档不更改；相对着色保留绝对值和未知状态。
+- AI：有界可调预算、最终回答恢复及上下文投影，配套压缩控制栏与输入交互；提供契约和实际 UI 门禁，不将模拟 Provider 结果宣称为真实模型质量。
+- 公告：独立 RSA 公钥与 updater 公钥分离，空 generation 1 已由官方 Pages 发布（[gh-pages commit](https://github.com/tyRant-yun/AskSolver/commit/afe95ea760e74e4473c4c30b7dd68237036fc450)，deployment 8841771570）。正式 URL 与不可变部署 tip 实际读回完全一致；认证 payload SHA-256 为 ffc95ea44124dee011c7bf3fa609d8aca945d5e2ebae94bbcc9bbfa2d9e2d6c8；active pin 门禁通过，有效期至 2027-01-01T10:38:47Z。当前正式客户端 v0.3.7 不具备此功能，候选尚要完成真实渲染和正式发布门禁，不能称为已发行能力。
+
+详细设计、约束与证据参见 [存档验收设计](design/storage-six-path-acceptance.md)、[硬件及原生求解器更新](desktop-solver-upgrades.md)、[Agent 运行预算](design/agent-runtime-budget.md)、[公告中心](notice-center.md)；实际签名安装/升级/重启、相关真实 UI/Native 和运行时字段证据必须绑定本轮合并后的精确源码。
+
 ## 2026-12-25 正式发行 v0.3.7
 
 正式版 [v0.3.7](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.7) 的产品提交为 `c718b0aa44fc9665f414376f640a623b83687242`，Core pin 为 `de712efa690186c597960b72b5c96f7409a2d048`。签名 Full 与 v0.3.6 增量升级分别在真实 Windows Sandbox 完成练习、旧研究回读、两次冷启、568 个安装文件完整性检查（无回退）；正式专项验收 5/5 通过。已发布全部 8 个附件并核对 SHA-256；正式安装包不等于后续主线。以下保留候选源码验收的历史范围与限制。

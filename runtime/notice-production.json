@@ -1,1 +1,9 @@
-{ "stage": "disabled", "keys": {} }
+{
+  "stage": "active",
+  "keys": {
+    "notice-2026-12": "-----BEGIN PUBLIC KEY-----\nMIIBojANBgkqhkiG9w0BAQEFAAOCAY8AMIIBigKCAYEAxjO4zhh6/jacse+oaUxA\n1E4qDsYyRzUhjqfb0htkr/DjkBIaZUMwL4H8Vf6xIW2zPEabpQHsvM4RZILajmne\nebeo+Cf6alsk9r6k/ErxVN6FvcK5OvmUMD9unoAk6nifB6ubxYSL1ss+e3h0KhF0\nN6gG4gZUtvvWcIYRCQ4+8QCDSeF3+0DkH5bUaN74eDyUSbN5kehNf8Ei3j4iU8nE\nVwN73z6wJ9IG+091/x7irX39E50Dcvrv+L61Gi4pgbIWkI+Ia2SqRZn+awdBq3su\nHgb6eip7sEQBujONrYTnW+4lTcdYkVOsdbfKLcWX5MC0LkaijhISZq0Jg6OJbpzo\nXsR1jVV3EP46C+hNy18TulO5WkBGX742TfJP1jlMwIZDg8XcgvEHasY36dZe5d4f\nheQxs2QVUbXbV/1PFswjPaE5fbwmKr7rvb+oniEQ+cIruD6RMZn1i32GTMyqAmED\nksxEKNmt2aP0ewFbwM0k6bp807fqjHG7bJ3FxbD5myAJAgMBAAE=\n-----END PUBLIC KEY-----\n"
+  },
+  "review": "Owner-authorized dedicated notice RSA key; Windows DPAPI recovery verification, official v0.3.7 updater SPKI; 2026-12-25",
+  "updateSpkiSha256": "4243ee98c8065d935c3690d4c26b734714a0c041774454ce257461a784e369d6",
+  "genesisDigest": "ffc95ea44124dee011c7bf3fa609d8aca945d5e2ebae94bbcc9bbfa2d9e2d6c8"
+}
