@@ -668,7 +668,7 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       if (
         (entry?.input as { includeValues?: boolean } | undefined)
           ?.includeValues &&
-        ["deferred", "absent", "error"].includes(identity.valueAvailability)
+        ["deferred", "stored-deferred", "absent", "error"].includes(identity.valueAvailability)
       )
         failed.set(
           key,

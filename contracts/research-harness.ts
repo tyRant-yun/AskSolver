@@ -12,7 +12,7 @@ export const actionId = z.string().regex(/^(?:fold|call|check|(?:bet|raise)-to:[
 export const canonicalNodeTarget=z.strictObject({studyId:sha,path:physicalPath,seat:positionSeat});
 export const fraction=z.number().finite().min(0).max(1);
 export const mass=z.number().finite().nonnegative();
-export const valueAvailability=z.enum(["archived-ready","fixed-policy-ready","deferred","absent","error"]);
+export const valueAvailability=z.enum(["archived-ready","fixed-policy-ready","deferred","stored-deferred","absent","error"]);
 export const rowAvailability=z.enum(["blocked","absent","zero-reach","not-actor","available","non-decision"]);
 export const metricNumber=z.discriminatedUnion("state",[
  z.strictObject({state:z.literal("ready"),value:z.number().finite()}),
@@ -34,8 +34,8 @@ export const harnessNodeIdentity=z.strictObject({
  if(JSON.stringify([...i.rootBoard,...dealt])!==JSON.stringify(i.board))bad("board must be the physical root plus path deals");
  if(new Set(i.actions).size!==i.actions.length)bad("duplicate actions");
  if(i.kind==="decision"?(i.actor===null||!i.actions.length):(i.actor!==null||i.actions.length>0))bad("actor and action menu disagree");
- if(i.archiveKind==="legacy-valued"&&(!["archived-ready","absent","error"].includes(i.valueAvailability)||i.evaluatorSha256!==null))bad("legacy cannot claim lazy policy evaluation");
- if(i.archiveKind==="policy-lossless-1"&&i.valueAvailability==="archived-ready")bad("policy archive values are not stored legacy EV");
+ if(i.archiveKind==="legacy-valued"&&(!["archived-ready","stored-deferred","absent","error"].includes(i.valueAvailability)||i.evaluatorSha256!==null))bad("legacy cannot claim lazy policy evaluation");
+ if(i.archiveKind==="policy-lossless-1"&&["archived-ready","stored-deferred"].includes(i.valueAvailability))bad("policy archive values are not stored legacy EV");
  if((i.valueAvailability==="fixed-policy-ready")!==(i.evaluatorSha256!==null))bad("evaluator identity required only for materialized fixed-policy metrics");
 });
 export type HarnessNodeIdentity=z.infer<typeof harnessNodeIdentity>;

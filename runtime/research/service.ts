@@ -177,10 +177,10 @@ export function researchService(
       case "view.show": {
         const q = parse(tool);
         const owner = local ? "" : viewer.current();
-        const { observation: n } = await read.inspect(q.studyId, q.path);
+        let { observation: n } = await read.inspect(q.studyId, q.path);
         const study = "study-" + q.studyId;
         let selected: { seat?: 0 | 1; combo?: string } = {};
-        if(n.valueStatus && q.panel!=="strategy")throw problem("REPORT_UNAVAILABLE","Policy archive supports strategy presentation; request node values separately.");
+        if(n.valueStatus && n.valueStatus!=="stored-deferred" && q.panel!=="strategy")throw problem("REPORT_UNAVAILABLE","Policy archive supports strategy presentation; request node values separately.");
         if (q.panel === "report") {
           if (
             n.kind !== "chance" ||
@@ -215,6 +215,8 @@ export function researchService(
             selected.combo = row.combo;
           }
         }
+        if(n.valueStatus==="stored-deferred"&&q.panel==="ev")
+          n=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal)).observation;
         const initialPath = await studies.researchIndices(q.studyId, q.path);
         if (!allowed() || (!local && !access.enabled()))
           throw problem("INFORMATION_RESTRICTED", "演示授权已关闭");
@@ -302,7 +304,7 @@ export function researchService(
       case "chance.report":
       case "combo.contributions": {
         const q = parse(tool);
-        const { observation: node } = await read.inspect(q.studyId, q.path);
+        let { observation: node } = await read.inspect(q.studyId, q.path);
         const path = await studies.researchIndices(q.studyId, q.path);
         const key = "study-" + q.studyId;
         if (tool === "node.locate")
@@ -315,7 +317,9 @@ export function researchService(
               key +
               (path ? "&offlinePath=" + path : ""),
           };
-        if(node.valueStatus)throw problem("REPORT_UNAVAILABLE","Bulk attribution and chance value reports are not yet available for this policy archive.");
+        if(node.valueStatus&&node.valueStatus!=="stored-deferred")throw problem("REPORT_UNAVAILABLE","Bulk attribution and chance value reports are not yet available for this policy archive.");
+        if(node.valueStatus==="stored-deferred")
+          node=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal)).observation;
         if ("combo" in q) {
           if (
             node.board.length < 4 ||
@@ -408,6 +412,8 @@ export function researchService(
               revalidated=true;
               const {observation}=await read.inspect(q.studyId,q.path,undefined,false,false,local.signal,q.seat);
               authorize();
+              if(observation.harnessIdentity?.valueAvailability==="stored-deferred"&&key.identity.valueAvailability==="archived-ready")
+                return false; // obtain the explicitly requested archived metrics again, not a false identity mismatch
               if(!observation.harnessIdentity||hash(observation.harnessIdentity)!==hash(key.identity))
                 throw problem("EVIDENCE_MISMATCH","Range archive identity changed before reuse.");
               return qualityRevision()===revision;

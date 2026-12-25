@@ -434,7 +434,7 @@ export function startRuntime(
           await attach(key);
           if (q.has("report")) {
             const kind = q.get("report");
-            const abort = kind === "range-contributions" || kind === "ev-breakdown"
+            const abort = kind === "range-contributions" || kind === "ev-breakdown" || kind==="chance" || kind==="contributions"
               ? new AbortController()
               : undefined;
             if (abort) res.once("close", () => abort.abort());

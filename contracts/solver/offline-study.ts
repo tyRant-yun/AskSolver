@@ -94,6 +94,7 @@ export const studyNode = z
     potBb: mass,
     absoluteReach: fraction,
     frequencies,
+    valueStatus: z.enum(["stored-deferred", "deferred", "ready"]).optional(),
     ev: z.tuple([value, value]),
     eq: z.tuple([stats.eq, stats.eq]),
     eqr: z.tuple([value, value]),
@@ -167,6 +168,14 @@ export const studyRange = z.object({
     }),
   ),
 });
+/** Existing archived value data is intentionally not read on strategy navigation. */
+export const storedStrategyNode=studyNode.refine(n=>n.valueStatus==="stored-deferred"&&
+  [...n.ev,...n.eq,...n.eqr].every(x=>x===null),"Stored value metrics must remain null until requested");
+export const storedStrategyRange=studyRange.extend({node:storedStrategyNode}).refine(r=>
+  r.rows.every(x=>[x.ev,x.eq,x.eqr,x.actionEv,x.bestEvBb,x.actionLossBb,x.strategyLossBb].every(v=>v===null))&&
+  Object.values(r.classes).every(x=>[x.ev,x.eq,x.eqr].every(v=>v===null)),
+  "Stored strategy-only range cannot carry unverified values");
+
 export type StudyMeta = z.infer<typeof studyMeta>;
 export type StudyNode = z.infer<typeof studyNode>;
 

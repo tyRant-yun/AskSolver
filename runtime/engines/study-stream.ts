@@ -17,6 +17,9 @@ function stamp(file: string) {
 export class StudyStream {
   private stamp: string;
   private reader?: StudyReader;
+  private valueReader?:StudyReader;
+  private valueTail:Promise<unknown>=Promise.resolve();
+  private valueIdle?:ReturnType<typeof setTimeout>;
   private tail = Promise.resolve();
   private timer?: ReturnType<typeof setTimeout>;
   private closed = false;
@@ -56,6 +59,48 @@ export class StudyStream {
     return this.project((host, entry) =>
       readStudyEvBreakdown(host, entry, path, seat, signal));
   }
+  strategyNode(path:(string|number)[]){
+    const snapshot=[...path];return this.read(reader=>reader.strategyNode(snapshot));
+  }
+  strategyRange(path:(string|number)[],seat:0|1){
+    const snapshot=[...path];return this.read(reader=>reader.strategyRange(snapshot,seat));
+  }
+  /** Separate cancellable JSONL worker: expensive archived metric reads never
+   * queue before ordinary strategy navigation. */
+  storedValue<T>(schema:z.ZodType<T>,q:Parameters<StudyReader["request"]>[1],signal?:AbortSignal){
+    const result=this.valueTail.then(async()=>{
+      signal?.throwIfAborted();clearTimeout(this.valueIdle);
+      if(!this.available())throw Error("Study unavailable");
+      if(!this.valueReader?.available()){
+        await this.releaseValues();
+        if(!this.host.compact)await verifySources(this.host.evaluationRoot);
+        signal?.throwIfAborted();
+        if(!this.available())throw Error("Study unavailable");
+        this.valueReader=new StudyReader(this.host,this.entry,this.deadlineMs);
+      }
+      const worker=this.valueReader, cancel=()=>{if(this.valueReader===worker)this.valueReader=undefined;void worker.close();};
+      signal?.addEventListener("abort",cancel,{once:true});
+      try{
+        signal?.throwIfAborted();
+        // The protocol ready line belongs to each newly launched process.
+        if(!this.valueStarted.has(worker)){await worker.start();this.valueStarted.add(worker);}
+        const value=await worker.request(schema,q);
+        signal?.throwIfAborted();
+        if(!this.available())throw Error("Study changed");
+        this.valueIdle=setTimeout(()=>void this.releaseValues(),10000);this.valueIdle.unref();
+        return value;
+      }catch(e){cancel();await worker.close();throw e;}
+      finally{signal?.removeEventListener("abort",cancel);}
+    });
+    this.valueTail=result.catch(()=>{});
+    return result;
+  }
+  private readonly valueStarted=new WeakSet<StudyReader>();
+  private async releaseValues(){
+    clearTimeout(this.valueIdle);
+    const worker=this.valueReader;this.valueReader=undefined;
+    await worker?.close();
+  }
   chanceMenu(path: (string|number)[]) {
     const snapshot = [...path];
     return this.read(reader => reader.chanceMenu(snapshot));
@@ -93,7 +138,7 @@ export class StudyStream {
   }
   async close() {
     this.closed = true;
-    await this.release();
+    await Promise.all([this.release(),this.releaseValues()]);
   }
 }
 

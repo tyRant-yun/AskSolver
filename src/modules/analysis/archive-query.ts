@@ -72,24 +72,29 @@ export async function readArchive(
   return view;
 }
 
-async function readLazyMetrics(view:ArchivedStudyView,profile:string|null,signal:AbortSignal){
+async function readArchiveMetrics(view:ArchivedStudyView,profile:string|null,signal:AbortSignal){
   const q=new URLSearchParams({board:view.key,path:view.path.join("."),player:String(view.player??0),values:"1"});
   if(profile!==null)q.set("profile",profile);
   const response=await fetch("/api/analysis/offline-turn?"+q,{signal,cache:"no-store"});
-  if(!response.ok){const code=(await response.json().catch(()=>({}))).code;throw Error(code==="POLICY_VALUE_RESOURCE_LIMIT"||code==="POLICY_VALUE_TIMEOUT"?code:"POLICY_VALUE_UNAVAILABLE");}
+  if(!response.ok){const code=(await response.json().catch(()=>({}))).code;throw Error(code==="POLICY_VALUE_RESOURCE_LIMIT"||code==="POLICY_VALUE_TIMEOUT"?code:"ARCHIVE_VALUE_UNAVAILABLE");}
   const next:ArchivedStudyView=await response.json();
-  if(next.nonterminalEv!=="ARCHIVED"||next.study?.profile!=="fixed-policy-lazy/1"||
-     next.study.valueStatus!=="ready"||next.study.evaluation?.archiveSha256!==view.identity||
-     !/^[a-f0-9]{64}$/.test(next.study.evaluation.evaluatorSha256)||
+  const stored=view.study.profile==="stored-values/1";
+  if(next.nonterminalEv!=="ARCHIVED"||next.study?.profile!==view.study.profile||
+     (stored?(next.study.valueStatus!=="stored-ready"||next.study.evaluation!==undefined):
+      (next.study.valueStatus!=="ready"||next.study.evaluation?.archiveSha256!==view.identity||
+       !/^[a-f0-9]{64}$/.test(next.study.evaluation.evaluatorSha256)))||
      offlineDetailsPositionKey(next)!==offlineDetailsPositionKey(view)||
-     next.player!==view.player||next.actor!==view.actor||next.kind!==view.kind||
-     JSON.stringify(next.study.actions)!==JSON.stringify(view.study.actions))
-    throw Error("Fixed-policy evaluation identity mismatch");
+     next.player!==view.player||next.actor!==view.actor||next.kind!==view.kind||next.potBb!==view.potBb||
+     next.study.gameId!==view.study.gameId||next.study.contextId!==view.study.contextId||
+     next.study.absoluteReach!==view.study.absoluteReach||
+     JSON.stringify(next.study.actions)!==JSON.stringify(view.study.actions)||
+     JSON.stringify(next.study.path)!==JSON.stringify(view.study.path))
+    throw Error("Archived value identity mismatch");
   return next;
 }
 const metricCacheLimit=12;
 export function lazyMetricCacheKey(view:ArchivedStudyView) {
-  return JSON.stringify([view.identity,offlineDetailsPositionKey(view),view.player,view.actor,view.kind]);
+  return JSON.stringify([view.identity,offlineDetailsPositionKey(view),view.player,view.actor,view.kind,view.study?.profile]);
 }
 export function rememberLazyMetrics(cache:Map<string,ArchivedStudyView>, key:string, view:ArchivedStudyView) {
   cache.delete(key);
@@ -245,7 +250,7 @@ export function useArchiveQuery(
   path: string | null,
   player: Seat | null,
   refresh: number,
-  equityRequested: boolean, valueRequested=false,
+  equityRequested: boolean, valueRequested=false, autoStoredValues=true,
 ) {
   const position = useMemo(
     () => ({ study, profile, path }),
@@ -278,22 +283,39 @@ export function useArchiveQuery(
   const second = other?.value;
   const active = otherSeat ? other : root;
   const base = active?.value;
-  const lazy=base?.nonterminalEv==="ARCHIVED"&&base.study.profile==="fixed-policy-lazy/1"?base:undefined;
+  const metricSource=base?.nonterminalEv==="ARCHIVED"&&
+    (base.study.profile==="fixed-policy-lazy/1"||base.study.profile==="stored-values/1")?base:undefined;
   const [manual,requestMetric]=useState<Position>();
   const [metricEpoch,setMetricEpoch]=useState(0);
-  // Values are computed on explicit value-view intent, never the default
-  // strategy browse. Restore evaluated immutable nodes without a network request.
+  // Stored metrics are read only after strategy is usable, for the visible
+  // seat/terminal summary or explicit value view. Policy-only metrics remain
+  // explicit computation. Both are identity-bound and independently abortable.
   const metricCache=useMemo(()=>new Map<string,ArchivedStudyView>(),[study,profile,refresh]);
-  const metricKey=lazy?lazyMetricCacheKey(lazy):undefined;
+  const metricKey=metricSource?lazyMetricCacheKey(metricSource):undefined;
   const cachedMetrics=metricKey===undefined?undefined:metricCache.get(metricKey);
-  const wantsMetrics=!!lazy&&(valueRequested||manual===position);
-  const loadMetrics=useMemo(()=>lazy&&metricKey!==undefined?(signal:AbortSignal)=>readLazyMetrics(lazy,profile,signal).then(next=>{
+  const visibleStored=autoStoredValues&&metricSource?.study.profile==="stored-values/1"&&metricSource.kind!=="chance";
+  const wantsMetrics=!!metricSource&&(valueRequested||manual===position||visibleStored||wantsRanges&&metricSource.study.profile==="stored-values/1");
+  const loadMetrics=useMemo(()=>metricSource&&metricKey!==undefined?(signal:AbortSignal)=>readArchiveMetrics(metricSource,profile,signal).then(next=>{
     if(!signal.aborted)rememberLazyMetrics(metricCache,metricKey,next);
     return next;
-  }):undefined,[lazy,profile,metricEpoch,metricKey,metricCache]);
+  }):undefined,[metricSource,profile,metricEpoch,metricKey,metricCache]);
   const metrics=useRequest(loadMetrics,wantsMetrics&&!cachedMetrics);
-  const view=metrics?.value??cachedMetrics??base;
+  const view=(wantsMetrics||metricSource?.study.profile==="fixed-policy-lazy/1"?(metrics?.value??cachedMetrics):undefined)??base;
   const requestValues=useCallback(()=>{requestMetric(position);setMetricEpoch(n=>n+1);},[position]);
+
+  // Explicit bilateral range detail needs the second seat's stored values.
+  // It never launches from normal strategy navigation.
+  const alternate=otherSeat?first:second;
+  const alternateStored=alternate?.nonterminalEv==="ARCHIVED"&&alternate.study.profile==="stored-values/1"?alternate:undefined;
+  const alternateKey=alternateStored?lazyMetricCacheKey(alternateStored):undefined;
+  const alternateCached=alternateKey===undefined?undefined:metricCache.get(alternateKey);
+  const loadAlternate=useMemo(()=>alternateStored&&alternateKey!==undefined?(signal:AbortSignal)=>readArchiveMetrics(alternateStored,profile,signal).then(next=>{
+    if(!signal.aborted)rememberLazyMetrics(metricCache,alternateKey,next);
+    return next;
+  }):undefined,[alternateStored,alternateKey,profile,metricCache,metricEpoch]);
+  const alternateMetric=useRequest(loadAlternate,wantsRanges&&!alternateCached);
+  const firstDetails=otherSeat?(alternateMetric?.value??alternateCached??first):view??first;
+  const secondDetails=otherSeat?view??second:(alternateMetric?.value??alternateCached??second);
   // Legacy showdown requests share a single worker. Preserve ranges when that worker fails.
   const eqFirst = useLegacyEquity(
     first,
@@ -307,16 +329,16 @@ export function useArchiveQuery(
   );
   const eq = otherSeat ? eqSecond : eqFirst;
   const bilateral = useMemo(() => {
-    if (!wantsRanges || !first || !second) return;
+    if (!wantsRanges || !firstDetails || !secondDetails) return;
     try {
       const result =
-        first.player === 0
+        firstDetails.player === 0
           ? buildOfflineRangeDetails(
-              [first, second],
+              [firstDetails, secondDetails],
               [eqFirst?.value, eqSecond?.value],
             )
           : buildOfflineRangeDetails(
-              [second, first],
+              [secondDetails, firstDetails],
               [eqSecond?.value, eqFirst?.value],
             );
       return { ranges: result.series };
@@ -325,7 +347,7 @@ export function useArchiveQuery(
         error: error instanceof Error ? error.message : "双方范围校验失败。",
       };
     }
-  }, [first, second, eqFirst, eqSecond, wantsRanges]);
+  }, [firstDetails, secondDetails, eqFirst, eqSecond, wantsRanges]);
   const requestRanges = useCallback(() => request(position), [position]);
   const rows = useMemo(() => archiveRows(view, eq?.value), [view, eq?.value]);
   const rootReader = useMemo(
@@ -362,7 +384,7 @@ export function useArchiveQuery(
     equityLoading:
       !!view && needsSeparateEquity(view) && equityRequested && !eq,
     ranges: bilateral?.ranges,
-    rangeError: other?.error ?? bilateral?.error,
+    rangeError: other?.error ?? alternateMetric?.error ?? bilateral?.error,
     requestRanges,
     metricLoading:wantsMetrics&&!metrics&&!cachedMetrics,
     metricError:metrics?.error,

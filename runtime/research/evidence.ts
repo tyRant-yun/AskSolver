@@ -88,7 +88,7 @@ export function bindEvidence(
       if(!parsedInput.success||!parsedResult.success)throw problem("EVIDENCE_MISMATCH","Invalid matrix evidence schema");
       const request=parsedInput.data, result=parsedResult.data, proof=result.proof;
       const actual=ref(proof.identity);expect(actual,ref(request));
-      if(proof.querySha256!==matrixQuerySha(request)||proof.identity.archiveKind==="policy-lossless-1"&&(request.includeValues===true?proof.identity.valueAvailability!=="fixed-policy-ready":proof.identity.valueAvailability!=="deferred"))
+      if(proof.querySha256!==matrixQuerySha(request)||proof.identity.archiveKind==="policy-lossless-1"&&(request.includeValues===true?proof.identity.valueAvailability!=="fixed-policy-ready":proof.identity.valueAvailability!=="deferred")||request.includeValues===true&&proof.identity.valueAvailability==="stored-deferred")
         throw problem("EVIDENCE_MISMATCH","Range evidence query or value capability mismatch");
       const requestedGroups="groups" in request?request.groups:[request.left,request.right];
       const returnedGroups="groups" in result?result.groups:[result.left,result.right];

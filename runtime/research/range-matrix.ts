@@ -50,6 +50,7 @@ export async function readRangeSnapshot(q:Query,read:RangeRead,guard=()=>{},sign
     !same(report.node.board,i.board)||report.node.kind!==i.kind||report.node.actor!==i.actor||!same(report.node.actions,i.actions)||
     report.node.potBb!==n.potBb||report.node.absoluteReach!==n.absoluteReach)throw mismatch();
  if(i.archiveKind==="policy-lossless-1"&&(q.includeValues===true?i.valueAvailability!=="fixed-policy-ready":i.valueAvailability!=="deferred"))throw mismatch();
+ if(q.includeValues===true&&i.valueAvailability==="stored-deferred")throw mismatch();
  const quality=n.assessment;
  return {identity:i,report,sourceQuality:n.harnessSourceQuality??(quality?.audited&&quality.scoreSource!=="training"&&quality.targetMet!=null?quality.targetMet?"met":"unmet":"unknown"),
   rootRelativeReach:share(n.absoluteReach),sourceLineReach:n.sourceLineReach==null?null:share(n.sourceLineReach),reads:1,cache:"read"};
@@ -107,7 +108,7 @@ function prepare(snapshot:RangeSnapshot,guard:()=>void){
    if(!acting&&(row.strategy!==null||row.actionEv!==null))throw invalid();
    if(row.actionEv!==null&&(row.actionEv.length!==i.actions.length||row.actionEv.some(v=>v!==null&&!Number.isFinite(v))))throw invalid();
    if(row.eq!==null&&!prob(row.eq)||row.ev!==null&&!Number.isFinite(row.ev))throw invalid();
-   if(i.valueAvailability==="deferred"&&[row.ev,row.eq,row.eqr,row.actionEv,row.bestEvBb,row.actionLossBb,row.strategyLossBb].some(v=>v!==null))throw invalid();
+   if(["deferred","stored-deferred"].includes(i.valueAvailability)&&[row.ev,row.eq,row.eqr,row.actionEv,row.bestEvBb,row.actionLossBb,row.strategyLossBb].some(v=>v!==null))throw invalid();
    rows.set(key,row);
  }
  if(!close([...rows.values()].reduce((s,r)=>s+r.jointMass,0),r.jointMass))throw invalid();
@@ -149,7 +150,7 @@ const numeric=(m:Member,read:(r:StudyRow)=>number|null)=>m.row?read(m.row):null;
 function weightedMean(snapshot:RangeSnapshot,items:Member[],weights:(m:Member)=>number,read:(r:StudyRow)=>number|null,isValue:boolean,isFraction=false):MetricNumber{
  const selected=items.filter(m=>weights(m)>0),total=selected.reduce((sum,m)=>sum+weights(m),0);
  if(total===0)return absent;
- if(isValue&&snapshot.identity.valueAvailability==="deferred")return deferred;
+ if(isValue&&["deferred","stored-deferred"].includes(snapshot.identity.valueAvailability))return deferred;
  if(isValue&&["absent","error"].includes(snapshot.identity.valueAvailability))return absent;
  const values=selected.map(m=>numeric(m,read));
  if(values.some(v=>v===null||!Number.isFinite(v)))return absent;
@@ -188,7 +189,7 @@ function proof(snapshot:RangeSnapshot,q:Query,groups:ReturnType<typeof group>[])
  return {identity:snapshot.identity,querySha256:matrixQuerySha(q),projection:groups.some(g=>g.coverage.completeness==="incomplete")?"incomplete":"exact",
   classificationVersion:rangeClassificationVersion,denominators:harnessDenominatorValues,sourceQuality:snapshot.sourceQuality,reads:snapshot.reads,cache:snapshot.cache};
 }
-function assertSnapshotTarget(q:Query,snapshot:RangeSnapshot){const i=snapshot.identity;if(q.studyId!==i.studyId||q.seat!==i.seat||!same(q.path,i.path)||i.archiveKind==="policy-lossless-1"&&(q.includeValues===true?i.valueAvailability!=="fixed-policy-ready":i.valueAvailability!=="deferred"))throw mismatch();}
+function assertSnapshotTarget(q:Query,snapshot:RangeSnapshot){const i=snapshot.identity;if(q.studyId!==i.studyId||q.seat!==i.seat||!same(q.path,i.path)||i.archiveKind==="policy-lossless-1"&&(q.includeValues===true?i.valueAvailability!=="fixed-policy-ready":i.valueAvailability!=="deferred")||q.includeValues===true&&i.valueAvailability==="stored-deferred")throw mismatch();}
 function bounded<T>(result:T):T{if(Buffer.byteLength(JSON.stringify(result),"utf8")>64*1024)throw problem("RESOURCE_LIMIT","Matrix projection exceeds 64 KiB; request fewer groups or representative samples.");return result;}
 const base=(snapshot:RangeSnapshot)=>({version:harnessVersion,rootRelativeReach:snapshot.rootRelativeReach,sourceLineReach:snapshot.sourceLineReach});
 export function analyzeRange(raw:RangeAnalyzeQuery,snapshot:RangeSnapshot,guard=()=>{}):RangeAnalyzeResult{

@@ -287,6 +287,10 @@ export function ArchiveSource({
             </button>
           </>
         )}
+        {study?.profile==="stored-values/1"&&study.valueStatus==="stored-deferred"&&(
+          metricLoading?<span role="status" data-stored-values="loading">{locale==="en"?"Reading archived EV / EQ…":"正在读取已归档 EV / EQ…"}</span>:
+          metricError?<button type="button" data-stored-values="error" title={metricError} onClick={requestValues}>{locale==="en"?"Retry archived values":"重读已归档价值"}</button>:null
+        )}
         {study?.profile==="fixed-policy-lazy/1" && study.valueStatus==="deferred" && (
           metricLoading ? <span role="status" data-policy-values="loading">{locale==="en"?"Calculating fixed-policy values…":"正在计算固定策略价值…"}</span> :
           <button type="button" data-policy-values={metricError?"error":"deferred"} onClick={requestValues}

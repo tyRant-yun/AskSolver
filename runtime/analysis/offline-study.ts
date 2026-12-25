@@ -61,6 +61,12 @@ const contributions = z.object({
   parts: z.array(studyContribution).min(1),
 });
 
+function readStrategyNode(reader:Reader,path:StudyNode["path"]){
+  return reader instanceof StudyStream?reader.strategyNode(path):reader.request(studyNode,{op:"node",path});
+}
+function readStrategyRange(reader:Reader,path:StudyNode["path"],seat:Seat){
+  return reader instanceof StudyStream?reader.strategyRange(path,seat):reader.request(studyRange,{op:"range",path,seat});
+}
 function assertNode(node: StudyNode, meta: StudyMeta, path: StudyNode["path"]) {
   const board = [
     ...meta.game.board,
@@ -71,6 +77,18 @@ function assertNode(node: StudyNode, meta: StudyMeta, path: StudyNode["path"]) {
     JSON.stringify(node.path) !== JSON.stringify(path) ||
     node.board.join("") !== board.join("")
   )
+    throw fault("OFFLINE_ARCHIVE_INVALID");
+}
+
+
+// Both workers must describe the very same authenticated public position.
+function assertStoredNode(node: StudyNode, base?: StudyNode, values = false) {
+  if (node.valueStatus !== (values ? undefined : "stored-deferred"))
+    throw fault("OFFLINE_ARCHIVE_INVALID");
+  if (base && (node.actor !== base.actor || node.kind !== base.kind ||
+      node.potBb !== base.potBb || node.absoluteReach !== base.absoluteReach ||
+      JSON.stringify(node.actions) !== JSON.stringify(base.actions) ||
+      JSON.stringify(node.frequencies) !== JSON.stringify(base.frequencies)))
     throw fault("OFFLINE_ARCHIVE_INVALID");
 }
 
@@ -119,13 +137,17 @@ async function indexedChance(reader: StudyS1, path: StudyNode["path"]) {
   return { node, cards: children };
 }
 
-async function readChanceReport(book: Book, node: StudyNode) {
+async function readChanceReport(book: Book, node: StudyNode, signal?:AbortSignal) {
   const { reader } = book;
   const report =
     reader instanceof StudyS1
       ? await indexedChance(reader, node.path)
-      : await reader.request(chanceReport, { op: "chance", path: node.path });
+      : reader instanceof StudyStream && book.root.valueStatus==="stored-deferred"
+        ? await reader.storedValue(chanceReport,{op:"chance",path:node.path},signal)
+        : await reader.request(chanceReport, { op: "chance", path: node.path });
   assertNode(report.node, book.meta, node.path);
+  const stored = book.reader instanceof StudyStream && book.root.valueStatus === "stored-deferred";
+  if (stored) assertStoredNode(report.node, node, true);
   const unique = new Set(report.cards.map((c) => c.card));
   if (
     report.node.kind !== "chance" ||
@@ -137,6 +159,7 @@ async function readChanceReport(book: Book, node: StudyNode) {
     cards: report.cards.map((child) => {
       const { card, probability, ev, eq, actions, frequencies } = child;
       assertNode(child, book.meta, [...node.path, card]);
+      if (stored) assertStoredNode(child, undefined, true);
       return { card, probability, ev, eq, actions, frequencies };
     }),
   };
@@ -317,7 +340,7 @@ export async function navigateOfflinePosition(book: Book, requested: string | nu
     }
     const child = [...node.path, item.card ?? index];
     node = targetNode && offset===requestedSteps.length-1 ? targetNode :
-      await reader.request(studyNode, { op: "node", path: child });
+      await readStrategyNode(reader,child);
     assertNode(node, meta, child);
     if(physical && item.card)streetStartSpr=streetSpr();
   }
@@ -520,7 +543,7 @@ export class OfflineStudies {
           meta.provenance.rounds !== gpu.policy.gpu.rounds)
       )
         throw fault("OFFLINE_ARCHIVE_INVALID");
-      const root = await reader.request(studyNode, { op: "node", path: [] });
+      const root = await readStrategyNode(reader,[]);
       assertNode(root, meta, []);
       if (this.closed) throw fault("OFFLINE_ARCHIVE_INVALID");
       reader.entry.label = trialHost
@@ -657,16 +680,23 @@ export class OfflineStudies {
         (root.kind === "chance" && (typeof first !== "string" || root.board.includes(first)))))
       throw fault("INVALID_PATH");
     const lazy=reader instanceof PolicyArchiveReader;
-    const base=lazy&&includeValues?(path.length===0?book.root:await reader.request(studyNode,{op:"node",path})):undefined;
+    const stored=reader instanceof StudyStream&&root.valueStatus==="stored-deferred";
+    const base=lazy&&includeValues?(path.length===0?root:await reader.request(studyNode,{op:"node",path})):undefined;
     const evaluated=lazy&&includeValues?await reader.metricRange(path,seat??base?.actor??0,valueSignal):undefined;
-    const report=seat===undefined?undefined:evaluated??await reader.request(studyRange,{op:"range",path,seat});
-    const node=evaluated?.node??report?.node??(path.length===0?book.root:await reader.request(studyNode,{op:"node",path}));
+    const report=seat===undefined?undefined:evaluated??(stored&&includeValues?
+      await reader.storedValue(studyRange,{op:"range",path,seat},valueSignal):
+      await readStrategyRange(reader,path,seat));
+    const node=evaluated?.node??report?.node??(stored&&includeValues?
+      await reader.storedValue(studyNode,{op:"node",path},valueSignal):
+      path.length===0?root:await readStrategyNode(reader,path));
     assertNode(node, meta, path);
+    if (stored) assertStoredNode(node, undefined, includeValues);
     if (report && report.seat !== seat) throw fault("OFFLINE_ARCHIVE_INVALID");
     const ledger = includeLedger ? (await navigateOfflinePosition(book,path,node)).ledger : undefined;
     check();
     return {node, meta, report, managed:!!book.trial, rootPotBb:root.potBb, ledger,
-      ...(lazy?{valueStatus:evaluated?"ready" as const:"deferred" as const,evaluation:evaluated?.evaluation}:{} )};
+      valueStatus:lazy?(evaluated?"ready" as const:"deferred" as const):stored&&!includeValues?"stored-deferred" as const:undefined,
+      evaluation:evaluated?.evaluation};
   }
 
   async catalog() {
@@ -720,15 +750,19 @@ export class OfflineStudies {
     const { node: base, closed, ...position } = await navigateOfflinePosition(book, requested);
     const player = seat ?? base.actor ?? 0;
     const reader=book.reader; const lazy=reader instanceof PolicyArchiveReader;
-    if(metricSignal&&!lazy)throw fault("INVALID_PATH");
+    const stored=reader instanceof StudyStream&&book.root.valueStatus==="stored-deferred";
+    if(metricSignal&&!lazy&&!stored)throw fault("INVALID_PATH");
     const evaluated = lazy && metricSignal
       ? await reader.metricRange(base.path,player,metricSignal)
       : undefined;
-    const report = evaluated??await book.reader.request(studyRange,{op:"range",path:base.path,seat:player});
+    const report = evaluated??(stored&&metricSignal?
+      await reader.storedValue(studyRange,{op:"range",path:base.path,seat:player},metricSignal):
+      await readStrategyRange(reader,base.path,player));
     const node=report.node;
     if(node.actor!==base.actor||node.kind!==base.kind||node.potBb!==base.potBb||node.absoluteReach!==base.absoluteReach||JSON.stringify(node.actions)!==JSON.stringify(base.actions)||JSON.stringify(node.frequencies)!==JSON.stringify(base.frequencies))throw fault('OFFLINE_ARCHIVE_INVALID');
-    const deferred=lazy&&!metricSignal;
-    assertNode(report.node, book.meta, node.path);
+    const deferred=(lazy||stored)&&!metricSignal;
+    assertNode(report.node, book.meta, base.path);
+    if (stored) assertStoredNode(node, base, !!metricSignal);
     if (report.seat !== player) throw fault("OFFLINE_ARCHIVE_INVALID");
     const selected =
       combo === null
@@ -765,7 +799,8 @@ export class OfflineStudies {
         reports: supportsReports(book.reader),
         compactPosition: !!book.trial,
         lockReference: lockReference(book.meta, !!book.trial && !lazy),
-        ...(lazy?{valueStatus:deferred?"deferred" as const:"ready" as const,profile:"fixed-policy-lazy/1" as const,evaluation:evaluated?.evaluation}:{}),
+        ...(lazy?{valueStatus:deferred?"deferred" as const:"ready" as const,profile:"fixed-policy-lazy/1" as const,evaluation:evaluated?.evaluation}:
+          stored?{valueStatus:deferred?"stored-deferred" as const:"stored-ready" as const,profile:"stored-values/1" as const}:{}),
         gameId,
         contextId,
         scope,
@@ -823,7 +858,13 @@ export class OfflineStudies {
         (op !== "chance" && op !== "contributions" &&
          op !== "range-contributions" && op !== "ev-breakdown"))
       throw fault("INVALID_PATH");
-    const { node, path } = await navigateOfflinePosition(book, requested);
+    const position=await navigateOfflinePosition(book,requested);
+    const {path}=position;
+    const node=reader instanceof StudyStream&&position.node.valueStatus==="stored-deferred"&&op!=="chance"?
+      await reader.storedValue(studyNode,{op:"node",path:position.node.path},signal):position.node;
+    assertNode(node, book.meta, position.node.path);
+    if (position.node.valueStatus === "stored-deferred" && op !== "chance")
+      assertStoredNode(node, position.node, true);
     let result:
       | Awaited<ReturnType<typeof readChanceReport>>
       | OfflineEvBreakdown
@@ -831,7 +872,7 @@ export class OfflineStudies {
     if (op === "chance") {
       if (node.kind !== "chance" || seat !== null || combo !== null)
         throw fault("INVALID_PATH");
-      result = await readChanceReport(book, node);
+      result = await readChanceReport(book, node,signal);
     } else {
       if (
         !(reader instanceof StudyStream) ||
@@ -883,7 +924,9 @@ export class OfflineStudies {
       } else {
         if (!combo || !studyCombo.safeParse(combo).success)
           throw fault("INVALID_PATH");
-        result = await reader.request(contributions, { op, path: node.path, seat, combo });
+        result = book.root.valueStatus === "stored-deferred"
+          ? await reader.storedValue(contributions,{op,path:node.path,seat,combo},signal)
+          : await reader.request(contributions, { op, path: node.path, seat, combo });
       }
       if ("parts" in result && result.parts.some((part) => part.action >= node.actions.length))
         throw fault("OFFLINE_ARCHIVE_INVALID");

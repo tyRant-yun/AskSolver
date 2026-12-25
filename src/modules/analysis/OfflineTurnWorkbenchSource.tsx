@@ -133,7 +133,8 @@ export function OfflineTurnWorkbenchSource({
     player,
     refresh,
     metric === "equity" || (metric==="strategy"&&strategyOverlay==="equity"),
-    metric==="ev"||metric==="equity"||(metric==="strategy"&&strategyOverlay!==null),
+    presentation?.panel==="ev"||metric==="ev"||metric==="equity"||(metric==="strategy"&&strategyOverlay!==null),
+    !presentation||presentation?.proofTarget?.identity.valueAvailability!=="stored-deferred",
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const target =
@@ -141,11 +142,11 @@ export function OfflineTurnWorkbenchSource({
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
       : undefined;
   useLayoutEffect(()=>{
-    if(presentation?.proofTarget&&(state.loading||!target))presentation.invalidateProof?.();
-  },[presentation?.invalidateProof,presentation?.proofTarget,state.loading,!!target]);
+    if(presentation?.proofTarget&&(state.loading||state.metricLoading||!target))presentation.invalidateProof?.();
+  },[presentation?.invalidateProof,presentation?.proofTarget,state.loading,state.metricLoading,!!target]);
   usePresentationResult(
     presentation,
-    state.loading || target ? undefined : false,
+    state.loading || state.metricLoading || target ? undefined : false,
   );
   const riverSolve = useLocalRiver(view, study, profile);
   const batch = useRiverCardBatch(view, state.loading, study, profile);

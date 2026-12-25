@@ -66,7 +66,7 @@ export function loadedHarnessIdentity(view:OfflineTurnView|undefined):HarnessNod
     archiveKind:lazy?"policy-lossless-1":"legacy-valued",rootBoard:view.publicBoard.slice(0,view.publicBoard.length-deals),
     board:view.publicBoard,kind:view.kind,actor:view.actor??null,seat:view.player,path:study.path,actions:study.actions,
     scope:study.scope,encoding:study.lockReference?.encoding,
-    valueAvailability:lazy?(study.valueStatus==="ready"?"fixed-policy-ready":"deferred"):"archived-ready",
+    valueAvailability:lazy?(study.valueStatus==="ready"?"fixed-policy-ready":"deferred"):study.valueStatus==="stored-deferred"?"stored-deferred":"archived-ready",
     evaluatorSha256:lazy&&study.valueStatus==="ready"?study.evaluation?.evaluatorSha256:null,
   }).data;
 }
@@ -125,7 +125,7 @@ export function matchesPresentation(
     return false;
   if (
     panel === "ev" &&
-    (!view.study.reports || view.study.valueStatus==="deferred" ||
+    (!view.study.reports || (view.study.valueStatus==="deferred"||view.study.valueStatus==="stored-deferred") ||
       view.study.scope !== "complete-tree" ||
       view.publicBoard.length < 4)
   )

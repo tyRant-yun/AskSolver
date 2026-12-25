@@ -89,12 +89,13 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     const assessment = quality ? {...quality, targetCbb: quality.targetCbb ?? meta.provenance.targetCbb ?? null} : null;
     // Authenticated reader metadata, never inferred from a visible board alone.
     const evidenceSeat=seat??identitySeat??(node.kind==="decision"?node.actor:undefined);
+    const lazy=valueStatus==="deferred"||valueStatus==="ready";
     const identity=evidenceSeat==null?undefined:harnessNodeIdentity.safeParse({
       version:harnessVersion,studyId,path:node.path,seat:evidenceSeat,gameId:node.gameId,contextId:meta.contextId,
-      archiveKind:valueStatus?"policy-lossless-1":"legacy-valued",rootBoard:meta.game?.board,board:node.board,
+      archiveKind:lazy?"policy-lossless-1":"legacy-valued",rootBoard:meta.game?.board,board:node.board,
       kind:node.kind,actor:node.actor,actions:node.actions,scope:meta.scope,
-      encoding:lockReference(meta,!!entry&&!!cpu?.lockSource&&!valueStatus).encoding,
-      valueAvailability:valueStatus==="ready"?"fixed-policy-ready":valueStatus==="deferred"?"deferred":"archived-ready",
+      encoding:lockReference(meta,!!entry&&!!cpu?.lockSource&&!lazy).encoding,
+      valueAvailability:valueStatus==="ready"?"fixed-policy-ready":valueStatus==="deferred"?"deferred":valueStatus==="stored-deferred"?"stored-deferred":"archived-ready",
       evaluatorSha256:valueStatus==="ready"?evaluation?.evaluatorSha256:null,
     });
     const observation = {
@@ -113,8 +114,8 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
         meta.provenance.absoluteReach == null
           ? null
           : meta.provenance.absoluteReach * node.absoluteReach,
-      lockReference: lockReference(meta, !!entry && !!cpu?.lockSource && !valueStatus),
-      ...(valueStatus?{valueStatus, evaluation, valueMethod:"fixed-policy-only-not-re-solved"}:{}),
+      lockReference: lockReference(meta, !!entry && !!cpu?.lockSource && !lazy),
+      ...(valueStatus?{valueStatus,evaluation,valueMethod:lazy?"fixed-policy-only-not-re-solved":"archived-values-not-read"}:{}),
       assessment,
       metricFacts: nodeMetricsEvidence(node, meta, assessment, rootPotBb),
       ...(ledger?{ledgerFacts:ledger}:{}),
@@ -131,8 +132,10 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     otherPath: Path,
     requireRelation?: "direct-derivation",
   ) {
-    const { observation: before } = await inspect(studyId, path);
-    const { observation: after } = await inspect(otherStudyId, otherPath);
+    let { observation: before } = await inspect(studyId, path);
+    let { observation: after } = await inspect(otherStudyId, otherPath);
+    if(before.valueStatus==="stored-deferred")before=(await inspect(studyId,path,undefined,false,true)).observation;
+    if(after.valueStatus==="stored-deferred")after=(await inspect(otherStudyId,otherPath,undefined,false,true)).observation;
     const ref = after.source;
     const linked =
       studyId !== otherStudyId &&
