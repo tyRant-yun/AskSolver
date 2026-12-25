@@ -1,6 +1,6 @@
-import { turnAttempt } from "../../../contracts/research-harness";
+import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
 import { coachEvidenceEvent } from "../../../contracts/research-coach";
-import { recoverableTurn, acceptAttempt, type RecoveryRequest } from "./agent-recovery";
+import { recoverableTurn, acceptAttempt, acceptPresentationAck,type PendingPresentation, type RecoveryRequest } from "./agent-recovery";
 import { aiUi } from "../../i18n/ai-messages";
 import {
   researchLatency,
@@ -25,13 +25,15 @@ import {
   type Outcome,
 } from "../../../contracts/research-agent";
 import { connectAnalysis } from "./client";
-import { target, type PresentationCommand } from "./presentation";
+import { target,matchesProofFocus,type ActualPresentation, type PresentationCommand } from "./presentation";
 import type { Focus } from "./research-focus";
 import { operations } from "../../../contracts/research";
 import { matchesLocatedFocus } from "./evidence-target";
 
 export type Display = {
   current: () => Focus | null;
+  /** Returned only by mounted real workbench after actual rendered-source check. */
+  renderedProof?: (requestId:string)=>ActualPresentation|null;
   show: (
     command: PresentationCommand,
     signal: AbortSignal,
@@ -42,6 +44,7 @@ const event = z.discriminatedUnion("type", [
   researchDraftEvent,
   z.object({type:z.literal("attempt"),attempt:turnAttempt}),
   coachEvidenceEvent,
+  z.strictObject({type:z.literal("presentation-ack"),ack:presentationAck}),
   z.object({ type: z.literal("display"), command: target }),
   z.object({ type: z.literal("progress"), text: z.string() }),
   z.object({
@@ -203,6 +206,8 @@ export async function askAgent(
   let expected = input.focus;
   let lastActivity = 0;
   let currentAttempt: z.infer<typeof turnAttempt>|undefined;
+  const presentations=new Map<string,PendingPresentation>();
+  const renderedRevisions=new Set<string>();
   const request={ ...input, uiLocale: getProductLocale(), turn };
   const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:"start-turn",conversation:recovery.conversation,request}) : request;
   const response = await post(envelope, signal);
@@ -234,6 +239,13 @@ export async function askAgent(
           if(!recovery||e.turn!==turn||currentAttempt?.state!=="running")throw Error("AGENT_EVIDENCE_MISMATCH");
           recovery.coachEvidence?.(e); continue;
         }
+        if(e.type==="presentation-ack"){
+          if(!recovery||currentAttempt?.state!=="running")throw Error("AGENT_PRESENTATION_ACK_MISMATCH");
+          const checked=acceptPresentationAck(e.ack,turn,presentations.get(e.ack.requestId),renderedRevisions);
+          presentations.delete(e.ack.requestId);
+          if(checked.status==="rendered")renderedRevisions.add(checked.viewRevision);
+          recovery.presentationAck?.(checked);continue;
+        }
         if (e.type === "error")
           throw new AgentResponseError(
             e.message,
@@ -241,6 +253,7 @@ export async function askAgent(
           );
         if (e.type === "done") {
           if(recovery&&(!currentAttempt||currentAttempt.state==="running"))throw Error("AGENT_ATTEMPT_MISMATCH");
+          if(presentations.size)throw Error("AGENT_PRESENTATION_ACK_MISSING");
           if (e.result.trace && e.result.trace.turn !== turn)
             throw Error(aiUi("研究回执与本轮请求不符。"));
           if (e.result.trace?.latency) {
@@ -279,14 +292,22 @@ export async function askAgent(
         }
         // A late model command must not take over a different user-selected node.
         const receivedMs = elapsed();
-        const focus =
+        let focus =
           JSON.stringify(display.current()) === JSON.stringify(expected)
             ? await display.show(e.command, signal)
             : null;
         signal.throwIfAborted();
+        let actual:ActualPresentation|null=null;
+        if(e.command.proofTarget){
+          if(!recovery||currentAttempt?.state!=="running"||presentations.has(e.command.id)||presentations.size>=24)throw Error("AGENT_PRESENTATION_ACK_MISMATCH");
+          const rendered=display.renderedProof?.(e.command.id);
+          if(rendered&&matchesProofFocus(focus,rendered)&&JSON.stringify(rendered)===JSON.stringify(e.command.proofTarget))actual=rendered;
+          else focus=null;
+          presentations.set(e.command.id,{target:e.command.proofTarget,actual});
+        }
         if (focus) expected = focus;
         const confirmedMs = elapsed();
-        await control({ action: "ack", turn, id: e.command.id, focus });
+        await control({ action: "ack", turn, id: e.command.id, focus,...(e.command.proofTarget?{actual}:{} ) });
         if (displays.length < 24)
           displays.push({
             id: e.command.id,

@@ -5,7 +5,7 @@ import { CompactEvReport } from "./CompactEvReport";
 import { requestRiverLeaf, useRiverCardBatch } from "./useRiverCardBatch";
 import type { BatchItem } from "./river-card-batch";
 import {
-  useEffect,
+  useEffect,useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -21,7 +21,7 @@ import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
 import {
-  matchesPresentation,
+  matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
   type Presentation,
 } from "./presentation";
@@ -137,8 +137,11 @@ export function OfflineTurnWorkbenchSource({
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const target =
     presentation && matchesPresentation(view, presentation)
-      ? presentation
+      ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
       : undefined;
+  useLayoutEffect(()=>{
+    if(presentation?.proofTarget&&(state.loading||!target))presentation.invalidateProof?.();
+  },[presentation?.invalidateProof,presentation?.proofTarget,state.loading,!!target]);
   usePresentationResult(
     presentation,
     state.loading || target ? undefined : false,

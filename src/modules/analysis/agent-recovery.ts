@@ -20,7 +20,7 @@ export function sameFocus(a:Focus|null,b:Focus|null){
 export function canRecover(row:RecoverableTurn,focus:Focus|null,conversation:string,now=Date.now()){
   return row.attempt.conversation===conversation&&row.expiresAtMs>now&&sameFocus(row.focus,focus);
 }
-export type RecoveryRequest={conversation:string;parentAttempt?:string;attempt?:(a:z.infer<typeof turnAttempt>)=>void;coachEvidence?:(e:import("../../../contracts/research-coach").CoachEvidenceEvent)=>void};
+export type RecoveryRequest={conversation:string;parentAttempt?:string;attempt?:(a:z.infer<typeof turnAttempt>)=>void;coachEvidence?:(e:import("../../../contracts/research-coach").CoachEvidenceEvent)=>void;presentationAck?:(a:PresentationAck)=>void};
 
 /** A synthesis request remains inside one attempt; an explicit continuation is
  * a new turn and child. No event may silently relabel another in-flight turn. */
@@ -40,4 +40,19 @@ export function isGroupSource(focus:Focus|null,identity:HarnessNodeIdentity){
   return !!focus&&focus.studyId===identity.studyId&&
     JSON.stringify(focus.path)===JSON.stringify(identity.path)&&
     focus.seat===identity.seat&&focus.panel==="strategy"&&identity.actor===identity.seat;
+}
+
+import type {PresentationAck} from "../../../contracts/research-harness";
+import type {ActualPresentation} from "./presentation";
+export type PendingPresentation={target:ActualPresentation;actual:ActualPresentation|null};
+export function acceptPresentationAck(
+  receipt:PresentationAck,turn:string,pending:PendingPresentation|undefined,
+  priorRenderedRevisions:ReadonlySet<string>,
+){
+  if(!pending||receipt.turn!==turn||JSON.stringify(receipt.target)!==JSON.stringify(pending.target)||
+    (receipt.status==="rendered"&&(!pending.actual||
+      JSON.stringify(receipt.actual)!==JSON.stringify(pending.actual)||
+      priorRenderedRevisions.has(receipt.viewRevision))))
+    throw Error("AGENT_PRESENTATION_ACK_MISMATCH");
+  return receipt;
 }

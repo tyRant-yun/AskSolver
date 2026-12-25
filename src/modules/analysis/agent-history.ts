@@ -18,6 +18,7 @@ export type Turn = {
   outcome?: Outcome;
   error?: string;
   attempt?: import("../../../contracts/research-harness").TurnAttempt;
+  presentationAcks?:import("../../../contracts/research-harness").PresentationAck[];
   coachEvidence?: import("../../../contracts/research-coach").CoachEvidenceEvent[];
   errorLatency?: import("../../../contracts/research-latency").ResearchLatency;
   decision?: Decision;

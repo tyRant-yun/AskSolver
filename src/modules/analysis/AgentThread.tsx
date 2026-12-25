@@ -46,6 +46,7 @@ import type { Conversation } from "../../../contracts/research-notebook";
 import { AgentNotebook, useAgentNotebook } from "./AgentNotebook";
 import { notebookScope } from "./notebook-client";
 import { canRecover, type RecoverableTurn } from "./agent-recovery";
+import { matchesProofFocus } from "./presentation";
 import { confirmedCoachEvidence } from "../../../contracts/research-coach";
 import { history, restore, savedTurns, type Turn } from "./agent-history";
 import type { Focus } from "./research-focus";
@@ -581,6 +582,7 @@ export function AgentThread({
         chatId?{conversation:chatId,parentAttempt:recovery?.attempt.attempt,
           attempt:(attempt)=>{if(!controller.signal.aborted){attemptRef.current=attempt;patch(id,{attempt});}},
           coachEvidence:(e)=>{if(!controller.signal.aborted)setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
+          presentationAck:(a)=>{if(!controller.signal.aborted)setTurns(items=>items.map(t=>t.id===id?{...t,presentationAcks:[...(t.presentationAcks??[]),a].slice(-16)}:t));},
         }:undefined,
       );
       if (controller.signal.aborted) {
@@ -624,7 +626,7 @@ export function AgentThread({
     stopping.current=false;
     if(pending.current===c)pending.current=null;
     setContinuing(undefined);
-    patch(latest.id,{coachEvidence:[],error:confirmed?
+    patch(latest.id,{coachEvidence:[],presentationAcks:[],error:confirmed?
       coachText("已取消本轮。","Turn cancelled."):
       coachText("已停止本地等待；远端请求可能已产生费用。","Stopped waiting locally; the provider request may already have incurred cost.")});
   }
@@ -634,6 +636,22 @@ export function AgentThread({
     input.current?.focus();
   }
 
+  function recoveryCard(row:RecoverableTurn){
+            const available=!!chatId&&canRecover(row,focus,chatId);
+            return <div key={row.attempt.attempt} className="rl-answer-support" data-recoverable-turn>
+              <div className="rl-tutor-row"><b>{coachText("继续分析","Continue analysis")}</b>
+                <button type="button" disabled={!available||!ready||busy||!!continuing}
+                  onClick={()=>void send(row.question,undefined,row.selection,row)}>
+                  {coachText("继续","Continue")}
+                </button>
+              </div>
+              <div className="rl-recovery-question" title={row.question}>{row.question}</div>
+              {row.focus&&<small>{coachText("原节点","Original node")} · {row.focus.seat===0?"OOP":"IP"} · {row.focus.path.length?row.focus.path.join(" / "):coachText("根节点","Root")}</small>}
+              <small>{available?coachText("继续可能产生新的模型费用。","Continuing may incur a new provider charge."):
+                coachText("请先回到原来的节点、席位与选牌。","Return to the original node, seat and selection first.")}</small>
+            </div>;
+  }
+  const orderedRecovery=[...recoverable].sort((a,b)=>Number(!!chatId&&canRecover(b,focus,chatId))-Number(!!chatId&&canRecover(a,focus,chatId))||b.createdAtMs-a.createdAtMs);
   return (
     <div className="rl-tutor-thread" hidden={!active}>
       <div className="rl-tutor-row rl-tutor-session">
@@ -749,7 +767,7 @@ export function AgentThread({
             outcome,
             error,
             errorLatency,
-            attempt,coachEvidence,
+            attempt,coachEvidence,presentationAcks,
             decision,
             activity,
             startedAt,
@@ -799,12 +817,23 @@ export function AgentThread({
                   </details>
                 )}
               </div>
-              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
+              {presentationAcks?.length&&!["revoked","stale-context","cancelled"].includes(attempt?.failure??"")&&(()=>{
+                const a=presentationAcks.at(-1)!;
+                const live=display.renderedProof?.(a.requestId);
+                const current=a.status==="rendered"&&!!a.actual&&!!live&&JSON.stringify(live)===JSON.stringify(a.actual)&&matchesProofFocus(focus,a.actual);
+                return <small className="rl-tutor-muted" data-presentation-ack={a.status}
+                  data-presentation-request={a.requestId} data-rendered-revision={a.viewRevision} data-current={current}>
+                  {a.status==="rendered"?(current?coachText("来源视图已核实","Source view verified"):coachText("原来源曾显示","Previous source view verified")):
+                    coachText("未确认来源视图","Source view not confirmed")}
+                </small>;
+              })()}              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
               {errorLatency && <AgentLatency latency={errorLatency} />}
               {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
                 <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
                   <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
                   <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
+                  {attempt.coverage.missing.includes("RANGE_EVIDENCE_INCOMPLETE")&&<small>{coachText("此档缺少部分合法组合，重试不会自动补齐。","The archive lacks some legal rows; retrying will not fill them.")}</small>}
+                  {attempt.coverage.missing.includes("VALUE_ABSENT_IN_ARCHIVE")&&<small>{coachText("此档未提供所需价值数据。","The archive does not provide the requested values.")}</small>}
                   {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
                 </div>
               )}
@@ -919,21 +948,11 @@ export function AgentThread({
       <div className="rl-tutor-compose" hidden={managing}>
       {!managing && !!recoverable.length && (
         <section className="rl-agent-recovery" aria-label={coachText("待续问题","Recoverable questions")}>
-          {recoverable.slice(0,3).map(row=>{
-            const available=!!chatId&&canRecover(row,focus,chatId);
-            return <div key={row.attempt.attempt} className="rl-answer-support" data-recoverable-turn>
-              <div className="rl-tutor-row"><b>{coachText("继续分析","Continue analysis")}</b>
-                <button type="button" disabled={!available||!ready||busy||!!continuing}
-                  onClick={()=>void send(row.question,undefined,row.selection,row)}>
-                  {coachText("继续","Continue")}
-                </button>
-              </div>
-              <div className="rl-recovery-question" title={row.question}>{row.question}</div>
-              {row.focus&&<small>{coachText("原节点","Original node")} · {row.focus.seat===0?"OOP":"IP"} · {row.focus.path.length?row.focus.path.join(" / "):coachText("根节点","Root")}</small>}
-              <small>{available?coachText("继续可能产生新的模型费用。","Continuing may incur a new provider charge."):
-                coachText("请先回到原来的节点、席位与选牌。","Return to the original node, seat and selection first.")}</small>
-            </div>;
-          })}
+          {orderedRecovery[0]&&recoveryCard(orderedRecovery[0])}
+          {orderedRecovery.length>1&&<details>
+            <summary>{coachText("其他待续","Other unfinished")} · {orderedRecovery.length-1}</summary>
+            {orderedRecovery.slice(1,6).map(recoveryCard)}
+          </details>}
         </section>
       )}
         {active && picking && (

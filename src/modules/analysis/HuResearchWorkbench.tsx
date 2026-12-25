@@ -783,6 +783,7 @@ export function HuResearchWorkbench(e: Props) {
       : n !== e.presentation.panel
         ? false
         : n === "strategy" ? strategyReady : undefined,
+    n==="strategy"?{panel:"strategy",combo:actual?.row?.combo}:undefined,
   );
   const showActions = D && !selected?.reason;
   const showHands = () => (
