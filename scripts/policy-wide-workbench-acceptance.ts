@@ -69,7 +69,7 @@ try{
     const renderMs=performance.now()-begin;
     const {value,ms}=await api(path);
     assert.equal(value.study.provenance.nodes,input.identity.physicalNodes);
-    records.push({name,physical:physical(value),path,renderMs,apiWarmMs:ms,reach:value.study.absoluteReach,rows:value.rows.length,cells});
+    records.push({name,physical:physical(value),path:[...path],renderMs,apiWarmMs:ms,reach:value.study.absoluteReach,rows:value.rows.length,cells});
     await page.screenshot({path:join(out,name+"-strategy.png")});
     return value;
   };
@@ -114,7 +114,7 @@ try{
       assert.deepEqual(result.rows.map((r:any)=>r.allocation),view.rows.map((r:any)=>r.allocation));
       assert.ok(result.rows.some((r:any)=>r.compatibleMass>0&&r.evBb!==null&&r.equity!==null));}
     else assert.equal(await page.locator('[data-policy-values="error"]').count(),1);
-    records.push({name,physical:physical(view),path,state,ms:performance.now()-begin,
+    records.push({name,physical:physical(view),path:[...path],state,ms:performance.now()-begin,
         evaluation:response.ok()?result.study.evaluation:undefined,error:response.ok()?undefined:result.code});
     await page.screenshot({path:join(out,name+"-values.png")});
     return state;
