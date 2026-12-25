@@ -106,12 +106,17 @@ try{
       assert.equal(a.study.valueStatus,"deferred",JSON.stringify(a));
       assert.equal(b.study.valueStatus,"ready",JSON.stringify(b));
       assert.equal(a.study.absoluteReach,old.study.absoluteReach);
+      // Both archive routes preserve the authoritative quality projection.
+      // A lazy fixed-policy metrics response must not become a convergence claim.
+      assert.ok(["unknown","met","unmet"].includes(a.quality?.state));
+      assert.deepEqual(b.quality,a.quality);
+      assert.ok(["unknown","met","unmet"].includes(old.quality?.state));
       for(const [i,x] of a.rows.entries()){
         const y=old.rows[i],z=b.rows[i];
         assert.equal(x.combo,y.combo);assert.equal(x.ownReachWeight,y.ownReachWeight);
         assert.deepEqual(x.allocation,y.allocation);assert.equal(x.evBb,null);assert.equal(z.evBb,y.evBb);assert.deepEqual(z.actionEvBb,y.actionEvBb);assert.equal(z.equity,y.equity);
       }
-      records.push({path:nodePath,index,seat,reach:a.study.absoluteReach,rows:a.rows.length,cache:b.study.evaluation.cacheHit});
+      records.push({path:nodePath,index,seat,reach:a.study.absoluteReach,rows:a.rows.length,cache:b.study.evaluation.cacheHit,quality:a.quality,legacyQuality:old.quality});
     }
   }
   // Both locale contexts render real physical river strategy and then metrics.
