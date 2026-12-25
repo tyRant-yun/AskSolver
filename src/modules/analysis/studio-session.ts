@@ -16,6 +16,7 @@ import {
   type Slot,
 } from "./studio-line.ts";
 import { weightedCombos } from "./range-builder-model.ts";
+import { studioProfilesSchema, type StudioProfiles } from "./studio-profile-settings.ts";
 export type End = "call" | "defend" | "last";
 export const lines = { call: "单加注", defend: "3-bet", last: "4-bet" };
 export const slots: Record<Slot, [string, End]> = {
@@ -113,6 +114,7 @@ export type StudioData = {
   sizes: Record<keyof Sizing, string>;
   anchors: Partial<Record<Slot, RangeWeights[]>>;
   slot: Slot;
+  profiles?: StudioProfiles;
 };
 export function blankStudio(pair?: Pair): StudioData {
   if (pair)
@@ -146,6 +148,7 @@ const snapshot = z.strictObject({
     four: field,
   }),
   slot: z.enum(lineKeys),
+  profiles: studioProfilesSchema.optional(),
   ranges: z.unknown(),
   anchors: z.partialRecord(
     z.enum(lineKeys),

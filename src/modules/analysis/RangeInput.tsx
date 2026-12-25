@@ -1,4 +1,4 @@
-import { setupDiagnostic, setupLabel, seatSetupLabel } from "../../i18n/study-setup";
+import { isSetupEnglish, setupDiagnostic, setupLabel, seatSetupLabel } from "../../i18n/study-setup";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { allCombos, handClasses, type RangeWeights } from "../study/domain";
 import { parseRange, rangeText } from "./range-text";
@@ -18,7 +18,16 @@ import {
   generateRange,
   weightedCombos,
 } from "./range-builder-model";
+import { defaultSlowplayPct, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
 import s from "./RangeInput.module.css";
+import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings";
+import type { ProfileShape, ReactionShape } from "./range-studio-profile";
+type ProfileMode = ProfileShape | `reaction:${ReactionShape}`;
+const modeOf = (s:GeneratorSettings):ProfileMode|undefined => s.shape==="reaction" ? `reaction:${s.reactionShape??"polar"}` : s.shape==="linear"||s.shape==="polar"||s.shape==="condensed" ? s.shape : undefined;
+const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides};
+const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
+type RangePreview = { next?: RangeWeights; issue: string; reaction?: ReactionSplit };
+
 
 export function RangeInput({
   label,
@@ -52,6 +61,8 @@ export function RangeInput({
     startFit?: boolean;
     showFitHelp: () => void;
     maximum: number;
+    profile?: { context: ProfileContext; parent: RangeWeights; capacity: RangeWeights; parentMass: number; readPreferences:(mode:ProfileMode)=>StudioProfilePreferences; savePreferences:(mode:ProfileMode,preferences:StudioProfilePreferences)=>void };
+    split?: { combined: RangeWeights; apply: (split: ReactionSplit) => boolean };
     anchorPreview?: RangeWeights;
     mix?: {
       call: RangeWeights;
@@ -86,7 +97,11 @@ export function RangeInput({
         lower: "0",
         relative: true,
       };
-    return { shape: "linear", upper: "15", lower: "0" };
+    return withPreferences({ shape: "linear", upper: "15", lower: "0" });
+  }
+  function withPreferences(next:GeneratorSettings):GeneratorSettings {
+    const mode=modeOf(next);
+    return mode&&studio?.profile?{...next,...studio.profile.readPreferences(mode)}:next;
   }
   const [settings, setSettings] = useState<GeneratorSettings>(() =>
     initialSettings(studio?.startFit),
@@ -97,6 +112,7 @@ export function RangeInput({
     weights?: RangeWeights;
     settings: GeneratorSettings;
     issue?: string;
+    fromPreview?: boolean;
   }>();
   const [previous, setHistory] = useState(() => historyFor(weights));
   const history = historyFor(weights, previous);
@@ -166,11 +182,30 @@ export function RangeInput({
     setMessage("");
     onChange(next.current);
   }
-  const preview = useMemo(() => {
+  const preview = useMemo<RangePreview | undefined>(() => {
     if (!generating) return;
     const { shape, upper, lower } = settings;
     try {
       if (!upper || !lower) throw Error(setupLabel("请输入范围比例"));
+      if (shape === "reaction") {
+        if (!studio?.split || !studio.profile || !cropSource?.weights || cropSource.issue)
+          return { issue: cropSource?.issue || tr("需要非空的继续范围作为来源", "A non-empty continuing range is required") };
+        const input = { source: cropSource.weights, context: studio.profile.context,
+          shape: settings.reactionShape ?? "polar", basis: settings.reactionBasis ?? "source",
+          percent: Number(upper), premiumSlowplayPct: settings.premiumSlowplay ?? defaultSlowplayPct,
+          reactionOverrides: settings.reactionOverrides, individualSlowplay: settings.individualSlowplay } as const;
+        try {
+          const reaction = allocateStudioReaction(input);
+          return { next: settings.reactionView === "raise" ? reaction.raise : reaction.call, reaction, issue: "" };
+        } catch (e) {
+          if (e instanceof Error && e.message === "range-model-capacity") {
+            const base = allocateStudioReaction({ ...input, percent: 0 });
+            const denom = input.basis === "source" ? base.sourceMass : 1326;
+            return { issue: tr("反击占比超过慢打保留后的上限 ", "Reaction exceeds ceiling after slowplay reserve ") + amount(base.maximumRaise / denom * 100, 3) + "%" };
+          }
+          return { issue: e instanceof Error && ["profile-scenario-amount","range-model-context"].includes(e.message)?tr("先填写合法筹码与本行动所需加注额", "Enter legal stack and raise-to amounts for this action"):tr("检查反击比例、来源与慢打参数", "Check reaction share, source and slowplay parameters") };
+        }
+      }
       // The empty end of a drag is a preview, never a request to restore or clear the saved range.
       if (Number(upper) <= Number(lower))
         return {
@@ -189,14 +224,16 @@ export function RangeInput({
           };
         return {
           next: generateRange(
-            "band", Number(upper), cropSource.weights, Number(lower),
+            "band", Number(upper), cropSource.fromPreview === false && studio?.split ? weights : cropSource.weights, Number(lower),
           ),
           issue: "",
         };
       }
-      if (studio)
-        return { next: studio.constrain(studio.generate(settings)), issue: "" };
-      if (shape === "fit" || shape === "tune")
+      if (studio) {
+        const generated=studio.generate(settings);
+        return { next: settings.continuing&&studio.split ? generated : studio.constrain(generated), issue: "" };
+      }
+      if (shape === "fit" || shape === "tune" || shape === "condensed")
         throw Error(setupLabel("仅翻前范围支持此模式"));
       const next = generateRange(shape, Number(upper), weights, Number(lower));
       return { next, issue: "" };
@@ -208,28 +245,54 @@ export function RangeInput({
     }
   }, [generating, settings, weights, studio, center, cropSource]);
   function changeSettings(next: GeneratorSettings) {
-    if (settings.shape !== "band" && next.shape === "band") {
+    const wasCrop = settings.shape === "band" || settings.shape === "reaction";
+    const willCrop = next.shape === "band" || next.shape === "reaction";
+    if (!wasCrop && willCrop) {
       // Capture the exact, already capacity-constrained physical weights,
       // not a reconstruction from the displayed rounded coverage.
+      if (next.shape === "reaction") {
+        const current = preview?.next === weights && !preview.issue && studio?.split;
+        const source = current ? studio!.split!.combined : preview?.next;
+        setCropSource({ weights: source, issue: preview?.issue, settings, fromPreview: !current });
+        setSettings(withPreferences({ ...next, continuing: settings.continuing, reactionShape: settings.shape === "linear" ? "linear" : "polar" }));
+        return;
+      }
       if (preview?.next === weights && !preview.issue)
         setCropSource(undefined);
       else
-        setCropSource({
-          weights: preview?.next,
-          issue: preview?.issue,
-          settings,
-        });
-    } else if (settings.shape === "band" && next.shape !== "band" && cropSource) {
+        setCropSource({ weights: preview?.next, issue: preview?.issue, settings, fromPreview: true });
+    } else if (wasCrop && willCrop && next.shape==="reaction" && !cropSource && studio?.split) {
+      setCropSource({weights:{...studio.split.combined},settings:initialSettings(),fromPreview:false});
+    } else if (wasCrop && !willCrop && cropSource) {
       const source = cropSource.settings;
       setCropSource(undefined);
       setSettings(
         next.shape === source.shape
           ? source
-          : { ...next, upper: source.upper, relative: source.relative },
+          : withPreferences({
+              ...next,
+              upper: source.basis === "parent" && (next.shape === "tune" || next.shape === "fit")
+                ? String(Number(source.upper) * (studio?.profile?.parentMass ?? 1326) / 1326)
+                : source.upper,
+              basis: next.shape === "tune" || next.shape === "fit" ? undefined : source.basis,
+              relative: source.relative,
+              continuing: source.continuing && next.shape !== "fit" && next.shape !== "tune",
+            }),
       );
       return;
     }
+    const nextMode=modeOf(next), currentMode=modeOf(settings);
+    if(nextMode&&nextMode!==currentMode){setSettings(withPreferences({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?defaultSlowplayPct:undefined}));return;}
+    if(nextMode&&studio?.profile&&JSON.stringify(preferencesOf(next))!==JSON.stringify(preferencesOf(settings)))studio.profile.savePreferences(nextMode,preferencesOf(next));
     setSettings(next);
+  }
+  function openCurrentReaction() {
+    if (!studio?.split || !weightedCombos(studio.split.combined)) return;
+    changeFocus(false);
+    setCropSource({ weights: { ...studio.split.combined }, settings: initialSettings(), fromPreview: false });
+    setSettings(withPreferences({ shape: "reaction", upper: "0", lower: "0", reactionShape: "polar", reactionBasis: "source", reactionView: "call", premiumSlowplay: defaultSlowplayPct }));
+    setGenerating(true);
+    setMessage("");
   }
   function cancelPreview() {
     setCropSource(undefined);
@@ -275,7 +338,7 @@ export function RangeInput({
   return (
     <section
       className={s.editor}
-      data-surface="range-editor" aria-label={seatSetupLabel(label, "图形范围")}
+      data-surface="range-editor" data-reaction-view={preview?.reaction ? settings.reactionView ?? "call" : undefined} aria-label={seatSetupLabel(label, "图形范围")}
       onKeyDown={(e) => {
         if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target))
           return;
@@ -377,6 +440,9 @@ export function RangeInput({
                   setMessage("");
                 }}
               >{setupLabel("生成范围")}</button>
+              {!generating && !!studio?.split && weightedCombos(studio.split.combined) > 0 && (
+                <button onClick={openCurrentReaction}>{tr("拆分继续范围", "Split continuing range")}</button>
+              )}
               {studio && !generating && (
                 <button
                   onClick={() => {
@@ -459,7 +525,7 @@ export function RangeInput({
             )}
             {summary && (
               <div className={s.stats}>
-                {preview?.next && <strong>{setupLabel("预览")}</strong>}
+                {preview?.next && <strong>{preview.reaction ? settings.reactionView === "raise" ? tr("反击预览","Reaction preview") : tr("跟注预览","Call preview") : setupLabel("预览")}</strong>}
                 <span title={setupLabel("公牌排除前，原始组合权重之和 ÷ 1,326")}>{setupLabel("覆盖 ")}<b>{amount(summary.coverage)}%</b>
                 </span>
                 <span title={setupLabel("公牌排除前，逐组合权重之和")}>{setupLabel("加权 ")}<b>{amount(summary.raw)}</b>
@@ -492,7 +558,7 @@ export function RangeInput({
           <div className={s.workspace}>
             <RangeBuilderMatrix
               mix={generating || stroke ? undefined : studio?.mix}
-              label={label}
+              label={preview?.reaction ? settings.reactionView === "raise" ? tr("反击预览","Reaction preview") : tr("跟注预览","Call preview") : label}
               weights={visible}
               blocked={blocked}
               selected={selected}
@@ -505,25 +571,38 @@ export function RangeInput({
             {generating ? (
               <GeneratorControls
                 studioHint={studio?.generatorHint}
+                profile={studio?.profile ? { ...studio.profile, selected: hand, preview: preview?.next } : undefined}
                 maximum={studio?.maximum}
                 originalCount={originalCount}
                 fitCount={studio?.fitCount}
                 label={label}
                 settings={settings}
                 onSettings={changeSettings}
-                cropFromPreview={!!cropSource}
+                cropFromPreview={!!cropSource?.fromPreview}
+                combinedPreview={!!cropSource?.settings.continuing}
                 cropSourceMass={cropSource?.weights && weightedCombos(cropSource.weights)}
+                reactionSource={cropSource?.weights}
+                canReact={!!studio?.split}
+                reaction={preview?.reaction}
                 issue={
                   preview?.issue ||
                   boardError ||
-                  (summary?.effectiveCount
+                  (preview?.reaction || summary?.effectiveCount
                     ? ""
                     : setupLabel("没有有效组合，请调整范围或公共牌"))
                 }
                 current={currentMass}
                 generated={preview?.next ? summary?.raw : undefined}
-                available={summary?.effectiveCount ?? 0}
+                available={preview?.reaction ? Object.keys(preview.reaction.source).length : summary?.effectiveCount ?? 0}
                 onApply={() => {
+                  if(settings.continuing&&settings.shape!=="reaction"&&studio?.split){
+                    changeSettings({shape:"reaction",upper:"0",lower:"0",reactionBasis:"source",reactionView:"call",premiumSlowplay:defaultSlowplayPct});
+                    return;
+                  }
+                  if (preview?.reaction && !preview.issue && studio?.split) {
+                    if(studio.split.apply(preview.reaction))cancelPreview();
+                    return;
+                  }
                   if (
                     preview?.next &&
                     !preview.issue &&

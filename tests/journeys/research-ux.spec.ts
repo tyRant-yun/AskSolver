@@ -13,6 +13,7 @@ import {
   weightedCombos,
 } from "../../src/modules/analysis/range-builder-model";
 import { capacity, editSlot } from "../../src/modules/analysis/studio-line";
+import { profileAllocation } from "../../src/modules/analysis/range-studio-profile";
 import {
   effectiveStudyRanges,
   parseRange,
@@ -124,7 +125,7 @@ for (const locale of ["zh-CN", "en"] as const) {
       await upper.fill("63");
       await lower.fill("11");
       await button("应用到 SB 开池", "Apply to SB Open").click();
-      const generated = generateRange(shape, pct, data.ranges.open);
+      const generated = profileAllocation({shape,context:{sizes:data.sizes,slot:"open"},capacity:capacity(data.ranges,"open"),parentMass:1326,basis:"deck",percent:pct}).weights;
       const expected = editSlot(
         data.ranges,
         "open",
@@ -215,15 +216,11 @@ browserTest(
     await button("线性").click();
     await page.getByRole("spinbutton", { name: /目标覆盖率/ }).fill("1");
     await button("裁剪").click();
+    await button("严格区间").click();
     await page.getByRole("spinbutton", { name: /截取至/ }).fill("25");
     await button("应用到 BB 跟注").click();
     const limit = capacity(data.ranges, "call");
-    const source = Object.fromEntries(
-      Object.entries(generateRange("linear", 1, {})).map(([combo, weight]) => [
-        combo,
-        Math.min(weight, limit[combo] ?? 0),
-      ]),
-    );
+    const source = profileAllocation({shape:"linear",context:{sizes:data.sizes,slot:"call"},capacity:limit,parentMass:1326,basis:"deck",percent:1}).weights;
     const clipped = generateRange("band", 25, source);
     await expect
       .poll(() =>
@@ -261,6 +258,7 @@ browserTest(
             cell.firstElementChild?.getAttribute("style"),
           ]),
         );
+    await expect(page.locator("[data-range-cell]")).toHaveCount(169);
     const original = await matrix();
     expect(original).toHaveLength(169);
     await button("生成范围").click();
