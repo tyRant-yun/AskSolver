@@ -1,0 +1,142 @@
+{
+  "schema": "asksolver-research-recoveries/1",
+  "entries": [
+    {
+      "disposition": "prototype",
+      "basis": "Recovered original patch on exact public base; new local head is restoration, not original historical commit.",
+      "id": "product.range-studio-profile",
+      "owner": "Workbench",
+      "next": "Review profile and per-combo response/call allocation against current UI and source truth; do not hardcode sample or claim GTO.",
+      "artifacts": [
+        {
+          "bytes": 29355,
+          "ref": "refs/heads/recovery/range-studio-1225",
+          "file": "range-studio-incremental-recovered.bundle",
+          "kind": "git-bundle",
+          "sha256": "a4ac79cf601719e285b9e811b8d9d6f561a9d7bc1821fee2ffa422c599348f5a",
+          "head": "aaec78ca35e7e7c29e6bf35262866ea14b8dd49c",
+          "base": "f1e2b87390ad7682306221fb44d2c221c9f8cb04"
+        },
+        {
+          "bytes": 29462,
+          "file": "range-profile-reaction.patch.gz",
+          "kind": "gzip-patch",
+          "decodedSha256": "d477db7ee32ec8c2dd61843e70a4cbdf825246469e12d2ca59d569127f2bdc79",
+          "sha256": "f1344b48b7a9240c6b5f6a3ead62a5b5ea8e554020bf8e35617ea6003934d4f9",
+          "base": "f1e2b87390ad7682306221fb44d2c221c9f8cb04"
+        }
+      ],
+      "repository": "AskSolver"
+    },
+    {
+      "disposition": "prototype",
+      "basis": "Original gzip patch statically applies at exact base; not Product runtime delivery.",
+      "id": "product.agent-domain-memory",
+      "owner": "Agent",
+      "next": "Review current runtime/context contracts, memory boundary, recovery and budget; avoid duplicating current implementation.",
+      "artifacts": [
+        {
+          "bytes": 14333,
+          "file": "domain-memory.patch.gz",
+          "kind": "gzip-patch",
+          "decodedSha256": "053f1c8eb14f3de4a63281dadf510ae15d1d5f7dfbfb59e5698c537dc02b9b48",
+          "sha256": "9fc7fe484b0c7685b47db0e61b3225362d34630d5f89b23964d25a094047b6b8",
+          "base": "4e2357c891f63836736da15185cec18910ad4cd9"
+        }
+      ],
+      "repository": "AskSolver"
+    },
+    {
+      "disposition": "prototype",
+      "basis": "Original gzip patch applies at exact base. Current typed evidence and group views partly overlap.",
+      "id": "product.agent-group-display",
+      "owner": "Agent",
+      "next": "Compare semantic group filters and authority with latest contract, reuse only missing behavior and verify rendering.",
+      "artifacts": [
+        {
+          "bytes": 11010,
+          "file": "group-display.patch.gz",
+          "kind": "gzip-patch",
+          "decodedSha256": "28f3eef3b0e5a85f6708948fa69cf821e983c33047acd1ab116b2818718c9e07",
+          "sha256": "8447649024f172ea7c89c805f21466d87f345c8648cd696e623b197cdcf8ad89",
+          "base": "4e2357c891f63836736da15185cec18910ad4cd9"
+        }
+      ],
+      "repository": "AskSolver"
+    },
+    {
+      "disposition": "prototype",
+      "basis": "Independent provider POC archive; individual member checksum verified at handoff, no production patch.",
+      "id": "product.provider-registry",
+      "owner": "Agent",
+      "next": "Review existing provider capabilities and settings before a bounded integration; no provider traffic in recovery check.",
+      "artifacts": [
+        {
+          "kind": "archive",
+          "base": "4e2357c891f63836736da15185cec18910ad4cd9",
+          "bytes": 17063,
+          "file": "provider-registry-poc.tar.gz",
+          "sha256": "7a0ad09f87cf7528e731b3b51315488a74efc6e47815724d97c2773185a96f51"
+        }
+      ],
+      "repository": "AskSolver"
+    },
+    {
+      "disposition": "candidate",
+      "basis": "Source-only release governance candidate, verified deterministic gates; not an actual signed release lifecycle.",
+      "id": "product.release-operations",
+      "owner": "Release",
+      "next": "Compare resulting source/PR against current main before integrating, first introduction FULL; no historical release mutation.",
+      "artifacts": [
+        {
+          "bytes": 38420,
+          "ref": "refs/heads/codex/release-operations-integrated",
+          "file": "AskSolver-release-operations-integrated-95cfe1d.bundle",
+          "kind": "git-bundle",
+          "sha256": "6aa055a47f4a1fb58d92af22dd636ccea90c23c97d57600c843a6006d0a371d9",
+          "head": "1f5a5a215988a598e1606001096211dd5ea5dfcb",
+          "base": "95cfe1df51352c6f7c6f689b5d1176470a979ae1"
+        }
+      ],
+      "repository": "AskSolver"
+    },
+    {
+      "disposition": "candidate",
+      "basis": "Docs-only approved decision and PM-012 source record, not production writer implementation.",
+      "id": "product.storage-retirement-docs",
+      "owner": "Storage",
+      "next": "Retain past failure and experiments; compare actual production entry closure with checklist before claiming delivered.",
+      "artifacts": [
+        {
+          "bytes": 14781,
+          "ref": "refs/heads/docs/storage-writer-retirement",
+          "file": "AskSolver-storage-writer-retirement-docs.bundle",
+          "kind": "git-bundle",
+          "sha256": "56866fcbc98b12ef0053923852515548b2626189397adf7c4f99c4365d6512c9",
+          "head": "6bbff99655b9a0746fd15266f3d8d7a5a0359dbf",
+          "base": "95cfe1df51352c6f7c6f689b5d1176470a979ae1"
+        }
+      ],
+      "repository": "AskSolver"
+    },
+    {
+      "disposition": "candidate",
+      "basis": "Source-only process crash recovery candidate with tiny synthetic fault fixtures, not native decoder/physical power failure proof.",
+      "id": "product.policy-publication-lifecycle",
+      "owner": "Storage",
+      "next": "Require real policy reader full verification integration, pre/post immutable identity, actual catalog and lease retirement test.",
+      "artifacts": [
+        {
+          "bytes": 10233,
+          "ref": "refs/heads/codex/policy-publication-lifecycle",
+          "file": "AskSolver-policy-publication-lifecycle-95c.bundle",
+          "kind": "git-bundle",
+          "sha256": "0aceea3bf965b84351824f17923152ee38416f6c92e006061c35e2539b2f1e78",
+          "head": "f1d84e160b1ece3ec958228b83feb80d610b5d83",
+          "base": "95cfe1df51352c6f7c6f689b5d1176470a979ae1"
+        }
+      ],
+      "repository": "AskSolver"
+    }
+  ]
+}

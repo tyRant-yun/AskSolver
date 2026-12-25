@@ -57,3 +57,34 @@ test("frozen valued storage host evidence does not imply staged native Product d
     assert.ok(row.gap.includes("host") && row.gap.includes("Windows"));
   }
 });
+
+import { createHash } from "node:crypto";
+import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { loadRecoveries, validateRecoveries, verifyRecoveryArtifacts } from "../../scripts/check-research-recoveries.mjs";
+test("recoverable checkpoints have unique bounded files, actual origins and explicit nonreleased status",()=>{
+ const data=loadRecoveries();
+ assert.deepEqual(validateRecoveries(data),{transfers:7,artifacts:8});
+ for(const change of [
+  x=>x.entries[0].artifacts[0].file="../outside.bundle",
+  x=>x.entries[0].artifacts[0].sha256="bad",
+  x=>x.entries[0].artifacts[0].base="main",
+  x=>x.entries[0].artifacts[0].head="main",
+  x=>x.entries[1].artifacts[0].file=x.entries[0].artifacts[0].file,
+  x=>x.entries[0].disposition="released",
+  x=>x.entries[0].next="",
+ ]){const bad=structuredClone(data);change(bad);assert.throws(()=>validateRecoveries(bad));}
+});
+test("optional archive evidence rejects altered bytes, missing file, and never marks release acceptance",t=>{
+ const folder=mkdtempSync(join(tmpdir(),"ask-evidence-"));
+ t.after(()=>rmSync(folder,{recursive:true,force:true}));
+ const file="fixture.tar.gz",content=Buffer.from("content"),sha256=createHash("sha256").update(content).digest("hex");
+ const data={schema:"asksolver-research-recoveries/1",entries:[{id:"test.fixture",repository:"AskSolver",disposition:"prototype",owner:"Test",basis:"Synthetic bytes only",next:"Do not ship",artifacts:[{kind:"archive",file,bytes:content.length,sha256,base:"95cfe1df51352c6f7c6f689b5d1176470a979ae1"}]}]};
+ assert.throws(()=>verifyRecoveryArtifacts(data,folder));
+ writeFileSync(join(folder,file),content);
+ const r=verifyRecoveryArtifacts(data,folder);
+ assert.equal(r.results[0].verified,"archive-bytes-only");assert.equal(r.productAcceptance,false);
+ writeFileSync(join(folder,file),"changed");
+ assert.throws(()=>verifyRecoveryArtifacts(data,folder),/digest|size/);
+});

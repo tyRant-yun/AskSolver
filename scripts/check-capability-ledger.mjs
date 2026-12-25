@@ -5,6 +5,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { gameRules } from "../contracts/solver/game-spec.ts";
 import { mainlineWorkerSource, residentWorkerSource, residentEvaluationSourceSha256 } from "../contracts/solver/resident-worker-pin.ts";
 import { sourceGuide } from "../desktop/source-license.mjs";
+import {loadRecoveries,validateRecoveries,verifyRecoveryArtifacts} from "./check-research-recoveries.mjs";
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const registryFile = "contracts/delivery/capabilities.json";
@@ -34,7 +35,7 @@ function fileAt(path) {
 }
 
 export function loadAudit() {
-  return { registry: read(registryFile), ledger: read(historyFile) };
+  return {registry:read(registryFile),ledger:read(historyFile),recoveries:loadRecoveries()};
 }
 export function livePinEvidence() {
   return {
@@ -47,7 +48,8 @@ export function livePinEvidence() {
     studyRuntime: residentEvaluationSourceSha256,
   };
 }
-export function validate({registry, ledger}, bindings = livePinEvidence(), fileExists = fileAt, readText = p => readFileSync(resolve(root,p), 'utf8')) {
+export function validate({registry,ledger,recoveries=loadRecoveries()}, bindings = livePinEvidence(), fileExists = fileAt, readText = p => readFileSync(resolve(root,p), 'utf8')) {
+  validateRecoveries(recoveries);
   valid(registry.schema === "asksolver-capability-registry/1" && ledger.schema === "asksolver-research-ledger/1","unsupported delivery schema");
   valid(commit.test(registry.auditBaseline), "missing audit baseline");
   for (const [key, path, field] of [
@@ -126,8 +128,10 @@ export function checkHistory({registry,ledger}, repositories) {
 if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1])).href) {
   try {
     const input=loadAudit(), result=validate(input);
+    const recoveries=input.recoveries;
     const argv=process.argv.slice(2);
-    if (argv.length===2 && argv[0]==="--payload") {
+    if(argv.length===2&&argv[0]==="--recoveries")result.transferProof=verifyRecoveryArtifacts(recoveries,argv[1]);
+    else if (argv.length===2 && argv[0]==="--payload") {
       valid(statSync(resolve(argv[1],"gpu/resident-manifest.json"),{throwIfNoEntry:false})?.isFile(),"GPU release candidate has no resident manifest");
       sourceGuide(resolve(argv[1]),root);
       result.payloadPins="matched CPU, shared Study and GPU package; not a run receipt";
@@ -137,7 +141,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(resolve(process.argv[1]
       for (const sha of argv.slice(1)) valid(commit.test(sha),"--changed requires two full commit SHAs");
       const paths=new Set(execFileSync("git",["-C",root,"diff","--name-only","-z",argv[1],argv[2]],{encoding:"utf8"}).split("\0"));
       result.review=input.registry.capabilities.filter(r=>[...r.contracts,...r.requiredTests,...r.pins.map(k=>input.registry.reviewedPins[k==="study"?"resident":k]?.path)].some(p=>paths.has(p))).map(r=>r.id);
-    } else valid(!argv.length,"usage: node scripts/check-capability-ledger.mjs [--payload DIR | --history CORE BOT | --changed BASE_SHA HEAD_SHA]");
+    } else valid(!argv.length,"usage: node scripts/check-capability-ledger.mjs [--payload DIR | --history CORE BOT | --changed BASE_SHA HEAD_SHA | --recoveries DIR]");
     console.log(JSON.stringify(result));
   } catch (error) { console.error(error.message); process.exitCode=1; }
 }
