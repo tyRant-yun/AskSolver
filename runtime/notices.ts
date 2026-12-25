@@ -282,10 +282,10 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
       : [];
     const currentStatus = corrupt
       ? "rejected"
-      : !configured
-        ? "unconfigured"
-        : !state.enabled
-          ? "disabled"
+      : !state.enabled
+        ? "disabled"
+        : !configured
+          ? "unconfigured"
           : active
             ? "busy"
             : accepted && !isFresh
