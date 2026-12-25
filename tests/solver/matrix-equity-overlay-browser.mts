@@ -51,6 +51,18 @@ try{
    assert(Number(await aa.getAttribute("data-heat-intensity"))<1);
    await page.screenshot({path:join(out,language+"-absolute-share.png")});
    await page.locator('[data-heat-scale-toggle="absolute"]').click();
+   await control.selectOption("line-reach");
+   const line=page.locator('[data-matrix-role="strategy"][data-matrix-metric="line-reach"]');
+   const hand=(h:string)=>line.locator("button").filter({has:page.getByText(h,{exact:true})}).first();
+   await hand("AA").locator('small:text-is("19.64‰")').waitFor();
+   assert.equal(await hand("AA").getAttribute("data-reach-band"),"7");
+   assert.equal(await hand("QQ").getAttribute("data-reach-band"),"0");
+   assert.equal(await hand("JJ").getAttribute("data-reach-band"),"-1");
+   await page.screenshot({path:join(out,language+"-local-reach.png")});
+   await page.locator('[data-heat-scale-toggle="local"]').click();
+   assert.notEqual(await hand("AA").getAttribute("data-reach-band"),"7");
+   assert.equal(await hand("AA").locator("small").innerText(),"19.64‰");
+   await page.locator('[data-heat-scale-toggle="absolute"]').click();
    await page.locator(".hu-probability-unit").selectOption("%");
    await control.selectOption("strategy-ev");
    assert.equal(await matrix.getAttribute("data-strategy-overlay"),"ev");

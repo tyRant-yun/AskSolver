@@ -17,7 +17,7 @@ function App(){
  return <div className="riverline-hu-product product-workspace" data-fixture-overlay={overlay??"none"}>
  <button data-fixture-locale="en" onClick={()=>void setProductLocale("en")}>English</button>
  <button data-fixture-locale="zh-CN" onClick={()=>void setProductLocale("zh-CN")}>中文</button>
- <HuResearchWorkbench rows={rows} archive={{identity:"synthetic-display-fixture",notice:"Controlled display fixture",canSwitch:false,hasValues:true,requestRanges:()=>{}}}
+ <HuResearchWorkbench rows={rows} archive={{identity:"synthetic-display-fixture",notice:"Controlled display fixture",canSwitch:false,hasValues:true,requestRanges:()=>{},lineReach:{AA:.01964,KK:.0005,QQ:0,JJ:null}}}
    path={[]} pathLabels={[]} player={0} actor={0} kind="decision" board={["2c","3d","7h"]} pot={10}
    actions={["check","Bet(50)"]} evScale={1} loading={false} hero="" metric={metric}
    onFilters={()=>{}} onMetric={setMetric} onStrategyOverlay={setOverlay} onPlayer={()=>{}} onInspect={()=>{}}
