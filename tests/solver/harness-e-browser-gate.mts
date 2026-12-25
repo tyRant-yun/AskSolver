@@ -162,6 +162,20 @@ try{
   if(i===8)await screenshot(page,"conversation-last.png");
  }
  assert.ok(providerLog.some((x:any)=>x.turn===9&&(x.olderContainsPolicy||x.prior>0)),"same conversation must retain historical context");
+ await page.locator(".product-language-select").selectOption("en");
+ const latest=rows.last().locator("[data-coach-evidence]").last();
+ await latest.getByText("Verified range evidence",{exact:true}).waitFor();
+ assert.match(await latest.innerText(),/legal rows absent \(not assumed zero\)/);
+ if(await latest.getAttribute("data-source-rendered")!=="true"){
+  await latest.getByRole("button",{name:"Locate source and expand evidence"}).click();
+  await page.waitForFunction((receipt:string)=>document.querySelector('[data-coach-evidence="'+receipt+'"]')?.getAttribute("data-source-rendered")==="true",await latest.getAttribute("data-coach-evidence"));
+ }
+ assert.match(await latest.innerText(),/Same-node descriptive comparison \(not causal\)/);
+ assert.equal(await latest.getByRole("table").count(),2);
+ await screenshot(page,"evidence-en-1366.png");
+ await page.setViewportSize({width:1920,height:1032});
+ await screenshot(page,"evidence-en-1920.png");
+ report.localeVerified=["zh-CN","en"];
  assert.equal(report.errors.length,0);
  report.pass=true;
 }catch(e){report.error=String(e);throw e;}
