@@ -164,6 +164,7 @@ try{
    const currentRecovery=page.locator("[data-recoverable-turn]").filter({hasText:question("H10").slice(0,18)});
    await currentRecovery.waitFor();
    const activeButton=currentRecovery.getByRole("button",{name:"继续",exact:true});
+   await activeButton.and(page.locator("button:not([disabled])")).waitFor();
    assert.equal(await activeButton.isEnabled(),true,"this checkpoint and current Full focus must match");
    const historical=page.locator("[data-recoverable-turn]").filter({hasText:question("H06").slice(0,18)});
    if(await historical.count())assert.equal(await historical.getByRole("button",{name:"继续",exact:true}).isEnabled(),false,"historical Policy checkpoint must not resume on Full focus");
