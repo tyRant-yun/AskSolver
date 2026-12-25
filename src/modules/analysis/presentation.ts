@@ -71,7 +71,7 @@ export function matchesPresentation(
     return false;
   if (
     panel === "ev" &&
-    (!view.study.reports ||
+    (!view.study.reports || view.study.valueStatus==="deferred" ||
       view.study.scope !== "complete-tree" ||
       view.publicBoard.length < 4)
   )

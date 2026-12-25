@@ -38,12 +38,15 @@ import {
   AgentResponseError,
   confirmAgent,
   rejectAgent,
+  recoverableAgent, cancelAgentAttempt,
   type Display,
 } from "./agent-client";
 import { AgentProposal, JobProgress } from "./AgentProposal";
 import type { Conversation } from "../../../contracts/research-notebook";
 import { AgentNotebook, useAgentNotebook } from "./AgentNotebook";
 import { notebookScope } from "./notebook-client";
+import { canRecover, type RecoverableTurn } from "./agent-recovery";
+import { confirmedCoachEvidence } from "../../../contracts/research-coach";
 import { history, restore, savedTurns, type Turn } from "./agent-history";
 import type { Focus } from "./research-focus";
 
@@ -147,6 +150,9 @@ export function AgentThread({
   const [composing, setComposing] = useState(false);
   const [dismissedSuggestions, dismissSuggestions] = useState("");
   const [turns, setTurns] = useState<Turn[]>([]);
+  const [recoverable,setRecoverable]=useState<RecoverableTurn[]>([]);
+  const [continuing,setContinuing]=useState<string>();
+  const attemptRef=useRef<import("../../../contracts/research-harness").TurnAttempt|undefined>(undefined);
   const [nodeOnly, showNode] = useState(false);
   const scope = notebookScope(config);
   const notebook = useAgentNotebook(scope, active);
@@ -196,6 +202,7 @@ export function AgentThread({
     firstDraftCommittedMs?: number;
   } | null>(null);
   const pending = useRef<AbortController | null>(null);
+  const stopping=useRef(false);
   const preview = useRef<string | null>(null);
   const submitting = useRef(false);
   const log = useRef<HTMLDivElement>(null);
@@ -235,6 +242,17 @@ export function AgentThread({
       return next;
     });
   }
+  const coachText=(zh:string,en:string)=>locale==="en"?en:zh;
+  const refreshRecovery=useEffectEvent(async (conversation:string)=>{
+    const c={...effectiveConfig,model:model.trim(),key:key.trim(),endpoint:config.endpoint?.trim()};
+    try{return await recoverableAgent(conversation,c);}catch{return [];}
+  });
+  useEffect(()=>{
+    setRecoverable([]);
+    if(!active||!chatId||!selected&&!latest?.attempt||busy)return;
+    let valid=true; void refreshRecovery(chatId).then(rows=>{if(valid)setRecoverable(rows);});
+    return ()=>{valid=false;};
+  },[active,chatId,selected?.id,reasoningKey,override,scope,config.key,config.researchBudget,busy,latest?.attempt?.state]);
   const ready =
     !!destination &&
     !transportRequired &&
@@ -413,6 +431,7 @@ export function AgentThread({
     openTools(false);
     if (chat === null) nextTemporaryId(crypto.randomUUID());
     setChatId(chat === null ? null : (chat?.id ?? crypto.randomUUID()));
+    setRecoverable([]); setContinuing(undefined); attemptRef.current=undefined;
     setTurns(chat?.turns.map((t) => restore(t, ++sequence.current)) ?? []);
     setDraft("");
     showNode(false);
@@ -459,8 +478,12 @@ export function AgentThread({
     question: string,
     resultJobId?: string,
     selection?: CardSelection,
+    recovery?: RecoverableTurn,
   ) {
     if (!question || !ready || pending.current || submitting.current) return;
+    if(recovery&&(!chatId||!canRecover(recovery,display.current(),chatId)))return;
+    if(recovery)setContinuing(recovery.attempt.attempt);
+    attemptRef.current=undefined;
     dismiss();
     showNode(false);
     const controller = new AbortController();
@@ -474,7 +497,7 @@ export function AgentThread({
       key: key.trim(),
       endpoint: config.endpoint?.trim(),
     };
-    const fixedReasoning = override !== undefined && override !== "default";
+    const fixedReasoning = recovery ? recovery.fixedReasoning===true : override !== undefined && override !== "default";
     const source =
       providers[provider] +
       " · " +
@@ -529,6 +552,10 @@ export function AgentThread({
           if (!controller.signal.aborted) patch(id, { draft });
         },
         start,
+        chatId?{conversation:chatId,parentAttempt:recovery?.attempt.attempt,
+          attempt:(attempt)=>{if(!controller.signal.aborted){attemptRef.current=attempt;patch(id,{attempt});}},
+          coachEvidence:(e)=>{if(!controller.signal.aborted)setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
+        }:undefined,
       );
       if (controller.signal.aborted) {
         if (outcome.proposal) release(outcome.proposal.id);
@@ -546,6 +573,7 @@ export function AgentThread({
         });
     } finally {
       if (pending.current === controller) pending.current = null;
+      setContinuing(undefined);
     }
   }
   function submit() {
@@ -555,11 +583,24 @@ export function AgentThread({
     openTools(false);
     setDraft("");
   }
-  function stop() {
-    if (!pending.current || !latest) return;
-    pending.current.abort();
-    pending.current = null;
-    patch(latest.id, { error: aiUi("已停止等待。") });
+  async function stop() {
+    if (!pending.current || !latest || stopping.current) return;
+    stopping.current=true;
+    const c=pending.current, a=attemptRef.current;
+    let confirmed=false;
+    if(chatId&&a?.state==="running") {
+      try{confirmed=await Promise.race([
+        cancelAgentAttempt(chatId,a.turn,a.attempt).then(()=>true),
+        new Promise<boolean>(resolve=>window.setTimeout(()=>resolve(false),1500))
+      ]);}catch{/* disconnected; do not claim server cancellation */}
+    }
+    c.abort();
+    stopping.current=false;
+    if(pending.current===c)pending.current=null;
+    setContinuing(undefined);
+    patch(latest.id,{coachEvidence:[],error:confirmed?
+      coachText("已取消本轮。","Turn cancelled."):
+      coachText("已停止本地等待；远端请求可能已产生费用。","Stopped waiting locally; the provider request may already have incurred cost.")});
   }
   function edit(text: string) {
     openTools(false);
@@ -667,6 +708,7 @@ export function AgentThread({
             outcome,
             error,
             errorLatency,
+            attempt,coachEvidence,
             decision,
             activity,
             startedAt,
@@ -727,6 +769,7 @@ export function AgentThread({
               ) : (
                 <AgentResult
                   outcome={outcome}
+                  coachEvidence={confirmedCoachEvidence(coachEvidence??[],attempt)}
                   question={question}
                   error={error}
                   waiting={!steps.length && !outcome}
@@ -735,6 +778,13 @@ export function AgentThread({
                   display={display}
                   edit={edit}
                 />
+              )}
+              {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
+                <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>
+                  <b>{coachText("本轮未完整回答","This answer is incomplete")}</b>
+                  <div>{coachText("已核实","Verified")} {attempt.coverage.verified.length} · {coachText("待核实","Missing")} {attempt.coverage.missing.length}</div>
+                  {attempt.recovery==="explicit-continue" && <small>{coachText("可继续核实，可能产生新的模型费用。","You can continue checking; a new provider request may incur cost.")}</small>}
+                </div>
               )}
               {outcome?.explanation &&
                 outcome.explanation !== outcome.answer && (
@@ -825,7 +875,25 @@ export function AgentThread({
           ),
         )}
       </div>
-      <div className="rl-tutor-compose" hidden={managing}>
+      {!managing && !!recoverable.length && (
+        <section className="rl-agent-recovery" aria-label={coachText("待续问题","Recoverable questions")}>
+          {recoverable.slice(0,3).map(row=>{
+            const available=!!chatId&&canRecover(row,focus,chatId);
+            return <div key={row.attempt.attempt} className="rl-answer-support" data-recoverable-turn>
+              <div className="rl-tutor-row"><b>{coachText("继续分析","Continue analysis")}</b>
+                <button type="button" disabled={!available||!ready||busy||!!continuing}
+                  onClick={()=>void send(row.question,undefined,row.selection,row)}>
+                  {coachText("继续","Continue")}
+                </button>
+              </div>
+              <div>{row.question}</div>
+              {row.attempt.frozenIdentity&&<small><CardText text={row.attempt.frozenIdentity.board.join("")}/> · {row.attempt.frozenIdentity.seat===0?"OOP":"IP"}</small>}
+              <small>{available?coachText("继续可能产生新的模型费用。","Continuing may incur a new provider charge."):
+                coachText("请先回到原来的节点、席位与选牌。","Return to the original node, seat and selection first.")}</small>
+            </div>;
+          })}
+        </section>
+      )}      <div className="rl-tutor-compose" hidden={managing}>
         {active && picking && (
           <CardPicker
             selected={attachment}

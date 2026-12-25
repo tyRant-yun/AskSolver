@@ -257,6 +257,7 @@ export function AgentEvidence({
 }) {
   const copyRoot = useRef<HTMLDivElement>(null);
   const [status, say] = useState("");
+  const [acknowledged,setAcknowledged]=useState(false);
   const waiting = useRef<AbortController | null>(null);
   useEffect(() => () => waiting.current?.abort(), []);
   const matched =
@@ -270,7 +271,9 @@ export function AgentEvidence({
           !v.combo ||
           (!!focus.combo && comboKey(focus.combo) === comboKey(v.combo)))));
   const target = evidenceTarget(v);
-  const shown = matched && !!focus && focus.panel === target?.panel;
+  const panelMatched=matched && !!focus && focus.panel === target?.panel;
+  useEffect(()=>{if(!panelMatched){setAcknowledged(false);say("");}},[panelMatched]);
+  const shown = panelMatched && acknowledged;
   const pending = status === reportText("正在定位…");
 
   if (v.kind === "preview")
@@ -297,6 +300,7 @@ export function AgentEvidence({
     const c = (waiting.current = new AbortController());
     try {
       await locate(target, display, c.signal);
+      setAcknowledged(true);
       say(reportText("已在工作台打开"));
     } catch (e) {
       if (!c.signal.aborted)

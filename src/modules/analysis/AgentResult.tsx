@@ -16,6 +16,8 @@ import {
 } from "./AgentPresentation";
 import type { Focus } from "./research-focus";
 import type { Display } from "./agent-client";
+import { CoachGroupEvidence } from "./CoachGroupEvidence";
+import type { CoachEvidenceEvent } from "../../../contracts/research-coach";
 import { AgentEvidence } from "./AgentEvidence";
 import {
   Answer,
@@ -27,6 +29,7 @@ import {
 
 export function AgentResult({
   outcome,
+  coachEvidence=[],
   question,
   error,
   waiting,
@@ -36,6 +39,7 @@ export function AgentResult({
   edit,
 }: {
   outcome?: Outcome;
+  coachEvidence?: CoachEvidenceEvent[];
   question?: string;
   error?: string;
   waiting: boolean;
@@ -72,7 +76,8 @@ export function AgentResult({
         )
       : undefined;
   const primary = rich ? primaryPresentationIndex(rich) : -1;
-  const hasVisuals = visuals.length > 0;
+  const groupCards=noChart(question??"")?[]:coachEvidence.map(e=><CoachGroupEvidence key={e.ref.receiptSha256} evidence={e} focus={focus} display={display} disabled={disabled}/>);
+  const hasVisuals = visuals.length > 0 || groupCards.length>0;
   const { lead, rest } =
     (hasVisuals || rich) && !error
       ? rich
@@ -131,6 +136,7 @@ export function AgentResult({
         ) : (
           ""
         )}
+        {groupCards}
       </div>
     );
   const copy = (
@@ -165,6 +171,7 @@ export function AgentResult({
           </div>
         )}
         {front && answerBlock(front, true)}
+        {groupCards}
         {primary >= 0 && (
           <div
             ref={mainEvidence}
@@ -206,9 +213,10 @@ export function AgentResult({
     <div ref={copyRoot} className="rl-agent-result">
       {copy}
       {front && answerBlock(front, true)}
+      {groupCards}
       {short && !noChart(question ?? "") && evidence.length === 1
         ? evidence
-        : hasVisuals && (
+        : visuals.length>0 && (
             <details className="rl-answer-support">
               <summary>
                 {aiUi("核对策略与数据")} · {evidence.length}

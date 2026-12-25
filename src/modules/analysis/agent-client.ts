@@ -1,3 +1,6 @@
+import { turnAttempt } from "../../../contracts/research-harness";
+import { coachEvidenceEvent } from "../../../contracts/research-coach";
+import { recoverableTurn, acceptAttempt, type RecoveryRequest } from "./agent-recovery";
 import { aiUi } from "../../i18n/ai-messages";
 import {
   researchLatency,
@@ -37,6 +40,8 @@ export type Display = {
 const event = z.discriminatedUnion("type", [
   researchActivityEvent,
   researchDraftEvent,
+  z.object({type:z.literal("attempt"),attempt:turnAttempt}),
+  coachEvidenceEvent,
   z.object({ type: z.literal("display"), command: target }),
   z.object({ type: z.literal("progress"), text: z.string() }),
   z.object({
@@ -86,6 +91,12 @@ async function control(input: unknown) {
   if (!data.ok) throw Error(data.message);
   return data.data;
 }
+export async function recoverableAgent(conversation:string,config:AgentConfig){
+  return recoverableTurn.array().max(32).parse(await control({action:"recoverable-turns",conversation,config}));
+}
+export async function cancelAgentAttempt(conversation:string,turn:string,attempt:string){
+  return control({action:"cancel-turn",conversation,turn,attempt});
+}
 export async function replan(id: string, plan: unknown) {
   return proposal.parse(await control({ action: "replan", id, plan }));
 }
@@ -114,6 +125,7 @@ export async function locate(
   const shown = await display.show(command, signal);
   if (!matchesLocatedFocus(shown, command, request.path))
     throw Error(aiUi("未确认目标画面，请重试。"));
+  return shown;
 }
 export async function confirmAgent(id: string, acceptDecoded: boolean) {
   return taskState.parse(
@@ -177,6 +189,7 @@ export async function askAgent(
   activity: (value: ResearchActivity) => void = () => undefined,
   draft: (text: string) => void = () => undefined,
   startedAt = performance.now(),
+  recovery?: RecoveryRequest,
 ): Promise<Outcome> {
   if (!agentConfig.safeParse(input.config).success)
     throw Error(aiUi("请检查模型设置和接口地址"));
@@ -186,10 +199,10 @@ export async function askAgent(
   const turn = crypto.randomUUID();
   let expected = input.focus;
   let lastActivity = 0;
-  const response = await post(
-    { ...input, uiLocale: getProductLocale(), turn },
-    signal,
-  );
+  let currentAttempt: z.infer<typeof turnAttempt>|undefined;
+  const request={ ...input, uiLocale: getProductLocale(), turn };
+  const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:"start-turn",conversation:recovery.conversation,request}) : request;
+  const response = await post(envelope, signal);
   const headersMs = elapsed();
   if (
     !response.body ||
@@ -209,12 +222,22 @@ export async function askAgent(
         buffer = buffer.slice(end + 1);
         if (!record.success) throw Error(aiUi("桌面返回未知消息。"));
         const e = record.data;
+        if(e.type==="attempt"){
+          if(!recovery)throw Error("AGENT_ATTEMPT_MISMATCH");
+          currentAttempt=acceptAttempt(currentAttempt,e.attempt,turn,recovery);
+          recovery.attempt?.(currentAttempt); continue;
+        }
+        if(e.type==="coach-evidence"){
+          if(!recovery||e.turn!==turn||currentAttempt?.state!=="running")throw Error("AGENT_EVIDENCE_MISMATCH");
+          recovery.coachEvidence?.(e); continue;
+        }
         if (e.type === "error")
           throw new AgentResponseError(
             e.message,
             e.turn === turn ? e.latency : undefined,
           );
         if (e.type === "done") {
+          if(recovery&&(!currentAttempt||currentAttempt.state==="running"))throw Error("AGENT_ATTEMPT_MISMATCH");
           if (e.result.trace && e.result.trace.turn !== turn)
             throw Error(aiUi("研究回执与本轮请求不符。"));
           if (e.result.trace?.latency) {
