@@ -16,6 +16,7 @@ import {
   type HarnessNodeIdentity,
 } from "../../contracts/research-harness.ts";
 import { problem } from "./observe.ts";
+import type {EquityRangeWire} from "../../contracts/research-numeric.ts";
 
 type Seat = LineageQuery["seat"];
 type Node = StudyNode & {
@@ -60,6 +61,7 @@ export async function rangeLineage(
   now = Date.now,
   admit = () => true,
   signal?: AbortSignal,
+  readEquity?:(base:Awaited<ReturnType<Read>>,target:{studyId:string,path:StudyNode["path"],seat:Seat},signal:AbortSignal|undefined,guard:()=>void)=>Promise<EquityRangeWire>,
 ): Promise<LineageResult> {
   const q = lineageQuery.parse(input);
   const keys =
@@ -72,6 +74,7 @@ export async function rangeLineage(
           )
         : allCombos;
   const steps: LineageResult["steps"] = [];
+  let equityPin:string|undefined;
   let root: Node | undefined,
     prev: Node | undefined,
     previousRows = new Map<string, StudyRow>(),
@@ -177,7 +180,21 @@ export async function rangeLineage(
     )
       throw identityFailure();
     root ??= n;
-    const rows = new Map(r.rows.map((row) => [pair(row.combo), row]));
+    let equity:EquityRangeWire|undefined,equityReadError:LineageResult["steps"][number]["equityReadError"];
+    if(q.includeValues===true&&n.harnessIdentity?.archiveKind==="policy-lossless-1"){
+      if(!readEquity)equityReadError="unsupported";
+      else if(now()>=deadline)equityReadError="time-budget";
+      else if(!admit())equityReadError="read-budget";
+      else{
+        // Separate reached-equity read for this physical prefix only. Never
+        // use combined EV/metric-range to fill an all-street equity lineage.
+        const timeout=AbortSignal.timeout(Math.max(1,Math.ceil(deadline-now())));
+        const waiter=signal?AbortSignal.any([signal,timeout]):timeout;
+        try{reads++;equity=await readEquity(data,{studyId:q.studyId,path,seat:q.seat},waiter,guard);guard();signal?.throwIfAborted();if(equityPin!==undefined&&equityPin!==equity.evaluation.evaluatorSha256)throw identityFailure();equityPin=equity.evaluation.evaluatorSha256;}
+        catch(e){guard();signal?.throwIfAborted();if(["INFORMATION_RESTRICTED","EVIDENCE_MISMATCH","INVALID_PATH","OFFLINE_ARCHIVE_INVALID"].includes(String((e as {code?:unknown})?.code)))throw e;equityReadError=timeout.aborted?"time-budget":"unavailable";}
+      }
+    }
+    const rows = new Map((equity?.rows??r.rows).map((row) => [pair(row.combo), row]));
     if (rows.size !== r.rows.length) throw identityFailure();
     let own = 0,
       opp = 0,
@@ -399,7 +416,9 @@ export async function rangeLineage(
       zeroOwnAction,
       zeroOpponentMass,
       otherZero,
-      rangeEquity: n.eq[q.seat],
+      rangeEquity: equity?.node.eq[q.seat]??n.eq[q.seat],
+      ...(equity?{equityEvaluation:equity.evaluation}:{}),
+      ...(equityReadError?{equityReadError}:{}),
       ...(foldComposition ? { foldComposition } : {}),
       ...(q.target.kind === "range"
         ? { observedRangeCoverage: rangeCoverage, leadingClasses: classes }

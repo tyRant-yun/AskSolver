@@ -43,6 +43,7 @@ import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
+import {requestedNumeric} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -589,6 +590,9 @@ export function embeddedAgent(
 
     // Catalog discovery restores schemas, never expands this question’s authorized subject.
     const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
+    const currentPolicy=evidenceIdentity(current)?.archiveKind==="policy-lossless-1";
+    const requestedValue=requestedNumeric(q.question);
+    const expiredValueWaits=new Set<string>();
     const executeTool = async (
       name: ResearchOperation,
       input: unknown,
@@ -623,6 +627,16 @@ export function embeddedAgent(
           local.focus?.studyId!==coachStudy||[scope.studyId,scope.otherStudyId].some(id=>id!==undefined&&id!==coachStudy))
           return failure("This current-node coaching request permits read-only evidence in the authenticated study; ask separately to change research scope.");
       }
+      const valueInput=valid.data as {studyId?:string;path?:unknown;seat?:0|1;includeValues?:boolean};
+      const numericRead=currentPolicy&&(valueInput.includeValues===true||name==="range.equity");
+      if(numericRead){
+        if(!requestedValue)return failure("This strategy-only question did not request fixed-policy values.");
+        if(name!=="range.lineage"){
+          if(requestedValue.metric==="equity"&&name!=="range.equity")return failure("An equity-only question must use the separate reached-equity capability, not EV replay.");
+          if(local.focus?.studyId!==valueInput.studyId||hash(local.focus?.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus?.seat))return failure("Numeric evidence is scoped to the authenticated current node and seat.");
+        }
+      }
+      if(name==="range.equity"&&q.selection){const eq=operations["range.equity"].parse(valid.data);if(eq.seat!==q.selection.seat||q.selection.combo&&(eq.target.kind!=="combo"||keyOf(eq.target.combo)!==keyOf(q.selection.combo)))return failure("Reached equity must use the explicitly selected physical target.");}
       if(name==="action.response"){
         const qAction=operations["action.response"].parse(valid.data);
         if(!local.focus||qAction.studyId!==local.focus.studyId||hash(qAction.path)!==hash(local.focus.path))return failure("Action-response evidence is restricted to the authenticated current parent.");
@@ -708,8 +722,17 @@ export function embeddedAgent(
           return failure(safe(err));
         }
       }
-      const result = await checkedCall(name, valid.data);
+      // Joining the existing reader's shared in-flight value queue is a
+      // bounded subscription, not a new solver job. Timeout detaches only
+      // this subscriber; an independent UI waiter continues. No hidden retry.
+      const isWait=numericRead&&name!=="range.lineage";
+      const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:name==="range.equity"?"equity":"ev"});
+      if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
+      const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(8000,Math.floor(budget.remainingMs()/3)))):undefined;
+      const boundedView=deadline?{...local,signal:AbortSignal.any([signal,deadline])}:local;
+      let result=await checkedCall(name,valid.data,boundedView);
       check();
+      if(deadline?.aborted&&!result.ok){expiredValueWaits.add(waitKey);result={ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"This answer stopped waiting for the shared fixed-policy evaluator; another UI subscriber may continue. No value was returned."};}
       if (result.ok) {
         if (name !== "node.inspect" || q.resultJobId || !q.selection)
           project(name, result.data);

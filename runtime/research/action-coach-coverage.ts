@@ -23,7 +23,7 @@ const equalTarget = (
   a.kind === "combo" && b.kind === "combo"
     ? key(a.combo) === key(b.combo)
     : a.kind === "hand" && b.kind === "hand" && a.hand === b.hand;
-function specifiedTarget(
+export function specifiedTarget(
   q: z.infer<typeof askAgent>,
 ): ActionResponseQuery["target"] | undefined {
   if (q.selection?.combo) return { kind: "combo", combo: q.selection.combo };

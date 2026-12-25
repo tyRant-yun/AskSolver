@@ -25,7 +25,7 @@ const allowed = new Set([
   "node_locate", "view_current", "view_show", "chance_report", "combo_contributions",
   "combo_inspect", "range_report", "range_lineage", "range_analyze", "range_contrast", "node_compare",
 ]);
-const decisionTools = new Set(["capabilities_get","theory_lookup","theory_search","node_inspect","view_current","view_show","combo_inspect","combo_contributions","range_report","range_analyze","range_contrast","action_response"]);
+const decisionTools = new Set(["capabilities_get","theory_lookup","theory_search","node_inspect","view_current","view_show","combo_inspect","combo_contributions","range_report","range_analyze","range_contrast","range_equity","action_response"]);
 const lineTools = new Set([...decisionTools,"range_lineage","chance_report"]);
 const localQuestion=/(?:这里|当前|这个节点|这手|这张|此处|这个局面|here|this (?:node|spot|hand|position)|current (?:node|spot|hand|position))/iu;
 const coachingQuestion=/(?:为什么|为何|怎么|如何|哪些|什么牌|是否|会不会|能不能|该不该|怎么回事|why|what|which|how|would|should|could|explain)/iu;
@@ -121,7 +121,7 @@ export function wireBreakdown(request: unknown) {
         for(const k of ["question","selection","researchIntent","actionResponseRequirement"]){if(Object.hasOwn(data,k))bins.currentQuestion+=escapedValue(data[k]);}
         for(const k of ["evidence"]){if(Object.hasOwn(data,k))bins.currentEvidence+=escapedValue(data[k]);}
         for(const k of ["localTheory","knowledgePreference"]){if(Object.hasOwn(data,k))bins.localKnowledge+=escapedValue(data[k]);}
-        for(const k of ["prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence","lineAttribution"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
+        for(const k of ["prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence","lineAttribution","numericEvidence"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
         for(const k of ["priorUserQuestions"]){if(Object.hasOwn(data,k))bins.visibleHistory+=escapedValue(data[k]);}
         for(const k of ["recoveredVerifiedEvidence","verified"]){if(Object.hasOwn(data,k))bins.recoveredEvidence+=escapedValue(data[k]);}
         continue;

@@ -76,7 +76,7 @@ export function lineAttributionPlan(
   )
     return;
   // A selected visual hand must not silently narrow a whole-range question.
-  const needsEquity = /权益|胜率|equity|\bEQ\b|range advantage/iu.test(q.question);
+  const needsEquity = /权益|胜率|equity|\bEQ\b/iu.test(q.question);
   return {
     identity: i,
     queries: ([0, 1] as const).map((seat) =>
@@ -85,7 +85,7 @@ export function lineAttributionPlan(
         path: i.path,
         seat,
         target: { kind: "range" },
-        ...(needsEquity && i.valueAvailability==="stored-deferred" ? {includeValues:true} : {}),
+        ...(needsEquity && (i.valueAvailability==="stored-deferred"||i.archiveKind==="policy-lossless-1") ? {includeValues:true} : {}),
       }),
     ),
     needsEquity,
@@ -175,6 +175,7 @@ export function lineAttributionReceipt(
     )
   )
     return { data: r, code: "LINEAGE_COVERAGE_INCOMPLETE", retry: false };
+  if(plan.needsEquity&&plan.identity.archiveKind==="policy-lossless-1"&&r.steps.some(s=>s.rangeEquity!==null&&s.rangeEquity!==undefined&&(!s.equityEvaluation||s.equityEvaluation.archiveSha256!==input.studyId)))return {data:r,code:"LINEAGE_IDENTITY_MISMATCH",retry:false};
   if (plan.needsEquity && r.steps.some((s) => s.rangeEquity == null))
     return { data: r, code: "LINEAGE_EQUITY_UNAVAILABLE", retry: false };
   if (

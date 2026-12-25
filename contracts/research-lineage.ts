@@ -30,8 +30,8 @@ export const lineageQuery = z.strictObject({
   path: lineagePath,
   seat,
   target,
-  // Explicit archived equity intent, not permission to evaluate an entire
-  // fixed-policy tree. The result may honestly retain unknown values.
+  // Explicit reached equity intent: legacy stored values or capability-bound
+  // dedicated current-prefix equity. Never authorize full subtree EV.
   includeValues: z.boolean().optional(),
 });
 const mass = z.number().nonnegative().nullable();
@@ -80,7 +80,7 @@ export const lineageResult = z.strictObject({
   encoding: z.string(),
   referenceStudyId: studyId.optional(),
   referenceRoot: lineagePath.optional(),
-  reads: z.number().int().nonnegative().max(26),
+  reads: z.number().int().nonnegative().max(52),
   harnessIdentity: harnessNodeIdentity.optional(),
   positiveAtLast: z
     .array(z.strictObject({ label: z.string().max(8), jointMass: mass }))
@@ -108,6 +108,8 @@ export const lineageResult = z.strictObject({
         otherZero: count,
         // Additive observed data. Omitted compatibility rows are never imputed.
         rangeEquity: z.number().min(0).max(1).nullable().optional(),
+        equityEvaluation:z.strictObject({method:z.literal("fixed-reached-equity-native/1"),archiveSha256:studyId,evaluatorSha256:studyId,cacheHit:z.boolean(),estimatedBytes:z.number().int().nonnegative()}).optional(),
+        equityReadError:z.enum(["unsupported","time-budget","read-budget","unavailable"]).optional(),
         observedRangeCoverage: z.number().min(0).max(1).nullable().optional(),
         foldComposition: z
           .strictObject({

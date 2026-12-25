@@ -22,6 +22,7 @@ import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
 import { analyzeRange,contrastRange,readRangeSnapshot,validateRangeSnapshot,rangeClassificationVersion,type RangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
+import {equityEvidence,fixedEquityCapability,readReachedEquity} from "./equity-evidence.ts";
 import {actionResponse} from "./action-response.ts";
 import { lockService } from "./lock.ts";
 import { policySolveStreets,newNodeLockUnavailable } from "./policy-solve.ts";
@@ -127,7 +128,7 @@ export function researchService(
                 }
               : null,
           operations: [
-            ...readOperations,
+            ...[...readOperations].filter(op=>op!=="range.equity"||fixedEquityCapability(studies)),
             ...(compute && locks ? ["job.get", "job.list", "job.cancel"] : []),
             ...(compute && locks && solveStreets().length ? ["solve.preview", "solve.submit"] : []),
             ...(compute && locks && lockReady() ? ["constraint.preview", "experiment.submit"] : []),
@@ -141,6 +142,8 @@ export function researchService(
               }
             : null,
           ...(!lockReady()?{lockUnavailableReason:newNodeLockUnavailable}:{}),
+          fixedPolicyEquity:{available:fixedEquityCapability(studies),method:"fixed-reached-equity-native/1",separateFromEv:true},
+
           rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
             actionAmount: "cbb",
@@ -362,6 +365,11 @@ export function researchService(
         };
         guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead);
       }
+      case "range.equity": {
+        const q=parse(tool),focus=local?.focus,revision=local?.revision;
+        const guard=()=>{if(!allowed())throw problem("INFORMATION_RESTRICTED","Equity access revoked.");local?.guardRead?.();if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node.");};
+        guard();return equityEvidence(q,studies,read.inspect,guard,local?.signal);
+      }
       case "range.lineage":
         return rangeLineage(
           parse(tool), read.inspect,
@@ -370,6 +378,7 @@ export function researchService(
             local?.guardRead?.();
           },
           Date.now, local?.admitRead, local?.signal,
+          fixedEquityCapability(studies)?(base,target,signal,guard)=>readReachedEquity(studies,base,target,signal,guard):undefined,
         );
       case "range.analyze":
       case "range.contrast": {
@@ -518,7 +527,7 @@ export function researchService(
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|POLICY_STORAGE_REQUIRED|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
+        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|POLICY_STORAGE_REQUIRED|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_EQUITY_UNAVAILABLE|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)
