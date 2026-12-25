@@ -31,3 +31,16 @@ For every actual gate, record exact Product/Core/provenance, fixture SHA, comman
 
 ## Phase 0 result
 The stdlib oracle and existing tiny archives' file SHA checks were executed successfully; runtime/API/browser and real-model gates are explicitly not yet passed.
+
+## Phase 1 controlled archive and matrix gate
+
+`build_controlled_archives.py` creates the same independently authored range/mix at Ah Ks 8s / 2h using physical RLP wire bytes, not training. Full is actual fixed-policy evaluation, never our arithmetic's artificial EV values. The legacy reader requires the structural rounds field to be 1; no training ran; synthetic policy source is explicitly not-evaluated. No GTO/convergence claim. Code preserves the exact rare and zero support.
+
+```powershell
+python -B tests/fixtures/coach/harness-phase0/build_controlled_archives.py --core E:/AskSolver/repos/.worktrees/1225-policy-consumer --output E:/AskSolver/deliverables/1225-agent-harness-e-controlled-v2
+node --import tsx tests/solver/harness-e-matrix-gate.mts E:/AskSolver/repos/.worktrees/1225-harness-contract E:/AskSolver/deliverables/1225-integrated-next-product-stage/payload E:/AskSolver/deliverables/1225-agent-harness-e-controlled-v2 E:/AskSolver/deliverables/1225-harness-e-matrix-gate-2
+```
+
+Exact tested Product ab9cd71f6edb5c877c7fc94872b85a19628d6b55, Core fixture source 8a97180f551c3498f5e6fb15da09ea3a856d010d, public nodes 131280, raw policy 4254620 bytes. 9/9 gates passed: independent rational EV/frequency/mass/negative states and proofs, actual HTTP Full/Policy import, actual group weights/coverage, actual implicit-deferred/explicit ready values matching physical Full, actual matched four pairs, separate same-board route, CLI and MCP+revocation. Actual Full 479808 bytes and Policy 3544 bytes; these extremely compressible synthetic patterns are not representative performance. Receipt `E:/AskSolver/deliverables/1225-harness-e-matrix-gate-2/acceptance.json`.
+
+The separate `harness-e-lifecycle-gate.mts` injects failures through actual application HTTP and a loopback provider, no paid connection or solve; requires integrated B/A/C/D exact candidate. Its results are not assumed passing until run.
