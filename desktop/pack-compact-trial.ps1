@@ -77,7 +77,7 @@ node (Join-Path $PSScriptRoot 'build-brand-icon.mjs') $icon (Resolve-Path -Liter
 if($LASTEXITCODE){throw 'Icon build failed'}
 $desktop=Join-Path $payload 'AskSolver-Workbench.exe'
 $defines=@('/define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_COMPACT_TRIAL')
-& $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @updates @uiUpdates (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
+& $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @updates @uiUpdates (Join-Path $PSScriptRoot 'StartupCover.cs') (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
 if($LASTEXITCODE){throw 'Native desktop compile failed'}
 # Old signed launchers require this exact inner executable filename.
 Copy-Item -LiteralPath $desktop -Destination (Join-Path $payload 'Riverline-CPU-Workbench.exe')
@@ -86,7 +86,7 @@ function Write-Launcher([string]$zip,[string]$variant,[string]$destination) {
  $zipPin=Join-Path $root "$variant-PayloadPin.cs"
  [IO.File]::WriteAllText($zipPin,('internal static class DesktopPayloadPin { public const string Sha256="'+$zipHash+'"; }'))
  $candidate=Join-Path $root "AskSolver-$variant.exe"
- & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" @updates @bootstrapUpdates (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
+ & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$candidate" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.IO.Compression.dll "/resource:$zip,Riverline.CpuPayload.zip" @updates @bootstrapUpdates (Join-Path $PSScriptRoot 'StartupCover.cs') (Join-Path $PSScriptRoot 'IndependentCpuBootstrap.cs') $zipPin
  if($LASTEXITCODE){throw 'Trial compile failed'}
  [IO.File]::Copy($candidate,$destination,$false)
  Get-FileHash -LiteralPath $destination | Format-List

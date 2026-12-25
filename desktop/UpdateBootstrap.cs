@@ -7,6 +7,7 @@ using System.Windows.Forms;
 
 internal static partial class IndependentCpuBootstrap {
     private static string Prepare(string host,string ticket) {
+        ShowFeedback(StartupPhase.Checking);
         var t=ticket==null?null:UpdateTicket.Parse(ticket);
         if(t!=null && t.Serial<=ReleasePin.Serial) throw new InvalidDataException();
         var digest=t==null?DesktopPayloadPin.Sha256:t.Hash;
@@ -22,6 +23,7 @@ internal static partial class IndependentCpuBootstrap {
             using(var archive=new ZipArchive(stream,ZipArchiveMode.Read)) {
                 if(t==null) CacheEmbedded(stream,archive,digest);
                 if(!Directory.Exists(folder)) {
+                    ShowFeedback(StartupPhase.Installing);
                     string stage=Path.Combine(host,"stage-"+Guid.NewGuid().ToString("N"));
                     Directory.CreateDirectory(stage);
                     try {
@@ -71,6 +73,7 @@ internal static partial class IndependentCpuBootstrap {
         } catch(IOException) {} catch(UnauthorizedAccessException) {}
     }
     private static int StartVersion(string exe,bool probe) {
+        if(probe) ShowFeedback(StartupPhase.TestingUpdate); else StopFeedback();
         var start=new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=Path.GetDirectoryName(exe)};
         start.EnvironmentVariables["RIVERLINE_EMBEDDED_SHA256"]=DesktopPayloadPin.Sha256;
         string temp=null;

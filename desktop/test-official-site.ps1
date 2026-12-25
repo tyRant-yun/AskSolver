@@ -23,12 +23,12 @@ $pin=Join-Path $out 'ProbePin.cs'
 $csc="$env:WINDIR/Microsoft.NET/Framework64/v4.0.30319/csc.exe"
 $args0=@('/nologo','/codepage:65001','/platform:x64','/reference:System.Windows.Forms.dll','/reference:System.Web.Extensions.dll','/reference:System.Drawing.dll',
  "/reference:$out\Microsoft.Web.WebView2.Core.dll","/reference:$out\Microsoft.Web.WebView2.WinForms.dll")
-& $csc @args0 /target:exe /main:OfficialSiteTest "/out:$out\dispatcher.exe" "$PSScriptRoot\IndependentCpuDesktop.cs" $pin "$PSScriptRoot\test-official-site.cs"
+& $csc @args0 /target:exe /main:OfficialSiteTest "/out:$out\dispatcher.exe" "$PSScriptRoot\StartupCover.cs" "$PSScriptRoot\IndependentCpuDesktop.cs" $pin "$PSScriptRoot\test-official-site.cs"
 if($LASTEXITCODE){throw 'Dispatcher compilation failed'}
 & "$out\dispatcher.exe"
 if($LASTEXITCODE){throw 'Native dispatcher rejected its test vectors'}
 if($Click) {
-  & $csc @args0 /target:winexe /main:OfficialSiteNativeProbe "/out:$out\native-probe.exe" "$PSScriptRoot\IndependentCpuDesktop.cs" $pin "$PSScriptRoot\test-official-site-native.cs"
+  & $csc @args0 /target:winexe /main:OfficialSiteNativeProbe "/out:$out\native-probe.exe" "$PSScriptRoot\StartupCover.cs" "$PSScriptRoot\IndependentCpuDesktop.cs" $pin "$PSScriptRoot\test-official-site-native.cs"
   if($LASTEXITCODE){throw 'WebView2 probe compilation failed'}
   node --import tsx scripts/smoke-official-site-native.mjs
   if($LASTEXITCODE){throw 'Native handoff failed'}
