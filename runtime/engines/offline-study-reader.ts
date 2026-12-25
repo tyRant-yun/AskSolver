@@ -53,7 +53,9 @@ export function readStudyConfig(file: string) {
 }
 
 export class OfflineReaderDeadline extends Error {
-  constructor() { super("Offline reader deadline exceeded"); }
+  constructor() {
+    super("Offline reader deadline exceeded");
+  }
 }
 
 export class StudyReader {
@@ -75,10 +77,17 @@ export class StudyReader {
       | Settings
       | { python: string; evaluationRoot: string; compact?: true },
     readonly entry: Entry,
-    private readonly deadlineMs=30_000,
+    private readonly deadlineMs = 30_000,
+    private readonly protocol:
+      | "study"
+      | "lazy-strategy"
+      | "lazy-metrics" = "study",
   ) {
-    if(!Number.isInteger(deadlineMs)||deadlineMs<1 || deadlineMs>600_000)throw Error("Invalid offline reader deadline");
+    if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 600_000)
+      throw Error("Invalid offline reader deadline");
     this.original = stamp(entry.archive);
+    if (protocol !== "study" && "viewer" in config)
+      throw Error("Lazy policy requires a pinned native host");
     if (
       "viewer" in config &&
       (!config.viewer.endsWith(".pyz") ||
@@ -98,16 +107,24 @@ export class StudyReader {
           ? [config.viewer]
           : [
               "-c",
-              "import sys;sys.path.insert(0,sys.argv.pop(1));from study.view import main;raise SystemExit(main())",
+              protocol === "study"
+                ? "import sys;sys.path.insert(0,sys.argv.pop(1));from study.view import main;raise SystemExit(main())"
+                : "import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_view import main;raise SystemExit(main())",
               config.evaluationRoot,
             ]),
         entry.archive,
         entry.manifestSha256,
-        "serve",
+        protocol === "study"
+          ? "serve"
+          : protocol === "lazy-strategy"
+            ? "strategy"
+            : "metrics",
       ],
       { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
     );
-    this.child.stderr.on("data",(chunk:Buffer)=>{this.stderrTail=(this.stderrTail+chunk.toString()).slice(-2048)});
+    this.child.stderr.on("data", (chunk: Buffer) => {
+      this.stderrTail = (this.stderrTail + chunk.toString()).slice(-2048);
+    });
     this.exited = new Promise<void>((resolve) =>
       this.child.once("close", () => {
         this.invalidate();
@@ -123,9 +140,21 @@ export class StudyReader {
   }
 
   async start() {
-    z.object({ ready: z.literal(true) })
-      .strict()
-      .parse(await this.receive());
+    const raw = await this.receive();
+    if (this.protocol === "study")
+      z.object({ ready: z.literal(true) })
+        .strict()
+        .parse(raw);
+    else
+      z.object({
+        ready: z.literal(true),
+        profile: z.literal("fixed-policy-lazy/1"),
+        mode: z.literal(
+          this.protocol === "lazy-strategy" ? "strategy" : "metrics",
+        ),
+      })
+        .strict()
+        .parse(raw);
   }
 
   available() {
@@ -150,11 +179,20 @@ export class StudyReader {
         }),
       ]);
       if (line.done || !this.available())
-        throw Error("Offline study unavailable or changed"+(this.stderrTail?": "+this.stderrTail.trim():""));
+        throw Error(
+          "Offline study unavailable or changed" +
+            (this.stderrTail ? ": " + this.stderrTail.trim() : ""),
+        );
       const result: unknown = JSON.parse(line.value);
-      if (!result || typeof result !== "object")throw Error("Offline reader refused request");
-      if("error" in result)throw Error("Offline reader refused request"+
-        (typeof result.error==="string"?": "+result.error.slice(0,512):""));
+      if (!result || typeof result !== "object")
+        throw Error("Offline reader refused request");
+      if ("error" in result)
+        throw Error(
+          "Offline reader refused request" +
+            (typeof result.error === "string"
+              ? ": " + result.error.slice(0, 512)
+              : ""),
+        );
       return result;
     } catch (error) {
       await this.close();
@@ -168,7 +206,7 @@ export class StudyReader {
     schema: z.ZodType<T>,
     request:
       | {
-          op: "node" | "range" | "meta" | "chance";
+          op: "node" | "range" | "meta" | "chance" | "metric-range" | "verify";
           path?: (string | number)[];
           seat?: 0 | 1;
         }
@@ -181,7 +219,8 @@ export class StudyReader {
   ) {
     // Snapshot the full physical path and seat before entering the serial queue.
     const op = request.op;
-    const kind = op === "meta" || op === "contributions" ? undefined : op;
+    const kind =
+      op === "node" || op === "chance" || op === "range" ? op : undefined;
     const line = JSON.stringify(request, Object.keys(request).sort());
     const result = this.pending.then(async () => {
       if (this.closed) throw Error("Offline study closed");
