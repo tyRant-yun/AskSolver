@@ -4,6 +4,7 @@ import type {
   ResearchLatency,
 } from "../../contracts/research-latency.ts";
 import type { Usage } from "./turn-budget.ts";
+import { infraCounters, type InfraCounters } from "./infra-counters.ts";
 
 /** A per-turn monotonic timeline. Only numeric timings, fixed phase labels and public usage. */
 export function turnLatency(clock = () => performance.now()) {
@@ -11,6 +12,7 @@ export function turnLatency(clock = () => performance.now()) {
   const elapsed = () => Math.max(0, Math.round(clock() - start));
   const phases: ResearchLatency["phases"] = [];
   const requests: ResearchLatency["requests"] = [];
+  let infra: InfraCounters = {};
   const pending = new Map<number, (status: LatencyStatus) => void>();
   let spanId = 0,
     callId = 0,
@@ -92,6 +94,12 @@ export function turnLatency(clock = () => performance.now()) {
   return {
     begin,
     beginProvider,
+    // Keep private operational counters separate from the strict v1 public
+    // timeline/notebook. A caller may emit the numeric snapshot to opt-in trace.
+    recordInfra(value: InfraCounters) {
+      infra = { ...infra, ...infraCounters(value) };
+    },
+    infraSnapshot: () => ({ ...infra }),
     snapshot: (failure?: "error" | "cancelled"): ResearchLatency => {
       if (failure) for (const finish of [...pending.values()]) finish(failure);
       return {

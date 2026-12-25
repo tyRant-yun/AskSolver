@@ -10,6 +10,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { randomUUID } from "node:crypto";
+import { infraCounterFields, infraCounters } from "./infra-counters.ts";
 
 export const agentTraceFolder = "agent-dev-traces";
 const traceName = /^turn-[a-f0-9-]{36}-[0-9]{13}-[a-f0-9-]{36}\.jsonl$/;
@@ -295,6 +296,7 @@ const eventFields: Record<string, readonly string[]> = {
     "status",
     "reason",
   ],
+  "infra-summary": infraCounterFields,
   "turn-error": ["round", "status", "errorKind", "error"],
   "turn-end": [
     "status",
@@ -353,6 +355,8 @@ function projectEvent(
   sanitize: ReturnType<typeof traceSanitizer>,
 ): Event | undefined {
   if (!Object.hasOwn(eventFields, value.event)) return;
+  if (value.event === "infra-summary")
+    return { event: "infra-summary", ...infraCounters(value) };
   const result: Event = { event: value.event };
   const scalar = (key: string, x: unknown) =>
     typeof x === "string"
