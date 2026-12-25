@@ -376,7 +376,7 @@ export function researchService(
       }
       case "range.lineage": {
         const query=parse(tool);
-        const equityReady=query.includeValues===true&&await fixedEquityCapability(studies,query.studyId);
+        const equityReady=query.includeValues===true; // per-prefix reader capability is checked after authenticated strategy mount
         return rangeLineage(
           query, read.inspect,
           () => {

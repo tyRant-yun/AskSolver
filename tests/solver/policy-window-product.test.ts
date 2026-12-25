@@ -212,3 +212,31 @@ test("dual-capability host exposes hybrid only on actual complete physical archi
  assert.equal(eq.node.valueStatus,"equity-ready");
  assert.deepEqual(eq.node.ev,[null,null]);
 });
+
+test("fresh authorized managed strategy mounts before explicit independent EQ capability check; unsupported host does not evaluate",{
+ skip:!core||!files||!python,
+},async t=>{
+ const proof=JSON.parse(readFileSync(join(files!,"proof.json"),"utf8")),dir=mkdtempSync(join(tmpdir(),"policy-cold-eq-"));
+ const host={python:python!,evaluationRoot:core!,compact:true as const,policyWindow:true as const,evaluationProtocol:"fixed-policy-hybrid/1" as const};
+ const catalog=managedStudies(dir),archive=join(catalog.library,randomUUID()+".rls");
+ copyFileSync(join(files!,proof.reference.file),archive);
+ const receipt=await verifyPolicyImport(host,{archive,manifestSha256:proof.reference.digest,label:"public cold policy"});
+ catalog.publish(archive,receipt,"public cold policy",proof.reference.digest);
+ const readers=[new OfflineStudies(()=>true),new OfflineStudies(()=>true)];
+ t.after(async()=>{for(const reader of readers)await reader.close();rmSync(dir,{recursive:true,force:true});});
+ const query={studyId:proof.reference.digest,path:[],seat:0,target:{kind:"range"}};
+ for(const [i,studies] of readers.entries()){
+  const availableHost=i===0?host:{...host,evaluationProtocol:undefined};
+  const cpu:Cpu={host:{...availableHost,policyHost:availableHost},threadLimit:1,solveSource:"public-only",policyLockSource:undefined,lockSource:undefined,
+   catalog,busy:()=>false,acquire:()=>assert.fail("no training"),find:catalog.find,request:async()=>assert.fail("no training"),
+   research:async()=>assert.fail("no training"),researchProgress:()=>undefined,cancel:()=>{},cancelDesktop:()=>false,close:async()=>{}};
+  const service=researchService(studies,()=>true,cpu,undefined,join(dir,"knowledge-"+i+".sqlite"));
+  try{
+   assert.equal(await studies.hasFixedPolicyEquity(proof.reference.digest),false);
+   const result=await service.call("range.equity",query,false);
+   assert.equal(result.ok,i===0,JSON.stringify(result));
+   assert.equal(await studies.hasFixedPolicyEquity(proof.reference.digest),i===0);
+   if(!result.ok)assert.match(JSON.stringify(result),/POLICY_EQUITY_UNAVAILABLE/);
+  }finally{await service.close();}
+ }
+});

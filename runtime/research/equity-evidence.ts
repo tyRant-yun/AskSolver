@@ -200,13 +200,9 @@ export async function equityEvidence(
   const q = equityQuery.parse(query);
   guard();
   signal?.throwIfAborted();
-  if (!(await fixedEquityCapability(studies, q.studyId)))
-    throw problem(
-      "POLICY_EQUITY_UNAVAILABLE",
-      "Dedicated reached-equity evaluator is not available; no EV subtree calculation was started.",
-    );
-  guard();
-  signal?.throwIfAborted();
+  // A managed archive may be authorized but not mounted yet. Resolve its
+  // exact strategy node first; this never requests values. The independent
+  // evaluator capability is then checked against the actual mounted reader.
   const base = await inspect(q.studyId, q.path, q.seat, false, false, signal);
   const r = await readReachedEquity(studies, base, q, signal, guard);
   const matches = (combo: string) =>
