@@ -30,7 +30,7 @@ globalThis.fetch=(i:any,init:any)=>{
  if(h!=="127.0.0.1"&&h!=="localhost")throw Error("non-loopback forbidden by independent gate");
  return originalFetch(i,init);
 };
-type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"budget"|"hold"|"good";
+type Fault="length"|"empty"|"401"|"429"|"503"|"socket"|"sse-cut"|"protocol"|"duplicate"|"synth-tool"|"cache-scope"|"budget"|"bad-combo"|"hold"|"good";
 let fault:Fault="good";
 let bodies:any[]=[];
 let held:ServerResponse|undefined;
@@ -43,6 +43,9 @@ const final={choices:[{finish_reason:"stop",message:{content:"当前节点的已
 const provider=createServer(async(req,res)=>{
  let body="";for await(const c of req)body+=c.toString();
  const data=JSON.parse(body);bodies.push(data);const i=bodies.length-1;
+ if(fault==="bad-combo"){
+  send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"bad-combo-"+i,type:"function",function:{name:"combo_inspect",arguments:JSON.stringify({studyId,path,seat,combo:"6h5h"})}}]}}],usage:{completion_tokens:7}});return;
+ }
  if(fault==="budget"){
   const q={studyId,path:i%2===0?path:[1,1,"2h"],seat:i%2};
   send(res,{choices:[{finish_reason:"tool_calls",message:{content:null,tool_calls:[{id:"budget-"+i,type:"function",function:{name:"range_report",arguments:JSON.stringify(q)}}]}}]});return;
@@ -157,6 +160,13 @@ try{
   assert.notEqual(a.state,"complete","provider never supplied a complete answer");
   assert.ok(a.budget.providerRequests<=a.budget.limitRequests);
   assert.ok(a.budget.chargedCompletionUpperBound>0,"missing usage cannot imply zero charged output");
+ });
+ await testCase("F12","bad-combo",(_,a)=>{
+  assert.notEqual(a.state,"complete","repeated invalid query without an answer cannot be complete");
+  assert.ok(bodies.length<=a.budget.limitRequests);
+  const results=bodies.flatMap(b=>b.messages.filter((m:any)=>m.role==="tool").map((m:any)=>JSON.parse(m.content)));
+  assert.ok(results.some(r=>!r.ok),"at least one absent combo must be rejected");
+  assert.ok(results.every(r=>!r.ok),"missing physical combo cannot appear as valid evidence");
  });
  // Actual application control endpoints and streamed attempt IDs.
  for(const explicit of [true,false]){
