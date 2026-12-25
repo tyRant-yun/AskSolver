@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5"
+      "reviewed": "d3d7830221c168f8500e548cf7599d80393da78f"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5"
+      "reviewed": "d3d7830221c168f8500e548cf7599d80393da78f"
     }
   },
   "sharedStudyUses": "resident",
@@ -43,7 +43,7 @@
         "https://github.com/tyRant-yun/AskSolver/pull/136",
         "https://github.com/tyRant-yun/AskSolver-Core/pull/49"
       ],
-      "gap": "Historical PR135 integrated real small-width artifacts for the prior export pipeline. Current fe8c4eb direct native valued writer passed the controlled-frozen host oracle in all three modes, not actual staged Windows GPU/Product routes, driver teardown, wide-tree performance or signed release.",
+      "gap": "Historical PR135 integrated real small-width artifacts for the prior export pipeline. Current d3d7830 direct native valued writer passed the controlled-frozen host oracle in all three modes, including stored source triple and authenticated missing-field rejection, not actual staged Windows GPU/Product routes, driver teardown, wide-tree performance or signed release.",
       "next": "Require the complete storage-six-path gate with actual staged two-backend Product publication/readback and fault/recovery evidence. RLP is explicit/recovery; a strategy-only artifact cannot substitute for valued storage."
     },
     {
@@ -69,7 +69,7 @@
         "https://github.com/tyRant-yun/AskSolver/tree/fcee8fca7a4672c3262399b193b072824769cabe",
         "https://github.com/tyRant-yun/AskSolver-Core/pull/49"
       ],
-      "gap": "Prior public baseline documents the existing CPU storage path. Current fe8c4eb controlled-frozen actual host resume/encoding passed all three valued targets, exact source/strict codec and sampled independent arithmetic. Actual user-facing staged Windows CPU/Product routes and signed artifact are not verified. Strategy-only is explicitly separate.",
+      "gap": "Prior public baseline documents the existing CPU storage path. Current d3d7830 controlled-frozen actual host resume/encoding passed all three valued targets, exact stored source triple/strict codec and sampled independent arithmetic; the prior staged Windows Full attempt was correctly rejected because the immutable manifest omitted physicalPolicySha256. The corrected source passed all three host targets and missing-field negatives; successful staged Windows CPU/Product routes and signed artifact remain unverified. Strategy-only is explicitly separate.",
       "next": "Require complete six-path staged Product/native gate, independent source and failures/cancel/recovery evidence, true final registration and readback; no default unrelated full quality replay."
     },
     {
@@ -465,8 +465,8 @@
   "reviewedStudy": {
     "path": "contracts/solver/resident-worker.json",
     "field": "residentEvaluationSourceSha256",
-    "reviewed": "c23f77cf8595cd7f52ffa9b47cc789aca9fa6b5354e662d7d14fe8981f4289d1",
-    "coreCommit": "fe8c4eb287c741cd26a7ff4d63cab0e66638dec5",
+    "reviewed": "f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce",
+    "coreCommit": "d3d7830221c168f8500e548cf7599d80393da78f",
     "scope": "Exact Git source hash, source-contract and controlled-frozen-host oracle reviewed; actual staged Windows Product delivery not yet verified."
   }
 }

@@ -27,17 +27,25 @@ Only a compatible RLP converted into a receipt-bound Study is available for coac
 
 ## Storage P0 source review (not a release)
 
-The reviewed CPU and resident source pins are `fe8c4eb287c741cd26a7ff4d63cab0e66638dec5`.
+The reviewed CPU and resident source pins are `d3d7830221c168f8500e548cf7599d80393da78f`.
 The shared Study source digest is
-`c23f77cf8595cd7f52ffa9b47cc789aca9fa6b5354e662d7d14fe8981f4289d1`.
+`f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce`.
 The digest was recomputed from the exact Core Git object using the stage source
 selection (107 files). The separate `reviewedStudy` field binds it to the
 resident Core commit and the actual runtime pin; it is not a Core commit ID.
 
-The independent controlled-frozen host oracle at that exact source accepted
+A staged Windows CPU Full attempt against the preceding source was correctly
+rejected: its immutable archive manifest lacked `physicalPolicySha256` even
+though the receipt carried it. Corrected Core binds the actual consumed physical
+policy into the immutable manifest in both Full and reduced valued routes.
+
+The independent controlled-frozen host oracle at that corrected source accepted
 six actual valued storage outputs with complete byte/semantic blocks,
 exhaustive raw/quantized strategy comparison, sampled independent EV/EQ/action
-EV and independently enumerated root best response. It verified root readback
+EV and independently enumerated root best response. It verified all six actual
+archive manifests against their corresponding frozen receipt object, canonical
+receipt digest and consumed physical policy digest; eighteen separately
+authenticated missing-field negative archives were rejected. It verified root readback
 before final publication and retained source on error. Both CPU and GPU
 fixture producers reused one immutable logical policy each; GPU fake pulls
 and CPU synthetic source receipts are **not** native hardware measurements.
