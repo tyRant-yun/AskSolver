@@ -51,3 +51,15 @@ test("hybrid CPU capability requires complete explicit source closure without cl
  assert(!storageTargetCapability.safeParse({...cap,policyEvaluationProtocol:"guessed"}).success);
  assert(storageTargetCapability.safeParse({...cap,policyEvaluationProtocol:undefined,files:cap.files.slice(0,1)}).success);
 });
+
+
+test("recovered CPU receipt only acknowledges the exact strategy, frozen hash and game",async()=>{
+ const {assertRecoveredCpuPolicyTarget}=await import("../../runtime/engines/policy-publication.ts");
+ const game="b".repeat(64),intent=storageIntentForMode("policy"),receipt={analysisProfile:"fixed-policy-lazy/1",gameId:game,
+ frozenSourceSha256:digest,targetIntent:intent};
+ assert.doesNotThrow(()=>assertRecoveredCpuPolicyTarget(receipt,game,digest,intent));
+ for(const invalid of [{...receipt,targetIntent:storageIntentForMode("compact")},{...receipt,analysisProfile:undefined},
+ {...receipt,gameId:digest},{...receipt,frozenSourceSha256:game}])
+  assert.throws(()=>assertRecoveredCpuPolicyTarget(invalid,game,digest,intent),/CPU_FROZEN_PUBLICATION_MISMATCH/);
+ assert.throws(()=>assertRecoveredCpuPolicyTarget(receipt,game,digest,storageIntentForMode("policy",true)),/CPU_FROZEN_PUBLICATION_MISMATCH/);
+});

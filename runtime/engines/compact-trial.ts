@@ -1,5 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
-import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication } from "./policy-publication.ts";
+import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication,assertRecoveredCpuPolicyTarget } from "./policy-publication.ts";
 import { isLazyPolicyArchive, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -652,9 +652,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       // A catalog commit can precede the cleanup marker; only the identical
       // authenticated policy target is evidence of a completed publication.
       if(already){
-        const published=storageTargetIntent.safeParse(already.receipt.targetIntent);
-        if(already.receipt.analysisProfile!=="fixed-policy-lazy/1"||already.receipt.gameId!==retained.source.receipt.gameId||
-           !published.success||JSON.stringify(published.data)!==JSON.stringify(params.targetIntent))fail("CPU_FROZEN_PUBLICATION_MISMATCH");
+        assertRecoveredCpuPolicyTarget(already.receipt,retained.source.receipt.gameId,retained.source.receiptSha256,params.targetIntent);
         storeFrozen({...retained,publishedStudy:already.receipt.manifestSha256});fail("CPU_FROZEN_ALREADY_PUBLISHED");
       }
       if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
