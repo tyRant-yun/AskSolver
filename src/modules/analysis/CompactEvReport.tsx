@@ -1,3 +1,4 @@
+import { formatProbability } from "./probability-display";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import type {
@@ -403,7 +404,7 @@ export function CompactEvReport({
                           <ComboCards combo={row.combo} />
                         </button>
                       </td>
-                      <td>{evPercent(row.ownReachWeight)}</td>
+                      <td>{formatProbability(row.ownReachWeight,{digits:2})}</td>
                       <td>{evBb(row.totalEv)}</td>
                       <td>
                         <EvProbabilityBar values={row.probabilities} />

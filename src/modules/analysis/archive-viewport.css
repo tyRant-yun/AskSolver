@@ -1,0 +1,51 @@
+/* The archived research view owns the remaining viewport. Each panel can
+   scroll independently; do not apply this constraint to library/editor/mobile. */
+.rl-fixed-archive .hu-compact-identity .rl-quality-badge {
+  flex: none;
+  font-size: 11px !important;
+  line-height: 1.15;
+  border: 1px solid var(--study-line) !important;
+  padding: 3px 6px !important;
+  border-radius: 5px !important;
+  white-space: nowrap;
+  color: var(--study-muted) !important;
+  background: var(--study-panel) !important;
+}
+.rl-fixed-archive .hu-compact-identity .rl-quality-badge[data-quality="unmet"] {
+  color: var(--rl-accent,#bd492c) !important;
+}
+@media (min-width: 1000px) and (min-height: 600px) {
+  .riverline-study.riverline-hu-product.hu-compact-mode.rl-fixed-archive {
+    box-sizing: border-box;
+    height: calc(100dvh - var(--archive-top,0px)) !important;
+    min-height: 0 !important;
+    max-height: calc(100dvh - var(--archive-top,0px));
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+    padding-bottom: 8px !important;
+  }
+  .rl-fixed-archive > .study-command-row { flex: none; min-height: 36px; margin-bottom: 5px !important; }
+  .rl-fixed-archive > .study-postflop,
+  .rl-fixed-archive > .study-postflop > div,
+  .rl-fixed-archive .study-content {
+    min-width: 0; min-height: 0; flex: 1;
+    display: flex !important; flex-direction: column;
+    align-items: stretch; gap: 0 !important;
+    overflow: hidden;
+  }
+  .riverline-study.riverline-hu-product.rl-fixed-archive .hu-research-workbench {
+    flex: 1; height: 100% !important; min-height: 0 !important; max-height: 100%;
+    margin-block: 0 !important;
+  }
+  .rl-fixed-archive .hu-research-workbench .hu-center,
+  .rl-fixed-archive .hu-research-workbench .hu-main-matrix,
+  .rl-fixed-archive .hu-research-workbench [data-matrix-role="strategy"] {
+    min-height: 0;
+  }
+  .riverline-study.rl-fixed-archive .hu-research-workbench .hu-right {
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    overscroll-behavior: contain;
+  }
+}

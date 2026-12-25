@@ -1,78 +1,84 @@
-// Offline authoring helper: no network, no production credentials in repository.
-import { createPrivateKey, createPublicKey, sign } from "node:crypto";
+// Private key is consumed through bounded stdin only after production predecessor proof.
 import { readFile, writeFile } from "node:fs/promises";
-import { text } from "node:stream/consumers";
 import { noticeFeed } from "../contracts/notices.ts";
 import {
-  validateNoticeTransition,
   verifyNoticeWire,
-  productionNoticeKeys,
-  productionNoticePublicationEnabled,
+  validateNoticeTransition,
 } from "../runtime/notices.ts";
-
-const [input, output, keyId, previous, extra] = process.argv
-  .slice(2)
-  .filter((x) => x !== "--fixture");
-const fixture = process.argv.includes("--fixture");
-// No real signing until publication can attest the actual deployed predecessor.
-// A local simulation may still exercise the protocol but cannot pass site gate.
+import {
+  observeDeployed,
+  productionPolicy,
+  prepareProductionSource,
+  reviewPublication,
+  signEnvelope,
+} from "./notice-operator.ts";
+const [mode, input, output, keyId, previous, extra] = process.argv.slice(2);
 if (
-  !fixture ||
-  productionNoticePublicationEnabled ||
-  Object.keys(productionNoticeKeys).length ||
-  extra
+  !["--fixture", "--production"].includes(mode) ||
+  !input ||
+  !output ||
+  !keyId ||
+  extra ||
+  (mode === "--production" && previous)
 )
   throw Error(
-    "Announcement production signing is disabled; use --fixture only with disposable test keys.",
+    "Use --fixture input.json output.json key-id [previous.json] OR --production input.json output.json key-id; private PEM stdin",
   );
-if (!input || !output || !keyId)
-  throw Error(
-    "usage: sign-notices.ts --fixture input.json new-output.json key-id [previous-feed.json] < disposable-private-key.pem",
-  );
+if (mode === "--fixture" && productionPolicy.stage !== "disabled")
+  throw Error("Use a separate disabled fixture checkout");
+if (mode === "--production" && productionPolicy.stage === "disabled")
+  throw Error("Production signing has not been provisioned");
 const source = noticeFeed.parse(JSON.parse(await readFile(input, "utf8")));
-const key = createPrivateKey(await text(process.stdin));
-const bytes = Buffer.from(JSON.stringify(source));
-const signature = sign(
-  "RSA-SHA256",
-  Buffer.concat([Buffer.from("asksolver.notice/1\n" + keyId + "\n"), bytes]),
-  key,
-);
-const wire = JSON.stringify({
-  keyId,
-  payload: bytes.toString("base64"),
-  signature: signature.toString("base64"),
-});
-const publicKey = createPublicKey(key);
-if (Object.keys(productionNoticeKeys).length) {
-  if (
-    !Object.hasOwn(productionNoticeKeys, keyId) ||
-    !createPublicKey(productionNoticeKeys[keyId]).equals(publicKey)
-  )
-    throw Error("Notice signing key is not the pinned public key");
+const deployed =
+  mode === "--production" ? await observeDeployed(productionPolicy) : undefined;
+const prepared = deployed
+  ? prepareProductionSource(productionPolicy, deployed, source)
+  : source;
+let size = 0;
+const chunks: Buffer[] = [];
+for await (const c of process.stdin) {
+  const bytes = Buffer.from(c);
+  size += bytes.length;
+  if (size > 32768) throw Error("Private PEM input too large");
+  chunks.push(bytes);
 }
-const keys = {
-  ...productionNoticeKeys,
-  [keyId]: publicKey.export({ type: "spki", format: "pem" }).toString(),
-};
-if (
-  Date.parse(source.validUntil) <= Date.now() ||
-  Date.parse(source.issuedAt) > Date.now() + 600000
-)
-  throw Error("Notice feed is expired or not yet valid");
-verifyNoticeWire(wire, keys);
-if (previous)
-  validateNoticeTransition(
-    verifyNoticeWire(await readFile(previous, "utf8"), keys).feed,
-    source,
-    true,
+const key = Buffer.concat(chunks).toString("utf8");
+const signed = signEnvelope(
+  prepared,
+  keyId,
+  key,
+  deployed ? productionPolicy.keys : undefined,
+);
+let review: unknown;
+if (deployed)
+  review = reviewPublication(
+    productionPolicy,
+    deployed,
+    signed.wire,
+    "prepare",
   );
-else if (source.generation !== 1)
-  throw Error("A verified preceding feed is required after generation 1.");
-await writeFile(output, wire, { flag: "wx" });
+else {
+  if (
+    Date.parse(source.validUntil) <= Date.now() ||
+    Date.parse(source.issuedAt) > Date.now() + 600000
+  )
+    throw Error("Notice feed is expired or not yet valid");
+  if (previous)
+    validateNoticeTransition(
+      verifyNoticeWire(await readFile(previous, "utf8"), signed.publicKeys)
+        .feed,
+      source,
+      true,
+    );
+  else if (source.generation !== 1)
+    throw Error("Verified preceding feed required after generation 1");
+}
+await writeFile(output, signed.wire, { flag: "wx" });
 console.log(
   JSON.stringify({
     generation: source.generation,
-    bytes: Buffer.byteLength(wire),
+    bytes: Buffer.byteLength(signed.wire),
     keyId,
+    review,
   }),
 );

@@ -2,6 +2,8 @@
 #rl-research-assistant .rl-chat-reasoning {
   display: inline-flex;
   flex: none;
+  margin: 0;
+  padding: 0;
   align-items: center;
   gap: 4px;
   min-width: 0;
@@ -39,48 +41,27 @@
   clip-path: inset(50%);
   white-space: nowrap;
 }
-@container assistant (max-width: 540px) {
-  #rl-research-assistant .rl-tutor-compose .rl-send {
-    display: grid;
-    grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
-    gap: 5px;
-  }
-  #rl-research-assistant .rl-send > span.rl-tutor-muted {
-    grid-column: 1 / -1;
-    grid-row: 2;
-    font-size: 10px;
-  }
-  #rl-research-assistant .rl-send .rl-chat-reasoning {
-    grid-column: 3;
-    grid-row: 1;
-    justify-self: end;
-  }
-  #rl-research-assistant .rl-send .rl-chat-reasoning select {
-    width: auto;
-    max-width: none;
-    flex: 1 1 auto;
-  }
-  #rl-research-assistant .rl-send > button:last-child {
-    grid-column: 4;
-    grid-row: 1;
-  }
+#rl-research-assistant .rl-send .rl-chat-reasoning {
+  flex: 0 1 auto;
+  max-width: min(200px, 46%);
+  gap: 3px;
 }
-@container assistant (max-width: 470px) {
-  #rl-research-assistant .rl-tutor-compose .rl-send {
-    grid-template-columns: max-content max-content minmax(0, 1fr) max-content;
-  }
-  #rl-research-assistant .rl-send > span.rl-tutor-muted {
-    grid-column: 1 / 3;
-    grid-row: 2;
-  }
-  #rl-research-assistant .rl-send .rl-chat-reasoning {
-    grid-column: 3 / 5;
-    grid-row: 2;
-  }
+#rl-research-assistant .rl-send .rl-chat-reasoning > span:first-child {
+  flex: none;
 }
-
-@container assistant (max-width: 540px) {
-  #rl-research-assistant .rl-send .rl-composer-model {
-    display: none;
+#rl-research-assistant .rl-send .rl-chat-reasoning select {
+  width: auto;
+  max-width: 100%;
+  flex: 1 1 auto;
+  min-width: 54px;
+  text-overflow: ellipsis;
+}
+@container assistant (max-width: 390px) {
+  #rl-research-assistant .rl-send .rl-chat-reasoning > span:first-child {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
   }
 }

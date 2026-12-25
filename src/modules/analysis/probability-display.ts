@@ -44,3 +44,9 @@ export function formatProbability(p:number|null|undefined,options:{unit?:Probabi
 export function rawProbability(p:number|null|undefined,unit:ProbabilityUnit=getProbabilityUnit()){
   return finite(p)?`${String(p*(unit==="‰"?1000:100))}${unit} (p=${String(p)})`:"—";
 }
+
+// Strategy action frequencies and equity are conditional percentages. The
+// global selector applies only to reach, mass, and range composition.
+export function formatStrategyProbability(p:number|null|undefined,options:{locale?:ProductLocale;digits?:number;allowAboveOne?:boolean}={}){
+  return formatProbability(p,{...options,unit:"%"});
+}

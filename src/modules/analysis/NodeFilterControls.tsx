@@ -1,3 +1,5 @@
+import {strategyShareEmphasis,strategyReachPaint,type ReachPresentation} from "./effective-reach";
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
@@ -28,7 +30,7 @@ const kindLabel = "牌力类型";
 const fineEqIds = new Set<string>(fisherFineEquityBuckets.map(v=>v.id).filter(id=>id!=="all" && id!=="0-30" && id!=="30-50"));
 const highCardLabels = new Set<string>(["A高","K高"]);
 export function NodeFilterControls({
-  value,onChange,actions,variant="default",showDraws=true,board,rows,
+  value,onChange,actions,variant="default",showDraws=true,board,rows,reachPresentation,
   equityStatus,requestEquity,
 }: {
   value: NodeFilters;
@@ -38,9 +40,11 @@ export function NodeFilterControls({
   showDraws?: boolean;
   board?: string[];
   rows?: SourceRow[];
+  reachPresentation?:ReachPresentation;
   equityStatus?: "unavailable" | "idle" | "loading" | "ready" | "error";
   requestEquity?: ()=>void;
 }) {
+  const raw=useRawConditionalFrequencies();
   const [normalized,setNormalized]=useState(false);
   const [fine,setFine]=useState(()=>fineEqIds.has(value.equity));
     const facts=useMemo<Fact[]>(()=>rows?.map(row=>({row,type: board ? classifyCombo(row.combo,board) : null}))??[],[rows,board]);
@@ -56,8 +60,10 @@ export function NodeFilterControls({
     if (!rows) return <button key={rawLabel} type="button" aria-label={type+" "+label} aria-pressed={selected} onClick={apply}>{label}</button>;
     const data=filterPreview(facts.filter(matches).map(f=>f.row),total,actions.length);
     const percent=data.share===null?null:formatProbability(data.share,{digits:1});
-    const summary=actionOrder.flatMap(({action,index})=>data.mix ? [actionLabel(action, undefined, getProductLocale())+" "+formatProbability(data.mix[index],{digits:1})] : []);
-    return <button key={rawLabel} type="button" className="hu-filter-row" aria-label={type+" "+label}
+    const emphasis=strategyShareEmphasis(data.share,reachPresentation?.verified===true,raw);
+    const distribution=projectConditionalFrequency(data.mix,actions.length,raw);
+    const summary=actionOrder.flatMap(({action,index})=>data.mix ? [actionLabel(action, undefined, getProductLocale())+" "+conditionalFrequencyLabel(distribution,index)] : []);
+    return <button key={rawLabel} type="button" className="hu-filter-row" data-reach-emphasis={emphasis} aria-label={type+" "+label}
       aria-pressed={selected} onClick={apply} title={[label,
         percent===null?studyText("rangeShareUnavailable"):studyText("currentNodeRangeShare")+percent,
         ...summary].join(" · ")}>
@@ -66,7 +72,7 @@ export function NodeFilterControls({
         <i data-filter-bar-width={filterPreviewWidth(data.share,normalized)}
           style={{width: 100*filterPreviewWidth(data.share,normalized)+"%"}}>
           {data.mix && actionOrder.map(({action,index})=><i key={action}
-            style={{width:100*data.mix![index]+"%",background:actionColor(action,actions)}}/>)}
+            style={{width:100*(distribution.values[index]??0)+"%",background:strategyReachPaint(actionColor(action,actions),emphasis)}}/>)}
         </i>
       </i>
     </button>;

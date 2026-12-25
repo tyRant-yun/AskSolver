@@ -18,6 +18,7 @@ export type ReasoningSelection = {
   provider: "openai" | "deepseek" | "compatible";
   model: string;
   reasoning?: ReasoningEffort;
+  maxOutputTokens?: number;
 };
 
 const deepseekModels = new Set([
@@ -117,6 +118,19 @@ export function isDeepSeekThinking(config: ReasoningSelection) {
   );
 }
 
+/** Local admissible choices, not the provider's maximum model output. Exact
+ * known model/provider tuples only; compatible gateways need not support high caps.
+ * See OpenAI reasoning guide/model pages and DeepSeek official pricing/model table. */
+export function outputTokenChoices(config: ReasoningSelection): readonly number[] {
+  const model = config.model.trim();
+  const known = config.provider === "deepseek" && deepseekModels.has(model) ||
+    config.provider === "openai" && reasoningTransport(config) === "responses" && Object.hasOwn(openaiModels, model);
+  return known ? [2048, 4096, 8192, 16384, 24576] : [2048, 4096, 8192];
+}
+export function outputTokensValid(config: ReasoningSelection) {
+  return config.maxOutputTokens === undefined || outputTokenChoices(config).includes(config.maxOutputTokens);
+}
+
 export function reasoningBudget(config: ReasoningSelection, probe = false) {
   const enabled =
     isDeepSeekThinking(config) ||
@@ -133,11 +147,11 @@ export function reasoningBudget(config: ReasoningSelection, probe = false) {
           ? 2048
           : 1024
         : 128
-      : max
+      : config.maxOutputTokens ?? (max
         ? 24576
         : deep
           ? 16384
-          : 8192,
+          : 8192),
     requestMs: probe
       ? enabled
         ? 60000

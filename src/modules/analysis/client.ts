@@ -11,6 +11,7 @@ export type Connection = {
   residentDcfr?: boolean;
   residentDirectFull?: boolean;
   residentReducedSave?: boolean;
+  residentStorageTargets?: readonly import("../../../contracts/solver/storage-target").StorageProfile[];
   residentIssue?: "python" | "driver";
   agentDevTrace?: boolean;
   apiBase?: string;

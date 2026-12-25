@@ -170,9 +170,12 @@ export function activityLabel(activity: ResearchActivity) {
     case "local":
       return operationLabels()[activity.operation] ?? aiUi("正在读取本机研究");
     case "model":
-      return aiUi("模型正在分析与生成回答");
-    case "synthesis":
-      return aiUi("模型正在综合已核实证据");
+    case "synthesis": {
+      const label=activity.progress==="public-text"?aiUi("正在接收回答正文"):
+        activity.progress==="receiving"?aiUi("服务商已响应，等待可见回答"):
+        activity.phase==="synthesis"?aiUi("模型正在综合已核实证据"):aiUi("模型正在分析与生成回答");
+      return activity.request===undefined?label:`${label} · ${aiUi("模型请求")} ${activity.request}`;
+    }
     case "verifying":
       return aiUi("正在核对并整理结果");
   }

@@ -1,13 +1,15 @@
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, readdirSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { basename, isAbsolute, join, resolve } from "node:path";
 import {
   residentWorkerSource,
   mainlineWorkerSource,
-  riverBinary16Storage,
+  riverBinary16Storage, nativeStorageModules, storageTargetProtocol,
 } from "../contracts/solver/resident-worker-pin.ts";
 import type { residentApi } from "./engines/resident-flop.ts";
+import type { StorageTargetCapability } from "../contracts/solver/storage-target.ts";
+import { assertStorageCapability } from "./engines/storage-target-binding.ts";
 export type ResidentPin = {
   sourceCommit: string;
   manifestSha256: string;
@@ -123,6 +125,30 @@ export function desktopResident(
     if (bytes.length !== f.bytes || hash(bytes) !== f.sha256)
       throw Error("CUDA_FILE_MISMATCH");
   }
+  let storageTargets: StorageTargetCapability | undefined;
+  if (mainline && storageTargetProtocol === "asksolver-storage-target/1") {
+    // The native annex must not alter the historical/default worker identity.
+    const annex = nativeStorageModules.map((n) => "cuda/worker/" + n + ".py");
+    const inventory = info.files as {file:string; bytes:number; sha256:string}[];
+    if(annex.some(n=>!inventory.some(f=>f.file===n))) throw Error("CUDA_NATIVE_ANNEX_MISSING");
+    const nativeHash = createHash("sha256");
+    for (const f of [...inventory].sort((a,b)=>a.file<b.file?-1:a.file>b.file?1:0)) {
+      if(f.file==="cuda/worker/native.cpp"||f.file==="target/resident/resident.sha256")continue;
+      if(!/^[a-f0-9]{64}$/.test(f.sha256))throw Error("CUDA_NATIVE_ANNEX_INVALID");
+      nativeHash.update(basename(f.file)+"\0").update(Buffer.from(f.sha256,"hex"));
+    }
+    storageTargets=assertStorageCapability(root,info.storageTargets,pin.sourceCommit,[
+      "gpu/cuda/worker/worker.py","gpu/cuda/worker/packed_native.py","gpu/target/resident/resident.dll",
+      "study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py",
+      "study-runtime/study/storage_target.py","study-runtime/study/parallel_full.py",
+      "study-runtime/study/archive.py","study-runtime/study/stream_eval.py","study-runtime/study/stream_eval.cpp",
+    ],nativeHash.digest("hex"));
+    if(JSON.stringify(storageTargets.profiles)!==JSON.stringify([
+      "s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1"
+    ]))throw Error("CUDA_STORAGE_PROFILE_MISMATCH");
+  } else if(info.storageTargets!==undefined) {
+    throw Error("CUDA_STORAGE_CAPABILITY_NOT_PINNED");
+  }
   if (
     !["nvcuda.dll", "nvml.dll"].every((file) => existsSync(join(system, file)))
   )
@@ -134,6 +160,7 @@ export function desktopResident(
           python,
           worker: join(base, "cuda/worker/worker.py"),
           buildSha256: pin.buildSha256,
+          ...(storageTargets ? {storageTargets} : {}),
           ...(mainline
             ? { sourceCommit: mainlineWorkerSource }
             : { riverBinary16: true as const }),

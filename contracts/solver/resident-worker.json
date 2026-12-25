@@ -1,4 +1,5 @@
 {
-  "mainlineWorkerSource": "de712efa690186c597960b72b5c96f7409a2d048",
-  "residentEvaluationSourceSha256": "c022de34bf85de1af57dd3dfc979f91aafaf02d118a2e8edfb4dcdb7fde0de03"
+  "mainlineWorkerSource": "d3d7830221c168f8500e548cf7599d80393da78f",
+  "residentEvaluationSourceSha256": "f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce",
+  "storageTargetProtocol": "asksolver-storage-target/1"
 }

@@ -152,8 +152,13 @@ try {
         .getByText("Complete tree", { exact: true })
         .waitFor({ timeout: 20000 });
       const quality = page.locator(".rl-archive-quality");
-      if (kind === "met-fixture") assert.equal(await quality.count(), 0);
+      const badge=page.locator(".rl-quality-badge");
+      if (kind === "met-fixture") assert.equal(await badge.count(), 0);
       else {
+        await badge.waitFor({ timeout: 20000 });
+        assert.equal(await badge.getAttribute("data-quality"), kind);
+        assert.equal(await quality.count(),0);
+        await badge.click();
         await quality.waitFor({ timeout: 20000 });
         assert.equal(await quality.getAttribute("data-quality"), kind);
         const label = await quality.innerText();

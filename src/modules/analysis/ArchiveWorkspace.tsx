@@ -2,7 +2,8 @@ import { formatStudyText, studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import { trial } from "./compact-api";
 import { TrialLibrary } from "./StudyFiles";
-import { useState } from "react";
+import { useState, useRef, useLayoutEffect } from "react";
+import "./archive-viewport.css";
 import { useProductAppearance } from "../../app/product-appearance";
 import s from "./RealAnalysisPage.module.css";
 import { OfflineTurnWorkbenchSource } from "./OfflineTurnWorkbenchSource";
@@ -24,6 +25,20 @@ export function ArchiveWorkspace({
 }: React.ComponentProps<typeof OfflineTurnWorkbenchSource> & {
   workspaceKey: string;
 }) {
+  const viewport=useRef<HTMLElement>(null);
+  useLayoutEffect(()=>{
+    const el=viewport.current;if(!el)return;
+    const update=()=>{
+      // The app can have a real header above this workspace. Constrain the
+      // actual available viewport, not an assumed static header height.
+      const top=Math.max(0,Math.round(el.getBoundingClientRect().top+window.scrollY));
+      const value=top+"px";
+      if(el.style.getPropertyValue("--archive-top")!==value)el.style.setProperty("--archive-top",value);
+    };
+    update();window.addEventListener("resize",update);
+    const observer=new ResizeObserver(update);if(el.parentElement)observer.observe(el.parentElement);
+    return ()=>{observer.disconnect();window.removeEventListener("resize",update);};
+  },[]);
   const { locale } = useProductLocale();
   const { coral, night } = useProductAppearance();
   const [theme, change] = useStudyPreference(
@@ -38,10 +53,11 @@ export function ArchiveWorkspace({
   );
   return (
     <main
+      ref={viewport}
       aria-label={formatStudyText(locale, "localOfflineStudyLibrary")}
       className={
         s.page +
-        " riverline-study riverline-hu-product hu-compact-mode rl-study-reader"
+        " riverline-study riverline-hu-product hu-compact-mode rl-study-reader rl-fixed-archive"
       }
       data-hu-skin={coral ? "coral" : skin}
       data-hu-visual={coral ? (night ? "matte" : "day") : theme}

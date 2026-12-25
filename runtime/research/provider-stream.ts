@@ -4,7 +4,8 @@ import { z } from "zod";
 // transport. Only public assistant content can enter the preview callback.
 const maxWireBytes = 8 * 1024 * 1024;
 const maxFrameBytes = 1024 * 1024;
-const maxText = 16000;
+// Bounded raw answer; the application separately labels its 16k-character display limit.
+export const maxProviderPublicText = 96000;
 const maxReasoning = 245000;
 
 export class ProviderStreamError extends Error {
@@ -91,7 +92,7 @@ export async function readProviderStream(
   let content = "";
   function appendText(delta: string) {
     content += delta;
-    if (content.length > maxText) throw new ProviderStreamError();
+    if (content.length > maxProviderPublicText) throw new ProviderStreamError();
     onText?.(content);
   }
   if (protocol === "responses") {

@@ -1,11 +1,11 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { classifyEffectiveReach, localStrategyResidual, formatJointShare, formatAbsoluteJointReach } from "../../src/modules/analysis/effective-reach.ts";
+import { classifyEffectiveReach, localStrategyResidual, formatJointShare, formatAbsoluteJointReach, strategyReachEmphasis, strategyShareEmphasis, strategyReachPaint } from "../../src/modules/analysis/effective-reach.ts";
 import type { ResultRow } from "../../src/modules/analysis/ResultViews.tsx";
 const row=(combo:string,p:number|null,extra:Partial<ResultRow>={}):ResultRow=>({combo,hand:"54s",conditionalProbability:p,compatibleMass:p===null?undefined:p*10,ownReachWeight:p??undefined,allocation:[.5,.5],actionEvBb:[0,-60],evBb:-30,equity:0,availability:"available",...extra});
 const id=(c:string)=>c.slice(0,2)<c.slice(2)?c:c.slice(2)+c.slice(0,2);
 test("strict positive threshold, physical availability and node warning are separate",()=>{
- const tiny=row("4c5c",1e-8),boundary=row("4d5d",1e-6),low=row("4h5h",1e-4),full=row("4s5s",1-1e-8-1e-6-1e-4);
+ const tiny=row("4c5c",1e-8),boundary=row("4d5d",1e-5),low=row("4h5h",1e-4),full=row("4s5s",1-1e-8-1e-5-1e-4);
  const zero=row("2c3c",0,{availability:"unreachable"}),blocked=row("Ah2s",null,{availability:"dead"});
  const rows=[tiny,boundary,low,full,zero,blocked];const raw=JSON.stringify(rows);const result=classifyEffectiveReach(rows,3e-7);
  assert.equal(result.verified,true);assert.equal(result.rareNode,true);
@@ -35,4 +35,40 @@ test("local residual uses original values, not rounded or normalized strategy; u
 });
 test("precise joint share display uses permille, absolute node reach shares the permille unit but has a distinct denominator, positive is never rendered as zero",()=>{
  for(const locale of ["zh-CN","en"] as const){assert.equal(formatJointShare(.0155545673035,locale,"‰"),"15.55‰");assert.equal(formatJointShare(2.05696819355e-6,locale,"‰"),"0.00206‰");assert.equal(formatJointShare(1.901976e-8,locale,"‰"),"0.000019‰");assert.equal(formatJointShare(0,locale,"‰"),"0‰");assert.equal(formatJointShare(null,locale,"‰"),"—");assert.equal(formatJointShare(-1,locale,"‰"),"—");assert.match(formatJointShare(1e-300,locale,"‰"),/E-297‰$/);assert.equal(formatAbsoluteJointReach(3.040909775e-7,locale,"‰"),"0.000304‰");assert.equal(formatAbsoluteJointReach(0,locale,"‰"),"0‰");assert.notEqual(formatJointShare(0.000999999,locale,"‰"),"0‰");assert.equal(formatJointShare(.0155545673,locale,"%"),"1.555%");assert.equal(formatAbsoluteJointReach(3.040909775e-7,locale,"%"),"0.0000304%");}
+});
+
+test("screenshot AKs shares classify with relaxed hard threshold and cumulative cap; low reach remains separate",()=>{
+ const values=[.00000289,.00000321,.00000298,.01346,.00005];
+ const cards=["AsKs","AhKh","AcKc","AdKd","JsTs"];
+ const rows=cards.map((c,i)=>row(c,values[i]));rows.push(row("QhQs",1-values.reduce((a,b)=>a+b,0)));
+ const raw=JSON.stringify(rows),r=classifyEffectiveReach(rows);
+ assert(r.verified);assert.equal(r.hiddenCount,3);assert(Math.abs(r.hiddenMass-0.00000908)<1e-12);
+ for(const c of cards.slice(0,3))assert.equal(strategyReachEmphasis(r.rows.get(id(c))?.status),"muted");
+ assert.equal(strategyReachEmphasis(r.rows.get(id(cards[3]))?.status),"normal");
+ assert.equal(strategyReachEmphasis(r.rows.get(id(cards[4]))?.status),"low");
+ assert.equal(strategyReachEmphasis(r.rows.get(id(cards[4]))?.status,true),"normal");
+ assert.equal(strategyShareEmphasis(.00005,false),"normal");
+ assert.match(strategyReachPaint("#62d396","low"),/color-mix/);
+ assert.equal(strategyReachPaint("#62d396","normal"),"#62d396");
+ assert.equal(JSON.stringify(rows),raw);
+});
+
+
+test("hard threshold headroom exhausted: exact screenshot suits stay low and inspectable; meaningful class member remains normal",()=>{
+ const ids=["AsKs","AhKh","AcKc","AdKd"],values=[.00000289,.00000321,.00000298,.01346];
+ const deck='23456789TJQ'.split('').flatMap(r=>'cdhs'.split('').map(s=>r+s));
+ const filler=deck.flatMap((c,i)=>deck.slice(i+1).map(d=>c+d)).slice(0,40).map(c=>row(c,.0000028));
+ const rows=[...filler,...ids.map((c,i)=>row(c,values[i]))];
+ rows.push(row("AhAd",1-rows.reduce((sum,r)=>sum+r.conditionalProbability!,0)));
+ const raw=JSON.stringify(rows);const r=classifyEffectiveReach(rows);
+ assert(r.verified);assert.equal(r.hiddenCount,35);assert(Math.abs(r.hiddenMass-.000098)<1e-12);
+ for(const c of ids.slice(0,3)){
+  const status=r.rows.get(id(c))?.status;assert.equal(status,"low-reach");
+  assert.equal(strategyReachEmphasis(status),"low");assert.equal(strategyReachEmphasis(status,true),"normal");
+ }
+ assert.equal(r.rows.get(id(ids[3]))?.status,"normal");
+ assert.equal(strategyShareEmphasis(values.reduce((a,b)=>a+b,0),true),"normal");
+ assert.equal(strategyShareEmphasis(values[0]+values[1],true),"low");
+ assert.equal(classifyEffectiveReach(rows.slice(0,-1)).verified,false);
+ assert.equal(JSON.stringify(rows),raw);
 });

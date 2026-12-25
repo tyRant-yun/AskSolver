@@ -1013,7 +1013,8 @@ browserTest("CPU progress is bound to its own job even when an unrelated late re
     const q=JSON.parse(route.request().postData()??"{}");
     let response: unknown;
     if(q.action==="list") response={entries:[],threads:1,home:"fixture",cap:1,revision:"fixture"};
-    else if(q.action==="plan") response={stage:"planned",id:idA,plan:{nodes:17,ram:1,room:2,estimate:1,disk:1,blocked:[]}};
+    else if(q.action==="capabilities") response={threads:1,storageTargets:["s3-valued-compact/1"]};
+    else if(q.action==="plan") response={stage:"planned",id:idA,plan:{nodes:17,ram:1,room:2,estimate:1,disk:1,blocked:[],targetIntent:q.targetIntent}};
     else if(q.action==="run"){
       running=true;
       response={stage:"running",id:idA,name:"A"};
@@ -1136,7 +1137,7 @@ browserTest(
       });
       await page.getByRole("button", { name: "停止等待", exact: true }).click();
       await expect(
-        page.getByText("已停止等待。", { exact: true }),
+        page.getByRole("status").filter({hasText:/^已取消本轮。$/}),
       ).toBeVisible();
       await expect(status).toHaveCount(0);
 
@@ -1250,7 +1251,7 @@ browserTest(
       await page.getByRole("button", { name: "停止等待", exact: true }).click();
       await expect(draft).toHaveCount(0);
       await expect(
-        page.getByText("已停止等待。", { exact: true }),
+        page.getByRole("status").filter({hasText:/^已取消本轮。$/}),
       ).toBeVisible();
       release?.();
       await expect(page.getByText(first + suffix, { exact: true })).toHaveCount(
@@ -1758,7 +1759,7 @@ browserTest(
         new URL(request.url()).pathname === "/api/research/agent"
       ) {
         const body = request.postDataJSON();
-        if (body.question) markers.push(body.fixedReasoning);
+        if (body.action === "start-turn" && body.request.question) markers.push(body.request.fixedReasoning);
       }
     });
     const provider = createServer(async (req, res) => {
@@ -2116,3 +2117,85 @@ browserTest(
     );
   },
 );
+
+browserTest("fresh storage UI sends direct capability-gated targets and explicit legacy choices", async ({ page }, testInfo) => {
+  browserTest.skip(process.env.VITE_COMPACT_TRIAL !== "1", "Requires compact production build");
+  const profiles=["s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1"];
+  let modern=true;
+  const gpu: Record<string,unknown>[]=[],cpu:Record<string,unknown>[]=[];
+  const reply=(route:import("@playwright/test").Route,body:unknown)=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(body)});
+  await page.route("**/api/analysis/session",async route=>{
+    const session=await (await route.fetch()).json();
+    return reply(route,{...session,
+    residentFlop:true,residentDcfr:true,residentDirectFull:true,residentReducedSave:true,
+    residentStorageTargets:modern?profiles:undefined});});
+  await page.route("**/api/compact",async route=>{
+    const q=JSON.parse(route.request().postData()??"{}");
+    if(q.action==="capabilities")return reply(route,{threads:1,...(modern?{storageTargets:profiles,nativeFreeze:"physical-average-native/1"}:{})});
+    if(q.action==="list")return reply(route,{entries:[],threads:1,home:"fixture",cap:1,revision:"fixture"});
+    if(q.action==="plan"){
+      cpu.push(q);return reply(route,{stage:"planned",id:"fixture-cpu",plan:{nodes:17,ram:1,room:2,estimate:1,disk:1,blocked:[],targetIntent:q.targetIntent,
+        sourceSpoolEncoding:q.nativeExport?"physical-average-native/1":"physical-average/2"}});
+    }
+    if(q.action==="run"){cpu.push(q);return reply(route,{stage:"failed",id:"fixture-cpu",message:"Request captured; solver not invoked."});}
+    return reply(route,{stage:"idle"});
+  });
+  await page.route("**/api/analysis/resident-flop",route=>{
+    const q=JSON.parse(route.request().postData()??"{}");
+    if(q.op==="plan"){
+      gpu.push(q);return reply(route,{supported:true,nodes:17,archiveBytes:1,resources:[],handSharing:false,layoutSavedMiB:0,targetIntent:q.targetIntent});
+    }
+    if(q.op==="solve"){gpu.push(q);return route.fulfill({status:409,contentType:"application/json",body:JSON.stringify({code:"FIXTURE_REQUEST_CAPTURED"})});}
+    return reply(route,[]);
+  });
+  async function openSetup(){
+    await page.goto("/solver/real?new=1");
+    await page.getByLabel("根底池 bb",{exact:true}).fill("10");
+    await page.getByLabel("有效后手 bb",{exact:true}).fill("10");
+    await page.getByLabel("公共牌",{exact:true}).fill("2c 3d 7h");
+    for(const [seat,hand] of [["OOP","AcAd:100"],["IP","KhKd:100"]]){
+      await page.locator(".study-range-switch button").filter({hasText:seat}).click();
+      const raw=page.locator(".study-range-raw:visible");
+      if(!(await raw.locator("textarea").isVisible()))await raw.locator("summary").click();
+      await raw.locator("textarea").fill(hand);
+    }
+    await page.getByRole("tab",{name:"计算",exact:true}).click();
+  }
+  const plan=()=>page.getByRole("button",{name:"预检资源",exact:true});
+  const run=()=>page.getByRole("button",{name:"开始分析并保存",exact:true});
+  const mode=()=>page.getByLabel("GPU 保存方式",{exact:true});
+  await openSetup();
+  const native=page.getByRole("checkbox",{name:"原生宽度落盘（无损）"});
+  await expect(native).toBeChecked();
+  await plan().click();await expect(run()).toBeEnabled();
+  expect(cpu.at(-1)).toMatchObject({action:"plan",nativeExport:true,mode:"compact",targetIntent:{profile:"s3-valued-compact/1",audit:"writer-and-index",qualityAudit:false}});
+  await run().click();await expect.poll(()=>cpu.length).toBe(2);
+  expect(cpu.at(-1)).toMatchObject({action:"run",nativeExport:true,targetIntent:cpu[0].targetIntent});
+  await native.uncheck();await plan().click();await expect(run()).toBeEnabled();
+  expect(cpu.at(-1)?.nativeExport).toBeUndefined();
+  await page.getByRole("button",{name:"GPU",exact:true}).click();
+  await expect(mode()).toHaveValue("full");
+  for(const value of ["full","standard","compact"]){
+    await mode().selectOption(value);await plan().click();await expect(run()).toBeEnabled();
+    expect(gpu.at(-1)).toMatchObject({op:"plan",directFull:false,targetIntent:{profile:`s3-valued-${value}/1`,audit:"writer-and-index",qualityAudit:false}});
+    expect(gpu.at(-1)?.reducedArchive).toBeUndefined();
+  }
+  await page.screenshot({path:testInfo.outputPath("direct-compact-default.png")});
+  await run().click();await expect.poll(()=>gpu.length).toBe(4);
+  expect(gpu.at(-1)).toMatchObject({op:"solve",directFull:false,targetIntent:gpu[2].targetIntent});
+  expect(gpu.at(-1)?.reducedArchive).toBeUndefined();
+  await page.getByRole("checkbox",{name:"使用旧版 RLP 转存（兼容）"}).check();
+  await plan().click();await expect(run()).toBeEnabled();
+  expect(gpu.at(-1)).toMatchObject({op:"plan",reducedArchive:"compact"});expect(gpu.at(-1)?.targetIntent).toBeUndefined();
+  modern=false;
+  await openSetup();
+  await expect(plan()).toBeDisabled();
+  await page.getByRole("checkbox",{name:"使用旧版 CPU 保存（兼容）"}).check();
+  await expect(plan()).toBeEnabled();
+  await plan().click();await expect(run()).toBeEnabled();expect(cpu.at(-1)?.targetIntent).toBeUndefined();
+  await page.getByRole("button",{name:"GPU",exact:true}).click();
+  await expect(mode()).toHaveValue("full");await expect(plan()).toBeDisabled();
+  await mode().selectOption("standard");await expect(plan()).toBeDisabled();
+  await mode().selectOption("rlp");await plan().click();await expect(run()).toBeEnabled();
+  expect(gpu.at(-1)).toMatchObject({op:"plan",directFull:false});expect(gpu.at(-1)?.targetIntent).toBeUndefined();expect(gpu.at(-1)?.reducedArchive).toBeUndefined();
+});

@@ -1,6 +1,7 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
+import { formatProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
-import { formatNodePercent as percent } from "./result-display";
 import { useEffect, useId, useRef } from "react";
 import type { MouseEvent } from "react";
 import { ComboCards } from "../../shared/ui";
@@ -55,6 +56,7 @@ export function ComboFrequencyDialog({
   onClose: () => void;
   onInspect: (combo: string) => void;
 }) {
+  const showRaw=useRawConditionalFrequencies();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const backdropStart = useRef(false);
   const headingId = useId();
@@ -151,6 +153,7 @@ export function ComboFrequencyDialog({
                   boardCards.has(combo.slice(2));
                 const reason = unavailableReason(row, blocked);
                 const available = !reason && row?.availability === "available";
+                const projected=projectConditionalFrequency(row?.allocation,actions.length,showRaw);
                 const hasAllocation =
                   available && actions.length > 0 && row.allocation !== null;
                 return (
@@ -161,7 +164,7 @@ export function ComboFrequencyDialog({
                   >
                     <div className={s.comboHeader}>
                       <ComboCards combo={combo} />
-                      <span className={s.weight}>{studyText("conditionalShare")}<b>{percent(row?.conditionalProbability)}</b>
+                      <span className={s.weight}>{studyText("conditionalShare")}<b>{formatProbability(row?.conditionalProbability,{digits:1})}</b>
                       </span>
                     </div>
                     {reason ? (
@@ -174,8 +177,9 @@ export function ComboFrequencyDialog({
                       </p>
                     ) : (
                       <div className={s.frequencies}>
+                        {projectConditionalFrequency(row.allocation,actions.length).projected&&<button type="button" aria-pressed={showRaw} onClick={()=>setRawConditionalFrequencies(!showRaw)}>{studyText(showRaw?"hideRawEffectiveZero":"showRawEffectiveZero",projectConditionalFrequency(row.allocation,actions.length).muted.size)}</button>}
                         {actions.map((action, index) => {
-                          const value = row.allocation?.[index];
+                          const value = projected.values[index];
                           const valid =
                             typeof value === "number" &&
                             Number.isFinite(value) &&
@@ -186,7 +190,7 @@ export function ComboFrequencyDialog({
                               <span className={s.actionName}>
                                 {actionNames[index] ?? actionLabel(action, undefined, getProductLocale())}
                               </span>
-                              <b>{valid ? percent(value) : "—"}</b>
+                              <b>{valid ? conditionalFrequencyLabel(projected,index) : "—"}</b>
                               <span className={s.track} aria-hidden="true">
                                 {valid && (
                                   <span

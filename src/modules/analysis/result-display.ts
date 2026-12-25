@@ -1,4 +1,4 @@
-import { formatProbability } from "./probability-display";
+import { formatStrategyProbability } from "./probability-display";
 // Rendering only. Do not apply the display threshold to weights, actions or solver inputs.
 type Reading = number | null | undefined;
 
@@ -19,7 +19,7 @@ export function resultEv(value: Reading, digits?: number, unit = "") {
 }
 
 export function resultFrequency(value: Reading, digits?: number) {
-  return formatProbability(value,{digits});
+  return formatStrategyProbability(value,{digits});
 }
 
 export const formatNodePercent = (value: Reading) => resultFrequency(value, 1);

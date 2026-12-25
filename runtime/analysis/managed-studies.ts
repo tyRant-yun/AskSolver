@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
+  readdirSync,
   readFileSync,
   writeFileSync,
   existsSync,
@@ -56,6 +57,37 @@ export function regular(path: string) {
   return s.size;
 }
 
+// Same-job writer proof is bound to the immutable filesystem object. Rename
+// preserves identity/mtime; ctime can legitimately change during rename.
+const publicationIdentity = z.strictObject({dev:z.string(),ino:z.string(),size:z.string(),mtimeNs:z.string()});
+export type PublicationIdentity=z.infer<typeof publicationIdentity>;
+export function archivePublicationIdentity(path:string):PublicationIdentity {
+  const st=lstatSync(path,{bigint:true});
+  if(!st.isFile())throw Error("Archive publication source is not a regular file");
+  return {dev:String(st.dev),ino:String(st.ino),size:String(st.size),mtimeNs:String(st.mtimeNs)};
+}
+function samePublicationIdentity(path:string,expected:PublicationIdentity){
+  return JSON.stringify(archivePublicationIdentity(path))===JSON.stringify(expected);
+}
+// Retained CPU sources count against the library quota.
+export function managedLibraryBytes(library:string){
+  function frozen(path:string,depth:number):number{
+    let total=0;
+    for(const child of readdirSync(path,{withFileTypes:true})){
+      const name=join(path,child.name);
+      if(child.isFile())total+=regular(name);
+      else if(child.isDirectory()&&depth===0&&child.name==="plan")total+=frozen(name,1);
+      else throw Error("Unexpected frozen policy directory entry");
+    }
+    return total;
+  }
+  return readdirSync(library,{withFileTypes:true}).reduce((sum,entry)=>{
+    const path=join(library,entry.name);
+    if(entry.isFile())return sum+regular(path);
+    if(entry.isDirectory()&&/^\.cpu-frozen-[A-Za-z0-9_-]{1,80}$/.test(entry.name))return sum+frozen(path,0);
+    throw Error("Unexpected managed library entry");
+  },0);
+}
 // Both files share the claimed manifest. The incoming file was authenticated
 // by the worker before publication. A size match alone does not authenticate
 // the existing copy; compare in bounded chunks only on duplicate import.
@@ -199,6 +231,7 @@ export function managedStudies(data: string) {
     id: z.string().uuid(),
     receipt: receiptSchema,
     title: name,
+    identity:publicationIdentity.optional(),
   });
   function resumePublication() {
     const row = journal.parse(json(pending));
@@ -206,12 +239,13 @@ export function managedStudies(data: string) {
     const temp = join(library, row.id + ".rls");
     const target = file(key);
     if (existsSync(temp)) {
+      if(row.identity&&!samePublicationIdentity(temp,row.identity))fail("研究档已变化，需重新校验");
       publish(temp, row.receipt, row.title, key);
       rmSync(temp, { force: true });
     } else {
       // The catalog can contain an old row even when the corresponding file
       // is missing. Do not discard the only recovery record in that case.
-      if (regular(target) !== row.receipt.archiveBytes) fail("研究档恢复失败");
+      if (regular(target) !== row.receipt.archiveBytes || (row.identity&&!samePublicationIdentity(target,row.identity))) fail("研究档恢复失败");
       const before = records.get(key);
       if (before && before.receipt.archiveBytes !== row.receipt.archiveBytes) fail("研究档恢复失败");
       if (!before) {
@@ -304,9 +338,11 @@ export function managedStudies(data: string) {
     publish,
     ensureWritable,
     ownsPublication,
-    publishGpu(id: string, raw: unknown, title: string) {
+    publishGpu(id: string, raw: unknown, title: string, expectedIdentity?:PublicationIdentity) {
       ensureWritable();
-      write(pending, journal.parse({ id, receipt: raw, title }));
+      const identity=archivePublicationIdentity(join(library,z.string().uuid().parse(id)+".rls"));
+      if(expectedIdentity&&JSON.stringify(identity)!==JSON.stringify(expectedIdentity))fail("研究档已变化，需重新校验");
+      write(pending, journal.parse({ id, receipt: raw, title, identity }));
       resumePublication();
     },
     manage,

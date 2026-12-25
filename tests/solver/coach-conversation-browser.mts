@@ -624,7 +624,7 @@ try {
       t.unref();
     }),
   ]);
-  await page.locator(".rl-send button").filter({ hasText: /停止/ }).click();
+  await page.locator(".rl-send button[data-composer-mode=stop]").click();
   cancelRelease();
   await rows
     .last()

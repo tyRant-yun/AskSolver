@@ -41,3 +41,15 @@ export function hasVisibleAnswer(text: string | null | undefined): boolean {
     .split(/[。！？\n]+|(?<!\d)\.(?=\s|$)/u)
     .some((sentence) => !meta(sentence.trim()));
 }
+
+// Preserve an explicit notice even when evidence headings or teaching-reference
+// suffixes compete for the existing notebook's public text capacity. This is
+// a local character bound, unrelated to the provider's generated-token budget.
+export const publicAnswerChars=16000;
+export function boundPublicAnswer(text:string, english=false, suffix="") {
+  if(text.length+suffix.length<=publicAnswerChars)return {text:text+suffix,truncated:false};
+  const notice=english?"\n\n[Local display limit reached; the remaining model text was not retained.]":"\n\n[本机文字显示上限已到；未保留剩余模型正文。]";
+  const prefix=(value:string,max:number)=>{let end=Math.max(0,Math.min(max,value.length));const last=value.charCodeAt(end-1);if(last>=0xd800&&last<=0xdbff)end--;return value.slice(0,end);};
+  const tail=prefix(suffix,publicAnswerChars-notice.length);
+  return {text:prefix(text,publicAnswerChars-notice.length-tail.length)+notice+tail,truncated:true};
+}

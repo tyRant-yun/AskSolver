@@ -749,13 +749,17 @@
       border-color: var(--tone);
     }
     & .rl-send {
-      gap: 6px;
+      display: flex;
+      flex-wrap: nowrap;
+      align-items: center;
+      justify-content: flex-start;
+      gap: 5px;
     }
-    & .rl-send button:last-child {
-      min-width: 78px;
-    }
-    & > textarea {
-      height: 58px;
+    & > textarea.rl-composer-input {
+      height: auto;
+      min-height: 38px;
+      max-height: min(140px, 24dvh);
+      overflow-y: auto;
       resize: none;
       background: transparent !important;
       border: 0 !important;
@@ -803,8 +807,9 @@
     & .rl-tutor-compose {
       margin-block: 4px 6px;
       padding-block: 4px;
-      & textarea {
-        height: 36px;
+      & textarea.rl-composer-input {
+        min-height: 32px;
+        max-height: 76px;
         margin-bottom: 2px;
       }
     }
@@ -1356,4 +1361,52 @@
 }
 #rl-research-assistant .rl-coach-action-row [data-node-contribution] {
   font-weight: 600;
+}
+
+
+/* Single-line composer controls: model/settings already have a header control;
+   accessibility labels preserve the actions without duplicate provider text. */
+#rl-research-assistant .rl-send .rl-composer-action,
+#rl-research-assistant .rl-send .rl-composer-submit {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: none;
+  min-width: 30px;
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  border-radius: 8px;
+}
+#rl-research-assistant .rl-send .rl-composer-action[aria-expanded="true"] {
+  background: var(--coach-bg) !important;
+  color: var(--coach-fg) !important;
+  border-color: var(--coach-border) !important;
+}
+#rl-research-assistant .rl-send .rl-composer-submit {
+  margin-inline-start: auto;
+  width: 34px;
+  min-width: 34px;
+  height: 32px;
+}
+#rl-research-assistant .rl-send .rl-composer-submit[data-composer-mode="configure"] {
+  width: auto;
+  max-width: 130px;
+  gap: 4px;
+  padding-inline: 6px;
+  white-space: nowrap;
+  font-size: 11px;
+}
+#rl-research-assistant .rl-composer-submit[data-composer-mode="configure"] span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
+}
+#rl-research-assistant .rl-composer-context-description {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }

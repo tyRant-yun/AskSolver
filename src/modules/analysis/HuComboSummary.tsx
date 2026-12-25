@@ -1,7 +1,8 @@
+import { formatProbability, formatStrategyProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { comboKey } from "./workbench-data";
-import { rawJointShare, type ReachPresentation } from "./effective-reach";
+import { rawJointShare,strategyReachEmphasis,strategyReachPaint,type ReachEmphasis, type ReachPresentation } from "./effective-reach";
 import { resultEv } from "./result-display";
 import { useMemo, useState } from "react";
 import { ComboCards } from "../../shared/ui";
@@ -9,7 +10,6 @@ import type { ActionSizeContext } from "./action-label";
 import type { ResultRow } from "./ResultViews";
 import {
   comboStrategyEntries,
-  formatNodePercent as pct,
 } from "./combo-strategy";
 
 type SortKey = "combo" | "conditionalProbability" | "evBb" | "equity";
@@ -24,30 +24,31 @@ const number = (value: number | null | undefined) =>
 function HuInspectorMix({
   row,
   actions,
-  sizeContext,
+  sizeContext,raw,emphasis="normal",
 }: {
+  raw?:boolean;emphasis?:ReachEmphasis;
   row: ResultRow;
   actions: string[];
   sizeContext?: ActionSizeContext;
 }) {
-  const entries = comboStrategyEntries(row, actions, sizeContext, getProductLocale());
+  const entries = comboStrategyEntries(row, actions, sizeContext, getProductLocale(),raw??false);
   if (!entries.length) return null;
   const text = entries
-    .map(({ label, frequency }) => `${label} ${pct(frequency)}`)
+    .map(({ label, displayLabel }) => `${label} ${displayLabel}`)
     .join(" / ");
   return (
     <>
       <div className="study-mix-labels" aria-hidden="true">
-        {entries.map(({ action, name, color, label, frequency }) => (
+        {entries.map(({ action, name, color, label, displayLabel }) => (
           <div key={action}>
-            <i style={{ background: color }} />
+            <i style={{ background: strategyReachPaint(color,emphasis) }} />
             <span className="mix-action" title={label}>
               {name}
             </span>
             <span className="mix-brief" title={label}>
               {name.replace(/\s*bb$/i, "").replace(studyText("to"), " ")}
             </span>
-            <b>{pct(frequency)}</b>
+            <b>{displayLabel}</b>
           </div>
         ))}
       </div>
@@ -61,7 +62,7 @@ function HuInspectorMix({
           <span
             key={action}
             aria-hidden="true"
-            style={{ background: color, flexGrow: frequency }}
+            style={{ background: strategyReachPaint(color,emphasis), flexGrow: frequency }}
           />
         ))}
       </div>
@@ -150,8 +151,9 @@ export function HuComboSummary({
       <tbody>
         {sorted.map((row) => {
           const status=reachPresentation?.rows.get(comboKey(row.combo))?.status;
-          const muted=status==="effective-zero"&&!showRawReach;
-          return <tr key={row.combo} data-effective-reach={status} data-effective-muted={muted||undefined}>
+          const emphasis=strategyReachEmphasis(status,showRawReach);
+          const muted=emphasis==="muted";
+          return <tr key={row.combo} data-effective-reach={status} data-effective-muted={muted||undefined} data-reach-emphasis={emphasis}>
             <td>
               <button
                 type="button"
@@ -166,7 +168,7 @@ export function HuComboSummary({
                 {muted ? <span className="rl-reach-note">{studyText("effectiveZeroReach")}</span> : <HuInspectorMix
                   row={row}
                   actions={actions}
-                  sizeContext={sizeContext}
+                  sizeContext={sizeContext} raw={showRawReach} emphasis={emphasis}
                 />}
               </td>
             )}
@@ -177,10 +179,10 @@ export function HuComboSummary({
                   : rawJointShare(row.conditionalProbability)
               }
             >
-              {pct(row.conditionalProbability)}
+              {formatProbability(row.conditionalProbability,{digits:1})}
             </td>
             {!preflop && <td>{muted ? "—" : resultEv(row.evBb, 2)}</td>}
-            {!preflop && <td>{muted ? "—" : pct(row.equity)}</td>}
+            {!preflop && <td>{muted ? "—" : formatStrategyProbability(row.equity,{digits:2})}</td>}
           </tr>
         })}
       </tbody>

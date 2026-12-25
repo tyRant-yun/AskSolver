@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import {
   loadFlopMother,
@@ -794,7 +795,7 @@ export function HuCrossFlopReport({
     const label = list
       .map(
         ({ action, value }) =>
-          actionLabel(action, report!.sizeContext) + " " + pct(value),
+          actionLabel(action, report!.sizeContext) + " " + formatStrategyProbability(value,{digits:1}),
       )
       .join(" / ");
     return (
@@ -1180,12 +1181,12 @@ export function HuCrossFlopReport({
                   {report.line && <td>—</td>}
                   {report.actions.map((action, index) => (
                     <td key={action}>
-                      {pct(weighted((row) => row.frequencies[index]))}
+                      {formatStrategyProbability(weighted((row) => row.frequencies[index]),{digits:1})}
                     </td>
                   ))}
                   <td>{bb(weighted((row) => row.ev))}</td>
-                  <td>{pct(weighted((row) => row.eq))}</td>
-                  <td>{pct(flopEqrOverall(rows))}</td>
+                  <td>{formatStrategyProbability(weighted((row) => row.eq),{digits:1})}</td>
+                  <td>{formatStrategyProbability(flopEqrOverall(rows),{digits:1,allowAboveOne:true})}</td>
                 </tr>
                 {rows.map((row) => (
                   <tr key={row.solution.id}>
@@ -1233,11 +1234,11 @@ export function HuCrossFlopReport({
                     </td>
                     {report.line && <td>{pct(row.reach ?? null)}</td>}
                     {report.actions.map((action, index) => (
-                      <td key={action}>{pct(row.frequencies[index])}</td>
+                      <td key={action}>{formatStrategyProbability(row.frequencies[index],{digits:1})}</td>
                     ))}
                     <td>{bb(row.ev)}</td>
-                    <td>{pct(row.eq)}</td>
-                    <td>{pct(rowEqr(row))}</td>
+                    <td>{formatStrategyProbability(row.eq,{digits:1})}</td>
+                    <td>{formatStrategyProbability(rowEqr(row),{digits:1,allowAboveOne:true})}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1267,7 +1268,7 @@ export function HuCrossFlopReport({
                   })}
                   <small>
                     EV {bb(average(items, (item) => item.ev))} · EQ{" "}
-                    {pct(average(items, (item) => item.eq))}
+                    {formatStrategyProbability(average(items, (item) => item.eq),{digits:1})}
                   </small>
                   {activeGroup === name && (
                     <div className="hu-cross-flop-texture-boards">

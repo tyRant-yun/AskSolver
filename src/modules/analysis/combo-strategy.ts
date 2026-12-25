@@ -1,3 +1,4 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel} from "./conditional-frequency-display";
 import type { ProductLocale } from "../../../contracts/product-locale";
 import { actionLabel, type ActionSizeContext } from "./action-label";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
@@ -11,9 +12,11 @@ export function comboStrategyEntries(
   actions: readonly string[],
   sizeContext?: ActionSizeContext,
   locale: ProductLocale = "zh-CN",
+  raw = true,
 ) {
+  const display=projectConditionalFrequency(row.allocation,actions.length,raw);
   return actionDisplayOrder(actions).flatMap(({ action, index }) => {
-    const frequency = row.allocation?.[index];
+    const frequency = display.values[index];
     if (
       frequency == null ||
       !Number.isFinite(frequency) ||
@@ -30,6 +33,8 @@ export function comboStrategyEntries(
         name,
         potSize,
         frequency,
+        originalFrequency:row.allocation?.[index],
+        displayLabel:conditionalFrequencyLabel(display,index),
         color: actionPaint(action, actions),
         evBb: row.actionEvBb?.[index],
       },

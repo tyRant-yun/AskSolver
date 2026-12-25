@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import type { CSSProperties } from "react";
@@ -6,11 +7,10 @@ import type { ActionSizeContext } from "./action-label";
 import {
   comboStrategyEntries,
   formatNodeEv,
-  formatNodePercent,
 } from "./combo-strategy";
 import { comboKey, type handComboDetails } from "./workbench-data";
 import s from "./HuComboCards.module.css";
-import { formatJointShare, rawJointShare, localResidualNoticeBb, type ReachPresentation } from "./effective-reach";
+import { formatJointShare, rawJointShare, localResidualNoticeBb, strategyReachEmphasis,strategyReachPaint, type ReachPresentation } from "./effective-reach";
 
 export function HuComboCards({
   items,
@@ -37,7 +37,8 @@ export function HuComboCards({
     <div className={s.cards} aria-label={studyText("handCombinations")} data-count={items.length}>
       {items.map(({ combo, row, blocked, reachable, reason }) => {
         const status=reachPresentation?.rows.get(comboKey(combo));
-        const hidden=status?.status==="effective-zero"&&!showRawReach;
+        const emphasis=strategyReachEmphasis(status?.status,showRawReach);
+        const hidden=emphasis==="muted";
         const share=formatJointShare(row?.conditionalProbability,getProductLocale());
         const explanation=hidden||status?.status==="effective-zero"?studyText("effectiveZeroExplanation"):
           status?.status==="low-reach"?studyText("lowReachExplanation"):
@@ -46,7 +47,7 @@ export function HuComboCards({
           !hidden&&status?.residualBb!=null&&status.residualBb>localResidualNoticeBb?studyText("localPolicyResidual",formatNodeEv(status.residualBb))+" · "+studyText("localPolicyResidualExplanation"):undefined].filter(Boolean).join(" · ");
         const entries =
           reachable && row && !reason && !hidden
-            ? comboStrategyEntries(row, actions, sizeContext, getProductLocale())
+            ? comboStrategyEntries(row, actions, sizeContext, getProductLocale(),showRawReach)
             : [];
         const content = (
           <>
@@ -77,7 +78,7 @@ export function HuComboCards({
                   </span>
                   {!preflop && !hidden && (
                     <span className={s.equity}>
-                      EQ <b>{formatNodePercent(row?.equity)}</b>
+                      EQ <b>{formatStrategyProbability(row?.equity,{digits:2})}</b>
                     </span>
                   )}
                   {status?.status==="low-reach" && <span className={s.reachLabel}>{studyText("lowReachEvidence")}</span>}
@@ -96,21 +97,21 @@ export function HuComboCards({
                 >
                   {entries
                     .slice(0, 3)
-                    .map(({ action, label, name, frequency, color, evBb }) => (
+                    .map(({ action, label, name, frequency, color, evBb,displayLabel }) => (
                       <span
                         className={s.action}
                         key={action}
                         title={label}
                         style={
                           {
-                            "--combo-action-color": color,
+                            "--combo-action-color": strategyReachPaint(color,emphasis),
                             "--combo-action-fill": `${frequency * 100}%`,
                           } as CSSProperties
                         }
                       >
                         <i aria-hidden="true" />
                         <span className={s.actionName}>{name}</span>
-                        <b>{formatNodePercent(frequency)}</b>
+                        <b>{displayLabel}</b>
                         {hasEv && evBb != null && Number.isFinite(evBb) && (
                           <span className={s.actionEv}>
                             EV {formatNodeEv(evBb)}
@@ -124,8 +125,8 @@ export function HuComboCards({
                   role="img"
                   aria-label={entries
                     .map(
-                      ({ label, frequency }) =>
-                        label + " " + formatNodePercent(frequency),
+                      ({ label, displayLabel }) =>
+                        label + " " + displayLabel,
                     )
                     .join(" / ")}
                 >
@@ -134,7 +135,7 @@ export function HuComboCards({
                       key={action}
                       aria-hidden="true"
                       style={{
-                        background: color,
+                        background: strategyReachPaint(color,emphasis),
                         flexBasis: String(frequency * 100) + "%",
                       }}
                     />
@@ -145,7 +146,7 @@ export function HuComboCards({
                     <span
                       key={action}
                       style={{
-                        background: `color-mix(in srgb, ${color} 22%, transparent)`,
+                        background: `color-mix(in srgb, ${strategyReachPaint(color,emphasis)} 22%, transparent)`,
                         flexBasis: `${frequency * 100}%`,
                       }}
                     />
@@ -160,7 +161,7 @@ export function HuComboCards({
             key={combo}
             data-blocked={blocked}
             data-available={reachable === true}
-            data-effective-reach={status?.status} data-effective-muted={hidden||undefined}
+            data-effective-reach={status?.status} data-effective-muted={hidden||undefined} data-reach-emphasis={emphasis}
           >
             {row && reachable ? (
               <button

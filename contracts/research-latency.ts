@@ -75,7 +75,7 @@ export const researchLatency = z.strictObject({
   elapsedMs: ms,
   // Spans can be nested (tool/local/display ACK); only provider requests are disjoint.
   phases: span.array().max(192),
-  requests: provider.array().max(12),
+  requests: provider.array().max(24),
   omittedPhases: ms,
   client: clientLatency.optional(),
 });

@@ -66,6 +66,10 @@ export async function residentRequest<T>(
 }
 export const residentJobDiagnostic=(code:string)=>failures[code]??code;
 const failures: Record<string, string> = {
+  CUDA_STORAGE_TARGET_UNAVAILABLE: "直接保存能力未验证，请检查求解器版本。",
+  CUDA_STORAGE_TARGET_BINDING: "研究档来源校验失败，未登记有效研究。",
+  CUDA_NATIVE_SOURCE_RETAINED: "直接保存未完成，原生冻结策略已保留，可从研究库恢复，无需重新训练。",
+  CUDA_NATIVE_RECOVERY_INVALID: "原生冻结策略恢复校验失败，未登记有效研究。",
   CUDA_PREFLIGHT_TIMEOUT: "GPU 资源预检已超过时间上限，尚未开始求解。可单独提高预检时限。",
   CUDA_PREFLIGHT_WATCHDOG: "GPU 资源预检进程达到外层时间上限且未返回结果，尚未开始求解。可检查本机预检诊断。",
   CUDA_PREFLIGHT_EXIT: "GPU 资源预检进程异常退出，尚未开始求解。若已生成，请保留 last-gpu-preflight.json 供排查。",

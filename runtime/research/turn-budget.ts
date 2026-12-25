@@ -60,6 +60,9 @@ const reasonText: Record<StopReason, string> = {
   answer: "模型已返回结论",
   "request-limit": "模型往返预算已到",
   "semantic-limit": "工具调用预算已到",
+  "tool-round-limit": "工具往返轮数已到",
+  "input-limit": "输入上下文预算已到",
+  "public-text-limit": "本机文字显示上限已到",
   "local-limit": "本机读取预算已到",
   "time-limit": "研究时限已到",
   "completion-limit": "生成 token 预算已到",
@@ -78,15 +81,15 @@ export function turnBudget(
   const route = routeResearch(config, question, fixedReasoning);
   const provider = reasoningBudget(route.config);
   const limit = researchBudgetLimits[route.effective];
+  const maxRequests = config.maxModelRequests ?? limit.requests;
+  const maxToolRounds = Math.min(config.maxToolRounds ?? maxRequests - 1, maxRequests - 1);
   const maxElapsed = Math.min(limit.elapsed, provider.turnMs);
-  const maxCompletion = provider.outputTokens * limit.requests;
+  const maxCompletion = Math.min(294912, provider.outputTokens * maxRequests);
   // Reserving an actual request and capacity is distinct from asking the model to finish.
-  const reserveMs = Math.min(45000, Math.floor(maxElapsed / 3));
-  const reserveTokens = Math.min(
-    provider.outputTokens,
-    provider.outputTokens > 8192 ? 8192 : 4096,
-  );
+  const reserveMs = Math.min(provider.requestMs, Math.floor(maxElapsed / 2));
+  const reserveTokens = provider.outputTokens;
   let requests = 0,
+    toolRounds = 0,
     semantic = 0,
     local = 0,
     reused = 0,
@@ -106,19 +109,22 @@ export function turnBudget(
     beforeCharge = 0,
     pending = false;
   const operations = new Set<string>();
+  const providerFinishes: NonNullable<TurnBudgetReceipt["providerFinishes"]> = [];
+  let finalOutputTokens: number | undefined;
   const remainingMs = () => Math.max(0, maxElapsed - (clock() - start));
   const remainingTokens = () => Math.max(0, maxCompletion - charged);
   function reason(): StopReason | undefined {
     if (localLimit || local >= limit.local) return "local-limit";
     if (semantic >= limit.semantic) return "semantic-limit";
-    if (requests >= limit.requests - 1) return "request-limit";
+    if (requests >= maxRequests - 1) return "request-limit";
+    if (toolRounds >= maxToolRounds) return "tool-round-limit";
     if (remainingMs() <= reserveMs) return "time-limit";
     if (remainingTokens() <= reserveTokens) return "completion-limit";
   }
   function begin(final: boolean) {
     if (pending) throw Error("Budget request already pending");
     if (
-      requests >= limit.requests ||
+      requests >= maxRequests ||
       remainingMs() <= 0 ||
       remainingTokens() <= 0
     )
@@ -133,6 +139,7 @@ export function turnBudget(
     );
     if (allowedMs <= 0 || cap <= 0) return undefined;
     requests++;
+    if(final) finalOutputTokens = Math.floor(cap);
     beforeCharge = cap;
     pending = true;
     return { timeoutMs: Math.floor(allowedMs), outputTokens: Math.floor(cap) };
@@ -156,6 +163,7 @@ export function turnBudget(
     if (pending) {
       pending = false;
       requests--;
+      if(synthesis) finalOutputTokens=undefined;
     }
   }
   function startSynthesis(why: StopReason) {
@@ -195,7 +203,13 @@ export function turnBudget(
       effective: route.effective,
       configuredEffort: config.reasoning ?? "legacy",
       effectiveEffort: route.config.reasoning ?? "legacy",
-      limitRequests: limit.requests,
+      limitRequests: maxRequests,
+      ...(config.maxOutputTokens === undefined ? {} : {configuredOutputTokens:config.maxOutputTokens}),
+      ...(config.maxModelRequests === undefined ? {} : {configuredModelRequests:config.maxModelRequests}),
+      ...(config.maxToolRounds === undefined ? {} : {configuredToolRounds:config.maxToolRounds}),
+      limitOutputTokens: provider.outputTokens,
+      ...(finalOutputTokens===undefined?{}:{finalOutputTokens}),
+      limitToolRounds:maxToolRounds,toolRounds,providerFinishes:[...providerFinishes],
       limitSemanticCalls: limit.semantic,
       limitLocalReads: limit.local,
       limitElapsedMs: maxElapsed,
@@ -225,9 +239,17 @@ export function turnBudget(
     finish,
     discardPending,
     startSynthesis,
-    canSynthesize:()=>!pending&&!synthesis&&requests<limit.requests&&remainingMs()>0&&remainingTokens()>0,
+    canSynthesize:()=>!pending&&!synthesis&&requests<maxRequests&&remainingMs()>0&&remainingTokens()>0,
     localRead,
     countSemantic,
+    countToolRound(){
+      if(synthesis || toolRounds>=maxToolRounds) return false;
+      toolRounds++;
+      return true;
+    },
+    providerFinish(kind: NonNullable<TurnBudgetReceipt["providerFinishes"]>[number]){
+      if(providerFinishes.length<maxRequests)providerFinishes.push(kind);
+    },
     traceOmitted() {
       omitted++;
     },
@@ -242,7 +264,7 @@ export function turnBudget(
     },
     fallback,
     // Evidence coverage is separate from the provider's actual stop reason.
-    markIncomplete(){partial=true;},
+    markIncomplete(why?:StopReason){partial=true;if(why)stop=why;},
     receipt,
     get hasVerified() {
       return operations.size > 0;

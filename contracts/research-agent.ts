@@ -7,7 +7,7 @@ import {
   researchPresentation,
   type ResearchPresentation,
 } from "./research-presentation.ts";
-import { reasoningEffort, reasoningValid } from "./provider-reasoning.ts";
+import { reasoningEffort, reasoningValid, outputTokensValid } from "./provider-reasoning.ts";
 export const agentConfig = z
   .strictObject({
     profileId: z.uuid().optional(),
@@ -20,9 +20,12 @@ export const agentConfig = z
     endpoint: z.string().trim().max(512).optional(),
     reasoning: reasoningEffort.optional(),
     researchBudget: researchBudgetMode.optional(),
+    maxOutputTokens: z.number().int().positive().max(24576).optional(),
+    maxModelRequests: z.number().int().min(2).max(24).optional(),
+    maxToolRounds: z.number().int().min(0).max(23).optional(),
   })
   .refine((c) => {
-    if ((c.profileId && c.key) || !reasoningValid(c)) return false;
+    if ((c.profileId && c.key) || !reasoningValid(c) || !outputTokensValid(c)) return false;
     const credentials = !!(c.key || c.profileId);
     if (c.provider !== "compatible") return credentials && !c.endpoint;
     try {

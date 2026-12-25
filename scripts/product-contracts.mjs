@@ -59,6 +59,8 @@ export const contracts = {
       "real authenticated embedded-Agent endpoint writes traces only with the explicit runtime environment flag",
     "tests/solver/research-jobs.test.ts":
       "lost replies and aliases replay one durable job before new admission checks",
+    "tests/solver/agent-runtime-budget-controls.test.ts":
+      "oversized real continuation is not sent; fresh final keeps verified facts but removes opaque provider state",
     "tests/solver/turn-budget.test.ts":
       "embedded multi-turn service scopes identical reads to this turn and rejects stale study receipts",
     "tests/solver/agent-local-fact.test.ts":
@@ -79,6 +81,8 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/notice-publication.test.ts": "ordinary Pages exact committed snapshot cannot be omitted, advanced or overwritten; explicit publication is CAS-only",
+    "tests/solver/notice-http.test.ts": "actual desktop HTTP route persists signed notice reads across service restart and removes withdrawn revision",
     "tests/solver/notices.test.ts":
       "a rejected legacy remote cache cannot lock local receipts or opt-out",
     "tests/solver/desktop-locale.test.ts":
@@ -110,8 +114,11 @@ export const contracts = {
   },
 };
 export function noticeImpact(path) {
-  return /^(?:contracts\/notices\.ts|runtime\/notices\.ts|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:(?:sign|verify)-notices|verify-notice-pins)\.ts|tests\/solver\/(?:notices\.test\.ts|notice-center-browser\.mts))$/.test(path);
+  return path === "scripts/check-release-site.mjs" ||
+    path.startsWith("site/notices/") ||
+    /^(?:contracts\/notices\.ts|runtime\/(?:notices\.ts|notice-publication\.ts|notice-production\.json)|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:(?:sign|verify)-notices|verify-notice-pins|prepare-notice|notice-operator|notice-pages)\.ts|tests\/solver\/(?:notices\.test\.ts|notice-publication\.test\.ts|notice-http\.test\.ts|notice-center-browser\.mts))$/.test(path);
 }
+
 export function evidencePlan(paths, pinnedPaths = []) {
   if (docsOnly(paths)) return { docsOnly: true, source: false, groups: [] };
   const groups = new Set();
@@ -137,6 +144,7 @@ export function evidencePlan(paths, pinnedPaths = []) {
     if (
       p.startsWith("runtime/research/") ||
       p.startsWith("contracts/research-") ||
+      ["contracts/agent-profiles.ts","contracts/provider-reasoning.ts"].includes(p) ||
       /^tests\/solver\/(agent-|research-|provider-|knowledge-|final-answer|turn-budget)/.test(
         p,
       )

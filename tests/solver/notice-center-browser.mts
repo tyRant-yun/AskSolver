@@ -1,13 +1,13 @@
 import { strict as assert } from "node:assert";
 import { createServer } from "node:http";
-import { generateKeyPairSync, sign } from "node:crypto";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { chromium } from "@playwright/test";
 import { startRuntime } from "../../runtime/server.ts";
-import type { NoticeFeed } from "../../contracts/notices.ts";
+import { officialNoticeUrl, type NoticeFeed } from "../../contracts/notices.ts";
 
 const output = process.argv[2] && resolve(process.argv[2]);
 if (!output) throw Error("Provide fresh screenshot directory");
@@ -20,9 +20,26 @@ const publicKey = key.publicKey
 const now = Date.now();
 const stamp = (ms: number) =>
   new Date(ms).toISOString().replace(/\.\d{3}Z$/, "Z");
-const feed: NoticeFeed = {
+let fixtureNow = now;
+const genesisFeed: NoticeFeed = {
   protocol: "asksolver.notice/1",
   generation: 1,
+  issuedAt: stamp(now - 2000),
+  validUntil: stamp(now + 3600000),
+  notices: [],
+  publication: {
+    audience: officialNoticeUrl,
+    genesisDigest: null,
+    previousDigest: null,
+    lifetimeIds: [],
+  },
+};
+const genesisDigest = createHash("sha256")
+  .update(JSON.stringify(genesisFeed))
+  .digest("hex");
+let feed: NoticeFeed = {
+  protocol: "asksolver.notice/1",
+  generation: 2,
   issuedAt: stamp(now - 1000),
   validUntil: stamp(now + 3600_000),
   notices: [
@@ -50,6 +67,12 @@ const feed: NoticeFeed = {
       },
     },
   ],
+  publication: {
+    audience: officialNoticeUrl,
+    genesisDigest,
+    previousDigest: genesisDigest,
+    lifetimeIds: ["fixture-issue"],
+  },
 };
 function wire() {
   const bytes = Buffer.from(JSON.stringify(feed));
@@ -73,41 +96,46 @@ const fixture = createServer((req, res) => {
 await new Promise<void>((resolve) => fixture.listen(0, "127.0.0.1", resolve));
 const endpoint =
   "http://127.0.0.1:" + (fixture.address() as { port: number }).port + "/feed";
-const runtime = startRuntime({
-  port: 0,
-  serve: true,
-  frontendDirectory: resolve("dist"),
-  directory,
-  workspaceId: "notice-browser-fixture",
-  desktopUiCulture: "zh-CN",
-  noticeOptions: {
-    version: "0.3.6",
-    channel: "stable",
-    platform: "win32",
-    keys: { fixture: publicKey },
-    transport: async (etag, signal) => {
-      const response = await fetch(endpoint, {
-        signal,
-        redirect: "error",
-        headers: etag ? { "If-None-Match": etag } : {},
-      });
-      return {
-        status: 200,
-        wire: await response.text(),
-        etag: response.headers.get("etag") ?? undefined,
-      };
+const startNoticeRuntime = () =>
+  startRuntime({
+    port: 0,
+    serve: true,
+    frontendDirectory: resolve("dist"),
+    directory,
+    workspaceId: "notice-browser-fixture",
+    desktopUiCulture: "zh-CN",
+    noticeOptions: {
+      version: "0.3.6",
+      channel: "stable",
+      platform: "win32",
+      keys: { fixture: publicKey },
+      genesisDigest,
+      clock: () => fixtureNow,
+      transport: async (etag, signal) => {
+        const response = await fetch(endpoint, {
+          signal,
+          redirect: "error",
+          headers: etag ? { "If-None-Match": etag } : {},
+        });
+        return {
+          status: 200,
+          wire: await response.text(),
+          etag: response.headers.get("etag") ?? undefined,
+        };
+      },
     },
-  },
-});
+  });
+let runtime = startNoticeRuntime();
 if (!runtime.server.listening)
   await new Promise<void>((resolve) =>
     runtime.server.once("listening", resolve),
   );
-const base =
+let base =
   "http://127.0.0.1:" + (runtime.server.address() as { port: number }).port;
-const exe = [
+const exe = process.env.ASKSOLVER_NOTICE_BROWSER ?? [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
+  ...(existsSync("/usr/lib/chromium/chromium") ? ["/usr/bin/chromium"] : []),
 ].find(existsSync);
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 try {
@@ -169,6 +197,51 @@ try {
     .waitFor();
   await page.getByRole("button", { name: "Mark read", exact: true }).click();
   await bell.locator(".as-notice-count").waitFor({ state: "detached" });
+  // Actual process-service restart with same durable directory but new port,
+  // not only a page reload. No private files/service or live provider.
+  const originBefore = base;
+  await runtime.close();
+  runtime = startNoticeRuntime();
+  if (!runtime.server.listening)
+    await new Promise<void>((resolve) =>
+      runtime.server.once("listening", resolve),
+    );
+  base =
+    "http://127.0.0.1:" + (runtime.server.address() as { port: number }).port;
+  assert.notEqual(base, originBefore);
+  await page.goto(base + "/solver/real");
+  await select.selectOption("en");
+  await bell.click();
+  await page
+    .getByText("Fixture: archive verification", { exact: true })
+    .waitFor();
+  assert.equal(await bell.locator(".as-notice-count").count(), 0);
+  assert.equal(
+    await page.getByRole("button", { name: "Mark read", exact: true }).count(),
+    0,
+  );
+  await page.screenshot({ path: join(output, "notice-read-restart-en.png") });
+  // Higher signed generation explicitly withdraws the same ID. The real
+  // rendered panel must remove it, including any unread marker.
+  const previousDigest = createHash("sha256")
+    .update(JSON.stringify(feed))
+    .digest("hex");
+  fixtureNow = now + 5000;
+  feed = {
+    ...feed,
+    generation: 3,
+    issuedAt: stamp(fixtureNow),
+    notices: [{ ...feed.notices[0], revision: 2, status: "withdrawn" }],
+    publication: { ...feed.publication!, previousDigest },
+  };
+  const calls = requests;
+  await page.getByRole("button", { name: "Check now", exact: true }).click();
+  await page.waitForFunction(
+    () => !document.body.innerText.includes("Fixture: archive verification"),
+  );
+  assert.ok(requests > calls);
+  assert.equal(await bell.locator(".as-notice-count").count(), 0);
+  await page.screenshot({ path: join(output, "notice-withdrawn-en.png") });
   await page.getByRole("checkbox", { name: "Automatic announcements" }).click();
   await page.getByText("Announcements off", { exact: true }).waitFor();
   assert.equal(
@@ -316,6 +389,8 @@ try {
       errors,
       auth,
       busy: "synthetic busy marker plus real page focus",
+      publication:
+        "signed genesis anchor, generation 2 active, durable read restart, generation 3 explicit withdrawal",
       renderer:
         "real ProductShell served by isolated startRuntime; no native host or GPU solve",
     }),

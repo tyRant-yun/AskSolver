@@ -1,7 +1,7 @@
 import { desktopComputeJobs } from "./desktop-compute-jobs.ts";
 import { computeJobPath, computeJobCommand } from "../contracts/compute-jobs.ts";
 import { desktopLocale, preferencePath } from "./desktop-locale.ts";
-import { noticeCenter, productionNoticeRuntimeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
+import { noticeCenter, productionNoticeGenesisDigest, productionNoticeRuntimeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
 import { noticePath, releaseVersion, type LocalNotice } from "../contracts/notices.ts";
 import productPackage from "../package.json";
 import { projectEnv } from "./project-env.ts";
@@ -92,6 +92,7 @@ export function startRuntime(
         channel: releaseVersion.safeParse(productPackage.version).success ? "stable" : "preview",
         platform: process.platform === "darwin" || process.platform === "linux" ? process.platform : "win32",
         keys: productionNoticeRuntimeKeys(),
+        genesisDigest: productionNoticeGenesisDigest(),
       }) : undefined;
   async function notificationJobs(): Promise<Omit<LocalNotice,"read">[]> {
     if (service.state.independent) return [];
@@ -511,7 +512,7 @@ export function startRuntime(
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
-          ...(direct ? {residentDirectFull:true, residentReducedSave:true}:{}),
+          ...(direct ? {residentDirectFull:true, residentReducedSave:true,...(options.residentFlop?.storageTargets?{residentStorageTargets:options.residentFlop.storageTargets.profiles}:{})}:{}),
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),

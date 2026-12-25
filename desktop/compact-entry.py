@@ -85,7 +85,7 @@ def native_progress(fields):
     return None, data
 
 
-def validate(path, digest, *, fresh=False, measures=None):
+def validate(path, digest, *, fresh=False, measures=None, policy_only=False):
     with path.open("rb") as fp:
         magic = fp.read(8)
         fp.seek(-8, 2)
@@ -96,7 +96,12 @@ def validate(path, digest, *, fresh=False, measures=None):
     if not version:
         raise ValueError("unknown format")
     started = perf_counter()
-    with open_study(path, digest) as db:
+    if policy_only:
+        from study.policy_archive import open_policy
+        reader = open_policy
+    else:
+        reader = open_study
+    with reader(path, digest) as db:
         if measures is not None:
             measures["fresh_open_s"] = f"{perf_counter()-started:.6f}"
         if not fresh and not db.verify():
@@ -105,7 +110,10 @@ def validate(path, digest, *, fresh=False, measures=None):
         root = db.summary([])
         if measures is not None:
             measures["fresh_root_summary_s"] = f"{perf_counter()-started:.6f}"
-        if fresh:
+        if fresh and policy_only:
+            if root["ev"] != [None,None] or root["eq"] != [None,None]:
+                raise ValueError("policy archive fabricated metrics")
+        elif fresh:
             # Preserve a real root decode/readback. The Core writer's numerical
             # comparison is not a substitute for reading the published bytes.
             for key in ("ev", "eq"):
@@ -119,7 +127,7 @@ def validate(path, digest, *, fresh=False, measures=None):
         mode = meta.get("storageMode", "standard") if version=="s3" else version
         if version == "s1" and meta.get("scope") != "complete-subtree":
             raise ValueError("expected S1 subtree")
-        backend = "CPU" if p.get("backend")=="compact-cpu" else "GPU" if p.get("trainingLayout") or p.get("algorithm")=="alternating-dcfr-1.5-0-2-f32/1" else "Study"
+        backend = "CPU" if policy_only or p.get("backend")=="compact-cpu" else "GPU" if p.get("trainingLayout") or p.get("algorithm")=="alternating-dcfr-1.5-0-2-f32/1" else "Study"
         if p.get("producer") == "gpu-direct-full/1" and p.get("quality", {}).get("method") == "physical-fp64/1":
             pct = p["quality"]["halfPct"]
             target = p.get("targetHalfPct")
@@ -127,6 +135,7 @@ def validate(path, digest, *, fresh=False, measures=None):
                      targetMet=None if target is None else pct <= target)
         return dict(board=root["board"], gameId=meta["gameId"], nodes=p["nodes"],
                     source=backend, scoreSource=p.get('scoreSource'),
+                    **({"analysisProfile":"fixed-policy-lazy/1"} if policy_only else {}),
                     strategyEncoding=meta.get("strategyEncoding"),
                     targetCbb=p.get("targetCbb"),
                     solverTargetMet=p.get('solverTargetMet'),
@@ -153,6 +162,11 @@ def main():
                 result = analysis.contributions(db, q["path"], q["seat"], q["combo"])
             send("saved", result=result)
         return
+    if q["action"] == "release-source":
+        from study.cpu_frozen import release_source
+        result=release_source(Path(q["freezeDir"]),out.parent,q["recoverySha256"],q["frozenReceiptSha256"],out,q["digest"])
+        send("released",result=result)
+        return
     if q["action"] == "verify":
         send("verifying")
         start = perf_counter()
@@ -168,13 +182,18 @@ def main():
     if cadence is not None and (type(cadence) is not dict or set(cadence) != {"profile","maxGap"}
             or cadence["profile"] != "adaptive-v1" or type(cadence["maxGap"]) is not int):
         raise ValueError("CPU_ADAPTIVE_CADENCE_INVALID")
-    if native_export or cadence is not None:
+    target_intent=q.get("targetIntent")
+    if native_export or cadence is not None or target_intent is not None:
         raw = (HOME / "manifest.json").read_bytes()
         dist = json.loads(raw)
         options = dist.get("cpuOptions", {})
         if (sha256(raw).hexdigest() != q["pin"] or dist["sourceCommit"] != q["source"]
                 or dist["studySourceCommit"] != q["source"]):
             raise ValueError("CPU_OPTIONAL_SOURCE_MISMATCH")
+        if target_intent is not None:
+            proof=dist.get("storageTargets",{})
+            if proof.get("protocol")!="asksolver-storage-target/1" or target_intent.get("profile") not in proof.get("profiles",[]):
+                raise ValueError("CPU_STORAGE_TARGET_UNAVAILABLE")
         if native_export and options.get("nativeFreeze") != "physical-average-native/1":
             raise ValueError("CPU_NATIVE_EXPORT_UNAVAILABLE")
         if cadence is not None and options.get("adaptiveCadence") != "compact-quality-cadence/1":
@@ -187,6 +206,9 @@ def main():
         audit=q.get('audit', False), target=q["target"], interval=min(10, q["rounds"]),
         native_export=native_export, quality_cadence=cadence["profile"] if cadence else "fixed-target",
         quality_max_gap=cadence["maxGap"] if cadence else None,
+        target_intent=target_intent,
+        freeze_dir=Path(q["freezeDir"]) if q.get("freezeDir") else None,
+        frozen_receipt_sha256=q.get("frozenReceiptSha256"),recovery_sha256=q.get("recoverySha256"),
     )
 
     post_train_started = None
@@ -195,7 +217,7 @@ def main():
 
     def emit(stage, **event):
         nonlocal post_train_started, native_plan
-        if cancel.exists() and stage != "saved":
+        if cancel.exists() and stage not in ("saved","frozen","frozen-recovered"):
             raise InterruptedError()
         if stage == "preflight":
             p = event["result"]
@@ -209,8 +231,10 @@ def main():
                 blocked=list(dict.fromkeys(reasons)), activeThreads=p["activeThreads"],
                 startStreet=p["startStreet"],
                 **{key:p[key] for key in ("encoderWorkers", "serialSaveBytes", "parallelGroupBytes",
-                  "spoolBytes","sourceSpoolEncoding","nativeSpoolDecodeBytes","qualityCadence") if key in p},
+                  "spoolBytes","sourceSpoolEncoding","nativeSpoolDecodeBytes","qualityCadence","targetIntent","targetExpectation") if key in p},
             ))
+        elif stage in ("frozen","frozen-recovered"):
+            send(stage,result=event["result"])
         elif stage == "native":
             native_plan = timing_data(event["census"])
         elif stage == "allocate":
@@ -274,7 +298,8 @@ def main():
             if cancel.exists():
                 raise InterruptedError()
             send("readback", data=data)
-            receipt = validate(out, result["manifestSha256"], fresh=True, measures=data)
+            policy_only = target_intent is not None and target_intent.get("profile") == "policy-lossless-1"
+            receipt = validate(out, result["manifestSha256"], fresh=True, measures=data, policy_only=policy_only)
             for key in ("manifestSha256", "gameId", "nodes", "mode", "archiveBytes"):
                 if receipt[key] != result[key]:
                     raise ValueError("verification")
@@ -283,8 +308,21 @@ def main():
                 data["post_train_elapsed_s"] = f"{perf_counter()-post_train_started:.6f}"
             if cancel.exists():
                 raise InterruptedError()
-            receipt.update(targetCbb=args.target, audited=result['audited'],
-                           maxRootErrorCbb=result['maxRootErrorCbb'])
+            receipt.update(targetCbb=args.target, audited=result.get('audited',False))
+            if not policy_only:
+                receipt['maxRootErrorCbb']=result['maxRootErrorCbb']
+            if target_intent is not None:
+                if policy_only:
+                    from study.policy_archive import open_policy
+                    reader=open_policy
+                else:
+                    reader=open_study
+                with reader(out,result["manifestSha256"]) as db:
+                    p=db.meta["provenance"]
+                    for key in ("frozenSource","frozenSourceSha256","physicalPolicySha256"):
+                        if p.get(key)!=result.get(key):raise ValueError("storage source binding")
+                for key in ("targetIntent","targetWitness","frozenSource","frozenSourceSha256","physicalPolicySha256","logicalPolicyBytesConsumed","sourceQuality","recoverySha256"):
+                    receipt[key]=result[key]
             if args.native_export:
                 if receipt.get("policySourceEncoding") != "physical-average-native/1":
                     raise ValueError("CPU_OPTIONAL_RECEIPT_MISMATCH")

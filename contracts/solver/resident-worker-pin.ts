@@ -9,6 +9,9 @@ export const legacyModules = [
 export const mainlineModules = [
   ...legacyModules, "discount", "e6m9", "export_fast", "resident_layout", "river_fast",
 ];
+// Native storage annex is deliberately excluded from historical worker buildHash.
+export const nativeStorageModules = ["packed_native"];
+export const storageTargetProtocol = (pin as { storageTargetProtocol?: string }).storageTargetProtocol;
 export const dcfrMaxRounds = 4096;
 export const checkpointStride = (limit: number) =>
   Math.max(25, Math.ceil(limit / 64));

@@ -13,6 +13,7 @@ import type { ResidentProgress } from "../../../runtime/engines/resident-progres
 import type { ResidentCatalog } from "../../../runtime/engines/resident-flop";
 import { url } from "./study-file-info";
 import { trial } from "./compact-api";
+import { gpuStorageSelection, matchesStoragePlan } from "./storage-selection";
 import { Board } from "../../shared/ui";
 import { connectAnalysis } from "./client";
 import type { StudyDraft } from "./study-templates";
@@ -66,11 +67,17 @@ export function ResidentFlopPanel({
   }>();
 
   const [source, setSource] = useState<ResidentCatalog[number]>(),
+    [reuseDismissed,setReuseDismissed]=useState(false),
     [cap, setCap] = useState("4096"),
     [mainline, setMainline] = useState(false),
     [canWriteFull, setCanWriteFull] = useState(false),
     [canReduce, setCanReduce] = useState(false),
-    [output,setOutput] = useState<Output>("rlp"),
+    [output,setOutput] = useState<Output>("full"),
+    [storageReady,setStorageReady]=useState(false),
+    [archiveByteAudit,setArchiveByteAudit]=useState(false),
+    [nativeProfiles,setNativeProfiles]=useState<readonly import("../../../contracts/solver/storage-target").StorageProfile[]>([]),
+    [useLegacySave,setUseLegacySave]=useState(false),
+    [qualityAudit,setQualityAudit]=useState(false),
     [recovery,setRecovery] = useState<Recovery>(),
     [dcfr, setDcfr] = useState(false),
     [goal, setGoal] = useState(""),
@@ -91,8 +98,9 @@ export function ResidentFlopPanel({
           setMainline(c.residentDcfr === true);
           setCanWriteFull(trial && c.residentDirectFull === true);
           setCanReduce(trial && c.residentReducedSave === true);
-          setOutput(trial && c.residentDirectFull === true ? "full" : "rlp");
-          setDcfr(c.residentDcfr === true);
+          setNativeProfiles(c.residentStorageTargets??[]);
+          setStorageReady(true);
+          if(!reuse)setDcfr(c.residentDcfr === true);
         }
       })
       .catch(() => {});
@@ -106,7 +114,11 @@ export function ResidentFlopPanel({
     return () => onBusy(false);
   }, [busy, onBusy]);
   useEffect(() => {
-    if (!reuse) return;
+    setReuseDismissed(false);
+    setSource(undefined);
+  },[reuse]);
+  useEffect(() => {
+    if (!reuse||reuseDismissed) return;
     let live = true;
     void residentRequest<ResidentCatalog>({ op: "catalog" })
       .then((list) => {
@@ -128,16 +140,26 @@ export function ResidentFlopPanel({
     return () => {
       live = false;
     };
-  }, [reuse]);
+  }, [reuse,reuseDismissed]);
+  function useCurrentSpot(){
+    setSource(undefined);
+    setReuseDismissed(true);
+    setDcfr(mainline);
+    setOutput("full");
+    setUseLegacySave(false);
+    setMessage("");
+  }
   function open(key: ResidentKey) {
     onOpen({ id: key.id, manifest: key.manifest });
   }
   const otherLive=globalJobs?.jobs.some(j=>j.engine==="gpu"&&j.status==="running");
-  const runBlocked=disabled || busy || !!otherLive;
   const preflightLimit=preflightSeconds??(source?"180":"30");
-  const fresh = dcfr && !source && !reuse;
-  const directFull = canWriteFull && fresh && output === "full";
-  const reducedArchive = canReduce && fresh && (output === "standard" || output === "compact") ? output : undefined;
+  const storage = gpuStorageSelection({ready:storageReady,mode:output,dcfr,archiveReplay:!!source,
+    profiles:nativeProfiles,legacyFull:canWriteFull,legacyReduced:canReduce,useLegacy:useLegacySave,
+    byteAudit:archiveByteAudit,qualityAudit});
+  const {targetIntent,directFull,reducedArchive,independentByteReadback}=storage;
+  const controlsBusy=disabled||busy||!!otherLive;
+  const runBlocked=controlsBusy||!!storage.blocked||!!(reuse&&!reuseDismissed&&!source);
   const config = JSON.stringify([
     source?.id,
     source ? replaySeconds : undefined,
@@ -148,6 +170,8 @@ export function ResidentFlopPanel({
     dcfr,
     directFull,
     reducedArchive,
+    independentByteReadback,
+    targetIntent,
     preflightLimit,
   ]);
   async function submit(op: "plan" | "solve") {
@@ -165,7 +189,8 @@ export function ResidentFlopPanel({
     try {
       const request = gpuRequest(draft, source, rounds, cap, dcfr, goal, Number(preflightLimit), Number(replaySeconds));
       if (op === "plan") {
-        const r = await residentRequest<GpuPlan>({ op, request, directFull, reducedArchive },undefined,undefined,controller?.signal);
+        const r = await residentRequest<GpuPlan>({ op, request, directFull, reducedArchive, independentByteReadback, targetIntent },undefined,undefined,controller?.signal);
+        if(!matchesStoragePlan(targetIntent,r.targetIntent)) throw Error(setupLabel("资源预检未确认所选存储路径，请更新求解器。"));
         setPlan(r);
         setPlanned(r.supported ? config : "");
         setMessage(
@@ -182,21 +207,21 @@ export function ResidentFlopPanel({
           {
             op,
             request,
-            directFull, reducedArchive,
+            directFull, reducedArchive, independentByteReadback,targetIntent,
             originalRanges: source ? undefined : residentRanges(draft),
           },
           update,
         );
         requestComputeRefresh();
         if(!alive.current) return;
-        if ("status" in result) {
+        if ("study" in result && !("status" in result && result.status === "registered-open-failed")) location.assign(url(result.study));
+        else if ("status" in result) {
           setRecovery(result);
           setPlanned(""); // Retry the saved strategy, not the original solve.
           setMessage(result.status === "registered-open-failed" ? setupLabel("研究档已入库，但首次打开失败。") :
             setupLabel("GPU 训练已完成，原始 RLP 已保留。") + (result.reason === "disk" ? setupLabel("磁盘或库空间不足。") :
               result.reason === "binding" ? setupLabel("转存的来源校验未通过。") : setupLabel("整树转存或登记未完成。")));
-        } else if ("study" in result) location.assign(url(result.study));
-        else open(result);
+        } else open(result);
       }
     } catch (error) {
       requestComputeRefresh();
@@ -252,24 +277,29 @@ export function ResidentFlopPanel({
             · OOP {source.counts[0]} / IP {source.counts[1]}
           </span>
           <button
-            disabled={runBlocked}
+            disabled={controlsBusy}
             onClick={() => {
               setSource(undefined);
+              setReuseDismissed(true);
+              setDcfr(mainline);
+              setOutput("full");
+              setUseLegacySave(false);
               setMessage("");
             }}
           >{setupLabel("使用当前局面")}</button>
         </div>
       )}
+      {reuse&&!reuseDismissed&&!source&&<button disabled={controlsBusy} onClick={useCurrentSpot}>{setupLabel("使用当前局面")}</button>}
       <fieldset
         className="gpu-options"
-        disabled={runBlocked}
+        disabled={disabled||busy||!!otherLive}
         onChange={() => setMessage("")}
       >
         {mainline && (
           <label>{setupLabel("求解算法")}<select
               aria-label={setupLabel("GPU 求解算法")}
               value={dcfr ? "DCFR" : "CFR+"}
-              onChange={(e) => setDcfr(e.target.value === "DCFR")}
+              onChange={(e) => {setDcfr(e.target.value === "DCFR");setUseLegacySave(false);}}
             >
               <option value="DCFR">{setupLabel("DCFR · 转河 E6M9")}</option>
               <option value="CFR+">{setupLabel("CFR+ · 全街 FP32")}</option>
@@ -323,23 +353,38 @@ export function ResidentFlopPanel({
             value={preflightLimit} onChange={e=>setPreflightSeconds(e.target.value)} />
         </label>
       </fieldset>
-      {canWriteFull && !reuse && !source && (
+      {mainline && (!reuse||reuseDismissed) && !source && (
         <div className={s.output}>
           <label>{setupLabel("保存方式")}<select
               aria-label={setupLabel("GPU 保存方式")}
-              disabled={!dcfr || busy}
-              value={directFull ? "full" : reducedArchive ?? "rlp"}
-              onChange={(e) => setOutput(e.target.value as Output)}
+              disabled={disabled||busy||!!otherLive}
+              value={output}
+              onChange={(e) => {setOutput(e.target.value as Output);setUseLegacySave(false);}}
             >
               <option value="rlp">{setupLabel("仅保留原始策略 RLP")}</option>
               <option value="full">{setupLabel("直接生成研究档 S3 Full")}</option>
-              {canReduce && <option value="standard">{setupLabel("标准整树 S3 Standard")}</option>}
-              {canReduce && <option value="compact">{setupLabel("精简整树 S3 Compact")}</option>}
+              <option value="standard">{setupLabel("标准整树 S3 Standard")}</option>
+              <option value="compact">{setupLabel("精简整树 S3 Compact")}</option>
             </select>
           </label>
+          {storage.legacy&&output!=="rlp"&&<label>
+            <input type="checkbox" disabled={disabled||busy||!!otherLive} checked={useLegacySave} onChange={e=>setUseLegacySave(e.target.checked)}/>
+            {setupLabel(output==="full"?"使用旧版 Full 保存（兼容）":"使用旧版 RLP 转存（兼容）")}
+          </label>}
+          {storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前引擎未确认直接保存支持。请选择明确的兼容路径或 RLP，或更新求解器。")}</small>}
+          {storage.blocked==="algorithm"&&<small role="alert">{setupLabel("所选算法仅支持明确选择 RLP；整树研究档需要 DCFR。")}</small>}
+          {targetIntent&&<label>
+            <input type="checkbox" disabled={busy} checked={qualityAudit} onChange={e=>setQualityAudit(e.target.checked)}/>
+            {setupLabel("独立高精度数值复核（可选）")}
+          </label>}
+          {(directFull||targetIntent)&&<label>
+            <input type="checkbox" disabled={busy} checked={archiveByteAudit} onChange={e=>setArchiveByteAudit(e.target.checked)}/>
+            {setupLabel("全存档字节校验（可选）")}
+          </label>}
           <small>
-            {reducedArchive ? setupLabel("训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。") :
-              setupLabel("Full 直接入库；RLP 保留原始策略，稍后可从研究库转存，无需重新训练。")}
+            {(directFull||targetIntent)&&setupLabel("默认检查写入与索引，并复读根节点；全字节复读不重新计算 EV 或 BR。")}
+            {targetIntent?setupLabel("直接生成所选存储档，未选择高精度复核时不额外计算全树 EV/BR。"):reducedArchive ? setupLabel("训练后保留 RLP，再转存含河牌的研究档。预检仅估算训练和原始策略；转存另需空间，EV/EQ 打开时读取。") :
+              directFull?setupLabel("使用旧版 Full 直接保存，不生成原始 RLP。") : output==="rlp"?setupLabel("仅保存原始策略 RLP，可从研究库转存，无需重新训练。") : ""}
           </small>
         </div>
       )}
@@ -390,7 +435,7 @@ export function ResidentFlopPanel({
           </>}
           <dt>{setupLabel("公共节点")}</dt>
           <dd>{plan.nodes.toLocaleString()}</dd>
-          <dt>{directFull ? setupLabel("预计 Full 大小") : setupLabel("预计策略大小")}</dt>
+          <dt>{targetIntent?setupLabel("预计档案大小"):directFull ? setupLabel("预计 Full 大小") : setupLabel("预计策略大小")}</dt>
           <dd>{size(plan.archiveBytes)}</dd>
         </dl>
       )}
@@ -432,7 +477,7 @@ export function ResidentFlopPanel({
         </strong>
       )}
       {recovery && <div className={s.actions}>
-        <button disabled={runBlocked} onClick={() => void retrySaved(recovery)}>
+        <button disabled={controlsBusy} onClick={() => void retrySaved(recovery)}>
           {recovery.status === "registered-open-failed" ? setupLabel("打开已保存研究") : setupLabel("从原始策略重试转存")}
         </button>
         <small>{setupLabel("原策略 ")}{recovery.source.manifest.slice(0,12)}{setupLabel(" · 也可从研究库恢复")}</small>

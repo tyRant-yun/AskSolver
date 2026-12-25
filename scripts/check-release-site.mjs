@@ -7,6 +7,7 @@ import assert from "node:assert/strict";
 import { readFileSync, readdirSync, lstatSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
+import { packagedInstallGuide } from "../desktop/install-guide-version.mjs";
 import {
   release,
   agentGuide,
@@ -21,6 +22,11 @@ execFileSync(process.execPath, ["scripts/site/build.mjs", "--check"], {
 });
 assert.equal(base, "https://tyrant-yun.github.io/AskSolver/");
 assert.equal(repo, "https://github.com/tyRant-yun/AskSolver");
+const sourceGuide = readFileSync("INSTALL-AGENT.md", "utf8");
+const sourceVersion = JSON.parse(readFileSync("package.json", "utf8")).version;
+assert.equal(packagedInstallGuide(sourceGuide, sourceVersion), sourceGuide,
+  "The candidate source guide must match its own packaged version");
+const publicGuide = packagedInstallGuide(sourceGuide, release.tag.slice(1));
 const dir = repo + "/releases/download/" + release.tag + "/";
 const exe = dir + release.file;
 const offline = dir + release.offline.file;
@@ -87,7 +93,11 @@ for (const name of mediaNames)
   assert(/^[a-z0-9.-]+\.(?:png|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
 const signedFeed = "notices/v1/feed.json";
 const includesFeed = existsSync(join("site",signedFeed));
-if(includesFeed)execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts",join("site",signedFeed),"--allow-expired-history"], {stdio:"inherit"});
+const deploy=process.argv.includes("--deploy"), publishNotice=process.argv.includes("--publish-notice");
+if(publishNotice&&!deploy)throw Error("Explicit --publish-notice requires --deploy");
+const noticePolicy = JSON.parse(readFileSync("runtime/notice-production.json", "utf8"));
+if (includesFeed || noticePolicy.stage !== "disabled" || deploy)
+  execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts",deploy?(publishNotice?"--prepare-publication":"--prepare-deploy"):"--local",join("site",signedFeed)], {stdio:"inherit"});
 const allowed = new Set([
   ...(includesFeed ? [signedFeed] : []),
   ".nojekyll",
@@ -232,7 +242,7 @@ for (const language of ["", "en/"]) {
   for (const html of [page, read(language + "windows/index.html")]) {
     for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
     const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
-    assert(readFileSync("INSTALL-AGENT.md", "utf8").includes("> " + prompt));
+    assert(publicGuide.includes("> " + prompt));
     assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes("> " + prompt));
   }
   if (release.manualInstall) {

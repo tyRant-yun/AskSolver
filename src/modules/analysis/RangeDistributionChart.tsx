@@ -1,3 +1,4 @@
+import { formatStrategyProbability } from "./probability-display";
 import { formatProbability, getProbabilityUnit } from "./probability-display";
 import { studyText } from "../../i18n/study-copy";
 import { StudyHelp } from "./StudyHelp";
@@ -435,7 +436,7 @@ export function RangeDistributionChart({
                     className={s.tick}
                   >
                     {metric === "equity"
-                      ? formatProbability(value)
+                      ? formatStrategyProbability(value)
                       : axisLabel(value, maxY - minY)}
                   </text>
                   <text

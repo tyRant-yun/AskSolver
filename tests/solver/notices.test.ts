@@ -3,6 +3,8 @@ import { strict as assert } from "node:assert";
 import { generateKeyPairSync, sign } from "node:crypto";
 import {
   mkdtempSync,
+  mkdirSync,
+  copyFileSync,
   rmSync,
   writeFileSync,
   readFileSync,
@@ -10,7 +12,7 @@ import {
 } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   noticeCenter,
   projectLocalNotifications,
@@ -21,6 +23,9 @@ import {
   type NoticeTransport,
 } from "../../runtime/notices.ts";
 import type { NoticeFeed } from "../../contracts/notices.ts";
+import {
+  checkedPolicy, productionPolicy, assertPublicationAnchor,
+} from "../../runtime/notice-publication.ts";
 
 const pair = generateKeyPairSync("rsa", { modulusLength: 3072 });
 const keys = {
@@ -86,8 +91,21 @@ async function settled(service: ReturnType<typeof noticeCenter>) {
   throw Error("background feed did not settle");
 }
 test("offline authoring gate requires a verified preceding signed snapshot", () => {
-  const dir = mkdtempSync(join(tmpdir(), "as-notice-author-"));
+  // Isolate fixture signing in a disabled source closure; never disable the
+  // actual production config. Nested root resolves the same locked node_modules.
+  const dir = mkdtempSync(join(process.cwd(), ".as-notice-author-"));
   try {
+    for (const file of [
+      "scripts/sign-notices.ts", "scripts/notice-operator.ts", "scripts/verify-notices.ts",
+      "contracts/notices.ts", "runtime/notices.ts", "runtime/notice-publication.ts",
+    ]) {
+      const destination = join(dir, file);
+      mkdirSync(dirname(destination), { recursive: true });
+      copyFileSync(join(process.cwd(), file), destination);
+    }
+    writeFileSync(join(dir, "package.json"), JSON.stringify({ type: "module" }));
+    writeFileSync(join(dir, "runtime/notice-production.json"),
+      JSON.stringify({ stage: "disabled", keys: {} }));
     const now = Date.now();
     const original = fixture(1);
     original.issuedAt = stamp(now - 5000).replace(/\.\d{3}Z$/, "Z");
@@ -113,23 +131,32 @@ test("offline authoring gate requires a verified preceding signed snapshot", () 
           "fixture",
           ...(base ? [base] : []),
         ],
-        { input: key, encoding: "utf8" },
+        { input: key, encoding: "utf8", cwd: dir },
       );
     writeFileSync(src, JSON.stringify(original));
     assert.notEqual(
       spawnSync(
         process.execPath,
         ["--import", "tsx", "scripts/sign-notices.ts", src, first, "fixture"],
-        { input: key, encoding: "utf8" },
+        { input: key, encoding: "utf8", cwd: dir },
       ).status,
       0,
     );
+    if (productionPolicy.stage !== "disabled") {
+      const forbidden = join(dir, "forbidden-production.json");
+      const rejected = spawnSync(process.execPath,
+        ["--import", "tsx", "scripts/sign-notices.ts", "--fixture", src, forbidden, "fixture"],
+        { input: key, encoding: "utf8" });
+      assert.notEqual(rejected.status, 0);
+      assert.match(rejected.stderr, /separate disabled fixture checkout/);
+      assert.equal(existsSync(forbidden), false);
+    }
     assert.equal(invoke(first).status, 0);
     assert.notEqual(
       spawnSync(
         process.execPath,
         ["--import", "tsx", "scripts/verify-notices.ts", first],
-        { encoding: "utf8" },
+        { encoding: "utf8", cwd: dir },
       ).status,
       0,
     );
@@ -155,8 +182,16 @@ test("offline authoring gate requires a verified preceding signed snapshot", () 
     rmSync(dir, { recursive: true, force: true });
   }
 });
-test("production trust remains disabled and equivalent update SPKI cannot be reused", () => {
-  assert.deepEqual(productionNoticeRuntimeKeys(), {});
+test("production trust is stage-gated, anchored and equivalent update SPKI cannot be reused", () => {
+  assert.deepEqual(checkedPolicy({ stage: "disabled", keys: {} }).keys, {});
+  if (productionPolicy.stage === "active") {
+    const publicKeys = productionNoticeRuntimeKeys();
+    assert.deepEqual(publicKeys, productionPolicy.keys);
+    assert.notEqual(Object.keys(publicKeys).length, 0);
+    const actual = verifyNoticeWire(readFileSync("site/notices/v1/feed.json", "utf8"), publicKeys);
+    assertPublicationAnchor(actual, productionPolicy.genesisDigest);
+    assert.throws(() => verifyNoticeWire(readFileSync("site/notices/v1/feed.json", "utf8"), keys));
+  } else assert.deepEqual(productionNoticeRuntimeKeys(), {});
   assert.throws(() =>
     assertNoticeKeySeparation(keys, keys.fixture.replace(/\n/g, "\r\n")),
   );

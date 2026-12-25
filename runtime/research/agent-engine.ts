@@ -532,14 +532,13 @@ export async function runAgent(
           : {}),
       }),
     });
-    function oneShot(failure:ProviderFailure){
+    function freshFinal(why: Parameters<TurnBudget["startSynthesis"]>[0]){
       authorize?.();
-      if(!lifecycle||!lifecycle.hasEvidence||!lifecycle.canSynthesize()||!budget.hasVerified||signal.aborted||budget.synthesis||recoverySynthesis||
-        !["provider-empty","provider-length","provider-incomplete"].includes(failure)||
-        !budget.canSynthesize())return false;
-      // Independent, valid provider conversation: no truncated reply/tool continuation or hidden reasoning.
+      if(signal.aborted || recoverySynthesis || lifecycle && !lifecycle.canSynthesize(true)) return false;
+      // A separate valid provider conversation, not a replay of a truncated
+      // reply. Never redo failed tools, submit actions, or replay hidden state.
       recoverySynthesis=true;
-      budget.startSynthesis("provider-incomplete");
+      budget.startSynthesis(why);
       messages.splice(1,messages.length-1,{
         role:"user",content:JSON.stringify({
           question:q.question,selection:q.selection,evidence:project(evidence),
@@ -549,12 +548,17 @@ export async function runAgent(
           ...(intentPayload?{researchIntent:intentPayload}:{}),
           ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
           ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:lifecycle.missing,
+          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:lifecycle?.missing ?? [],
           localTheory:knowledge.payload(),
-          instruction:"Answer once using only verified public evidence. No tools, no new actions, no invented numbers. Distinguish missing data from zero; if evidence cannot answer a comparison, say what remains unknown.",
+          instruction:"Answer once, directly, with concise public reasoning and a visible conclusion. No tools, no new actions, no invented numbers. Use only verified public evidence for this node. If evidence is unavailable, give qualified general theory or ask a focused clarification; never present unverified numbers, comparisons or execution as facts. Distinguish unavailable from zero.",
         }),
       });
       return true;
+    }
+    function oneShot(failure:ProviderFailure){
+      return (failure==="provider-empty" || failure==="provider-length" ||
+        failure==="provider-incomplete" && !!lifecycle?.hasEvidence && budget.hasVerified) &&
+        budget.canSynthesize() && freshFinal("provider-incomplete");
     }
     while (true) {
       signal.throwIfAborted();
@@ -600,13 +604,16 @@ export async function runAgent(
         // apply; denial is not a dispatched (possibly billed) model request.
         authorize?.();
         signal.throwIfAborted();
-        const inputAdmitted=projectionBudget.admitProviderInput(Buffer.byteLength(body,"utf8"),policy.outputTokens);
-        if(body.length>320000||!inputAdmitted){
+        const inputAdmitted=projectionBudget.admitProviderInput(Buffer.byteLength(body,"utf8"),policy.outputTokens,budget.synthesis?0:320000);
+        if(!inputAdmitted){
           endPayload?.("error");
           budget.discardPending();
+          // Even the normal final continuation may be too large. One fresh
+          // compact synthesis can replace it before a request is dispatched.
+          if(freshFinal("input-limit")) continue;
           lifecycle?.markFailure("budget");
           lifecycle?.noteMissing("CONTEXT_INPUT_LIMIT");
-          budget.fallback("completion-limit");
+          budget.fallback("input-limit");
           return q.uiLocale==="en"
             ?"The local input-context budget was reached. No further model request was sent; the verified evidence remains available."
             :"本机输入上下文预算已到，未发送下一次模型请求；已核验证据仍然可用。";
@@ -619,7 +626,9 @@ export async function runAgent(
         budget.discardPending();
         throw error;
       }
-      activity({ phase: budget.synthesis ? "synthesis" : "model" });
+      const providerPhase=budget.synthesis?"synthesis" as const:"model" as const;
+      const providerActivity=(progress:"waiting"|"receiving"|"public-text")=>activity({phase:providerPhase,progress,request:budget.requests});
+      providerActivity("waiting");
       if (traceFactory) {
         if (!devTrace && traceRound === 0) {
           try {
@@ -674,7 +683,7 @@ export async function runAgent(
       // Hold enough trailing code points to catch a credential or layout fence
       // split across chunks. Public prose remains an explicitly unverified draft.
       let previousDraft = "",
-        lastDraftAt = 0;
+        lastDraftAt = 0,firstFrame=false,firstPublic=false;
       const credential = key ? (key.length >= 8 ? key : "Bearer " + key) : "";
       let message:ModelMessage;
       try {
@@ -683,13 +692,16 @@ export async function runAgent(
         effectiveConfig,
         (full) => {
           if(traceRequest)traceRequest.partial=full;
-          if (full) activeRequest?.mark("firstPublicTextMs");
+          if (full) {
+            activeRequest?.mark("firstPublicTextMs");
+            if(!firstPublic&&!signal.aborted&&!deadline.aborted){firstPublic=true;providerActivity("public-text");}
+          }
           if (credential && full.includes(credential))
             throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
           if (signal.aborted || deadline.aborted) return;
           if (previousDraft && performance.now() - lastDraftAt < 80) return;
           const hold = Math.max(24, credential.length);
-          let end = Math.max(0, full.length - hold);
+          let end = Math.min(16000,Math.max(0, full.length - hold));
           // Avoid a cut between UTF-16 surrogate halves.
           const last = full.charCodeAt(end - 1);
           if (last >= 0xd800 && last <= 0xdbff) end--;
@@ -703,12 +715,17 @@ export async function runAgent(
             activeRequest?.mark("firstDraftMs");
           }
         },
-        () => activeRequest?.mark("firstFrameMs"),
+        () => {
+          activeRequest?.mark("firstFrameMs");
+          if(!firstFrame&&!signal.aborted&&!deadline.aborted){firstFrame=true;providerActivity("receiving");}
+        },
       );
       }catch(error){
         const kind=deadline.aborted?"provider-network-unknown-spend":error instanceof AgentError?error.failure:"provider-protocol";
         budget.finish(error instanceof AgentError?error.usage:undefined);
+        budget.providerFinish(signal.aborted?"cancelled":kind==="provider-length"?"length":kind==="provider-incomplete"?"incomplete":kind==="provider-network-unknown-spend"?"network":"protocol");
         providerPending=false;
+        if(previousDraft)draft("");
         if(!deadline.aborted&&oneShot(kind)){
           activeRequest?.finish("error",error instanceof AgentError?error.usage:undefined);
           activeRequest=undefined;
@@ -756,9 +773,12 @@ export async function runAgent(
         (key.length >= 8
           ? JSON.stringify(message).includes(key)
           : JSON.stringify(message).includes("Bearer " + key))
-      )
+      ) {
+        budget.providerFinish("protocol");
         throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
+      }
       const batch = message.tool_calls;
+      budget.providerFinish(batch?.length?"tool_calls":!message.content?.trim()||!hasVisibleAnswer(message.content)?"empty":message.providerStop==="completed"?"completed":message.providerStop==="stop"?"stop":"other");
       if ((budget.synthesis || q.resultJobId) && batch?.length) {
         for (const call of batch) {
           record(t=>({event:"tool-disposition",round:traceRound,callId:t.sanitize.text(call.id),status:"not-executed",reason:"final-or-review-tools-forbidden"}));
@@ -813,11 +833,14 @@ export async function runAgent(
           });
           continue;
         }
-        return knowledge.disclose(
-          wantsDisplay && readCombo && !displayed
-            ? "本轮未确认展示目标手牌。\n" + answer.slice(0, 15970)
-            : answer,
-        );
+        const fullAnswer=wantsDisplay && readCombo && !displayed
+          ? "本轮未确认展示目标手牌。\n" + answer : answer;
+        return knowledge.disclose(fullAnswer,()=>budget.markIncomplete("public-text-limit"));
+      }
+      if(!budget.countToolRound()){
+        lifecycle?.markFailure("budget");
+        if(budget.canSynthesize()&&freshFinal("tool-round-limit"))continue;
+        return budget.fallback("tool-round-limit");
       }
       let newEvidence = false;
       const successfulReadKeys: string[] = [];
@@ -1030,6 +1053,7 @@ export async function runAgent(
       signal.aborted ? "cancelled" : "error",
       error instanceof AgentError ? error.usage : undefined,
     );
+    if(providerPending) budget.providerFinish(signal.aborted?"cancelled":"network");
     budget.finish(error instanceof AgentError ? error.usage : undefined);
     if (signal.aborted) throw Error("已停止本次提问。");
     if (budget.synthesis || explored || budget.hasVerified)

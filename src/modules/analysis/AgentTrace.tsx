@@ -149,6 +149,8 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
             {budget.limitRequests} {reportText("· 工具")} {budget.semanticCalls}
             /{budget.limitSemanticCalls} {reportText("· 本机读取")}{" "}
             {budget.localReads}/{budget.limitLocalReads}
+            {budget.toolRounds!==undefined&&budget.limitToolRounds!==undefined
+              ? ` · ${reportText("工具轮数")} ${budget.toolRounds}/${budget.limitToolRounds}` : ""}
             {budget.reusedReads
               ? getProductLocale() === "en"
                 ? ` · ${budget.reusedReads} reused`
@@ -177,6 +179,17 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
             {budget.chargedCompletionUpperBound.toLocaleString()}/
             {budget.limitCompletionTokens.toLocaleString()} token
           </span>
+          {budget.limitOutputTokens!==undefined&&<span>
+            {reportText("单次生成上限")} {budget.limitOutputTokens.toLocaleString()} token
+            {budget.finalOutputTokens!==undefined?` · ${reportText("最终轮额度")} ${budget.finalOutputTokens.toLocaleString()}`:""}
+          </span>}
+          {budget.providerFinishes?.length ? <span>
+            {reportText("模型返回状态")} {budget.providerFinishes.map(stop=>({
+              stop:reportText("正常结束"),completed:reportText("正常结束"),tool_calls:reportText("请求工具"),
+              length:reportText("生成截断"),incomplete:reportText("答复不完整"),empty:reportText("无可见正文"),
+              protocol:reportText("协议异常"),network:reportText("网络或超时"),cancelled:reportText("已取消"),other:reportText("其他状态"),
+            })[stop]).join(" → ")}
+          </span>:null}
           <span>
             {reportText("结束原因：")}{" "}
             {
@@ -184,6 +197,9 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
                 answer: reportText("已回答"),
                 "request-limit": reportText("模型往返上限"),
                 "semantic-limit": reportText("工具调用上限"),
+                "tool-round-limit": reportText("工具轮数上限"),
+                "input-limit": reportText("输入上下文上限"),
+                "public-text-limit": reportText("文字显示上限"),
                 "local-limit": reportText("本机读取上限"),
                 "time-limit": reportText("超时"),
                 "completion-limit": reportText("生成额度上限"),

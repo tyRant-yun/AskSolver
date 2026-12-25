@@ -155,6 +155,7 @@ export type State = {
     encoderWorkers?: number;
     spoolBytes?: number;
     sourceSpoolEncoding?: string;
+    targetIntent?: import("../../../contracts/solver/storage-target").StorageTargetIntent;
   };
 };
 

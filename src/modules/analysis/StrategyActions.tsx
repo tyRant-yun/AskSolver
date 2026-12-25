@@ -1,6 +1,6 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies} from "./conditional-frequency-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyText } from "../../i18n/study-copy";
-import { formatNodePercent } from "./result-display";
 import { Icon } from "../../shared/ui";
 import { actionPaint } from "./action-colors";
 import { actionLabel, type ActionSizeContext } from "./action-label";
@@ -32,6 +32,8 @@ export function StrategyActions({
     ev?: (index: number) => string;
   };
 }) {
+  const raw=useRawConditionalFrequencies();
+  const display=projectConditionalFrequency(choices.map(c=>c.frequency),actions.length,raw);
   if (!choices.length) return null;
   const known = choices.every((c) => c.frequency !== null);
   const scope = seatLabel + (filtered ? studyText("filteredRange") : studyText("fullRange"));
@@ -50,12 +52,12 @@ export function StrategyActions({
           </b>
           {known && (
             <div className="hu-band">
-              {choices.map(({ action, frequency }) => (
+              {choices.map(({ action },i) => (
                 <i
                   key={action}
                   title={actionLabel(action, sizeContext, getProductLocale())}
                   style={{
-                    width: (frequency ?? 0) * 100 + "%",
+                    width: (display.values[i]??0)*100+"%",
                     background: actionPaint(action, actions),
                   }}
                 />
@@ -73,11 +75,11 @@ export function StrategyActions({
         )}
       </header>
       <div className="rl-choices">
-        {choices.map(({ action, index, frequency }) => {
+        {choices.map(({ action, index },i) => {
           const label = actionLabel(action, sizeContext, getProductLocale());
           const [name, size] = label.split(" · ");
           const active = highlighted === action;
-          const percent = formatNodePercent(frequency);
+          const percent = conditionalFrequencyLabel(display,i);
           return (
             <div
               key={action}

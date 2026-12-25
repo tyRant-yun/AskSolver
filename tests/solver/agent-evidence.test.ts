@@ -626,6 +626,7 @@ test("contribution projection rejects a mismatched supporting combo row", async 
 test("terminal non-answer preserves checked current combo and records pre-service rejection", async () => {
   const focus = { ...target, panel: "strategy" };
   let requested = 0;
+  let recoveredRequest: { tools?: unknown; messages: { content: string }[] } | undefined;
   const events = await evidenceTurn(
     async (name, _, __, local) => {
       assert.equal(name, "view.current");
@@ -640,8 +641,11 @@ test("terminal non-answer preserves checked current combo and records pre-servic
         evidence,
         execute,
         signal,
-        async () => {
-          if (++requested === 1)
+        async (_, init) => {
+          if (++requested === 3) {
+            recoveredRequest = JSON.parse(String(init?.body));
+          }
+          if (requested === 1)
             return Response.json({
               choices: [
                 {
@@ -682,7 +686,12 @@ test("terminal non-answer preserves checked current combo and records pre-servic
     focus,
   );
   const result = outcome.parse(events.find((e) => e.type === "done").result);
-  assert.equal(requested, 2);
+  assert.equal(requested, 3);
+  assert.ok(recoveredRequest);
+  assert.equal(recoveredRequest.tools, undefined);
+  assert.equal(recoveredRequest.messages.length, 2);
+  assert.doesNotMatch(JSON.stringify(recoveredRequest), /tool-only prose|invented-secret-name/);
+  assert.match(recoveredRequest.messages[1].content, /0\.9217|92\.17/);
   assert.equal(result.trace?.budget?.stop, "provider-incomplete");
   assert.equal(result.trace?.budget?.status, "partial");
   assert.match(result.answer, /提问时已核验的工作台焦点/);

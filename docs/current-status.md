@@ -28,6 +28,17 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 早期实现、原型及已知限制见[历史状态快照](archive/pre-0.1.0/current-status.md)。旧记录仅说明当时的构建。
 
+## 2026-12-25：v0.3.8 统一候选（未发行）
+
+候选恢复源为 776624966b23dd7bb9f45e9eb06ebffb1cb2fe8d（Git tree f4b980b3f73aaf552063459f828a3fa96bc4fc1d）；本轮另加入 v0.3.8 版本元数据和实际回读通过的公告信任配置。Core Compact 与 Resident/Study pin 均为 d3d7830221c168f8500e548cf7599d80393da78f（Core PR #52 已合并）。发行仍为 v0.3.7；官网、README 的正式下载入口与校验值继续指向 v0.3.7；源码 INSTALL-AGENT.md 与未来包、tag 契约使用 v0.3.8（未发行时需等待，不替换正式版）。网站门禁以同一指南投影正式发行号核对安装提示。
+
+- 保存链路：已认证 GPU producer 的 Full / Standard / Compact 默认直接生成所选 S3 档；CPU 已认证 8/16 位训练表默认原生宽度冻结；显式旧版转换及 RLP 仍保留。后处理无需默认重复独立 FP64 / BR 审计。实际新机 CPU compact 构建和 resident Study/GPU host-only storage-capabilities 握手已通过；不等价于六路径原生保存或宽树性能验收。
+- 结果显示：低 reach/条件动作投影是显示层行为，底层策略、求解和归档不更改；相对着色保留绝对值和未知状态。
+- AI：有界可调预算、最终回答恢复及上下文投影，配套压缩控制栏与输入交互；提供契约和实际 UI 门禁，不将模拟 Provider 结果宣称为真实模型质量。
+- 公告：独立 RSA 公钥与 updater 公钥分离，空 generation 1 已由官方 Pages 发布（[gh-pages commit](https://github.com/tyRant-yun/AskSolver/commit/afe95ea760e74e4473c4c30b7dd68237036fc450)，deployment 8841771570）。正式 URL 与不可变部署 tip 实际读回完全一致；认证 payload SHA-256 为 ffc95ea44124dee011c7bf3fa609d8aca945d5e2ebae94bbcc9bbfa2d9e2d6c8；active pin 门禁通过，有效期至 2027-01-01T10:38:47Z。当前正式客户端 v0.3.7 不具备此功能，候选尚要完成真实渲染和正式发布门禁，不能称为已发行能力。
+
+详细设计、约束与证据参见 [存档验收设计](design/storage-six-path-acceptance.md)、[硬件及原生求解器更新](desktop-solver-upgrades.md)、[Agent 运行预算](design/agent-runtime-budget.md)、[公告中心](notice-center.md)；实际签名安装/升级/重启、相关真实 UI/Native 和运行时字段证据必须绑定本轮合并后的精确源码。
+
 ## 2026-12-25 正式发行 v0.3.7
 
 正式版 [v0.3.7](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.7) 的产品提交为 `c718b0aa44fc9665f414376f640a623b83687242`，Core pin 为 `de712efa690186c597960b72b5c96f7409a2d048`。签名 Full 与 v0.3.6 增量升级分别在真实 Windows Sandbox 完成练习、旧研究回读、两次冷启、568 个安装文件完整性检查（无回退）；正式专项验收 5/5 通过。已发布全部 8 个附件并核对 SHA-256；正式安装包不等于后续主线。以下保留候选源码验收的历史范围与限制。
@@ -42,4 +53,4 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 
 ### 求解器与档案
 
-CPU、共享 Study 与主线 GPU 已选择已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`，传统兼容 Worker 仍按组件锁独立绑定。实际构建仍以 [原生求解器更新说明](desktop-solver-upgrades.md) 和独立 stage 回执为准。Native freeze / adaptive cadence 是单独选择的 CPU 能力，非新的默认配置；新策略无损档案现只支持内部显式读取，不替代历史默认落盘方式。GPU native packed 仍是研究入口，不能声称正式产品已接入或实测大树。以上是源码与研究能力的限定；正式 v0.3.7 安装、升级验收见本节开头，未来发布仍须重新核对实际候选。
+正式 v0.3.7 的 CPU、共享 Study 与主线 GPU 使用已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`。本轮未发布的存储候选源码 pin 为 `d3d7830221c168f8500e548cf7599d80393da78f`，共享 Study 源摘要 `f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce`（107 个跟踪源文件）。此 pin 修复了 CPU valued Full/Standard/Compact 归档来源哈希未写入 manifest 的问题，来源绑定必须在原子发布前通过；实际旧候选的 Windows Full 失败记录仍有效，修复候选须重新验收。传统兼容 Worker 仍按组件锁独立绑定。候选的 direct storage 能力必须经过真实 stage 的已认证 CPU/GPU producer probe、exact manifest 和运行校验后才能出现；不能从源码存在或旧 directFull 标志推断。未发布候选的工作台在已认证 producer 支持时，GPU Full/Standard/Compact 默认直接生成所选档，不先写 RLP；不支持时须明确选择旧版兼容路径或 RLP。CPU 已认证 8/16 位训练表默认原生宽度无损冻结，32 位或用户取消时使用原始 FP32 临时策略。普通新保存不默认增加独立全树 FP64/BR 审计；策略优先档明确延迟值，旧档和显式 RLP 语义不迁移。本候选尚未证明 Windows 正式包的 native-GPU/CPU 六路径全量实际验收或新的宽树训练性能；未通过 [原生求解器更新说明](desktop-solver-upgrades.md) 的统一真实交付门不得发布。

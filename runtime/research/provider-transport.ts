@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { readProviderStream, ProviderStreamError } from "./provider-stream.ts";
+import { readProviderStream, ProviderStreamError, maxProviderPublicText } from "./provider-stream.ts";
 import {
   agentEndpoint,
   type AgentConfig,
@@ -43,7 +43,7 @@ const chatReply = z.object({
       z.object({
         finish_reason: z.string().nullish(),
         message: z.object({
-          content: z.string().max(16000).nullish(),
+          content: z.string().max(maxProviderPublicText).nullish(),
           reasoning_content: z.string().max(245000).nullish(),
           tool_calls: z.array(toolCall).max(maxCalls).nullish(),
         }),
@@ -83,7 +83,7 @@ const responseItem = z.discriminatedUnion("type", [
         z.discriminatedUnion("type", [
           z.object({
             type: z.literal("output_text"),
-            text: z.string().max(16000),
+            text: z.string().max(maxProviderPublicText),
             annotations: z.array(z.unknown()).max(64).optional(),
           }),
           z.object({
@@ -357,14 +357,14 @@ export async function readProvider(
     return { ...message, usage, providerStop: finish_reason ?? undefined };
   }
   // Responses can stop without a final visible answer. Do not execute tools from an incomplete response.
-  const header = z.object({ status: z.string() }).parse(data);
+  const header = z.object({ status: z.string(), incomplete_details:z.object({reason:z.string()}).nullish() }).parse(data);
   if (header.status !== "completed")
     throw new AgentError(
       "模型 Responses 请求未完整结束（可能达到 token 上限），未继续执行工具。",
       true,
       usage,
       header.status,
-      header.status==="incomplete"?"provider-incomplete":"provider-protocol",
+      header.status==="incomplete" && header.incomplete_details?.reason==="max_output_tokens" ? "provider-length" : header.status==="incomplete"&&!header.incomplete_details ? "provider-incomplete" : "provider-protocol",
     );
   const { output } = responsesReply.parse(data);
   const content: string[] = [];
@@ -383,7 +383,7 @@ export async function readProvider(
         content.push(part.text);
       }
   }
-  if (calls.length > maxCalls || content.join("\n").length > 16000)
+  if (calls.length > maxCalls || content.join("\n").length > maxProviderPublicText)
     throw new AgentError("模型回复超过本次调用预算。");
   return {
     content: content.join("\n") || null,

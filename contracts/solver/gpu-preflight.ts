@@ -1,3 +1,4 @@
+import type { StorageTargetIntent } from "./storage-target.ts";
 import type { ResidentPrecision } from "./resident-precision.ts";
 
 export type GpuResource = {
@@ -16,6 +17,7 @@ export type GpuPlan = {
   layoutSavedMiB: number;
   // Keep a rejected worker admission blocked even when sampled resources recover.
   workerCommitRejected?: true;
+  targetIntent?: StorageTargetIntent;
 };
 
 export function gpuResourcesFit(resources: readonly GpuResource[]) {

@@ -1,0 +1,48 @@
+import { storageTargetIntent, type StorageProfile, type StorageTargetIntent } from "../../../contracts/solver/storage-target";
+import { nativeFreezeProtocol, type CpuOptionalFeatures } from "../../../contracts/solver/cpu-optional";
+
+export type ValuedStorageMode = "full" | "standard" | "compact";
+export type GpuStorageMode = ValuedStorageMode | "rlp";
+export type CpuStorageMode = ValuedStorageMode | "policy";
+const profile = (mode: ValuedStorageMode): StorageProfile => `s3-valued-${mode}/1`;
+const intent = (p: StorageProfile, byteAudit: boolean, qualityAudit: boolean): StorageTargetIntent =>
+  ({profile:p,audit:byteAudit?"independent-full":"writer-and-index",qualityAudit});
+
+// There is no implicit compatibility fallback: a selected valued format either
+// resolves to its authenticated producer, uses an explicitly chosen legacy
+// path, or blocks before the worker starts. Archive replay preserves its input.
+export function gpuStorageSelection(input: {
+  ready:boolean; mode:GpuStorageMode; dcfr:boolean; archiveReplay:boolean;
+  profiles:readonly StorageProfile[]; legacyFull:boolean; legacyReduced:boolean;
+  useLegacy:boolean; byteAudit:boolean; qualityAudit:boolean;
+}) {
+  const {ready,mode,dcfr,archiveReplay,profiles,legacyFull,legacyReduced,useLegacy,byteAudit,qualityAudit}=input;
+  const native = mode!=="rlp" && dcfr && profiles.includes(profile(mode));
+  const legacy = mode!=="rlp" && dcfr && (mode==="full"?legacyFull:legacyReduced);
+  const targetIntent = ready&&!archiveReplay&&native&&!useLegacy ? intent(profile(mode),byteAudit,qualityAudit) : undefined;
+  const directFull = ready&&!archiveReplay&&useLegacy&&legacy&&mode==="full";
+  const reducedArchive = ready&&!archiveReplay&&useLegacy&&legacy&&(mode==="standard"||mode==="compact") ? mode:undefined;
+  const blocked = !ready ? "checking" : archiveReplay||mode==="rlp"||targetIntent||directFull||reducedArchive ? undefined : !dcfr ? "algorithm" : "unavailable";
+  return { blocked, native, legacy, targetIntent, directFull, reducedArchive, independentByteReadback:directFull&&byteAudit } as const;
+}
+
+export function cpuStorageSelection(input: {
+  ready:boolean; mode:CpuStorageMode; boardSize:number; bits:number;
+  features:CpuOptionalFeatures; useLegacy:boolean; preferNative:boolean;
+  byteAudit:boolean; qualityAudit:boolean;
+}) {
+  const {ready,mode,boardSize,bits,features,useLegacy,preferNative,byteAudit,qualityAudit}=input;
+  const selected=mode==="policy"?"policy-lossless-1":profile(mode);
+  const eligible=mode!=="policy"||boardSize===3;
+  const nativeAvailable=features.nativeFreeze===nativeFreezeProtocol && (bits===8||bits===16);
+  const target=ready&&eligible&&!useLegacy&&features.storageTargets?.includes(selected)?intent(selected,byteAudit,mode!=="policy"&&qualityAudit):undefined;
+  const blocked=!ready?"checking":!eligible?"street":target||(useLegacy&&mode!=="policy")?undefined:"unavailable";
+  return {blocked,archiveMode:mode==="policy"?"compact":mode,target,nativeAvailable,nativeExport:ready&&nativeAvailable&&preferNative} as const;
+}
+
+// Preflight is proof of the selected path, not merely the worker saying it fits.
+export function matchesStoragePlan(expected:StorageTargetIntent|undefined,actual:unknown) {
+  if(!expected)return actual===undefined;
+  const parsed=storageTargetIntent.safeParse(actual);
+  return parsed.success&&parsed.data.profile===expected.profile&&parsed.data.audit===expected.audit&&parsed.data.qualityAudit===expected.qualityAudit;
+}

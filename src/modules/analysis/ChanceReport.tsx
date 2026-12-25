@@ -1,3 +1,5 @@
+import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
+import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
@@ -28,7 +30,7 @@ type ChanceNode = {
   };
 };
 const number = (v: number | null, pct = false) =>
-  v === null ? studyText("unknown") : pct ? formatProbability(v,{digits:2}) : v.toFixed(4);
+  v === null ? studyText("unknown") : pct ? formatStrategyProbability(v,{digits:2}) : v.toFixed(4);
 export function ChanceReport({
   solution,
   bigBlind = 100,
@@ -59,6 +61,7 @@ export function ChanceReport({
   onNavigate: (path: TurnPath, labels: string[]) => void;
 }) {
   const { locale } = useProductLocale();
+  const rawConditional=useRawConditionalFrequencies();
   const [rows, setRows] = useState<ChanceReportRow[]>([]);
   const [domain, setDomain] = useState(0);
   const [publicDomain, setPublicDomain] = useState(0);
@@ -220,6 +223,7 @@ export function ChanceReport({
     <section className="hu-chance-report" aria-label={studyText("sameSolutionRunoutReport")}>
       <div className="report-heading">
         <h3>{studyText("runoutReport")}</h3>
+        {rows.some(row=>projectConditionalFrequency(row.actions.map(a=>a.frequency),row.actions.length).projected)&&<button type="button" aria-pressed={rawConditional} onClick={()=>setRawConditionalFrequencies(!rawConditional)}>{locale==="en"?(rawConditional?"Mute tiny":"Show raw"):(rawConditional?"淡化近零":"显示近零原值")}</button>}
         <StudyHelp label={studyText("howToReadTheRunoutReport")}>
           <p>{studyText("compareTheNextBoardCardsInThisSolution")}</p>
           <p>{studyText("meansAreWeightedByDealProbabilityFiltersAffect")}</p>
@@ -381,21 +385,21 @@ export function ChanceReport({
                       <Card card={row.card} small />
                     </button>
                   </td>
-                  <td>{number(row.probability, true)}</td>
+                  <td>{formatProbability(row.probability,{digits:2})}</td>
                   <td>{number(row.ev0)}</td>
                   <td>{number(row.ev1)}</td>
                   <td>{number(row.eq0, true)}</td>
                   <td>{number(row.eq1, true)}</td>
                   <td>
                     {row.actions.length
-                      ? row.actions.map((v) => (
+                      ? row.actions.map((v,i) => (
                           <span className="study-action-chip" key={v.action}>
                             <i
                               style={{
                                 background: actionColor(v.action, actionDomain),
                               }}
                             />
-                            {v.label} {number(v.frequency, true)}
+                            {v.label} {conditionalFrequencyLabel(projectConditionalFrequency(row.actions.map(a=>a.frequency),row.actions.length,rawConditional),i,2)}
                           </span>
                         ))
                       : studyText("noActionOrUnknown")}

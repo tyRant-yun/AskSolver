@@ -1,4 +1,6 @@
-import { useProbabilityUnit, formatProbability, rawProbability } from "./probability-display";
+import { formatStrategyProbability } from "./probability-display";
+import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
+import { useProbabilityUnit, rawProbability } from "./probability-display";
 import { rareStudyNodeReach } from "./effective-reach";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
@@ -78,10 +80,10 @@ function StudyEvidence({
                               : t.kind}{" "}{studyText("path")}{JSON.stringify(t.path)}
                         </small>
                       </th>
-                      <td>{frequency(t.reference)}</td>
-                      <td>{frequency(t.target)}</td>
-                      <td>{frequency(t.onReference)}</td>
-                      <td>{frequency(t.achieved)}</td>
+                      <td>{formatStrategyProbability(t.reference,{digits:2})}</td>
+                      <td>{formatStrategyProbability(t.target,{digits:2})}</td>
+                      <td>{formatStrategyProbability(t.onReference,{digits:2})}</td>
+                      <td>{formatStrategyProbability(t.achieved,{digits:2})}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -113,8 +115,8 @@ function StudyEvidence({
               <tr key={seat}>
                 <th scope="row">{seat}</th>
                 <td>{bb(study.evBb[i])}</td>
-                <td>{frequency(study.equity[i])}</td>
-                <td>{frequency(study.eqr[i])}</td>
+                <td>{formatStrategyProbability(study.equity[i],{digits:2})}</td>
+                <td>{formatStrategyProbability(study.eqr[i],{digits:2,allowAboveOne:true})}</td>
               </tr>
             ))}
           </tbody>
@@ -185,6 +187,7 @@ export function ArchiveSource({
   // A deep link may never have rendered the root.
   const archived = view?.nonterminalEv === "ARCHIVED" ? view : undefined;
   const study = archived?.study;
+  const quality = archived?.quality;
   const lock = study?.nodeLock;
   const first = archived?.steps[0]?.decision;
   const root: RootMenu | undefined = !lock || !archived ? undefined
@@ -244,13 +247,21 @@ export function ArchiveSource({
             : status}
         </span>
         {study && study.absoluteReach!=null && study.absoluteReach>0 && study.absoluteReach<rareStudyNodeReach && <small className="rl-reach-note" title={studyText("studyRootReachExact")+rawProbability(study.absoluteReach)}>{studyText("rareStudyNode")}</small>}
+        {archived && !error && quality?.state!=="met" && (
+          <button type="button" className="rl-quality-badge" data-quality={quality?.state??"unknown"}
+            aria-haspopup="dialog" onClick={()=>setOpen(true)}
+            title={quality?.state==="unmet"?(locale==="en"?"Target not met; view quality details":"未达目标，查看质量详情"):
+              (locale==="en"?"Solution quality not confirmed; no complete assessment":"求解质量未确认 · 缺少完整评估")}>
+            {quality?.state==="unmet"?(locale==="en"?"Target not met":"未达目标"):(locale==="en"?"Quality unconfirmed":"质量未确认")}
+          </button>
+        )}
         {study && view?.kind === "decision" && (
           <div className="rl-node-readings" aria-label={studyText("seatMetricsSummary")}>
             {(["OOP", "IP"] as const).map((seat, i) => (
               <span key={seat}>
                 <b>{seat}</b> EQ{" "}
                 <strong>
-                  {formatProbability(study.equity[i],{digits:2})}
+                  {formatStrategyProbability(study.equity[i],{digits:2})}
                 </strong>
                 EV <strong>{archiveNumber(study.evBb[i], " bb", 2)}</strong>
               </span>
@@ -319,6 +330,7 @@ export function ArchiveSource({
       {open && view && (
         <Dialog title={title} onClose={() => setOpen(false)}>
           <div className="rl-archive-info">
+            {archived && <ArchiveQualityNotice quality={quality}/>}
             {archived && (
               <StudyEvidence
                 view={archived}
