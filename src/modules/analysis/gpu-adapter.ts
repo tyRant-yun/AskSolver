@@ -112,7 +112,7 @@ const failures: Record<string, string> = {
   CUDA_SCHEDULE_MISMATCH: "实际算法、轮数或停止记录不符合请求，已拒绝结果。",
   CUDA_REOPEN_FAILED: "存档与原始输入不匹配或文件不完整，无法读取。",
   CUDA_OVER_BUDGET:
-    "显存不足，未转 CPU。请关闭占显存的应用、提高预算或手动缩小行动树。",
+    "GPU 拒绝显存准入；本次没有有效显存测量，不能判定具体限制。未转 CPU。",
   CUDA_TIMEOUT: "超出时间上限，请调整时间或轮数。",
   CUDA_BUSY: "本地 GPU 正在处理其他请求，请稍后重试。",
   CUDA_UNSUPPORTED_BET: "GPU 下注可填 0.01%–1000% 或全下，每席每街最多 8 档且不能重复。",

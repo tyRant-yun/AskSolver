@@ -222,16 +222,130 @@
 
 .output {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1.5fr);
-  gap: 12px;
-  align-items: center;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
 }
+.output > label { max-width: 360px; }
 .output select {
   width: 100%;
   min-width: 0;
 }
-@media (max-width: 700px) {
-  .output { grid-template-columns: 1fr; }
+
+/* Do not inherit the study form's full-width, 38px text-input geometry
+   for checkboxes or its shared label-grid layout. */
+.output .saveOptions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 9px 18px;
+  min-width: 0;
+  padding: 8px 12px 11px;
+  border: 1px solid var(--rule, #8196a962);
+  border-radius: 8px;
+}
+.output .saveOptions legend {
+  padding: 0 5px;
+  font-size: 12px;
+  font-weight: 600;
+}
+:global(.riverline-study .study-editor.input-design .run-form) .saveOptions label,
+:global(.riverline-study.hu-editor-mode .study-editor.input-design:not([hidden]) .run-form) .saveOptions label {
+  display: inline-flex;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 0;
+  max-width: 100%;
+  cursor: pointer;
+}
+:global(.riverline-study .study-editor .run-form) .saveOptions input[type="checkbox"] {
+  flex: 0 0 16px;
+  width: 16px;
+  height: 16px;
+  min-height: 16px;
+  min-width: 16px;
+  max-width: 16px;
+  padding: 0 !important;
+  margin: 2px 0 0;
+  accent-color: var(--focus, #bd4628);
+}
+.saveOptions span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.preflight {
+  border-radius: 10px;
+  border: 1px solid var(--rule, #dedfdf);
+  background: var(--wash, #f5f5f4);
+  padding: 12px 14px;
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.preflight[data-preflight-result="blocked"],
+.preflight[data-preflight-result="unknown"] {
+  border-color: color-mix(in srgb, var(--study-danger, #b44723) 38%, transparent);
+}
+.preflight header {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 4px 14px;
+  flex-wrap: wrap;
+}
+.preflight[data-preflight-result="blocked"] header strong,
+.preflight[data-preflight-result="unknown"] header strong {
+  color: var(--study-danger, #b44723);
+}
+.preflight header span,
+.preflight p {
+  font-size: 12px;
+  color: var(--study-muted, #62666b);
+  overflow-wrap: anywhere;
+}
+.vramMetrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit,minmax(min(100%, 112px),1fr));
+  gap: 7px;
+}
+.vramMetrics > div {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+  padding: 8px;
+  background: var(--study-panel, #fffefc);
+  border: 1px solid var(--rule, #dedfdf);
+  border-radius: 6px;
+}
+.vramMetrics span {
+  min-width: 0;
+  font-size: 11px;
+  line-height: 1.4;
+  color: var(--study-muted, #62666b);
+  overflow-wrap: anywhere;
+}
+.vramMetrics b {
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.preflight[data-preflight-result="blocked"] [data-vram-metric="deficit"] b {
+  color: var(--study-danger, #b44723);
+}
+.preflight .preflightDetails {
+  padding: 0 !important;
+  margin: 0 !important;
+  border: 0;
+  background: transparent;
+  min-height: 0;
+}
+.preflight .preflightDetails summary {
+  padding: 3px 0;
+  line-height: 1.4;
+  cursor: pointer;
+}
+.preflightDetails .vramMetrics {
+  margin-top: 8px;
 }
 
 .resources {

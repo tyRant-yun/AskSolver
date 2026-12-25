@@ -7,7 +7,19 @@ export type GpuResource = {
   availableBytes: number;
 };
 
+export type GpuVramMeasurement = {
+  userCapBytes: number;
+  cudaFreeBytes: number;
+  nvmlFreeBytes: number;
+  reserveBytes: number;
+  estimatedGpuBufferBytes: number;
+  runtimeMarginBytes: number;
+  requiredBytes: number;
+  effectiveAvailableBytes: number;
+};
+
 export type GpuPlan = {
+  vram?: GpuVramMeasurement;
   supported: boolean;
   precision?: ResidentPrecision;
   nodes: number;

@@ -2,7 +2,7 @@ import { assertSameReplayInput, replaySourceSummary } from "./resident-replay-so
 import type { DesktopComputeJobs } from "../desktop-compute-jobs.ts";
 import { ResidentTrainingControl } from "./resident-training-cancel.ts";
 import { archiveReducedPolicy, finishReducedSave, recordReducedIntent, requestedReducedMode, reducedMode, type Mode } from "./resident-archive.ts";
-import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
+import { gpuResourcesFit, type GpuPlan, type GpuResource, type GpuVramMeasurement } from "../../contracts/solver/gpu-preflight.ts";
 import { PreflightTrace, preflightReply, remainingPreflightSeconds } from "./resident-preflight-diagnostics.ts";
 import { verifySources } from "./resident-evaluation.ts";
 import { checkCapacity, fullBudget, fullResources, fullPlan, fullFields, verifyDirect, pendingFullPublicationCode, publishFull, publishRecoveredFull, type FullLibrary } from "./resident-full.ts";
@@ -167,8 +167,8 @@ const preflight = z.object({
   maxAverageRounds: z.literal(riverBinary16MaxRounds).optional(),
   device: z.object({
     uuid: z.string().min(1),
-    cudaFreeBytes: positive,
-    nvmlFreeBytes: positive,
+    cudaFreeBytes: z.number().int().nonnegative(),
+    nvmlFreeBytes: z.number().int().nonnegative(),
   }),
 });
 type Frozen = ReturnType<typeof freezeResidentFlop>;
@@ -216,26 +216,45 @@ function checkStorage(
   )
     throw Error("CUDA_AVERAGE_STORAGE_MISMATCH");
 }
-export function residentAdmission(raw: unknown, plan: Frozen, full=false,native=false) {
-  const data = preflight
-    .extend({ admission: z.literal("estimated"), availableBytes: positive })
-    .parse(raw);
-  if ((data.policyExport==="gpu-direct-full/1")!==full||(data.policyExport==="gpu-native-frozen-s3/1")!==native) throw Error("CUDA_LAYOUT_MISMATCH");
+function validateMeasuredAdmission(raw: unknown, plan: Frozen, full: boolean, native: boolean, rejected: boolean) {
+  const data = rejected
+    ? preflight.extend({ ok: z.literal(false), code: z.literal("gpu-out-of-memory"), availableBytes: z.number().int() }).parse(raw)
+    : preflight.extend({ admission: z.literal("estimated"), availableBytes: positive }).parse(raw);
+  if ((data.policyExport === "gpu-direct-full/1") !== full || (data.policyExport === "gpu-native-frozen-s3/1") !== native)
+    throw Error("CUDA_LAYOUT_MISMATCH");
   checkStorage(data, plan.averageStorage);
   checkLayout(plan.algorithm, data);
-  const available = Math.min(
-    plan.vramCapBytes,
-    Math.min(data.device.cudaFreeBytes, data.device.nvmlFreeBytes) -
-      data.reserveBytes,
-  );
-  if (
-    data.inputSha256 !== plan.inputSha256 ||
-    data.limitBytes !== plan.vramCapBytes ||
-    data.availableBytes !== available ||
-    data.estimatedGpuBufferBytes + data.runtimeMarginBytes > available
-  )
+  const available = Math.min(plan.vramCapBytes,
+    Math.min(data.device.cudaFreeBytes, data.device.nvmlFreeBytes) - data.reserveBytes);
+  const required = data.estimatedGpuBufferBytes + data.runtimeMarginBytes;
+  if (data.inputSha256 !== plan.inputSha256 || data.limitBytes !== plan.vramCapBytes ||
+      data.availableBytes !== available || !Number.isSafeInteger(required) ||
+      (required > available) !== rejected)
     throw Error("CUDA_PREFLIGHT_REJECTED");
   return data;
+}
+
+export function residentAdmission(raw: unknown, plan: Frozen, full=false, native=false) {
+  return validateMeasuredAdmission(raw, plan, full, native, false);
+}
+
+// A negative admission can provide evidence; it is never permission to solve.
+export function measuredResidentPreflight(raw: unknown, plan: Frozen, full=false, native=false) {
+  const envelope = z.object({protocol:z.literal(protocol),ok:z.boolean()}).parse(raw);
+  const data = validateMeasuredAdmission(raw, plan, full, native, !envelope.ok);
+  if (!data.fp32TableBytes) throw Error("CUDA_PREFLIGHT_REJECTED");
+  const vram: GpuVramMeasurement = {
+    userCapBytes: data.limitBytes,
+    cudaFreeBytes: data.device.cudaFreeBytes,
+    nvmlFreeBytes: data.device.nvmlFreeBytes,
+    reserveBytes: data.reserveBytes,
+    estimatedGpuBufferBytes: data.estimatedGpuBufferBytes,
+    runtimeMarginBytes: data.runtimeMarginBytes,
+    requiredBytes: data.estimatedGpuBufferBytes + data.runtimeMarginBytes,
+    effectiveAvailableBytes: Math.max(0, data.availableBytes),
+  };
+  const resource: GpuResource = { kind: "vram", requiredBytes: vram.requiredBytes, availableBytes: vram.effectiveAvailableBytes };
+  return { data, supported: envelope.ok, vram, resource };
 }
 
 const receiptSchema = preflight.extend({
@@ -868,44 +887,18 @@ async function estimate(
         available: z.number().int().nonnegative().parse(Number(stdout.trim())),
       };
     }
-    const result = rawReply.ok
-      ? residentAdmission(rawReply, plan, !!full && !rejectedCommit)
-      : preflight
-          .extend({
-            availableBytes: z.number().int(),
-            code: z.literal("gpu-out-of-memory"),
-          })
-          .parse(rawReply);
-    if (!rawReply.ok) {
-      checkStorage(result, plan.averageStorage);
-      checkLayout(plan.algorithm, result);
-    }
-    const available = Math.min(
-      plan.vramCapBytes,
-      Math.min(result.device.cudaFreeBytes, result.device.nvmlFreeBytes) -
-        result.reserveBytes,
-    );
-    if (
-      result.inputSha256 !== plan.inputSha256 ||
-      result.limitBytes !== plan.vramCapBytes ||
-      available !== result.availableBytes ||
-      !result.fp32TableBytes
-    )
-      throw Error("CUDA_PREFLIGHT_REJECTED");
+    const measurement = measuredResidentPreflight(rawReply, plan, !!full && !rejectedCommit);
+    const result = measurement.data;
     const measured = full && !rejectedCommit ? z.object(fullPlan).parse(rawReply) : undefined;
     const budget = rejectedCommit?.budget ?? measured?.fullPlan;
-    const resources: GpuResource[] = [{
-      kind: "vram",
-      requiredBytes: result.estimatedGpuBufferBytes + result.runtimeMarginBytes,
-      availableBytes: Math.max(0, available),
-    }];
+    const resources: GpuResource[] = [measurement.resource];
     if (full && budget) resources.push(...fullResources(
       budget,
       rejectedCommit?.available ?? measured!.hostAvailable.commit,
       full.catalog.library,
     ));
-    const supported=rawReply.ok === true && !rejectedCommit && gpuResourcesFit(resources);
-    trace.finish(supported,{nodes:result.publicNodes,resources,archiveBytes:budget?.archiveBytes??result.fp32TableBytes/2});
+    const supported=measurement.supported && !rejectedCommit && gpuResourcesFit(resources);
+    trace.finish(supported,{nodes:result.publicNodes,resources,vram:measurement.vram,archiveBytes:budget?.archiveBytes??result.fp32TableBytes!/2});
     return {
       supported,
       precision: precisionFromReceipt(plan.algorithm, result),
@@ -913,7 +906,8 @@ async function estimate(
       handSharing: !!result.trainingLayout?.riverHandMapping,
       nodes: result.publicNodes,
       resources,
-      archiveBytes: budget?.archiveBytes ?? result.fp32TableBytes / 2,
+      vram: measurement.vram,
+      archiveBytes: budget?.archiveBytes ?? result.fp32TableBytes! / 2,
       ...(rejectedCommit ? { workerCommitRejected: true } : {}),
     };
   } catch(error) {
@@ -1150,22 +1144,22 @@ function nativeTarget(install:Installation,plan:Frozen,intent:StorageTargetInten
   return {mode,flags:[...layoutArgs(plan.algorithm),"--direct-study",mode,"--source-commit",install.sourceCommit,
     "--cap",String(plan.vramCapBytes)]};
 }
-async function nativeQuote(install:Installation,lib:FullLibrary,plan:Frozen,input:string,intent:StorageTargetIntent,signal?:AbortSignal){
+async function nativeQuote(install:Installation,lib:FullLibrary,plan:Frozen,input:string,intent:StorageTargetIntent,trace:PreflightTrace,signal?:AbortSignal){
   const t=nativeTarget(install,plan,intent);
-  const raw=await runWorker(install,plan.preflightTimeout,["preflight",input,...t.flags,"--timeout",String(plan.preflightTimeout)],undefined,undefined,signal);
-  if(!raw.ok)throw Error("CUDA_OVER_BUDGET");
-  const admitted=residentAdmission(raw,plan,false,true),q=nativePlan.parse(raw),b=q.studyPlan;
+  const raw=await runWorker(install,plan.preflightTimeout,["preflight",input,...t.flags,"--timeout",String(plan.preflightTimeout)],undefined,trace,signal);
+  const measurement=measuredResidentPreflight(raw,plan,false,true);
+  const admitted=measurement.data,q=nativePlan.parse(raw),b=q.studyPlan;
   if(q.requestedMode!==t.mode||b.mode!==t.mode||b.estimatedTemporaryPeakBytes<b.archiveEstimateBytes+b.nativeStagingUpperBytes)
     throw Error("CUDA_PREFLIGHT_REJECTED");
   const disk=statfsSync(lib.catalog.library);
   const resources:GpuResource[]=[
-    {kind:"vram",requiredBytes:admitted.estimatedGpuBufferBytes+admitted.runtimeMarginBytes,availableBytes:admitted.availableBytes},
+    measurement.resource,
     {kind:"commit",requiredBytes:b.reopenHostEstimateBytes+768*MiB,availableBytes:Math.min(q.hostAvailable.ram,q.hostAvailable.commit)},
     {kind:"disk",requiredBytes:b.estimatedTemporaryPeakBytes,availableBytes:disk.bavail*disk.bsize},
     {kind:"library",requiredBytes:b.estimatedTemporaryPeakBytes,availableBytes:Math.max(0,libraryCap-managedLibraryBytes(lib.catalog.library))}
   ];
   const archiveLimit=Math.floor((Math.min(resources[2].availableBytes,resources[3].availableBytes)-b.nativeStagingUpperBytes-64*1024)/MiB);
-  return {t,q,admitted,archiveLimit,view:{supported:gpuResourcesFit(resources)&&archiveLimit>0,nodes:admitted.publicNodes,archiveBytes:b.archiveEstimateBytes,
+  return {t,q,admitted,archiveLimit,vramSupported:measurement.supported,view:{supported:measurement.supported&&gpuResourcesFit(resources)&&archiveLimit>0,nodes:admitted.publicNodes,archiveBytes:b.archiveEstimateBytes, vram:measurement.vram,
     precision:precisionFromReceipt(plan.algorithm,admitted),handSharing:!!admitted.trainingLayout?.riverHandMapping,
     layoutSavedMiB:(admitted.layoutSelection?.netBytesSaved??0)/MiB,resources,targetIntent:intent}};
 }
@@ -1197,8 +1191,14 @@ async function publishNative(install:Installation,lib:FullLibrary,plan:Pick<Froz
   try{await lib.open(s.manifestSha256);}catch{status="registered-open-failed";}
   return {study:s.manifestSha256,rounds:source.rounds,nodes,archiveBytes:s.archiveBytes,...(status?{status}:{}),jobId:basename(archive,".rls"),storageTarget:s};
 }
-async function nativeAction(install:Installation,lib:FullLibrary,plan:Frozen,id:string,intent:StorageTargetIntent,operation:"plan"|"solve",send?:ProgressSink,signal?:AbortSignal){
-  await verifyInstall(install,true);
+async function nativeAction(install:Installation,lib:FullLibrary,plan:Frozen,id:string,intent:StorageTargetIntent,operation:"plan"|"solve",traceFolder:string,send?:ProgressSink,signal?:AbortSignal){
+  const trace=new PreflightTrace(traceFolder,{
+    operation:operation==="plan"?"estimate":"solve-admission",inputSha256:plan.inputSha256,
+    buildSha256:install.storageTargets?.buildSha256??install.buildSha256,sourceCommit:install.sourceCommit,
+    full:intent.profile==="s3-valued-full/1",timeoutSeconds:plan.preflightTimeout,
+    solveTimeoutSeconds:plan.timeout,capBytes:plan.vramCapBytes,rounds:plan.rounds,
+  });
+  try { await verifyInstall(install,true); } catch(error) { trace.fail(error); throw error; }
   lib.catalog.ensureWritable();
   const job=join(lib.catalog.home,"jobs",id),input=join(job,"frozen.json"),archive=join(lib.catalog.library,id+".rls");
   await mkdir(job,{recursive:false});
@@ -1206,8 +1206,16 @@ async function nativeAction(install:Installation,lib:FullLibrary,plan:Frozen,id:
   try{
     await writeFile(input,plan.wire,{flag:"wx"});
     if(operation==="solve")release=lib.acquire(job);
-    const quoted=await nativeQuote(install,lib,plan,input,intent,signal);
+    let quoted: Awaited<ReturnType<typeof nativeQuote>>;
+    try {
+      quoted=await nativeQuote(install,lib,plan,input,intent,trace,signal);
+      trace.finish(quoted.view.supported,quoted.view);
+    } catch(error) {
+      const cause=error instanceof z.ZodError?Error("CUDA_PREFLIGHT_REJECTED"):error;
+      trace.fail(cause);throw cause;
+    }
     if(operation==="plan"){finished=true;return quoted.view;}
+    if(!quoted.vramSupported)throw Error("CUDA_OVER_BUDGET");
     if(!quoted.view.supported)throw Error("CUDA_PREFLIGHT_REJECTED");
     await writeFile(join(job,"target-intent.json"),JSON.stringify({intent,inputSha256:plan.inputSha256,sourceCommit:install.sourceCommit,pot:plan.pot,nodes:quoted.admitted.publicNodes}),{flag:"wx",flush:true});
     const stats={nodes:quoted.admitted.publicNodes,limit:plan.rounds};
@@ -1418,8 +1426,8 @@ export function residentApi(install: Installation, workspace: string, registerSt
             const sink=send;trainingId=id;
             training.begin(id,join(library.catalog.home,"jobs",id));send=p=>sink(training.progress(id,p));
           }
-          return cmd.op==="plan"?await nativeAction(install,library,frozen,id,cmd.targetIntent,"plan",undefined,planSignal):
-            finish(await nativeAction(install,library,frozen,id,cmd.targetIntent,"solve",send));
+          return cmd.op==="plan"?await nativeAction(install,library,frozen,id,cmd.targetIntent,"plan",folder,undefined,planSignal):
+            finish(await nativeAction(install,library,frozen,id,cmd.targetIntent,"solve",folder,send));
         }
         const target = reduced ? library : undefined;
         const encoder = target && install.evaluationRoot ? {python:install.python, evaluationRoot:install.evaluationRoot} : undefined;
