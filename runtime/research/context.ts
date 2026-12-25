@@ -170,6 +170,7 @@ export function viewEvidence(reader: Reader) {
       quality,
       assumptions: node.assumptions,
       combo: row,
+      ...(node.valueStatus?{valueStatus:node.valueStatus,evaluation:node.evaluation}:{}),
       metricFacts: node.metricFacts,
       ledgerFacts: node.ledgerFacts,
       comboMetricFacts: row ? comboMetricsEvidence(node, seat, row, node.lockReference.encoding) : undefined,

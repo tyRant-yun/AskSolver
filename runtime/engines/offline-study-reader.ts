@@ -82,9 +82,11 @@ export class StudyReader {
       | "study"
       | "lazy-strategy"
       | "lazy-metrics" = "study",
+    metricBudgetBytes?:number,
   ) {
     if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 600_000)
       throw Error("Invalid offline reader deadline");
+    if(metricBudgetBytes!==undefined&&(protocol!=="lazy-metrics"||!Number.isSafeInteger(metricBudgetBytes)||metricBudgetBytes<1||metricBudgetBytes>256*1024**2))throw Error("Invalid lazy evaluator budget");
     this.original = stamp(entry.archive);
     if (protocol !== "study" && "viewer" in config)
       throw Error("Lazy policy requires a pinned native host");
@@ -119,6 +121,7 @@ export class StudyReader {
           : protocol === "lazy-strategy"
             ? "strategy"
             : "metrics",
+        ...(metricBudgetBytes===undefined?[]:["--budget-bytes",String(metricBudgetBytes)]),
       ],
       { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
     );

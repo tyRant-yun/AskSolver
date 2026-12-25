@@ -140,6 +140,7 @@ function worker(
   output?: string,
 ) {
   const entry = cpu.find(plan.studyId);
+  if(entry?.analysisProfile==="fixed-policy-lazy/1")throw problem("LOCK_UNAVAILABLE","Policy archive Node Lock is not supported yet.");
   const sourceNodes = cpu.catalog
     .list()
     .entries.find(

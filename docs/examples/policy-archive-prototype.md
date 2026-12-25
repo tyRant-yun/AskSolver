@@ -1,8 +1,7 @@
 # Strategy-first archive: Product interface proposal and proof
 
 **Research-only:** separate writer and consumer experiments. The existing
-library import, default save setting, release, UI and agent do not yet select
-this profile. The previous Full/Standard/Compact/RLP formats and their
+default save setting and release do not select this profile. The second phase now supports an internally injected trusted reader host and actual managed-library import, workbench navigation and explicit AI value requests; normal launch has no policyHost, so this remains opt-in. The previous Full/Standard/Compact/RLP formats and their
 labels, validation and reports must not be reinterpreted.
 
 ## Why the old reader cannot simply return nulls
@@ -27,8 +26,7 @@ labels, validation and reports must not be reinterpreted.
 ## Explicit adapter (implemented)
 
 `runtime/engines/policy-archive-reader.ts` is available only to a trusted
-native host already authenticated by the product. It has no discovery/default
-route, and it does not let an archive/request select its executable.
+native host already authenticated by the product. It has no default route, and it does not let an archive/request select its executable.
 
 - `open(host,entry)`: verified manifest, schema/profile, producer and
   original source policy digests. CPU training-source quality vs GPU
@@ -86,8 +84,7 @@ compare all selected physically reached rows against Full. Product test checks
 strategy/metrics contracts, concurrent dedup, another seat cache reuse, lossless
 read against Full, navigation while an evaluation request is active, cancellation
 and recovery, corruption/changed file rejection, historical reader refusing the
-new layout and GPU quality basis. It does not claim installed workbench/AI
-acceptance. Existing test gate and release pin remain unchanged.
+new layout and GPU quality basis. The second phase below adds controlled real workbench acceptance; not a signed installer. Existing test gate and release pin remain unchanged.
 
 ### Existing large-case evidence and reuse
 
@@ -115,3 +112,65 @@ evaluator build identity to the cache key, and choose a source-specific
 provider (old authenticated RLP versus authenticated indexed policy archive).
 Do not maintain two unrelated global scheduling/memory policies. Large root
 EV must remain asynchronous, explicit, cancellable and resource-admitted.
+
+## Controlled Workbench slice (phase 2)
+
+The only enabling mechanism is a trusted internal `startRuntime({policyHost})`
+injection. Existing desktop launch and Core pin are unchanged; a production
+release must independently pin the new reader source and native binary first.
+Import continues to require an RLS + receipt pair. A bounded S3 manifest
+routing check uses the trusted digest, then the new Core reader verifies
+every indexed chunk, original source policy digest and root identity before
+managed catalog publication. Old imports continue through their original
+bridge. A user-supplied receipt cannot choose code or mark missing values ready.
+
+The managed receipt distinguishes the policy-first profile from legacy Compact;
+lazy files are not eligible for legacy GPU Compact recovery/selection. Runtime
+registers the new reader on demand, coalesces concurrent attaches, closes idle
+strategy/metric interpreters and uses the existing Workbench physical path.
+Known strategy/absolute reach display immediately; an EV/EQ request (or a
+metric choice) starts the separate value route. Status is deferred/loading/
+ready or a safe retryable budget/deadline/failure code. Cancelling the last
+subscriber on navigation kills only the read-only evaluator. No 0 padding
+for unavailable values. Archive identity, physical path, seat, evaluator
+hash and node menu must agree before render. Existing history, both-seat
+switching, hand selectors, absolute reach and legacy UI remain.
+
+AI node/range/combo inspection carries the explicit valueStatus; optional
+includeValues performs fixed-policy evaluation and returns authenticated
+evaluator evidence. Current-view strategy read never computes values just
+because the user opened AI. Internal cancellation propagates through the
+model's LocalView signal for an explicit value request. Unsupported Node
+Lock / bulk attribution / chance EV or EV-breakdown visual reports are gated
+rather than pretending to have legacy value planes; strategy navigation and
+lineage remain available. This is a capability gap to close separately.
+
+Run real isolated browser acceptance:
+`node --import tsx scripts/policy-workbench-acceptance.ts VERIFIED_OLD_CPU_STAGE RESEARCH_CORE FIXTURE_DIR FRESH_QA_DIR PYTHON`
+after `VITE_COMPACT_TRIAL=1 npm run build`. The fixture pair is the previously
+frozen actual native small CPU policy (87,967 nodes) and same-policy Full;
+second authenticated GPU RLP fixture is 14,262 nodes (fixture policy, not a
+new GPU solve). Test imports via real library UI, shows 169 cells, compares
+physical reach/frequencies/EV/EQ/actionEV with historical Full over 8
+flop/turn/river/facing-bet seat observations, screenshots both languages, and
+follows the actual Check arrow while root metrics is pending (HTTP aborted;
+no late result at new node). After runtime restart the managed archive reopens
+deferred, same-node value computation is cold and the other seat uses the
+new evaluator's shared cache. Explicit trusted 1-byte evaluator budget proves
+real Core rejection leaves both 169-cell strategy and null value planes.
+No new solve, GPU work, paid model calls, real installed user data mutation.
+
+### Next production performance and packaging
+
+Core independent partitioned fallback now splits over actual flop→turn
+frontier / turn→river leaves and sums centered opponent-weighted contributions
+before propagating the prefix, with no decision or chance pruning. Every scratch
+partition has dynamic RAM/commit admission and an explicit upper work limit.
+The prototype still evaluates intermediate displays inside native partitions;
+optimization should avoid those unused outputs and precompute rank boards once
+per bank where practical. Historical 52s cold root is still the appropriate
+large-scale caution; no wide-user archive has been measured in this batch.
+Initial physical maps remain eager, and the evaluator process requires a trusted
+source/binary release bundle, cross-platform resource guard, durable cache policy
+(if needed), full bulk report/Node Lock integration and release gate. Default
+writer selection stays unchanged pending these real acceptance decisions.

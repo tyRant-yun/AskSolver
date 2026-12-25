@@ -140,6 +140,9 @@ export type ArchivedStudyView = OfflinePosition & {
   > & {
     rootPotBb?: number;
     reports?: boolean;
+    profile?: "fixed-policy-lazy/1";
+    valueStatus?: "deferred" | "ready";
+    evaluation?: {method:"fixed-subtree-native/1";archiveSha256:string;evaluatorSha256:string;cacheHit:boolean;route?:"local"|"bulk-bank"|"river-frontiers"|"turn-frontiers";estimatedBytes?:number};
     compactPosition?: boolean;
     lockReference?: ReturnType<typeof import("./offline-study").lockReference>;
     path: (string | number)[];

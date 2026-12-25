@@ -132,6 +132,7 @@ export function OfflineTurnWorkbenchSource({
     player,
     refresh,
     metric === "equity",
+    metric==="ev"||metric==="equity",
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const target =
@@ -497,6 +498,7 @@ export function OfflineTurnWorkbenchSource({
           local={!!localResult}
           equityLoading={state.equityLoading}
           equityError={state.equityError}
+          metricLoading={state.metricLoading} metricError={state.metricError} requestValues={state.requestValues}
           retry={() => setRefresh((n) => n + 1)}
           reset={() => {
             setPathKey("");

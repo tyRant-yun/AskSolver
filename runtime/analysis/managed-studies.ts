@@ -338,7 +338,8 @@ export function managedStudies(data: string) {
         entry = records.get(id);
       if (!entry) return;
       if (entry.trash) fail("研究已移至回收站");
-      return { archive: file(id), digest: id, label: entry.title };
+      return { archive: file(id), digest: id, label: entry.title,
+        ...(entry.receipt.analysisProfile === "fixed-policy-lazy/1" ? {analysisProfile:"fixed-policy-lazy/1" as const} : {}) };
     },
   };
 }

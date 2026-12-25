@@ -49,6 +49,7 @@ export type LocalView = {
   focus: ResearchFocus | null;
   revision?: string;
   guardRead?: () => void;
+  signal?:AbortSignal;
   admitRead?: () => boolean;
   show: (
     target: Target,
@@ -229,6 +230,7 @@ export function embeddedAgent(
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
+      signal,
       admitRead: () => budget.localRead(),
       revision: randomUUID(),
       show: async (target, path) => {

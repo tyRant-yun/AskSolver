@@ -74,7 +74,7 @@ export const operations = {
       limit: z.number().int().min(1).max(100).optional(),
     })
     .strict(),
-  "node.inspect": z.strictObject({...node, includeLedger:z.boolean().optional()}),
+  "node.inspect": z.strictObject({...node, includeLedger:z.boolean().optional(),includeValues:z.boolean().optional()}),
   "node.locate": z.strictObject(node),
   "view.current": z.strictObject({}),
   "view.show": z.strictObject({
@@ -85,9 +85,9 @@ export const operations = {
   }),
   "chance.report": z.strictObject(node),
   "combo.contributions": z.strictObject({ ...node, seat, combo }),
-  "combo.inspect": z.object({ ...node, seat, combo }).strict(),
+  "combo.inspect": z.object({ ...node, seat, combo,includeValues:z.boolean().optional() }).strict(),
   "range.lineage": lineageQuery,
-  "range.report": z.object({ ...node, seat, hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
+  "range.report": z.object({ ...node, seat,includeValues:z.boolean().optional(), hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
   "node.compare": z
     .object({
       ...node, otherStudyId: digest, otherPath: path,

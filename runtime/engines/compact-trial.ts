@@ -1,4 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
+import { isLazyPolicyArchive, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   readFileSync,
@@ -56,7 +57,7 @@ export interface TrialPin {
   pin: string;
   adapter: string;
 }
-export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs) {
+export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, policyHost?: PolicyHost) {
   const { root, pin } = config,
     dep = join(root, "compact"),
     manifest = join(dep, "manifest.json");
@@ -105,11 +106,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     python,
     evaluationRoot: join(dep, "solver"),
     compact: true as const,
+    ...(policyHost ? { policyHost } : {}),
   };
   const catalog = managedStudies(data);
   const { home, library } = catalog;
   const jobs = folder(join(home, "jobs"));
-  const list = () => ({ ...catalog.list(), threads: threadLimit });
+  const list = () => {
+    const current=catalog.list();
+    return {...current,threads:threadLimit,entries:current.entries.map(row=>
+      row.receipt.analysisProfile==="fixed-policy-lazy/1"&&!policyHost
+        ? {...row,available:false,unsupportedProfile:true}
+        : row)};
+  };
   type Event = {
     stage: string;
     id?: string;
@@ -269,11 +277,16 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         await pipeline(upload, createWriteStream(temp, { flags: "wx" }));
         if (regular(temp) !== size) fail("导入文件不完整");
       }
-      const result = await launch(
-        { ...req, output: temp, work, source, pin },
-        work,
-        id,
-      );
+      let result: Event;
+      if (upload && req.digest && policyHost && isLazyPolicyArchive(temp, req.digest)) {
+        if (!policyHost) fail("POLICY_ARCHIVE_NOT_ENABLED");
+        update({ ...state, stage: "verifying" });
+        result = {stage:"saved", receipt:await verifyPolicyImport(policyHost!,{
+          archive:temp,manifestSha256:req.digest,label:req.name,
+        })};
+      } else {
+        result = await launch({ ...req, output: temp, work, source, pin }, work, id);
+      }
       if (existsSync(join(work, "cancel"))) fail("cancelled");
       if (result.stage === "plan") {
         if (req.action === "run") fail("可用资源已变化，请重新预检");

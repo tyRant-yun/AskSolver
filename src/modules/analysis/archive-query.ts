@@ -72,6 +72,21 @@ export async function readArchive(
   return view;
 }
 
+async function readLazyMetrics(view:ArchivedStudyView,profile:string|null,signal:AbortSignal){
+  const q=new URLSearchParams({board:view.key,path:view.path.join("."),player:String(view.player??0),values:"1"});
+  if(profile!==null)q.set("profile",profile);
+  const response=await fetch("/api/analysis/offline-turn?"+q,{signal,cache:"no-store"});
+  if(!response.ok){const code=(await response.json().catch(()=>({}))).code;throw Error(code==="POLICY_VALUE_RESOURCE_LIMIT"||code==="POLICY_VALUE_TIMEOUT"?code:"POLICY_VALUE_UNAVAILABLE");}
+  const next:ArchivedStudyView=await response.json();
+  if(next.nonterminalEv!=="ARCHIVED"||next.study?.profile!=="fixed-policy-lazy/1"||
+     next.study.valueStatus!=="ready"||next.study.evaluation?.archiveSha256!==view.identity||
+     !/^[a-f0-9]{64}$/.test(next.study.evaluation.evaluatorSha256)||
+     offlineDetailsPositionKey(next)!==offlineDetailsPositionKey(view)||
+     next.player!==view.player||next.actor!==view.actor||next.kind!==view.kind||
+     JSON.stringify(next.study.actions)!==JSON.stringify(view.study.actions))
+    throw Error("Fixed-policy evaluation identity mismatch");
+  return next;
+}
 type ArchiveRootRanges = {
   board: string[];
   rows: [OfflineTurnRow[], OfflineTurnRow[]];
@@ -220,7 +235,7 @@ export function useArchiveQuery(
   path: string | null,
   player: Seat | null,
   refresh: number,
-  equityRequested: boolean,
+  equityRequested: boolean, valueRequested=false,
 ) {
   const position = useMemo(
     () => ({ study, profile, path }),
@@ -252,7 +267,14 @@ export function useArchiveQuery(
   );
   const second = other?.value;
   const active = otherSeat ? other : root;
-  const view = active?.value;
+  const base = active?.value;
+  const lazy=base?.nonterminalEv==="ARCHIVED"&&base.study.profile==="fixed-policy-lazy/1"?base:undefined;
+  const [manual,requestMetric]=useState<Position>();
+  const [metricEpoch,setMetricEpoch]=useState(0);
+  const wantsMetrics=!!lazy&&(valueRequested||manual===position);
+  const metrics=useRequest(useMemo(()=>lazy?(signal:AbortSignal)=>readLazyMetrics(lazy,profile,signal):undefined,[lazy,profile,metricEpoch]),wantsMetrics);
+  const view=metrics?.value??base;
+  const requestValues=useCallback(()=>{requestMetric(position);setMetricEpoch(n=>n+1);},[position]);
   // Legacy showdown requests share a single worker. Preserve ranges when that worker fails.
   const eqFirst = useLegacyEquity(
     first,
@@ -296,7 +318,7 @@ export function useArchiveQuery(
     if (
       view?.kind !== "decision" ||
       view.nonterminalEv !== "ARCHIVED" ||
-      !view.study.reports ||
+      (!view.study.reports&&view.study.profile!=="fixed-policy-lazy/1") ||
       view.study.scope !== "complete-tree" ||
       view.player === undefined
     )
@@ -324,6 +346,9 @@ export function useArchiveQuery(
     ranges: bilateral?.ranges,
     rangeError: other?.error ?? bilateral?.error,
     requestRanges,
+    metricLoading:wantsMetrics&&!metrics,
+    metricError:metrics?.error,
+    requestValues,
     loadLineReach,
   };
 }

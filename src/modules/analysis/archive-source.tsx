@@ -161,7 +161,7 @@ export function ArchiveSource({
   children,
   local,
   equityLoading,
-  equityError,
+  equityError,metricLoading,metricError,requestValues,
 }: {
   issue: FocusIssue;
   view?: OfflineTurnView;
@@ -175,6 +175,7 @@ export function ArchiveSource({
   local: boolean;
   equityLoading: boolean;
   equityError?: string;
+  metricLoading?:boolean;metricError?:string;requestValues?:()=>void;
 }) {
   const { t, locale } = useProductLocale();
   const [open, setOpen] = useState(false);
@@ -259,7 +260,7 @@ export function ArchiveSource({
       </div>
       <div className="hu-compact-actions">
         <NodeAvailability issue={issue} />
-        {!presenting && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
+        {!presenting && study?.profile!=="fixed-policy-lazy/1" && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
             {t("openStudy")}
@@ -275,7 +276,16 @@ export function ArchiveSource({
             </button>
           </>
         )}
-        {equityLoading && <span role="status">{studyText("readingEquity")}</span>}
+        {study?.profile==="fixed-policy-lazy/1" && study.valueStatus==="deferred" && (
+          metricLoading ? <span role="status" data-policy-values="loading">{locale==="en"?"Calculating fixed-policy values…":"正在计算固定策略价值…"}</span> :
+          <button type="button" data-policy-values={metricError?"error":"deferred"} onClick={requestValues}
+             title={metricError?(locale==="en"?"Values unavailable, strategy remains usable":"价值暂不可用，策略仍可浏览"):undefined}>
+            {metricError?(metricError==="POLICY_VALUE_RESOURCE_LIMIT"?(locale==="en"?"Memory limit · Retry":"内存预算不足 · 重试"):metricError==="POLICY_VALUE_TIMEOUT"?(locale==="en"?"Timed out · Retry":"计算超时 · 重试"):(locale==="en"?"Retry values":"重试价值计算")):(locale==="en"?"Calculate EV / EQ":"计算 EV / EQ")}
+          </button>
+        )}
+        {study?.profile==="fixed-policy-lazy/1" && study.valueStatus==="ready" && (
+          <span role="status" data-policy-values="ready" title={locale==="en"?"Fixed-policy values":"固定策略价值"}>{locale==="en"?"Values ready":"价值已就绪"}</span>
+        )}        {equityLoading && <span role="status">{studyText("readingEquity")}</span>}
         {equityError && (
           <button type="button" title={equityError} onClick={retry}>
             {t("retryEquity")}

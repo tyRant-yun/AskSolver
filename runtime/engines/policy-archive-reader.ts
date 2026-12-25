@@ -1,11 +1,13 @@
 import { z } from "zod";
+import { lstatSync, openSync, readSync, closeSync } from "node:fs";
+import { createHash } from "node:crypto";
 import {
   studyDigest,
   studyMeta,
   studyNode,
   studyRange,
 } from "../../contracts/solver/offline-study.ts";
-import { StudyReader } from "./offline-study-reader.ts";
+import { StudyReader, OfflineReaderDeadline } from "./offline-study-reader.ts";
 
 const profile = "fixed-policy-lazy/1";
 const metaSchema = studyMeta
@@ -23,7 +25,9 @@ const metaSchema = studyMeta
     }),
     sourceQuality: z.object({
       quality: z.literal("not-evaluated").optional(),
-      scoreSource: z.string().optional(),
+      scoreSource: z.enum(["training","physical"]).nullable().optional(),
+      evCbb:z.tuple([z.number(),z.number()]).optional(),brCbb:z.tuple([z.number(),z.number()]).optional(),
+      targetCbb:z.number().nonnegative().nullable().optional(),solverTargetMet:z.boolean().nullable().optional(),
       rounds: z.number().int().nonnegative().optional(),
       halfCbb: z.number().nonnegative().nullable().optional(),
       targetMet: z.boolean().nullable().optional(),
@@ -31,6 +35,7 @@ const metaSchema = studyMeta
       stopReason: z.string().nullable().optional(),
       checkpointHalfPct: z.number().nonnegative().nullable().optional(),
     }),
+    game:studyMeta.shape.game.extend({potBb:z.number().positive()}),
     capabilities: z.tuple([z.literal("strategy"), z.literal("reach")]),
   })
   .refine(
@@ -54,6 +59,8 @@ const metricSchema = rangeSchema.extend({
       evaluatorSha256: studyDigest,
       archiveSha256: studyDigest,
       cacheHit: z.boolean(),
+      route:z.enum(["local","bulk-bank","river-frontiers","turn-frontiers"] ).optional(),
+      estimatedBytes:z.number().int().positive().optional(),
     })
     .strict(),
 });
@@ -70,7 +77,7 @@ const chanceSchema = z.object({
     .max(49),
 });
 
-type Host = { python: string; evaluationRoot: string; compact: true };
+export type PolicyHost = { python: string; evaluationRoot: string; compact: true; metricBudgetBytes?:number };
 type Entry = StudyReader["entry"];
 type Path = (string | number)[];
 type Metrics = z.infer<typeof metricSchema>;
@@ -147,10 +154,14 @@ function checkRange(
 }
 
 /** Explicit opt-in adapter for authenticated prototype archives.
- *  No registration/import/default selection yet. A separately pinned host
+ *  Registration is explicitly opt-in (not a default save route). A separately pinned host
  *  selects executable and source; no renderer can supply either. */
 export class PolicyArchiveReader {
-  private strategy: StudyReader;
+  private strategy?: StudyReader;
+  private strategyTail:Promise<unknown>=Promise.resolve();
+  private strategyIdle?:ReturnType<typeof setTimeout>;
+  private originalStamp:string;
+
   private worker?: StudyReader;
   private idle?: ReturnType<typeof setTimeout>;
   private closed = false;
@@ -158,19 +169,19 @@ export class PolicyArchiveReader {
   private pending = new Map<string, Pending>();
   private running?: Pending;
   private constructor(
-    private host: Host,
+    private host: PolicyHost,
     readonly entry: Entry,
     readonly meta: z.infer<typeof metaSchema>,
-    reader: StudyReader,
+    reader: StudyReader, private readonly deadlineMs:number,
   ) {
-    this.strategy = reader;
+    this.strategy = reader; this.originalStamp=this.stamp();
   }
-  static async open(host: Host, entry: Entry) {
-    const reader = new StudyReader(host, entry, 30_000, "lazy-strategy");
+  static async open(host: PolicyHost, entry: Entry, deadlineMs=30_000) {
+    const reader = new StudyReader(host, entry, deadlineMs, "lazy-strategy");
     try {
       await reader.start();
       const meta = await reader.request(metaSchema, { op: "meta" });
-      const obj = new PolicyArchiveReader(host, entry, meta, reader);
+      const obj = new PolicyArchiveReader(host, {...entry}, meta, reader,deadlineMs);
       await obj.node([]);
       return obj;
     } catch (e) {
@@ -178,14 +189,41 @@ export class PolicyArchiveReader {
       throw e;
     }
   }
+  private stamp(){
+    const s=lstatSync(this.entry.archive,{bigint:true});
+    if(!s.isFile())throw Error("Invalid policy archive path");
+    return [s.dev,s.ino,s.size,s.mtimeNs,s.ctimeNs].join(":");
+  }
   private check() {
-    if (this.closed || !this.strategy.available())
-      throw Error("Policy archive unavailable or changed");
+    if(this.closed||this.stamp()!==this.originalStamp)throw Error("Policy archive unavailable or changed");
+  }
+  private async releaseStrategy(){
+    clearTimeout(this.strategyIdle);
+    const reader=this.strategy;this.strategy=undefined;
+    await reader?.close();
+  }
+  private requestStrategy<T>(schema:z.ZodType<T>,req:Parameters<StudyReader["request"]>[1]){
+    const result=this.strategyTail.then(async()=>{
+      clearTimeout(this.strategyIdle);this.check();
+      if(!this.strategy?.available()){
+        await this.releaseStrategy();
+        this.check();
+        this.strategy=new StudyReader(this.host,this.entry,this.deadlineMs,"lazy-strategy");
+        await this.strategy.start();
+      }
+      const value=await this.strategy.request(schema,req);
+      this.check();
+      this.strategyIdle=setTimeout(()=>void this.releaseStrategy(),20_000);
+      this.strategyIdle.unref();
+      return value;
+    });
+    this.strategyTail=result.catch(()=>this.releaseStrategy());
+    return result;
   }
   async node(path: Path) {
     this.check();
     const snapshot = [...path];
-    const n = await this.strategy.request(nodeSchema, {
+    const n = await this.requestStrategy(nodeSchema, {
       op: "node",
       path: snapshot,
     });
@@ -197,7 +235,7 @@ export class PolicyArchiveReader {
   async range(path: Path, seat: 0 | 1) {
     this.check();
     const snapshot = [...path];
-    const r = await this.strategy.request(rangeSchema, {
+    const r = await this.requestStrategy(rangeSchema, {
       op: "range",
       path: snapshot,
       seat,
@@ -210,7 +248,7 @@ export class PolicyArchiveReader {
   async chance(path: Path) {
     this.check();
     const snapshot = [...path];
-    const r = await this.strategy.request(chanceSchema, {
+    const r = await this.requestStrategy(chanceSchema, {
       op: "chance",
       path: snapshot,
     });
@@ -236,9 +274,20 @@ export class PolicyArchiveReader {
   }
   async verify() {
     this.check();
-    return this.strategy.request(z.object({ verified: z.literal(true) }), {
+    return this.requestStrategy(z.object({ verified: z.literal(true) }), {
       op: "verify",
     });
+  }
+  available() {
+    try { this.check(); return true; } catch { return false; }
+  }
+  async request<T>(schema:z.ZodType<T>,q:Parameters<StudyReader["request"]>[1]){
+    const path=q.path??[];
+    const value=q.op==="meta"?this.meta:q.op==="node"?await this.node(path):
+      q.op==="range"?await this.range(path,q.seat??0):q.op==="chance"?await this.chance(path):
+      q.op==="verify"?await this.verify():undefined;
+    if(value===undefined)throw Error("Unsupported policy archive operation");
+    return schema.parse(value);
   }
   private async stopMetrics() {
     clearTimeout(this.idle);
@@ -280,6 +329,7 @@ export class PolicyArchiveReader {
             this.entry,
             120_000,
             "lazy-metrics",
+            this.host.metricBudgetBytes,
           );
           await this.worker.start();
         }
@@ -306,6 +356,8 @@ export class PolicyArchiveReader {
       fresh.task = run
         .catch(async (e) => {
           await this.stopMetrics();
+          if(e instanceof OfflineReaderDeadline)throw Object.assign(Error("Fixed-policy value deadline"),{code:"POLICY_VALUE_TIMEOUT"});
+          if(e instanceof Error&&/resource budget|memory cannot be sampled|streaming limit|frontier exceeds/i.test(e.message))throw Object.assign(Error("Fixed-policy value budget"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
           throw e;
         })
         .finally(() => {
@@ -339,6 +391,44 @@ export class PolicyArchiveReader {
   async close() {
     if (this.closed) return;
     this.closed = true;
-    await Promise.all([this.strategy.close(), this.stopMetrics()]);
+    await Promise.all([this.releaseStrategy(), this.stopMetrics()]);
+    await this.strategyTail;
   }
+}
+
+/** Determine layout from the bounded, digest-authenticated S3 manifest.
+ *  This is format routing only; then the authoritative pinned Core reader
+ *  checks index, source identity and every chunk on explicit import. */
+export function isLazyPolicyArchive(file:string,digest:string) {
+  const fd=openSync(file,"r");
+  try{
+    const size=lstatSync(file).size;
+    const head=Buffer.alloc(8);
+    if(size<56||readSync(fd,head,0,8,0)!==8||head.toString()!=="RLSTUDY3")return false;
+    const footer=Buffer.alloc(48);
+    if(readSync(fd,footer,0,48,size-48)!==48||footer.subarray(40).toString()!=="RLSTUDY3")return false;
+    const len=footer.readBigUInt64LE(32);
+    if(len<1n||len>64n*1024n*1024n||len>BigInt(size-56))throw Error("Invalid policy archive index");
+    const raw=Buffer.alloc(Number(len));
+    if(readSync(fd,raw,0,raw.length,size-48-raw.length)!==raw.length)throw Error("Invalid policy archive index");
+    const hash=createHash("sha256").update(raw).digest("hex");
+    if(hash!==digest||hash!==footer.subarray(0,32).toString("hex"))throw Error("Archive manifest digest mismatch");
+    const parsed=JSON.parse(raw.toString("utf8"));
+    return parsed.layout==="policy-lossless-1";
+  }finally{closeSync(fd);}
+}
+
+export async function verifyPolicyImport(host:PolicyHost,entry:Entry){
+  const reader=await PolicyArchiveReader.open(host,entry,600_000);
+  try{
+    await reader.verify();
+    const meta=reader.meta;
+    return {archiveBytes:lstatSync(entry.archive).size,mode:"compact",manifestSha256:entry.manifestSha256,
+      gameId:meta.gameId,board:meta.game.board,pot:Math.round(meta.game.potBb*100),nodes:meta.provenance.nodes,analysisProfile:profile,
+      sourceManifestSha256:meta.provenance.sourceManifestSha256,
+      strategyEncoding:meta.strategyEncoding,sourceKind:meta.sourceKind,qualityBasis:meta.qualityBasis,
+      sourceQuality:meta.sourceQuality,source:meta.sourceKind==="resident-policy/1"?"GPU":"CPU",
+      scoreSource:meta.sourceQuality.scoreSource,halfCbb:meta.sourceQuality.halfCbb,
+      targetMet:meta.sourceQuality.targetMet,targetCbb:meta.sourceQuality.targetCbb,solverTargetMet:meta.sourceQuality.solverTargetMet,rounds:meta.sourceQuality.rounds};
+  }finally{await reader.close();}
 }

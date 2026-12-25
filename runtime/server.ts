@@ -37,6 +37,8 @@ import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
 export function startRuntime(
   options: {
     compact?:TrialPin;
+    /** Internal opt-in for an authenticated policy reader; no public flag/default. */
+    policyHost?: import("./engines/policy-archive-reader.ts").PolicyHost;
     desktopUiCulture?: string;
     /** Explicit dependency injection for isolated acceptance; not a launch flag or environment override. */
     noticeOptions?: NoticeOptions;
@@ -77,7 +79,7 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
   const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
-  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs):undefined;
+  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost):undefined;
   const vault=profiles(directory);
   const research = options.toolAllowlist ? undefined :
     researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"));
@@ -437,9 +439,22 @@ export function startRuntime(
             if (!res.destroyed) respond(200, report);
             return;
           }
-          const view = await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo"));
-          const quality = cpu?.catalog.workbenchQuality(view.identity, view.study.gameId, view.study.rootPotBb, view.study.provenance);
-          respond(200, { ...view, quality: quality ?? { state: "unknown" } });
+          const selectedSeat=seat===null?null:seat==="0"?0:1;
+          const projectQuality=(view:Awaited<ReturnType<typeof studies.view>>)=>{
+            const quality=cpu?.catalog.workbenchQuality(view.identity,view.study.gameId,view.study.rootPotBb,view.study.provenance);
+            return {...view,quality:quality??{state:"unknown"}};
+          };
+          if(q.get("values")==="1"){
+            const abort=new AbortController();
+            const stop=()=>abort.abort();
+            res.once("close",stop);
+            try{
+              const result=await studies.view(key,q.get("path"),selectedSeat,q.get("combo"),abort.signal);
+              if(!res.destroyed)respond(200,projectQuality(result));
+            }finally{res.removeListener("close",stop);}
+          }else{
+            respond(200,projectQuality(await studies.view(key,q.get("path"),selectedSeat,q.get("combo"))));
+          }
         } else {
           if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}
           const view = source.view(key,q.get("path"),seat===null?null:seat==="0"?0:1);
