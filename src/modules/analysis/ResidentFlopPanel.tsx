@@ -5,7 +5,8 @@ import type { GpuPlan } from "./gpu-adapter";
 import type { GpuResource } from "../../../contracts/solver/gpu-preflight";
 import { precisionLabel } from "./resident-precision-label";
 import { size } from "./study-file-info";
-import { useEffect, useState } from "react";
+import { useEffect, useState, useRef } from "react";
+import { useDesktopComputeJobs, requestComputeRefresh } from "../../app/ComputeJobs";
 import { WorkbenchGuide } from "./WorkbenchGuide";
 import { ResidentProgressPanel } from "./ResidentProgress";
 import type { ResidentProgress } from "../../../runtime/engines/resident-progress";
@@ -56,6 +57,9 @@ export function ResidentFlopPanel({
   onBusy: (busy: boolean) => void;
   reuse?: string;
 }) {
+  const globalJobs=useDesktopComputeJobs();
+  const alive=useRef(true);
+  useEffect(()=>{alive.current=true;return ()=>{alive.current=false;};},[]);
   const [running, setRunning] = useState<{
     started: number;
     state: ResidentProgress;
@@ -128,6 +132,8 @@ export function ResidentFlopPanel({
   function open(key: ResidentKey) {
     onOpen({ id: key.id, manifest: key.manifest });
   }
+  const otherLive=globalJobs?.jobs.some(j=>j.engine==="gpu"&&j.status==="running");
+  const runBlocked=disabled || busy || !!otherLive;
   const preflightLimit=preflightSeconds??(source?"180":"30");
   const fresh = dcfr && !source && !reuse;
   const directFull = canWriteFull && fresh && output === "full";
@@ -145,7 +151,7 @@ export function ResidentFlopPanel({
     preflightLimit,
   ]);
   async function submit(op: "plan" | "solve") {
-    if (disabled || busy) return;
+    if (runBlocked) return;
     setBusy(true);
     setRecovery(undefined);
     setCancel(undefined);
@@ -167,9 +173,11 @@ export function ResidentFlopPanel({
         );
       } else {
         const started = performance.now();
-        const update = (state: ResidentProgress) =>
-          setRunning({ started, state });
+        const update = (state: ResidentProgress) => {
+          if(alive.current) setRunning({ started, state });
+        };
         update({ stage: "preflight", rounds: 0, limit: Number(rounds) });
+        requestComputeRefresh();
         const result = await residentRequest<ResidentKey | { study: string } | Recovery>(
           {
             op,
@@ -179,6 +187,8 @@ export function ResidentFlopPanel({
           },
           update,
         );
+        requestComputeRefresh();
+        if(!alive.current) return;
         if ("status" in result) {
           setRecovery(result);
           setPlanned(""); // Retry the saved strategy, not the original solve.
@@ -189,6 +199,8 @@ export function ResidentFlopPanel({
         else open(result);
       }
     } catch (error) {
+      requestComputeRefresh();
+      if(!alive.current)return;
       setMessage(controller?.signal.aborted?setupLabel("已取消资源预检，未开始求解。"):error instanceof Error ? error.message : setupLabel("GPU 请求失败。"));
     } finally {
       setPreflightController(undefined);
@@ -215,8 +227,11 @@ export function ResidentFlopPanel({
       const started=performance.now();
       const saved=await residentRequest<{study:string}>({op:"archive", ...r.source, storageMode:r.mode},
         state=>setRunning({started,state}));
-      location.assign(url(saved.study));
+      requestComputeRefresh();
+      if(alive.current) location.assign(url(saved.study));
     } catch (error) {
+      requestComputeRefresh();
+      if(!alive.current)return;
       // The manual archive API also distinguishes registration from first open.
       setMessage(error instanceof Error ? error.message : setupLabel("转存未完成，原始策略仍在研究库。"));
       if (error instanceof ResidentRequestError && error.code === "CUDA_FULL_SAVED") setRecovery(undefined);
@@ -237,7 +252,7 @@ export function ResidentFlopPanel({
             · OOP {source.counts[0]} / IP {source.counts[1]}
           </span>
           <button
-            disabled={disabled || busy}
+            disabled={runBlocked}
             onClick={() => {
               setSource(undefined);
               setMessage("");
@@ -247,7 +262,7 @@ export function ResidentFlopPanel({
       )}
       <fieldset
         className="gpu-options"
-        disabled={disabled || busy}
+        disabled={runBlocked}
         onChange={() => setMessage("")}
       >
         {mainline && (
@@ -346,7 +361,7 @@ export function ResidentFlopPanel({
       <div className="cs-row gpu-actions">
         {mainline && (
           <button
-            disabled={disabled || busy}
+            disabled={runBlocked}
             onClick={() => void submit("plan")}
           >{setupLabel("预检资源")}</button>
         )}
@@ -358,7 +373,7 @@ export function ResidentFlopPanel({
           <span role="status">{setupDiagnostic(cancel.note)}</span>}
         {preflightController && <button onClick={()=>preflightController.abort()}>{setupLabel("取消预检")}</button>}
         <button
-          disabled={disabled || busy || !mainline || planned !== config}
+          disabled={runBlocked || !mainline || planned !== config}
           className="cc-primary"
           onClick={() => void submit("solve")}
         >{setupLabel("开始分析并保存")}</button>
@@ -417,7 +432,7 @@ export function ResidentFlopPanel({
         </strong>
       )}
       {recovery && <div className={s.actions}>
-        <button disabled={disabled || busy} onClick={() => void retrySaved(recovery)}>
+        <button disabled={runBlocked} onClick={() => void retrySaved(recovery)}>
           {recovery.status === "registered-open-failed" ? setupLabel("打开已保存研究") : setupLabel("从原始策略重试转存")}
         </button>
         <small>{setupLabel("原策略 ")}{recovery.source.manifest.slice(0,12)}{setupLabel(" · 也可从研究库恢复")}</small>

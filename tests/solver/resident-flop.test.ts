@@ -1,3 +1,4 @@
+import { desktopComputeJobs } from "../../runtime/desktop-compute-jobs.ts";
 import { startRuntime } from "../../runtime/server.ts";
 import { once } from "node:events";
 
@@ -64,6 +65,31 @@ test("initial reduced paths fail closed before any worker for missing encoder, c
       await assert.rejects(api({op,request:sample(),reducedArchive}), /CUDA_INVALID_REQUEST/);
     }
   } finally {api.close();await rm(dir,{recursive:true,force:true});}
+});
+test("resident solve ownership remains queryable independently of the submitter and duplicate requests cannot create another running job",async()=>{
+  const dir=await mkdtemp(join(tmpdir(),"asks-compute-resident-"));
+  const jobs=desktopComputeJobs(dir);
+  const api=residentApi({python:"",worker:"",buildSha256:"a".repeat(64),sourceCommit:mainlineWorkerSource},dir,undefined,undefined,jobs);
+  try{
+    const request={...sample(),profile:"resident-flop-dcfr/1"};
+    await assert.rejects(api({op:"plan",request,reducedArchive:"compact"}),/CUDA_EVAL_UNAVAILABLE/);
+    assert.equal(jobs.list().length,0,"Preflight does not claim a running solve");
+    await assert.rejects(api({op:"solve",request,reducedArchive:"compact"}),/CUDA_EVAL_UNAVAILABLE/);
+    const failed=jobs.list()[0];
+    assert.equal(failed.status,"failed");
+    assert.equal(failed.reason,"CUDA_EVAL_UNAVAILABLE");
+    assert.equal(failed.inputSha256,freezeResidentFlop(request).inputSha256);
+    assert.equal(failed.output,undefined);
+    const active=api({op:"solve",request:sample()});
+    await assert.rejects(api({op:"solve",request:sample()}),/CUDA_BUSY/);
+    assert.equal(jobs.list().filter(j=>j.status==="running").length,1);
+    const id=jobs.list().find(j=>j.status==="running")!.id;
+    assert.deepEqual(await api({op:"cancel-training",jobId:failed.id}),{status:"inactive"});
+    assert.equal(jobs.get(id)?.cancelRequested,false);
+    await assert.rejects(active);
+    assert.equal(jobs.get(id)?.status,"failed");
+    assert.equal(jobs.list().length,2);
+  }finally{api.close();await rm(dir,{recursive:true,force:true});}
 });
 test("compact DCFR binds resident bytes separately from physical FP32 export", () => {
   assert.deepEqual(layoutArgs(dcfr), ["--dcfr", "--auto-layout-v2"]);

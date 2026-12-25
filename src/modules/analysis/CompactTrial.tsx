@@ -1,48 +1,12 @@
 import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useDesktopComputeJobs, requestComputeRefresh } from "../../app/ComputeJobs";
 import { gameRules } from "../../../contracts/solver/game-spec";
 import { call } from "./compact-api";
 import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
-import type { CpuSaveProgress } from "../../../contracts/solver/cpu-save-progress";
+import { CpuArchiveProgress } from "./CpuArchiveProgress";
 import type { StudyDraft } from "./study-templates";
-const savePhaseLabels: Record<CpuSaveProgress["phase"], Parameters<typeof setupLabel>[0]> = {
-  "prepare-frozen": "准备冻结策略",
-  "evaluate-bank": "计算档案数据",
-  "encode-bank": "编码档案组",
-  "wait-encode": "等待编码完成",
-  "write-bank": "写入档案组",
-  "quantize-policy": "压缩策略频率",
-  "replay-quantized": "复算压缩策略",
-  "encode-residual": "编码数值差量",
-  "compress-policy": "压缩档案数据",
-  "root-check": "核对根节点",
-  "flush-manifest": "写入目录及落盘",
-};
-
-export function CpuArchiveProgress({ progress, stopped = false }: {
-  progress: CpuSaveProgress;
-  stopped?: boolean;
-}) {
-  const complete = progress.totalGroups !== null && progress.completedGroups === progress.totalGroups;
-  const label = setupLabel("已写入档案组");
-  return (
-    <div data-save-progress-phase={progress.phase}>
-      <span>{setupLabel(savePhaseLabels[progress.phase])}</span>
-      {progress.totalGroups !== null && (
-        <span> · {label} {progress.completedGroups}/{progress.totalGroups}</span>
-      )}
-      {!stopped && <span> · {setupLabel("编码线程")} {progress.encoderWorkers}</span>}
-      {!stopped && !complete && progress.estimatedRemainingSeconds !== null && (
-        <span> · {setupLabel("预计组写入剩余约 ")}{Math.ceil(progress.estimatedRemainingSeconds)}{setupLabel(" 秒")}</span>
-      )}
-      {!stopped && !complete && (
-        <progress aria-label={label} max={progress.totalGroups ?? undefined}
-          value={progress.totalGroups === null ? undefined : progress.completedGroups} />
-      )}
-    </div>
-  );
-}
 export function CompactControls({
   draft,
   boardSize,
@@ -54,6 +18,8 @@ export function CompactControls({
   busy: boolean;
   onBusy: (busy: boolean) => void;
 }) {
+  const globalJobs=useDesktopComputeJobs();
+  const launched=useRef<string|undefined>(undefined);
   const [mode, setMode] = useState("compact"),
     [audit, setAudit] = useState(false),
     [bits, setBits] = useState(16),
@@ -74,7 +40,8 @@ export function CompactControls({
   ]);
   const active =
     !!s && !["idle", "planned", "saved", "failed"].includes(s.stage);
-  const disabled = busy || active || wait;
+  const otherLive=globalJobs?.jobs.some(j=>j.engine==="cpu"&&j.status==="running"&&j.id!==s?.id);
+  const disabled = busy || active || wait || otherLive;
   useEffect(() => {
     onBusy(active || wait);
     return () => onBusy(false);
@@ -107,7 +74,7 @@ export function CompactControls({
         if (!id || st.id !== id) throw Error(setupLabel("计算作业身份不符，正在重连"));
         error("");
         set(st);
-        if (st.stage === "saved" && st.key) location.assign(url(st.key));
+        if (st.stage === "saved" && st.key && launched.current===st.id) location.assign(url(st.key));
         if (["idle", "planned", "saved", "failed"].includes(st.stage)) return;
       } catch (e) {
         if (!live) return;
@@ -130,6 +97,7 @@ export function CompactControls({
     try {
       const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, mode, bits, workers, street, audit);
       check(signature);
+      if(action==="run") {launched.current=st.id;requestComputeRefresh();}
       set(st);
     } catch (e) {
       error(String(e));
@@ -273,7 +241,7 @@ export function CompactControls({
                     !["idle", "planned", "saved", "failed"].includes(prev.stage)
                       ? st : prev,
                   );
-                  if (st.stage === "saved" && st.key) location.assign(url(st.key));
+                  if (st.stage === "saved" && st.key && launched.current===st.id) location.assign(url(st.key));
                 },
                 (e) => error(String(e)),
               )

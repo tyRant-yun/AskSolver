@@ -17,7 +17,9 @@ const cases = [
   ["changed journey","product","tests/journeys/english-preview.spec.ts",["changed-tests","browser","product-contracts"],["provider","gpu-performance"]],
   ["unknown shared dependency","product","runtime/other.ts",["review","product-contracts"],["provider","gpu-performance","notice-browser"]],
   ["notice runtime","product","runtime/notices.ts",["product-contracts","notice-browser"],["browser","native","provider","gpu-artifact","cpu-artifact"]],
-  ["notice renderer","product","src/app/NoticeCenter.tsx",["product-contracts","notice-browser"],["browser","provider","gpu-performance"]],
+  ["notice renderer","product","src/app/NoticeCenter.tsx",["product-contracts","notice-browser"],["browser","provider","gpu-performance","compute-browser"]],
+  ["compute jobs UI","product","src/app/ComputeJobs.tsx",["product-contracts","compute-browser"],["provider","gpu-performance"]],
+  ["compute ownership","product","runtime/desktop-compute-jobs.ts",["product-contracts","compute-browser"],["provider","gpu-performance"]],
   ["other renderer","product","src/modules/analysis/Workbench.tsx",["product-contracts","browser"],["notice-browser","provider"]],
   ["shared shell","product","src/app/ProductShell.tsx",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],
   ["shared runtime","product","runtime/server.ts",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],
@@ -44,7 +46,7 @@ test("missing required capability or rejected receipt is not a pass; exact verif
   const rejected = buildTestPlan({...args,receiptFailed:true,verifiedFieldIds:["LOC-SETUP"]});
   assert.ok(rejected.fields.every(r=>r.status==="blocked"));
   const release = buildTestPlan({changes:[],head,stage:"release"});
-  for (const id of ["pack","update","native","browser","archive","cpu-artifact","gpu-artifact"]) assert.equal(release.rows.find(r=>r.id===id).status,"run");
+  for (const id of ["pack","update","native","browser","archive","cpu-artifact","gpu-artifact","compute-browser"]) assert.equal(release.rows.find(r=>r.id===id).status,"run");
   assert.equal(release.rows.find(r=>r.id==="provider").status,"not-required");
   assert.equal(release.rows.find(r=>r.id==="notice-browser").status,"run");
   const notices=buildTestPlan({changes:[{repo:"product",path:"runtime/notices.ts"}],head,available:["node/python"]});

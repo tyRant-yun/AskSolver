@@ -10,6 +10,7 @@ const tests = {
   "product-contracts": ["node/python", "node scripts/product-contracts.mjs run <selected-groups>"],
   "changed-tests": ["reviewed local runner", "Run changed test files or their named reviewed replacements"],
   "browser": ["browser", "npm run e2e -- <selected user journeys>"],
+  "compute-browser": ["windows-cpu", "VITE_COMPACT_TRIAL=1 npm run build; node --import tsx scripts/check-compute-continuity.mjs <pinned-cpu-payload> <fresh-evidence-dir>"],
   "notice-browser": ["browser", "npm run build && node --import tsx tests/solver/notice-center-browser.mts <fresh-evidence-dir>"],
   "native": ["windows-webview2", "Packaged UI: real clicks/system handoff when affected"],
   "cpu-correctness": ["rust/python", "Core trusted numerical oracle and frozen fixtures"],
@@ -59,6 +60,8 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
   for (const {repo, path} of changes) {
     const why = repo + ":" + path;
     if (repo === "product" && productSite.test(path)) { add("site",why); continue; }
+    if(repo==="product" && /^(?:contracts\/compute-jobs\.ts|runtime\/(?:desktop-compute-jobs|server|engines\/(?:compact-trial|resident-flop|resident-full))\.ts|src\/app\/(?:ComputeJobs\.tsx|compute-jobs\.css|ProductShell\.tsx)|src\/modules\/analysis\/(?:CompactTrial|CpuArchiveProgress|ResidentFlopPanel)\.tsx|scripts\/check-compute-continuity\.mjs|tests\/solver\/desktop-compute-jobs\.test\.ts)$/.test(path))
+      add("compute-browser",why+"; actual small CPU run, page change, same job identity, cancel, reopen");
     if (repo === "product" && noticeImpact(path)) { add("notice-browser",why+"; signed fixture, revoked/cache state, actual desktop workbench renderer"); if(path.startsWith("tests/"))add("changed-tests",why); continue; }
     // These exact shared entry points also carry notice authority/mount/receipt identity.
     // Keep their ordinary gates; do not select notices for unrelated UI files.
@@ -129,7 +132,7 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     add("gpu-performance","Explicit performance claim (conservative until engine scope reviewed)");
   }
   if (stage === "release") {
-    for (const id of ["product-contracts","browser","notice-browser","native","cpu-artifact","gpu-artifact","archive","pack","update"])
+    for (const id of ["product-contracts","browser","notice-browser","compute-browser","native","cpu-artifact","gpu-artifact","archive","pack","update"])
       add(id,"Release candidate must substantiate advertised installed behavior; reuse frozen artifacts where possible");
   }
 

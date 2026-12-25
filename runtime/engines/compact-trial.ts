@@ -15,6 +15,7 @@ import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
 import { acceptCpuSaveProgress, cpuSaveResourcesSchema, type CpuSaveProgress, type CpuSaveResources } from "../../contracts/solver/cpu-save-progress.ts";
+import type { DesktopComputeJobs } from "../desktop-compute-jobs.ts";
 import { compactPhaseClock } from "./compact-job-progress.ts";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
@@ -55,7 +56,7 @@ export interface TrialPin {
   pin: string;
   adapter: string;
 }
-export function compactTrial(config: TrialPin, data: string) {
+export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs) {
   const { root, pin } = config,
     dep = join(root, "compact"),
     manifest = join(dep, "manifest.json");
@@ -128,6 +129,7 @@ export function compactTrial(config: TrialPin, data: string) {
   type Job = {
     action: string;
     name: string;
+    frame?: string;
     rounds?: number;
     digest?: string;
     threads?: number;
@@ -151,6 +153,17 @@ export function compactTrial(config: TrialPin, data: string) {
       ...next,
       phaseStartedAt: samePhase ? state.phaseStartedAt ?? Date.now() : Date.now(),
     });
+    if(next.id && next.owner==="desktop" && desktopJobs?.get(next.id)?.status==="running") {
+      const n=(v:unknown)=> (typeof v==="number"||typeof v==="string"&&/^\d+$/.test(v)) &&
+        Number.isSafeInteger(Number(v))&&Number(v)>=0 ? Number(v) : undefined;
+      if(next.stage==="saved" && typeof next.key==="string") desktopJobs.finish(next.id,{status:"saved",output:{kind:"study",key:next.key}});
+      else if(next.stage==="failed") desktopJobs.finish(next.id,{status:next.message==="cancelled"?"cancelled":"failed",reason:next.message?.slice(0,500)});
+      else desktopJobs.progress(next.id,{
+        phase:next.stage.slice(0,64),rounds:n(next.data?.iteration),limit:n(next.roundsLimit),nodes:n((next.plan as {nodes?:number}|undefined)?.nodes),
+        done:n(next.done),total:n(next.total),saveProgress:next.saveProgress,canCancel:!next.cancelRequested,
+        cancelRequested:next.cancelRequested===true,
+      });
+    }
   };
   const cancel = () => {
     if (active && current && existsSync(current)) {
@@ -230,6 +243,11 @@ export function compactTrial(config: TrialPin, data: string) {
       temp = join(library, id + (publication ? ".rls" : ".pending"));
     active = true;
     current = work;
+    if(owner==="desktop" && req.action==="run" && req.frame && req.mode && desktopJobs) {
+      const [,cards,pot,stack]=req.frame.split("\n");
+      desktopJobs.start({id,engine:"cpu",name:req.name,board:cards?.split(","),pot:Number(pot),stack:Number(stack),
+        inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.mode},"planning",req.rounds);
+    }
     update({ stage: "planning", id, owner, name: req.name, roundsLimit: req.rounds });
     try {
       folder(work);
@@ -540,6 +558,11 @@ export function compactTrial(config: TrialPin, data: string) {
         current = "";
         gpuWriting = active = false;
       };
+    },
+    cancelDesktop(id:string) {
+      if(!active || gpuWriting || state.owner!=="desktop" || state.id!==id) return false;
+      cancel();
+      return true;
     },
     cancel,
     async close() {

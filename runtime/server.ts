@@ -1,3 +1,5 @@
+import { desktopComputeJobs } from "./desktop-compute-jobs.ts";
+import { computeJobPath, computeJobCommand } from "../contracts/compute-jobs.ts";
 import { desktopLocale, preferencePath } from "./desktop-locale.ts";
 import { noticeCenter, productionNoticeRuntimeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
 import { noticePath, releaseVersion, type LocalNotice } from "../contracts/notices.ts";
@@ -74,7 +76,8 @@ export function startRuntime(
   const library=options.solutionsDirectory ?? projectEnv("SOLVER_LIBRARY_DIR") ?? join(directory,"solutions");
   const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
-  const cpu=options.compact?compactTrial(options.compact,directory):undefined;
+  const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
+  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs):undefined;
   const vault=profiles(directory);
   const research = options.toolAllowlist ? undefined :
     researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"));
@@ -128,6 +131,7 @@ export function startRuntime(
           directory,
           (dir) => studies.addGpu(dir),
           direct,
+          desktopJobs,
         )
       : undefined;
   const referenceToken = randomUUID();
@@ -493,6 +497,7 @@ export function startRuntime(
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),
+        ...(desktopJobs && !isReference && !service.state.independent ? {desktopComputeJobs:true}:{}),
         ...(options.residentIssue && !isReference && !tools ? {residentIssue:options.residentIssue}:{}),
         revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),
@@ -550,6 +555,23 @@ export function startRuntime(
         input?: unknown;
         uri?: string;
       };
+      if(req.url===computeJobPath && ui && !tools && !isReference && desktopJobs && !service.state.independent) {
+        const command=computeJobCommand.safeParse(body);
+        if(!command.success){respond(400,{code:"INVALID_INPUT"});return;}
+        if(command.data.op==="cancel"){
+          const id=command.data.id, row=desktopJobs.get(id);
+          if(row?.status==="running" && row.canCancel && !row.cancelRequested) {
+            if(row.engine==="cpu") {
+              if(cpu?.cancelDesktop(id)) desktopJobs.progress(id,{cancelRequested:true,canCancel:false});
+            } else if(resident) {
+              const result=await resident({op:"cancel-training",jobId:id});
+              if(result && "status" in result && result.status==="requested") desktopJobs.progress(id,{cancelRequested:true,canCancel:false});
+            }
+          }
+        }
+        respond(200,{jobs:desktopJobs.list()});
+        return;
+      }
       if(isResearch || req.url==="/api/research/profiles" || req.url==="/api/research/notebook" || req.url==="/api/research/agent" || req.url==="/api/research/context" || req.url==="/api/research/tutor" || req.url==="/api/research/access" || req.url==="/api/research/presentation"){
         if(!research||service.state.independent||!body||typeof body!=="object"){
           respond(403,{ok:false,code:"INFORMATION_RESTRICTED",message:"当前研究入口未开放"});

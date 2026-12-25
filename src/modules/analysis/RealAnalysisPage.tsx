@@ -511,7 +511,7 @@ function ResearchPage() {
   const [phase, setPhase] = useState<"preflop" | "postflop">(
     initialStudyPhase(location.search),
   );
-  const [libraryOpen, setLibraryOpen] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(() => new URLSearchParams(location.search).get("library")==="1");
   const [referenceEntry, setReferenceEntry] =
     useState<FixedReferenceEntry | null>();
   useEffect(() => {

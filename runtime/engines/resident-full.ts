@@ -259,7 +259,7 @@ export async function publishFull(
     onRegistered?.();
     await lib.open(manifestSha256);
   } catch {
-    throw Error("CUDA_FULL_SAVED");
+    throw Object.assign(Error("CUDA_FULL_SAVED"),{study:manifestSha256});
   }
   return {
     study: manifestSha256,

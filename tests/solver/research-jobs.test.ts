@@ -229,6 +229,7 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     host: { python: "", evaluationRoot: "", compact: true },
     busy: () => false,
     cancel() {},
+    cancelDesktop:()=>false,
     async close() {},
     find: catalog.find,
     acquire: () => assert.fail("CPU solve owns its own write slot"),

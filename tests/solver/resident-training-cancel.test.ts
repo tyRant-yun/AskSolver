@@ -5,6 +5,8 @@ import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, existsSync, rmSync
 import { tmpdir } from "node:os";
 import { join, basename } from "node:path";
 import { execFileSync } from "node:child_process";
+import { desktopComputeJobs } from "../../runtime/desktop-compute-jobs.ts";
+import { setTimeout as delay } from "node:timers/promises";
 import { freezeResidentFlop, residentApi } from "../../runtime/engines/resident-flop.ts";
 import { mainlineModules, mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 
@@ -72,7 +74,8 @@ test("real worker launcher + resident API: scoped marker/receipts, protected pub
   for(const f of [...files,dll].sort())build.update(basename(f)+"\0").update(Buffer.from(hash(readFileSync(f)),"hex"));
   const python=execFileSync("python",["-c","import sys; print(sys.executable)"],{encoding:"utf8"}).trim();
   const buildSha256=build.digest("hex");
-  const api=residentApi({worker:join(dir,"worker.py"),python,buildSha256,sourceCommit:mainlineWorkerSource},root);
+  const jobs=desktopComputeJobs(root);
+  const api=residentApi({worker:join(dir,"worker.py"),python,buildSha256,sourceCommit:mainlineWorkerSource},root,undefined,undefined,jobs);
   t.after(()=>api.close());
   const original=randomUUID(), sourceDir=join(root,"resident-flop-v1",original), canonical=freezeResidentFlop(request).wire;
   const wire=JSON.stringify(JSON.parse(canonical),null,2);
@@ -131,10 +134,29 @@ test("real worker launcher + resident API: scoped marker/receipts, protected pub
     assert.notEqual(id,original);
     assert.deepEqual(observed,mode==="cancel"?[{status:"inactive"},{status:"requested"},{status:"requested"}]:[{status:"protected"}]);
     assert.deepEqual(await stop(id),{status:"inactive"});
+    assert.equal(jobs.get(id)?.status,mode==="cancel"?"cancelled":"failed");
+    assert.equal(jobs.get(id)?.cancelRequested,mode==="cancel");
     assert.equal(existsSync(join(root,"resident-flop-v1",id,"policy.rlp")), mode==="late");
     assert.equal(existsSync(join(root,"resident-flop-v1",id,"receipt.json")), false);
     assert.equal(readFileSync(join(dir,"preflight-timeout"),"utf8"),"37");
     assert.equal(readFileSync(join(dir,"solve-timeout"),"utf8"), mode==="cancel"?"59":"180");
     for(const [name,data] of Object.entries(sourceFiles))assert.deepEqual(readFileSync(join(sourceDir,name)),data);
   }
+  // No caller progress consumer remains. The local job ledger still observes
+  // the real child launcher, and exact-ID cancellation is still routed.
+  writeFileSync(join(dir,"mode"),"cancel");
+  const detached=api({op:"solve",request:{...replay,maxSeconds:59}});
+  const completion=assert.rejects(detached,/CUDA_CANCELLED/);
+  let pending=jobs.list().find(j=>j.status==="running");
+  for(let i=0;i<120&&(!pending||pending.phase!=="train"||!pending.canCancel);i++){
+    await delay(10);pending=jobs.list().find(j=>j.status==="running");
+  }
+  assert(pending?.canCancel);
+  assert.equal(pending.phase,"train");
+  assert.equal(pending.source?.id,original);
+  assert.deepEqual(await stop(pending.id),{status:"requested"});
+  await completion;
+  assert.equal(jobs.get(pending.id)?.status,"cancelled");
+  assert.equal(jobs.get(pending.id)?.cancelRequested,true);
+
 });
