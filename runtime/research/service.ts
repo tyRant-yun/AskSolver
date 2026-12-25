@@ -18,9 +18,11 @@ import { rangePreview } from "./model.ts";
 import { bindEvidence } from "./evidence.ts";
 import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
-import { analyzeRange,contrastRange,readRangeSnapshot } from "./range-matrix.ts";
+import { analyzeRange,contrastRange,readRangeSnapshot,validateRangeSnapshot,rangeClassificationVersion,type RangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
 import { lockService } from "./lock.ts";
+import { createRangeSnapshotCache } from "./evidence-cache.ts";
+import { hash } from "../store.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
 
 export function researchService(
@@ -37,6 +39,23 @@ export function researchService(
   const read = observations(studies, cpu);
   const context = sharedView();
   const evidence = viewEvidence(read);
+  // Only an explicitly scoped, live embedded attempt may retain a read snapshot.
+  // CLI/MCP/HTTP without this internal context remain one-shot authenticated reads.
+  const attemptCaches=new WeakMap<LocalView,{scope:string;cache:ReturnType<typeof createRangeSnapshotCache<RangeSnapshot>>}>();
+  function attemptScope(local?:LocalView):string|undefined{
+    if(!local||!local.guardRead||!local.signal||local.signal.aborted)return undefined;
+    const scope="authorizationScopeSha256" in local?local.authorizationScopeSha256:undefined;
+    return typeof scope==="string"&&/^[a-f0-9]{64}$/.test(scope)?scope:undefined;
+  }
+  function attemptCache(local:LocalView,scope:string){
+    let entry=attemptCaches.get(local);
+    if(!entry||entry.scope!==scope){
+      entry?.cache.clear();entry={scope,cache:createRangeSnapshotCache<RangeSnapshot>()};attemptCaches.set(local,entry);
+      const active=entry;local.signal!.addEventListener("abort",()=>{active.cache.clear();if(attemptCaches.get(local)===active)attemptCaches.delete(local)},{once:true});
+    }
+    return entry.cache;
+  }
+
   let locks: ReturnType<typeof lockService> | undefined;
   let recoveryFailed = false;
   if (cpu?.solveSource) {
@@ -333,7 +352,56 @@ export function researchService(
           local?.guardRead?.();
         };
         const q=parse(tool);
-        const snapshot=await readRangeSnapshot(q,read.inspect,guard,local?.signal);
+        guard();
+        const scope=attemptScope(local);
+        let snapshot:RangeSnapshot;
+        if(!scope||!local){
+          if(local){attemptCaches.get(local)?.cache.clear();attemptCaches.delete(local);}
+          snapshot=await readRangeSnapshot(q,read.inspect,guard,local?.signal);
+        }
+        else {
+          // Catalog quality is mutable even while an archive manifest is immutable.
+          const qualityRevision=()=>hash({studyId:q.studyId,assessment:cpu?.catalog.assessment(q.studyId)??null});
+          const revision=qualityRevision();
+          const authorize=()=>{
+            guard();
+            if(attemptScope(local)!==scope)throw problem("INFORMATION_RESTRICTED","Range authorization scope changed.");
+          };
+          let loaded=false,revalidated=false;
+          const cached=await attemptCache(local,scope).read({
+            authorizationScopeSha256:scope,studyId:q.studyId,path:q.path,seat:q.seat,includeValues:q.includeValues===true,
+            classificationVersion:rangeClassificationVersion,qualityRevisionSha256:revision,
+          },{
+            authorize,signal:local.signal,
+            load:async()=>{
+              authorize();
+              // First semantic read is reserved by the embedded runtime; a miss
+              // after a real node revalidation needs additional read admission.
+              if(revalidated&&!local.admitRead?.())throw problem("RESOURCE_LIMIT","Range reread exceeds the attempt budget.");
+              loaded=true;
+              const value=await readRangeSnapshot(q,read.inspect,guard,local.signal);
+              const {complete}=validateRangeSnapshot(value,guard);
+              return {value,identity:value.identity,complete};
+            },
+            revalidate:async(key)=>{
+              authorize();
+              // Never re-evaluate lazy metrics to check a cache hit. Without a
+              // separate authenticated evaluator witness this mode is uncached.
+              if(key.identity.valueAvailability==="fixed-policy-ready"||qualityRevision()!==revision)return false;
+              // A fresh cache candidate's recheck is additional to the initial read.
+              if(loaded&&!local.admitRead?.())return false;
+              revalidated=true;
+              const {observation}=await read.inspect(q.studyId,q.path,undefined,false,false,local.signal,q.seat);
+              authorize();
+              if(!observation.harnessIdentity||hash(observation.harnessIdentity)!==hash(key.identity))
+                throw problem("EVIDENCE_MISMATCH","Range archive identity changed before reuse.");
+              return qualityRevision()===revision;
+            },
+          });
+          // Cache data are frozen. The proof belongs to the current request,
+          // so only clone the wrapper, never mutate its immutable raw rows.
+          snapshot=cached.reused?{...cached.value,cache:"verified-reuse",reads:0}:cached.value;
+        }
         const result=tool==="range.analyze"?analyzeRange(operations["range.analyze"].parse(q),snapshot,guard):contrastRange(operations["range.contrast"].parse(q),snapshot,guard);
         guard();return result;
       }

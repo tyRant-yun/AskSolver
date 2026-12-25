@@ -133,6 +133,12 @@ function prepare(snapshot:RangeSnapshot,guard:()=>void){
  }
  return {members,acting};
 }
+/** Validate the actual archive rows before cache publication. Missing legal rows are never a complete raw domain. */
+export function validateRangeSnapshot(snapshot:RangeSnapshot,guard=()=>{}){
+ prepare(snapshot,guard);
+ const remaining=52-snapshot.identity.board.length;
+ return {complete:snapshot.report.rows.filter(row=>!row.blocked).length===remaining*(remaining-1)/2};
+}
 const absent:MetricNumber={state:"absent",value:null};
 const deferred:MetricNumber={state:"deferred",value:null};
 const ready=(value:number):MetricNumber=>({state:"ready",value});
