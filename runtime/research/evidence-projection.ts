@@ -9,6 +9,7 @@ import {
   type MetricNumber,
 } from "../../contracts/research-harness.ts";
 import { labelEvidence } from "./agent-line.ts";
+import {actionResponseResult,type ActionResponseResult} from "../../contracts/research-action-response.ts";
 import { retainedCardFacts } from "./card-facts.ts";
 
 export const defaultEvidenceBytes = 48_000;
@@ -20,7 +21,7 @@ export type EvidenceProjection = {
   // NOT that the solver covered every legal row or materialized every value.
   complete: boolean;
 };
-type Options = { maxBytes?: number };
+type Options = { maxBytes?: number; compactActionResponse?: boolean };
 type Group = RangeAnalyzeResult["groups"][number];
 const bytes = (value: unknown) =>
   Buffer.byteLength(JSON.stringify(value) ?? "null", "utf8");
@@ -208,6 +209,19 @@ function matrixCoverageProjection(
         }),
   };
 }
+/** Exact, reversible model-facing action-response encoding. Keep all
+ * identities, denominators, nulls, observed-mass/coverage and limitations. */
+export function actionResponseColumns(src:ActionResponseResult){
+  const encode=(d:ActionResponseResult["parentConditional"])=>d.actions.map(a=>[a.mass,a.shareOfExpectedCompatibleMass,...a.made.flatMap(m=>[m.mass,m.shareWithinAction])]);
+  const without=(d:ActionResponseResult["parentConditional"])=>{const {actions,...totals}=d;return totals;};
+  const {parentConditional,actualSelectedBet,...identity}=src;
+  return {...identity,parentConditional:without(parentConditional),actualSelectedBet:without(actualSelectedBet),modelProjection:{format:"action-response-columns/1",complete:true,actionOrder:src.child.actions,kinds:parentConditional.actions.map(a=>a.kind),columns:["mass","shareOfExpectedCompatibleMass","worseMass","worseShareWithinAction","tieMass","tieShareWithinAction","betterMass","betterShareWithinAction"],parentRows:encode(parentConditional),actualRows:encode(actualSelectedBet)}};
+}
+function actionResponseCoverage(src:ActionResponseResult){
+  const {parentConditional,actualSelectedBet,...identity}=src;
+  const totals=(d:ActionResponseResult["parentConditional"])=>{const {actions,...rest}=d;return rest;};
+  return {...identity,parentConditional:totals(parentConditional),actualSelectedBet:totals(actualSelectedBet),modelProjection:{format:"action-response-coverage-only/1",complete:false,actionRowsOmitted:true},truncated:true};
+}
 function pick(
   source: Record<string, unknown> | undefined,
   keys: readonly string[],
@@ -281,6 +295,7 @@ export function projectPublicEvidence(
   const candidate = wrapped ? w.data : raw;
   const analyze = rangeAnalyzeResult.safeParse(candidate);
   const contrast = rangeContrastResult.safeParse(candidate);
+
   const original = labelEvidence(raw ?? null);
   const originalBytes = bytes(original);
   const valid = (
@@ -303,6 +318,17 @@ export function projectPublicEvidence(
       { truncated: true, projection: "omitted", reason: "invalid-shape" },
       false,
     )!;
+  if(typed?.method==="fixed-archived-child-response/1"){
+    const response=actionResponseResult.safeParse(candidate);
+    if(!response.success)return valid({truncated:true,projection:"omitted",reason:"invalid-shape"},false)!;
+    const compact=wrap(actionResponseColumns(response.data),wrapped);
+    if(opts.compactActionResponse&&bytes(compact)<originalBytes){const exact=valid(compact,true);if(exact)return exact;}
+    const full=valid(original,true);if(full)return full;
+    // Too large even after lossless column encoding. Never present an
+    // incomplete per-action subset as complete; retain explicit totals only.
+    const exact=valid(compact,true);if(exact)return exact;
+    return valid(wrap(actionResponseCoverage(response.data),wrapped),false)??valid(omitted,false)!;
+  }
   if (analyze.success || contrast.success) {
     const src = analyze.success ? analyze.data : contrast.data!;
     // Do the column encoding even for small inputs when it is advantageous.

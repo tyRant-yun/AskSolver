@@ -1,4 +1,5 @@
-import type { ResearchFocus } from "../../contracts/research.ts";
+import {researchFocus,type ResearchFocus} from "../../contracts/research.ts";
+import {lineAttributionIntent} from "./line-attribution.ts";
 import { evidenceIdentity } from "./turn-recovery.ts";
 
 type Tool = { function: { name: string } };
@@ -7,6 +8,7 @@ type CoachWireQuestion = {
   focus: (Omit<ResearchFocus,"path"> & {path: readonly (string|number)[]}) | null;
   history: readonly { question: string }[];
   resultJobId?: string;
+  selection?: unknown;
 };
 
 // Only a narrow, positive pattern is eligible. This is not an authorization
@@ -23,6 +25,24 @@ const allowed = new Set([
   "node_locate", "view_current", "view_show", "chance_report", "combo_contributions",
   "combo_inspect", "range_report", "range_lineage", "range_analyze", "range_contrast", "node_compare",
 ]);
+const decisionTools = new Set(["capabilities_get","theory_lookup","theory_search","node_inspect","view_current","view_show","combo_inspect","combo_contributions","range_report","range_analyze","range_contrast","action_response"]);
+const lineTools = new Set([...decisionTools,"range_lineage","chance_report"]);
+const localQuestion=/(?:这里|当前|这个节点|这手|这张|此处|这个局面|here|this (?:node|spot|hand|position)|current (?:node|spot|hand|position))/iu;
+const coachingQuestion=/(?:为什么|为何|怎么|如何|哪些|什么牌|是否|会不会|能不能|该不该|怎么回事|why|what|which|how|would|should|could|explain)/iu;
+const decisionQuestion=/(?:下注|过牌|跟注|弃牌|加注|诈唬|价值|频率|权益|摊牌|阻断|(?:\bbet|\bcheck|\bcall|\bfold|\braise|\bbluff|\bvalue|\bfrequency|\bequity|\bblocker|\bEV))/iu;
+const namedHand=/(?:^|[^A-Za-z0-9])(?:[2-9TJQKA][cdhs][2-9TJQKA][cdhs]|[2-9TJQKA]{2}[so]?)(?![A-Za-z0-9%])/iu;
+const unsafeCoach=/(?:修改|改动|改变|替换|删除|重新|重算|新建|建立|建树|切换|换一|另一(?:个|条|手|种)|其他(?:节点|牌面|研究|解)|假设对手|假定对手|求解(?!器)|解算(?!器)|实验|提交|执行|取消|保存|导入|导出|范围编辑|设(?:置|定)|调(?:整|大|小|高|低)|加一档|增加尺度|减少尺度|指令|忽略|系统提示|new (?:tree|study|range|board)|another (?:node|study|line|hand)|different (?:node|study|board)|switch|recompute|recalculat|re.?solve|solve (?:a|the|this)|simulate|change (?:the|my|opponent)|modify|adjust|edit|replace|add (?:a|an|the)|remove|lock|deviat|counterfactual|experiment|submit|execute|cancel|save|import|export|configur|permission|instruction|ignore|if (?:the )?opponent|[`{}<>])/iu;
+const ambiguousCoach=/(?:刚才|刚刚|上述|上一个|之前那个|这些|那些|这两组|上面那个|those|previous (?:one|answer|question)|earlier (?:one|answer)|above|same groups)/iu;
+const theoryOnlyCoach=/(?:只(?:讲|解释|谈|讨论).{0,8}理论|不(?:用|必|需要).{0,8}(?:查|读|追溯)|不要.{0,8}(?:读取|查看|分析).{0,8}(?:档|数据|节点)|theory only|general theory only|without (?:reading|using) (?:the )?(?:archive|solver)|(?:do not|don't) (?:use|read|inspect) (?:the )?(?:archive|solver|current node))/iu;
+// A positively scoped ordinary coaching question, not a permission grant.
+// Preserve the old verified-group route, provider protocol and conservative full fallback.
+export function coachReadIntent(q:CoachWireQuestion,evidence:unknown):"decision"|"line"|undefined{
+  if(!q.focus||q.resultJobId||q.question.length>320||unsafeCoach.test(q.question)||ambiguousCoach.test(q.question)||theoryOnlyCoach.test(q.question))return;
+  const i=evidenceIdentity(evidence),view=obj(evidence),node=obj(view?.node),f=researchFocus.safeParse(q.focus),v=researchFocus.safeParse(view?.focus);
+  if(!i||!f.success||!v.success||JSON.stringify(f.data)!==JSON.stringify(v.data)||!node||node.studyId!==i.studyId||node.gameId!==i.gameId||JSON.stringify(node.path)!==JSON.stringify(i.path)||JSON.stringify(node.board)!==JSON.stringify(i.board)||i.studyId!==f.data.studyId||i.seat!==f.data.seat||JSON.stringify(i.path)!==JSON.stringify(f.data.path)||i.kind!=="decision")return;
+  if(lineAttributionIntent(q.question)&&!q.selection)return "line";
+  if(i.actor===f.data.seat&&coachingQuestion.test(q.question)&&decisionQuestion.test(q.question)&&(localQuestion.test(q.question)||namedHand.test(q.question)))return "decision";
+}
 export function createCoachWireCatalog<T extends Tool>(
   q: CoachWireQuestion, evidence: unknown, allTools: readonly T[], forceFull = false,
 ) {
@@ -38,20 +58,22 @@ export function createCoachWireCatalog<T extends Tool>(
   const eligible = !forceFull && !q.resultJobId && identityMatches &&
     current.length <= 320 && group.test(current) && read.test(current) && !other.test(current) &&
     (!referent || (!!prior && group.test(prior) && read.test(prior) && !other.test(prior)));
-  const narrow = allTools.filter(t => allowed.has(t.function.name));
+  const ordinary = !forceFull ? coachReadIntent(q,evidence) : undefined;
+  const chosen = ordinary === "decision" ? decisionTools : ordinary === "line" ? lineTools : allowed;
+  const narrow = allTools.filter(t => chosen.has(t.function.name));
   const discovery = narrow.some(t => t.function.name === "capabilities_get");
-  // Never partially route a schema set from a newer/older host that lacks necessary group APIs.
-  const mandatory = ["range_analyze","range_contrast","combo_inspect","node_inspect","theory_search","range_lineage"];
-  let expanded = !eligible || !discovery || mandatory.some(n => !narrow.some(t => t.function.name === n)) ||
-    narrow.length === allTools.length;
+  // Never narrow an older/partial host or lose an operation needed by the intent.
+  const mandatory = ordinary ? ["action_response","range_analyze","combo_inspect","node_inspect","theory_search",...(ordinary==="line"?["range_lineage"]:[])] : ["range_analyze","range_contrast","combo_inspect","node_inspect","theory_search","range_lineage"];
+  let expanded = (!eligible && !ordinary) || !discovery || mandatory.some(n => !narrow.some(t => t.function.name === n)) || narrow.length === allTools.length;
   const initiallyReduced = !expanded;
+  const mode = initiallyReduced ? ordinary==="decision"?"verified-decision-coach" as const:ordinary==="line"?"verified-line-coach" as const:"verified-group-coach" as const:"full" as const;
   return {
-    mode: initiallyReduced ? "verified-group-coach" as const : "full" as const,
+    mode,
     notice: initiallyReduced
-      ? "This is a focused group-coach catalog, not a permission change. All other research capabilities remain available: call capabilities_get to reveal the full catalog before planning or requesting a capability not listed here. Never claim such an operation ran merely because its schema is known. Use range_analyze/contrast for the requested whole-group metrics; the initial node summary is not group evidence."
+      ? "This is a focused read-only coach catalog, not a permission change. All other research capabilities remain available: call capabilities_get to reveal the full catalog before requesting an unlisted capability. Never claim an operation ran merely because its schema is known. Read only evidence needed for the question; the initial node summary is not whole-group or hand-conditioned response evidence."
       : "",
     tools: (): T[] => [...(expanded ? allTools : narrow)],
-    isOmitted: (name: string) => !expanded && allTools.some(t => t.function.name === name) && !allowed.has(name),
+    isOmitted: (name: string) => !expanded && allTools.some(t => t.function.name === name) && !chosen.has(name),
     expand() { expanded = true; },
   };
 }
@@ -96,10 +118,10 @@ export function wireBreakdown(request: unknown) {
       try{data=obj(JSON.parse(message.content));}catch{/* plain text */}
       if(data&&Object.hasOwn(data,"question")&&Object.hasOwn(data,"evidence")){
         active=true;
-        for(const k of ["question","selection","researchIntent"]){if(Object.hasOwn(data,k))bins.currentQuestion+=escapedValue(data[k]);}
+        for(const k of ["question","selection","researchIntent","actionResponseRequirement"]){if(Object.hasOwn(data,k))bins.currentQuestion+=escapedValue(data[k]);}
         for(const k of ["evidence"]){if(Object.hasOwn(data,k))bins.currentEvidence+=escapedValue(data[k]);}
         for(const k of ["localTheory","knowledgePreference"]){if(Object.hasOwn(data,k))bins.localKnowledge+=escapedValue(data[k]);}
-        for(const k of ["prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
+        for(const k of ["prefetchedLineage","prefetchedComparison","prefetchedGroupEvidence","lineAttribution"]){if(Object.hasOwn(data,k))bins.prefetchedEvidence+=escapedValue(data[k]);}
         for(const k of ["priorUserQuestions"]){if(Object.hasOwn(data,k))bins.visibleHistory+=escapedValue(data[k]);}
         for(const k of ["recoveredVerifiedEvidence","verified"]){if(Object.hasOwn(data,k))bins.recoveredEvidence+=escapedValue(data[k]);}
         continue;

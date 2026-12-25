@@ -1,3 +1,4 @@
+import { policySolvePlan } from "../../contracts/research-solve.ts";
 import { projectEnv } from "../project-env.ts";
 import { readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -22,7 +23,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "range.preview":
     "Check weighted preflop reach, board removal and physical hero compatibility. For threeBet, OOP 3-bets and IP calls. callBasis open is conditional on opening, all is out of 1326. Use threeBetBands for absolute percentile intervals: continueTopPct covers IP calls plus 4bets out of 1326, subtract 4bets per combo. Top bands are heuristic. For polar or conditional ranges use kind line: each seat starts with base, applies absolute overrides then steps. pct and rivalPct share each step's incoming mass, groups replace step defaults. Use trace to audit physical combos.",
   "solve.preview":
-    "Preflight an explicit two-player postflop CPU tree from a board and ranges. potBb and stackBb after preflop. One menu per remaining street; up to 8 opening pot percentages per seat and 8 raises per seat. Supply raises for both seats or both oopRaises and ipRaises (empty array disables that seat); do not mix forms, e.g. 60% of the pot after calling, 2.5x raise-to, or jam. This is a CPU syntax limit, not a resource or GPU guarantee. Check summary, cost.blocked, memory, disk and effective quality target before submitting.",
+    "Preflight an explicit two-player postflop CPU tree from a board and ranges. potBb and stackBb after preflop. One menu per remaining street; up to 8 opening pot percentages per seat and 8 raises per seat. Supply raises for both seats or both oopRaises and ipRaises (empty array disables that seat); do not mix forms, e.g. 60% of the pot after calling, 2.5x raise-to, or jam. This is a CPU syntax limit, not a resource or GPU guarantee. New solves require an explicit complete strategy archive: mode compact, audit false, targetIntent profile policy-lossless-1, audit writer-and-index (or independently verified bytes on request), qualityAudit false. Check the authenticated starting streets, resources and target before submitting; never substitute a valued archive.",
   "solve.submit":
     "Start one authorized baseline CPU solve using unchanged plan, previewId and intentId. requestId defaults to intentId. Poll job_get and read result.studyId and receipt.",
   "view.current":
@@ -39,6 +40,7 @@ export const descriptions: Record<ResearchOperation, string> = {
     'Inspect actions and evidence. From path [] append zero-based action indices and dealt cards, e.g. [0,0,"2c",0,0,"6s",2]. Set includeLedger:true for actual commitments, call cost, bet/raise fraction or remaining stack. Check each menu. EV in bb, action amounts in cbb. Check lockReference.policy and encoding before preview. A decoded reference uses quantized archive values. Missing assessment, targetMet null/false or scoreSource "training" cannot establish convergence.',
   "combo.inspect":
     "Inspect a physical hand such as AsKd for seat 0 (OOP) or 1 (IP) at path [] or a descendant. A missing value is unknown.",
+  "action.response": "Read the fixed actual response policy at the legal bet/raise child of the authenticated parent actor and a physical combo or hand class. Derives the child from the parent menu; compares parent-conditional and actual bet compatible mass, fold/call/raise and currently worse/tied/better made ranks, not future equity or a new equilibrium. A pure-check hand has no actual bet denominator; off-policy fixed child response is hypothetical.",
   "range.lineage":
     "Trace the selected physical combo, hand class or entire seat from the same archive root through its actual action and deal prefixes. Distinguish own reach, joint share, blocked, missing and decoded support; no pre-root inference.",
   "range.analyze": "Read joint-reach weighted semantic groups at one exact physical study node and seat. Use typed allOf filters, current versus flop-origin geometry, coverage, bounded representative samples. Explicit includeValues:true requests fixed-policy values; default never evaluates. Frequencies and whole observed-range contributions use different denominators.",
@@ -72,7 +74,7 @@ const response = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(false), code: z.string(), message: z.string() }),
 ]);
 const submit = operations["experiment.submit"].partial({ requestId: true });
-const solveSubmit = operations["solve.submit"].partial({ requestId: true });
+const solveSubmit = operations["solve.submit"].extend({plan:policySolvePlan}).partial({ requestId: true });
 const unavailable = "请在桌面工作台开启本机研究授权，并检查授权文件。";
 
 function connection() {
@@ -106,7 +108,7 @@ export function researchTools() {
           ? submit
           : name === "solve.submit"
             ? solveSubmit
-            : operations[name];
+            : name === "solve.preview" ? policySolvePlan : operations[name];
       return {
         name,
         description: descriptions[name],
@@ -153,7 +155,7 @@ export async function callResearch(
       requestId: parsed.data.requestId ?? parsed.data.intentId,
     };
   } else {
-    const parsed = operations[tool].safeParse(raw);
+    const parsed = (tool==="solve.preview"?policySolvePlan:operations[tool]).safeParse(raw);
     if (!parsed.success) return invalid(parsed.error);
     input = parsed.data;
   }

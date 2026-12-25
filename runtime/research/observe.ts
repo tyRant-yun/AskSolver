@@ -53,7 +53,7 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
         gameId: r.gameId,
         managed: true,
         nodes: r.nodes,
-        storage: r.mode,
+        storage: r.analysisProfile==="fixed-policy-lazy/1" ? "policy-lossless-1" : r.mode,
         referenceStudyId:
           typeof r.referenceStudyId === "string" &&
           /^[a-f0-9]{64}$/.test(r.referenceStudyId)

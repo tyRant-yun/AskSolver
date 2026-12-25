@@ -42,6 +42,7 @@ import {
 import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
+import { coachReadIntent } from "./coach-wire-catalog.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -239,7 +240,10 @@ export function embeddedAgent(
     lifecycle?.setBudget(budget.receipt());
     let layoutDecision: ResearchTrace["layoutDecision"];
     let endFinalize: ReturnType<typeof latency.begin> | undefined;
+    const failedReads=new Map<string,string>();
     const snapshot = () => {
+      if(budget.receipt().status==="partial")for(const code of failedReads.values())budget.noteMissing(code);
+      for(const code of lifecycle?.missing??[])budget.noteMissing(code);
       endFinalize?.();
       lifecycle?.setBudget(budget.receipt());
       return {
@@ -583,6 +587,8 @@ export function embeddedAgent(
         presentationEvidence: initialOffers,
       };
 
+    // Catalog discovery restores schemas, never expands this question’s authorized subject.
+    const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
     const executeTool = async (
       name: ResearchOperation,
       input: unknown,
@@ -611,6 +617,18 @@ export function embeddedAgent(
         ].includes(name)
       )
         return failure("提交只能在桌面确认卡上完成");
+      if(coachStudy){
+        const scope=valid.data as {studyId?:string;otherStudyId?:string};
+        if(["study.list","range.preview","solve.preview","constraint.preview","job.get","job.list","job.cancel"].includes(name)||
+          local.focus?.studyId!==coachStudy||[scope.studyId,scope.otherStudyId].some(id=>id!==undefined&&id!==coachStudy))
+          return failure("This current-node coaching request permits read-only evidence in the authenticated study; ask separately to change research scope.");
+      }
+      if(name==="action.response"){
+        const qAction=operations["action.response"].parse(valid.data);
+        if(!local.focus||qAction.studyId!==local.focus.studyId||hash(qAction.path)!==hash(local.focus.path))return failure("Action-response evidence is restricted to the authenticated current parent.");
+        if(q.selection&&qAction.seat!==q.selection.seat)return failure("Action-response must use the explicitly selected seat.");
+        if(q.selection?.combo&&(qAction.target.kind!=="combo"||keyOf(qAction.target.combo)!==keyOf(q.selection.combo)||qAction.seat!==q.selection.seat))return failure("Action-response must use the explicitly selected physical hand and seat.");
+      }
       if((String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
         /(?:这里|当前|这个节点|这手|this node|here|current)/i.test(q.question)&&
         !/(?:另一|其它|其他节点|切换|换到|different node|another node|switch)/i.test(q.question)){
@@ -632,6 +650,7 @@ export function embeddedAgent(
           "range.analyze",
           "range.contrast",
           "range.lineage",
+          "action.response",
           "constraint.preview",
         ].includes(name)
       ) {
@@ -877,6 +896,7 @@ export function embeddedAgent(
           };
         }
       }
+      if(readOperations.has(name)){const key=name+hash(input);if(result.ok)failedReads.delete(key);else if(failedReads.size<32)failedReads.set(key,result.code);}
       if (name === "theory.lookup" || name === "theory.search")
         knowledge.collect(result);
       const revision = references.some(
@@ -1055,7 +1075,7 @@ export function embeddedAgent(
             budget.traceOmitted();
           // Discovery negotiation is recorded as a non-executed call, not a
           // permanent evidence gap. Actual requested proof still gates coverage.
-          if(denied.code!=="TOOL_CATALOG_EXPANDED") lifecycle?.noteMissing(denied.code);
+          if(denied.code!=="TOOL_CATALOG_EXPANDED"){lifecycle?.noteMissing(denied.code);if(failedReads.size<32)failedReads.set("denied:"+operation,denied.code);}
         },
         activity,
         (text) =>
@@ -1088,10 +1108,12 @@ export function embeddedAgent(
       if(researchSubject.kind==="resolved"){
         if(!subjectVerified){
           lifecycle?.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+          budget.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
           if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
           budget.markIncomplete();
         }else if(subjectIncomplete){
           lifecycle?.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
+          budget.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
           if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
           budget.markIncomplete();
         }

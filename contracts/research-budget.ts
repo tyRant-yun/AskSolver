@@ -22,6 +22,9 @@ export const turnBudgetReceipt = z.strictObject({
   limitToolRounds: z.number().int().min(0).max(23).optional(),
   toolRounds: z.number().int().min(0).max(23).optional(),
   providerFinishes: z.array(z.enum(["stop", "completed", "tool_calls", "length", "incomplete", "empty", "protocol", "network", "cancelled", "other"])).max(24).optional(),
+  providerStops: z.array(z.enum(["stop","completed","tool_calls","length","incomplete","content_filter","error","unknown","other"])).max(24).optional(),
+  // Bounded diagnostic codes only; no provider text, prompts or tool arguments.
+  missingEvidence: z.array(z.string().regex(/^[A-Z_]{1,48}$/)).max(16).optional(),
   limitSemanticCalls: z.number().int().nonnegative().max(24),
   limitLocalReads: z.number().int().nonnegative().max(256),
   limitElapsedMs: z.number().int().positive(),

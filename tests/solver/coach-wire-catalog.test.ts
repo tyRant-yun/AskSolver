@@ -70,3 +70,15 @@ test("UTF8 wire accounting partition is exact, no persisted content, private con
  assert.equal(rr.totalBytes,Buffer.byteLength(JSON.stringify(response)));assert.ok(rr.continuation>0&&rr.toolReplies>0);
  assert(!JSON.stringify(rr).includes("test-encrypted"));
 });
+
+ test("authenticated ordinary coach intent narrows only verified read-only current study; stale/unsupported/explicit theory and mutation fallback",()=>{
+ const verified={focus,node:{studyId:id,gameId:identity.gameId,path,board:identity.board,harnessIdentity:identity}};
+ const decision={...q,question:"Why does 88 check here?"};
+ assert.equal(createCoachWireCatalog(decision,verified,tools).mode,"verified-decision-coach");
+ assert.equal(createCoachWireCatalog({...decision,question:"88\u5728\u8fd9\u91cc\u8fd8\u6709\u4ef7\u503c\u5bf9\u8c61\u4e3a\u4ec0\u4e48\u5168\u8303\u56f4\u8fc7\u724c\u53c8\u5e94\u8be5\u7528\u54ea\u4e9b\u724c\u8bc8\u552c"},verified,tools).mode,"verified-decision-coach");
+ assert.equal(createCoachWireCatalog({...decision,question:"Why did OOP's equity become higher than IP's along this line?"},verified,tools).mode,"verified-line-coach");
+ for(const question of ["General theory only: why does 88 check here?","Change opponent range and solve a new tree.","Why did those hands check here?","Why does 88 check in another study?"])assert.equal(createCoachWireCatalog({...decision,question},verified,tools).mode,"full",question);
+ for(const changed of [{...verified,node:{...verified.node,path:[]}},{...verified,node:{...verified.node,gameId:"e".repeat(64)}},{...verified,focus:{...focus,seat:1}}])assert.equal(createCoachWireCatalog(decision,changed,tools).mode,"full");
+ assert.equal(createCoachWireCatalog(decision,verified,tools,true).mode,"full");
+ assert.equal(createCoachWireCatalog(decision,verified,tools.filter(t=>t.function.name!=="action_response")).mode,"full");
+ });

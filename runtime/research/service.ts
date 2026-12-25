@@ -22,7 +22,9 @@ import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
 import { analyzeRange,contrastRange,readRangeSnapshot,validateRangeSnapshot,rangeClassificationVersion,type RangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
+import {actionResponse} from "./action-response.ts";
 import { lockService } from "./lock.ts";
+import { policySolveStreets,newNodeLockUnavailable } from "./policy-solve.ts";
 import { createRangeSnapshotCache } from "./evidence-cache.ts";
 import { hash } from "../store.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
@@ -39,6 +41,7 @@ export function researchService(
   const access = researchAccess();
   const viewer = presentation();
   const read = observations(studies, cpu);
+  const solveStreets=()=>policySolveStreets(cpu);
   const context = sharedView();
   const evidence = viewEvidence(read);
   // Only an explicitly scoped, live embedded attempt may retain a read snapshot.
@@ -108,11 +111,12 @@ export function researchService(
             confirmation: "shown",
           },
           solve:
-            locks && compute
+            locks && compute && solveStreets().length
               ? {
                   seats: ["OOP", "IP"],
                   streetOrder: ["flop", "turn", "river"],
                   engine: "compact-cpu",
+                  storage:{profile:"policy-lossless-1",startStreets:solveStreets(),valueCoverage:"strategy-reach-only/fixed-policy-lazy"},
                   amount: "bb",
                   bet: "percent of pot",
                   raises: "shared raises or both oopRaises and ipRaises; % after calling, x raise-to, jam",
@@ -123,26 +127,11 @@ export function researchService(
               : null,
           operations: [
             ...readOperations,
-            ...(compute && locks ? ["solve.preview", "solve.submit", "job.get", "job.list", "job.cancel"] : []),
-            ...(compute && locks && cpu?.lockSource ? ["constraint.preview", "experiment.submit"] : []),
+            ...(compute && locks ? ["job.get", "job.list", "job.cancel"] : []),
+            ...(compute && locks && solveStreets().length ? ["solve.preview", "solve.submit"] : []),
           ],
-          lock: locks && compute && cpu?.lockSource
-            ? {
-                street: "river", // v1 clients read this baseline; new clients use streets + preview.
-                streets: ["flop", "turn", "river"],
-                source:
-                  "complete, budget-admitted managed postflop window; inspect node.lockReference and preview first",
-                referencePolicy: {
-                  exact: "omit referencePolicy",
-                  decoded:
-                    "explicit opt-in: referencePolicy=decoded. Uses the archived decoded policy only.",
-                  unsupported: "read only",
-                },
-                maxRounds: 1000,
-                maxPairCells: 20000000,
-                previewSeconds: 900,
-              }
-            : null,
+          lock: null,
+          lockUnavailableReason: newNodeLockUnavailable,
           rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
             actionAmount: "cbb",
@@ -355,6 +344,15 @@ export function researchService(
           result: await studies.report(key, path, "chance", null, null),
         };
       }
+      case "action.response": {
+        const q=parse(tool),focus=local?.focus,revision=local?.revision;
+        const guard=()=>{
+          if(!allowed())throw problem("INFORMATION_RESTRICTED","Action-response access revoked.");
+          local?.guardRead?.();
+          if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Action response must use the authenticated current parent position.");
+        };
+        guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead);
+      }
       case "range.lineage":
         return rangeLineage(
           parse(tool), read.inspect,
@@ -362,7 +360,7 @@ export function researchService(
             if (!allowed()) throw problem("INFORMATION_RESTRICTED", "研究权限已关闭");
             local?.guardRead?.();
           },
-          Date.now, local?.admitRead,
+          Date.now, local?.admitRead, local?.signal,
         );
       case "range.analyze":
       case "range.contrast": {
@@ -469,17 +467,13 @@ export function researchService(
         "RECOVERY_FAILED",
         "实验记录无法恢复，已暂停计算。请保留原记录并检查磁盘或备份。",
       );
-    if ((tool === "constraint.preview" || tool === "experiment.submit") && !cpu?.lockSource)
-      throw problem("LOCK_UNAVAILABLE", "未安装支持 Node Lock 的 CPU 模块");
+    if (tool === "constraint.preview" || tool === "experiment.submit")
+      throw problem("LOCK_UNAVAILABLE",newNodeLockUnavailable);
     if (!locks) throw problem("SOLVE_UNAVAILABLE", "未安装或未就绪的 CPU 求解器");
     switch (tool) {
       case "solve.preview":
         return locks.solvePreview(parse(tool));
       case "solve.submit":
-        return locks.submit(parse(tool));
-      case "constraint.preview":
-        return locks.preview(parse(tool));
-      case "experiment.submit":
         return locks.submit(parse(tool));
       case "job.get": {
         const job = locks.jobs.get(parse(tool).jobId);
@@ -511,7 +505,7 @@ export function researchService(
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
+        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|POLICY_STORAGE_REQUIRED|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)

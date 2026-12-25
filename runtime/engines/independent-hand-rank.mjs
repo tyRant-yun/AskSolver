@@ -28,3 +28,14 @@ export function independentRankSeven(cards) {
   }
   return best;
 }
+
+// Five-to-seven currently visible cards only. This compares current made-hand
+// strength, not future showdown equity or draw realization.
+export function independentRankMade(cards) {
+  if(cards.length<5||cards.length>7||new Set(cards).size!==cards.length||cards.some(c=>!Number.isInteger(c)||c<0||c>=52))throw Error("Invalid physical cards");
+  if(cards.length===5)return rankFive(cards);
+  if(cards.length===7)return independentRankSeven(cards);
+  let best=0;
+  for(let i=0;i<6;i++)best=Math.max(best,rankFive(cards.filter((_,k)=>k!==i)));
+  return best;
+}

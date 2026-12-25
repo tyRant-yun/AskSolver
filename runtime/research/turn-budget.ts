@@ -109,7 +109,9 @@ export function turnBudget(
     beforeCharge = 0,
     pending = false;
   const operations = new Set<string>();
+  const missingEvidence = new Set<string>();
   const providerFinishes: NonNullable<TurnBudgetReceipt["providerFinishes"]> = [];
+  const providerStops: NonNullable<TurnBudgetReceipt["providerStops"]> = [];
   let finalOutputTokens: number | undefined;
   const remainingMs = () => Math.max(0, maxElapsed - (clock() - start));
   const remainingTokens = () => Math.max(0, maxCompletion - charged);
@@ -209,7 +211,8 @@ export function turnBudget(
       ...(config.maxToolRounds === undefined ? {} : {configuredToolRounds:config.maxToolRounds}),
       limitOutputTokens: provider.outputTokens,
       ...(finalOutputTokens===undefined?{}:{finalOutputTokens}),
-      limitToolRounds:maxToolRounds,toolRounds,providerFinishes:[...providerFinishes],
+      limitToolRounds:maxToolRounds,toolRounds,providerFinishes:[...providerFinishes],providerStops:[...providerStops],
+      ...(missingEvidence.size?{missingEvidence:[...missingEvidence]}:{}),
       limitSemanticCalls: limit.semantic,
       limitLocalReads: limit.local,
       limitElapsedMs: maxElapsed,
@@ -247,8 +250,8 @@ export function turnBudget(
       toolRounds++;
       return true;
     },
-    providerFinish(kind: NonNullable<TurnBudgetReceipt["providerFinishes"]>[number]){
-      if(providerFinishes.length<maxRequests)providerFinishes.push(kind);
+    providerFinish(kind: NonNullable<TurnBudgetReceipt["providerFinishes"]>[number],rawStop?:unknown){
+      if(providerFinishes.length<maxRequests){providerFinishes.push(kind);const known=["stop","completed","tool_calls","length","incomplete","content_filter","error"] as const;providerStops.push(rawStop==null?"unknown":known.includes(rawStop as typeof known[number])?rawStop as typeof known[number]:"other");}
     },
     traceOmitted() {
       omitted++;
@@ -265,6 +268,7 @@ export function turnBudget(
     fallback,
     // Evidence coverage is separate from the provider's actual stop reason.
     markIncomplete(why?:StopReason){partial=true;if(why)stop=why;},
+    noteMissing(code:string){if(missingEvidence.size<16)missingEvidence.add(/^[A-Z_]{1,48}$/.test(code)?code:"RESEARCH_FAILED");},
     receipt,
     get hasVerified() {
       return operations.size > 0;

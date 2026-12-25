@@ -5,7 +5,11 @@ import { freemem } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
 import type { LockPlan } from "../../contracts/research.ts";
-import type { SolvePlan } from "../../contracts/research-solve.ts";
+import { policySolvePlan, type SolvePlan } from "../../contracts/research-solve.ts";
+import { frozenPolicySource, storageTargetIntent, storageTargetWitness, storageVerification, storageValueCoverage, storageTargetExpectation } from "../../contracts/solver/storage-target.ts";
+import { frozenSourceDigest, verifyStorageTargetBinding } from "../engines/storage-target-binding.ts";
+import compactWorker from "../../contracts/solver/compact-worker.json";
+import { requirePolicySolve, policySolveStreet, newNodeLockUnavailable } from "./policy-solve.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { cap, M } from "../analysis/managed-studies.ts";
 import { StudyS1 } from "../engines/study-s1.ts";
@@ -26,6 +30,13 @@ const cpuCost = z.object({
   blocked: z.array(z.string().regex(/^[\w ,.-]+$/)),
   activeThreads: size,
   startStreet: z.union([size, z.string().regex(/^\w+$/)]),
+  targetIntent:storageTargetIntent,
+  targetExpectation:z.strictObject({
+    mode:z.literal("compact"),
+    layout:z.literal("policy-lossless-1"),
+    strategyEncoding:z.literal("raw-average-fp32"),
+    valueCoverage:z.literal("strategy-reach-only/fixed-policy-lazy"),
+  }),
 });
 // Both fresh and recovered responses use the same allowlist. The catalog also
 // stores local publication metadata that does not belong in a tool response.
@@ -55,6 +66,16 @@ const cpuReceipt = z.object({
   targetCbb: z.number().nonnegative(),
   audited: z.boolean(),
   maxRootErrorCbb: z.number().nullish(),
+  analysisProfile:z.literal("fixed-policy-lazy/1").optional(),
+  targetIntent:storageTargetIntent.optional(),
+  targetWitness:storageTargetWitness.optional(),
+  frozenSource:frozenPolicySource.optional(),
+  frozenSourceSha256:studyDigest.optional(),
+  physicalPolicySha256:studyDigest.optional(),
+  logicalPolicyBytesConsumed:size.positive().optional(),
+  recoverySha256:studyDigest.optional(),
+  storageVerification:storageVerification.optional(),
+  valueCoverage:storageValueCoverage.optional(),
 });
 
 function threshold(plan: SolvePlan) {
@@ -66,7 +87,7 @@ function threshold(plan: SolvePlan) {
 }
 
 function solveInput(plan: SolvePlan, frame: string) {
-  const { name, mode, bits, threads, rounds, audit, maxSeconds } = plan;
+  const { name, mode, bits, threads, rounds, audit, maxSeconds, targetIntent } = policySolvePlan.parse(plan);
   return {
     name,
     mode,
@@ -74,6 +95,7 @@ function solveInput(plan: SolvePlan, frame: string) {
     threads,
     rounds,
     audit,
+    targetIntent,
     frame,
     ms: maxSeconds * 1000,
     target: threshold(plan).targetCbb,
@@ -83,8 +105,31 @@ function solveInput(plan: SolvePlan, frame: string) {
 function verifySolve(raw: unknown, plan: SolvePlan, recovering = false) {
   const receipt = cpuReceipt.parse(raw);
   const target = threshold(plan);
+  const fresh=policySolvePlan.safeParse(plan);
+  if(fresh.success) {
+    const source=receipt.frozenSource, witness=receipt.targetWitness, intent=fresh.data.targetIntent;
+    if(!source||!witness||!receipt.targetIntent||
+       hash(receipt.targetIntent)!==hash(intent)||
+       receipt.analysisProfile!=="fixed-policy-lazy/1"||
+       receipt.strategyEncoding!=="raw-average-fp32"||
+       !receipt.recoverySha256||!receipt.logicalPolicyBytesConsumed||
+       source.backend!=="cpu"||source.gameId!==receipt.gameId||
+       source.publicNodes!==receipt.nodes||source.rounds!==receipt.rounds||
+       (!recovering&&source.sourceCommit!==compactWorker.sourceCommit)||
+       receipt.frozenSourceSha256!==frozenSourceDigest(source)||
+       receipt.physicalPolicySha256!==witness.physicalPolicySha256)
+      throw Error("Policy archive publication proof mismatch");
+    const actual=verifyStorageTargetBinding(intent,source,witness,policySolveStreet(plan),receipt.logicalPolicyBytesConsumed);
+    if(receipt.valueCoverage!==actual.valueCoverage||hash(receipt.storageVerification)!==hash(actual.verification))
+      throw Error("Policy archive value coverage or verification mismatch");
+  } else {
+    // Previous published valued jobs remain readable. No fresh execution may
+    // use this branch or treat an invalid policy intent as a legacy job.
+    if(!recovering||plan.targetIntent!==undefined||receipt.targetIntent!==undefined||receipt.analysisProfile!==undefined)
+      throw Error("Unsupported historical solve result");
+  }
   const legacy =
-    recovering &&
+    recovering && !fresh.success &&
     receipt.targetCbb !== target.targetCbb &&
     receipt.targetCbb === Math.round(plan.targetPctPot * plan.potBb);
   if (
@@ -241,7 +286,7 @@ export function lockService(
     hash({
       plan,
       source: "kind" in plan ? cpu.solveSource : cpu.lockSource,
-      ...("kind" in plan ? { qualityTarget: "fractional-cbb/1" } : {}),
+      ...("kind" in plan ? { qualityTarget: "fractional-cbb/1", newStorage:"complete-strategy-only/1" } : {}),
       frame,
     });
   function issue<P extends Submit["plan"]>(
@@ -268,10 +313,11 @@ export function lockService(
     if ("kind" in plan) {
       if (!cpu.solveSource)
         throw problem("SOLVE_UNAVAILABLE", "CPU 求解器尚未就绪");
+      requirePolicySolve(cpu,plan);
       return;
     }
-    if (!cpu.lockSource)
-      throw problem("LOCK_UNAVAILABLE", "当前 CPU 模块未包含锁定求解器");
+    // Existing S1 Node Lock results may be read; its producer cannot write strategy-only yet.
+    throw problem("LOCK_UNAVAILABLE",newNodeLockUnavailable);
   }
   function guardMemory(required = 258 * M) {
     const free = available();
@@ -339,6 +385,10 @@ export function lockService(
           "WORKER_ERROR",
           "CPU 预检失败，请检查范围、行动树和计算资源",
         );
+      const expected=policySolvePlan.parse(plan).targetIntent;
+      if(parsed.data.startStreet!==policySolveStreet(plan)||hash(parsed.data.targetIntent)!==hash(expected)||
+        hash(parsed.data.targetExpectation)!==hash(storageTargetExpectation(expected.profile,"cpu",policySolveStreet(plan))))
+        throw problem("WORKER_ERROR","CPU preflight did not authenticate the requested policy target.");
       const cost = { ...parsed.data, ...threshold(plan) };
       return { ...issue(plan, frame, cost.blocked.length > 0), summary, cost };
     } finally {
@@ -459,7 +509,8 @@ export function lockService(
       // Native process and filesystem failures can contain private workspace paths.
       if (
         err instanceof Error &&
-        /^[\u4e00-\u9fff]/.test(err.message) &&
+        (/^[\u4e00-\u9fff]/.test(err.message) ||
+          ["POLICY_STORAGE_REQUIRED","SOLVE_UNAVAILABLE","LOCK_UNAVAILABLE"].includes(String((err as {code?:unknown}).code))) &&
         !/[\\/]/.test(err.message)
       )
         throw err;

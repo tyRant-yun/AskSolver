@@ -21,6 +21,11 @@ import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
 import { lockService } from "../../runtime/research/lock.ts";
 import type { Cpu } from "../../runtime/research/observe.ts";
 import { qualityTargetCbb } from "../../contracts/study-quality.ts";
+import { frozenSourceDigest } from "../../runtime/engines/storage-target-binding.ts";
+import { storageTargetExpectation, type StorageTargetIntent } from "../../contracts/solver/storage-target.ts";
+import compactWorker from "../../contracts/solver/compact-worker.json";
+import { hash } from "../../runtime/store.ts";
+import { policySolveStreets } from "../../runtime/research/policy-solve.ts";
 
 test("quality target can be below one centiblind without disabling stopping", () => {
   assert.equal(qualityTargetCbb(0.1, 500), 0.5);
@@ -199,34 +204,45 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
   const log = journal(join(catalog.home, "experiments"));
   const plan: SolvePlan = {
     kind: "solve",
-    name: "Synthetic river",
-    board: ["2c", "7d", "Jh", "9s", "4c"],
+    name: "Synthetic strategy archive",
+    board: ["2c", "7d", "Jh"],
     ranges: { kind: "explicit", oop: "AcAd,QcQd:50", ip: "KcKd,AcAh" },
     potBb: 5,
     stackBb: 80,
-    streets: [
-      { oopBetsPct: [75], ipBetsPct: [75], raiseCap: 1, raises: ["jam"] },
-    ],
-    mode: "standard",
+    streets: Array.from({length:3},()=>({oopBetsPct:[75],ipBetsPct:[75],raiseCap:1,raises:["jam"]})),
+    mode: "compact",
     bits: 32,
     threads: 1,
     rounds: 20,
     maxSeconds: 30,
     targetPctPot: 0.1,
-    audit: true,
+    audit:false,
+    targetIntent:{profile:"policy-lossless-1",audit:"writer-and-index",qualityAudit:false},
   };
+  const intent:StorageTargetIntent=plan.targetIntent!;
+  const expectation=storageTargetExpectation(intent.profile,"cpu","flop");
+  const frozenSource={format:"asksolver-frozen-policy-source/1",backend:"cpu",encoding:"physical-average/2",
+    inputSha256:"1".repeat(64),topologySha256:"2".repeat(64),gameId:"d".repeat(64),
+    sourceCommit:compactWorker.sourceCommit,buildSha256:"3".repeat(64),algorithm:"test-cfr",rounds:20,publicNodes:15,scope:"complete-tree",
+    qualityBasis:"training-source",sourceQualitySha256:"4".repeat(64),artifactSha256:"5".repeat(64),artifactBytes:20,logicalPolicyBytes:20,
+    policySha256:"5".repeat(64),mappingSha256:null,trainingLayoutSha256:"6".repeat(64),precisionSha256:"7".repeat(64)};
+  const verification={byteScope:"writer-index",numericAudit:"not-independent",rootReadback:true,indexedOnAccess:true};
+  const witness={...expectation,profile:intent.profile,frozenSourceSha256:frozenSourceDigest(frozenSource),physicalPolicySha256:"5".repeat(64),verification};
+  const legacyPlan: SolvePlan={...plan,mode:"standard",audit:true};delete legacyPlan.targetIntent;
   const studyId = "c".repeat(64);
-  let blocked = true;
+  let blocked = true, badQuote=false, badReceipt=false;
   let launches = 0;
+  let previews=0;
   let beforeSuccess = "";
   let frame = "";
-  const cpu: Cpu = {
+  const cpu: Cpu & {features:{storageTargets:("policy-lossless-1")[];policyStartStreets:("flop")[]}} = {
+    features:{storageTargets:["policy-lossless-1"],policyStartStreets:["flop"]},
     threadLimit: 1,
     researchProgress: () => undefined,
     catalog,
     solveSource: "verified-cpu-pin",
     lockSource: undefined,
-    host: { python: "", evaluationRoot: "", compact: true },
+    host: { python: "", evaluationRoot: "", compact:true,policyHost:{python:"",evaluationRoot:"",compact:true}},
     busy: () => false,
     cancel() {},
     cancelDesktop:()=>false,
@@ -236,7 +252,9 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     request: async () => assert.fail("No HTTP loopback"),
     async research(params, signal, publication) {
       signal.throwIfAborted();
+      assert.deepEqual(params.targetIntent,intent);assert.equal(params.mode,"compact");assert.equal(params.audit,false);
       if (!publication) {
+        previews++;
         frame = params.frame;
         return {
           stage: "planned",
@@ -248,7 +266,9 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
             disk: 700,
             blocked: blocked ? ["memory"] : [],
             activeThreads: 1,
-            startStreet: "river",
+            startStreet: "flop",
+            targetIntent:badQuote?{...intent,profile:"s3-valued-compact/1"}:intent,
+            targetExpectation:expectation,
           },
         };
       }
@@ -265,13 +285,18 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
         nodes: 15,
         pot: 500,
         source: "CPU",
-        mode: "standard",
+        mode:"compact",
         targetCbb: params.target,
+        analysisProfile:badReceipt?undefined:"fixed-policy-lazy/1",
+        strategyEncoding:"raw-average-fp32",targetIntent:intent,
+        targetWitness:witness,frozenSource,frozenSourceSha256:witness.frozenSourceSha256,
+        physicalPolicySha256:witness.physicalPolicySha256,logicalPolicyBytesConsumed:20,recoverySha256:"8".repeat(64),
+        storageVerification:verification,valueCoverage:expectation.valueCoverage,
         halfCbb: 3,
         targetMet: false,
         scoreSource: "training",
         rounds: 20,
-        audited: true,
+        audited:false,
         privatePath: dir,
       });
       const { jobId } = publication;
@@ -295,6 +320,15 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     };
     assert.equal(caps.solve.engine, "compact-cpu");
     assert.equal(caps.lock, null);
+    const initialPreviews=previews;
+    const legacyFresh=await service.call("solve.preview",legacyPlan,true);
+    assert(!legacyFresh.ok&&legacyFresh.code==="POLICY_STORAGE_REQUIRED");
+    const turn=await service.call("solve.preview",{...plan,board:[...plan.board,"9s"],streets:plan.streets.slice(1)},true);
+    assert(!turn.ok&&turn.code==="SOLVE_UNAVAILABLE");
+    assert.equal(previews,initialPreviews);
+    badQuote=true;
+    const invalid=await service.call("solve.preview",plan,true);assert(!invalid.ok&&invalid.code==="WORKER_ERROR");
+    badQuote=false;
     assert(
       caps.operations.includes("solve.submit") &&
         !caps.operations.includes("experiment.submit"),
@@ -303,14 +337,8 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     assert(dry.ok);
     const cost = (dry.data as { cost: { blocked: string[] } }).cost;
     assert.deepEqual(cost.blocked, ["memory"]);
-    assert.deepEqual(
-      await service.call("constraint.preview", request().plan, true),
-      {
-        ok: false,
-        code: "LOCK_UNAVAILABLE",
-        message: "未安装支持 Node Lock 的 CPU 模块",
-      },
-    );
+    const locked=await service.call("constraint.preview",request().plan,true);
+    assert(!locked.ok&&locked.code==="LOCK_UNAVAILABLE"&&locked.message.includes("完整策略档"));
     for (const action of ["solve.preview", "constraint.preview"]) {
       const denied = await service.call(action, plan, false);
       assert(!denied.ok && denied.code === "INFORMATION_RESTRICTED");
@@ -335,6 +363,8 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
   assert.throws(() => api.submit({ ...input, plan: { ...plan, rounds: 21 } }), {
     code: "STALE_PREVIEW",
   });
+  // A storage target is part of the preview identity, not an optional UI hint.
+  assert.throws(()=>api.submit({...input,plan:{...plan,targetIntent:{...intent,audit:"independent-full"}}}),{code:"STALE_PREVIEW"});
   const accepted = api.submit(input);
   assert(!("plan" in accepted));
   assert.equal(api.submit(input).jobId, accepted.jobId);
@@ -374,15 +404,25 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
   // the user's stricter originally requested target.
   const catalogPath = join(catalog.home, "catalog.json");
   const oldCatalog = JSON.parse(readFileSync(catalogPath, "utf8"));
+  const legacyReceipt={...oldCatalog[0].receipt};
+  for(const k of ["analysisProfile","targetIntent","targetWitness","frozenSource","frozenSourceSha256","physicalPolicySha256","logicalPolicyBytesConsumed","recoverySha256","storageVerification","valueCoverage"])delete legacyReceipt[k];
   oldCatalog[0].receipt = {
-    ...oldCatalog[0].receipt,
+    ...legacyReceipt,mode:"standard",audited:true,
     targetCbb: 1,
     halfCbb: 0.75,
     targetMet: true,
     solverTargetMet: true,
   };
   writeFileSync(catalogPath, JSON.stringify(oldCatalog));
-  writeFileSync(log, beforeSuccess);
+  // Rebuild the old-version fixture journal exactly with the old plan, not a
+  // fraudulent old receipt attached to the new strategy-only intent.
+  let prior="research-jobs/1";
+  const rows=beforeSuccess.trim().split("\n").map(line=>{
+    const event=JSON.parse(line).event;
+    if(event.status==="queued")event.input.plan=legacyPlan;
+    const checksum=hash([prior,event]);prior=checksum;return JSON.stringify({checksum,event});
+  });
+  writeFileSync(log,rows.join("\n")+"\n");
   const legacy = lockService(
     { ...cpu, catalog: managedStudies(dir) },
     () => true,
@@ -401,8 +441,17 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
   assert.equal(old.requestedTargetCbb, 0.5);
   assert.equal(old.requestedTargetMet, false);
   assert.equal(old.legacyRoundedTarget, true);
+  // Legacy journal recovery cannot authorize a fresh valued job.
   await legacy.close();
   assert.equal(launches, 1);
+  const failClosed=lockService({...cpu,catalog:managedStudies(dir)},()=>true);
+  badReceipt=true;
+  const failPreview=await failClosed.solvePreview(plan);
+  const badJob=failClosed.submit({plan,previewId:failPreview.previewId,intentId:failPreview.intentId,requestId:randomUUID()});
+  await tick();
+  assert.equal(failClosed.jobs.get(badJob.jobId).status,"failed");
+  assert.equal(launches,2);
+  await failClosed.close();
 }
 
 for (const lostReply of [false, true]) {
@@ -476,7 +525,7 @@ test("an unverifiable publication is interrupted without poisoning the next job"
   assert.equal(jobs.get(good).status, "succeeded");
   await jobs.close();
 });
-test("Node Lock preview denies low host memory before starting a worker and releases ownership", async (t) => {
+test("Node Lock strategy publication unavailable is visible and denied before ownership or worker", async (t) => {
   const root = workspace(t);
   let busy = false;
   let acquired = 0;
@@ -505,15 +554,26 @@ test("Node Lock preview denies low host memory before starting a worker and rele
   );
   try {
     await assert.rejects(api.preview(request().plan), {
-      code: "RESOURCE_LIMIT",
+      code: "LOCK_UNAVAILABLE",
     });
-    assert.equal(acquired, 1);
+    assert.equal(acquired, 0);
     assert.equal(busy, false);
     assert.equal(calls, 0);
     busy = true;
-    await assert.rejects(api.preview(request().plan), { code: "BUSY" });
-    assert.equal(acquired, 1);
+    await assert.rejects(api.preview(request().plan), { code: "LOCK_UNAVAILABLE" });
+    assert.equal(acquired, 0);
   } finally {
     await api.close();
   }
+});
+test("authenticated strategy producer capability, not reader presence, controls supported starting streets",()=>{
+  const readOnly={solveSource:"test",host:{policyHost:{}}} as unknown as Cpu;
+  assert.deepEqual(policySolveStreets(readOnly),[]);
+  const old={...readOnly,features:{storageTargets:["policy-lossless-1"]}};
+  assert.deepEqual(policySolveStreets(old),["flop"]);
+  const current={...old,features:{storageTargets:["policy-lossless-1"],policyStartStreets:["flop","turn","river"]}};
+  assert.deepEqual(policySolveStreets(current),["flop","turn","river"]);
+  const invalid={...current,features:{...current.features,storageTargets:["s3-valued-compact/1"]}};
+  assert.deepEqual(policySolveStreets(invalid),[]);
+  assert.deepEqual(policySolveStreets({...current,host:{...current.host,policyHost:undefined}}),[]);
 });
