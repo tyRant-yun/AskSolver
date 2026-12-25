@@ -25,7 +25,7 @@ The mandatory positive Product gate now includes the capability ledger plus cros
 Only a compatible RLP converted into a receipt-bound Study is available for coach context; raw RLP direct reads are unsupported. Explicit GPU jam-any is not a depth-specific jam. Node Lock is exposed only for eligible managed river decisions, while normal CPU solve does not depend on the optional lock service. Linux is an opt-in research worker (WSL x86_64 tested); macOS is not enabled. A successful local capability check is not evidence of a packaged release.
 
 
-## Storage P0 source review (not a release)
+## Historical storage P0 source review (v0.3.8 baseline)
 
 The reviewed CPU and resident source pins are `d3d7830221c168f8500e548cf7599d80393da78f`.
 The shared Study source digest is
@@ -55,3 +55,7 @@ not the new GPU native direct writer. Historical UI/lock/legal-action
 acceptance statements retain their original release/code scope, not a claim
 that a new Windows package passed. Actual staged CPU/GPU Product routes and
 signed release still require the complete [six-path gate](../scripts/storage-six-path-gate.py).
+
+## Storage latency optimization source review (unreleased candidate)
+
+Core [PR #53](https://github.com/tyRant-yun/AskSolver-Core/pull/53) merged at `1341c936a808b13ddab8c2ec10dd60142955f555`, tree `d71aaff57a712a4ba937fef5f611b8a2e8ff8857`; the committed source selection is 111 Python/C++/header files, digest `ad6594ac2d92164668d34f3cbbc635eaaa080424ad85b8f88ad4a97537bb8174`. The CPU, resident and shared Study pins now select that candidate. Policy-only and valued Full/Standard/Compact frozen archive wire/semantic parity was verified in both directions, not hardware performance or a signed publication. Existing native storage protocol remains `asksolver-storage-target/1`; historical receipts remain bound to their own source identities. See the exact-source stage receipts and existing six-path production gate before distribution.

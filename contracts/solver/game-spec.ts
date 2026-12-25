@@ -5,14 +5,14 @@ export const minimumBetCbb = 100;
 export const gameRules = {
   compact: {
     id: "nlhe-explicit-menu/1",
-    verifiedWorkerSource: "d3d7830221c168f8500e548cf7599d80393da78f",
+    verifiedWorkerSource: "1341c936a808b13ddab8c2ec10dd60142955f555",
     minBetCbb: minimumBetCbb,
     allIn: "explicit-menu-only",
   },
   resident: {
     id: "nlhe-resident-spr-jam/1",
-    // Re-verified on the storage candidate: game.py and src/cpu legal action sources are unchanged; small legal-action tests pass.
-    verifiedWorkerSource: "d3d7830221c168f8500e548cf7599d80393da78f",
+    // Re-verified on the storage candidate: Core #53 changes physical card layouts, not the legal-action builder or CPU sources; see exact pinned rules regression.
+    verifiedWorkerSource: "1341c936a808b13ddab8c2ec10dd60142955f555",
     minBetCbb: minimumBetCbb,
     allIn: "implicit-after-call-spr-1.5",
     explicitJam: "seat-street-menu-regardless-of-ordinary-cap",

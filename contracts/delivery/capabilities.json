@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "d3d7830221c168f8500e548cf7599d80393da78f"
+      "reviewed": "1341c936a808b13ddab8c2ec10dd60142955f555"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "d3d7830221c168f8500e548cf7599d80393da78f"
+      "reviewed": "1341c936a808b13ddab8c2ec10dd60142955f555"
     }
   },
   "sharedStudyUses": "resident",
@@ -465,8 +465,8 @@
   "reviewedStudy": {
     "path": "contracts/solver/resident-worker.json",
     "field": "residentEvaluationSourceSha256",
-    "reviewed": "f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce",
-    "coreCommit": "d3d7830221c168f8500e548cf7599d80393da78f",
-    "scope": "Exact Git source hash, source-contract and controlled-frozen-host oracle reviewed; actual staged Windows Product delivery not yet verified."
+    "reviewed": "ad6594ac2d92164668d34f3cbbc635eaaa080424ad85b8f88ad4a97537bb8174",
+    "coreCommit": "1341c936a808b13ddab8c2ec10dd60142955f555",
+    "scope": "Core #53 exact Git tree, source-contract and four-profile bidirectional wire/semantic parity; actual signed Windows Product release is not implied."
   }
 }
