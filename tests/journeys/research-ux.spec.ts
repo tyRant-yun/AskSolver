@@ -1137,7 +1137,7 @@ browserTest(
       });
       await page.getByRole("button", { name: "停止等待", exact: true }).click();
       await expect(
-        page.getByText("已停止等待。", { exact: true }),
+        page.getByRole("status").filter({hasText:/^已取消本轮。$/}),
       ).toBeVisible();
       await expect(status).toHaveCount(0);
 
@@ -1251,7 +1251,7 @@ browserTest(
       await page.getByRole("button", { name: "停止等待", exact: true }).click();
       await expect(draft).toHaveCount(0);
       await expect(
-        page.getByText("已停止等待。", { exact: true }),
+        page.getByRole("status").filter({hasText:/^已取消本轮。$/}),
       ).toBeVisible();
       release?.();
       await expect(page.getByText(first + suffix, { exact: true })).toHaveCount(
@@ -1759,7 +1759,7 @@ browserTest(
         new URL(request.url()).pathname === "/api/research/agent"
       ) {
         const body = request.postDataJSON();
-        if (body.question) markers.push(body.fixedReasoning);
+        if (body.action === "start-turn" && body.request.question) markers.push(body.request.fixedReasoning);
       }
     });
     const provider = createServer(async (req, res) => {
@@ -2124,9 +2124,11 @@ browserTest("fresh storage UI sends direct capability-gated targets and explicit
   let modern=true;
   const gpu: Record<string,unknown>[]=[],cpu:Record<string,unknown>[]=[];
   const reply=(route:import("@playwright/test").Route,body:unknown)=>route.fulfill({status:200,contentType:"application/json",body:JSON.stringify(body)});
-  await page.route("**/api/analysis/session",route=>reply(route,{workspaceId:"local",token:"storage-ui-fixture",revision:0,
+  await page.route("**/api/analysis/session",async route=>{
+    const session=await (await route.fetch()).json();
+    return reply(route,{...session,
     residentFlop:true,residentDcfr:true,residentDirectFull:true,residentReducedSave:true,
-    ...(modern?{residentStorageTargets:profiles}:{})}));
+    residentStorageTargets:modern?profiles:undefined});});
   await page.route("**/api/compact",async route=>{
     const q=JSON.parse(route.request().postData()??"{}");
     if(q.action==="capabilities")return reply(route,{threads:1,...(modern?{storageTargets:profiles,nativeFreeze:"physical-average-native/1"}:{})});
@@ -2151,6 +2153,12 @@ browserTest("fresh storage UI sends direct capability-gated targets and explicit
     await page.getByLabel("根底池 bb",{exact:true}).fill("10");
     await page.getByLabel("有效后手 bb",{exact:true}).fill("10");
     await page.getByLabel("公共牌",{exact:true}).fill("2c 3d 7h");
+    for(const [seat,hand] of [["OOP","AcAd:100"],["IP","KhKd:100"]]){
+      await page.locator(".study-range-switch button").filter({hasText:seat}).click();
+      const raw=page.locator(".study-range-raw:visible");
+      if(!(await raw.locator("textarea").isVisible()))await raw.locator("summary").click();
+      await raw.locator("textarea").fill(hand);
+    }
     await page.getByRole("tab",{name:"计算",exact:true}).click();
   }
   const plan=()=>page.getByRole("button",{name:"预检资源",exact:true});
