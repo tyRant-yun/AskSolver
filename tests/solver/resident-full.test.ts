@@ -8,7 +8,7 @@ import { dcfr } from "../../runtime/engines/resident-adapter.ts";
 import { gpuResourcesFit } from "../../contracts/solver/gpu-preflight.ts";
 import { fullResources, verifyDirect } from "../../runtime/engines/resident-full.ts";
 import { fullWatchdog,recordFullRecovery,loadFullRecovery,recoveryArchive } from "../../runtime/engines/resident-recovery.ts";
-import { cap, managedStudies } from "../../runtime/analysis/managed-studies.ts";
+import { archivePublicationIdentity, cap, managedStudies } from "../../runtime/analysis/managed-studies.ts";
 
 const digest = "a".repeat(64);
 const fixture = () => {
@@ -90,7 +90,7 @@ test("Direct Full checks each GPU allocation independently and binds physical qu
     ),
   );
 });
-test("GPU catalog recovers interrupted publication before and after rename exactly once", (t) => {
+test("GPU catalog recovers authenticated interrupted publication before and after rename exactly once", async (t) => {
   const temp = mkdtempSync(join(tmpdir(), "full-library-"));
   t.after(() => rmSync(temp, { recursive: true, force: true }));
   for (const renamed of [false, true]) {
@@ -98,12 +98,18 @@ test("GPU catalog recovers interrupted publication before and after rename exact
     const { home, library } = managedStudies(root);
     const id = randomUUID(),
       receipt = { ...fixture().study, board: ["Jd", "Td", "9h"] };
-    writeFileSync(join(library, (renamed ? digest : id) + ".rls"), "data");
+    const archived=join(library,(renamed?digest:id)+".rls");
+    writeFileSync(archived,"data");
     writeFileSync(
       join(home, "gpu-publish.json"),
-      JSON.stringify({ id, receipt, title: "GPU" }),
+      JSON.stringify({ id, receipt, title:"GPU", identity:archivePublicationIdentity(archived) }),
     );
-    assert.equal(managedStudies(root).list().entries[0].available, true);
+    const reopened=managedStudies(root);
+    assert.throws(()=>reopened.ensureWritable(),/恢复/);
+    await reopened.recoverAuthenticatedPublication(async p=>{
+      assert.equal(readFileSync(p.archive,"utf8"),"data");return archivePublicationIdentity(p.archive);
+    });
+    assert.equal(reopened.list().entries[0].available,true);
     assert.equal(managedStudies(root).list().entries.length, 1);
     assert(!existsSync(join(home, "gpu-publish.json")));
   }
