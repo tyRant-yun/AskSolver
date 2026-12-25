@@ -1,9 +1,11 @@
 # Run only with official release channel public key and exact internally signed candidate.
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$PublicPem,[Parameter(Mandatory)][int]$Sequence,[Parameter(Mandatory)][string]$Assets,[Parameter(Mandatory)][string]$Tag,[Parameter(Mandatory)][string]$PreviousReleaseDir,[Parameter(Mandatory)][string]$PreviousTag,[Parameter(Mandatory)][string]$History,[Parameter(Mandatory)][string]$StandardExe,[Parameter(Mandatory)][string]$EvidenceDirectory)
+param([Parameter(Mandatory)][string]$PublicPem,[Parameter(Mandatory)][int]$Sequence,[Parameter(Mandatory)][string]$Assets,[Parameter(Mandatory)][string]$Tag,[Parameter(Mandatory)][string]$PreviousReleaseDir,[Parameter(Mandatory)][string]$PreviousTag,[Parameter(Mandatory)][string]$History,[Parameter(Mandatory)][string]$StandardExe,[Parameter(Mandatory)][string]$EvidenceDirectory,[Parameter(Mandatory)][string]$WebViewFiles)
 $ErrorActionPreference='Stop'
 Set-Location (Resolve-Path "$PSScriptRoot/..")
 if(Get-Process WindowsSandboxClient -ErrorAction SilentlyContinue){throw 'Close any existing Windows Sandbox before starting isolated release verification'}
+# A new guest prerequisite proof is separate from the signed lifecycle evidence.
+& (Join-Path $PSScriptRoot 'test-release-environment.ps1') -WebViewFiles $WebViewFiles -EvidenceDirectory ($EvidenceDirectory+'-environment')
 $gate=Join-Path $PSScriptRoot 'release-lifecycle-evidence.mjs'
 $opts=@($PublicPem,$Sequence,$Assets,$Tag,$PreviousReleaseDir,$PreviousTag,$History,$StandardExe,$EvidenceDirectory)
 node $gate prepare @opts

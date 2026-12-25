@@ -135,21 +135,33 @@ internal static partial class IndependentCpuBootstrap {
         } catch(IOException) {} catch(UnauthorizedAccessException) {}
     }
     private static void LaunchCurrent(string host) {
-        LaunchCurrent(host,StartVersion);
+        LaunchCurrent(host,StartVersion,(code,lastStart)=>WebViewStartupReport.Show(WebViewStartupReport.Category(code),lastStart));
     }
+    // Deterministic update tests may inject the launcher and terminal-report sink.
     private static void LaunchCurrent(string host,Func<string,bool,int> start) {
+        LaunchCurrent(host,start,null);
+    }
+    private static void FinishEmbedded(string host,Func<string,bool,int> start,Action<int,string> report) {
+        int code=start(Prepare(host,null),false);
+        Environment.ExitCode=code;
+        // A category failure is reported only now: all automatic fallback paths are finished.
+        if(report!=null && WebViewStartupReport.Category(code)!=null) {
+            report(code,Path.Combine(Path.GetDirectoryName(host),"last-start.txt"));
+        }
+    }
+    private static void LaunchCurrent(string host,Func<string,bool,int> start,Action<int,string> report) {
         UpdateStore state;
         try {state=UpdateStore.Load();}
         catch(Exception) {
             MessageBox.Show("无法读取更新记录，将启动内置版本。");
-            Environment.ExitCode=start(Prepare(host,null),false);return;
+            FinishEmbedded(host,start,report);return;
         }
         RemoveInterruptedDownloads();
         if(state.Rollback) {
             var old=state.Active;
             var cancelled=state.Pending;
             try {state.Revert();Retire(host,old,state);Retire(host,cancelled,state);}
-            catch(Exception) {Environment.ExitCode=start(Prepare(host,null),false);return;}
+            catch(Exception) {FinishEmbedded(host,start,report);return;}
         }
         if(state.Pending!=null) {
             string candidate=state.Pending;
@@ -169,7 +181,7 @@ internal static partial class IndependentCpuBootstrap {
                     state=UpdateStore.Load();state.Pending=null;state.Recovered=true;state.Save();
                     Retire(host,candidate,state);
                 } catch(Exception) {
-                    Environment.ExitCode=start(Prepare(host,null),false);return;
+                    FinishEmbedded(host,start,report);return;
                 }
             }
         }
@@ -183,6 +195,6 @@ internal static partial class IndependentCpuBootstrap {
             try {state.Revert();Retire(host,failed,state);}
             catch(Exception) {break;}
         }
-        Environment.ExitCode=start(Prepare(host,null),false);
+        FinishEmbedded(host,start,report);
     }
 }

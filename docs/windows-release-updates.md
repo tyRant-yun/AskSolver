@@ -25,6 +25,24 @@ GPU 新生成的 RLP 是绑定求解器构建身份的原始策略源，不等�
 
 ## 发布流程
 
+### 先检测升级验收机，不先跑大构建
+
+在重型构建/求解器打包前，准备正式 WebView2 SDK 目录，使用 PowerShell 7 运行：
+
+```powershell
+./desktop/test-release-environment.ps1 -WebViewFiles $WebViewFiles -EvidenceDirectory (Join-Path $Evidence "platform-preflight")
+```
+
+这是独立平台探针，不启动 AskSolver、不安装 runtime、不访问网络、不接触已有工作区。脚本校验正式 SDK 的三个 SHA256，然后用与正式验收相同的全新 4GiB 断网 Windows Sandbox，在独立进程中实际调用无显式 runtime 路径的 SDK 探测、创建 WebView2 控件并加载本地 HTML。只接受三项有序证据和退出码 0。记录 SDK/探针指纹、guest OS/注册信息/runtime 目录/空闲磁盘、原始阶段与 HRESULT；未完成或超时属于 UNKNOWN_ENVIRONMENT；SDK 默认调用明确失败属于 BLOCKED_ENVIRONMENT。两者停止重型发布，不标记产品失败或通过。READY_EXISTING_RUNTIME 仅确认默认 runtime 在该次 guest 可用，不证明零 runtime 安装、正式产品启动、升级、回退或未来另一 guest 健康。
+
+默认 SDK 路径失败时，不以注册信息、文件存在、显式 Fixed Version 路径或 host 的结果代替 guest 默认路径。排查 guest 的 Evergreen 注册/权限或选择受控测试环境；当前策略不自动尝试安装或降级（已有较新 runtime 时无收益）。独立探针/SDK 加载本身异常为 UNKNOWN_ENVIRONMENT，不误归类为已有 Runtime 的损坏。任何环境覆盖均不接受；探针不修改 Windows 配置。
+
+**两条门禁不互相替代**：
+
+- **已有可用 Evergreen 的更新与使用门禁**：本节 preflight → 原 signed after-use lifecycle（标准/full 与 delta 各自 fresh Sandbox，旧解、Practice、两次冷启动、签名、版本和回退原约束）→ 原 publication verifier。READY 仅证明该 preflight guest，不能代替另一个 lifecycle guest 的任何断言；宿主机 READY 更不能代替 guest。旧启动器仍将所有 nonzero 状态视为失败。
+- **零 Runtime 的首装门禁**：另用受控的、已证实没有可用 Runtime 且无遗留安装的 Windows VM，先记录默认 SDK 缺失，再运行实际离线发行 EXE 和固定 SHA 的安装器；记录真实退出、安装后独立默认 SDK 识别、正式产品编辑器到达及关闭后重启。安装器 exit 0、检测到注册、Fixed Version 显式目录均不是通过。用标准 EXE 验证缺失 Runtime 提示、清晰退出；不得用跳过安装或本机已装 Runtime 的路径冒充。首装门禁按影响范围重验（安装包、WebView 依赖、启动/恢复契约变更），原 signed-after-use verifier 不因此改写。当前候选尚未完成此实机首装验收。正式 lifecycle 也会独立执行一次前置探测，使用新的 evidence sibling；同一环境早期探测不等于当前 guest 的最终验收。遇环境阻塞不要重算/重签。
+
+
 发布命令需单独获得授权。更新签名验证更新附件，完整 EXE 的 Windows 发布者签名由单独流程负责。
 
 每个新发行候选的标准载荷与更新 ZIP 必须含项目 `LICENSE`、`LICENSE-SCOPE.md`、`CORRESPONDING-SOURCE.md` 和 Skill 自带的许可。`desktop/source-license.mjs` 从实际构建与 worker 清单生成固定源码/构建指引，打包前再次验证，浏览器验收回执绑定这些文件的 SHA-256；分发包需保留第三方原许可。旧发行记录不改写。
@@ -57,7 +75,7 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 # Reuse the signed candidate; never sign again after the lifecycle observation. The prior
 # release directory must also contain its real published standard and offline EXEs.
 $Lifecycle = Join-Path $Evidence "signed-after-use"
-./desktop/test-release-lifecycle.ps1 -PublicPem $PublicPem -Sequence $Sequence -Assets $OutputFolder -Tag $ReleaseTag -PreviousReleaseDir $PreviousReleaseDir -PreviousTag $PreviousTag -History $ReleaseHistory -StandardExe $StandardExe -EvidenceDirectory $Lifecycle
+./desktop/test-release-lifecycle.ps1 -PublicPem $PublicPem -Sequence $Sequence -Assets $OutputFolder -Tag $ReleaseTag -PreviousReleaseDir $PreviousReleaseDir -PreviousTag $PreviousTag -History $ReleaseHistory -StandardExe $StandardExe -EvidenceDirectory $Lifecycle -WebViewFiles $WebViewFiles
 node desktop/verify-product-publication.mjs $PublicPem $Sequence $OutputFolder $ReleaseTag $PreviousReleaseDir $PreviousTag $ReleaseHistory $FieldReceipt $StandardExe $Lifecycle
 $Probe = Join-Path $env:TEMP ([Guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $Probe | Out-Null
