@@ -14,6 +14,7 @@ Windows 正式发行必须在同一 GitHub Release 附上签名票据和完整�
 - 找功能与代码：[源码地图](docs/source-map.md)；跨仓：[三仓职责](docs/repository-boundaries.md)；架构与接口：[架构](docs/architecture.md)；找工作优先级：[开发入口](docs/development-plan.md)。
 - 核对产品、组件、公开发行或实际运行版本：[版本证据](docs/current-status.md)。内嵌源码与 Bot 快照看 `components.lock.json`，桌面 Compact/Resident worker 各看独立合同；构建及运行另须核对回执。
 - 改用户界面或操作：[工作台基线](docs/workbench-baseline.md)；启动：[运行](docs/running.md)；原生升级：[桌面求解器升级](docs/desktop-solver-upgrades.md)；研究 Agent：[研究服务](docs/research-agent.md)。
+- 遇到相关既有缺陷、交付失败或性能回归时，按需查[事故复盘与工程知识](docs/postmortems/README.md)，在现有 PR 的 Know Why / Know How 关联对应记录；重大真实新事故补一份最小复盘，不用它替代验收。
 - 缺具体任务事实先查现行源码、合同与对应证据。不默认读取[历史交接](docs/handoff-2026-12-09.md)、[旧设计](docs/design/solver-product-foundation-2026-12-09.md)或[历史任务](docs/task-packs/README.md)；这些只用于追溯当时的决策与实现，不决定今天的基线、能力和任务优先级。
 
 - 产品拥有 UI、规则/手牌/会话、业务合同、持久化、作业和教学权限；Bot 仓拥有策略数据目录/版本/通用读取与Bot运行/适配，Solver 仓拥有算法/优化/benchmark/原生引擎/数值门；研究读策略库不依赖启动Bot。
