@@ -26,11 +26,13 @@ export function comboCardFacts(
   node: StudyNode,
   seat: 0 | 1,
   row: StudyRow,
+  valueStatus?: "deferred" | "ready",
 ): CardFacts {
   const rowAvailability = validatedRowAvailability(
     row,
     seat === node.actor,
     node.actions.length,
+    valueStatus === "deferred",
   );
   const availability =
     rowAvailability === "available" && node.kind !== "decision"
@@ -87,6 +89,7 @@ export function classCardFacts(
   seat: 0 | 1,
   hand: string,
   rows: readonly StudyRow[],
+  valueStatus?: "deferred" | "ready",
 ): HandCardFacts {
   const members = rows.filter((row) => comboHand(row.combo) === hand);
   if (
@@ -100,7 +103,7 @@ export function classCardFacts(
     version: 1,
     hand,
     coverage: "archived-rows-only",
-    rows: members.map((row) => comboCardFacts(node, seat, row)),
+    rows: members.map((row) => comboCardFacts(node, seat, row, valueStatus)),
   });
 }
 

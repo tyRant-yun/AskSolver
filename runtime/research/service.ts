@@ -344,7 +344,7 @@ export function researchService(
             node,
             seat: q.seat,
             ...row,
-            cardFacts: comboCardFacts(node, q.seat, row),
+            cardFacts: comboCardFacts(node, q.seat, row, node.valueStatus),
             comboMetricFacts: comboMetricsEvidence(node, q.seat, row, node.lockReference.encoding),
             evidence: { ...node.evidence, combo: row.combo },
           };
@@ -354,7 +354,7 @@ export function researchService(
           seat: q.seat,
           jointMass: report.jointMass,
           classes: report.classes,
-          ...(q.hand ? { handCardFacts: classCardFacts(node, q.seat, q.hand, report.rows) } : {}),
+          ...(q.hand ? { handCardFacts: classCardFacts(node, q.seat, q.hand, report.rows, node.valueStatus) } : {}),
         };
       }
       case "node.compare": {
