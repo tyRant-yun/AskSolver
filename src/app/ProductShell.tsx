@@ -11,6 +11,8 @@ import {
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { ClientUpdateNotice } from "../modules/play/ClientUpdateNotice";
 import { ProductAppearanceToggle } from "./product-appearance";
+import { NoticeCenter } from "./NoticeCenter";
+import { ComputeJobEntry, ComputeJobsProvider } from "./ComputeJobs";
 
 const destinations = [
   ["study", "/solver/real"],
@@ -79,7 +81,7 @@ export function ProductShell() {
   }
 
   return (
-    <div className="product-shell">
+    <ComputeJobsProvider><div className="product-shell">
       <header className="product-header">
         <a
           href={locale === "en" ? "https://tyrant-yun.github.io/AskSolver/en/" : "https://tyrant-yun.github.io/AskSolver/"}
@@ -112,6 +114,8 @@ export function ProductShell() {
         <div className="product-header-appearance">
           <LanguageSelect />
           <ProductAppearanceToggle />
+          <ComputeJobEntry beforeOpen={()=>beforeLeave.current?.()}/>
+          <NoticeCenter />
         </div>
       </header>
       <ClientUpdateNotice />
@@ -120,6 +124,6 @@ export function ProductShell() {
           <Outlet />
         </div>
       </LeaveContext.Provider>
-    </div>
+    </div></ComputeJobsProvider>
   );
 }

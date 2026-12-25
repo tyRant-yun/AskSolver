@@ -64,6 +64,7 @@ export async function residentRequest<T>(
     throw new ResidentRequestError(result.code,"无法完成 GPU 请求，请检查存档和输入。");
   return result;
 }
+export const residentJobDiagnostic=(code:string)=>failures[code]??code;
 const failures: Record<string, string> = {
   CUDA_PREFLIGHT_TIMEOUT: "GPU 资源预检已超过时间上限，尚未开始求解。可单独提高预检时限。",
   CUDA_PREFLIGHT_WATCHDOG: "GPU 资源预检进程达到外层时间上限且未返回结果，尚未开始求解。可检查本机预检诊断。",

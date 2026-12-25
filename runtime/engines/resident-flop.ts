@@ -1,4 +1,5 @@
 import { assertSameReplayInput, replaySourceSummary } from "./resident-replay-source.ts";
+import type { DesktopComputeJobs } from "../desktop-compute-jobs.ts";
 import { ResidentTrainingControl } from "./resident-training-cancel.ts";
 import { archiveReducedPolicy, finishReducedSave, recordReducedIntent, requestedReducedMode, reducedMode, type Mode } from "./resident-archive.ts";
 import { gpuResourcesFit, type GpuPlan, type GpuResource } from "../../contracts/solver/gpu-preflight.ts";
@@ -1109,7 +1110,7 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 };
 
 // RLP remains immutable. The optional fixed-policy study has its own receipt.
-export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>, library?:FullLibrary) {
+export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>, library?:FullLibrary, desktopJobs?:DesktopComputeJobs) {
   const training = new ResidentTrainingControl();
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
@@ -1139,13 +1140,33 @@ export function residentApi(install: Installation, workspace: string, registerSt
     planSignal?: AbortSignal,
   ) => {
     const cmd = command.parse(raw);
-    if (cmd.op === "cancel-training") return training.cancel(cmd.jobId);
+    if (cmd.op === "cancel-training") {
+      const reply=training.cancel(cmd.jobId);
+      if(reply.status==="requested")desktopJobs?.progress(cmd.jobId,{cancelRequested:true,canCancel:false});
+      return reply;
+    }
     if (cmd.op === "catalog") return catalog(folder, install);
     if (!install.sourceCommit) throw Error("CUDA_ARCHIVE_OUTDATED");
     if (busy) throw Error("CUDA_BUSY");
     busy = true;
     let locked = true;
     let trainingId: string | undefined;
+    let desktopJobId: string | undefined;
+    const hadSink=!!send;
+    function finish<T>(value:T):T {
+      if(desktopJobId && desktopJobs) {
+        const result=value as {study?:string;id?:string;manifest?:string;status?:string;source?:{id:string;manifest:string};reason?:string};
+        if(result.status==="source-retained" && result.source) desktopJobs.finish(desktopJobId,{
+          status:"recovery",reason:result.reason??"conversion",output:{kind:"gpu",...result.source},
+        });
+        else if(result.study) desktopJobs.finish(desktopJobId,{status:"saved",
+          reason:result.status==="registered-open-failed"?"registered-open-failed":undefined,
+          output:{kind:"study",key:result.study}});
+        else if(result.id && result.manifest) desktopJobs.finish(desktopJobId,{status:"saved",output:{kind:"gpu",id:result.id,manifest:result.manifest}});
+        else desktopJobs.finish(desktopJobId,{status:"failed",reason:"CUDA_INVALID_REQUEST"});
+      }
+      return value;
+    }
     try {
       if (cmd.op === "plan" || cmd.op === "solve") {
         const current =
@@ -1155,6 +1176,21 @@ export function residentApi(install: Installation, workspace: string, registerSt
         const reduced=cmd.reducedArchive;
         if (reduced && (cmd.directFull || !("input" in cmd.request) || current.profile!=="resident-flop-dcfr/1"))
           throw Error("CUDA_INVALID_REQUEST");
+        const id = randomUUID();
+        if(desktopJobs && cmd.op==="solve") {
+          const frozen=freezeResidentFlop(current);
+          desktopJobs.start({id,engine:"gpu",board:current.input.board,pot:current.input.pot,stack:current.input.stack,
+            inputSha256:frozen.inputSha256,storage:reduced??(cmd.directFull?"full":"rlp"),
+            ...("input" in cmd.request?{}:{source:{kind:"gpu" as const,id:cmd.request.id,manifest:cmd.request.manifest}})},
+            "preflight",frozen.rounds);
+          desktopJobId=id;
+          const sink=send;
+          send=p=>{
+            desktopJobs.progress(id,{phase:p.stage,rounds:p.stage==="evaluate"?undefined:p.rounds,limit:p.stage==="evaluate"?undefined:p.limit,
+              nodes:p.nodes,done:p.stage==="evaluate"?p.rounds:undefined,total:p.stage==="evaluate"?p.limit:undefined,canCancel:p.canCancelTraining===true});
+            sink?.(p);
+          };
+        }
         const target = reduced ? library : undefined;
         const encoder = target && install.evaluationRoot ? {python:install.python, evaluationRoot:install.evaluationRoot} : undefined;
         if (reduced && (!target || !encoder)) throw Error("CUDA_EVAL_UNAVAILABLE");
@@ -1173,7 +1209,6 @@ export function residentApi(install: Installation, workspace: string, registerSt
         if (cmd.op === "plan") return await estimate(install, current, folder,full,planSignal);
         if (cmd.originalRanges) checkRanges(cmd.originalRanges, current.input);
         reader?.close();
-        const id = randomUUID();
         await mkdir(folder, { recursive: true });
         if (send) {
           const stream = send;
@@ -1188,7 +1223,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
           try {
             const result=await solveJob(install,current,job,send,undefined,full,cmd.originalRanges,join(folder,id));
             finished=true;
-            return result;
+            return finish(result);
           } catch(error){
             if(error instanceof Error&&error.message==="CUDA_FULL_SAVED")finished=true;
             throw error;
@@ -1220,17 +1255,17 @@ export function residentApi(install: Installation, workspace: string, registerSt
           // reader before the CPU encoding phase so it need not hold the tree.
           reader?.close();
           const dir=join(folder,id), manifest=result.receipt.manifestSha256;
-          return await finishReducedSave({id, manifest}, reduced, async () => {
+          return finish(await finishReducedSave({id, manifest}, reduced, async () => {
             const {r,input}=await metadata(dir);
             if (!isDeepStrictEqual(r,result.receipt)) throw Error("CUDA_EVAL_BINDING_FAILED");
             return await archiveReducedPolicy(target, {...r,board:input.board,pot:input.pot}, reduced,
               (out,cancel) => encodeReducedPolicy(encoder,dir,manifest,out,reduced,cancel,send));
-          });
+          }));
         }
         // The workbench fetches the complete root through this same locked
         // handle. Avoid rehashing a multi-GB archive for a discarded page.
-        if (send) return summary(id, result.receipt);
-        return view(id, result.receipt, await result.query([]));
+        if (hadSink) return finish(summary(id, result.receipt));
+        return finish(view(id, result.receipt, await result.query([])));
       }
       await verifyInstall(install);
       const dir = join(folder, cmd.id),
@@ -1295,7 +1330,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
           (path,digest)=>call(install,600,"open",path,"--manifest",digest));
         return summary(cmd.id,recovered);
       }
-      const { r, input } = await metadata(dir);
+      const { r, input, wire } = await metadata(dir);
       if(r.manifestSha256!==cmd.manifest)throw Error("CUDA_REOPEN_FAILED");
       if(cmd.op==="manage")return await manageResident(dir,cmd,cmd.action,cmd.name);
       if(await inRecycleBin(dir,cmd.manifest))throw Error("CUDA_REOPEN_FAILED");
@@ -1319,6 +1354,28 @@ export function residentApi(install: Installation, workspace: string, registerSt
           r,
           await query(install, archive, r, cmd.path, cmd.start),
         );
+      if ((cmd.op === "archive" || cmd.op === "evaluate") && desktopJobs) {
+        const id = randomUUID(), sink = send;
+        desktopJobs.start({id, engine:"gpu", board:input.board, pot:input.pot, stack:input.stack, inputSha256:r.inputSha256,
+          storage:cmd.op==="archive"&&cmd.storageMode?cmd.storageMode:"full",
+          source:{kind:"gpu",id:cmd.id,manifest:cmd.manifest}},"evaluate");
+        desktopJobId=id;
+        send=p=>{desktopJobs.progress(id,{phase:p.stage,done:p.rounds,total:p.limit,nodes:p.nodes,canCancel:false});sink?.(p);};
+      }
+      // Portable conversion independently authenticates every RLP bank. On
+      // retry, check the same complete source receipt through its bounded
+      // manifest first, without launching a second persistent reader that
+      // rescans the entire RLP and retains the tree during encoding.
+      if (cmd.op === "archive" && cmd.storageMode) {
+        if (!library || !install.evaluationRoot) throw Error("CUDA_EVAL_UNAVAILABLE");
+        const archived = receiptSchema.parse(await replaySourceSummary(archive, cmd.manifest, wire));
+        if (!isDeepStrictEqual(archived, r)) throw Error("CUDA_REOPEN_FAILED");
+        reader?.close();
+        const host = { python: install.python, evaluationRoot: install.evaluationRoot };
+        const mode = cmd.storageMode;
+        return finish(await archiveReducedPolicy(library, {...r, board:input.board, pot:input.pot}, mode, (out, cancel) =>
+          encodeReducedPolicy(host, dir, cmd.manifest, out, mode, cancel, send)));
+      }
       const session = sessionFor(archive, cmd.manifest);
       if (
         JSON.stringify(receiptSchema.parse(await session.ready)) !==
@@ -1366,17 +1423,11 @@ export function residentApi(install: Installation, workspace: string, registerSt
       }
       if (cmd.op === "archive" || cmd.op === "evaluate") {
         if (!host) throw Error("CUDA_EVAL_UNAVAILABLE");
-        if (cmd.op === "archive" && cmd.storageMode) {
-          if (!library) throw Error("CUDA_EVAL_UNAVAILABLE");
-          const mode = cmd.storageMode;
-          return await archiveReducedPolicy(library, {...r, board:input.board, pot:input.pot}, mode, (out, cancel) =>
-            encodeReducedPolicy(host, dir, cmd.manifest, out, mode, cancel, send));
-        }
         await prepareEvaluation(host, dir, r, send);
         const key = await registerStudy?.(dir);
         // An RLP's digest is not the identity of its independently registered Full study.
-        return { id: cmd.id, manifest: cmd.manifest,
-          ...(typeof key === "string" && /^study-[0-9a-f]{64}$/.test(key) ? {study: key.slice(6)} : {}) };
+        return finish({ id: cmd.id, manifest: cmd.manifest,
+          ...(typeof key === "string" && /^study-[0-9a-f]{64}$/.test(key) ? {study: key.slice(6)} : {}) });
       }
       const key = JSON.stringify(cmd.path);
       const position = await readResidentPosition(input, cmd.path, async (path) => {
@@ -1465,6 +1516,16 @@ export function residentApi(install: Installation, workspace: string, registerSt
         equities.set(key, equity);
       }
       return { ...result, position: withResidentEquity(position, equity) };
+    } catch(error) {
+      if(desktopJobId && desktopJobs) {
+        const reason=error instanceof Error && /^CUDA_[A-Z_]+$/.test(error.message)?error.message:"CUDA_INVALID_REQUEST";
+        const key=error && typeof error==="object" && "study" in error && typeof error.study==="string" && digest.safeParse(error.study).success ? error.study : undefined;
+        if(reason==="CUDA_FULL_SAVED"&&key)desktopJobs.finish(desktopJobId,{status:"saved",reason:"registered-open-failed",output:{kind:"study",key}});
+        else if(cmd.op==="archive"||cmd.op==="evaluate")desktopJobs.finish(desktopJobId,{status:"recovery",reason,output:{kind:"gpu",id:cmd.id,manifest:cmd.manifest}});
+        else desktopJobs.finish(desktopJobId,{status:reason==="CUDA_CANCELLED"?"cancelled":
+          ["CUDA_FULL_SAVED","CUDA_FULL_RECOVERY_READY","CUDA_FULL_POLICY_RETAINED","CUDA_RLP_PENDING"].includes(reason)?"recovery":"failed",reason});
+      }
+      throw error;
     } finally {
       if (trainingId) training.finish(trainingId);
       if (locked) busy = false;

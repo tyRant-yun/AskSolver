@@ -20,6 +20,7 @@ import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
 import { rangeLineage } from "./range-lineage.ts";
 import { lockService } from "./lock.ts";
+import type { AgentTraceFactory } from "./dev-trace.ts";
 
 export function researchService(
   studies: OfflineStudies,
@@ -27,6 +28,7 @@ export function researchService(
   cpu?: Cpu,
   resolveProfile?: Parameters<typeof embeddedAgent>[3],
   knowledgeFile?: string,
+  traceFactory?: AgentTraceFactory,
 ) {
   const knowledge = theoryRepository(knowledgeFile);
   const access = researchAccess();
@@ -147,7 +149,7 @@ export function researchService(
         return context.current(evidence);
       case "node.inspect": {
         const q = parse(tool);
-        return (await read.inspect(q.studyId, q.path, undefined, q.includeLedger)).observation;
+        return (await read.inspect(q.studyId, q.path, undefined, q.includeLedger, q.includeValues, local?.signal)).observation;
       }
       case "view.show": {
         const q = parse(tool);
@@ -155,6 +157,7 @@ export function researchService(
         const { observation: n } = await read.inspect(q.studyId, q.path);
         const study = "study-" + q.studyId;
         let selected: { seat?: 0 | 1; combo?: string } = {};
+        if(n.valueStatus && q.panel!=="strategy")throw problem("REPORT_UNAVAILABLE","Policy archive supports strategy presentation; request node values separately.");
         if (q.panel === "report") {
           if (
             n.kind !== "chance" ||
@@ -276,6 +279,7 @@ export function researchService(
               key +
               (path ? "&offlinePath=" + path : ""),
           };
+        if(node.valueStatus)throw problem("REPORT_UNAVAILABLE","Bulk attribution and chance value reports are not yet available for this policy archive.");
         if ("combo" in q) {
           if (
             node.board.length < 4 ||
@@ -327,6 +331,7 @@ export function researchService(
           q.studyId,
           q.path,
           q.seat,
+          false, q.includeValues, local?.signal,
         );
         if (!report) throw problem("REPORT_UNAVAILABLE", "无法读取该范围");
         if ("combo" in q) {
@@ -404,7 +409,7 @@ export function researchService(
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID)$/.test(
+        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)
@@ -417,7 +422,7 @@ export function researchService(
       };
     }
   }
-  const agent = embeddedAgent(call, allowed, undefined, resolveProfile);
+  const agent = embeddedAgent(call, allowed, undefined, resolveProfile, traceFactory);
   return {
     access,
     context,

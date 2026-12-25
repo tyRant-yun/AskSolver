@@ -18,13 +18,16 @@ async function fixture(t: TestContext) {
   writeFileSync(archive, "sample");
   const stdin = new PassThrough();
   const stdout = new PassThrough();
+  const stderr = new PassThrough();
   const events = new EventEmitter();
   const child = Object.assign(events, {
     stdin,
     stdout,
+    stderr,
     kill() {
       stdin.end();
       stdout.end();
+      stderr.end();
       events.emit("close");
     },
   });

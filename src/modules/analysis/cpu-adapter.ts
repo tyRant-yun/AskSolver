@@ -1,3 +1,4 @@
+import type { CpuSaveProgress, CpuSaveResources } from "../../../contracts/solver/cpu-save-progress";
 import { hasResidentJamAny } from "../../../contracts/solver/resident-menus";
 import { encodeCpuMenu } from "../../../contracts/solver/cpu-menu";
 import { openingPercentList } from "./opening-percent";
@@ -5,6 +6,8 @@ import { compileGameSpec } from "./game-spec";
 import { centibb } from "./river-tree-draft";
 import type { StudyDraft } from "./study-templates";
 import { call } from "./compact-api";
+import { qualityTargetCbb } from "../../../contracts/study-quality";
+import type { CpuJobOptions } from "../../../contracts/solver/cpu-optional";
 
 export const cpuRoundLimit = 1000;
 export const effectiveRounds = (d: StudyDraft) =>
@@ -32,7 +35,10 @@ export function compactFrame(d: StudyDraft) {
     const label = (i: number) => streetName + (i === 0 ? " OOP " : " IP ");
     const parsed = seats.map(({ raise }, i) => {
       if (hasResidentJamAny(raise) || hasResidentJamAny(seats[i].bet))
-        throw Error(label(i) + "GPU 任意层全下（jam-any）不能用于 CPU。CPU 仅支持受上限约束的加注 jam。");
+        throw Error(
+          label(i) +
+            "GPU 任意层全下（jam-any）不能用于 CPU。CPU 仅支持受上限约束的加注 jam。",
+        );
       const raw = raise.trim();
       const prefix = raw.match(/^@([0-4]):/);
       if (!prefix && raw.startsWith("@"))
@@ -131,6 +137,11 @@ export type State = {
   message?: string;
   roundsLimit?: number;
   phaseStartedAt?: number;
+  saveProgress?: CpuSaveProgress;
+  saveResources?: CpuSaveResources;
+  failedPhase?: string;
+  failedPhaseElapsedMs?: number;
+  cancelRequested?: boolean;
   done?: number;
   total?: number;
   data?: Record<string, string>;
@@ -141,6 +152,9 @@ export type State = {
     room: number;
     disk: number;
     blocked: string[];
+    encoderWorkers?: number;
+    spoolBytes?: number;
+    sourceSpoolEncoding?: string;
   };
 };
 
@@ -152,6 +166,7 @@ export function cpuRequest(
   workers: number,
   street: string,
   audit = false,
+  options: CpuJobOptions = {},
 ): Promise<State> {
   return call(action, {
     frame: compactFrame(draft),
@@ -159,9 +174,10 @@ export function cpuRequest(
     bits,
     threads: workers,
     audit,
+    ...options,
     rounds: effectiveRounds(draft),
     ms: Number(draft.maxSeconds) * 1000,
-    target: (Number(draft.targetQuality) * centibb(draft.pot)) / 100,
+    target: qualityTargetCbb(Number(draft.targetQuality), centibb(draft.pot)),
     name: draft.name.trim() || street + "研究",
   });
 }

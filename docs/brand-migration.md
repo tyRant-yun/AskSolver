@@ -12,7 +12,7 @@ Ask. Solve. Understand.
 
 ## 固定组件
 
-组件锁采用新仓地址，继续从同一 Git 提交读取相同的固定文件。Windows Compact CPU 固定 `14b0a077`，GPU Beta 固定 `8f44632d` 及其 Study 评估实现。产品内的传统查询 Worker 固定 `2b5ab132`。Bot 各独立策略包的完整提交和文件哈希见 [components.lock.json](../components.lock.json)。
+组件锁采用新仓地址，继续从同一 Git 提交读取相同的固定文件。品牌迁移当时的 Windows Compact CPU 固定 `14b0a077`，GPU Beta 固定 `8f44632d` 及其 Study 评估实现。产品内的传统查询 Worker 固定 `2b5ab132`。Bot 各独立策略包的完整提交和文件哈希见 [components.lock.json](../components.lock.json)。最新求解器 pin 不由本历史记录决定，见[当前产品版本](current-status.md)。
 
 ## 现有安装与工作区
 

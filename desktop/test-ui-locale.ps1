@@ -38,7 +38,7 @@ internal static class LocaleQaEntry {
   & $csc /main:LocaleQaEntry /nologo /codepage:65001 /define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_QA /platform:x64 /target:winexe `
     "/out:$a\AskSolver-Locale-QA.exe" "/reference:$a\Microsoft.Web.WebView2.Core.dll" "/reference:$a\Microsoft.Web.WebView2.WinForms.dll" `
     /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll `
-    (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') (Join-Path $stage 'BuildPin.cs') $entry
+    (Join-Path $PSScriptRoot 'StartupCover.cs') (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') (Join-Path $stage 'BuildPin.cs') $entry
   if ($LASTEXITCODE) { throw 'QA host compilation failed' }
   Copy-Item -LiteralPath $a -Destination $b -Recurse
   node scripts/smoke-desktop-locale.mjs "$a/AskSolver-Locale-QA.exe" "$b/AskSolver-Locale-QA.exe" $EvidenceDirectory

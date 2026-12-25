@@ -42,7 +42,7 @@ try {
       }
       $ui=@('/target:winexe','/reference:System.Drawing.dll',"/reference:$payload\Microsoft.Web.WebView2.Core.dll",
         "/reference:$payload\Microsoft.Web.WebView2.WinForms.dll","/out:$payload\Riverline-CPU-Workbench.exe",
-        "$PSScriptRoot\DesktopUpdates.cs","$PSScriptRoot\IndependentCpuDesktop.cs","$source\BuildPin.cs",$anchor)
+        "$PSScriptRoot\DesktopUpdates.cs","$PSScriptRoot\StartupCover.cs","$PSScriptRoot\IndependentCpuDesktop.cs","$source\BuildPin.cs",$anchor)
       Invoke-Checked $csc ($common+$ui+@($store,$delta))
     } else {
       $bytes=[byte[]]::new(131072)
@@ -80,9 +80,9 @@ try {
   $pin=Join-Path $test 'BasePin.cs'
   [IO.File]::WriteAllText($pin,('internal static class DesktopPayloadPin { internal const string Sha256="'+(Get-Digest $base)+'"; }'))
   $runner=Join-Path $test 'test.exe'
-  $testArgs=@('/target:exe',"/out:$runner",'/main:DeltaTest','/reference:System.IO.Compression.dll',
+  $testArgs=@('/target:exe',"/out:$runner",'/main:DeltaTest','/reference:System.Drawing.dll','/reference:System.IO.Compression.dll',
     "/resource:$base,Riverline.CpuPayload.zip",$pin,"$test\build1\ReleasePin.cs","$PSScriptRoot\UpdateBootstrap.cs",
-    "$PSScriptRoot\IndependentCpuBootstrap.cs","$PSScriptRoot\test-update-delta.cs")
+    "$PSScriptRoot\StartupCover.cs","$PSScriptRoot\IndependentCpuBootstrap.cs","$PSScriptRoot\test-update-delta.cs")
   Invoke-Checked $csc ($common+$testArgs+@($store,$delta))
   $probe=if($BeforeStage){'probe'}else{'fixture'}
   foreach($mode in 'negative','active','full','delta') {

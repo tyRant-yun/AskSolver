@@ -1,0 +1,436 @@
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type MouseEvent,
+} from "react";
+import {
+  noticePath,
+  noticeResponse,
+  type NoticeCommand,
+  type NoticeResponse,
+} from "../../contracts/notices";
+import { useProductLocale } from "../i18n/product-locale";
+import "./notice-center.css";
+
+async function request(command: NoticeCommand) {
+  // Product-global, not the read-only sample study session.
+  const connection = await fetch("/api/analysis/session", {
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+  });
+  if (!connection.ok) throw Error();
+  const { token } = await connection.json();
+  const response = await fetch(noticePath, {
+    method: "POST",
+    mode: "same-origin",
+    redirect: "error",
+    signal: AbortSignal.timeout(5000),
+    headers: {
+      "Content-Type": "application/json",
+      "X-Riverline-Session": token,
+    },
+    body: JSON.stringify(command),
+  });
+  if (!response.ok) throw Object.assign(Error(), { status: response.status });
+  return noticeResponse.parse(await response.json());
+}
+const wording = {
+  en: {
+    title: "Notifications",
+    close: "Close notifications",
+    announcements: "Announcements",
+    tasks: "Local tasks",
+    history: "Expired or historical",
+    read: "Mark read",
+    refresh: "Check now",
+    enabled: "Automatic announcements",
+    disabled: "Announcements off",
+    unconfigured: "Remote announcements are not configured in this build.",
+    empty: "No current announcements.",
+    noJobs: "No completed local tasks.",
+    busy: "Checking announcements…",
+    stale: "Cached information may be outdated.",
+    rejected: "Unable to verify announcements. The app remains usable.",
+    "trust-blocked":
+      "Announcement history cannot be verified. Remote checks paused; local tasks are unaffected.",
+    offline: "Unable to reach announcements.",
+    known: "Known issues and recovery",
+    important: "Important",
+    product: "Product",
+    security: "Security",
+    compatibility: "Compatibility",
+    solver: "Solver",
+    research: "Research",
+    completed: "Completed",
+    succeeded: "Completed",
+    failed: "Failed",
+    interrupted: "Interrupted",
+    cancelled: "Cancelled",
+    error: "Notifications unavailable. Try again.",
+  },
+  "zh-CN": {
+    title: "通知中心",
+    close: "关闭通知中心",
+    announcements: "产品公告",
+    tasks: "本机任务",
+    history: "已过期或历史公告",
+    read: "标为已读",
+    refresh: "检查公告",
+    enabled: "自动获取公告",
+    disabled: "公告已关闭",
+    unconfigured: "此版本尚未配置远端公告。",
+    empty: "暂无新公告。",
+    noJobs: "暂无已结束任务。",
+    busy: "正在检查公告…",
+    stale: "缓存信息可能已过时。",
+    rejected: "公告验证未成功，产品仍可正常使用。",
+    "trust-blocked": "公告信任记录无法验证，已暂停远端检查。本机任务不受影响。",
+    offline: "暂时无法连接公告。",
+    known: "已知问题与恢复指引",
+    important: "重要",
+    product: "产品",
+    security: "安全",
+    compatibility: "兼容性",
+    solver: "求解",
+    research: "研究",
+    completed: "已完成",
+    succeeded: "已完成",
+    failed: "失败",
+    interrupted: "已中断",
+    cancelled: "已取消",
+    error: "暂时无法读取通知，请重试。",
+  },
+} as const;
+
+export function NoticeCenter() {
+  const { locale } = useProductLocale(),
+    w = wording[locale];
+  const [data, setData] = useState<NoticeResponse>(),
+    [open, setOpen] = useState(false),
+    [error, setError] = useState(false);
+  const [available, setAvailable] = useState(true),
+    [saving, setSaving] = useState(false);
+  const writing = useRef(false);
+  const sequence = useRef(0),
+    root = useRef<HTMLDivElement>(null),
+    button = useRef<HTMLButtonElement>(null);
+  const fetchNotice = useCallback(async (command: NoticeCommand) => {
+    const mutation = command.op !== "get";
+    // A background snapshot must not supersede a durable user preference write.
+    if (writing.current) return;
+    if (mutation) {
+      writing.current = true;
+      setSaving(true);
+    }
+    const current = ++sequence.current;
+    try {
+      const next = await request(command);
+      if (current === sequence.current) {
+        setData(next);
+        setError(false);
+        setAvailable(true);
+      }
+    } catch (e) {
+      if (current === sequence.current) {
+        const status = (e as { status?: number }).status;
+        // Never leave a previously authorized local receipt or active badge
+        // on screen after authority is removed or the runtime is unavailable.
+        if (status === 403 || status === 404) {
+          setData(undefined);
+          setOpen(false);
+          setAvailable(false);
+        } else {
+          if (command.op === "get") setData(undefined);
+          setError(true);
+        }
+      }
+    } finally {
+      if (mutation) {
+        writing.current = false;
+        setSaving(false);
+      }
+    }
+  }, []);
+  const dataRef = useRef<NoticeResponse | undefined>(undefined);
+  dataRef.current = data;
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined,
+      stopped = false;
+    const tick = async () => {
+      if (document.visibilityState === "visible")
+        await fetchNotice({ op: "get" });
+      if (!stopped)
+        timer = setTimeout(
+          tick,
+          dataRef.current?.status === "busy" ? 1500 : 15_000,
+        );
+    };
+    const visible = () => {
+      if (document.visibilityState === "visible")
+        void fetchNotice({ op: "get" });
+    };
+    timer = setTimeout(tick, 1200);
+    document.addEventListener("visibilitychange", visible);
+    return () => {
+      stopped = true;
+      ++sequence.current;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", visible);
+    };
+  }, [fetchNotice]);
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: PointerEvent) => {
+      if (!root.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const escape = (event: KeyboardEvent) => {
+      if (
+        event.key === "Escape" &&
+        root.current?.contains(document.activeElement)
+      ) {
+        setOpen(false);
+        button.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", close);
+    document.addEventListener("keydown", escape);
+    return () => {
+      document.removeEventListener("pointerdown", close);
+      document.removeEventListener("keydown", escape);
+    };
+  }, [open]);
+  // No autofocus, modal, sound or OS toast. Busy/playing users are never interrupted.
+  if (!available) return null;
+  const unread =
+    (data?.remote.filter((n) => !n.read).length ?? 0) +
+    (data?.local.filter((n) => !n.read).length ?? 0);
+  const important = !!data?.remote.some(
+    (n) => !n.read && n.severity === "important",
+  );
+  const knownUrl =
+    locale === "en"
+      ? "https://tyrant-yun.github.io/AskSolver/en/known-issues/"
+      : "https://tyrant-yun.github.io/AskSolver/known-issues/";
+  function openKnown(event: MouseEvent<HTMLAnchorElement>) {
+    const host = window as unknown as {
+      asksolverKnownIssuesBridge?: boolean;
+      chrome?: { webview?: { postMessage(message: string): void } };
+    };
+    if (
+      host.asksolverKnownIssuesBridge &&
+      host.chrome?.webview &&
+      event.nativeEvent.isTrusted
+    ) {
+      host.chrome.webview.postMessage("asksolver-known-issues:" + locale);
+      event.preventDefault();
+    }
+  }
+  return (
+    <div className="as-notice" ref={root}>
+      <button
+        ref={button}
+        type="button"
+        className="as-notice-trigger"
+        aria-expanded={open}
+        aria-label={w.title}
+        title={w.title}
+        data-important={important || undefined}
+        onClick={() => {
+          setOpen((v) => !v);
+          void fetchNotice({ op: "get" });
+        }}
+      >
+        <svg
+          viewBox="0 0 24 24"
+          width="18"
+          height="18"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9M10 21h4" />
+        </svg>
+        {unread > 0 && (
+          <span className="as-notice-count">{Math.min(99, unread)}</span>
+        )}
+      </button>
+      {open && (
+        <section className="as-notice-panel" aria-label={w.title}>
+          <header className="as-notice-head">
+            <h2>{w.title}</h2>
+            <button
+              type="button"
+              onClick={() => {
+                setOpen(false);
+                button.current?.focus();
+              }}
+              aria-label={w.close}
+            >
+              ×
+            </button>
+          </header>
+          <div className="as-notice-body">
+            <div className="as-notice-sectionhead">
+              <h3>{w.announcements}</h3>
+              <button
+                type="button"
+                disabled={
+                  saving ||
+                  !data?.enabled ||
+                  !data.configured ||
+                  data.status === "busy" ||
+                  data.status === "trust-blocked"
+                }
+                onClick={() => void fetchNotice({ op: "refresh" })}
+              >
+                {w.refresh}
+              </button>
+            </div>
+            <label className="as-notice-preference">
+              <input
+                type="checkbox"
+                checked={!!data?.enabled}
+                disabled={saving || !data}
+                onChange={(e) =>
+                  void fetchNotice({
+                    op: "setEnabled",
+                    enabled: e.currentTarget.checked,
+                  })
+                }
+              />
+              {w.enabled}
+            </label>
+            {data?.status &&
+              [
+                "unconfigured",
+                "disabled",
+                "stale",
+                "rejected",
+                "trust-blocked",
+                "offline",
+                "busy",
+              ].includes(data.status) && (
+                <p className="as-notice-status">
+                  {
+                    w[
+                      data.status as
+                        | "unconfigured"
+                        | "disabled"
+                        | "stale"
+                        | "rejected"
+                        | "trust-blocked"
+                        | "offline"
+                        | "busy"
+                    ]
+                  }
+                </p>
+              )}
+            {error && (
+              <p className="as-notice-status" role="status">
+                {w.error}
+              </p>
+            )}
+            {data?.remote.map((n) => (
+              <article
+                className="as-notice-item"
+                key={n.id}
+                data-important={n.severity === "important"}
+                data-unread={!n.read}
+              >
+                <div className="as-notice-meta">
+                  <span>
+                    {n.severity === "important" ? w.important + " · " : ""}
+                    {w[n.category]}
+                  </span>
+                  <time dateTime={n.publishedAt}>
+                    {n.publishedAt.slice(0, 10)}
+                  </time>
+                </div>
+                <h4>{n.text[locale].title}</h4>
+                <p>{n.text[locale].summary}</p>
+                {!n.read && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      void fetchNotice({
+                        op: "markRead",
+                        id: n.id,
+                        revision: n.revision,
+                      })
+                    }
+                  >
+                    {w.read}
+                  </button>
+                )}
+              </article>
+            ))}
+            {data?.configured &&
+              data.enabled &&
+              !data.remote.length &&
+              data.status === "fresh" && (
+                <p className="as-notice-empty">{w.empty}</p>
+              )}
+            {!!data?.history.length && (
+              <details className="as-notice-history">
+                <summary>{w.history}</summary>
+                {data.history.map((n) => (
+                  <article className="as-notice-item" key={n.id}>
+                    <h4>{n.text[locale].title}</h4>
+                    <p>{n.text[locale].summary}</p>
+                  </article>
+                ))}
+              </details>
+            )}
+            <div className="as-notice-sectionhead">
+              <h3>{w.tasks}</h3>
+            </div>
+            {!data?.local.length && (
+              <p className="as-notice-empty">{w.noJobs}</p>
+            )}
+            {data?.local.map((j) => (
+              <article className="as-notice-task" key={j.source + ":" + j.id}>
+                <span data-unread={!j.read}>
+                  {w[j.source]} · {w[j.status]}
+                </span>
+                <small>{j.id.slice(-8)}</small>
+                {!j.read && (
+                  <button
+                    type="button"
+                    disabled={saving}
+                    onClick={() =>
+                      void fetchNotice({
+                        op: "markLocalRead",
+                        source: j.source,
+                        id: j.id,
+                        status: j.status,
+                      })
+                    }
+                  >
+                    {w.read}
+                  </button>
+                )}
+              </article>
+            ))}
+          </div>
+          <footer>
+            <a
+              href={knownUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={openKnown}
+            >
+              {w.known} ↗
+            </a>
+          </footer>
+        </section>
+      )}
+    </div>
+  );
+}

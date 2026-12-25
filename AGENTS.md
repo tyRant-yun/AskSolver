@@ -66,3 +66,9 @@ Windows 正式发行必须在同一 GitHub Release 附上签名票据和完整�
 - 翻前候选按公开加注状态生成，保留普通再加注尺度、原行动与有效筹码边界；全下应对须回归只可fold/call的强牌与价格边界。固定Bot已知漏洞产生的模型EV，不作为用户确定失误评分。
 
 - 新正式 Bot 覆盖不足不得静默调用旧启发式，来源/预算/暂停须显式记录；策略命中率、数值质量与独立强度分别过门。[Bot/SNG 旧设计与验收](docs/task-packs/bot-vnext-equilibrium-design-2026-12-04.md)为追溯入口，不指定当前开发顺序。旧发行与历史会话隔离兼容，不以删除恢复证据证明升级。
+
+## Solver 变更前的设计证据
+
+涉及建树、训练、精度、导出、归档、读取或作业恢复的任务，必须先读 [Solver 全链路性能验收](docs/research/solver-end-to-end-performance-gate.md) 与 [存储决策](docs/design/solver-storage-decision-2026-12-25.md)。在实施和验收说明中列出历史结论、所适用的输入/版本/范围、复用的实现或偏离原因、受影响的回归门禁。不得把小样本功能正确、缺失阶段的计时或不同语义的格式比较当作宽树性能通过。历史证据未能复现或不适用时明确标记；未经真实链路证明不得宣称已优化或切换默认。
+
+所有 PR 使用 [PR 模板](.github/pull_request_template.md)：明确 Know Why（历史设计意图、约束、决策取舍）、Know How（既有实现复用、关键代码及偏离原因）、Evidence Traceability（实验适用范围与精确版本）、Regression/Acceptance（实际用户链路、受影响的历史门禁、未测与发布边界）。完成前核对模板不是填空式自评；无相关历史证据时说明原因，不能凭猜测宣称有依据。

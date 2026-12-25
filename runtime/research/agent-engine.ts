@@ -38,6 +38,7 @@ import {
 } from "./provider-transport.ts";
 import { turnBudget, type TurnBudget } from "./turn-budget.ts";
 import { createHash } from "node:crypto";
+import type { AgentDevTurn, AgentTraceFactory } from "./dev-trace.ts";
 import {
   hasVisibleAnswer,
   standaloneAnswerInstruction,
@@ -54,7 +55,7 @@ const instructions = `你是 AskSolver 内置的德州扑克研究助手。简�
 · 历史 context 开头的“明确选牌”是当时用户指定的牌码和席位，不代表工作台当时选中。追问之前指定的牌时按其牌面和组合重新核对档案，不仅根据当时的工作台位置。没有足够行动线与历史档案证据时询问，不能声称已展示。
 · 行动线归因优先 range_lineage：沿真实档案前缀，检查自身权重、相容对手质量、联合份额和每步行动。缺档、阻断、零到达、量化和显示筛选是不同情况；根前不倒推。没有追溯回执时只说机制或假设，不说 Solver 已剔除某牌。
 · evBySeat 是 OOP 与 IP 两人的整体价值，绝不对应各动作。只有 combo.actionEv 或组合行的 actionEv 可按 actions 对齐。没有全范围单动作 EV 就说没有。禁止将全局误差当作局部置信区间。用简洁的短段落和要点，关键结论可加粗。实体牌只用标准牌码如 AsKd，避免工具名和长标识。selection 是本轮用户明确指定的牌，优先于历史和画面。牌类不是实体牌，无花色不猜。除非用户明确另行比较，不替换任何一张。按用户指定字数精简。
-· 复述牌面、行动线、底池和 actor。0 为 OOP，1 为 IP。focus.seat 是查看席。对齐 actions 顺序，比较相容联合到达加权的全范围 frequencies、牌类 hand.frequencies 与实体 combo.strategy。用 combo_inspect 核实花色和 jointMass。阻断、零到达、非行动席或非决策节点不建议动作。动作到额 cbb 除以 100 得 bb。EQ 与频率乘 100 显示百分比。ev、actionEv 已是 bb，只在同节点同席对照，不累加跨节点差值。缺失不填零，小差距不证明严格优劣。
+· 复述牌面、行动线、底池和 actor。0 为 OOP，1 为 IP。focus.seat 是查看席。对齐 actions 顺序，比较相容联合到达加权的全范围 frequencies、牌类 hand.frequencies 与实体 combo.strategy。用 combo_inspect 核实花色和 jointMass。阻断、零到达、非行动席或非决策节点不建议动作。动作到额 cbb 除以 100 得 bb。EQ 与频率乘 100 显示百分比。ev、actionEv 已是 bb，只在同节点同席对照，不累加跨节点差值。缺失不填零，小差距不证明严格优劣。 对策略优先档，valueStatus=deferred 表示尚未计算而非0；只有用户需要EV/EQ时对 node_inspect、combo_inspect 或 range_report 明确传 includeValues=true，结果 ready 才可引用价值。不得把固定策略求值描述成重新求解。
 · 需要展示、定位或结合其他节点讲解时，核实后用 view_show。strategy 展示行动席及可达组合。转河牌 ev 用 combo_contributions 查分项，已加权，合计核对 totalEv，勿当作纯动作 EV。发牌节点查 chance_report，按全范围解释概率，展示 report 省略 seat 和 combo。只有 status=shown 且 evidence 匹配才说已展示，referenceComparison=true 才说附原档对照。失败给出可复查路径。说明看哪两列，停在关键节点。
 
 新建单挑翻后研究
@@ -283,6 +284,7 @@ export async function runAgent(
   draft: (text: string) => void = () => undefined,
   latency?: TurnLatency,
   comparisonRead?: ComparisonRead,
+  traceFactory?: AgentTraceFactory,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const knowledge = knowledgeContext(q.question, {
@@ -396,6 +398,18 @@ export async function runAgent(
   };
   let activeRequest: ReturnType<TurnLatency["beginProvider"]> | undefined;
   let activeToolEnd: ReturnType<TurnLatency["begin"]> | undefined;
+  let devTrace: AgentDevTurn | undefined;
+  let traceRound = 0;
+  let traceFailed = false;
+  let traceRequest: { round: number; start: number; deadline: AbortSignal; status?: number; transport?: string; partial?: string } | undefined;
+  let traceTool: { round: number; index: number; callId: string; start: number } | undefined;
+  const preparedReplies = new Map<string, { round: number; index: number }>();
+  // Debug telemetry is an optional observer; a serialization/disk fault cannot
+  // change an answer, reject a tool, or interrupt the solver.
+  function record(make: (trace: AgentDevTurn) => Parameters<AgentDevTurn["append"]>[0]) {
+    if (devTrace) try { devTrace.append(make(devTrace)); } catch { /* best effort */ }
+  }
+  const ms = (start: number) => Math.max(0, Math.round(performance.now() - start));
   try {
     const endpoint = providerEndpoint(effectiveConfig);
     signal.throwIfAborted();
@@ -506,12 +520,38 @@ export async function runAgent(
         budget.discardPending();
         throw error;
       }
+      activity({ phase: budget.synthesis ? "synthesis" : "model" });
+      if (traceFactory) {
+        if (!devTrace && traceRound === 0) {
+          try {
+            const route=budget.receipt();
+            devTrace = traceFactory(q.turn, {
+              provider: effectiveConfig.provider, model: effectiveConfig.model,
+              reasoning: effectiveConfig.reasoning, configuredReasoning: q.config.reasoning,
+              budgetProfile:route.profile,effectiveBudget:route.effective,
+              secret: key, internalPrompt: (messages[0] as {content:string}).content,
+            });
+          } catch { /* tracing cannot block a provider request */ }
+        }
+        traceRound++;
+      }
+      if (devTrace) {
+        record(t => ({event:"provider-request",round:traceRound,phase:budget.synthesis?"synthesis":"model",
+          bodyBytes:Buffer.byteLength(body),messageCount:messages.length,outputTokens:policy.outputTokens,timeoutMs:policy.timeoutMs,
+          // This is an attempted outbound request, not proof that the network delivered it.
+          includedToolReplies: messages.flatMap(raw=>{
+            const item=raw as Record<string,unknown>;
+            if(item.role!=="tool"||typeof item.tool_call_id!=="string")return [];
+            return [{callId:t.sanitize.text(item.tool_call_id),...preparedReplies.get(item.tool_call_id)}];
+          }),
+        }));
+      }
       const deadline = AbortSignal.any([
         signal,
         AbortSignal.timeout(policy.timeoutMs),
       ]);
-      activity({ phase: budget.synthesis ? "synthesis" : "model" });
       activeRequest = latency?.beginProvider(budget.synthesis);
+      if(devTrace)traceRequest={round:traceRound,start:performance.now(),deadline};
       const response = await send(endpoint, {
         method: "POST",
         signal: deadline,
@@ -523,6 +563,7 @@ export async function runAgent(
         body,
       });
       activeRequest?.mark("headersMs");
+      if(traceRequest){traceRequest.status=response.status;traceRequest.transport=response.headers.get("content-type")?.includes("text/event-stream")?"sse":"json";}
       activeRequest?.transport(
         response.headers.get("content-type")?.includes("text/event-stream")
           ? "sse"
@@ -537,6 +578,7 @@ export async function runAgent(
         response,
         effectiveConfig,
         (full) => {
+          if(traceRequest)traceRequest.partial=full;
           if (full) activeRequest?.mark("firstPublicTextMs");
           if (credential && full.includes(credential))
             throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
@@ -564,6 +606,28 @@ export async function runAgent(
       const requestId = activeRequest?.id;
       activeRequest?.finish("ok", message.usage);
       activeRequest = undefined;
+      if(devTrace && traceRequest) {
+        const providerElapsed=ms(traceRequest.start);
+        try {
+          // Never serialize provider reasoning/continuations. Only use them
+          // in memory to detect an accidental echo in public text or arguments.
+          const privateValues = message.reasoning_content ? [message.reasoning_content] : [];
+          for (const item of message.continuation ?? []) {
+            if (!item || typeof item !== "object" || !("type" in item) || item.type !== "reasoning") continue;
+            if ("encrypted_content" in item && typeof item.encrypted_content === "string") privateValues.push(item.encrypted_content);
+            if ("summary" in item && Array.isArray(item.summary)) for(const part of item.summary)
+              if(part && typeof part === "object" && "text" in part && typeof part.text === "string")privateValues.push(part.text);
+          }
+          devTrace.sanitize.addPrivateEchoes(privateValues);
+        } catch { /* no private content is written */ }
+        const request = traceRequest;
+        record(t=>({event:"provider-response",round:request.round,httpStatus:request.status,transport:request.transport,
+          elapsedMs:providerElapsed,status:"ok",stop:message.providerStop===undefined?null:t.sanitize.text(message.providerStop),
+          usage:message.usage??null,publicText:message.content==null?null:t.sanitize.payload(message.content),toolCalls:message.tool_calls?.length??0}));
+        for(const [index,call] of (message.tool_calls??[]).entries())record(t=>({event:"tool-call",round:request.round,index,
+          callId:t.sanitize.text(call.id),name:t.sanitize.text(call.function.name),arguments:t.sanitize.payload(call.function.arguments,true)}));
+        traceRequest=undefined;
+      }
       if (
         key &&
         (key.length >= 8
@@ -574,6 +638,7 @@ export async function runAgent(
       const batch = message.tool_calls;
       if ((budget.synthesis || q.resultJobId) && batch?.length) {
         for (const call of batch) {
+          record(t=>({event:"tool-disposition",round:traceRound,callId:t.sanitize.text(call.id),status:"not-executed",reason:"final-or-review-tools-forbidden"}));
           budget.rejectedAttempt();
           rejected(traceOperation(call.function.name), Date.now(), {
             ok: false,
@@ -635,6 +700,7 @@ export async function runAgent(
         batch.some((c) => callIdsSeen.has(c.id))
       ) {
         for (const call of batch) {
+          record(t=>({event:"tool-disposition",round:traceRound,callId:t.sanitize.text(call.id),status:"not-executed",reason:"duplicate-call-id"}));
           budget.rejectedAttempt();
           rejected(traceOperation(call.function.name), Date.now(), {
             ok: false,
@@ -646,8 +712,9 @@ export async function runAgent(
       }
       for (const call of batch) callIdsSeen.add(call.id);
       messages.push(...continueModel(effectiveConfig, message));
-      for (const call of batch) {
+      for (const [index,call] of batch.entries()) {
         signal.throwIfAborted();
+        if(devTrace) traceTool={round:traceRound,index,callId:call.id,start:performance.now()};
         const localTheoryCall =
           call.function.name === "theory_lookup" ||
           call.function.name === "theory_search";
@@ -729,11 +796,20 @@ export async function runAgent(
         }
         activeToolEnd?.(result.ok ? "ok" : "error");
         activeToolEnd = undefined;
+        const payload = JSON.stringify(boundedEvidence(result));
         messages.push({
           role: "tool",
           tool_call_id: call.id,
-          content: JSON.stringify(boundedEvidence(result)),
+          content: payload,
         });
+        if(devTrace && traceTool){
+          const completed=traceTool;
+          preparedReplies.set(call.id,{round:completed.round,index:completed.index});
+          record(t=>({event:"tool-reply-prepared",round:completed.round,index:completed.index,callId:t.sanitize.text(call.id),
+            name:t.sanitize.text(call.function.name),elapsedMs:ms(completed.start),ok:result.ok,reused,primaryExecuted,
+            status:result.ok?"ok":"error",code:result.ok?undefined:t.sanitize.text(result.code),payload:t.sanitize.payload(payload,true)}));
+          traceTool=undefined;
+        }
       }
       const batchKey =
         successfulReadKeys.length === batch.length
@@ -750,6 +826,27 @@ export async function runAgent(
       stagnantRounds = newEvidence ? 0 : stagnantRounds + 1;
     }
   } catch (error) {
+    traceFailed = true;
+    record(t=>({event:"turn-error",round:traceRound||undefined,status:signal.aborted?"cancelled":"error",
+      errorKind:error instanceof AgentError?"agent-or-provider":"execution-or-transport",
+      error:error instanceof AgentError?t.sanitize.text(error.message,512):undefined}));
+    if(traceRequest){
+      const request=traceRequest;
+      record(t=>({event:"provider-response",round:request.round,httpStatus:request.status,transport:request.transport,
+        elapsedMs:ms(request.start),status:signal.aborted?"cancelled":request.deadline.aborted?"deadline":"error",
+        errorKind:error instanceof AgentError?"provider-protocol":"transport-or-protocol",
+        error:error instanceof AgentError?t.sanitize.text(error.message,512):undefined,
+        stop:error instanceof AgentError&&error.providerStop!==undefined?t.sanitize.text(error.providerStop):null,
+        usage:error instanceof AgentError?error.usage??null:null,
+        publicText:request.partial===undefined?null:t.sanitize.payload(request.partial),partial:true}));
+      traceRequest=undefined;
+    }
+    if(traceTool){
+      const tool=traceTool;
+      record(t=>({event:"tool-disposition",round:tool.round,index:tool.index,callId:t.sanitize.text(tool.callId),
+        elapsedMs:ms(tool.start),status:signal.aborted?"cancelled":"error",reason:"no-reply-prepared"}));
+      traceTool=undefined;
+    }
     activeToolEnd?.(signal.aborted ? "cancelled" : "error");
     activeRequest?.finish(
       signal.aborted ? "cancelled" : "error",
@@ -765,5 +862,12 @@ export async function runAgent(
       );
     if (error instanceof AgentError) throw error;
     throw Error("模型超时、连接失败或返回格式异常，请检查网络和工具调用支持。");
+  } finally {
+    if(devTrace)try{
+      const receipt=budget.receipt();
+      devTrace.close({event:"turn-end",status:signal.aborted?"cancelled":traceFailed&&receipt.status==="complete"?"error":receipt.status,
+        stop:traceFailed&&receipt.status==="complete"?null:receipt.stop,
+        providerRequests:receipt.providerRequests,semanticCalls:receipt.semanticCalls,elapsedMs:receipt.elapsedMs});
+    }catch{try{devTrace.close({event:"turn-end",status:"trace-metadata-unavailable"});}catch{/* best effort */}}
   }
 }

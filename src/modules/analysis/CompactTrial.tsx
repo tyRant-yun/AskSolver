@@ -1,10 +1,13 @@
 import { setupDiagnostic, setupLabel } from "../../i18n/study-setup";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
+import { useDesktopComputeJobs, requestComputeRefresh } from "../../app/ComputeJobs";
 import { gameRules } from "../../../contracts/solver/game-spec";
 import { call } from "./compact-api";
 import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
+import { CpuArchiveProgress } from "./CpuArchiveProgress";
 import type { StudyDraft } from "./study-templates";
+import { nativeFreezeProtocol, adaptiveCadenceProtocol, type CpuOptionalFeatures, type CpuJobOptions } from "../../../contracts/solver/cpu-optional";
 export function CompactControls({
   draft,
   boardSize,
@@ -16,8 +19,13 @@ export function CompactControls({
   busy: boolean;
   onBusy: (busy: boolean) => void;
 }) {
+  const globalJobs=useDesktopComputeJobs();
+  const launched=useRef<string|undefined>(undefined);
   const [mode, setMode] = useState("compact"),
     [audit, setAudit] = useState(false),
+    [features, setFeatures] = useState<CpuOptionalFeatures>({}),
+    [nativeExport, setNativeExport] = useState(false),
+    [adaptive, setAdaptive] = useState(false),
     [bits, setBits] = useState(16),
     [threads, setThreads] = useState(0),
     [max, maxThreads] = useState(0),
@@ -27,27 +35,38 @@ export function CompactControls({
     [wait, lock] = useState(false);
   const street = boardSize === 5 ? setupLabel("河牌") : boardSize === 4 ? setupLabel("转牌") : setupLabel("翻牌");
   const workers = boardSize === 5 ? 1 : threads;
+  const options: CpuJobOptions = {
+    ...(nativeExport ? {nativeExport:true} : {}),
+    ...(adaptive ? {qualityCadence:{profile:"adaptive-v1",maxGap:50}} : {}),
+  };
+  const adaptiveInvalid = adaptive && !(Number(draft.targetQuality)>0);
   const signature = JSON.stringify([
     { ...draft, name: undefined },
     mode,
     bits,
     workers,
     audit,
+    options,
   ]);
   const active =
     !!s && !["idle", "planned", "saved", "failed"].includes(s.stage);
-  const disabled = busy || active || wait;
+  const otherLive=globalJobs?.jobs.some(j=>j.engine==="cpu"&&j.status==="running"&&j.id!==s?.id);
+  const disabled = busy || active || wait || otherLive;
   useEffect(() => {
     onBusy(active || wait);
     return () => onBusy(false);
   }, [active, wait, onBusy]);
   useEffect(() => {
     let alive = true;
-    void Promise.all([call("list"), call("status", { owner: "desktop" })])
+    void Promise.all([call("capabilities"), call("status", { owner: "desktop" })])
       .then(([c, st]) => {
         if (!alive) return;
         maxThreads(c.threads);
         setThreads(c.threads);
+        setFeatures({
+          ...(c.nativeFreeze===nativeFreezeProtocol?{nativeFreeze:nativeFreezeProtocol}:{}),
+          ...(c.adaptiveCadence===adaptiveCadenceProtocol?{adaptiveCadence:adaptiveCadenceProtocol}:{}),
+        });
         if (!["idle", "planned", "saved", "failed"].includes(st.stage)) {
           set(st);
         }
@@ -69,7 +88,7 @@ export function CompactControls({
         if (!id || st.id !== id) throw Error(setupLabel("计算作业身份不符，正在重连"));
         error("");
         set(st);
-        if (st.stage === "saved" && st.key) location.assign(url(st.key));
+        if (st.stage === "saved" && st.key && launched.current===st.id) location.assign(url(st.key));
         if (["idle", "planned", "saved", "failed"].includes(st.stage)) return;
       } catch (e) {
         if (!live) return;
@@ -90,8 +109,9 @@ export function CompactControls({
     error("");
     set(undefined);
     try {
-      const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, mode, bits, workers, street, audit);
+      const st = await cpuRequest(action, draft.name.trim() ? draft : { ...draft, name: setupLabel("未命名研究") }, mode, bits, workers, street, audit, options);
       check(signature);
+      if(action==="run") {launched.current=st.id;requestComputeRefresh();}
       set(st);
     } catch (e) {
       error(String(e));
@@ -123,7 +143,11 @@ export function CompactControls({
         <label>{setupLabel("训练表")}<select
             disabled={disabled}
             value={bits}
-            onChange={(e) => setBits(Number(e.target.value))}
+            onChange={(e) => {
+              const value=Number(e.target.value);
+              if(value===32)setNativeExport(false);
+              setBits(value);
+            }}
           >
             <option value={16}>{setupLabel("16 位")}</option>
             <option value={32}>{setupLabel("32 位")}</option>
@@ -143,6 +167,7 @@ export function CompactControls({
       <small data-rule-profile={gameRules.compact.id}>{setupLabel("新研究最低下注 ")}{gameRules.compact.minBetCbb / 100}{setupLabel(" bb；不合法尺度会被过滤。 CPU 按菜单添加加注和全下，不自动加入低 SPR 全下。")}</small>
       {bits === 8 && <p>{setupLabel("8 位会使小概率行动舍入为零，可能影响收敛。")}</p>}
       {err && <p role="alert">{setupDiagnostic(err)}</p>}
+      {adaptiveInvalid && <p role="alert">{setupLabel("自适应精度检查需要正的目标误差")}</p>}
       {checked === signature && p && (
         <dl className="resource-plan">
           <dt>{setupLabel("公共节点")}</dt>
@@ -155,27 +180,58 @@ export function CompactControls({
           <dd>{size(p.estimate)}</dd>
           <dt>{setupLabel("临时磁盘峰值")}</dt>
           <dd>{size(p.disk)}</dd>
+          {p.sourceSpoolEncoding===nativeFreezeProtocol && p.spoolBytes!==undefined && (
+            <><dt>{setupLabel("原生宽度临时策略文件")}</dt><dd>{size(p.spoolBytes)}</dd></>
+          )}
+          {p.encoderWorkers !== undefined && (
+            <><dt>{setupLabel("预计编码线程")}</dt><dd>{p.encoderWorkers}</dd></>
+          )}
         </dl>
       )}
-      {(active || checked === signature) && (
+      {(active || checked === signature || s?.stage === "failed") && (
         <div role="status">
           <strong className={ok ? "plan-ok" : undefined}>{setupDiagnostic(status)}</strong>
-          {active && s?.data?.iteration && (
+          {active && s?.cancelRequested && (
+            <span>{setupLabel("已请求取消，等待引擎退出")}</span>
+          )}
+          {s?.stage === "failed" && s.failedPhase && (
+            <span>{setupLabel("停止阶段：")}{setupDiagnostic(stages[s.failedPhase] ?? s.failedPhase)}
+              {s.failedPhaseElapsedMs !== undefined && (
+                <> · {setupLabel("本阶段已用时 ")}{Math.floor(s.failedPhaseElapsedMs / 1000)}{setupLabel(" 秒")}</>
+              )}
+            </span>
+          )}
+          {active && s?.saveResources && ["encoding", "saving"].includes(s.stage) && (
+            <>
+              {!(s.stage === "saving" && s.saveProgress) && (
+                <span> · {setupLabel("编码线程")} {s.saveResources.encoderWorkers}</span>
+              )}
+              {s.saveResources.encoderFallback && <span>{setupLabel("内存余量不足，使用单线程编码")}</span>}
+            </>
+          )}
+          {active && s?.saveProgress && s.stage === "saving" && (
+            <CpuArchiveProgress progress={s.saveProgress} />
+          )}
+          {s?.stage === "failed" && s.failedPhase === "saving" && s.saveProgress && (
+            <CpuArchiveProgress progress={s.saveProgress} stopped />
+          )}
+          {active && s?.data?.iteration && ["running", "iteration", "quality", "check"].includes(s.stage) && (
             <span>
               　{s.data.iteration} / {s.roundsLimit}{setupLabel(" 轮")}</span>
           )}
-          {active && s?.data?.half_cbb && (
+          {active && s?.data?.half_cbb && ["running", "iteration", "quality", "check"].includes(s.stage) && (
             <span>{setupLabel("　半 NashConv ")}{Number(s.data.half_cbb).toFixed(3)} cbb</span>
           )}
           {active && s?.phaseStartedAt !== undefined &&
             !["running", "iteration", "quality"].includes(s.stage) && (
             <span title={setupLabel("当前阶段已过去的时间，不是预计剩余时间")}>{setupLabel("当前阶段 ")}{Math.max(0, Math.floor((Date.now() - s.phaseStartedAt) / 1000))}{setupLabel(" 秒")}</span>
           )}
-          {active && (
+          {active && !(s?.stage === "saving" && s.saveProgress) && (
             <progress
-              max={s?.stage === "saving" ? s.total : s?.roundsLimit}
+              aria-label={setupLabel(s?.stage === "saving" ? "已写入档案块" : s?.stage === "iteration" ? "训练轮数" : "任务进度")}
+              max={s?.stage === "saving" ? s.total : s?.stage === "iteration" ? s.roundsLimit : undefined}
               value={
-                s?.stage === "saving"
+                s?.stage === "saving" && s.total !== undefined && s.done !== undefined && s.done < s.total
                   ? s.done
                   : s?.stage === "iteration"
                     ? Number(s.data?.iteration)
@@ -191,15 +247,36 @@ export function CompactControls({
         </div>
       )}
       <div className="cs-row">
+        {!active && features.nativeFreeze && (
+          <label className="cpu-audit" title={setupLabel("减少临时策略文件，不增加策略量化误差，不保证最终存档缩小或计算提速。")}>
+            <input type="checkbox" disabled={disabled || bits===32} checked={nativeExport}
+              onChange={(e)=>setNativeExport(e.target.checked)} />{setupLabel("原生宽度落盘（无损）")}
+          </label>
+        )}
+        {!active && features.adaptiveCadence && (
+          <label className="cpu-audit" title={setupLabel("实验性调整精度检查间隔，训练精度和目标不变，最终轮仍检查。")}>
+            <input type="checkbox" disabled={disabled || (!adaptive && !(Number(draft.targetQuality)>0))}
+              checked={adaptive} onChange={(e)=>setAdaptive(e.target.checked)} />{setupLabel("自适应精度检查（实验）")}
+          </label>
+        )}
         {!active && (
           <label className="cpu-audit" title={setupLabel("额外读取存档，复核策略与 EV。耗时和内存计入预检。")}>
             <input type="checkbox" disabled={disabled} checked={audit} onChange={(e) => setAudit(e.target.checked)} />{setupLabel("独立复核存档")}</label>
         )}
         {active ? (
           <button
+            disabled={s?.cancelRequested}
             onClick={() =>
               void call("cancel", { id: s?.id }).then(
-                () => error(setupLabel("已请求取消，等待引擎退出")),
+                (st) => {
+                  if (st.id !== s?.id) { error(setupLabel("计算作业身份不符，正在重连")); return; }
+                  set((prev) =>
+                    prev && prev.id === st.id &&
+                    !["idle", "planned", "saved", "failed"].includes(prev.stage)
+                      ? st : prev,
+                  );
+                  if (st.stage === "saved" && st.key && launched.current===st.id) location.assign(url(st.key));
+                },
                 (e) => error(String(e)),
               )
             }
@@ -209,6 +286,7 @@ export function CompactControls({
             <button
               disabled={
                 disabled ||
+                adaptiveInvalid ||
                 !Number.isInteger(workers) ||
                 workers < 1 ||
                 workers > max
@@ -217,7 +295,7 @@ export function CompactControls({
             >{setupLabel("预检资源")}</button>
             <button
               className="cc-primary"
-              disabled={!ok || disabled}
+              disabled={!ok || disabled || adaptiveInvalid}
               onClick={() => void act("run")}
             >{setupLabel("开始分析并保存")}</button>
           </>

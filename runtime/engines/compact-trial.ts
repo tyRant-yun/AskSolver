@@ -1,4 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
+import { isLazyPolicyArchive, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   readFileSync,
@@ -14,10 +15,15 @@ import { join } from "node:path";
 import { availableParallelism } from "node:os";
 import type { IncomingMessage } from "node:http";
 import { z } from "zod";
+import { acceptCpuSaveProgress, cpuSaveResourcesSchema, type CpuSaveProgress, type CpuSaveResources } from "../../contracts/solver/cpu-save-progress.ts";
+import type { DesktopComputeJobs } from "../desktop-compute-jobs.ts";
+import { compactPhaseClock } from "./compact-job-progress.ts";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
+import { assertCpuJobOptions, assertCpuOptionalReceipt, cpuOptionalSettings,
+  verifyCpuOptionalProof, type CpuJobOptions } from "../../contracts/solver/cpu-optional.ts";
 
 import {
   managedStudies,
@@ -32,6 +38,7 @@ const source = compactWorker.sourceCommit;
 const hash = (p: string) =>
   createHash("sha256").update(readFileSync(p)).digest("hex");
 const settings = z.object({
+  ...cpuOptionalSettings,
   audit: z.boolean().default(false),
   frame: z
     .string()
@@ -53,7 +60,7 @@ export interface TrialPin {
   pin: string;
   adapter: string;
 }
-export function compactTrial(config: TrialPin, data: string) {
+export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, policyHost?: PolicyHost) {
   const { root, pin } = config,
     dep = join(root, "compact"),
     manifest = join(dep, "manifest.json");
@@ -84,6 +91,8 @@ export function compactTrial(config: TrialPin, data: string) {
       " average=physical-average/2 rounds=1000 bits=8,16,32 streets=3,4,5"
   )
     fail("CPU 握手失败");
+  const features = verifyCpuOptionalProof(dist, source, mainlineWorkerSource, (flag) =>
+    execFileSync(exe, [flag], { windowsHide:true,encoding:"utf8",timeout:10000 }).trim());
   const nativeThreads = Number(
     execFileSync(exe, ["--max-threads"], {
       windowsHide: true,
@@ -102,30 +111,45 @@ export function compactTrial(config: TrialPin, data: string) {
     python,
     evaluationRoot: join(dep, "solver"),
     compact: true as const,
+    ...(policyHost ? { policyHost } : {}),
   };
   const catalog = managedStudies(data);
   const { home, library } = catalog;
   const jobs = folder(join(home, "jobs"));
-  const list = () => ({ ...catalog.list(), threads: threadLimit });
+  const list = () => {
+    const current=catalog.list();
+    return {...current,threads:threadLimit,entries:current.entries.map(row=>
+      row.receipt.analysisProfile==="fixed-policy-lazy/1"&&!policyHost
+        ? {...row,available:false,unsupportedProfile:true}
+        : row)};
+  };
   type Event = {
     stage: string;
     id?: string;
     owner?: CompactJobOwner;
     data?: Record<string, string>;
     phaseStartedAt?: number;
+    saveProgress?: CpuSaveProgress;
+    saveResources?: CpuSaveResources;
     failedPhase?: string;
+    failedPhaseElapsedMs?: number;
+    cancelRequested?: boolean;
     message?: string;
     result?: unknown;
     receipt?: unknown;
     [key: string]: unknown;
   };
-  type Job = {
+  type Job = CpuJobOptions & {
     action: string;
     name: string;
+    frame?: string;
     rounds?: number;
     digest?: string;
     threads?: number;
     bits?: number;
+    target?: number;
+    ms?: number;
+    mode?: "compact" | "standard" | "full";
   };
   type Publication = {
     jobId: string;
@@ -136,15 +160,33 @@ export function compactTrial(config: TrialPin, data: string) {
     current = "",
     state: Event = { stage: "idle" };
   const states = compactJobStates<Event>(state);
+  const phases = compactPhaseClock();
   const update = (next: Event) => {
+    phases.observe(next.id, next.stage);
     const samePhase = state.id === next.id && state.stage === next.stage;
     state = states.set({
       ...next,
       phaseStartedAt: samePhase ? state.phaseStartedAt ?? Date.now() : Date.now(),
     });
+    if(next.id && next.owner==="desktop" && desktopJobs?.get(next.id)?.status==="running") {
+      const n=(v:unknown)=> (typeof v==="number"||typeof v==="string"&&/^\d+$/.test(v)) &&
+        Number.isSafeInteger(Number(v))&&Number(v)>=0 ? Number(v) : undefined;
+      if(next.stage==="saved" && typeof next.key==="string") desktopJobs.finish(next.id,{status:"saved",output:{kind:"study",key:next.key}});
+      else if(next.stage==="failed") desktopJobs.finish(next.id,{status:next.message==="cancelled"?"cancelled":"failed",reason:next.message?.slice(0,500)});
+      else desktopJobs.progress(next.id,{
+        phase:next.stage.slice(0,64),rounds:n(next.data?.iteration),limit:n(next.roundsLimit),nodes:n((next.plan as {nodes?:number}|undefined)?.nodes),
+        done:n(next.done),total:n(next.total),saveProgress:next.saveProgress,canCancel:!next.cancelRequested,
+        cancelRequested:next.cancelRequested===true,
+      });
+    }
   };
   const cancel = () => {
-    if (active && current && existsSync(current)) writeFileSync(join(current, "cancel"), "1");
+    if (active && current && existsSync(current)) {
+      const flag = join(current, "cancel");
+      if (!existsSync(flag)) writeFileSync(flag, "1");
+      if (!gpuWriting && state.id && !state.cancelRequested)
+        update({ ...state, cancelRequested: true });
+    }
   };
   function launch(request: Record<string, unknown>, work: string, jobId?: string) {
     return new Promise<Event>((resolveJob, reject) => {
@@ -170,6 +212,20 @@ export function compactTrial(config: TrialPin, data: string) {
             .object({ stage: z.string() })
             .passthrough()
             .parse(JSON.parse(line));
+          if (last.stage === "save-resources") {
+            if (jobId && state.id === jobId) {
+              const parsed = cpuSaveResourcesSchema.safeParse(last.saveResources);
+              if (parsed.success) update({ ...state, saveResources: parsed.data });
+            }
+            return;
+          }
+          if (last.stage === "save-progress") {
+            if (jobId && state.id === jobId) {
+              const progress = acceptCpuSaveProgress(last.saveProgress, state.saveProgress);
+              if (progress) update({ ...state, stage: "saving", saveProgress: progress });
+            }
+            return;
+          }
           if (jobId && state.id === jobId && last.stage !== "saved" && last.stage !== "error")
             update({
               ...state,
@@ -178,7 +234,7 @@ export function compactTrial(config: TrialPin, data: string) {
               owner: state.owner,
               data: { ...state.data, ...last.data },
             });
-          else if (jobId && state.id === jobId && last.stage === "saved" && last.data)
+          else if (jobId && state.id === jobId && ["saved", "error"].includes(last.stage) && last.data)
             update({ ...state, data: { ...state.data, ...last.data } });
         } catch {
           child.kill();
@@ -202,6 +258,11 @@ export function compactTrial(config: TrialPin, data: string) {
       temp = join(library, id + (publication ? ".rls" : ".pending"));
     active = true;
     current = work;
+    if(owner==="desktop" && req.action==="run" && req.frame && req.mode && desktopJobs) {
+      const [,cards,pot,stack]=req.frame.split("\n");
+      desktopJobs.start({id,engine:"cpu",name:req.name,board:cards?.split(","),pot:Number(pot),stack:Number(stack),
+        inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.mode},"planning",req.rounds);
+    }
     update({ stage: "planning", id, owner, name: req.name, roundsLimit: req.rounds });
     try {
       folder(work);
@@ -223,11 +284,16 @@ export function compactTrial(config: TrialPin, data: string) {
         await pipeline(upload, createWriteStream(temp, { flags: "wx" }));
         if (regular(temp) !== size) fail("导入文件不完整");
       }
-      const result = await launch(
-        { ...req, output: temp, work, source, pin },
-        work,
-        id,
-      );
+      let result: Event;
+      if (upload && req.digest && policyHost && isLazyPolicyArchive(temp, req.digest)) {
+        if (!policyHost) fail("POLICY_ARCHIVE_NOT_ENABLED");
+        update({ ...state, stage: "verifying" });
+        result = {stage:"saved", receipt:await verifyPolicyImport(policyHost!,{
+          archive:temp,manifestSha256:req.digest,label:req.name,
+        })};
+      } else {
+        result = await launch({ ...req, output: temp, work, source, pin }, work, id);
+      }
       if (existsSync(join(work, "cancel"))) fail("cancelled");
       if (result.stage === "plan") {
         if (req.action === "run") fail("可用资源已变化，请重新预检");
@@ -235,6 +301,9 @@ export function compactTrial(config: TrialPin, data: string) {
         return state;
       }
       if (result.stage !== "saved" || req.action === "plan") fail("计算尚未完成");
+      if (req.action === "run")
+        assertCpuOptionalReceipt({ nativeExport:req.nativeExport,qualityCadence:req.qualityCadence,
+          bits:req.bits!,rounds:req.rounds!,target:req.target!,ms:req.ms! }, result.receipt);
       update({ ...state, stage: "publishing" });
       const publishStarted = performance.now();
       const publishedData = () => ({
@@ -263,10 +332,12 @@ export function compactTrial(config: TrialPin, data: string) {
         ...state,
         stage: "failed",
         failedPhase: state.stage,
+        failedPhaseElapsedMs: phases.currentElapsed(id),
         message: e instanceof Error ? e.message : "作业失败",
       });
-      if (!upload && !existsSync(join(work, "cancel"))) {
-        write(join(home, "last-failure.json"), {
+      if (!upload && state.message !== "cancelled") {
+        try {
+          write(join(home, "last-failure.json"), {
           id,
           name: req.name,
           time: new Date().toISOString(),
@@ -276,7 +347,10 @@ export function compactTrial(config: TrialPin, data: string) {
           bits: req.bits,
           source,
           message: state.message,
-        });
+          phase: state.failedPhase,
+          cancelRequested: state.cancelRequested === true,
+          });
+        } catch { /* The original failure remains authoritative. */ }
       }
       return state;
     } finally {
@@ -285,9 +359,9 @@ export function compactTrial(config: TrialPin, data: string) {
         // Diagnostic I/O must not change a successful publication into a failed job.
         try {
           const keys = [
-            "plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
-            "replay_and_final_s", "freeze_s", "post_train_s", "writer_s",
-            "fresh_readback_s", "verify_readback_s", "catalog_publish_s",
+            "plan_s", "prepare_s", "train_s", "checks_s", "audit_s", "step_s", "final_quality_s",
+            "replay_and_final_s", "freeze_s", "post_train_s", "post_train_elapsed_s", "writer_s",
+            "fresh_readback_s", "fresh_open_s", "fresh_root_summary_s", "verify_readback_s", "catalog_publish_s",
             // Optional compact CPU Full writer spans. Concurrent task times overlap.
             "geometry_prepare_wall_s", "spool_read_wall_s",
             "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
@@ -300,6 +374,14 @@ export function compactTrial(config: TrialPin, data: string) {
             "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
             "manifest_write_wall_s", "flush_wall_s",
             "fsync_wall_s", "publication_wall_s",
+            "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
+            "spool_hash_wall_s", "raw_prepare_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
+            "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
+            "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
+            "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
+            "encoder_workers", "bank_groups_started", "bank_groups_completed", "failed_task_count",
+            "maximum_pending_banks", "planned_encoder_workers", "memory_fallback",
+            "admission_room_bytes", "admission_disk_bytes",
           ];
           const timings = Object.fromEntries(keys.flatMap((key) => {
             const value = state.data?.[key];
@@ -310,8 +392,23 @@ export function compactTrial(config: TrialPin, data: string) {
             schema: "compact-cpu-timings/1",
             id,
             action: req.action,
+            mode: req.mode,
+            bits: req.bits,
+            threads: req.threads,
+            roundsLimit: req.rounds,
+            ...(req.nativeExport ? {nativeExport:true} : {}),
+            ...(req.qualityCadence ? {qualityCadence:req.qualityCadence} : {}),
             status: state.stage,
+            // A cancelled save does not overwrite last-failure.json, but it has
+            // its own complete terminal record here.
+            outcome: state.stage === "saved" ? "saved" :
+              state.message === "cancelled" ? "cancelled" : "failed",
+            cancelRequested: state.cancelRequested === true,
+            terminalReason: state.message && /^[a-z][a-z-]{0,40}$/.test(state.message) ? state.message : undefined,
             failedPhase: state.failedPhase,
+            observedPhaseSeconds: phases.seconds(id),
+            saveProgress: state.saveProgress,
+            saveResources: state.saveResources,
             time: new Date().toISOString(),
             timings,
           });
@@ -338,6 +435,7 @@ export function compactTrial(config: TrialPin, data: string) {
     const params = settings.safeParse(input);
     if (!params.success)
       throw Object.assign(Error("请检查求解参数和目标误差"), { code: "INVALID_INPUT" });
+    assertCpuJobOptions(features, params.data);
     signal.addEventListener("abort", cancel, { once: true });
     try {
       return await job(
@@ -372,6 +470,7 @@ export function compactTrial(config: TrialPin, data: string) {
       if (text.length > 320000) fail("请求过大");
     }
     const r = JSON.parse(text);
+    if (r.action === "capabilities") return { threads: threadLimit, ...features };
     if (r.action === "list") return r.ifRevision === catalog.revision() ? null : list();
     if (r.action === "folder") {
       const child = spawn(
@@ -396,6 +495,7 @@ export function compactTrial(config: TrialPin, data: string) {
       if (active) fail("已有 CPU 作业在运行");
       catalog.ensureWritable();
       const params = settings.parse(r);
+      assertCpuJobOptions(features, params);
       if (params.threads > threadLimit)
         fail("线程数超过 CPU 引擎上限 " + threadLimit);
       void job({ ...params, action: r.action }).catch(() => {
@@ -466,7 +566,9 @@ export function compactTrial(config: TrialPin, data: string) {
         stage,
         iteration: count(state.data?.iteration),
         roundsLimit: count(state.roundsLimit),
-        ...(stage === "saving" ? { done: count(state.done), total: count(state.total) } : {}),
+        ...(stage === "saving" ? state.saveProgress ? { saveProgress: state.saveProgress }
+          : { done: count(state.done), total: count(state.total) } : {}),
+        ...(state.saveResources && ["encoding", "saving"].includes(stage) ? { saveResources: state.saveResources } : {}),
       };
     },
     host,
@@ -483,6 +585,11 @@ export function compactTrial(config: TrialPin, data: string) {
         current = "";
         gpuWriting = active = false;
       };
+    },
+    cancelDesktop(id:string) {
+      if(!active || gpuWriting || state.owner!=="desktop" || state.id!==id) return false;
+      cancel();
+      return true;
     },
     cancel,
     async close() {

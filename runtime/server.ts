@@ -1,8 +1,14 @@
+import { desktopComputeJobs } from "./desktop-compute-jobs.ts";
+import { computeJobPath, computeJobCommand } from "../contracts/compute-jobs.ts";
 import { desktopLocale, preferencePath } from "./desktop-locale.ts";
+import { noticeCenter, productionNoticeRuntimeKeys, projectLocalNotifications, type NoticeOptions } from "./notices.ts";
+import { noticePath, releaseVersion, type LocalNotice } from "../contracts/notices.ts";
+import productPackage from "../package.json";
 import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
+import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
@@ -32,7 +38,11 @@ import { defaultLocalHuSource } from "./analysis/hu-preflop-v1.ts";
 export function startRuntime(
   options: {
     compact?:TrialPin;
+    /** Internal opt-in for an authenticated policy reader; no public flag/default. */
+    policyHost?: import("./engines/policy-archive-reader.ts").PolicyHost;
     desktopUiCulture?: string;
+    /** Explicit dependency injection for isolated acceptance; not a launch flag or environment override. */
+    noticeOptions?: NoticeOptions;
     port?: number;
     directory?: string;
     workspaceId?: string;
@@ -69,10 +79,26 @@ export function startRuntime(
   const library=options.solutionsDirectory ?? projectEnv("SOLVER_LIBRARY_DIR") ?? join(directory,"solutions");
   const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
-  const cpu=options.compact?compactTrial(options.compact,directory):undefined;
+  const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
+  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost):undefined;
   const vault=profiles(directory);
+  if(!options.toolAllowlist)maintainAgentDevTraces(directory);
+  const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
   const research = options.toolAllowlist ? undefined :
-    researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"));
+    researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent);
+  const notices = !options.toolAllowlist && options.serve && (options.desktopUiCulture !== undefined || options.noticeOptions)
+    ? noticeCenter(directory, options.noticeOptions ?? {
+        version: productPackage.version.split("-")[0],
+        channel: releaseVersion.safeParse(productPackage.version).success ? "stable" : "preview",
+        platform: process.platform === "darwin" || process.platform === "linux" ? process.platform : "win32",
+        keys: productionNoticeRuntimeKeys(),
+      }) : undefined;
+  async function notificationJobs(): Promise<Omit<LocalNotice,"read">[]> {
+    if (service.state.independent) return [];
+    const agent=await research?.call("job.list",{},true);
+    // Preserve each authoritative job domain; don't combine identities or expose private outputs.
+    return projectLocalNotifications(Object.values(service.state.real?.jobs??{}),agent?.ok?agent.data:undefined);
+  }
   const attach = async (key: string | null) => {
     if (!key || !cpu || await studies.hasArchive(key)) return;
     const entry = cpu.find(key);
@@ -110,6 +136,7 @@ export function startRuntime(
           directory,
           (dir) => studies.addGpu(dir),
           direct,
+          desktopJobs,
         )
       : undefined;
   const referenceToken = randomUUID();
@@ -218,6 +245,21 @@ export function startRuntime(
         code: "INFORMATION_RESTRICTED",
         message: "不允许此来源",
       });
+      return;
+    }
+    if (req.url === noticePath) {
+      if (!notices) { respond(404, {}); return; }
+      if(req.method!=="POST" || origin!==`http://${req.headers.host}` || req.headers["x-riverline-session"]!==token || service.state.independent) {
+        respond(403, {}); return;
+      }
+      try {
+        const chunks:Buffer[]=[]; let size=0;
+        for await(const chunk of req){size+=chunk.length;if(size>4096){respond(413,{});return;}chunks.push(chunk);}
+        const input:unknown=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        const jobs=await notificationJobs();
+        if(service.state.independent){respond(403,{});return;}
+        respond(200,notices.command(input,jobs));
+      }catch{respond(400,{});}
       return;
     }
     if (req.url === preferencePath) {
@@ -400,7 +442,22 @@ export function startRuntime(
             if (!res.destroyed) respond(200, report);
             return;
           }
-          respond(200, await studies.view(key,q.get("path"),seat===null?null:seat==="0"?0:1,q.get("combo")));
+          const selectedSeat=seat===null?null:seat==="0"?0:1;
+          const projectQuality=(view:Awaited<ReturnType<typeof studies.view>>)=>{
+            const quality=cpu?.catalog.workbenchQuality(view.identity,view.study.gameId,view.study.rootPotBb,view.study.provenance);
+            return {...view,quality:quality??{state:"unknown"}};
+          };
+          if(q.get("values")==="1"){
+            const abort=new AbortController();
+            const stop=()=>abort.abort();
+            res.once("close",stop);
+            try{
+              const result=await studies.view(key,q.get("path"),selectedSeat,q.get("combo"),abort.signal);
+              if(!res.destroyed)respond(200,projectQuality(result));
+            }finally{res.removeListener("close",stop);}
+          }else{
+            respond(200,projectQuality(await studies.view(key,q.get("path"),selectedSeat,q.get("combo"))));
+          }
         } else {
           if (!source) {respond(404,{code:"UNKNOWN_BOARD"});return;}
           const view = source.view(key,q.get("path"),seat===null?null:seat==="0"?0:1);
@@ -458,6 +515,8 @@ export function startRuntime(
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),
+        ...(desktopJobs && !isReference && !service.state.independent ? {desktopComputeJobs:true}:{}),
+        ...(debugAgent && !isReference && !service.state.independent ? {agentDevTrace:true}:{}),
         ...(options.residentIssue && !isReference && !tools ? {residentIssue:options.residentIssue}:{}),
         revision: activeService.state.revision,
         defaultHuPreflopSource: defaultLocalHuSource(),
@@ -515,6 +574,23 @@ export function startRuntime(
         input?: unknown;
         uri?: string;
       };
+      if(req.url===computeJobPath && ui && !tools && !isReference && desktopJobs && !service.state.independent) {
+        const command=computeJobCommand.safeParse(body);
+        if(!command.success){respond(400,{code:"INVALID_INPUT"});return;}
+        if(command.data.op==="cancel"){
+          const id=command.data.id, row=desktopJobs.get(id);
+          if(row?.status==="running" && row.canCancel && !row.cancelRequested) {
+            if(row.engine==="cpu") {
+              if(cpu?.cancelDesktop(id)) desktopJobs.progress(id,{cancelRequested:true,canCancel:false});
+            } else if(resident) {
+              const result=await resident({op:"cancel-training",jobId:id});
+              if(result && "status" in result && result.status==="requested") desktopJobs.progress(id,{cancelRequested:true,canCancel:false});
+            }
+          }
+        }
+        respond(200,{jobs:desktopJobs.list()});
+        return;
+      }
       if(isResearch || req.url==="/api/research/profiles" || req.url==="/api/research/notebook" || req.url==="/api/research/agent" || req.url==="/api/research/context" || req.url==="/api/research/tutor" || req.url==="/api/research/access" || req.url==="/api/research/presentation"){
         if(!research||service.state.independent||!body||typeof body!=="object"){
           respond(403,{ok:false,code:"INFORMATION_RESTRICTED",message:"当前研究入口未开放"});
@@ -655,7 +731,7 @@ export function startRuntime(
       });
     }
   });
-  server.once("close", () => {research?.access.close();cpu?.cancel();resident?.close()});
+  server.once("close", () => {notices?.close();research?.access.close();cpu?.cancel();resident?.close()});
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(projectEnv("PORT") ?? 5174),

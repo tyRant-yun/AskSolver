@@ -18,6 +18,7 @@ type Entry = {
   trash?: boolean;
   created: string;
   available: boolean;
+  unsupportedProfile?:boolean;
   receipt: {
     board: string[];
     source: string;
@@ -27,6 +28,7 @@ type Entry = {
     rounds: number;
     targetMet?: boolean;
     strategyEncoding?: string;
+    analysisProfile?:"fixed-policy-lazy/1";
     referencePolicy?: string;
     scoreSource?: "physical" | "training" | null;
     audited?: boolean;
@@ -317,7 +319,7 @@ export function TrialLibrary({
         const tree = linked(a);
         const selectedMode = modes[a.id] ?? a.requestedArchive ?? "full";
         const selectedTree = selectedMode !== "full" && all.find(e => e.available && !e.trash &&
-          e.receipt.source === "GPU" && e.receipt.mode === selectedMode && e.receipt.sourceManifestSha256 === a.manifest);
+          e.receipt.source === "GPU" && !e.receipt.analysisProfile && e.receipt.mode === selectedMode && e.receipt.sourceManifestSha256 === a.manifest);
         return (
           <article key={a.id} data-kind="gpu">
             <div className="cs-row">
@@ -453,13 +455,13 @@ export function TrialLibrary({
             <div className="cs-row">
               <strong>{r.title}</strong>
               <span>
-                {a.source} · {modeNames[a.mode]} · {size(a.archiveBytes)}
+                {a.source} · {a.analysisProfile?(locale==="en"?"Policy-first":"策略优先"):modeNames[a.mode]} · {size(a.archiveBytes)}
                 {a.source === "Node Lock" && " · " + k.slice(0, 8)}
               </span>
             </div>
             <div className="file-subline">
               <Board cards={a.board} small /> {a.nodes.toLocaleString(locale)} {t("nodeCount")} ·{" "}
-              {a.rounds} {t("rounds")}{" "}
+              {a.rounds==null?"":a.rounds+" "+t("rounds")+" "}
               {a.referencePolicy === "decoded" ? studyText("decodedStrategy") :
                 a.strategyEncoding?.startsWith("river-positive-simplex/") ? studyText("quantizedRiverStrategy") :
                 !a.strategyEncoding && a.mode === "compact" && a.board.length === 3 ? studyText("verifyPrecisionBeforeNodeLocking") : ""}
@@ -502,7 +504,7 @@ export function TrialLibrary({
                       <a href={url(k)}>{t("open")}</a>
                     </>
                   ) : (
-                    <span>{t("missing")}</span>
+                    <span>{r.unsupportedProfile?(locale==="en"?"Reader unavailable":"此档案读取功能未启用"):t("missing")}</span>
                   )}
                   <button
                     onClick={() => {

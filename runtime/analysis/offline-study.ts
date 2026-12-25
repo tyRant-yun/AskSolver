@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { PolicyArchiveReader, type PolicyHost } from "../engines/policy-archive-reader.ts";
 import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
 import type { LedgerFacts } from "../../contracts/research-ledger.ts";
 import { projectLedgerFacts } from "./study-ledger.ts";
@@ -173,17 +174,17 @@ async function menu(
 export function validatedRowAvailability(
   row: StudyRow,
   actor: boolean,
-  width: number,
+  width: number, deferred = false,
 ): OfflineTurnRow["availability"] {
   const live = row.jointMass > 0;
   if (
     (row.blocked && live) ||
-    (live && row.ev === null) ||
+    (live && !deferred && row.ev === null) ||
+    (deferred && (row.ev !== null || row.eq !== null || row.actionEv !== null)) ||
     (actor &&
       live &&
       (row.strategy?.length !== width ||
-        row.actionEv?.length !== width ||
-        row.actionEv.some((v) => v === null))) ||
+        (!deferred && (row.actionEv?.length !== width || row.actionEv.some((v) => v === null))))) ||
     (!actor && (row.strategy !== null || row.actionEv !== null))
   )
     throw fault("OFFLINE_ARCHIVE_INVALID");
@@ -199,9 +200,9 @@ function projectRow(
   row: StudyRow,
   total: number,
   actor: boolean,
-  width: number,
+  width: number, deferred = false,
 ) {
-  const availability = validatedRowAvailability(row, actor, width);
+  const availability = validatedRowAvailability(row, actor, width, deferred);
   const live = row.jointMass > 0;
   return {
     combo: row.combo,
@@ -333,6 +334,7 @@ export async function navigateOfflinePosition(book: Book, requested: string | nu
 export class OfflineStudies {
   private readonly books = new Map<string, Book>();
   private readonly readers = new Set<Reader>();
+  private readonly policyAttaches=new Map<string,Promise<string>>();
   private loading?: Promise<void>;
   private skipped = 0;
   private closed = false;
@@ -408,14 +410,34 @@ export class OfflineStudies {
     );
   }
   async trial(
-    entry: { archive: string; digest: string; label: string },
-    host: StudyHost & { compact: true },
+    entry: { archive: string; digest: string; label: string; analysisProfile?: "fixed-policy-lazy/1" },
+    host: StudyHost & { compact: true; policyHost?:PolicyHost },
   ) {
     const key = "study-" + entry.digest;
     const old = this.books.get(key);
     if (old?.reader.entry.archive === entry.archive && old.reader.available()) {
       old.reader.entry.label = entry.label;
       return key;
+    }
+    if(entry.analysisProfile==="fixed-policy-lazy/1"){
+      if(!host.policyHost||this.closed)throw fault("POLICY_ARCHIVE_NOT_ENABLED");
+      const existing=this.policyAttaches.get(key);if(existing)return existing;
+      const policyHost=host.policyHost;
+      const opening=(async()=>{
+        const reader=await PolicyArchiveReader.open(policyHost,{archive:entry.archive,manifestSha256:entry.digest,label:entry.label});
+        try{
+          const root=await reader.node([]);
+          assertNode(root,reader.meta,[]);
+          if(this.closed)throw fault("OFFLINE_ARCHIVE_INVALID");
+          const prior=this.books.get(key);
+          if(prior){this.readers.delete(prior.reader);await prior.reader.close();}
+          this.readers.add(reader);
+          this.books.set(key,{reader,meta:reader.meta,root,trial:true});
+          return key;
+        }catch(e){await reader.close();throw e;}
+      })();
+      this.policyAttaches.set(key,opening);
+      try{return await opening;}finally{if(this.policyAttaches.get(key)===opening)this.policyAttaches.delete(key);}
     }
     return this.addArchive(
       entry.archive,
@@ -424,6 +446,21 @@ export class OfflineStudies {
       undefined,
       host,
     );
+  }
+  /** Internal preverified external mount: caller owns full integrity receipt
+   *  and trusted Core host. No user-facing route accepts arbitrary local paths. */
+  async mountPreverifiedPolicy(entry:{archive:string;digest:string;label:string;policySha256:string;nodes:number;sourceManifestSha256:string},host:PolicyHost){
+    const id="study-"+entry.digest;
+    if(this.books.has(id))throw fault("OFFLINE_ARCHIVE_INVALID");
+    const key=await this.trial({...entry,analysisProfile:"fixed-policy-lazy/1"},{...host,policyHost:host});
+    const book=this.books.get(key);
+    if(!book||!(book.reader instanceof PolicyArchiveReader))throw fault("OFFLINE_ARCHIVE_INVALID");
+    const p=book.reader.meta.provenance;
+    if(p.policySha256!==entry.policySha256||p.nodes!==entry.nodes||p.sourceManifestSha256!==entry.sourceManifestSha256){
+      this.books.delete(key);this.readers.delete(book.reader);await book.reader.close();
+      throw fault("OFFLINE_ARCHIVE_INVALID");
+    }
+    book.trial=false;return key;
   }
   private async addArchive(
     archive: string,
@@ -591,7 +628,7 @@ export class OfflineStudies {
     return result.join(".");
   }
 
-  async research(studyId:string, path:StudyNode["path"], seat?:Seat, includeLedger=false) {
+  async research(studyId:string, path:StudyNode["path"], seat?:Seat, includeLedger=false, includeValues=false, valueSignal?:AbortSignal) {
     await this.loading;
     const book = this.books.get("study-" + studyId);
     const check = () => {
@@ -609,15 +646,17 @@ export class OfflineStudies {
         (root.kind === "decision" && (typeof first !== "number" || first >= root.actions.length)) ||
         (root.kind === "chance" && (typeof first !== "string" || root.board.includes(first)))))
       throw fault("INVALID_PATH");
-    const report = seat === undefined ? undefined :
-      await reader.request(studyRange, {op:"range",path,seat});
-    const node = report?.node ?? (path.length === 0 ? book.root :
-      await reader.request(studyNode, {op:"node",path}));
+    const lazy=reader instanceof PolicyArchiveReader;
+    const base=lazy&&includeValues?(path.length===0?book.root:await reader.request(studyNode,{op:"node",path})):undefined;
+    const evaluated=lazy&&includeValues?await reader.metricRange(path,seat??base?.actor??0,valueSignal):undefined;
+    const report=seat===undefined?undefined:evaluated??await reader.request(studyRange,{op:"range",path,seat});
+    const node=evaluated?.node??report?.node??(path.length===0?book.root:await reader.request(studyNode,{op:"node",path}));
     assertNode(node, meta, path);
     if (report && report.seat !== seat) throw fault("OFFLINE_ARCHIVE_INVALID");
     const ledger = includeLedger ? (await navigateOfflinePosition(book,path,node)).ledger : undefined;
     check();
-    return {node, meta, report, managed:!!book.trial, rootPotBb:root.potBb, ledger};
+    return {node, meta, report, managed:!!book.trial, rootPotBb:root.potBb, ledger,
+      ...(lazy?{valueStatus:evaluated?"ready" as const:"deferred" as const,evaluation:evaluated?.evaluation}:{} )};
   }
 
   async catalog() {
@@ -659,6 +698,7 @@ export class OfflineStudies {
     requested: string | null,
     seat: Seat | null,
     combo: string | null = null,
+    metricSignal?:AbortSignal,
   ) {
     await this.loading;
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
@@ -667,13 +707,17 @@ export class OfflineStudies {
       throw fault("UNKNOWN_BOARD");
     if (combo !== null && !studyCombo.safeParse(combo).success)
       throw fault("INVALID_PATH");
-    const { node, closed, ...position } = await navigateOfflinePosition(book, requested);
-    const player = seat ?? node.actor ?? 0;
-    const report = await book.reader.request(studyRange, {
-      op: "range",
-      path: node.path,
-      seat: player,
-    });
+    const { node: base, closed, ...position } = await navigateOfflinePosition(book, requested);
+    const player = seat ?? base.actor ?? 0;
+    const reader=book.reader; const lazy=reader instanceof PolicyArchiveReader;
+    if(metricSignal&&!lazy)throw fault("INVALID_PATH");
+    const evaluated = lazy && metricSignal
+      ? await reader.metricRange(base.path,player,metricSignal)
+      : undefined;
+    const report = evaluated??await book.reader.request(studyRange,{op:"range",path:base.path,seat:player});
+    const node=report.node;
+    if(node.actor!==base.actor||node.kind!==base.kind||node.potBb!==base.potBb||node.absoluteReach!==base.absoluteReach||JSON.stringify(node.actions)!==JSON.stringify(base.actions)||JSON.stringify(node.frequencies)!==JSON.stringify(base.frequencies))throw fault('OFFLINE_ARCHIVE_INVALID');
+    const deferred=lazy&&!metricSignal;
     assertNode(report.node, book.meta, node.path);
     if (report.seat !== player) throw fault("OFFLINE_ARCHIVE_INVALID");
     const selected =
@@ -690,7 +734,7 @@ export class OfflineStudies {
         row,
         report.jointMass,
         player === node.actor,
-        node.actions.length,
+        node.actions.length, deferred,
       ),
     );
     const rows =
@@ -707,9 +751,11 @@ export class OfflineStudies {
       key,
       identity: book.reader.entry.manifestSha256,
       study: {
+        rootPotBb: book.root.potBb,
         reports: supportsReports(book.reader),
         compactPosition: !!book.trial,
-        lockReference: lockReference(book.meta, !!book.trial),
+        lockReference: lockReference(book.meta, !!book.trial && !lazy),
+        ...(lazy?{valueStatus:deferred?"deferred" as const:"ready" as const,profile:"fixed-policy-lazy/1" as const,evaluation:evaluated?.evaluation}:{}),
         gameId,
         contextId,
         scope,
@@ -853,7 +899,7 @@ export class OfflineStudies {
       publicBoard: board,
       rows,
       kind,
-    } = await this.view(key, requested, seat);
+    } = await this.view(key, requested, seat,null,this.books.get(key)?.reader instanceof PolicyArchiveReader ? signal??new AbortController().signal:undefined);
     signal?.throwIfAborted();
     if (kind !== "decision") throw fault("EQUITY_UNSUPPORTED_POSITION");
     return {
@@ -876,6 +922,7 @@ export class OfflineStudies {
     this.closed = true;
     this.books.clear();
     await Promise.all([...this.readers].map((reader) => reader.close()));
+    await Promise.allSettled([...this.policyAttaches.values()]);
     await this.loading;
   }
 }

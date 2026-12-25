@@ -18,6 +18,7 @@ export class AgentError extends Error {
     message: string,
     readonly incomplete = false,
     readonly usage?: Usage,
+    readonly providerStop?: string,
   ) {
     super(message);
   }
@@ -97,7 +98,7 @@ const responsesReply = z.object({
 });
 export type ModelMessage = z.infer<
   typeof chatReply
->["choices"][number]["message"] & { continuation?: unknown[]; usage?: Usage };
+>["choices"][number]["message"] & { continuation?: unknown[]; usage?: Usage; providerStop?: string };
 type Tool = {
   type: string;
   function: { name: string; description?: string; parameters: unknown };
@@ -320,13 +321,14 @@ export async function readProvider(
         "模型达到本次生成 token 上限，未提交不完整回复。请缩小问题或降低推理强度。",
         true,
         usage,
+        finish_reason,
       );
     if (
       finish_reason != null &&
       finish_reason !== "stop" &&
       finish_reason !== "tool_calls"
     )
-      throw new AgentError("模型生成未正常完成，未继续执行工具。", true, usage);
+      throw new AgentError("模型生成未正常完成，未继续执行工具。", true, usage, finish_reason);
     if (
       (finish_reason === "stop" && message.tool_calls?.length) ||
       (finish_reason === "tool_calls" && !message.tool_calls?.length)
@@ -344,7 +346,7 @@ export async function readProvider(
       throw new AgentError(
         "模型缺少思考模式的工具往返数据，已停止本轮，未自动关闭思考重试。",
       );
-    return { ...message, usage };
+    return { ...message, usage, providerStop: finish_reason ?? undefined };
   }
   // Responses can stop without a final visible answer. Do not execute tools from an incomplete response.
   const header = z.object({ status: z.string() }).parse(data);
@@ -353,6 +355,7 @@ export async function readProvider(
       "模型 Responses 请求未完整结束（可能达到 token 上限），未继续执行工具。",
       true,
       usage,
+      header.status,
     );
   const { output } = responsesReply.parse(data);
   const content: string[] = [];
@@ -378,5 +381,6 @@ export async function readProvider(
     tool_calls: calls,
     continuation: output,
     usage,
+    providerStop: header.status,
   };
 }

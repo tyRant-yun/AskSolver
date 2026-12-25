@@ -45,6 +45,18 @@
     border-color: var(--coach-border);
   }
 
+  & .rl-dev-trace-notice {
+    margin: 0;
+    padding: 7px 9px;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    background: var(--wash);
+    color: var(--study-muted);
+    font-size: 12px;
+    line-height: 1.45;
+    overflow-wrap: anywhere;
+  }
+
   & .rl-profile-section {
     display: grid;
     gap: 6px;

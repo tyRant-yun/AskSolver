@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "14b0a077a1b9953f136cec64f55406d3587db846"
+      "reviewed": "de712efa690186c597960b72b5c96f7409a2d048"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "6e8a4806f2681ced534b8481ee2f348b75308a0f"
+      "reviewed": "de712efa690186c597960b72b5c96f7409a2d048"
     }
   },
   "sharedStudyUses": "resident",

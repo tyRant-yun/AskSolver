@@ -74,8 +74,25 @@ for wheel in sys.argv[2:]:
   $modules='evaluate','locks','solve','__init__','analysis','archive','audit_s3','average','blocks','candidate','capacity','cards','codec','compact','decoded','remaining',
            'inspection','model','parallel_full','physical','public_tree','replay','reports','rlp','storage','store','stream',
            'stream_eval','stream_reader','system_zstd','view'
+  # Historical Study pins do not yet contain the native-width source adapter.
+  $optionalModule=git -C $solver ls-tree --name-only $studyCommit -- study/frozen_policy.py
+  if($LASTEXITCODE){throw 'Cannot inspect pinned optional CPU module'}
+  if($optionalModule -ceq 'study/frozen_policy.py'){$modules+= 'frozen_policy'}
+  # Policy-only reader is an opt-in research host, not the production storage
+  # default. Ship its complete read-only dependency closure together or fail.
+  $policyModules=@('study/policy_archive.py','study/policy_view.py','study/policy_views.py')
+  $policyPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $policyModules)
+  if($LASTEXITCODE){throw 'Cannot inspect pinned policy archive modules'}
+  if($policyPaths.Count -notin @(0,$policyModules.Count)){throw 'Incomplete pinned policy archive reader'}
+  $rlpReaderModules=@()
+  if($policyPaths.Count){
+    $modules+= @('policy_archive','policy_view','policy_views')
+    # CUDA-free verified RLP metadata/policy access; no worker, GPU training,
+    # native packed research CLI or device DLL is enabled by this closure.
+    $rlpReaderModules=@(@('reader','build','audit','resident_layout','e6m9','discount') | ForEach-Object {"cuda/worker/$_.py"})
+  }
   $paths=@($modules | ForEach-Object {"study/$_.py"}) +
-    @('study/stream_eval.cpp','study/policy_codec.hpp','cuda/worker/game.py','cuda/worker/native.cpp')
+    @('study/stream_eval.cpp','study/policy_codec.hpp','cuda/worker/game.py','cuda/worker/native.cpp') + $rlpReaderModules
   $adapter=Join-Path $work 'adapter.zip'
   git -C $solver archive --format=zip -o $adapter $studyCommit -- $paths
   if($LASTEXITCODE){throw 'Missing pinned Study sources'}
@@ -90,6 +107,9 @@ for wheel in sys.argv[2:]:
   $check=Join-Path $work 'verify.py'
   @'
 from hashlib import file_digest
+from contextlib import redirect_stdout
+from io import StringIO
+import subprocess
 import json
 from pathlib import Path
 import sys
@@ -103,6 +123,14 @@ from study import archive, compact, candidate
 import research_lock
 from study.stream_eval import _library
 
+if (root / 'solver/study/policy_archive.py').is_file():
+    from study import policy_archive, policy_view, policy_views, rlp
+    if not callable(policy_archive.open_policy) or not callable(policy_views.metric_query):
+        raise RuntimeError('Policy archive research host contract mismatch')
+    # This imports the exact packaged CPU-side reader without opening an archive,
+    # invoking a compiler, starting the CUDA worker, or touching device state.
+    rlp._reader(None)
+
 native = candidate.manifest(root / 'compact-cpu.exe')
 if (native['sourceCommit'] != sys.argv[2] or native['protocol'] != 'compact-study/2'
         or native['streets'] != ['flop', 'turn', 'river'] or native['frame'] != 'riverline-current/2'):
@@ -110,6 +138,49 @@ if (native['sourceCommit'] != sys.argv[2] or native['protocol'] != 'compact-stud
 library = Path(_library()._name)
 if library.with_suffix('.sha256').read_text() != native['evaluatorSha256']:
     raise RuntimeError('Study evaluator stamp mismatch')
+
+# Optional contracts require both adapter and worker from the same pinned
+# source. Never advertise a new feature on the historically split pins.
+def candidate_help():
+    original = sys.argv
+    output = StringIO()
+    try:
+        sys.argv = ["candidate", "--help"]
+        with redirect_stdout(output):
+            try:
+                candidate.main()
+            except SystemExit as exc:
+                if exc.code != 0:
+                    raise RuntimeError("Compact candidate help failed")
+    finally:
+        sys.argv = original
+    return output.getvalue()
+
+def probe(flag, expected):
+    reply = subprocess.run([root / 'compact-cpu.exe', flag], capture_output=True,
+                           check=False, timeout=10)
+    return reply.returncode == 0 and reply.stdout.decode('ascii').strip() == expected
+
+options = {}
+if sys.argv[2] == sys.argv[3]:
+    help_text = candidate_help()
+    if "--native-export" in help_text:
+        if ("study/frozen_policy.py" not in native['sources'] or not probe(
+            "--describe-packed-v1",
+            f"compact-study-packed/1 source={sys.argv[2]} average=physical-average-native/1 rounds=1000 bits=8,16,32 streets=3,4,5")):
+            raise RuntimeError("Compact native freeze capability mismatch")
+        options.update(nativeFreeze="physical-average-native/1",
+                       frozenPolicySha256=native['sources']['study/frozen_policy.py'])
+    if "--quality-cadence" in help_text and "--quality-max-gap" in help_text:
+        if not probe("--describe-cadence",
+            "compact-quality-cadence/1 profiles=no-target,fixed-target,adaptive-v1 adaptive-max-gap=1000"):
+            raise RuntimeError("Compact adaptive cadence capability mismatch")
+        options["adaptiveCadence"] = "compact-quality-cadence/1"
+    if options:
+        options.update(candidateSha256=native['sources']['study/candidate.py'],
+                       executableSha256=native['executableSha256'],
+                       evaluatorFile=native['evaluatorFile'],
+                       evaluatorSha256=native['evaluatorSha256'])
 files = []
 for path in sorted(root.rglob('*')):
     if path.is_file():
@@ -119,6 +190,8 @@ for path in sorted(root.rglob('*')):
 runtime = dict(python=sys.version.split()[0], numpy=numpy.__version__, zstandard=zstandard.__version__,
                pokerkit=version("pokerkit"))
 payload = dict(schema='riverline-compact-trial/1', sourceCommit=sys.argv[2], studySourceCommit=sys.argv[3], runtime=runtime, files=files)
+if options:
+    payload['cpuOptions'] = options
 (root / 'manifest.json').write_bytes(json.dumps(payload, indent=2).encode('utf-8'))
 '@ | Set-Content -LiteralPath $check -Encoding Ascii
   & $python -I -B $check $root $commit $studyCommit

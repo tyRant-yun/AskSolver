@@ -24,7 +24,7 @@ The fixture's test signing anchor is never a production trust override. The rend
 
 - Launch old EXE and create an identifiable user study before applying the update. Read a named existing solved reference and remember its solution ID.
 - In delta mode require the old standard bootstrap to create the old embedded cache; real delta staging must verify and reconstruct the candidate without silently falling back to a full ZIP. Preserve/update-checksums are checked by the real native code.
-- Confirm the exact candidate Git commit, signed serial and active ticket; play a hand, click a legal action and check settlement on the same hand. Verify inventory before and after exit, including missing, modified and extra files.
+- Confirm the exact candidate Git commit, signed serial and active ticket; after clearing previous-launch diagnostics wait for the candidate process PID, navigation, and editor-ready phase (emitted only after the startup cover is retired). A published baseline that predates readiness logging remains compatible. A navigation-only candidate never passes. Capture the foreground native workbench before the external-browser Practice driver; then play a hand, click a legal action and check settlement on the same hand. Verify inventory before and after exit, including missing, modified and extra files.
 - Two **separate, normal** cold reopens of the old bootstrap must load that same candidate, with the same sealed file tree, user study draft/ID and solved reference ID, and no pending or recovered state. It is not enough to boot once.
 - `host-files.json` contains file digests; `results/accept.log`, `status.txt` and the two Practice PNGs are the evidence. A missing status, timeout or absent final evidence is not a pass.
 - Shutdown the successful test Sandbox when done. Signing or deploying a public release requires a separately authorized production pipeline; neither the fixture release tag nor fixture version is a public release.
@@ -32,3 +32,5 @@ The fixture's test signing anchor is never a production trust override. The rend
 ### Block regression earlier
 
 The compact packer now rejects runtime-generated `__pycache__`, `.pyc` or `.pyo` files **before** creating anchors and again on the file list used to write the archive. It does not remove evidence or silently filter files. Leaking write paths should be corrected rather than relaxing bootstrap verification.
+
+The formal artifacts also bind native-practice.png, native-restart-1.png, and native-restart-2.png. Each shows a visible foreground native workbench, with matching PID, fresh ordered readiness trace, dimensions and SHA, independently of the Edge images. A missed readiness phase, fallback, navigation failure, nonforeground native window or early exit must fail the formal gate. The watchdog and product recovery policy are unchanged.

@@ -13,6 +13,8 @@ using Microsoft.Web.WebView2.WinForms;
 internal sealed class IndependentCpuDesktop : Form {
     private readonly WebView2 view = new WebView2();
     private readonly Label status = new Label();
+    private readonly StartupCover cover;
+    private readonly Stopwatch startupClock=Stopwatch.StartNew();
     private Process runtime;
     private string session;
     private bool stopping;
@@ -38,6 +40,10 @@ internal sealed class IndependentCpuDesktop : Form {
                 if(readyForUse) return;
                 if(runtime==null || runtime.HasExited) {Environment.ExitCode=13; Close(); return;}
                 readyForUse=true;watchdog.Stop();
+                FinishStartup();
+                // The editor handshake alone is not evidence the cover retired.
+                if(!view.Visible || cover.Visible) {Environment.ExitCode=11;Close();return;}
+                TracePhase("editor-ready");
                 if(probeHome!=null) {
                     Environment.ExitCode=0;
                     BeginInvoke((Action)(()=>Close()));return;
@@ -78,10 +84,14 @@ internal sealed class IndependentCpuDesktop : Form {
 #endif
         Icon = System.Drawing.Icon.ExtractAssociatedIcon(Application.ExecutablePath) ?? System.Drawing.SystemIcons.Application;
         Width = 1140; Height = 780;
+        BackColor=StartupCover.WarmWhite;
+        cover=new StartupCover(Icon) { Dock=DockStyle.Fill };
+        cover.SetPhase(StartupPhase.StartingLocal);
         status.Text = "Starting local CPU workbench...";
         status.Dock = DockStyle.Top; status.Padding = new Padding(12); status.Height = 38;
         view.Dock = DockStyle.Fill;
-        Controls.Add(view); Controls.Add(status);
+        status.Visible=false; view.Visible=false;
+        Controls.Add(view); Controls.Add(status); Controls.Add(cover);
 #if RIVERLINE_QA
         string qa = Environment.GetEnvironmentVariable("RIVERLINE_DESKTOP_QA_HOME");
         if (!String.IsNullOrEmpty(qa) && Path.IsPathRooted(qa)) {
@@ -160,15 +170,21 @@ internal sealed class IndependentCpuDesktop : Form {
     // is finite and shares the exact locale allowlist with the legacy popup route.
     internal const string OfficialSite="https://tyrant-yun.github.io/AskSolver/";
     internal const string OfficialSiteEnglish="https://tyrant-yun.github.io/AskSolver/en/";
+    internal const string KnownIssues=OfficialSite+"known-issues/";
+    internal const string KnownIssuesEnglish=OfficialSiteEnglish+"known-issues/";
     internal static bool OpenOfficialSite(bool local,bool userGesture,string requested,Action<string> launch) {
         if(!local || !userGesture) return false;
         if(String.Equals(requested,OfficialSite,StringComparison.Ordinal)) {launch(OfficialSite);return true;}
         if(String.Equals(requested,OfficialSiteEnglish,StringComparison.Ordinal)) {launch(OfficialSiteEnglish);return true;}
+        if(String.Equals(requested,KnownIssues,StringComparison.Ordinal)) {launch(KnownIssues);return true;}
+        if(String.Equals(requested,KnownIssuesEnglish,StringComparison.Ordinal)) {launch(KnownIssuesEnglish);return true;}
         return false;
     }
     internal static string OfficialSiteIntent(string message) {
         if(message=="asksolver-official-site:zh-CN") return OfficialSite;
         if(message=="asksolver-official-site:en") return OfficialSiteEnglish;
+        if(message=="asksolver-known-issues:zh-CN") return KnownIssues;
+        if(message=="asksolver-known-issues:en") return KnownIssuesEnglish;
         return null;
     }
     internal static async Task AttachOfficialSite(CoreWebView2 core,Func<string,bool> isLocal,Func<bool> stopping,Action<string> launch) {
@@ -185,10 +201,10 @@ internal sealed class IndependentCpuDesktop : Form {
             var site=OfficialSiteIntent(message);
             if(site!=null) launch(site);
         };
-        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.asksolverOfficialSiteBridge=true;");
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.asksolverOfficialSiteBridge=true;window.asksolverKnownIssuesBridge=true;");
     }
     internal static string OfficialSiteOpenFailureText(string url) {
-        return url==OfficialSiteEnglish
+        return url==OfficialSiteEnglish || url==KnownIssuesEnglish
             ? "Could not open your default browser. Open this address manually:\n"+url+"\nPress Ctrl+C to copy this message."
             : "无法打开默认浏览器。请在浏览器中访问：\n"+url+"\n可按 Ctrl+C 复制本提示。";
     }
@@ -216,7 +232,10 @@ internal sealed class IndependentCpuDesktop : Form {
             string home = Home();
             Directory.CreateDirectory(home);
             diagnostics=Path.Combine(home,"last-start.txt");
+            try { File.WriteAllText(Path.Combine(home,"startup-phases.txt"),""); } catch(IOException) {} catch(UnauthorizedAccessException) {}
             Mark("desktop-start");
+            TracePhase("desktop-pid:"+Process.GetCurrentProcess().Id);
+            cover.SetPhase(StartupPhase.StartingLocal);
             string engine = Path.Combine(app, "native");
 #if RIVERLINE_PARALLEL_CPU
             RequireFile(Path.Combine(engine, "riverline-solver.exe"));
@@ -263,6 +282,7 @@ internal sealed class IndependentCpuDesktop : Form {
                 }
             };
             runtime.BeginOutputReadLine(); runtime.BeginErrorReadLine();
+            Mark("local-child-started");
             var clock = Stopwatch.StartNew();
             int port=0;
             while (clock.ElapsedMilliseconds < 15000) {
@@ -280,6 +300,7 @@ internal sealed class IndependentCpuDesktop : Form {
                     Environment.SetEnvironmentVariable(key,null);
             }
             Mark("pinned-runtime-ready; preparing WebView2");
+            cover.SetPhase(StartupPhase.PreparingBrowser);
             await EnsureWebViewRuntime(app);
             Mark("webview-runtime-present");
             if(stopping) return;
@@ -292,6 +313,7 @@ internal sealed class IndependentCpuDesktop : Form {
 #endif
             var env=await CoreWebView2Environment.CreateAsync(null,Path.Combine(home,"webview"),options);
             await view.EnsureCoreWebView2Async(env);
+            Mark("webview-initialized");
             var core=view.CoreWebView2;
             core.Settings.AreDevToolsEnabled = false;
             core.Settings.AreDefaultContextMenusEnabled = false;
@@ -309,12 +331,23 @@ internal sealed class IndependentCpuDesktop : Form {
             await core.AddScriptToExecuteOnDocumentCreatedAsync("window.riverlineUpdates=true;");
             AttachUpdates(core);
 #endif
-            status.Visible=false;
+            cover.SetPhase(StartupPhase.OpeningEditor);
+            Mark("navigating");
+            core.NavigationCompleted += (o,args)=>{
 #if RIVERLINE_PRODUCT
-            core.NavigationCompleted += (o,args)=>Mark(args.IsSuccess?"offline-page-loaded:"+core.Source:"offline-page-failed");
+                Mark(args.IsSuccess?"offline-page-loaded:"+core.Source:"offline-page-failed");
 #else
-            core.NavigationCompleted += (o,args)=>Mark(args.IsSuccess?"offline-page-loaded":"offline-page-failed");
+                Mark(args.IsSuccess?"offline-page-loaded":"offline-page-failed");
 #endif
+                if(!args.IsSuccess) {
+                    cover.Visible=false;
+                    status.Text=StartupCover.Chinese?"无法打开本地研究工作台。":"Could not open the local research workbench.";
+                    status.Visible=true;
+                }
+#if !RIVERLINE_UPDATES
+                else FinishStartup();
+#endif
+            };
 #if RIVERLINE_PRODUCT
 #if RIVERLINE_COMPACT_TRIAL
             core.Navigate(new Uri(loopback, "/solver/real?new=1").ToString());
@@ -326,7 +359,8 @@ internal sealed class IndependentCpuDesktop : Form {
 #endif
         } catch(Exception error) {
             Mark("startup-failed:"+phase+":"+error.GetType().Name+":"+error.Message+":"+childError);
-            status.Text="Could not start the CPU workbench. Verify its local payload and WebView2 runtime.";
+            cover.Visible=false;
+            status.Text=StartupCover.Chinese?"无法启动工作台。请检查本地程序与 WebView2 运行时。":"Could not start the workbench. Verify the local application and WebView2 runtime.";
             status.Visible=true;
             StopRuntime();
 #if RIVERLINE_UPDATES
@@ -334,15 +368,30 @@ internal sealed class IndependentCpuDesktop : Form {
 #endif
         }
     }
+    private void FinishStartup() {
+        if(stopping) return;
+        cover.Visible=false;
+        view.Visible=true;
+    }
     private void Mark(string value) {
         phase=value;
-        if(diagnostics!=null) try { File.WriteAllText(diagnostics,value); } catch(IOException) {}
+        if(diagnostics!=null) try {
+            File.WriteAllText(diagnostics,value);
+            TracePhase(value.StartsWith("startup-failed:",StringComparison.Ordinal)?"startup-failed":
+                value.StartsWith("offline-page-loaded:",StringComparison.Ordinal)?"offline-page-loaded":value);
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
+    }
+    private void TracePhase(string value) {
+        if(diagnostics!=null) try {
+            File.AppendAllText(Path.Combine(Path.GetDirectoryName(diagnostics),"startup-phases.txt"),
+                startupClock.ElapsedMilliseconds+"\t"+value+Environment.NewLine);
+        } catch(IOException) {} catch(UnauthorizedAccessException) {}
     }
     private static bool HasWebViewRuntime() {
         try { return !String.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
         catch (WebView2RuntimeNotFoundException) { return false; }
     }
-    private static async Task EnsureWebViewRuntime(string app) {
+    private async Task EnsureWebViewRuntime(string app) {
         if(HasWebViewRuntime()) return;
         string installer=Path.Combine(app,"webview2-runtime-x64.exe");
         if (!File.Exists(installer)) {
@@ -353,6 +402,8 @@ internal sealed class IndependentCpuDesktop : Form {
                     "AskSolver · 需要 WebView2", MessageBoxButtons.OK, MessageBoxIcon.Information);
             throw new FileNotFoundException("WebView2 runtime required.");
         }
+        cover.SetPhase(StartupPhase.InstallingBrowser);
+        Mark("webview-install-started");
         var start=new ProcessStartInfo(installer,"/silent /install"){
             UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=app
         };

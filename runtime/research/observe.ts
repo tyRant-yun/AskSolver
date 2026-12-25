@@ -43,7 +43,7 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
       ]),
     );
     for (const e of cpu?.catalog.list().entries ?? []) {
-      if (e.trash || !e.available) continue;
+      if (e.trash || !e.available || (e.receipt.analysisProfile==="fixed-policy-lazy/1"&&!cpu?.host.policyHost)) continue;
       const r = e.receipt;
       entries.set(r.manifestSha256, {
         studyId: r.manifestSha256,
@@ -60,7 +60,7 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
             : undefined,
         // Legacy receipts have no encoding. Never infer it just from storage mode.
         lockReference:
-          typeof r.strategyEncoding === "string"
+          r.analysisProfile==="fixed-policy-lazy/1" ? null : typeof r.strategyEncoding === "string"
             ? lockReference(
                 {
                   scope: "complete-tree",
@@ -78,12 +78,12 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
       total: entries.size,
     };
   }
-  async function inspect(studyId: string, path: Path, seat?: 0 | 1, includeLedger=false) {
+  async function inspect(studyId: string, path: Path, seat?: 0 | 1, includeLedger=false, includeValues=false, valueSignal?:AbortSignal) {
     const entry = cpu?.find(studyId);
     if (cpu && entry) await studies.trial(entry, cpu.host);
     else if (!(await studies.hasArchive("study-" + studyId)))
       throw problem("STUDY_NOT_FOUND", "研究不存在或已移至回收站");
-    const { node, meta, report, rootPotBb,ledger } = await studies.research(studyId, path, seat, includeLedger);
+    const { node, meta, report, rootPotBb,ledger,valueStatus,evaluation } = await studies.research(studyId, path, seat, includeLedger, includeValues, valueSignal);
     const quality = cpu?.catalog.assessment(studyId);
     const assessment = quality ? {...quality, targetCbb: quality.targetCbb ?? meta.provenance.targetCbb ?? null} : null;
     const observation = {
@@ -99,7 +99,8 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
         meta.provenance.absoluteReach == null
           ? null
           : meta.provenance.absoluteReach * node.absoluteReach,
-      lockReference: lockReference(meta, !!entry && !!cpu?.lockSource),
+      lockReference: lockReference(meta, !!entry && !!cpu?.lockSource && !valueStatus),
+      ...(valueStatus?{valueStatus, evaluation, valueMethod:"fixed-policy-only-not-re-solved"}:{}),
       assessment,
       metricFacts: nodeMetricsEvidence(node, meta, assessment, rootPotBb),
       ...(ledger?{ledgerFacts:ledger}:{}),

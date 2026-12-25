@@ -3,6 +3,7 @@ if($env:USERNAME -ne 'WDAGUtilityAccount'){throw 'Run only inside the Windows Sa
 $src='C:\Release'; $inputRoot='C:\Input'; $out='C:\Results'
 $homePath=Join-Path $env:LOCALAPPDATA 'Riverline\CpuS3Trial'
 $mark=Join-Path $homePath 'last-start.txt'
+$trace=Join-Path $homePath 'startup-phases.txt'
 $updateRoot=Join-Path $homePath 'updates-v1'; $statePath=Join-Path $updateRoot 'state.json'
 function Log($s){Add-Content -LiteralPath "$out\accept.log" -Value (("UTC {0:o} " -f [DateTime]::UtcNow)+$s) -Encoding UTF8}
 function Require($ok,$msg){if(!$ok){throw $msg}}
@@ -26,8 +27,67 @@ function Read-OldStudy {
  if($case.formal){$script:current.study=@{id=$s.id;version=$s.version;board=$s.input.draft.board;solutionId=$r.input.view.solution.id}}
  Log "old user study $studyId and solved reference $oldSolution readable"
 }
+# A browser window (including the external Edge used by the Practice driver)
+# cannot prove this signed native workbench has dismissed its own cover.
+function Capture-NativeEditor($process,[string]$phaseName,$rows,[long]$elapsedMs) {
+ Require ($phaseName -cin @('practice','restart-1','restart-2')) 'invalid native evidence phase'
+ if(-not ('AskSolverNativeWindow' -as [type])){
+  Add-Type -AssemblyName System.Drawing
+  Add-Type -AssemblyName System.Windows.Forms
+  Add-Type -TypeDefinition @"
+using System;
+using System.Runtime.InteropServices;
+public static class AskSolverNativeWindow {
+ [StructLayout(LayoutKind.Sequential)] public struct Rect {public int Left,Top,Right,Bottom;}
+ [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
+ [DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr hwnd);
+ [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr hwnd);
+ [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr hwnd,out Rect rect);
+ [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
+ [DllImport("user32.dll")] public static extern uint GetWindowThreadProcessId(IntPtr hwnd,out uint pid);
+ [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hwnd);
+ [DllImport("user32.dll")] public static extern bool ShowWindowAsync(IntPtr hwnd,int cmd);
+}
+"@
+  [void][AskSolverNativeWindow]::SetProcessDPIAware()
+ }
+ $process.Refresh();$hwnd=$process.MainWindowHandle
+ Require (!$process.HasExited -and $hwnd -ne [IntPtr]::Zero -and [AskSolverNativeWindow]::IsWindowVisible($hwnd)) 'native workbench has no visible window'
+ if([AskSolverNativeWindow]::IsIconic($hwnd)){[void][AskSolverNativeWindow]::ShowWindowAsync($hwnd,9)}
+ [void][AskSolverNativeWindow]::SetForegroundWindow($hwnd)
+ try{$activate=New-Object -ComObject WScript.Shell;[void]$activate.AppActivate($process.Id)}catch{}
+ $foregroundId=[uint32]0;$until=(Get-Date).AddSeconds(5)
+ do{
+  Start-Sleep -Milliseconds 150
+  [void][AskSolverNativeWindow]::GetWindowThreadProcessId([AskSolverNativeWindow]::GetForegroundWindow(),[ref]$foregroundId)
+ }while($foregroundId -ne $process.Id -and (Get-Date)-lt $until)
+ Require ($foregroundId -eq $process.Id -and [AskSolverNativeWindow]::GetForegroundWindow() -eq $hwnd -and ![AskSolverNativeWindow]::IsIconic($hwnd)) 'the signed native workbench is not foreground'
+ # Let the real native window repaint following the readiness transition; no product delay is introduced.
+ Start-Sleep -Milliseconds 300
+ $rect=New-Object AskSolverNativeWindow+Rect
+ Require ([AskSolverNativeWindow]::GetWindowRect($hwnd,[ref]$rect)) 'could not get native window bounds'
+ $visible=[Drawing.Rectangle]::Intersect([Drawing.Rectangle]::FromLTRB($rect.Left,$rect.Top,$rect.Right,$rect.Bottom),[Windows.Forms.SystemInformation]::VirtualScreen)
+ Require ($visible.Width -ge 600 -and $visible.Height -ge 400) 'native editor is not fully available for inspection'
+ $name="native-$phaseName.png";$path=Join-Path $out $name
+ $bmp=New-Object Drawing.Bitmap $visible.Width,$visible.Height
+ try{
+  $g=[Drawing.Graphics]::FromImage($bmp)
+  try{$g.CopyFromScreen($visible.Location,[Drawing.Point]::Empty,$visible.Size)}finally{$g.Dispose()}
+  [void][AskSolverNativeWindow]::GetWindowThreadProcessId([AskSolverNativeWindow]::GetForegroundWindow(),[ref]$foregroundId)
+  Require ($foregroundId -eq $process.Id -and [AskSolverNativeWindow]::GetForegroundWindow() -eq $hwnd -and [AskSolverNativeWindow]::IsWindowVisible($hwnd)) 'native window stopped being visible during capture'
+  $colors=New-Object 'System.Collections.Generic.HashSet[int]'
+  for($y=0;$y -lt 20;$y++){for($x=0;$x -lt 20;$x++){
+    [void]$colors.Add($bmp.GetPixel([int][Math]::Floor(($bmp.Width-1)*$x/19),[int][Math]::Floor(($bmp.Height-1)*$y/19)).ToArgb())
+  }}
+  Require ($colors.Count -ge 8) 'native evidence is blank or occluded'
+  $bmp.Save($path,[Drawing.Imaging.ImageFormat]::Png)
+ }finally{$bmp.Dispose()}
+ return @{pid=$process.Id;elapsedMs=$elapsedMs;trace=@($rows);foregroundPid=$foregroundId;image=$name;sha256=(Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant();width=$visible.Width;height=$visible.Height}
+}
 function Open-App([string]$exe,[string]$commit){
  if(Test-Path -LiteralPath $mark){Remove-Item -LiteralPath $mark}
+ if(Test-Path -LiteralPath $trace){Remove-Item -LiteralPath $trace}
+ $requireReady=$case.formal -and ($commit -ceq $case.targetCommit)
  $elapsed=[Diagnostics.Stopwatch]::StartNew()
  Log "cold-launch requested commit=$commit"
  $script:launcher=Start-Process -FilePath $exe -PassThru -WindowStyle Hidden
@@ -35,8 +95,9 @@ function Open-App([string]$exe,[string]$commit){
  $until=(Get-Date).AddSeconds(250)
  do{
   Start-Sleep -Milliseconds 350
+  if($launcher.HasExited){throw "launcher exited $($launcher.ExitCode)"}
   if(Test-Path -LiteralPath $mark){
-   $line=Get-Content -LiteralPath $mark -Raw
+   try{$line=Get-Content -LiteralPath $mark -Raw -ErrorAction Stop}catch{continue}
    if ($line.Trim() -ne $priorMark) {
       $priorMark=$line.Trim(); Log ("startup milestone at "+$elapsed.ElapsedMilliseconds+" ms: "+$priorMark)
    }
@@ -45,9 +106,21 @@ function Open-App([string]$exe,[string]$commit){
     $build=Invoke-RestMethod "$base/build.json" -TimeoutSec 5
     Require ($build.productCommit -eq $commit -and !$build.dirty) "unexpected installed source: $($build.productCommit)"
     if($case.formal){$wantVersion=if($commit -ceq $case.baseCommit){$case.baseTag.Substring(1)}else{$case.targetTag.Substring(1)};Require ($build.productVersion -ceq $wantVersion) "installed version differs from signed tag";$script:current.build=@{commit=$build.productCommit;version=$build.productVersion;dirty=$build.dirty};$script:current.exeSha256=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()}
+    $rows=@()
+    if(Test-Path -LiteralPath $trace){try{$rows=@(Get-Content -LiteralPath $trace -ErrorAction Stop)}catch{continue}}
+    if($requireReady -or $rows.Count -gt 0){
+      # The original published baseline may legitimately predate startup phases.
+      # A candidate must never fall back to navigation-only readiness.
+      if(!($rows -match '^\d+	editor-ready$')){continue}
+    }
     $script:desk=Get-Process 'AskSolver-Workbench','Riverline-CPU-Workbench' -ErrorAction SilentlyContinue|Where-Object MainWindowTitle -eq 'AskSolver'|Select-Object -First 1
     Require ($null -ne $desk) 'desktop window not found'
     $script:folder=Split-Path $desk.Path
+    if($requireReady){
+      Require (@($rows -match '^\d+	desktop-start$').Count -eq 1 -and @($rows -match "^\d+	desktop-pid:$($desk.Id)$").Count -eq 1 -and @($rows -match '^\d+	editor-ready$').Count -eq 1) 'readiness trace does not belong to this native process'
+      $script:current.native=Capture-NativeEditor $desk $current.phase $rows $elapsed.ElapsedMilliseconds
+      Log "native editor-ready screenshot $($current.native.image) pid=$($desk.Id)"
+    }
     Log "native launcher started $($build.productCommit) payload=$([IO.Path]::GetFileName($folder))"
     return
    }
@@ -96,6 +169,7 @@ function Assert-Active([string]$point="unknown") {
 }
 try{
  $case=Get-Content -LiteralPath "$inputRoot\lifecycle.json" -Raw|ConvertFrom-Json
+ if($case.formal){Require ($case.nativeReadyProtocol -ceq "cover-retired/1") "unknown native startup proof contract"}
  Require ($case.baseCommit -cmatch '^[0-9a-f]{40}$' -and $case.targetCommit -cmatch '^[0-9a-f]{40}$' -and $case.baseCommit -ne $case.targetCommit) 'bad fixture commits'
  Require ($case.baseOfflineExe -cmatch '^AskSolver-[0-9]+\.[0-9]+\.[0-9]+-win-x64-offline\.exe$') 'bad fixture source'
  $baseTag=$case.baseCommit; $candidate=$case.targetCommit

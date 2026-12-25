@@ -44,11 +44,13 @@ import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
+import type { AgentTraceFactory } from "./dev-trace.ts";
 
 export type LocalView = {
   focus: ResearchFocus | null;
   revision?: string;
   guardRead?: () => void;
+  signal?:AbortSignal;
   admitRead?: () => boolean;
   show: (
     target: Target,
@@ -114,6 +116,7 @@ export function embeddedAgent(
   allowed: () => boolean,
   engine = runAgent,
   resolveProfile?: (config: AgentConfig) => Promise<AgentConfig>,
+  traceFactory?: AgentTraceFactory,
 ) {
   const tickets = approvals((n, q) => call(n, q, true));
   const live = new Map<string, AbortController>();
@@ -229,6 +232,7 @@ export function embeddedAgent(
     const local: LocalView = {
       focus: q.focus,
       guardRead: check,
+      signal,
       admitRead: () => budget.localRead(),
       revision: randomUUID(),
       show: async (target, path) => {
@@ -836,6 +840,7 @@ export function embeddedAgent(
           emit({ type: "draft", turn: q.turn, seq: ++activitySeq, text }),
         latency,
         review ? undefined : comparisonRead,
+        traceFactory,
       );
       check();
       endFinalize = latency.begin("finalize");

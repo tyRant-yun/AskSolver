@@ -15,7 +15,16 @@ const cases = [
   ["solver schema pin","product","contracts/solver/engine.ts",["cpu-artifact","gpu-artifact","archive","pack","review"],["provider","cpu-performance","gpu-performance"]],
   ["release scripts","product","desktop/update-release.mjs",["pack","update","native"],["provider","gpu-performance","cpu-performance"]],
   ["changed journey","product","tests/journeys/english-preview.spec.ts",["changed-tests","browser","product-contracts"],["provider","gpu-performance"]],
-  ["unknown shared dependency","product","runtime/other.ts",["review","product-contracts"],["provider","gpu-performance"]],
+  ["unknown shared dependency","product","runtime/other.ts",["review","product-contracts"],["provider","gpu-performance","notice-browser"]],
+  ["notice runtime","product","runtime/notices.ts",["product-contracts","notice-browser"],["browser","native","provider","gpu-artifact","cpu-artifact"]],
+  ["notice renderer","product","src/app/NoticeCenter.tsx",["product-contracts","notice-browser"],["browser","provider","gpu-performance","compute-browser"]],
+  ["compute jobs UI","product","src/app/ComputeJobs.tsx",["product-contracts","compute-browser"],["provider","gpu-performance"]],
+  ["compute ownership","product","runtime/desktop-compute-jobs.ts",["product-contracts","compute-browser"],["provider","gpu-performance"]],
+  ["trace opt-in settings","product","src/modules/analysis/AgentProfiles.tsx",["product-contracts","agent-trace-browser"],["gpu-performance","cpu-performance"]],
+  ["other renderer","product","src/modules/analysis/Workbench.tsx",["product-contracts","browser"],["notice-browser","provider"]],
+  ["shared shell","product","src/app/ProductShell.tsx",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],
+  ["shared runtime","product","runtime/server.ts",["product-contracts","browser","notice-browser"],["provider","gpu-performance"]],
+  ["receipt source","product","runtime/jobs/research.ts",["product-contracts","notice-browser"],["provider","gpu-performance"]],
 ];
 test("impact selection requires the affected witness and does not launch unrelated heavy work", () => {
   for (const [label,repo,path,required,irrelevant] of cases) {
@@ -38,7 +47,12 @@ test("missing required capability or rejected receipt is not a pass; exact verif
   const rejected = buildTestPlan({...args,receiptFailed:true,verifiedFieldIds:["LOC-SETUP"]});
   assert.ok(rejected.fields.every(r=>r.status==="blocked"));
   const release = buildTestPlan({changes:[],head,stage:"release"});
-  for (const id of ["pack","update","native","browser","archive","cpu-artifact","gpu-artifact"]) assert.equal(release.rows.find(r=>r.id===id).status,"run");
+  for (const id of ["pack","update","native","browser","archive","cpu-artifact","gpu-artifact","compute-browser"]) assert.equal(release.rows.find(r=>r.id===id).status,"run");
   assert.equal(release.rows.find(r=>r.id==="provider").status,"not-required");
+  assert.equal(release.rows.find(r=>r.id==="notice-browser").status,"run");
+  const notices=buildTestPlan({changes:[{repo:"product",path:"runtime/notices.ts"}],head,available:["node/python"]});
+  assert.equal(notices.rows.find(r=>r.id==="notice-browser").status,"blocked");
+  assert.ok(notices.deterministic.testFiles.includes("tests/solver/notices.test.ts"));
+  assert.deepEqual(notices.deterministic.groups,["ui"]);
   assert.throws(()=>buildTestPlan({...args,head:"main"}));
 });

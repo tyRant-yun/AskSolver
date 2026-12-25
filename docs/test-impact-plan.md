@@ -24,3 +24,8 @@ node scripts/test-impact-plan.mjs product BASE_SHA HEAD_SHA release
 验证场景例子：文档不触发真实训练；字典/持久化变更不触发付费模型或数值 benchmark，但必须走浏览器/native 生命周期；CPU 算法变更不触发 GPU 训练；GPU kernel 变化需实际 GPU 正确性及同输入性能。公共 archive schema 变更须覆盖双方 producer 的真实 reader；旧档可复用，不能只用构造 JSON。打包脚本必须验证实际包和升级行为，不能以 web UI 测试代替。发布使用一个确切候选，真实包、冷启动、可读档、保存后回读、升级的证据必须对得上，不变部分才允许经独立验证复用。
 
 当前保留的确定性门禁不会因为此规划器增加/减少任何必测条目；需要把它接到发布 orchestration 时先审核分类和真实收据的来源，尤其是 Core/Bot 跨仓变化及多仓 pin。单次计划针对一个 Git diff；多仓改动可由 orchestrator 对各仓结果取并集，同一 suite 能复用的候选/输入/身份只执行一次。历史测试、研究数据与真实 release witness 不可互换。
+
+
+## 公告通知专项
+
+`notice-browser` 是签名公告、远端信任恢复、本机任务已读、授权与界面状态的专用真实浏览器见证。公告契约、runtime、renderer、签发验证脚本或该测试改动时要求执行；无关 UI 变更不自动触发它。正式候选仍要求按计划执行。见 `docs/notice-center.md`。
