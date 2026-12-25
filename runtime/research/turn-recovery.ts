@@ -35,6 +35,11 @@ import {
 } from "../../contracts/research-harness.ts";
 import type { TurnBudgetReceipt } from "../../contracts/research-budget.ts";
 import { hash } from "../store.ts";
+import { canonicalMatrixQuery, matrixQuerySha } from "./range-matrix.ts";
+import type {
+  RangeAnalyzeQuery,
+  RangeContrastQuery,
+} from "../../contracts/research-matrix.ts";
 
 type Question = z.infer<typeof askAgent>;
 type Failure = z.infer<typeof harnessFailure>;
@@ -157,7 +162,7 @@ export function evidenceIdentity(
   if (seat !== undefined && i.data.seat !== seat) return;
   return i.data;
 }
-function sameImmutable(a: HarnessNodeIdentity, b: HarnessNodeIdentity) {
+export function sameImmutable(a: HarnessNodeIdentity, b: HarnessNodeIdentity) {
   // A strategy-only check cannot establish newly evaluated values. The
   // immutable manifest, physical node, menu and encoding still must match.
   const omit = (x: HarnessNodeIdentity) => ({
@@ -175,7 +180,13 @@ function replayInput(
     return;
   const parsed = operations[name].safeParse(input);
   if (!parsed.success) return;
-  const canonical = parsed.data as Record<string, unknown>;
+  const grouped = name === "range.analyze" || name === "range.contrast";
+  const matrix = grouped
+    ? canonicalMatrixQuery(
+        parsed.data as RangeAnalyzeQuery | RangeContrastQuery,
+      )
+    : undefined;
+  const canonical = (matrix ?? parsed.data) as Record<string, unknown>;
   const allowedKeys = new Set([
     "studyId",
     "path",
@@ -197,8 +208,12 @@ function replayInput(
   return {
     operation: name as ReplayEntry["operation"],
     input: canonical,
-    querySha256: hash(canonical),
+    querySha256: matrix ? matrixQuerySha(matrix) : hash(canonical),
   };
+}
+export function canonicalReplayKey(name: ResearchOperation, input: unknown) {
+  const entry = replayInput(name, input);
+  return entry ? entry.operation + entry.querySha256 : undefined;
 }
 function validReplay(r: ReplayEntry) {
   const a = replayInput(r.operation as ResearchOperation, r.input);
@@ -581,6 +596,22 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
         return;
       if (refs.size >= 32 && !refs.has(key)) return;
       const proof = jsonObject(jsonObject(result.data).proof);
+      const group = name === "range.analyze" || name === "range.contrast";
+      // The immutable local receipt and the canonical query must identify the
+      // exact same physical result before it can enter a durable attempt.
+      if (
+        hash(result.data) !== receipt ||
+        (group &&
+          (!entry ||
+            proof.querySha256 !== entry.querySha256 ||
+            JSON.stringify(proof.identity) !== JSON.stringify(identity) ||
+            !["read", "verified-reuse"].includes(String(proof.cache))))
+      ) {
+        terminalFailure = "stale-context";
+        noteMissing("EVIDENCE_MISMATCH");
+        markBlocked();
+        return;
+      }
       const ref = publicEvidenceRef.parse({
         receiptSha256: receipt,
         operation: name,
@@ -698,6 +729,20 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       },
       get missing() {
         return missing();
+      },
+      canSynthesize() {
+        return (
+          !blocked &&
+          !closed &&
+          refs.size > 0 &&
+          ![
+            "revoked",
+            "stale-context",
+            "cancelled",
+            "provider-auth",
+            "provider-protocol",
+          ].includes(terminalFailure)
+        );
       },
       get replay() {
         return parent?.replay ?? [];

@@ -711,3 +711,282 @@ test("valid visible prose alone is not an explicit group comparison; known missi
     rmSync(dir, { recursive: true, force: true });
   }
 });
+test("integrated service: canonical default group query, real coach event, scoped snapshot cache, explicit warm replay and projected provider payload", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ask-recovery-matrix-"));
+  const { researchService } = await import("../../runtime/research/service.ts");
+  const { comboHand } = await import(
+    "../../src/modules/analysis/workbench-data.ts"
+  );
+  const { coachEvidenceEvent, confirmedCoachEvidence } = await import(
+    "../../contracts/research-coach.ts"
+  );
+  const { matrixQuerySha } = await import(
+    "../../runtime/research/range-matrix.ts"
+  );
+  const { rangeAnalyzeResult } = await import(
+    "../../contracts/research-matrix.ts"
+  );
+  const actualNode = {
+    gameId,
+    path: [],
+    board,
+    kind: "decision" as const,
+    actor: 0 as const,
+    actions: ["check", "bet-to:500"],
+    potBb: 20,
+    absoluteReach: 1,
+    frequencies: [0.5, 0.5],
+    ev: [null, null],
+    eq: [null, null],
+    eqr: [null, null],
+  };
+  const deck = [..."AKQJT98765432"]
+    .flatMap((r) => [..."cdhs"].map((s) => r + s))
+    .filter((c) => !board.includes(c));
+  const rows = deck
+    .flatMap((a, i) => deck.slice(i + 1).map((b) => a + b))
+    .map((combo) => ({
+      combo,
+      handClass: comboHand(combo),
+      reach: 1,
+      opponentMass: 1,
+      jointMass: 1,
+      blocked: false,
+      eq: null,
+      ev: null,
+      eqr: null,
+      strategy: [0.5, 0.5],
+      actionEv: null,
+      bestEvBb: null,
+      actionLossBb: null,
+      strategyLossBb: null,
+    }));
+  let rangeReads = 0;
+  const studies = {
+    hasArchive: async () => true,
+    research: async (
+      _id: unknown,
+      _path: unknown,
+      seat?: number,
+      _ledger?: boolean,
+      includeValues?: boolean,
+    ) => {
+      assert.notEqual(includeValues, true);
+      if (seat !== undefined) rangeReads++;
+      return {
+        node: actualNode,
+        meta: {
+          gameId,
+          contextId,
+          scope: "complete-tree",
+          mode: "equilibrium",
+          game: { board, paidBb: [0, 0] },
+          units: { amount: "cbb", ev: "display-bb", frequency: "fraction" },
+          strategyEncoding: "raw-average-fp32",
+          provenance: {},
+        },
+        rootPotBb: 20,
+        valueStatus: "deferred",
+        report:
+          seat === undefined
+            ? undefined
+            : {
+                node: actualNode,
+                seat,
+                rows,
+                jointMass: rows.length,
+                classes: {},
+              },
+      };
+    },
+  } as unknown as import("../../runtime/analysis/offline-study.ts").OfflineStudies;
+  const app = researchService(
+    studies,
+    () => true,
+    undefined,
+    undefined,
+    join(dir, "research-knowledge.sqlite"),
+  );
+  const groups = (combo: string) => ({
+    studyId,
+    path: [],
+    seat: 0 as const,
+    groups: [
+      {
+        id: "pair",
+        filter: { allOf: [{ kind: "combos" as const, combos: [combo] }] },
+      },
+    ],
+  });
+  const q1 = groups("7h7d"),
+    q2 = groups("8h8d");
+  const p = await testProvider((_, i, res) => {
+    if (i === 0)
+      return json(res, {
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: {
+              content: null,
+              tool_calls: [q1, q2].map((q, j) => ({
+                id: "matrix-" + j,
+                type: "function",
+                function: {
+                  name: "range_analyze",
+                  arguments: JSON.stringify(q),
+                },
+              })),
+            },
+          },
+        ],
+        usage: { completion_tokens: 12 },
+      });
+    if (i === 1) return json(res, { error: "busy" }, 429);
+    if (i === 2)
+      return json(res, {
+        choices: [
+          {
+            finish_reason: "tool_calls",
+            message: {
+              content: null,
+              tool_calls: [
+                {
+                  id: "omitted-defaults",
+                  type: "function",
+                  function: {
+                    name: "range_analyze",
+                    arguments: JSON.stringify(q1),
+                  },
+                },
+              ],
+            },
+          },
+        ],
+        usage: { completion_tokens: 6 },
+      });
+    json(res, finalResponse);
+  });
+  const h = await agentHttp(app.agent);
+  try {
+    const conversation = randomUUID(),
+      q = {
+        ...request(p.endpoint),
+        question: "Explain this node; don't look up local theory.",
+      };
+    const events = parsedLines(
+      await (
+        await h.post({ action: "start-turn", conversation, request: q })
+      ).text(),
+    );
+    const a = finish(events);
+    assert.equal(a.failure, "provider-rate-limit", JSON.stringify(events));
+    assert.equal(a.recovery, "explicit-continue");
+    const projected = events
+      .filter((e) => e.type === "coach-evidence")
+      .map((e) => coachEvidenceEvent.parse(e));
+    assert.equal(confirmedCoachEvidence(projected, a).length, 2);
+    assert.deepEqual(
+      projected.map((e) => e.ref.querySha256),
+      [matrixQuerySha(q1), matrixQuerySha(q2)],
+    );
+    assert.deepEqual(
+      projected.map((e) => e.ref.read),
+      ["authenticated", "verified-reuse"],
+    );
+    assert(
+      projected.every(
+        (e) =>
+          rangeAnalyzeResult.parse(e.data).proof.identity.valueAvailability ===
+          "deferred",
+      ),
+    );
+    const before = rangeReads;
+    assert.equal(before, 1);
+    assert.equal(p.bodies.length, 2);
+    const outbound = p.bodies[1].messages
+      .filter((m: any) => m.role === "tool")
+      .map((m: any) => JSON.parse(m.content));
+    assert(
+      outbound.every(
+        (x: any) =>
+          x.ok && x.data.proof.identity.valueAvailability === "deferred",
+      ),
+    );
+    const resumed = parsedLines(
+      await (
+        await h.post({
+          action: "continue-turn",
+          conversation,
+          parentAttempt: a.attempt,
+          request: { ...q, turn: randomUUID() },
+        })
+      ).text(),
+    );
+    const b = finish(resumed);
+    assert.equal(b.state, "complete", JSON.stringify(resumed));
+    assert.equal(
+      rangeReads,
+      before,
+      "warm continuation reauthenticates node but does not reread complete raw range",
+    );
+    const rebound = resumed
+      .filter((e) => e.type === "coach-evidence")
+      .map((e) => coachEvidenceEvent.parse(e));
+    assert.equal(confirmedCoachEvidence(rebound, b).length, 2);
+    assert(
+      rebound.every(
+        (e) => e.ref.read === "verified-reuse" && e.data.proof.reads === 0,
+      ),
+    );
+    assert.equal(p.bodies.length, 4);
+    assert(
+      (b.budget?.reusedReads ?? 0) >= 3,
+      "exact resumed query with omitted defaults is reauthenticated and not recomputed",
+    );
+    assert(
+      p.bodies[0].messages[0].content.includes(
+        "Coach the player, not the engineer.",
+      ),
+    );
+  } finally {
+    await app.close();
+    await close(h.server);
+    await close(p.provider);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("same-attempt duplicate verified range query is reauthorized, not another range read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ask-recovery-repeat-")),
+    f = fixture(dir);
+  const p = await testProvider((_, i, res) => {
+    if (i !== 0) return json(res, finalResponse);
+    const first = toolResponse();
+    const call = first.choices[0].message.tool_calls[0];
+    first.choices[0].message.tool_calls.push({ ...call, id: "read-two" });
+    json(res, first);
+  });
+  const h = await agentHttp(f.agent);
+  try {
+    const conversation = randomUUID(),
+      q = {
+        ...request(p.endpoint),
+        question: "Explain this node; don't look up local theory.",
+      };
+    const events = parsedLines(
+      await (
+        await h.post({ action: "start-turn", conversation, request: q })
+      ).text(),
+    );
+    const a = finish(events);
+    assert.equal(a.state, "complete", JSON.stringify(events));
+    assert.equal(f.reads, 1);
+    assert.equal(f.menus, 1);
+    assert.equal(a.budget?.reusedReads, 1);
+    assert.equal(p.bodies.length, 2);
+  } finally {
+    f.agent.close();
+    await close(h.server);
+    await close(p.provider);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

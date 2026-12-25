@@ -43,7 +43,7 @@ test("actual ACK must match the full target, not merely board or hand",()=>{
  fail(presentationAck,{...ack,target:{...target,combo:"AhQs"}});
 });
 test("recoverable terminal is bounded; cancel, revoke, stale, auth and unbudgeted synthesis cannot resume",()=>{
- const attempt={version:harnessVersion,conversation:u,turn:u,attempt:u,parentAttempt:null,state:"partial",failure:"provider-network-unknown-spend",authorizationScopeSha256:a,frozenIdentity:identity,viewRevision:u,coverage:{state:"partial",verified:[],missing:["PROVIDER_INCOMPLETE"]},budget:null,evidence:[],sideEffectIds:[],recovery:"explicit-continue"};
+ const attempt={version:harnessVersion,conversation:u,turn:u,attempt:u,parentAttempt:null,state:"partial",failure:"provider-network-unknown-spend",authorizationScopeSha256:a,frozenIdentity:identity,viewRevision:u,coverage:{state:"partial",verified:[b],missing:["PROVIDER_INCOMPLETE"]},budget:null,evidence:[{receiptSha256:b,operation:"node.inspect",identity,querySha256:a,read:"authenticated"}],sideEffectIds:[],recovery:"explicit-continue"};
  assert(turnAttempt.safeParse(attempt).success);
  fail(turnAttempt,{...attempt,failure:"cancelled"});fail(turnAttempt,{...attempt,failure:"revoked"});fail(turnAttempt,{...attempt,failure:"provider-auth"});fail(turnAttempt,{...attempt,failure:"stale-context"});
  fail(turnAttempt,{...attempt,failure:"provider-empty",recovery:"one-shot-synthesis"});

@@ -45,8 +45,9 @@ import { runAgent } from "./agent-engine.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
-import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool} from "./turn-recovery.ts";
+import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,sameImmutable} from "./turn-recovery.ts";
 import type { TurnAttempt } from "../../contracts/research-harness.ts";
+import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
 import {hash} from "../store.ts";
 
 export type LocalView = {
@@ -207,7 +208,8 @@ export function embeddedAgent(
     let card: Proposal | undefined;
     const refs: string[] = [];
     const trace = evidenceTrace(q.turn);
-    const knowledge = knowledgeContext(q.question, q);
+    const knowledgeRequest={...q,verifiedSolver:false};
+    const knowledge = knowledgeContext(q.question, knowledgeRequest);
     const charts = evidenceCards();
     const registry = presentationRegistry();
     if (q.config.profileId) {
@@ -446,6 +448,7 @@ export function embeddedAgent(
       }
     }
     check();
+    knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
     const localAnswer =
       first?.ok && current && initialRevision && !budget.reason()
         ? localFactAnswer(q, current, initialRevision)
@@ -753,6 +756,8 @@ export function embeddedAgent(
           "combo.inspect",
           "combo.contributions",
           "range.report",
+          "range.analyze",
+          "range.contrast",
           "chance.report",
           "range.preview",
           "solve.preview",
@@ -810,8 +815,14 @@ export function embeddedAgent(
       if(recorded&&lifecycle){
         lifecycle.setBudget(budget.receipt());
         const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision);
-        if(ref&&result.ok&&(String(name)==="range.analyze"||String(name)==="range.contrast"))
-          emit({type:"coach-evidence",turn:q.turn,ref,data:result.data});
+        if(result.ok&&(name==="range.analyze"||name==="range.contrast")){
+          const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref,data:result.data});
+          if(!event.success){
+            lifecycle.markFailure("stale-context");lifecycle.noteMissing("EVIDENCE_MISMATCH");lifecycle.markBlocked();
+            return {ok:false,code:"EVIDENCE_MISMATCH",message:"Range presentation evidence could not be bound to its actual receipt."};
+          }
+          emit(event.data);
+        }
         if(!result.ok&&["revoked","stale-context"].includes(failureForTool(result.code)))lifecycle.markBlocked();
         if(card&&(name==="solve.preview"||name==="constraint.preview"||name==="job.cancel"))lifecycle.markSideEffect(card.id);
       }
@@ -888,8 +899,14 @@ export function embeddedAgent(
           // A different node must be re-read, never reuse stale local data.
           const currentIdentity=evidenceIdentity(current,q.focus?.seat);
           const same=currentIdentity&&lifecycle.sameImmutable(currentIdentity,ref.identity);
+          const currentSource=(current as {node?:{assessment?:unknown;harnessSourceQuality?:string}}|null)?.node;
+          const cachedSource=cached?.ok?((cached.data as {node?:{assessment?:unknown};assessment?:unknown}).node??cached.data):undefined;
+          const assessment=(currentSource?.assessment??null) as {audited?:boolean;scoreSource?:string;targetMet?:boolean|null}|null;
+          const currentQuality=currentSource?.harnessSourceQuality??(assessment?.audited&&assessment.scoreSource!=="training"&&assessment.targetMet!=null?(assessment.targetMet?"met":"unmet"):"unknown");
+          const cachedProof=cached?.ok?(cached.data as {proof?:{sourceQuality?:string}}).proof:undefined;
+          const qualityMatches=cachedProof?currentQuality===cachedProof.sourceQuality:hash(currentSource?.assessment??null)===hash((cachedSource as {assessment?:unknown}|undefined)?.assessment??null);
           let result:ResearchReply;
-          if(cached?.ok&&same&&ref.identity.valueAvailability!=="fixed-policy-ready"&&hash(cached.data)===ref.receiptSha256){
+          if(cached?.ok&&same&&qualityMatches&&ref.identity.valueAvailability!=="fixed-policy-ready"&&hash(cached.data)===ref.receiptSha256){
             try{bindEvidence(name,e.input,cached.data);}catch{continue;}
             const raw=cached.data as Record<string,unknown>,proof=raw.proof;
             result=proof&&typeof proof==="object"?
@@ -899,7 +916,11 @@ export function embeddedAgent(
             lifecycle.setBudget(budget.receipt());
             const rebound=lifecycle.track(name,e.input,result,trace.snapshot().events.at(-1)?.receiptSha256,local.revision,"verified-reuse");
             if(!rebound)continue;
-            if(String(name)==="range.analyze"||String(name)==="range.contrast")emit({type:"coach-evidence",turn:q.turn,ref:rebound,data:result.data});
+            if(name==="range.analyze"||name==="range.contrast"){
+              const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref:rebound,data:result.data});
+              if(!event.success){lifecycle.markBlocked();throw Object.assign(Error("Recovered range evidence mismatch."),{code:"STALE_CONTEXT"});}
+              emit(event.data);
+            }
             budget.reused();
           }else{
             if(ref.identity.valueAvailability==="fixed-policy-ready"){
@@ -945,16 +966,24 @@ export function embeddedAgent(
         traceFactory,
         lifecycle,replayed,async(name,input,result)=>{
           check();
-          if(!lifecycle||!result.ok)return false;
+          if(!result.ok)return false;
           const prior=evidenceIdentity(result.data);
-          if(!prior)return false;
+          if(!prior||prior.valueAvailability==="fixed-policy-ready")return false;
           const fresh=await checkedCall("node.inspect",{studyId:prior.studyId,path:prior.path});
           check();
           if(!fresh.ok)return false;
           const identity=evidenceIdentity(fresh.data,prior.seat);
-          if(!identity||!lifecycle.sameImmutable(identity,prior))return false;
+          if(!identity||!sameImmutable(identity,prior))return false;
+          const data=result.data as {node?:{assessment?:unknown};assessment?:unknown;proof?:{sourceQuality?:string}};
+          const latest=fresh.data as {assessment?:unknown;harnessSourceQuality?:string};
+          if(!data.proof&&hash(data.node?.assessment??data.assessment??null)!==hash(latest.assessment??null))return false;
+          if(data.proof){
+            const assessment=latest.assessment as {audited?:boolean;scoreSource?:string;targetMet?:boolean|null}|undefined;
+            const quality=latest.harnessSourceQuality??(assessment?.audited&&assessment.scoreSource!=="training"&&assessment.targetMet!=null?(assessment.targetMet?"met":"unmet"):"unknown");
+            if(data.proof.sourceQuality!==quality)return false;
+          }
           try{bindEvidence(name,input,result.data);return true;}catch{return false;}
-        },
+        },check,
       );
       check();
       if(lifecycle&&q.focus){

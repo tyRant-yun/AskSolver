@@ -1,3 +1,4 @@
+import {dirname} from "node:path";
 import { theoryRepository } from "./theory.ts";
 import type { z } from "zod";
 import {
@@ -503,7 +504,7 @@ export function researchService(
       };
     }
   }
-  const agent = embeddedAgent(call, allowed, undefined, resolveProfile, traceFactory);
+  const agent = embeddedAgent(call, allowed, undefined, resolveProfile, traceFactory, knowledgeFile ? dirname(knowledgeFile) : undefined);
   return {
     access,
     context,
