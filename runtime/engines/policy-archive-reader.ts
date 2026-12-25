@@ -11,6 +11,8 @@ import {
 } from "../../contracts/solver/offline-study.ts";
 import { frozenPolicySource } from "../../contracts/solver/storage-target.ts";
 import { StudyReader, OfflineReaderDeadline } from "./offline-study-reader.ts";
+import {HybridReader,idleRoot} from "./policy-hybrid-reader.ts";
+import type {RootAction,RootState} from "../../contracts/solver/policy-evaluation.ts";
 
 const profile = "fixed-policy-lazy/1";
 const physicalMetaSchema = studyMeta
@@ -78,7 +80,7 @@ const windowMetaSchema=studyMeta.extend({
 }).refine(m=>m.mode===m.nodeLock.mode && m.provenance.referenceRoot.every((s,i)=>m.provenance.referencePath[i]===s));
 const metaSchema=z.union([physicalMetaSchema,windowMetaSchema]);
 const nodeSchema = studyNode.and(
-  z.object({ valueStatus: z.enum(["deferred", "ready"]) }),
+  z.object({ valueStatus: z.enum(["deferred", "equity-ready", "ready"]) }),
 );
 const rangeSchema = studyRange.extend({ node: nodeSchema });
 const metricSchema = rangeSchema.extend({
@@ -93,6 +95,7 @@ const metricSchema = rangeSchema.extend({
     })
     .strict(),
 });
+const equitySchema=rangeSchema.extend({evaluation:z.object({method:z.literal("fixed-reached-equity-native/1"),evaluatorSha256:studyDigest,archiveSha256:studyDigest,cacheHit:z.boolean(),estimatedBytes:z.number().int().positive()}).strict()});
 const chanceSchema = z.object({
   node: nodeSchema,
   cards: nodeSchema
@@ -106,7 +109,7 @@ const chanceSchema = z.object({
     .max(49),
 });
 
-export type PolicyHost = { python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number };
+export type PolicyHost = { python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number; evaluationProtocol?:"fixed-policy-hybrid/1" };
 type Entry = StudyReader["entry"];
 type Path = (string | number)[];
 type Metrics = z.infer<typeof metricSchema>;
@@ -168,6 +171,7 @@ function checkRange(
         row.strategyLossBb !== null)
     )
       invalid();
+    if(status==="equity-ready"&&(row.ev!==null||row.eqr!==null||row.actionEv!==null||row.bestEvBb!==null||row.actionLossBb!==null||row.strategyLossBb!==null||(live&&r.node.eq[seat]!==null&&row.eq===null)))invalid();
     if (
       status === "ready" &&
       live &&
@@ -180,6 +184,7 @@ function checkRange(
       invalid();
   }
   if (status === "deferred") deferred(r.node);
+  if(status==="equity-ready"&&([...r.node.ev,...r.node.eqr].some(v=>v!==null)||Object.values(r.classes).some(c=>c.ev!==null||c.eqr!==null)))invalid();
 }
 
 /** Explicit opt-in adapter for authenticated prototype archives.
@@ -192,6 +197,9 @@ export class PolicyArchiveReader {
   private originalStamp:string;
 
   private worker?: StudyReader;
+  private hybrid?:HybridReader;
+  private rootSnapshot?:RootState;
+  private hybridForeground=0;
   private idle?: ReturnType<typeof setTimeout>;
   private closed = false;
   private evaluator?: string;
@@ -348,9 +356,73 @@ export class PolicyArchiveReader {
   private async stopMetrics() {
     clearTimeout(this.idle);
     const worker = this.worker;
+    if(this.hybrid)this.rootSnapshot=this.hybrid.closeSnapshot();
+    this.hybrid=undefined;
     this.worker = undefined;
     if (owner === this) owner = undefined;
     await worker?.close();
+  }
+  supportsHybrid(){return !this.window&&this.host.evaluationProtocol==="fixed-policy-hybrid/1";}
+  private acquireHybrid():Promise<HybridReader>{
+    if(!this.supportsHybrid())return Promise.reject(Object.assign(Error("Fixed-policy hybrid capability unavailable"),{code:"POLICY_VALUE_UNAVAILABLE"}));
+    const acquire=metricTail.then(async()=>{
+      this.check();
+      if(owner&&owner!==this)await owner.stopMetrics();
+      clearTimeout(this.idle);
+      if(!this.worker?.available()||!this.hybrid){
+        await this.stopMetrics();
+        owner=this;
+        const worker=new StudyReader(this.host,this.entry,Math.min(this.host.metricDeadlineMs??120_000,30_000),"lazy-hybrid",this.host.metricBudgetBytes);
+        this.worker=worker;
+        try{
+          await worker.start();
+          this.check();
+          this.hybrid=new HybridReader(worker,this.entry.manifestSha256,this.host.metricDeadlineMs??120_000);
+        }catch(e){await this.stopMetrics();throw e;}
+      }
+      return this.hybrid;
+    });
+    metricTail=acquire.catch(()=>{});
+    return acquire;
+  }
+  private async hybridRange<T extends z.infer<typeof metricSchema>|z.infer<typeof equitySchema>>(
+    schema:z.ZodType<T>,path:Path,seat:0|1,lane:"values"|"equity",signal?:AbortSignal
+  ):Promise<T>{
+    this.check();signal?.throwIfAborted();
+    if(this.hybridForeground>=4||pendingGlobal>=8)throw Object.assign(Error("Fixed-policy evaluator busy"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
+    this.hybridForeground++;pendingGlobal++;
+    try{
+      const hybrid=await this.acquireHybrid();
+      const r=await hybrid.read(schema,[...path],seat,lane,signal);
+      exactPath(r.node,this.meta,path);checkRange(r,seat,lane==="equity"?"equity-ready":"ready");
+      this.check();
+      return r;
+    }catch(e){
+      if((e as {code?:string}).code==="POLICY_VALUE_IDENTITY")await this.stopMetrics();
+      if(e instanceof OfflineReaderDeadline)throw Object.assign(Error("Fixed-policy value deadline"),{code:"POLICY_VALUE_TIMEOUT"});
+      if(e instanceof Error&&/resource budget|retained caches exceed|memory cannot be sampled|streaming limit|frontier exceeds/i.test(e.message))throw Object.assign(Error("Fixed-policy value budget"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
+      throw e;
+    }finally{
+      this.hybridForeground--;pendingGlobal--;
+      if(!this.hybridForeground&&(!this.rootSnapshot||this.rootSnapshot.status==="idle")){
+        this.idle=setTimeout(()=>{if(!this.hybridForeground&&(!this.rootSnapshot||this.rootSnapshot.status==="idle"))void this.stopMetrics();},20_000);
+        this.idle.unref();
+      }
+    }
+  }
+  async equityRange(path:Path,seat:0|1,signal?:AbortSignal){
+    return this.hybridRange(equitySchema,path,seat,"equity",signal);
+  }
+  async rootEvaluation(action:RootAction):Promise<RootState>{
+    this.check();
+    if(this.hybrid&&!this.worker?.available())await this.stopMetrics();
+    if(action!=="start-root"&&!this.hybrid)return this.rootSnapshot??idleRoot(this.entry.manifestSha256);
+    const hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
+    clearTimeout(this.idle);
+    const next=await hybrid.rootCommand(action);
+    if(next.status!=="idle"||!this.rootSnapshot)this.rootSnapshot=next;
+    this.check();
+    return this.rootSnapshot;
   }
   async metricRange(
     path: Path,
@@ -359,6 +431,7 @@ export class PolicyArchiveReader {
   ): Promise<Metrics> {
     this.check();
     signal?.throwIfAborted();
+    if(this.supportsHybrid())return this.hybridRange(metricSchema,path,seat,"values",signal);
     const snapshot = [...path],
       key = JSON.stringify([snapshot, seat]);
     let item = this.pending.get(key);

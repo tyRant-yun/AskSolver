@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { PolicyArchiveReader, type PolicyHost } from "../engines/policy-archive-reader.ts";
+import type {RootAction} from "../../contracts/solver/policy-evaluation.ts";
 import { remainingStacksFromCommitments } from "../../contracts/solver/remaining-stacks.ts";
 import type { LedgerFacts } from "../../contracts/research-ledger.ts";
 import { projectLedgerFacts } from "./study-ledger.ts";
@@ -209,13 +210,13 @@ async function menu(
 export function validatedRowAvailability(
   row: StudyRow,
   actor: boolean,
-  width: number, deferred = false,
+  width: number, deferred: boolean|"equity-only" = false,
 ): OfflineTurnRow["availability"] {
   const live = row.jointMass > 0;
   if (
     (row.blocked && live) ||
     (live && !deferred && row.ev === null) ||
-    (deferred && (row.ev !== null || row.eq !== null || row.actionEv !== null)) ||
+    (deferred && (row.ev !== null || (deferred!=="equity-only"&&row.eq !== null) || row.actionEv !== null)) ||
     (actor &&
       live &&
       (row.strategy?.length !== width ||
@@ -235,7 +236,7 @@ function projectRow(
   row: StudyRow,
   total: number,
   actor: boolean,
-  width: number, deferred = false,
+  width: number, deferred: boolean|"equity-only" = false,
 ) {
   const availability = validatedRowAvailability(row, actor, width, deferred);
   const live = row.jointMass > 0;
@@ -702,6 +703,29 @@ export class OfflineStudies {
       evaluation:evaluated?.evaluation};
   }
 
+  async researchEquity(studyId:string,path:StudyNode["path"],seat:Seat,signal?:AbortSignal){
+    await this.loading;
+    const book=this.books.get("study-"+studyId);
+    if(this.closed||!this.allowed())throw fault("INFORMATION_RESTRICTED");
+    if(!book||!book.reader.available()||(book.recycleMarker&&existsSync(book.recycleMarker)))throw fault("UNKNOWN_BOARD");
+    if(!(book.reader instanceof PolicyArchiveReader)||!book.reader.supportsHybrid())throw fault("POLICY_EQUITY_UNAVAILABLE");
+    // Authenticate the physical node on the independent strategy lane before subscribing.
+    const known=await book.reader.node(path);assertNode(known,book.meta,path);
+    const result=await book.reader.equityRange(path,seat,signal).catch(e=>{if((e as {code?:string}).code==="POLICY_VALUE_UNAVAILABLE")throw fault("POLICY_EQUITY_UNAVAILABLE");throw e;});
+    assertNode(result.node,book.meta,path);
+    if(this.closed||!this.allowed()||!book.reader.available()||(book.recycleMarker&&existsSync(book.recycleMarker)))throw fault("INFORMATION_RESTRICTED");
+    return result;
+  }
+  async policyEvaluation(studyId:string,action:RootAction){
+    await this.loading;
+    const book=this.books.get("study-"+studyId);
+    if(this.closed||!this.allowed())throw fault("INFORMATION_RESTRICTED");
+    if(!book||!book.reader.available()||(book.recycleMarker&&existsSync(book.recycleMarker)))throw fault("UNKNOWN_BOARD");
+    if(!(book.reader instanceof PolicyArchiveReader)||!book.reader.supportsHybrid())throw fault("POLICY_VALUE_UNAVAILABLE");
+    const state=await book.reader.rootEvaluation(action);
+    if(this.closed||!this.allowed()||!book.reader.available()||(book.recycleMarker&&existsSync(book.recycleMarker)))throw fault("INFORMATION_RESTRICTED");
+    return state;
+  }
   async catalog() {
     await this.loading;
     if (!this.allowed() || this.closed) return { entries: [], skipped: 0 };
@@ -742,6 +766,7 @@ export class OfflineStudies {
     seat: Seat | null,
     combo: string | null = null,
     metricSignal?:AbortSignal,
+    equityOnly=false,
   ) {
     await this.loading;
     if (this.closed || !this.allowed()) throw fault("INFORMATION_RESTRICTED");
@@ -754,9 +779,9 @@ export class OfflineStudies {
     const player = seat ?? base.actor ?? 0;
     const reader=book.reader; const lazy=reader instanceof PolicyArchiveReader;
     const stored=reader instanceof StudyStream&&book.root.valueStatus==="stored-deferred";
-    if(metricSignal&&!lazy&&!stored)throw fault("INVALID_PATH");
+    if((metricSignal&&!lazy&&!stored)||(equityOnly&&!lazy))throw fault("INVALID_PATH");
     const evaluated = lazy && metricSignal
-      ? await reader.metricRange(base.path,player,metricSignal)
+      ? equityOnly?await reader.equityRange(base.path,player,metricSignal):await reader.metricRange(base.path,player,metricSignal)
       : undefined;
     const report = evaluated??(stored&&metricSignal?
       await reader.storedValue(studyRange,{op:"range",path:base.path,seat:player},metricSignal):
@@ -781,7 +806,7 @@ export class OfflineStudies {
         row,
         report.jointMass,
         player === node.actor,
-        node.actions.length, deferred,
+        node.actions.length, equityOnly?"equity-only":deferred,
       ),
     );
     const rows =
@@ -803,7 +828,7 @@ export class OfflineStudies {
         compactPosition: !!book.trial,
         lockReference: managedLockReference(book.meta,!!book.trial,node.board,!!book.policyLock,lazy?false:book.legacyLock??true),
         ...(lazy?{policyLayout:book.meta.sourceKind==="locked-river-window/1"?"policy-explicit-river-window/1" as const:"policy-lossless-1" as const}:{}),
-        ...(lazy?{valueStatus:deferred?"deferred" as const:"ready" as const,profile:"fixed-policy-lazy/1" as const,evaluation:evaluated?.evaluation}:
+        ...(lazy?{valueStatus:deferred?"deferred" as const:equityOnly?"equity-ready" as const:"ready" as const,profile:"fixed-policy-lazy/1" as const,evaluation:evaluated?.evaluation}:
           stored?{valueStatus:deferred?"stored-deferred" as const:"stored-ready" as const,profile:"stored-values/1" as const}:{}),
         gameId,
         contextId,

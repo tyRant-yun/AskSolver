@@ -98,7 +98,7 @@ export const studyNode = z
     potBb: mass,
     absoluteReach: fraction,
     frequencies,
-    valueStatus: z.enum(["stored-deferred", "deferred", "ready"]).optional(),
+    valueStatus: z.enum(["stored-deferred", "deferred", "equity-ready", "ready"]).optional(),
     ev: z.tuple([value, value]),
     eq: z.tuple([stats.eq, stats.eq]),
     eqr: z.tuple([value, value]),

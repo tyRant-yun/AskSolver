@@ -10,6 +10,7 @@ import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
 import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
+import {rootActions} from "../contracts/solver/policy-evaluation.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
@@ -405,6 +406,21 @@ export function startRuntime(
       }
       return;
     }
+    if(req.url==="/api/analysis/policy-evaluation"){
+      if(req.method!=="POST"||options.toolAllowlist||service.state.independent||req.headers["x-riverline-session"]!==token){
+        respond(403,{code:"INFORMATION_RESTRICTED"});return;
+      }
+      try{
+        const chunks:Buffer[]=[];let size=0;
+        for await(const chunk of req){size+=chunk.length;if(size>4096){respond(413,{code:"INVALID_REQUEST"});return;}chunks.push(chunk);}
+        const request=z.object({action:rootActions,studyId:z.string().regex(/^[a-f0-9]{64}$/)}).strict().parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        await attach("study-"+request.studyId);
+        if(service.state.independent){respond(403,{code:"INFORMATION_RESTRICTED"});return;}
+        const state=await studies.policyEvaluation(request.studyId,request.action);
+        respond(200,state);
+      }catch(e){respond(422,{code:(e as {code?:string}).code??"POLICY_VALUE_UNAVAILABLE"});}
+      return;
+    }
     if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn") {
       const q = new URL(req.url ?? "/", "http://localhost").searchParams;
       const source = pickOfflineSource(q);
@@ -448,12 +464,13 @@ export function startRuntime(
             const quality=cpu?.catalog.workbenchQuality(view.identity,view.study.gameId,view.study.rootPotBb,view.study.provenance);
             return {...view,quality:quality??{state:"unknown"}};
           };
-          if(q.get("values")==="1"){
+          if(q.get("values")==="1"&&q.get("equity")==="1"){respond(400,{code:"INVALID_PATH"});return;}
+          if(q.get("values")==="1"||q.get("equity")==="1"){
             const abort=new AbortController();
             const stop=()=>abort.abort();
             res.once("close",stop);
             try{
-              const result=await studies.view(key,q.get("path"),selectedSeat,q.get("combo"),abort.signal);
+              const result=await studies.view(key,q.get("path"),selectedSeat,q.get("combo"),abort.signal,q.get("equity")==="1");
               if(!res.destroyed)respond(200,projectQuality(result));
             }finally{res.removeListener("close",stop);}
           }else{
