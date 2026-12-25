@@ -1,4 +1,4 @@
-# Windows PowerShell 7. Compile real staging code with the fixture PUBLIC pin.
+﻿# Windows PowerShell 7. Compile real staging code with the fixture PUBLIC pin.
 # No signing key, credentials or customer data is exposed to the guest.
 [CmdletBinding()]
 param([Parameter(Mandatory)][string]$FixtureDirectory,
@@ -8,7 +8,7 @@ param([Parameter(Mandatory)][string]$FixtureDirectory,
 $ErrorActionPreference='Stop'
 $fixture=(Resolve-Path -LiteralPath $FixtureDirectory).Path
 $releases=(Resolve-Path -LiteralPath $ReleaseDirectory).Path
-$out=[IO.Path]::GetFullPath($EvidenceDirectory)
+$out=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($EvidenceDirectory)
 if(Test-Path -LiteralPath $out){throw 'Use a new evidence directory; never reuse PASS files'}
 $inputDir=Join-Path $out 'input'; $releaseDir=Join-Path $out 'baseline'; $results=Join-Path $out 'results'
 $null=New-Item -ItemType Directory -Path $inputDir,$releaseDir,$results
@@ -18,13 +18,16 @@ Copy-Item -LiteralPath (Join-Path $releases $cfg.baseOfflineExe) -Destination $r
 foreach($f in 'lifecycle.json','candidate.ticket','candidate.zip','sealed-test-launcher.exe'){
   Copy-Item -LiteralPath (Join-Path $fixture $f) -Destination $inputDir
 }
+if($cfg.formal){Copy-Item -LiteralPath (Join-Path $fixture 'candidate-standard.exe') -Destination $inputDir}
 $delta=Test-Path -LiteralPath (Join-Path $fixture 'candidate.delta.ticket')
 if($delta -ne (Test-Path -LiteralPath (Join-Path $fixture 'candidate.delta'))){throw 'Incomplete delta fixture'}
 if($delta){foreach($f in 'candidate.delta.ticket','candidate.delta'){Copy-Item -LiteralPath (Join-Path $fixture $f) -Destination $inputDir}}
 Copy-Item -LiteralPath "$PSScriptRoot\test-sealed-practice-guest.ps1" -Destination "$inputDir\guest.ps1"
 Copy-Item -LiteralPath "$PSScriptRoot\test-sealed-practice-click.mjs" -Destination $inputDir
+foreach($n in 'UpdateStore.cs','UpdateDelta.cs','test-sealed-practice-stage.cs'){Copy-Item -LiteralPath (Join-Path $PSScriptRoot $n) -Destination $inputDir}
+foreach($n in 'old-pin.cs','embedded-pin.cs'){Copy-Item -LiteralPath (Join-Path $fixture $n) -Destination $inputDir}
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /codepage:65001 /target:exe /reference:System.Web.Extensions.dll "/out:$inputDir\stage.exe" "$PSScriptRoot\UpdateStore.cs" "$PSScriptRoot\UpdateDelta.cs" "$fixture\old-pin.cs" "$fixture\embedded-pin.cs" "$PSScriptRoot\test-sealed-practice-stage.cs"
+& $csc /nologo /codepage:65001 /target:exe /reference:System.Web.Extensions.dll "/out:$inputDir\stage.exe" "$inputDir\UpdateStore.cs" "$inputDir\UpdateDelta.cs" "$inputDir\old-pin.cs" "$inputDir\embedded-pin.cs" "$inputDir\test-sealed-practice-stage.cs"
 if($LASTEXITCODE){throw 'Could not compile production stage against test public anchor'}
 # Compute pins before boot for traceability; the native stage independently verifies the ticket.
 $hashes=@(Get-ChildItem -LiteralPath $inputDir,$releaseDir -File | ForEach-Object {

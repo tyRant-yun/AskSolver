@@ -23,6 +23,7 @@ function Read-OldStudy {
  Require ($cat.url -match '^/solver/real\?reference=hu-v1&study=([a-z0-9-]+)$') 'starter missing'
  $r=Call-Product 'real_study_get' @{studyId=$Matches[1]} '/reference'
  Require ($r.input.view.solution.id -ceq $oldSolution) 'bundled old solved study identity changed'
+ if($case.formal){$script:current.study=@{id=$s.id;version=$s.version;board=$s.input.draft.board;solutionId=$r.input.view.solution.id}}
  Log "old user study $studyId and solved reference $oldSolution readable"
 }
 function Open-App([string]$exe,[string]$commit){
@@ -43,6 +44,7 @@ function Open-App([string]$exe,[string]$commit){
     $script:base=$Matches[1]
     $build=Invoke-RestMethod "$base/build.json" -TimeoutSec 5
     Require ($build.productCommit -eq $commit -and !$build.dirty) "unexpected installed source: $($build.productCommit)"
+    if($case.formal){$wantVersion=if($commit -ceq $case.baseCommit){$case.baseTag.Substring(1)}else{$case.targetTag.Substring(1)};Require ($build.productVersion -ceq $wantVersion) "installed version differs from signed tag";$script:current.build=@{commit=$build.productCommit;version=$build.productVersion;dirty=$build.dirty};$script:current.exeSha256=(Get-FileHash -LiteralPath $exe).Hash.ToLowerInvariant()}
     $script:desk=Get-Process 'AskSolver-Workbench','Riverline-CPU-Workbench' -ErrorAction SilentlyContinue|Where-Object MainWindowTitle -eq 'AskSolver'|Select-Object -First 1
     Require ($null -ne $desk) 'desktop window not found'
     $script:folder=Split-Path $desk.Path
@@ -60,12 +62,13 @@ function Close-App{
  Require ($desk.CloseMainWindow()) "native close was not accepted"
  Require ($launcher.WaitForExit(18000)) 'desktop did not close normally'
  Require ($launcher.ExitCode -eq 0) "launcher returned $($launcher.ExitCode)"
+ if($case.formal){$script:current.exitCode=$launcher.ExitCode}
  Log "normal close (exit=0)"
 }
-function Assert-Inventory([string]$folder) {
+function Assert-Inventory([string]$folder,[string]$point="unknown") {
  Add-Type -AssemblyName System.IO.Compression.FileSystem
  $zip=[IO.Compression.ZipFile]::OpenRead("$inputRoot\candidate.zip"); $set=New-Object 'System.Collections.Generic.HashSet[string]' ([StringComparer]::OrdinalIgnoreCase)
- $count=0; try {
+ $files=@{}; $count=0; try {
   $sha=[Security.Cryptography.SHA256]::Create()
   foreach($e in $zip.Entries){
    if(!$e.Name){continue}
@@ -74,17 +77,21 @@ function Assert-Inventory([string]$folder) {
    [void]$set.Add($f)
    Require (Test-Path -LiteralPath $f -PathType Leaf) "missing file $($e.FullName)"
    $stream=$e.Open(); try {$want=[BitConverter]::ToString($sha.ComputeHash($stream)).Replace('-','')}finally{$stream.Dispose()}
-   Require ((Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash -eq $want) "modified $($e.FullName)"
+    $actual=(Get-FileHash -LiteralPath $f -Algorithm SHA256).Hash
+   Require ($actual -eq $want) "modified $($e.FullName)"
+   $files[$e.FullName.Replace('\','/')]=$actual.ToLowerInvariant()
    $count++
   }
   $extra=@(Get-ChildItem -LiteralPath $folder -File -Recurse -Force|Where-Object {!$set.Contains($_.FullName)})
   Require ($extra.Count -eq 0) "unexpected file count $($extra.Count): $($extra.Name)"
+  if($case.formal){$script:current.inventory[$point]=@{files=$files;extras=@($extra.Name|Where-Object {$_})}}
   Log "payload inventory exact: files=$count extras=0 changed=0"
  }finally{$zip.Dispose()}
 }
-function Assert-Active {
+function Assert-Active([string]$point="unknown") {
  $st=Get-Content -LiteralPath $statePath -Raw|ConvertFrom-Json
  Require ($st.Highest -eq $targetSerial -and $st.Active -ceq $wire -and !$st.Pending -and !$st.Recovered -and !$st.Rollback) 'unexpected active state / recovery occurred'
+ if($case.formal){$script:current.state[$point]=$st}
  Log "signed candidate active: serial $targetSerial, no rollback or recovery"
 }
 try{
@@ -93,6 +100,7 @@ try{
  Require ($case.baseOfflineExe -cmatch '^AskSolver-[0-9]+\.[0-9]+\.[0-9]+-win-x64-offline\.exe$') 'bad fixture source'
  $baseTag=$case.baseCommit; $candidate=$case.targetCommit
  $script:targetSerial=$case.targetSerial
+ $script:current=@{};$phases=@()
  Require ([int]$targetSerial -gt 0) 'bad fixture serial'
  Open-App (Join-Path $src $case.baseOfflineExe) $baseTag
  $record=Call-Product 'real_study_save' @{name='sealed-lifecycle';input=@{draft=@{board='9c 6s 2d'}}}
@@ -104,7 +112,8 @@ try{
  $oldSolution=$original.input.view.solution.id
  Require ([bool]$oldSolution) 'baseline reference has no solution'
  Close-App
- if(Test-Path "$inputRoot\candidate.delta.ticket") {
+ if($case.formal){$old=@{id=$studyId;version=$record.version;board=$record.input.draft.board;solutionId=$oldSolution;build=$current.build;exeSha256=$current.exeSha256;exitCode=$current.exitCode}}
+ if($case.formal -or (Test-Path "$inputRoot\candidate.delta.ticket")) {
    Open-App "$inputRoot\sealed-test-launcher.exe" $baseTag
    Read-OldStudy; Close-App
  }
@@ -117,8 +126,9 @@ try{
  Require ($staged.Pending -ceq $wire -and $staged.Highest -eq $targetSerial) 'staging did not persist signed pending ticket'
  $transport=if(Test-Path "$inputRoot\candidate.delta.ticket"){'delta'}else{'full'}
  Log "production $transport UpdateStage.Apply authenticated and staged via offline fixture transport"
+ $script:current=@{phase="practice";state=@{};inventory=@{}}
  Open-App "$inputRoot\sealed-test-launcher.exe" $candidate
- Assert-Active; Assert-Inventory $folder
+ Assert-Active "open"; Assert-Inventory $folder "open"
  Read-OldStudy
  $hand=Call-Product 'game_create' @{players=2;botId='baseline-heuristic/1';positionMode='fixed';fixedPosition=0}
  Require ([bool]$hand.id -and !$hand.complete) 'practice hand not actionable'
@@ -127,15 +137,28 @@ try{
  foreach($line in $lines){Log $line}
  $settled=Call-Product 'game_get' @{handId=$hand.id}
  Require ($settled.id -eq $hand.id -and $settled.complete) 'practice action did not settle'
+ if($case.formal){$script:current.practice=@{beforeId=$hand.id;beforeComplete=$hand.complete;afterId=$settled.id;afterComplete=$settled.complete}}
  Log 'real product Practice creation, human fold and settlement'
  $firstFolder=$folder
- Close-App; Assert-Inventory $firstFolder; Assert-Active
+ Close-App; Assert-Inventory $firstFolder "closed"; Assert-Active "closed"
+ if($case.formal){$phases+=@($current)}
  foreach($i in 1,2){
+   $script:current=@{phase="restart-$i";state=@{};inventory=@{}}
    Open-App "$inputRoot\sealed-test-launcher.exe" $candidate
    Require ($folder -eq $firstFolder) 'original launcher selected another version'
-   Assert-Inventory $folder; Assert-Active; Read-OldStudy
-   Close-App; Assert-Inventory $firstFolder; Assert-Active
+   Assert-Inventory $folder "open"; Assert-Active "open"; Read-OldStudy
+   Close-App; Assert-Inventory $firstFolder "closed"; Assert-Active "closed"
+ if($case.formal){$phases+=@($current)}
    Log "cold restart $i complete"
+ }
+ if($case.formal){
+   $inputHashes=@{};foreach($n in @('candidate-standard.exe','candidate.zip','candidate.ticket','sealed-test-launcher.exe')){ $inputHashes[$n]=(Get-FileHash -LiteralPath (Join-Path $inputRoot $n)).Hash.ToLowerInvariant() }
+   if($transport -eq 'delta'){foreach($n in @('candidate.delta','candidate.delta.ticket')){$inputHashes[$n]=(Get-FileHash -LiteralPath (Join-Path $inputRoot $n)).Hash.ToLowerInvariant()}}
+   $report=@{schema=1;case=$case;guest=$env:USERNAME;transport=$transport;old=$old;pending=$staged;phases=$phases;inputHashes=$inputHashes}
+   $report|ConvertTo-Json -Depth 18 -Compress | Set-Content -LiteralPath "$out\observations.json" -Encoding UTF8
  }
  Set-Content -LiteralPath "$out\status.txt" -Value 'PASS'
 }catch{Log ("FAIL "+$_+" at "+$_.ScriptStackTrace);Set-Content -LiteralPath "$out\status.txt" -Value 'FAIL'}
+
+# Each formal transport starts in a fresh guest; shutdown only the disposable Sandbox.
+if($case.formal){& shutdown.exe /s /t 5 /f | Out-Null}

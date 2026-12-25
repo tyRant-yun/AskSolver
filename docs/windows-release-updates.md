@@ -54,11 +54,16 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 
 ```powershell
 # Include field evidence for affected product journeys (see docs/field-acceptance.md).
-node desktop/verify-product-publication.mjs $PublicPem $Sequence $OutputFolder $ReleaseTag $PreviousReleaseDir $PreviousTag $ReleaseHistory $FieldReceipt $StandardExe
+# Reuse the signed candidate; never sign again after the lifecycle observation. The prior
+# release directory must also contain its real published standard and offline EXEs.
+$Lifecycle = Join-Path $Evidence "signed-after-use"
+./desktop/test-release-lifecycle.ps1 -PublicPem $PublicPem -Sequence $Sequence -Assets $OutputFolder -Tag $ReleaseTag -PreviousReleaseDir $PreviousReleaseDir -PreviousTag $PreviousTag -History $ReleaseHistory -StandardExe $StandardExe -EvidenceDirectory $Lifecycle
+node desktop/verify-product-publication.mjs $PublicPem $Sequence $OutputFolder $ReleaseTag $PreviousReleaseDir $PreviousTag $ReleaseHistory $FieldReceipt $StandardExe $Lifecycle
 $Probe = Join-Path $env:TEMP ([Guid]::NewGuid().ToString())
 New-Item -ItemType Directory -Path $Probe | Out-Null
-gh release download $ReleaseTag --repo tyRant-yun/AskSolver --pattern 'Riverline-win-x64.*' --dir $Probe
-node desktop/update-release.mjs verify $PublicPem $Sequence $Probe $ReleaseTag $PreviousReleaseDir $PreviousTag $ReleaseHistory
+gh release download $ReleaseTag --repo tyRant-yun/AskSolver --pattern 'Riverline-win-x64.*' --pattern ('AskSolver-'+$ReleaseTag.Substring(1)+'-win-x64.exe') --dir $Probe
+$DraftExe = Join-Path $Probe ('AskSolver-'+$ReleaseTag.Substring(1)+'-win-x64.exe')
+node desktop/verify-product-publication.mjs $PublicPem $Sequence $Probe $ReleaseTag $PreviousReleaseDir $PreviousTag $ReleaseHistory $FieldReceipt $DraftExe $Lifecycle
 gh release view $ReleaseTag --repo tyRant-yun/AskSolver --json isDraft,assets
 ```
 
@@ -91,3 +96,9 @@ node desktop/update-release.mjs sign $PrivatePem $Sequence $OutputFolder $Releas
 ```powershell
 ./desktop/pack-compact-trial.ps1 -Stage $Stage -WebViewFiles $WebViewFiles -OutputFile $StandardExe -OfflineOutputFile $OfflineExe -UpdatePublicKey $PublicPem -UpdateSequence $Sequence
 ```
+
+### Required post-use lifecycle gate (stable signed channel)
+
+Signing creates an internal candidate; it never certifies actual user behavior. The public publication verifier requires the signed-after-use receipt even if this release changed only a minor field or documentation. The host independently verifies the official prior stable assets using release-history SHA-256, old and new standard launcher embedded ZIP / RSA public key / serial, the exact signed candidate ZIP and delta, and ZIP `dist/build.json` against clean candidate HEAD/version. It re-hashes every installed file observation against the ZIP, checks the real production updater's signed Pending/Active state (no rollback/recovery), the identity of the same prior saved study and solved reference, a rendered Practice action with server settlement, normal exit, and two subsequent ordered cold opens of the actual previous standard launcher. Both full and incremental paths must pass in separate fresh Sandboxes when a signed delta exists. Test pins or old receipts cannot stand in for the final production bytes. The final EXE is independently read for embedded payload identity; this gate uses the previous released EXE to exercise the upgrade and does not certify a fresh standalone installation of the new EXE.
+
+The Windows Sandbox is network disabled, uses only read-only mapped assets/public pin, and performs a real native stage with offline transport. It writes a trace, two screenshots and structured guest observations (including six per-file inventories). A host-generated receipt binds the exact asset and acceptance-script SHA-256 values and every trace's digest. The publication gate parses the observations again rather than trusting the PASS status alone. This is a reproducible local QA proof, not remote trusted-hardware attestation; the release owner must trust the execution host and keep original traces. It intentionally does not waive this gate for a missing/major/first-channel base: such a change needs a reviewed separate onboarding/migration acceptance protocol before it may be public. No signing secret, production user directory, remote API call or new solver calculation participates. `desktop/update-release.mjs verify` alone only verifies candidate asset cryptography and delta policy, and must not be used to authorize GitHub publication. Negative contract checks: `node --test desktop/test-release-lifecycle-gate.mjs`. Archive the lifecycle receipt, exact asset hashes, per-mode `host-files.json` and raw `results` subdirectories with release evidence; avoid archiving the duplicate Sandbox payloads after acceptance.
