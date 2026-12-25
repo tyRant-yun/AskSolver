@@ -1,0 +1,73 @@
+{
+  "schema": "asksolver-independent-range-oracle-input/1",
+  "status": "synthetic-controlled-math-not-a-solver-result",
+  "board": ["Ah", "Ks", "8s", "2h"],
+  "flop": ["Ah", "Ks", "8s"],
+  "identity": {
+    "studyId": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "manifestSha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "gameId": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "path": [0, 0, "2h"],
+    "sameBoardDifferentPath": [1, 1, "2h"],
+    "actor": 0,
+    "actions": ["check", "bet-to:660", "bet-to:1500"],
+    "potBb": "20"
+  },
+  "opponent": [
+    {"combo":"QsTd","reach":"3/10"},
+    {"combo":"Jh9c","reach":"1/5"},
+    {"combo":"KdQc","reach":"1/2"},
+    {"combo":"As5s","reach":"1/10"},
+    {"combo":"7h5d","reach":"2/5"},
+    {"combo":"4s9d","reach":"1/20"},
+    {"combo":"Tc9c","reach":"1/4"},
+    {"combo":"Ac2c","reach":"1/10"},
+    {"combo":"9s9h","reach":"1/5"},
+    {"combo":"QhTs","reach":"3/20"}
+  ],
+  "hero": [
+    {"combo":"QsJs","reach":"7/10","strategy":["3/5","1/5","1/5"],"actionEv":["-1","1","2"],"eq":"41/100","match":"QJ","valueInPartial":"ready"},
+    {"combo":"QhJh","reach":"7/20","strategy":["1/5","2/5","2/5"],"actionEv":["0","2","4"],"eq":"39/100","match":"QJ","valueInPartial":"deferred"},
+    {"combo":"JsTs","reach":"1/5","strategy":["7/10","1/5","1/10"],"actionEv":["1","0","-2"],"eq":"35/100","match":"JT","valueInPartial":"ready"},
+    {"combo":"JhTh","reach":"1/20","strategy":["1/5","3/10","1/2"],"actionEv":["-1","1","3"],"eq":"34/100","match":"JT","valueInPartial":"ready"},
+    {"combo":"7s6s","reach":"1/10","strategy":["1/3","1/3","1/3"],"actionEv":["-2","1","0"],"eq":"31/100","match":"76","valueInPartial":"deferred"},
+    {"combo":"7h6h","reach":"2/5","strategy":["1/2","1/4","1/4"],"actionEv":["-1","3","0"],"eq":"32/100","match":"76","valueInPartial":"ready"},
+    {"combo":"4s3s","reach":"1/100000","strategy":["0","0","1"],"actionEv":["-1","2","5"],"eq":"1/4","match":"43","valueInPartial":"ready"},
+    {"combo":"4h3h","reach":"1/5","strategy":["1/5","1/5","3/5"],"actionEv":["0","1","3"],"eq":"23/100","match":"43","valueInPartial":"absent"},
+    {"combo":"QhKh","reach":"3/20","strategy":["1/2","1/4","1/4"],"actionEv":["2","1","3"],"eq":"51/100","match":null,"valueInPartial":"ready"},
+    {"combo":"AsQs","reach":"1/25","strategy":["1/4","1/4","1/2"],"actionEv":["1","2","3"],"eq":"70/100","match":null,"valueInPartial":"ready"},
+    {"combo":"AcAd","reach":"1/10","strategy":["1/4","1/4","1/2"],"actionEv":["3","4","5"],"eq":"95/100","match":null,"valueInPartial":"ready"},
+    {"combo":"QhJs","reach":"1/10","strategy":["3/4","1/4","0"],"actionEv":["0","0","-2"],"eq":"15/100","match":null,"valueInPartial":"ready"},
+    {"combo":"QsTs","reach":"0","strategy":null,"actionEv":null,"eq":null,"match":null,"valueInPartial":"unreachable"}
+  ],
+  "excluded": [
+    {"combo":"AhQh","reason":"board-blocked"},
+    {"combo":"KsQs","reason":"board-blocked"},
+    {"combo":"6h5h","reason":"legal-but-not-in-source-range"}
+  ],
+  "incompleteVariantMissingExpectedCombo": "QhJh",
+  "zeroCompatibleFixture": {
+    "board":["Ah","Ks","8s","2h"],
+    "opponent":[{"combo":"AsKd","reach":"1"},{"combo":"AdQc","reach":"1/2"}],
+    "hero":[{"combo":"AsAd","reach":"2/5"},{"combo":"7h7d","reach":"1/2"}]
+  },
+  "drawCases": [
+    {"id":"FD-01","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"QsJs"},
+    {"id":"FD-02","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"QhJh"},
+    {"id":"FD-03","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"QhJs"},
+    {"id":"FD-04","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2s"],"combo":"QsJd"},
+    {"id":"FD-05","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2s"],"combo":"QsJs"},
+    {"id":"FD-06","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h","3h"],"combo":"QhJh"},
+    {"id":"FD-07","flop":["Ah","Kh","8h"],"current":["Ah","Kh","8h"],"combo":"QsJs"},
+    {"id":"FD-08","flop":["Ah","Kh","8h"],"current":["Ah","Kh","8h","2h"],"combo":"QsJs"},
+    {"id":"FD-09","flop":["Ah","Kh","8h"],"current":["Ah","Kh","8h","2c"],"combo":"QhJs"},
+    {"id":"FD-10","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"AhQh"},
+    {"id":"FD-11","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"QhKh"},
+    {"id":"FD-12","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"4h3h"},
+    {"id":"FD-13","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"QsTs"},
+    {"id":"FD-14","flop":["Ah","Ks","8s"],"current":["Ah","Ks","8s","2h"],"combo":"JsQs"},
+    {"id":"FD-15","flop":["Ah","Kh","8h"],"current":["Ah","Kh","8h","2h","3h"],"combo":"QdJs"},
+    {"id":"FD-16","flop":["6s","7h","8d"],"current":["6s","7h","8d","9c"],"combo":"AcKd"},
+    {"id":"FD-17","flop":["9h","6h","2d"],"current":["9h","6h","2d"],"combo":"8h7h"}
+  ]
+}
