@@ -11,6 +11,7 @@ import {
 import { Link, Outlet, useLocation } from "react-router-dom";
 import { ClientUpdateNotice } from "../modules/play/ClientUpdateNotice";
 import { ProductAppearanceToggle } from "./product-appearance";
+import { NoticeCenter } from "./NoticeCenter";
 
 const destinations = [
   ["study", "/solver/real"],
@@ -112,6 +113,7 @@ export function ProductShell() {
         <div className="product-header-appearance">
           <LanguageSelect />
           <ProductAppearanceToggle />
+          <NoticeCenter />
         </div>
       </header>
       <ClientUpdateNotice />

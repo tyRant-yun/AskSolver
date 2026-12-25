@@ -1,4 +1,7 @@
 import { desktopLocale, preferencePath } from "./desktop-locale.ts";
+import { noticeCenter, productionNoticeKeys, type NoticeOptions } from "./notices.ts";
+import { localNotice, noticePath, releaseVersion, type LocalNotice } from "../contracts/notices.ts";
+import productPackage from "../package.json";
 import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
@@ -33,6 +36,8 @@ export function startRuntime(
   options: {
     compact?:TrialPin;
     desktopUiCulture?: string;
+    /** Explicit dependency injection for isolated acceptance; not a launch flag or environment override. */
+    noticeOptions?: NoticeOptions;
     port?: number;
     directory?: string;
     workspaceId?: string;
@@ -73,6 +78,26 @@ export function startRuntime(
   const vault=profiles(directory);
   const research = options.toolAllowlist ? undefined :
     researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"));
+  const notices = !options.toolAllowlist && options.serve && (options.desktopUiCulture !== undefined || options.noticeOptions)
+    ? noticeCenter(directory, options.noticeOptions ?? {
+        version: productPackage.version.split("-")[0],
+        channel: releaseVersion.safeParse(productPackage.version).success ? "stable" : "preview",
+        platform: process.platform === "darwin" || process.platform === "linux" ? process.platform : "win32",
+        keys: productionNoticeKeys,
+      }) : undefined;
+  async function notificationJobs(): Promise<Omit<LocalNotice,"read">[]> {
+    if (service.state.independent) return [];
+    const terminal=localNotice.omit({read:true});
+    const solver=Object.values(service.state.real?.jobs??{}).sort((a,b)=>(b.events.at(-1)?.at??"").localeCompare(a.events.at(-1)?.at??""))
+      .flatMap(j=>{const parsed=terminal.safeParse({source:"solver",id:j.ref.id,status:j.status});return parsed.success?[parsed.data]:[];});
+    const agent=await research?.call("job.list",{},true);
+    const researchJobs=agent?.ok&&Array.isArray(agent.data)?agent.data.slice().reverse().flatMap(j=>{
+      const parsed=terminal.safeParse({source:"research",id:j.jobId,status:j.status});
+      return parsed.success?[parsed.data]:[];
+    }):[];
+    // Preserve each authoritative job domain; don't combine identities or expose private outputs.
+    return [...solver.slice(0,20),...researchJobs.slice(0,20)];
+  }
   const attach = async (key: string | null) => {
     if (!key || !cpu || await studies.hasArchive(key)) return;
     const entry = cpu.find(key);
@@ -218,6 +243,21 @@ export function startRuntime(
         code: "INFORMATION_RESTRICTED",
         message: "不允许此来源",
       });
+      return;
+    }
+    if (req.url === noticePath) {
+      if (!notices) { respond(404, {}); return; }
+      if(req.method!=="POST" || origin!==`http://${req.headers.host}` || req.headers["x-riverline-session"]!==token || service.state.independent) {
+        respond(403, {}); return;
+      }
+      try {
+        const chunks:Buffer[]=[]; let size=0;
+        for await(const chunk of req){size+=chunk.length;if(size>4096){respond(413,{});return;}chunks.push(chunk);}
+        const input:unknown=JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        const jobs=await notificationJobs();
+        if(service.state.independent){respond(403,{});return;}
+        respond(200,notices.command(input,jobs));
+      }catch{respond(400,{});}
       return;
     }
     if (req.url === preferencePath) {
@@ -655,7 +695,7 @@ export function startRuntime(
       });
     }
   });
-  server.once("close", () => {research?.access.close();cpu?.cancel();resident?.close()});
+  server.once("close", () => {notices?.close();research?.access.close();cpu?.cancel();resident?.close()});
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(projectEnv("PORT") ?? 5174),

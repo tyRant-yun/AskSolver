@@ -4,7 +4,7 @@ import { benchmarkLinks } from "./site/performance.mjs";
 import { slugs } from "./site/guides.mjs";
 import { studySlugs } from "./site/study-guides.mjs";
 import assert from "node:assert/strict";
-import { readFileSync, readdirSync, lstatSync } from "node:fs";
+import { readFileSync, readdirSync, lstatSync, existsSync } from "node:fs";
 import { join } from "node:path";
 import { execFileSync } from "node:child_process";
 import {
@@ -85,7 +85,11 @@ const mediaNames = [
 ];
 for (const name of mediaNames)
   assert(/^[a-z0-9.-]+\.(?:png|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
+const signedFeed = "notices/v1/feed.json";
+const includesFeed = existsSync(join("site",signedFeed));
+if(includesFeed)execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts",join("site",signedFeed),"--allow-expired-history"], {stdio:"inherit"});
 const allowed = new Set([
+  ...(includesFeed ? [signedFeed] : []),
   ".nojekyll",
   "index.html",
   "en/index.html",
@@ -111,6 +115,7 @@ function checkDirectory(dir = "") {
           "media",
           "en",
           "examples",
+          ...(includesFeed ? ["notices","notices/v1"] : []),
           ...slugs.flatMap((slug) => [slug.slice(0, -1), "en/" + slug.slice(0, -1)]),
         ].includes(path),
         path,

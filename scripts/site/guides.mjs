@@ -3,13 +3,23 @@ import { performanceGuide } from "./performance.mjs";
 import { studySlugs, studyGuide } from "./study-guides.mjs";
 import { agentSetup, base, repo, release as r, showcase } from "./content.mjs";
 
-export const slugs = ["windows/", "quick-start/", "performance/", ...studySlugs];
+export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs];
 const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 
 export function guide(slug, en) {
   const t = (zh, us) => (en ? us : zh);
-  const perf = slug === "performance/" ? performanceGuide(t, link) : studyGuide(slug, t, link);
+  const known = slug === "known-issues/";
+  const perf = known ? {
+    heading: t("已知问题与恢复指引","Known issues and recovery"),
+    title: t("AskSolver 已知问题及安全恢复","AskSolver known issues and safe recovery"),
+    desc: t("查看 AskSolver 的版本问题及保护本地研究文件的恢复指引。","Find release issue reporting and safe local study recovery guidance for AskSolver."),
+    aside: `<h2>${t("官方入口","Official sources")}</h2><p>${link("../windows/",t("Windows 安装与更新指南","Windows installation and updates"))}</p><p>${link(repo+"/releases",t("正式版本","Stable releases"))}</p><p>${link(repo+"/issues","GitHub Issues")}</p>`,
+    steps: [
+      [t("应用无法更新或启动到预期版本","Update or startup issues"),t("保留原有研究文件和安装包，先检查产品显示的实际版本。不要删除本地研究库、手工修改更新状态或关闭签名校验。","Keep your studies and installers. First check the version actually running. Do not delete the study library, hand-edit update state, or disable signature checks.")],
+      [t("报告问题","Report an issue"),t("在 GitHub 记录实际版本、复现步骤和错误信息。确认截图与日志中没有 API 密钥或私人研究数据再上传。旧客户端不一定支持独立公告，本页可通过浏览器直接访问。","Report the actual version, reproduction steps and error in GitHub Issues. Remove API keys and private study data before attaching logs or screenshots. Older clients may not support independent announcements; this page remains directly accessible in a browser.")]
+    ],
+  } : slug === "performance/" ? performanceGuide(t, link) : studyGuide(slug, t, link);
   const setup = slug === "windows/";
   const root = en ? "../../" : "../";
   const home = base + (en ? "en/" : "");

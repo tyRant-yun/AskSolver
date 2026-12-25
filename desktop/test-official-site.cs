@@ -5,7 +5,7 @@ internal static class OfficialSiteTest {
     public static int Main() {
         int launches=0;
         Action<string> open=url=>{
-            if(url!=IndependentCpuDesktop.OfficialSite && url!=IndependentCpuDesktop.OfficialSiteEnglish) throw new Exception("Unexpected destination.");
+            if(url!=IndependentCpuDesktop.OfficialSite && url!=IndependentCpuDesktop.OfficialSiteEnglish && url!=IndependentCpuDesktop.KnownIssues && url!=IndependentCpuDesktop.KnownIssuesEnglish) throw new Exception("Unexpected destination.");
             launches++;
         };
         IndependentCpuDesktop.OpenOfficialSite(true,true,"https://tyrant-yun.github.io/AskSolver/",open);
@@ -23,8 +23,15 @@ internal static class OfficialSiteTest {
         string zh=IndependentCpuDesktop.OfficialSiteOpenFailureText(IndependentCpuDesktop.OfficialSite);
         if(!en.StartsWith("Could not") || !en.Contains(IndependentCpuDesktop.OfficialSiteEnglish) ||
            !zh.StartsWith("无法") || !zh.Contains(IndependentCpuDesktop.OfficialSite)) throw new Exception("Unusable localized fallback.");
-        if(launches!=2) throw new Exception("Expected exactly two external handoffs.");
-        Console.WriteLine("PASS: official-site dispatcher, 8 popup cases , fixed locale intents and localized fallback; no actual launch");
+        IndependentCpuDesktop.OpenOfficialSite(true,true,IndependentCpuDesktop.KnownIssues,open);
+        IndependentCpuDesktop.OpenOfficialSite(true,true,IndependentCpuDesktop.KnownIssuesEnglish,open);
+        IndependentCpuDesktop.OpenOfficialSite(true,true,IndependentCpuDesktop.KnownIssuesEnglish+"?x=1",open);
+        IndependentCpuDesktop.OpenOfficialSite(true,false,IndependentCpuDesktop.KnownIssues,open);
+        if(IndependentCpuDesktop.OfficialSiteIntent("asksolver-known-issues:zh-CN")!=IndependentCpuDesktop.KnownIssues ||
+          IndependentCpuDesktop.OfficialSiteIntent("asksolver-known-issues:en")!=IndependentCpuDesktop.KnownIssuesEnglish ||
+          IndependentCpuDesktop.OfficialSiteIntent("asksolver-known-issues:https://example.com")!=null) throw new Exception("Unexpected known issues intent.");
+        if(launches!=4) throw new Exception("Expected exactly four external handoffs.");
+        Console.WriteLine("PASS: official-site and known-issues dispatcher, exact popup allowlist, fixed locale intents and localized fallback; no actual launch");
         return 0;
     }
 }

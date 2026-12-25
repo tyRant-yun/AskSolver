@@ -160,15 +160,21 @@ internal sealed class IndependentCpuDesktop : Form {
     // is finite and shares the exact locale allowlist with the legacy popup route.
     internal const string OfficialSite="https://tyrant-yun.github.io/AskSolver/";
     internal const string OfficialSiteEnglish="https://tyrant-yun.github.io/AskSolver/en/";
+    internal const string KnownIssues=OfficialSite+"known-issues/";
+    internal const string KnownIssuesEnglish=OfficialSiteEnglish+"known-issues/";
     internal static bool OpenOfficialSite(bool local,bool userGesture,string requested,Action<string> launch) {
         if(!local || !userGesture) return false;
         if(String.Equals(requested,OfficialSite,StringComparison.Ordinal)) {launch(OfficialSite);return true;}
         if(String.Equals(requested,OfficialSiteEnglish,StringComparison.Ordinal)) {launch(OfficialSiteEnglish);return true;}
+        if(String.Equals(requested,KnownIssues,StringComparison.Ordinal)) {launch(KnownIssues);return true;}
+        if(String.Equals(requested,KnownIssuesEnglish,StringComparison.Ordinal)) {launch(KnownIssuesEnglish);return true;}
         return false;
     }
     internal static string OfficialSiteIntent(string message) {
         if(message=="asksolver-official-site:zh-CN") return OfficialSite;
         if(message=="asksolver-official-site:en") return OfficialSiteEnglish;
+        if(message=="asksolver-known-issues:zh-CN") return KnownIssues;
+        if(message=="asksolver-known-issues:en") return KnownIssuesEnglish;
         return null;
     }
     internal static async Task AttachOfficialSite(CoreWebView2 core,Func<string,bool> isLocal,Func<bool> stopping,Action<string> launch) {
@@ -185,10 +191,10 @@ internal sealed class IndependentCpuDesktop : Form {
             var site=OfficialSiteIntent(message);
             if(site!=null) launch(site);
         };
-        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.asksolverOfficialSiteBridge=true;");
+        await core.AddScriptToExecuteOnDocumentCreatedAsync("window.asksolverOfficialSiteBridge=true;window.asksolverKnownIssuesBridge=true;");
     }
     internal static string OfficialSiteOpenFailureText(string url) {
-        return url==OfficialSiteEnglish
+        return url==OfficialSiteEnglish || url==KnownIssuesEnglish
             ? "Could not open your default browser. Open this address manually:\n"+url+"\nPress Ctrl+C to copy this message."
             : "无法打开默认浏览器。请在浏览器中访问：\n"+url+"\n可按 Ctrl+C 复制本提示。";
     }
