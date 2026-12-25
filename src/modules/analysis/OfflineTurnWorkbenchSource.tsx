@@ -17,7 +17,6 @@ import type {
   OfflineTurnView,
 } from "../../../contracts/solver/offline-turn-source";
 import { ArchiveSource } from "./archive-source";
-import { ArchiveQualityNotice } from "./ArchiveQualityNotice";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
 import {
@@ -524,9 +523,6 @@ export function OfflineTurnWorkbenchSource({
             )}
         </ArchiveSource>
       </div>
-      {!state.error && view?.nonterminalEv === "ARCHIVED" && (
-        <ArchiveQualityNotice quality={view.quality} />
-      )}
       <div className="study-postflop">
         <div className={s.layout + " " + s.wide}>
           <section className={s.content + " study-content"}>

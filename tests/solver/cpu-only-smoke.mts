@@ -280,6 +280,7 @@ try {
         page.on("pageerror", (e) => errors.push(e.message));
         await page.goto(base + node.route);
         const notice = page.locator(".rl-archive-quality");
+        const badge=page.locator(".rl-quality-badge");
         await page
           .locator(".hu-research-workbench")
           .waitFor({ timeout: 60000 });
@@ -292,6 +293,10 @@ try {
           (l) => document.documentElement.lang === l,
           locale,
         );
+        await badge.waitFor({ timeout: 20000 });
+        assert.equal(await badge.getAttribute("data-quality"),"unmet");
+        assert.equal(await notice.count(),0);
+        await badge.click();
         await notice.waitFor({ timeout: 20000 });
         assert.equal(await notice.getAttribute("data-quality"), "unmet");
         const label = await notice.innerText();
