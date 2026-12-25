@@ -15,6 +15,7 @@ import { specifiedTarget } from "./action-coach-coverage.ts";
 import { lineAttributionIntent } from "./line-attribution.ts";
 import { evidenceIdentity, sameImmutable } from "./turn-recovery.ts";
 import { matrixQuerySha } from "./range-matrix.ts";
+import { comboHand } from "../../src/modules/analysis/workbench-data.ts";
 const same = (a: unknown, b: unknown) =>
   JSON.stringify(a) === JSON.stringify(b);
 const pair = (s: string) => s.match(/../g)?.sort().join("");
@@ -189,6 +190,45 @@ export function currentNumericPlan(q: Question, raw: unknown) {
 }
 export type NumericPlan = NonNullable<ReturnType<typeof currentNumericPlan>>;
 export type NumericProof = { code?: string; data?: unknown };
+// A renderer confirmation concerns what is actually being shown, not a prior
+// numeric proof. An unselected matrix may illustrate the same parent; an
+// explicitly different combo or seat must not be described as the current one.
+export function sameDisplayedNumericScope(
+  identity: {
+    studyId: string;
+    path: readonly (number | string)[];
+    seat: 0 | 1;
+  },
+  target:
+    | { kind: "combo"; combo: string }
+    | { kind: "hand"; hand: string }
+    | { kind: "range" },
+  displayed: unknown,
+) {
+  const actual = z
+    .object({
+      studyId: z.string(),
+      path: z.array(z.union([z.number(), z.string()])),
+      seat: z.union([z.literal(0), z.literal(1)]),
+      combo: z
+        .string()
+        .regex(/^(?:[2-9TJQKA][cdhs]){2}$/)
+        .optional(),
+    })
+    .safeParse(displayed);
+  if (
+    !actual.success ||
+    actual.data.studyId !== identity.studyId ||
+    actual.data.seat !== identity.seat ||
+    !same(actual.data.path, identity.path)
+  )
+    return false;
+  if (!actual.data.combo || target.kind === "range") return true;
+  return target.kind === "combo"
+    ? pair(actual.data.combo) === pair(target.combo)
+    : comboHand(actual.data.combo) === target.hand;
+}
+
 const finite = (v: unknown) => typeof v === "number" && Number.isFinite(v);
 export function numericProof(
   plan: NumericPlan,

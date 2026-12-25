@@ -100,8 +100,11 @@ export function researchService(
         return knowledge.lookup(parse(tool).topic);
       case "theory.search":
         return knowledge.search(parse(tool));
-      case "capabilities.get":
+      case "capabilities.get": {
         parse(tool);
+        const activeStudy=local?.focus?.studyId;
+        const sourceAuthorized=activeStudy===undefined||!!cpu?.find(activeStudy)||await studies.hasArchive("study-"+activeStudy);
+        const equityReady=sourceAuthorized&&await fixedEquityCapability(studies,activeStudy);
         return {
           version: researchVersion,
           permissions: compute ? "compute" : "read",
@@ -128,7 +131,7 @@ export function researchService(
                 }
               : null,
           operations: [
-            ...[...readOperations].filter(op=>op!=="range.equity"||fixedEquityCapability(studies)),
+            ...[...readOperations].filter(op=>op!=="range.equity"||equityReady),
             ...(compute && locks ? ["job.get", "job.list", "job.cancel"] : []),
             ...(compute && locks && solveStreets().length ? ["solve.preview", "solve.submit"] : []),
             ...(compute && locks && lockReady() ? ["constraint.preview", "experiment.submit"] : []),
@@ -142,7 +145,7 @@ export function researchService(
               }
             : null,
           ...(!lockReady()?{lockUnavailableReason:newNodeLockUnavailable}:{}),
-          fixedPolicyEquity:{available:fixedEquityCapability(studies),method:"fixed-reached-equity-native/1",separateFromEv:true},
+          fixedPolicyEquity:{available:equityReady,method:"fixed-reached-equity-native/1",separateFromEv:true},
 
           rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
@@ -154,6 +157,7 @@ export function researchService(
             deltaPp: "percentage points",
           },
         };
+      }
       case "study.list": {
         const q = parse(tool);
         return read.list(q.offset, q.limit);
@@ -367,19 +371,22 @@ export function researchService(
       }
       case "range.equity": {
         const q=parse(tool),focus=local?.focus,revision=local?.revision;
-        const guard=()=>{if(!allowed())throw problem("INFORMATION_RESTRICTED","Equity access revoked.");local?.guardRead?.();if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node.");};
+        const guard=()=>{if(!allowed())throw problem("INFORMATION_RESTRICTED","Equity access revoked.");local?.guardRead?.();if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||focus.seat!==q.seat||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node and seat.");};
         guard();return equityEvidence(q,studies,read.inspect,guard,local?.signal);
       }
-      case "range.lineage":
+      case "range.lineage": {
+        const query=parse(tool);
+        const equityReady=query.includeValues===true&&await fixedEquityCapability(studies,query.studyId);
         return rangeLineage(
-          parse(tool), read.inspect,
+          query, read.inspect,
           () => {
             if (!allowed()) throw problem("INFORMATION_RESTRICTED", "研究权限已关闭");
             local?.guardRead?.();
           },
           Date.now, local?.admitRead, local?.signal,
-          fixedEquityCapability(studies)?(base,target,signal,guard)=>readReachedEquity(studies,base,target,signal,guard):undefined,
+          equityReady?(base,target,signal,guard)=>readReachedEquity(studies,base,target,signal,guard):undefined,
         );
+      }
       case "range.analyze":
       case "range.contrast": {
         const guard=()=>{

@@ -26,6 +26,7 @@ import type { observations } from "./observe.ts";
 // equity capability, evaluator pin and isolated reader lane are verified.
 // No optional implementation is inferred from availability of metric-range.
 export type FixedEquityProvider = {
+  hasFixedPolicyEquity(studyId?: string): Promise<boolean>;
   researchEquity(
     studyId: string,
     path: StudyNode["path"],
@@ -57,10 +58,15 @@ const sourceRow = (r: StudyRow) => [
   r.jointMass,
   r.strategy,
 ];
-export function fixedEquityCapability(studies: OfflineStudies) {
+export async function fixedEquityCapability(
+  studies: OfflineStudies,
+  studyId?: string,
+) {
+  const host = studies as Partial<FixedEquityProvider>;
   return (
-    typeof (studies as Partial<FixedEquityProvider>).researchEquity ===
-    "function"
+    typeof host.researchEquity === "function" &&
+    typeof host.hasFixedPolicyEquity === "function" &&
+    (await host.hasFixedPolicyEquity(studyId)) === true
   );
 }
 export function verifyReachedEquity(
@@ -160,11 +166,13 @@ export async function readReachedEquity(
   guard();
   signal?.throwIfAborted();
   const reader = (studies as Partial<FixedEquityProvider>).researchEquity;
-  if (!reader)
+  if (!reader || !(await fixedEquityCapability(studies, target.studyId)))
     throw problem(
       "POLICY_EQUITY_UNAVAILABLE",
       "Dedicated reached-equity evaluator is not available; no EV subtree calculation was started.",
     );
+  guard();
+  signal?.throwIfAborted();
   const raw = await reader.call(
     studies,
     target.studyId,
@@ -190,7 +198,9 @@ export async function equityEvidence(
   signal?: AbortSignal,
 ): Promise<EquityResult> {
   const q = equityQuery.parse(query);
-  if (!fixedEquityCapability(studies))
+  guard();
+  signal?.throwIfAborted();
+  if (!(await fixedEquityCapability(studies, q.studyId)))
     throw problem(
       "POLICY_EQUITY_UNAVAILABLE",
       "Dedicated reached-equity evaluator is not available; no EV subtree calculation was started.",

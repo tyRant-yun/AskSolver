@@ -703,6 +703,14 @@ export class OfflineStudies {
       evaluation:evaluated?.evaluation};
   }
 
+  // Capability discovery is scoped to a currently available complete physical
+  // policy archive and verified hybrid host, not mere method availability.
+  async hasFixedPolicyEquity(studyId?:string):Promise<boolean>{
+    await this.loading;
+    if(this.closed||!this.allowed())return false;
+    const valid=(book:Book|undefined)=>!!book&&book.reader.available()&&!(book.recycleMarker&&existsSync(book.recycleMarker))&&book.reader instanceof PolicyArchiveReader&&book.reader.supportsHybrid();
+    return studyId===undefined?[...this.books.values()].some(book=>!book.trial&&valid(book)):valid(this.books.get("study-"+studyId));
+  }
   async researchEquity(studyId:string,path:StudyNode["path"],seat:Seat,signal?:AbortSignal){
     await this.loading;
     const book=this.books.get("study-"+studyId);

@@ -61,6 +61,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/agent-numeric-display-scope.test.ts":
+      "display scope distinguishes path, seat and an explicit physical hand while allowing a matrix for the same parent",
     "tests/solver/range-lineage.test.ts":
       "explicitly zero own decision, zero compatible opponent, and unknown omitted row stay distinct",
     "tests/solver/agent-dev-trace.test.ts":

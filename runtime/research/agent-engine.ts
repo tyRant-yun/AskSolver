@@ -30,7 +30,7 @@ import {actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./acti
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
-import {currentNumericPlan,explicitCurrentNumeric,numericProof,numericGapText,type NumericProof} from "./numeric-coach.ts";
+import {currentNumericPlan,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
@@ -482,9 +482,10 @@ export async function runAgent(
   }
   const responseNeed=actionCoachNeed(q,evidence);
   const responseProofs=new Map<string,string|undefined>();
-  let responseAttempted=false,responseReminded=false,responseMismatch=false;
+  let responseAttempted=false,responseReminded=false,responseMismatch=false,responseMoved=false;
   const responseMissing=():string[]=>{
     if(!responseNeed)return [];
+    if(responseMoved)return ["ACTION_RESPONSE_DISPLAY_SCOPE_CHANGED"];
     if(!responseNeed.actions.length)return ["ACTION_RESPONSE_NO_LEGAL_BET"];
     const missing=responseNeed.actions.map(a=>responseProofs.has(a)?responseProofs.get(a):"ACTION_RESPONSE_MISSING");
     if(!responseNeed.all&&missing.some(x=>x===undefined))return [];
@@ -1119,14 +1120,18 @@ export async function runAgent(
             shownKey = shown.success ? identity(shown.data.evidence) : "";
             shownPanel = shown.success ? shown.data.panel : "";
             if(compactResponse&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==q.focus?.studyId||JSON.stringify(at.data.path)!==JSON.stringify(q.focus?.path))catalog.expand();}
-            if(numericPlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==numericPlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(numericPlan.identity.path))numericMoved=true;}
+            if(numericPlan&&shown.success&&!sameDisplayedNumericScope(numericPlan.identity,numericPlan.target,shown.data.evidence))numericMoved=true;
+            if(responseNeed&&shown.success&&!sameDisplayedNumericScope(responseNeed.identity,responseNeed.target,shown.data.evidence))responseMoved=true;
             if(linePlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==linePlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(linePlan.identity.path))lineMoved=true;}
           }
         }
         activeToolEnd?.(result.ok ? "ok" : "error");
         activeToolEnd = undefined;
         const projection=projectResult(result);
-        const projected=projection.data;
+        let projected=projection.data;
+        if(result.ok&&primary==="view.show"&&(numericMoved||responseMoved||lineMoved)){
+          projected={...(projected as Record<string,unknown>),currentEvidenceScope:{priorNumericInvalidated:numericMoved,priorActionResponseInvalidated:responseMoved,priorLineageInvalidated:lineMoved,note:"The verified prior evidence refers to a different displayed physical target. It cannot establish the currently shown node/hand."}};
+        }
         if(responseNeed&&primary==="action.response"&&(result.ok||result.code!=="TOOL_CATALOG_EXPANDED")){
           responseAttempted=true;
           try{const input=operations["action.response"].parse(JSON.parse(call.function.arguments));const check=checkActionCoachReceipt(responseNeed,input,result,projection.complete);if(check.matches){if(!responseProofs.has(input.action)||!check.code)responseProofs.set(input.action,check.code);}else responseMismatch=true;}catch{responseMismatch=true;}
