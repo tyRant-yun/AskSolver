@@ -1052,7 +1052,9 @@ export function embeddedAgent(
         (operation, started, denied) => {
           if (!trace.record(operation, started, denied, []))
             budget.traceOmitted();
-          lifecycle?.noteMissing(denied.code);
+          // Discovery negotiation is recorded as a non-executed call, not a
+          // permanent evidence gap. Actual requested proof still gates coverage.
+          if(denied.code!=="TOOL_CATALOG_EXPANDED") lifecycle?.noteMissing(denied.code);
         },
         activity,
         (text) =>

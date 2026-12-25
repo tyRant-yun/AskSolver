@@ -259,6 +259,7 @@ const eventFields: Record<string, readonly string[]> = {
     "outputTokens",
     "timeoutMs",
     "includedToolReplies",
+    "wireBytes",
   ],
   "provider-response": [
     "round",
@@ -391,6 +392,17 @@ function projectEvent(
           },
         ),
       );
+    } else if (key === "wireBytes" && input && typeof input === "object") {
+      // Fixed, numeric-only byte bins from actual serialized request. Never
+      // permit the arbitrary extra properties of a future trace caller.
+      result[key]=Object.fromEntries([
+        "totalBytes","toolSchemas","toolDescriptions","toolMetadata","systemMessages",
+        "visibleHistory","currentEvidence","localKnowledge","prefetchedEvidence",
+        "recoveredEvidence","currentQuestion","toolReplies","continuation","remainder",
+      ].flatMap(k=>{
+        const n=(input as Record<string,unknown>)[k];
+        return typeof n==="number"&&Number.isSafeInteger(n)&&n>=0?[[k,n]]:[];
+      }));
     } else if (key === "includedToolReplies" && Array.isArray(input)) {
       result[key] = input.slice(0, 256).flatMap((item) =>
         item && typeof item === "object" && typeof item.callId === "string"

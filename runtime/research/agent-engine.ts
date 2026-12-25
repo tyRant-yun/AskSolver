@@ -26,7 +26,8 @@ import { presentationInstructions } from "./agent-presentation.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import { lineagePrefetch } from "./range-lineage.ts";
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
-import {coachInstructions} from "./coach-instructions.ts";
+import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
+import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
@@ -286,6 +287,13 @@ export async function runAgent(
   const effectiveConfig = budget.config;
   const projectionBudget=contextProjectionBudget({maxProviderInputBytes:320000,maxTurnProviderInputBytes:2*1024*1024});
   const project=(data:unknown)=>projectionBudget.project(data).data;
+  // Native deferred schemas differ by provider. Only DeepSeek Chat is
+  // enabled here, via its documented replacement tool array on each request.
+  // Recovery and job review preserve their existing authorization scopes.
+  const catalog=createCoachWireCatalog(q,evidence,tools,
+    effectiveConfig.provider!=="deepseek"||!!q.resultJobId||!!lifecycle?.recovery);
+  const coachGuidance=researchSubject.kind==="resolved"
+    ?coachEvidenceGuidance({kind:researchSubject.metric.kind,source:"current"}):undefined;
   const knowledge = knowledgeContext(q.question, {
     ...q,
     verifiedSolver:!!evidenceIdentity(evidence),
@@ -513,8 +521,10 @@ export async function runAgent(
         question: q.question,
         selection: q.selection,
         ...(intentPayload?{researchIntent:intentPayload}:{}),
+        ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
+        ...(catalog.notice?{toolCatalog:catalog.notice}:{}),
         ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-        evidence: project(evidence),
+        evidence: catalog.mode==="verified-group-coach"?compactCoachView(project(evidence)):project(evidence),
         ...(prefetched ? { prefetchedComparison: prefetched } : {}),
         localTheory: knowledge.payload(),
         ...(knowledge.optedOut
@@ -537,6 +547,7 @@ export async function runAgent(
           // fact. Recovery must not lose it when dropping broken provider turns.
           priorUserQuestions:priorUserContext(q),
           ...(intentPayload?{researchIntent:intentPayload}:{}),
+          ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
           ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
           verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:lifecycle.missing,
           localTheory:knowledge.payload(),
@@ -563,13 +574,20 @@ export async function runAgent(
       const policy = budget.begin(budget.synthesis);
       if (!policy) return budget.fallback(limit ?? "time-limit");
       let body: string;
+      // Freeze the outbound schema set and omissions for this entire reply,
+      // not the mutable future catalog. Mid-batch discovery cannot authorize a
+      // call that was absent from the request.
+      const offered=q.resultJobId||recoverySynthesis?undefined:
+        lifecycle?.recovery?tools.filter(t=>{const op=names.get(t.function.name);return !!op&&readOperations.has(op)&&op!=="view.show";}):catalog.tools();
+      const advertisedNames=new Set(offered?.map(t=>t.function.name)??[]);
+      const omittedAtDispatch=new Set(tools.filter(t=>catalog.isOmitted(t.function.name)).map(t=>t.function.name));
       const endPayload = latency?.begin("payload");
       try {
         body = JSON.stringify(
           providerRequest(
             effectiveConfig,
             messages,
-            q.resultJobId || recoverySynthesis ? undefined : lifecycle?.recovery ? tools.filter(t=>{const op=names.get(t.function.name);return !!op&&readOperations.has(op)&&op!=="view.show";}) : tools,
+            offered,
             false,
             {
               outputTokens: policy.outputTokens,
@@ -619,6 +637,7 @@ export async function runAgent(
       if (devTrace) {
         record(t => ({event:"provider-request",round:traceRound,phase:budget.synthesis?"synthesis":"model",
           bodyBytes:Buffer.byteLength(body),messageCount:messages.length,outputTokens:policy.outputTokens,timeoutMs:policy.timeoutMs,
+          wireBytes:wireBreakdown(JSON.parse(body)),
           // This is an attempted outbound request, not proof that the network delivered it.
           includedToolReplies: messages.flatMap(raw=>{
             const item=raw as Record<string,unknown>;
@@ -861,6 +880,15 @@ export async function runAgent(
             code: "INFORMATION_RESTRICTED",
             message: "本轮用户要求不检索教学参考。",
           };
+        else if(primary&&!advertisedNames.has(call.function.name)){
+          if(omittedAtDispatch.has(call.function.name)){
+            // This call did not execute. Its full schema is exposed only in the
+            // next outbound turn, where validation and approvals still apply.
+            if(catalog.isOmitted(call.function.name)) newEvidence=true;
+            catalog.expand();
+            result={ok:false,code:"TOOL_CATALOG_EXPANDED",message:"This operation was not advertised in this request and did not execute. The full catalog will be available on the next turn; request it again if needed."};
+          }else result={ok:false,code:"INFORMATION_RESTRICTED",message:"This operation is outside the authorized tool set for this request."};
+        }
         else if(replayedMatch&&lifecycle?.recovery){
           const found=replayedMatch;
           if(replayGuard&&await replayGuard(found.name,found.input,found.result)){
@@ -914,6 +942,7 @@ export async function runAgent(
           }
         }
         if(!result.ok&&memoKey&&lifecycle&&["COMBO_NOT_FOUND","INVALID_INPUT"].includes(result.code))knownInvalid.set(memoKey,result);
+        if (result.ok && call.function.name==="capabilities_get") catalog.expand();
         if (result.ok && memoKey) successfulReadKeys.push(memoKey);
         if (!reused) allReused = false;
         // Invalid/unknown calls may never reach the instrumented service.

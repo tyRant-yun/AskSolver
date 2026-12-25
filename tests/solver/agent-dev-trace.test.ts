@@ -186,6 +186,14 @@ test("opt-in trace binds exact provider rounds and actual tool payload delivery 
         [2, "stop", 200],
       ],
     );
+    for(const row of log.filter((x)=>x.event==="provider-request")){
+      const {totalBytes,...bins}=row.wireBytes;
+      assert.equal(totalBytes,row.bodyBytes);
+      assert.equal(Object.values(bins).reduce<number>((a,b)=>a+Number(b),0),totalBytes);
+      assert(Object.values(bins).every(n=>typeof n==="number"));
+      assert(bins.toolSchemas>0);
+      if(row.round===2)assert(bins.toolReplies>0);
+    }
     const calls = log.filter((x) => x.event === "tool-call");
     assert.equal(calls[0].arguments.text, args);
     assert.equal(calls[0].arguments.representation, "original");
