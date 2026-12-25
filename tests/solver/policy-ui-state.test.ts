@@ -1,7 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { ArchivedStudyView } from "../../contracts/solver/offline-turn-source.ts";
-import { equalArchiveStrategy } from "../../src/modules/analysis/archive-query.ts";
+import { automaticallyReadValues,equalArchiveStrategy } from "../../src/modules/analysis/archive-query.ts";
+import { loadedHarnessIdentity } from "../../src/modules/analysis/presentation.ts";
+import { readFileSync } from "node:fs";
 import { shouldAutoStartRoot,validateRootPolicyEvaluation } from "../../src/modules/analysis/policy-evaluation-client.ts";
 import { inspectRecoveryCatalog,canRestoreCpu,canRestoreGpu,canRestorePublication } from "../../src/modules/analysis/study-recovery-contract.ts";
 const identity="a".repeat(64),jobId="b".repeat(32),evaluatorSha256="c".repeat(64),uuid="71d602b9-12bb-4ee3-a028-4f17b1466a01";
@@ -36,4 +38,13 @@ test("recovery shelf only authorizes recoverable verified current storage contra
  assert.equal(canRestorePublication({...m,blocked:true}),false);
  assert.equal(canRestorePublication({...m,profile:"s3-valued-full/1"}),false);
  assert.deepEqual(inspectRecoveryCatalog({},null,{blocked:true,reason:"untrusted-publication-journal"}).failures,["CPU","GPU"]);
+});
+
+test("EQ-only response cannot claim full EV identity; strategy-only AI presentation need not trigger expensive automatic values",()=>{
+ const f=JSON.parse(readFileSync(new URL("../fixtures/policy-ui/public-root-and-river.json",import.meta.url),"utf8")) as {rootStrategy:ArchivedStudyView;rootEquity:ArchivedStudyView;rootValues:ArchivedStudyView};
+ assert.equal(automaticallyReadValues(f.rootStrategy,true,false),false);
+ assert.equal(automaticallyReadValues(f.rootStrategy,true,true),true);
+ const basic=loadedHarnessIdentity(f.rootStrategy),equity=loadedHarnessIdentity(f.rootEquity),full=loadedHarnessIdentity(f.rootValues);
+ assert.equal(basic?.valueAvailability,"deferred");assert.deepEqual(equity,basic);
+ assert.equal(full?.valueAvailability,"fixed-policy-ready");assert.equal(full?.evaluatorSha256,f.rootValues.study.evaluation?.evaluatorSha256);
 });

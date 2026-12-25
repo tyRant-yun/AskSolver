@@ -8,8 +8,8 @@ export function CurrentPolicyValueStatus({value,retryEv,retryEq}:{value:CurrentP
   const reason=(error:string|undefined)=>error==="POLICY_VALUE_RESOURCE_LIMIT"?(en?"Memory limit":"内存预算不足"):error==="POLICY_VALUE_TIMEOUT"?(en?"Timed out":"计算超时"):(en?"Unavailable; strategy remains usable":"暂不可用，策略仍可浏览");
   return <div className="policy-current-status" aria-label={en?"Current node values":"当前节点估值"}>
     {([["EQ",value.equity,value.equityError,retryEq],["EV",value.ev,value.evError,retryEv]] as const).map(([name,state,error,retry])=>
-      state==="not-applicable"?null:state==="error"?
-      <button key={name} type="button" data-current-value={name.toLowerCase()} data-state={state} title={reason(error)} disabled={name==="EQ"&&value.ev==="loading"} onClick={retry}>{name} <span>{en?"Retry":"重试"}</span></button>:
+      state==="not-applicable"?null:state==="error"||state==="deferred"&&value.equity!=="loading"?
+      <button key={name} type="button" data-current-value={name.toLowerCase()} data-state={state} title={state==="error"?reason(error):label(state)} disabled={name==="EQ"&&value.ev==="loading"} onClick={retry}>{name} <span>{state==="error"?(en?"Retry":"重试"):(en?"Compute":"计算")}</span></button>:
       <span key={name} data-current-value={name.toLowerCase()} data-state={state} role="status" title={label(state)}>{state==="loading"&&<i aria-hidden="true"/>}{name} <span>{label(state)}</span></span>)}
   </div>;
 }
@@ -37,6 +37,10 @@ export function RootPolicyValueStatus({state}:{state:RootPolicyEvaluationState})
         <span>{trans[value.status]}</span>
         {progress&&<b>{progress}</b>}
         {value.bankProgress.total>0&&<progress aria-label={en?"Root frontier progress":"根前沿进度"} max={value.bankProgress.total} value={value.bankProgress.completed}/>}
+      </div>}
+      {value&&<div className="policy-root-metrics">
+        {([["EQ",value.readiness.equity],["EV",value.readiness.ev],[en?"Action EV":"行动 EV",value.readiness["action-ev"]]] as const).map(([name,status])=>
+          <span key={name}>{name} <b>{status==="ready"?(en?"Ready":"已就绪"):status==="deferred"?(en?"Waiting":"待计算"):"—"}</b></span>)}
       </div>}
       {state.error&&<small role="alert">{en?"Could not read background status.":"暂时无法读取后台状态。"}</small>}
       <div className="policy-root-actions">

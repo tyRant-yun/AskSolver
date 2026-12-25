@@ -134,8 +134,9 @@ export function OfflineTurnWorkbenchSource({
     player,
     refresh,
     metric === "equity" || (metric==="strategy"&&strategyOverlay==="equity"),
-    presentation?.panel==="ev"||metric==="ev"||metric==="equity"||(metric==="strategy"&&strategyOverlay!==null),
+    presentation?.panel==="ev"||metric==="ev"||(metric==="strategy"&&strategyOverlay==="ev"),
     !presentation||presentation?.proofTarget?.identity.valueAvailability!=="stored-deferred",
+    !presentation||presentation?.proofTarget?.identity.valueAvailability!=="deferred",
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
   const rootEvaluation=useRootPolicyEvaluation(study,view,!presentation);
@@ -143,13 +144,12 @@ export function OfflineTurnWorkbenchSource({
     presentation && matchesPresentation(view, presentation)
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
       : undefined;
+  const awaitingRequestedValues=presentation?.proofTarget?.identity.valueAvailability==="fixed-policy-ready"||presentation?.proofTarget?.identity.valueAvailability==="archived-ready"||presentation?.panel==="ev";
+  const presentationPending=state.loading||!!awaitingRequestedValues&&state.metricLoading;
   useLayoutEffect(()=>{
-    if(presentation?.proofTarget&&(state.loading||state.metricLoading||!target))presentation.invalidateProof?.();
-  },[presentation?.invalidateProof,presentation?.proofTarget,state.loading,state.metricLoading,!!target]);
-  usePresentationResult(
-    presentation,
-    state.loading || state.metricLoading || target ? undefined : false,
-  );
+    if(presentation?.proofTarget&&(presentationPending||!target))presentation.invalidateProof?.();
+  },[presentation?.invalidateProof,presentation?.proofTarget,presentationPending,!!target]);
+  usePresentationResult(presentation,presentationPending||target?undefined:false);
   const riverSolve = useLocalRiver(view, study, profile);
   const batch = useRiverCardBatch(view, state.loading, study, profile);
   const singleResult = riverSolve.current?.value;

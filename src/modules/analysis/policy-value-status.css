@@ -41,3 +41,5 @@
  .rl-fixed-archive .study-command-row:has(.policy-root-status) .hu-compact-identity .rl-quality-badge{display:none}
  .policy-current-status>[data-state=ready]:after{content:"✓";color:var(--study-text,#1c2530)}
 }
+.policy-root-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;font-size:10px;color:var(--study-muted,#555)}
+.policy-root-metrics span{display:grid;gap:2px}

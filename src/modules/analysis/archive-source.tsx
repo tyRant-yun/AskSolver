@@ -243,7 +243,7 @@ export function ArchiveSource({
   return (
     <section className="rl-source hu-compact-bar" aria-label={t("archiveSource")}>
       <div className="hu-compact-identity">
-        <b data-policy-archive={study?.profile==="fixed-policy-lazy/1"||undefined}>{study?.profile==="fixed-policy-lazy/1"?(locale==="en"?"Policy-first · ":"策略优先 · "):""}{title}</b>
+        <b title={study?.profile==="fixed-policy-lazy/1"?(locale==="en"?"Policy-first · ":"策略优先 · ")+title:title} data-policy-archive={study?.profile==="fixed-policy-lazy/1"||undefined}>{study?.profile==="fixed-policy-lazy/1"?(locale==="en"?"Policy-first · ":"策略优先 · "):""}{title}</b>
         <span className="rl-source-status" data-rare-reach={study&&study.absoluteReach!=null&&study.absoluteReach>0&&study.absoluteReach<rareStudyNodeReach||undefined} title={study?status+" · "+studyText("studyRootReachExact")+" · "+rawProbability(study.absoluteReach):status}>
           {study && !lock && study.mode === "fixed-policy" && !error
             ? t("readReach") + frequency(study.absoluteReach)
@@ -274,8 +274,7 @@ export function ArchiveSource({
       </div>
       <div className="hu-compact-actions">
         <NodeAvailability issue={issue} />
-        {!presenting && study?.profile!=="fixed-policy-lazy/1" && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
-        {!presenting && study?.profile==="fixed-policy-lazy/1" && <button type="button" disabled data-policy-lock-unavailable title={locale==="en"?"Exact policy Node Lock is not implemented yet":"完整策略档的精确节点锁定尚未接入"}>{locale==="en"?"Node Lock · unavailable":"节点锁定 · 暂未接入"}</button>}
+        {!presenting && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
         {openLibrary && (
           <button type="button" onClick={openLibrary}>
             {t("openStudy")}

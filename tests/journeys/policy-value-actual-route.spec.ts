@@ -36,6 +36,7 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   const workbench=page.locator(".hu-research-workbench"),status=page.locator("[data-root-policy-status]");
   await expect(workbench).toHaveAttribute("data-policy-eq","loading");await expect(workbench).toHaveAttribute("data-policy-ev","deferred");
   await expect(status).toHaveAttribute("data-root-policy-status","running");
+  await expect(page.getByRole("button",{name:en?"Node Lock":"节点锁定",exact:true})).toBeEnabled();
   const selector=page.locator("select").filter({has:page.locator('option[value="strategy-slots"]')});
   await selector.selectOption("strategy-slots");
   const slots=page.locator("[data-combo-slot]");await expect(slots).toHaveCount(1326);

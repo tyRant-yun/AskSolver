@@ -116,8 +116,8 @@ export async function readArchiveMetrics(view:ArchivedStudyView,profile:string|n
     throw Error("Archived value identity mismatch");
   return next;
 }
-export function automaticallyReadValues(view:ArchivedStudyView|undefined,autoStoredValues=true){
-  return view?.kind!=="chance"&&(view?.study.profile==="fixed-policy-lazy/1"||autoStoredValues&&view?.study.profile==="stored-values/1");
+export function automaticallyReadValues(view:ArchivedStudyView|undefined,autoStoredValues=true,autoPolicyValues=true){
+  return view?.kind!=="chance"&&(autoPolicyValues&&view?.study.profile==="fixed-policy-lazy/1"||autoStoredValues&&view?.study.profile==="stored-values/1");
 }
 const metricCacheLimit=12;
 export function lazyMetricCacheKey(view:ArchivedStudyView) {
@@ -277,7 +277,7 @@ export function useArchiveQuery(
   path: string | null,
   player: Seat | null,
   refresh: number,
-  equityRequested: boolean, valueRequested=false, autoStoredValues=true,
+  equityRequested: boolean, valueRequested=false, autoStoredValues=true, autoPolicyValues=true,
 ) {
   const position = useMemo(
     () => ({ study, profile, path }),
@@ -315,6 +315,7 @@ export function useArchiveQuery(
   const [manual,requestMetric]=useState<Position>();
   const [metricEpoch,setMetricEpoch]=useState(0);
   const [equityEpoch,setEquityEpoch]=useState(0);
+  const [manualEquity,setManualEquity]=useState<Position>();
   // Stored metrics are read only after strategy is usable, for the visible
   // seat/terminal summary or explicit value view. Full strategy archives
   // automatically compute the selected position after strategy arrives.
@@ -324,7 +325,7 @@ export function useArchiveQuery(
   const metricKey=metricSource?lazyMetricCacheKey(metricSource):undefined;
   const cachedMetrics=metricKey===undefined?undefined:metricCache.get(metricKey);
   const policySource=metricSource?.study.profile==="fixed-policy-lazy/1"?metricSource:undefined;
-  const wantsPolicyEquity=!!policySource&&policySource.kind==="decision"&&!cachedMetrics;
+  const wantsPolicyEquity=!!policySource&&policySource.kind==="decision"&&!cachedMetrics&&(autoPolicyValues||equityRequested||valueRequested||manual===position||manualEquity===position);
   const cachedEquity=metricKey===undefined?undefined:policyEquityCache.get(metricKey);
   const loadPolicyEquity=useMemo(()=>policySource&&metricKey!==undefined?(signal:AbortSignal)=>readArchiveMetrics(policySource,profile,signal,"equity").then(next=>{
     if(!signal.aborted)rememberLazyMetrics(policyEquityCache,metricKey,next);
@@ -334,7 +335,7 @@ export function useArchiveQuery(
   // Exact equity uses current reached ranges only. Stagger it before the
   // heavier selected-node EV/action-EV evaluation, rather than racing memory.
   const equitySettled=!wantsPolicyEquity||!!cachedEquity||!!policyEq;
-  const wantsMetrics=!!metricSource&&equitySettled&&(automaticallyReadValues(metricSource,autoStoredValues)||valueRequested||manual===position||wantsRanges&&metricSource.study.profile==="stored-values/1");
+  const wantsMetrics=!!metricSource&&equitySettled&&(automaticallyReadValues(metricSource,autoStoredValues,autoPolicyValues)||valueRequested||manual===position||(wantsRanges||equityRequested)&&metricSource.study.profile==="stored-values/1");
   const loadMetrics=useMemo(()=>metricSource&&metricKey!==undefined?(signal:AbortSignal)=>readArchiveMetrics(metricSource,profile,signal).then(next=>{
     if(!signal.aborted)rememberLazyMetrics(metricCache,metricKey,next);
     return next;
@@ -342,7 +343,7 @@ export function useArchiveQuery(
   const metrics=useRequest(loadMetrics,wantsMetrics&&!cachedMetrics);
   const view=(wantsMetrics||policySource?(metrics?.value??cachedMetrics):undefined)??(policySource?(policyEq?.value??cachedEquity):undefined)??base;
   const requestValues=useCallback(()=>{requestMetric(position);setMetricEpoch(n=>n+1);},[position]);
-  const requestPolicyEquity=useCallback(()=>setEquityEpoch(n=>n+1),[]);
+  const requestPolicyEquity=useCallback(()=>{setManualEquity(position);setEquityEpoch(n=>n+1);},[position]);
   const ready=!!(metrics?.value??cachedMetrics);
   const currentPolicyMetrics:CurrentPolicyMetrics|undefined=policySource?{
     equity:policySource.kind!=="decision"?"not-applicable":ready||policyEq?.value||cachedEquity?"ready":policyEq?.error?"error":wantsPolicyEquity?"loading":"deferred",
