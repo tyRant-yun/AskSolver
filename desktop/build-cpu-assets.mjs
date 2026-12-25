@@ -14,12 +14,12 @@ const gpuSource=original&&process.argv[4]==="--resident-source"?process.argv[5]:
 const studySource=gpuSource||(original&&process.argv[4]==="--study-source"?process.argv[5]:undefined);
 if(process.argv.length!==3 && !(process.argv.length===4&&original) && !(process.argv.length===6&&studySource)) throw Error("unexpected desktop payload flags");
 if(!target || !isAbsolute(target)) throw Error("provide an absolute CPU payload folder");
-const pin=gpuSource?stageResident(gpuSource,join(target,"gpu")):null;
-if(studySource)stageStudy(studySource,join(target,"study-runtime"));
-if(gpuSource) {
-  const python=process.env.RIVERLINE_TRIAL_PIN?join(target,"compact/python/python.exe"):"python";
-  stageEvaluation(python,join(target,"study-runtime"));
-}
+const studyRoot=join(target,"study-runtime");
+const python=process.env.RIVERLINE_TRIAL_PIN?join(target,"compact/python/python.exe"):"python";
+if(studySource)stageStudy(studySource,studyRoot);
+if(gpuSource)stageEvaluation(python,studyRoot);
+// Storage capability probe requires the authenticated, compiled Study host.
+const pin=gpuSource?stageResident(gpuSource,join(target,"gpu"),{python,studyRoot,payloadRoot:target}):null;
 const bundled=new Set();
 function record(input) {
   const normalized=resolve(input.replace(/^\u0000/,"").split("?")[0]).replaceAll("\\","/");

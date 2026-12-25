@@ -78,6 +78,15 @@ for wheel in sys.argv[2:]:
   $optionalModule=git -C $solver ls-tree --name-only $studyCommit -- study/frozen_policy.py
   if($LASTEXITCODE){throw 'Cannot inspect pinned optional CPU module'}
   if($optionalModule -ceq 'study/frozen_policy.py'){$modules+= 'frozen_policy'}
+  # Durable frozen-source target contract is an all-or-nothing staged capability.
+  $targetModules=@('study/frozen_source.py','study/storage_target.py','study/cpu_frozen.py')
+  $targetPaths=@(git -C $solver ls-tree --name-only $studyCommit -- $targetModules)
+  if($LASTEXITCODE){throw 'Cannot inspect storage target modules'}
+  if($targetPaths.Count -notin @(0,$targetModules.Count)){throw 'Incomplete frozen source target contract'}
+  if($targetPaths.Count){
+    if($commit -cne $studyCommit){throw 'Storage targets require matching CPU and Study source pins'}
+    $modules+= @('frozen_source','storage_target','cpu_frozen')
+  }
   # Policy-only reader is an opt-in research host, not the production storage
   # default. Ship its complete read-only dependency closure together or fail.
   $policyModules=@('study/policy_archive.py','study/policy_view.py','study/policy_views.py')
@@ -181,6 +190,42 @@ if sys.argv[2] == sys.argv[3]:
                        executableSha256=native['executableSha256'],
                        evaluatorFile=native['evaluatorFile'],
                        evaluatorSha256=native['evaluatorSha256'])
+storage_targets = None
+if (root / 'solver/study/storage_target.py').is_file():
+    if sys.argv[2] != sys.argv[3] or not callable(getattr(candidate,'storage_capabilities',None)):
+        raise RuntimeError("Missing pinned storage capability probe")
+    cap = candidate.storage_capabilities(root / 'compact-cpu.exe', sys.argv[2])
+    profiles = ['s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1','policy-lossless-1']
+    if (cap.get('protocol') != 'asksolver-storage-target/1'
+            or cap.get('frozenSourceProtocol') != 'asksolver-frozen-policy-source/1'
+            or cap.get('freezeRecovery') != 'asksolver-cpu-frozen-recovery/1'
+            or cap.get('sourceCommit') != sys.argv[2]
+            or cap.get('storageTargetProfiles') != profiles
+            or cap.get('sourceEncodings') != ['physical-average/2'] + (['physical-average-native/1'] if options.get('nativeFreeze') else [])
+            or any(cap.get(k) != native[k] for k in ('executableSha256','evaluatorSha256','evaluatorFile','sources'))):
+        raise RuntimeError("Storage target capability probe mismatch")
+    inventory = {}
+    def bind(path, expected):
+        actual = path.resolve()
+        if not actual.is_relative_to(root.resolve()) or not actual.is_file():
+            raise RuntimeError("Invalid storage target dependency")
+        with actual.open('rb') as fp:
+            digest = file_digest(fp,'sha256').hexdigest()
+        if digest != expected:
+            raise RuntimeError("Storage target dependency changed")
+        inventory['compact/'+actual.relative_to(root.resolve()).as_posix()] = digest
+    bind(root / 'compact-cpu.exe', cap['executableSha256'])
+    for name,digest in cap['sources'].items():
+        bind(root / 'solver' / name,digest)
+    bind(root / 'solver' / 'target/study' / cap['evaluatorFile'],cap['evaluatorSha256'])
+    required = ['compact/compact-cpu.exe','compact/solver/study/candidate.py',
+                'compact/solver/study/cpu_frozen.py','compact/solver/study/frozen_source.py',
+                'compact/solver/study/storage_target.py','compact/solver/study/policy_archive.py']
+    if any(p not in inventory for p in required) or len(inventory) > 128:
+        raise RuntimeError("Missing storage target dependency")
+    storage_targets = dict(protocol='asksolver-storage-target/1',sourceCommit=sys.argv[2],
+        buildSha256=cap['executableSha256'],profiles=profiles,
+        files=[dict(path=p,sha256=h) for p,h in sorted(inventory.items())])
 files = []
 for path in sorted(root.rglob('*')):
     if path.is_file():
@@ -192,6 +237,8 @@ runtime = dict(python=sys.version.split()[0], numpy=numpy.__version__, zstandard
 payload = dict(schema='riverline-compact-trial/1', sourceCommit=sys.argv[2], studySourceCommit=sys.argv[3], runtime=runtime, files=files)
 if options:
     payload['cpuOptions'] = options
+if storage_targets:
+    payload['storageTargets'] = storage_targets
 (root / 'manifest.json').write_bytes(json.dumps(payload, indent=2).encode('utf-8'))
 '@ | Set-Content -LiteralPath $check -Encoding Ascii
   & $python -I -B $check $root $commit $studyCommit

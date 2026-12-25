@@ -39,6 +39,31 @@ if($OfflineOutputFile -and ((Test-Path -LiteralPath $OfflineOutputFile) -or
   [IO.Path]::GetFullPath($OfflineOutputFile) -eq [IO.Path]::GetFullPath($OutputFile))){throw 'Separate fresh offline destination required'}
 node (Join-Path $PSScriptRoot "source-license.mjs") verify $payload
 if($LASTEXITCODE){throw "Missing or invalid packaged Corresponding Source"}
+# New direct storage producer capabilities are a sealed payload property, not a UI flag.
+$storagePin=Get-Content -LiteralPath "$PSScriptRoot/../contracts/solver/resident-worker.json" -Raw|ConvertFrom-Json
+if($storagePin.storageTargetProtocol -eq 'asksolver-storage-target/1'){
+ function Assert-StorageCapability($cap,[string]$source,[string[]]$profiles){
+  if(!$cap -or $cap.protocol -cne 'asksolver-storage-target/1' -or $cap.sourceCommit -cne $source -or
+    $cap.buildSha256 -cnotmatch '^[0-9a-f]{64}$' -or (($cap.profiles -join '|') -cne ($profiles -join '|')) -or
+    $cap.files.Count -lt 1 -or $cap.files.Count -gt 128){throw 'Storage capability not sealed'}
+  $seen=@{}
+  foreach($f in $cap.files){
+   if($f.path -cnotmatch '^[a-zA-Z0-9_.-]+(/[a-zA-Z0-9_.-]+)+$' -or ($f.path.Split('/')|Where-Object {$_ -in @('.','..')}) -or
+     $f.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $seen.ContainsKey($f.path)){throw 'Invalid storage capability inventory'}
+   $seen[$f.path]=$true
+   $path=Join-Path $payload $f.path
+   if(!(Test-Path -LiteralPath $path -PathType Leaf) -or
+     ((Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $f.sha256)){throw 'Storage capability file mismatch'}
+  }
+ }
+ $cpuPin=Get-Content -LiteralPath "$PSScriptRoot/../contracts/solver/compact-worker.json" -Raw|ConvertFrom-Json
+ $cpuMeta=Get-Content -LiteralPath "$payload/compact/manifest.json" -Raw|ConvertFrom-Json
+ Assert-StorageCapability $cpuMeta.storageTargets $cpuPin.sourceCommit @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1','policy-lossless-1')
+ if(Test-Path -LiteralPath "$payload/gpu"){
+  $gpuMeta=Get-Content -LiteralPath "$payload/gpu/resident-manifest.json" -Raw|ConvertFrom-Json
+  Assert-StorageCapability $gpuMeta.storageTargets $storagePin.mainlineWorkerSource @('s3-valued-full/1','s3-valued-standard/1','s3-valued-compact/1')
+ }
+}
 $proofName=if($UpdatePublicKey){"upgrade.ok"}else{"final.ok"}
 $proof=Get-Content "$root/accept/$proofName" -Raw|ConvertFrom-Json -AsHashtable
 $required=@('LICENSE','LICENSE-SCOPE.md','CORRESPONDING-SOURCE.md','skills/asksolver-research/LICENSE','research.cjs','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','INSTALL-AGENT.md','server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
