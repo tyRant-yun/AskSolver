@@ -22,6 +22,8 @@ import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
+import { assertCpuJobOptions, assertCpuOptionalReceipt, cpuOptionalSettings,
+  verifyCpuOptionalProof, type CpuJobOptions } from "../../contracts/solver/cpu-optional.ts";
 
 import {
   managedStudies,
@@ -36,6 +38,7 @@ const source = compactWorker.sourceCommit;
 const hash = (p: string) =>
   createHash("sha256").update(readFileSync(p)).digest("hex");
 const settings = z.object({
+  ...cpuOptionalSettings,
   audit: z.boolean().default(false),
   frame: z
     .string()
@@ -88,6 +91,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       " average=physical-average/2 rounds=1000 bits=8,16,32 streets=3,4,5"
   )
     fail("CPU 握手失败");
+  const features = verifyCpuOptionalProof(dist, source, mainlineWorkerSource, (flag) =>
+    execFileSync(exe, [flag], { windowsHide:true,encoding:"utf8",timeout:10000 }).trim());
   const nativeThreads = Number(
     execFileSync(exe, ["--max-threads"], {
       windowsHide: true,
@@ -134,7 +139,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     receipt?: unknown;
     [key: string]: unknown;
   };
-  type Job = {
+  type Job = CpuJobOptions & {
     action: string;
     name: string;
     frame?: string;
@@ -142,6 +147,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     digest?: string;
     threads?: number;
     bits?: number;
+    target?: number;
+    ms?: number;
     mode?: "compact" | "standard" | "full";
   };
   type Publication = {
@@ -294,6 +301,9 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         return state;
       }
       if (result.stage !== "saved" || req.action === "plan") fail("计算尚未完成");
+      if (req.action === "run")
+        assertCpuOptionalReceipt({ nativeExport:req.nativeExport,qualityCadence:req.qualityCadence,
+          bits:req.bits!,rounds:req.rounds!,target:req.target!,ms:req.ms! }, result.receipt);
       update({ ...state, stage: "publishing" });
       const publishStarted = performance.now();
       const publishedData = () => ({
@@ -349,7 +359,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         // Diagnostic I/O must not change a successful publication into a failed job.
         try {
           const keys = [
-            "plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
+            "plan_s", "prepare_s", "train_s", "checks_s", "audit_s", "step_s", "final_quality_s",
             "replay_and_final_s", "freeze_s", "post_train_s", "post_train_elapsed_s", "writer_s",
             "fresh_readback_s", "fresh_open_s", "fresh_root_summary_s", "verify_readback_s", "catalog_publish_s",
             // Optional compact CPU Full writer spans. Concurrent task times overlap.
@@ -386,6 +396,8 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
             bits: req.bits,
             threads: req.threads,
             roundsLimit: req.rounds,
+            ...(req.nativeExport ? {nativeExport:true} : {}),
+            ...(req.qualityCadence ? {qualityCadence:req.qualityCadence} : {}),
             status: state.stage,
             // A cancelled save does not overwrite last-failure.json, but it has
             // its own complete terminal record here.
@@ -423,6 +435,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     const params = settings.safeParse(input);
     if (!params.success)
       throw Object.assign(Error("请检查求解参数和目标误差"), { code: "INVALID_INPUT" });
+    assertCpuJobOptions(features, params.data);
     signal.addEventListener("abort", cancel, { once: true });
     try {
       return await job(
@@ -457,7 +470,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       if (text.length > 320000) fail("请求过大");
     }
     const r = JSON.parse(text);
-    if (r.action === "capabilities") return { threads: threadLimit };
+    if (r.action === "capabilities") return { threads: threadLimit, ...features };
     if (r.action === "list") return r.ifRevision === catalog.revision() ? null : list();
     if (r.action === "folder") {
       const child = spawn(
@@ -482,6 +495,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       if (active) fail("已有 CPU 作业在运行");
       catalog.ensureWritable();
       const params = settings.parse(r);
+      assertCpuJobOptions(features, params);
       if (params.threads > threadLimit)
         fail("线程数超过 CPU 引擎上限 " + threadLimit);
       void job({ ...params, action: r.action }).catch(() => {

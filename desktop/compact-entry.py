@@ -1,6 +1,7 @@
 """Product adapter for the pinned Compact CPU job and the shared Study S3 writer."""
 import json
 import math
+from hashlib import sha256
 from time import perf_counter
 from pathlib import Path
 import sys
@@ -21,7 +22,7 @@ def send(stage, **fields):
 # Native fields are durations in seconds. train_s includes checks_s;
 # replay_and_final_s includes the final evaluation (and optional audit).
 NATIVE_TIMINGS = ("plan_s", "prepare_s", "train_s", "checks_s", "audit_s",
-                  "replay_and_final_s", "freeze_s")
+                  "replay_and_final_s", "freeze_s", "step_s", "final_quality_s")
 
 
 # Optional receipt telemetry for the CPU Full spool. Task spans run concurrently
@@ -67,8 +68,16 @@ def timing_data(fields, keys=NATIVE_TIMINGS):
 def native_progress(fields):
     """The native totals precede the next phase, not the work just completed."""
     data = timing_data(fields)
-    if "replay_and_final_s" in data or "freeze_s" in data:
+    if "freeze_bytes" in fields and "freeze_bits" in fields:
+        data["freeze_bytes"] = str(fields["freeze_bytes"])
+        data["freeze_bits"] = str(fields["freeze_bits"])
+    if "replay_and_final_s" in data or "freeze_s" in data or "freeze_bytes" in data:
         return "freezing", data
+    if "quality_profile" in fields:
+        for key in ("quality_profile", "quality_checks", "final_checked_round", "quality_max_gap"):
+            if key in fields:
+                data[key] = str(fields[key])
+        return "check", data
     if "train_s" in data or "audit_s" in data or "checks_s" in data:
         return "check", data
     if "prepare_s" in data:
@@ -125,7 +134,11 @@ def validate(path, digest, *, fresh=False, measures=None):
                     targetMet=p.get("targetMet"), stop=p.get("stop"),
                     pot=meta["spec"]["pot"] if "spec" in meta else None,
                     mode=mode, archiveBytes=path.stat().st_size,
-                    manifestSha256=digest)
+                    manifestSha256=digest,
+                    **({key:p[key] for key in ("policySourceEncoding","policySha256",
+                          "nativePolicySha256","nativePolicyDescriptorSha256","nativePolicy")
+                        if key in p} if p.get("policySourceEncoding") == "physical-average-native/1" else {}),
+                    **({"qualityCadence":p["qualityCadence"]} if "qualityCadence" in p else {}))
 
 
 def main():
@@ -148,12 +161,32 @@ def main():
         return
     cancel = Path(q["work"]) / "cancel"
     quota = Budget().library_bytes
+    native_export = q.get("nativeExport", False)
+    cadence = q.get("qualityCadence")
+    if type(native_export) is not bool:
+        raise ValueError("CPU_NATIVE_EXPORT_UNAVAILABLE")
+    if cadence is not None and (type(cadence) is not dict or set(cadence) != {"profile","maxGap"}
+            or cadence["profile"] != "adaptive-v1" or type(cadence["maxGap"]) is not int):
+        raise ValueError("CPU_ADAPTIVE_CADENCE_INVALID")
+    if native_export or cadence is not None:
+        raw = (HOME / "manifest.json").read_bytes()
+        dist = json.loads(raw)
+        options = dist.get("cpuOptions", {})
+        if (sha256(raw).hexdigest() != q["pin"] or dist["sourceCommit"] != q["source"]
+                or dist["studySourceCommit"] != q["source"]):
+            raise ValueError("CPU_OPTIONAL_SOURCE_MISMATCH")
+        if native_export and options.get("nativeFreeze") != "physical-average-native/1":
+            raise ValueError("CPU_NATIVE_EXPORT_UNAVAILABLE")
+        if cadence is not None and options.get("adaptiveCadence") != "compact-quality-cadence/1":
+            raise ValueError("CPU_ADAPTIVE_CADENCE_UNAVAILABLE")
     args = SimpleNamespace(
         action=q["action"], exe=HOME/"compact-cpu.exe", source=q["source"], pin=q["pin"],
         output=out, library=out.parent, library_bytes=quota, archive_bytes=None,
         cancel_file=cancel, mode=q["mode"], bits=q["bits"], threads=q["threads"],
         rounds=q["rounds"], memory="auto", symmetry="iso", time_ms=q["ms"],
         audit=q.get('audit', False), target=q["target"], interval=min(10, q["rounds"]),
+        native_export=native_export, quality_cadence=cadence["profile"] if cadence else "fixed-target",
+        quality_max_gap=cadence["maxGap"] if cadence else None,
     )
 
     post_train_started = None
@@ -175,7 +208,8 @@ def main():
                 estimate=p["archiveEstimate"], disk=p["temporaryPeakBytes"],
                 blocked=list(dict.fromkeys(reasons)), activeThreads=p["activeThreads"],
                 startStreet=p["startStreet"],
-                **{key:p[key] for key in ("encoderWorkers", "serialSaveBytes", "parallelGroupBytes") if key in p},
+                **{key:p[key] for key in ("encoderWorkers", "serialSaveBytes", "parallelGroupBytes",
+                  "spoolBytes","sourceSpoolEncoding","nativeSpoolDecodeBytes","qualityCadence") if key in p},
             ))
         elif stage == "native":
             native_plan = timing_data(event["census"])
@@ -251,6 +285,12 @@ def main():
                 raise InterruptedError()
             receipt.update(targetCbb=args.target, audited=result['audited'],
                            maxRootErrorCbb=result['maxRootErrorCbb'])
+            if args.native_export:
+                if receipt.get("policySourceEncoding") != "physical-average-native/1":
+                    raise ValueError("CPU_OPTIONAL_RECEIPT_MISMATCH")
+                receipt["nativeFreezeRead"] = result["nativeFreezeRead"]
+            if args.quality_cadence == "adaptive-v1" and receipt.get("qualityCadence",{}).get("profile") != "adaptive-v1":
+                raise ValueError("CPU_OPTIONAL_RECEIPT_MISMATCH")
             send("saved", receipt=receipt, data=data)
 
     # One authenticated product bundle. Let the pinned adapter own frame normalization,

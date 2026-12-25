@@ -7,6 +7,7 @@ import { centibb } from "./river-tree-draft";
 import type { StudyDraft } from "./study-templates";
 import { call } from "./compact-api";
 import { qualityTargetCbb } from "../../../contracts/study-quality";
+import type { CpuJobOptions } from "../../../contracts/solver/cpu-optional";
 
 export const cpuRoundLimit = 1000;
 export const effectiveRounds = (d: StudyDraft) =>
@@ -152,6 +153,8 @@ export type State = {
     disk: number;
     blocked: string[];
     encoderWorkers?: number;
+    spoolBytes?: number;
+    sourceSpoolEncoding?: string;
   };
 };
 
@@ -163,6 +166,7 @@ export function cpuRequest(
   workers: number,
   street: string,
   audit = false,
+  options: CpuJobOptions = {},
 ): Promise<State> {
   return call(action, {
     frame: compactFrame(draft),
@@ -170,6 +174,7 @@ export function cpuRequest(
     bits,
     threads: workers,
     audit,
+    ...options,
     rounds: effectiveRounds(draft),
     ms: Number(draft.maxSeconds) * 1000,
     target: qualityTargetCbb(Number(draft.targetQuality), centibb(draft.pot)),

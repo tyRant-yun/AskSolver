@@ -2,6 +2,17 @@ import { getProductLocale } from "./product-locale";
 
 // Only authored interface copy belongs here. Never translate user-authored values.
 const english = {
+  "原生宽度落盘（无损）": "Native-width freeze (lossless)",
+  "自适应精度检查（实验）": "Adaptive quality checks (experimental)",
+  "原生宽度临时策略文件": "Native-width temporary policy",
+  "减少临时策略文件，不增加策略量化误差，不保证最终存档缩小或计算提速。": "Reduces the temporary policy file without extra strategy quantization. Archive size and speed gains are not guaranteed.",
+  "实验性调整精度检查间隔，训练精度和目标不变，最终轮仍检查。": "Experimental quality-check schedule. Training precision and target are unchanged, and the final iteration is checked.",
+  "自适应精度检查需要正的目标误差": "Adaptive quality checks require a positive error target.",
+  "CPU_NATIVE_EXPORT_UNAVAILABLE": "This CPU worker does not support native-width freezing.",
+  "CPU_ADAPTIVE_CADENCE_UNAVAILABLE": "This CPU worker does not support adaptive quality checks.",
+  "CPU_ADAPTIVE_CADENCE_INVALID": "Adaptive quality checks need a valid positive target.",
+  "CPU_OPTIONAL_SOURCE_MISMATCH": "The optional CPU worker and adapter do not match.",
+  "CPU_OPTIONAL_RECEIPT_MISMATCH": "The CPU result does not match the requested optional settings.",
   "无效的计算作业状态": "The solver returned an invalid job status.",
   "研究服务不可用": "Study service unavailable.",
   "未知业务工具": "This build does not provide the requested study service.",
