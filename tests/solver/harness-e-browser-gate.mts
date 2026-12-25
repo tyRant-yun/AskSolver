@@ -3,12 +3,12 @@ import assert from "node:assert/strict";
 import {createServer} from "node:http";
 import {once} from "node:events";
 import {createHash} from "node:crypto";
-import {readFileSync,writeFileSync,mkdirSync,existsSync} from "node:fs";
+import {readFileSync,writeFileSync,mkdirSync,existsSync,readdirSync,cpSync,statSync} from "node:fs";
 import {resolve,join} from "node:path";
 import {pathToFileURL,fileURLToPath} from "node:url";
 import {execFileSync} from "node:child_process";
 import {chromium} from "playwright";
-const [source,stage,frontend,fixture,out]=process.argv.slice(2).map(p=>resolve(p));
+const [source,stage,frontend,fixture,out,resumeFrom]=process.argv.slice(2).map(p=>resolve(p));
 assert(source&&stage&&frontend&&fixture&&out);assert(!existsSync(out));
 mkdirSync(out,{recursive:true});
 const j=(p:string)=>JSON.parse(readFileSync(p,"utf8"));
@@ -28,6 +28,31 @@ const {turnAttempt}=await get("contracts/research-harness.ts");
 const {coachEvidenceEvent}=await get("contracts/research-coach.ts");
 const full=j(join(fixture,"full-receipt.json")).manifestSha256,policy=j(join(fixture,"policy-receipt.json")).manifestSha256;
 const path=ix.path;
+const copiedProfile=join(out,"profile");
+let oldRun:any,oldChat:any,oldNotebookPort:number|undefined;
+if(resumeFrom){
+ assert.notEqual(resolve(resumeFrom),resolve(out));
+ oldRun=j(join(resumeFrom,"acceptance.json"));
+ assert.equal(oldRun.productCommit,productCommit);assert.equal(oldRun.fixture.sourceManifestSha256,ix.sourceManifestSha256);
+ assert.equal(oldRun.rounds.length,9);assert.equal(new Set(oldRun.rounds.map((r:any)=>r.conversation)).size,1);
+ const from=join(resumeFrom,"profile");
+ let copiedBytes=0;
+ const audit=(dir:string)=>{for(const f of readdirSync(dir,{withFileTypes:true})){
+  assert(!f.isSymbolicLink(),"copy only test-owned profile without external links");
+  const name=join(dir,f.name);if(f.isDirectory())audit(name);else copiedBytes+=statSync(name).size;
+ }};audit(from);assert.ok(copiedBytes<4*1024*1024);
+ const notebooks=readdirSync(join(from,"research-conversations")).filter(f=>/^[a-f0-9]{64}\.json$/.test(f));
+ assert.equal(notebooks.length,1);oldChat=j(join(from,"research-conversations",notebooks[0])).body.chats.find((c:any)=>c.id===oldRun.rounds[0].conversation);
+ assert.ok(oldChat&&oldChat.turns.length>=9);
+ // The old provider was a synthetic local test server on an ephemeral port.
+ // Reuse the original exact endpoint scope, not a renamed/copied notebook identity.
+ for(let port=1;port<=65535;port++){
+  const endpoint="http://127.0.0.1:"+port+"/chat/completions";
+  if(createHash("sha256").update(endpoint).digest("hex")+".json"===notebooks[0]){oldNotebookPort=port;break;}
+ }
+ assert.ok(oldNotebookPort,"exact prior synthetic loopback scope required");
+ cpSync(from,copiedProfile,{recursive:true,errorOnExist:true,force:false});
+}
 const gf=[
  {id:"front",filter:{allOf:[{kind:"flush-draw",street:"flop-origin",draw:"direct",suit:"s",privateCards:2},{kind:"flush-draw",street:"current",draw:"direct",suit:"s",privateCards:2}]}},
  {id:"back",filter:{allOf:[{kind:"flush-draw",street:"flop-origin",draw:"backdoor",suit:"h",privateCards:2},{kind:"flush-draw",street:"current",draw:"direct",suit:"h",privateCards:2}]}},
@@ -71,7 +96,7 @@ const provider=createServer(async(req,res)=>{
   res.writeHead(200,{"Content-Type":"application/json"});res.end(JSON.stringify({choices:[{finish_reason:"stop",message:{content:text}}],usage:{completion_tokens:20}}));
  }catch(e){error=e;res.writeHead(500,{"Content-Type":"application/json"});res.end(JSON.stringify({error:"independent provider assertion"}));}
 });
-provider.listen(0,"127.0.0.1");await once(provider,"listening");
+provider.listen(oldNotebookPort??0,"127.0.0.1");await once(provider,"listening");
 const endpoint="http://127.0.0.1:"+(provider.address() as {port:number}).port+"/chat/completions";
 let runtime:any,browser:any;
 const report:any={pass:false,productCommit,fixture:ix,stagePin:sha(join(stage,"compact/manifest.json")),provider:"scripted",rounds:[],errors:[]};
@@ -79,10 +104,11 @@ const screenshots:string[]=[];
 async function screenshot(page:any,name:string){await page.screenshot({path:join(out,name)});screenshots.push(name);}
 try{
  process.env.ASKSOLVER_RESEARCH_FILE=join(out,"isolated-research.json");delete process.env.ASKSOLVER_AGENT_DEV_TRACE;delete process.env.RIVERLINE_RESEARCH_FILE;
- runtime=startRuntime({directory:join(out,"profile"),compact:{root:stage,pin:report.stagePin,adapter:sha(join(stage,"compact-entry.py"))},policyHost:{python:join(stage,"compact/python/python.exe"),evaluationRoot:join(stage,"study-runtime"),compact:true},port:0,serve:true,frontendDirectory:frontend,desktopUiCulture:"zh-CN"});
+ runtime=startRuntime({directory:copiedProfile,compact:{root:stage,pin:report.stagePin,adapter:sha(join(stage,"compact-entry.py"))},policyHost:{python:join(stage,"compact/python/python.exe"),evaluationRoot:join(stage,"study-runtime"),compact:true},port:0,serve:true,frontendDirectory:frontend,desktopUiCulture:"zh-CN"});
  await once(runtime.server,"listening");const base="http://127.0.0.1:"+runtime.server.address().port;
  const token=(await(await fetch(base+"/api/analysis/session")).json()).token;
  for(const [id,name] of [[full,"controlled-full.rls"],[policy,"controlled-policy.rls"]]){
+  if(resumeFrom){assert.equal(sha(join(copiedProfile,"research/library",id+".rls")),sha(join(fixture,name)));continue;}
   const r=await fetch(base+"/api/compact/import?"+new URLSearchParams({digest:id,name}),{method:"POST",headers:{"x-riverline-session":token},body:readFileSync(join(fixture,name))});assert.ok(r.ok,await r.text());
  }
  const uiPaths=new Map<string,string>();
@@ -109,16 +135,17 @@ try{
   await page.goto(base+"/solver/real?offlineProfile=solutions&offlineStudy=study-"+id+"&offlinePath="+routePath);
   const wb=page.locator(".hu-research-workbench");await wb.waitFor({timeout:45000});
   assert.equal(new URL(page.url()).searchParams.get("offlinePath"),routePath);
+  if(resumeFrom){await page.locator(".product-language-select").selectOption("en");}
   if(!await page.locator("#rl-research-assistant[data-open=true]").count())await page.locator("button.rl-tutor-launch").click();
   if(!(await page.locator(".rl-composer-model").allTextContents()).some((t:string)=>t.includes("e-independent-loopback"))){
-   await page.getByRole("button",{name:"模型设置",exact:true}).click();
+   await page.getByRole("button",{name:resumeFrom?"Model settings":"模型设置",exact:true}).click();
    await page.locator(".rl-profile-fields select").first().selectOption("compatible");
    await page.locator('.rl-profile-fields input[maxlength="128"]').fill("e-independent-loopback");
    await page.locator('input[type="url"]').fill(endpoint);
-   await page.getByRole("button",{name:"返回问答",exact:true}).click();
+   await page.getByRole("button",{name:resumeFrom?"Back to chat":"返回问答",exact:true}).click();
   }
   if(n&&await rows.count()!==n){
-   await page.getByRole("button",{name:"会话与记忆",exact:true}).click();
+   await page.getByRole("button",{name:resumeFrom?"Chats & memory":"会话与记忆",exact:true}).click();
    await page.locator(".rl-notebook-list button").filter({hasText:question("H01").slice(0,6)}).first().click();
   }
   assert.equal(await rows.count(),n,"same persisted conversation, no new chat");
@@ -132,6 +159,34 @@ try{
   if(error)throw error;
   return events;
  }
+ if(resumeFrom){
+  expectedLocale="en";expectedStudy=policy;scriptTurn=10;phase=0;recover=false;
+  await open(policy,oldChat.turns.length);
+  const n=await rows.count();
+  const events=await capture(async()=>{
+   await page.locator("#rl-research-assistant textarea").last().fill("Compare the complete frontdoor-flush and turn-promoted backdoor-flush groups at this node. Is the observed comparison causal?");
+   await page.locator(".rl-send .rl-tutor-primary").click();
+  });
+  const a=turnAttempt.parse(events.filter((e:any)=>e.type==="attempt").at(-1)?.attempt);
+  assert.equal(a.conversation,oldChat.id);assert.equal(a.frozenIdentity.studyId,policy);assert.equal(a.state,"partial");
+  const e=events.filter((x:any)=>x.type==="coach-evidence").map((x:any)=>coachEvidenceEvent.parse(x)).at(-1);
+  assert.ok(e&&a.coverage.verified.includes(e.ref.receiptSha256));assert.equal(e.data.proof.projection,"incomplete");
+  assert.ok(providerLog.some((x:any)=>x.turn===10&&x.olderContainsPolicy&&x.prior>0));
+  const card=rows.nth(n).locator("[data-coach-evidence]").last();
+  await card.getByText("Verified range evidence",{exact:true}).waitFor();
+  assert.equal(await card.getAttribute("data-source-rendered"),"false");
+  assert.match(await card.innerText(),/legal rows absent \(not assumed zero\)/);
+  await card.getByRole("button",{name:"Locate source and expand evidence"}).click();
+  await card.and(page.locator("[data-source-rendered=true]")).waitFor();
+  assert.match(await card.innerText(),/Same-node descriptive comparison \(not causal\)/);
+  assert.equal(await card.getByRole("table").count(),2);
+  await card.getByText("Verified range evidence",{exact:true}).scrollIntoViewIfNeeded();
+  await screenshot(page,"evidence-en-1366.png");
+  await page.setViewportSize({width:1920,height:1032});await screenshot(page,"evidence-en-1920.png");
+  report.rounds.push({id:"en-10",study:policy,attempt:a,cardText:await card.innerText(),conversation:oldChat.id});
+  report.resumedFrom=resumeFrom;report.originalNotebookTurns=oldChat.turns.length;
+  report.localeVerified=["en"];assert.equal(report.errors.length,0);report.pass=true;
+ }else{
  let conversation="",expectedStored=0;
  const ids=["H01","H03","H06","H09","H10","H04","H16","H17","H02"];
  for(let i=0;i<ids.length;i++){
@@ -186,7 +241,7 @@ try{
  assert.match(await latest.innerText(),/legal rows absent \(not assumed zero\)/);
  if(await latest.getAttribute("data-source-rendered")!=="true"){
   await latest.getByRole("button",{name:"Locate source and expand evidence"}).click();
-  await page.waitForFunction((receipt:string)=>document.querySelector('[data-coach-evidence="'+receipt+'"]')?.getAttribute("data-source-rendered")==="true",await latest.getAttribute("data-coach-evidence"));
+  await latest.and(page.locator("[data-source-rendered=true]")).waitFor();
  }
  assert.match(await latest.innerText(),/Same-node descriptive comparison \(not causal\)/);
  assert.equal(await latest.getByRole("table").count(),2);
@@ -196,6 +251,7 @@ try{
  report.localeVerified=["zh-CN","en"];
  assert.equal(report.errors.length,0);
  report.pass=true;
+ }
 }catch(e){report.error=String(e);throw e;}
 finally{
  if(browser)await browser.close();if(runtime)await runtime.close();
