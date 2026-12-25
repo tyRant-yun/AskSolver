@@ -1,4 +1,5 @@
 import { spawn, execFileSync } from "node:child_process";
+import { authenticateFrozenPolicyPublication } from "./policy-publication.ts";
 import { isLazyPolicyArchive, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
@@ -452,7 +453,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         const receipt=z.object({manifestSha256:studyDigest}).passthrough().parse(result.receipt);
         const validated=publication?publication.verify(receipt):receipt;
         const key=studyDigest.parse(validated.manifestSha256);
-        catalog.publishGpu(id,{...validated,jobId:id},req.name,archivePublicationIdentity(temp));
+        const identity=req.targetIntent?.profile==="policy-lossless-1"
+          ? await authenticateFrozenPolicyPublication(policyHost!,temp,validated,false)
+          :archivePublicationIdentity(temp);
+        catalog.publishGpu(id,{...validated,jobId:id},req.name,identity);
         // Archive is now registered. Keep a durable cleanup-pending marker if
         // safe exact source retirement cannot be completed.
         retained={...retained,publishedStudy:key};
@@ -600,11 +604,32 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     }
     const r = JSON.parse(text);
     if (r.action === "capabilities") return { threads: threadLimit, ...features,...(productPolicyOnly?{storageTargets:features.storageTargets?.filter(x=>x==="policy-lossless-1")??[]}: {}) };
+    if(r.action==="publication-recovery"){
+      try{
+        const p=catalog.pendingPublication();
+        return p?{id:p.id,manifestSha256:p.manifestSha256,board:p.receipt.board,source:p.receipt.source,
+          profile:p.receipt.analysisProfile??null,blocked:p.receipt.analysisProfile!=="fixed-policy-lazy/1"||!policyHost}:null;
+      }catch{return {blocked:true,reason:"untrusted-publication-journal"};}
+    }
+    if(r.action==="recover-publication"){
+      if(active)fail("已有 CPU 作业在运行");
+      const authenticatedHost=policyHost;
+      if(!authenticatedHost)throw Error("POLICY_ARCHIVE_NOT_ENABLED");
+      active=true;
+      try{
+        const recovered=await catalog.recoverAuthenticatedPublication(p=>authenticateFrozenPolicyPublication(authenticatedHost,p.archive,p.receipt,true));
+        return recovered?{study:recovered.manifestSha256}:null;
+      }finally{active=false;}
+    }
     if(r.action==="frozen-sources")return frozenList();
     if(r.action==="resume-frozen"){
       if(active)fail("已有 CPU 作业在运行");
       catalog.ensureWritable();
       const retained=readFrozen(z.string().uuid().parse(r.id));
+      const already=catalog.list().entries.find(e=>e.available&&e.receipt.frozenSourceSha256===retained.source.receiptSha256);
+      // A recovered catalog publication can precede the frozen-source marker.
+      // The authenticated strategy is already durable; never repeat writer work.
+      if(already){storeFrozen({...retained,publishedStudy:already.receipt.manifestSha256});fail("CPU_FROZEN_ALREADY_PUBLISHED");}
       if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
       const params=settings.parse(retained.request);
       assertCpuJobOptions(features,params);assertTarget(params,true);

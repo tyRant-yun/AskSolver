@@ -1189,6 +1189,7 @@ export async function publishNative(install:Installation,lib:FullLibrary,plan:Pi
      s.frozenSourceSha256!==actual.frozenSourceSha256||s.physicalPolicySha256!==actual.physicalPolicySha256||
      !isDeepStrictEqual(s.targetIntent,intent)||s.archiveByteVerified!==((policy&&uncertain&&s.archiveByteVerified)||intent.audit==="independent-full")||regular(archive)!==s.archiveBytes)
     throw Error("CUDA_STORAGE_TARGET_BINDING");
+  const publicationIdentity=archivePublicationIdentity(archive);
   let board:string[];
   if(policy){
     if(!lib.host.policyHost||!install.storageTargets?.gpuPolicy)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
@@ -1197,7 +1198,7 @@ export async function publishNative(install:Installation,lib:FullLibrary,plan:Pi
       const meta=reader.meta,root=await reader.node([]),p=meta.provenance;
       if(meta.gameId!==s.gameId||meta.storageMode!==s.mode||p.frozenSourceSha256!==s.frozenSourceSha256||p.physicalPolicySha256!==s.physicalPolicySha256||p.policySha256!==s.physicalPolicySha256||!isDeepStrictEqual(p.frozenSource,source)||
          p.producer!==s.pipeline||p.encoderSha256!==install.storageTargets.gpuPolicy.encoderSha256||p.nativeSourceManifestSha256!==source.artifactSha256||p.sourceManifestSha256!==source.artifactSha256||root.gameId!==s.gameId||root.path.length||root.kind!=="decision"||!root.actions.length||root.valueStatus!=="deferred"||!isDeepStrictEqual(root.board,meta.game.board))throw Error("CUDA_STORAGE_TARGET_BINDING");
-      board=root.board;if(uncertain&&!s.archiveByteVerified)await reader.verify();
+      board=root.board;if(uncertain)await reader.verify();
     }finally{await reader.close();}
   }else{
   const reader=new StudyStream(lib.host,{archive,manifestSha256:s.manifestSha256,label:"GPU"},600_000);
@@ -1213,8 +1214,9 @@ export async function publishNative(install:Installation,lib:FullLibrary,plan:Pi
     if(uncertain&&intent.audit!=="independent-full")await reader.request(z.object({verified:z.literal(true)}),{op:"verify"});
   }finally{await reader.close();}
   }
+  if(!isDeepStrictEqual(publicationIdentity,archivePublicationIdentity(archive)))throw Error("CUDA_STORAGE_TARGET_BINDING");
   lib.catalog.publishGpu(basename(archive,".rls"),{...publicNativeReceipt(s),jobId:basename(archive,".rls"),board,source:"GPU",pot:plan.pot,
-    rounds:source.rounds,storageVerification:{...actual.verification,byteScope:uncertain?"full-readback":actual.verification.byteScope},valueCoverage:actual.valueCoverage,...(policy?{analysisProfile:"fixed-policy-lazy/1"}:{})},"GPU 翻牌研究",archivePublicationIdentity(archive));
+    rounds:source.rounds,storageVerification:{...actual.verification,byteScope:uncertain?"full-readback":actual.verification.byteScope},valueCoverage:actual.valueCoverage,...(policy?{analysisProfile:"fixed-policy-lazy/1"}:{})},"GPU 翻牌研究",publicationIdentity);
   let status:"registered-open-failed"|undefined;
   try{await lib.open(s.manifestSha256);}catch{status="registered-open-failed";}
   return {study:s.manifestSha256,rounds:source.rounds,nodes,archiveBytes:s.archiveBytes,...(status?{status}:{}),jobId:basename(archive,".rls"),storageTarget:publicNativeReceipt(s)};

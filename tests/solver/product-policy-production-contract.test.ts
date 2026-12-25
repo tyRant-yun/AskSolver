@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, existsSync, writeFileSync, rmSync, copyFileSync } from "node:fs";
 import { join } from "node:path";
 import { once } from "node:events";
 import { randomUUID } from "node:crypto";
@@ -11,6 +11,7 @@ import { automaticallyReadValues } from "../../src/modules/analysis/archive-quer
 import { requireFreshPolicy, storageTargetExpectation, type StorageTargetCapability } from "../../contracts/solver/storage-target.ts";
 import type { ArchivedStudyView } from "../../contracts/solver/offline-turn-source.ts";
 import { managedStudies } from "../../runtime/analysis/managed-studies.ts";
+import { authenticateFrozenPolicyPublication } from "../../runtime/engines/policy-publication.ts";
 import { nativeReceipt, assertNativeProducer, nativePlan } from "../../runtime/engines/resident-native-contract.ts";
 import { bindPolicyLease, retirePolicyLease, publishNative, nativeTarget, freezeResidentFlop, residentApi } from "../../runtime/engines/resident-flop.ts";
 import { PolicyArchiveReader } from "../../runtime/engines/policy-archive-reader.ts";
@@ -82,4 +83,23 @@ test("actual CPU current turn/river policy reader; unsupported older reader fail
  const host={python:python!,evaluationRoot:core!,compact:true as const};for(const street of [4,5]){const folder=join(current!,"cpu"+street),archive=join(folder,"policy.rls"),r=JSON.parse(readFileSync(join(folder,"receipt.json"),"utf8")),original=readFileSync(archive),entry={archive,manifestSha256:r.manifestSha256,label:"public current-street fixture"};
  const reader=await PolicyArchiveReader.open(host,entry);try{assert.equal(reader.meta.policyGeometry,"current-street-physical/1");const root=await reader.node([]);assert.equal(root.board.length,street);assert.equal(root.valueStatus,"deferred");const values=await reader.metricRange([],0);assert.equal(values.node.valueStatus,"ready");assert.notEqual(values.node.eq[0],null);await reader.verify();}finally{await reader.close();}
  if(oldCore)await assert.rejects(PolicyArchiveReader.open({...host,evaluationRoot:oldCore},entry));assert.deepEqual(readFileSync(archive),original);}
+});
+
+test("authenticates real policy archive before durable publish, then full recovery after interrupted journal",{skip:!(current&&core&&python)},async()=>{
+ const host={python:python!,evaluationRoot:core!,compact:true as const};const source=join(current!,"cpu5","policy.rls"),raw=JSON.parse(readFileSync(join(current!,"cpu5","receipt.json"),"utf8"));
+ const folder=mkdtempSync(join(tmpdir(),"policy-authenticated-publish-"));
+ try{
+  const initial=managedStudies(folder,{checkpoint:phase=>{if(phase==="after-journal")throw Error("injected process stop after journal");}}),id=randomUUID(),archive=join(initial.library,id+".rls");copyFileSync(source,archive);
+  const reader=await PolicyArchiveReader.open(host,{archive,manifestSha256:raw.manifestSha256,label:"public fixture"});let receipt;
+  try{receipt={...raw.provenance,analysisProfile:"fixed-policy-lazy/1",mode:"compact",manifestSha256:raw.manifestSha256,gameId:reader.meta.gameId,board:reader.meta.game.board,nodes:reader.meta.provenance.nodes,archiveBytes:raw.archiveBytes,source:"CPU"};}finally{await reader.close();}
+  const identity=await authenticateFrozenPolicyPublication(host,archive,receipt,false);
+  await assert.rejects(authenticateFrozenPolicyPublication(host,archive,{...receipt,physicalPolicySha256:digest},false),/POLICY_PUBLICATION_BINDING/);
+  assert.throws(()=>initial.publishGpu(id,receipt,"public strategy",identity),/injected process stop/);assert(existsSync(archive));
+  const next=managedStudies(folder);assert.throws(()=>next.ensureWritable());assert.equal(next.pendingPublication()?.manifestSha256,receipt.manifestSha256);
+  await assert.rejects(next.recoverAuthenticatedPublication(p=>authenticateFrozenPolicyPublication(host,p.archive,{...p.receipt,gameId:digest},true)));
+  assert(existsSync(archive));assert(!next.find(receipt.manifestSha256));
+  await next.recoverAuthenticatedPublication(p=>authenticateFrozenPolicyPublication(host,p.archive,p.receipt,true));
+  assert(!existsSync(archive));assert.equal(next.pendingPublication(),undefined);assert(next.find(receipt.manifestSha256));next.ensureWritable();
+  assert.deepEqual(readFileSync(next.find(receipt.manifestSha256)!.archive),readFileSync(source));
+ }finally{rmSync(folder,{recursive:true,force:true});}
 });
