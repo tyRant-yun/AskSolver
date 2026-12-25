@@ -215,6 +215,7 @@ export const pullNoticeFeed: NoticeTransport = async (etag, signal) => {
   const response = await fetch(feedUrl, {
     redirect: "error",
     cache: "no-store",
+    credentials: "omit",
     signal,
     headers: {
       Accept: "application/json",
@@ -223,7 +224,7 @@ export const pullNoticeFeed: NoticeTransport = async (etag, signal) => {
   });
   if (response.status === 304) return { status: 304 };
   if (
-    !response.ok ||
+    response.status !== 200 ||
     !response.body ||
     Number(response.headers.get("content-length") ?? 0) > MAX_WIRE
   )

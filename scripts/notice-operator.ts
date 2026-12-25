@@ -134,7 +134,7 @@ export function reviewPublication(
   policy: NoticeProductionPolicy,
   deployed: Deployed,
   candidateWire: string | null,
-  mode: "prepare" | "readback",
+  mode: "prepare" | "readback" | "ordinary",
   now = Date.now(),
 ) {
   if (policy.stage === "disabled") {
@@ -162,6 +162,8 @@ export function reviewPublication(
   }
   if (mode === "readback")
     throw Error("Readback must equal deployed official response bytes");
+  if (mode === "ordinary")
+    throw Error("Ordinary Pages deployment must preserve the exact deployed feed; use explicitly authorized notice publication");
   fresh(next.feed, now);
   if (deployed.kind === "absent") {
     if (policy.stage !== "genesis")
@@ -188,6 +190,8 @@ export function reviewPublication(
     const old = previous.feed.notices.find((x) => x.id === n.id);
     if (!old && (n.revision !== 1 || n.status !== "active"))
       throw Error("New notice requires active revision 1");
+    if (old && (n.revision > old.revision + 1 || n.publishedAt !== old.publishedAt))
+      throw Error("A notice revision must advance exactly once and preserve its original publication time");
     if (
       old &&
       Date.parse(old.expiresAt) <= Date.parse(next.feed.issuedAt) &&
@@ -300,8 +304,8 @@ export function createNoticeDraft(
     if (next.status !== "active" || Date.parse(next.expiresAt) <= now)
       throw Error("Upsert needs active unexpired bilingual notice");
     if (old) {
-      if (old.status !== "active" || next.revision !== old.revision + 1)
-        throw Error("Revision must increment exactly once");
+      if (old.status !== "active" || next.revision !== old.revision + 1 || next.publishedAt !== old.publishedAt)
+        throw Error("Revision must increment exactly once and preserve publishedAt");
       notices[notices.indexOf(old)] = next;
     } else {
       if (

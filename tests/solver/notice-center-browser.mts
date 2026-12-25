@@ -132,10 +132,10 @@ if (!runtime.server.listening)
   );
 let base =
   "http://127.0.0.1:" + (runtime.server.address() as { port: number }).port;
-const exe = [
+const exe = process.env.ASKSOLVER_NOTICE_BROWSER ?? [
   "C:/Program Files/Google/Chrome/Application/chrome.exe",
   "C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe",
-  "/usr/bin/chromium",
+  ...(existsSync("/usr/lib/chromium/chromium") ? ["/usr/bin/chromium"] : []),
 ].find(existsSync);
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 try {

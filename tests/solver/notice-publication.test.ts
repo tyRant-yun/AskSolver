@@ -1,9 +1,11 @@
 import { test } from "node:test";
 import { strict as assert } from "node:assert";
 import { generateKeyPairSync } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, unlinkSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { execFileSync } from "node:child_process";
+import { checkPagesCommit } from "../../scripts/notice-pages.ts";
 import {
   noticeFeed,
   type Notice,
@@ -363,4 +365,36 @@ test("production client verifies genesis and remembers signed missed lifetime ID
     svc.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("ordinary Pages exact committed snapshot cannot be omitted, advanced or overwritten; explicit publication is CAS-only", t=>{
+  const root=mkdtempSync(join(tmpdir(),"notice-pages-"));t.after(()=>rmSync(root,{recursive:true,force:true}));
+  const git=(...args:string[])=>execFileSync("git",args,{cwd:root,encoding:"utf8",stdio:["ignore","pipe","pipe"]}).trim();
+  git("init","-q");git("config","user.name","Notice fixture");git("config","user.email","qa@example.invalid");
+  const file=join(root,"notices/v1/feed.json");mkdirSync(join(root,"notices/v1"),{recursive:true});
+  const commit=(msg:string)=>{git("add","-A");git("commit","-qm",msg);return git("rev-parse","HEAD");};
+  writeFileSync(join(root,"index.html"),"base");const base=commit("before genesis");
+  const absentAt={...absent,branchHead:base};writeFileSync(file,first.wire);const firstCommit=commit("genesis fixture");
+  assert.throws(()=>checkPagesCommit(root,firstCommit,genesis,absentAt,false,now),/Ordinary Pages/);
+  assert.equal(checkPagesCommit(root,firstCommit,genesis,absentAt,true,now).action,"genesis");
+  const current={...first,branchHead:firstCommit};
+  writeFileSync(join(root,"index.html"),"normal site change");const website=commit("keep exact feed");
+  assert.equal(checkPagesCommit(root,website,active,current,false,now).action,"preserve");
+  assert.equal(checkPagesCommit(root,website,active,current,false,now+8*86400000).action,"preserve");
+  git("checkout","--detach",firstCommit);writeFileSync(file,g2.wire);const successor=commit("notice change");
+  assert.throws(()=>checkPagesCommit(root,successor,active,current,false,now),/Ordinary Pages/);
+  assert.equal(checkPagesCommit(root,successor,active,current,true,now).action,"successor");
+  assert.throws(()=>checkPagesCommit(root,successor,active,{...current,branchHead:website},true,now),/sole parent/);
+  git("checkout","--detach",firstCommit);unlinkSync(file);writeFileSync(join(root,"index.html"),"lost feed");const dropped=commit("ordinary omission");
+  assert.throws(()=>checkPagesCommit(root,dropped,active,current,false,now),/omission/);
+  if(process.platform!=="win32"){
+    git("checkout","--detach",firstCommit);unlinkSync(file);symlinkSync("../../index.html",file);const link=commit("symlink feed");
+    assert.throws(()=>checkPagesCommit(root,link,active,current,true,now),/regular tracked file/);
+  }
+});
+test("production manual signing cannot jump revisions or rewrite original publication time",()=>{
+  const jumped=sign(active,g2,raw(3,[{...item(),revision:3}],1000),now+1000);
+  assert.throws(()=>reviewPublication(active,g2,jumped.wire,"prepare",now+1000),/advance exactly once/);
+  const retimed=sign(active,g2,raw(3,[{...item(),revision:2,publishedAt:time(1000)}],1000),now+1000);
+  assert.throws(()=>reviewPublication(active,g2,retimed.wire,"prepare",now+1000),/preserve/);
 });

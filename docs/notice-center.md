@@ -1,4 +1,4 @@
-# Notice center (experimental integration)
+# Notice center
 
 The local workbench has a single bell for two **separate trust domains**:
 - Product / compatibility / security notices are signed static content fetched only when the configured desktop is open. No user account, remote job data, push service or telemetry.
@@ -8,7 +8,7 @@ The bell never opens itself, steals focus, emits sound or blocks solve. Importan
 
 ## Trust and publication boundary
 
-**Production key provisioning and live publication are deliberately not performed in this branch. Production remote retrieval, signing, site publication and packaging with notice pins are hard-disabled until an independently verified deployed predecessor is available.** `runtime/notices.ts:productionNoticeKeys` begins empty: the bell shows local tasks and “remote announcements are not configured”, with zero remote requests. To enable production in a later reviewed change, establish an authenticated actual deployed predecessor and a lifetime ID ledger before relaxing the hard gate; editing the public-key map alone cannot activate it. Require a dedicated RSA public key (>=3072 bits), verify that its SPKI SHA-256 differs from the updater public key, then release the client and deploy the signed feed to the official Pages path:
+Production starts disabled until an independently reviewed dedicated public RSA pin and genuine empty generation-1 deployment exist. The runtime enables remote retrieval **only** after the verified genesis digest is committed in the active policy; v0.3.7 remains disabled. Signed v0.3.8+ refuses packaging with Notice Center disabled. Follow [the production handoff](notice-production-handoff.md) and actual signed publication proof. Official endpoint:
 
     https://tyrant-yun.github.io/AskSolver/notices/v1/feed.json
 
@@ -18,12 +18,12 @@ Feed source validation: `contracts/notices.ts` is strict. The envelope carries k
 
     node --import tsx scripts/sign-notices.ts --fixture source.json new-feed.json key-id [previous-feed.json]
 
-The local signing simulation requires initial generation 1; each later generation must be the preceding verified generation + 1. A manually provided prior file is NOT evidence of the actual deployed predecessor, so fixtures cannot be deployed through the production site gate. In production the future review must bind generation, digest and lifetime ID history to the real last deployed trusted object, deny a non-first generation reset, and cover publication out-of-band checks. A changed notice needs increased revision. An active unexpired notice must be explicitly withdrawn (increase revision, change status) instead of disappearing. Retain withdrawn tombstones until their expiration. Never reuse an ID. Clients retain a bounded cumulative ID ledger (4000 IDs, reject on saturation instead of pruning), so a previously seen ID that disappears cannot later reappear even with a new revision. Clients that missed all intermediate generations cannot infer IDs they never saw; that is why the actual deployed lifetime history is a required publication invariant, not a client substitute. The public feed is a single atomic snapshot, not a chain of partially published objects.
+The local signing simulation requires initial generation 1; each later generation must be the preceding verified generation + 1. A manually provided prior file is NOT evidence of the actual deployed predecessor, so fixtures cannot be deployed through the production site gate. Production review binds generation, digest and lifetime ID history to the real last deployed trusted object, deny a non-first generation reset, and cover publication out-of-band checks. A changed notice needs increased revision. An active unexpired notice must be explicitly withdrawn (increase revision, change status) instead of disappearing. Retain withdrawn tombstones until their expiration. Never reuse an ID. Clients retain a bounded cumulative ID ledger (4000 IDs, reject on saturation instead of pruning), so a previously seen ID that disappears cannot later reappear even with a new revision. Clients that missed all intermediate generations cannot infer IDs they never saw; that is why the actual deployed lifetime history is a required publication invariant, not a client substitute. The public feed is a single atomic snapshot, not a chain of partially published objects.
 
 Publication review:
 1. Check scope (affected version interval, channels, platforms) and both translations. No API keys or private study data. No arbitrary URLs, Markdown/HTML, executable instructions or remotely configurable action.
 2. Review exact signed generation, revision, lifetime and transport bytes in a fixture. The signed payload includes issuedAt and validUntil; maximum lifetime is fourteen days, publication team must refresh the feed before expiry even if there are no new notices.
-3. **Future production workflow only, blocked in this branch:** stage the envelope at `site/notices/v1/feed.json` and run `node --import tsx scripts/verify-notices.ts site/notices/v1/feed.json` before deployment. The ordinary static-site gate refuses any feed while production publication is disabled. After the required deployment proof is implemented, expiry handling may permit an unchanged expired, signed history while the independent recovery website is maintained. Deploy the single envelope file to the fixed official URL only after approval; verify HTTP response, signature, generation and user-visible text. Publishing a new feed never downloads an update.
+3. Stage the signed envelope at `site/notices/v1/feed.json`; run explicit `node scripts/check-release-site.mjs --deploy --publish-notice`. Commit the exact gh-pages candidate above the currently observed official tip. The guarded `scripts/notice-pages.ts` requires one parent equal to that tip, validates its actual feed bytes, and uses no force. Ordinary website deploys omit the publish flag: exact deployed bytes must remain unchanged, even if expired; stale source snapshots must be synchronized from the independently verified official feed first. After explicitly authorized publication, wait for Pages and run `node --import tsx scripts/verify-notices.ts --readback`. Publishing a feed never downloads an update.
 4. If a notice is wrong, publish a higher signed generation with a higher revised or withdrawn item. Restoring an earlier file is not rollback; clients reject it. Preserve the stable known-issues guide independently.
 
 ## Local persistence and network behavior
@@ -45,11 +45,11 @@ The release updater retains its existing separate signature, version and rollbac
 
 Run targeted deterministic tests:
 
-    node --import tsx --test tests/solver/notices.test.ts
+    node --import tsx --test tests/solver/notices.test.ts tests/solver/notice-publication.test.ts tests/solver/notice-http.test.ts
     npm run build
     node --import tsx tests/solver/notice-center-browser.mts <fresh-evidence-dir>
 
-The browser harness serves the actual built ProductShell from isolated local runtime state and uses an ephemeral signed local HTTP fixture. The busy witness sets a synthetic busy marker and observes real keyboard focus, not a running solver. It exercises bilingual rendering, read/disable/reload behavior, unauthorized request rejection, and narrow panel bounds; no native WebView2 host, production endpoint/key, paid provider or GPU solve is exercised.
+The HTTP test exercises the actual authenticated service route, durable read and withdrawal after cold runtime restart; it is not a renderer proof. The browser harness serves the actual built ProductShell from isolated local runtime state and uses an ephemeral signed local HTTP fixture. The busy witness sets a synthetic busy marker and observes real keyboard focus, not a running solver. It exercises bilingual rendering, read/disable/reload behavior, unauthorized request rejection, and narrow panel bounds; no native WebView2 host, production endpoint/key, paid provider or GPU solve is exercised.
 
 The native exact-URL dispatch test can be run with the pinned WebView2 SDK:
 

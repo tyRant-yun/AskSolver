@@ -87,9 +87,11 @@ for (const name of mediaNames)
   assert(/^[a-z0-9.-]+\.(?:png|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
 const signedFeed = "notices/v1/feed.json";
 const includesFeed = existsSync(join("site",signedFeed));
+const deploy=process.argv.includes("--deploy"), publishNotice=process.argv.includes("--publish-notice");
+if(publishNotice&&!deploy)throw Error("Explicit --publish-notice requires --deploy");
 const noticePolicy = JSON.parse(readFileSync("runtime/notice-production.json", "utf8"));
-if (includesFeed || noticePolicy.stage !== "disabled" || process.argv.includes("--deploy"))
-  execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts","--prepare-deploy",join("site",signedFeed)], {stdio:"inherit"});
+if (includesFeed || noticePolicy.stage !== "disabled" || deploy)
+  execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts",deploy?(publishNotice?"--prepare-publication":"--prepare-deploy"):"--local",join("site",signedFeed)], {stdio:"inherit"});
 const allowed = new Set([
   ...(includesFeed ? [signedFeed] : []),
   ".nojekyll",

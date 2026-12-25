@@ -81,7 +81,8 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
-    "tests/solver/notice-publication.test.ts": "official remote publication, genesis and lifetime ledger invariants",
+    "tests/solver/notice-publication.test.ts": "ordinary Pages exact committed snapshot cannot be omitted, advanced or overwritten; explicit publication is CAS-only",
+    "tests/solver/notice-http.test.ts": "actual desktop HTTP route persists signed notice reads across service restart and removes withdrawn revision",
     "tests/solver/notices.test.ts":
       "a rejected legacy remote cache cannot lock local receipts or opt-out",
     "tests/solver/desktop-locale.test.ts":
@@ -115,7 +116,7 @@ export const contracts = {
 export function noticeImpact(path) {
   return path === "scripts/check-release-site.mjs" ||
     path.startsWith("site/notices/") ||
-    /^(?:contracts\/notices\.ts|runtime\/(?:notices\.ts|notice-publication\.ts|notice-production\.json)|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:(?:sign|verify)-notices|verify-notice-pins|prepare-notice|notice-operator)\.ts|tests\/solver\/(?:notices\.test\.ts|notice-publication\.test\.ts|notice-center-browser\.mts))$/.test(path);
+    /^(?:contracts\/notices\.ts|runtime\/(?:notices\.ts|notice-publication\.ts|notice-production\.json)|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:(?:sign|verify)-notices|verify-notice-pins|prepare-notice|notice-operator|notice-pages)\.ts|tests\/solver\/(?:notices\.test\.ts|notice-publication\.test\.ts|notice-http\.test\.ts|notice-center-browser\.mts))$/.test(path);
 }
 
 export function evidencePlan(paths, pinnedPaths = []) {

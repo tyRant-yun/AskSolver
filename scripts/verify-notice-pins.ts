@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { spkiDigest } from "../runtime/notice-publication.ts";
-import { assertNoticeKeySeparation } from "../runtime/notices.ts";
+import { assertNoticeKeySeparation, compareVersions } from "../runtime/notices.ts";
 import {
   observeDeployed,
   productionPolicy,
@@ -10,6 +10,9 @@ const updatePublicKey = process.argv[2]
   ? await readFile(process.argv[2], "utf8")
   : undefined;
 assertNoticeKeySeparation(productionPolicy.keys, updatePublicKey);
+const version: string = JSON.parse(await readFile("package.json", "utf8")).version;
+if (updatePublicKey && compareVersions(version, "0.3.8") >= 0 && productionPolicy.stage !== "active")
+  throw Error("Signed v0.3.8+ requires reviewed active Notice Center; package cannot silently disable it");
 if (productionPolicy.stage === "disabled") {
   console.log(
     "PASS: remote notice trust remains unconfigured and isolated from update trust",
