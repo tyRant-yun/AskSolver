@@ -1,6 +1,6 @@
 # 新策略存档切换：发布前证据矩阵（2026-12-26）
 
-**状态：候选审查，不是 RELEASE PASS。** 本轮只核对精确提交及各阶段真实执行记录，未重跑训练、模型、整机或发布。用户决定所有新求解默认且仅保存完整策略，EV/EQ 打开后自动固定策略求值。旧文件不主动删除，未知输入明确拒绝；不要求逐代旧格式写读兼容或旧安装降级兼容。这不是放松新格式完整性、身份验证或新安装可用性的理由。
+**状态：候选审查，不是 RELEASE PASS。** 本轮增量记录精确提交、联合源审查和限定夹具的真实执行记录；无用户大树重训、付费模型、正式整机安装或发布。用户决定所有新求解默认且仅保存完整策略，EV/EQ 打开后自动固定策略求值。旧文件不主动删除，未知输入明确拒绝；不要求逐代旧格式写读兼容或旧安装降级兼容。这不是放松新格式完整性、身份验证或新安装可用性的理由。
 
 与[性能门](solver-end-to-end-performance-gate.md)、[退役入口](../design/strategy-writer-retirement.md)、[数据决策](../design/solver-storage-decision-2026-12-25.md)、[保存事故](../postmortems/2026-12-25-valued-writer-retirement.md)一起读。表中 **实际** 指在指定源候选的小型公开/合成夹具上已经运行，**源级** 指代码、合同或局部测试证实，**待验** 指不可推断为通过，**边界** 指本版不宣称的功能/契约。实际执行与独立审查不是同一个概念；本审查不重跑已存在的等价夹具。
 
@@ -16,6 +16,17 @@
 | AI Phase1 `5732ca0a02849ce3a51b0c04485b7cfe4afc610e`, tree `c04a80844495480935a1d75ad3fbe0f67a037b5c`（base 64490b4） | 作者确认120/120相关测试；公开同源 Policy/Full、小 native host、Product HTTP 与 loopback scripted provider；同物理节点 EV/actionEV、策略-only无授权值读取拒绝、AI 超时不取消 UI | EQ 此轮为同源 Full oracle 测试适配而非新 Core EQ；无付费模型或真实用户问答；未见联合分支 |
 | 后台/按需值 Core `90183a07fa778b4d246a3b1a624a9ee191d28fe2` | 作者确认真 native small14/14；Product未提交阶段3公开87,967节点3/5 policy/full HTTP1/1，根49/49，UI/AI共享worker访问 | 未提交 Product 状态只作独立观察，不作精确候选通过；不存在已证实整树后台物化，更无正式 package pin |
  
+### 联合候选追加证据（仍未发布）
+
+| 精确候选 | 真实执行 | 不能冒称 |
+| --- | --- | --- |
+| Core `942c48ea7ab428d62158364f14d1e8010fd4b0cc`，tree `0cf12c1ab76bb19fa63fba3859d7d75a3a288921` | 18/18 定向 host/native/public tests，已编译 C++，固定官方集合收集 47 unique；包含专用策略 writer、窗口锁、独立 EQ/hybrid | 远端 main 或官方 CI 未通过；未编译实际安装版 Rust/CUDA |
+| Product `d6e12a5b77f247bd5242de34472a6cc2af468b32`，tree `6a974fb9cd1d34b91b1569f1455cbb7399f2d451` 与上行 Core | 独立 Windows 真实公开小档 hybrid HTTP 2/2，根 49/49 档组；同一个真实 worker 的 UI/AI EQ、EV、资源负例；冻结派生窗在双能力 host 中根/EQ-only 拒绝、零 hybrid subscribe、正常窗 combined EV/EQ 真实方法 | 根 49/49 不是整树物化；非正式安装版本；未重测宽 8M |
+| Product `1de44f43aaaef868996fcb0d9283d20d2a7aec9a`，tree `041e4f3ab6ffedba66e2cd57547a620e6a953aab` | TS 与 10 个定向合同；独立干净前端构建、8/8 浏览器实际渲染（3 份真实 native 数值捕获渲染、其余合成交互与恢复，包含 window no-hybrid 负例）；共享严格状态 schema；新协议仅按实际 reader 宣告；stage/pack 新依赖声明及正负合同 | 捕获传输渲染不是最终安装态 Windows native E2E；尚未生成同源 staged binary |
+| Product `c6c0d2ddb2b1728b3197be6b68f5dd1097269be2` | 新增 CPU 冻源恢复精确游戏/策略/目标校验，7/7 合同；本地限定公开已冻结 window/root 双 host 1/1，真实状态字段、严格拒绝 EQ-only/root，选中点数值正确，未训练 | 不代表真实 CPU 首次发布完整生命周期；后续候选仍需确定性组合回归 |
+
+阶段记录以所列独立源候选为准，后续安全修复和 AI 能力范围修复还需作者实际交付后纳入。当前正式 Core 仍未合入；Product 的源 pin 不得在官方具名 CI 合入前替换。G0/G1/G2/G11、代表性固定源端到端成本与设备门仍未完成。
+
 所有候选均非本次已公开发行。发布负责人只有在可访问候选对象的 commit/tree/base 和 bundle 实际验证一致后，才将对应 lane 记入联合证据。未提交工作副本、不可恢复对象与只报哈希的记录不是可发布输入。如果后来修复或整合改变 tree，按变更影响重验；不能把上述计数相加成最终门禁总票数。
 
 ## 2. 核心门禁（阻断新策略版默认发布）
