@@ -20,6 +20,13 @@ import { researchService } from "../../runtime/research/service.ts";
 import type { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
 import { lockService } from "../../runtime/research/lock.ts";
 import type { Cpu } from "../../runtime/research/observe.ts";
+import { qualityTargetCbb } from "../../contracts/study-quality.ts";
+
+test("quality target can be below one centiblind without disabling stopping", () => {
+  assert.equal(qualityTargetCbb(0.1, 500), 0.5);
+  assert.equal(qualityTargetCbb(0.001, 500), 0.005);
+  assert.equal(qualityTargetCbb(0, 500), 0);
+});
 
 function workspace(t: TestContext) {
   const dir = mkdtempSync(join(tmpdir(), "riverline-jobs-"));
@@ -195,7 +202,7 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     name: "Synthetic river",
     board: ["2c", "7d", "Jh", "9s", "4c"],
     ranges: { kind: "explicit", oop: "AcAd,QcQd:50", ip: "KcKd,AcAh" },
-    potBb: 20,
+    potBb: 5,
     stackBb: 80,
     streets: [
       { oopBetsPct: [75], ipBetsPct: [75], raiseCap: 1, raises: ["jam"] },
@@ -205,7 +212,7 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     threads: 1,
     rounds: 20,
     maxSeconds: 30,
-    targetPctPot: 0.06,
+    targetPctPot: 0.1,
     audit: true,
   };
   const studyId = "c".repeat(64);
@@ -246,7 +253,7 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
       }
       launches++;
       assert.equal(params.frame, frame);
-      assert.equal(params.target, 1);
+      assert.equal(params.target, 0.5);
       assert.equal(params.ms, 30000);
       assert.equal(params.rounds, 20);
       const receipt = publication.verify({
@@ -255,7 +262,7 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
         board: plan.board,
         archiveBytes: 1,
         nodes: 15,
-        pot: 2000,
+        pot: 500,
         source: "CPU",
         mode: "standard",
         targetCbb: params.target,
@@ -314,8 +321,8 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
   const api = lockService(cpu, () => true);
   async function prepare() {
     const { cost, previewId, intentId } = await api.solvePreview(plan);
-    assert.equal(cost.targetCbb, 1);
-    assert.equal(cost.effectiveTargetPctPot, 0.05);
+    assert.equal(cost.targetCbb, 0.5);
+    assert.equal(cost.effectiveTargetPctPot, 0.1);
     assert.equal(cost.blocked.length > 0, blocked);
     return { plan, previewId, intentId, requestId: randomUUID() };
   }
@@ -360,6 +367,40 @@ async function exerciseCpuPublication(t: TestContext, lostReply: boolean) {
     { code: "IDEMPOTENCY_CONFLICT" },
   );
   await reopened.close();
+  assert.equal(launches, 1);
+  // Simulate a pre-migration publication with the old integer quality
+  // threshold. Recovery must not re-run the job or attribute its success to
+  // the user's stricter originally requested target.
+  const catalogPath = join(catalog.home, "catalog.json");
+  const oldCatalog = JSON.parse(readFileSync(catalogPath, "utf8"));
+  oldCatalog[0].receipt = {
+    ...oldCatalog[0].receipt,
+    targetCbb: 1,
+    halfCbb: 0.75,
+    targetMet: true,
+    solverTargetMet: true,
+  };
+  writeFileSync(catalogPath, JSON.stringify(oldCatalog));
+  writeFileSync(log, beforeSuccess);
+  const legacy = lockService(
+    { ...cpu, catalog: managedStudies(dir) },
+    () => true,
+  );
+  const oldView = legacy.jobs.get(accepted.jobId);
+  assert.equal(oldView.status, "succeeded");
+  const old = oldView.result?.receipt as {
+    targetCbb: number;
+    effectiveTargetPctPot: number;
+    requestedTargetCbb: number;
+    requestedTargetMet: boolean;
+    legacyRoundedTarget: boolean;
+  };
+  assert.equal(old.targetCbb, 1);
+  assert.equal(old.effectiveTargetPctPot, 0.2);
+  assert.equal(old.requestedTargetCbb, 0.5);
+  assert.equal(old.requestedTargetMet, false);
+  assert.equal(old.legacyRoundedTarget, true);
+  await legacy.close();
   assert.equal(launches, 1);
 }
 

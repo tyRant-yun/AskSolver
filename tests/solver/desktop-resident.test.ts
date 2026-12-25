@@ -4,7 +4,10 @@ import { createHash } from "node:crypto";
 import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { desktopResident } from "../../runtime/desktop-resident.ts";
+import {
+  desktopResident,
+  desktopStudy,
+} from "../../runtime/desktop-resident.ts";
 import {
   residentWorkerSource,
   mainlineWorkerSource,
@@ -68,6 +71,22 @@ test("missing driver or CPython exposes no CUDA capability, CPU stays independen
     desktopResident(root, pin, system, () => undefined),
     { residentIssue: "python" },
   );
+});
+test("missing NVIDIA driver and host Python do not disable bundled Study reader", () => {
+  const { root, pin, system } = fixture(true);
+  const noGpu = desktopResident(root, pin, system, () => {
+    throw Error("must not discover external Python for GPU without drivers");
+  });
+  const python = join(root, "compact", "python", "python.exe");
+  const options = desktopStudy(root, noGpu, python, () => {
+    throw Error(
+      "must not discover external Python when bundled interpreter available",
+    );
+  });
+  assert.deepEqual(options, {
+    residentIssue: "driver",
+    studyHost: { python, evaluationRoot: join(root, "study-runtime") },
+  });
 });
 test("reject altered manifests, additional importable files, and in-place replacement before discovery", () => {
   const a = fixture();

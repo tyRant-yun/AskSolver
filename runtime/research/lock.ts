@@ -14,6 +14,7 @@ import { researchJobs, type Submit } from "../jobs/research.ts";
 import { hash } from "../store.ts";
 import { type Cpu, problem } from "./observe.ts";
 import { compileSolve } from "./model.ts";
+import { qualityTargetCbb } from "../../contracts/study-quality.ts";
 
 const size = z.number().int().nonnegative();
 const cpuCost = z.object({
@@ -51,14 +52,17 @@ const cpuReceipt = z.object({
   solverTargetMet: z.boolean().nullish(),
   targetMet: z.boolean().nullish(),
   halfCbb: z.number().nullish(),
-  targetCbb: size,
+  targetCbb: z.number().nonnegative(),
   audited: z.boolean(),
   maxRootErrorCbb: z.number().nullish(),
 });
 
 function threshold(plan: SolvePlan) {
-  const targetCbb = Math.round(plan.targetPctPot * plan.potBb);
-  return { targetCbb, effectiveTargetPctPot: targetCbb / plan.potBb };
+  const targetCbb = qualityTargetCbb(
+    plan.targetPctPot,
+    Math.round(plan.potBb * 100),
+  );
+  return { targetCbb, effectiveTargetPctPot: plan.targetPctPot };
 }
 
 function solveInput(plan: SolvePlan, frame: string) {
@@ -76,11 +80,15 @@ function solveInput(plan: SolvePlan, frame: string) {
   };
 }
 
-function verifySolve(raw: unknown, plan: SolvePlan) {
+function verifySolve(raw: unknown, plan: SolvePlan, recovering = false) {
   const receipt = cpuReceipt.parse(raw);
   const target = threshold(plan);
+  const legacy =
+    recovering &&
+    receipt.targetCbb !== target.targetCbb &&
+    receipt.targetCbb === Math.round(plan.targetPctPot * plan.potBb);
   if (
-    receipt.targetCbb !== target.targetCbb ||
+    (!legacy && receipt.targetCbb !== target.targetCbb) ||
     receipt.audited !== plan.audit ||
     receipt.mode !== plan.mode ||
     receipt.pot !== Math.round(plan.potBb * 100) ||
@@ -88,6 +96,20 @@ function verifySolve(raw: unknown, plan: SolvePlan) {
     hash(receipt.board) !== hash(plan.board)
   )
     throw Error("无法核对基础求解结果");
+  // A previously published job remains readable after upgrading the target
+  // contract. Retain the applied rounded threshold; never claim a tighter
+  // originally requested target was reached unless the retained score proves it.
+  if (legacy)
+    return {
+      ...receipt,
+      effectiveTargetPctPot: receipt.targetCbb / plan.potBb,
+      legacyRoundedTarget: true,
+      requestedTargetCbb: target.targetCbb,
+      requestedTargetMet:
+        receipt.halfCbb == null || !target.targetCbb
+          ? null
+          : receipt.halfCbb <= target.targetCbb,
+    };
   return { ...receipt, ...target };
 }
 
@@ -218,6 +240,7 @@ export function lockService(
     hash({
       plan,
       source: "kind" in plan ? cpu.solveSource : cpu.lockSource,
+      ...("kind" in plan ? { qualityTarget: "fractional-cbb/1" } : {}),
       frame,
     });
   function issue<P extends Submit["plan"]>(
@@ -447,7 +470,7 @@ export function lockService(
       .list()
       .entries.find((r) => r.receipt.jobId === id && r.available && !r.trash);
     if (!record || !plan) return record?.receipt;
-    const receipt = verifySolve(record.receipt, plan);
+    const receipt = verifySolve(record.receipt, plan, true);
     return { studyId: receipt.manifestSha256, receipt };
   });
   return {

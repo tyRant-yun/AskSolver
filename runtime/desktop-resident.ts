@@ -66,15 +66,24 @@ function registeredPython(system: string) {
   }
 }
 
-export function desktopStudy(root: string, resident: ResidentOption): ResidentOption {
-  const python = resident.residentFlop?.python ??
-    registeredPython(join(process.env.SystemRoot ?? "C:\\Windows","System32"));
-  if(!python)return resident;
-  const evaluationRoot=resolve(root,"study-runtime");
+export function desktopStudy(
+  root: string,
+  resident: ResidentOption,
+  packagedPython?: string,
+  findPython = registeredPython,
+): ResidentOption {
+  const python =
+    resident.residentFlop?.python ??
+    packagedPython ??
+    findPython(join(process.env.SystemRoot ?? "C:\\Windows", "System32"));
+  if (!python) return resident;
+  const evaluationRoot = resolve(root, "study-runtime");
   return {
     ...resident,
-    studyHost:{python,evaluationRoot},
-    ...(resident.residentFlop ? {residentFlop:{...resident.residentFlop,evaluationRoot}} : {}),
+    studyHost: { python, evaluationRoot },
+    ...(resident.residentFlop
+      ? { residentFlop: { ...resident.residentFlop, evaluationRoot } }
+      : {}),
   };
 }
 
