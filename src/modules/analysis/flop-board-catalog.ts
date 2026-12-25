@@ -78,18 +78,31 @@ export function findExactFlops(filter: FlopBoardFilter) {
 
 // Board geometry only. Every group is the orbit of its physical cards under
 // all 24 global suit permutations. This makes no assertion about range weights.
-const suitPermutations = [...suits].flatMap((a) =>
-  [...suits]
-    .filter((b) => b !== a)
-    .flatMap((b) =>
-      [...suits]
-        .filter((c) => c !== a && c !== b)
-        .map(
-          (c) =>
-            a + b + c + [...suits].find((d) => d !== a && d !== b && d !== c)!,
-        ),
-    ),
+export const suitPermutations = Object.freeze(
+  [...suits].flatMap((a) =>
+    [...suits]
+      .filter((b) => b !== a)
+      .flatMap((b) =>
+        [...suits]
+          .filter((c) => c !== a && c !== b)
+          .map(
+            (c) =>
+              a +
+              b +
+              c +
+              [...suits].find((d) => d !== a && d !== b && d !== c)!,
+          ),
+      ),
+  ),
 );
+export function permuteFlopSuits(cards: readonly string[], mapping: string) {
+  if (!suitPermutations.includes(mapping))
+    throw Error("Invalid suit permutation");
+  return cards.map((card) => {
+    if (!/^[2-9TJQKA][shdc]$/.test(card)) throw Error("Invalid card");
+    return card[0] + mapping[suits.indexOf(card[1])];
+  });
+}
 function orbitKey(board: ExactFlop) {
   let key: string | undefined;
   for (const mapping of suitPermutations) {
