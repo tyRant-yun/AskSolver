@@ -1699,6 +1699,16 @@
           font-weight: 500;
         }
       }
+      /* Full labels need more width than a percentage value. Wrap their
+         unit onto a separate line rather than painting over a neighbour. */
+      @container action-comparison (max-width: 580px) {
+        header > span {
+          line-height: 1.15;
+        }
+        header .rl-frequency-unit {
+          display: block;
+        }
+      }
       @container action-comparison (max-width: 417px) {
         header .rl-frequency-unit { display:none; }
         .rl-choice > button.hu-action-card:first-child > span {
