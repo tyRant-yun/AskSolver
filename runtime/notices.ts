@@ -10,6 +10,7 @@ import { join } from "node:path";
 import { z } from "zod";
 import {
   noticeCommand,
+  officialNoticeUrl,
   noticeEnvelope,
   noticeFeed,
   localNotice,
@@ -20,37 +21,38 @@ import {
   type NoticeResponse,
 } from "../contracts/notices.ts";
 
-export const feedUrl =
-  "https://tyrant-yun.github.io/AskSolver/notices/v1/feed.json";
+import {
+  productionPolicy,
+  spkiDigest,
+  publicationShape,
+  assertPublicationAnchor,
+  validatePublicationTransition,
+} from "./notice-publication.ts";
+export const feedUrl = officialNoticeUrl;
 const MAX_WIRE = 208 * 1024;
 const MAX_LOCAL_STATE = 1024 * 1024;
 const DAY = 86400_000,
   HOUR = 3600_000;
 const skew = 10 * 60_000;
-// Separate announcement trust domain. The first actual release MUST install the
-// independently provisioned announcement public pin here via reviewed source,
-// never from the feed or environment. Empty means no remote network access.
-const publicPins: Readonly<Record<string, string>> = Object.freeze({});
-export const productionNoticeKeys = publicPins;
-// Keep publishing/remote retrieval disabled until the release process can
-// authenticate the *actual deployed predecessor* and lifetime ID history.
-// Merely filling a pin map does not turn this feature on.
-export const productionNoticePublicationEnabled = false;
+export const productionNoticeKeys = Object.freeze(productionPolicy.keys);
+export const productionNoticePublicationEnabled =
+  productionPolicy.stage === "active";
 export function productionNoticeRuntimeKeys() {
   return productionNoticePublicationEnabled ? productionNoticeKeys : {};
+}
+export function productionNoticeGenesisDigest() {
+  return productionPolicy.stage === "active"
+    ? productionPolicy.genesisDigest
+    : undefined;
 }
 export function assertNoticeKeySeparation(
   keys: Readonly<Record<string, string>>,
   updatePublicKey?: string,
 ) {
   if (!updatePublicKey) return;
-  const fingerprint = (pem: string) =>
-    createHash("sha256")
-      .update(createPublicKey(pem).export({ type: "spki", format: "der" }))
-      .digest("hex");
-  const update = fingerprint(updatePublicKey);
+  const update = spkiDigest(updatePublicKey);
   for (const pem of Object.values(keys))
-    if (fingerprint(pem) === update)
+    if (spkiDigest(pem) === update)
       throw Error("Notice signing key must not reuse release update SPKI");
 }
 const stateSchema = z.strictObject({
@@ -97,6 +99,7 @@ export type NoticeOptions = {
   channel: "stable" | "preview";
   platform: "win32" | "linux" | "darwin";
   keys: Readonly<Record<string, string>>;
+  genesisDigest?: string;
   transport?: NoticeTransport;
   clock?: () => number;
   jitter?: () => number;
@@ -164,6 +167,7 @@ function parseNoticePayload(payload: string) {
       throw Error("invalid notice identity");
     seen.add(n.id);
   }
+  publicationShape(feed);
   return feed;
 }
 export function validateNoticeTransition(
@@ -295,7 +299,9 @@ function trustedState(raw: unknown): Trusted {
   const feed = parseNoticePayload(trust.payload);
   if (
     new Set(trust.seenIds).size !== trust.seenIds.length ||
-    feed.notices.some((n) => !trust.seenIds.includes(n.id))
+    (feed.publication?.lifetimeIds ?? feed.notices.map((n) => n.id)).some(
+      (id) => !trust.seenIds.includes(id),
+    )
   )
     throw Error("invalid notice history");
   return { ...trust, feed };
@@ -377,6 +383,19 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
   let accepted: ReturnType<typeof verifyNoticeWire> | undefined;
   let remoteBlocked = savedTrust.kind === "invalid";
   let cacheRejected = savedCache.kind === "invalid";
+  const verifyForClient = (wire: string) => {
+    const result = verifyNoticeWire(wire, options.keys);
+    if (options.genesisDigest)
+      assertPublicationAnchor(result, options.genesisDigest);
+    return result;
+  };
+  if (ledger && options.genesisDigest) {
+    try {
+      assertPublicationAnchor(ledger, options.genesisDigest);
+    } catch {
+      remoteBlocked = true;
+    }
+  }
   function persist(next: Preferences) {
     writeState(prefsFile, preferencesSchema.parse(next));
     state = next;
@@ -394,6 +413,7 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
         ...new Set([
           ...(ledger?.seenIds ?? []),
           ...next.feed.notices.map((n) => n.id),
+          ...(next.feed.publication?.lifetimeIds ?? []),
         ]),
       ],
     };
@@ -431,7 +451,7 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
       old.wire
     ) {
       try {
-        const verified = verifyNoticeWire(old.wire, options.keys);
+        const verified = verifyForClient(old.wire);
         persistLedger(verified, old.acceptedAt);
         persistCache({
           schema: "asksolver.notices.cache/2",
@@ -469,7 +489,7 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
   }
   if (!remoteBlocked && ledger && cache) {
     try {
-      const verified = verifyNoticeWire(cache.wire, options.keys);
+      const verified = verifyForClient(cache.wire);
       if (
         verified.digest !== ledger.digest ||
         verified.feed.generation !== ledger.feed.generation
@@ -594,7 +614,7 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
             throw Error("expired conditional reply");
         } else {
           if (!result.wire) throw Error("missing notice");
-          const next = verifyNoticeWire(result.wire, options.keys),
+          const next = verifyForClient(result.wire),
             { feed } = next;
           if (
             Date.parse(feed.issuedAt) > now + skew ||
@@ -609,13 +629,16 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
                 next.digest !== ledger.digest))
           )
             throw Error("notice replay");
-          if (ledger && feed.generation > ledger.feed.generation)
+          if (ledger && feed.generation > ledger.feed.generation) {
+            if (options.genesisDigest)
+              validatePublicationTransition(ledger, next, false);
             validateNoticeTransition(
               ledger.feed,
               feed,
               false,
               new Set(ledger.seenIds),
             );
+          }
           // Write the marker before the first trusted ledger and commit the
           // floor before its display cache. A crash can suppress display, not
           // roll the accepted generation backwards.

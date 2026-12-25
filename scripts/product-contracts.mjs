@@ -81,6 +81,7 @@ export const contracts = {
       "unknown, stale, invalid or arbitrary payload declarations atomically fall back to the existing safe answer/card",
   },
   ui: {
+    "tests/solver/notice-publication.test.ts": "official remote publication, genesis and lifetime ledger invariants",
     "tests/solver/notices.test.ts":
       "a rejected legacy remote cache cannot lock local receipts or opt-out",
     "tests/solver/desktop-locale.test.ts":
@@ -112,8 +113,11 @@ export const contracts = {
   },
 };
 export function noticeImpact(path) {
-  return /^(?:contracts\/notices\.ts|runtime\/notices\.ts|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:(?:sign|verify)-notices|verify-notice-pins)\.ts|tests\/solver\/(?:notices\.test\.ts|notice-center-browser\.mts))$/.test(path);
+  return path === "scripts/check-release-site.mjs" ||
+    path.startsWith("site/notices/") ||
+    /^(?:contracts\/notices\.ts|runtime\/(?:notices\.ts|notice-publication\.ts|notice-production\.json)|src\/app\/(?:NoticeCenter\.tsx|notice-center\.css)|scripts\/(?:(?:sign|verify)-notices|verify-notice-pins|prepare-notice|notice-operator)\.ts|tests\/solver\/(?:notices\.test\.ts|notice-publication\.test\.ts|notice-center-browser\.mts))$/.test(path);
 }
+
 export function evidencePlan(paths, pinnedPaths = []) {
   if (docsOnly(paths)) return { docsOnly: true, source: false, groups: [] };
   const groups = new Set();

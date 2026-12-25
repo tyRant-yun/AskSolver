@@ -1,32 +1,27 @@
 import { readFile } from "node:fs/promises";
 import {
-  productionNoticeKeys,
-  productionNoticePublicationEnabled,
-  verifyNoticeWire,
-} from "../runtime/notices.ts";
-if (!productionNoticePublicationEnabled)
+  observeDeployed,
+  productionPolicy,
+  reviewPublication,
+} from "./notice-operator.ts";
+const [mode, input = "site/notices/v1/feed.json", extra] =
+  process.argv.slice(2);
+if (extra || !["--prepare-deploy", "--readback"].includes(mode))
   throw Error(
-    "Announcement production publishing is disabled pending deployed-predecessor proof.",
+    "Use --prepare-deploy [site/notices/v1/feed.json] or --readback [site/notices/v1/feed.json]",
   );
-const input = process.argv[2];
-if (!input) throw Error("Pass a signed notice envelope file");
-const { feed, digest } = verifyNoticeWire(
-  await readFile(input, "utf8"),
-  productionNoticeKeys,
-);
-if (Date.parse(feed.issuedAt) > Date.now() + 10 * 60_000)
-  throw Error("Notice feed is not yet valid");
-if (Date.parse(feed.validUntil) <= Date.now()) {
-  if (!process.argv.includes("--allow-expired-history"))
-    throw Error("Notice feed expired");
-  console.warn(
-    "Old signed feed is expired; clients will not display it as an active notice.",
-  );
+let wire: string | null;
+try {
+  wire = await readFile(input, "utf8");
+} catch (e) {
+  if ((e as NodeJS.ErrnoException).code !== "ENOENT") throw e;
+  wire = null;
 }
-console.log(
-  JSON.stringify({
-    generation: feed.generation,
-    digest,
-    validUntil: feed.validUntil,
-  }),
+const deployed = await observeDeployed(productionPolicy);
+const result = reviewPublication(
+  productionPolicy,
+  deployed,
+  wire,
+  mode === "--readback" ? "readback" : "prepare",
 );
+console.log(JSON.stringify(result));

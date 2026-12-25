@@ -87,7 +87,9 @@ for (const name of mediaNames)
   assert(/^[a-z0-9.-]+\.(?:png|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
 const signedFeed = "notices/v1/feed.json";
 const includesFeed = existsSync(join("site",signedFeed));
-if(includesFeed)execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts",join("site",signedFeed),"--allow-expired-history"], {stdio:"inherit"});
+const noticePolicy = JSON.parse(readFileSync("runtime/notice-production.json", "utf8"));
+if (includesFeed || noticePolicy.stage !== "disabled" || process.argv.includes("--deploy"))
+  execFileSync(process.execPath, ["--import","tsx","scripts/verify-notices.ts","--prepare-deploy",join("site",signedFeed)], {stdio:"inherit"});
 const allowed = new Set([
   ...(includesFeed ? [signedFeed] : []),
   ".nojekyll",
