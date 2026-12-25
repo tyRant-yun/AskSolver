@@ -39,6 +39,8 @@ import {
 import { turnBudget, type TurnBudget } from "./turn-budget.ts";
 import { createHash } from "node:crypto";
 import type { AgentDevTurn, AgentTraceFactory } from "./dev-trace.ts";
+import type { RecoveryTracker } from "./turn-recovery.ts";
+import type { ModelMessage, ProviderFailure } from "./provider-transport.ts";
 import {
   hasVisibleAnswer,
   standaloneAnswerInstruction,
@@ -285,6 +287,9 @@ export async function runAgent(
   latency?: TurnLatency,
   comparisonRead?: ComparisonRead,
   traceFactory?: AgentTraceFactory,
+  lifecycle?:RecoveryTracker,
+  replayed:readonly {name:ResearchOperation,input:unknown,result:ResearchReply}[]=[],
+  replayGuard?:(name:ResearchOperation,input:unknown,result:ResearchReply)=>Promise<boolean>,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const knowledge = knowledgeContext(q.question, {
@@ -341,6 +346,18 @@ export async function runAgent(
   let replayedEntireBatch = false;
   let explored = false;
   const cached = new Map<string, ResearchReply>();
+  const knownInvalid=new Map<string,ResearchReply>();
+  const publicFacts=new Map<string,{operation:string,data:unknown}>();
+  let publicFactBytes=0,recoverySynthesis=false;
+  function retain(name:string,input:unknown,result:ResearchReply){
+    if(!result.ok||!immutableReads.has(name.replace(".","_")))return;
+    const k=name+JSON.stringify(input);
+    if(publicFacts.has(k)||publicFacts.size>=16)return;
+    const data=boundedEvidence(result);
+    const n=Buffer.byteLength(JSON.stringify(data));
+    if(n>48000||publicFactBytes+n>140000)return;
+    publicFactBytes+=n;publicFacts.set(k,{operation:name,data});
+  }
   const receiptsSeen = new Set<string>();
   const callIdsSeen = new Set<string>();
   const immutableReads = new Set([
@@ -349,6 +366,8 @@ export async function runAgent(
     "combo_inspect",
     "combo_contributions",
     "range_report",
+    "range_analyze",
+    "range_contrast",
     "range_lineage",
     "chance_report",
     "theory_lookup",
@@ -400,7 +419,7 @@ export async function runAgent(
   let activeToolEnd: ReturnType<TurnLatency["begin"]> | undefined;
   let devTrace: AgentDevTurn | undefined;
   let traceRound = 0;
-  let traceFailed = false;
+  let traceFailed = false,providerPending=false;
   let traceRequest: { round: number; start: number; deadline: AbortSignal; status?: number; transport?: string; partial?: string } | undefined;
   let traceTool: { round: number; index: number; callId: string; start: number } | undefined;
   const preparedReplies = new Map<string, { round: number; index: number }>();
@@ -428,7 +447,11 @@ export async function runAgent(
       throw error;
     }
     signal.throwIfAborted();
-    if (knowledge.blocked()) return knowledge.disclose("");
+    if (knowledge.blocked()) {
+      lifecycle?.markFailure("tool-failure");
+      lifecycle?.noteMissing("KNOWLEDGE_UNAVAILABLE");
+      return knowledge.disclose("");
+    }
     let prefetched: unknown;
     if (comparisonRead && comparisonIntent(q) && !budget.reason()) {
       const finish = latency?.begin("comparisonPrefetch");
@@ -460,13 +483,16 @@ export async function runAgent(
       lineage = await execute("range.lineage", lineageInput);
       signal.throwIfAborted();
       if (lineage.ok) {
+        retain("range.lineage",lineageInput,lineage);
         budget.verified("range.lineage");
-        cached.set("range_lineage" + JSON.stringify(normalized(lineageInput)), lineage);
+        if(!lifecycle)cached.set("range_lineage" + JSON.stringify(normalized(lineageInput)), lineage);
       }
     }
+    for(const item of replayed)retain(item.name,item.input,item.result);
     messages.push({
       role: "user",
       content: JSON.stringify({
+        ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.values()],recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
         ...(lineage ? { prefetchedLineage: boundedEvidence(lineage) } : {}),
         question: q.question,
         selection: q.selection,
@@ -478,6 +504,23 @@ export async function runAgent(
           : {}),
       }),
     });
+    function oneShot(failure:ProviderFailure){
+      if(!lifecycle||!lifecycle.hasEvidence||!budget.hasVerified||signal.aborted||budget.synthesis||recoverySynthesis||
+        !["provider-empty","provider-length","provider-incomplete"].includes(failure)||
+        !budget.canSynthesize())return false;
+      // Independent, valid provider conversation: no truncated reply/tool continuation or hidden reasoning.
+      recoverySynthesis=true;
+      budget.startSynthesis("provider-incomplete");
+      messages.splice(1,messages.length-1,{
+        role:"user",content:JSON.stringify({
+          question:q.question,selection:q.selection,evidence:boundedEvidence(evidence),
+          verified:[...publicFacts.values()],missing:lifecycle.missing,
+          localTheory:knowledge.payload(),
+          instruction:"Answer once using only verified public evidence. No tools, no new actions, no invented numbers. Distinguish missing data from zero; if evidence cannot answer a comparison, say what remains unknown.",
+        }),
+      });
+      return true;
+    }
     while (true) {
       signal.throwIfAborted();
       const limit =
@@ -494,6 +537,8 @@ export async function runAgent(
       }
       const policy = budget.begin(budget.synthesis);
       if (!policy) return budget.fallback(limit ?? "time-limit");
+      lifecycle?.setBudget(budget.receipt());
+      lifecycle?.shadow();
       let body: string;
       const endPayload = latency?.begin("payload");
       try {
@@ -501,7 +546,7 @@ export async function runAgent(
           providerRequest(
             effectiveConfig,
             messages,
-            q.resultJobId ? undefined : tools,
+            q.resultJobId || recoverySynthesis ? undefined : lifecycle?.recovery ? tools.filter(t=>{const op=names.get(t.function.name);return !!op&&readOperations.has(op)&&op!=="view.show";}) : tools,
             false,
             {
               outputTokens: policy.outputTokens,
@@ -552,6 +597,7 @@ export async function runAgent(
       ]);
       activeRequest = latency?.beginProvider(budget.synthesis);
       if(devTrace)traceRequest={round:traceRound,start:performance.now(),deadline};
+      providerPending=true;
       const response = await send(endpoint, {
         method: "POST",
         signal: deadline,
@@ -574,7 +620,9 @@ export async function runAgent(
       let previousDraft = "",
         lastDraftAt = 0;
       const credential = key ? (key.length >= 8 ? key : "Bearer " + key) : "";
-      const message = await readProvider(
+      let message:ModelMessage;
+      try {
+      message = await readProvider(
         response,
         effectiveConfig,
         (full) => {
@@ -601,7 +649,25 @@ export async function runAgent(
         },
         () => activeRequest?.mark("firstFrameMs"),
       );
+      }catch(error){
+        const kind=deadline.aborted?"provider-network-unknown-spend":error instanceof AgentError?error.failure:"provider-protocol";
+        budget.finish(error instanceof AgentError?error.usage:undefined);
+        providerPending=false;
+        if(!deadline.aborted&&oneShot(kind)){
+          activeRequest?.finish("error",error instanceof AgentError?error.usage:undefined);
+          activeRequest=undefined;
+          if(traceRequest){
+            const request=traceRequest;
+            record(t=>({event:"provider-response",round:request.round,httpStatus:request.status,transport:request.transport,elapsedMs:ms(request.start),status:"error",errorKind:kind,stop:error instanceof AgentError&&error.providerStop!==undefined?t.sanitize.text(error.providerStop):null,usage:error instanceof AgentError?error.usage??null:null,partial:true}));
+            traceRequest=undefined;
+          }
+          continue;
+        }
+        lifecycle?.markFailure(kind);
+        throw error;
+      }
       budget.finish(message.usage);
+      providerPending=false;
       deadline.throwIfAborted();
       const requestId = activeRequest?.id;
       activeRequest?.finish("ok", message.usage);
@@ -646,12 +712,16 @@ export async function runAgent(
             message: "此时不允许工具调用。",
           });
         }
+        lifecycle?.markFailure("provider-protocol");
         return budget.fallback("provider-incomplete");
       }
       if (!batch?.length) {
         const answer = message.content?.trim();
-        if (!answer || !hasVisibleAnswer(answer))
+        if (!answer || !hasVisibleAnswer(answer)){
+          if(oneShot("provider-empty"))continue;
+          lifecycle?.markFailure("provider-empty");
           return budget.fallback("provider-incomplete");
+        }
         const readParts = parts.size > 0,
           readCombo = reads.size > 0;
         const displayed = readParts
@@ -708,6 +778,7 @@ export async function runAgent(
             message: "模型返回重复的工具调用编号。",
           });
         }
+        lifecycle?.markFailure("provider-protocol");
         return budget.fallback("provider-incomplete");
       }
       for (const call of batch) callIdsSeen.add(call.id);
@@ -738,7 +809,17 @@ export async function runAgent(
             code: "INFORMATION_RESTRICTED",
             message: "本轮用户要求不检索教学参考。",
           };
-        else if (memoKey && cached.has(memoKey)) {
+        else if(memoKey&&lifecycle?.recovery&&replayed.some(x=>x.name.replace(".","_")===call.function.name&&JSON.stringify(normalized(x.input))===memoKey.slice(call.function.name.length))){
+          const found=replayed.find(x=>x.name.replace(".","_")===call.function.name&&JSON.stringify(normalized(x.input))===memoKey.slice(call.function.name.length))!;
+          if(replayGuard&&await replayGuard(found.name,found.input,found.result)){
+            result=found.result;budget.reused();reused=true;
+          }else{
+            result={ok:false,code:"EVIDENCE_MISMATCH",message:"Recovered evidence is no longer authenticated."};
+            lifecycle.markFailure("stale-context");lifecycle.markBlocked();
+          }
+        } else if(memoKey&&lifecycle&&knownInvalid.has(memoKey)){
+          result=knownInvalid.get(memoKey)!;
+        } else if (memoKey && cached.has(memoKey) && !lifecycle) {
           result = cached.get(memoKey)!;
           budget.reused();
           reused = true;
@@ -750,12 +831,13 @@ export async function runAgent(
           if (result.ok) {
             explored = true;
             budget.verified(call.function.name);
-            if (memoKey) cached.set(memoKey, result);
+            if (memoKey&&!lifecycle) cached.set(memoKey, result);
             if (call.function.name === "view_show") cached.clear();
             // An uncached immutable read is progress by identity, even when
             // two different studies or paths have identical visible results.
             if (memoKey) {
-              newEvidence = true;
+              newEvidence = !receiptsSeen.has(memoKey)||newEvidence;
+              receiptsSeen.add(memoKey);
             } else {
               const fingerprint = createHash("sha256")
                 .update(call.function.name)
@@ -768,6 +850,7 @@ export async function runAgent(
             }
           }
         }
+        if(!result.ok&&memoKey&&lifecycle&&["COMBO_NOT_FOUND","INVALID_INPUT"].includes(result.code))knownInvalid.set(memoKey,result);
         if (result.ok && memoKey) successfulReadKeys.push(memoKey);
         if (!reused) allReused = false;
         // Invalid/unknown calls may never reach the instrumented service.
@@ -796,6 +879,7 @@ export async function runAgent(
         }
         activeToolEnd?.(result.ok ? "ok" : "error");
         activeToolEnd = undefined;
+        if(result.ok)try{retain(call.function.name,JSON.parse(call.function.arguments),result);}catch{/* malformed arguments never seed recovery */}
         const payload = JSON.stringify(boundedEvidence(result));
         messages.push({
           role: "tool",
@@ -827,6 +911,7 @@ export async function runAgent(
     }
   } catch (error) {
     traceFailed = true;
+    if(lifecycle?.failure==="none")lifecycle.markFailure(signal.aborted?"cancelled":error instanceof AgentError?error.failure:providerPending||activeRequest?"provider-network-unknown-spend":"tool-failure");
     record(t=>({event:"turn-error",round:traceRound||undefined,status:signal.aborted?"cancelled":"error",
       errorKind:error instanceof AgentError?"agent-or-provider":"execution-or-transport",
       error:error instanceof AgentError?t.sanitize.text(error.message,512):undefined}));
@@ -863,6 +948,7 @@ export async function runAgent(
     if (error instanceof AgentError) throw error;
     throw Error("模型超时、连接失败或返回格式异常，请检查网络和工具调用支持。");
   } finally {
+    lifecycle?.setBudget(budget.receipt());
     if(devTrace)try{
       const receipt=budget.receipt();
       devTrace.close({event:"turn-end",status:signal.aborted?"cancelled":traceFailed&&receipt.status==="complete"?"error":receipt.status,

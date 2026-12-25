@@ -1,0 +1,713 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { createServer, type Server } from "node:http";
+import { once } from "node:events";
+import { randomUUID } from "node:crypto";
+import {
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  writeFileSync,
+  rmSync,
+} from "node:fs";
+import { join } from "node:path";
+import { tmpdir } from "node:os";
+import { embeddedAgent } from "../../runtime/research/embedded.ts";
+import {
+  turnAttempt,
+  harnessVersion,
+  harnessNodeIdentity,
+} from "../../contracts/research-harness.ts";
+import type { ResearchReply } from "../../contracts/research.ts";
+
+const studyId = "a".repeat(64),
+  gameId = "b".repeat(64),
+  contextId = "c".repeat(64),
+  board = ["9c", "6s", "2d"];
+const focus = { studyId, path: [], seat: 0 as const, panel: "strategy" };
+const identity = harnessNodeIdentity.parse({
+  version: harnessVersion,
+  studyId,
+  gameId,
+  contextId,
+  path: [],
+  seat: 0,
+  archiveKind: "policy-lossless-1",
+  rootBoard: board,
+  board,
+  kind: "decision",
+  actor: 0,
+  actions: ["check", "bet-to:500"],
+  scope: "complete-tree",
+  encoding: "raw-average-fp32",
+  valueAvailability: "deferred",
+  evaluatorSha256: null,
+});
+const node = {
+  studyId,
+  gameId,
+  contextId,
+  path: [],
+  board,
+  kind: "decision",
+  actor: 0,
+  potBb: 20,
+  absoluteReach: 1,
+  actions: ["check", "bet-to:500"],
+  frequencies: [0.5, 0.5],
+  ev: [null, null],
+  eq: [null, null],
+  harnessIdentity: identity,
+  valueStatus: "deferred",
+  evidence: { studyId, path: [], seat: 0 },
+};
+const input = { studyId, path: [], seat: 0 };
+const publicQuestion = "Why are the two draw groups different?";
+async function listen(server: Server) {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  return "http://127.0.0.1:" + (server.address() as { port: number }).port;
+}
+async function close(server: Server) {
+  server.closeAllConnections();
+  await new Promise<void>((r) => server.close(() => r()));
+}
+function parsedLines(body: string) {
+  return body
+    .trim()
+    .split("\n")
+    .filter(Boolean)
+    .map((x) => JSON.parse(x));
+}
+function finish(events: any[]) {
+  return turnAttempt.parse(
+    events.filter((e) => e.type === "attempt").at(-1)?.attempt,
+  );
+}
+function fixture(directory: string) {
+  let reads = 0,
+    menus = 0,
+    allowed = true,
+    stale = false;
+  const agent = embeddedAgent(
+    async (name, _, _compute, local): Promise<ResearchReply> => {
+      if (name === "view.current")
+        return {
+          ok: true,
+          data: {
+            focus,
+            revision: local?.revision,
+            node: stale
+              ? {
+                  ...node,
+                  harnessIdentity: { ...identity, contextId: "d".repeat(64) },
+                }
+              : node,
+            facts: {},
+          },
+        };
+      if (name === "node.inspect") {
+        menus++;
+        return { ok: true, data: node };
+      }
+      if (name === "range.report") {
+        reads++;
+        return {
+          ok: true,
+          data: {
+            node,
+            seat: 0,
+            jointMass: 2,
+            classes: {
+              77: {
+                jointMass: 2,
+                share: 1,
+                frequencies: [0.5, 0.5],
+                combos: ["7h7d"],
+                ev: null,
+                eq: null,
+              },
+            },
+            evidence: { studyId, path: [], seat: 0 },
+          },
+        };
+      }
+      if (name === "theory.search" || name === "theory.lookup")
+        return {
+          ok: false,
+          code: "KNOWLEDGE_UNAVAILABLE",
+          message: "Unavailable",
+        };
+      return { ok: false, code: "UNKNOWN_TOOL", message: "Unknown" };
+    },
+    () => allowed,
+    undefined,
+    undefined,
+    undefined,
+    directory,
+  );
+  return {
+    agent,
+    get reads() {
+      return reads;
+    },
+    get menus() {
+      return menus;
+    },
+    deny() {
+      allowed = false;
+    },
+    stale() {
+      stale = true;
+    },
+  };
+}
+async function agentHttp(agent: ReturnType<typeof embeddedAgent>) {
+  // Same embedded.serve NDJSON entry point as the application; authenticated
+  // isolated loopback test server, no native training or user data.
+  const token = randomUUID();
+  const server = createServer(async (req, res) => {
+    if (req.headers.authorization !== token) {
+      res.writeHead(403);
+      res.end();
+      return;
+    }
+    let body = "";
+    for await (const chunk of req) body += chunk.toString();
+    await agent.serve(JSON.parse(body), res);
+  });
+  const url = await listen(server);
+  const post = (raw: unknown, signal?: AbortSignal) =>
+    fetch(url, {
+      method: "POST",
+      signal,
+      headers: { authorization: token, "content-type": "application/json" },
+      body: JSON.stringify(raw),
+    });
+  return { server, post };
+}
+function toolResponse() {
+  return {
+    choices: [
+      {
+        finish_reason: "tool_calls",
+        message: {
+          content: null,
+          tool_calls: [
+            {
+              id: "read-one",
+              type: "function",
+              function: {
+                name: "range_report",
+                arguments: JSON.stringify(input),
+              },
+            },
+          ],
+        },
+      },
+    ],
+    usage: { prompt_tokens: 60, completion_tokens: 10 },
+  };
+}
+const finalResponse = {
+  choices: [
+    {
+      finish_reason: "stop",
+      message: { content: "The stored strategy is mixed." },
+    },
+  ],
+  usage: { prompt_tokens: 30, completion_tokens: 12 },
+};
+async function testProvider(
+  handler: (
+    body: any,
+    index: number,
+    res: import("http").ServerResponse,
+  ) => void,
+) {
+  const bodies: any[] = [];
+  const provider = createServer(async (req, res) => {
+    let raw = "";
+    for await (const chunk of req) raw += chunk.toString();
+    const b = JSON.parse(raw);
+    bodies.push(b);
+    handler(b, bodies.length - 1, res);
+  });
+  const endpoint = (await listen(provider)) + "/chat/completions";
+  return { provider, endpoint, bodies };
+}
+function json(res: import("http").ServerResponse, body: unknown, status = 200) {
+  res.writeHead(status, { "Content-Type": "application/json" });
+  res.end(JSON.stringify(body));
+}
+function request(endpoint: string, turn = randomUUID()) {
+  return {
+    turn,
+    config: {
+      provider: "compatible",
+      model: "fixture",
+      key: "",
+      endpoint,
+      researchBudget: "standard",
+    },
+    focus,
+    question: publicQuestion,
+    history: [],
+  };
+}
+test("schema rejects cancelled and interrupted states claiming recovery or completed coverage", () => {
+  const base = {
+    version: harnessVersion,
+    conversation: randomUUID(),
+    turn: randomUUID(),
+    attempt: randomUUID(),
+    parentAttempt: null,
+    state: "cancelled",
+    failure: "none",
+    authorizationScopeSha256: "a".repeat(64),
+    frozenIdentity: identity,
+    viewRevision: null,
+    coverage: {
+      state: "partial",
+      verified: ["b".repeat(64)],
+      missing: ["ANSWER_INCOMPLETE"],
+    },
+    budget: null,
+    evidence: [],
+    sideEffectIds: [],
+    recovery: "explicit-continue",
+  };
+  assert(!turnAttempt.safeParse(base).success);
+  assert(
+    !turnAttempt.safeParse({
+      ...base,
+      state: "interrupted",
+      failure: "none",
+      recovery: "none",
+    }).success,
+  );
+  assert(
+    turnAttempt.safeParse({ ...base, failure: "cancelled", recovery: "none" })
+      .success,
+  );
+});
+test("canonical length failure uses exactly one short tools-off synthesis; no duplicate successful range read", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ask-recovery-a-"));
+  const f = fixture(dir),
+    p = await testProvider((_, i, res) => {
+      if (i === 0) return json(res, toolResponse());
+      if (i === 1)
+        return json(res, {
+          choices: [
+            { finish_reason: "length", message: { content: "unfinished" } },
+          ],
+          usage: { completion_tokens: 11 },
+        });
+      json(res, finalResponse);
+    });
+  const h = await agentHttp(f.agent);
+  try {
+    const conversation = randomUUID(),
+      q = {
+        ...request(p.endpoint),
+        question: "Explain this node; don't look up local theory.",
+      };
+    const events = parsedLines(
+      await (
+        await h.post({ action: "start-turn", conversation, request: q })
+      ).text(),
+    );
+    const a = finish(events);
+    assert.equal(a.state, "complete", JSON.stringify(events));
+    assert.equal(p.bodies.length, 3);
+    assert.equal(f.reads, 1);
+    const final = p.bodies[2];
+    assert.equal(final.tools, undefined);
+    assert.equal(final.messages.length, 2);
+    assert.equal(
+      final.messages.some((m: any) => m.role === "tool"),
+      false,
+    );
+    assert(JSON.stringify(final.messages).includes("deferred"));
+    assert.equal(a.budget?.synthesis, true);
+    assert.equal(a.budget?.providerRequests, 3);
+    assert.equal(events.at(-1).type, "done");
+  } finally {
+    f.agent.close();
+    await close(h.server);
+    await close(p.provider);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("429 after verified evidence stops; warm Continue reauthenticates and reuses group/seat read, exact scope only, no duplicate parent", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ask-recovery-b-"));
+  const f = fixture(dir),
+    p = await testProvider((_, i, res) => {
+      if (i === 0) return json(res, toolResponse());
+      if (i === 1) return json(res, { error: "busy" }, 429);
+      return json(res, finalResponse);
+    });
+  const h = await agentHttp(f.agent);
+  try {
+    const conversation = randomUUID(),
+      q = {
+        ...request(p.endpoint),
+        question: "Explain this node; don't look up local theory.",
+      };
+    const events = parsedLines(
+      await (
+        await h.post({ action: "start-turn", conversation, request: q })
+      ).text(),
+    );
+    const a = finish(events);
+    assert.equal(a.state, "partial", JSON.stringify(events));
+    assert.equal(a.failure, "provider-rate-limit");
+    assert.equal(a.recovery, "explicit-continue");
+    assert.equal(p.bodies.length, 2);
+    const found = await (
+      await h.post({
+        action: "recoverable-turns",
+        conversation,
+        config: q.config,
+      })
+    ).json();
+    assert.equal(found.data?.length, 1);
+    assert.equal(found.data[0].attempt.attempt, a.attempt);
+    const other = await (
+      await h.post({
+        action: "recoverable-turns",
+        conversation: randomUUID(),
+        config: q.config,
+      })
+    ).json();
+    assert.deepEqual(other.data, []);
+    const mismatch = parsedLines(
+      await (
+        await h.post({
+          action: "continue-turn",
+          conversation,
+          parentAttempt: a.attempt,
+          request: {
+            ...q,
+            turn: randomUUID(),
+            focus: { ...focus, panel: "ev" },
+          },
+        })
+      ).text(),
+    );
+    assert.equal(mismatch[0].type, "error");
+    assert.equal(p.bodies.length, 2);
+    const next = parsedLines(
+      await (
+        await h.post({
+          action: "continue-turn",
+          conversation,
+          parentAttempt: a.attempt,
+          request: { ...q, turn: randomUUID() },
+        })
+      ).text(),
+    );
+    const b = finish(next);
+    assert.equal(b.parentAttempt, a.attempt);
+    assert.equal(b.state, "complete", JSON.stringify(next));
+    assert.equal(f.reads, 1);
+    assert.equal(p.bodies.length, 3);
+    assert(b.evidence.some((e) => e.read === "verified-reuse"));
+    const duplicate = parsedLines(
+      await (
+        await h.post({
+          action: "continue-turn",
+          conversation,
+          parentAttempt: a.attempt,
+          request: { ...q, turn: randomUUID() },
+        })
+      ).text(),
+    );
+    assert.equal(duplicate[0].type, "error");
+    assert.equal(p.bodies.length, 3);
+  } finally {
+    f.agent.close();
+    await close(h.server);
+    await close(p.provider);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("interrupted/partial checkpoint cold re-open revalidates archived strategy only; tampering and changed identity rejected", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ask-recovery-c-"));
+  let f = fixture(dir);
+  const p = await testProvider((_, i, res) => {
+    if (i === 0) return json(res, toolResponse());
+    if (i === 1) return json(res, { error: "busy" }, 503);
+    json(res, finalResponse);
+  });
+  let h = await agentHttp(f.agent);
+  try {
+    const conversation = randomUUID(),
+      q = {
+        ...request(p.endpoint),
+        question: "Explain this node; don't look up local theory.",
+      };
+    const a = finish(
+      parsedLines(
+        await (
+          await h.post({ action: "start-turn", conversation, request: q })
+        ).text(),
+      ),
+    );
+    assert.equal(a.failure, "provider-server");
+    assert.equal(a.recovery, "explicit-continue");
+    const path = join(dir, "agent-turn-checkpoints", a.attempt + ".json");
+    const original = readFileSync(path, "utf8");
+    assert(!original.includes("reasoning_content"));
+    assert(!original.includes("systemPrompt"));
+    assert(!original.includes(p.endpoint));
+    const modified = JSON.parse(original);
+    modified.body.checkpoint.question = "Tampered";
+    writeFileSync(path, JSON.stringify(modified));
+    const hidden = await (
+      await h.post({
+        action: "recoverable-turns",
+        conversation,
+        config: q.config,
+      })
+    ).json();
+    assert.deepEqual(hidden.data, []);
+    writeFileSync(path, original);
+    f.agent.close();
+    await close(h.server);
+    f = fixture(dir);
+    h = await agentHttp(f.agent);
+    const list = await (
+      await h.post({
+        action: "recoverable-turns",
+        conversation,
+        config: q.config,
+      })
+    ).json();
+    assert.equal(list.data?.length, 1);
+    const b = finish(
+      parsedLines(
+        await (
+          await h.post({
+            action: "continue-turn",
+            conversation,
+            parentAttempt: a.attempt,
+            request: { ...q, turn: randomUUID() },
+          })
+        ).text(),
+      ),
+    );
+    assert.equal(b.state, "complete");
+    assert.equal(f.reads, 1);
+    assert.equal(p.bodies.length, 3);
+    assert.equal(
+      readdirSync(join(dir, "agent-turn-checkpoints")).filter((x) =>
+        x.endsWith(".json"),
+      ).length,
+      0,
+    );
+  } finally {
+    f.agent.close();
+    await close(h.server);
+    await close(p.provider);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+test(
+  "transport cut / unknown spend does not auto retry; explicit cancellation never produces a recoverable turn",
+  { timeout: 5000 },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ask-recovery-d-"));
+    const f = fixture(dir);
+    let second!: () => void;
+    const reached = new Promise<void>((r) => (second = r));
+    const p = await testProvider((_, i, res) => {
+      if (i === 0 || i === 2) return json(res, toolResponse());
+      if (i === 1) {
+        res.destroy();
+        return;
+      }
+      second(); // hold the second request until caller cancels
+    });
+    const h = await agentHttp(f.agent);
+    try {
+      const q = {
+          ...request(p.endpoint),
+          question: "Explain this node; don't look up local theory.",
+        },
+        conversation = randomUUID();
+      const cut = finish(
+        parsedLines(
+          await (
+            await h.post({ action: "start-turn", conversation, request: q })
+          ).text(),
+        ),
+      );
+      assert.equal(cut.failure, "provider-network-unknown-spend");
+      assert.equal(cut.state, "partial");
+      assert.equal(p.bodies.length, 2);
+      const secondConversation = randomUUID(),
+        next = { ...q, turn: randomUUID() };
+      const response = await h.post({
+        action: "start-turn",
+        conversation: secondConversation,
+        request: next,
+      });
+      const reader = response.body!.getReader();
+      let buffered = "",
+        running: string | undefined;
+      while (!running) {
+        const d = await reader.read();
+        assert(!d.done);
+        buffered += new TextDecoder().decode(d.value);
+        for (const line of buffered.split("\n").slice(0, -1)) {
+          const e = JSON.parse(line);
+          if (e.type === "attempt") running = e.attempt.attempt;
+        }
+        if (!running) buffered = buffered.split("\n").at(-1)!;
+      }
+      await reached;
+      const stop = await (
+        await h.post({
+          action: "cancel-turn",
+          conversation: secondConversation,
+          turn: next.turn,
+          attempt: running,
+        })
+      ).json();
+      assert.equal(stop.ok, true);
+      for (;;) {
+        const d = await reader.read();
+        if (d.done) break;
+        buffered += new TextDecoder().decode(d.value);
+      }
+      const cancelled = finish(parsedLines(buffered));
+      assert.equal(cancelled.state, "cancelled");
+      assert.equal(cancelled.failure, "cancelled");
+      assert.equal(cancelled.recovery, "none");
+      const rows = await (
+        await h.post({
+          action: "recoverable-turns",
+          conversation: secondConversation,
+          config: q.config,
+        })
+      ).json();
+      assert.deepEqual(rows.data, []);
+      assert.equal(p.bodies.length, 4);
+      const orphan = await (
+        await h.post({ action: "recoverable-conversations", config: q.config })
+      ).json();
+      assert.equal(orphan.data.length, 1);
+      assert.equal(orphan.data[0].attempt.conversation, conversation);
+    } finally {
+      f.agent.close();
+      await close(h.server);
+      await close(p.provider);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+test(
+  "disconnect preserves interrupted checkpoint, no provider retry; stale immutable identity is refused before fresh provider request",
+  { timeout: 5000 },
+  async () => {
+    const dir = mkdtempSync(join(tmpdir(), "ask-recovery-e-"));
+    let f = fixture(dir);
+    let second!: () => void;
+    const reached = new Promise<void>((r) => (second = r));
+    const p = await testProvider((_, i, res) => {
+      if (i === 0) return json(res, toolResponse());
+      second();
+    });
+    let h = await agentHttp(f.agent);
+    try {
+      const q = {
+          ...request(p.endpoint),
+          question: "Explain this node; don't look up local theory.",
+        },
+        conversation = randomUUID(),
+        controller = new AbortController();
+      const response = await h.post(
+        { action: "start-turn", conversation, request: q },
+        controller.signal,
+      );
+      await reached;
+      controller.abort();
+      await response.body?.cancel().catch(() => undefined);
+      let a: any;
+      for (let i = 0; i < 40 && !a; i++) {
+        const rows = await (
+          await h.post({
+            action: "recoverable-turns",
+            conversation,
+            config: q.config,
+          })
+        ).json();
+        a = rows.data?.[0]?.attempt;
+        if (!a) await new Promise((r) => setTimeout(r, 20));
+      }
+      assert(a);
+      assert.equal(a.state, "interrupted");
+      assert.equal(a.failure, "interrupted");
+      assert.equal(p.bodies.length, 2);
+      f.agent.close();
+      await close(h.server);
+      f = fixture(dir);
+      h = await agentHttp(f.agent);
+      f.stale();
+      const resumed = parsedLines(
+        await (
+          await h.post({
+            action: "continue-turn",
+            conversation,
+            parentAttempt: a.attempt,
+            request: { ...q, turn: randomUUID() },
+          })
+        ).text(),
+      );
+      const terminal = finish(resumed);
+      assert.equal(terminal.failure, "stale-context");
+      assert.equal(terminal.recovery, "none");
+      assert.equal(p.bodies.length, 2);
+    } finally {
+      f.agent.close();
+      await close(h.server);
+      await close(p.provider);
+      rmSync(dir, { recursive: true, force: true });
+    }
+  },
+);
+test("valid visible prose alone is not an explicit group comparison; known missing remains partial", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "ask-recovery-coverage-")),
+    f = fixture(dir);
+  const p = await testProvider((_, i, res) =>
+    json(res, i === 0 ? toolResponse() : finalResponse),
+  );
+  const h = await agentHttp(f.agent);
+  try {
+    const conversation = randomUUID(),
+      requestBody = {
+        ...request(p.endpoint),
+        question: "Compare the two draw groups; don't look up local theory.",
+      };
+    const events = parsedLines(
+      await (
+        await h.post({
+          action: "start-turn",
+          conversation,
+          request: requestBody,
+        })
+      ).text(),
+    );
+    const a = finish(events);
+    assert.equal(a.state, "partial");
+    assert(a.coverage.missing.includes("GROUP_EVIDENCE_UNAVAILABLE"));
+    assert.equal(events.at(-1).type, "done");
+    assert.equal(events.at(-1).result.trace.budget.status, "partial");
+  } finally {
+    f.agent.close();
+    await close(h.server);
+    await close(p.provider);
+    rmSync(dir, { recursive: true, force: true });
+  }
+});

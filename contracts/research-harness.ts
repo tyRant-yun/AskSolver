@@ -76,6 +76,12 @@ export const turnAttempt=z.strictObject({
 }).superRefine((v,c)=>{
  const bad=(message:string)=>c.addIssue({code:"custom",message});
  if(v.state==="complete"&&(v.failure!=="none"||v.coverage.state!=="complete"||v.recovery!=="none"))bad("complete attempt cannot remain recoverable");
+ if(v.state==="cancelled"&&(v.failure!=="cancelled"||v.recovery!=="none"))bad("cancelled attempts cannot resume");
+ if(v.state==="interrupted"&&v.failure!=="interrupted")bad("interrupted attempt must retain its failure");
+ if(v.state==="running"&&(v.failure!=="none"||v.recovery!=="none"||v.coverage.state==="complete"))bad("running attempt cannot claim final coverage");
+ if(["partial","failed"].includes(v.state)&&(v.failure==="none"||v.coverage.state==="complete"))bad("failed or partial attempt needs incomplete coverage and a failure");
+ if(v.recovery==="explicit-continue"&&!["partial","interrupted","failed"].includes(v.state))bad("only failed/interrupted/partial attempts may continue");
+ if(v.recovery==="explicit-continue"&&(!v.frozenIdentity||!v.evidence.length))bad("continuation requires a frozen identity and actual evidence");
  if(["cancelled","revoked","stale-context","provider-auth"].includes(v.failure)&&v.recovery!=="none")bad("forbidden recovery");
  if(v.recovery==="one-shot-synthesis"&&(!["provider-empty","provider-length","provider-incomplete"].includes(v.failure)||!v.evidence.length||!v.budget||v.budget.synthesis||v.budget.providerRequests>=v.budget.limitRequests||v.budget.elapsedMs>=v.budget.limitElapsedMs||v.budget.chargedCompletionUpperBound>=v.budget.limitCompletionTokens))bad("unsafe or repeated synthesis");
  if(v.recovery==="one-shot-synthesis"&&v.state==="complete")bad("terminal complete");
