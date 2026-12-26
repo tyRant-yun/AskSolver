@@ -1,4 +1,4 @@
-//go:build windows && amd64 && !nativecef
+//go:build windows && amd64 && !nativecef && !product
 
 package main
 
@@ -41,7 +41,7 @@ func selectShell(root string) (string, error) { return findBrowser(*browser) }
 func reportError(err error)                   { fmt.Fprintln(os.Stderr, err) }
 func startShell(life context.Context, executable, profile, host, ticket string) (*exec.Cmd, error) {
 	args := []string{"--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-proxy-server", "--disable-gpu", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"}
-	if *probe {
+	if probe {
 		if !*window {
 			args = append(args, "--headless=new")
 		}

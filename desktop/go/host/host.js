@@ -9,7 +9,7 @@
     const reply = await raw("/_host/claim", {
       method: "POST", headers: {"X-Launch": ticket}, redirect: "error",
     });
-    if (!reply.ok) throw Error("启动授权已失效，请重新打开开发宿主。");
+    if (!reply.ok) throw Error("启动授权已失效，请重新打开 AskSolver。");
     const value = await reply.text();
     sessionStorage.setItem(name, value);
     return value;
@@ -39,5 +39,19 @@
     }
   }
   addEventListener("pagehide", () => { lease?.abort(); lease = undefined; });
-  addEventListener("pageshow", hold);
+  // A served HTML shell alone must not certify a broken JS bundle as ready.
+  // Keep subsequent page leases independent of the active route.
+  let mounted = false;
+  const observer = new MutationObserver(connect);
+  function connect() {
+    if (!mounted && location.pathname === "/play" && !document.querySelector(".product-header")) {
+      observer.observe(document, {childList:true, subtree:true});
+      return;
+    }
+    mounted = true;
+    observer.disconnect();
+    void hold();
+  }
+  addEventListener("pagehide", () => observer.disconnect());
+  addEventListener("pageshow", connect);
 })();

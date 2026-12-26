@@ -42,6 +42,15 @@ class View final : public CefClient, public CefLifeSpanHandler,
     browser_ = nullptr;
     CefQuitMessageLoop();
   }
+  void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus,
+                                 int, const CefString&) override {
+    // Never leave an empty window after a renderer crash. Let the supervisor
+    // drain the business service before displaying recovery instructions.
+    if (!browser_) return;
+    renderer_failed_ = true;
+    browser->GetHost()->CloseBrowser(true);
+  }
+  bool renderer_failed() const { return renderer_failed_; }
   bool OnBeforePopup(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, int,
                      const CefString&, const CefString&, cef_window_open_disposition_t,
                      bool, const CefPopupFeatures&, CefWindowInfo&, CefRefPtr<CefClient>&,
@@ -98,6 +107,7 @@ class View final : public CefClient, public CefLifeSpanHandler,
   }
 
  private:
+  bool renderer_failed_ = false;
   const std::string prefix_;
   CefRefPtr<CefBrowser> browser_;  // UI thread only.
   IMPLEMENT_REFCOUNTING(View);
@@ -117,7 +127,7 @@ bool ReadLaunch(std::string& origin, std::string& ticket, std::wstring& profile)
   }
   const auto sep = line.find(' ');
   if (!line.starts_with("127.0.0.1:") || sep < 11 || sep > 15 ||
-      line.size() <= sep + 75 || line[sep + 65] != ' ') return false;
+      line.size() < sep + 76 || line[sep + 65] != ' ') return false;
   int port = 0;
   const auto parsed = std::from_chars(line.data() + 10, line.data() + sep, port);
   if (parsed.ec != std::errc{} || parsed.ptr != line.data() + sep ||
@@ -127,13 +137,19 @@ bool ReadLaunch(std::string& origin, std::string& ticket, std::wstring& profile)
   if (ticket.find_first_not_of("0123456789abcdef") != std::string::npos ||
       !name.starts_with(".browser-") ||
       name.find_first_not_of("0123456789", 9) != std::string::npos) return false;
-  wchar_t path[MAX_PATH];
-  const DWORD n = GetModuleFileNameW(nullptr, path, MAX_PATH);
-  if (!n || n >= MAX_PATH) return false;
-  std::wstring root(path);
-  root.resize(root.rfind(L'\\'));
-  root.resize(root.rfind(L'\\') + 1);
-  profile = root + std::wstring(name.begin(), name.end());
+  // The supervisor creates a fresh directory outside the versioned payload.
+  // Its private environment names that directory, never the real user profile.
+  const DWORD size = GetEnvironmentVariableW(L"LOCALAPPDATA", nullptr, 0);
+  if (!size || size > 32767) return false;
+  profile.resize(size);
+  if (GetEnvironmentVariableW(L"LOCALAPPDATA", profile.data(), size) != size - 1)
+    return false;
+  profile.pop_back();
+  if (profile.size() < 4 || profile[1] != L':' || profile[2] != L'\\' ||
+      !profile.ends_with(L"\\" + std::wstring(name.begin(), name.end()))) return false;
+  const DWORD attributes = GetFileAttributesW(profile.c_str());
+  if (attributes == INVALID_FILE_ATTRIBUTES || !(attributes & FILE_ATTRIBUTE_DIRECTORY) ||
+      (attributes & FILE_ATTRIBUTE_REPARSE_POINT)) return false;
   origin = "http://" + line.substr(0, sep);
   return true;
 }
@@ -164,7 +180,7 @@ int RunWindow(HINSTANCE instance, const std::string& origin, const std::string& 
   UpdateWindow(hwnd);
   CefRunMessageLoop();
   if (IsWindow(hwnd)) DestroyWindow(hwnd);
-  return 0;
+  return view->renderer_failed() ? 16 : 0;
 }
 }  // namespace
 

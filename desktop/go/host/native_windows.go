@@ -25,7 +25,7 @@ func selectShell(root string) (string, error) {
 	return filepath.Join(dir, "AskSolverWindow.exe"), nil
 }
 func reportError(err error) {
-	if *probe {
+	if probe {
 		fmt.Fprintln(os.Stderr, err)
 		return
 	}
@@ -35,7 +35,7 @@ func reportError(err error) {
 }
 func startShell(life context.Context, executable, profile, host, ticket string) (*exec.Cmd, error) {
 	var args []string
-	if *probe {
+	if probe {
 		args = append(args, "--remote-debugging-port=0")
 	}
 	cmd := exec.CommandContext(life, executable, args...)
@@ -45,7 +45,7 @@ func startShell(life context.Context, executable, profile, host, ticket string) 
 	cmd.Stdin = strings.NewReader(host + " " + ticket + " " + filepath.Base(profile) + "\n")
 	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + profile, "TMP=" + profile, "LOCALAPPDATA=" + profile, "APPDATA=" + profile, "USERPROFILE=" + profile}
 	if err := cmd.Start(); err != nil {
-		return nil, errors.New("无法启动本地窗口组件。")
+		return nil, hint("无法启动本地窗口组件，请检查应用完整性。", err)
 	}
 	return cmd, nil
 }

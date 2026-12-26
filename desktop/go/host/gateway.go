@@ -30,6 +30,8 @@ type gateway struct {
 	ready, closed       chan struct{}
 	mu                  sync.Mutex
 	windows             int
+	closing             bool
+	requests            sync.WaitGroup
 	timer               *time.Timer
 	grace               time.Duration
 }
@@ -65,6 +67,15 @@ func single(h http.Header, name, want string) bool {
 }
 
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	g.mu.Lock()
+	if g.closing {
+		g.mu.Unlock()
+		http.Error(w, "工作台正在关闭", http.StatusServiceUnavailable)
+		return
+	}
+	g.requests.Add(1)
+	g.mu.Unlock()
+	defer g.requests.Done()
 	deny := func() { http.Error(w, "Forbidden", http.StatusForbidden) }
 	origin := r.Header.Values("Origin")
 	post := r.Method == "POST"
@@ -159,12 +170,12 @@ func (g *gateway) hold(w http.ResponseWriter, r *http.Request) {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	g.windows--
-	if g.windows == 0 && g.ctx.Err() == nil {
+	if !g.closing && g.windows == 0 && g.ctx.Err() == nil {
 		var t *time.Timer
 		t = time.AfterFunc(g.grace, func() {
 			g.mu.Lock()
 			defer g.mu.Unlock()
-			if g.timer == t && g.windows == 0 {
+			if !g.closing && g.timer == t && g.windows == 0 {
 				select {
 				case <-g.closed:
 				default:
@@ -174,4 +185,32 @@ func (g *gateway) hold(w http.ResponseWriter, r *http.Request) {
 		})
 		g.timer = t
 	}
+}
+
+// Stop admission under the same lock as Add. Wait for handlers, not unused
+// preconnections. A stalled upload or stream can lose its transport after the
+// grace period; Node still joins dispatched work before releasing the writer.
+func (g *gateway) shutdown(s *http.Server) {
+	g.mu.Lock()
+	g.closing = true
+	if g.timer != nil {
+		g.timer.Stop()
+		g.timer = nil
+	}
+	g.mu.Unlock()
+	done := make(chan struct{})
+	go func() { g.requests.Wait(); close(done) }()
+	select {
+	case <-done:
+		// ServeHTTP has returned. Give net/http time to flush its final buffered
+		// bytes, without waiting for its five-second StateNew preconnect timeout.
+		ctx, cancel := context.WithTimeout(context.Background(), 100*time.Millisecond)
+		defer cancel()
+		if s.Shutdown(ctx) == nil {
+			return
+		}
+	case <-time.After(2 * time.Second):
+	}
+	s.Close()
+	<-done
 }

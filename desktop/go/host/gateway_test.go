@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"testing"
 	"time"
 )
@@ -131,4 +132,72 @@ func TestLeaseRefresh(t *testing.T) {
 	case <-time.After(time.Second):
 		t.Fatal("last window did not expire")
 	}
+}
+
+// Close the window while a handler owns a write. The shutdown barrier must
+// reject any later request and allow the accepted response through.
+func TestShutdownAdmission(t *testing.T) {
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	entered, release := make(chan struct{}), make(chan struct{})
+	g := newGateway(ctx, "127.0.0.1:12345", "inside", nil)
+	g.claimed.Store(true)
+	g.proxy = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		close(entered)
+		<-release
+		io.WriteString(w, "saved")
+	})
+	s := httptest.NewServer(g)
+	defer s.Close()
+	response := make(chan string, 1)
+	go func() {
+		r, _ := http.NewRequestWithContext(t.Context(), "POST", s.URL+"/api/analysis/call", nil)
+		r.Host = g.host
+		r.Header.Set("Origin", "http://"+g.host)
+		r.Header.Set("X-Host-Session", g.token)
+		r.Header.Set("X-Riverline-Session", "ts")
+		res, err := s.Client().Do(r)
+		if err != nil {
+			response <- err.Error()
+			return
+		}
+		defer res.Body.Close()
+		b, _ := io.ReadAll(res.Body)
+		response <- string(b)
+	}()
+	select {
+	case <-entered:
+	case <-time.After(3 * time.Second):
+		close(release)
+		t.Fatal("no active write")
+	}
+	cancel()
+	finished := make(chan struct{})
+	go func() { g.shutdown(s.Config); close(finished) }()
+	deadline := time.After(time.Second)
+	for {
+		g.mu.Lock()
+		closing := g.closing
+		g.mu.Unlock()
+		if closing {
+			break
+		}
+		select {
+		case <-deadline:
+			close(release)
+			t.Fatal("shutdown did not begin")
+		default:
+			runtime.Gosched()
+		}
+	}
+	w := httptest.NewRecorder()
+	g.ServeHTTP(w, httptest.NewRequest("GET", "/", nil))
+	close(release)
+	if w.Code != http.StatusServiceUnavailable {
+		t.Errorf("new request got %d", w.Code)
+	}
+	if got := <-response; got != "saved" {
+		t.Errorf("lost active write response: %s", got)
+	}
+	<-finished
 }

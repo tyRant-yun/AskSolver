@@ -37,12 +37,19 @@ pwsh -NoProfile -File $script -CefRoot $CefRoot -Build $Build -Output $AppOut -C
 
 [构建脚本](build.ps1) 以 /Z7 编译 SDK 的 libcef_dll_wrapper 和本项目 DLL，启用官方 [Windows bootstrap 沙箱](https://chromiumembedded.github.io/cef/sandbox_setup)。AskSolverWindow.exe 是本地 bootstrap.exe 的同字节副本，加载同名 DLL。DLL 在没有 sandbox 指针时拒绝启动。一个进程创建顶层 HWND 和 CEF 子窗口，渲染、网络等子进程仍使用相同 EXE。禁用硬件加速，Chromium 仍可有软件合成子进程。首开无需安装或下载渲染引擎。
 
-## 主控接入契约
+## 宿主构建与接线
 
-1. 将整个 window/ 放到宿主 EXE 旁。Go 的 [native_windows.go](../native_windows.go) 使用 `-tags nativecef` 编译，GUI 使用 `-ldflags="-H=windowsgui"`。[原浏览器入口](../browser_windows.go) 由互斥构建条件排除，缺组件直接失败。未切换的旧 build.ps1 只作开发对照。
-2. 每次启动在应用根生成专有 .browser- 加十进制随机后缀的临时目录，窗口工作目录为 window/。父进程通过匿名 stdin 管道写一行 ASCII `127.0.0.1:<port> <64位小写十六进制票据> <临时目录名>\n`。只接受非特权端口。窗口内部拼出 /play 入口，片段由 [host.js](../host.js) 清除并兑换；票据不放进命令行。生产接入应改为每用户可写的独立数据根，调整 profile 路径协议并校验所有重解析点。目前使用 MAX_PATH 和可写开发目录。
-3. 保留 [主生命周期](../main_windows.go)、[命名管道](../pipe_windows.go) 与 [Node 入口](../../../../runtime/go-host-entry.ts)。Go 绑定随机 IPv4 环回端口，验证 Host、Origin、单次票据和宿主令牌，Node 保留 TS 会话与业务写入权。窗口不暴露文件或命令执行 JS 桥。只允许本次同源主框架，拒绝弹窗、下载和权限提示。外链、导出、打印、输入法、辅助功能仍需产品适配，不能假定浏览器原功能全部保留。
-4. WM_CLOSE 先经 TryCloseBrowser，再由 OnBeforeClose 结束消息循环和 CefShutdown。Go 收到窗口退出后撤销连接、通过 stdin EOF 等待业务写入、释放工作区锁；独立 Job Object 兜底。应避免在无退出确认时覆盖版本。窗口组件、Go、Node、UI、worker 应按一个受校验的版本目录切换。
+开发包使用 `nativecef`，数据保存在 EXE 同级的 dev-workspace。发布载荷须用本版 [窗口 DLL](window.cc)、[host.js](../host.js) 和接受下述字段的 [Node 服务](../../../../runtime/go-host-entry.ts)。在 desktop/go/host 下构建正式 GUI 宿主，保留 Go 构建信息。打包器在外部准备完整且经过身份校验的 $Payload。
+
+```powershell
+& $GoExe build -buildvcs=false -tags "nativecef,product" -trimpath -ldflags="-s -w -H=windowsgui" -o "$Payload/AskSolver.exe" .
+```
+
+- [正式构建](../product_windows.go) 排除系统浏览器入口，忽略开发参数，包括 -probe。窗口文件缺失会提示修复。使用 Local\AskSolver.DesktopV1 互斥体，另以独占文件保护跨会话写权。Launcher 应传入当前用户本机的绝对 LOCALAPPDATA。工作区位于 %LOCALAPPDATA%\AskSolver\DesktopV1\data，启动时拒绝重解析目录，不扫描或迁移其他数据。
+- Go 仅监听随机 IPv4 回环端口。传给 Node 的 stdin 首行 JSON 含 pipe、key、host，正式构建另含绝对路径 dataDirectory。父进程只传 SystemRoot 和隔离的 TEMP、TMP、LOCALAPPDATA、APPDATA、USERPROFILE。Node 完成组件校验并开始监听管道后输出 `ready\n`。网关核对管道所属 PID，保留 Host、Origin、单次票据和会话令牌验证。业务写入由 Node 独占。
+- [窗口进程](../native_windows.go) 以单独的 .browser-数字 目录作为自己的用户环境，正式版在 data 同级创建。匿名管道只传一行 `127.0.0.1:<port> <64位小写十六进制票据> <目录名>\n`。DLL 核对目录名与专属 LOCALAPPDATA。启动票据进入 /play 的片段后立即由 host.js 清除和兑换。窗口只允许同源主框架，拒绝弹窗、外站、下载和权限提示。没有特权 JS 桥。
+- [宿主](../main_windows.go) 在组件检查期间显示可关闭的提示。首次 /play 的 React 页头挂载且取得已授权窗口连接后，正式宿主经继承的 stdout 管道输出 `AskSolver.DesktopV1 ready\n` 一次并关闭该管道。该回执只确认工作台连接，游戏库按需创建，求解与数值另验。准备阶段取消或重复启动返回 2，错误返回 1，正常关窗返回 0。启动器应区分无回执时的退出码，避免对取消或忙碌执行回退。
+- WM_CLOSE 交给 TryCloseBrowser，OnBeforeClose 结束消息循环。渲染进程异常会触发关窗并报告故障。网关停止接收请求，留两秒供已进入的请求完成，阻塞流随后断开。Node 收到 stdin EOF 后继续等已接收的操作结束，Go 等进程退出再放锁。未上传完成的内容不能保证恢复。若保存耗时较长，显示等待提示。强制结束宿主时 Job Object 负责终止子树，不能保证事务已提交。
 
 ## 验收
 
@@ -50,4 +57,4 @@ pwsh -NoProfile -File $script -CefRoot $CefRoot -Build $Build -Output $AppOut -C
 node desktop/go/host/check.mjs $AppOut $Modules native
 ```
 
-仅对新的测试副本运行。它写合成研究，打开两次自有 Win32 窗口，使用 Playwright 连接该 CEF 的专用调试端口，不启动其他浏览器。验证 /play、/solver/real、工作区锁、未授权访问、弹窗、离线流式错误、保存与重开、模块和 WM_CLOSE 回收。日常启动不传 -probe。测试接口及开发数据目录不能直接用作正式发行。尚未集成求解器、真实模型、安装和升级。
+仅对新的 nativecef 开发测试副本运行。它写合成研究，打开两次自有 Win32 窗口，使用 Playwright 连接该 CEF 的专用调试端口，不启动其他浏览器。验证 /play、/solver/real、工作区锁、未授权访问、弹窗、离线流式错误、保存与重开、模块和 WM_CLOSE 回收。该开发测试依赖 -probe，不能用于正式构建。正式构建需在隔离 LOCALAPPDATA 下另测回执、重复启动、工作区路径和退出。

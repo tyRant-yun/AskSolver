@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
 	"net"
 	"net/http"
@@ -35,49 +34,16 @@ func containTree() error {
 	}{Flags: 0x2000} // KILL_ON_JOB_CLOSE
 	ok, _, err := dll.NewProc("SetInformationJobObject").Call(job, 9, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits))
 	if ok == 0 {
+		syscall.CloseHandle(syscall.Handle(job))
 		return err
 	}
 	self, _ := syscall.GetCurrentProcess()
 	ok, _, err = dll.NewProc("AssignProcessToJobObject").Call(job, uintptr(self))
 	if ok == 0 {
+		syscall.CloseHandle(syscall.Handle(job))
 		return err
 	}
 	return nil
-}
-
-func workspace(root string) (func(), error) {
-	dir := filepath.Join(root, "dev-workspace")
-	err := os.Mkdir(dir, 0700)
-	fresh := err == nil
-	if !fresh && !os.IsExist(err) {
-		return nil, err
-	}
-	st, err := os.Lstat(dir)
-	if err != nil || !st.IsDir() || st.Sys().(*syscall.Win32FileAttributeData).FileAttributes&syscall.FILE_ATTRIBUTE_REPARSE_POINT != 0 {
-		return nil, errors.New("工作区必须是本地独立目录")
-	}
-	path := filepath.Join(dir, ".go-host-v1")
-	if fresh {
-		if err = os.WriteFile(path, []byte("asksolver.local/host\n"), 0600); err != nil {
-			return nil, err
-		}
-	}
-	name, err := syscall.UTF16PtrFromString(path)
-	if err != nil {
-		return nil, err
-	}
-	h, err := syscall.CreateFile(name, syscall.GENERIC_READ, 0, nil, syscall.OPEN_EXISTING, syscall.FILE_FLAG_OPEN_REPARSE_POINT, 0)
-	if err != nil {
-		return nil, errors.New("开发工作区已打开或标记缺失。请返回已有窗口，勿覆盖原目录。")
-	}
-	f := os.NewFile(uintptr(h), "workspace")
-	var marker [32]byte
-	n, err := f.Read(marker[:])
-	if err != nil || string(marker[:n]) != "asksolver.local/host\n" {
-		f.Close()
-		return nil, errors.New("开发工作区标记错误")
-	}
-	return func() { f.Close() }, nil
 }
 
 func removeProfile(profile string) {
@@ -90,13 +56,31 @@ func removeProfile(profile string) {
 	fmt.Fprintln(os.Stderr, "临时窗口目录尚未完全释放。研究工作区已保留。")
 }
 
-var probe = flag.Bool("probe", false, "isolated development check only; enables a DevTools port")
+type paths struct {
+	data, profiles string
+	explicit       bool
+}
+
+// The top-level message is safe for display. Preserve the cause for errors.Is
+// without including local paths, arguments or pipe identifiers in diagnostics.
+type userError struct {
+	message string
+	cause   error
+}
+
+func (e *userError) Error() string           { return e.message }
+func (e *userError) Unwrap() error           { return e.cause }
+func hint(message string, cause error) error { return &userError{message, cause} }
+
+var errBusy = errors.New("AskSolver 已在启动、运行或保存。请切回工作台，或等保存结束后重开。")
+var errCancelled = errors.New("启动已取消")
 
 func run() (result error) {
-	flag.Parse()
+	started := time.Now()
+	options()
 	self, err := os.Executable()
 	if err != nil {
-		return err
+		return hint("无法定位应用，请从完整安装目录启动。", err)
 	}
 	root := filepath.Dir(self)
 	executable, err := selectShell(root)
@@ -104,97 +88,126 @@ func run() (result error) {
 		return err
 	}
 	if err = containTree(); err != nil {
-		return errors.New("无法隔离应用进程，请检查系统策略。")
+		return hint("无法隔离应用进程，请检查系统策略。", err)
 	}
-	unlock, err := workspace(root)
+	p, unlock, err := openWorkspace(root)
 	if err != nil {
 		return err
 	}
 	defer unlock()
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
+	defer cancel()
+	hide := progress("正在检查本机组件并启动工作台，首次打开可能需要几秒。", cancel)
+	defer hide()
 	l, err := net.Listen("tcp4", "127.0.0.1:0")
 	if err != nil {
-		return errors.New("无法打开本机环回端口。")
+		return hint("无法打开本机环回端口，请检查本机网络策略。", err)
 	}
 	defer l.Close()
 	host := l.Addr().String()
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
-	defer cancel()
-	if !*probe {
-		fmt.Println("正在检查本地组件并启动研究服务，首次打开可能需要几秒。")
-	}
-	backend, err := startBackend(ctx, root, host)
+	beforeNode := time.Since(started)
+	backend, err := startBackend(ctx, root, host, p)
 	if err != nil {
-		return err
+		if errors.Is(err, context.Canceled) {
+			return errCancelled
+		}
+		if errors.Is(err, context.DeadlineExceeded) {
+			return hint("本机服务启动超时。请稍后重试，若仍失败请检查安全软件和磁盘空间。", err)
+		}
+		return hint("本机服务启动失败。请检查研究目录的写入权限与应用完整性，修复应用时请保留研究数据。", err)
 	}
+	nodeReady := time.Since(started)
 	defer func() {
+		hide()
 		if err := backend.drain(); err != nil && result == nil {
-			result = errors.New("业务服务退出异常，请重开检查研究记录。")
+			result = hint("业务服务退出异常，请重开检查研究记录。", err)
 		}
 	}()
-	profile, err := os.MkdirTemp(root, ".browser-")
+	profile, err := os.MkdirTemp(p.profiles, ".browser-")
 	if err != nil {
-		return err
+		return hint("无法建立临时窗口目录，请检查磁盘空间和写入权限。", err)
 	}
 	defer removeProfile(profile)
 	life, stop := context.WithCancel(ctx)
+	defer stop()
 	app := newGateway(life, host, backend.key, backend.transport)
 	server := &http.Server{Handler: app, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
-	serve := make(chan error, 1)
-	go func() { serve <- server.Serve(l) }()
+	serve := make(chan struct{})
+	go func() { server.Serve(l); close(serve) }()
 	defer func() {
 		stop()
-		// Disconnect streams. Node owns already-dispatched operations and waits for them on EOF.
-		server.Close()
+		app.shutdown(server)
+		<-serve
 	}()
 	cmd, err := startShell(life, executable, profile, host, app.ticket)
 	if err != nil {
+		if ctx.Err() != nil {
+			return errCancelled
+		}
 		return err
 	}
 	exit := make(chan struct{})
-	var browserErr error
-	go func() { browserErr = cmd.Wait(); close(exit) }()
+	var windowErr error
+	go func() { windowErr = cmd.Wait(); close(exit) }()
 	defer func() { stop(); <-exit }()
-	if *probe {
-		json.NewEncoder(os.Stdout).Encode(map[string]any{"host": host, "browser": cmd.Process.Pid, "node": backend.pid, "pipe": backend.id, "devtools": filepath.Join(profile, "DevToolsActivePort")})
-	} else {
-		fmt.Println("AskSolver 开发版 · 仅使用合成数据。关闭应用窗口或按 Ctrl+C 安全退出。")
+	if probe {
+		json.NewEncoder(os.Stdout).Encode(map[string]any{"host": host, "browser": cmd.Process.Pid, "node": backend.pid, "pipe": backend.id, "devtools": filepath.Join(profile, "DevToolsActivePort"), "beforeNodeMs": beforeNode.Milliseconds(), "nodeReadyMs": nodeReady.Milliseconds(), "windowStartMs": time.Since(started).Milliseconds()})
 	}
-	select {
-	case <-app.ready:
-	case <-time.After(25 * time.Second):
-		return errors.New("窗口未接入，请检查组件或系统策略。")
-	case <-exit:
-		return errors.New("窗口在连接前退出。")
-	case <-ctx.Done():
-		return nil
-	case <-backend.stopped:
-		return errors.New("业务服务提前退出。")
-	case <-serve:
-		return errors.New("本机端口提前关闭。")
-	}
-	select {
-	case <-ctx.Done():
-		return nil
-	case <-exit:
-		if browserErr != nil && ctx.Err() == nil {
-			return errors.New("应用窗口异常退出，正在保存工作区。")
+	ready := app.ready
+	timeout := time.NewTimer(25 * time.Second)
+	defer timeout.Stop()
+	for {
+		select {
+		case <-ready:
+			if ctx.Err() != nil {
+				return errCancelled
+			}
+			if err := notifyReady(); err != nil {
+				return hint("启动器连接已中断，请从 AskSolver 入口重新打开。", err)
+			}
+			ready = nil
+			timeout.Stop()
+			hide()
+		case <-timeout.C:
+			return errors.New("工作台未能连接，请检查应用是否完整后再打开。")
+		case <-ctx.Done():
+			if ready != nil {
+				return errCancelled
+			}
+			return nil
+		case <-exit:
+			if windowErr != nil && ctx.Err() == nil {
+				return hint("工作台异常退出。请重新打开并检查研究记录，若反复出现请修复应用组件。", windowErr)
+			}
+			if ready != nil {
+				return errCancelled
+			}
+			return nil
+		case <-app.closed:
+			return errors.New("工作台连接已中断，请重新打开并检查研究记录。")
+		case <-serve:
+			return errors.New("本机端口异常关闭，请重新打开。")
+		case <-backend.stopped:
+			return errors.New("业务服务提前退出，请重开检查研究记录。")
 		}
-		return nil
-	case <-app.closed:
-		return nil
-	case <-serve:
-		return errors.New("本机端口异常关闭。")
-	case <-backend.stopped:
-		return errors.New("业务服务提前退出，请重开检查研究记录。")
 	}
 }
 
 func main() {
 	if err := run(); err != nil {
+		if errors.Is(err, errCancelled) {
+			os.Exit(2)
+		}
+		if !probe {
+			os.Stdout.Close()
+		}
 		if _, ok := err.(*os.PathError); ok {
-			err = errors.New("无法访问开发包，请检查文件是否齐全、目录是否允许写入。")
+			err = errors.New("无法访问应用目录，请检查文件是否齐全、目录是否允许写入。")
 		}
 		reportError(err)
+		if errors.Is(err, errBusy) {
+			os.Exit(2)
+		}
 		os.Exit(1)
 	}
 }
