@@ -131,6 +131,9 @@ func run() (result error) {
 	life, stop := context.WithCancel(ctx)
 	defer stop()
 	app := newGateway(life, host, backend.key, backend.transport)
+	// Close after gateway shutdown drains handlers, before releasing the workspace.
+	closeUpdates := app.openUpdates(root)
+	defer closeUpdates()
 	server := &http.Server{Handler: app, ReadHeaderTimeout: 4 * time.Second, ReadTimeout: 30 * time.Second, IdleTimeout: 15 * time.Second, MaxHeaderBytes: 16384}
 	serve := make(chan struct{})
 	go func() { server.Serve(l); close(serve) }()

@@ -81,7 +81,7 @@ func launch(ctx context.Context, exe string, confirmed func() error) error {
 	}
 }
 
-func run(self, local string, args []string, runHost startHost, notify func()) error {
+func run(ctx context.Context, ui *progress, self, local string, args []string, runHost startHost, notify func()) error {
 	key, err := anchor()
 	if err != nil {
 		return err
@@ -116,6 +116,7 @@ func run(self, local string, args []string, runHost startHost, notify func()) er
 		}
 	}
 	wire := s.Active
+	checkQueue := installed && len(args) == 0
 	switch {
 	case !installed && len(args) == 0:
 		f, e := os.Open(self)
@@ -127,27 +128,41 @@ func run(self, local string, args []string, runHost startHost, notify func()) er
 		if e != nil {
 			return e
 		}
-		if e = s.stage(p); e != nil {
+		// Opening the original installer again after an update must not
+		// downgrade or strand the user at the old version.
+		if s.Active != "" {
+			high, er := authenticate(key, s.Highest)
+			if er != nil {
+				return er
+			}
+			if p.Sequence < high.Sequence || p.Wire == s.Active && p.Wire == s.Highest {
+				if _, er = s.checked(ctx, s.Active); er == nil && plain(starter, false) == nil {
+					checkQueue = true
+					break
+				}
+			}
+		}
+		if e = s.stage(ctx, ui, p); e != nil {
 			return e
 		}
 		if _, e = os.Lstat(starter); errors.Is(e, os.ErrNotExist) {
-			if e = replace(starter, io.NewSectionReader(f, 0, p.starterSize), false); e != nil {
+			if e = replace(starter, io.NewSectionReader(f, 0, p.StarterSize), false); e != nil {
 				return e
 			}
 		} else if e != nil {
 			return e
 		}
-		wire = p.wire
+		wire = p.Wire
 	case installed && (len(args) == 1 && strings.EqualFold(filepath.Ext(args[0]), ".exe") || len(args) == 2 && args[0] == "--install"):
 		p, e := localUpdate(key, args[len(args)-1])
 		if e != nil {
 			return e
 		}
 		defer p.file.Close()
-		if e = s.stage(p); e != nil {
+		if e = s.stage(ctx, ui, p); e != nil {
 			return e
 		}
-		wire = p.wire
+		wire = p.Wire
 	case installed && len(args) == 1 && args[0] == "--rollback":
 		wire = s.Previous
 	case installed && len(args) == 0:
@@ -157,10 +172,21 @@ func run(self, local string, args []string, runHost startHost, notify func()) er
 	default:
 		return invalid
 	}
+	if checkQueue && s.Active != "" {
+		next, err := s.queued(ctx, ui)
+		if errors.Is(err, context.Canceled) {
+			return canceled
+		}
+		if err != nil {
+			notify()
+		} else if next != "" {
+			wire = next
+		}
+	}
 	if wire == "" {
 		return errors.New("no available version")
 	}
-	return s.activate(wire, runHost, notify)
+	return s.activate(ctx, ui, wire, runHost, notify)
 }
 
 func message(text string) {
@@ -171,11 +197,10 @@ func message(text string) {
 func main() {
 	self, err := os.Executable()
 	if err == nil {
-		err = run(self, os.Getenv("LOCALAPPDATA"), os.Args[1:], func(path string, ready func() error) error {
-			return launch(context.Background(), path, ready)
-		}, func() {
-			message("此次启动未通过检查，将尝试上次可用的版本。研究数据保留。\nStartup failed. Trying the last working version. Your data is retained.")
-		})
+		err = desktopMain(self, os.Getenv("LOCALAPPDATA"), os.Args[1:])
+	}
+	if errors.Is(err, context.Canceled) {
+		return
 	}
 	if errors.Is(err, canceled) {
 		return

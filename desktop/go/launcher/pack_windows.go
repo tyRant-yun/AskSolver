@@ -5,6 +5,7 @@ package main
 import (
 	"archive/zip"
 	"compress/flate"
+	"context"
 	"debug/buildinfo"
 	"encoding/json"
 	"errors"
@@ -58,7 +59,7 @@ func pack(dir, path string, metadata []byte) (string, error) {
 	}
 	zw := zip.NewWriter(f)
 	zw.RegisterCompressor(zip.Deflate, func(w io.Writer) (io.WriteCloser, error) { return flate.NewWriter(w, flate.BestSpeed) })
-	tree, err := inventory(dir, zw, metadata)
+	tree, err := inventory(context.Background(), dir, zw, metadata)
 	return tree, errors.Join(err, zw.Close(), f.Close())
 }
 func main() {

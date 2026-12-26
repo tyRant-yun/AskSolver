@@ -1,6 +1,6 @@
 # AskSolver DesktopV1 Windows 分发
 
-Windows amd64，Go 1.24，Node 24。仅支持自有 CEF 窗口。安装器、安装后的启动器和版本目录内的宿主各自独立。用户从正式发布获取一个自包含的 `AskSolver-0.4.0-win-x64.exe`。首次运行会写入当前用户安装目录并打开应用。日后打开 `%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`。不修改注册表、系统浏览器、系统目录或旧工作区。
+Windows amd64，Go 1.24，Node 24。仅支持自有 CEF 窗口。安装器、安装后的启动器和版本目录内的宿主各自独立。用户从正式发布获取一个自包含的 `AskSolver-0.4.0-win-x64.exe`。双击后，原生反馈窗显示检查签名、验证安装包、解压或检查目录等实际阶段。用户可以取消。勾选“创建桌面快捷方式”后，仅在宿主确认就绪时尝试创建本机 AskSolver.lnk，不覆盖同名文件。日后打开 `%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`。不修改注册表、系统浏览器、系统目录或旧工作区。
 
 ## 签发端
 
@@ -39,12 +39,24 @@ if ($LASTEXITCODE) { throw "Desktop verification failed" }
 
 ## 宿主与恢复
 
-- 启动根持有独占 launcher.lock，安装和更新不能与另一启动器实例并行。宿主单独锁住 data 和应用互斥体。安装器只管理根下 AskSolver.exe、desktop.json、launcher.lock 和 versions。正式宿主必须使用独立的 data；窗口 profile、运行日志、Python 缓存等不可写入程序版本树。
-- 由已安装启动器接受拖入的新版 EXE，作为数据打开，核对启动器摘要及完整更新票据，再验 ZIP 和解压后的目录。也可在已安装的 AskSolver.exe 后传 `--install <绝对 EXE 路径>` 或 `--install <绝对更新票据路径>`，票据旁须有同名通道 ZIP。加载包内应用时不会执行下载的外层启动器。安装后的根启动器固定使用首次安装的信任锚；不自动轮换公钥或替换自身。安装包票据可通过桌面「更多 → 更新与恢复」本地检查，页面只确认票据，不能据此声称 EXE 字节已核对。无自动联网、浏览器跳转、WebView2 或新增 HTTP 写入口。
+- 启动根持有独占 launcher.lock，安装和更新不能与另一启动器实例并行。宿主单独锁住 data 和应用互斥体。安装器只管理根下 AskSolver.exe、desktop.json、launcher.lock、versions 和 updates。正式宿主必须使用独立的 data；窗口 profile、运行日志、Python 缓存等不可写入程序版本树。
+- 由已安装启动器接受拖入的新版 EXE，作为数据打开，核对启动器摘要及完整更新票据，再验 ZIP 和解压后的目录。也可在已安装的 AskSolver.exe 后传 `--install <绝对 EXE 路径>` 或 `--install <绝对更新票据路径>`，票据旁须有同名通道 ZIP。加载包内应用时不会执行下载的外层启动器。安装后的根启动器固定使用首次安装的信任锚；不自动轮换公钥或替换自身。安装包票据可通过桌面「更多 → 更新与恢复」本地检查，页面只确认票据，不能据此声称 EXE 字节已核对。完整版同时支持下述应用内更新。
 - 版本目录为 `versions/<ZIP SHA-256>/app`。仅接收安全的 Windows 路径组件，拒绝大小写冲突、设备名、链接、特殊文件、旧 WebView2 和开发工作区。目录清单按原始路径排序，目录条目为 `D path/`，文件条目为 `F sha256 length path`，每条含 LF。安装先在随机同卷目录解压，逐文件比对后移动。重开再次比对签名与完整清单。显式重装可修复损坏的当前版本，原内容保存在 versions/.recovered-*。不会自动删除历史版本或打开其他数据目录。
 - 开始试运行前持久化最高票据，保留原活动版本。产品宿主的 stdout 匿名管道须在约定就绪点发出 `AskSolver.DesktopV1 ready` 单行。等待上限 60 秒。就绪后原子切换，直至宿主退出才释放锁。就绪前 exit 2 或正常取消不触发回退，允许显式重试。错误或超时等子进程退出后，才尝试先前已确认的版本。就绪后崩溃不自动开第二个窗口。使用 `--rollback` 仅尝试前一确认版本，保留最高序号。引擎与用户数据的兼容性由发布负责人另验，不做用户数据回滚。
 - desktop.json 持久化完整签名票据。此处防重放针对下载和安装流程，假定本机用户目录及本地状态受信。不能抵御有权替换根启动器、回滚整个安装目录的同权限攻击者。异常断电可能留下 .stage-* 或未选择的版本目录，保留给人工复核。不能把可用版本目录当成数据备份。
 
+## 应用内更新
+
+- 在研究配置的“更多 → 更新与恢复”中检查更新、控制启动检查、创建桌面快捷方式，或安排下次回退。新版本通过非模态入口提示，下载前展示签名票据里的版本和完整包大小。只有点击“下载并在下次启动时安装”才开始下载。保持应用打开，下载中可取消，下载完成后可撤销安排。正常关闭后，再打开稳定入口或原安装包，启动器重新核验后试运行。取消试运行不触发旧版本自动拉起。再次启动旧安装包不会降级。
+- 默认每次启动后异步检查一次官方 GitHub Releases。首个响应最多 1 MiB、15 项，仅检查最多 4 个合格稳定版本的固定名称票据。仅通过 HTTPS 请求 api.github.com 与 github.com 的官方固定仓库路径，允许名单中的发行附件域重定向。拒绝用户 URL、跨域任意重定向、非默认端口和未签名信息。只取版本号、附件名和签名数据，不使用发行正文或下载 URL。自动关闭标记为 updates/manual，手动检查仍然可用。隔离联调不允许联网时可提前在**合成安装根**建立 updates/manual 空文件。
+- 整包流式下载至 updates 下的新临时目录，校验大小及 SHA-256 后才一次重命名为 ready。计划绑定当前版本摘要和目标摘要，不接收路径。应用退出时取消并等待工作线程。重开后校验原版本、目标签名、归档摘要与完整目录树。失败保留可用版本，回退不降低最高序号。只在上次试运行被取消时允许重新取得同一份已签票据。未实现网络断点续传，异常断电后未完成的 .loading-* 目录留给人工检查。
+
+### 正式宿主接线
+
+由集成分支在 go.work 登记本模块。仅 product 引入 `asksolver.local/launcher/updates`，以当前宿主 EXE 所在的绝对 app 路径调用一次 `u := updates.New(root)` 并 `defer u.Close()`。开发树和缺少身份的版本禁用服务。host.js 仅对同源精确路径 `/_host/updates` 附上 X-Host-Session。网关完成 Host、Origin、claimed 和唯一 X-Host-Session 验证后，直接将该 POST 交给 `u.ServeHTTP(w,r)`。不能转发到 Node 或开放给通用工具。处理器仅复核请求形状，不掌握主窗口令牌。未接入时保留离线票据和手动入口。
+
+JSON 请求至多 512 字节，要求 Content-Type 为 application/json。action 可为 status、auto、check、enable、disable、download、cancel、rollback、unqueue 或 shortcut。download 还须附带当次返回的 offer 摘要。其他操作不接受下载目标。响应含 phase、automatic、rollback、可选的 tag、bytes、received、offer、pending。自动检查和下载立刻返回状态，进行中轮询 status，不占用启动等待。更新服务无执行程序的权限入口。
+
 ## 轻验
 
-在本目录运行 `go test -count=1 .`、`go vet ./...` 和 `go vet -tags pack ./...`。若父 go.work 还未登记 launcher，单次设置 GOWORK=off。测试生成临时 RSA 密钥与隔离工作区，用模拟宿主检查激活、取消、回退、修复和重放。真实签发、CEF 启动、完整资源、数据读写和用户可见恢复须对最终整合包另验。
+在本目录运行 `go test -count=1 ./...`、`go vet ./...` 和 `go vet -tags pack ./...`。若父 go.work 还未登记 launcher，单次设置 GOWORK=off。测试生成临时 RSA 密钥与隔离工作区，用模拟宿主检查激活、取消、回退、修复和重放。`go test -tags progresscheck -run TestInstallerWindow .` 单独短暂显示真实反馈窗。测试快捷方式仅写临时目录。网络使用模拟 Transport。真实签发、CEF 启动、完整资源、数据读写和用户可见恢复须对最终整合包另验。

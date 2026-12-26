@@ -5,6 +5,7 @@ package main
 import (
 	"archive/zip"
 	"bytes"
+	"context"
 	"crypto"
 	"crypto/rand"
 	"crypto/rsa"
@@ -18,6 +19,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"asksolver.local/launcher/internal/queue"
 )
 
 func must(t *testing.T, err error) {
@@ -67,14 +70,14 @@ func TestDesktopTransitions(t *testing.T) {
 	s := installation{root: root, key: &key.PublicKey}
 	first, err := offline(s.key, update(t, key, 1))
 	must(t, err)
-	must(t, s.stage(first))
+	must(t, s.stage(context.Background(), nil, first))
 	must(t, first.file.Close())
 	var launched []string
 	failures := map[string]error{}
 	notices := 0
 	execute := func(args ...string) error {
 		launched = nil
-		return run(starter, local, args, func(path string, ready func() error) error {
+		return run(context.Background(), nil, starter, local, args, func(path string, ready func() error) error {
 			data, err := os.ReadFile(path)
 			must(t, err)
 			launched = append(launched, string(data))
@@ -195,6 +198,59 @@ func TestDesktopTransitions(t *testing.T) {
 		t.Fatal("changed ticket accepted")
 	}
 	expect("")
+	// Bridge handoff. A damaged download is rechecked at next launch,
+	// then the previous version opens without a retry loop.
+	dir := filepath.Join(root, "updates")
+	must(t, os.Mkdir(dir, 0700))
+	enqueue := func(n int, corrupt bool) {
+		must(t, s.load())
+		current, err := authenticate(s.key, s.Active)
+		must(t, err)
+		ticket := update(t, key, n)
+		raw, err := os.ReadFile(ticket)
+		must(t, err)
+		next, err := authenticate(s.key, string(raw))
+		must(t, err)
+		if corrupt {
+			must(t, os.WriteFile(filepath.Join(filepath.Dir(ticket), zipName), []byte("invalid"), 0600))
+		}
+		must(t, queue.Publish(dir, filepath.Dir(ticket), queue.Plan{Action: "update", From: current.ZIPHash, Target: next.ZIPHash}))
+	}
+	enqueue(5, true)
+	must(t, execute())
+	expect("test-host-1")
+	if notices != 3 {
+		t.Fatal("missing queue failure")
+	}
+	enqueue(5, false)
+	must(t, execute())
+	expect("test-host-5")
+	must(t, s.load())
+	current, err := authenticate(s.key, s.Active)
+	must(t, err)
+	previous, err := authenticate(s.key, s.Previous)
+	must(t, err)
+	pending, err := os.MkdirTemp(dir, ".rollback-")
+	must(t, err)
+	must(t, queue.Publish(dir, pending, queue.Plan{Action: "rollback", From: current.ZIPHash, Target: previous.ZIPHash}))
+	must(t, execute())
+	expect("test-host-1")
+	plan, err := queue.Load(dir)
+	must(t, err)
+	if plan.Action != "" {
+		t.Fatal("left replayable intent")
+	}
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	attempt, err := offline(s.key, update(t, key, 6))
+	must(t, err)
+	must(t, s.load())
+	if !errors.Is(s.stage(ctx, nil, attempt), context.Canceled) {
+		t.Fatal("ignored installer cancellation")
+	}
+	must(t, attempt.file.Close())
+	must(t, execute())
+	expect("test-host-1")
 }
 
 func TestArchiveNames(t *testing.T) {
@@ -206,7 +262,7 @@ func TestArchiveNames(t *testing.T) {
 			must(t, err)
 		}
 		must(t, z.Close())
-		if extract(t.TempDir(), bytes.NewReader(b.Bytes()), int64(b.Len())) == nil {
+		if extract(context.Background(), t.TempDir(), bytes.NewReader(b.Bytes()), int64(b.Len())) == nil {
 			t.Fatal("unsafe ZIP", names)
 		}
 	}

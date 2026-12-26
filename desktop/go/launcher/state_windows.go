@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"crypto/rsa"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,9 @@ import (
 	"strings"
 	"syscall"
 	"unsafe"
+
+	"asksolver.local/launcher/internal/queue"
+	"asksolver.local/launcher/internal/trust"
 )
 
 var (
@@ -125,7 +129,7 @@ func (s *installation) load() error {
 			continue
 		}
 		r, e := authenticate(s.key, w)
-		if e != nil || r.sequence > high.sequence || r.sequence == high.sequence && w != x.Highest {
+		if e != nil || r.Sequence > high.Sequence || r.Sequence == high.Sequence && w != x.Highest {
 			return invalid
 		}
 	}
@@ -136,10 +140,10 @@ func (s *installation) load() error {
 	return nil
 }
 func (s *installation) app(r release) string {
-	return filepath.Join(s.root, "versions", r.zipHash, "app")
+	return filepath.Join(s.root, "versions", r.ZIPHash, "app")
 }
 
-func (s *installation) checked(wire string) (string, error) {
+func (s *installation) checked(ctx context.Context, wire string) (string, error) {
 	r, err := authenticate(s.key, wire)
 	if err != nil {
 		return "", err
@@ -148,28 +152,29 @@ func (s *installation) checked(wire string) (string, error) {
 	if err = plain(filepath.Dir(dir), true); err != nil {
 		return "", err
 	}
-	tree, err := inventory(dir, nil, nil)
-	if err != nil || tree != r.tree {
+	tree, err := inventory(ctx, dir, nil, nil)
+	if err != nil || tree != r.Tree {
 		return "", fmt.Errorf("verify application directory: %w", errors.Join(invalid, err))
 	}
 	return filepath.Join(dir, "AskSolver.exe"), nil
 }
 
-func (s *installation) stage(p payload) error {
+func (s *installation) stage(ctx context.Context, ui *progress, p payload) error {
 	if s.Highest != "" {
 		high, err := authenticate(s.key, s.Highest)
 		if err != nil {
 			return err
 		}
-		if p.wire != s.Highest && (p.sequence <= high.sequence || !newer(p.tag, high.tag)) {
+		if p.Wire != s.Highest && (p.Sequence <= high.Sequence || !trust.Newer(p.Tag, high.Tag)) {
 			return replay
 		}
-		if p.wire == s.Highest && s.Active != "" && p.wire != s.Active && !s.Retry {
+		if p.Wire == s.Highest && s.Active != "" && p.Wire != s.Active && !s.Retry {
 			return replay
 		}
 	}
-	got, err := digest(p.zip())
-	if err != nil || got != p.zipHash {
+	ui.stage(1)
+	got, err := digest(interruptible{ctx, p.zip()})
+	if err != nil || got != p.ZIPHash {
 		return fmt.Errorf("check ZIP: %w", errors.Join(err, invalid))
 	}
 	target := filepath.Dir(s.app(p.release))
@@ -183,10 +188,14 @@ func (s *installation) stage(p payload) error {
 		if err = plain(target, true); err != nil {
 			return err
 		}
-		_, err = s.checked(p.wire)
+		_, err = s.checked(ctx, p.Wire)
 		repair = err != nil
 	}
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if missing || repair {
+		ui.stage(2)
 		tmp, err := os.MkdirTemp(filepath.Dir(target), ".stage-")
 		if err != nil {
 			return err
@@ -196,12 +205,16 @@ func (s *installation) stage(p payload) error {
 		if err = os.Mkdir(app, 0700); err != nil {
 			return err
 		}
-		if err = extract(app, p.zip(), p.zipSize); err != nil {
+		if err = extract(ctx, app, p.zip(), p.ZIPSize); err != nil {
 			return fmt.Errorf("unpack desktop: %w", err)
 		}
-		got, err := inventory(app, nil, nil)
-		if err != nil || got != p.tree {
-			return fmt.Errorf("verify staged tree: %w", errors.Join(err, invalid))
+		ui.stage(3)
+		got, err := inventory(ctx, app, nil, nil)
+		if err != nil || got != p.Tree {
+			return fmt.Errorf("verify staged Tree: %w", errors.Join(err, invalid))
+		}
+		if err = ctx.Err(); err != nil {
+			return err
 		}
 		// An explicit reinstall may repair an invalid tree. Move it aside only
 		// after the replacement verifies, preserving any unexpected files.
@@ -226,8 +239,8 @@ func (s *installation) stage(p payload) error {
 	// Advance the replay fence BEFORE attempting launch. Active is still the
 	// confirmed last-good release if power is lost in this interval.
 	next := s.state
-	next.Highest = p.wire
-	next.Retry = next.Active != p.wire
+	next.Highest = p.Wire
+	next.Retry = next.Active != p.Wire
 	return s.save(next)
 }
 
@@ -235,13 +248,18 @@ type startHost func(exe string, confirmed func() error) error
 
 // Never start another host after a ready notification, even on commit or
 // shutdown failure. The starter must wait for the child before returning.
-func (s *installation) activate(wire string, run startHost, notify func()) error {
+func (s *installation) activate(ctx context.Context, ui *progress, wire string, run startHost, notify func()) error {
 	confirmed := false
 	attempt := func(target string, rollback bool) error {
-		exe, err := s.checked(target)
+		ui.stage(3)
+		exe, err := s.checked(ctx, target)
 		if err != nil {
 			return err
 		}
+		if ctx.Err() != nil {
+			return canceled
+		}
+		ui.stage(4)
 		return run(exe, func() error {
 			confirmed = true
 			next := s.state
@@ -262,6 +280,9 @@ func (s *installation) activate(wire string, run startHost, notify func()) error
 		fallback = s.Previous
 	}
 	err := attempt(wire, wire == s.Previous)
+	if errors.Is(err, context.Canceled) {
+		return canceled
+	}
 	if errors.Is(err, canceled) || errors.Is(err, busy) {
 		return err
 	}
@@ -280,4 +301,44 @@ func (s *installation) activate(wire string, run startHost, notify func()) error
 		return errors.Join(err, e)
 	}
 	return nil
+}
+
+// Consume only an intent made for the active version. Always reauthenticate
+// both the signed ZIP and the exact rollback target before deciding to run.
+// A rejected or canceled update must not trap the user in a restart loop.
+func (s *installation) queued(ctx context.Context, ui *progress) (string, error) {
+	dir := filepath.Join(s.root, "updates")
+	plan, err := queue.Load(dir)
+	if err != nil {
+		// Detach malformed private plans as well. Remove refuses reparse points.
+		_ = queue.Remove(dir)
+		return "", err
+	}
+	if plan.Action == "" {
+		return "", nil
+	}
+	defer queue.Remove(dir)
+	active, err := authenticate(s.key, s.Active)
+	if err != nil || active.ZIPHash != plan.From {
+		return "", invalid
+	}
+	if plan.Action == "rollback" {
+		prior, err := authenticate(s.key, s.Previous)
+		if err != nil || prior.ZIPHash != plan.Target || prior.Sequence >= active.Sequence {
+			return "", invalid
+		}
+		return s.Previous, nil
+	}
+	p, err := offline(s.key, filepath.Join(dir, "ready", ticketName))
+	if err != nil {
+		return "", err
+	}
+	defer p.file.Close()
+	if p.ZIPHash != plan.Target || p.Sequence <= active.Sequence {
+		return "", invalid
+	}
+	if err = s.stage(ctx, ui, p); err != nil {
+		return "", err
+	}
+	return p.Wire, nil
 }

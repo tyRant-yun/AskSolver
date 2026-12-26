@@ -4,6 +4,7 @@ package main
 
 import (
 	"archive/zip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -16,19 +17,20 @@ import (
 	"slices"
 	"strings"
 	"syscall"
+
+	"asksolver.local/launcher/internal/trust"
 )
 
 const (
-	channel           = "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1"
-	maxZIP      int64 = 1800 << 20
+	channel           = trust.Channel
+	maxZIP            = trust.MaxZIP
 	maxExpanded int64 = 4 << 30
 	maxEntries        = 30000
-	maxTicket         = 8192
+	maxTicket         = trust.MaxTicket
 )
 
 var (
-	invalid      = errors.New("invalid desktop release")
-	hashPattern  = regexp.MustCompile("^[0-9a-f]{64}$")
+	invalid      = trust.Invalid
 	reservedName = regexp.MustCompile("(?i)^(CON|PRN|AUX|NUL|COM[0-9]|LPT[0-9]) *(\\.|$)")
 	safePart     = regexp.MustCompile("^[A-Za-z0-9_ .+@()-]+$")
 )
@@ -70,13 +72,16 @@ func digest(src io.Reader) (string, error) {
 // including empty ones, are part of the signed inventory.
 const updateInfo = "dist/assets/desktop-v1.json"
 
-func inventory(dir string, dst *zip.Writer, metadata []byte) (string, error) {
+func inventory(ctx context.Context, dir string, dst *zip.Writer, metadata []byte) (string, error) {
 	if err := plain(dir, true); err != nil {
 		return "", err
 	}
 	names := []string{}
 	seen := map[string]bool{}
 	err := filepath.WalkDir(dir, func(path string, entry fs.DirEntry, err error) error {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		if err != nil || path == dir {
 			return err
 		}
@@ -112,6 +117,9 @@ func inventory(dir string, dst *zip.Writer, metadata []byte) (string, error) {
 	h := sha256.New()
 	remaining := maxExpanded
 	for _, name := range names {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
 		var w io.Writer = io.Discard
 		if dst != nil {
 			w, err = dst.Create(name)
@@ -144,7 +152,7 @@ func inventory(dir string, dst *zip.Writer, metadata []byte) (string, error) {
 			return "", errors.Join(invalid, err)
 		}
 		content := sha256.New()
-		n, err := io.Copy(io.MultiWriter(w, content), io.LimitReader(f, remaining+1))
+		n, err := io.Copy(io.MultiWriter(w, content), io.LimitReader(interruptible{ctx, f}, remaining+1))
 		if err = errors.Join(err, f.Close()); err != nil {
 			return "", err
 		}
@@ -159,7 +167,7 @@ func inventory(dir string, dst *zip.Writer, metadata []byte) (string, error) {
 
 // Only consume an authenticated ZIP. No caller-supplied absolute destination
 // and no link creation. The parent directory must be newly allocated.
-func extract(dir string, src io.ReaderAt, size int64) error {
+func extract(ctx context.Context, dir string, src io.ReaderAt, size int64) error {
 	zr, err := zip.NewReader(src, size)
 	if err != nil {
 		return fmt.Errorf("read desktop ZIP: %w", err)
@@ -170,6 +178,9 @@ func extract(dir string, src io.ReaderAt, size int64) error {
 	seen := map[string]bool{}
 	remaining := uint64(maxExpanded)
 	for _, entry := range zr.File {
+		if err := ctx.Err(); err != nil {
+			return err
+		}
 		name := strings.TrimSuffix(entry.Name, "/")
 		key := strings.ToLower(name)
 		if !localName(name) || seen[key] || entry.UncompressedSize64 > remaining || entry.Mode()&os.ModeType&^os.ModeDir != 0 {
@@ -199,7 +210,7 @@ func extract(dir string, src io.ReaderAt, size int64) error {
 			r.Close()
 			return err
 		}
-		n, err := io.Copy(dst, io.LimitReader(r, int64(entry.UncompressedSize64)+1))
+		n, err := io.Copy(dst, io.LimitReader(interruptible{ctx, r}, int64(entry.UncompressedSize64)+1))
 		if err = errors.Join(err, r.Close(), dst.Close()); err != nil {
 			return err
 		}
@@ -208,4 +219,16 @@ func extract(dir string, src io.ReaderAt, size int64) error {
 		}
 	}
 	return nil
+}
+
+type interruptible struct {
+	ctx context.Context
+	src io.Reader
+}
+
+func (r interruptible) Read(b []byte) (int, error) {
+	if err := r.ctx.Err(); err != nil {
+		return 0, err
+	}
+	return r.src.Read(b)
 }

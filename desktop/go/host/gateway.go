@@ -25,7 +25,7 @@ func secret() string {
 type gateway struct {
 	host, ticket, token string
 	claimed             atomic.Bool
-	proxy               http.Handler
+	proxy, updates      http.Handler
 	ctx                 context.Context
 	ready, closed       chan struct{}
 	mu                  sync.Mutex
@@ -99,9 +99,22 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, g.token)
 		return
 	}
-	if strings.HasPrefix(p, "/api/") || p == "/_host/window" {
+	if strings.HasPrefix(p, "/api/") || p == "/_host/window" || p == "/_host/updates" {
 		if !g.claimed.Load() || !single(r.Header, "X-Host-Session", g.token) {
 			deny()
+			return
+		}
+		if p == "/_host/updates" {
+			// Only the authenticated workbench can reach the local launcher.
+			// Reject even an empty query, and never proxy this request to Node.
+			if g.updates == nil || !post || r.RequestURI != p ||
+				len(r.Header.Values("Authorization")) != 0 || len(r.Header.Values("X-Riverline-Session")) != 0 ||
+				!single(r.Header, "Content-Type", "application/json") {
+				deny()
+				return
+			}
+			w.Header().Set("Cache-Control", "no-store")
+			g.updates.ServeHTTP(w, r)
 			return
 		}
 		if p == "/_host/window" {
