@@ -131,7 +131,7 @@ internal sealed class IndependentCpuDesktop : Form {
 #if RIVERLINE_UPDATES
         if(probeHome!=null) retry=null;
 #endif
-        using(var single=DesktopInstance.Acquire(@"Local\Riverline.CpuS3Trial",retry)){
+        using(var single=DesktopInstance.Acquire(@"Local\AskSolver.PolicyV1",retry)){
             if(single==null) return;
             Application.Run(new IndependentCpuDesktop());
         }
@@ -157,7 +157,7 @@ internal sealed class IndependentCpuDesktop : Form {
         if (!String.IsNullOrEmpty(q) && Path.IsPathRooted(q)) return Path.GetFullPath(q);
 #endif
 #if RIVERLINE_COMPACT_TRIAL
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline","CpuS3Trial");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AskSolver","PolicyV1");
 #elif RIVERLINE_PRODUCT
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "OriginalWorkbench");
 #else

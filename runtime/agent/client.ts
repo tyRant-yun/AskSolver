@@ -1,8 +1,6 @@
 import { policySolvePlan } from "../../contracts/research-solve.ts";
-import { projectEnv } from "../project-env.ts";
+import { researchConnectionPath } from "../research/connection-path.ts";
 import { readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { join } from "node:path";
 import { z } from "zod";
 import {
   operations,
@@ -79,13 +77,7 @@ const solveSubmit = operations["solve.submit"].extend({plan:policySolvePlan}).pa
 const unavailable = "请在桌面工作台开启本机研究授权，并检查授权文件。";
 
 function connection() {
-  const path =
-    projectEnv("RESEARCH_FILE") ??
-    join(
-      process.env.LOCALAPPDATA ?? homedir(),
-      "Riverline",
-      "research-v1.json",
-    );
+  const path = researchConnectionPath();
   try {
     return endpoint.parse(JSON.parse(readFileSync(path, "utf8")));
   } catch {

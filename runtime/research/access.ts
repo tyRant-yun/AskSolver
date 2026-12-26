@@ -1,6 +1,5 @@
-import { projectEnv } from "../project-env.ts";
+import { researchConnectionPath } from "./connection-path.ts";
 import { randomUUID } from "node:crypto";
-import { homedir } from "node:os";
 import { dirname, join } from "node:path";
 import {
   mkdirSync,
@@ -15,12 +14,7 @@ const permission = z.enum(["read", "compute", "off"]);
 type Scope = z.infer<typeof permission>;
 /** Private to one live runtime. No credential from the general analysis API leaves this boundary. */
 export function researchAccess(
-  file = projectEnv("RESEARCH_FILE") ??
-    join(
-      process.env.LOCALAPPDATA ?? homedir(),
-      "Riverline",
-      "research-v1.json",
-    ),
+  file = researchConnectionPath(),
 ) {
   let scope: Scope = "off",
     token = "";

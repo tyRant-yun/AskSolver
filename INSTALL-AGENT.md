@@ -8,7 +8,7 @@
 
 ## 给执行安装的 Agent
 
-1. **确认环境和已有安装。** 仅支持 Windows x64。检查当前 Agent 已发现的技能、安装目录和运行中的工作台。复用可信的同版安装。已安装更名前的 v0.2.2 时，按应用内更新流程升级或手动下载新版 EXE。遇到其他版本、多个副本或来源不明的文件，先说明冲突，保留原件，不自动降级、关闭工作台或覆盖用户改动。
+1. **确认环境和已有安装。** 仅支持 Windows x64。检查当前 Agent 已发现的技能、安装目录和运行中的工作台。复用可信的同版安装。本版使用独立工作区，不会迁移 v0.2.2 等旧版的研究。遇到其他版本、多个副本或来源不明的文件，先说明冲突，保留原件，不自动降级、关闭工作台或覆盖用户改动。
 2. **从同一版取件。** 在官方 [v0.3.9 发布页](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9) 获取 `SHA256.txt`、`asksolver-research-0.3.9.zip` 和下表中的一个 EXE。仅使用该标签的发布附件，不混用源码 ZIP、其他标签或第三方镜像。已下载的文件也要核验。
 
    | 本机条件 | 选择一个启动器 |
@@ -31,6 +31,6 @@ This guide accompanies the specified release tag. If the official release is not
 
 On Windows x64, use the [v0.3.9 assets](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9) listed above. Choose the standard EXE with WebView2 or the offline EXE without it. Verify both the EXE and skill ZIP against that release’s SHA256.txt before use. Stop on discrepancies. Keep Windows protections enabled. Install the single extracted asksolver-research folder only in the current agent’s skills directory. Reuse matching copies and preserve local changes. Launch the verified EXE once. Wait for the user to choose **只读** under **AI 接入**. Use the bundled CLI to check only capabilities.get and confirm data.permissions equals read. Never grant access, inspect credentials or start a solve. MCP is optional.
 
-**升级与回退（GPU）：** 新版产生的 RLP 是绑定当前求解器构建的原始策略。回退旧版本前请在研究库生成完整研究（Full）；这一步不重新训练，原策略文件会保留，但可能需要额外磁盘与 CPU 时间。
+**工作区**　新版在 %LOCALAPPDATA%\AskSolver\PolicyV1 新建工作区。保存研究后可先看策略，打开节点时再读取 EV 和 EQ。尚未就绪的数值请等待计算完成。
 
-**GPU upgrade/rollback:** An RLP from a newer worker is a build-bound raw policy, not a portable Full study. Before rolling back, create a Full study in the library. This does not retrain or delete the original policy; it may require additional disk space and CPU time.
+**Workspace**　This release creates a separate workspace in %LOCALAPPDATA%\AskSolver\PolicyV1. Open a saved study to see its strategy while EV and equity load for the selected position.
