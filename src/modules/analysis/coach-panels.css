@@ -42,3 +42,29 @@
     font-size: 11px;
   }
 }
+
+#rl-research-assistant .rl-coach-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  & :is(th, td) {
+    text-align: right;
+    padding: 4px 2px;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  & :is(th, td):first-child {
+    text-align: left;
+  }
+  & button {
+    min-width: 0;
+    padding-inline: 4px;
+  }
+}
+#rl-research-assistant .rl-coach-read[data-class-selection] {
+  margin-block: 6px;
+  & .rl-tutor-row {
+    flex-wrap: wrap;
+  }
+}

@@ -1,3 +1,4 @@
+import { StepFacts } from "./CoachReadouts";
 import { CoachSourcePane, type LocalMaterial } from "./CoachSourcePane";
 import type { TeachingTarget } from "./coach-source";
 import type { SourceIntent } from "./coach-source-context";
@@ -650,6 +651,12 @@ export function AgentThread({
         {conversation:chatId??temporaryId,temporary,parentAttempt:recovery?.attempt.attempt,
           attachment:local?{source:local.source,receipt:local.preview.receipt}:undefined,
           attempt:(attempt)=>{if(accepting()){attemptRef.current=attempt;patch(id,{attempt});}},
+          step:(step)=>{
+            if(!accepting())return;
+            setTurns(items=>items.map(item=>item.id===id?{...item,
+              verifiedSteps:[...(item.verifiedSteps??[]).filter(prev=>prev.ref.receiptSha256!==step.ref.receiptSha256),step].slice(-6)
+            }:item));
+          },
           coachEvidence:(e)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
           presentationAck:(a)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,presentationAcks:[...(t.presentationAcks??[]),a].slice(-16)}:t));},
         },
@@ -713,7 +720,7 @@ export function AgentThread({
     setContinuing(undefined);
     const changed = coachText("研究位置已切换，旧回答已丢弃。", "View changed. The old reply was discarded.");
     patch(id, {
-      draft: undefined, activity: undefined, steps: [], coachEvidence: undefined, presentationAcks: undefined,
+      draft: undefined, activity: undefined, steps: [], verifiedSteps:undefined, coachEvidence: undefined, presentationAcks: undefined,
       attempt: undefined,
       error: switched ? changed : coachText("已停止等待，正在确认取消。", "Stopped waiting. Confirming cancellation."),
     });
@@ -878,7 +885,7 @@ export function AgentThread({
             outcome,
             error,
             errorLatency,
-            attempt,coachEvidence,presentationAcks,localSource,
+            attempt,coachEvidence,presentationAcks,localSource,verifiedSteps,
             decision,
             activity,
             startedAt, startedFocus,
@@ -938,6 +945,8 @@ export function AgentThread({
                     coachText("未确认来源视图","Source view not confirmed")}
                 </small>;
               })()}              {outcome?.trace && <AgentTrace trace={outcome.trace} />}
+              {!!verifiedSteps?.length&&!error&&!outcome&&sameFocus(startedFocus??null,focus)&&
+                <StepFacts steps={verifiedSteps}/>}
               {errorLatency && <AgentLatency latency={errorLatency} />}
               {attempt && attempt.state!=="running" && attempt.state!=="complete" && (
                 <div className="rl-answer-support" role="status" data-agent-coverage={attempt.coverage.state}>

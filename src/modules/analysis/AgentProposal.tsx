@@ -4,7 +4,9 @@ import { CardText } from "./AgentCards";
 import { AgentTree } from "./AgentTree";
 import type { SolvePlan } from "../../../contracts/research-solve";
 import { useEffect, useEffectEvent, useState } from "react";
-import type { Proposal, TaskState } from "../../../contracts/research-agent";
+import { PairedCard } from "./CoachReadouts";
+import type { CoachTask as TaskState } from "./coach-paired";
+import type { Proposal } from "../../../contracts/research-agent";
 import { jobState } from "./agent-client";
 
 const actionNames = () => ({
@@ -40,26 +42,32 @@ export function JobProgress({
 }) {
   const [error, setError] = useState("");
   const update = useEffectEvent(onUpdate);
+  const [recheck,setRecheck]=useState(false);
+  const [checked,setChecked]=useState(false);
   const { jobId, status, detail, studyId } = task;
   useEffect(() => {
-    if (terminal.has(task.status) || error) return;
+    if ((terminal.has(task.status) && !recheck) || error) return;
     let live = true;
     const timer = window.setTimeout(async () => {
       try {
         const next = await jobState(task.jobId);
-        if (live) update(next);
+        if(live){
+          if(recheck){setRecheck(false);setChecked(true);}
+          update(next);
+        }
       } catch (e) {
+        if(live)setRecheck(false);
         if (live)
           setError(
             e instanceof Error ? e.message : reportText("无法查询作业状态。"),
           );
       }
-    }, 1000);
+    }, recheck?0:1000);
     return () => {
       live = false;
       window.clearTimeout(timer);
     };
-  }, [task, error]);
+  }, [task, error, recheck]);
 
   return (
     <div className="rl-tutor-job">
@@ -84,11 +92,23 @@ export function JobProgress({
       {error && (
         <div className="rl-tutor-row" role="alert">
           {error}
-          <button type="button" onClick={() => setError("")}>
+          <button type="button" onClick={() => {setError("");if(terminal.has(status))setRecheck(true);}}>
             {reportText("重新查询")}{" "}
           </button>
         </div>
       )}
+      {status==="succeeded"&&!studyId&&!task.paired&&!error&&(
+        checked?<small>{getProductLocale()==="en"?"No verified paired report.":"无可核对的配对报告。"}</small>:
+        <button type="button" disabled={recheck} onClick={()=>setRecheck(true)}>
+          {getProductLocale()==="en"?"Recheck local report":"复查本机报告"}</button>
+      )}
+      {task.paired&&<>
+        <PairedCard report={task.paired}/>
+        <button type="button" className="rl-tutor-primary" disabled={!canAsk}
+          onClick={()=>explain(getProductLocale()==="en"?"Explain the paired result, convergence and limits.":"请说明这次配对实验的收益差、质量和局限。",jobId)}>
+          {getProductLocale()==="en"?"Explain this report":"讲解本次报告"}
+        </button>
+      </>}
       {status === "succeeded" && studyId && (
         <button
           type="button"

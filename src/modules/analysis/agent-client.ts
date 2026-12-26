@@ -165,7 +165,9 @@ export async function confirmAgent(id: string, acceptDecoded: boolean, scope: Ap
   );
 }
 export async function jobState(jobId: string) {
-  return coachTask.parse(await control({ action: "status", jobId }));
+  const task=coachTask.parse(await control({action:"status",jobId}));
+  if(task.jobId!==jobId) throw Error("AGENT_JOB_MISMATCH");
+  return task;
 }
 export async function rejectAgent(id: string) {
   await control({ action: "reject", id });
