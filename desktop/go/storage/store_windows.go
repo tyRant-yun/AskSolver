@@ -35,6 +35,7 @@ type Store struct {
 	owner                *os.File
 	db                   *database
 	gate, files, readers chan struct{}
+	policy               policyGuard
 }
 
 func Create(ctx context.Context, dir, workspaceID string) (*Store, error) {
@@ -128,7 +129,7 @@ func openStore(dir, id string, create bool) (*Store, error) {
 		return nil, err
 	}
 	if !create {
-		actual, e := db.one("SELECT workspace FROM meta WHERE singleton=1 AND schema_version=1")
+		actual, e := db.one("SELECT workspace FROM meta WHERE singleton=1 AND schema_version=2")
 		if e != nil {
 			return nil, e
 		}
@@ -157,12 +158,18 @@ func openStore(dir, id string, create bool) (*Store, error) {
 			"CREATE TABLE outbox(revision INTEGER PRIMARY KEY,event TEXT NOT NULL)",
 			"CREATE TABLE archives(ticket TEXT PRIMARY KEY, manifest TEXT UNIQUE NOT NULL, state TEXT NOT NULL, file_id TEXT NOT NULL, pages TEXT NOT NULL)",
 			"CREATE INDEX pending ON archives(ticket) WHERE state!='published'",
+			`CREATE TABLE policy_files(
+ ticket TEXT PRIMARY KEY,job TEXT NOT NULL,attempt INTEGER NOT NULL,spec TEXT NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('writing','unverified','verified','published','discarded')),
+ file_id TEXT NOT NULL DEFAULT '',stamp TEXT NOT NULL DEFAULT '',receipt TEXT NOT NULL DEFAULT '',
+ UNIQUE(job,attempt))`,
+			"CREATE INDEX policy_pending ON policy_files(ticket) WHERE state IN ('writing','unverified','verified')",
 		} {
 			if err = db.exec(q); err != nil {
 				return nil, err
 			}
 		}
-		if err = db.exec("INSERT INTO meta VALUES(1,1,?,0)", id); err != nil {
+		if err = db.exec("INSERT INTO meta VALUES(1,2,?,0)", id); err != nil {
 			return nil, err
 		}
 		if err = db.exec("COMMIT"); err != nil {
@@ -196,6 +203,11 @@ func (s *Store) access(ctx context.Context, fn func(*database) error) error {
 	return fn(s.db)
 }
 func (s *Store) Close() error {
+	s.policy.Lock()
+	defer s.policy.Unlock()
+	if len(s.policy.active) != 0 || len(s.readers) != 0 {
+		return ErrBusy
+	}
 	select {
 	case s.files <- struct{}{}:
 	default:

@@ -82,11 +82,16 @@ func (s *Store) Discard(ctx context.Context, ticket string) error {
 }
 
 // Backup creates an independent workspace, never a live copy of DB/WAL
-// files. No competing archive transitions can occur. Ordinary commits can
-// proceed after the SQLite snapshot. Only a finished copy gets an owner marker.
+// files. Synthetic transfers return ErrBusy. New policy transfers continue,
+// but only published references in the snapshot are copied.
 func (s *Store) Backup(ctx context.Context, dest string) error {
-	if e := lock(ctx, s.files); e != nil {
+	if e := ctx.Err(); e != nil {
 		return e
+	}
+	select {
+	case s.files <- struct{}{}:
+	default:
+		return ErrBusy
 	}
 	defer func() { <-s.files }()
 	dest, e := filepath.Abs(dest)
@@ -196,7 +201,7 @@ func (s *Store) copyPublished(ctx context.Context, dest string) (err error) {
 			}
 		}
 	}
-	return nil
+	return s.backupPolicies(ctx, db, dest)
 }
 func (s *Store) copyArchive(ctx context.Context, dest string, r record) (string, string, error) {
 	path := s.path(r.manifest.SHA256, false)
