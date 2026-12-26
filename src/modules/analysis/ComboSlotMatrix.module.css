@@ -119,7 +119,7 @@
   :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] .combo[data-reach-band] {
     background:var(--reach-day)!important;
   }
-  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual="night"]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] .combo[data-reach-band] {
+  :global(.riverline-study.riverline-hu-product[data-hu-skin]:is([data-hu-visual="night"], [data-hu-visual="matte"])) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric][data-matrix-presentation] .combo[data-reach-band] {
     background:var(--reach-night)!important;
   }
 }
@@ -130,3 +130,67 @@
     font-size:10px!important;margin:2px 0!important;gap:2px 7px!important;
   }
 }
+
+/* Line reach has a dedicated numeric row. Keep the original 2×2 / 3×2
+ * physical suit order, including both assignments in every offsuit group. */
+.reading {
+  flex: 1 0 145px;
+  text-align: center;
+  font: 600 12px/1.25 Arial, sans-serif;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  color: var(--study-text, inherit);
+}
+@layer study-layout {
+  :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric="line-reach"],
+  :global(.riverline-study.riverline-hu-product[data-hu-skin][data-hu-visual]) :global(.hu-research-workbench) :global(.hu-main-matrix) > .matrix[data-combo-layout][data-matrix-metric="line-reach"][data-matrix-presentation] {
+    grid-template-columns: repeat(13, minmax(42px, 1fr)) !important;
+    column-gap: 1px !important;
+    grid-template-rows: repeat(13, minmax(34px, 1fr)) !important;
+    overflow: auto !important;
+    scrollbar-width: thin;
+    & > button[data-hand] {
+      grid-template-rows: minmax(0, 1fr) auto !important;
+      padding: 1px !important;
+      gap: 1px !important;
+    }
+    & .slots { column-gap: 1px !important; }
+    & .name {
+      font-size: clamp(11px, 16cqw, 13px) !important;
+    }
+    & .classValue {
+      grid-column: 1 / -1;
+      min-width: 0 !important;
+      text-align: center;
+      padding: 0 !important;
+      border: none !important;
+      background: transparent !important;
+      color: var(--combo-ink) !important;
+      font: 600 clamp(11px, 18cqw, 13px)/1.08 Arial, sans-serif !important;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -.25px;
+      & :is(.full, .short) {
+        padding: 0 !important;
+        margin: 0 !important;
+        background: transparent !important;
+        font: inherit !important;
+        color: inherit !important;
+      }
+      & .short { display: none; }
+      @container (width < 64px) {
+        & .full { display: none; }
+        & .short { display: inline; }
+      }
+      white-space: nowrap;
+    }
+  }
+}
+
+/* The archive workbench calls its dark surface "matte". */
+:global([data-hu-visual="matte"]) .matrix[data-matrix-metric="line-reach"] {
+  --combo-paper: var(--study-panel, #202c38);
+  --combo-outline: var(--study-line, #526373);
+  --combo-ink: var(--study-text, #ecf0f4);
+  --combo-dot: #a7b3bc;
+}
+:global([data-hu-visual="matte"]) .ramp i { background: var(--reach-night); }
