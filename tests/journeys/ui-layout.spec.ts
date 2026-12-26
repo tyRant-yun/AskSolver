@@ -5,6 +5,7 @@ import {
 } from "../helpers/study-layout";
 import { expectStableControls, measureControls } from "../helpers/ui-layout";
 import { verifyStudyRangeStudio } from "../helpers/study-range-studio";
+import { verifyComputeOptions } from "../helpers/study-compute-options";
 import { verifyProductShell } from "../helpers/product-shell";
 
 for (const width of [1919, 900]) {
@@ -44,3 +45,13 @@ test("切换翻前桌型时保留 Range Studio 桌型按钮位置", async ({ pag
   await expect(controls.sixMax).toHaveAttribute("aria-pressed", "true");
   await expectStableControls(controls, before, "切换到六人桌");
 });
+
+test("研究计算 GPU 全存档字节校验的中英文布局与预检选项", async ({ page }, info) => {
+  await verifyComputeOptions(page, info, "GPU");
+});
+
+if (process.env.VITE_COMPACT_TRIAL === "1") {
+  test("研究计算 CPU 全存档字节校验的中英文布局与预检选项", async ({ page }, info) => {
+    await verifyComputeOptions(page, info, "CPU");
+  });
+}

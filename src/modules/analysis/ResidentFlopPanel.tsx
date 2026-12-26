@@ -366,7 +366,17 @@ export function ResidentFlopPanel({
       {mainline && (
         <div className={s.output} data-policy-storage-notice>
           <small>{setupLabel("完整保存策略与到达率，查看节点时自动计算 EV/EQ。")}</small>
-          {targetIntent&&<label><input type="checkbox" disabled={busy} checked={archiveByteAudit} onChange={e=>setArchiveByteAudit(e.target.checked)}/><span>{setupLabel("全存档字节校验（可选）")}</span></label>}
+          {targetIntent && (
+            <label>
+              <input
+                type="checkbox"
+                disabled={controlsBusy}
+                checked={archiveByteAudit}
+                onChange={e => setArchiveByteAudit(e.target.checked)}
+              />
+              <span>{setupLabel("全存档字节校验（可选）")}</span>
+            </label>
+          )}
           {storage.blocked==="unavailable"&&<small role="alert">{setupLabel("当前 GPU 引擎未验证完整策略保存能力，请更新求解器后开始。")}</small>}
           {storage.blocked==="algorithm"&&<small role="alert">{setupLabel("当前 GPU 完整策略保存仅支持 DCFR。")}</small>}
         </div>
