@@ -2,7 +2,7 @@
 
 ## 节点证据
 
-1. study.list 输入 {"offset":0,"limit":10}，按 total 翻页，核对 studyId、牌面、版本与 managed。标题可重名。各节点输入 {"studyId":"完整摘要","path":[]}，根从空数组开始。用 node.inspect 查看 kind、actor、board、actions、potBb 和 assessment。决策边追加实际从 0 开始的动作下标，发牌边追加具体牌如 "Tc"。逐步核对节点，终局不再追加。node.locate 返回本机当前会话 url，供打开研究工作台。不要自己拼接端口或把页面的发牌序号传回 API。跨会话提供档案名、行动文字与 path。
+1. study.list 输入 {"offset":0,"limit":10}，按 total 翻页，核对 studyId、牌面、版本与 managed。标题可重名。各节点输入 {"studyId":"完整摘要","path":[]}，根从空数组开始。用 node.inspect 查看 kind、actor、board、actions、potBb 和 assessment。决策边追加实际从 0 开始的动作下标，发牌边追加具体牌如 "Tc"。逐步核对节点，终局不再追加。桌面版 node.locate 返回工作台内的 route。需要展示时按 show.md 使用 view.show。不要自己拼接端口或把页面的发牌序号传回 API。跨会话提供档案名、行动文字与 path。
 2. combo.inspect 在节点参数上加 seat 和 combo，如 {"seat":1,"combo":"AsKd"}。range.report 只加 seat，返回 classes。核对行动席，按同一 actions 顺序读概率和 actionEv。只有相容联合到达为正的组合才适合解释。range 频率按相容联合到达加权，不把同牌类不同花色等权平均。缺失或 null 不等于零。用相同节点的 ev 与某动作 actionEv 之差估算改纯策略的局部代价，注明下游策略固定，不等于重新优化。不要从单个花色推断整类牌。
 3. EV 为节点显示口径 bb，动作金额 cbb 除以 100，按实际底池重算百分比。EQ 与频率为 0 到 1 的 fraction；若用百分比乘 100，若用千分比乘 1000，两者均不改变原值。EQ 不等于 EV。已投入筹码、不同位置、上下游节点及居中质量指标的基准不同，不直接相减。混合概率可能对迭代、舍入和尺度敏感。整体半 NashConv 不是单手误差上界。
 4. chance.report 仅在发牌节点取下一张牌的真实范围加权分布，检查每张概率和阻断。别把全范围条件分布说成已知英雄两张牌后的条件概率。沿关心的牌继续调用 combo.inspect，先排除与英雄冲突的牌。在单挑无额外已知死牌时，已知英雄组合的下一张特定牌概率可由相容对手权重推出。用发出这张牌后同一英雄的 opponentMass 除以发牌节点该组合 opponentMass，再除以 52 减当前公共牌数减双方四张底牌。只取紧邻的子节点，不能跨越行动。若做完整枚举，检查和为 1、加权 EV 与发牌节点相符。转牌/河牌有到达的决策节点可尝试 combo.contributions，输入同 combo.inspect 且 seat 必须在行动，核对分项与总值。分项 ev 已含到达和策略权重，应求和并核对 totalEv，不能当作纯选某动作的 EV。旧档或报告不支持时退回直接查节点和组合。

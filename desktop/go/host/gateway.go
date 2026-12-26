@@ -112,9 +112,16 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			g.hold(w, r)
 			return
 		}
-		if post && (len(r.Header.Values("X-Riverline-Session")) != 1 || r.Header.Get("X-Riverline-Session") == "") {
-			deny()
-			return
+		if post {
+			// The runtime validates the locale capability separately from tool access.
+			header := "X-Riverline-Session"
+			if r.URL.RequestURI() == "/api/product/ui-locale/v1" {
+				header = "X-AskSolver-Locale-Cap"
+			}
+			if len(r.Header.Values(header)) != 1 || r.Header.Get(header) == "" {
+				deny()
+				return
+			}
 		}
 	} else if post || !(p == "/" || p == "/play" || p == "/solver/real" || p == "/build.json" ||
 		p == "/solver/real/range-studio" || p == "/ranges" || p == "/hands" || p == "/solver" || p == "/review" || p == "/legacy" ||

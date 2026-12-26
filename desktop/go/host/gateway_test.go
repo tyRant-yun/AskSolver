@@ -201,3 +201,34 @@ func TestShutdownAdmission(t *testing.T) {
 	}
 	<-finished
 }
+
+func TestLocaleCapabilityScope(t *testing.T) {
+	const locale = "/api/product/ui-locale/v1"
+	g := newGateway(t.Context(), "127.0.0.1:12345", "inside", nil)
+	g.claimed.Store(true)
+	g.proxy = http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(204) })
+	for _, tc := range []struct {
+		path string
+		caps []string
+		want int
+	}{
+		{locale, []string{"cap"}, 204},
+		{locale, nil, 403},
+		{locale, []string{"cap", "cap"}, 403},
+		{locale + "?", []string{"cap"}, 403},
+		{"/api/analysis/call", []string{"cap"}, 403},
+	} {
+		r := httptest.NewRequest("POST", tc.path, nil)
+		r.Host = g.host
+		r.Header.Set("Origin", "http://"+g.host)
+		r.Header.Set("X-Host-Session", g.token)
+		for _, cap := range tc.caps {
+			r.Header.Add("X-AskSolver-Locale-Cap", cap)
+		}
+		w := httptest.NewRecorder()
+		g.ServeHTTP(w, r)
+		if w.Code != tc.want {
+			t.Fatalf("%s: got %d, want %d", tc.path, w.Code, tc.want)
+		}
+	}
+}
