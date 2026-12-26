@@ -9,6 +9,7 @@ param(
   [Parameter(Mandatory)][string]$CefRoot,
   [Parameter(Mandatory)][string]$Cache,
   [Parameter(Mandatory)][string]$EngineSeed,
+  [Parameter(Mandatory)][string]$CoreSource,
   [Parameter(Mandatory,ParameterSetName='Test')][switch]$TemporarySigning,
   [Parameter(Mandatory,ParameterSetName='Release')][string]$UpdatePublicKey
 )
@@ -22,7 +23,7 @@ function Assert-Checkout {
   }
 }
 Assert-Checkout
-foreach ($path in $Output,$Cache,$Node,$Go,$Cmake,$CefRoot,$EngineSeed) {
+foreach ($path in $Output,$Cache,$Node,$Go,$Cmake,$CefRoot,$EngineSeed,$CoreSource) {
   if (![IO.Path]::IsPathFullyQualified($path)) { throw "Use an absolute path: $path" }
 }
 $Output = [IO.Path]::GetFullPath($Output)
@@ -65,7 +66,8 @@ $env:GOCACHE=Join-Path $Cache 'go'
 $env:GOPATH=Join-Path $Cache 'gopath'
 $env:GOWORK=(Resolve-Path desktop/go/go.work).Path
 $modules=(Resolve-Path node_modules).Path
-$pin='8ed5a382765cf0b5f079c3c632864691174175dd0734bf98b360218e4f2918e3'
+$pin=& $Node --input-type=module -e 'import {compactPin} from "./runtime/go-solver-assets.ts"; console.log(compactPin.pin)'
+if ($pin -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing Compact manifest pin' }
 $payload=Join-Path $Output 'payload'
 New-Item -ItemType Directory -Path $Output | Out-Null
 & $Go version
@@ -76,13 +78,13 @@ if (!$TemporarySigning) {
   & $Node --import tsx scripts/verify-notice-pins.ts $UpdatePublicKey
 }
 & "$PSScriptRoot/../host/native/build.ps1" -WindowOnly -CefRoot $CefRoot -Cmake $Cmake -Build $Cache -Output "$Output/native" *> "$Output/native.log"
-& $Node desktop/go/host/build.mjs $payload $modules $EngineSeed $pin --product > "$Output/build.log"
+& $Node desktop/go/host/build.mjs $payload $modules $EngineSeed $pin --product $CoreSource > "$Output/build.log"
 Move-Item -LiteralPath "$Output/native/window" -Destination $payload
 $goRoot=& $Go env GOROOT
 Copy-Item -LiteralPath "$goRoot/LICENSE" -Destination "$payload/GO-LICENSE.txt"
 Copy-Item -LiteralPath "$goRoot/PATENTS" -Destination "$payload/GO-PATENTS.txt"
 & $Go build -buildvcs=false -tags nativecef,product -trimpath -ldflags="-s -w -H=windowsgui" -o "$payload/AskSolver.exe" ./desktop/go/host
-foreach ($file in 'research.cjs','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
+foreach ($file in 'research.cjs','runtime/game/practice-rules.py','paired-core/node_lock/__main__.py','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
   if (!(Get-Item -LiteralPath "$payload/$file").Length) { throw "Missing $file" }
 }
 Assert-Checkout

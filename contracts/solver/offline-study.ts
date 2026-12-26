@@ -62,7 +62,7 @@ export const studyMeta = z.object({
     equity: z.literal("fraction"),
   }),
   game: z.object({ board, paidBb: z.tuple([mass, mass]) }),
-  spec: z.object({ stack: z.number().int().positive() }).optional(),
+  spec: z.object({ stack: z.number().int().positive(), minBet: z.number().int().positive().optional() }).optional(),
   provenance: z.object({
     referenceStudyId: studyDigest.optional(),
     referenceGameId:studyDigest.optional(),referenceContextId:studyDigest.optional(),

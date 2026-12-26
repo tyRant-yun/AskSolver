@@ -55,6 +55,17 @@ test(
         try {
           const view = await rules.replay({ players: 2, deck, actions: [] });
           assert.equal(view.pot, 150);
+          const board = [...deck.slice(5, 8), deck[9]];
+          const spot = await rules.replay({
+            players: 2,
+            deck,
+            actions: [],
+            stacks: [825, 921],
+            spot: { board, potCbb: 175, minBetCbb: 100 },
+          });
+          assert.equal(spot.pot, 175);
+          assert.deepEqual(spot.board, board);
+          assert.equal(spot.events.length, 0);
         } finally {
           rules.close();
         }

@@ -1,3 +1,5 @@
+import { useProductLocale } from "../../i18n/product-locale";
+import { minimumBetCbb } from "../../../contracts/solver/game-spec";
 import { useNavigate, useLocation } from "react-router-dom";
 import type { GameAction, ResearchSource } from "../play/domain";
 import { streetNames } from "../play/domain";
@@ -16,7 +18,8 @@ export function PracticeOriginStrip({
   onReference?: () => void;
   referenceDisabled: boolean;
 }) {
-  const { root, snapshot } = source;
+  const { root, snapshot, practiceOrigin } = source;
+  const en = useProductLocale().locale === "en";
   const navigate = useNavigate();
   const viaRecords = useLocation().state?.viaRecords;
   const action =
@@ -52,7 +55,37 @@ export function PracticeOriginStrip({
           </span>
         </div>
         <p>
-          按本街起点求解。首次带入原牌面、筹码和已观察的下注尺度，未观察尺寸不自动补齐，后续街默认只过牌。双方范围需填写，不把已知手牌当作范围。
+          {practiceOrigin ? (
+            <>
+              {practiceOrigin.ranges
+                ? en
+                  ? "The starting ranges retain their original weights. "
+                  : "已带入开局双席权重。"
+                : en
+                  ? "Enter both ranges for this street. The starting ranges cannot stand in for conditioned ranges. "
+                  : "请补充本街双方范围。开局权重不能代替前序行动后的条件范围。"}
+              {en
+                ? "This is a new local tree from this street. Check sizes and future streets before solving."
+                : "这是从本街起点重建的新树。仅带入观察到的有效尺寸，后续街默认过牌，请在求解前核对。"}
+              {event.amount !== undefined &&
+                root &&
+                event.amount > root.stack &&
+                (en
+                  ? " The declared amount exceeds the effective stack. The new tree caps it at "
+                  : " 原宣告额超过有效后手，新树只覆盖至 ") +
+                  root.stack / 100 +
+                  " bb。"}
+              {practiceOrigin.minBetCbb !== minimumBetCbb &&
+                (en ? " Original minimum bet " : " 原档最小下注 ") +
+                  practiceOrigin.minBetCbb / 100 +
+                  " bb" +
+                  (en ? ", new minimum bet " : "，新树最小下注 ") +
+                  minimumBetCbb / 100 +
+                  " bb。"}
+            </>
+          ) : (
+            "按本街起点求解。首次带入原牌面、筹码和已观察的下注尺度，未观察尺寸不自动补齐，后续街默认只过牌。双方范围需填写，不把已知手牌当作范围。"
+          )}
         </p>
       </details>
       <div className="hu-practice-origin-actions">

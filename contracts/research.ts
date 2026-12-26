@@ -6,6 +6,7 @@ import {actionResponseQuery} from "./research-action-response.ts";
 import { knowledgeSearch, theoryTopic } from "./research-knowledge.ts";
 export type { TheoryTopic } from "./research-knowledge.ts";
 import { spot, solvePlan } from "./research-solve.ts";
+import { pairedRequest, validatePaired } from "./research-paired.ts";
 
 export const researchVersion = "riverline-research/1";
 const digest = z.string().regex(/^[a-f0-9]{64}$/);
@@ -62,9 +63,11 @@ export const lockPlan = z
     referencePolicy: z.literal("decoded").optional(),
     rule: lockRule,
     mode: z.enum(["response", "equilibrium"]),
-    rounds: z.number().int().min(1).max(1000),
+    rounds: z.number().int().min(1).max(4096),
+    paired: pairedRequest.optional(),
   })
-  .strict();
+  .strict()
+  .superRefine(validatePaired);
 export type LockPlan = z.infer<typeof lockPlan>;
 
 export const operations = {

@@ -44,7 +44,7 @@ export function RangeBuilderMatrix({
   brush?: number;
   preview?: BrushPreview;
   onPreview: (next: BrushPreview | undefined) => void;
-  onCommit: (next: RangeWeights) => void;
+  onCommit: (next: RangeWeights, touched: ReadonlySet<string>) => void;
 }) {
   const { locale } = useProductLocale();
   function cellAt(target: EventTarget) {
@@ -85,7 +85,7 @@ export function RangeBuilderMatrix({
     if (!active || active.pointer !== pointer) return;
     stroke.current = null;
     onPreview(undefined);
-    if (commit) onCommit(active.weights);
+    if (commit) onCommit(active.weights, active.visited);
     else onSelect(active.origin);
   }
   function focusCell(matrix: HTMLElement, index: number, preventScroll = true) {
@@ -134,7 +134,7 @@ export function RangeBuilderMatrix({
         if (brush !== undefined && e.detail === 0) {
           const next = { ...weights };
           for (const combo of handClasses[index].combos) next[combo] = brush;
-          onCommit(next);
+          onCommit(next, new Set([handClasses[index].label]));
         }
       }}
       onPointerMove={move}

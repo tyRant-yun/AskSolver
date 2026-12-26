@@ -31,7 +31,7 @@ export function studioModelContext(context:ProfileContext, reaction=false):Range
   const [opener,responder] = pair ?? ["SB","BB"];
   const stackBb=toBb(sizes.stack),openToBb=toBb(sizes.open);
   const stage=slot==="open"?"open":slot==="call"||slot==="three"?"facing-open":"facing-three-bet";
-  const result:RangeModelContext={table:pair?"6max":"hu",opener,responder,stage,stackBb,openToBb,rakeModel:"none",anteBb:0};
+  const result:RangeModelContext={table:context.table ?? (pair?"6max":"hu"),opener,responder,stage,stackBb,openToBb,rakeModel:"none",anteBb:0};
   if(stage==="facing-three-bet") result.threeBetToBb=toBb(sizes.three);
   if(slot==="three"||reaction&&stage==="facing-open") result.offeredRaiseToBb=toBb(sizes.three);
   if(slot==="four"||reaction&&stage==="facing-three-bet"||slot==="last") result.offeredRaiseToBb=toBb(sizes.four);

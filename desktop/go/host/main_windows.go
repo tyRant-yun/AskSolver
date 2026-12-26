@@ -117,6 +117,8 @@ func run() (result error) {
 		return hint("本机服务启动失败。请检查研究目录的写入权限与应用完整性，修复应用时请保留研究数据。", err)
 	}
 	nodeReady := time.Since(started)
+	stopReaders := backend.startReaders(ctx, host, root, p.data)
+	defer stopReaders()
 	defer func() {
 		hide()
 		if err := backend.drain(); err != nil && result == nil {

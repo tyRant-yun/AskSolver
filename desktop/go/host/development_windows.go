@@ -16,6 +16,8 @@ var probe bool
 
 func (*gateway) openUpdates(string) func() { return func() {} }
 
+func (*backend) startReaders(context.Context, string, string, string) func() { return func() {} }
+
 func notifyReady() error { return nil }
 
 func options() {

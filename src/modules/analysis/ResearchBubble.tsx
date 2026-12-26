@@ -2,7 +2,9 @@ import { AgentServiceNotice } from "./AgentServiceNotice";
 import { aiUi } from "../../i18n/ai-messages";
 import { useProductLocale } from "../../i18n/product-locale";
 import { brandIcon } from "../../shared/brand";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
+import { useLocation } from "react-router-dom";
+import { teachingFromRoute } from "./coach-source";
 import type { z } from "zod";
 import { agentConfig, agentEndpoint } from "../../../contracts/research-agent";
 import { AgentProfiles, useAgentProfiles } from "./AgentProfiles";
@@ -234,8 +236,13 @@ export function ResearchBubble({
   notice,
 }: Props) {
   const { t,locale } = useProductLocale();
+  const route=useLocation();
+  const teaching=useMemo(()=>teachingFromRoute(route.state),[route]);
   const [open, setOpen] = useState(false);
   const [settings, configure] = useState(false);
+  useEffect(()=>{
+    if(teaching){setOpen(true); configure(false);}
+  },[teaching]);
   const { appearance, selectAppearance } = useCoachAppearance();
   const profiles = useAgentProfiles();
   const { config } = profiles;
@@ -396,6 +403,7 @@ export function ResearchBubble({
           </div>
         )}
         <AgentThread
+          teaching={teaching}
           key={config.provider + ":" + (config.endpoint ?? "")}
           destination={destination}
           settings={() => configure(true)}

@@ -1,0 +1,14 @@
+{
+  "version": "node-lock/2",
+  "sourceCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
+  "baseCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
+  "compactManifestSha256": "939dad1a4c903390ec05b7afc9c129947ee754135c4678c522f057399b88dfea",
+  "modules": {
+    "__init__.py": "b866eeb1becc9fb9ed5ee2e25dd55798208239261b7109ebf192ba90594d0e9e",
+    "__main__.py": "269b2c3150f03ee61a6105a39385e87305a2bb3677f6e4e6d529c01218168227",
+    "contract.py": "ae22f001cb007ff7a25305c6f81641c4bb317efefde5f527bbb8160e4ec82624",
+    "experiment.py": "6e7cb9738fd734ce80376f0891f34015ed27ac2def128c5ade46addbe30a2c29",
+    "sequences.py": "e4e577e0f69cc2162ea1f9816b77d4c59f0fb0f910c01607a702912b988b77a4",
+    "window.py": "b75794320d5b05cdbb554c0c06b7b1f0e5e914d63e4c47e4c9d811c73ee1716a"
+  }
+}

@@ -6,14 +6,18 @@ export async function gameCall<T>(
   tool: GameTool,
   input: Record<string, unknown> = {},
   attempt = 0,
+  signal?: AbortSignal,
 ): Promise<T> {
+  signal?.throwIfAborted();
   const connection = await connectAnalysis();
+  signal?.throwIfAborted();
   const response = await fetch(
     tool === "game_strategy_import"
       ? "/api/analysis/strategy-import"
       : "/api/analysis/call",
     {
       method: "POST",
+      signal,
       headers: {
         "Content-Type": "application/json",
         "X-Riverline-Session": connection.token,
@@ -40,7 +44,7 @@ export async function gameCall<T>(
     // A rejected workspace revision has not committed this command. Refresh
     // only that envelope; handRevision and all user inputs stay unchanged.
     await new Promise((resolve) => setTimeout(resolve, 20 * 2 ** attempt));
-    return gameCall(tool, input, attempt + 1);
+    return gameCall(tool, input, attempt + 1, signal);
   }
   if (!reply.ok) throw Error(reply.message);
   return reply.data as T;

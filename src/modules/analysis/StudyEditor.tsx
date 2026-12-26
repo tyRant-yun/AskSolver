@@ -25,7 +25,9 @@ import {
   readPreflopTableContext,
 } from "./preflop-table-context";
 import { RangeInput } from "./RangeInput";
-import { RangeStudio, type StudioRangeSetup } from "./RangeStudio";
+import { RangeStudio, studioSetup, type StudioRangeSetup } from "./RangeStudio";
+import { RangeScenarios } from "./RangeScenarios";
+import { sourceSummary } from "./studio-favorites";
 import {
   parseRange,
   rangeText,
@@ -300,6 +302,14 @@ export function StudyEditor({
                   aria-pressed={editingLine}
                   onClick={() => setRangeView("line")}
                 >{setupLabel("从翻前行动线设置")}</button>
+                <RangeScenarios
+                  draft={draft}
+                  onApply={(next,amounts)=>{
+                    studio.onApply(studioSetup(next,amounts));
+                    setRangeView("initial");
+                    editRangesButton.current?.focus({preventScroll:true});
+                  }}
+                />
               </div>
             </div>
           )}
@@ -379,7 +389,7 @@ export function StudyEditor({
                     ? setupLabel("Range Studio · 翻前来源")
                     : setupLabel("公开来源与范围交接")}
                 </summary>
-                <p>{draft.preflopSource}</p>
+                <p>{sourceSummary(draft.preflopSource)}</p>
               </details>
             ) : null}
             {!boardError && !rangeFocus && (
@@ -452,6 +462,7 @@ export function StudyEditor({
               <RangeStudio
                 key={draft.preflopTableContext}
                 configuration={{
+                  draft,
                   tableContext: draft.preflopTableContext,
                   onLeave: studio.onLeave,
                   onApply: (ranges) => {

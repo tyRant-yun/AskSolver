@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | Product 恢复、安装和磁盘完整性 | [PM-013](2026-12-26-policy-recovery-symlink.md)、[PM-014](2026-12-26-candidate-evidence-identity.md)、[PM-015](2026-12-26-windows-policy-journal.md) 继续保留。集成树 [PM-016](README.md#事故索引) 单列教学档漏件、长路径和系统相对缓存。[PM-021](2026-12-26-desktop-lifecycle.md) 补关窗、回退后修复、打包和 CEF 操作。[PM-024](2026-12-26-compact-path-encoding.md) 单列输入编码。 | 长安装根、深操作后整树比对、正式签名安装、语言默认与系统交接分别取证。 |
 | Product 发行与网站 | [PM-017](2026-12-26-policy-worker-and-controls.md) 分开 Core、新命令、正式包、控件与审查缺口。[PM-018](2026-12-26-withdrawal-and-channel.md) 记录 #155、#157、#158 的程序、官网和撤回时点。 | 官网撤回有线上回读，修复版仍须独立发布验收。 |
-| Product / Core 策略和估值 | [PM-019](2026-12-26-ev-progress-and-equity.md) 分开真实 CPU 小档、合成宽档、双席曲线和后台拒绝。[PM-020](2026-12-26-reach-matrix.md) 核对加权到达率。 | 用户实例的具体限制未知。Core 候选的分组成本、数值与产品固定依赖独立核对。 |
+| Product / Core 策略和估值 | [PM-019](2026-12-26-ev-progress-and-equity.md) 分开真实 CPU 小档、合成宽档、双席曲线和后台拒绝。[PM-020](2026-12-26-reach-matrix.md) 核对加权到达率。[PM-025](2026-12-26-zero-equity-ratio.md) 检查河牌零权益分母。 | 用户实例的具体限制未知。Core #57 已合入，产品实包另验。EQR 需要独立胜负对照。 |
 | Product 教练、范围与练习 | [PM-022](2026-12-26-coach-context.md) 补 PM-008 的切档、停止、旧值和授权证据。[PM-023](2026-12-26-range-and-practice.md) 记录顺序依赖、单位、备份和复盘。 | 区分离线回放、受控原型、实用入口和真实模型，未外发用户问题。 |
 | Core、Bot 及工程试验 | [同日实测记录](2026-12-26-integration-notes.md) 归纳跨档投影、预算、调度、参考频率和固定延续与重求的区别。遗漏 Bot 启动元数据属于产品组装问题，见 PM-021。 | 未据此更换 Core、Bot 依赖或推断 Bot 强度。 |
 

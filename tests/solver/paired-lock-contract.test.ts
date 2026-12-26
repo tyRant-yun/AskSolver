@@ -1,0 +1,51 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { z } from "zod";
+import { lockPlan, operations } from "../../contracts/research.ts";
+
+const actions = ["fold", "call"];
+const rows = { "9hTd": { fold: 0.75 } };
+const base = {
+  studyId: "a".repeat(64), root: [], path: [1], mode: "response", rounds: 1,
+  rule: { kind: "manual", rows },
+};
+const other = { path: [2], actor: 1, actions, rows };
+const paired = {
+  version: "node-lock/2", actor: 1, actions, policySha256: "b".repeat(64),
+  extra: [other], observe: [[1, 1], [1, 1, "7d"]], targetPctPot: 0.01,
+};
+
+test("paired contract binds one opponent, physical paths, menus and partial frequencies", () => {
+  const plan = { ...base, paired };
+  assert.deepEqual(lockPlan.parse(plan), plan);
+  const extended = { ...plan, mode: "equilibrium", rounds: 4096 };
+  assert.deepEqual(lockPlan.parse(extended), extended);
+  assert.ok(JSON.stringify(z.toJSONSchema(operations["experiment.submit"])).includes("node-lock/2"));
+  for (const bad of [
+    { ...paired, version: "node-lock/3" },
+    { ...paired, policySha256: "old" },
+    { ...paired, actions: ["fold", "fold"] },
+    { ...paired, actions: ["check", "call"] },
+    { ...paired, extra: [{ ...other, path: [1] }] },
+    { ...paired, extra: [{ ...other, actor: 0 }] },
+    { ...paired, extra: [{ ...other, rows: {} }] },
+    { ...paired, extra: [{ ...other, rows: { "9hTd": {} } }] },
+    { ...paired, extra: [{ ...other, rows: { "9hTd": { call: 0.4, fold: 0.5 } } }] },
+    { ...paired, extra: [{ ...other, rows: { "9hTd": { call: 0.4, fold: 0.7 } } }] },
+    { ...paired, observe: [new Array(25).fill(1)] },
+    { ...paired, targetPctPot: 0 },
+  ]) assert.ok(!lockPlan.safeParse({ ...base, paired: bad }).success, JSON.stringify(bad));
+  for (const bad of [
+    { ...plan, rule: { kind: "aggregate", action: "fold", deltaPp: 2 } },
+    { ...plan, referencePolicy: "decoded" },
+    { ...plan, rounds: 2 },
+    { ...plan, rule: { kind: "manual", rows: { "9h9h": { call: 1 } } } },
+    { ...extended, rounds: 4097 },
+  ]) assert.ok(!lockPlan.safeParse(bad).success, JSON.stringify(bad));
+});
+
+test("no v2 upgrade by inference, legacy validation and replay shape stay intact", () => {
+  const old = { ...base, rounds: 1000, referencePolicy: "decoded" };
+  assert.deepEqual(lockPlan.parse(old), old);
+  assert.ok(!lockPlan.safeParse({ ...old, rounds: 1001 }).success);
+});

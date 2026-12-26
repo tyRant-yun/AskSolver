@@ -3,7 +3,10 @@ import {
   handByCombo,
   type RangeWeights,
 } from "../study/domain.ts";
-import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings.ts";
+import { jointCurves, jointModelVersion, jointStage } from "./studio-joint-model.ts";
+import { tableSeats, type TableFormat, type TableSeat } from "./preflop-table-context.ts";
+import { allocateScoreMass, splitScoredMass, type RingSeat } from "./range-studio-calibration.ts";
+import { allocateStudioReaction, studioModelContext, type StudioProfilePreferences } from "./studio-profile-settings.ts";
 import { orderedHandClasses, weightedCombos } from "./range-builder-model.ts";
 import {
   capacity,
@@ -20,7 +23,10 @@ export type TargetBasis = "deck" | "parent";
 export type HandActivation = { onset: number; width: number };
 export type ProfileOverrides = Record<string, HandActivation>;
 type Role = "value" | "bluff-candidate" | "middle" | "other";
-export type ProfileContext = Pick<StudioData, "pair" | "sizes"> & {
+export type ProfileContext = Pick<StudioData, "sizes"> & {
+  pair?: [RingSeat, RingSeat];
+  table?: TableFormat;
+  coldCaller?: TableSeat;
   slot: Slot;
 };
 type Entry = HandActivation & {
@@ -68,8 +74,13 @@ const blocker: Record<string, number> = {
   "64s": 11.2,
   "53s": 12.6,
 };
-const position = (p: string | undefined) =>
-  p === "UTG" ? 0 : p === "HJ" ? 1 : p === "CO" ? 2 : p === "BTN" ? 3 : 4;
+function position(p: RingSeat | undefined, table?: TableFormat) {
+  if (!p) return 4;
+  const seats:readonly RingSeat[]=table==="9max"?tableSeats["9max"]:tableSeats["6max"];
+  const index=seats.indexOf(p);
+  if(index<0||p==="BB") throw Error("range-model-context");
+  return index*4/(seats.length-2);
+}
 const clamp = (x: number, lo: number, hi: number) =>
   Math.max(lo, Math.min(x, hi));
 const finite = (x: string, fallback: number) =>
@@ -96,7 +107,7 @@ export function profileEntries(
   overrides: ProfileOverrides = {},
 ): Entry[] {
   // With no history, use only the base hand curves. No position or sizing adjustments.
-  const earlier = position(context?.pair?.[0]);
+  const earlier = position(context?.pair?.[0],context?.table);
   const responder = context?.pair?.[1];
   const stack = finite(context?.sizes.stack ?? "", 100);
   const open = finite(context?.sizes.open ?? "", 2.5);
@@ -246,21 +257,23 @@ export type AutomaticTarget = {
   overrides?: ProfileOverrides;
 };
 
-/** Both nominations see the same physical parent. Fill the overlap once,
- * using the existing linear continuation prior, then split that fixed mass.
- * The split is conditional on continuing, never on the opposing seat. */
+/** Order-independent targets share the same physical parent. Compatible
+ * requests stand as entered. Where nominations compete, allocate a single
+ * continuation range, then price the reraise against the calling alternative. */
 export function automaticDecision(
   parent: RangeWeights,
   context: ProfileContext,
   targets: { call: AutomaticTarget; raise: AutomaticTarget },
   preferences: StudioProfilePreferences = {},
-): ReactionSplit {
+): ReactionSplit & { method: "direct" | "profile" | typeof jointModelVersion } {
   const slots = reactionSlots(context.slot);
   if (!slots) throw Error("reaction-node-unsupported");
   const parentMass = weightedCombos(parent);
   const nominate = (branch: "call" | "raise") => {
     return profileAllocation({
-      ...targets[branch], capacity: parent, parentMass,
+      ...targets[branch],
+      capacity: parent,
+      parentMass,
       context: { ...context, slot: slots[branch] },
     });
   };
@@ -268,7 +281,13 @@ export function automaticDecision(
   const raise = nominate("raise");
   const total = call.target + raise.target;
   if (total > parentMass + 1e-9) throw Error("profile-target-capacity");
-  const source: RangeWeights = {}, free: RangeWeights = {};
+  const callContext = { ...context, slot: slots.call };
+  const stage =
+    call.target && raise.target && !context.coldCaller
+      ? jointStage(studioModelContext(callContext, true))
+      : undefined;
+  const source: RangeWeights = {},
+    free: RangeWeights = {};
   let overlap = 0;
   for (const [combo, cap] of Object.entries(parent)) {
     const want = (call.weights[combo] ?? 0) + (raise.weights[combo] ?? 0);
@@ -276,45 +295,117 @@ export function automaticDecision(
     if (want < cap) free[combo] = cap - want;
     if (want > cap) overlap += (want - cap) / 10000;
   }
-  // Pure or already compatible requests need no redistribution.
-  if (!overlap) return {
-    source, call: call.weights, raise: raise.weights, sourceMass: total,
-    callMass: call.achieved, raiseMass: raise.achieved,
-    maximumRaise: total, target: raise.target,
-  };
-  const fill = profileAllocation({
-    shape: "linear", context: { ...context, slot: slots.call },
-    capacity: free, parentMass, basis: "parent", percent: 100 * overlap / parentMass,
-  });
-  for (const [combo, weight] of Object.entries(fill.weights))
-    source[combo] = Math.min(parent[combo], (source[combo] ?? 0) + weight);
-  const split = allocateStudioReaction({
-    source, context: { ...context, slot: slots.call },
-    shape: targets.raise.shape === "polar" ? "polar" : "linear",
-    basis: "source", percent: 100 * raise.target / total,
-    premiumSlowplayPct: preferences.premiumSlowplay ?? defaultSlowplayPct,
-    reactionOverrides: preferences.reactionOverrides,
+  // Compatible nominations are already valid unless the user has also
+  // reserved part of a continuing hand or tuned its reaction directly.
+  // A single explicit target stays pure even under a saved split profile.
+  const explicitSplit =
+    call.target > 0 &&
+    raise.target > 0 &&
+    (Object.keys(preferences.reactionOverrides ?? {}).length > 0 ||
+      handClasses.some(({ label, combos }) => {
+        const reserve = slowplayReserve(
+          label,
+          preferences.premiumSlowplay ?? 0,
+          preferences.individualSlowplay,
+        );
+        return (
+          reserve > 0 &&
+          combos.some(
+            (c) =>
+              (call.weights[c] ?? 0) + 1e-9 <
+              ((source[c] ?? 0) * reserve) / 100,
+          )
+        );
+      }));
+  if (!overlap && !explicitSplit)
+    return {
+      method: "direct",
+      source,
+      call: call.weights,
+      raise: raise.weights,
+      sourceMass: total,
+      callMass: call.achieved,
+      raiseMass: raise.achieved,
+      maximumRaise: total,
+      target: raise.target,
+    };
+  const options = {
+    basis: "source" as const,
+    percent: (100 * raise.target) / total,
     individualSlowplay: preferences.individualSlowplay,
-  });
-  if (Math.abs(split.callMass - call.target) > 1e-8 ||
-      Math.abs(split.raiseMass - raise.target) > 1e-8)
+  };
+  const slowplay = preferences.premiumSlowplay ?? defaultSlowplayPct;
+  const shape = targets.raise.shape === "polar" ? "polar" : "linear";
+  // User-edited activation curves belong to the existing profile scale.
+  // Keep them authoritative instead of silently discarding or reinterpreting them.
+  const custom =
+    [targets.call, targets.raise].some(
+      (t) => Object.keys(t.overrides ?? {}).length,
+    ) || Object.keys(preferences.reactionOverrides ?? {}).length > 0;
+  let split: ReactionSplit, method: "profile" | typeof jointModelVersion;
+  if (
+    stage &&
+    overlap &&
+    !custom &&
+    targets.call.shape === "condensed" &&
+    targets.raise.shape !== "condensed"
+  ) {
+    const { onward, response } = jointCurves(
+      stage,
+      shape,
+      profileEntries("linear", callContext),
+    );
+    const combined = allocateScoreMass(parent, onward, total);
+    split = splitScoredMass({
+      ...options,
+      source: combined.weights,
+      curves: response,
+      slowplayPct: slowplay,
+    });
+    method = jointModelVersion;
+  } else {
+    const fill = profileAllocation({
+      shape: "linear",
+      context: callContext,
+      capacity: free,
+      parentMass,
+      basis: "parent",
+      percent: (100 * overlap) / parentMass,
+    });
+    for (const [combo, weight] of Object.entries(fill.weights))
+      source[combo] = Math.min(parent[combo], (source[combo] ?? 0) + weight);
+    split = allocateStudioReaction({
+      ...options,
+      source,
+      context: callContext,
+      shape,
+      premiumSlowplayPct: slowplay,
+      reactionOverrides: preferences.reactionOverrides,
+    });
+    method = "profile";
+  }
+  if (
+    Math.abs(split.callMass - call.target) > 1e-8 ||
+    Math.abs(split.raiseMass - raise.target) > 1e-8
+  )
     throw Error("profile-mass-invariant");
-  return split;
+  return { ...split, method };
 }
 
 export function emptyLine(): Ranges {
   return { open: {}, call: {}, three: {}, defend: {}, four: {}, last: {} };
 }
-// All six supported slots, all paths have legal closure, using a clearly
-// synthetic reference. Explicit user amounts are retained. A default scenario
-// supplies amounts only at the user's own request, never on startup.
-export function profileExample(
-  pair: Pair | undefined,
-  sizes: StudioData["sizes"],
-): Ranges {
-  let r = emptyLine();
-  const early = pair ? position(pair[0]) : 4;
-  const openPct = [16, 21, 30, 46, 58][early];
+/** Editable starting points, not equilibrium frequencies. */
+export function defaultActionRates({
+  pair,
+  sizes,
+  table,
+}: Omit<ProfileContext, "slot">): Record<Slot, number> {
+  const early = position(pair?.[0], table);
+  const openPct =
+    table === "9max" && pair
+      ? [11, 13, 15, 17, 21, 30, 46, 58][tableSeats["9max"].indexOf(pair[0])]
+      : [16, 21, 30, 46, 58][early];
   const openAmount = finite(sizes.open, 2.5);
   const respond = pair?.[1] ?? "BB";
   const callPct = Math.min(
@@ -330,23 +421,61 @@ export function profileExample(
   const defendPct = clamp(37 - (threeRatio - 4) * 6, 15, 55);
   const fourPct = clamp(14 - (threeRatio - 4) * 2, 9, 20);
   const lastPct = clamp(32 - (fourRatio - 2.4) * 8, 16, 48);
+  return {
+    open: openPct,
+    call: callPct,
+    three: threePct,
+    defend: defendPct,
+    four: fourPct,
+    last: lastPct,
+  };
+}
+
+// All six supported slots, all paths have legal closure, using a clearly
+// synthetic reference. Explicit user amounts are retained. A default scenario
+// supplies amounts only at the user's own request, never on startup.
+export function profileExample(
+  pair: Pair | undefined,
+  sizes: StudioData["sizes"],
+): Ranges {
+  let r = emptyLine();
+  const {
+    open: openPct,
+    call: callPct,
+    three: threePct,
+    defend: defendPct,
+    four: fourPct,
+    last: lastPct,
+  } = defaultActionRates({ pair, sizes });
   r.open = profileAllocation({
-    shape: "linear", context: { pair, sizes, slot: "open" }, capacity: capacity(r, "open"),
-    parentMass: 1326, basis: "deck", percent: openPct,
+    shape: "linear",
+    context: { pair, sizes, slot: "open" },
+    capacity: capacity(r, "open"),
+    parentMass: 1326,
+    basis: "deck",
+    percent: openPct,
   }).weights;
   for (const [slot, call, raise, basis] of [
     ["call", callPct, threePct, "deck"],
     ["defend", defendPct, fourPct, "parent"],
   ] as const) {
-    const split = automaticDecision(capacity(r, slot, true), { pair, sizes, slot }, {
-      call: { shape: "condensed", basis, percent: call },
-      raise: { shape: "polar", basis, percent: raise },
-    });
+    const split = automaticDecision(
+      capacity(r, slot, true),
+      { pair, sizes, slot },
+      {
+        call: { shape: "condensed", basis, percent: call },
+        raise: { shape: "polar", basis, percent: raise },
+      },
+    );
     r = commitReactionSplit(r, slot, split, false);
   }
   r.last = profileAllocation({
-    shape: "condensed", context: { pair, sizes, slot: "last" }, capacity: r.three,
-    parentMass: weightedCombos(r.three), basis: "parent", percent: lastPct,
+    shape: "condensed",
+    context: { pair, sizes, slot: "last" },
+    capacity: r.three,
+    parentMass: weightedCombos(r.three),
+    basis: "parent",
+    percent: lastPct,
   }).weights;
   r = validateRanges(r);
   for (const end of ["call", "defend", "last"] as const)

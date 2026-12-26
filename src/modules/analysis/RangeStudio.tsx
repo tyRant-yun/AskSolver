@@ -10,6 +10,8 @@ import { Link, useNavigate } from "react-router-dom";
 import { useProductAppearance } from "../../app/product-appearance";
 import type { RangeWeights } from "../study/domain";
 import type { StudyDraft } from "./study-templates";
+import { RangeScenarios } from "./RangeScenarios";
+import { snapshotFromLine } from "./studio-presets";
 import { RangeInput } from "./RangeInput";
 import { amount } from "./RangeBuilderControls";
 import { generateRange, weightedCombos } from "./range-builder-model";
@@ -90,7 +92,7 @@ function lastPair() {
 function initialPair(text: string | undefined): Pair | undefined {
   if (text === undefined) return lastPair();
   const context = readPreflopTableContext(text);
-  if (!context || context.table === "hu") return;
+  if (context?.table !== "6max") return;
   const seats = sixSeats.filter((s) => context.seats.includes(s));
   return [seats[0], seats[1]];
 }
@@ -120,13 +122,20 @@ function summary(data: StudioData) {
 export type StudioRangeSetup = Pick<
   StudyDraft,
   "oop" | "ip" | "preflopSource" | "preflopTableContext"
->;
+> & Partial<Pick<StudyDraft,"pot"|"stack">>;
+
+/** Range-only transfer must leave the study's public inputs intact. */
+export function studioSetup(next:StudyDraft,amounts:boolean):StudioRangeSetup{
+  const {oop,ip,preflopSource,preflopTableContext,pot,stack}=next;
+  return {oop,ip,preflopSource,preflopTableContext,...(amounts?{pot,stack}:{})};
+}
 
 export function RangeStudio({
   configuration,
 }: {
   configuration?: {
     tableContext: string;
+    draft: StudyDraft;
     onLeave: () => void;
     onApply: (ranges: StudioRangeSetup) => void;
   };
@@ -515,6 +524,12 @@ export function RangeStudio({
             </label>
           ))}
           <small>bb</small>
+          <RangeScenarios
+            draft={configuration?.draft}
+            currentLine={()=>snapshotFromLine(data,end)}
+            disabled={blocked||!!anchorPreview||!!incoming||isPreview||!!configuration&&!draft}
+            onApply={configuration?(next,amounts)=>configuration.onApply(studioSetup(next,amounts)):undefined}
+          />
           <span className={s.push} role="status">
             {!broken && !saveIssue && (
               <svg viewBox="0 0 20 20" aria-hidden="true">
@@ -1042,13 +1057,7 @@ export function RangeStudio({
               disabled={!draft || !!anchorPreview || !!incoming || isPreview}
               onClick={() => {
                 if (!draft) return;
-                const { oop, ip, preflopSource, preflopTableContext } = draft;
-                configuration.onApply({
-                  oop,
-                  ip,
-                  preflopSource,
-                  preflopTableContext,
-                });
+                configuration.onApply(studioSetup(draft,false));
               }}
             >{setupLabel("应用双方范围")}</button>
           )}

@@ -20,6 +20,8 @@ import { hash } from "../store.ts";
 import { type Cpu, problem } from "./observe.ts";
 import { compileSolve } from "./model.ts";
 import { qualityTargetCbb } from "../../contracts/study-quality.ts";
+import { pairedCommit, pairedFeatures, pairedWorker } from "./paired-worker.ts";
+import { pairedBinding, readPairedReceipt } from "./paired-evidence.ts";
 
 const size = z.number().int().nonnegative();
 const cpuCost = z.object({
@@ -334,7 +336,9 @@ export function lockService(
     hash({
       plan,
       source: "kind" in plan ? cpu.solveSource : evidence?cpu.policyLockSource:cpu.lockSource,
-      ...(evidence?{policyWindow:"policy-explicit-river-window/1",evidence}:{}),
+      ...(evidence && !("kind" in plan) && plan.paired
+        ? { policyWindow: plan.paired.version, engineCommit: pairedCommit, evidence }
+        : evidence ? { policyWindow: "policy-explicit-river-window/1", evidence } : {}),
       ...("kind" in plan ? { qualityTarget: "fractional-cbb/1", newStorage:"complete-strategy-only/1" } : {}),
       frame,
     });
@@ -365,6 +369,8 @@ export function lockService(
       requirePolicySolve(cpu,plan);
       return;
     }
+    if (plan.paired && !pairedFeatures(cpu))
+      throw problem("LOCK_UNAVAILABLE", "当前未启用经过核验的三街配对研究模块");
     // Production constraints may write the new complete policy window only.
     if(!cpu.policyLockSource||!cpu.host?.policyHost?.policyWindow)
       throw problem("LOCK_UNAVAILABLE",newNodeLockUnavailable);
@@ -385,6 +391,12 @@ export function lockService(
     estimatedReaderBytes: size.positive().max(2 * 1024 * M),
     estimatedArchiveBytes: size.positive().max(1024 * M),
   });
+  function pairedRoom() {
+    // The report is journalled, never debited as a new Study in the catalog.
+    const fs = statfsSync(catalog.home);
+    if (fs.bavail * fs.bsize < (64 + 2) * M)
+      throw problem("RESOURCE_LIMIT", "研究作业记录空间不足");
+  }
   async function preview(plan: LockPlan) {
     check(plan);
     if (previewing || cpu.busy()) throw problem("BUSY", "正在预览另一项约束");
@@ -394,6 +406,14 @@ export function lockService(
     const release = cpu.acquire("");
     const controller = (previewing = new AbortController());
     try {
+      if (plan.paired) {
+        pairedRoom();
+        const r = await pairedWorker({ cpu, plan, signal: controller.signal, memoryBytes: guardMemory() }, "preview");
+        check(plan);
+        controller.signal.throwIfAborted();
+        guardMemory(r.cost.estimatedBytes + r.cost.estimatedReaderBytes);
+        return { ...r, engineCommit: pairedCommit, ...issue(plan, undefined, false, pairedBinding(r)) };
+      }
       const result = await worker(cpu, plan, controller.signal, guardMemory());
       check(plan);
       const cost = windowCost.parse(result.cost);
@@ -479,6 +499,24 @@ export function lockService(
       if (event.key !== receipt.manifestSha256)
         throw Error("基础求解档案摘要不匹配");
       return { studyId: event.key, receipt };
+    }
+    if (plan.paired) {
+      if (cpu.busy() || previewing) throw problem("BUSY", "已有其他求解或预检任务在运行");
+      pairedRoom();
+      const release = cpu.acquire("");
+      try {
+        const r = await pairedWorker({ cpu, plan, signal, memoryBytes: guardMemory() }, "solve");
+        check(plan);
+        signal.throwIfAborted();
+        const previewId = identity(plan, undefined, pairedBinding(r));
+        if (input.previewId !== previewId)
+          throw problem("STALE_PREVIEW", "参考策略、求解引擎或预检证据已变化");
+        const body = { ...r, jobId, plan, previewId, engineCommit: pairedCommit };
+        pairedRoom();
+        return { ...body, evidenceSha256: hash(body) };
+      } finally {
+        release();
+      }
     }
     const policy=routePolicy(cpu,plan);
     if (!policy&&input.previewId !== identity(plan))
@@ -639,7 +677,16 @@ export function lockService(
   return {
     preview,
     solvePreview,
-    jobs,
+    paired: () => pairedFeatures(cpu),
+    jobs: {
+      ...jobs,
+      get(jobId: string) {
+        const job = jobs.get(jobId);
+        if (job.result?.version === "node-lock/2")
+          job.result = readPairedReceipt(jobId, job.result);
+        return job;
+      },
+    },
     submit(input: Submit) {
       return jobs.submit(input, () => {
         check(input.plan);

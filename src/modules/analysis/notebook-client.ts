@@ -96,7 +96,7 @@ export function historyContext(
 }
 
 // Deterministic, free of model calls. Retain the original research goal and
-// high-value evidence pointers. Old answers are hints to re-check, not facts.
+// high-value evidence pointers. An old answer never establishes new evidence.
 export function summarize(older: Exchange[]): string {
   if (!older.length) return "";
   // Notebook v1 already records the focus in application-owned context lines.
@@ -132,7 +132,6 @@ export function summarize(older: Exchange[]): string {
         ? { ended }
         : {}),
       ...(!compact && ids.length ? { refsToRecheck: ids } : {}),
-      ...(!compact ? { hint: t.answer.slice(0, 140) } : {}),
     });
   }
   // Preserve the first exchange even under digest pressure; “the original

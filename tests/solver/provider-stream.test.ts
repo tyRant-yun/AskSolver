@@ -223,6 +223,28 @@ test("real run requests official SSE, previews only bounded public prose and nev
   );
 });
 
+test("all cut points of a secret, a mixed-case fence and a UTF-16 pair stay hidden",async()=>{
+  const {visibleDraft}=await import("../../runtime/research/agent-draft.ts");
+  for(const token of [deepseek.key,String.fromCharCode(96).repeat(3)+"AskSolver-UI"]){
+    for(let i=1;i<token.length;i++)assert.equal(visibleDraft("牌面"+token.slice(0,i),deepseek.key),"牌面");
+  }
+  assert.equal(visibleDraft("İ牌面" +String.fromCharCode(96).repeat(3)+"AskSolver-UI\n{}",deepseek.key),"İ牌面");
+  assert.equal(visibleDraft("先"+"🂡".slice(0,1),deepseek.key),"先");
+  assert.equal(visibleDraft("先🂡",deepseek.key),"先🂡");
+});
+
+test("a single safe opening glyph is visible before the next SSE frame, layout fences stay private", async () => {
+  const drafts:string[]=[];
+  const fence=String.fromCharCode(96).repeat(3)+"asksolver-ui";
+  const q={config:deepseek,turn:randomUUID(),focus:null,question:"你好",history:[]};
+  await runAgent(q,null,async()=>assert.fail("unexpected tool"),new AbortController().signal,
+    async()=>sse([chunk({content:"先"}),chunk({content:"看牌面。"}),chunk({content:"\n"+fence.slice(0,6)}),
+      chunk({content:fence.slice(6)+"\n{}"}),chunk({},"stop"),"[DONE]"]),
+    undefined,undefined,undefined,value=>drafts.push(value));
+  assert.equal(drafts[0],"先");
+  assert.ok(drafts.every(text=>!text.includes(String.fromCharCode(96))&&!text.includes("{}")));
+});
+
 test("split provider credential is never sent in a draft, even before stream terminates", async () => {
   const draft: string[] = [];
   const q = {

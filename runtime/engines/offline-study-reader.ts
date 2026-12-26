@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import type { Duplex, Writable } from "node:stream";
 import { createHash } from "node:crypto";
 import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
@@ -28,6 +29,13 @@ const settings = z
   .strict();
 type Settings = z.infer<typeof settings>;
 type Entry = Settings["archives"][number];
+
+/** The owning desktop may offer single-use, already prepared transports.
+ * Empty capacity permits direct launch. A bound stream is never replayed. */
+export interface ManagedReaders {
+  prepare(): void;
+  take(archive: string, digest: string, mode: "strategy" | "hybrid"): Duplex | undefined;
+}
 
 const limits = { node: 24, chance: 4, "chance-menu": 12, range: 2, "strategy-node":24, "strategy-range":4 };
 type Cached<T = unknown> = { line: string; schema: z.ZodType<T>; value: T };
@@ -59,7 +67,8 @@ export class OfflineReaderDeadline extends Error {
 }
 
 export class StudyReader {
-  private readonly child;
+  private readonly input: Writable;
+  private readonly stop: () => void;
   private readonly lines;
   private readonly exited;
   private readonly original;
@@ -79,7 +88,7 @@ export class StudyReader {
   constructor(
     config:
       | Settings
-      | { python: string; evaluationRoot: string; compact?: true },
+      | { python: string; evaluationRoot: string; compact?: true; readers?: ManagedReaders },
     readonly entry: Entry,
     private readonly deadlineMs = 30_000,
     private readonly protocol:
@@ -103,7 +112,24 @@ export class StudyReader {
           .digest("hex") !== config.viewerSha256)
     )
       throw Error("Unexpected offline reader");
-    this.child = spawn(
+    const managed = "readers" in config && config.compact && metricBudgetBytes === undefined &&
+      (protocol === "lazy-strategy" || protocol === "lazy-hybrid") ? config.readers : undefined;
+    const stream = managed?.take(entry.archive, entry.manifestSha256, protocol === "lazy-strategy" ? "strategy" : "hybrid");
+    if (stream) {
+      this.input = stream;
+      this.stop = () => stream.destroy();
+      const lines = createInterface({ input: stream, crlfDelay: Infinity });
+      this.lines = lines[Symbol.asyncIterator]();
+      this.exited = new Promise<void>((resolve) =>
+        stream.once("close", () => {
+          lines.close();
+          this.invalidate();
+          resolve();
+        }),
+      );
+      return;
+    }
+    const child = spawn(
       config.python,
       [
         "-I",
@@ -129,23 +155,28 @@ export class StudyReader {
             : protocol === "lazy-hybrid" ? "hybrid" : "metrics",
         ...(metricBudgetBytes===undefined?[]:["--budget-bytes",String(metricBudgetBytes)]),
       ],
-      { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
+      {
+        windowsHide: true, stdio: ["pipe", "pipe", "pipe"],
+        ...(managed ? {env: {...process.env, OPENBLAS_NUM_THREADS: "1"}} : {}),
+      },
     );
-    this.child.stderr.on("data", (chunk: Buffer) => {
+    this.input = child.stdin;
+    this.stop = () => child.kill();
+    child.stderr.on("data", (chunk: Buffer) => {
       this.stderrTail = (this.stderrTail + chunk.toString()).slice(-2048);
     });
     this.exited = new Promise<void>((resolve) =>
-      this.child.once("close", () => {
+      child.once("close", () => {
         this.invalidate();
         resolve();
       }),
     );
     this.lines = createInterface({
-      input: this.child.stdout,
+      input: child.stdout,
       crlfDelay: Infinity,
     })[Symbol.asyncIterator]();
-    this.child.once("error", () => this.close());
-    this.child.stdin.on("error", () => this.close());
+    child.once("error", () => this.close());
+    child.stdin.on("error", () => this.close());
   }
 
   async start() {
@@ -279,7 +310,7 @@ export class StudyReader {
           return structuredClone(hit.value);
         }
       }
-      this.child.stdin.write(line + "\n");
+      this.input.write(line + "\n");
       const raw = await this.receive();
       if (op === "meta") {
         this.readerProtocol = z.object({readerProtocol:z.literal("chance-menu/1")}).safeParse(raw).success;
@@ -308,7 +339,7 @@ export class StudyReader {
   close() {
     if (!this.closed) {
       this.invalidate();
-      this.child.kill();
+      this.stop();
     }
     return this.exited;
   }

@@ -73,6 +73,7 @@ export function researchJobs(
   const intents = new Map<string, { jobId: string; digest: string }>();
   const queue = new Map<string, Submit>();
   const solves = new Map<string, SolvePlan>();
+  const paired = new Map<string, { version: "node-lock/2"; referenceStudyId: string; referencePath: (string | number)[] }>();
   let previous = "research-jobs/1";
   let failure: Error | undefined;
   let closed = false;
@@ -90,6 +91,8 @@ export function researchJobs(
       queue.set(jobId, input);
       if ("kind" in input.plan && input.plan.kind === "solve")
         solves.set(jobId, structuredClone(input.plan));
+      if (!("kind" in input.plan) && input.plan.paired)
+        paired.set(jobId, { version: input.plan.paired.version, referenceStudyId: input.plan.studyId, referencePath: input.plan.path.slice() });
       jobs.set(jobId, { jobId, status: event.status });
     } else {
       queue.delete(jobId);
@@ -276,6 +279,7 @@ export function researchJobs(
       return Array.from(jobs.values(), ({ jobId, status }) => ({
         jobId,
         status,
+        ...structuredClone(paired.get(jobId)),
       })).reverse();
     },
     cancel(jobId: string) {

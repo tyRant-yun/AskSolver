@@ -1,5 +1,14 @@
 import type { GameAction, HandView, ResearchSource } from "../play/domain";
 import { initialStudyDraft } from "./study-draft";
+import { rangeText } from "./range-text";
+function draftRange(range: Record<string, number> | undefined) {
+  if (!range) return "";
+  return rangeText(
+    Object.fromEntries(
+      Object.entries(range).map(([card, w]) => [card, w * 10000]),
+    ),
+  );
+}
 
 export function practiceReplayUrl(handId: string, decision: number) {
   const params = new URLSearchParams({
@@ -67,8 +76,8 @@ export function practiceSeed(source: ResearchSource, hand: HandView) {
       turnIp: "0",
       riverOop: "0",
       riverIp: "0",
-      oop: "",
-      ip: "",
+      oop: draftRange(source.practiceOrigin?.ranges?.[0]),
+      ip: draftRange(source.practiceOrigin?.ranges?.[1]),
     },
     event,
   };
