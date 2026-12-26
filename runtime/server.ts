@@ -11,6 +11,7 @@ import { researchService } from "./research/service.ts";
 import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
 import {rootActions} from "../contracts/solver/policy-evaluation.ts";
+import { policyFailureDetail } from "./engines/policy-hybrid-reader.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
@@ -499,6 +500,7 @@ export function startRuntime(
         const code=(error as {code?:string}).code;
         respond(code==="INVALID_PATH"||code==="UNKNOWN_BOARD"||code==="ZERO_REACH"?400:422,{
           code: code??"OFFLINE_ARCHIVE_INVALID",
+          ...policyFailureDetail(error),
           message: code==="ZERO_REACH"?"这条分支没有可达的范围。":"本机档案校验或行动线读取失败。",
         });
       }

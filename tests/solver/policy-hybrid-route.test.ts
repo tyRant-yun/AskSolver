@@ -135,3 +135,26 @@ test("capability absent and native resource rejection leave true frozen strategy
   assert.equal(result.node.valueStatus,"deferred");
   assert.ok(result.rows.every(r=>r.ev===null&&r.eq===null));
 });
+
+test("hybrid startup denial and foreground saturation preserve the archive with distinct causes", {skip:!enabled}, async t=>{
+  const {PolicyArchiveReader}=await import("../../runtime/engines/policy-archive-reader.ts");
+  const entry=input("policy");
+  const host={python:python!,evaluationRoot:core!,compact:true as const,evaluationProtocol:"fixed-policy-hybrid/1" as const};
+  const limited=await PolicyArchiveReader.open({...host,metricBudgetBytes:28*1024**2},entry);
+  t.after(()=>limited.close());
+  await assert.rejects(limited.rootEvaluation("start-root"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
+  assert.equal((await limited.node([])).valueStatus,"deferred");
+  await limited.close();
+
+  const reader=await PolicyArchiveReader.open(host,entry);
+  t.after(()=>reader.close());
+  // All four slots are reserved synchronously, before the first worker acquisition.
+  const active=Promise.all([0,1,0,1].map(seat=>reader.equityRange([],seat===1?1:0)));
+  try {
+    await assert.rejects(reader.equityRange([],1),{code:"BUSY"});
+  } finally {
+    const completed=await active;
+    assert.deepEqual(completed.map(v=>v.seat),[0,1,0,1]);
+    assert.deepEqual((await reader.equityRange([],1)).rows,completed[1].rows);
+  }
+});
