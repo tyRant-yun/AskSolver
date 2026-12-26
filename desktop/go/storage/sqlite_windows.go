@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strconv"
+	"sync"
 	"syscall"
 	"unsafe"
 )
@@ -22,9 +23,11 @@ var (
 )
 
 // Use the OS copy, never a DLL from the workspace or PATH.
-var functions = []string{"open_v2", "close_v2", "prepare_v2", "bind_text", "step", "finalize", "column_count", "column_text", "column_bytes"}
+var functions = []string{"open_v2", "close_v2", "prepare_v2", "bind_text", "step", "finalize", "column_count", "column_text", "column_bytes", "interrupt"}
 
-func systemSQLite() (*syscall.LazyDLL, error) {
+var sqliteDLL = sync.OnceValues(loadSQLite)
+
+func loadSQLite() (*syscall.LazyDLL, error) {
 	var dir [32768]uint16
 	n, _, err := kernel.NewProc("GetSystemDirectoryW").Call(uintptr(unsafe.Pointer(&dir[0])), uintptr(len(dir)))
 	if n == 0 || n >= uintptr(len(dir)) {
@@ -45,7 +48,7 @@ type database struct {
 }
 
 func openDB(path string, create bool) (*database, error) {
-	dll, err := systemSQLite()
+	dll, err := sqliteDLL()
 	if err != nil {
 		return nil, err
 	}

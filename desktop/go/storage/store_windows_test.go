@@ -123,3 +123,40 @@ func TestAtomicity(t *testing.T) {
 		t.Fatal("lost event")
 	}
 }
+
+func TestInterleave(t *testing.T) {
+	s, _ := workspace(t)
+	start := make(chan struct{})
+	result := make(chan error, 2)
+	for _, id := range []string{"first", "second"} {
+		go func() {
+			<-start
+			_, e := s.Commit(ctx, "local", id, 0, Digest(sample), sample)
+			result <- e
+		}()
+	}
+	close(start)
+	a, b := <-result, <-result
+	if a != nil {
+		a, b = b, a
+	}
+	must(t, a)
+	checkErr(t, b, ErrConflict)
+	c, cancel := context.WithCancel(ctx)
+	e := s.write(c, func(db *database) error {
+		if e := db.exec("UPDATE meta SET revision=99"); e != nil {
+			return e
+		}
+		cancel()
+		return nil
+	})
+	checkErr(t, e, context.Canceled)
+	snap, e := s.ReadSnapshot(ctx, "local")
+	must(t, e)
+	if snap.Revision != 1 || !bytes.Equal(snap.Line, sample) {
+		t.Fatal("invalid snapshot")
+	}
+	must(t, s.db.exec("UPDATE current_line SET body='{}'"))
+	_, e = s.ReadSnapshot(ctx, "local")
+	checkErr(t, e, ErrCorrupt)
+}

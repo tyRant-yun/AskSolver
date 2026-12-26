@@ -10,10 +10,10 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"os"
 	"path/filepath"
 	"regexp"
+	"strconv"
 	"syscall"
 )
 
@@ -31,10 +31,10 @@ var (
 func Digest(data []byte) string { sum := sha256.Sum256(data); return hex.EncodeToString(sum[:]) }
 
 type Store struct {
-	dir, id     string
-	owner       *os.File
-	db          *database
-	gate, files chan struct{}
+	dir, id              string
+	owner                *os.File
+	db                   *database
+	gate, files, readers chan struct{}
 }
 
 func Create(ctx context.Context, dir, workspaceID string) (*Store, error) {
@@ -88,6 +88,9 @@ func openStore(dir, id string, create bool) (*Store, error) {
 			owner.Close()
 		}
 	}()
+	if _, err := fileID(owner); err != nil {
+		return nil, ErrWorkspace
+	}
 	var b [256]byte
 	n, err := owner.Read(b[:])
 	if err != nil || string(b[:n]) != "asksolver.local/storage/1\n"+id {
@@ -100,6 +103,15 @@ func openStore(dir, id string, create bool) (*Store, error) {
 			continue
 		}
 		if err != nil || !f.Mode().IsRegular() || create {
+			return nil, ErrWorkspace
+		}
+		file, err := os.Open(path + suffix)
+		if err != nil {
+			return nil, err
+		}
+		_, err = fileID(file)
+		file.Close()
+		if err != nil {
 			return nil, ErrWorkspace
 		}
 	}
@@ -143,8 +155,8 @@ func openStore(dir, id string, create bool) (*Store, error) {
 			"CREATE TABLE current_line(singleton INTEGER PRIMARY KEY CHECK(singleton=1),body TEXT NOT NULL,digest TEXT NOT NULL)",
 			"CREATE TABLE receipts(request TEXT PRIMARY KEY,expected INTEGER NOT NULL,digest TEXT NOT NULL,reply TEXT NOT NULL)",
 			"CREATE TABLE outbox(revision INTEGER PRIMARY KEY,event TEXT NOT NULL)",
-			"CREATE TABLE archives(ticket TEXT PRIMARY KEY, manifest TEXT NOT NULL, state TEXT NOT NULL, file_id TEXT NOT NULL, pages TEXT NOT NULL)",
-			"CREATE INDEX pending ON archives(state,ticket) WHERE state!='published'",
+			"CREATE TABLE archives(ticket TEXT PRIMARY KEY, manifest TEXT UNIQUE NOT NULL, state TEXT NOT NULL, file_id TEXT NOT NULL, pages TEXT NOT NULL)",
+			"CREATE INDEX pending ON archives(ticket) WHERE state!='published'",
 		} {
 			if err = db.exec(q); err != nil {
 				return nil, err
@@ -158,7 +170,7 @@ func openStore(dir, id string, create bool) (*Store, error) {
 		}
 	}
 	ok = true
-	return &Store{dir: dir, id: id, owner: owner, db: db, gate: make(chan struct{}, 1), files: make(chan struct{}, 1)}, nil
+	return &Store{dir: dir, id: id, owner: owner, db: db, gate: make(chan struct{}, 1), files: make(chan struct{}, 1), readers: make(chan struct{}, 2)}, nil
 }
 
 func lock(ctx context.Context, gate chan struct{}) error {
@@ -255,7 +267,8 @@ func (s *Store) ReadSnapshot(ctx context.Context, workspaceID string) (Snapshot,
 			return ErrCorrupt
 		}
 		row := rows[0]
-		if _, err = fmt.Sscan(row[0], &snap.Revision); err != nil || snap.Revision < 0 {
+		snap.Revision, err = strconv.ParseInt(row[0], 10, 64)
+		if err != nil || snap.Revision < 0 || snap.Revision >= 1<<53 {
 			return ErrCorrupt
 		}
 		if snap.Revision == 0 && row[1] == "" && row[2] == "" {
@@ -278,6 +291,9 @@ func (s *Store) ReadSnapshot(ctx context.Context, workspaceID string) (Snapshot,
 func (s *Store) Commit(ctx context.Context, workspaceID, requestID string, expectedRevision int64, payloadHash string, changes json.RawMessage) (Receipt, error) {
 	if workspaceID != s.id {
 		return Receipt{}, ErrWorkspace
+	}
+	if err := ctx.Err(); err != nil {
+		return Receipt{}, err
 	}
 	if !idPattern.MatchString(requestID) || expectedRevision < 0 || expectedRevision >= 1<<53-1 || !validLine(changes) || Digest(changes) != payloadHash {
 		return Receipt{}, ErrInvalid
