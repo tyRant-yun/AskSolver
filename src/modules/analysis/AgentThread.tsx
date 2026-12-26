@@ -1,3 +1,4 @@
+import type { ApprovalScope } from "./coach-authorization";
 import { AgentServiceNotice } from "./AgentServiceNotice";
 import { uiReasoningLabel as reasoningLabel } from "./ui-reasoning-label";
 import { aiUi } from "../../i18n/ai-messages";
@@ -212,7 +213,7 @@ export function AgentThread({
     navigating: boolean;
     navigation: AbortController;
   } | null>(null);
-  const preview = useRef<string | null>(null);
+  const preview = useRef<{id:string;scope:ApprovalScope} | null>(null);
   const submitting = useRef(false);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -361,13 +362,14 @@ export function AgentThread({
     () => () => {
       liveView.current?.navigation.abort();
       pending.current?.abort();
-      if (preview.current) release(preview.current);
+      if (preview.current) release(preview.current.id);
     },
     [],
   );
   // Revoke the pending turn on the first manual switch. A → B → A must
   // not revive a draft, a delayed view command or a completed old answer.
   useLayoutEffect(() => {
+    if(preview.current && !sameFocus(preview.current.scope.focus,focus))dismiss();
     const live = liveView.current;
     if (live && !live.navigating && !sameFocus(live.expected, focus))
       void stop(true);
@@ -453,7 +455,7 @@ export function AgentThread({
   }
   function dismiss() {
     if (!preview.current || !latest) return;
-    release(preview.current);
+    release(preview.current.id);
     preview.current = null;
     patch(latest.id, {
       decision: { type: "closed", text: aiUi("已放弃方案") },
@@ -473,16 +475,17 @@ export function AgentThread({
   }
   async function approve(decoded: boolean) {
     const proposal = latest?.outcome?.proposal;
+    const ticket = preview.current;
     if (
       !latest ||
       !proposal ||
-      preview.current !== proposal.id ||
+      ticket?.id !== proposal.id ||
       pending.current ||
       submitting.current
     )
       return;
     if (proposal.decoded && !decoded) return;
-    if (Date.now() >= proposal.expires) {
+    if (Date.now() >= proposal.expires || !sameFocus(ticket.scope.focus,display.current())) {
       dismiss();
       return;
     }
@@ -491,7 +494,7 @@ export function AgentThread({
     setConfirming(true);
     patch(latest.id, { decision: { type: "submitting" } });
     try {
-      const task = await confirmAgent(proposal.id, decoded);
+      const task = await confirmAgent(proposal.id, decoded,ticket.scope);
       patch(latest.id, { decision: { type: "job", task } });
     } catch (e) {
       patch(latest.id, {
@@ -508,6 +511,7 @@ export function AgentThread({
       setConfirming(false);
     }
   }
+  function lastAttempt(){return attemptRef.current;}
   async function send(
     question: string,
     resultJobId?: string,
@@ -613,17 +617,28 @@ export function AgentThread({
           if (accepting()) patch(id, { draft });
         },
         start,
-        chatId?{conversation:chatId,parentAttempt:recovery?.attempt.attempt,
+        {conversation:chatId??temporaryId,temporary,parentAttempt:recovery?.attempt.attempt,
           attempt:(attempt)=>{if(accepting()){attemptRef.current=attempt;patch(id,{attempt});}},
           coachEvidence:(e)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
           presentationAck:(a)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,presentationAcks:[...(t.presentationAcks??[]),a].slice(-16)}:t));},
-        }:undefined,
+        },
       );
       if (!accepting()) {
         if (outcome.proposal) release(outcome.proposal.id);
         return;
       }
-      preview.current = outcome.proposal?.id ?? null;
+      if(outcome.proposal){
+        const attempt=lastAttempt();
+        if(!attempt || attempt.state!=="complete" || attempt.turn!==outcome.trace?.turn ||
+            !sameFocus(live.expected,display.current())){
+          release(outcome.proposal.id);
+          throw Error(aiUi("方案不再有效。"));
+        }
+        preview.current={id:outcome.proposal.id,scope:{
+          turn:attempt.turn,conversation:attempt.conversation,attempt:attempt.attempt,
+          focus:structuredClone(live.expected),
+        }};
+      }
       patch(id, { outcome });
     } catch (e) {
       if (accepting())
@@ -666,11 +681,11 @@ export function AgentThread({
       error: switched ? changed : coachText("已停止等待，正在确认取消。", "Stopped waiting. Confirming cancellation."),
     });
     let confirmed = false;
-    if (chatId && a?.state === "running") {
+    if (a?.state === "running") {
       let timeout: number | undefined;
       try {
         confirmed = await Promise.race([
-          cancelAgentAttempt(chatId, a.turn, a.attempt).then(r => r.cancelled),
+          cancelAgentAttempt(a.conversation, a.turn, a.attempt).then(r => r.cancelled),
           new Promise<boolean>(resolve => { timeout = window.setTimeout(() => resolve(false), 1500); }),
         ]);
       } catch { /* Local stop does not imply server confirmation. */ }
@@ -960,17 +975,18 @@ export function AgentThread({
                   revising={revising}
                   onPreview={async (plan) => {
                     const prior = outcome.proposal;
-                    if (!prior || preview.current !== prior.id || busy)
+                    const ticket = preview.current;
+                    if (!prior || !ticket || ticket.id !== prior.id || busy || !sameFocus(ticket.scope.focus,display.current()))
                       throw Error(aiUi("方案不再有效。"));
                     revise(true);
                     setConfirming(true);
                     try {
-                      const candidate = await replan(prior.id, plan);
-                      if (preview.current !== prior.id) {
+                      const candidate = await replan(prior.id, plan, ticket.scope);
+                      if (preview.current !== ticket || !sameFocus(ticket.scope.focus,display.current())) {
                         release(candidate.id);
                         return;
                       }
-                      preview.current = candidate.id;
+                      preview.current = {...ticket,id:candidate.id};
                       patch(id, {
                         outcome: {
                           ...outcome,

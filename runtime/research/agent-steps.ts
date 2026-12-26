@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { coachStepEvent, stepAtFocus } from "../agent/coach-steps.ts";
+import { coachStepEvent, stepAtFocus } from "../../src/modules/analysis/coach-steps.ts";
 import { type askAgent } from "../../contracts/research-agent.ts";
 import { type publicEvidenceRef } from "../../contracts/research-harness.ts";
 import { type ResearchFocus } from "../../contracts/research.ts";

@@ -1,5 +1,6 @@
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
-import { coachStepEvent,stepAtFocus } from "../../../runtime/agent/coach-steps";
+import type { ApprovalScope } from "./coach-authorization";
+import { coachStepEvent,stepAtFocus } from "./coach-steps";
 import { coachEvidenceEvent } from "../../../contracts/research-coach";
 import { recoverableTurn, sameFocus, acceptAttempt, acceptPresentationAck,type PendingPresentation, type RecoveryRequest } from "./agent-recovery";
 import { aiUi } from "../../i18n/ai-messages";
@@ -107,8 +108,8 @@ export async function cancelAgentAttempt(conversation:string,turn:string,attempt
     await control({action:"cancel-turn",conversation,turn,attempt}),
   );
 }
-export async function replan(id: string, plan: unknown) {
-  return proposal.parse(await control({ action: "replan", id, plan }));
+export async function replan(id: string, plan: unknown, scope: ApprovalScope) {
+  return proposal.parse(await control({ action: "replan", id, plan, scope }));
 }
 export async function locate(
   targetNode: unknown,
@@ -137,9 +138,9 @@ export async function locate(
     throw Error(aiUi("未确认目标画面，请重试。"));
   return shown;
 }
-export async function confirmAgent(id: string, acceptDecoded: boolean) {
+export async function confirmAgent(id: string, acceptDecoded: boolean, scope: ApprovalScope) {
   return taskState.parse(
-    await control({ action: "confirm", id, acceptDecoded }),
+    await control({ action: "confirm", id, acceptDecoded, scope }),
   );
 }
 export async function jobState(jobId: string) {
@@ -216,7 +217,7 @@ export async function askAgent(
   const presentations=new Map<string,PendingPresentation>();
   const renderedRevisions=new Set<string>();
   const request={ ...input, uiLocale: getProductLocale(), turn };
-  const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:"start-turn",conversation:recovery.conversation,request}) : request;
+  const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:recovery.temporary?"temporary-turn":"start-turn",conversation:recovery.conversation,request}) : request;
   const response = await post(envelope, signal);
   const headersMs = elapsed();
   if (
@@ -240,7 +241,9 @@ export async function askAgent(
         if(e.type==="attempt"){
           if(!recovery)throw Error("AGENT_ATTEMPT_MISMATCH");
           currentAttempt=acceptAttempt(currentAttempt,e.attempt,turn,recovery);
-          recovery.attempt?.(currentAttempt); continue;
+          recovery.attempt?.(currentAttempt);
+          if(currentAttempt.state==="cancelled")throw Error(getProductLocale()==="en"?"Turn cancelled.":"已取消本轮。");
+          continue;
         }
         if(e.type==="coach-step"){
           if(!recovery || e.turn!==turn || currentAttempt?.state!=="running" ||
@@ -274,7 +277,7 @@ export async function askAgent(
           // The user can switch studies or physical targets while the last
           // provider request is in flight. A successful display ACK alone
           // does not authorize the eventual answer in a later workspace.
-          if (expected && !sameFocus(expected, display.current())) {
+          if (!sameFocus(expected, display.current()) || (e.result.proposal && currentAttempt && currentAttempt.state!=="complete")) {
             if (e.result.proposal)
               void rejectAgent(e.result.proposal.id).catch(() => console.warn("Stale preview will expire."));
             throw Error(getProductLocale() === "en"
@@ -297,7 +300,7 @@ export async function askAgent(
           return e.result;
         }
         if (e.type === "draft") {
-          if (expected && !sameFocus(expected, display.current())) continue;
+          if (!sameFocus(expected, display.current())) continue;
           if (e.turn !== turn || e.seq <= lastActivity) continue;
           lastActivity = e.seq;
           if (!signal.aborted) {

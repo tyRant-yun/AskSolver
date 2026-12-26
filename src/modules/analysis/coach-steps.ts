@@ -1,7 +1,7 @@
 import { z } from "zod";
-import { mass, publicEvidenceRef } from "../../contracts/research-harness.ts";
-import { researchFocus, type ResearchFocus } from "../../contracts/research.ts";
-import { studyRange } from "../../contracts/solver/offline-study.ts";
+import { mass, publicEvidenceRef } from "../../../contracts/research-harness.ts";
+import { researchFocus, type ResearchFocus } from "../../../contracts/research.ts";
+import { studyRange } from "../../../contracts/solver/offline-study.ts";
 
 const handRow = studyRange.shape.rows.element.pick({
   combo: true,

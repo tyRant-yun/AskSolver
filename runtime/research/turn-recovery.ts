@@ -111,6 +111,7 @@ export const cancelTurn = z.strictObject({
 });
 export const recoveryEnvelope = z.discriminatedUnion("action", [
   startTurn,
+  startTurn.extend({action:z.literal("temporary-turn")}),
   continueTurn,
 ]);
 
@@ -145,7 +146,7 @@ function scope(
 ) {
   return hash([conversation, configScope(config, fixedReasoning)]);
 }
-function secretText(question: string, key?: string) {
+export function secretText(question: string, key?: string) {
   return (
     /(?:sk-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/-]{8,}|(?:api[_ -]?key|password|secret|authorization|token)\s*[:=]\s*\S{6,})/i.test(
       question,

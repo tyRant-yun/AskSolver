@@ -40,6 +40,10 @@ import {
   comboMetrics,
 } from "./agent-result.ts";
 import { resolveLine } from "./agent-line.ts";
+import { isDeepStrictEqual } from "node:util";
+import { approvalScope, type ApprovalScope } from "../../src/modules/analysis/coach-authorization.ts";
+import { supportedPreview } from "./agent-capabilities.ts";
+import { secretText } from "./turn-recovery.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
@@ -90,6 +94,7 @@ const action = z.discriminatedUnion("action", [
   ack,
   z.strictObject({
     action: z.literal("replan"),
+    scope:approvalScope,
     id: z.uuid(),
     plan: operations["solve.preview"],
   }),
@@ -99,6 +104,7 @@ const action = z.discriminatedUnion("action", [
   }),
   z.strictObject({
     action: z.literal("confirm"),
+    scope:approvalScope,
     id: z.uuid(),
     acceptDecoded: z.boolean(),
   }),
@@ -113,7 +119,7 @@ const failure = (message: string): ResearchReply => ({
 function safe(error: unknown) {
   return error instanceof Error &&
     !(error instanceof z.ZodError) &&
-    /^[一-龥]/.test(error.message) &&
+    /^[一-龥]/.test(error.message) && !secretText(error.message) &&
     !/[\r\n\\/]/.test(error.message)
     ? error.message.slice(0, 180)
     : "请求未完成，请检查模型、连接或研究参数。";
@@ -131,12 +137,21 @@ export function embeddedAgent(
   traceFactory?: AgentTraceFactory,
   checkpointDirectory?:string,
 ) {
-  const tickets = approvals((n, q) => call(n, q, true));
+  function authorized(){
+    if(allowed())return true;
+    tickets.clear();
+    return false;
+  }
+  const tickets = approvals(async(n,q)=>{
+    if(!authorized())return failure("当前页面不可使用研究服务");
+    const result=await call(n,q,true);
+    return authorized()?result:failure("研究权限已关闭");
+  });
   const live = new Map<string, {controller:AbortController;conversation?:string;attempt?:string;explicit:boolean}>();
   const recovery=recoveryStore(checkpointDirectory);
   const waiting = new Map<string, (a: z.infer<typeof ack>) => void>();
   async function control(raw: unknown) {
-    if (!allowed()) throw Error("当前页面不可使用研究服务");
+    if (!authorized()) throw Error("当前页面不可使用研究服务");
     const listing=recoverableTurns.safeParse(raw);
     if(listing.success)return recovery.list(listing.data.conversation,listing.data.config);
     const orphan=recoverableConversations.safeParse(raw);
@@ -151,12 +166,12 @@ export function embeddedAgent(
     const q = action.parse(raw);
     switch (q.action) {
       case "replan": {
-        const result = await call("solve.preview", q.plan, true);
-        if (!result.ok) throw Error(result.message);
-        const updated = tickets.prepare("solve.preview", result.data);
-        if (!updated) throw Error("预检超出资源限制，请减少尺度或调整预算。");
-        tickets.reject(q.id);
-        return updated;
+        return tickets.replan(q.id,q.plan,q.scope,async plan=>{
+          const cap=await call("capabilities.get",{},true);
+          if(!authorized()||!supportedPreview(cap,"solve.preview",plan))return failure("当前没有该求解能力。");
+          const result=await call("solve.preview",plan,true);
+          return authorized()?result:failure("研究权限已关闭");
+        });
       }
       case "locate": {
         let command: Target | undefined;
@@ -186,7 +201,7 @@ export function embeddedAgent(
         tickets.reject(q.id);
         return {};
       case "confirm":
-        return tickets.confirm(q.id, q.acceptDecoded);
+        return tickets.confirm(q.id, q.acceptDecoded,q.scope);
       case "status":
         return tickets.status(q.jobId);
     }
@@ -196,11 +211,12 @@ export function embeddedAgent(
     signal: AbortSignal,
     emit: (e: unknown) => void,
     latency: ReturnType<typeof turnLatency>,
+    binding:ApprovalScope,
     lifecycle?:RecoveryTracker,
   ) {
     function check() {
       signal.throwIfAborted();
-      if (!allowed()) throw Object.assign(Error("研究权限已关闭"),{code:"INFORMATION_RESTRICTED"});
+      if (!authorized()) throw Object.assign(Error("研究权限已关闭"),{code:"INFORMATION_RESTRICTED"});
     }
     check();
     let activitySeq = 0;
@@ -307,7 +323,7 @@ export function embeddedAgent(
             // A late/foreign request must not consume the valid waiter.
             if (a.turn !== q.turn) throw Error("展示窗口不匹配");
             if(signal.aborted){end({status:"cancelled"});return;}
-            if(!allowed()){end({status:"unavailable"});return;}
+            if(!authorized()){end({status:"unavailable"});return;}
             const f = a.focus;
             if(!f){end({status:"unavailable"});return;}
             const matches=f.studyId===target.study.slice(6)&&f.panel===target.panel&&
@@ -431,6 +447,10 @@ export function embeddedAgent(
             (revision !== undefined && revision !== view.revision)
           )
             return invalid();
+        }
+        if(name==="solve.preview"||name==="constraint.preview"){
+          const returned=z.object({plan:z.unknown()}).parse(result.data);
+          if(!isDeepStrictEqual(operations[name].parse(input),returned.plan))return invalid();
         }
         if (name === "range.preview" || name === "solve.preview") {
           const expected = operations[name].parse(input).board;
@@ -726,12 +746,22 @@ export function embeddedAgent(
         if (card) tickets.reject(card.id);
         card = undefined;
       }
+      if(preview){
+        if(name==="constraint.preview"){
+          const lock=operations[name].parse(input);
+          if(local.focus ? lock.studyId!==local.focus.studyId : !q.question.includes(lock.studyId))
+            return failure("请先打开需要锁定的原研究并重新预检。");
+        }
+        const caps=await checkedCall("capabilities.get",{});
+        if(!supportedPreview(caps,name,input))return failure("当前未开放该项计算，请保留只读证据。");
+      }
       if (name === "job.cancel") {
         try {
           activity({ phase: "local", operation: name });
           card = await tickets.cancel(
-            operations["job.cancel"].parse(input).jobId,
+            operations["job.cancel"].parse(input).jobId,binding,
           );
+          check();
           return {
             ok: true,
             data: { pendingUserConfirmation: true, cancelled: false },
@@ -860,7 +890,7 @@ export function embeddedAgent(
           };
         }
         if (preview) {
-          card = tickets.prepare(name, result.data);
+          card = tickets.prepare(name, result.data,binding);
           if (card && scenario) card.scenario = scenario;
           const data = z
             .object({ intentId: z.string(), previewId: z.string() })
@@ -925,6 +955,10 @@ export function embeddedAgent(
       let result = await executeTool(name, input, scenario, (...args) => {
         projected.push(args);
       });
+      if(result.ok && name==="view.show"){
+        if(card){tickets.reject(card.id);card=undefined;}
+        binding.focus=local.focus;
+      }
       let references: ReturnType<typeof bindEvidence> = [];
       if (result.ok) {
         try {
@@ -980,7 +1014,7 @@ export function embeddedAgent(
           emit(event.data);
         }
         if(!result.ok&&["revoked","stale-context"].includes(failureForTool(result.code)))lifecycle.markBlocked();
-        if(card&&(name==="solve.preview"||name==="constraint.preview"||name==="job.cancel"))lifecycle.markSideEffect(card.id);
+        if(card&&(name==="solve.preview"||name==="constraint.preview"||name==="job.cancel"))lifecycle.markSideEffect(randomUUID());
       }
       if (recorded && result.ok) {
         const event = trace.snapshot().events.at(-1);
@@ -1170,10 +1204,11 @@ export function embeddedAgent(
         const groupComparison=/(?:前门.{0,36}后门|后门.{0,36}前门|front.?door.{0,50}back.?door|back.?door.{0,50}front.?door|两组|两类手牌|同类手牌|two (?:draw )?groups|range groups)/i.test(question)&&/(?:比|差异|区别|为什么|更|compare|why|differ)/i.test(question);
         if(researchSubject.kind==="none"&&groupComparison&&!lifecycle.hasOperation("range.analyze")&&!lifecycle.hasOperation("range.contrast"))lifecycle.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
         if(/(?:这里|当前|这手|这个节点|this node|this hand).{0,24}(?:各动作EV|每个动作EV|动作价值|action EV)|(?:展示|查看|读取|给我|show|read).{0,16}(?:EV|期望值)/i.test(question)&&!lifecycle.hasReadyValues())lifecycle.noteMissing("VALUE_UNAVAILABLE");
-        if(lifecycle.missing.length){
-          if(lifecycle.failure==="none")lifecycle.markFailure("tool-failure");
-          budget.markIncomplete();
-        }
+      }
+      if(lifecycle?.missing.length){
+        if(lifecycle.failure==="none")lifecycle.markFailure("tool-failure");
+        for(const missing of lifecycle.missing)budget.noteMissing(missing);
+        budget.markIncomplete();
       }
       endFinalize = latency.begin("finalize");
       activity({ phase: "verifying" });
@@ -1352,16 +1387,26 @@ export function embeddedAgent(
     if(live.has(q.turn)||live.size>=4){emit({type:"error",message:"已有对话正在处理，请稍后重试"});res.end();return;}
     let lifecycle:RecoveryTracker|undefined;
     const controller=new AbortController(),conversation=envelope.success?envelope.data.conversation:undefined;
-    if(envelope.success&&allowed()){
+    if(envelope.success&&authorized()){
       const e=envelope.data;
       const parent=e.action==="continue-turn"?recovery.consume(e.conversation,e.parentAttempt,q):undefined;
       if(e.action==="continue-turn"&&!parent){
         emit({type:"error",turn:q.turn,message:"Recovery unavailable: the original question, selection, authorization or checkpoint changed."});res.end();return;
       }
-      lifecycle=recovery.create(e.conversation,q,parent);
+      const history=e.action==="temporary-turn"?recoveryStore(undefined):recovery;
+      lifecycle=history.create(e.conversation,q,parent);
+      for(const active of live.values()){
+        if(active.conversation===e.conversation){
+          active.explicit=true;
+          active.controller.abort();
+        }
+      }
+      tickets.supersede(e.conversation);
     }else if(envelope.success){
       emit({type:"error",turn:q.turn,message:"Research permission is disabled."});res.end();return;
     }
+    const binding=approvalScope.parse({turn:q.turn,focus:q.focus,
+      ...(lifecycle ? {conversation,attempt:lifecycle.id} : {})});
     const entry={controller,conversation,attempt:lifecycle?.id,explicit:false};
     res.once("close",()=>controller.abort());
     live.set(q.turn,entry);
@@ -1373,9 +1418,10 @@ export function embeddedAgent(
       terminalSent=true;
       const attempt=lifecycle.finish(state,failure);
       emit({type:"attempt",attempt});
+      return attempt;
     }
     try{
-      const result=await ask(q,controller.signal,emit,latency,lifecycle);
+      const result=await ask(q,controller.signal,emit,latency,binding,lifecycle);
       const b=result.trace?.budget;
       if(b)lifecycle?.setBudget(b);
       if(controller.signal.aborted)terminal(entry.explicit?"cancelled":"interrupted",entry.explicit?"cancelled":"interrupted");
@@ -1383,7 +1429,13 @@ export function embeddedAgent(
         const partial=b?.status==="partial"||lifecycle?.failure!=="none"&&!!lifecycle;
         const f=lifecycle?.failure;
         const failure=partial?(f&&f!=="none"?f:b?.stop==="no-progress"?"no-progress":b?.stop==="provider-error"?"provider-network-unknown-spend":b?.stop==="provider-incomplete"?"provider-incomplete":"budget"):"none";
-        terminal(partial?"partial":"complete",failure);
+        const end=terminal(partial?"partial":"complete",failure);
+        if("proposal" in result && result.proposal){
+          if(!authorized() || partial || (end && end.state!=="complete") || res.destroyed || res.writableEnded){
+            tickets.reject(result.proposal.id);
+            result.proposal=undefined;
+          }else tickets.activate(result.proposal.id,binding);
+        }
       }
       if(!res.destroyed&&!res.writableEnded&&!controller.signal.aborted){
         const started=performance.now(),serialized=JSON.stringify(result),serializationMs=Math.max(0,Math.round(performance.now()-started));
@@ -1395,7 +1447,7 @@ export function embeddedAgent(
       const f=lifecycle?.failure;
       const failure=aborted?(entry.explicit?"cancelled":"interrupted"):code==="INFORMATION_RESTRICTED"?"revoked":code==="STALE_CONTEXT"?"stale-context":f&&f!=="none"?f:"tool-failure";
       terminal(aborted?(entry.explicit?"cancelled":"interrupted"):"failed",failure);
-      emit({type:"error",turn:q.turn,message:safe(error),latency:latency.snapshot(aborted?"cancelled":"error")});
+      if(!aborted)emit({type:"error",turn:q.turn,message:safe(error),latency:latency.snapshot("error")});
     }finally{live.delete(q.turn);res.end();}
   }
   return {
