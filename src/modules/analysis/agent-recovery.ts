@@ -20,7 +20,7 @@ export function sameFocus(a:Focus|null,b:Focus|null){
 export function canRecover(row:RecoverableTurn,focus:Focus|null,conversation:string,now=Date.now()){
   return row.attempt.conversation===conversation&&row.expiresAtMs>now&&sameFocus(row.focus,focus);
 }
-export type RecoveryRequest={conversation:string;temporary?:boolean;parentAttempt?:string;attempt?:(a:z.infer<typeof turnAttempt>)=>void;step?:(e:import("./coach-steps").CoachStep)=>void;coachEvidence?:(e:import("../../../contracts/research-coach").CoachEvidenceEvent)=>void;presentationAck?:(a:PresentationAck)=>void};
+export type RecoveryRequest={conversation:string;attachment?:import('./coach-source').AttachedSource;temporary?:boolean;parentAttempt?:string;attempt?:(a:z.infer<typeof turnAttempt>)=>void;step?:(e:import("./coach-steps").CoachStep)=>void;coachEvidence?:(e:import("../../../contracts/research-coach").CoachEvidenceEvent)=>void;presentationAck?:(a:PresentationAck)=>void};
 
 /** A synthesis request remains inside one attempt; an explicit continuation is
  * a new turn and child. No event may silently relabel another in-flight turn. */

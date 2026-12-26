@@ -1,3 +1,7 @@
+import { CoachSourcePane, type LocalMaterial } from "./CoachSourcePane";
+import type { TeachingTarget } from "./coach-source";
+import type { SourceIntent } from "./coach-source-context";
+import "./coach-panels.css";
 import type { ApprovalScope } from "./coach-authorization";
 import { AgentServiceNotice } from "./AgentServiceNotice";
 import { uiReasoningLabel as reasoningLabel } from "./ui-reasoning-label";
@@ -103,6 +107,7 @@ const getPrompts = () => [
   [aiUi("查询作业"), aiUi("请列出最近的求解任务和可用结果。")],
 ];
 type Props = {
+  teaching?:TeachingTarget;
   settings: () => void;
   sharing: boolean;
   toggle: () => void;
@@ -123,6 +128,7 @@ type Props = {
 };
 
 export function AgentThread({
+  teaching,
   settings,
   sharing,
   toggle,
@@ -144,6 +150,15 @@ export function AgentThread({
   const { t, locale } = useProductLocale();
   const providers = getProviders(),
     prompts = getPrompts();
+  const [material,setMaterial]=useState<LocalMaterial>();
+  const offered=useRef<TeachingTarget|undefined>(undefined);
+  function reviewSource(intent:SourceIntent,question=""){
+    dismiss();
+    pick(false);
+    openTools(false);
+    manage(false);
+    setMaterial({intent,draft:question});
+  }
   const [picking, pick] = useState(false);
   const [attachment, attach] = useState<CardSelection>();
   const [tools, openTools] = useState(false);
@@ -221,6 +236,14 @@ export function AgentThread({
   const waiting = !!latest && !latest.error && !latest.outcome;
   const busy = revising || waiting || latest?.decision?.type === "submitting";
   const { provider, model, key } = config;
+  const offerTeaching=useEffectEvent((target:TeachingTarget)=>reviewSource({kind:"practice",...target}));
+  useEffect(()=>{
+    if(!teaching)offered.current=undefined;
+    if(teaching&&active&&!busy&&offered.current!==teaching){
+      offered.current=teaching;
+      offerTeaching(teaching);
+    }
+  },[teaching,active,busy]);
   const reasoningKey = JSON.stringify([
     chatId ?? temporaryId,
     config.profileId ?? null,
@@ -301,7 +324,7 @@ export function AgentThread({
         focus.studyId,
       ].join(" · ")
     : "";
-  const factsVisible = !!focus && (!latest || nodeOnly);
+  const factsVisible = !material && !!focus && (!latest || nodeOnly);
   const suggestionKey = JSON.stringify([
     chatId ?? temporaryId,
     focus,
@@ -311,6 +334,7 @@ export function AgentThread({
     !!suggestionFacts,
   ]);
   const candidates =
+    !material &&
     !busy &&
     !managing &&
     !picking &&
@@ -462,6 +486,7 @@ export function AgentThread({
     });
   }
   function select(chat?: Conversation | null) {
+    setMaterial(undefined);
     dismiss();
     attach(undefined);
     openTools(false);
@@ -517,7 +542,10 @@ export function AgentThread({
     resultJobId?: string,
     selection?: CardSelection,
     recovery?: RecoverableTurn,
+    review?: LocalMaterial,
   ) {
+    if(review && (!review.ready || resultJobId || selection || recovery)) return;
+    const local=review?.ready;
     if (!question || !ready || pending.current || submitting.current) return;
     if(recovery&&(!chatId||!canRecover(recovery,display.current(),chatId)))return;
     if(recovery)setContinuing(recovery.attempt.attempt);
@@ -561,13 +589,15 @@ export function AgentThread({
         id,
         question,
         source,
-        snapshot,
-        suggestionScope: suggestionScope(
+        localSource: review && local ? {...review.intent,receipt:local.preview.receipt,
+          ...(local.preview.packet.kind==="range"?{board:local.preview.packet.board,snapshotId:local.preview.packet.snapshotId}:{})} : undefined,
+        snapshot: local ? (local.source.kind==="practice"?coachText("完局练习","Completed hand"):"Range Studio")+" · "+local.preview.receipt.slice(0,12) : snapshot,
+        suggestionScope: local ? undefined : suggestionScope(
           focus,
           suggestionFacts?.board,
           selection,
         ),
-        location,
+        location: local?"":location,
         steps: [],
         selection,
         startedAt: Date.now(),
@@ -580,11 +610,11 @@ export function AgentThread({
         {
           config: turnConfig,
           ...(fixedReasoning ? { fixedReasoning: true as const } : {}),
-          focus,
+          focus:local?null:focus,
           selection,
           question,
-          ...history(turns),
-          memory: memory || undefined,
+          ...(local?{history:[]}:history(turns)),
+          memory:local?undefined:memory || undefined,
           resultJobId,
         },
         controller.signal,
@@ -618,6 +648,7 @@ export function AgentThread({
         },
         start,
         {conversation:chatId??temporaryId,temporary,parentAttempt:recovery?.attempt.attempt,
+          attachment:local?{source:local.source,receipt:local.preview.receipt}:undefined,
           attempt:(attempt)=>{if(accepting()){attemptRef.current=attempt;patch(id,{attempt});}},
           coachEvidence:(e)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
           presentationAck:(a)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,presentationAcks:[...(t.presentationAcks??[]),a].slice(-16)}:t));},
@@ -658,6 +689,12 @@ export function AgentThread({
     }
   }
   function submit() {
+    if(material){
+      if(!material.ready || !material.draft.trim() || !ready || busy) return;
+      void send(material.draft.trim(),undefined,undefined,undefined,material);
+      setMaterial(undefined);
+      return;
+    }
     if (!draft.trim() || !ready || busy) return;
     void send(draft.trim(), undefined, attachment);
     attach(undefined);
@@ -768,12 +805,16 @@ export function AgentThread({
         />
       )}
       <div hidden={managing} className="rl-tutor-context">
-        {!focus && (
+        {material&&<div className="rl-tutor-row">
+          <strong>{material.intent.kind==="practice"?coachText("完局练习","Completed hand"):"Range Studio"}</strong>
+          <button type="button" onClick={()=>setMaterial(undefined)}>{coachText("取消材料","Close source")}</button>
+        </div>}
+        {!material && !focus && (
           <div className="rl-tutor-muted" role="status">
             {focusReasons[issue][locale === "en" ? 1 : 0]}
           </div>
         )}
-        {focus && (
+        {!material && focus && (
           <div className="rl-tutor-row">
             <div>
               <strong>
@@ -802,12 +843,16 @@ export function AgentThread({
           </div>
         )}
       </div>
+      {material&&<div className="rl-tutor-scroll" hidden={managing}>
+        <CoachSourcePane material={material} destination={destination}
+          change={patch=>setMaterial(current=>current?.intent===material.intent?{...current,...patch}:current)}/>
+      </div>}
       <div className="rl-tutor-scroll" hidden={managing || !factsVisible}>
         {children}
       </div>
       <div
         className="rl-tutor-scroll"
-        hidden={managing || factsVisible}
+        hidden={managing || !!material || factsVisible}
         ref={log}
         aria-label={aiUi("对话记录")}
       >
@@ -833,7 +878,7 @@ export function AgentThread({
             outcome,
             error,
             errorLatency,
-            attempt,coachEvidence,presentationAcks,
+            attempt,coachEvidence,presentationAcks,localSource,
             decision,
             activity,
             startedAt, startedFocus,
@@ -939,7 +984,11 @@ export function AgentThread({
                     </div>
                   </details>
                 )}
-              {error && (
+              {localSource&&<button type="button" data-recheck-source disabled={busy}
+                onClick={()=>reviewSource(localSource,question)}>
+                {coachText("复核原材料","Recheck source")}
+              </button>}
+              {error && !localSource && (
                 <button
                   type="button"
                   onClick={() => {
@@ -1013,7 +1062,7 @@ export function AgentThread({
         )}
       </div>
       <div className="rl-tutor-compose" hidden={managing}>
-      {!managing && !!recoverable.length && (
+      {!material && !managing && !!recoverable.length && (
         <section className="rl-agent-recovery" aria-label={coachText("待续问题","Recoverable questions")}>
           {orderedRecovery[0]&&recoveryCard(orderedRecovery[0])}
           {orderedRecovery.length>1&&<details>
@@ -1045,6 +1094,10 @@ export function AgentThread({
               <button onClick={() => openTools(false)}>{aiUi("关闭")}</button>
             </div>
             <div>
+              <button type="button" disabled={busy} data-range-source
+                onClick={()=>reviewSource({kind:"range"})}>
+                {coachText("核对范围快照","Review range snapshot")}
+              </button>
               {prompts.map(([name, prompt]) => (
                 <button key={name} onClick={() => edit(prompt)}>
                   {name}
@@ -1071,7 +1124,7 @@ export function AgentThread({
             </div>
           </div>
         )}
-        {attachment && (
+        {!material && attachment && (
           <div className="rl-tutor-row rl-attached">
             <button onClick={() => pick(true)}>
               <CardText text={describeSelection(attachment)} />
@@ -1085,15 +1138,16 @@ export function AgentThread({
           </div>
         )}
         {!starterInScreen && suggestionChips}
-        <AgentComposer input={input} draft={draft} active={active&&!managing}
-          changeDraft={setDraft}
+        <AgentComposer input={input} draft={material?.draft??draft} active={active&&!managing}
+          material={!!material}
+          changeDraft={text=>material?setMaterial({...material,draft:text}):setDraft(text)}
           onCompositionStart={()=>setComposing(true)}
           onCompositionEnd={()=>setComposing(false)}
           composing={composing}
           suggestionsAvailable={!!candidates.length}
           dismissSuggestions={dismissPromptSuggestions}
           placeholder={
-            ready
+            material && ready ? coachText("就本次材料提问…","Ask about this source…") : ready
               ? t("askPrompt")
               : transportRequired
                 ? t("needStrength")
@@ -1104,9 +1158,10 @@ export function AgentThread({
           chooseCards={()=>{openTools(false);pick(true);}}
           toolsOpen={tools} toggleTools={()=>openTools(!tools)}
           config={config} override={override} chooseReasoning={chooseReasoning}
-          destination={destination} transportRequired={transportRequired} ready={ready}
+          destination={destination} transportRequired={transportRequired} ready={ready&&(!material||!!material.ready)}
           busy={!!busy} waiting={waiting} settings={settings} send={submit} stop={()=>void stop()}
-          contextDescription={
+          contextDescription={material?
+            destination+" · "+coachText("仅发送本次问题和材料摘要。","Only the question and selected facts are sent.") :
             (destination ? destination+" "+aiUi("· 推理选择")+" "+reasoningLabel(effectiveConfig)+"\n" : "")+
             aiUi("会发送对话、摘要")+(memory?aiUi("、偏好记忆"):"")+
             aiUi("和工具数据。可多次调用并切换画面，计算需确认。")

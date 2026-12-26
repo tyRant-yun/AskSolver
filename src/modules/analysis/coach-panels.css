@@ -1,0 +1,44 @@
+#rl-research-assistant .rl-coach-source {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  & label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  & p {
+    margin: 0;
+  }
+  & input {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    background: var(--study-panel);
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+    box-sizing: border-box;
+  }
+  & button {
+    justify-self: start;
+  }
+}
+#rl-research-assistant .rl-coach-read {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  & > div {
+    margin-block: 6px;
+    white-space: pre-line;
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & code {
+    overflow-wrap: anywhere;
+    font-size: 11px;
+  }
+}

@@ -1,3 +1,5 @@
+import {sourceCaps,sourceInput,sourcePreview,sameSource, type SourceInput} from "./coach-source";
+import {verifySourceReply} from "./coach-source-context";
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
 import { inspectClass,checkClass,type ClassSelection } from "./coach-class";
 import { coachTask } from "./coach-paired";
@@ -113,6 +115,16 @@ export async function cancelAgentAttempt(conversation:string,turn:string,attempt
 export async function replan(id: string, plan: unknown, scope: ApprovalScope) {
   return proposal.parse(await control({ action: "replan", id, plan, scope }));
 }
+export async function sourceCapabilities(signal:AbortSignal){
+  return sourceCaps.parse(await control({action:"source-capabilities"},signal));
+}
+export async function previewSource(input:SourceInput,signal:AbortSignal){
+  const source=sourceInput.parse(input);
+  const preview=sourcePreview.parse(await control({action:"source-read",source},signal));
+  signal.throwIfAborted();
+  if(!sameSource(source,preview)) throw Error("AGENT_SOURCE_MISMATCH");
+  return preview;
+}
 export async function classRows(selection:ClassSelection,signal:AbortSignal){
   const q=inspectClass.parse(selection);
   const raw=await control(q,signal);
@@ -220,13 +232,16 @@ export async function askAgent(
   let firstDraftReceivedMs: number | undefined;
   const displays: NonNullable<ClientLatency["displays"]> = [];
   const turn = crypto.randomUUID();
-  let expected = input.focus;
+  const attached = recovery?.attachment;
+  if(attached && (recovery?.parentAttempt || input.selection || input.focus || input.resultJobId ||
+    input.memory || input.digest || input.history.length)) throw Error("AGENT_SOURCE_MISMATCH");
+  let expected = attached ? display.current() : input.focus;
   let lastActivity = 0;
   let currentAttempt: z.infer<typeof turnAttempt>|undefined;
   const presentations=new Map<string,PendingPresentation>();
   const renderedRevisions=new Set<string>();
   const request={ ...input, uiLocale: getProductLocale(), turn };
-  const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:recovery.temporary?"temporary-turn":"start-turn",conversation:recovery.conversation,request}) : request;
+  const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:recovery.temporary?"temporary-turn":"start-turn",conversation:recovery.conversation,attachment:attached,request}) : request;
   const response = await post(envelope, signal);
   const headersMs = elapsed();
   if (
@@ -247,6 +262,8 @@ export async function askAgent(
         buffer = buffer.slice(end + 1);
         if (!record.success) throw Error(aiUi("桌面返回未知消息。"));
         const e = record.data;
+        if(attached && !["attempt","activity","error","done"].includes(e.type))
+          throw Error("AGENT_SOURCE_MISMATCH");
         if(e.type==="attempt"){
           if(!recovery)throw Error("AGENT_ATTEMPT_MISMATCH");
           currentAttempt=acceptAttempt(currentAttempt,e.attempt,turn,recovery);
@@ -293,6 +310,7 @@ export async function askAgent(
               ? "The research view changed. The old reply was discarded. Ask again in the current view."
               : "研究位置已切换，已丢弃旧位置的回答。请在当前位置重新提问。");
           }
+          if (attached) verifySourceReply(attached, e.result);
           if (e.result.trace?.latency) {
             e.result.trace.latency.client = {
               headersMs,
