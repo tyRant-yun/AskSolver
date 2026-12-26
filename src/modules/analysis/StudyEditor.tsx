@@ -438,18 +438,7 @@ export function StudyEditor({
                     label={key.toUpperCase()}
                     weights={weights}
                     board={board}
-                    advanced={
-                      <details className="study-range-raw">
-                        <summary>{setupLabel("原始范围文本")}</summary>
-                        <label>{setupLabel("原始范围文本")}<textarea
-                            aria-label={(isSetupEnglish() ? `${key.toUpperCase()} input range` : `${key.toUpperCase()} 输入范围`)}
-                            rows={5}
-                            value={draft[key]}
-                            onChange={(e) => update(key, e.target.value)}
-                          />
-                        </label>
-                      </details>
-                    }
+                    raw={{ value: draft[key], onChange: (value) => update(key, value) }}
                     error={setupDiagnostic(error)}
                     maxCombos={max}
                     onChange={(next) => update(key, rangeText(next))}

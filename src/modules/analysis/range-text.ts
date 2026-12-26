@@ -6,15 +6,21 @@ const canonical = new Map(
     [c.slice(2) + c.slice(0, 2), c],
   ]),
 );
-/** Supported syntax is explicit: AA, AKs:37.125, AcAd:50 (percent). No silent expansion of '+' or '-'. */
-export function parseRange(text: string): Record<string, number> {
+/** Drafts and exports use percentages. Only explicit imports use fractional weights. */
+export function parseRange(
+  text: string,
+  unit: "percent" | "fraction" = "percent",
+): Record<string, number> {
+  const maximum = unit === "fraction" ? 1 : 100;
+  const scale = 10000 / maximum;
   const result: Record<string, number> = {};
   for (const entry of text
     .trim()
+    .replace(/[ \t]*:[ \t]*/g, ":")
     .split(/[\s,;]+/)
     .filter(Boolean)) {
     const parts = entry.split(":");
-    const [token, raw = "100"] = parts;
+    const [token, raw = String(maximum)] = parts;
     if (parts.length > 2 || !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw))
       throw Error(`范围格式不正确：${entry}`);
     const value = Number(raw);
@@ -22,11 +28,15 @@ export function parseRange(text: string): Record<string, number> {
     const combos = concrete
       ? [concrete]
       : handClasses.find((v) => v.label === token)?.combos;
-    if (!combos || value < 0 || value > 100 || !Number.isFinite(value))
-      throw Error(`范围格式不正确：${entry}；支持 AA、AKs:37.125、AcAd:100`);
+    if (!combos || value < 0 || value > maximum || !Number.isFinite(value)) {
+      const examples = unit === "fraction"
+        ? "AA、AKs:0.1、AcAd:1"
+        : "AA、AKs:37.125、AcAd:100";
+      throw Error(`范围格式不正确：${entry}；支持 ${examples}`);
+    }
     for (const combo of combos) {
       if (Object.hasOwn(result, combo)) throw Error(`范围组合重复：${combo}`);
-      result[combo] = value * 100;
+      result[combo] = value * scale;
     }
   }
   return result;

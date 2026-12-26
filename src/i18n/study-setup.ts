@@ -257,6 +257,8 @@ const english = {
   "% · 公牌阻断 ": "% · Board blockers ",
   "导入文本 / 我的范围预设": "Import text / My range presets",
   "粘贴范围 · 百分比": "Paste a range · Percent weights",
+  "粘贴范围 · 默认百分比": "Paste a range · Percent by default",
+  "按 0–1 导入（0.1 = 10%）": "Import as 0–1 (0.1 = 10%)",
   "导入范围文本": "Import range text",
   "范围文本已导入": "Range text imported",
   "当前范围已复制到文本框，可全选复制": "Range copied into the text box. Select all to copy it.",
@@ -856,6 +858,7 @@ export function setupDiagnostic(message: string): string {
   const badToken = text.match(/^行动路径格式不正确：(.+)；可用「下注 50%」「加注 75%」「全下」或「下注至 5」$/);
   if (badToken) return "Invalid action path: " + editPathLanguage(badToken[1], true) + ". Examples: Bet 50%, Raise 75%, All-in, Bet to 5.";
   const patterns: [RegExp, string][] = [
+    [/^范围格式不正确：(.+?)；支持 AA、AKs:0.1、AcAd:1$/, "Invalid range token: $1. Examples: AA, AKs:0.1, AcAd:1."],
     [/^范围格式不正确：(.+?)；支持 AA、AKs:37.125、AcAd:100$/, "Invalid range token: $1. Examples: AA, AKs:37.125, AcAd:100."],
     [/^范围格式不正确：(.+)$/, "Invalid range token: $1"],
     [/^范围组合重复：(.+)$/, "Duplicate combo: $1"],
