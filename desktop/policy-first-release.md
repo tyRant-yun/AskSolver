@@ -1,6 +1,6 @@
 # Policy v1 Windows 首发
 
-在干净的最终 Product 提交上运行。主控须先接入桌面默认目录、互斥锁、凭据发现和 Skill。新通道为 `asksolver/tyRant-yun/AskSolver/win-x64/policy/1`，用户目录为 %LOCALAPPDATA%\AskSolver\PolicyV1，应用和更新锁分别为 Local\AskSolver.PolicyV1 与 Local\AskSolver.PolicyV1.Update。旧数据、旧安装器和旧通道保持原样。禁止附加 Riverline-win-x64.*、创建旧入口别名或复制旧用户目录。
+在干净的最终 Product 提交上运行。桌面默认目录、互斥锁、凭据发现和研究技能均使用同一通道。新通道为 `asksolver/tyRant-yun/AskSolver/win-x64/policy/1`，用户目录为 %LOCALAPPDATA%\AskSolver\PolicyV1，应用和更新锁分别为 Local\AskSolver.PolicyV1 与 Local\AskSolver.PolicyV1.Update。旧数据、旧安装器和旧通道保持原样。禁止附加 Riverline-win-x64.*、创建旧入口别名或复制旧用户目录。
 
 ## 一次构建
 

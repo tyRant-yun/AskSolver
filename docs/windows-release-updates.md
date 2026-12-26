@@ -1,5 +1,11 @@
 # Windows 桌面更新与回退
 
+## v0.3.9 新工作区
+
+本版从 [Policy v1 首发](../desktop/policy-first-release.md) 开始，序号 1。请从 [正式发布页](https://github.com/tyRant-yun/AskSolver/releases) 下载标准或离线 EXE。两者均使用 WebView2。工作台、研究授权、更新与偏好按新通道隔离，数据根目录为 %LOCALAPPDATA%\AskSolver\PolicyV1。旧目录保留，应用不自动导入。
+
+首发分发两个 EXE、完整更新 ZIP、更新票据、安装包签名摘要、研究技能和 SHA256.txt。没有同通道前驱，本版不生成增量或前驱升级回执。本次首发免除交互验收，不声称安装和升级验证已完成。后文 cpu-s3/1、Riverline-win-x64 和 RLP 的说明用于追溯历史版本，后续 Policy v1 更新使用新通道标识和附件名。
+
 适用于 `desktop/pack-compact-trial.ps1` 的 Windows x64 客户端。新的自动更新通道由公开仓库 [tyRant-yun/AskSolver](https://github.com/tyRant-yun/AskSolver/releases) 分发。浏览器样稿、旧试用包和 Preview 4 都没有此更新能力。首次需手动安装带更新公钥的完整客户端。首次启用的客户端从序号 1 开始。
 
 ## 用户操作

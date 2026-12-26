@@ -1,5 +1,11 @@
 # 当前能力与版本
 
+## v0.3.9 发布范围
+
+[Windows 新通道](../desktop/policy-first-release.md) 使用独立工作区。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
+
+实际可下载版本以[发行页](https://github.com/tyRant-yun/AskSolver/releases)为准。Go 宿主和三街 Node Lock 研究原型不在本版中。
+
 [跨层能力与可恢复研究台账](capability-delivery-ledger.md)
 
 [当前公开发行](https://github.com/tyRant-yun/AskSolver/releases/latest) · [研究使用手册](user/README.md) · [源码定位](source-map.md)
