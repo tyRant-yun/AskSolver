@@ -106,6 +106,26 @@
   /* Keep the line actions above the study footer on short workspaces. */
   grid-template-rows: max-content minmax(335px, 1fr) max-content;
 }
+.embedded .title label {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.embedded .title label input {
+  margin: 0;
+}
+@media (max-height: 820px) {
+  .embedded .title {
+    padding-block: 3px;
+    margin-bottom: 2px;
+  }
+  .embedded .status {
+    padding-block: 3px;
+  }
+  .embedded .footer .primary {
+    padding-block: 8px;
+  }
+}
 .embedded .top label {
   display: flex;
   margin: 0;
