@@ -645,7 +645,7 @@ export function startRuntime(
             return;
           }
           if(req.url==="/api/research/agent"){
-            await research.agent.serve(body,res);
+            await research.agent.serve(body,res,(input)=>service.executeAsync("game_practice_teaching",{workspaceId:service.state.workspaceId,...input}));
             return;
           }
           if(req.url==="/api/research/context"){

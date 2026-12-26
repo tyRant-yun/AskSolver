@@ -1,3 +1,4 @@
+import { attachedSource } from "../../src/modules/analysis/coach-source.ts";
 import {equityResult} from "../../contracts/research-numeric.ts";
 import { randomUUID } from "node:crypto";
 import {
@@ -85,6 +86,7 @@ const fileSchema = z.strictObject({
 });
 export const startTurn = z.strictObject({
   action: z.literal("start-turn"),
+  attachment: attachedSource.optional(),
   conversation: z.uuid(),
   request: askAgent,
 });
@@ -111,6 +113,7 @@ export const cancelTurn = z.strictObject({
 });
 export const recoveryEnvelope = z.discriminatedUnion("action", [
   startTurn,
+  startTurn.extend({action:z.literal("temporary-turn")}),
   continueTurn,
 ]);
 
@@ -145,7 +148,7 @@ function scope(
 ) {
   return hash([conversation, configScope(config, fixedReasoning)]);
 }
-function secretText(question: string, key?: string) {
+export function secretText(question: string, key?: string) {
   return (
     /(?:sk-[A-Za-z0-9_-]{12,}|Bearer\s+[A-Za-z0-9._~+/-]{8,}|(?:api[_ -]?key|password|secret|authorization|token)\s*[:=]\s*\S{6,})/i.test(
       question,
@@ -176,6 +179,27 @@ export function sameImmutable(a: HarnessNodeIdentity, b: HarnessNodeIdentity) {
     evaluatorSha256: undefined,
   });
   return hash(omit(a)) === hash(omit(b));
+}
+// node.inspect describes the acting player. It authenticates the shared
+// immutable node (including both actions and actor), never the requested hand.
+// The archived seat remains part of the canonical key, receipt and payload.
+export function confirmsReadMenu(
+  menu: HarnessNodeIdentity | undefined,
+  prior: HarnessNodeIdentity,
+  name: ResearchOperation,
+  input: unknown,
+) {
+  if (!menu || prior.valueAvailability === "fixed-policy-ready") return false;
+  if (menu.seat === prior.seat) return sameImmutable(menu, prior);
+  if (menu.kind !== "decision" || menu.seat !== menu.actor ||
+      prior.kind !== "decision" || prior.actor !== menu.actor) return false;
+  const query = operations[name].safeParse(input);
+  if (!query.success || !("seat" in query.data) || query.data.seat !== prior.seat ||
+      !("studyId" in query.data) || query.data.studyId !== prior.studyId ||
+      !("path" in query.data) || hash(query.data.path) !== hash(prior.path)) return false;
+  // Derive the expected actor menu from the already seat-authenticated receipt.
+  // Never convert or replace the returned range, combo or proof identity.
+  return sameImmutable(menu, { ...prior, seat: prior.actor });
 }
 function replayInput(
   name: ResearchOperation,

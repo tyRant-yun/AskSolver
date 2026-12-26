@@ -19,11 +19,11 @@ function ComposerIcon({name}:{name:IconName}) {
 }
 
 export function AgentComposer({
-  input,draft,placeholder,active,changeDraft,onCompositionStart,onCompositionEnd,composing,suggestionsAvailable,dismissSuggestions,
+  input,draft,placeholder,active,material,changeDraft,onCompositionStart,onCompositionEnd,composing,suggestionsAvailable,dismissSuggestions,
   chooseCards,toolsOpen,toggleTools,config,override,chooseReasoning,destination,transportRequired,
   ready,busy,waiting,settings,send,stop,contextDescription,
 }:{
-  input:RefObject<HTMLTextAreaElement|null>;draft:string;placeholder:string;active:boolean;changeDraft:(text:string)=>void;
+  material?:boolean;input:RefObject<HTMLTextAreaElement|null>;draft:string;placeholder:string;active:boolean;changeDraft:(text:string)=>void;
   onCompositionStart:()=>void;onCompositionEnd:()=>void;composing:boolean;suggestionsAvailable:boolean;dismissSuggestions:()=>void;
   chooseCards:()=>void;toolsOpen:boolean;toggleTools:()=>void;
   config:AgentConfig;override?:ReasoningEffort;chooseReasoning:(value?:ReasoningEffort)=>void;
@@ -62,9 +62,9 @@ export function AgentComposer({
         if(action==="send"){e.preventDefault();if(!busy&&ready&&draft.trim())send();}
       }} placeholder={placeholder}/>
     <div className="rl-tutor-row rl-send" data-composer-toolbar>
-      <button type="button" className="rl-composer-action" onClick={chooseCards}
+      <button type="button" className="rl-composer-action" disabled={material} onClick={chooseCards}
         aria-label={t("chooseCards")} title={t("chooseCards")}><ComposerIcon name="cards"/></button>
-      <button type="button" className="rl-composer-action" onClick={toggleTools} aria-expanded={toolsOpen}
+      <button type="button" className="rl-composer-action" disabled={material} onClick={toggleTools} aria-expanded={toolsOpen}
         aria-label={t("tools")} title={t("tools")}><ComposerIcon name="tools"/></button>
       <ChatReasoning config={config} override={override} change={chooseReasoning} ready={!!destination} busy={busy}/>
       <button type="button" className={"rl-composer-submit"+(mode==="stop"?"":" rl-tutor-primary")}

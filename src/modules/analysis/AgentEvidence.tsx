@@ -1,3 +1,4 @@
+import { PhysicalRows } from "./CoachReadouts";
 import { agentActionLabel as lockAction } from "./agent-action-label";
 import { getProductLocale } from "../../i18n/product-locale";
 import { reportText } from "../../i18n/agent-report-messages";
@@ -194,8 +195,10 @@ function Strategy({
 }
 
 const Range = memo(function Range({
-  v,
+  v, display, disabled,
 }: {
+  display: Display;
+  disabled: boolean;
   v: Extract<Visual, { kind: "range" }>;
 }) {
   const [selected, pick] = useState(
@@ -214,7 +217,7 @@ const Range = memo(function Range({
             return (
               <button
                 key={hand}
-                disabled={r?.share == null}
+                disabled={!r}
                 aria-pressed={hand === selected}
                 title={hand + " · " + frequency(r?.share)}
                 onClick={() => pick(hand)}
@@ -237,6 +240,8 @@ const Range = memo(function Range({
           {frequency(row.eq)} · EV {resultEv(row.ev, undefined, " bb")}
         </div>
       )}
+      {row&&<PhysicalRows key={JSON.stringify([v.studyId,v.path,v.board,v.seat,selected])}
+        hand={selected} v={v} display={display} disabled={disabled}/>}
     </>
   );
 });
@@ -294,12 +299,13 @@ export function AgentEvidence({
         ))}
       </div>
     );
+  const evidenceBoard=v.board;
   async function show() {
     if (!target || waiting.current || shown) return;
     say(reportText("正在定位…"));
     const c = (waiting.current = new AbortController());
     try {
-      await locate(target, display, c.signal);
+      await locate(target, display, c.signal, evidenceBoard);
       setAcknowledged(true);
       say(reportText("已在工作台打开"));
     } catch (e) {
@@ -348,7 +354,7 @@ export function AgentEvidence({
       {v.kind === "strategy" ? (
         <Strategy v={v} view={view} />
       ) : v.kind === "range" ? (
-        <Range v={v} />
+        <Range v={v} display={display} disabled={disabled}/>
       ) : (
         <div className="rl-chance-grid">
           {v.cards.map((c) => (
