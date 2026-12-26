@@ -37,26 +37,10 @@ def replay(data):
     if (type(small_blind) is not int or type(big_blind) is not int
             or not 2 <= big_blind <= 20000 or 2 * small_blind != big_blind):
         raise ValueError("Invalid blinds")
-    spot = data.get("spot")
-    if spot is None:
-        state = NoLimitTexasHoldem.create_state(
-            AUTOMATIONS, True, 0, (small_blind, big_blind), big_blind, tuple(stacks), count,
-            mode=Mode.CASH_GAME,
-        )
-    else:
-        board, pot, minimum = spot["board"], spot["potCbb"], spot["minBetCbb"]
-        if (count != 2 or not isinstance(board, list) or len(board) not in (3, 4, 5)
-                or board != (deck[5:8] + [deck[9], deck[11]])[:len(board)]
-                or type(pot) is not int or not 1 <= pot <= 2000000
-                or type(minimum) is not int or not 1 <= minimum <= 20000):
-            raise ValueError("Invalid heads-up study root")
-        # The pot is already dead money. Heads-up PokerKit reverses ante
-        # indices. Attribute an odd chip to IP for the zero-sum hand ledger.
-        paid = (pot // 2, pot - pot // 2)
-        state = NoLimitTexasHoldem.create_state(
-            AUTOMATIONS, False, paid[::-1], 0, minimum,
-            tuple(stack + cost for stack, cost in zip(stacks, paid)), 2, mode=Mode.CASH_GAME,
-        )
+    state = NoLimitTexasHoldem.create_state(
+        AUTOMATIONS, True, 0, (small_blind, big_blind), big_blind, tuple(stacks), count,
+        mode=Mode.CASH_GAME,
+    )
     cursor = 0
     private = []
     for _ in range(count):
@@ -64,21 +48,6 @@ def replay(data):
         private.append(cards)
         state.deal_hole("".join(cards))
         cursor += 2
-
-    if spot is not None:
-        # Initialize before recording. No artificial actions in the public
-        # history, replay, bot observation or training score.
-        for _ in range(len(board) - 2):
-            state.check_or_call()
-            state.check_or_call()
-            state.burn_card(deck[cursor])
-            cursor += 1
-            n = state.board_dealing_count
-            state.deal_board("".join(deck[cursor:cursor + n]))
-            cursor += n
-        if (state.actor_index != 0 or list(state.stacks) != stacks or any(state.bets)
-                or state.total_pot_amount != pot or [repr(c) for c in state.get_board_cards(0)] != board):
-            raise ValueError("Study root ledger mismatch")
 
     # Fixed-version observation hook: delegate every rule mutation to PokerKit.
     # _update runs after each operation's arrays change, before auto follow-ups.
