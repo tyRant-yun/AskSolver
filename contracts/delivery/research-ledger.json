@@ -194,6 +194,155 @@
       ],
       "decision": "Recoverable Riverline film project, not an AskSolver release asset or active publicity task.",
       "next": "Use as a reference only; production capture must use current product and separately cleared assets."
+    },
+    {
+      "id": "product.range-stage4",
+      "disposition": "research",
+      "owner": "Range Studio",
+      "repository": "AskSolver",
+      "base": "0606b18b5c6415d41ee021046311c0542a9b91ce",
+      "checkpoints": [
+        {
+          "commit": "34f6434102924190dd171f9153887ff539885f1f",
+          "tree": "9f44ffa9d8288071a1fb68156381720f238e6abb",
+          "path": "src/modules/analysis/studio-heuristic-presets.ts",
+          "availability": "local-object"
+        },
+        {
+          "commit": "9c7644fedc41c0eb626c4c01d66e96262bd56803",
+          "tree": "faac9e5e94b695a33b71b7b713be97b4f1a5370f",
+          "path": "tests/game/range-studio-learning.test.ts",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "16 HU / six-max heuristic presets and weighted learning deals. Historical coverage includes 30 pure and three browser cases. No GTO calibration.",
+      "next": "Compare linear and polar shapes at 132.6 weighted combinations out of 1326. Test partial weights, batch edits and the separate conditional denominator."
+    },
+    {
+      "id": "product.practice-stage5",
+      "disposition": "research",
+      "owner": "Practice",
+      "repository": "AskSolver",
+      "base": "9c7644fedc41c0eb626c4c01d66e96262bd56803",
+      "checkpoints": [
+        {
+          "commit": "e6721477d23671e39395140646d8e7d123f1fcb6",
+          "tree": "55d86b5c82a7a3d579668dc7c94e83682e7bcf0e",
+          "path": "src/modules/analysis/practice-origin.ts",
+          "availability": "local-object"
+        },
+        {
+          "commit": "e6721477d23671e39395140646d8e7d123f1fcb6",
+          "tree": "55d86b5c82a7a3d579668dc7c94e83682e7bcf0e",
+          "path": "tests/journeys/practice-learning-cycle.spec.ts",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Rules, review and original decision navigation exist in a prototype. No exact solved-archive binding or strong Bot claim.",
+      "next": "Match public history, amounts, ranges, game and archive identity before using a solution. Show an unmatched decision without a score."
+    },
+    {
+      "id": "product.website-first-use",
+      "disposition": "research",
+      "owner": "Website",
+      "repository": "AskSolver",
+      "base": "c89fd81afe4d7f1b732a505f9d4d858aa243c571",
+      "checkpoints": [
+        {
+          "commit": "5ebbbe95973b6c7029d203c52e7010f09b4166a3",
+          "tree": "726f3c11bbb8f7131a2c2b04fe0519219c6f1213",
+          "path": "docs/user/first-research-diagnostics.md",
+          "availability": "local-object"
+        },
+        {
+          "commit": "e9cadaf34372e68fb423eff5c2b5d87b39cdeee3",
+          "tree": "8a343bcb6b60f5c948e67883247060f7b2a2583d",
+          "path": "tests/site/discovery-funnel-browser.mjs",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Historical desktop and mobile journeys passed in both languages locally. Deployment and human completion are unmeasured.",
+      "next": "After release and approval, separate no-install interpretation from saving and reopening a first CPU study. Report counts, denominators, time and failures."
+    },
+    {
+      "id": "product.coach-teaching",
+      "disposition": "research",
+      "owner": "Agent",
+      "repository": "AskSolver",
+      "base": "0700b847d2cc8f737e5b5a00929f182be70bdcde",
+      "checkpoints": [
+        {
+          "commit": "448ded721007de51144e118071eb0be7d6f2a94b",
+          "tree": "8a74d100a8deeb94c5cabb505d9a310d62ededbc",
+          "path": "docs/agent-coach-multiturn-benchmark.md",
+          "availability": "local-object"
+        },
+        {
+          "commit": "90ae2e8a1146902f08270d103ebd3eb24ad3571d",
+          "tree": "1f44b96221904931683177dd83b8aeafce8eaa96",
+          "path": "docs/agent-coach-teaching-gate.md",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Scripted provider on actual study evidence. Wire bytes measure transport only. Physical suit and stale scope safety matter for follow-ups.",
+      "next": "Replay the hand, seat and path changes on the accepted reader before an authorized live teaching and latency review."
+    },
+    {
+      "id": "product.local-diagnostics",
+      "disposition": "research",
+      "owner": "Desktop",
+      "repository": "AskSolver",
+      "base": "c89fd81afe4d7f1b732a505f9d4d858aa243c571",
+      "checkpoints": [
+        {
+          "commit": "0a36cda4ffa33146744956cb1bf4483d08e12b8a",
+          "tree": "b353ee20abe30ccf294c994d755dc1d2d5a609ce",
+          "path": "src/app/compute-diagnostic.ts",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Opt-in local compute diagnostics and notice expiry prototype. No collection or deployment.",
+      "next": "Check expiry boundaries and redaction on the next actual first-use failure before integration."
+    },
+    {
+      "id": "product.hybrid-poll",
+      "disposition": "research",
+      "owner": "Product runtime",
+      "repository": "AskSolver",
+      "base": "615bf04fd07ea70374f783372fc83f5b6898abf7",
+      "checkpoints": [
+        {
+          "commit": "e037635880e05befd195b0af3f22a220b774917a",
+          "tree": "b5f2a58c6025013a6b6974a8cd3e41ab85e59ec4",
+          "path": "tests/solver/policy-hybrid-adaptive.test.ts",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Isolated adaptive polling experiment with four historical checks. Timing depends on reader and scheduling.",
+      "next": "Compare cold EQ and EV latency and request volume on the same frozen source, including cancellation."
+    },
+    {
+      "id": "core.split-frontiers",
+      "disposition": "research",
+      "owner": "Core",
+      "repository": "AskSolver-Core",
+      "base": "942c48ea7ab428d62158364f14d1e8010fd4b0cc",
+      "checkpoints": [
+        {
+          "commit": "9d1e44bc9bd18fba8e885090d8088e9477bfdb33",
+          "tree": "c25837fad651436e8a23edb7c70892139e529bc5",
+          "path": "study/POLICY-SPLIT-FRONTIERS.md",
+          "availability": "local-object"
+        },
+        {
+          "commit": "9d1e44bc9bd18fba8e885090d8088e9477bfdb33",
+          "tree": "c25837fad651436e8a23edb7c70892139e529bc5",
+          "path": "study/test_policy_split_frontiers.py",
+          "availability": "local-object"
+        }
+      ],
+      "decision": "Historical 72 MiB synthetic trial resumed 191 of 196 banks after five. No persistent Product recovery.",
+      "next": "Bind resumption to the original archive and evaluator and reject stale checkpoints before enabling Product recovery."
     }
   ]
 }
