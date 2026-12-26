@@ -2,7 +2,8 @@ import { createHash } from "node:crypto";
 import { closeSync, lstatSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 
-// Reviewed d43a599 engine material, independent of anything in the input directory.
+// Only the frozen compatibility files and their build receipt come from d43a599.
+// Compact, Resident and Study are separately rebuilt from the pinned Core commit.
 // Each directory binds the sorted UTF-8 relative name, NUL and binary SHA-256
 // of every file, including licenses, native libraries and Python search paths.
 export const solverOrigin = "d43a599fafce21b2bee6821f98fe009754a65ee0";
@@ -12,19 +13,19 @@ export const postflopPin = {
   manifestSha256: "16234fbb27a39854b0a864b4ae8c067557b115d7e3fc92857e72457319855ef2",
 };
 export const compactPin = {
-  pin: "8ed5a382765cf0b5f079c3c632864691174175dd0734bf98b360218e4f2918e3",
+  pin: "69f5469c4cebe5bb1b2239c70de3cc8c6fa47dd3c87eb2843a35d7fb65713889",
   adapter: "79f0004818eda2c5bd2e50e05662f3e4cc8c6c7b2409cd76923051812d5951b3",
 };
 export const residentPin = {
-  sourceCommit: "d950690da043c999e5c6b182f7d1a387fee853f9",
-  manifestSha256: "8e6b3b46fcd719ccb83f6b048dc3443ce19b14a374a56b6d05cd7449ed24ddec",
-  buildSha256: "a6d4a7a78f1fd392c594158b20b554ca6393d9e1b8e65a3275ccd5618378e5b9",
+  sourceCommit: "f5053cdce4e40c2ac71280c6960caed6fa183f88",
+  manifestSha256: "35aaa86d0988b7d4e4f13abfbceaa4e5c83fdb1266fef4224e509fa931b9e6e6",
+  buildSha256: "6161a94bf3e2f286354ee7b39f474fb3b12ccc31ac18ae493d3edbc396d9f974",
 };
 const trees = {
   native: "c54376059e8957ad705d823de79011dd30132d89cae07d9e7ccef20773a27865",
-  compact: "a6b0078cdee2de1ba982c0863fcc2ca24090d61b59f51fd9107c629f57aea05f",
-  gpu: "f15deaec314d78ed62b148243498dcd8783708d4072333f7622f9452e335b9a6",
-  "study-runtime": "e797d81e8a24372c40e85f49dc8446ea4de381c7c210bb913f5f8f120bc2a45d",
+  compact: "4a773923990e3f301373a1aacd89d7c6b30dba22c2a9bab38e0b021b638e643a",
+  gpu: "bdcc8049f4fbbff17dce3d59d8fb9daae81d4a72b99fdb8d56dc7b215a79e673",
+  "study-runtime": "8fd1fe31bdf320b92609fd68159c578c6d0c0436557a7a4151d2728c49f66f3c",
   starter: "c586a98505f322f85e81f0c3fb9243caeae54331456972bee399d1c3b63ff238",
   engines: "663c172aa5502a18f4ea1fc199dc13084d379bd76705a44ec91290aa1afd3d35",
   config: "96e9dc543875fe030ff71ee5b47f1c2cd985e799f6cdc420a1322a45018f5409",

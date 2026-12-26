@@ -18,7 +18,7 @@ import (
 
 // An explicit local integration test. Never run an uploaded executable or
 // use a production library. The directory is a trusted, isolated fixture copy.
-const readerDigest = "8ed5a382765cf0b5f079c3c632864691174175dd0734bf98b360218e4f2918e3"
+const readerDigest = "69f5469c4cebe5bb1b2239c70de3cc8c6fa47dd3c87eb2843a35d7fb65713889"
 
 var cpuFiles = map[string]string{
 	"river": "4f77589ee527d12376ca697acfbe83ed25461385511999634e39672944a45271",

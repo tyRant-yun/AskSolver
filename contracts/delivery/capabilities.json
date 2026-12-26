@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "d950690da043c999e5c6b182f7d1a387fee853f9"
+      "reviewed": "f5053cdce4e40c2ac71280c6960caed6fa183f88"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "d950690da043c999e5c6b182f7d1a387fee853f9"
+      "reviewed": "f5053cdce4e40c2ac71280c6960caed6fa183f88"
     }
   },
   "sharedStudyUses": "resident",
@@ -496,8 +496,8 @@
   "reviewedStudy": {
     "path": "contracts/solver/resident-worker.json",
     "field": "residentEvaluationSourceSha256",
-    "reviewed": "917922c5bfb5e559e238ac84b62a1d834e241362997d6350bb64b492b6bd59d3",
-    "coreCommit": "d950690da043c999e5c6b182f7d1a387fee853f9",
-    "scope": "Core #56, physical CPU and native GPU policy archives, on-demand EV and equity, bounded river windows. Source review only. Signed Windows acceptance is separate."
+    "reviewed": "5908c600c3ed23e8212e0b71fa6603446d2fc9701b060170c6cd0b4280a7c386",
+    "coreCommit": "f5053cdce4e40c2ac71280c6960caed6fa183f88",
+    "scope": "Core #56 and #57, physical CPU and native GPU policy archives, on-demand EV and equity, bounded river windows. Hybrid evaluation uses host headroom when no budget is set. Explicit budgets and cancellation remain enforced. Source review only. Signed Windows acceptance is separate."
   }
 }

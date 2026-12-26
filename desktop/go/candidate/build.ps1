@@ -65,7 +65,8 @@ $env:GOCACHE=Join-Path $Cache 'go'
 $env:GOPATH=Join-Path $Cache 'gopath'
 $env:GOWORK=(Resolve-Path desktop/go/go.work).Path
 $modules=(Resolve-Path node_modules).Path
-$pin='8ed5a382765cf0b5f079c3c632864691174175dd0734bf98b360218e4f2918e3'
+$pin=& $Node --input-type=module -e 'import {compactPin} from "./runtime/go-solver-assets.ts"; console.log(compactPin.pin)'
+if ($pin -cnotmatch '^[a-f0-9]{64}$') { throw 'Missing Compact manifest pin' }
 $payload=Join-Path $Output 'payload'
 New-Item -ItemType Directory -Path $Output | Out-Null
 & $Go version
