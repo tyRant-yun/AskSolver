@@ -1,6 +1,6 @@
 # PM-023｜范围生成顺序改变同一手牌，输入单位和备份边界容易误读
 
-2026-12-26（UTC+8）。包含 v0.3.9 工作台、[#156](https://github.com/tyRant-yun/AskSolver/pull/156) 候选和 DesktopV1 的独立验证。研究与练习的增量只按实际接通范围记录。
+2026-12-26（UTC+8）。包含 v0.3.9 工作台、[#156](https://github.com/tyRant-yun/AskSolver/pull/156) 和 DesktopV1 的独立验证。该 PR 已合入产品 main `8749c013b31d8e6f9a19c56866ad405c5e759455`，集成树 `f6a1502` 复用等价内容，尚未发行。研究与练习的增量只按实际接通范围记录。
 
 ## Know Why · 总量相同掩盖了逐组合差异
 
