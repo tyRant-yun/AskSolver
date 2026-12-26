@@ -4,6 +4,7 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Board } from "../../shared/ui";
 import { PracticeSetup, opponentLabel } from "./PracticeSetup";
+import { PracticePause, StudySizes } from "./PracticePolicyControls";
 import { ReplayControls } from "./ReplayControls";
 import { handResult, handTime } from "./hand-history";
 import { gameCall } from "./client";
@@ -540,7 +541,9 @@ export function PlayPage() {
           (cause instanceof Error
             ? cause.message
             : practiceUi("行动确认失败")) +
-            (locale === "en" ? ". Check the current hand before continuing." : "。请核对当前手牌后继续。"),
+            (locale === "en"
+              ? ". Check the current hand before continuing."
+              : "。请核对当前手牌后继续。"),
         );
     }
   }
@@ -570,7 +573,9 @@ export function PlayPage() {
   }
   async function exportHands() {
     setBackupMessage("");
-    setBackupMessage(await downloadHandBackup("asksolver-hands-backup.json", locale));
+    setBackupMessage(
+      await downloadHandBackup("asksolver-hands-backup.json", locale),
+    );
   }
   async function importHands(file: File) {
     setBackupMessage("");
@@ -579,15 +584,21 @@ export function PlayPage() {
     try {
       backup = JSON.parse(await file.text());
     } catch {
-      throw Error(locale === "en" ? "Cannot read this JSON backup. Choose another file." : "无法读取 JSON 备份，请重新选择文件。");
+      throw Error(
+        locale === "en"
+          ? "Cannot read this JSON backup. Choose another file."
+          : "无法读取 JSON 备份，请重新选择文件。",
+      );
     }
     const { importedHands, importedStudies } = await gameCall<{
       importedHands: number;
       importedStudies: number;
     }>("game_import", { backup });
-    setBackupMessage(locale === "en"
-      ? `Import complete · New hands ${importedHands} · New review sources ${importedStudies}`
-      : `导入完成 · 新增 ${importedHands} 手牌谱、${importedStudies} 条复盘来源`);
+    setBackupMessage(
+      locale === "en"
+        ? `Import complete · New hands ${importedHands} · New review sources ${importedStudies}`
+        : `导入完成 · 新增 ${importedHands} 手牌谱、${importedStudies} 条复盘来源`,
+    );
     setRefresh((value) => value + 1);
   }
   function chooseTone(value: "day" | "night") {
@@ -643,7 +654,11 @@ export function PlayPage() {
             </button>
           )}
           <span className={s.training}>
-            {hand?.practice ? (locale === "en" ? "Preflop setup" : "翻前开局设置") : practiceUi("虚拟筹码 · 0.5 / 1 bb")}
+            {hand?.practice
+              ? locale === "en"
+                ? "Preflop setup"
+                : "翻前开局设置"
+              : practiceUi("虚拟筹码 · 0.5 / 1 bb")}
           </span>
           <label>
             {practiceUi("筹码")}
@@ -862,6 +877,30 @@ export function PlayPage() {
             {hand?.stopped && (
               <p>{practiceUi("本手已停止，原行动已保留，未记胜负。")}</p>
             )}
+            {hand?.practice?.pause && !hand.stopped && (
+              <PracticePause
+                pause={hand.practice.pause}
+                disabled={busy || playback.playing}
+                resume={(operation) =>
+                  void run(async () => {
+                    const route = activeRoute.current;
+                    const next = await gameCall<HandView>(
+                      "game_practice_control",
+                      {
+                        handId: hand.id,
+                        handRevision: hand.revision,
+                        operation,
+                      },
+                    );
+                    if (mounted.current && activeRoute.current === route) {
+                      setRaise("");
+                      setConfirmStop(undefined);
+                      updateHand(next);
+                    }
+                  })
+                }
+              />
+            )}
             {hand?.solverPause && !hand.stopped && (
               <div className={s.finished}>
                 <span>{solverPauseDescription(hand.solverPause, locale)}</span>
@@ -963,6 +1002,14 @@ export function PlayPage() {
                     >
                       {practiceUi("同步当前手牌")}
                     </button>
+                  )}
+                  {raiseAction && hand.practice?.sizesCbb && (
+                    <StudySizes
+                      sizes={hand.practice.sizesCbb}
+                      raise={raise}
+                      disabled={!canAct}
+                      choose={setRaise}
+                    />
                   )}
                   <div className={s.actions} inert={needsSync}>
                     {hand.legal

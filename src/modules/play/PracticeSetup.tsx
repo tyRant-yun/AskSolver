@@ -13,7 +13,12 @@ import {
   type RangeEntry,
 } from "./practice-draft";
 import type { HandView } from "./domain";
-import type { PracticeOpponent } from "./practice";
+import type {
+  PracticeOpponent,
+  PracticeStudyPreview,
+  PracticeSource,
+} from "./practice";
+import { PracticeStudyPicker } from "./PracticeStudyPicker";
 import s from "./PracticeSpot.module.css";
 
 export function opponentLabel(opponent: PracticeOpponent, en: boolean) {
@@ -38,7 +43,8 @@ export function PracticeSetup({
   const dialog = useRef<HTMLDialogElement>(null),
     lock = useRef(false),
     reader = useRef(0);
-  const [mode, setMode] = useState<"ranges" | "snapshot">("ranges");
+  const [mode, setMode] = useState<"ranges" | "snapshot" | "study">("ranges");
+  const [study, setStudy] = useState<PracticeStudyPreview>();
   const [draft, setDraft] = useState<PracticeDraft>(example);
   const [hero, setHero] = useState("0"),
     [combo, setCombo] = useState(""),
@@ -57,6 +63,7 @@ export function PracticeSetup({
   }, []);
   const preview = useMemo(() => {
     try {
+      if (mode === "study") return { data: undefined, issue: "" };
       return { data: preparePractice(draft, mode), issue: "" };
     } catch (cause) {
       return {
@@ -67,10 +74,22 @@ export function PracticeSetup({
   }, [draft, mode]);
   const { data } = preview;
   const fixed = combo.trim().replace(/\s/g, "");
-  const reason = !data
-    ? en
-      ? "Check the board, amounts and both ranges or load a two-seat snapshot."
-      : preview.issue
+  const selected: PracticeSource | undefined =
+    mode === "study"
+      ? study?.root.study
+        ? { kind: "study", studyId: study.root.study.studyId }
+        : undefined
+      : data?.source;
+  const allowed =
+    mode === "study"
+      ? study?.root.ranges[Number(hero)]
+      : data?.rows[Number(hero)]?.weights;
+  const reason = !selected
+    ? mode === "study"
+      ? t("请选择已核对的研究", "Choose a verified study.")
+      : en
+        ? "Check the board, amounts and both ranges or load a two-seat snapshot."
+        : preview.issue
     : fixed &&
         (!/^(?:[2-9TJQKA][cdhs]){2}$/.test(fixed) ||
           fixed.slice(0, 2) === fixed.slice(2) ||
@@ -80,8 +99,8 @@ export function PracticeSetup({
           "Fix your seat and enter two distinct cards.",
         )
       : fixed &&
-          !data.rows[Number(hero)].weights[fixed] &&
-          !data.rows[Number(hero)].weights[fixed.slice(2) + fixed.slice(0, 2)]
+          !allowed?.[fixed] &&
+          !allowed?.[fixed.slice(2) + fixed.slice(0, 2)]
         ? t(
             "固定底牌不在本席有效范围内",
             "Your hand is outside the live range.",
@@ -95,6 +114,7 @@ export function PracticeSetup({
     reader.current++;
     setReading(false);
     setError("");
+    if (next !== mode) setStudy(undefined);
     setMode(next);
   }
   function changeRange(side: 0 | 1, change: Partial<RangeEntry>) {
@@ -124,15 +144,15 @@ export function PracticeSetup({
     }
   }
   async function start() {
-    if (!data || reason || lock.current || reading) return;
+    if (!selected || reason || lock.current || reading) return;
     lock.current = true;
     setBusy(true);
     setError("");
     try {
       const result = await gameCall<HandView>("game_practice_start", {
-        source: data.source,
+        source: selected,
         hero: hero === "random" ? hero : Number(hero),
-        opponent: style,
+        opponent: mode === "study" ? "policy" : style,
         ...(fixed ? { heroCombo: fixed } : {}),
         ...(seed.trim() ? { seed: seed.trim() } : {}),
       });
@@ -196,6 +216,14 @@ export function PracticeSetup({
             >
               {t("双席快照", "Range snapshot")}
             </button>
+            <button
+              type="button"
+              disabled={busy}
+              aria-pressed={mode === "study"}
+              onClick={() => switchMode("study")}
+            >
+              {t("已有研究", "Saved study")}
+            </button>
           </div>
         </header>
         <fieldset disabled={busy} className={s.body}>
@@ -241,192 +269,212 @@ export function PracticeSetup({
             </label>
             <label>
               {t("练习对手", "Opponent")}
-              <select value={style} onChange={(e) => setStyle(e.target.value)}>
-                {(["balanced", "tight", "aggressive"] as const).map((k) => (
-                  <option key={k} value={k}>
-                    {opponentLabel(k, en)}
-                  </option>
-                ))}
-              </select>
+              {mode === "study" ? (
+                <select disabled>
+                  <option>{opponentLabel("policy", en)}</option>
+                </select>
+              ) : (
+                <select
+                  value={style}
+                  onChange={(e) => setStyle(e.target.value)}
+                >
+                  {(["balanced", "tight", "aggressive"] as const).map((k) => (
+                    <option key={k} value={k}>
+                      {opponentLabel(k, en)}
+                    </option>
+                  ))}
+                </select>
+              )}
             </label>
           </section>
-          <div className={s.board}>
-            <label>
-              {t("起始公共牌", "Starting board")}
-              <input
-                placeholder="Jh 9d 2d"
-                value={draft.board}
-                onChange={(e) => update({ board: e.target.value })}
-                maxLength={30}
-              />
-            </label>
-            <div>
-              {data && (
-                <>
-                  <b>{practiceStreet(data.board.length - 2)}</b>
-                  <Board cards={data.board} small />
-                </>
-              )}
-            </div>
-            <small>
-              {t(
-                "3 张从翻牌开始，4 张从转牌开始，5 张从河牌开始。",
-                "Enter 3, 4 or 5 cards to start on the flop, turn or river.",
-              )}
-            </small>
-          </div>
-          {mode === "ranges" ? (
+          {mode === "study" ? (
+            <PracticeStudyPicker en={en} value={study} onChange={setStudy} />
+          ) : (
             <>
-              <div className={s.money}>
+              <div className={s.board}>
                 <label>
-                  {t("起始底池 bb", "Pot bb")}
+                  {t("起始公共牌", "Starting board")}
                   <input
-                    inputMode="decimal"
-                    value={draft.pot}
-                    onChange={(e) => update({ pot: e.target.value })}
+                    placeholder="Jh 9d 2d"
+                    value={draft.board}
+                    onChange={(e) => update({ board: e.target.value })}
+                    maxLength={30}
                   />
                 </label>
-                {([0, 1] as const).map((i) => (
-                  <label key={i}>
-                    {i === 0 ? "OOP" : "IP"} {t("后手 bb", "stack bb")}
-                    <input
-                      inputMode="decimal"
-                      value={draft.stacks[i]}
-                      onChange={(e) =>
-                        update({
-                          stacks: i
-                            ? [draft.stacks[0], e.target.value]
-                            : [e.target.value, draft.stacks[1]],
-                        })
-                      }
-                    />
-                  </label>
-                ))}
+                <div>
+                  {data && (
+                    <>
+                      <b>{practiceStreet(data.board.length - 2)}</b>
+                      <Board cards={data.board} small />
+                    </>
+                  )}
+                </div>
+                <small>
+                  {t(
+                    "3 张从翻牌开始，4 张从转牌开始，5 张从河牌开始。",
+                    "Enter 3, 4 or 5 cards to start on the flop, turn or river.",
+                  )}
+                </small>
               </div>
-              <div className={s.ranges}>
-                {([0, 1] as const).map((i) => {
-                  const position = i === 0 ? "OOP" : "IP",
-                    entry = draft.ranges[i];
-                  return (
-                    <section key={i}>
-                      <div>
-                        <b>
-                          {position} {t("范围", "range")}
-                        </b>
-                        <select
-                          aria-label={position + t(" 权重单位", " weight unit")}
-                          value={entry.unit}
+              {mode === "ranges" ? (
+                <>
+                  <div className={s.money}>
+                    <label>
+                      {t("起始底池 bb", "Pot bb")}
+                      <input
+                        inputMode="decimal"
+                        value={draft.pot}
+                        onChange={(e) => update({ pot: e.target.value })}
+                      />
+                    </label>
+                    {([0, 1] as const).map((i) => (
+                      <label key={i}>
+                        {i === 0 ? "OOP" : "IP"} {t("后手 bb", "stack bb")}
+                        <input
+                          inputMode="decimal"
+                          value={draft.stacks[i]}
                           onChange={(e) =>
-                            changeRange(i, {
-                              unit:
-                                e.target.value === "percent"
-                                  ? "percent"
-                                  : "fraction",
+                            update({
+                              stacks: i
+                                ? [draft.stacks[0], e.target.value]
+                                : [e.target.value, draft.stacks[1]],
                             })
                           }
-                        >
-                          <option value="percent">0–100%</option>
-                          <option value="fraction">0–1</option>
-                        </select>
-                      </div>
-                      <textarea
-                        aria-label={position + t(" 范围", " range")}
-                        spellCheck={false}
-                        maxLength={65536}
-                        value={entry.text}
-                        onChange={(e) =>
-                          changeRange(i, { text: e.target.value })
-                        }
-                      />
-                      <small>{summary(i)}</small>
-                      <RangeStudioImport
-                        label={position}
-                        board={data?.board ?? []}
-                        onApply={(weights) =>
-                          changeRange(i, draftFromWeights(weights))
-                        }
-                      />
-                    </section>
-                  );
-                })}
-              </div>
-              <small>
-                {t(
-                  "合成示例可直接修改。支持 AA、AKs:37.125、AcAd:50，未写权重的组合按满权重处理。",
-                  "Edit the synthetic example. Use AA, AKs:37.125 or AcAd:50. Omitted weights are full.",
-                )}
-              </small>
-            </>
-          ) : (
-            <section className={s.pair}>
-              <label>
-                {t(
-                  "Range Studio 双席快照 v1",
-                  "Range Studio two-seat snapshot v1",
-                )}
-                <input
-                  type="file"
-                  accept=".json,application/json"
-                  onChange={(e) => {
-                    const file = e.target.files?.[0];
-                    e.target.value = "";
-                    if (file) void loadPair(file);
-                  }}
-                />
-              </label>
-              {data?.details && (
-                <>
-                  <strong>
-                    {data.details.source.label} · {data.details.table} ·{" "}
-                    {data.details.line.toUpperCase()}
-                  </strong>
-                  <span>
-                    {t("底池", "Pot")} {data.details.potCbb / 100} bb ·{" "}
-                    {t("后手", "Stack")} {data.details.stackCbb / 100} bb
-                  </span>
-                  <span>
-                    {data.details.seats.oop} (OOP) · {summary(0)}
-                  </span>
-                  <span>
-                    {data.details.seats.ip} (IP) · {summary(1)}
-                  </span>
+                        />
+                      </label>
+                    ))}
+                  </div>
+                  <div className={s.ranges}>
+                    {([0, 1] as const).map((i) => {
+                      const position = i === 0 ? "OOP" : "IP",
+                        entry = draft.ranges[i];
+                      return (
+                        <section key={i}>
+                          <div>
+                            <b>
+                              {position} {t("范围", "range")}
+                            </b>
+                            <select
+                              aria-label={
+                                position + t(" 权重单位", " weight unit")
+                              }
+                              value={entry.unit}
+                              onChange={(e) =>
+                                changeRange(i, {
+                                  unit:
+                                    e.target.value === "percent"
+                                      ? "percent"
+                                      : "fraction",
+                                })
+                              }
+                            >
+                              <option value="percent">0–100%</option>
+                              <option value="fraction">0–1</option>
+                            </select>
+                          </div>
+                          <textarea
+                            aria-label={position + t(" 范围", " range")}
+                            spellCheck={false}
+                            maxLength={65536}
+                            value={entry.text}
+                            onChange={(e) =>
+                              changeRange(i, { text: e.target.value })
+                            }
+                          />
+                          <small>{summary(i)}</small>
+                          <RangeStudioImport
+                            label={position}
+                            board={data?.board ?? []}
+                            onApply={(weights) =>
+                              changeRange(i, draftFromWeights(weights))
+                            }
+                          />
+                        </section>
+                      );
+                    })}
+                  </div>
+                  <small>
+                    {t(
+                      "合成示例可直接修改。支持 AA、AKs:37.125、AcAd:50，未写权重的组合按满权重处理。",
+                      "Edit the synthetic example. Use AA, AKs:37.125 or AcAd:50. Omitted weights are full.",
+                    )}
+                  </small>
                 </>
+              ) : (
+                <section className={s.pair}>
+                  <label>
+                    {t(
+                      "Range Studio 双席快照 v1",
+                      "Range Studio two-seat snapshot v1",
+                    )}
+                    <input
+                      type="file"
+                      accept=".json,application/json"
+                      onChange={(e) => {
+                        const file = e.target.files?.[0];
+                        e.target.value = "";
+                        if (file) void loadPair(file);
+                      }}
+                    />
+                  </label>
+                  {data?.details && (
+                    <>
+                      <strong>
+                        {data.details.source.label} · {data.details.table} ·{" "}
+                        {data.details.line.toUpperCase()}
+                      </strong>
+                      <span>
+                        {t("底池", "Pot")} {data.details.potCbb / 100} bb ·{" "}
+                        {t("后手", "Stack")} {data.details.stackCbb / 100} bb
+                      </span>
+                      <span>
+                        {data.details.seats.oop} (OOP) · {summary(0)}
+                      </span>
+                      <span>
+                        {data.details.seats.ip} (IP) · {summary(1)}
+                      </span>
+                    </>
+                  )}
+                </section>
               )}
-            </section>
+              <details className={s.sizing}>
+                <summary>
+                  {t("对手下注比例", "Bot bet sizes")} ·{" "}
+                  {draft.sizes.join("% / ")}%
+                </summary>
+                <div className={s.money}>
+                  {([0, 1, 2] as const).map((i) => (
+                    <label key={i}>
+                      {practiceStreet(i + 1)} %
+                      <input
+                        inputMode="decimal"
+                        value={draft.sizes[i]}
+                        onChange={(e) => {
+                          const sizes: PracticeDraft["sizes"] = [
+                            ...draft.sizes,
+                          ];
+                          sizes[i] = e.target.value;
+                          update({ sizes });
+                        }}
+                      />
+                    </label>
+                  ))}
+                </div>
+                <small>
+                  {t(
+                    "可选 10–200%。面对下注时，在跟注后底池上计算，受规则与有效筹码限制。",
+                    "10–200% of pot after calling, bounded by legal and effective sizes.",
+                  )}
+                </small>
+              </details>
+              <p className={s.note}>
+                {t(
+                  "对手用当前公牌、价格和起始范围估算权益，不反推你的底牌。风格练习不计 EV 错误。起始底池由两席均摊，奇数筹码多计给 IP。",
+                  "Opponents estimate equity against starting ranges with current blockers and prices. Style play is ungraded. The opening pot is split for accounting, with the odd chip charged to IP.",
+                )}
+              </p>
+            </>
           )}
-          <details className={s.sizing}>
-            <summary>
-              {t("对手下注比例", "Bot bet sizes")} · {draft.sizes.join("% / ")}%
-            </summary>
-            <div className={s.money}>
-              {([0, 1, 2] as const).map((i) => (
-                <label key={i}>
-                  {practiceStreet(i + 1)} %
-                  <input
-                    inputMode="decimal"
-                    value={draft.sizes[i]}
-                    onChange={(e) => {
-                      const sizes: PracticeDraft["sizes"] = [...draft.sizes];
-                      sizes[i] = e.target.value;
-                      update({ sizes });
-                    }}
-                  />
-                </label>
-              ))}
-            </div>
-            <small>
-              {t(
-                "可选 10–200%。面对下注时，在跟注后底池上计算，受规则与有效筹码限制。",
-                "10–200% of pot after calling, bounded by legal and effective sizes.",
-              )}
-            </small>
-          </details>
-          <p className={s.note}>
-            {t(
-              "对手用当前公牌、价格和起始范围估算权益，不反推你的底牌。风格练习不计 EV 错误。起始底池由两席均摊，奇数筹码多计给 IP。",
-              "Opponents estimate equity against starting ranges with current blockers and prices. Style play is ungraded. The opening pot is split for accounting, with the odd chip charged to IP.",
-            )}
-          </p>
         </fieldset>
         <footer className={s.bottom}>
           <div role="status" data-error={!!error || !!reason}>
@@ -447,7 +495,7 @@ export function PracticeSetup({
           <button
             type="button"
             className={s.primary}
-            disabled={busy || reading || !!reason || !data}
+            disabled={busy || reading || !!reason || !selected}
             onClick={() => void start()}
           >
             {t("开始对局", "Deal hand")}
