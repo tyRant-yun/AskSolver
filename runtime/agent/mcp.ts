@@ -12,7 +12,7 @@ export async function serveResearch() {
     { capabilities: { tools: {} } },
   );
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: researchTools().map((tool) => ({
+    tools: (await researchTools()).map((tool) => ({
       ...tool,
       name: tool.name.replace(".", "_"),
     })),

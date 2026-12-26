@@ -182,6 +182,7 @@ export function researchService(
       case "view.show": {
         const q = parse(tool);
         const owner = local ? "" : viewer.current();
+        const sameGrant = access.capture();
         let { observation: n } = await read.inspect(q.studyId, q.path);
         const study = "study-" + q.studyId;
         let selected: { seat?: 0 | 1; combo?: string } = {};
@@ -292,6 +293,9 @@ export function researchService(
           comparison: diff,
           ...(proofTarget?{proofTarget}:{}),
         };
+        // The same presentation window can rejoin after a revoke and regrant.
+        if (!local && !sameGrant())
+          throw problem("INFORMATION_RESTRICTED", "演示授权已更改");
         const shown = local
           ? await local.show(target, q.path)
           : await viewer.show(owner, target);

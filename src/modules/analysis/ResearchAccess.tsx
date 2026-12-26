@@ -9,6 +9,7 @@ import "./research-access.css";
 
 type Grant = {
   scope: "read" | "compute" | "off";
+  readOnly?: true;
   command: string;
   args: string[];
 };
@@ -72,7 +73,9 @@ export function ResearchAccess() {
               )}
             </p>
             <div role="group" aria-label={aiUi("研究访问权限")}>
-              {(["off", "read", "compute"] as const).map((scope) => (
+              {(["off", "read", "compute"] as const).filter(
+                (scope) => scope !== "compute" || (grant && !grant.readOnly),
+              ).map((scope) => (
                 <button
                   key={scope}
                   type="button"

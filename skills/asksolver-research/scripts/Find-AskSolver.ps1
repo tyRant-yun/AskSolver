@@ -7,37 +7,31 @@ function Test-AskSolverHome([string]$Directory) {
     for ($dir = $folder; $dir; $dir = $dir.Parent) {
         if ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint) { return $false }
     }
-    foreach ($name in 'research.cjs', 'node.exe') {
+    foreach ($name in 'AskSolver.exe', 'research.cjs', 'node.exe', 'runtime.mjs') {
         $file = Get-Item -LiteralPath (Join-Path $folder.FullName $name) -Force -ErrorAction SilentlyContinue
         if (!$file -or $file.PSIsContainer -or ($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
             return $false
         }
     }
-    # An existing outer launcher may start the signed payload through its legacy name.
-    foreach ($name in 'AskSolver-Workbench.exe', 'Riverline-CPU-Workbench.exe') {
-        $file = Get-Item -LiteralPath (Join-Path $folder.FullName $name) -Force -ErrorAction SilentlyContinue
-        if ($file -and !$file.PSIsContainer -and !($file.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
-            return $true
-        }
-    }
-    return $false
-}
-$configuredHome = $env:ASKSOLVER_HOME
-if ($null -eq $configuredHome) { $configuredHome = $env:RIVERLINE_HOME }
-if ($configuredHome) {
-    if (!(Test-AskSolverHome $configuredHome)) { throw 'Check ASKSOLVER_HOME.' }
-    return (Get-Item -LiteralPath $configuredHome -Force).FullName
+    return $true
 }
 
-# Only discover workbenches in the current release channel.
-# UpdateBootstrap.Prepare uses the first 24 hex digits of the verified payload hash.
-$versions = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AskSolver\PolicyV1\versions'
-$running = @(Get-Process -Name AskSolver-Workbench,Riverline-CPU-Workbench -ErrorAction SilentlyContinue |
+# Return only the checked product root. Never execute files from discovery.
+if ($env:ASKSOLVER_HOME) {
+    if (!(Test-AskSolverHome $env:ASKSOLVER_HOME)) { throw 'Check ASKSOLVER_HOME.' }
+    return (Get-Item -LiteralPath $env:ASKSOLVER_HOME -Force).FullName
+}
+
+# The launcher lives in DesktopV1. Only the running, versioned app has the CLI.
+$versions = Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AskSolver\DesktopV1\versions'
+$running = @(Get-Process -Name AskSolver -ErrorAction SilentlyContinue |
     Where-Object { $_.Path } | ForEach-Object { [IO.Path]::GetDirectoryName($_.Path) } |
     Where-Object {
-        [IO.Path]::GetDirectoryName($_) -eq $versions -and
-        [IO.Path]::GetFileName($_) -match '^[a-f0-9]{24}$' -and (Test-AskSolverHome $_)
+        $version = [IO.Path]::GetDirectoryName($_)
+        [IO.Path]::GetFileName($_) -eq 'app' -and
+        [IO.Path]::GetDirectoryName($version) -eq $versions -and
+        [IO.Path]::GetFileName($version) -match '^[a-f0-9]{64}$' -and
+        (Test-AskSolverHome $_)
     } | Sort-Object -Unique)
-if ($running.Count -gt 1) { throw 'Multiple desktops. Set ASKSOLVER_HOME to the intended installation.' }
 if ($running.Count -eq 1) { return $running[0] }
-throw 'Start the verified AskSolver desktop or set ASKSOLVER_HOME to a trusted installation.'
+throw 'Start one verified AskSolver desktop or set ASKSOLVER_HOME to its verified app directory.'
