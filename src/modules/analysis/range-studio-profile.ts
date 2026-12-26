@@ -3,6 +3,7 @@ import {
   handByCombo,
   type RangeWeights,
 } from "../study/domain.ts";
+import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings.ts";
 import { orderedHandClasses, weightedCombos } from "./range-builder-model.ts";
 import {
   capacity,
@@ -13,7 +14,7 @@ import {
 } from "./studio-line.ts";
 import { transfer, type Pair, type StudioData } from "./studio-session.ts";
 
-export const profileVersion = "range-profile-demo/1";
+export const profileVersion = "range-profile-demo/2";
 export type ProfileShape = "linear" | "polar" | "condensed";
 export type TargetBasis = "deck" | "parent";
 export type HandActivation = { onset: number; width: number };
@@ -91,24 +92,25 @@ function checked(p: HandActivation): HandActivation {
 }
 export function profileEntries(
   shape: ProfileShape,
-  context: ProfileContext,
+  context: ProfileContext | undefined,
   overrides: ProfileOverrides = {},
 ): Entry[] {
-  const earlier = position(context.pair?.[0]);
-  const responder = context.pair?.[1] ?? "BB";
-  const stack = finite(context.sizes.stack, 100);
-  const open = finite(context.sizes.open, 2.5);
-  const three = finite(context.sizes.three, 10);
-  const four = finite(context.sizes.four, 24);
+  // With no history, use only the base hand curves. No position or sizing adjustments.
+  const earlier = position(context?.pair?.[0]);
+  const responder = context?.pair?.[1];
+  const stack = finite(context?.sizes.stack ?? "", 100);
+  const open = finite(context?.sizes.open ?? "", 2.5);
+  const three = finite(context?.sizes.three ?? "", 10);
+  const four = finite(context?.sizes.four ?? "", 24);
   const pressure =
-    context.slot === "three" || context.slot === "call"
+    !context ? 1 : context.slot === "three" || context.slot === "call"
       ? open / 2.5
       : context.slot === "four" || context.slot === "defend"
         ? three / open / 4
         : context.slot === "last"
           ? four / three / 2.4
           : 1;
-  const early = context.pair ? (4 - earlier) / 4 : 0;
+  const early = context?.pair ? (4 - earlier) / 4 : 0;
   const tight = clamp((pressure - 1) * 1.4 + early * 1.2, -0.6, 2);
   return orderedHandClasses.map((hand) => {
     const i = rank.get(hand.label)!;
@@ -131,7 +133,7 @@ export function profileEntries(
       // must be raised: sibling actions reserve the actual allocated value.
       const held = condensedPremium[hand.label];
       onset = held
-        ? held.onset + (responder === "BB" ? 0 : 2) + tight
+        ? held.onset + (responder && responder !== "BB" ? 2 : 0) + tight
         : Math.max(0, onset - 1.8);
       width = held?.width ?? width * 0.9;
     } else if (hand.label !== "AA" && i >= 9) {
@@ -161,7 +163,7 @@ export function basisMass(basis: TargetBasis, parentMass: number) {
 }
 export function profileAllocation(input: {
   shape: ProfileShape;
-  context: ProfileContext;
+  context: ProfileContext | undefined;
   overrides?: ProfileOverrides;
   capacity: RangeWeights;
   parentMass: number;
@@ -237,6 +239,69 @@ export function profileAllocation(input: {
   if (Math.abs(achieved - target) > 1e-8) throw Error("profile-mass-invariant");
   return { weights, target, achieved, maximum };
 }
+export type AutomaticTarget = {
+  shape: ProfileShape;
+  basis: TargetBasis;
+  percent: number;
+  overrides?: ProfileOverrides;
+};
+
+/** Both nominations see the same physical parent. Fill the overlap once,
+ * using the existing linear continuation prior, then split that fixed mass.
+ * The split is conditional on continuing, never on the opposing seat. */
+export function automaticDecision(
+  parent: RangeWeights,
+  context: ProfileContext,
+  targets: { call: AutomaticTarget; raise: AutomaticTarget },
+  preferences: StudioProfilePreferences = {},
+): ReactionSplit {
+  const slots = reactionSlots(context.slot);
+  if (!slots) throw Error("reaction-node-unsupported");
+  const parentMass = weightedCombos(parent);
+  const nominate = (branch: "call" | "raise") => {
+    return profileAllocation({
+      ...targets[branch], capacity: parent, parentMass,
+      context: { ...context, slot: slots[branch] },
+    });
+  };
+  const call = nominate("call");
+  const raise = nominate("raise");
+  const total = call.target + raise.target;
+  if (total > parentMass + 1e-9) throw Error("profile-target-capacity");
+  const source: RangeWeights = {}, free: RangeWeights = {};
+  let overlap = 0;
+  for (const [combo, cap] of Object.entries(parent)) {
+    const want = (call.weights[combo] ?? 0) + (raise.weights[combo] ?? 0);
+    if (want > 0) source[combo] = Math.min(want, cap);
+    if (want < cap) free[combo] = cap - want;
+    if (want > cap) overlap += (want - cap) / 10000;
+  }
+  // Pure or already compatible requests need no redistribution.
+  if (!overlap) return {
+    source, call: call.weights, raise: raise.weights, sourceMass: total,
+    callMass: call.achieved, raiseMass: raise.achieved,
+    maximumRaise: total, target: raise.target,
+  };
+  const fill = profileAllocation({
+    shape: "linear", context: { ...context, slot: slots.call },
+    capacity: free, parentMass, basis: "parent", percent: 100 * overlap / parentMass,
+  });
+  for (const [combo, weight] of Object.entries(fill.weights))
+    source[combo] = Math.min(parent[combo], (source[combo] ?? 0) + weight);
+  const split = allocateStudioReaction({
+    source, context: { ...context, slot: slots.call },
+    shape: targets.raise.shape === "polar" ? "polar" : "linear",
+    basis: "source", percent: 100 * raise.target / total,
+    premiumSlowplayPct: preferences.premiumSlowplay ?? defaultSlowplayPct,
+    reactionOverrides: preferences.reactionOverrides,
+    individualSlowplay: preferences.individualSlowplay,
+  });
+  if (Math.abs(split.callMass - call.target) > 1e-8 ||
+      Math.abs(split.raiseMass - raise.target) > 1e-8)
+    throw Error("profile-mass-invariant");
+  return split;
+}
+
 export function emptyLine(): Ranges {
   return { open: {}, call: {}, three: {}, defend: {}, four: {}, last: {} };
 }
@@ -265,25 +330,24 @@ export function profileExample(
   const defendPct = clamp(37 - (threeRatio - 4) * 6, 15, 55);
   const fourPct = clamp(14 - (threeRatio - 4) * 2, 9, 20);
   const lastPct = clamp(32 - (fourRatio - 2.4) * 8, 16, 48);
-  for (const [slot, shape, percent, basis] of [
-    ["open", "linear", openPct, "deck"],
-    ["three", "polar", threePct, "deck"],
-    ["call", "condensed", callPct, "deck"],
-    ["four", "polar", fourPct, "parent"],
-    ["defend", "condensed", defendPct, "parent"],
-    ["last", "condensed", lastPct, "parent"],
+  r.open = profileAllocation({
+    shape: "linear", context: { pair, sizes, slot: "open" }, capacity: capacity(r, "open"),
+    parentMass: 1326, basis: "deck", percent: openPct,
+  }).weights;
+  for (const [slot, call, raise, basis] of [
+    ["call", callPct, threePct, "deck"],
+    ["defend", defendPct, fourPct, "parent"],
   ] as const) {
-    const parent = capacity(r, slot, true);
-    const allocation = profileAllocation({
-      shape,
-      context: { pair, sizes, slot },
-      capacity: capacity(r, slot),
-      parentMass: weightedCombos(parent),
-      percent,
-      basis,
+    const split = automaticDecision(capacity(r, slot, true), { pair, sizes, slot }, {
+      call: { shape: "condensed", basis, percent: call },
+      raise: { shape: "polar", basis, percent: raise },
     });
-    r = editSlot(r, slot, allocation.weights);
+    r = commitReactionSplit(r, slot, split, false);
   }
+  r.last = profileAllocation({
+    shape: "condensed", context: { pair, sizes, slot: "last" }, capacity: r.three,
+    parentMass: weightedCombos(r.three), basis: "parent", percent: lastPct,
+  }).weights;
   r = validateRanges(r);
   for (const end of ["call", "defend", "last"] as const)
     transfer({ pair, sizes, ranges: r, anchors: {}, slot: "open" }, end);
@@ -320,8 +384,9 @@ export function editConditional(
   if (slot === "open") propagate("open", ["defend", "four"]);
   if (slot === "three" || (slot === "call" && redistribute))
     propagate("three", ["last"]);
-  // Existing validateRanges fails closed even on rounding disagreement.
-  return validateRanges(next);
+  // Keep unchanged branch identities for the editor's automatic targets.
+  validateRanges(next);
+  return next;
 }
 
 export type ReactionShape = "linear" | "polar";
@@ -543,5 +608,7 @@ export function commitReactionSplit(
       if (weight > 0) next.last[c] = weight;
     }
   }
-  return validateRanges(next);
+  // Keep unrelated branches intact after validating the entire updated line.
+  validateRanges(next);
+  return next;
 }

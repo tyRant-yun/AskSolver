@@ -1,9 +1,56 @@
 import { test, expect } from "@playwright/test";
-import { blankStudio,pairKey,parseStudio } from "../../src/modules/analysis/studio-session";
+import { blankStudio,lastPairKey,pairKey,parseStudio } from "../../src/modules/analysis/studio-session";
 import { handClasses, allCombos, type RangeWeights } from "../../src/modules/study/domain";
 import { capacity } from "../../src/modules/analysis/studio-line";
 import { profileAllocation } from "../../src/modules/analysis/range-studio-profile";
 import { allocateStudioReaction, profilePreferences } from "../../src/modules/analysis/studio-profile-settings";
+
+test("automatic call and 3-bet are order independent until manual confirmation", async ({ page }) => {
+  const data = blankStudio(["BTN", "BB"]);
+  data.sizes = { stack: "100", open: "2.5", three: "10", four: "24" };
+  const key = pairKey(data.pair);
+  await page.addInitScript(({ key, data, lastPairKey }) => {
+    localStorage.setItem(key, JSON.stringify(data));
+    localStorage.setItem(lastPairKey, JSON.stringify(data.pair));
+  }, { key, data, lastPairKey });
+  await page.goto("/solver/real/range-studio");
+  await page.locator(".product-language-select").selectOption("zh-CN");
+  const stored = async () => parseStudio(await page.evaluate(k => localStorage.getItem(k)!, key)).ranges;
+  const action = async (slot: "call" | "three", linked = false) => {
+    const call = slot === "call";
+    await page.getByRole("complementary").getByRole("button", {
+      name: call ? /^BB 跟注 .*面对开池/ : /^BB 3-bet/,
+    }).click();
+    const click = (name: string | RegExp) => page.getByRole("button", { name, exact: true }).click();
+    await click("生成范围");
+    await click(call ? "凝聚防守" : "极化");
+    await page.getByRole("spinbutton", { name: /目标覆盖率/ }).fill(call ? "34" : "9.6");
+    await click(linked ? "应用跟注与反击" : /^应用到 BB/);
+    await expect.poll(async () => Object.keys((await stored())[slot]).length).toBeGreaterThan(0);
+  };
+  await action("call");
+  await action("three", true);
+  const forward = await stored();
+  for (const h of handClasses.filter(h => ["AA", "AKs", "KQs", "A5s"].includes(h.label))) {
+    for (const c of h.combos) {
+      expect(forward.call[c]).toBeGreaterThan(0);
+      expect(forward.three[c]).toBeGreaterThan(0);
+    }
+  }
+  await page.reload();
+  await action("three");
+  await action("call", true);
+  expect(await stored()).toEqual(forward);
+
+  // Even a stroke that confirms the existing 100% value protects this range.
+  await page.reload();
+  await action("call");
+  const manual = (await stored()).call;
+  await page.getByLabel("拖动批量赋权").check();
+  await page.locator("[data-range-cell]").first().click();
+  await action("three");
+  expect((await stored()).call).toEqual(manual);
+});
 
 const maxError=(a:RangeWeights,b:RangeWeights)=>Math.max(...allCombos.map(c=>Math.abs((a[c]??0)-(b[c]??0))));
 for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",1000,760]] as const){

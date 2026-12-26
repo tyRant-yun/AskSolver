@@ -18,7 +18,8 @@ import {
   generateRange,
   weightedCombos,
 } from "./range-builder-model";
-import { defaultSlowplayPct, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
+import { prepareTuning } from "./studio-adjustment";
+import { profileAllocation, defaultSlowplayPct, type ProfileContext, type ReactionSplit } from "./range-studio-profile";
 import s from "./RangeInput.module.css";
 import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings";
 import type { ProfileShape, ReactionShape } from "./range-studio-profile";
@@ -26,8 +27,17 @@ type ProfileMode = ProfileShape | `reaction:${ReactionShape}`;
 const modeOf = (s:GeneratorSettings):ProfileMode|undefined => s.shape==="reaction" ? `reaction:${s.reactionShape??"polar"}` : s.shape==="linear"||s.shape==="polar"||s.shape==="condensed" ? s.shape : undefined;
 const preferencesOf = (s:GeneratorSettings):StudioProfilePreferences => s.shape==="reaction" ? {reactionOverrides:s.reactionOverrides,premiumSlowplay:s.premiumSlowplay,individualSlowplay:s.individualSlowplay} : {overrides:s.overrides};
 const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
-type RangePreview = { next?: RangeWeights; issue: string; reaction?: ReactionSplit };
+type RangePreview = {
+  next?: RangeWeights;
+  issue: string;
+  reaction?: ReactionSplit;
+  linked?: ReactionSplit;
+  applyGenerated?: () => boolean;
+};
 
+// A standalone seat has no known parent decision, price or opposing action.
+// Generate over the whole deck. Board blockers are shown separately as live mass.
+const deck = Object.fromEntries(allCombos.map(combo => [combo, 10000]));
 
 export function RangeInput({
   label,
@@ -52,10 +62,11 @@ export function RangeInput({
   raw?: { value: string; onChange: (value: string) => void };
   studio?: {
     onPreviewChange: (on: boolean) => void;
+    confirmUnchanged: () => void;
     undo?: () => void;
     redo?: () => void;
     constrain: (value: RangeWeights) => RangeWeights;
-    generate: (settings: GeneratorSettings) => RangeWeights;
+    generate: (settings: GeneratorSettings) => Pick<RangePreview, "next" | "linked" | "applyGenerated">;
     generatorHint: string;
     fitCount?: number;
     startFit?: boolean;
@@ -90,8 +101,17 @@ export function RangeInput({
   }, [reportPreview, generating]);
   const currentMass = useMemo(() => weightedCombos(weights), [weights]);
   const center = (currentMass / allCombos.length) * 100;
+  const [seatCurves, setSeatCurves] = useState<Partial<Record<ProfileMode, StudioProfilePreferences>>>({});
+  const profile = studio?.profile ?? {
+    context: undefined, parent: deck, capacity: deck, parentMass: allCombos.length,
+    readPreferences: (mode: ProfileMode) => seatCurves[mode] ?? {},
+    savePreferences: (mode: ProfileMode, preferences: StudioProfilePreferences) =>
+      setSeatCurves(previous => ({ ...previous, [mode]: preferences })),
+  };
+  const tune = useMemo(() => !studio && generating && currentMass > 0
+    ? prepareTuning(weights, deck) : undefined, [studio, generating, currentMass, weights]);
   function initialSettings(fit = false): GeneratorSettings {
-    if (studio && (fit || currentMass > 0))
+    if (fit || currentMass > 0)
       return {
         shape: fit ? "fit" : "tune",
         upper: String(center),
@@ -102,7 +122,7 @@ export function RangeInput({
   }
   function withPreferences(next:GeneratorSettings):GeneratorSettings {
     const mode=modeOf(next);
-    return mode&&studio?.profile?{...next,...studio.profile.readPreferences(mode)}:next;
+    return mode ? { ...next, ...profile.readPreferences(mode) } : next;
   }
   const [settings, setSettings] = useState<GeneratorSettings>(() =>
     initialSettings(studio?.startFit),
@@ -169,7 +189,11 @@ export function RangeInput({
     setCropSource(undefined);
     setMessage(notice);
     const updated = recordRange(history, next);
-    if (!error && updated === history) return;
+    if (!error && updated === history) {
+      // Repainting an automatic 100% hand at 100% is still a manual decision.
+      studio?.confirmUnchanged();
+      return;
+    }
     setHistory(updated);
     onChange(next);
   }
@@ -241,12 +265,24 @@ export function RangeInput({
         };
       }
       if (studio) {
-        const generated=studio.generate(settings);
-        return { next: settings.continuing&&studio.split ? generated : studio.constrain(generated), issue: "" };
+        const generated = studio.generate(settings);
+        const next = generated.next && !generated.linked && !(settings.continuing && studio.split)
+          ? studio.constrain(generated.next) : generated.next;
+        return { ...generated, next, issue: "" };
       }
-      if (shape === "fit" || shape === "tune" || shape === "condensed")
-        throw Error(setupLabel("仅翻前范围支持此模式"));
-      const next = generateRange(shape, Number(upper), weights, Number(lower));
+      if (shape === "fit") throw Error(setupLabel("仅翻前范围支持此模式"));
+      if (shape === "band")
+        return { next: generateRange(shape, Number(upper), weights, Number(lower)), issue: "" };
+      if (shape === "tune") {
+        if (!tune) throw Error(setupLabel("微调需要当前范围"));
+        return { next: tune(Number(upper)), issue: "" };
+      }
+      if (!Number.isFinite(Number(upper)) || Number(upper) > 100)
+        throw Error(tr("目标覆盖率须在 0–100% 内", "Coverage must be between 0 and 100%"));
+      const next = profileAllocation({
+        shape, context: undefined, overrides: settings.overrides, capacity: deck,
+        basis: "deck", parentMass: allCombos.length, percent: Number(upper),
+      }).weights;
       return { next, issue: "" };
     } catch (e) {
       return {
@@ -254,7 +290,7 @@ export function RangeInput({
         issue: e instanceof Error ? e.message : String(e),
       };
     }
-  }, [generating, settings, weights, studio, center, cropSource]);
+  }, [generating, settings, weights, studio, center, cropSource, tune]);
   function changeSettings(next: GeneratorSettings) {
     const wasCrop = settings.shape === "band" || settings.shape === "reaction";
     const willCrop = next.shape === "band" || next.shape === "reaction";
@@ -263,7 +299,7 @@ export function RangeInput({
       // not a reconstruction from the displayed rounded coverage.
       if (next.shape === "reaction") {
         const current = preview?.next === weights && !preview.issue && studio?.split;
-        const source = current ? studio!.split!.combined : preview?.next;
+        const source = current ? studio!.split!.combined : preview?.linked?.source ?? preview?.next;
         setCropSource({ weights: source, issue: preview?.issue, settings, fromPreview: !current });
         setSettings(withPreferences({ ...next, continuing: settings.continuing, reactionShape: settings.shape === "linear" ? "linear" : "polar" }));
         return;
@@ -294,7 +330,7 @@ export function RangeInput({
     }
     const nextMode=modeOf(next), currentMode=modeOf(settings);
     if(nextMode&&nextMode!==currentMode){setSettings(withPreferences({...next,overrides:undefined,reactionOverrides:undefined,individualSlowplay:undefined,premiumSlowplay:next.shape==="reaction"?defaultSlowplayPct:undefined}));return;}
-    if(nextMode&&studio?.profile&&JSON.stringify(preferencesOf(next))!==JSON.stringify(preferencesOf(settings)))studio.profile.savePreferences(nextMode,preferencesOf(next));
+    if(nextMode&&JSON.stringify(preferencesOf(next))!==JSON.stringify(preferencesOf(settings)))profile.savePreferences(nextMode,preferencesOf(next));
     setSettings(next);
   }
   function openCurrentReaction() {
@@ -443,9 +479,7 @@ export function RangeInput({
                   changeFocus(false);
                   if (!generating) {
                     setCropSource(undefined);
-                    if (studio) setSettings(initialSettings());
-                    else if (settings.shape === "band")
-                      setSettings({ ...settings, upper: "100", lower: "0" });
+                    setSettings(initialSettings());
                   }
                   setGenerating(true);
                   setMessage("");
@@ -568,7 +602,9 @@ export function RangeInput({
           </div>
           <div className={s.workspace}>
             <RangeBuilderMatrix
-              mix={generating || stroke ? undefined : studio?.mix}
+              mix={preview?.linked
+                ? { call: preview.linked.call, raise: preview.linked.raise, base: profile.parent }
+                : generating || stroke ? undefined : studio?.mix}
               label={preview?.reaction ? settings.reactionView === "raise" ? tr("反击预览","Reaction preview") : tr("跟注预览","Call preview") : label}
               weights={visible}
               blocked={blocked}
@@ -582,7 +618,8 @@ export function RangeInput({
             {generating ? (
               <GeneratorControls
                 studioHint={studio?.generatorHint}
-                profile={studio?.profile ? { ...studio.profile, selected: hand, preview: preview?.next } : undefined}
+                profile={{ ...profile, selected: hand, preview: preview?.next }}
+                linked={preview?.linked}
                 maximum={studio?.maximum}
                 originalCount={originalCount}
                 fitCount={studio?.fitCount}
@@ -618,8 +655,11 @@ export function RangeInput({
                     preview?.next &&
                     !preview.issue &&
                     summary?.effectiveCount
-                  )
-                    commit(preview.next, setupLabel("已应用 ") + seatSetupLabel(label, " 模拟范围"));
+                  ) {
+                    if (preview.applyGenerated) {
+                      if (preview.applyGenerated()) cancelPreview();
+                    } else commit(preview.next, setupLabel("已应用 ") + seatSetupLabel(label, " 模拟范围"));
+                  }
                 }}
                 onCancel={cancelPreview}
               />

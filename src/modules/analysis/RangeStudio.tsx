@@ -13,7 +13,7 @@ import type { StudyDraft } from "./study-templates";
 import { RangeInput } from "./RangeInput";
 import { amount } from "./RangeBuilderControls";
 import { generateRange, weightedCombos } from "./range-builder-model";
-import { basisMass, commitReactionSplit, continuingRange, editConditional, profileAllocation, profileExample, profileVersion, reactionSlots, type ReactionSplit } from "./range-studio-profile";
+import { automaticDecision, type AutomaticTarget, basisMass, commitReactionSplit, continuingRange, editConditional, profileAllocation, profileExample, profileVersion, reactionSlots, type ReactionSplit } from "./range-studio-profile";
 import {
   capacity,
   editSlot,
@@ -159,6 +159,10 @@ export function RangeStudio({
   const [rawAction, end] = slots[slot];
   const action = setupCatalogLabel(rawAction);
   const { pair } = data;
+  // Only a range generated here, still intact in this scenario, can be rebalanced.
+  // Manual edits, imports and reloaded drafts have no automatic target.
+  const [automatic] = useState(() => new WeakMap<RangeWeights, { scenario: string; target: AutomaticTarget }>());
+  const scenario = JSON.stringify([pair, sizes]);
   const names = positionNames(pair),
     seat = names[slot];
   const context = tableFor(pair, end);
@@ -268,14 +272,18 @@ export function RangeStudio({
   const onLine = path[slot];
   const upstream = useMemo(() => capacity(r, slot, true), [r, slot]);
   const splitSource = useMemo(() => continuingRange(r, slot), [r, slot]);
-  function applyReaction(split: ReactionSplit) {
+  function applyReaction(split: ReactionSplit, targets?: { call: AutomaticTarget; raise: AutomaticTarget }) {
     const pair = reactionSlots(slot);
     if (!pair) return false;
     try {
       const next = commitReactionSplit(r, slot, split, keepConditional);
       setPast([...past.slice(-49), r]);
       setFuture([]);
-      setData({ ...data, ranges: next, slot: pair.call });
+      if (targets) {
+        automatic.set(next[pair.call], { scenario, target: targets.call });
+        automatic.set(next[pair.raise], { scenario, target: targets.raise });
+      }
+      setData({ ...data, ranges: next, slot: targets ? slot : pair.call });
       setMixed(true);
       setAnchorTarget(undefined);
       setNote(tr("跟注与反击已同时应用 · 可撤销", "Call and reaction applied together · undo available"));
@@ -317,7 +325,7 @@ export function RangeStudio({
     setRedistribute(false);
     setNote("");
   }
-  function edit(desired: RangeWeights) {
+  function edit(desired: RangeWeights, target?: AutomaticTarget) {
     const next = keepConditional ? editConditional(r, slot, desired, redistribute) : editSlot(r, slot, desired, redistribute);
     const clipped = weightedCombos(desired) - weightedCombos(next[slot]);
     const changed = lineKeys.filter(
@@ -339,8 +347,12 @@ export function RangeStudio({
     if (
       JSON.stringify(next[slot]) === JSON.stringify(weights) &&
       !changed.length
-    )
+    ) {
+      if (target) automatic.set(weights, { scenario, target });
+      else automatic.delete(weights);
       return;
+    }
+    if (target) automatic.set(next[slot], { scenario, target });
     setData({ ...data, ranges: next });
     setPast([...past.slice(-49), r]);
     setFuture([]);
@@ -892,6 +904,7 @@ export function RangeStudio({
                   studio={{
                     anchorPreview: anchorPreview && constrain(anchorPreview),
                     onPreviewChange: setPreview,
+                    confirmUnchanged: () => automatic.delete(weights),
                     mix:
                       mixed && !anchorPreview
                         ? { call, raise, base, partial: !!data.reference }
@@ -921,9 +934,31 @@ export function RangeStudio({
                     generate: ({ shape, upper, lower, basis = "deck", overrides, continuing = false }) => {
                       if (shape === "linear" || shape === "polar" || shape === "condensed") {
                         try {
-                          studioModelContext({ pair, sizes, slot });
-                          return profileAllocation({ shape, context: { pair, sizes, slot }, overrides, capacity: continuing && splitSource !== undefined ? upstream : limit, parentMass: parent, basis, percent: Number(upper) }).weights;
+                          const context = { pair, sizes, slot };
+                          studioModelContext(context);
+                          const target = { shape, overrides, basis, percent: Number(upper) } satisfies AutomaticTarget;
+                          const branches = reactionSlots(slot);
+                          const otherTarget = sibling && !redistribute && !continuing
+                            ? automatic.get(r[sibling]) : undefined;
+                          if (branches && otherTarget?.scenario === scenario) {
+                            const targets = slot === branches.call
+                              ? { call: target, raise: otherTarget.target }
+                              : { call: otherTarget.target, raise: target };
+                            const preferences = profilePreferences(data.profiles, context,
+                              targets.raise.shape === "polar" ? "reaction:polar" : "reaction:linear");
+                            const linked = automaticDecision(upstream, context, targets, preferences);
+                            return { next: slot === branches.call ? linked.call : linked.raise,
+                              linked, applyGenerated: () => applyReaction(linked, targets) };
+                          }
+                          const next = profileAllocation({
+                            ...target, context, parentMass: parent,
+                            capacity: continuing && splitSource !== undefined ? upstream : limit,
+                          }).weights;
+                          return { next, applyGenerated: branches && !continuing && !redistribute
+                            ? () => { edit(next, target); return true; } : undefined };
                         } catch (e) {
+                          if (e instanceof Error && e.message === "range-model-capacity")
+                            throw Error(tr("慢打保留与目标冲突，请降低反击目标或调整慢打", "Reduce the raise target or adjust slowplay reserves"));
                           if (e instanceof Error && e.message === "profile-target-capacity") {
                             const denom = basisMass(basis, parent);
                             throw Error(tr("目标超出可用份额，上限 ", "Target exceeds available capacity; ceiling ") + amount(denom ? weightedCombos(continuing && splitSource !== undefined ? upstream : limit) / denom * 100 : 0, 3) + "%");
@@ -935,17 +970,17 @@ export function RangeStudio({
                       }
                       if (shape === "tune") {
                         if (!tune) throw Error(setupLabel("微调需要当前范围"));
-                        return tune(Number(upper));
+                        return { next: tune(Number(upper)) };
                       }
                       if (shape === "fit") {
                         if (!fit)
                           throw Error(
                             setupLabel("请恢复导入尺度并关闭重分配，或选择其他生成方式"),
                           );
-                        return fit.allocate(limit, Number(upper));
+                        return { next: fit.allocate(limit, Number(upper)) };
                       }
                       if (shape === "reaction") throw Error(tr("先冻结继续范围", "Freeze the continuing source first"));
-                      return generateRange(
+                      return { next: generateRange(
                         shape,
                         Number(upper),
                         shape === "band" &&
@@ -953,7 +988,7 @@ export function RangeStudio({
                           ? upstream
                           : weights,
                         Number(lower),
-                      );
+                      ) };
                     },
                     generatorHint:
                       keepConditional ? tr("应用后保持已有组合下游条件频率 · 可撤销", "Preserve downstream rates on existing combos · undo available") : setupLabel("已限制在可用份额内 · 应用后下游超额部分同步收缩，可撤销"),
