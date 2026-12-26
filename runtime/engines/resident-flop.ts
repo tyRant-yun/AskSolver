@@ -346,7 +346,7 @@ async function runWorker(
   trace?: PreflightTrace,
   signal?: AbortSignal,
 ) {
-  const native=args.includes("--direct-study")||args[0]==="resume-study";
+  const native=args.includes("--direct-study")||args.includes("--direct-policy-study")||args[0]==="resume-study";
   const direct = args.includes("--direct-full")||native;
   if(trace) trace.begin(args[0], direct, timeout);
   if (direct) {
