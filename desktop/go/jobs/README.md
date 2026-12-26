@@ -1,13 +1,13 @@
 # 本机任务监管器
 
-独立模块 `asksolver.local/jobs`，Go 1.24 语言级别，标准库。当前验证平台为 Windows amd64。供单个 Go 宿主中的多个工作区共用，未注册路由、未改正式写权或发行载荷。测试只模拟 GPU。真实适配只允许对隔离副本做一次 Compact CPU `verify`。
+独立模块 `asksolver.local/jobs`，Go 1.24 语言级别，标准库。当前验证平台为 Windows amd64。供单个 Go 宿主中的多个工作区共用，未注册路由、未改正式写权或发行载荷。测试只模拟 GPU。真实适配支持隔离副本的 Compact CPU Full 校验，以及 CPU 原生策略档的只读决策节点查询。
 
 ## 运行
 
 在本目录用已有的本机 Go 工具链运行。构建缓存与临时文件应置于本次实验的独立路径。
 
 ```powershell
-$env:GOWORK='off'
+$env:GOWORK='auto'
 $env:GOTOOLCHAIN='local'
 $env:GOPROXY='off'
 go test -timeout=45s ./...
@@ -31,3 +31,32 @@ go test -v -count=1 -run '^TestCompactVerification$' .
 - 可信 worker 必须遵循 context，退出前回收全部资源，成功只返回已独立认证的 StudyKey。进入不可中断的提交前调用 `protect()` 并检查结果。取消与保护共用同一把锁，保护先到则 Cancel 返回 ErrProtected。Close 先停收并取消队列与可取消的运行项。调用者等待超时后仍持锁，需继续等待 Close，不能假定已退出。自定义 Go 回调若永久忽略取消，宿主无法安全强制结束该 goroutine。
 - Windows 只读子进程在创建时通过 JOB_LIST 绑定 KILL_ON_JOB_CLOSE，只继承 3 个管道句柄。stdin 上限 64 KiB，stdout 1 MiB，stderr 64 KiB。报错不持久化原始流。校验 worker 限时 15 秒，取消给已收到 EOF 的进程 100 ms 宽限，然后终止整个任务对象。根进程异常或退出后仍有后代均不得报告成功。进程退出取证失败时返回错误，底层另有关闭句柄兜底。
 - 每次阶段转换和取消均同步更新私有 jobs.v1，临时文件同步后替换。损坏或无法持久化时停止准入。摘要用于检错，目录必须受信。最多保留 256 次尝试，达到上限拒收，避免淘汰身份后执行旧请求。正式集成需持久去重和归档策略。重开只把未证实的运行及排队项置 interrupted，发布中断置 recovery，由持有实际写权的一方核查。无自动续跑、孤儿 PID 猜测、跨宿主重连或断电一致性保证。
+
+
+## CPU 策略档只读会话
+
+`OpenPolicy(ctx, root, archive, source, budgetBytes)` 打开一份已认证的独立策略档副本。宿主提供绝对路径和可信载荷，仅限已验证的 Windows amd64 Compact CPU 读取器。调用前核对发行 manifest 和每个运行时文件。禁止将浏览器传入的可执行文件或路径交给该接口。将每个活跃研究视图的会话交给唯一所有者，视图关闭时调用 Close 并处理错误。宿主负责全局会话数和资源准入，建议本阶段一次打开一档。
+
+- `PolicySource.Identity` 绑定 workspaceId、UUID jobId、attempt 和冻结源 inputSha256。另需整档 FileSHA256、清单 ManifestSHA256、策略 PhysicalPolicySHA256、GameID 和经独立核对的当前 EvaluatorSHA256。读取器版本与保存时可以不同。当前求值器身份由 policy_views.evaluator_identity 的六个 Python 文件和原生 DLL 决定。文件句柄在会话期间拒绝写入和替换，开档做一次完整文件哈希。可信路径与父目录由宿主管理。
+- 查询不会进入求解队列或写入作业日志，不生成 saved 回执。Strategy 通过独立策略读取器返回双席范围、节点频率、行动席逐手策略。非行动席策略为 null，EV/EQ 等待按需调用 Values 后才返回。EV 与行动 EV 单位为 bb，EQ 是比例。仅投影 decision 节点，路径为最多 24 步的物理动作索引和公共牌，根为非空指针的空数组。手牌使用读取器的四字符物理组合顺序。阻断及零质量不补零。
+- 每个 Selection 携带同一完整 Identity、ManifestSHA256、单调递增的 Revision、Path、Seat、Hand。Select 返回不可转移给后续选择的 Cursor。重复读取用该 Cursor，用户切换时提高 Revision 并先 Select。迟到的 Cancel 仅能取消原 Cursor。已发送的 JSONL 消息按序读完再释放该次订阅，等待中的请求可被 context 取消。宿主投递到 UI 时仍需在同一串行循环核对 Current 和完整选择身份，防止已返回的旧消息延迟绘制。
+- 独立策略流和按需启动的 hybrid 流复用同档读取器。仅在策略可见后允许 Values，双席订阅同一物理任务，分别核对节点、座位、来源、求值器和就绪状态。显式预算为 1 至 268435456 字节，只约束 Core 求值工作预算。每条回复上限 4 MiB，控制帧 5 秒超时，求值轮询约 30 秒上限。预算拒绝不返回部分数值。进程故障由宿主关闭并按新尝试重开，不自动重发。正常关停先 EOF，超期由 Job Object 兜底。
+
+宿主已有会话时的最小异步用法如下。示例由宿主提供 publish 回调，将结果投递到串行 UI 循环，回调必须再次核对选择。关闭时回收会话，不使用裸 jobId 取消。
+
+```go
+cursor, err := session.Select(jobs.Selection{
+    Identity: source.Identity, ManifestSHA256: source.ManifestSHA256,
+    Revision: revision, Path: []any{0, 0, "2c"}, Seat: 1, Hand: "9hTd",
+})
+if err != nil { return err }
+go func() {
+    strategy, err := cursor.Strategy(ctx)
+    if cursor.Current() { publish(cursor, strategy, err) }
+    if err != nil || !needValues || !cursor.Current() { return }
+    values, err := cursor.Values(ctx)
+    if cursor.Current() { publish(cursor, values, err) }
+}()
+```
+
+用 `AS_JOBS_POLICY_ROOT` 指向独立的 `compact/`、`turn/`、`flop/` 的共同父目录。后两者只含 W1 的 policy.rls、policy.json 和 queries.json，复现脚本在本机 AS-C11 证据目录。运行 `go test -v -count=1 -run '^TestPolicy' .`。固定 W1 参考和本轮 Compact 两个求值器摘要，双席节点及逐手投影与公开参考精确对照。未设置环境变量时跳过。

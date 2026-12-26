@@ -170,6 +170,13 @@ func (c child) wait(ctx context.Context, timeout time.Duration, overflow <-chan 
 		err = errProcess
 	}
 	n, check := c.active()
+	// A successful root wait can precede the final job accounting update.
+	// Give normal teardown a bounded drain, never releasing the slot while
+	// any process is active. No extra grace on cancellation or failure.
+	for tries := 0; exited && err == nil && check == nil && n > 0 && tries < 5; tries++ {
+		time.Sleep(5 * time.Millisecond)
+		n, check = c.active()
+	}
 	forced := !exited || check != nil || n > 0
 	if forced {
 		// An ostensibly successful root that left a subprocess is not success.

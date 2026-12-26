@@ -53,12 +53,15 @@ func TestChild(t *testing.T) {
 		submit(t, s, request(2))
 		submit(t, s, gpu(3))
 		time.Sleep(20 * time.Second)
-	case "hang", "orphan":
+	case "hang", "orphan", "orphan-success":
 		p := helper(dir, "leaf")
 		cmd := exec.Command(p.exe, p.args...)
 		cmd.Stdout = os.Stdout
 		cmd.Stderr = os.Stderr
 		check(t, cmd.Start())
+		if mode == "orphan-success" {
+			os.Exit(0) // A normal exit code alone cannot certify the tree.
+		}
 		if mode == "orphan" {
 			os.Exit(7)
 		}
@@ -121,7 +124,7 @@ func TestProcessCancellation(t *testing.T) {
 	exited()
 }
 func TestWorkerFailures(t *testing.T) {
-	for _, mode := range []string{"orphan", "flood", "leaf"} {
+	for _, mode := range []string{"orphan", "orphan-success", "flood", "leaf"} {
 		t.Run(mode, func(t *testing.T) {
 			p := helper(t.TempDir(), mode)
 			if mode == "leaf" {
