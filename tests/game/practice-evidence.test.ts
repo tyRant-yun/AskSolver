@@ -1,4 +1,7 @@
 import { test } from "node:test";
+import { randomUUID } from "node:crypto";
+import { DatabaseSync } from "node:sqlite";
+import { PracticeProgressStore } from "../../runtime/game/practice-progress.ts";
 import assert from "node:assert/strict";
 import {
   assessPractice,
@@ -214,4 +217,93 @@ test("teaching accepts only the acting user's pre-decision evidence and recomput
     guided: false,
   };
   assert.deepEqual(practiceTeachingSchema.parse(synthetic), synthetic);
+});
+
+test("only unique local unassisted decisions count, with separate sample, frequency and per-error cost", () => {
+  const db = new DatabaseSync(":memory:");
+  try {
+    const records = new PracticeProgressStore(db);
+    const add = (e: PracticeEvidence, seed: string, register = true) => {
+      const id = randomUUID();
+      if (register) records.register(id, seed);
+      const review = assessPractice({ ...e, handId: id });
+      const entry = records.prepare(review);
+      if (entry.sample) records.record(entry.sample);
+      return { review, status: entry.status };
+    };
+    const a = add(sample, "same");
+    assert.equal(a.status, "counted");
+    assert.equal(add(sample, "same").status, "duplicate");
+    assert.equal(records.prepare(a.review).status, "duplicate");
+    assert.equal(add(sample, "imported", false).status, "excluded");
+    assert.equal(add({ ...sample, guided: true }, "guided").status, "unrated");
+    assert.equal(add({ ...sample, hero: 1 }, "bot").status, "excluded");
+    assert.equal(
+      add({ ...sample, quality: { state: "unknown" } }, "missing").status,
+      "unrated",
+    );
+    const best = {
+      ...sample,
+      actual: {
+        ...sample.actual,
+        kind: "check" as const,
+        addedCbb: 0,
+        toCbb: 0,
+      },
+      selectedIndex: 0,
+    };
+    assert.equal(add(best, "other").status, "counted");
+    assert.equal(
+      add(
+        {
+          ...sample,
+          actions: [
+            { ...sample.actions[0], frequency: 0.99 },
+            { ...sample.actions[1], frequency: 0.01 },
+          ],
+        },
+        "mix",
+      ).status,
+      "counted",
+    );
+    const river = {
+      ...sample,
+      actual: { ...sample.actual, street: 3 },
+      board: [...sample.board, "5d"],
+      actions: [sample.actions[0], { ...sample.actions[1], evBb: 2.8 }],
+    };
+    const r = add(river, "river");
+    const first = records.read();
+    assert.equal(first.opportunities, 4);
+    assert.equal(first.errors, 2);
+    assert.equal(first.groups.length, 2);
+    assert.deepEqual(
+      first.groups.map((g) => [g.street, g.errors, g.opportunities]),
+      [
+        [2, 1, 3],
+        [3, 1, 1],
+      ],
+    );
+    assert.equal(first.groups[0].errorRate, 1 / 3);
+    assert.equal(first.groups[0].meanLossBb, 0.25);
+    assert.equal(first.groups[0].focus?.handId, a.review.handId);
+    assert.equal(first.groups[1].focus?.handId, r.review.handId);
+    const bigger = add(
+      {
+        ...river,
+        actions: [sample.actions[0], { ...sample.actions[1], evBb: 1.5 }],
+      },
+      "large",
+    );
+    const second = new PracticeProgressStore(db).read();
+    assert.equal(second.groups[0].street, 3);
+    assert.equal(second.groups[0].focus?.handId, bigger.review.handId);
+    assert(Math.abs(second.groups[0].meanLossBb! - 0.85) < 1e-9);
+    records.reset();
+    assert.equal(records.read().opportunities, 0);
+    assert.equal(records.prepare(a.review).status, "excluded");
+    assert.equal(add(sample, "same").status, "counted");
+  } finally {
+    db.close();
+  }
 });

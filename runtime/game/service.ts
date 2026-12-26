@@ -74,6 +74,7 @@ import {
   verifyPractice,
 } from "./practice-deal.ts";
 import { opponentId } from "./practice-opponent.ts";
+import { PracticeProgressStore } from "./practice-progress.ts";
 import { PracticeRuntime } from "./practice-runtime.ts";
 import type { PracticeOptions } from "./practice-gateway.ts";
 import {
@@ -147,6 +148,7 @@ export class GameService {
   private db: DatabaseSync;
   private rules = new Rules();
   private practice: PracticeRuntime;
+  private progress: PracticeProgressStore;
   private providers = new BotRegistry();
   private queue: Promise<unknown> = Promise.resolve();
   private live?: LivePolicyRuntime;
@@ -175,6 +177,7 @@ export class GameService {
       this.db.close();
       throw Error("练习数据库属于其他工作区");
     }
+    this.progress = new PracticeProgressStore(this.db);
     if (strategies) {
       this.live = new LivePolicyRuntime(
         store.directory,
@@ -947,6 +950,7 @@ export class GameService {
         "game_practice_studies",
         "game_practice_preview",
         "game_practice_snapshot",
+        "game_practice_progress",
         "game_practice_review",
         "game_practice_teaching",
         "game_practice_cancel",
@@ -1051,7 +1055,8 @@ export class GameService {
       }
       let result: unknown,
         saveHand: Hand | undefined,
-        saveSource: ResearchSource | undefined;
+        saveSource: ResearchSource | undefined,
+        grade: ReturnType<PracticeProgressStore["prepare"]> | undefined;
       const importHands: Hand[] = [],
         importSources: ResearchSource[] = [];
       if (name === "game_practice_studies") {
@@ -1062,6 +1067,10 @@ export class GameService {
         result = await this.practice.preview(
           gameSchemas.game_practice_preview.parse(input).studyId,
         );
+      } else if (name === "game_practice_progress") {
+        result = this.progress.read();
+      } else if (name === "game_practice_reset") {
+        result = { reset: true };
       } else if (name === "game_practice_snapshot") {
         const hand = this.get(
           gameSchemas.game_practice_snapshot.parse(input).handId,
@@ -1078,6 +1087,7 @@ export class GameService {
         result = { cancelled: this.practice.cancel(handId, cancellationId) };
       } else if (
         name === "game_practice_review" ||
+        name === "game_practice_grade" ||
         name === "game_practice_teaching"
       ) {
         const { decision, handId, cancellationId } =
@@ -1087,16 +1097,21 @@ export class GameService {
         demand(
           hand.state.complete &&
             !hand.stopped &&
-            (!teaching || hand.actions[decision]?.actor === hand.hero),
+            (name === "game_practice_review" ||
+              hand.actions[decision]?.actor === hand.hero),
           "仅在完局后讲解本人已完成的决定",
           "INFORMATION_RESTRICTED",
         );
-        result = await this.practice.review(
+        const review = await this.practice.review(
           hand,
           decision,
           teaching,
           cancellationId,
         );
+        if (name === "game_practice_grade") {
+          grade = this.progress.prepare(review);
+          result = { review, status: grade.status };
+        } else result = review;
       } else if (name === "game_bot_list") result = this.catalog();
       else if (name === "game_list") {
         const summaries: HandSummary[] = [];
@@ -2097,6 +2112,15 @@ export class GameService {
         this.db.exec("BEGIN IMMEDIATE");
         try {
           if (saveHand) this.save(saveHand);
+          if (
+            (name === "game_practice_start" ||
+              name === "game_practice_repeat") &&
+            saveHand?.practice?.root.study &&
+            !saveHand.practice.repeat
+          )
+            this.progress.register(saveHand.id, saveHand.practice.seed);
+          if (grade?.sample) this.progress.record(grade.sample);
+          if (name === "game_practice_reset") this.progress.reset();
           for (const hand of importHands) this.save(hand);
           for (const source of importSources)
             this.db

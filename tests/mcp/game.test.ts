@@ -167,6 +167,31 @@ test(
         }),
         { cancelled: false },
       );
+      const grade = await call<{ status: string; review: unknown }>(
+        "game_practice_grade",
+        selection,
+      );
+      assert.equal(grade.status, "unrated");
+      assert.deepEqual(grade.review, teaching);
+      assert.equal(
+        (await raw("game_practice_grade", { ...selection, lossBb: 30 })).ok,
+        false,
+      );
+      assert.equal(
+        (await raw("game_practice_grade", { ...selection, decision: 1 })).ok,
+        false,
+      );
+      assert.equal((await raw("game_practice_reset", {})).ok, false);
+      const reset = await call("game_practice_reset", {
+        confirmation: "reset-practice-progress/1",
+      });
+      assert.deepEqual(reset, { reset: true });
+      assert.deepEqual(await call("game_practice_progress"), {
+        version: "practice-progress/1",
+        opportunities: 0,
+        errors: 0,
+        groups: [],
+      });
       const finished = await call<{ version: string; handId: string }>(
         "game_practice_snapshot",
         { handId: move.id },
