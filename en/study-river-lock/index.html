@@ -33,10 +33,11 @@
 <main class="wrap">
 <div class="trail"><a href="../">Home</a>　/　Guides</div>
 <h1>Why did a ten-point fold lock produce an eight-point change?</h1>
+<p class="trail"><a href="../windows/">v0.3.9 withdrawn · How to keep your workspace</a></p>
 <div class="instructions">
 <aside><h2>Node Lock</h2><p>J♠ 7♦ 2♣ 9♥ 4♠ · 20 bb · 80 bb behind</p><p>Follow a 75%-pot river bet from the original study to its constrained solution. See why the fold target and the observed fold rate need different weights.</p><p><a class="link" href="https://github.com/tyRant-yun/AskSolver/blob/05b2a41641a8cf23d44ea15fe049abd98c8f6d18/docs/examples/river-lock.md">Lock targets, ranges and full tree input</a></p><p><a class="link" href="../study-bb77/">Related guide</a></p></aside>
 <ol><li><h2><span id="spot">Which decision is locked?</span></h2><p>At the river root OOP decides whether to bet. The lock sits one action later: after OOP bets 15 bb, IP acts with 35 bb in the pot. Preserve the baseline and adjust IP’s folds in a derived study. Do not compare the two nodes as if they were the same decision.</p></li><li><h2><span id="compare">First check the target on the original weights</span></h2><p>The input is plus ten percentage points, not a multiplication by 1.10. Weight compatible hands as in the original study: folds move from 45.433% to 55.433%, meeting the specified target.</p></li><li><h2><span id="interpret">Then measure the spot as it now occurs</span></h2><p>OOP’s opening bet increases from 22.482% to 52.012%. A different betting range changes which IP combos can face the bet through card removal. Weight each study by its own reach and folds are 45.433% versus 53.529%: up 8.096 percentage points.</p></li><li><h2><span id="verify">Respect the counterfactual</span></h2><p>OOP gains 0.4559 bb in root range EV in this model. That is a response to a specific constraint, not a prediction about a person or profit under an unconstrained equilibrium. The archived CPU example supplies both ranges, input and observation root.</p></li></ol>
 </div>
-<div class="next"><a class="link" href="../">← Home</a><a class="link" href="../windows/">Install and update →</a></div>
+<div class="next"><a class="link" href="../">← Home</a><a class="link" href="../windows/">Withdrawal notice →</a></div>
 </main>
 </body></html>

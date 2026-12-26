@@ -1,6 +1,6 @@
 # AskSolver 第一次研究
 
-[图文指南](https://tyrant-yun.github.io/AskSolver/quick-start/) · [返回官网](https://tyrant-yun.github.io/AskSolver/) · [安装与排错](windows-installation.md) · [English quick start](#english-quick-start)
+[图文指南](https://tyrant-yun.github.io/AskSolver/quick-start/) · [返回官网](https://tyrant-yun.github.io/AskSolver/) · [撤回说明](windows-installation.md) · [English quick start](#english-quick-start)
 
 先从「打开入门解库」开始，浏览已经算好的翻牌例子。选中一个有颜色的格子，看组合的行动频率，再沿行动线点选一个动作。要自己求解，建议先试下面的小范围河牌。两种案例均是原创教学输入，不能当作通用打法。
 

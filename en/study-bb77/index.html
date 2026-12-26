@@ -33,10 +33,11 @@
 <main class="wrap">
 <div class="trail"><a href="../">Home</a>　/　Guides</div>
 <h1>Pocket sevens on the flop: does a rare big bet cost much?</h1>
+<p class="trail"><a href="../windows/">v0.3.9 withdrawn · How to keep your workspace</a></p>
 <div class="instructions">
 <aside><h2>Combo</h2><p>Q♠ 8♥ 4♦ · 22.5 bb · 89 bb behind</p><p>Compare two bet sizes on Q♠8♥4♦ in an archived teaching solve. The exact combo favors the small bet, but the two action EVs differ by less than 0.004 bb.</p><p><a class="link" href="https://github.com/tyRant-yun/AskSolver/blob/05b2a41641a8cf23d44ea15fe049abd98c8f6d18/docs/examples/bb-77.md">Original case, action EVs and tree</a></p><p><a class="link" href="../study-first-query/">Related guide</a></p></aside>
 <ol><li><h2><span id="spot">Whose betting frequency?</span></h2><p>It folds to the button six-handed. BTN opens to 2.5 bb, BB raises to 11 bb and BTN calls. At the heads-up flop root BB’s full range bets 75% pot at 57.979% and 25% pot at 40.143%. These ranges were hand-picked for the example, not measured from a player pool.</p></li><li><h2><span id="compare">Select the exact suits</span></h2><p>Click 77 and select 7♠7♥. It bets small 92.170%, bets big 6.564% and checks 1.266%. Replace the heart with a diamond and small bets drop to about 77.2%. Suits change which opposing combos remain possible; the observed difference alone does not isolate one blocker as its cause.</p></li><li><h2><span id="interpret">Subtract the action EVs, not the bar heights</span></h2><p>With continuations fixed, the small bet is worth 3.965552 bb and the big bet 3.961818 bb: a difference of 0.003734 bb. That compares this decision under the model. It does not show that moving all your sevens to the big bet would withstand an opponent’s adjustment.</p></li><li><h2><span id="verify">Reproduce before generalizing</span></h2><p>The original run used the v0.2.0 CPU solver. Its source lists both ranges and each street’s bet menu. Tree-wide half NashConv was 0.0872% of pot, not an error bound for this combo. Removing a size would require a new tree and solve; this example does not test that.</p></li></ol>
 </div>
-<div class="next"><a class="link" href="../">← Home</a><a class="link" href="../windows/">Install and update →</a></div>
+<div class="next"><a class="link" href="../">← Home</a><a class="link" href="../windows/">Withdrawal notice →</a></div>
 </main>
 </body></html>
