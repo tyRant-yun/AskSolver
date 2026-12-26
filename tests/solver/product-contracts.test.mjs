@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   contracts,
   evidencePlan,
+  desktopImpact,
   verifyContractEvents,
 } from "../../scripts/product-contracts.mjs";
 import {
@@ -230,4 +231,15 @@ test("a coordinated snapshot and lock mutation cannot match the unchanged canoni
   } finally {
     rmSync(directory, { recursive: true, force: true });
   }
+});
+
+test("Windows evidence follows the host, publication and recovery paths without widening doc-only checks", () => {
+  for (const path of [
+    "desktop/go/host/host.js",
+    "desktop/go/launcher/updates/service_windows.go",
+    "runtime/analysis/managed-studies.ts",
+    "runtime/desktop-compute-jobs.ts",
+    "tests/solver/desktop-bridge.test.mjs",
+  ]) assert.equal(desktopImpact([path]), true, path);
+  assert.equal(desktopImpact(["desktop/go/README.md", "site/index.html"]), false);
 });

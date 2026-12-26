@@ -9,6 +9,8 @@ jobs:
     name: product-snapshot-and-delivery
     runs-on: ubuntu-latest
     timeout-minutes: 12
+    outputs:
+      desktop: ${{ steps.plan.outputs.desktop }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -46,5 +48,39 @@ jobs:
       - name: Execute selected deterministic product contracts
         if: steps.plan.outputs.groups != ''
         env:
-          GROUPS: ${{ steps.plan.outputs.groups }}
-        run: node scripts/product-contracts.mjs run "$GROUPS"
+          CONTRACT_GROUPS: ${{ steps.plan.outputs.groups }}
+        run: node scripts/product-contracts.mjs run "$CONTRACT_GROUPS"
+  desktop:
+    name: desktop-windows-recovery
+    needs: evidence
+    if: needs.evidence.outputs.desktop == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.27.5"
+          cache: false
+      - name: Test the product gateway, installer and signed update selector
+        working-directory: desktop/go
+        env:
+          CGO_ENABLED: "0"
+          GOPROXY: "off"
+          GOTOOLCHAIN: local
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          go test -count=1 -tags 'nativecef,product' ./host ./launcher/...
+          go vet -tags 'nativecef,product' ./host ./launcher/...
+          go vet -tags pack ./launcher/...
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm ci --no-audit --no-fund
+      - name: Check Windows publication, authenticated sessions and recovery
+        run: node scripts/product-contracts.mjs run desktop-windows
