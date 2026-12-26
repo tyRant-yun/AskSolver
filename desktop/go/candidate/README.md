@@ -15,6 +15,12 @@ pwsh -NoProfile -File desktop/go/candidate/build.ps1 -Commit (git rev-parse HEAD
 - smoke.ps1 用新的合成配置启动已校验的完整 EXE，随后从稳定入口重开。预置关闭远程公告和自动更新。记录 Win32 启动提示、CEF 窗口、工作台挂载后启动提示消失、活动票据、私有提交内存快照和关窗回收。首次激活要求 Active 与签名票据逐字匹配。另用独立命名管道和合成数据检查语言偏好、随包 CLI 的授权及撤权，不向模型或求解器提交工作。服务检查直接连接 Node 的内部管道，不能替代宿主边界测试。
 - 结果见 native.log、payload/solver-build.json、attachments.json、smoke.json、service.json。保留首装与重开的不同口径。日志中没有安装成功时应先查启动提示和系统防护，再核实目录、空间、单实例和签名。不要改写已验收的版本目录。
 
+### 检查实际安装目录的读取器
+
+用合成的 Windows 本地目录安装，至少让 `compact/solver/target/study/stream-*.sha256` 的完整路径超过 260 个字符。宿主必须从版本目录使用随包的求值 DLL。进入研究后打开入门解库，读取根节点和下注后节点，再沿过牌线发转牌和河牌。检查只读限制。目录能列出教学档只证明元数据可用。
+
+在同一安装中用 2 线程、4 轮 CPU 建立一份小河牌研究，先查策略，再从工作台和随包 MCP 读取双方 EV、EQ 和行动 EV。检查加注至 2.5× 的实际金额。退出并从稳定入口重开，复核同档读数。对照完整 ZIP 核实安装载荷的文件名、长度和摘要无变化，特别检查求值 DLL 的目录没有新文件。见 [Windows 桌面读取复盘](../../../docs/postmortems/2026-12-26-installed-readers.md)。
+
 ## 正式签发分界
 
 1. 授权发布负责人使用同一命令，将 -TemporarySigning 换为 -UpdatePublicKey $public。仅输入受信更新公钥 SPKI PEM。此模式执行 scripts/verify-notice-pins.ts，检查公告与更新公钥分离、已审查的更新指纹、在线部署与新鲜度，并在 pack 完成后停止。公告未通过时不得降级至临时签名。复核引擎和窗口来源、对应源码、许可、完整可用性及 stage/desktop.build。
