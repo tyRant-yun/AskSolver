@@ -51,6 +51,9 @@ export function solverNotices() {
       ["Compact CPU, Resident CUDA, kernels and Study",["https://github.com/tyRant-yun/AskSolver-Core",solver.resident.sourceCommit]],
     ]);
     if(!bot?.commit)throw Error("Missing bot provenance");
+    const cpu=lock.components.solver;
+    if(cpu?.commit!==solver.postflop.sourceCommit)throw Error("Missing postflop reader provenance");
+    sources.set("Postflop compatibility and starter reader",[cpu.repository,cpu.commit]);
     for(const [name,info] of Object.entries(lock.components)){
       if(name!=="solver")sources.set("Product snapshot origin "+name,[info.repository,info.commit]);
     }
@@ -63,7 +66,8 @@ export function solverNotices() {
         throw Error("Invalid source identity for "+label);
       lines.push("- "+label+" — "+repo+"/tree/"+revision,"  "+repo+"/archive/"+revision+".zip","");
     }
-    lines.push("Bundled JS notices are in JAVASCRIPT-NOTICES.txt. See NODE-LICENSE.txt and compact/python for Node, Python, PokerKit and numerical dependency notices.",
+    lines.push("The matching postflop source and notices are in native/postflop-source.zip (engines/postflop/THIRD_PARTY.md).",
+      "Bundled JS notices are in JAVASCRIPT-NOTICES.txt. See NODE-LICENSE.txt and compact/python for Node, Python, PokerKit and numerical dependency notices.",
       "NVIDIA drivers are not distributed. Window component notices accompany the native window.");
     write("CORRESPONDING-SOURCE.md",lines.join("\n")+"\n");
     return entries.length;

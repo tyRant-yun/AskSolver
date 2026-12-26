@@ -83,7 +83,7 @@ export function stagePolicy(root,out,payload,expected) {
 // A directory hash covers all executables and data, including files not listed
 // in the worker's narrower storage handshake. No legacy launcher is copied.
 export async function stageProductSolver(root,out,payload,expected) {
-  const {compactPin,residentPin,solverOrigin,solverFiles,plainDirectory} =
+  const {compactPin,postflopPin,residentPin,solverOrigin,solverFiles,plainDirectory} =
     await import("../../../runtime/go-solver-assets.ts");
   const {stageEvaluation,residentStorageCapability}=await import("../../stage-resident.mjs");
   check(expected===compactPin.pin,"reviewed product Compact digest required");
@@ -110,6 +110,11 @@ export async function stageProductSolver(root,out,payload,expected) {
     copyFileSync(join(payload,name),join(out,name),constants.COPYFILE_EXCL);
   }
   solverFiles(out);
+  const cpuManifest=readFileSync(join(out,"native/solver-manifest.json"));
+  check(sha(cpuManifest)===postflopPin.manifestSha256 &&
+    JSON.parse(cpuManifest).solverCommit===postflopPin.sourceCommit &&
+    json(join(root,"components.lock.json")).components.solver.commit===postflopPin.sourceCommit,
+    "Postflop reader binding mismatch");
   const gpu=join(out,"gpu"),study=join(out,"study-runtime"),python=join(out,"compact/python/python.exe");
   const manifest=readFileSync(join(gpu,"resident-manifest.json"));
   const info=JSON.parse(manifest);
@@ -130,5 +135,5 @@ export async function stageProductSolver(root,out,payload,expected) {
   ].join("\n"),join(gpu,"cuda/worker"),study,residentPin.buildSha256,residentPin.sourceCommit]));
   const capability=residentStorageCapability(probe,info.sourceCommit,info.storageTargets.buildSha256,gpu,study,out);
   check(JSON.stringify(capability)===JSON.stringify(info.storageTargets),"Resident handshake changed");
-  return {compact,resident:residentPin,files:names.length,origin:solverOrigin};
+  return {compact,resident:residentPin,postflop:postflopPin,files:names.length,origin:solverOrigin};
 }
