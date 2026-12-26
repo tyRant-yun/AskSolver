@@ -1,4 +1,5 @@
 import { test } from "node:test";
+import { riverShowdown } from "../../runtime/game/practice-showdown.ts";
 import { randomUUID } from "node:crypto";
 import { DatabaseSync } from "node:sqlite";
 import { PracticeProgressStore } from "../../runtime/game/practice-progress.ts";
@@ -73,6 +74,115 @@ const sample: PracticeEvidence = {
   selectedIndex: 1,
   guided: false,
 };
+
+test("a non-zero strategy tail is decisive only with a verified all-in river and unanimous blocker-aware outcomes", () => {
+  const board = ["2c", "8s", "Jh", "3c", "4d"];
+  const root = { AcAd: 1, AhAs: 1, "7d7s": 1, "2c2s": 1, "4c4s": 0 };
+  const proof = riverShowdown(board, ["7d", "7h"], root);
+  assert.deepEqual(proof, {
+    rule: "all-in-river/1",
+    outcome: "lose",
+    compatible: 2,
+  });
+  assert.equal(
+    riverShowdown(board, ["7d", "7h"], { ...root, "6d6s": 0.0000001 }),
+    undefined,
+  );
+  assert.equal(
+    riverShowdown(board, ["7d", "7h"], { ...root, "7c7s": 1 }),
+    undefined,
+  );
+  assert.equal(riverShowdown(board, ["7d", "7h"], { "7d9s": 1 }), undefined);
+  assert.equal(riverShowdown(board.slice(0, 4), ["7d", "7h"], root), undefined);
+  const win = riverShowdown(board, ["Ac", "Ad"], { "7d7h": 1 });
+  assert.equal(win?.outcome, "win");
+  const tail = 0.000011337866701148028;
+  const facing: PracticeEvidence = {
+    ...sample,
+    seat: 1,
+    hero: 1,
+    decision: 1,
+    board,
+    stacksCbb: [0, 500],
+    betsCbb: [500, 0],
+    potCbb: 1000,
+    prefix: [
+      {
+        actor: 0,
+        street: 3,
+        kind: "raise",
+        toCbb: 500,
+        addedCbb: 500,
+        callCbb: 0,
+        contestablePotCbb: 500,
+        uncallableCbb: 0,
+      },
+    ],
+    actual: {
+      actor: 1,
+      street: 3,
+      kind: "call",
+      toCbb: 500,
+      addedCbb: 500,
+      callCbb: 500,
+      contestablePotCbb: 1000,
+      uncallableCbb: 0,
+    },
+    path: [1],
+    indexPath: "1",
+    actions: [
+      { label: "fold", frequency: 1 - tail, evBb: 0 },
+      { label: "call", frequency: tail, evBb: -5 },
+    ],
+  };
+  assert.equal(assessPractice(facing).verdict, "in-mix");
+  const evidence = { ...facing, terminalProof: proof };
+  const rated = assessPractice(evidence);
+  assert.equal(rated.verdict, "loss");
+  assert.equal(rated.lossBb, 5);
+  assert.equal(
+    assessPractice({ ...evidence, quality: { state: "unknown" } }).lossBb,
+    null,
+  );
+  assert.equal(assessPractice({ ...evidence, guided: true }).lossBb, null);
+  assert.equal(
+    assessPractice({
+      ...evidence,
+      actions: [
+        { label: "fold", frequency: 0.7, evBb: 0 },
+        { label: "call", frequency: 0.3, evBb: -5 },
+      ],
+    }).reason,
+    "residual",
+  );
+  assert.equal(
+    practiceReviewSchema.safeParse({ ...rated, terminalProof: win }).success,
+    false,
+  );
+  assert.equal(
+    practiceReviewSchema.safeParse({ ...rated, stacksCbb: [100, 600] }).success,
+    false,
+  );
+  assert.equal(
+    practiceReviewSchema.safeParse({
+      ...rated,
+      actions: [facing.actions[0], { ...facing.actions[1], evBb: -4 }],
+    }).success,
+    false,
+  );
+  const fold = assessPractice({
+    ...facing,
+    combo: "AcAd",
+    selectedIndex: 0,
+    terminalProof: win,
+    actual: { ...facing.actual, kind: "fold", toCbb: 0, addedCbb: 0 },
+    actions: [
+      { label: "fold", frequency: tail, evBb: 0 },
+      { label: "call", frequency: 1 - tail, evBb: 10 },
+    ],
+  });
+  assert.equal(fold.lossBb, 10);
+});
 
 test("an exact zero-weight action requires a resolved value vector and credible physical reach", () => {
   const decisive = assessPractice(sample);

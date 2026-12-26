@@ -139,6 +139,13 @@ const evidence = z.strictObject({
   actions: z.array(actionValue).max(128),
   selectedIndex: cbb.nullable(),
   guided: z.boolean(),
+  terminalProof: z
+    .strictObject({
+      rule: z.literal("all-in-river/1"),
+      outcome: z.enum(["win", "lose"]),
+      compatible: z.number().int().positive().max(990),
+    })
+    .optional(),
 });
 export type PracticeEvidence = z.infer<typeof evidence>;
 export type PracticeCoverage = PracticeEvidence["coverage"];
@@ -190,7 +197,10 @@ function assessment(e: PracticeEvidence): Assessment {
   if (gapBb === 0) return { ...resolved, verdict: "best", lossBb: 0 };
   if (gapBb <= Math.max(0.001, (e.actual.contestablePotCbb / 100) * 0.00001))
     return { ...resolved, verdict: "close", lossBb: null };
-  if (selected.frequency > 0)
+  // A nonzero average can also be training residue. Only an independently
+  // verified all-in showdown against every possible original holding can
+  // disprove indifference in that case. Small frequencies alone never do.
+  if (selected.frequency > 0 && !e.terminalProof)
     return { ...resolved, verdict: "in-mix", lossBb: null };
   // A global solver target is not a confidence interval for this physical combo.
   const residual = e.actions.reduce(
@@ -265,7 +275,36 @@ function validPrefix(e: PracticeEvidence) {
   }
   return false;
 }
+export function terminalValueMatches(
+  proof: NonNullable<PracticeEvidence["terminalProof"]>,
+  actual: PracticeAction,
+  actions: PracticeEvidence["actions"],
+) {
+  const call = actions.find((a) => a.label === "call")?.evBb,
+    fold = actions.find((a) => a.label === "fold")?.evBb;
+  if (
+    actions.length !== 2 ||
+    call == null ||
+    fold == null ||
+    actual.street !== 3 ||
+    actual.callCbb <= 0
+  )
+    return false;
+  const delta =
+    (proof.outcome === "lose" ? -actual.callCbb : actual.contestablePotCbb) /
+    100;
+  return Math.abs(call - fold - delta) <= 0.0001;
+}
 function validSource(e: PracticeEvidence) {
+  if (
+    e.terminalProof &&
+    (e.coverage !== "exact" ||
+      e.board.length !== 5 ||
+      (e.stacksCbb[1 - e.seat] !== 0 &&
+        e.stacksCbb[e.seat] !== e.actual.callCbb) ||
+      !terminalValueMatches(e.terminalProof, e.actual, e.actions))
+  )
+    return false;
   if (e.evaluatorSha256 && (!e.study || e.path === null)) return false;
   if (e.actions.some((a) => a.evBb !== null) && !e.evaluatorSha256)
     return false;

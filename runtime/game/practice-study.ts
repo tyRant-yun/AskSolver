@@ -18,10 +18,12 @@ import {
 } from "../../src/modules/play/practice.ts";
 import {
   actionPrice,
+  terminalValueMatches,
   actionLabel,
   practiceSeat,
   type PracticeEvidence,
 } from "../../src/modules/play/practice-evidence.ts";
+import { riverShowdown } from "./practice-showdown.ts";
 import { normalizedRoot, splitCombo } from "./practice-deal.ts";
 import { legalPracticeAction } from "./practice-opponent.ts";
 
@@ -157,6 +159,7 @@ export type StudyReadout = Pick<
   | "selectedIndex"
   | "coverage"
   | "evaluatorSha256"
+  | "terminalProof"
 >;
 export function noReadout(
   coverage: Exclude<StudyReadout["coverage"], "exact">,
@@ -418,12 +421,26 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
     );
     const vector = evaluated.row.actionEv;
     match(vector !== null && vector.length === r.node.actions.length);
+    const actions = facts.actions.map((a, i) => ({ ...a, evBb: vector[i] }));
+    const actual = actionPrice(s, chosen);
+    const terminalProof =
+      actual.callCbb > 0 &&
+      s.board.length === 5 &&
+      (s.stacks[1 - seat] === 0 || s.stacks[seat] === actual.callCbb)
+        ? riverShowdown(s.board, own, root.ranges[1 - seat])
+        : undefined;
+    if (terminalProof)
+      match(
+        terminalValueMatches(terminalProof, actual, actions),
+        "跟注和弃牌的价值差与所有相容底牌的摊牌结算不符",
+      );
     return {
       ...facts,
       coverage: "exact",
       selectedIndex: index,
       evaluatorSha256: v.evaluation.evaluatorSha256,
-      actions: facts.actions.map((a, i) => ({ ...a, evBb: vector[i] })),
+      actions,
+      ...(terminalProof ? { terminalProof } : {}),
     };
   }
   return { load, list, play, review };
