@@ -613,7 +613,7 @@ export function RangeInput({
               brush={brush}
               preview={stroke}
               onPreview={setStroke}
-              onCommit={commit}
+              onCommit={(next) => commit(next)}
             />
             {generating ? (
               <GeneratorControls
