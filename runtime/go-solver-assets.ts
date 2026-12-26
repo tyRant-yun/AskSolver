@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { closeSync, lstatSync, openSync, readSync, readdirSync, realpathSync } from "node:fs";
-import { isAbsolute, join, resolve } from "node:path";
+import { isAbsolute, join, resolve, toNamespacedPath } from "node:path";
 
 // Only the frozen compatibility files and their build receipt come from d43a599.
 // Compact, Resident and Study are separately rebuilt from the pinned Core commit.
@@ -38,8 +38,10 @@ const singles = {
 };
 
 export function plainDirectory(path: string) {
+  // The embedded Python root uses an extended path. Win32 realpath can
+  // return the same directory without its prefix. Still reject redirects.
   if (!isAbsolute(path) || !lstatSync(path).isDirectory() ||
-      realpathSync.native(path).toLowerCase() !== resolve(path).toLowerCase()) {
+      toNamespacedPath(realpathSync.native(path)).toLowerCase() !== toNamespacedPath(resolve(path)).toLowerCase()) {
     throw Error("Solver assets require an absolute, non-redirected directory");
   }
 }

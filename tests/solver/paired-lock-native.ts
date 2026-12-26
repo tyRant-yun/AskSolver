@@ -2,8 +2,8 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
-import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, cpSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { join, toNamespacedPath } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
@@ -42,7 +42,8 @@ test("verified Compact reader + optional Core + research service + job recovery"
   assert(root && turn, "Set PAIRED_CANDIDATE and PAIRED_TURN to the private staged payload and public turn archive");
   const dir = mkdtempSync(join(tmpdir(), "asksolver-paired-"));
   let allowed = true;
-  const cpu = compactTrial({ root, ...compactPin }, dir, undefined, undefined, true);
+  // Match the verified Python root that goSolverOptions passes on Windows.
+  const cpu = compactTrial({ root: toNamespacedPath(root), ...compactPin }, dir, undefined, undefined, true);
   const studies = new OfflineStudies(() => allowed);
   let service = researchService(studies, () => allowed, cpu);
   t.after(async () => {
@@ -85,6 +86,11 @@ test("verified Compact reader + optional Core + research service + job recovery"
   assert.equal(pairedFeatures(unavailable), undefined);
   cpSync(join(root, "paired-core"), join(dir, "paired-core"), { recursive: true });
   assert(pairedFeatures(unavailable));
+  const alias = mkdtempSync(join(dir, "redirect-"));
+  symlinkSync(join(dir, "paired-core"), join(alias, "paired-core"), "junction");
+  const redirected = toNamespacedPath(join(alias, "compact", "solver"));
+  assert.equal(pairedFeatures({ ...cpu, host: { ...cpu.host,
+    policyHost: { ...cpu.host.policyHost, evaluationRoot: redirected } } }), undefined);
   writeFileSync(join(dir, "paired-core", "node_lock", "experiment.py"), "# changed");
   assert.equal(pairedFeatures(unavailable), undefined);
   const inspect = { studyId, path: [1] };
