@@ -89,7 +89,7 @@
   --study-text: inherit;
   --study-muted: inherit;
   min-width: 0;
-  height: max(525px, calc(100cqh - 60px));
+  height: max(455px, calc(100cqh - 60px));
   background: var(--study-panel);
   color-scheme: inherit;
 }
@@ -103,7 +103,8 @@
   min-width: 0;
 }
 .embedded .studio {
-  grid-template-rows: max-content minmax(412px, 1fr) max-content;
+  /* Keep the line actions above the study footer on short workspaces. */
+  grid-template-rows: max-content minmax(335px, 1fr) max-content;
 }
 .embedded .top label {
   display: flex;

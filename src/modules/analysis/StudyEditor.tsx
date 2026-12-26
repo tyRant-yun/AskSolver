@@ -168,6 +168,7 @@ export function StudyEditor({
         : board.length === 3
           ? setupLabel("翻牌")
           : setupLabel("待选牌");
+  const showingLine = editingLine && tab === "situation";
   const runBusy = busy || locked;
   const inlineAnalysis = tab === "compute" && !gpuSelected && !compactStart;
   useEffect(() => {
@@ -700,7 +701,7 @@ export function StudyEditor({
             <div>{recent}</div>
           </details>
         )}
-        <button disabled={runBusy} onClick={onSave}>{setupLabel("保存研究草稿")}</button>
+        <button disabled={runBusy || showingLine} onClick={onSave}>{setupLabel("保存研究草稿")}</button>
         {tab !== "situation" && (
           <button
             disabled={runBusy}
@@ -708,7 +709,13 @@ export function StudyEditor({
             onClick={() => setTab(tab === "tree" ? "situation" : "tree")}
           >{setupLabel("上一步")}</button>
         )}
-        {invalidSpot && !(reuse && gpuSelected) ? (
+        {showingLine ? (
+          <span role="status" className="input-message">
+            {isSetupEnglish()
+              ? "Apply both ranges or return to the range editor before saving."
+              : "先应用双方范围，或返回「编辑双方范围」保存原研究。"}
+          </span>
+        ) : invalidSpot && !(reuse && gpuSelected) ? (
           <span role="status" className="input-message">
             {t("spotMissing")}{issues.map(issue => issueNames[issue]).join(locale === "en" ? ", " : "、")}
           </span>
@@ -739,7 +746,7 @@ export function StudyEditor({
         {tab !== "compute" && (
           <button
             className="input-next"
-            data-secondary={editingLine && tab === "situation" ? "" : undefined}
+            data-secondary={showingLine ? "" : undefined}
             disabled={runBusy}
             onClick={() => setTab(tab === "tree" ? "compute" : "tree")}
           >
