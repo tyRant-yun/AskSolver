@@ -4,6 +4,28 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 
+internal static class DesktopInstance {
+    internal static System.Threading.Mutex Acquire(string name,Func<bool> retry) {
+        while(true) {
+            bool first;
+            var handle=new System.Threading.Mutex(true,name,out first);
+            if(first) return handle;
+            // Holding a second handle while prompting would keep the name alive after exit.
+            handle.Dispose();
+            if(retry==null || !retry()) return null;
+        }
+    }
+    internal static string Message(bool zh) {
+        return zh
+            ? "AskSolver 正在运行或正在退出。\n\n要回到已打开的窗口，请选择“取消”，再从任务栏切换到 AskSolver。\n如果刚刚关窗，请等几秒，让保存完成，再选择“重试”。"
+            : "AskSolver is open or still closing.\n\nTo return to the open window, choose Cancel and select AskSolver on the taskbar.\nIf you just closed it, wait a few seconds for saving to finish, then choose Retry.";
+    }
+    internal static bool PromptRetry() {
+        return MessageBox.Show(Message(StartupCover.Chinese),"AskSolver",MessageBoxButtons.RetryCancel,
+            MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)==DialogResult.Retry;
+    }
+}
+
 internal enum StartupPhase { Checking, Installing, TestingUpdate, StartingLocal, PreparingBrowser, InstallingBrowser, OpeningEditor }
 
 // No percent is derived from elapsed time. The moving accent only indicates activity.

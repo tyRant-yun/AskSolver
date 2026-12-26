@@ -127,14 +127,12 @@ internal sealed class IndependentCpuDesktop : Form {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 #if RIVERLINE_COMPACT_TRIAL
-        bool first;
-        using(var single=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial",out first)){
-            if(!first) {
+        Func<bool> retry=DesktopInstance.PromptRetry;
 #if RIVERLINE_UPDATES
-                if(probeHome!=null) return;
+        if(probeHome!=null) retry=null;
 #endif
-                MessageBox.Show("AskSolver 已经在运行。"); return;
-            }
+        using(var single=DesktopInstance.Acquire(@"Local\Riverline.CpuS3Trial",retry)){
+            if(single==null) return;
             Application.Run(new IndependentCpuDesktop());
         }
 #else
@@ -431,19 +429,37 @@ internal sealed class IndependentCpuDesktop : Form {
     private void StopRuntime() {
         if (stopping) return;
         stopping=true;
-        if(runtime==null) return;
-        try {
-            if(!runtime.HasExited) {
-                runtime.StandardInput.WriteLine("close");
-                runtime.StandardInput.Close();
-#if RIVERLINE_COMPACT_TRIAL
-                if(!runtime.WaitForExit(30000)) runtime.Kill();
-#else
-                if(!runtime.WaitForExit(5000)) runtime.Kill();
+#if RIVERLINE_UPDATES
+        if(watchdog!=null) watchdog.Dispose();
 #endif
-            }
-        } catch (Exception) { }
-        finally { runtime.Dispose(); }
+        if(runtime==null) return;
+        using(runtime) {
+            try { RuntimeShutdown.Stop(runtime); }
+            catch(InvalidOperationException) { }
+            catch(System.ComponentModel.Win32Exception) { }
+        }
+    }
+}
+
+internal static class RuntimeShutdown {
+    internal static void Stop(Process child) {
+        if(child.HasExited) return;
+        // The child also handles EOF. A broken pipe must not skip the exit wait.
+        try { child.StandardInput.WriteLine("close"); }
+        catch(IOException) { }
+        catch(InvalidOperationException) { }
+        try { child.StandardInput.Close(); }
+        catch(IOException) { }
+        catch(InvalidOperationException) { }
+#if RIVERLINE_COMPACT_TRIAL
+        const int timeout=30000;
+#else
+        const int timeout=5000;
+#endif
+        if(!child.WaitForExit(timeout)) {
+            child.Kill();
+            child.WaitForExit(1000);
+        }
     }
 }
 

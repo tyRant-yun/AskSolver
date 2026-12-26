@@ -18,6 +18,23 @@ Review the screenshots and probe.json. The output directory includes a separate 
 
 The native workbench's local startup-phases.txt gives monotonic elapsed milliseconds and phase names, with the transient desktop PID (to bind readiness to one process), no session IDs, ports or user content. It does not measure standalone launcher verification or prove rendered input is usable. Combine it with a browser check that actually edits a field after the real native service has loaded. Do not infer speed gains from comparing the very first run of one build with a subsequent warm file-cache run of another.
 
+## Closing and reopening
+
+The workbench starts the local service on an ephemeral loopback port. On window close it writes `close` and closes the input pipe. EOF alone also initiates shutdown after an unexpected parent exit. The native host still waits if writing to the pipe fails. Its existing termination deadline is 30 seconds for Compact and 5 seconds otherwise, with up to one additional second to observe a forced exit.
+
+Use `runtime.close()` to stop accepting connections. It releases unused preconnections and checks for idle keep-alives again when responses finish. Concurrent callers share one completion promise. A cancelled client can leave a handler finishing a directory commit, so service disposal waits for accepted handlers even after the last socket closes. An incomplete upload, a hung handler or a forced process exit can still interrupt a save. Confirm publication by reading the catalog back.
+
+Both instance checks allow the user to return to an existing window or retry after closing it. Retry releases the contender's handle before prompting and checks the same named mutex again. An update probe exits silently on contention. The outer retry dialog requires a launcher built with this change.
+
+Run these offline checks from the Product root with Node 24 and a trusted existing standard Compact stage (including generated C# pins and WebView2 reference assemblies).
+
+```powershell
+node --import tsx --test tests/solver/runtime-shutdown.test.ts
+./desktop/test-runtime-shutdown.ps1 -BaseStage $BaseStage
+```
+
+The HTTP tests use a loopback provider and a synthetic storage fixture. The native test compiles the host sources with a console entry point and uses a unique mutex and disposable child processes. It does not run the launcher, open WebView2 or exercise the update flow.
+
 ## Package tradeoffs
 
 The standard launcher is intentionally distinct from the full offline package. The latter includes the pinned WebView2 runtime installer and is useful for machines with no usable WebView2 or internet access. The standard package reuses the system browser runtime. Do not blindly distribute the offline bundle to all users or remove runtime/payload validation to reduce apparent load times.

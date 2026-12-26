@@ -30,9 +30,8 @@ internal static partial class IndependentCpuBootstrap {
             Directory.CreateDirectory(host);
             CheckNotRedirected(host);
 #if RIVERLINE_UPDATES
-            bool first;
-            using(var mutex=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial.Update",out first)) {
-                if(!first) {MessageBox.Show("AskSolver 已经在运行。");return;}
+            using(var mutex=DesktopInstance.Acquire(@"Local\Riverline.CpuS3Trial.Update",DesktopInstance.PromptRetry)) {
+                if(mutex==null) return;
                 ShowFeedback(StartupPhase.Checking);
                 LaunchCurrent(host);
             }
