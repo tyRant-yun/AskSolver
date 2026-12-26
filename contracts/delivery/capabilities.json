@@ -19,7 +19,7 @@
     {
       "id": "gpu.archive.exports",
       "state": "research",
-      "surface": "GUI / explicit Full, Standard, Compact and RLP targets; frozen native valued exports rather than hidden RLP conversion",
+      "surface": "Historical GUI / explicit Full, Standard, Compact and RLP targets; frozen native valued exports rather than hidden RLP conversion",
       "pins": [
         "resident",
         "study"
@@ -43,13 +43,13 @@
         "https://github.com/tyRant-yun/AskSolver/pull/136",
         "https://github.com/tyRant-yun/AskSolver-Core/pull/49"
       ],
-      "gap": "Historical PR135 integrated real small-width artifacts for the prior export pipeline. Current d3d7830 direct native valued writer passed the controlled-frozen host oracle in all three modes, including stored source triple and authenticated missing-field rejection, not actual staged Windows GPU/Product routes, driver teardown, wide-tree performance or signed release.",
+      "gap": "Historical PR135 integrated real small-width artifacts for the prior export pipeline. Historical d3d7830 direct native valued writer passed the controlled-frozen host oracle in all three modes, including stored source triple and authenticated missing-field rejection, not actual staged Windows GPU/Product routes, driver teardown, wide-tree performance or signed release.",
       "next": "Require the complete storage-six-path gate with actual staged two-backend Product publication/readback and fault/recovery evidence. RLP is explicit/recovery; a strategy-only artifact cannot substitute for valued storage."
     },
     {
       "id": "cpu.archive.frozen-targets",
       "state": "research",
-      "surface": "GUI / Full, Standard, Compact from an exact immutable CPU freeze; resume without native training",
+      "surface": "Historical GUI / Full, Standard, Compact from an exact immutable CPU freeze; resume without native training",
       "pins": [
         "cpu",
         "study"
@@ -69,7 +69,7 @@
         "https://github.com/tyRant-yun/AskSolver/tree/fcee8fca7a4672c3262399b193b072824769cabe",
         "https://github.com/tyRant-yun/AskSolver-Core/pull/49"
       ],
-      "gap": "Prior public baseline documents the existing CPU storage path. Current d3d7830 controlled-frozen actual host resume/encoding passed all three valued targets, exact stored source triple/strict codec and sampled independent arithmetic; the prior staged Windows Full attempt was correctly rejected because the immutable manifest omitted physicalPolicySha256. The corrected source passed all three host targets and missing-field negatives; successful staged Windows CPU/Product routes and signed artifact remain unverified. Strategy-only is explicitly separate.",
+      "gap": "Prior public baseline documents the existing CPU storage path. Historical d3d7830 controlled-frozen actual host resume/encoding passed all three valued targets, exact stored source triple/strict codec and sampled independent arithmetic; the prior staged Windows Full attempt was correctly rejected because the immutable manifest omitted physicalPolicySha256. The corrected source passed all three host targets and missing-field negatives; successful staged Windows CPU/Product routes and signed artifact remain unverified. Strategy-only is explicitly separate.",
       "next": "Require complete six-path staged Product/native gate, independent source and failures/cancel/recovery evidence, true final registration and readback; no default unrelated full quality replay."
     },
     {
@@ -460,6 +460,37 @@
         "anchor": "explain each real lock boundary; decoded references can enter but must still be confirmed in the editor",
         "scope": "Navigation and admission only; editor still validates source and constraints."
       }
+    },
+    {
+      "id": "study.policy.publication",
+      "state": "research",
+      "owner": "Storage",
+      "surface": "Candidate CPU physical flop, turn and river starts and GPU native DCFR flop. Publish authenticated strategy and query values on demand.",
+      "pins": [
+        "cpu",
+        "resident",
+        "study"
+      ],
+      "contracts": [
+        "runtime/engines/compact-trial.ts",
+        "runtime/engines/resident-flop.ts",
+        "runtime/engines/policy-publication.ts",
+        "runtime/engines/policy-hybrid-reader.ts",
+        "contracts/solver/storage-target.ts"
+      ],
+      "requiredTests": [
+        "tests/solver/product-policy-production-contract.test.ts",
+        "tests/solver/storage-stage-capability.test.mjs",
+        "tests/solver/policy-publication-lifecycle.test.ts",
+        "tests/solver/policy-hybrid-route.test.ts",
+        "tests/journeys/policy-value-actual-route.spec.ts"
+      ],
+      "evidence": [
+        "https://github.com/tyRant-yun/AskSolver-Core/pull/56",
+        "https://github.com/tyRant-yun/AskSolver/pull/155"
+      ],
+      "gap": "The 0.3.8 reader lists a CPU turn policy but rejects it on open. An interrupted publication also blocked writes after rollback on the original candidate. No signed upgrade claim.",
+      "next": "Verify backward read and write access across rollback, interrupted publication and recovery. Validate signed full and delta upgrades and measure representative wide navigation before release."
     }
   ],
   "reviewedStudy": {
