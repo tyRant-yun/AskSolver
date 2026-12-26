@@ -6,6 +6,7 @@ import { Board } from "../../shared/ui";
 import { ReplayControls } from "./ReplayControls";
 import { handResult, handTime } from "./hand-history";
 import { gameCall } from "./client";
+import { downloadHandBackup, handImportLimit } from "./hand-backup";
 import { positions } from "./domain";
 import type {
   HandSummary,
@@ -214,6 +215,7 @@ export function PlayPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
+  const [backupMessage, setBackupMessage] = useState("");
   const [busy, setBusy] = useState(false);
   const [refresh, setRefresh] = useState(0);
   const [timeline, setTimeline] = useState<"actions" | "hands">("actions");
@@ -545,15 +547,26 @@ export function PlayPage() {
     }
   }
   async function exportHands() {
-    const backup = await gameCall("game_export");
-    const url = URL.createObjectURL(
-      new Blob([JSON.stringify(backup)], { type: "application/json" }),
-    );
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = "asksolver-hands-backup.json";
-    link.click();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setBackupMessage("");
+    setBackupMessage(await downloadHandBackup("asksolver-hands-backup.json", locale));
+  }
+  async function importHands(file: File) {
+    setBackupMessage("");
+    if (file.size > handImportLimit) throw Error(practiceUi("备份超过 1 MB。"));
+    let backup: unknown;
+    try {
+      backup = JSON.parse(await file.text());
+    } catch {
+      throw Error(locale === "en" ? "Cannot read this JSON backup. Choose another file." : "无法读取 JSON 备份，请重新选择文件。");
+    }
+    const { importedHands, importedStudies } = await gameCall<{
+      importedHands: number;
+      importedStudies: number;
+    }>("game_import", { backup });
+    setBackupMessage(locale === "en"
+      ? `Import complete · New hands ${importedHands} · New review sources ${importedStudies}`
+      : `导入完成 · 新增 ${importedHands} 手牌谱、${importedStudies} 条复盘来源`);
+    setRefresh((value) => value + 1);
   }
   function chooseTone(value: "day" | "night") {
     setTone(value);
@@ -1142,19 +1155,12 @@ export function PlayPage() {
                 onChange={(e) => {
                   const file = e.target.files?.[0];
                   e.target.value = "";
-                  if (file)
-                    void run(async () => {
-                      if (file.size > 1000000)
-                        throw Error(practiceUi("备份超过 1 MB。"));
-                      await gameCall("game_import", {
-                        backup: JSON.parse(await file.text()),
-                      });
-                      setRefresh((value) => value + 1);
-                    });
+                  if (file) void run(() => importHands(file));
                 }}
               />
             </label>
           </div>
+          {backupMessage && <p role="status">{backupMessage}</p>}
         </details>
       </footer>
       <dialog ref={helpRef} className={s.help} aria-labelledby="hu-play-help">
