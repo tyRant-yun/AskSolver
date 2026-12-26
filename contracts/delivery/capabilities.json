@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "324fede95477a131e509f14faf54f5a1fbcf750d"
+      "reviewed": "d950690da043c999e5c6b182f7d1a387fee853f9"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "324fede95477a131e509f14faf54f5a1fbcf750d"
+      "reviewed": "d950690da043c999e5c6b182f7d1a387fee853f9"
     }
   },
   "sharedStudyUses": "resident",
@@ -465,8 +465,8 @@
   "reviewedStudy": {
     "path": "contracts/solver/resident-worker.json",
     "field": "residentEvaluationSourceSha256",
-    "reviewed": "c68707804245d982b631c286cde493d065827a1dc6d7635d1eb92b6d94ee698c",
-    "coreCommit": "324fede95477a131e509f14faf54f5a1fbcf750d",
-    "scope": "Core #55 on the #54 chance-menu and #53 performance tree, deferred stored values, unchanged archive wire; actual signed Windows Product release is not implied."
+    "reviewed": "917922c5bfb5e559e238ac84b62a1d834e241362997d6350bb64b492b6bd59d3",
+    "coreCommit": "d950690da043c999e5c6b182f7d1a387fee853f9",
+    "scope": "Core #56, physical CPU and native GPU policy archives, on-demand EV and equity, bounded river windows. Source review only. Signed Windows acceptance is separate."
   }
 }
