@@ -6,8 +6,12 @@ import {fileURLToPath,pathToFileURL} from "node:url";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const root=resolve(here,"../../..");
-const [out,modules]=process.argv.slice(2);
+const [out,modules,payload,pin]=process.argv.slice(2);
 process.chdir(root);
+if(Boolean(payload)!==Boolean(pin)) throw Error("Pass both the Policy payload and reviewed digest");
+const compact=payload?(await import("./stage-policy.mjs")).stagePolicy(root,out,payload,pin):null;
+if(compact)process.env.VITE_COMPACT_TRIAL="1";
+else delete process.env.VITE_COMPACT_TRIAL;
 // Resolve existing dependencies without installing or writing to the shared node_modules.
 const require=createRequire(join(modules,"../package.json"));
 const {build:bundle}=require("esbuild");
@@ -32,6 +36,7 @@ if(!html.includes("<head>")) throw Error("Missing product entry");
 writeFileSync(index,html.replace("<head>",'<head><script src="/host.js"></script>'));
 copyFileSync(join(here,"host.js"),join(dist,"host.js"));
 await bundle({entryPoints:["runtime/go-host-entry.ts"],bundle:true,platform:"node",format:"esm",target:"node24",
+  define:{__GO_HOST_COMPACT__:JSON.stringify(compact)},
   nodePaths:[modules],outfile:join(out,"runtime.mjs"),banner:{js:'import {createRequire} from "node:module";const require=createRequire(import.meta.url);'}});
 for(const name of ["components.lock.json","engines/bot/source.json","config/practical-policy.json","config/solver-policy.json","engines/rules/helper.py","LICENSE"]) copy(name,out);
 copyFileSync(process.execPath,join(out,"node.exe"));

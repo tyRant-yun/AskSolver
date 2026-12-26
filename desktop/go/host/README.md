@@ -15,7 +15,22 @@ pwsh -NoProfile -File desktop/go/host/build.ps1 -Go $GoExe -Modules $Modules -Ou
 
 - 构建使用工作树的源码，Vite 输入采用当前 Git 跟踪的 UI 文件，在 build/ 下的独立镜像复用现有依赖。新增 UI 文件需先纳入 Git。缓存和生成物留在忽略目录。dist/build.json 保留真实的源码身份与 dirty 状态。
 - 默认打开 /play，可转到 /solver/real。Node 是 dev-workspace 内唯一业务写者，Go 持有排它标记锁，同时打开第二个实例会提示返回现有窗口。关闭后再次运行同一目录的程序即可读回研究。独立临时 profile 只服务当前浏览器，端口和页面偏好跨次可能变化。
-- 仅开放应用内研究。未打包 native、Compact、Resident、策略读者或训练能力。档案导入明确返回 503，未启用外部 MCP、公告、付费模型或更新分发。Node 的 fetch 在此入口拒绝外部调用。不能将这一限制当作操作系统网络沙箱。这个目录未整理发行许可、签名与安装材料，不能分发。
+- 仅开放应用内研究。未启用外部 MCP、公告、付费模型或更新分发。Node 的 fetch 在此入口拒绝外部调用。不能将这一限制当作操作系统网络沙箱。这个目录未整理发行许可、签名与安装材料，不能分发。
+
+## 用已有 CPU 策略档做一次研究
+
+可选 CPU Policy 包需要已有的可信桌面 payload 和独立记录的 compact/manifest.json SHA-256。不要用待检查目录自己计算的哈希代替已审查的输入。构建读取其祖先提交和源码树、产品版本、Compact 和 Study 精确提交、适配器和 Study 源码摘要。只复制清单列明的 CPU 运行时、Compact 使用的 Study 子集与适配器，保留 policy-build.json。CPU 评估器取自清单固定的 compact/solver，不混用另一份同名 DLL。不会加载 Resident 或启动 GPU。
+
+```powershell
+pwsh -NoProfile -File desktop/go/host/build.ps1 -Go $GoExe -Modules $Modules -Output $PolicyDir -PolicyPayload $Payload -CompactSha256 $ReviewedDigest
+& "$PolicyDir/Run.cmd"
+```
+
+1. 在应用窗进入「研究」→「打开研究」→「导入档案与回执」，一次选中配对的 .rls 和 .json。仅使用公开合成副本。等到界面确认登记，再打开该条记录。
+2. 先浏览当前节点策略，再观察 EQ 与 EV 各自的就绪状态。未计算的值不能当作零。比较同一公共牌、路径、座位和实体组合，区分行动频率、固定策略 EV 与逐行动 EV。可读性和可复算性不能证明训练收敛。
+3. 关闭窗口，等宿主退出，再运行原目录 Run.cmd。从「打开研究」重开已登记条目，无需再上传。失败时保留原档和回执。清单或组件不符时须另建开发包，不覆盖已有工作区。
+
+带引擎时复用原工作台与 TS 的 Compact 业务能力，验证只覆盖读档与估值，不使用训练或模型调用。启动时由业务服务重新核对文件及执行握手，成功后才开放命名管道。未提供可选参数时构建轻包，UI 不开放 Compact 导入，直接调用返回 503。
 
 ## 访问和退出
 
@@ -27,14 +42,18 @@ pwsh -NoProfile -File desktop/go/host/build.ps1 -Go $GoExe -Modules $Modules -Ou
 ## 轻量验证
 
 ```powershell
-# 使用本模块自己的 GOCACHE、GOPATH，GOWORK=off
+# 使用本模块自己的 GOCACHE、GOPATH，沿用 desktop/go/go.work
 Set-Location desktop/go/host
 & $GoExe test -v .
 node check.mjs $FreshDir $Modules window
 node check-drain.mjs $FreshDir
+# 完整 CPU 开发包用以下命令进行两次离屏启动
+node check.mjs $PolicyDir $Modules headless $Samples
 ```
 
-check.mjs 仅用于隔离开发包，会写一条合成研究。第一次离屏，第二次指定 window 时打开独立应用窗，确认父子关系和窗口名后调用 CloseMainWindow。省略 window 时第二次仍离屏。探针使用专属 profile 和临时 CDP 端口，日常启动不开放调试端口。检查裸管道访问、未经授权会话、第二个写者、真实研究页和练习页、模型配置列表与拒绝外发时的 NDJSON，记录样本进程并核实退出。check-drain.mjs 在独立目录对 Node 已接收请求注入 EOF，再重开验证保存。它不证明浏览器断线后未上传的字节可以恢复。
+Policy 样本目录仅需公开 W1 的 turn/{policy.rls,policy.json,queries.json}、flop/{policy.rls,policy.json}，以及 pins.json 中的 turn 和 flop。每项固定 [manifestSha256, 文件 SHA-256]。在全新开发包中通过真实文件选择器导入转牌，核对当前节点两席逐手结果。再向本机提交半份翻牌档，观察实际暂存文件后关窗，重开确认仅保留原档并复查数值。
+
+轻包的 check.mjs 仅用于隔离开发包，会写一条合成研究。第一次离屏，第二次指定 window 时打开独立应用窗，确认父子关系和窗口名后调用 CloseMainWindow。省略 window 时第二次仍离屏。探针使用专属 profile 和临时 CDP 端口，日常启动不开放调试端口。检查裸管道访问、未经授权会话、第二个写者、真实研究页和练习页、模型配置列表与拒绝外发时的 NDJSON，记录样本进程并核实退出。check-drain.mjs 在独立目录对 Node 已接收请求注入 EOF，再重开验证保存。它不证明浏览器断线后未上传的字节可以恢复。
 
 ## 后续替换边界
 

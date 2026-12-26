@@ -5,6 +5,8 @@ import { startRuntime } from "./server.ts";
 import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
+declare const __GO_HOST_COMPACT__: {pin:string;adapter:string}|null;
+
 const hex = z.string().regex(/^[a-f0-9]{64}$/);
 const lines = createInterface({input: process.stdin, crlfDelay: Infinity});
 async function run() {
@@ -18,7 +20,12 @@ async function run() {
   process.env.ASKSOLVER_RESEARCH_FILE = join(directory,"local-grant.json");
   // No model or notice traffic from this offline slice.
   globalThis.fetch = async () => { throw Error("Offline development host"); };
+  // Only the build can supply the binding. The product validates every file and
+  // executable handshake before opening the pipe, including the packaged Study reader.
+  const compact = __GO_HOST_COMPACT__ ? {root:import.meta.dirname,...__GO_HOST_COMPACT__} : undefined;
+  if(compact) process.env.ASKSOLVER_PYTHON=join(compact.root,"compact","python","python.exe");
   const runtime = startRuntime({
+    compact,
     workspaceId:"go-host-v1", directory, serve:true, deferListen:true,
     frontendDirectory:resolve("dist"),
   });
@@ -37,7 +44,7 @@ async function run() {
       res.writeHead(403, {"Connection":"close"}).end();
       return;
     }
-    if (req.url?.split("?",1)[0]==="/api/compact/import" || req.url==="/api/compact") {
+    if (!compact && (req.url?.split("?",1)[0]==="/api/compact/import" || req.url==="/api/compact")) {
       res.writeHead(503, {"Content-Type":"application/json","Connection":"close"});
       res.end(JSON.stringify({ok:false,code:"COMPACT_UNAVAILABLE",message:"当前开发包未包含 Compact 引擎，无法导入研究档。"}));
       return;

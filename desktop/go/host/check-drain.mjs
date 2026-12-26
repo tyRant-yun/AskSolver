@@ -1,5 +1,5 @@
 // Probe the actual Node shutdown boundary with an accepted, incomplete request.
-// No engine or real workspace. Uses a separate disposable directory on every run.
+// No solve or real workspace. Uses a separate disposable directory on every run.
 import {spawn} from "node:child_process";
 import {randomBytes,randomUUID} from "node:crypto";
 import {createInterface} from "node:readline";

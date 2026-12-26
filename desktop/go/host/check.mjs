@@ -1,6 +1,7 @@
 // Only attach to this child's brand-new disposable browser profile.
 import {createRequire} from "node:module";
 import {spawn, execFileSync, spawnSync} from "node:child_process";
+import {existsSync} from "node:fs";
 import {readFile, stat} from "node:fs/promises";
 import {createInterface} from "node:readline";
 import {request} from "node:http";
@@ -10,7 +11,9 @@ import {randomUUID} from "node:crypto";
 import {setTimeout as wait} from "node:timers/promises";
 import assert from "node:assert/strict";
 
-const [dir,modules,mode]=process.argv.slice(2);
+const [dir,modules,mode,samples]=process.argv.slice(2);
+assert.equal(existsSync(resolve(dir,"policy-build.json")),Boolean(samples),"Pass W1 samples only for a Policy build");
+const policy=samples?await import("./check-policy.mjs"):null;
 const exe=resolve(dir,"AskSolver-Go.exe");
 const {chromium}=createRequire(resolve(modules,"../package.json"))("playwright");
 const id=randomUUID();
@@ -69,7 +72,7 @@ async function run(previous,visible){
   await page.goto(base+"/solver/real?new=1",{waitUntil:"domcontentloaded"});
   await page.getByLabel(/作品名称|Study name|研究名称/i).first().waitFor();
   result.editorMs=elapsed(start);
-  const check=await page.evaluate(async ({name,previous})=>{
+  const check=policy?await policy.policyCheck(page,dir,resolve(samples),previous):await page.evaluate(async ({name,previous})=>{
     async function send(path,body){
      const s=await (await fetch("/api/analysis/session")).json();
      if(body.tool)Object.assign(body.input,{workspaceId:s.workspaceId,requestId:crypto.randomUUID(),expectedRevision:s.revision});
@@ -102,6 +105,7 @@ async function run(previous,visible){
   result.tree=tree(child.pid);
   assert.ok(result.tree.some(p=>p.ProcessId===ready.node));
   assert.ok(result.tree.some(p=>p.ProcessId===ready.browser && p.ParentProcessId===child.pid));
+  if(policy&&!previous)result.interrupted=await policy.partial(page,dir,resolve(samples));
   const closeStart=performance.now();
   if(visible){
     const sent=ps(`$app=Get-Process -Id ${ready.browser};if($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -match 'AskSolver'){$app.CloseMainWindow()}`);
@@ -118,6 +122,7 @@ async function run(previous,visible){
   await assert.rejects(fetch(base+"/api/analysis/session",{signal:AbortSignal.timeout(1500)}));
   await assert.rejects(stat(dirname(devtools)),{code:"ENOENT"});
   result.closeMs=elapsed(closeStart);result.resourcesReleased=true;
+  if(policy)policy.intact(dir,resolve(samples));
   console.log(JSON.stringify(result));
   return check.id;
  }finally{

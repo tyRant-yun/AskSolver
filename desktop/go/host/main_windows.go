@@ -143,6 +143,9 @@ func run() (result error) {
 	host := l.Addr().String()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt)
 	defer cancel()
+	if !*probe {
+		fmt.Println("正在检查本地组件并启动研究服务，首次打开可能需要几秒。")
+	}
 	backend, err := startBackend(ctx, root, host)
 	if err != nil {
 		return err

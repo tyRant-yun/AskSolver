@@ -105,7 +105,7 @@ func startBackend(ctx context.Context, root, host string) (*backend, error) {
 	select {
 	case ok := <-ready:
 		if !ok {
-			return nil, errors.New("业务服务启动失败，请检查开发包和工作区")
+			return nil, errors.New("业务服务启动失败。请检查工作区写入权限和开发包完整性，缺失的组件请在新目录重新构建。")
 		}
 	case <-ctx.Done():
 		return nil, ctx.Err()
