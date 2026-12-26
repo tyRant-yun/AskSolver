@@ -8,7 +8,14 @@ import {policyRootState,type RootState,type RootAction} from "../../../contracts
 export type RootPolicyEvaluation=RootState;
 export type RootEvaluationAction=RootAction;
 export type PolicyMetricStatus="deferred"|"loading"|"ready"|"error"|"not-applicable";
-export type CurrentPolicyMetrics={equity:PolicyMetricStatus;ev:PolicyMetricStatus;equityError?:string;evError?:string};
+export type CurrentPolicyMetrics = {
+  equity: PolicyMetricStatus;
+  equityBySeat?: [PolicyMetricStatus, PolicyMetricStatus];
+  selectedPlayer?: 0 | 1;
+  ev: PolicyMetricStatus;
+  equityError?: string;
+  evError?: string;
+};
 
 export function validateRootPolicyEvaluation(value:unknown,identity:string):RootPolicyEvaluation{
   const r=policyRootState.parse(value);

@@ -1,7 +1,8 @@
+import { policyMetricIssue, policyIssueText } from "../../src/modules/analysis/policy-metric-issue.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
 import type { ArchivedStudyView } from "../../contracts/solver/offline-turn-source.ts";
-import { automaticallyReadValues,equalArchiveStrategy } from "../../src/modules/analysis/archive-query.ts";
+import { automaticallyReadValues,completePolicyEquity,equalArchiveStrategy } from "../../src/modules/analysis/archive-query.ts";
 import { loadedHarnessIdentity } from "../../src/modules/analysis/presentation.ts";
 import { readFileSync } from "node:fs";
 import { shouldAutoStartRoot,validateRootPolicyEvaluation } from "../../src/modules/analysis/policy-evaluation-client.ts";
@@ -47,4 +48,37 @@ test("EQ-only response cannot claim full EV identity; strategy-only AI presentat
  const basic=loadedHarnessIdentity(f.rootStrategy),equity=loadedHarnessIdentity(f.rootEquity),full=loadedHarnessIdentity(f.rootValues);
  assert.equal(basic?.valueAvailability,"deferred");assert.deepEqual(equity,basic);
  assert.equal(full?.valueAvailability,"fixed-policy-ready");assert.equal(full?.evaluatorSha256,f.rootValues.study.evaluation?.evaluatorSha256);
+});
+
+test("policy EQ needs finite values on all positive joint rows including tiny weights",()=>{
+  const row={combo:"AsAh",hand:"AA",ownReachWeight:.8,compatibleMass:.7,conditionalProbability:1,availability:"available" as const,
+    allocation:[.3,.7],equity:0,evBb:null,actionEvBb:null};
+  const blocked={...row,combo:"AdKh",equity:null,compatibleMass:0,conditionalProbability:0};
+  assert.equal(completePolicyEquity({rows:[row,blocked]}),true);
+  for(const equity of [null,NaN,Infinity,-1e-6,1.01]) {
+    const tiny={...row,combo:"KcJd",equity,conditionalProbability:1e-12,compatibleMass:7e-13};
+    assert.equal(completePolicyEquity({rows:[row,tiny,blocked]}),false);
+  }
+});
+
+test("generic budget, explicit resource gates, host errors and recoverable failures stay distinct",()=>{
+  const code="POLICY_VALUE_RESOURCE_LIMIT";
+  const reasonList=["VALUE_RESOURCE_LIMIT","VALUE_LIMIT_WORKSPACE","VALUE_LIMIT_GROUP_CELLS",
+    "VALUE_LIMIT_TOTAL_CELLS","VALUE_LIMIT_FRONTIER","VALUE_LIMIT_HOST","VALUE_LIMIT_RESULT","VALUE_ALLOCATION_FAILED"];
+  const reasons=reasonList.map(reason=>policyMetricIssue({code,reason}));
+  assert.deepEqual(reasons,reasonList);
+  for (const en of [false,true]) {
+    const descriptions=reasons.map(reason=>policyIssueText(reason,en));
+    assert.equal(new Set(descriptions).size,reasons.length);
+    assert.doesNotMatch(descriptions[0],/内存|memory/i);
+    assert.match(descriptions.at(-1)!,/内存分配|allocation/i);
+  }
+  for (const reason of [undefined,"constructor","unknown details","VALUE_READ_FAILED"])
+    assert.equal(policyMetricIssue({code,reason}),"VALUE_RESOURCE_LIMIT");
+  for (const code of ["BUSY","POLICY_VALUE_EVICTED","POLICY_VALUE_TIMEOUT","POLICY_VALUE_CANCELLED"])
+    assert.equal(policyMetricIssue({code,reason:"VALUE_LIMIT_HOST"}),code);
+  for (const reason of ["VALUE_HOST_SAMPLE_FAILED","VALUE_READ_FAILED"])
+    assert.equal(policyMetricIssue({code:"POLICY_VALUE_UNAVAILABLE",reason}),reason);
+  assert.equal(policyMetricIssue({code:"POLICY_EQUITY_UNAVAILABLE",reason:"VALUE_LIMIT_HOST"}),"ARCHIVE_VALUE_UNAVAILABLE");
+  assert.equal(policyMetricIssue({code:"unexpected",reason:"VALUE_ALLOCATION_FAILED"}),"ARCHIVE_VALUE_UNAVAILABLE");
 });

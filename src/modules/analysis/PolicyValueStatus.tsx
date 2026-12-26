@@ -1,16 +1,26 @@
 import { useProductLocale } from "../../i18n/product-locale";
 import type { CurrentPolicyMetrics, PolicyMetricStatus, RootPolicyEvaluationState } from "./policy-evaluation-client";
+import { policyIssueText, policyMetricIssue } from "./policy-metric-issue";
 import "./policy-value-status.css";
 
 export function CurrentPolicyValueStatus({value,retryEv,retryEq}:{value:CurrentPolicyMetrics;retryEv:()=>void;retryEq:()=>void}){
   const {locale}=useProductLocale(), en=locale==="en";
   const label=(status:PolicyMetricStatus)=>en?({deferred:"Waiting",loading:"Reading",ready:"Ready",error:"Unavailable","not-applicable":"—"}[status]):({deferred:"待计算",loading:"计算中",ready:"已就绪",error:"暂不可用","not-applicable":"—"}[status]);
-  const reason=(error:string|undefined)=>error==="POLICY_VALUE_RESOURCE_LIMIT"?(en?"Memory limit":"内存预算不足"):error==="POLICY_VALUE_TIMEOUT"?(en?"Timed out":"计算超时"):(en?"Unavailable; strategy remains usable":"暂不可用，策略仍可浏览");
+  function hint(name: string, state: PolicyMetricStatus, error?: string) {
+    const text = state === "error" ? policyIssueText(error, en) : label(state);
+    if (name !== "EQ") return text;
+    if (!value.equityBySeat) return value.selectedPlayer === undefined ? text :
+      [value.selectedPlayer === 0 ? "OOP" : "IP", "EQ", text].join(" ");
+    const seats = value.equityBySeat.flatMap((s, i) => s === state ? [i === 0 ? "OOP" : "IP"] : []);
+    return [seats.join(" / "), "EQ", text].join(" ");
+  }
+  const selectedEqPending = value.selectedPlayer === undefined ||
+    value.equityBySeat?.[value.selectedPlayer] !== "ready";
   return <div className="policy-current-status" aria-label={en?"Current node values":"当前节点估值"}>
     {([["EQ",value.equity,value.equityError,retryEq],["EV",value.ev,value.evError,retryEv]] as const).map(([name,state,error,retry])=>
       state==="not-applicable"?null:state==="error"||state==="deferred"&&value.equity!=="loading"?
-      <button key={name} type="button" data-current-value={name.toLowerCase()} data-state={state} title={state==="error"?reason(error):label(state)} disabled={name==="EQ"&&value.ev==="loading"} onClick={retry}>{name} <span>{state==="error"?(en?"Retry":"重试"):(en?"Compute":"计算")}</span></button>:
-      <span key={name} data-current-value={name.toLowerCase()} data-state={state} role="status" title={label(state)}>{state==="loading"&&<i aria-hidden="true"/>}{name} <span>{label(state)}</span></span>)}
+      <button key={name} type="button" data-current-value={name.toLowerCase()} data-state={state} title={hint(name,state,error)} disabled={name==="EQ"&&value.ev==="loading"&&selectedEqPending} onClick={retry}>{name} <span>{state==="error"?(en?"Retry":"重试"):(en?"Compute":"计算")}</span></button>:
+      <span key={name} data-current-value={name.toLowerCase()} data-state={state} role="status" title={hint(name,state,error)}>{state==="loading"&&<i aria-hidden="true"/>}{name} <span>{label(state)}</span></span>)}
   </div>;
 }
 
@@ -21,26 +31,32 @@ export function RootPolicyValueStatus({state}:{state:RootPolicyEvaluationState})
   const trans={
     idle:en?"Not started":"未开始",queued:en?"Queued":"排队",running:en?"Running":"运行中",
     paused:en?"Paused":"已暂停",cancelled:en?"Cancelled":"已取消",complete:en?"Complete":"已完成",
-    error:en?"Failed":"失败","resource-limit":en?"Memory limit":"内存不足",evicted:en?"Cache removed":"缓存已清理",
+    error:en?"Failed":"失败","resource-limit":en?"Resource limit":"资源受限",evicted:en?"Cache evicted":"缓存已清理",
   };
   const progress=value&&value.bankProgress.total>0?`${value.bankProgress.completed}/${value.bankProgress.total}`:undefined;
+  const problem = s === "resource-limit" || s === "error"
+    ? policyMetricIssue({code:s === "resource-limit" ? "POLICY_VALUE_RESOURCE_LIMIT" : "POLICY_VALUE_UNAVAILABLE", reason:value?.error})
+    : s === "evicted" ? "POLICY_VALUE_EVICTED" : undefined;
+  const deferred = problem || s === "cancelled"
+    ? (en ? "Not produced" : "未产出") : (en ? "Pending" : "待计算");
   const canStart=!s||s==="idle"||s==="cancelled"||s==="error"||s==="resource-limit"||s==="evicted";
   return <details className="policy-root-status" data-root-policy-status={s??"unknown"}>
-    <summary title={en?"Background evaluation of the archive root. Its frontier bank may be reused; this is not all descendants.":"后台恢复存档根节点价值；前沿缓存可供复用，不表示所有后代节点的值已就绪。"}>
+    <summary title={en?"Background root evaluation. Current node values are read separately.":"后台根估值与当前节点估值分别读取。"}>
       {state.running&&<i aria-hidden="true"/>}
       <span>{en?"Root":"根估值"}</span><b>{state.error?(en?"Offline":"暂不可用"):s==="running"&&progress?progress:s?trans[s]:"…"}</b>
     </summary>
     <div className="policy-root-menu" aria-label={en?"Root evaluation controls":"后台根估值控制"}>
       <strong>{en?"Background root evaluation":"后台根节点估值"}</strong>
-      <small>{en?"Navigation does not stop this job. Completed frontier values may be reused; descendant values are computed separately.":"切换节点不会停止任务。已完成前沿可复用；其他节点价值按需计算。"}</small>
+      <small>{en?"Only fully merged groups count toward progress. Current node EQ and EV are read separately. Navigation does not stop this job.":"这里只统计后台已完整合并的分组。当前节点的 EQ 和 EV 单独读取，切换节点不会停止后台任务。"}</small>
+      {problem && <small role="status">{policyIssueText(problem,en)}</small>}
       {value&&<div className="policy-root-progress">
-        <span>{trans[value.status]}</span>
+        <span>{progress ? (en ? "Frontier groups merged" : "已合并前沿组") : trans[value.status]}</span>
         {progress&&<b>{progress}</b>}
         {value.bankProgress.total>0&&<progress aria-label={en?"Root frontier progress":"根前沿进度"} max={value.bankProgress.total} value={value.bankProgress.completed}/>}
       </div>}
-      {value&&<div className="policy-root-metrics">
+      {value&&<div className="policy-root-metrics" role="group" aria-label={en?"Background job results":"后台任务结果"}>
         {([["EQ",value.readiness.equity],["EV",value.readiness.ev],[en?"Action EV":"行动 EV",value.readiness["action-ev"]]] as const).map(([name,status])=>
-          <span key={name}>{name} <b>{status==="ready"?(en?"Ready":"已就绪"):status==="deferred"?(en?"Waiting":"待计算"):"—"}</b></span>)}
+          <span key={name}>{name} <b>{status==="ready"?(en?"Ready":"已就绪"):status==="deferred"?deferred:"—"}</b></span>)}
       </div>}
       {state.error&&<small role="alert">{en?"Could not read background status.":"暂时无法读取后台状态。"}</small>}
       <div className="policy-root-actions">
