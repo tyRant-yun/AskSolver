@@ -1,0 +1,128 @@
+//go:build windows && amd64
+
+package reader
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"io"
+	"net"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+// This subprocess has no solver or UI dependencies. One line for the
+// greeting and one per request, like both pinned policy reader protocols.
+func TestEchoReader(t *testing.T) {
+	if os.Getenv("P01_READER_CHILD") != "echo" {
+		return
+	}
+	in := bufio.NewReader(os.Stdin)
+	line, err := in.ReadBytes('\n')
+	var args []string
+	if err != nil || json.Unmarshal(line, &args) != nil || len(args) != 3 || args[1] != strings.Repeat("e", 64) || args[2] != "hybrid" || filepath.Base(args[0]) != args[1]+".rls" {
+		os.Exit(2)
+	}
+	io.WriteString(os.Stdout, "ready\n")
+	for {
+		line, err := in.ReadString('\n')
+		if err != nil {
+			os.Exit(0)
+		}
+		switch line {
+		case "exit\n":
+			os.Exit(3)
+		case "bulk\n":
+			io.WriteString(os.Stdout, strings.Repeat("x", 132<<10)+"\n")
+		default:
+			io.WriteString(os.Stdout, line)
+		}
+	}
+}
+
+func TestRelay(t *testing.T) {
+	for _, end := range []string{"cancel", "disconnect", "child exit", "blocked write", "long command"} {
+		t.Run(end, func(t *testing.T) {
+			ctx, cancel := context.WithTimeout(t.Context(), 8*time.Second)
+			defer cancel()
+			w := worker{data: t.TempDir()}
+			library := filepath.Join(w.data, "research", "library")
+			if err := os.MkdirAll(library, 0700); err != nil {
+				t.Fatal(err)
+			}
+			id := strings.Repeat("e", 64)
+			if err := os.WriteFile(filepath.Join(library, id+".rls"), []byte("synthetic"), 0600); err != nil {
+				t.Fatal(err)
+			}
+			host, peer := net.Pipe()
+			defer peer.Close()
+			deadline, _ := ctx.Deadline()
+			peer.SetDeadline(deadline)
+			stop := context.AfterFunc(ctx, func() { host.Close() })
+			defer stop()
+			cmd := exec.CommandContext(ctx, os.Args[0], "-test.run=^TestEchoReader$")
+			cmd.Env = append(os.Environ(), "P01_READER_CHILD=echo")
+			joined := make(chan struct{})
+			go func() {
+				defer close(joined)
+				defer host.Close()
+				defer cancel()
+				input := bufio.NewReaderSize(host, maxCommand)
+				w.relay(ctx, cancel, cmd, input, host)
+			}()
+			read := bufio.NewReader(peer)
+			receive := func(want string) {
+				t.Helper()
+				got, err := read.ReadString('\n')
+				if err != nil || got != want {
+					t.Fatalf("unexpected reply, size %d: %v", len(got), err)
+				}
+			}
+			send := func(line string) {
+				t.Helper()
+				if _, err := io.WriteString(peer, line); err != nil {
+					t.Fatal(err)
+				}
+			}
+			send("hybrid " + id + "\n")
+			receive("ready\n")
+			send("bulk\n")
+			receive(strings.Repeat("x", 132<<10) + "\n")
+			send("next\n")
+			receive("next\n")
+			switch end {
+			case "cancel":
+				cancel()
+			case "disconnect":
+				peer.Close()
+			case "child exit":
+				send("exit\n")
+			case "blocked write":
+				send("bulk\n")
+				one := make([]byte, 1)
+				if _, err := io.ReadFull(read, one); err != nil || one[0] != 'x' {
+					t.Fatal("reply never started")
+				}
+				cancel()
+			case "long command":
+				send(strings.Repeat("a", maxCommand))
+			}
+			select {
+			case <-joined:
+				if cmd.ProcessState == nil {
+					t.Error("command not reaped")
+				}
+				if time.Now().After(deadline) {
+					t.Error("shutdown needed outer timeout")
+				}
+			case <-time.After(4 * time.Second):
+				t.Fatal("blocked shutdown")
+			}
+		})
+	}
+}

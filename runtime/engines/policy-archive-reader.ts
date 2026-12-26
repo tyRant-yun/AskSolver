@@ -10,7 +10,7 @@ import {
   legacyChanceMenu,
 } from "../../contracts/solver/offline-study.ts";
 import { frozenPolicySource } from "../../contracts/solver/storage-target.ts";
-import { StudyReader, OfflineReaderDeadline } from "./offline-study-reader.ts";
+import { StudyReader, OfflineReaderDeadline, type ManagedReaders } from "./offline-study-reader.ts";
 import {HybridReader,idleRoot} from "./policy-hybrid-reader.ts";
 import type {RootAction,RootState} from "../../contracts/solver/policy-evaluation.ts";
 
@@ -109,7 +109,7 @@ const chanceSchema = z.object({
     .max(49),
 });
 
-export type PolicyHost = { python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number; evaluationProtocol?:"fixed-policy-hybrid/1" };
+export type PolicyHost = { readers?: ManagedReaders; python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number; evaluationProtocol?:"fixed-policy-hybrid/1" };
 type Entry = StudyReader["entry"];
 type Path = (string | number)[];
 type Metrics = z.infer<typeof metricSchema>;
