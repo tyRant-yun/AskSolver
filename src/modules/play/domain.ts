@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { practiceSchemas, practiceTools, type PracticeView } from "./practice";
 import { baseInput } from "../analysis/domain";
 import { botIdSchema, referenceScenarioSchema } from "./seating";
 import { stackBbSchema } from "./stack-profile";
@@ -14,6 +15,7 @@ import type { SngView } from "./sng";
 const identity = { handId: z.string().min(1) };
 const write = baseInput.required({ requestId: true, expectedRevision: true });
 export const gameSchemas = {
+  ...practiceSchemas,
   game_strategy_list: baseInput.strict(),
   game_strategy_import: write.extend({ pack: strategyPackSchema }).strict(),
   game_strategy_accept: write
@@ -132,6 +134,7 @@ export const gameSchemas = {
 };
 export type GameTool = keyof typeof gameSchemas;
 export const gameTools: Record<GameTool, string> = {
+  ...practiceTools,
   game_strategy_list:
     "列出固定策略包来源、范围及待核验/人工接纳状态；不输出整树",
   game_strategy_import: "校验并导入固定策略包为待核验候选，不自动作为正确答案",
@@ -199,6 +202,7 @@ export type RuleView = {
   events: (GameAction & { street: number })[];
 };
 export type HandView = Omit<RuleView, "holes" | "shown"> & {
+  practice?: PracticeView;
   solverPause?: import("./solver-pause").SolverPause;
   stopped?: boolean;
   sng?: SngView;
@@ -270,6 +274,7 @@ export type RuleTrace = {
   nextOffset: number | null;
 };
 export type HandSummary = {
+  practice?: PracticeView;
   stopped?: boolean;
   paused?: boolean;
   sng?: { bigBlind: number; level: number };

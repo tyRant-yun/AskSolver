@@ -79,6 +79,47 @@ test(
       for (const name of Object.keys(gameTools))
         assert(list.tools.some((t) => t.name === name));
       assert.deepEqual(await call("game_list"), []);
+      const practice = await call<HandView>("game_practice_start", {
+        hero: 0,
+        heroCombo: "7d7h",
+        seed: "mcp-spot-1",
+        source: {
+          kind: "ranges",
+          board: ["Jh", "9d", "2d", "3c", "4d"],
+          potCbb: 600,
+          stacksCbb: [900, 900],
+          ranges: [
+            { "7h7d": 0.7, AdKc: 0.125 },
+            { AcQc: 0.5, AsQs: 1 },
+          ],
+        },
+      });
+      assert.deepEqual(practice.heroCards, ["7d", "7h"]);
+      assert.equal(practice.practice?.origin, "ranges");
+      assert(!("seed" in practice.practice!));
+      assert.equal((await raw("game_export")).ok, false);
+      for (const name of [
+        "game_solver_resume",
+        "game_solver_stop",
+        "game_archive_legacy",
+      ]) {
+        const refused = await raw(name, {
+          handId: practice.id,
+          handRevision: practice.revision,
+        });
+        assert.equal(
+          refused.ok,
+          false,
+          "normal HU practice cannot use " + name,
+        );
+        if (!refused.ok) assert.equal(refused.code, "VALIDATION_ERROR");
+      }
+      const stopped = await call<HandView>("game_practice_control", {
+        handId: practice.id,
+        handRevision: practice.revision,
+        operation: "stop",
+      });
+      assert.equal(stopped.stopped, true);
       const catalog = await call<{ id: string }[]>("game_bot_list");
       for (const id of [
         "baseline-heuristic/1",
@@ -163,6 +204,15 @@ test(
       );
       const analyzed = report.nodes.find((n) => n.solutionId);
       assert(analyzed, "actual automatic solver result");
+      const hint = await call<{ status: string }>("game_review_hero_range", {
+        handId: h.id,
+        decision: analyzed.sequence,
+      });
+      assert(hint.status);
+      const theory = await call<{ handId: string }>("game_review_bot_theory", {
+        handId: h.id,
+      });
+      assert.equal(theory.handId, h.id);
       const opened = await call<{ sessionId: string }>("game_review_open", {
         handId: h.id,
         decision: analyzed.sequence,

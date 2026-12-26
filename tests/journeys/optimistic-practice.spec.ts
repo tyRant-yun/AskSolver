@@ -1,5 +1,67 @@
 import { test, expect } from "./test";
 import type { HandView } from "../../src/modules/play/domain.ts";
+import { expectStableControls, measureControls } from "../helpers/ui-layout";
+
+test("指定局面从转牌开始，保留精确筹码、双席权重和重开后的操作区", async ({
+  page,
+}) => {
+  await page.addInitScript(() =>
+    localStorage.setItem("riverline-play-speed", "instant"),
+  );
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/play");
+  const configure = page.getByRole("button", { name: "指定局面", exact: true });
+  await expect(configure).toBeEnabled();
+  await configure.click();
+  const setup = page.getByRole("dialog", { name: "指定局面练习" });
+  const controls = {
+    back: setup.getByRole("button", { name: "取消", exact: true }),
+    deal: setup.getByRole("button", { name: "开始对局", exact: true }),
+    seat: setup.getByLabel("我的位置", { exact: true }),
+  };
+  const before = await measureControls(controls);
+  const board = setup.getByLabel("起始公共牌", { exact: true });
+  await board.fill("Jh 9d 2d Jh");
+  await expect(controls.deal).toBeDisabled();
+  await expectStableControls(controls, before, "公共牌冲突");
+  await board.fill("Jh 9d 2d 3c");
+  await setup.getByLabel("起始底池 bb").fill("5.01");
+  await setup.getByLabel("OOP 后手 bb").fill("30");
+  await setup.getByLabel("IP 后手 bb").fill("8.5");
+  await setup
+    .getByLabel("OOP 范围", { exact: true })
+    .fill("7h7d:70 AdKc:12.5 JhJs:25");
+  await setup
+    .getByLabel("IP 范围", { exact: true })
+    .fill("AcQc:90 AsQs:90 9hTd");
+  await expect(setup).toContainText("阻断 1");
+  await controls.seat.selectOption("0");
+  await setup.getByLabel("固定底牌", { exact: true }).fill("7d7h");
+  await setup.getByLabel("复现种子", { exact: true }).fill("repeat-27");
+  await expect(controls.deal).toBeEnabled();
+  await expectStableControls(controls, before, "改为转牌并固定组合");
+  await controls.deal.click();
+  await expect(setup).toHaveCount(0);
+  await expect(page.getByLabel("当前牌桌", { exact: true })).toContainText(
+    "5.01 bb",
+  );
+  const url = page.url();
+  await page.reload();
+  await expect(page.getByLabel("当前牌桌", { exact: true })).toContainText(
+    "5.01 bb",
+  );
+  expect(page.url()).toBe(url);
+  const area = page.getByRole("region", { name: "行动区", exact: true });
+  await area.getByLabel("下注或加注至 bb").fill("12.25");
+  await area.getByRole("button", { name: "下注/加注", exact: true }).click();
+  await expect(area.getByRole("button", { name: "回看决定" })).toBeVisible();
+  await area.getByRole("button", { name: "回看决定" }).click();
+  await expect(page.getByLabel("当前牌桌", { exact: true })).toContainText(
+    "5.01 bb",
+  );
+  await expect(page.getByRole("button", { name: /下注.+12.25/ })).toBeVisible();
+});
+
 
 test("真实练习：立即确认、延迟响应、重复点击隔离与丢失回包后同步", async ({
   page,
@@ -188,6 +250,9 @@ test("未提交即断网时回滚预览，同步失败则阻止继续行动", as
   await expect(area).toContainText("尚未确认服务器状态");
   await expect(page.getByLabel("行动确认中", { exact: true })).toHaveCount(0);
   expect(await button.evaluate((el) => !!el.closest("[inert]"))).toBe(true);
+  const inertActions = area.locator("[inert] button");
+  await expect(inertActions.first()).toBeDisabled();
+  for (const action of await inertActions.all()) await expect(action).toBeDisabled();
   const unchanged = await call("game_get", { handId: h.id });
   expect(unchanged.events).toEqual(h.events);
   expect(unchanged.pot).toBe(h.pot);

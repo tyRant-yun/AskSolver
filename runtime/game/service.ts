@@ -65,6 +65,24 @@ import type {
 } from "../../src/modules/play/domain.ts";
 import { Rules } from "./rules.ts";
 import {
+  practiceSession,
+  type PracticeSession,
+} from "../../src/modules/play/practice.ts";
+import {
+  draw,
+  newPractice,
+  practiceSetup,
+  practiceView,
+  verifyPractice,
+} from "./practice-deal.ts";
+import {
+  opponentId,
+  practiceDistribution,
+  practiceObservation,
+  practiceProfileHash,
+  samplePractice,
+} from "./practice-opponent.ts";
+import {
   stackBbSchema,
   startingChips,
 } from "../../src/modules/play/stack-profile.ts";
@@ -77,6 +95,7 @@ import {
 } from "../../src/modules/play/sng.ts";
 
 type Hand = {
+  practice?: PracticeSession;
   practicalSession?: PracticalSession;
   solverSession?: LiveSolverSession;
   solverPause?: LiveSolverPause;
@@ -188,6 +207,7 @@ export class GameService {
   reviewProfile(handId: string) {
     const hand = this.get(handId);
     demand(hand.state.complete, "完成本手后生成报告", "INFORMATION_RESTRICTED");
+    demand(!hand.practice, "指定局面请使用逐手练习复盘", "UNSUPPORTED_INPUT");
     return {
       players: hand.players,
       hero: hand.seating?.ruleToPhysical[hand.hero] ?? hand.hero,
@@ -437,6 +457,7 @@ export class GameService {
   ): Promise<ReviewInput[]> {
     const hand = this.get(handId);
     demand(hand.state.complete, "完成本手后生成报告", "INFORMATION_RESTRICTED");
+    demand(!hand.practice, "指定局面请使用逐手练习复盘", "UNSUPPORTED_INPUT");
     const result: ReviewInput[] = [];
     for (let sequence = 0; sequence < hand.actions.length; sequence++) {
       if (
@@ -490,7 +511,9 @@ export class GameService {
       .prepare("SELECT document FROM hands WHERE id=?")
       .get(id) as { document: string } | undefined;
     demand(row, "找不到这手牌", "NOT_FOUND");
-    return JSON.parse(row!.document) as Hand;
+    const hand = JSON.parse(row!.document) as Hand;
+    if (hand.practice) hand.practice = verifyPractice(hand);
+    return hand;
   }
   private source(id: string): ResearchSource {
     const row = this.db
@@ -583,7 +606,7 @@ export class GameService {
         ? { transition: hand.transition }
         : {}),
       ...(hand.seating ? { session: seatContext(hand.seating) } : {}),
-      ...(hand.botDecisions
+      ...(hand.botDecisions && (!hand.practice || state.complete)
         ? {
             botDecisions: hand.botDecisions
               .filter((d) => d.sequence < actions.length)
@@ -597,7 +620,14 @@ export class GameService {
       payoffs: reorder(state.payoffs),
       events: state.events.map((e) => ({ ...e, actor: physical(e.actor) })),
       id: hand.id,
-      stackBb: hand.stackBb ?? 100,
+      ...(hand.practice
+        ? {
+            practice: practiceView(
+              hand.practice,
+              state === hand.state && actions === hand.actions,
+            ),
+          }
+        : { stackBb: hand.stackBb ?? 100 }),
       revision: hand.revision,
       number: hand.number,
       hero: physical(hand.hero),
@@ -630,6 +660,7 @@ export class GameService {
     };
   }
   private ruleSetup(hand: Hand) {
+    if (hand.practice) return practiceSetup(hand.practice.root);
     return hand.sng
       ? {
           stacks: hand.seating!.ruleToPhysical.map(
@@ -649,6 +680,37 @@ export class GameService {
     });
   }
   private async bots(hand: Hand) {
+    if (hand.practice) {
+      const p = hand.practice;
+      if (p.profileHash !== practiceProfileHash)
+        throw Error("练习对手版本已更改，请保留记录后重开");
+      while (!hand.state.complete && hand.state.actor !== hand.hero) {
+        const started = performance.now(),
+          s = practiceObservation(p.root, hand.state);
+        const sequence = hand.actions.length,
+          id = opponentId(p, sequence);
+        if (p.opponent === "policy") throw Error("请先加载同档策略");
+        const row = practiceDistribution(
+          s,
+          hand.state.holes[s.actor],
+          p.root.ranges[hand.hero],
+          p.opponent,
+          p.root.betPotFractions,
+        );
+        hand.actions.push(
+          samplePractice(row, draw(p.seed, "action", sequence)),
+        );
+        (hand.botDecisions ??= []).push({
+          sequence,
+          actor: s.actor,
+          requested: id,
+          executed: id,
+          elapsedMs: performance.now() - started,
+        });
+        hand.state = await this.replay(hand);
+      }
+      return;
+    }
     // Legal, card-aware, versioned heuristic. These actions are not GTO claims.
     for (
       let i = 0;
@@ -861,7 +923,9 @@ export class GameService {
   private summary(hand: Hand): HandSummary {
     return {
       ...(hand.stopped ? { stopped: true } : {}),
-      ...(hand.solverPause && !hand.stopped ? { paused: true } : {}),
+      ...((hand.solverPause || hand.practice?.pause) && !hand.stopped
+        ? { paused: true }
+        : {}),
       ...(hand.sng
         ? { sng: { bigBlind: hand.sng.bigBlind, level: hand.sng.level } }
         : {}),
@@ -879,7 +943,13 @@ export class GameService {
       hero: hand.seating?.heroSeat ?? hand.hero,
       players: hand.players,
       complete: hand.state.complete,
-      stackBb: hand.stackBb ?? 100,
+      ...(hand.practice
+        ? {
+            practice: practiceView(hand.practice, false),
+            position: hand.hero === 0 ? "OOP" : "IP",
+            botId: opponentId(hand.practice, hand.actions.length),
+          }
+        : { stackBb: hand.stackBb ?? 100 }),
       decisions: hand.actions.filter((a) => a.actor === hand.hero).length,
       marked: hand.marks.length,
       net: hand.state.complete ? hand.state.payoffs[hand.hero] : null,
@@ -931,6 +1001,8 @@ export class GameService {
             demand(
               [
                 "game_create",
+                "game_practice_start",
+                "game_practice_control",
                 "game_next",
                 "game_act",
                 "game_mark",
@@ -987,6 +1059,7 @@ export class GameService {
             "game_solver_resume",
             "game_solver_stop",
             "game_archive_legacy",
+            "game_practice_control",
           ].includes(name),
           "完成当前整手后再查看历史、研究或开始下一手",
           "INFORMATION_RESTRICTED",
@@ -1006,28 +1079,81 @@ export class GameService {
         importSources: ResearchSource[] = [];
       if (name === "game_bot_list") result = this.catalog();
       else if (name === "game_list") {
-        result = (
-          this.db
-            .prepare(
-              "SELECT document FROM hands ORDER BY number DESC LIMIT 1000",
+        const summaries: HandSummary[] = [];
+        // A full pair of physical ranges can be larger than the public history page.
+        // Keep the existing 1,000-hand search window without materializing every document.
+        for (const row of this.db
+          .prepare("SELECT document FROM hands ORDER BY number DESC LIMIT 1000")
+          .iterate()) {
+          const h = JSON.parse(String(row.document)) as Hand;
+          if (arg.markedOnly && !h.marks.length) continue;
+          if (
+            arg.street !== undefined &&
+            !h.state.events.some(
+              (e) => e.actor === h.hero && e.street === arg.street,
             )
-            .all() as { document: string }[]
-        )
-          .map((r) => JSON.parse(r.document) as Hand)
-          .filter(
-            (h) =>
-              (!arg.position ||
-                (h.seating
-                  ? seatContext(h.seating).positions[h.seating.heroSeat]
-                  : positions(h.players)[h.hero]) === arg.position) &&
-              (!arg.markedOnly || h.marks.length > 0) &&
-              (arg.street === undefined ||
-                h.state.events.some(
-                  (e) => e.actor === h.hero && e.street === arg.street,
-                )),
           )
-          .slice(0, 100)
-          .map((h) => this.summary(h));
+            continue;
+          const summary = this.summary(h);
+          if (arg.position && summary.position !== arg.position) continue;
+          summaries.push(summary);
+          if (summaries.length === 100) break;
+        }
+        result = summaries;
+      } else if (name === "game_practice_start") {
+        const config = gameSchemas.game_practice_start.parse(input);
+        const deal = newPractice(config, practiceProfileHash);
+        const state = await this.rules.replay({
+          players: 2,
+          actions: [],
+          deck: deal.deck,
+          ...practiceSetup(deal.practice.root),
+        });
+        const hand: Hand = {
+          ...deal,
+          state,
+          id: randomUUID(),
+          players: 2,
+          created: new Date().toISOString(),
+          number: Number(
+            this.db
+              .prepare("SELECT COALESCE(MAX(number),0)+1 AS n FROM hands")
+              .get()!.n,
+          ),
+          revision: 0,
+          actions: [],
+          marks: [],
+          botDecisions: [],
+        };
+        await this.bots(hand);
+        hand.transition = {
+          batchId: hash([hand.id, 0, hand.actions]),
+          fromRevision: -1,
+          toRevision: 0,
+          fromAction: 0,
+          toAction: hand.actions.length,
+        };
+        saveHand = hand;
+        result = this.project(hand);
+      } else if (name === "game_practice_control") {
+        const { handId, handRevision, operation } =
+          gameSchemas.game_practice_control.parse(input);
+        const hand = this.get(handId);
+        demand(
+          !!hand.practice && !hand.state.complete && !hand.stopped,
+          "仅适用于进行中的指定局面",
+        );
+        demand(
+          hand.revision === handRevision,
+          "该手牌已变化，请刷新后重试",
+          "REVISION_CONFLICT",
+        );
+        demand(operation === "stop", "当前没有可恢复的暂停节点");
+        hand.stopped = true;
+        hand.revision++;
+        delete hand.transition;
+        saveHand = hand;
+        result = this.project(hand);
       } else if (name === "game_create" || name === "game_next") {
         let players = arg.players ?? 6;
         let stackBb = arg.stackBb ?? 100;
@@ -1036,6 +1162,7 @@ export class GameService {
         if (name === "game_next") {
           const previous = this.get(arg.handId);
           demand(previous.state.complete, "请先完成当前这手牌");
+          demand(!previous.practice, "指定局面请使用再练入口，避免更换来源");
           players = previous.players;
           stackBb = previous.stackBb ?? 100;
           const latest = this.db
@@ -1342,6 +1469,7 @@ export class GameService {
           !hand.state.complete &&
             !hand.stopped &&
             !hand.solverPause &&
+            !hand.practice?.pause &&
             hand.state.actor === hand.hero,
           "当前不是你的行动节点",
         );
@@ -1562,6 +1690,7 @@ export class GameService {
                         revision: z.number().int().nonnegative(),
                         players: z.union([z.literal(2), z.literal(6)]),
                         stackBb: stackBbSchema.optional(),
+                        practice: practiceSession.optional(),
                         sng: sngHandSchema.optional(),
                         practicalSession: practicalSessionSchema.optional(),
                         solverSession: liveSessionSchema.optional(),
@@ -1640,6 +1769,7 @@ export class GameService {
           demand(!numbers.has(value.number), "备份含重复手牌序号");
           numbers.add(value.number);
           const hand = value as Hand;
+          if (hand.practice) hand.practice = verifyPractice(hand);
           if (hand.seating?.botId === huPracticalId) {
             const session = hand.practicalSession;
             demand(
@@ -1715,7 +1845,7 @@ export class GameService {
               !hand.solverSession &&
                 !hand.solverPause &&
                 !hand.solverDecisions &&
-                (!hand.stopped || hand.legacyArchived),
+                (!hand.stopped || hand.legacyArchived || hand.practice),
               "旧Bot备份不能注入Solver策略状态",
             );
           demand(
@@ -1790,9 +1920,11 @@ export class GameService {
               hand.botDecisions.every(
                 (d, i, all) =>
                   d.requested ===
-                    (hand.seating?.botId ?? "baseline-heuristic/1") &&
+                    (hand.practice
+                      ? opponentId(hand.practice, d.sequence)
+                      : (hand.seating?.botId ?? "baseline-heuristic/1")) &&
                   (d.executed === d.requested ||
-                    d.executed === "legal-safe/1") &&
+                    (!hand.practice && d.executed === "legal-safe/1")) &&
                   d.actor !== hand.hero &&
                   hand.actions[d.sequence]?.actor === d.actor &&
                   (i === 0 || d.sequence > all[i - 1].sequence),
@@ -1817,6 +1949,7 @@ export class GameService {
                 !replayed.complete &&
                 (hand.players === 6 || !!hand.sng))) &&
               (replayed.complete ||
+                (hand.stopped && hand.practice) ||
                 hand.legacyArchived ||
                 (hand.stopped &&
                   hand.seating?.botId === huSolverPreviewId &&
@@ -1825,7 +1958,14 @@ export class GameService {
             "备份规则重放不一致或含未完成手牌",
           );
           demand(
-            hand.marks.every((n) => hand.actions[n]?.actor === hand.hero),
+            hand.marks.every(
+              (n) =>
+                hand.actions[n]?.actor === hand.hero ||
+                (hand.practice &&
+                  hand.stopped &&
+                  n === hand.actions.length &&
+                  hand.state.actor === hand.hero),
+            ),
             "疑问记录不是Hero决策",
           );
           const exists = this.db
@@ -1880,10 +2020,14 @@ export class GameService {
                 hand!.actions[source.sequence].actor,
               ),
             ) ===
-              hash({
-                ...source.snapshot,
-                stackBb: source.snapshot.stackBb ?? 100,
-              }),
+              hash(
+                hand!.practice
+                  ? source.snapshot
+                  : {
+                      ...source.snapshot,
+                      stackBb: source.snapshot.stackBb ?? 100,
+                    },
+              ),
             "研究快照不是原始行动前信息",
           );
           // Recreate the research origin using the rule replay rather than trusting imported model metadata.

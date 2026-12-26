@@ -14,6 +14,7 @@ export type RuleInput = {
   deck: string[];
   actions: GameAction[];
   stacks?: number[];
+  spot?: { board: string[]; potCbb: number; minBetCbb: number };
   smallBlind?: number;
   bigBlind?: number;
   trace?: {
