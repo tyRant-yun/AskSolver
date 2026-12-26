@@ -9,6 +9,8 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "tests/solver/resident-worker-contract.test.ts":
+      "Resident worker modes bind isolated Python dependencies",
     "tests/solver/policy-transfer-fs.test.ts":
       "legacy import never replaces dangling target, unknown bytes, or nonregular leaf",
     "tests/solver/storage-stage-capability.test.mjs":
@@ -162,6 +164,28 @@ export function desktopImpact(paths) {
   );
 }
 
+// The setting lives in the rendered setup flow. The Linux solver group
+// checks the worker boundary separately, without a browser or a CUDA device.
+export function computeOptionsImpact(paths) {
+  return paths.some((p) =>
+    /^src\/modules\/analysis\/(?:ResidentFlopPanel|CompactTrial|StudyEditor|StudyCompute|StudySetup|RealAnalysisPage|storage-selection|gpu-adapter|cpu-adapter|study-input|study-theme|study-experience|hu-workspace|hu-skins|hu-semantic-themes|research-studio)\./.test(p) ||
+    /^src\/(?:styles\/.*\.css|i18n\/study-setup\.ts|app\/ProductShell\.[^/]+)$/.test(p) ||
+    /^tests\/helpers\/(?:study-compute-options|study-layout|ui-layout)\.ts$/.test(p) ||
+    [
+      "contracts/solver/storage-target.ts",
+      "tests/journeys/ui-layout.spec.ts",
+      "scripts/e2e-plan.ts",
+      "scripts/e2e-reporter.ts",
+      "scripts/test-first-round.mjs",
+      "scripts/product-contracts.mjs",
+      "playwright.config.ts",
+      "playwright.shared.ts",
+      "vite.config.ts",
+      ".github/workflows/product-evidence.yml",
+    ].includes(p),
+  );
+}
+
 export function noticeImpact(path) {
   return path === "scripts/check-release-site.mjs" ||
     path.startsWith("site/notices/") ||
@@ -274,11 +298,12 @@ async function main() {
     );
     const plan = evidencePlan(paths, pinned);
     const desktop = desktopImpact(paths);
-    console.log(JSON.stringify({ paths, ...plan, desktop }));
+    const computeUI = computeOptionsImpact(paths);
+    console.log(JSON.stringify({ paths, ...plan, desktop, computeUI }));
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        `desktop=${desktop}\ndocs=${plan.docsOnly}\nsource=${plan.source}\ngroups=${plan.groups.join(",")}\n`,
+        `desktop=${desktop}\ncompute_ui=${computeUI}\ndocs=${plan.docsOnly}\nsource=${plan.source}\ngroups=${plan.groups.join(",")}\n`,
       );
   } else if (mode === "run") {
     const groups = (args[0] ?? "").split(",").filter(Boolean);

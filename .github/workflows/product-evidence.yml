@@ -50,6 +50,13 @@ jobs:
         env:
           CONTRACT_GROUPS: ${{ steps.plan.outputs.groups }}
         run: node scripts/product-contracts.mjs run "$CONTRACT_GROUPS"
+      - name: Render CPU and GPU archive options and check preflight requests
+        if: steps.plan.outputs.compute_ui == 'true'
+        env:
+          VITE_COMPACT_TRIAL: "1"
+        run: |
+          node node_modules/@playwright/test/cli.js install --with-deps --only-shell chromium
+          npm run e2e -- ui-layout.spec.ts
   desktop:
     name: desktop-windows-recovery
     needs: evidence

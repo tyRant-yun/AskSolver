@@ -5,6 +5,7 @@ import {
   contracts,
   evidencePlan,
   desktopImpact,
+  computeOptionsImpact,
   verifyContractEvents,
 } from "../../scripts/product-contracts.mjs";
 import {
@@ -94,7 +95,9 @@ const journey = (id, title, overrides = {}) => ({
   results: [{ status: "passed" }],
   ...overrides,
 });
-const executed = journey("a", "required pass");
+const gpuOption = "研究计算 GPU 全存档字节校验的中英文布局与预检选项";
+const cpuOption = "研究计算 CPU 全存档字节校验的中英文布局与预检选项";
+const executed = journey("a", gpuOption);
 const omitted = journey("b", "required skip", {
   expectedStatus: "skipped",
   outcome: "skipped",
@@ -146,6 +149,54 @@ test("browser mandatory test IDs reject partial skips and expected failures even
     /Required browser test ID absent/,
   );
 });
+test("worker launch and compact layout have separate, impact-selected witnesses", () => {
+  const worker = "tests/solver/resident-worker-contract.test.ts";
+  assert.equal(contracts.solver[worker], "Resident worker modes bind isolated Python dependencies");
+  for (const path of [
+    worker,
+    "runtime/engines/resident-adapter.ts",
+    "runtime/engines/resident-flop.ts",
+    "contracts/solver/resident-worker-pin.ts",
+    "desktop/stage-resident.mjs",
+    "runtime/go-solver-assets.ts",
+  ]) assert.ok(evidencePlan([path]).groups.includes("solver"), path);
+  for (const path of [
+    "src/modules/analysis/CompactTrial.tsx",
+    "src/modules/analysis/ResidentFlopPanel.tsx",
+    "src/modules/analysis/ResidentFlopPanel.module.css",
+    "src/modules/analysis/StudyEditor.tsx",
+    "src/modules/analysis/study-input.css",
+    "src/modules/analysis/storage-selection.ts",
+    "src/styles/global.css",
+    "src/i18n/study-setup.ts",
+    "tests/helpers/study-compute-options.ts",
+    "tests/journeys/ui-layout.spec.ts",
+    "scripts/e2e-plan.ts",
+    ".github/workflows/product-evidence.yml",
+  ]) {
+    assert.equal(computeOptionsImpact(["docs/guide.md", path]), true, path);
+    assert.ok(evidencePlan([path]).groups.length, path);
+  }
+  assert.equal(computeOptionsImpact([
+    worker, "runtime/engines/resident-flop.ts", "src/modules/analysis/AgentThread.tsx",
+    "runtime/research/embedded.ts", "site/index.html", "docs/product-delivery.md",
+  ]), false);
+});
+
+test("full compact layout requires independent CPU and GPU option results, not other green rows", () => {
+  const cpu = journey("c", cpuOption);
+  const compact = { VITE_COMPACT_TRIAL: "1" };
+  const proof = (tests) => journeyEvidence("ui-layout", tests, compact);
+  assert.equal(proof([executed, cpu]).passed, 2);
+  assert.equal(journeyEvidence("ui-layout", [executed], {}).passed, 1);
+  for (const rows of [
+    [executed], [cpu], [executed, journey("c", "renamed")],
+    [executed, { ...omitted, titlePath: [cpuOption] }],
+    [cpu, { ...executed, outcome: "flaky" }],
+    [cpu, { ...executed, results: [{ status: "failed" }, { status: "passed" }] }],
+  ]) assert.throws(() => proof(rows), /Required browser test ID/);
+});
+
 test("documented reference prerequisites are visible N/A only when legitimately absent", () => {
   const optional = journey(
     "r",
