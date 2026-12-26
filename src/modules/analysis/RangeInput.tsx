@@ -38,7 +38,7 @@ export function RangeInput({
   maxCombos = 200,
   inline = false,
   onFocusChange,
-  advanced,
+  raw,
   studio,
 }: {
   label: string;
@@ -49,7 +49,7 @@ export function RangeInput({
   maxCombos?: number;
   inline?: boolean;
   onFocusChange?: (value: boolean) => void;
-  advanced?: React.ReactNode;
+  raw?: { value: string; onChange: (value: string) => void };
   studio?: {
     onPreviewChange: (on: boolean) => void;
     undo?: () => void;
@@ -77,6 +77,7 @@ export function RangeInput({
   const [percent, setPercent] = useState("100");
   const [expanded, setExpanded] = useState(false);
   const [text, setText] = useState("");
+  const [fractionText, setFractionText] = useState<string>();
   const [message, setMessage] = useState("");
   const [tool, setTool] = useState<"select" | "paint" | "erase">("select");
   const [stroke, setStroke] = useState<BrushPreview>();
@@ -118,6 +119,7 @@ export function RangeInput({
   const history = historyFor(weights, previous);
   if (history !== previous) {
     setHistory(history);
+    setFractionText(undefined);
     setMessage("");
     setGenerating(false);
     setCropSource(undefined);
@@ -170,6 +172,15 @@ export function RangeInput({
     if (!error && updated === history) return;
     setHistory(updated);
     onChange(next);
+  }
+  function importText(input: string, unit: "percent" | "fraction") {
+    try {
+      const next = parseRange(input, unit);
+      setFractionText(undefined);
+      commit(next, setupLabel("范围文本已导入"));
+    } catch (e) {
+      setMessage(String(e));
+    }
   }
   function step(redo: boolean) {
     if (studio) {
@@ -676,24 +687,26 @@ export function RangeInput({
               <summary>{setupLabel("导入文本 / 我的范围预设")}</summary>
               <div className={s.importBody}>
                 <div>
-                  <strong>{setupLabel("粘贴范围 · 百分比")}</strong>
+                  <strong>{setupLabel("粘贴范围 · 默认百分比")}</strong>
                   <textarea
                     aria-label={seatSetupLabel(label, "导入范围文本")}
                     placeholder="AA, AKs:37.125, AcAd:100"
                     value={text}
-                    onChange={(e) => setText(e.target.value)}
+                    onChange={(e) => {
+                      setText(e.target.value);
+                      setMessage("");
+                    }}
                   />
                   <div className={s.row}>
                     <button
                       disabled={!text.trim()}
-                      onClick={() => {
-                        try {
-                          commit(parseRange(text), setupLabel("范围文本已导入"));
-                        } catch (e) {
-                          setMessage(String(e));
-                        }
-                      }}
+                      onClick={() => importText(text, "percent")}
+                      title={setupLabel("粘贴范围 · 百分比")}
                     >{setupLabel("导入范围文本")}</button>
+                    <button
+                      disabled={!text.trim()}
+                      onClick={() => importText(text, "fraction")}
+                    >{setupLabel("按 0–1 导入（0.1 = 10%）")}</button>
                     <button
                       onClick={() => {
                         setText(rangeText(weights));
@@ -722,7 +735,49 @@ export function RangeInput({
                 commit(next, setupLabel("已导入 ") + seatSetupLabel(label, " 模拟范围 · Range Studio"))
               }
             />
-            {advanced}
+            {raw && (
+              <details className="study-range-raw">
+                <summary>{setupLabel("原始范围文本")}</summary>
+                <div>
+                  <label>
+                    {fractionText === undefined
+                      ? setupLabel("粘贴范围 · 百分比")
+                      : setupLabel("按 0–1 导入（0.1 = 10%）")}
+                    <textarea
+                      aria-label={tr(`${label} 输入范围`, `${label} input range`)}
+                      rows={5}
+                      value={fractionText ?? raw.value}
+                      onChange={(e) => {
+                        if (fractionText === undefined) raw.onChange(e.target.value);
+                        else {
+                          setFractionText(e.target.value);
+                          setMessage("");
+                        }
+                      }}
+                    />
+                  </label>
+                  {fractionText === undefined ? (
+                    <button type="button" onClick={() => setFractionText("")}>
+                      {setupLabel("按 0–1 导入（0.1 = 10%）")}
+                    </button>
+                  ) : (
+                    <div className={s.row}>
+                      <button
+                        type="button"
+                        disabled={!fractionText.trim()}
+                        onClick={() => importText(fractionText, "fraction")}
+                      >{setupLabel("导入范围文本")}</button>
+                      <button type="button" onClick={() => {
+                        setFractionText(undefined);
+                        setMessage("");
+                      }}>
+                        {setupLabel("取消")}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </details>
+            )}
             {message ? (
               <span role="status" className={s.notice}>
                 {setupDiagnostic(message)}
