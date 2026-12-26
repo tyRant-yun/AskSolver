@@ -4,12 +4,14 @@
  */
 import { handClasses, handByCombo, type RangeWeights } from "../study/domain.ts";
 import { weightedCombos } from "./range-builder-model.ts";
+import { tableSeats } from "./preflop-table-context.ts";
 import type { ReactionSplit } from "./range-studio-profile.ts";
 
 export type ModelStage = "open" | "facing-open" | "facing-three-bet";
-type Seat = "UTG"|"HJ"|"CO"|"BTN"|"SB"|"BB";
+export type RingSeat = (typeof tableSeats)["9max"][number];
+type Seat = RingSeat;
 export type RangeModelContext = {
-  table: "hu"|"6max";
+  table: "hu"|"6max"|"9max";
   opener: Seat; responder?: Seat; stage: ModelStage;
   stackBb:number; openToBb:number; threeBetToBb?:number; offeredRaiseToBb?:number;
   rakeModel:string; anteBb:number;
@@ -22,7 +24,11 @@ export const featureNames = [
  "suitedLowKing","value","valuePeak","midCall","gap","earlyValue","wideBlocker",
  "pressureValue","oopPlayable"
 ] as const;
-const seats = ["UTG","HJ","CO","BTN","SB","BB"] as const;
+const seatOrder=(c:RangeModelContext):readonly Seat[]=>c.table==="9max"?tableSeats["9max"]:tableSeats["6max"];
+function earlyPosition(c:RangeModelContext){
+ const order=seatOrder(c);
+ return c.table==="hu"?0:1-order.indexOf(c.opener)/(order.length-2);
+}
 const handByLabel = Object.fromEntries(handClasses.map(h=>[h.label,h]));
 const premiums = new Set(["AA","KK","QQ","AKs","AKo"]);
 const ranks = "23456789TJQKA";
@@ -35,7 +41,8 @@ function cbb(value:number) {
  return units;
 }
 export function validateModelContext(c:RangeModelContext){
- if(!["hu","6max"].includes(c.table)||!["open","facing-open","facing-three-bet"].includes(c.stage)||
+ const seats=seatOrder(c);
+ if(!["hu","6max","9max"].includes(c.table)||!["open","facing-open","facing-three-bet"].includes(c.stage)||
  !seats.includes(c.opener)||c.opener==="BB"||!Number.isFinite(c.stackBb)||!Number.isFinite(c.openToBb)||
  c.stackBb<=0||c.openToBb<2||c.openToBb>=c.stackBb||
  !Number.isFinite(c.anteBb)||c.anteBb<0||typeof c.rakeModel!=="string"||!c.rakeModel.trim())
@@ -74,11 +81,11 @@ export function handMorphology(label:string){
 export function handFeatures(label:string,c:RangeModelContext):number[]{
  validateModelContext(c);
  const m=handMorphology(label);
- const early=c.table==="hu"?0:1-seats.indexOf(c.opener)/4;
+ const early=earlyPosition(c);
  const wide=1-unit(early);
  const pressure=c.stage==="facing-three-bet"?unit((c.threeBetToBb!/c.openToBb-2.5)/2):
  c.stage==="facing-open"?unit((c.openToBb-2)/2):0;
- const order=c.table==="hu"?["BB","SB"]:["SB","BB","UTG","HJ","CO","BTN"];
+ const order=c.table==="hu"?["BB","SB"]:["SB","BB",...seatOrder(c).slice(0,-2)];
  const actor=c.stage==="facing-open"?c.responder:c.opener, rival=c.stage==="facing-open"?c.opener:c.responder;
  const oop=c.stage!=="open"&&order.indexOf(actor!)<order.indexOf(rival!);
  return [m.high,m.low,m.suited,m.pair,m.pairRank,m.suitedConnection,m.ace,m.wheelAce,m.suitedLowKing,
@@ -87,7 +94,7 @@ export function handFeatures(label:string,c:RangeModelContext):number[]{
 export function heuristicCurves(c:RangeModelContext,shape:Shape,objective:"attack"|"continue"|"reaction"){
  validateModelContext(c);
  if(!["linear","polar","condensed"].includes(shape)||!["attack","continue","reaction"].includes(objective))throw Error("range-model-shape");
- const tight=c.stage==="facing-three-bet"?1.2:c.table==="hu"?0:0.4*(4-seats.indexOf(c.opener))/4;
+ const tight=c.stage==="facing-three-bet"?1.2:0.4*earlyPosition(c);
  return Object.fromEntries(handClasses.map(h=>{
   const m=handMorphology(h.label);
   const bluff=m.wheelAce*0.95 + m.suitedLowKing*0.4 + m.suitedConnection*0.35;
