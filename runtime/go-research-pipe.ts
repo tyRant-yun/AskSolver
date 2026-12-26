@@ -3,10 +3,10 @@ import { z } from "zod";
 
 const id = z.string().regex(/^[0-9a-f]{64}$/);
 
-export const readGrant = z.strictObject({
+export const pipeGrant = z.strictObject({
   pipe: id,
   token: id,
-  scope: z.literal("read"),
+  scope: z.enum(["read", "compute"]),
 });
 
 export function researchPipe(name: string) {

@@ -1,10 +1,10 @@
 import type { IncomingMessage } from "node:http";
 import { request, type RequestOptions } from "node:https";
 import type { ConnectionOptions } from "node:tls";
-import { pipeTLS, readGrant, researchPipe } from "../go-research-pipe.ts";
+import { pipeTLS, pipeGrant, researchPipe } from "../go-research-pipe.ts";
 import type { z } from "zod";
 
-export async function callReadPipe(config: z.infer<typeof readGrant>, body: string) {
+export async function callResearchPipe(config: z.infer<typeof pipeGrant>, body: string) {
   const options: RequestOptions & ConnectionOptions = {
     ...pipeTLS,
     socketPath: researchPipe(config.pipe),
@@ -20,7 +20,7 @@ export async function callReadPipe(config: z.infer<typeof readGrant>, body: stri
     // The sole enabled cipher authenticates the peer with the shared key.
     // There is no DNS name or X.509 certificate on this local pipe.
     checkServerIdentity: () => undefined,
-    pskCallback: () => ({ identity: "read", psk: Buffer.from(config.token, "hex") }),
+    pskCallback: () => ({ identity: config.scope, psk: Buffer.from(config.token, "hex") }),
   };
   const res = await new Promise<IncomingMessage>((resolve, reject) => {
     request(options, resolve).on("error", reject).end(body);

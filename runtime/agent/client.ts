@@ -1,7 +1,7 @@
 import { policySolvePlan } from "../../contracts/research-solve.ts";
 import { researchConnectionPath } from "../research/connection-path.ts";
-import { readGrant } from "../go-research-pipe.ts";
-import { callReadPipe } from "./read-pipe.ts";
+import { pipeGrant } from "../go-research-pipe.ts";
+import { callResearchPipe } from "./research-pipe.ts";
 import { projectEnv } from "../project-env.ts";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
@@ -71,7 +71,7 @@ const sourceEndpoint = z.strictObject({
   token: z.string().regex(/^[A-Za-z0-9._~+\/-]+=*$/),
   scope: z.enum(["read", "compute"]),
 });
-const endpoint = z.union([readGrant, sourceEndpoint]);
+const endpoint = z.union([pipeGrant, sourceEndpoint]);
 const response = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), data: z.json() }),
   z.object({ ok: z.literal(false), code: z.string(), message: z.string() }),
@@ -105,14 +105,14 @@ export async function researchTools() {
   let available: Set<string> | undefined;
   if ("pipe" in config) {
     const capabilities = await callResearch("capabilities.get", {});
-    const live = z.object({ permissions: z.literal("read"), operations: z.array(z.string()) })
+    const live = z.object({ permissions: z.literal(scope), operations: z.array(z.string()) })
       .safeParse(capabilities.ok ? capabilities.data : null);
     if (!live.success) throw Error(unavailable);
     available = new Set(live.data.operations);
   }
   return Object.keys(operations)
     .filter(known)
-    .filter((name) => scope === "compute" || (readOperations.has(name) && (!available || available.has(name))))
+    .filter((name) => (scope === "compute" || readOperations.has(name)) && (!available || available.has(name)))
     .map((name) => {
       const schema =
         name === "experiment.submit"
@@ -173,9 +173,9 @@ export async function callResearch(
   try {
     const body = JSON.stringify({ tool, input });
     if ("pipe" in config) {
-      const parsed = response.safeParse(await callReadPipe(config, body));
+      const parsed = response.safeParse(await callResearchPipe(config, body));
       const current = connection();
-      if (!("pipe" in current) || current.pipe !== config.pipe || current.token !== config.token)
+      if (!("pipe" in current) || current.pipe !== config.pipe || current.token !== config.token || current.scope !== config.scope)
         return { ok: false, code: "AUTH_UNAVAILABLE", message: unavailable };
       if (!parsed.success) return { ok: false, code: "INVALID_RESPONSE", message: "本机研究响应无效" };
       return parsed.data;
@@ -217,7 +217,7 @@ export async function callResearch(
     return {
       ok: false,
       code: "RUNTIME_UNAVAILABLE",
-      message: "pipe" in config
+      message: config.scope === "read"
         ? "只读连接已中断，请确认桌面仍在运行并检查当前授权。"
         : "未收到本机研究服务响应。若刚提交实验，请保留原意图和请求键重连。",
     };

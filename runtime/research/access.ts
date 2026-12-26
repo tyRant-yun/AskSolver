@@ -12,6 +12,7 @@ import { z } from "zod";
 
 const permission = z.enum(["read", "compute", "off"]);
 type Scope = z.infer<typeof permission>;
+type Rotate = (grant?: { key: Buffer; scope: Exclude<Scope, "off"> }) => void;
 /** Private to one live runtime. No credential from the general analysis API leaves this boundary. */
 export function researchAccess(
   // Only the desktop bootstrap selects its grant file. A standalone HTTP
@@ -20,7 +21,7 @@ export function researchAccess(
 ) {
   let scope: Scope = "off",
     token = "";
-  let pipe: { id: string; rotate: (key?: Buffer) => void } | undefined;
+  let pipe: { id: string; rotate: Rotate } | undefined;
   let stopped = false;
   function close() {
     const old = token;
@@ -36,7 +37,7 @@ export function researchAccess(
   }
   // Register once, before desktop requests are admitted. The old secret is
   // invalidated even if a new grant has exactly the same scope.
-  function bindReadPipe(id: string, rotate: (key?: Buffer) => void) {
+  function bindResearchPipe(id: string, rotate: Rotate) {
     if (pipe || token || !/^[a-f0-9]{64}$/.test(id))
       throw Error("Invalid research pipe");
     pipe = { id, rotate };
@@ -51,7 +52,9 @@ export function researchAccess(
       const next = permission.parse(raw);
       if (next === "off") close();
       else {
-        const valid = pipe ? next === "read" : !!port && Number.isInteger(port) && port > 0 && port <= 65535;
+        // A failed downgrade must never leave the more powerful grant live.
+        if (pipe && scope === "compute" && next === "read") close();
+        const valid = pipe || (!!port && Number.isInteger(port) && port > 0 && port <= 65535);
         if (!file || !valid)
           throw Error("Research scope or endpoint unavailable");
         const key = pipe ? randomBytes(32).toString("hex") : randomUUID(),
@@ -73,19 +76,18 @@ export function researchAccess(
         }
         scope = next;
         token = key;
-        pipe?.rotate(Buffer.from(key, "hex"));
+        pipe?.rotate({ key: Buffer.from(key, "hex"), scope: next });
       }
     }
     return {
       scope,
-      ...(pipe ? { readOnly: true } : {}),
       command: process.execPath,
       args: [join(dirname(process.argv[1]), "research.cjs"), "mcp"],
     };
   }
   return {
     set,
-    bindReadPipe,
+    bindResearchPipe,
     capture() {
       const issued = token;
       return () => !!issued && token === issued;
