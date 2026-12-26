@@ -142,6 +142,7 @@ export function researchService(
                 source:"complete, budget-admitted river window on an exact original strategy archive; inspect node.lockReference and preview first",
                 referencePolicy:{exact:"omit referencePolicy",decoded:"not a production writer",unsupported:"read only"},
                 maxRounds:1000,maxPairCells:20000000,previewSeconds:900,
+                paired: locks.paired(),
               }
             : null,
           ...(!lockReady()?{lockUnavailableReason:newNodeLockUnavailable}:{}),
@@ -177,7 +178,13 @@ export function researchService(
         return context.current(evidence);
       case "node.inspect": {
         const q = parse(tool);
-        return (await read.inspect(q.studyId, q.path, undefined, q.includeLedger, q.includeValues, local?.signal)).observation;
+        const { observation } = await read.inspect(q.studyId, q.path, undefined, q.includeLedger, q.includeValues, local?.signal);
+        const ref = observation.lockReference;
+        if (compute && ref.encoding === "raw-average-fp32" && ref.sourcePolicySha256 &&
+            observation.kind === "decision" && observation.actions.length >= 2 && observation.absoluteReach > 0 &&
+            cpu?.find(q.studyId) && locks?.paired())
+          return { ...observation, lockReference: { ...ref, paired: "node-lock/2" } };
+        return observation;
       }
       case "view.show": {
         const q = parse(tool);
