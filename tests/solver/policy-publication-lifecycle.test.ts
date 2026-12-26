@@ -1,3 +1,5 @@
+import fs from "node:fs";
+import {syncBuiltinESMExports} from "node:module";
 import {test, type TestContext} from "node:test";
 import assert from "node:assert/strict";
 import {existsSync,mkdtempSync,readFileSync,writeFileSync,rmSync,statSync,utimesSync} from "node:fs";
@@ -190,4 +192,51 @@ test("cancellation after the journal is staged cannot delete a frozen source or 
     assert.equal(readFileSync(p.archive,"utf8"),"good");return archivePublicationIdentity(p.archive);
   });
   assert.equal(reopened.list().entries.length,1);assert.equal(readFileSync(frozen,"utf8"),"policy");
+});
+// Only the durable commit marker may be retried. Other I/O errors and
+// concurrent replacements must keep the archive and journal for recovery.
+test("Windows publication pins the linked journal on EPERM and never overwrites a changed record", t => {
+  const rename = fs.renameSync;
+  for (const scenario of ["brief", "busy", "replaced", "disk"] as const) {
+    const x = candidate(workspace(t));
+    let attempts = 0;
+    const code = scenario === "disk" ? "ENOSPC" : "EPERM";
+    const failure = Object.assign(new Error("marker blocked"), { code });
+    const mock = t.mock.method(fs, "renameSync", (from: fs.PathLike, to: fs.PathLike) => {
+      if (to === x.journal) {
+        attempts++;
+        if (scenario === "replaced" && attempts === 1) {
+          rename(x.journal, x.journal + ".saved");
+          writeFileSync(x.journal, "other", { flag: "wx" });
+        }
+        if (scenario !== "brief" || attempts === 1) throw failure;
+        assert.equal(statSync(x.journal).nlink, 2);
+      }
+      return rename(from, to);
+    });
+    syncBuiltinESMExports();
+    try {
+      const publish = () => x.book.publishGpu(x.id, receipt, "fixture", x.identity);
+      if (scenario === "brief" && process.platform === "win32") {
+        publish();
+        assert.equal(attempts, 2);
+        assert(!existsSync(x.journal));
+        assert.equal(x.book.list().entries[0].available, true);
+      } else {
+        if (scenario === "replaced" && process.platform === "win32")
+          assert.throws(publish, /变化/);
+        else
+          assert.throws(publish, { code });
+        assert.equal(attempts, scenario === "busy" && process.platform === "win32" ? 2 : 1);
+        assert(existsSync(x.journal));
+        if (scenario === "replaced") assert.equal(readFileSync(x.journal, "utf8"), "other");
+        assert.equal(readFileSync(x.path, "utf8"), "good");
+      }
+      assert.equal(readFileSync(x.target, "utf8"), "good");
+      assert(!fs.readdirSync(x.book.home).some(name => /\.(link|tmp)$/.test(name)));
+    } finally {
+      mock.mock.restore();
+      syncBuiltinESMExports();
+    }
+  }
 });
