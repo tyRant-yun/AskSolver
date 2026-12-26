@@ -1,6 +1,6 @@
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
 import { coachEvidenceEvent } from "../../../contracts/research-coach";
-import { recoverableTurn, acceptAttempt, acceptPresentationAck,type PendingPresentation, type RecoveryRequest } from "./agent-recovery";
+import { recoverableTurn, sameFocus, acceptAttempt, acceptPresentationAck,type PendingPresentation, type RecoveryRequest } from "./agent-recovery";
 import { aiUi } from "../../i18n/ai-messages";
 import {
   researchLatency,
@@ -101,7 +101,9 @@ export async function recoverableConversations(config:AgentConfig){
   return recoverableTurn.array().max(32).parse(await control({action:"recoverable-conversations",config}));
 }
 export async function cancelAgentAttempt(conversation:string,turn:string,attempt:string){
-  return control({action:"cancel-turn",conversation,turn,attempt});
+  return z.object({cancelled:z.literal(true)}).parse(
+    await control({action:"cancel-turn",conversation,turn,attempt}),
+  );
 }
 export async function replan(id: string, plan: unknown) {
   return proposal.parse(await control({ action: "replan", id, plan }));
@@ -259,6 +261,16 @@ export async function askAgent(
           if(presentations.size)throw Error("AGENT_PRESENTATION_ACK_MISSING");
           if (e.result.trace && e.result.trace.turn !== turn)
             throw Error(aiUi("研究回执与本轮请求不符。"));
+          // The user can switch studies or physical targets while the last
+          // provider request is in flight. A successful display ACK alone
+          // does not authorize the eventual answer in a later workspace.
+          if (expected && !sameFocus(expected, display.current())) {
+            if (e.result.proposal)
+              void rejectAgent(e.result.proposal.id).catch(() => console.warn("Stale preview will expire."));
+            throw Error(getProductLocale() === "en"
+              ? "The research view changed. The old reply was discarded. Ask again in the current view."
+              : "研究位置已切换，已丢弃旧位置的回答。请在当前位置重新提问。");
+          }
           if (e.result.trace?.latency) {
             e.result.trace.latency.client = {
               headersMs,
@@ -275,6 +287,7 @@ export async function askAgent(
           return e.result;
         }
         if (e.type === "draft") {
+          if (expected && !sameFocus(expected, display.current())) continue;
           if (e.turn !== turn || e.seq <= lastActivity) continue;
           lastActivity = e.seq;
           if (!signal.aborted) {
@@ -290,7 +303,8 @@ export async function askAgent(
           continue;
         }
         if (e.type === "progress") {
-          progress(operationLabels()[e.text] ?? e.text);
+          if (!signal.aborted && (!expected || sameFocus(expected, display.current())))
+            progress(operationLabels()[e.text] ?? e.text);
           continue;
         }
         // A late model command must not take over a different user-selected node.

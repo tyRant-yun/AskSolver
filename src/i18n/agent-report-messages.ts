@@ -161,8 +161,8 @@ const en = {
   本手: "This hand",
   档案未提供: "Not in archive",
   "最高 EV": "Highest EV",
-  "EV 下方为与最高行动 EV 的差值（原始精度，bb），不代表改策略后的均衡收益。":
-    "The number below each EV is its difference from the highest action EV (original precision, bb), not the equilibrium gain from changing strategy.",
+  "差额按未舍入的行动 EV 与最高值计算（bb）。仅凭微差不能判定打法有误，也不能推断改策略后的均衡收益。":
+    "Gaps to the highest action EV use unrounded values (bb). A tiny gap alone cannot establish a mistake or predict equilibrium gains from changing strategy.",
   "按动作和终局拆分 EV": "EV by action and terminal outcome",
   "· 范围占比": "· range share",
   "正在定位…": "Locating…",

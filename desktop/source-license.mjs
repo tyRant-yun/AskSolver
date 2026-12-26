@@ -1,4 +1,5 @@
-import { existsSync, readFileSync, writeFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, lstatSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -38,6 +39,13 @@ export function sourceGuide(payload, product = resolve(".")) {
     native.solverCommit !== expectedLock.components.solver.commit ||
     native.upstreamCommit !== "9d1509fe5077d019825f833eed04b16d342dfda1"
   ) throw Error("Corresponding Source does not match the packaged component pins");
+  // The runtime opens this metadata at startup, even without a Bot package.
+  const path = "engines/bot/source.json";
+  const entries = expectedLock.components.bot.files.filter(file => file.productPath === path);
+  const staged = join(payload, path);
+  if (entries.length !== 1 || !lstatSync(staged, { throwIfNoEntry: false })?.isFile() ||
+      createHash("sha256").update(readFileSync(staged)).digest("hex") !== entries[0].sha256)
+    throw Error("Packaged Bot metadata does not match components.lock.json");
   const commit = build.productCommit;
   const links = [
     sourceLink("AskSolver product, UI, service, CLI, Skill and installer scripts", productRepo, commit),

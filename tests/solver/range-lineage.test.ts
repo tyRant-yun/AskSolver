@@ -51,7 +51,7 @@ function fixture({
   return {
     reads: () => calls,
     request: { ...req, path: chosenPath },
-    read: async (_id: string, p: StudyNode["path"], seat: 0 | 1) => {
+    read: async (_id: string, p: StudyNode["path"], seat: 0 | 1, _ledger?: boolean, _values?: boolean, _signal?: AbortSignal) => {
       calls++;
       const i = p.length;
       if (missing && i === 2) throw Error("test unavailable");

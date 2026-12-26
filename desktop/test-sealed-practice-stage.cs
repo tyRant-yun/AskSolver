@@ -18,7 +18,7 @@ internal static class GuestStageSignedUpdate {
                 throw new InvalidDataException("The old standard launcher did not cache the expected base.");
         }
         UpdateStage.Apply(target,delta,(asset,output,limit)=>{
-            if(asset!=(delta==null ? "Riverline-win-x64.zip" : "Riverline-win-x64.delta")) throw new InvalidDataException();
+            if(asset!=(delta==null ? "AskSolver-policy-win-x64.zip" : "AskSolver-policy-win-x64.delta")) throw new InvalidDataException();
             using(var input=File.OpenRead(Path.Combine(root,delta==null ? "candidate.zip" : "candidate.delta"))) {
                 if(input.Length!=limit) throw new InvalidDataException();
                 input.CopyTo(output);

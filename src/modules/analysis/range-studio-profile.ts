@@ -1,0 +1,547 @@
+import {
+  handClasses,
+  handByCombo,
+  type RangeWeights,
+} from "../study/domain.ts";
+import { orderedHandClasses, weightedCombos } from "./range-builder-model.ts";
+import {
+  capacity,
+  editSlot,
+  validateRanges,
+  type Ranges,
+  type Slot,
+} from "./studio-line.ts";
+import { transfer, type Pair, type StudioData } from "./studio-session.ts";
+
+export const profileVersion = "range-profile-demo/1";
+export type ProfileShape = "linear" | "polar" | "condensed";
+export type TargetBasis = "deck" | "parent";
+export type HandActivation = { onset: number; width: number };
+export type ProfileOverrides = Record<string, HandActivation>;
+type Role = "value" | "bluff-candidate" | "middle" | "other";
+export type ProfileContext = Pick<StudioData, "pair" | "sizes"> & {
+  slot: Slot;
+};
+type Entry = HandActivation & {
+  hand: (typeof handClasses)[number];
+  role: Role;
+};
+const rank = new Map(orderedHandClasses.map((h, i) => [h.label, i]));
+const strong: Record<string, HandActivation> = {
+  AA: { onset: 0, width: 0.3 },
+  KK: { onset: 0.2, width: 2.1 },
+  QQ: { onset: 0.45, width: 3.3 },
+  AKs: { onset: 0.55, width: 2.8 },
+  JJ: { onset: 1.2, width: 4.0 },
+  TT: { onset: 1.8, width: 5.1 },
+  AQs: { onset: 1.75, width: 4.5 },
+  AKo: { onset: 1.1, width: 5.0 },
+  AJs: { onset: 2.9, width: 5.3 },
+  KQs: { onset: 3.0, width: 5.9 },
+  KJs: { onset: 4.5, width: 7.3 },
+};
+// These are independent heuristic seeds, not frequencies from a solved chart.
+// Their activation coordinates are latent model units, not percentages.
+const condensedPremium: Record<string, HandActivation> = {
+  AA: { onset: 12.5, width: 14 },
+  KK: { onset: 11.2, width: 12 },
+  QQ: { onset: 9.5, width: 9 },
+  AKs: { onset: 10.7, width: 12.5 },
+  AKo: { onset: 9.7, width: 11.2 },
+};
+const blocker: Record<string, number> = {
+  A5s: 1.3,
+  A4s: 2.1,
+  A3s: 4.0,
+  A2s: 4.8,
+  K5s: 5.7,
+  K4s: 7.0,
+  K3s: 8.2,
+  K2s: 8.9,
+  "76s": 8.0,
+  "65s": 8.7,
+  "54s": 9.7,
+  "87s": 7.7,
+  "98s": 8.9,
+  "75s": 10.5,
+  "64s": 11.2,
+  "53s": 12.6,
+};
+const position = (p: string | undefined) =>
+  p === "UTG" ? 0 : p === "HJ" ? 1 : p === "CO" ? 2 : p === "BTN" ? 3 : 4;
+const clamp = (x: number, lo: number, hi: number) =>
+  Math.max(lo, Math.min(x, hi));
+const finite = (x: string, fallback: number) =>
+  Number.isFinite(Number(x)) && Number(x) > 0 ? Number(x) : fallback;
+const activation = (x: number) => {
+  const a = clamp(x, 0, 1);
+  return a * a * (3 - 2 * a);
+};
+function checked(p: HandActivation): HandActivation {
+  if (
+    !Number.isFinite(p.onset) ||
+    p.onset < 0 ||
+    p.onset > 200 ||
+    !Number.isFinite(p.width) ||
+    p.width < 0.05 ||
+    p.width > 200
+  )
+    throw Error("profile-parameters-invalid");
+  return { onset: p.onset, width: p.width };
+}
+export function profileEntries(
+  shape: ProfileShape,
+  context: ProfileContext,
+  overrides: ProfileOverrides = {},
+): Entry[] {
+  const earlier = position(context.pair?.[0]);
+  const responder = context.pair?.[1] ?? "BB";
+  const stack = finite(context.sizes.stack, 100);
+  const open = finite(context.sizes.open, 2.5);
+  const three = finite(context.sizes.three, 10);
+  const four = finite(context.sizes.four, 24);
+  const pressure =
+    context.slot === "three" || context.slot === "call"
+      ? open / 2.5
+      : context.slot === "four" || context.slot === "defend"
+        ? three / open / 4
+        : context.slot === "last"
+          ? four / three / 2.4
+          : 1;
+  const early = context.pair ? (4 - earlier) / 4 : 0;
+  const tight = clamp((pressure - 1) * 1.4 + early * 1.2, -0.6, 2);
+  return orderedHandClasses.map((hand) => {
+    const i = rank.get(hand.label)!;
+    const direct = strong[hand.label];
+    let onset = direct?.onset ?? 2.5 + (i - 9) * 0.43;
+    let width = direct?.width ?? 6.2 + (i % 7) * 0.55 + i * 0.035;
+    let role: Role = i < 12 ? "value" : i < 70 ? "middle" : "other";
+    if (shape === "polar") {
+      if (Object.hasOwn(blocker, hand.label)) {
+        role = "bluff-candidate";
+        onset =
+          blocker[hand.label] + Math.max(0, (100 - stack) / 100) * 3 + tight;
+        width = 4.8 + (i % 6) * 0.7;
+      } else if (role !== "value") {
+        // Deliberately delay hands often suitable for a separate calling range.
+        onset += 5 + tight;
+      } else if (hand.label !== "AA") onset += Math.max(0, tight * 0.18);
+    } else if (shape === "condensed") {
+      // A calling candidate curve, not an autonomous claim that every premium
+      // must be raised: sibling actions reserve the actual allocated value.
+      const held = condensedPremium[hand.label];
+      onset = held
+        ? held.onset + (responder === "BB" ? 0 : 2) + tight
+        : Math.max(0, onset - 1.8);
+      width = held?.width ?? width * 0.9;
+    } else if (hand.label !== "AA" && i >= 9) {
+      onset = Math.max(
+        0,
+        onset + tight * (hand.label.endsWith("o") ? 0.8 : 0.3),
+      );
+    }
+    const supplied = overrides[hand.label];
+    return {
+      hand,
+      role,
+      ...checked(supplied ?? { onset: Math.max(0, onset), width }),
+    };
+  });
+}
+export function basisMass(basis: TargetBasis, parentMass: number) {
+  if (basis !== "deck" && basis !== "parent")
+    throw Error("profile-target-invalid");
+  if (
+    !Number.isFinite(parentMass) ||
+    parentMass < 0 ||
+    parentMass > 1326 + 1e-8
+  )
+    throw Error("profile-target-invalid");
+  return basis === "deck" ? 1326 : parentMass;
+}
+export function profileAllocation(input: {
+  shape: ProfileShape;
+  context: ProfileContext;
+  overrides?: ProfileOverrides;
+  capacity: RangeWeights;
+  parentMass: number;
+  basis: TargetBasis;
+  percent: number;
+}): {
+  weights: RangeWeights;
+  target: number;
+  achieved: number;
+  maximum: number;
+} {
+  const denom = basisMass(input.basis, input.parentMass);
+  if (
+    !Number.isFinite(input.percent) ||
+    input.percent < 0 ||
+    input.percent > 100
+  )
+    throw Error("profile-target-invalid");
+  if (
+    input.shape !== "linear" &&
+    input.shape !== "polar" &&
+    input.shape !== "condensed"
+  )
+    throw Error("profile-target-invalid");
+  for (const key of Object.keys(input.capacity))
+    if (!Object.hasOwn(handByCombo, key))
+      throw Error("profile-capacity-invalid");
+  for (const key of Object.keys(input.overrides ?? {}))
+    if (!rank.has(key)) throw Error("profile-parameters-invalid");
+  const target = (denom * input.percent) / 100;
+  const entries = profileEntries(
+    input.shape,
+    input.context,
+    input.overrides,
+  ).map((p) => ({
+    ...p,
+    mass:
+      p.hand.combos.reduce((m, c) => {
+        const raw = input.capacity[c] ?? 0;
+        if (!Number.isFinite(raw) || raw < 0 || raw > 10000)
+          throw Error("profile-capacity-invalid");
+        return m + raw;
+      }, 0) / 10000,
+  }));
+  const maximum = entries.reduce((m, p) => m + p.mass, 0);
+  if (maximum > input.parentMass + 1e-8)
+    throw Error("profile-capacity-invalid");
+  if (target > maximum + 1e-10) throw Error("profile-target-capacity");
+  if (input.percent === 0) return { weights: {}, target, achieved: 0, maximum };
+  if (!denom || !maximum) throw Error("profile-target-capacity");
+  const at = (p: Entry, t: number) => activation((t - p.onset) / p.width);
+  const mass = (t: number) =>
+    entries.reduce((m, p) => m + p.mass * at(p, t), 0);
+  let low = 0;
+  let high = Math.max(...entries.map((p) => p.onset + p.width));
+  const exhausted = target >= maximum - 1e-10;
+  if (!exhausted) {
+    for (let round = 0; round < 60; round++) {
+      const mid = (low + high) / 2;
+      if (mass(mid) < target) low = mid;
+      else high = mid;
+    }
+  }
+  const weights: RangeWeights = {};
+  for (const p of entries) {
+    const ratio = exhausted ? 1 : at(p, high);
+    for (const c of p.hand.combos) {
+      const w = (input.capacity[c] ?? 0) * ratio;
+      if (w > 0) weights[c] = w;
+    }
+  }
+  const achieved = weightedCombos(weights);
+  if (Math.abs(achieved - target) > 1e-8) throw Error("profile-mass-invariant");
+  return { weights, target, achieved, maximum };
+}
+export function emptyLine(): Ranges {
+  return { open: {}, call: {}, three: {}, defend: {}, four: {}, last: {} };
+}
+// All six supported slots, all paths have legal closure, using a clearly
+// synthetic reference. Explicit user amounts are retained. A default scenario
+// supplies amounts only at the user's own request, never on startup.
+export function profileExample(
+  pair: Pair | undefined,
+  sizes: StudioData["sizes"],
+): Ranges {
+  let r = emptyLine();
+  const early = pair ? position(pair[0]) : 4;
+  const openPct = [16, 21, 30, 46, 58][early];
+  const openAmount = finite(sizes.open, 2.5);
+  const respond = pair?.[1] ?? "BB";
+  const callPct = Math.min(
+    100,
+    Math.max(
+      6,
+      (respond === "BB" ? 25 : 8) + early * 3 - (openAmount - 2.5) * 3,
+    ),
+  );
+  const threePct = 6 + early * 1.2;
+  const threeRatio = finite(sizes.three, 10) / openAmount;
+  const fourRatio = finite(sizes.four, 24) / finite(sizes.three, 10);
+  const defendPct = clamp(37 - (threeRatio - 4) * 6, 15, 55);
+  const fourPct = clamp(14 - (threeRatio - 4) * 2, 9, 20);
+  const lastPct = clamp(32 - (fourRatio - 2.4) * 8, 16, 48);
+  for (const [slot, shape, percent, basis] of [
+    ["open", "linear", openPct, "deck"],
+    ["three", "polar", threePct, "deck"],
+    ["call", "condensed", callPct, "deck"],
+    ["four", "polar", fourPct, "parent"],
+    ["defend", "condensed", defendPct, "parent"],
+    ["last", "condensed", lastPct, "parent"],
+  ] as const) {
+    const parent = capacity(r, slot, true);
+    const allocation = profileAllocation({
+      shape,
+      context: { pair, sizes, slot },
+      capacity: capacity(r, slot),
+      parentMass: weightedCombos(parent),
+      percent,
+      basis,
+    });
+    r = editSlot(r, slot, allocation.weights);
+  }
+  r = validateRanges(r);
+  for (const end of ["call", "defend", "last"] as const)
+    transfer({ pair, sizes, ranges: r, anchors: {}, slot: "open" }, end);
+  return r;
+}
+
+// Optional policy-preserving propagation: retain downstream conditional
+// shares on earlier reach support, absent new combos have no inferred policy.
+// Existing absolute-weight edit semantics remain the default.
+export function editConditional(
+  r: Ranges,
+  slot: Slot,
+  desired: RangeWeights,
+  redistribute = false,
+): Ranges {
+  const next = editSlot(r, slot, desired, redistribute);
+  function propagate(parent: Slot, children: Slot[]) {
+    for (const child of children) next[child] = {};
+    for (const [combo, now] of Object.entries(next[parent])) {
+      const oldParent = r[parent][combo] ?? 0;
+      if (!oldParent) continue;
+      let used = 0;
+      for (const child of children) {
+        let value = Math.min(
+          now * ((r[child][combo] ?? 0) / oldParent),
+          Math.max(0, now - used),
+        );
+        if (used + value > now) value *= 1 - Number.EPSILON;
+        if (value > 0) next[child][combo] = value;
+        used += value;
+      }
+    }
+  }
+  if (slot === "open") propagate("open", ["defend", "four"]);
+  if (slot === "three" || (slot === "call" && redistribute))
+    propagate("three", ["last"]);
+  // Existing validateRanges fails closed even on rounding disagreement.
+  return validateRanges(next);
+}
+
+export type ReactionShape = "linear" | "polar";
+export type ReactionBasis = "source" | "deck";
+export type ReactionSplit = {
+  source: RangeWeights;
+  call: RangeWeights;
+  raise: RangeWeights;
+  sourceMass: number;
+  callMass: number;
+  raiseMass: number;
+  maximumRaise: number;
+  target: number;
+};
+export const defaultSlowplayPct = 20;
+const premiums = new Set(["AA", "KK", "QQ", "AKs", "AKo"]);
+export function slowplayReserve(
+  label: string,
+  premiumPct: number,
+  individual?: Record<string, number>,
+) {
+  const reserve = individual?.[label] ?? (premiums.has(label) ? premiumPct : 0);
+  if (!Number.isFinite(reserve) || reserve < 0 || reserve > 100)
+    throw Error("reaction-parameters-invalid");
+  return reserve;
+}
+// Earlier/narrower activation means greater preference for a reaction.
+// A positive continuous hazard avoids taking one entire hand class at a time.
+export function reactionRate(p: HandActivation) {
+  return 0.035 + 3 * Math.exp(-(p.onset + p.width * 0.5) / 7);
+}
+export function reactionAllocation(input: {
+  source: RangeWeights;
+  context: ProfileContext;
+  shape: ReactionShape;
+  basis: ReactionBasis;
+  percent: number;
+  premiumSlowplayPct: number;
+  overrides?: ProfileOverrides;
+  individualSlowplay?: Record<string, number>;
+}): ReactionSplit {
+  if (
+    (input.shape !== "linear" && input.shape !== "polar") ||
+    (input.basis !== "source" && input.basis !== "deck") ||
+    !Number.isFinite(input.percent) ||
+    input.percent < 0 ||
+    input.percent > 100 ||
+    !Number.isFinite(input.premiumSlowplayPct) ||
+    input.premiumSlowplayPct < 0 ||
+    input.premiumSlowplayPct > 100
+  )
+    throw Error("reaction-target-invalid");
+  for (const [key, value] of Object.entries(input.source))
+    if (
+      !Object.hasOwn(handByCombo, key) ||
+      !Number.isFinite(value) ||
+      value < 0 ||
+      value > 10000
+    )
+      throw Error("reaction-source-invalid");
+  for (const key of Object.keys(input.overrides ?? {}))
+    if (!rank.has(key)) throw Error("reaction-parameters-invalid");
+  for (const [key, value] of Object.entries(input.individualSlowplay ?? {}))
+    if (!rank.has(key) || !Number.isFinite(value) || value < 0 || value > 100)
+      throw Error("reaction-parameters-invalid");
+  const sourceMass = weightedCombos(input.source);
+  const source = Object.fromEntries(
+    Object.entries(input.source).filter(([, w]) => w > 0),
+  );
+  if (!(sourceMass > 0)) throw Error("reaction-source-empty");
+  const target =
+    ((input.basis === "source" ? sourceMass : 1326) * input.percent) / 100;
+  const entries = profileEntries(
+    input.shape,
+    input.context,
+    input.overrides,
+  ).map((p) => ({
+    ...p,
+    mass: p.hand.combos.reduce((sum, c) => sum + (source[c] ?? 0), 0) / 10000,
+    rate: reactionRate(p),
+    ceiling:
+      1 -
+      slowplayReserve(
+        p.hand.label,
+        input.premiumSlowplayPct,
+        input.individualSlowplay,
+      ) /
+        100,
+  }));
+  const maximumRaise = entries.reduce((sum, p) => sum + p.mass * p.ceiling, 0);
+  if (target > maximumRaise + 1e-10) throw Error("reaction-target-capacity");
+  if (target === 0)
+    return {
+      source,
+      call: { ...source },
+      raise: {},
+      sourceMass,
+      callMass: sourceMass,
+      raiseMass: 0,
+      maximumRaise,
+      target,
+    };
+  const exhausted = target >= maximumRaise - 1e-10;
+  const fraction = (p: (typeof entries)[number], t: number) =>
+    p.ceiling * -Math.expm1(-t * p.rate);
+  const mass = (t: number) =>
+    entries.reduce((sum, p) => sum + p.mass * fraction(p, t), 0);
+  let low = 0,
+    high = 1;
+  if (!exhausted) {
+    while (mass(high) < target && high < 4096) high *= 2;
+    for (let round = 0; round < 64; round++) {
+      const mid = (low + high) / 2;
+      if (mass(mid) < target) low = mid;
+      else high = mid;
+    }
+  }
+  const call: RangeWeights = {},
+    raise: RangeWeights = {};
+  for (const p of entries) {
+    const q = exhausted ? p.ceiling : fraction(p, high);
+    for (const c of p.hand.combos) {
+      const w = source[c] ?? 0;
+      if (!w) continue;
+      const raised = Math.min(w, w * q);
+      let called = w - raised;
+      if (raised + called > w) called *= 1 - Number.EPSILON;
+      if (raised > 0) raise[c] = raised;
+      if (called > 0) call[c] = called;
+    }
+  }
+  const callMass = weightedCombos(call),
+    raiseMass = weightedCombos(raise);
+  if (
+    Math.abs(raiseMass - target) > 1e-8 ||
+    Math.abs(callMass + raiseMass - sourceMass) > 1e-8
+  )
+    throw Error("reaction-mass-invariant");
+  return {
+    source,
+    call,
+    raise,
+    sourceMass,
+    callMass,
+    raiseMass,
+    maximumRaise,
+    target,
+  };
+}
+export function reactionSlots(
+  slot: Slot,
+): { call: "call" | "defend"; raise: "three" | "four" } | undefined {
+  if (slot === "call" || slot === "three")
+    return { call: "call", raise: "three" };
+  if (slot === "defend" || slot === "four")
+    return { call: "defend", raise: "four" };
+}
+export function continuingRange(
+  r: Ranges,
+  slot: Slot,
+): RangeWeights | undefined {
+  const pair = reactionSlots(slot);
+  if (!pair) return;
+  const result: RangeWeights = {};
+  for (const c of new Set([
+    ...Object.keys(r[pair.call]),
+    ...Object.keys(r[pair.raise]),
+  ])) {
+    const total = (r[pair.call][c] ?? 0) + (r[pair.raise][c] ?? 0);
+    if (total > 0) result[c] = total;
+  }
+  return result;
+}
+export function commitReactionSplit(
+  r: Ranges,
+  slot: Slot,
+  split: ReactionSplit,
+  keepConditional: boolean,
+): Ranges {
+  const pair = reactionSlots(slot);
+  if (!pair) throw Error("reaction-node-unsupported");
+  for (const c of new Set([
+    ...Object.keys(split.source),
+    ...Object.keys(split.call),
+    ...Object.keys(split.raise),
+  ])) {
+    const source = split.source[c] ?? 0,
+      call = split.call[c] ?? 0,
+      raise = split.raise[c] ?? 0;
+    if (
+      !Object.hasOwn(handByCombo, c) ||
+      !Number.isFinite(source) ||
+      !Number.isFinite(call) ||
+      !Number.isFinite(raise) ||
+      source < 0 ||
+      call < 0 ||
+      raise < 0 ||
+      source > 10000 ||
+      call > source ||
+      raise > source ||
+      Math.abs(call + raise - source) > Math.max(1e-10, source * 1e-13)
+    )
+      throw Error("reaction-mass-invariant");
+  }
+  const next = {
+    ...r,
+    [pair.call]: { ...split.call },
+    [pair.raise]: { ...split.raise },
+  };
+  if (pair.raise === "three") {
+    next.last = {};
+    for (const [c, prior] of Object.entries(r.last)) {
+      const now = next.three[c] ?? 0;
+      const old = r.three[c] ?? 0;
+      const weight =
+        keepConditional && old > 0
+          ? Math.min(now, now * (prior / old))
+          : Math.min(now, prior);
+      if (weight > 0) next.last[c] = weight;
+    }
+  }
+  return validateRanges(next);
+}

@@ -10,8 +10,10 @@
 ## Evidence traceability / 证据与适用性
 <!-- Record exact PR HEAD, component pins, relevant dataset/fixture and hardware, expected vs observed behavior, timing/quality definitions, source and receipt. Different trees/precision/archives or synthetic fixtures are distinct evidence, not equivalent. / 对应实验版本、真实输入规模、计量边界、结论与限制。 -->
 
+<!-- Cross-environment source handoff: exact commit/tree/base plus accessible verified transfer or fetched remote object; do not reuse exact-head evidence after source identity loss. / 跨环境源码交接需能实读核对commit/tree/base及恢复对象；源码或夹具身份失效时，历史通过不算新候选通过。 -->
+
 ## Acceptance and regression / 验收与回归
-<!-- Commands + results or linked CI/real rendered usage; which impact-selected checks are required and why others are not run. For solver performance, give per-stage baseline/candidate and representative wide evidence or mark unverified; for user-facing behavior, validate the actual product path. Include negative, cancel, recovery and compatibility as applicable. / 不仅列绿色测试；说明实际可验收的结果及不存在的证据。 Never claim unexecuted checks. -->
+<!-- Commands + results or linked CI/real rendered usage; which impact-selected checks are required and why others are not run. For solver performance, give per-stage baseline/candidate and representative wide evidence or mark unverified; for user-facing behavior, validate the actual product path. Include negative, cancel, recovery and compatibility as applicable. / 不仅列绿色测试；说明实际可验收的结果及不存在的证据。 For reproduced failures, reference the regression and its negative control; document unresolved boundaries. Never claim unexecuted checks. -->
 
 ## Risks, unverified items, and rollout / 风险、未证实项与发布
 <!-- State remaining gaps, risks, rollout/default changes, and rollback/recovery. A PR merge is not a release. For doc-only or trivial changes, short N/A with rationale is acceptable. / 未通过门禁不能宣称已交付。 -->

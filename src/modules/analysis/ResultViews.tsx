@@ -441,6 +441,7 @@ export function ResultMatrix({
               studyText("readingLineReach")
             ) : (
               <span className={s.reachLegend} aria-label={reachDescription}>
+                {lineReachScope === "preflop" && <span>{en ? "Hand classes only; no suit-level data" : "按手牌类别，不提供花色组合数据"}</span>}
                 {heatScale==="absolute"?reachBands.map(({ label }, index) => (
                   <span key={label}>
                     <i

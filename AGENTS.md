@@ -5,6 +5,12 @@
 Windows 正式发行必须在同一 GitHub Release 附上签名票据和完整更新 ZIP。在公开发行前按[更新发布门禁](docs/windows-release-updates.md#发布流程)验证正式签名、附件及升级回退。门禁未通过时保留草稿。 相同 major 的新正式版默认同发上一正式版到新版本的已签 delta 与 delta.ticket，并始终保留完整 ZIP 与完整票据；缺少合法兼容基线或差分无收益必须保留可审计门禁证据。
 
 
+## 接续与验收
+
+- 以[开发入口](docs/development-plan.md)和正在处理的问题决定顺序。先区分正式标签、待合并候选、研究原型和待验收行为。记录实际提交、构建身份、覆盖入口和未测范围，复用同版本同条件证据。
+- 跨仓改动先查[能力与研究台账](docs/capability-delivery-ledger.md)。核实研究基线、源码树和 commit:path 后登记负责人、证据边界与下一步。缺少依赖的包只登记缺口，保持原型和生产改动可分离。
+- 先核 Core 具名 CI、评审和合入树，再从实际合入提交更新 Compact、Resident 与 Study 摘要。按[策略存档证据矩阵](docs/research/policy-only-pre-release-review.md)验证生产入口。小例验证行为，已有冻结源用于同源对比。未经授权和验收不合并、不发行。
+
 ## 入口与所有权
 
 改产品前先读[产品工作台接续基线](docs/workbench-baseline.md)。产品验收绑定实际浏览器构建的提交与 UI 源码树；旧接续文件和仅本机的工作树不能作为发布基线。

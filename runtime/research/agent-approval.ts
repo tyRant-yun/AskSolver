@@ -86,7 +86,7 @@ export function approvals(submit: Submit, now = Date.now) {
           " 秒，" +
           q.threads +
           " 线程",
-        q.mode +
+        (q.targetIntent?.profile==="policy-lossless-1"?"完整策略（EV/EQ 按需恢复）":q.mode) +
           " · " +
           q.bits +
           " 位 · " +

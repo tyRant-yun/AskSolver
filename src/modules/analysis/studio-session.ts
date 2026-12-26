@@ -16,6 +16,7 @@ import {
   type Slot,
 } from "./studio-line.ts";
 import { weightedCombos } from "./range-builder-model.ts";
+import { studioProfilesSchema, type StudioProfiles } from "./studio-profile-settings.ts";
 export type End = "call" | "defend" | "last";
 export const lines = { call: "单加注", defend: "3-bet", last: "4-bet" };
 export const slots: Record<Slot, [string, End]> = {
@@ -113,6 +114,7 @@ export type StudioData = {
   sizes: Record<keyof Sizing, string>;
   anchors: Partial<Record<Slot, RangeWeights[]>>;
   slot: Slot;
+  profiles?: StudioProfiles;
 };
 export function blankStudio(pair?: Pair): StudioData {
   if (pair)
@@ -146,6 +148,7 @@ const snapshot = z.strictObject({
     four: field,
   }),
   slot: z.enum(lineKeys),
+  profiles: studioProfilesSchema.optional(),
   ranges: z.unknown(),
   anchors: z.partialRecord(
     z.enum(lineKeys),
@@ -169,30 +172,53 @@ export function parseStudio(text: string): StudioData {
   return { ...parsed, ranges: validateRanges(parsed.ranges) };
 }
 
+export function readStudioDraft(storage: Pick<Storage, "getItem">, pair?: Pair) {
+  const raw = storage.getItem(pairKey(pair));
+  if (raw === null) return;
+  const data = parseStudio(raw);
+  if (pairKey(data.pair) !== pairKey(pair)) throw Error("行动线位置不符");
+  return data;
+}
+
+export function saveStudioDraft(storage: Pick<Storage, "setItem" | "removeItem">, data: StudioData) {
+  // One atomic write per line. A quota failure preserves the previous
+  // weights, anchors and generator settings together.
+  storage.setItem(pairKey(data.pair), JSON.stringify(data));
+  try {
+    if (data.pair) storage.setItem(lastPairKey, JSON.stringify(data.pair));
+    else storage.removeItem(lastPairKey);
+    return true;
+  } catch {
+    // The last viewed seat is just a shortcut, not part of the saved line.
+    return false;
+  }
+}
+
+function lineKey({ pair, sizes, reference }: StudioData) {
+  return JSON.stringify([pairKey(pair), sizes.stack, sizes.open, sizes.three, sizes.four, reference]);
+}
+
+export function studioFileText(data: StudioData | StudioData[]) {
+  return JSON.stringify(Array.isArray(data)
+    ? { format: "riverline-lines/1", lines: data }
+    : { format: data.pair ? "riverline-6max-line/1" : "riverline-hu-line/1", data });
+}
+
 export function readStudioFile(text: string): StudioData[] {
   const file = JSON.parse(text);
-  if (file?.format === "riverline-lines/1") {
-    const entries = z.array(z.unknown()).min(1).max(64).parse(file.lines);
-    const seen = new Set<string>();
-    return entries.map((entry) => {
-      const line = parseStudio(JSON.stringify(entry));
-      const key = JSON.stringify([
-        pairKey(line.pair),
-        line.sizes,
-        line.reference,
-      ]);
-      if (seen.has(key)) throw Error("重复行动线");
-      seen.add(key);
-      return line;
-    });
-  }
-  const line = parseStudio(JSON.stringify(file.data));
-  if (
-    file.format !==
-    (line.pair ? "riverline-6max-line/1" : "riverline-hu-line/1")
-  )
-    throw Error("行动线格式错误");
-  return [line];
+  if (file?.lineProfiles !== undefined) throw Error("行动线参数必须随行动线保存");
+  const pack = file?.format === "riverline-lines/1";
+  const entries = pack ? z.array(z.unknown()).min(1).max(64).parse(file.lines) : [file.data];
+  const seen = new Set<string>();
+  return entries.map((entry) => {
+    const line = parseStudio(JSON.stringify(entry));
+    if (!pack && file.format !== (line.pair ? "riverline-6max-line/1" : "riverline-hu-line/1"))
+      throw Error("行动线格式错误");
+    const key = lineKey(line);
+    if (seen.has(key)) throw Error("重复行动线");
+    seen.add(key);
+    return line;
+  });
 }
 export function coverage(weights: RangeWeights) {
   return (weightedCombos(weights) / allCombos.length) * 100;

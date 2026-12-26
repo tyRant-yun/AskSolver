@@ -29,6 +29,8 @@ function fixture(t) {
   };
   file("dist/build.json", { productVersion: json("package.json").version, productCommit: build });
   file("components.lock.json", lock);
+  mkdirSync(join(dir, "engines/bot"), { recursive: true });
+  copyFileSync(join(product, "engines/bot/source.json"), join(dir, "engines/bot/source.json"));
   file("compact/manifest.json", { sourceCommit: cpu.sourceCommit, studySourceCommit: gpu.mainlineWorkerSource });
   file("native/solver-manifest.json", { solverCommit: lock.components.solver.commit,
     upstreamCommit: "9d1509fe5077d019825f833eed04b16d342dfda1" });
@@ -70,6 +72,19 @@ test("stale source notices, wrong component pins, or altered licenses cannot pas
   file("gpu/resident-manifest.json", { sourceCommit: gpu.mainlineWorkerSource });
   writeFileSync(join(dir, "LICENSE"), "altered");
   assert.throws(() => verifySourceNotices(dir, product), /license notice/);
+});
+
+test("packaging rejects missing or substituted Bot startup metadata after staging", t => {
+  const { dir } = fixture(t);
+  stageSourceNotices(dir, product);
+  const path = join(dir, "engines/bot/source.json");
+  const raw = readFileSync(path, "utf8");
+  const altered = raw.replace("riverline-bot/1", "riverline-bot/2");
+  assert.notEqual(altered, raw);
+  writeFileSync(path, altered);
+  assert.throws(() => verifySourceNotices(dir, product), /Bot metadata/);
+  rmSync(path);
+  assert.throws(() => verifySourceNotices(dir, product), /Bot metadata/);
 });
 
 test("source guide rejects an old compact-reader bundle even if CPU pin matches", t => {

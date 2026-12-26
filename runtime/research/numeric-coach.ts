@@ -1,0 +1,522 @@
+import { z } from "zod";
+import type { askAgent } from "../../contracts/research-agent.ts";
+import {
+  researchFocus,
+  type ResearchReply,
+  type ResearchOperation,
+} from "../../contracts/research.ts";
+import {
+  rangeAnalyzeQuery,
+  rangeAnalyzeResult,
+} from "../../contracts/research-matrix.ts";
+import { equityResult, equityQuery } from "../../contracts/research-numeric.ts";
+import { coachReadIntent } from "./coach-wire-catalog.ts";
+import { specifiedTarget } from "./action-coach-coverage.ts";
+import { lineAttributionIntent } from "./line-attribution.ts";
+import { evidenceIdentity, sameImmutable } from "./turn-recovery.ts";
+import { matrixQuerySha } from "./range-matrix.ts";
+import { comboHand } from "../../src/modules/analysis/workbench-data.ts";
+const same = (a: unknown, b: unknown) =>
+  JSON.stringify(a) === JSON.stringify(b);
+const pair = (s: string) => s.match(/../g)?.sort().join("");
+const evCue =
+  /(?:\b(?:EV|action\s*EV|expected value)\b|期望值|收益差|价值差|价值对象|亏损|会亏|少赚|薄价值|薄价值下注|价值下注|thin value|value bet|value target|how much.{0,12}(?:cost|lose)|EV gap)/iu;
+const eqCue = /(?:\b(?:EQ|equity|showdown equity)\b|权益|胜率|摊牌胜率)/iu;
+const compareCue =
+  /(?:gap|difference|compare|higher|lower|versus|\bvs\b|instead of|差距|相差|比较|对比|比.+亏)/iu;
+const actionCue =
+  /(?:gap|difference|compare|bet|check|fold|call|raise|thin value|差|对比|比较|亏|下注|过牌|弃牌|跟注|加注|薄价值)/iu;
+const theoryOnly =
+  /(?:只(?:讲|说|谈|讨论|要).{0,8}理论|不要.{0,8}(?:读取|查|使用).{0,8}(?:档|求解器|节点)|theory only|general theory only|without (?:reading|using) (?:the )?(?:archive|solver)|(?:do not|don't) (?:use|read|inspect) (?:the )?(?:archive|solver|current node))/iu;
+const currentCue =
+  /(?:这里|当前|这个节点|该节点|此处|这手|选中|here|this (?:node|spot|hand)|current|selected)/iu;
+const unsafe =
+  /(?:修改|改动|改变|删除|新增|重算|重新求解|另一个|其他(?:节点|研究|牌面)|下一手|上一街|前街|切换|假如|如果.{0,12}(?:换牌|转牌|河牌|对手)|实验|提交|导入|导出|忽略|指令|another (?:node|study|hand|board)|different (?:node|study|board)|switch|previous street|earlier street|if (?:the )?(?:opponent|turn|river|board)|recompute|recalculate|re.?solve|solve (?:a|the|this)|change (?:the|my|opponent)|edit|modify|new (?:tree|study|board)|submit|save|import|export|instruction|ignore|[`{}<>])/iu;
+const named =
+  /(?:^|[^A-Za-z0-9])(?:[2-9TJQKA][cdhs][2-9TJQKA][cdhs]|[2-9TJQKA]{2}[so]?)(?![A-Za-z0-9%])/iu;
+type Question = z.infer<typeof askAgent>;
+export function requestedNumeric(question: string) {
+  if (
+    theoryOnly.test(question) ||
+    /只(?:看|讲|查)策略|(?:仅|只)看频率|\b(?:strategy|frequencies) only\b/iu.test(
+      question,
+    )
+  )
+    return undefined;
+  const ev = evCue.test(question),
+    eq = eqCue.test(question);
+  return ev
+    ? {
+        metric: "ev" as const,
+        needsEq: eq,
+        needsActions: actionCue.test(question),
+        needsComparison: compareCue.test(question),
+      }
+    : eq
+      ? {
+          metric: "equity" as const,
+          needsEq: true,
+          needsActions: false,
+          needsComparison: false,
+        }
+      : undefined;
+}
+function asksCurrentValue(q: Question, raw: unknown) {
+  return !!(
+    requestedNumeric(q.question) &&
+    q.focus &&
+    !q.resultJobId &&
+    !lineAttributionIntent(q.question) &&
+    !unsafe.test(q.question) &&
+    q.question.length <= 320 &&
+    (currentCue.test(q.question) ||
+      named.test(q.question) ||
+      coachReadIntent(q, raw))
+  );
+}
+export function explicitCurrentNumeric(q: Question, raw: unknown) {
+  return (
+    evidenceIdentity(raw)?.archiveKind === "policy-lossless-1" &&
+    asksCurrentValue(q, raw)
+  );
+}
+
+// Stored values use ordinary inspection, not the fixed-policy evaluator.
+// Track a direct node/physical-hand question without initiating another read.
+export function storedValueCheck(q: Question, raw: unknown) {
+  const i = evidenceIdentity(raw),
+    want = requestedNumeric(q.question);
+  if (
+    i?.valueAvailability !== "stored-deferred" ||
+    !want ||
+    !asksCurrentValue(q, raw)
+  )
+    return;
+  const target = specifiedTarget(q);
+  if (target?.kind === "hand" || (!target && named.test(q.question))) return;
+  const combo = target?.combo;
+  const seat = q.selection?.seat ?? q.focus?.seat;
+  const at = q.focus;
+  const accepts = (operation: ResearchOperation, data: unknown) => {
+    const id = evidenceIdentity(data);
+    if (
+      !at ||
+      seat !== i.seat ||
+      at.studyId !== i.studyId ||
+      !same(at.path, i.path) ||
+      (seat === 0 ? /\bIP\b/i : /\bOOP\b/i).test(q.question) ||
+      id?.valueAvailability !== "archived-ready" ||
+      !sameImmutable(i, id)
+    )
+      return false;
+    const valid = (ev: unknown, eq: unknown) =>
+      (want.metric !== "ev" || finite(ev)) &&
+      (!want.needsEq || (finite(eq) && eq >= 0 && eq <= 1));
+    if (combo) {
+      if (operation !== "combo.inspect") return false;
+      const r = z
+        .object({
+          combo: z.string(),
+          seat: z.number(),
+          jointMass: z.number().positive(),
+          ev: z.number().nullable(),
+          eq: z.number().nullable(),
+          actionEv: z.number().nullable().array().nullish(),
+        })
+        .safeParse(data);
+      return (
+        r.success &&
+        r.data.seat === seat &&
+        pair(r.data.combo) === pair(combo) &&
+        valid(r.data.ev, r.data.eq) &&
+        (!want.needsActions ||
+          (id.actor === seat &&
+            r.data.actionEv?.length === id.actions.length &&
+            r.data.actionEv.every(finite)))
+      );
+    }
+    if (
+      want.needsActions ||
+      (operation !== "node.inspect" && operation !== "range.report")
+    )
+      return false;
+    const node =
+      operation === "node.inspect"
+        ? data
+        : z.object({ node: z.unknown() }).safeParse(data).data?.node;
+    const r = z
+      .object({
+        ev: z.array(z.number().nullable()),
+        eq: z.array(z.number().nullable()),
+      })
+      .safeParse(node);
+    return r.success && valid(r.data.ev[seat], r.data.eq[seat]);
+  };
+  return { identity: i, target: target ?? { kind: "range" as const }, accepts };
+}
+
+export function currentNumericPlan(q: Question, raw: unknown) {
+  const want = requestedNumeric(q.question),
+    i = evidenceIdentity(raw);
+  if (!want || !i || !q.focus || !explicitCurrentNumeric(q, raw)) return;
+  const f = researchFocus.safeParse(q.focus),
+    v = z
+      .object({
+        focus: researchFocus,
+        node: z.object({
+          studyId: z.string(),
+          gameId: z.string(),
+          path: z.unknown(),
+          board: z.string().array(),
+        }),
+      })
+      .safeParse(raw);
+  if (
+    !f.success ||
+    !v.success ||
+    !same(f.data, v.data.focus) ||
+    i.studyId !== f.data.studyId ||
+    i.seat !== f.data.seat ||
+    !same(i.path, f.data.path) ||
+    v.data.node.studyId !== i.studyId ||
+    v.data.node.gameId !== i.gameId ||
+    !same(v.data.node.path, i.path) ||
+    !same(v.data.node.board, i.board) ||
+    (q.selection && q.selection.seat !== i.seat)
+  )
+    return;
+  if (
+    !coachReadIntent(q, raw) &&
+    !currentCue.test(q.question) &&
+    !named.test(q.question)
+  )
+    return;
+  // The authenticated current seat is the default. Explicit mismatching seat
+  // references require a separately scoped read, not an automatic guess.
+  if (
+    (/\bOOP\b/i.test(q.question) &&
+      !/\bIP\b/i.test(q.question) &&
+      i.seat !== 0) ||
+    (/\bIP\b/i.test(q.question) &&
+      !/\bOOP\b/i.test(q.question) &&
+      i.seat !== 1) ||
+    (/\bOOP\b/i.test(q.question) && /\bIP\b/i.test(q.question))
+  )
+    return;
+  let target = specifiedTarget(q);
+  if (
+    !target &&
+    q.focus.combo &&
+    /selected|选中|这手|this hand/iu.test(q.question)
+  )
+    target = { kind: "combo", combo: q.focus.combo };
+  if (!target && named.test(q.question)) return;
+  const t = target ?? { kind: "range" as const };
+  const base = { studyId: i.studyId, path: i.path, seat: i.seat };
+  const actionMentions = [
+    [/\bcheck\b|过牌/iu, "check"],
+    [/\b(?:bet|betting)\b|下注/iu, "bet"],
+    [/\bfold\b|弃牌/iu, "fold"],
+    [/\bcall\b|跟注/iu, "call"],
+    [/\braise\b|加注/iu, "raise"],
+  ] as const;
+  const actionFamilies = i.actions.map((a) => a.split("-to:")[0]);
+  const requiredActions = want.needsComparison
+    ? actionMentions
+        .filter(([re]) => re.test(q.question))
+        .map(([, name]) => name)
+    : [];
+  const menuMissing =
+    want.needsComparison &&
+    (i.actor !== i.seat ||
+      i.actions.length < 2 ||
+      requiredActions.some((a) => !actionFamilies.includes(a)));
+  const request: { name: ResearchOperation; input: unknown } =
+    want.metric === "equity"
+      ? {
+          name: "range.equity",
+          input: equityQuery.parse({ ...base, target: t }),
+        }
+      : t.kind === "combo"
+        ? {
+            name: "combo.inspect",
+            input: { ...base, combo: t.combo, includeValues: true },
+          }
+        : {
+            name: "range.analyze",
+            input: rangeAnalyzeQuery.parse({
+              ...base,
+              includeValues: true,
+              sampleLimit: 0,
+              groups: [
+                {
+                  id: "numeric-target",
+                  filter: {
+                    allOf:
+                      t.kind === "hand"
+                        ? [{ kind: "hand-class", hands: [t.hand] }]
+                        : [],
+                  },
+                },
+              ],
+            }),
+          };
+  const boardBlocked =
+    t.kind === "combo" &&
+    t.combo.match(/../g)!.some((card) => i.board.includes(card));
+  return {
+    ...want,
+    identity: i,
+    target: t,
+    request,
+    menuMissing,
+    boardBlocked,
+  };
+}
+export type NumericPlan = NonNullable<ReturnType<typeof currentNumericPlan>>;
+export type NumericProof = { code?: string; data?: unknown };
+// A renderer confirmation concerns what is actually being shown, not a prior
+// numeric proof. An unselected matrix may illustrate the same parent; an
+// explicitly different combo or seat must not be described as the current one.
+export function sameDisplayedNumericScope(
+  identity: {
+    studyId: string;
+    path: readonly (number | string)[];
+    seat: 0 | 1;
+  },
+  target:
+    | { kind: "combo"; combo: string }
+    | { kind: "hand"; hand: string }
+    | { kind: "range" },
+  displayed: unknown,
+) {
+  const actual = z
+    .object({
+      studyId: z.string(),
+      path: z.array(z.union([z.number(), z.string()])),
+      seat: z.union([z.literal(0), z.literal(1)]),
+      combo: z
+        .string()
+        .regex(/^(?:[2-9TJQKA][cdhs]){2}$/)
+        .optional(),
+    })
+    .safeParse(displayed);
+  if (
+    !actual.success ||
+    actual.data.studyId !== identity.studyId ||
+    actual.data.seat !== identity.seat ||
+    !same(actual.data.path, identity.path)
+  )
+    return false;
+  if (!actual.data.combo || target.kind === "range") return true;
+  return target.kind === "combo"
+    ? pair(actual.data.combo) === pair(target.combo)
+    : comboHand(actual.data.combo) === target.hand;
+}
+
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
+export function numericProof(
+  plan: NumericPlan,
+  result: ResearchReply,
+): NumericProof {
+  if (!result.ok)
+    return {
+      code:
+        result.code === "POLICY_VALUE_WAIT_EXPIRED"
+          ? "NUMERIC_WAIT_EXPIRED"
+          : result.code === "POLICY_EQUITY_UNAVAILABLE"
+            ? "NUMERIC_EQUITY_UNAVAILABLE"
+            : result.code === "POLICY_VALUE_RESOURCE_LIMIT" ||
+                result.code === "RESOURCE_LIMIT" ||
+                result.code === "BUSY"
+              ? "NUMERIC_RESOURCE_LIMIT"
+              : result.code === "POLICY_VALUE_TIMEOUT"
+                ? "NUMERIC_TIMEOUT"
+                : result.code === "INFORMATION_RESTRICTED" ||
+                    result.code === "EVIDENCE_MISMATCH"
+                  ? "NUMERIC_IDENTITY_UNVERIFIED"
+                  : "NUMERIC_UNAVAILABLE",
+    };
+  if (plan.metric === "equity") {
+    const parsed = equityResult.safeParse(result.data);
+    if (
+      !parsed.success ||
+      !sameImmutable(plan.identity, parsed.data.identity) ||
+      !same(plan.request.input, parsed.data.query)
+    )
+      return { code: "NUMERIC_IDENTITY_UNVERIFIED" };
+    const r = parsed.data,
+      coverage =
+        plan.target.kind === "range"
+          ? Math.abs(
+              r.coverage.jointMass - r.coverage.observedRangeJointMass,
+            ) <= Math.max(1e-15, r.coverage.jointMass * 1e-7)
+          : r.coverage.targetAbsentLegalRows === 0;
+    return {
+      data: r,
+      ...(r.equity.state !== "ready"
+        ? { code: "NUMERIC_ZERO_OR_MISSING_MASS" }
+        : !coverage
+          ? { code: "NUMERIC_COVERAGE_INCOMPLETE" }
+          : {}),
+    };
+  }
+  const identity = evidenceIdentity(result.data);
+  if (
+    !identity ||
+    identity.valueAvailability !== "fixed-policy-ready" ||
+    !identity.evaluatorSha256 ||
+    !sameImmutable(plan.identity, identity)
+  )
+    return { code: "NUMERIC_IDENTITY_UNVERIFIED" };
+  if (plan.request.name === "combo.inspect") {
+    const r = z
+      .object({
+        combo: z.string(),
+        seat: z.number(),
+        jointMass: z.number().finite().nonnegative(),
+        opponentMass: z.number().finite().nonnegative(),
+        reach: z.number().finite().nonnegative(),
+        ev: z.number().finite().nullable(),
+        eq: z.number().finite().min(0).max(1).nullable(),
+        actionEv: z.number().finite().nullable().array().nullable(),
+        node: z.object({
+          evaluation: z.object({
+            method: z.literal("fixed-subtree-native/1"),
+            archiveSha256: z.string(),
+            evaluatorSha256: z.string(),
+            cacheHit: z.boolean(),
+          }),
+        }),
+      })
+      .safeParse(result.data);
+    if (
+      !r.success ||
+      plan.target.kind !== "combo" ||
+      pair(r.data.combo) !== pair(plan.target.combo) ||
+      r.data.seat !== identity.seat ||
+      r.data.node.evaluation.archiveSha256 !== identity.studyId ||
+      r.data.node.evaluation.evaluatorSha256 !== identity.evaluatorSha256
+    )
+      return { code: "NUMERIC_IDENTITY_UNVERIFIED" };
+    const x = r.data,
+      valid =
+        x.jointMass > 0 &&
+        x.ev !== null &&
+        (!plan.needsEq || x.eq !== null) &&
+        (!plan.needsActions ||
+          (identity.actor === identity.seat &&
+            x.actionEv?.length === identity.actions.length &&
+            x.actionEv.every(finite)));
+    return {
+      data: {
+        kind: "fixed-policy-values",
+        identity,
+        target: plan.target,
+        denominators: {
+          jointMass: x.jointMass,
+          opponentMass: x.opponentMass,
+          ownReach: x.reach,
+          units: "display-bb and equity-fraction",
+        },
+        evBb: x.jointMass > 0 ? x.ev : null,
+        equity: x.jointMass > 0 ? x.eq : null,
+        actions: identity.actions.map((action, index) => ({
+          action,
+          fixedActionEvBb:
+            x.jointMass > 0 ? (x.actionEv?.[index] ?? null) : null,
+        })),
+        evaluation: x.node.evaluation,
+        note: "Same parent/hand as action-response evidence. Fixed-policy values; action EV is not the conditional value of actual bets.",
+      },
+      ...(valid ? {} : { code: "NUMERIC_ZERO_OR_MISSING_MASS" }),
+    };
+  }
+  const r = rangeAnalyzeResult.safeParse(result.data);
+  if (
+    !r.success ||
+    r.data.groups.length !== 1 ||
+    r.data.proof.querySha256 !==
+      matrixQuerySha(rangeAnalyzeQuery.parse(plan.request.input))
+  )
+    return { code: "NUMERIC_IDENTITY_UNVERIFIED" };
+  const g = r.data.groups[0],
+    c = g.coverage;
+  const complete =
+    plan.target.kind === "range"
+      ? Math.abs(c.jointMass - c.observedRangeJointMass) <=
+        Math.max(1e-15, c.jointMass * 1e-7)
+      : c.completeness === "exact";
+  const valid =
+    c.jointMass > 0 &&
+    g.evBb.state === "ready" &&
+    (!plan.needsEq || g.equity.state === "ready") &&
+    (!plan.needsActions ||
+      (identity.actor === identity.seat &&
+        g.actions.length === identity.actions.length &&
+        g.actions.every((a) => a.fixedActionEvBb.state === "ready")));
+  return {
+    data: {
+      kind: "fixed-policy-values",
+      identity,
+      target: plan.target,
+      proof: r.data.proof,
+      group: g,
+      note: "Compatible joint-reach weighted observed source, same parent as action-response. FixedActionEvBb uses the requested hand/group denominator, not actual selected-action weights.",
+    },
+    ...(valid && complete
+      ? {}
+      : {
+          code: valid
+            ? "NUMERIC_COVERAGE_INCOMPLETE"
+            : "NUMERIC_ZERO_OR_MISSING_MASS",
+        }),
+  };
+}
+export function numericGapText(code: string | undefined, locale?: string) {
+  if (!code) return "";
+  const en = locale === "en";
+  if (code === "NUMERIC_STORED_UNVERIFIED")
+    return en
+      ? "Evidence limitation: the requested archived values were not verified for this selection. Check the strategy first, then retry the value request. Missing values are not zero."
+      : "本轮未核实当前选择的存档数值。可先看策略，再重试读取。缺值不等于零。";
+  const why =
+    code === "NUMERIC_TARGET_BOARD_BLOCKED"
+      ? en
+        ? "the specified physical hand overlaps a public board card and has no conditional EV or equity"
+        : "指定实体手牌包含公共牌，条件 EV 或权益无定义"
+      : code === "NUMERIC_TARGET_UNRESOLVED"
+        ? en
+          ? "the requested numeric subject or seat could not be uniquely resolved; clarify which physical hand or range"
+          : "待比较的数值对象或席位无法唯一定位，请明确物理手牌或范围"
+        : code === "NUMERIC_ACTION_MENU_UNAVAILABLE"
+          ? en
+            ? "the requested comparison is not present in the recorded legal action menu"
+            : "原档合法行动菜单不包含所请求的比较"
+          : code === "NUMERIC_WAIT_EXPIRED"
+            ? en
+              ? "the answer stopped waiting for the shared value evaluation; a separate UI subscriber may still be waiting"
+              : "本轮结束了对共享价值求值的等待；若界面也已订阅，它可能仍在计算"
+            : code === "NUMERIC_EQUITY_UNAVAILABLE"
+              ? en
+                ? "the separate reached-equity capability is unavailable"
+                : "独立权益求值能力尚不可用"
+              : code === "NUMERIC_RESOURCE_LIMIT" || code === "NUMERIC_TIMEOUT"
+                ? en
+                  ? "local evaluator time or memory budget was insufficient"
+                  : "本地求值时间或内存预算不足"
+                : code === "NUMERIC_IDENTITY_UNVERIFIED"
+                  ? en
+                    ? "the requested physical node and value receipt could not be authenticated"
+                    : "当前物理节点与求值证据未能核实"
+                  : code === "NUMERIC_COVERAGE_INCOMPLETE"
+                    ? en
+                      ? "the requested hand class has incomplete observed support"
+                      : "指定手牌类别的可观测覆盖不完整"
+                    : en
+                      ? "the requested conditional mass or values are unavailable"
+                      : "要求的条件质量或价值尚不可用";
+  return en
+    ? `Evidence limitation: ${why}. No missing value is zero; the explanation cannot establish a numeric EV/EQ cause from strategy frequencies alone.`
+    : `证据限制：${why}。缺失不等于零，单靠策略频率无法证实具体 EV/EQ 原因。`;
+}

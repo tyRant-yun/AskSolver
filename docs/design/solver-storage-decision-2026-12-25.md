@@ -1,6 +1,6 @@
-# Storage decision: strategy-first default candidate
+# Storage decision: strategy-only production writes
 
-Status: accepted research direction, not yet a shipped default (2026-12-25).
+Status: owner-approved production direction (2026-12-25), implementation and release gates pending. This decision supersedes the earlier optional strategy-first proposal; it does not change the already published v0.3.8 behavior. See [observed incident](../postmortems/2026-12-25-valued-writer-retirement.md) and [writer retirement inventory](strategy-writer-retirement.md).
 
 ## Context and why
 
@@ -11,18 +11,18 @@ Status: accepted research direction, not yet a shipped default (2026-12-25).
 
 ## Decision
 
-Research a common strategy-priority storage profile: keep solver source identity, legal tree, weights, actual final average strategy, authenticated chunk index, and truthful source quality. Preserve the producer encoding and representative mappings where exact, otherwise choose lossless physical strategy until the mapped reader is proven. Permit a separate bounded query for fixed-policy metrics and cache them using archive/evaluator/node identity. Strategy navigation must not wait for a cold EV calculation.
+All fresh CPU/GPU solves in the next production contract must write only a complete strategy archive, not a valued archive or RLP. Enable no silent compatibility fallback. Retain the common strategy-priority storage contract: keep solver source identity, legal tree, weights, actual final average strategy, authenticated chunk index, and truthful source quality. Preserve the producer encoding and representative mappings where exact, otherwise choose lossless physical strategy until the mapped reader is proven. Automatically request fixed-policy EV/EQ for the selected node through a separate bounded query and cache them only using exact archive/evaluator/node identity. Strategy navigation must not wait for a cold EV calculation.
 
-Old RLP and S3 layouts remain readable and their semantics remain frozen. Legacy flop-start S3 Full persists front-street values and raw river strategy; explicit legacy Standard/Compact correct displayed values against quantized river policy. Do not call any of those a new all-value layout. A source RLP can be needed for reference GPU NodeLock: keep it until the replacement preserves that specific capability. Neither RLP nor the proposed policy archive is an optimizer checkpoint.
+Existing RLP, S1/S2 and S3 files must not be proactively deleted or rewritten; preserve compatible readers and their frozen semantics, and explicitly refuse unknown or unsupported formats. Remove or block every old production writer and menu, including legacy compatibility and archive conversions, without blindly deleting shared reader/math/research dependencies. Legacy flop-start S3 Full persists front-street values and raw river strategy; explicit legacy Standard/Compact correct displayed values against quantized river policy. Do not call any of those a new all-value layout. A source RLP can be needed for reference GPU NodeLock: keep it until the replacement preserves that specific capability. Neither RLP nor the proposed policy archive is an optimizer checkpoint.
 
 ## Alternatives and consequences
 
-- More threads in the old serial encoder: useful for admitted moderate banks, insufficient for wide trees with limited RAM, and does not eliminate redundant computation. Keep bounded concurrency and exact byte-preserving optimization for legacy users.
-- Quantize again to reduce file size: separate opt-in profile only. Positive support, measured EV/action EV/EQ errors, quality, and stability must pass; no second hidden precision loss.
-- Save all values by default: rejected as the default direction because it blocks usability for wide trees even after training ends. It remains a possible expert/preset option with explicit cost and scope.
+- More threads in the old serial encoder: useful for admitted moderate banks, insufficient for wide trees with limited RAM, and does not eliminate redundant computation. Keep completed measurements and byte-preserving research optimization as historical evidence, not as an additional production save mode.
+- Quantize again to reduce file size: independent future research only, not an additional current production profile. Positive support, measured EV/action EV/EQ errors, quality, and stability must pass; no second hidden precision loss.
+- Save all values in production: rejected because it blocks usability for wide trees even after training ends, including as an expert or compatibility menu option. Retain existing format semantics and reproducible research, not a normal new writer.
 - Store policy only and compute all EV synchronously on open: rejected because that simply shifts the wait into first access.
 - Strip all checks: rejected. Only remove a redundant operation within a proven immutable identity boundary. Keep data authentication, legal topology, finite/normalization checks, atomic publication, compatible readback and honest quality semantics.
 
-## Changing this decision
+## Production integration and verification
 
-A production default change requires the [end-to-end gate](../research/solver-end-to-end-performance-gate.md), artifact identity and paired frozen-input measurements, plus a real rendered wide strategy-first open and independently evaluated cold/warm metrics; new native layout export needs its own measured comparison. An exception must record why the existing evidence is inapplicable, the expected user-visible tradeoff, and the test that demonstrates it. Do not replace a missing result with zero or a prototype with a shipping claim.
+The production write-path replacement requires the [end-to-end gate](../research/solver-end-to-end-performance-gate.md), artifact identity and paired frozen-input measurements, plus a real rendered wide strategy-first open and independently evaluated cold/warm metrics; new native layout export needs its own measured comparison. An exception must record why the existing evidence is inapplicable, the expected user-visible tradeoff, and the test that demonstrates it. Do not replace a missing result with zero or a prototype with a shipping claim.

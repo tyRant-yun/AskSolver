@@ -26,13 +26,13 @@ export function comboCardFacts(
   node: StudyNode,
   seat: 0 | 1,
   row: StudyRow,
-  valueStatus?: "deferred" | "ready",
+  valueStatus?: "deferred" | "equity-ready" | "ready" | "stored-deferred",
 ): CardFacts {
   const rowAvailability = validatedRowAvailability(
     row,
     seat === node.actor,
     node.actions.length,
-    valueStatus === "deferred",
+    valueStatus==="equity-ready"?"equity-only":valueStatus === "deferred" || valueStatus==="stored-deferred",
   );
   const availability =
     rowAvailability === "available" && node.kind !== "decision"
@@ -89,7 +89,7 @@ export function classCardFacts(
   seat: 0 | 1,
   hand: string,
   rows: readonly StudyRow[],
-  valueStatus?: "deferred" | "ready",
+  valueStatus?: "deferred" | "equity-ready" | "ready" | "stored-deferred",
 ): HandCardFacts {
   const members = rows.filter((row) => comboHand(row.combo) === hand);
   if (

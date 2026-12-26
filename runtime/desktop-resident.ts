@@ -142,9 +142,10 @@ export function desktopResident(
       "study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py",
       "study-runtime/study/storage_target.py","study-runtime/study/parallel_full.py",
       "study-runtime/study/archive.py","study-runtime/study/stream_eval.py","study-runtime/study/stream_eval.cpp",
+      ...((info.storageTargets as {gpuPolicy?:unknown})?.gpuPolicy?["study-runtime/study/gpu_policy_frozen.py","study-runtime/study/policy_archive.py","study-runtime/study/policy_view.py","study-runtime/study/policy_views.py","study-runtime/study/policy_equity.py","study-runtime/study/policy_hybrid.py"]:[]),
     ],nativeHash.digest("hex"));
     if(JSON.stringify(storageTargets.profiles)!==JSON.stringify([
-      "s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1"
+      "s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1",...(storageTargets.gpuPolicy?["policy-lossless-1"]:[])
     ]))throw Error("CUDA_STORAGE_PROFILE_MISMATCH");
   } else if(info.storageTargets!==undefined) {
     throw Error("CUDA_STORAGE_CAPABILITY_NOT_PINNED");

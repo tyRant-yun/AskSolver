@@ -22,7 +22,10 @@ import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
 import { analyzeRange,contrastRange,readRangeSnapshot,validateRangeSnapshot,rangeClassificationVersion,type RangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
+import {equityEvidence,fixedEquityCapability,readReachedEquity} from "./equity-evidence.ts";
+import {actionResponse} from "./action-response.ts";
 import { lockService } from "./lock.ts";
+import { policySolveStreets,newNodeLockUnavailable } from "./policy-solve.ts";
 import { createRangeSnapshotCache } from "./evidence-cache.ts";
 import { hash } from "../store.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
@@ -39,6 +42,8 @@ export function researchService(
   const access = researchAccess();
   const viewer = presentation();
   const read = observations(studies, cpu);
+  const solveStreets=()=>policySolveStreets(cpu);
+  const lockReady=()=>!!(cpu?.policyLockSource&&cpu.host?.policyHost?.policyWindow);
   const context = sharedView();
   const evidence = viewEvidence(read);
   // Only an explicitly scoped, live embedded attempt may retain a read snapshot.
@@ -95,8 +100,11 @@ export function researchService(
         return knowledge.lookup(parse(tool).topic);
       case "theory.search":
         return knowledge.search(parse(tool));
-      case "capabilities.get":
+      case "capabilities.get": {
         parse(tool);
+        const activeStudy=local?.focus?.studyId;
+        const sourceAuthorized=activeStudy===undefined||!!cpu?.find(activeStudy)||await studies.hasArchive("study-"+activeStudy);
+        const equityReady=sourceAuthorized&&await fixedEquityCapability(studies,activeStudy);
         return {
           version: researchVersion,
           permissions: compute ? "compute" : "read",
@@ -108,11 +116,12 @@ export function researchService(
             confirmation: "shown",
           },
           solve:
-            locks && compute
+            locks && compute && solveStreets().length
               ? {
                   seats: ["OOP", "IP"],
                   streetOrder: ["flop", "turn", "river"],
                   engine: "compact-cpu",
+                  storage:{profile:"policy-lossless-1",startStreets:solveStreets(),valueCoverage:"strategy-reach-only/fixed-policy-lazy"},
                   amount: "bb",
                   bet: "percent of pot",
                   raises: "shared raises or both oopRaises and ipRaises; % after calling, x raise-to, jam",
@@ -122,27 +131,22 @@ export function researchService(
                 }
               : null,
           operations: [
-            ...readOperations,
-            ...(compute && locks ? ["solve.preview", "solve.submit", "job.get", "job.list", "job.cancel"] : []),
-            ...(compute && locks && cpu?.lockSource ? ["constraint.preview", "experiment.submit"] : []),
+            ...[...readOperations].filter(op=>op!=="range.equity"||equityReady),
+            ...(compute && locks ? ["job.get", "job.list", "job.cancel"] : []),
+            ...(compute && locks && solveStreets().length ? ["solve.preview", "solve.submit"] : []),
+            ...(compute && locks && lockReady() ? ["constraint.preview", "experiment.submit"] : []),
           ],
-          lock: locks && compute && cpu?.lockSource
+          lock: locks && compute && lockReady()
             ? {
-                street: "river", // v1 clients read this baseline; new clients use streets + preview.
-                streets: ["flop", "turn", "river"],
-                source:
-                  "complete, budget-admitted managed postflop window; inspect node.lockReference and preview first",
-                referencePolicy: {
-                  exact: "omit referencePolicy",
-                  decoded:
-                    "explicit opt-in: referencePolicy=decoded. Uses the archived decoded policy only.",
-                  unsupported: "read only",
-                },
-                maxRounds: 1000,
-                maxPairCells: 20000000,
-                previewSeconds: 900,
+                street:"river",streets:["river"],policyWindow:"policy-explicit-river-window/1",policyWindowStreets:["river"],
+                source:"complete, budget-admitted river window on an exact original strategy archive; inspect node.lockReference and preview first",
+                referencePolicy:{exact:"omit referencePolicy",decoded:"not a production writer",unsupported:"read only"},
+                maxRounds:1000,maxPairCells:20000000,previewSeconds:900,
               }
             : null,
+          ...(!lockReady()?{lockUnavailableReason:newNodeLockUnavailable}:{}),
+          fixedPolicyEquity:{available:equityReady,method:"fixed-reached-equity-native/1",separateFromEv:true},
+
           rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
             actionAmount: "cbb",
@@ -153,6 +157,7 @@ export function researchService(
             deltaPp: "percentage points",
           },
         };
+      }
       case "study.list": {
         const q = parse(tool);
         return read.list(q.offset, q.limit);
@@ -177,10 +182,10 @@ export function researchService(
       case "view.show": {
         const q = parse(tool);
         const owner = local ? "" : viewer.current();
-        const { observation: n } = await read.inspect(q.studyId, q.path);
+        let { observation: n } = await read.inspect(q.studyId, q.path);
         const study = "study-" + q.studyId;
         let selected: { seat?: 0 | 1; combo?: string } = {};
-        if(n.valueStatus && q.panel!=="strategy")throw problem("REPORT_UNAVAILABLE","Policy archive supports strategy presentation; request node values separately.");
+        if(n.valueStatus && n.valueStatus!=="stored-deferred" && q.panel!=="strategy")throw problem("REPORT_UNAVAILABLE","Policy archive supports strategy presentation; request node values separately.");
         if (q.panel === "report") {
           if (
             n.kind !== "chance" ||
@@ -215,6 +220,8 @@ export function researchService(
             selected.combo = row.combo;
           }
         }
+        if(n.valueStatus==="stored-deferred"&&q.panel==="ev")
+          n=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal)).observation;
         const initialPath = await studies.researchIndices(q.studyId, q.path);
         if (!allowed() || (!local && !access.enabled()))
           throw problem("INFORMATION_RESTRICTED", "演示授权已关闭");
@@ -302,7 +309,7 @@ export function researchService(
       case "chance.report":
       case "combo.contributions": {
         const q = parse(tool);
-        const { observation: node } = await read.inspect(q.studyId, q.path);
+        let { observation: node } = await read.inspect(q.studyId, q.path);
         const path = await studies.researchIndices(q.studyId, q.path);
         const key = "study-" + q.studyId;
         if (tool === "node.locate")
@@ -315,7 +322,9 @@ export function researchService(
               key +
               (path ? "&offlinePath=" + path : ""),
           };
-        if(node.valueStatus)throw problem("REPORT_UNAVAILABLE","Bulk attribution and chance value reports are not yet available for this policy archive.");
+        if(node.valueStatus&&node.valueStatus!=="stored-deferred")throw problem("REPORT_UNAVAILABLE","Bulk attribution and chance value reports are not yet available for this policy archive.");
+        if(node.valueStatus==="stored-deferred")
+          node=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal)).observation;
         if ("combo" in q) {
           if (
             node.board.length < 4 ||
@@ -351,15 +360,33 @@ export function researchService(
           result: await studies.report(key, path, "chance", null, null),
         };
       }
-      case "range.lineage":
+      case "action.response": {
+        const q=parse(tool),focus=local?.focus,revision=local?.revision;
+        const guard=()=>{
+          if(!allowed())throw problem("INFORMATION_RESTRICTED","Action-response access revoked.");
+          local?.guardRead?.();
+          if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Action response must use the authenticated current parent position.");
+        };
+        guard();return actionResponse(q,read.inspect,guard,local?.signal,local?.admitRead);
+      }
+      case "range.equity": {
+        const q=parse(tool),focus=local?.focus,revision=local?.revision;
+        const guard=()=>{if(!allowed())throw problem("INFORMATION_RESTRICTED","Equity access revoked.");local?.guardRead?.();if(local&&(!focus||local.focus!==focus||local.revision!==revision||focus.studyId!==q.studyId||focus.seat!==q.seat||JSON.stringify(focus.path)!==JSON.stringify(q.path)))throw problem("INFORMATION_RESTRICTED","Equity must use the authenticated current node and seat.");};
+        guard();return equityEvidence(q,studies,read.inspect,guard,local?.signal);
+      }
+      case "range.lineage": {
+        const query=parse(tool);
+        const equityReady=query.includeValues===true; // per-prefix reader capability is checked after authenticated strategy mount
         return rangeLineage(
-          parse(tool), read.inspect,
+          query, read.inspect,
           () => {
             if (!allowed()) throw problem("INFORMATION_RESTRICTED", "研究权限已关闭");
             local?.guardRead?.();
           },
-          Date.now, local?.admitRead,
+          Date.now, local?.admitRead, local?.signal,
+          equityReady?(base,target,signal,guard)=>readReachedEquity(studies,base,target,signal,guard):undefined,
         );
+      }
       case "range.analyze":
       case "range.contrast": {
         const guard=()=>{
@@ -408,6 +435,8 @@ export function researchService(
               revalidated=true;
               const {observation}=await read.inspect(q.studyId,q.path,undefined,false,false,local.signal,q.seat);
               authorize();
+              if(observation.harnessIdentity?.valueAvailability==="stored-deferred"&&key.identity.valueAvailability==="archived-ready")
+                return false; // obtain the explicitly requested archived metrics again, not a false identity mismatch
               if(!observation.harnessIdentity||hash(observation.harnessIdentity)!==hash(key.identity))
                 throw problem("EVIDENCE_MISMATCH","Range archive identity changed before reuse.");
               return qualityRevision()===revision;
@@ -455,7 +484,7 @@ export function researchService(
       }
       case "node.compare": {
         const q = parse(tool);
-        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation);
+        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation,q.includeValues);
       }
     }
     if (recoveryFailed)
@@ -463,17 +492,17 @@ export function researchService(
         "RECOVERY_FAILED",
         "实验记录无法恢复，已暂停计算。请保留原记录并检查磁盘或备份。",
       );
-    if ((tool === "constraint.preview" || tool === "experiment.submit") && !cpu?.lockSource)
-      throw problem("LOCK_UNAVAILABLE", "未安装支持 Node Lock 的 CPU 模块");
+    if ((tool === "constraint.preview" || tool === "experiment.submit")&&!lockReady())
+      throw problem("LOCK_UNAVAILABLE",newNodeLockUnavailable);
     if (!locks) throw problem("SOLVE_UNAVAILABLE", "未安装或未就绪的 CPU 求解器");
     switch (tool) {
-      case "solve.preview":
-        return locks.solvePreview(parse(tool));
-      case "solve.submit":
-        return locks.submit(parse(tool));
       case "constraint.preview":
         return locks.preview(parse(tool));
       case "experiment.submit":
+        return locks.submit(parse(tool));
+      case "solve.preview":
+        return locks.solvePreview(parse(tool));
+      case "solve.submit":
         return locks.submit(parse(tool));
       case "job.get": {
         const job = locks.jobs.get(parse(tool).jobId);
@@ -505,7 +534,7 @@ export function researchService(
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
+        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|POLICY_STORAGE_REQUIRED|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_EQUITY_UNAVAILABLE|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)

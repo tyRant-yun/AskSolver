@@ -121,3 +121,23 @@ test("unknown weights, unavailable strategies and missing rows do not turn into 
     ["unknown", "unknown", "unknown", "unknown"],
   );
 });
+
+test("unordered suit grouping covers exactly 1326 physical combos without rank-assignment duplicates", async () => {
+  const { groupPhysicalComboSlots, physicalSuitPairs } = await import("../../src/modules/analysis/combo-slot-matrix.ts");
+  const { handClasses } = await import("../../src/modules/study/domain.ts");
+  const { comboKey } = await import("../../src/modules/analysis/workbench-data.ts");
+  const all = handClasses.flatMap(({label, combos}) => {
+    const groups = groupPhysicalComboSlots(label, combos.map(combo => ({combo})));
+    assert.equal(groups.length, label.endsWith("s") ? 4 : 6);
+    assert.equal(groups.flatMap(g => g.slots).length, combos.length);
+    if (label === "KQo") {
+      assert.deepEqual(groups[0].slots.map(x=>x.combo),["KsQh","KhQs"]);
+      assert.notEqual(comboKey("KsQh"),comboKey("KhQs"));
+      assert.equal(comboKey("KsQh"),comboKey("QhKs"));
+      assert.deepEqual(groups.map(g=>g.id), physicalSuitPairs.map(([a,b])=>"p-"+a+b));
+    }
+    return groups.flatMap(g => g.slots.map(s => comboKey(s.combo)));
+  });
+  assert.equal(all.length,1326);
+  assert.equal(new Set(all).size,1326);
+});

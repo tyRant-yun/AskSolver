@@ -5,7 +5,7 @@ import {
 } from "./comparison-prefetch.ts";
 import { replyLanguageInstruction } from "../../contracts/product-locale.ts";
 import type { TurnLatency } from "./turn-latency.ts";
-import { solvePlan } from "../../contracts/research-solve.ts";
+import { policySolvePlan } from "../../contracts/research-solve.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import {
   planTree,
@@ -25,9 +25,12 @@ import { domainModelInstructions } from "./domain-assumptions.ts";
 import { presentationInstructions } from "./agent-presentation.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
 import { lineagePrefetch } from "./range-lineage.ts";
+import {lineAttributionIntent,lineAttributionPlan,lineAttributionReceipt,lineAttributionMissingText,attributionGuidance} from "./line-attribution.ts";
+import {actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./action-coach-coverage.ts";
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
+import {currentNumericPlan,storedValueCheck,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
@@ -60,7 +63,7 @@ const instructions = `你是 AskSolver 内置的德州扑克研究助手。简�
 · 历史 context 开头的“明确选牌”是当时用户指定的牌码和席位，不代表工作台当时选中。追问之前指定的牌时按其牌面和组合重新核对档案，不仅根据当时的工作台位置。没有足够行动线与历史档案证据时询问，不能声称已展示。
 · 行动线归因优先 range_lineage：沿真实档案前缀，检查自身权重、相容对手质量、联合份额和每步行动。缺档、阻断、零到达、量化和显示筛选是不同情况；根前不倒推。没有追溯回执时只说机制或假设，不说 Solver 已剔除某牌。
 · evBySeat 是 OOP 与 IP 两人的整体价值，绝不对应各动作。只有 combo.actionEv 或组合行的 actionEv 可按 actions 对齐。没有全范围单动作 EV 就说没有。禁止将全局误差当作局部置信区间。用简洁的短段落和要点，关键结论可加粗。实体牌只用标准牌码如 AsKd，避免工具名和长标识。selection 是本轮用户明确指定的牌，优先于历史和画面。牌类不是实体牌，无花色不猜。除非用户明确另行比较，不替换任何一张。按用户指定字数精简。
-· 复述牌面、行动线、底池和 actor。0 为 OOP，1 为 IP。focus.seat 是查看席。对齐 actions 顺序，比较相容联合到达加权的全范围 frequencies、牌类 hand.frequencies 与实体 combo.strategy。用 combo_inspect 核实花色和 jointMass。阻断、零到达、非行动席或非决策节点不建议动作。动作到额 cbb 除以 100 得 bb。EQ 与频率乘 100 显示百分比。ev、actionEv 已是 bb，只在同节点同席对照，不累加跨节点差值。缺失不填零，小差距不证明严格优劣。 对策略优先档，valueStatus=deferred 表示尚未计算而非0；只有用户需要EV/EQ时对 node_inspect、combo_inspect 或 range_report 明确传 includeValues=true，结果 ready 才可引用价值。不得把固定策略求值描述成重新求解。
+· 复述牌面、行动线、底池和 actor。0 为 OOP，1 为 IP。focus.seat 是查看席。对齐 actions 顺序，比较相容联合到达加权的全范围 frequencies、牌类 hand.frequencies 与实体 combo.strategy。用 combo_inspect 核实花色和 jointMass。阻断、零到达、非行动席或非决策节点不建议动作。动作到额 cbb 除以 100 得 bb。EQ 与频率乘 100 显示百分比。ev、actionEv 已是 bb，只在同节点同席对照，不累加跨节点差值。缺失不填零，小差距不证明严格优劣。 对策略优先档，valueStatus=deferred 表示尚未计算而非0；stored-deferred 表示已保存价值但尚未读取，绝不是0；只有用户需要EV/EQ时对 node_inspect、combo_inspect 或 range_report 明确传 includeValues=true，结果 ready 或存档真实值返回才可引用价值。不得把固定策略求值描述成重新求解。
 · 需要展示、定位或结合其他节点讲解时，核实后用 view_show。strategy 展示行动席及可达组合。转河牌 ev 用 combo_contributions 查分项，已加权，合计核对 totalEv，勿当作纯动作 EV。发牌节点查 chance_report，按全范围解释概率，展示 report 省略 seat 和 combo。只有 status=shown 且 evidence 匹配才说已展示，referenceComparison=true 才说附原档对照。失败给出可复查路径。说明看哪两列，停在关键节点。
 
 新建单挑翻后研究
@@ -68,7 +71,7 @@ const instructions = `你是 AskSolver 内置的德州扑克研究助手。简�
 · OOP 3bet、IP 开池者按绝对分位描述跟注区间（如前 A% 混合 4bet 其余跟，A% 到 B% 全跟，其后弃）必须使用 threeBetBands。continueTopPct 填 B，fourBetTopPct 填 A，fourBetMixPct 填带内 4bet 比例。不要把顶端剩余比例当全局跟注率。调用后用 actions 核对 4bet + call 覆盖所有继续牌，报告两种分母。若只是跟注总量则用 threeBet。
 · explicit 如 AA,AKs:50,8c8d，权重为百分数。仅 OOP 3bet、IP 开池跟注可用 threeBet。Top 为 1326 中的启发式候选带，Mix 为带内比例，callBasis open 按开池量，all 按 1326，先扣 4bet 容量。极化、多步或花色特例用 line。各席 base 后 overrides 绝对替换，steps 按该席经历依次条件化。pct 与 rivalPct 同分母且合计不超 100，先分 25% 再跟余量的 40% 应填跟 30、竞争 25。groups 互斥且整组替换默认分配，仅目标进入下一步。trace 核对实体权重，已在树内的行动勿重复乘。
 · 先确认单加注/3bet/4bet、双方位置、主动权、完整范围和研究目的。未指定行动菜单时用 solve_preview 的 tier（默认 standard，可选 quick、deep）和 scenario（如 srp-ip，后缀为翻前最后加注者），省略 streets，由本机按 SPR、牌面和范围规划。用户明确指定菜单时只填 streets，不得覆盖。核对规划理由和警告，说明过牌、加注、后续街与打光路线，启发式不代表均衡。不要为节约资源擅改方案。
-· solve_preview 复用核实过的输入，当前街到河牌每街一份菜单，下注为底池百分数，共有菜单用 raises；分席必须同时传 oopRaises、ipRaises，不可与 raises 混用，一席可以传 []；raiseCap 为 0 时所有加注菜单为空。按预算说明简化、线程、训练时限、轮数、精度和存储，后续锁定宜 full 和 audit。查 cost.blocked、峰值内存、磁盘和 effectiveTargetPctPot。不得擅改范围、删尺寸或放宽目标。
+· solve_preview 复用核实过的输入，当前街到河牌每街一份菜单，下注为底池百分数，共有菜单用 raises；分席必须同时传 oopRaises、ipRaises，不可与 raises 混用，一席可以传 []；raiseCap 为 0 时所有加注菜单为空。按预算说明简化、线程、训练时限、轮数、精度和存储，新算仅保存完整策略：mode=compact、audit=false、targetIntent={profile:policy-lossless-1,audit:writer-and-index,qualityAudit:false}；不支持的起始街须说明限制，禁止改为值档。仅在已验证 cap.lock.policyWindow="policy-explicit-river-window/1" 且 node.lockReference 支持原始策略精确引用时进行河牌 Node Lock；新约束保存完整派生河牌窗口策略，不写旧值档。翻牌/转牌或派生锁定窗口不支持再次锁定时如实说明。查 cost.blocked、峰值内存、磁盘和 effectiveTargetPctPot。不得擅改范围、删尺寸或放宽目标。
 
 河牌 Node Lock
 ${decomposition}
@@ -98,8 +101,8 @@ const enabled: ResearchOperation[] = [
   "job.list",
   "job.cancel",
 ];
-const planning = solvePlan.extend({
-  streets: solvePlan.shape.streets.optional(),
+const planning = policySolvePlan.extend({
+  streets: policySolvePlan.shape.streets.optional(),
   tier: z.enum(["quick", "standard", "deep"]).optional(),
   scenario: z
     .enum([
@@ -137,7 +140,7 @@ async function previewPlan(
     const auto = streets
       ? null
       : planTree({ ...spot, streets: [] }, tier ?? "standard", scenario);
-    const plan = solvePlan.parse({
+    const plan = policySolvePlan.parse({
       ...spot,
       streets: streets ?? auto?.streets,
     });
@@ -283,15 +286,19 @@ export async function runAgent(
   replayGuard?:(name:ResearchOperation,input:unknown,result:ResearchReply)=>Promise<boolean>,
   authorize?:()=>void,
   researchSubject:ResearchSubject={kind:"none"},
+  forceFullCoachWire=false,
 ): Promise<string> {
   const effectiveConfig = budget.config;
   const projectionBudget=contextProjectionBudget({maxProviderInputBytes:320000,maxTurnProviderInputBytes:2*1024*1024});
-  const project=(data:unknown)=>projectionBudget.project(data).data;
+
   // Native deferred schemas differ by provider. Only DeepSeek Chat is
   // enabled here, via its documented replacement tool array on each request.
   // Recovery and job review preserve their existing authorization scopes.
   const catalog=createCoachWireCatalog(q,evidence,tools,
-    effectiveConfig.provider!=="deepseek"||!!q.resultJobId||!!lifecycle?.recovery);
+    forceFullCoachWire||effectiveConfig.provider!=="deepseek"||!!q.resultJobId||!!lifecycle?.recovery);
+  const compactResponse=catalog.mode==="verified-decision-coach"||catalog.mode==="verified-line-coach";
+  const projectResult=(data:unknown)=>projectionBudget.project(data,{compactActionResponse:compactResponse});
+  const project=(data:unknown)=>projectResult(data).data;
   const coachGuidance=researchSubject.kind==="resolved"
     ?coachEvidenceGuidance({kind:researchSubject.metric.kind,source:"current"}):undefined;
   const knowledge = knowledgeContext(q.question, {
@@ -372,6 +379,8 @@ export async function runAgent(
     "range_analyze",
     "range_contrast",
     "range_lineage",
+    "range_equity",
+    "action_response",
     "chance_report",
     "theory_lookup",
     "theory_search",
@@ -387,7 +396,8 @@ export async function runAgent(
     return value;
   }
   function readKey(call: z.infer<typeof toolCall>) {
-    if (!immutableReads.has(call.function.name)) return undefined;
+    // Action response binds two physical nodes; always reauthenticate via the dedicated live service rather than memoizing only one identity.
+    if (call.function.name==="action_response"||!immutableReads.has(call.function.name)) return undefined;
     try {
       return (
         call.function.name +
@@ -418,6 +428,104 @@ export async function runAgent(
     const { studyId, path, seat, combo } = parsed.data;
     return JSON.stringify([studyId, path, seat, combo.match(/../g)?.sort()]);
   };
+  const lineRequired = !!q.focus && !q.selection && !q.resultJobId && lineAttributionIntent(q.question);
+  const linePlan = lineAttributionPlan(q, evidence);
+  const lineReceipts = new Map<number, ReturnType<typeof lineAttributionReceipt>>();
+  let lineMoved = false, lineRetried = false;
+  const lineMissing = (): string[] => {
+    if (!lineRequired) return [];
+    if (lineMoved || !linePlan) return ["LINEAGE_SCOPE_UNVERIFIED"];
+    const pins=new Set([...lineReceipts.values()].flatMap(r=>r.data?.steps.flatMap(s=>s.equityEvaluation?[s.equityEvaluation.evaluatorSha256]:[])??[]));
+    if(pins.size>1)return ["LINEAGE_IDENTITY_MISMATCH"];
+    return [...new Set(linePlan.queries.map(x => lineReceipts.get(x.seat)?.code ??
+      (lineReceipts.has(x.seat) ? undefined : "LINEAGE_READ_BUDGET"))
+      .filter((code): code is string => !!code))];
+  };
+  const linePayload = () => lineRequired ? {
+    kind: "both-seat-line-attribution", complete: lineMissing().length === 0,
+    missing: lineMissing(), guidance: attributionGuidance,
+    identity: lineMoved ? undefined : linePlan?.identity,
+    ...(lineMoved ? {} : { seats: [...lineReceipts.values()].flatMap(v => v.data ? [{
+      seat: v.data.seat, studyId: v.data.studyId, gameId: v.data.gameId, path: v.data.path,
+      status: v.data.status, rootStreet: v.data.rootStreet, scope: v.data.scope,
+      steps: v.data.steps.map(s => ({ path: s.path, board: s.board, incoming: s.incoming,
+        rangeJointMass: s.rangeJointMass, coverage: s.observedRangeCoverage, equity: s.rangeEquity, equityEvaluation:s.equityEvaluation,equityReadError:s.equityReadError,
+        leadingClasses: s.leadingClasses, foldComposition: s.foldComposition })),
+      note: "Joint shares refer to compatible mass in the archived node; top classes are representative, not exhaustive.",
+    }] : []) }),
+  } : undefined;
+  async function readLine(retry = false) {
+    if (!linePlan || lineMoved) return false;
+    let attempted = false;
+    for (const input of linePlan.queries) {
+      const old = lineReceipts.get(input.seat);
+      // No repeated successful proof or permanent missing archive capability.
+      if (old && (!retry || !old.retry)) continue;
+      authorize?.(); signal.throwIfAborted();
+      if (budget.reason() || !budget.countSemantic()) continue;
+      attempted = true;
+      const result = await execute("range.lineage", input);
+      authorize?.(); signal.throwIfAborted();
+      const checked = lineAttributionReceipt(linePlan, input, result);
+      lineReceipts.set(input.seat, checked);
+      if (checked.data) budget.verified("range.lineage");
+    }
+    return attempted;
+  }
+  function noteLineMissing() {
+    const missing = lineMissing();
+    if (missing.length) {
+      for (const code of missing) { budget.noteMissing(code); lifecycle?.noteMissing(code); }
+      budget.markIncomplete();
+    }
+    return missing;
+  }
+  const responseNeed=actionCoachNeed(q,evidence);
+  const responseProofs=new Map<string,string|undefined>();
+  let responseAttempted=false,responseReminded=false,responseMismatch=false,responseMoved=false;
+  const responseMissing=():string[]=>{
+    if(!responseNeed)return [];
+    if(responseMoved)return ["ACTION_RESPONSE_DISPLAY_SCOPE_CHANGED"];
+    if(!responseNeed.actions.length)return ["ACTION_RESPONSE_NO_LEGAL_BET"];
+    const missing=responseNeed.actions.map(a=>responseProofs.has(a)?responseProofs.get(a):"ACTION_RESPONSE_MISSING");
+    if(!responseNeed.all&&missing.some(x=>x===undefined))return [];
+    const failures=[...new Set(missing.filter((code):code is string=>!!code))];
+    if(responseMismatch&&!responseProofs.size)return ["ACTION_RESPONSE_TARGET_MISMATCH"];
+    return failures;
+  };
+  const responseRequirement=()=>responseNeed?{target:responseNeed.target,legalBetActions:responseNeed.actions,allRequestedSizes:responseNeed.all,actualPathRequested:responseNeed.actual,unreadBetActions:responseNeed.actions.filter(a=>!responseProofs.has(a)),missing:responseMissing(),instruction:"Read action_response for the requested hand-conditioned value target at a relevant recorded legal size; do not invent a size or treat parent-conditional response as the actual bet range. If the question requires all sizes, compare the recorded legal sizes only. If necessary clarify the size; never run a new solve."}:undefined;
+  function noteResponseMissing(){
+    const missing=responseMissing();if(missing.length){for(const code of missing){budget.noteMissing(code);lifecycle?.noteMissing(code);}budget.markIncomplete();}
+    return missing;
+  }
+  const numericPlan=currentNumericPlan(q,evidence),numericUnresolved=explicitCurrentNumeric(q,evidence)&&!numericPlan;
+  let numericResult:ResearchReply|undefined,numericReceipt:NumericProof|undefined,numericMoved=false;
+  const stored = storedValueCheck(q, evidence);
+  let storedReady = stored && replayed.some(({ name, result }) => result.ok && stored.accepts(name, result.data));
+  function numericMissing() {
+    if (stored && (!storedReady || numericMoved)) return "NUMERIC_STORED_UNVERIFIED";
+    if (numericUnresolved) return "NUMERIC_TARGET_UNRESOLVED";
+    if (!numericPlan) return;
+    if (numericMoved) return "NUMERIC_IDENTITY_UNVERIFIED";
+    return numericReceipt ? numericReceipt.code : "NUMERIC_UNAVAILABLE";
+  }
+  const numericPayload=()=>numericPlan?{kind:"current-fixed-policy-numeric",metric:numericPlan.metric,target:numericPlan.target,physicalIdentity:numericPlan.identity,complete:!numericMissing(),missing:numericMissing(),...(numericMoved?{}:{receipt:numericReceipt?.data}),note:"Use this exact current-parent/hand evidence together with action-response compatible masses when explaining thin value; do not compare against another path, infer EV from frequencies, or repeat a successful numeric query. EQ-only never authorizes EV replay."}:numericUnresolved?{kind:"current-fixed-policy-numeric",complete:false,missing:"NUMERIC_TARGET_UNRESOLVED",note:"Clarify the requested physical subject or seat; do not treat strategy frequencies as values."}:undefined;
+  async function readNumeric(){
+    if(!numericPlan)return;
+    if(numericPlan.boardBlocked){numericReceipt={code:"NUMERIC_TARGET_BOARD_BLOCKED"};return;}
+    if(numericPlan.menuMissing){numericReceipt={code:"NUMERIC_ACTION_MENU_UNAVAILABLE"};return;}
+    if(budget.reason()||!budget.countSemantic())return;
+    authorize?.();signal.throwIfAborted();
+    numericResult=await execute(numericPlan.request.name,numericPlan.request.input,"numeric-current");
+    authorize?.();signal.throwIfAborted();numericReceipt=numericProof(numericPlan,numericResult);
+    if(numericResult.ok&&numericReceipt.data)budget.verified(numericPlan.request.name);
+  }
+  function noteNumericMissing(){const code=numericMissing();if(code){budget.noteMissing(code);lifecycle?.noteMissing(code);budget.markIncomplete();}return code;}
+  function finalEvidenceLimit(){return [lineAttributionMissingText(q.uiLocale,noteLineMissing()),actionCoachGapText(noteResponseMissing(),q.uiLocale),numericGapText(noteNumericMissing(),q.uiLocale)].filter(Boolean).join("\n\n");}
+  function boundedLineFallback(why: Parameters<TurnBudget["fallback"]>[0]) {
+    const text = budget.fallback(why), limit = finalEvidenceLimit();
+    return limit ? limit + "\n\n" + text : text;
+  }
   let activeRequest: ReturnType<TurnLatency["beginProvider"]> | undefined;
   let activeToolEnd: ReturnType<TurnLatency["begin"]> | undefined;
   let devTrace: AgentDevTurn | undefined;
@@ -436,6 +544,21 @@ export async function runAgent(
     const endpoint = providerEndpoint(effectiveConfig);
     signal.throwIfAborted();
     if (knowledge.clarification) return knowledge.clarification;
+    if(lineRequired)await readLine();
+    if(numericPlan)await readNumeric();
+    if (numericMissing()) {
+      // An earlier answer or digest can contain a perfectly valid number for
+      // a different hand. Keep user intent, not those answers, on a failed read.
+      messages.splice(1);
+      if (q.memory || q.history.length)
+        messages.push({
+          role: "user",
+          content: JSON.stringify({
+            preferences: q.memory,
+            priorUserQuestions: priorUserContext(q),
+          }),
+        });
+    }
     const endKnowledge = latency?.begin("knowledge");
     try {
       await knowledge.prefetch(async (name, input) => {
@@ -480,7 +603,7 @@ export async function runAgent(
           prefetched = projection;
       }
     }
-    const lineageInput = lineagePrefetch(q, evidence);
+    const lineageInput = lineRequired?undefined:lineagePrefetch(q, evidence);
     let lineage: ResearchReply | undefined;
     let lineageProjection:unknown;
     if (lineageInput && !budget.reason()) {
@@ -518,13 +641,16 @@ export async function runAgent(
       content: JSON.stringify({
         ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
+        ...(lineRequired?{lineAttribution:linePayload()}:{}),
+        ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
+        ...(numericPlan||numericUnresolved?{numericEvidence:numericPayload()}:{}),
         question: q.question,
         selection: q.selection,
         ...(intentPayload?{researchIntent:intentPayload}:{}),
         ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
         ...(catalog.notice?{toolCatalog:catalog.notice}:{}),
         ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-        evidence: catalog.mode==="verified-group-coach"?compactCoachView(project(evidence)):project(evidence),
+        evidence: catalog.mode!=="full"||linePlan?compactCoachView(project(evidence)):project(evidence),
         ...(prefetched ? { prefetchedComparison: prefetched } : {}),
         localTheory: knowledge.payload(),
         ...(knowledge.optedOut
@@ -541,14 +667,17 @@ export async function runAgent(
       budget.startSynthesis(why);
       messages.splice(1,messages.length-1,{
         role:"user",content:JSON.stringify({
-          question:q.question,selection:q.selection,evidence:project(evidence),
+          question:q.question,selection:q.selection,evidence:lineMoved?{note:"The current position changed; no prior line evidence is authorized as current."}:project(evidence),
           // The previous user's visible subject is context, never a numeric
           // fact. Recovery must not lose it when dropping broken provider turns.
           priorUserQuestions:priorUserContext(q),
           ...(intentPayload?{researchIntent:intentPayload}:{}),
           ...(coachGuidance?{coachEvidenceGuidance:coachGuidance}:{}),
           ...(subjectPrefetch?{prefetchedGroupEvidence:subjectPrefetch}:{}),
-          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:lifecycle?.missing ?? [],
+          verified:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),missing:[...new Set([...(lifecycle?.missing??[]),...lineMissing(),...responseMissing(),...(numericMissing()?[numericMissing()]:[])])],
+          ...(lineRequired?{lineAttribution:linePayload()}:{}),
+        ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
+          ...(numericPlan||numericUnresolved?{numericEvidence:numericPayload()}:{}),
           localTheory:knowledge.payload(),
           instruction:"Answer once, directly, with concise public reasoning and a visible conclusion. No tools, no new actions, no invented numbers. Use only verified public evidence for this node. If evidence is unavailable, give qualified general theory or ask a focused clarification; never present unverified numbers, comparisons or execution as facts. Distinguish unavailable from zero.",
         }),
@@ -576,7 +705,7 @@ export async function runAgent(
         });
       }
       const policy = budget.begin(budget.synthesis);
-      if (!policy) return budget.fallback(limit ?? "time-limit");
+      if (!policy) return boundedLineFallback(limit ?? "time-limit");
       let body: string;
       // Freeze the outbound schema set and omissions for this entire reply,
       // not the mutable future catalog. Mid-batch discovery cannot authorize a
@@ -698,7 +827,7 @@ export async function runAgent(
           }
           if (credential && full.includes(credential))
             throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
-          if (signal.aborted || deadline.aborted) return;
+          if (signal.aborted || deadline.aborted || numericMissing()) return;
           if (previousDraft && performance.now() - lastDraftAt < 80) return;
           const hold = Math.max(24, credential.length);
           let end = Math.min(16000,Math.max(0, full.length - hold));
@@ -723,7 +852,7 @@ export async function runAgent(
       }catch(error){
         const kind=deadline.aborted?"provider-network-unknown-spend":error instanceof AgentError?error.failure:"provider-protocol";
         budget.finish(error instanceof AgentError?error.usage:undefined);
-        budget.providerFinish(signal.aborted?"cancelled":kind==="provider-length"?"length":kind==="provider-incomplete"?"incomplete":kind==="provider-network-unknown-spend"?"network":"protocol");
+        budget.providerFinish(signal.aborted?"cancelled":kind==="provider-length"?"length":kind==="provider-incomplete"?"incomplete":kind==="provider-network-unknown-spend"?"network":"protocol",error instanceof AgentError?error.providerStop:undefined);
         providerPending=false;
         if(previousDraft)draft("");
         if(!deadline.aborted&&oneShot(kind)){
@@ -774,11 +903,11 @@ export async function runAgent(
           ? JSON.stringify(message).includes(key)
           : JSON.stringify(message).includes("Bearer " + key))
       ) {
-        budget.providerFinish("protocol");
+        budget.providerFinish("protocol",message.providerStop);
         throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
       }
       const batch = message.tool_calls;
-      budget.providerFinish(batch?.length?"tool_calls":!message.content?.trim()||!hasVisibleAnswer(message.content)?"empty":message.providerStop==="completed"?"completed":message.providerStop==="stop"?"stop":"other");
+      budget.providerFinish(batch?.length?"tool_calls":!message.content?.trim()||!hasVisibleAnswer(message.content)?"empty":message.providerStop==="completed"?"completed":message.providerStop==="stop"?"stop":"other",message.providerStop);
       if ((budget.synthesis || q.resultJobId) && batch?.length) {
         for (const call of batch) {
           record(t=>({event:"tool-disposition",round:traceRound,callId:t.sanitize.text(call.id),status:"not-executed",reason:"final-or-review-tools-forbidden"}));
@@ -790,14 +919,26 @@ export async function runAgent(
           });
         }
         lifecycle?.markFailure("provider-protocol");
-        return budget.fallback("provider-incomplete");
+        return boundedLineFallback("provider-incomplete");
       }
       if (!batch?.length) {
         const answer = message.content?.trim();
         if (!answer || !hasVisibleAnswer(answer)){
           if(oneShot("provider-empty"))continue;
           lifecycle?.markFailure("provider-empty");
-          return budget.fallback("provider-incomplete");
+          return boundedLineFallback("provider-incomplete");
+        }
+        if(lineRequired&&lineMissing().length&&!lineRetried&&!budget.synthesis){
+          lineRetried=true;
+          const attempted=await readLine(true);
+          // One bounded local recovery followed by at most one fresh, tools-free final response.
+          if((attempted||lineMoved)&&budget.canSynthesize()&&freshFinal("answer"))continue;
+        }
+        if(responseNeed&&responseMissing().length&&(!responseAttempted||responseNeed.all&&responseProofs.size>0&&responseNeed.actions.some(a=>!responseProofs.has(a)))&&!responseReminded&&!budget.synthesis&&!budget.reason()&&responseNeed.actions.length&&(!isDeepSeekThinking(effectiveConfig)||message.reasoning_content!=null)){
+          responseReminded=true;
+          if(isDeepSeekThinking(effectiveConfig)||message.continuation)messages.push(...continueModel(effectiveConfig,message));
+          messages.push({role:"user",content:JSON.stringify({actionResponseRequirement:responseRequirement(),reminder:"The requested hand-conditioned value-target evidence is missing. Use the advertised action_response only for the relevant recorded legal size and physical target; if the size is ambiguous, clarify rather than claim a numeric cause. Answer once with any remaining limitation."})});
+          continue;
         }
         const readParts = parts.size > 0,
           readCombo = reads.size > 0;
@@ -835,12 +976,16 @@ export async function runAgent(
         }
         const fullAnswer=wantsDisplay && readCombo && !displayed
           ? "本轮未确认展示目标手牌。\n" + answer : answer;
-        return knowledge.disclose(fullAnswer,()=>budget.markIncomplete("public-text-limit"));
+        const lineLimit=finalEvidenceLimit();
+        // A disclaimer cannot make an unverified value safe to display or
+        // persist. The application can still show this turn's strategy cards.
+        if (numericMissing()) return lineLimit;
+        return knowledge.disclose(lineLimit?lineLimit+"\n\n"+fullAnswer:fullAnswer,()=>budget.markIncomplete("public-text-limit"));
       }
       if(!budget.countToolRound()){
         lifecycle?.markFailure("budget");
         if(budget.canSynthesize()&&freshFinal("tool-round-limit"))continue;
-        return budget.fallback("tool-round-limit");
+        return boundedLineFallback("tool-round-limit");
       }
       let newEvidence = false;
       const successfulReadKeys: string[] = [];
@@ -859,7 +1004,7 @@ export async function runAgent(
           });
         }
         lifecycle?.markFailure("provider-protocol");
-        return budget.fallback("provider-incomplete");
+        return boundedLineFallback("provider-incomplete");
       }
       for (const call of batch) callIdsSeen.add(call.id);
       messages.push(...continueModel(effectiveConfig, message));
@@ -879,6 +1024,9 @@ export async function runAgent(
           requestId,
         );
         const primary = names.get(call.function.name);
+        const sameNumericRequest = numericPlan && !numericMoved &&
+          primary === numericPlan.request.name &&
+          memoKey === primary.replace(".", "_") + JSON.stringify(normalized(numericPlan.request.input));
         let priorRead:ResearchReply|undefined,priorInput:unknown,replayedMatch:typeof replayed[number]|undefined;
         if(lifecycle&&primary){
           try{
@@ -912,6 +1060,11 @@ export async function runAgent(
             result={ok:false,code:"TOOL_CATALOG_EXPANDED",message:"This operation was not advertised in this request and did not execute. The full catalog will be available on the next turn; request it again if needed."};
           }else result={ok:false,code:"INFORMATION_RESTRICTED",message:"This operation is outside the authorized tool set for this request."};
         }
+        else if(sameNumericRequest && numericResult?.ok){
+          // The same live attempt, same exact request, already authorized and
+          // returned by the shared backend. No second subscriber/evaluation.
+          authorize?.();signal.throwIfAborted();result=numericResult;budget.reused();reused=true;
+        }
         else if(replayedMatch&&lifecycle?.recovery){
           const found=replayedMatch;
           if(replayGuard&&await replayGuard(found.name,found.input,found.result)){
@@ -942,6 +1095,11 @@ export async function runAgent(
             return execute(name, input, scenario);
           });
           if (result.ok) {
+            if (sameNumericRequest && numericPlan && primaryExecuted) {
+              // Only a fresh, matching successful read can repair a failed prefetch.
+              numericResult = result;
+              numericReceipt = numericProof(numericPlan, result);
+            }
             explored = true;
             budget.verified(call.function.name);
             if((result.data as {proof?:{cache?:string}}|null)?.proof?.cache==="verified-reuse")budget.reused();
@@ -973,8 +1131,12 @@ export async function runAgent(
         if (!result.ok && !primaryExecuted && !reused)
           rejected(traceOperation(call.function.name), started, result);
         if (localTheoryCall && !knowledge.optedOut) knowledge.collect(result);
+        if(linePlan&&primary==="range.lineage"){
+          try{const query=operations["range.lineage"].parse(JSON.parse(call.function.arguments));if(query.target.kind==="range"&&query.studyId===linePlan.identity.studyId&&JSON.stringify(query.path)===JSON.stringify(linePlan.identity.path)){const checked=lineAttributionReceipt(linePlan,query,result);if(!lineReceipts.has(query.seat)||!checked.code)lineReceipts.set(query.seat,checked);}}catch{/* the ordinary tool already rejects malformed arguments */}
+        }
         if (result.ok) {
           const name = call.function.name;
+          if (stored && primary && stored.accepts(primary, result.data)) storedReady = true;
           if (name === "combo_inspect" || name === "combo_contributions") {
             const key = identity(JSON.parse(call.function.arguments));
             if (key) reads.add(key);
@@ -990,11 +1152,24 @@ export async function runAgent(
               .safeParse(result.data);
             shownKey = shown.success ? identity(shown.data.evidence) : "";
             shownPanel = shown.success ? shown.data.panel : "";
+            if(compactResponse&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==q.focus?.studyId||JSON.stringify(at.data.path)!==JSON.stringify(q.focus?.path))catalog.expand();}
+            const scope = numericPlan ?? stored;
+            if(scope&&shown.success&&!sameDisplayedNumericScope(scope.identity,scope.target,shown.data.evidence))numericMoved=true;
+            if(responseNeed&&shown.success&&!sameDisplayedNumericScope(responseNeed.identity,responseNeed.target,shown.data.evidence))responseMoved=true;
+            if(linePlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==linePlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(linePlan.identity.path))lineMoved=true;}
           }
         }
         activeToolEnd?.(result.ok ? "ok" : "error");
         activeToolEnd = undefined;
-        const projected=project(result);
+        const projection=projectResult(result);
+        let projected=projection.data;
+        if(result.ok&&primary==="view.show"&&(numericMoved||responseMoved||lineMoved)){
+          projected={...(projected as Record<string,unknown>),currentEvidenceScope:{priorNumericInvalidated:numericMoved,priorActionResponseInvalidated:responseMoved,priorLineageInvalidated:lineMoved,note:"The verified prior evidence refers to a different displayed physical target. It cannot establish the currently shown node/hand."}};
+        }
+        if(responseNeed&&primary==="action.response"&&(result.ok||result.code!=="TOOL_CATALOG_EXPANDED")){
+          responseAttempted=true;
+          try{const input=operations["action.response"].parse(JSON.parse(call.function.arguments));const check=checkActionCoachReceipt(responseNeed,input,result,projection.complete);if(check.matches){if(!responseProofs.has(input.action)||!check.code)responseProofs.set(input.action,check.code);}else responseMismatch=true;}catch{responseMismatch=true;}
+        }
         if(result.ok)try{retain(call.function.name,JSON.parse(call.function.arguments),result,projected);}catch{/* malformed arguments never seed recovery */}
         const payload = JSON.stringify(projected);
         messages.push({
@@ -1057,7 +1232,7 @@ export async function runAgent(
     budget.finish(error instanceof AgentError ? error.usage : undefined);
     if (signal.aborted) throw Error("已停止本次提问。");
     if (budget.synthesis || explored || budget.hasVerified)
-      return budget.fallback(
+      return boundedLineFallback(
         error instanceof AgentError && error.incomplete
           ? "provider-incomplete"
           : "provider-error",
@@ -1065,6 +1240,7 @@ export async function runAgent(
     if (error instanceof AgentError) throw error;
     throw Error("模型超时、连接失败或返回格式异常，请检查网络和工具调用支持。");
   } finally {
+    if(!signal.aborted){noteLineMissing();noteResponseMissing();}
     lifecycle?.setBudget(budget.receipt());
     const infra=projectionBudget.snapshot();
     latency?.recordInfra(infra);

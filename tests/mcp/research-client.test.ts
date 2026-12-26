@@ -149,7 +149,8 @@ test(
       ranges: { kind: "explicit", oop: "AA", ip: "KK" },
       potBb: 10,
       stackBb: 50,
-      mode: "full",
+      mode:"compact",
+      targetIntent:{profile:"policy-lossless-1",audit:"writer-and-index",qualityAudit:false},
       bits: 32,
       threads: 1,
       rounds: 2,
@@ -177,6 +178,8 @@ test(
       seen.slice(-2),
       [0, 1].map(() => ({ tool: "solve.preview", input: splitPlan })),
     );
+    const legacy={...splitPlan,mode:"full",targetIntent:undefined};
+    assert.equal((await cli(file,"solve.preview",legacy)).code,1);
     const invalid = {
       ...splitPlan,
       streets: [{ ...splitPlan.streets[0], raises: ["jam"] }],

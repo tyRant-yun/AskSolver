@@ -4,9 +4,9 @@ import {readFile,stat} from "node:fs/promises";
 import {join} from "node:path";
 import {buildDelta} from "./update-delta.mjs";
 
-const zip="Riverline-win-x64.zip", ticket="Riverline-win-x64.ticket";
-const patch="Riverline-win-x64.delta", patchTicket=patch+".ticket";
-const protocol="riverline/tyRant-yun/riverline/win-x64/cpu-s3/1";
+const zip="AskSolver-policy-win-x64.zip", ticket="AskSolver-policy-win-x64.ticket";
+const patch="AskSolver-policy-win-x64.delta", patchTicket=patch+".ticket";
+const protocol="asksolver/tyRant-yun/AskSolver/win-x64/policy/1";
 const sha=data=>createHash("sha256").update(data).digest("hex");
 async function bounded(path,max){
  const s=await stat(path); if(!s.isFile()||s.size<1||s.size>max)throw Error("Invalid release asset: "+path);

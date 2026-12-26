@@ -1,4 +1,4 @@
-import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
+import { isSetupEnglish, setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
 import { useEffect, useRef, useState } from "react";
 import { weightedCombos } from "./range-builder-model";
 import {
@@ -96,6 +96,9 @@ export function StudioLineImport({
       </div>
       <small>{setupLabel("频率按本席到达量计算。空范围不会自动补齐。")}</small>
       <p>{setupLabel("将替换 ")}{pair?.join(setupLabel(" 对 ")) ?? "HU"}{" "}{setupLabel("的本地范围、尺度和锚点。其他位置保持不变。")}</p>
+      <p>{isSetupEnglish()
+        ? "Generator settings are replaced too. Missing settings revert to defaults."
+        : "生成参数也会一并替换，文件未包含的参数恢复默认值。"}</p>
       <footer>
         <button onClick={onClose}>{setupLabel("取消")}</button>
         <button type="button" onClick={() => onApply(line)}>{setupLabel("确认替换")}</button>

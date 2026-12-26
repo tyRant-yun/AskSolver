@@ -5,6 +5,7 @@ import {readFileSync,writeFileSync,existsSync,mkdirSync,copyFileSync,lstatSync,r
 import {resolve,join,dirname} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {releaseBaseline} from './release-baseline-policy.mjs';
+import {sourceInputs,classifyArtifacts,requiredTransportModes,transportScope} from './release-impact-tier.mjs';
 const here=dirname(fileURLToPath(import.meta.url));
 const sha=b=>createHash('sha256').update(b).digest('hex');
 const digest=f=>sha(readFileSync(f));
@@ -13,7 +14,7 @@ const json=f=>JSON.parse(read(f));
 const check=(v,m)=>{if(!v)throw Error('Lifecycle evidence: '+m);};
 const hex=/^[0-9a-f]{64}$/, commit=/^[0-9a-f]{40}$/;
 const equal=(a,b)=>a!==null&&b!==null&&typeof a==='object'&&typeof b==='object'&&Object.keys(a).length===Object.keys(b).length&&Object.entries(b).every(([k,v])=>a[k]===v);
-const zip='Riverline-win-x64.zip', ticket='Riverline-win-x64.ticket', patch='Riverline-win-x64.delta';
+const zip='AskSolver-policy-win-x64.zip', ticket='AskSolver-policy-win-x64.ticket', patch='AskSolver-policy-win-x64.delta';
 const exeName=tag=>'AskSolver-'+tag.slice(1)+'-win-x64.exe';
 const offlineName=tag=>'AskSolver-'+tag.slice(1)+'-win-x64-offline.exe';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();
@@ -21,9 +22,9 @@ const nativePhases=['practice','restart-1','restart-2'];
 const nativeName=phase=>'native-'+phase+'.png';
 const nativeFiles=nativePhases.map(nativeName);
 const proofFiles=[...nativeFiles,'status.txt','observations.json','accept.log','practice-before-action.png','practice-after-action.png'];
-const scripts=['test-sealed-practice-guest.ps1','test-sealed-practice-click.mjs','test-sealed-practice-stage.cs','test-sealed-practice.ps1','inspect-release-lifecycle.ps1','release-lifecycle-evidence.mjs','UpdateStore.cs','UpdateDelta.cs'];
+const scripts=['test-sealed-practice-guest.ps1','test-sealed-practice-click.mjs','test-sealed-practice-stage.cs','test-sealed-practice.ps1','inspect-release-lifecycle.ps1','release-lifecycle-evidence.mjs','UpdateStore.cs','UpdateDelta.cs','release-impact-tier.mjs'];
 export const scriptHashes=()=>Object.fromEntries(scripts.map(f=>[f,digest(join(here,f))]));
-const modes=f=>f.deltaSha256?['full','delta']:['full'];
+const modes=requiredTransportModes;
 function officialBaseAsset(prior,name,path){
  const rows=prior.assets.filter(a=>a.name===name&&a.state==='uploaded');
  check(rows.length===1&&rows[0].digest==='sha256:'+digest(path),'old artifact '+name+' is not the exact published asset');
@@ -41,16 +42,19 @@ export async function releaseFacts({key,serial,assets,tag,previousDir,previousTa
  for(const f of [zip,ticket,exeName(previousTag),offlineName(previousTag)])officialBaseAsset(previous,f,join(previousDir,f));
  const wire=read(join(assets,ticket)),oldWire=read(join(previousDir,ticket)),target=wire.split('\n'),prior=oldWire.split('\n');
  // Inspect actual EXE embedded ZIP and ReleasePin constants, independently from the receipt.
- const inspect=JSON.parse(execFileSync('powershell.exe',['-NoProfile','-File',join(here,'inspect-release-lifecycle.ps1'),'-Zip',resolve(assets,zip),'-StandardExe',resolve(exe),'-OldExe',resolve(oldExe),'-OldOfflineExe',resolve(oldOffline)],{encoding:'utf8',maxBuffer:4*1024*1024}).replace(/^\uFEFF/,''));
+ const {source,paths}=sourceInputs(base,head,previousTag,tag);
+ check(source.tier!=='NO_BINARY','documentation-only scope should not produce a new binary release');
+ const inspect=JSON.parse(execFileSync('powershell.exe',['-NoProfile','-File',join(here,'inspect-release-lifecycle.ps1'),'-Zip',resolve(assets,zip),'-StandardExe',resolve(exe),'-OldExe',resolve(oldExe),'-OldOfflineExe',resolve(oldOffline),...(source.tier==='UI_CANDIDATE'?['-OldZip',resolve(previousDir,zip)]:[])],{encoding:'utf8',maxBuffer:4*1024*1024}).replace(/^\uFEFF/,''));
  const {n,e}=createPublicKey(read(key)).export({format:'jwk'}),b64=x=>Buffer.from(x,'base64url').toString('base64');
  const xml='<RSAKeyValue><Modulus>'+b64(n)+'</Modulus><Exponent>'+b64(e)+'</Exponent></RSAKeyValue>';
  check(inspect.standard.embeddedSha256===target[4]&&inspect.standard.serial===Number(serial)&&inspect.standard.key===xml,'candidate standard EXE does not embed exact signed ZIP/pin');
  check(inspect.oldStandard.embeddedSha256===prior[4]&&inspect.oldStandard.serial===Number(prior[1])&&inspect.oldStandard.key===xml&&inspect.oldOffline.serial===Number(prior[1])&&inspect.oldOffline.key===xml,'official previous launcher or pin mismatch');
  check(inspect.build.productCommit===head&&inspect.build.productVersion===tag.slice(1)&&inspect.build.dirty===false,'packaged build identity differs from reviewed HEAD');
+ const releaseTier=classifyArtifacts({source,paths,oldFiles:inspect.old?.files,files:inspect.files,oldBuild:inspect.old?.build,build:inspect.build,oldText:inspect.old?.text,text:inspect.text,base,head,baseTree:git('rev-parse',base+':src'),headTree:git('rev-parse',head+':src'),previousTag,tag});
  const delta=existsSync(join(assets,patch));
- return {head,base,tag,previousTag,serial:Number(serial),baseSerial:Number(prior[1]),zipSha256:target[4],baseZipSha256:prior[4],standardSha256:inspect.standard.sha256,oldStandardSha256:inspect.oldStandard.sha256,oldOfflineSha256:inspect.oldOffline.sha256,ticketSha256:digest(join(assets,ticket)),baseTicketSha256:digest(join(previousDir,ticket)),historySha256:basis.historySha256,deltaSha256:delta?digest(join(assets,patch)):null,deltaTicketSha256:delta?digest(join(assets,patch+'.ticket')):null,wire,files:inspect.files};
+ return {head,base,tag,previousTag,releaseTier,serial:Number(serial),baseSerial:Number(prior[1]),zipSha256:target[4],baseZipSha256:prior[4],standardSha256:inspect.standard.sha256,oldStandardSha256:inspect.oldStandard.sha256,oldOfflineSha256:inspect.oldOffline.sha256,ticketSha256:digest(join(assets,ticket)),baseTicketSha256:digest(join(previousDir,ticket)),historySha256:basis.historySha256,deltaSha256:delta?digest(join(assets,patch)):null,deltaTicketSha256:delta?digest(join(assets,patch+'.ticket')):null,wire,files:inspect.files};
 }
-export const publicFacts=({wire,files,...f})=>f;
+export const publicFacts=({wire,files,releaseTier,...f})=>releaseTier?{...f,releaseTierName:releaseTier.tier,releaseTierSha256:sha(JSON.stringify(releaseTier))}:f;
 export function expectedCase(f,nonce){return {...publicFacts(f),formal:true,nativeReadyProtocol:"cover-retired/1",nonce,baseCommit:f.base,targetCommit:f.head,baseTag:f.previousTag,targetTag:f.tag,targetSerial:f.serial,baseOfflineExe:offlineName(f.previousTag)};}
 function png(b){return b.length>1000&&b.subarray(0,8).equals(Buffer.from([137,80,78,71,13,10,26,10]))&&b.readUInt32BE(16)===1280&&b.readUInt32BE(20)===800;}
 function validateNativeStartup(phase,record,image,log){
@@ -121,10 +125,10 @@ export function verifyLifecycleEvidence(f,root,receiptName='lifecycle-receipt.js
   check(equal(run.artifacts,Object.fromEntries(proofFiles.map(n=>{const p=join(folder,n);check(lstatSync(p).isFile()&&lstatSync(p).size>0&&lstatSync(p).size<=8*1024*1024,'invalid artifact '+n);return [n,digest(p)];}))),'changed/missing replay artifact');
   validateLifecycleRun(f,run.mode,json(join(folder,'observations.json')),receipt.nonce,read(join(folder,'accept.log')),readFileSync(join(folder,'practice-before-action.png')),readFileSync(join(folder,'practice-after-action.png')),read(join(folder,'status.txt')),Object.fromEntries(nativeFiles.map(n=>[n,readFileSync(join(folder,n))])));
  }
- return {afterUse:modes(f),receiptSha256:digest(join(root,receiptName))};
+ return {...transportScope(f),receiptSha256:digest(join(root,receiptName))};
 }
 function prepare(f,root,opts){
- mkdirSync(root);const nonce=randomUUID();writeFileSync(join(root,'run.json'),JSON.stringify({nonce,assets:publicFacts(f)}),{flag:'wx'});
+ mkdirSync(root);const nonce=randomUUID();writeFileSync(join(root,'run.json'),JSON.stringify({nonce,assets:publicFacts(f),releaseTier:f.releaseTier}),{flag:'wx'});
  for(const mode of modes(f)){
   const fixture=join(root,'fixture-'+mode);mkdirSync(fixture);
   const put=(src,name)=>copyFileSync(src,join(fixture,name));
@@ -135,7 +139,7 @@ function prepare(f,root,opts){
   execFileSync(process.execPath,[join(here,'update-release.mjs'),'anchor',opts.key,String(f.baseSerial),join(fixture,'old-pin.cs')]);
   writeFileSync(join(fixture,'embedded-pin.cs'),'internal static class DesktopPayloadPin { public const string Sha256="'+f.baseZipSha256+'"; }');
  }
- return {modes:modes(f)};
+ return {modes:modes(f),releaseTier:f.releaseTier,notRequired:transportScope(f).notRequired};
 }
 function seal(f,root){
  const initial=json(join(root,'run.json'));check(equal(initial.assets,publicFacts(f)),'prepared candidate differs');

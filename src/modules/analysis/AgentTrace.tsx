@@ -89,6 +89,11 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
               {reportText("次模型")}{" "}
             </span>
           )}
+          {budget?.status === "partial" && (
+            <span className="rl-trace-alert">
+              {" "}· {reportText("本机阶段性结果")}
+            </span>
+          )}
           {failed > 0 && (
             <span className="rl-trace-alert">
               {" "}
@@ -190,6 +195,18 @@ export function AgentTrace({ trace }: { trace: ResearchTrace }) {
               protocol:reportText("协议异常"),network:reportText("网络或超时"),cancelled:reportText("已取消"),other:reportText("其他状态"),
             })[stop]).join(" → ")}
           </span>:null}
+          {budget.providerStops?.some((s) => !["stop", "completed", "tool_calls"].includes(s)) && (
+            <span>
+              {getProductLocale() === "en" ? "Provider stop codes" : "模型停止码"}{" "}
+              {budget.providerStops.join(" → ")}
+            </span>
+          )}
+          {!!budget.missingEvidence?.length && (
+            <span style={{ overflowWrap: "anywhere" }}>
+              {getProductLocale() === "en" ? "Missing evidence" : "缺失证据"}{" "}
+              {budget.missingEvidence.join(" · ")}
+            </span>
+          )}
           <span>
             {reportText("结束原因：")}{" "}
             {

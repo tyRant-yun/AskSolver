@@ -1,0 +1,1148 @@
+{
+  "childStrategy": {
+    "sourceKind": "offline-turn-policy/1",
+    "key": "study-07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+    "identity": "07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+    "study": {
+      "rootPotBb": 2,
+      "reports": false,
+      "compactPosition": true,
+      "lockReference": {
+        "policy": "unsupported",
+        "encoding": "raw-average-fp32",
+        "requiresOptIn": false
+      },
+      "valueStatus": "deferred",
+      "profile": "fixed-policy-lazy/1",
+      "gameId": "c0454d576a88835b529c693856efdfe7840e8e214c023885b59ea3e80e632d2b",
+      "contextId": "372ae16aaced458c8b7c4966a92f94645628bc4b52f6aae88cac58ac6a46bb27",
+      "scope": "complete-tree",
+      "mode": "fixed-policy",
+      "analysis": "riverline-policy-evaluation/2",
+      "units": {
+        "amount": "cbb",
+        "ev": "display-bb",
+        "quality": "centred-bb",
+        "frequency": "fraction",
+        "equity": "fraction"
+      },
+      "provenance": {
+        "absoluteReach": 1,
+        "prefix": [],
+        "nodes": 87967,
+        "algorithm": "compact-dcfr/2",
+        "inputSha256": "c7fccd8258de17d7f0232506811ca9cef10e812f6ea6227b2069afe6577695b5",
+        "manifestSha256": "213d6f3977af7aca0349304207f95e070a280db10fbd41a674192a739ffe8328",
+        "policySha256": "950c0d78db7707ba366aed4045ebfcace97db87cdd11bb7380ac12407890379d",
+        "topologySha256": "566eeb6b7d176b1c851e8c8723dd49dc31499ab86d86e8d213a3e89f7ca198f1"
+      },
+      "path": [
+        0
+      ],
+      "absoluteReach": 1,
+      "evBb": [
+        null,
+        null
+      ],
+      "equity": [
+        null,
+        null
+      ],
+      "eqr": [
+        null,
+        null
+      ],
+      "actions": [
+        "check",
+        "bet-to:100"
+      ]
+    },
+    "path": [
+      0
+    ],
+    "publicPath": [
+      {
+        "kind": "action",
+        "index": 0
+      }
+    ],
+    "steps": [
+      {
+        "decision": {
+          "actor": 0,
+          "actions": [
+            "Check"
+          ],
+          "potBb": 2,
+          "investedBb": [
+            0,
+            0
+          ]
+        },
+        "actor": 0,
+        "action": "Check",
+        "sizeCbb": -1,
+        "card": null,
+        "forced": true,
+        "allIn": false,
+        "conditionalProbability": 1
+      }
+    ],
+    "stacksBb": [
+      9,
+      9
+    ],
+    "investedBb": [
+      0,
+      0
+    ],
+    "actionHistory": {
+      "actionProduct": 1,
+      "fullProduct": 1
+    },
+    "defaultPath": [],
+    "turnPath": null,
+    "publicBoard": [
+      "Jh",
+      "9d",
+      "2d"
+    ],
+    "potBb": 2,
+    "kind": "decision",
+    "actor": 1,
+    "player": 0,
+    "menu": [
+      {
+        "index": 0,
+        "action": "Check",
+        "kind": "Check",
+        "card": null,
+        "sizeCbb": -1,
+        "frequency": 0.5070724470368879
+      },
+      {
+        "index": 1,
+        "action": "Bet(100)",
+        "kind": "Bet",
+        "card": null,
+        "sizeCbb": 100,
+        "frequency": 0.492927552963112
+      }
+    ],
+    "rows": [
+      {
+        "combo": "2c4d",
+        "hand": "42o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 12,
+        "compatibleMass": 12,
+        "conditionalProbability": 0.1411764705882353,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "2h6s",
+        "hand": "62o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 12,
+        "compatibleMass": 12,
+        "conditionalProbability": 0.1411764705882353,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "3hJs",
+        "hand": "J3o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 11,
+        "compatibleMass": 11,
+        "conditionalProbability": 0.12941176470588237,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "6dTh",
+        "hand": "T6o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "6dAh",
+        "hand": "A6o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "7d7h",
+        "hand": "77",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 9,
+        "compatibleMass": 9,
+        "conditionalProbability": 0.10588235294117647,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "9sAc",
+        "hand": "A9o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 11,
+        "compatibleMass": 11,
+        "conditionalProbability": 0.12941176470588237,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "QsAd",
+        "hand": "AQo",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": null,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      }
+    ],
+    "blockedRows": [],
+    "jointMass": 85,
+    "classes": {
+      "77": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "7d7h"
+        ],
+        "jointMass": 9,
+        "share": 0.10588235294117647,
+        "frequencies": null
+      },
+      "42o": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "2c4d"
+        ],
+        "jointMass": 12,
+        "share": 0.1411764705882353,
+        "frequencies": null
+      },
+      "62o": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "2h6s"
+        ],
+        "jointMass": 12,
+        "share": 0.1411764705882353,
+        "frequencies": null
+      },
+      "J3o": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "3hJs"
+        ],
+        "jointMass": 11,
+        "share": 0.12941176470588237,
+        "frequencies": null
+      },
+      "T6o": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "6dTh"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      },
+      "A6o": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "6dAh"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      },
+      "A9o": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "9sAc"
+        ],
+        "jointMass": 11,
+        "share": 0.12941176470588237,
+        "frequencies": null
+      },
+      "AQo": {
+        "ev": null,
+        "eq": null,
+        "eqr": null,
+        "combos": [
+          "QsAd"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      }
+    },
+    "reachCombos": 8,
+    "canResolveRiver": false,
+    "fixedOopFirstCheck": false,
+    "usedNoSolver": true,
+    "nonterminalEv": "ARCHIVED",
+    "quality": {
+      "state": "unknown"
+    }
+  },
+  "childEquity": {
+    "sourceKind": "offline-turn-policy/1",
+    "key": "study-07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+    "identity": "07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+    "study": {
+      "rootPotBb": 2,
+      "reports": false,
+      "compactPosition": true,
+      "lockReference": {
+        "policy": "unsupported",
+        "encoding": "raw-average-fp32",
+        "requiresOptIn": false
+      },
+      "valueStatus": "equity-ready",
+      "profile": "fixed-policy-lazy/1",
+      "evaluation": {
+        "method": "fixed-reached-equity-native/1",
+        "evaluatorSha256": "2ec8c37195ba37cdc9a0ed6e984353301171990ddc161b42668a01ca6143cc6a",
+        "archiveSha256": "07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+        "cacheHit": false,
+        "estimatedBytes": 18285056
+      },
+      "gameId": "c0454d576a88835b529c693856efdfe7840e8e214c023885b59ea3e80e632d2b",
+      "contextId": "372ae16aaced458c8b7c4966a92f94645628bc4b52f6aae88cac58ac6a46bb27",
+      "scope": "complete-tree",
+      "mode": "fixed-policy",
+      "analysis": "riverline-policy-evaluation/2",
+      "units": {
+        "amount": "cbb",
+        "ev": "display-bb",
+        "quality": "centred-bb",
+        "frequency": "fraction",
+        "equity": "fraction"
+      },
+      "provenance": {
+        "absoluteReach": 1,
+        "prefix": [],
+        "nodes": 87967,
+        "algorithm": "compact-dcfr/2",
+        "inputSha256": "c7fccd8258de17d7f0232506811ca9cef10e812f6ea6227b2069afe6577695b5",
+        "manifestSha256": "213d6f3977af7aca0349304207f95e070a280db10fbd41a674192a739ffe8328",
+        "policySha256": "950c0d78db7707ba366aed4045ebfcace97db87cdd11bb7380ac12407890379d",
+        "topologySha256": "566eeb6b7d176b1c851e8c8723dd49dc31499ab86d86e8d213a3e89f7ca198f1"
+      },
+      "path": [
+        0
+      ],
+      "absoluteReach": 1,
+      "evBb": [
+        null,
+        null
+      ],
+      "equity": [
+        0.5608080828891081,
+        0.43919192166889415
+      ],
+      "eqr": [
+        null,
+        null
+      ],
+      "actions": [
+        "check",
+        "bet-to:100"
+      ]
+    },
+    "path": [
+      0
+    ],
+    "publicPath": [
+      {
+        "kind": "action",
+        "index": 0
+      }
+    ],
+    "steps": [
+      {
+        "decision": {
+          "actor": 0,
+          "actions": [
+            "Check"
+          ],
+          "potBb": 2,
+          "investedBb": [
+            0,
+            0
+          ]
+        },
+        "actor": 0,
+        "action": "Check",
+        "sizeCbb": -1,
+        "card": null,
+        "forced": true,
+        "allIn": false,
+        "conditionalProbability": 1
+      }
+    ],
+    "stacksBb": [
+      9,
+      9
+    ],
+    "investedBb": [
+      0,
+      0
+    ],
+    "actionHistory": {
+      "actionProduct": 1,
+      "fullProduct": 1
+    },
+    "defaultPath": [],
+    "turnPath": null,
+    "publicBoard": [
+      "Jh",
+      "9d",
+      "2d"
+    ],
+    "potBb": 2,
+    "kind": "decision",
+    "actor": 1,
+    "player": 0,
+    "menu": [
+      {
+        "index": 0,
+        "action": "Check",
+        "kind": "Check",
+        "card": null,
+        "sizeCbb": -1,
+        "frequency": 0.5070724470368879
+      },
+      {
+        "index": 1,
+        "action": "Bet(100)",
+        "kind": "Bet",
+        "card": null,
+        "sizeCbb": 100,
+        "frequency": 0.492927552963112
+      }
+    ],
+    "rows": [
+      {
+        "combo": "2c4d",
+        "hand": "42o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 12,
+        "compatibleMass": 12,
+        "conditionalProbability": 0.1411764705882353,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.5405724048614502,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "2h6s",
+        "hand": "62o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 12,
+        "compatibleMass": 12,
+        "conditionalProbability": 0.1411764705882353,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.5173400640487671,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "3hJs",
+        "hand": "J3o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 11,
+        "compatibleMass": 11,
+        "conditionalProbability": 0.12941176470588237,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.7679522633552551,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "6dTh",
+        "hand": "T6o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.25757575035095215,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "6dAh",
+        "hand": "A6o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.4447474777698517,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "7d7h",
+        "hand": "77",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 9,
+        "compatibleMass": 9,
+        "conditionalProbability": 0.10588235294117647,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.6033108830451965,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "9sAc",
+        "hand": "A9o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 11,
+        "compatibleMass": 11,
+        "conditionalProbability": 0.12941176470588237,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.7766299247741699,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "QsAd",
+        "hand": "AQo",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.5530303120613098,
+        "eqr": null,
+        "evBb": null,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      }
+    ],
+    "blockedRows": [],
+    "jointMass": 85,
+    "classes": {
+      "77": {
+        "ev": null,
+        "eq": 0.6033108830451965,
+        "eqr": null,
+        "combos": [
+          "7d7h"
+        ],
+        "jointMass": 9,
+        "share": 0.10588235294117647,
+        "frequencies": null
+      },
+      "42o": {
+        "ev": null,
+        "eq": 0.5405724048614502,
+        "eqr": null,
+        "combos": [
+          "2c4d"
+        ],
+        "jointMass": 12,
+        "share": 0.1411764705882353,
+        "frequencies": null
+      },
+      "62o": {
+        "ev": null,
+        "eq": 0.5173400640487671,
+        "eqr": null,
+        "combos": [
+          "2h6s"
+        ],
+        "jointMass": 12,
+        "share": 0.1411764705882353,
+        "frequencies": null
+      },
+      "J3o": {
+        "ev": null,
+        "eq": 0.7679522633552551,
+        "eqr": null,
+        "combos": [
+          "3hJs"
+        ],
+        "jointMass": 11,
+        "share": 0.12941176470588237,
+        "frequencies": null
+      },
+      "T6o": {
+        "ev": null,
+        "eq": 0.25757575035095215,
+        "eqr": null,
+        "combos": [
+          "6dTh"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      },
+      "A6o": {
+        "ev": null,
+        "eq": 0.4447474777698517,
+        "eqr": null,
+        "combos": [
+          "6dAh"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      },
+      "A9o": {
+        "ev": null,
+        "eq": 0.7766299247741699,
+        "eqr": null,
+        "combos": [
+          "9sAc"
+        ],
+        "jointMass": 11,
+        "share": 0.12941176470588237,
+        "frequencies": null
+      },
+      "AQo": {
+        "ev": null,
+        "eq": 0.5530303120613098,
+        "eqr": null,
+        "combos": [
+          "QsAd"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      }
+    },
+    "reachCombos": 8,
+    "canResolveRiver": false,
+    "fixedOopFirstCheck": false,
+    "usedNoSolver": true,
+    "nonterminalEv": "ARCHIVED",
+    "quality": {
+      "state": "unknown"
+    }
+  },
+  "childValues": {
+    "sourceKind": "offline-turn-policy/1",
+    "key": "study-07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+    "identity": "07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+    "study": {
+      "rootPotBb": 2,
+      "reports": false,
+      "compactPosition": true,
+      "lockReference": {
+        "policy": "unsupported",
+        "encoding": "raw-average-fp32",
+        "requiresOptIn": false
+      },
+      "valueStatus": "ready",
+      "profile": "fixed-policy-lazy/1",
+      "evaluation": {
+        "method": "fixed-subtree-native/1",
+        "evaluatorSha256": "06fc47d9ddcd99873f85ed3b43eb8e0cb870feaf63d5b61678eb96fca2712846",
+        "archiveSha256": "07d3673740229c497976c8a5ae34ec15b8dbd91b8bac42aa34cca966c3970f60",
+        "cacheHit": false,
+        "route": "bulk-bank",
+        "estimatedBytes": 18294128
+      },
+      "gameId": "c0454d576a88835b529c693856efdfe7840e8e214c023885b59ea3e80e632d2b",
+      "contextId": "372ae16aaced458c8b7c4966a92f94645628bc4b52f6aae88cac58ac6a46bb27",
+      "scope": "complete-tree",
+      "mode": "fixed-policy",
+      "analysis": "riverline-policy-evaluation/2",
+      "units": {
+        "amount": "cbb",
+        "ev": "display-bb",
+        "quality": "centred-bb",
+        "frequency": "fraction",
+        "equity": "fraction"
+      },
+      "provenance": {
+        "absoluteReach": 1,
+        "prefix": [],
+        "nodes": 87967,
+        "algorithm": "compact-dcfr/2",
+        "inputSha256": "c7fccd8258de17d7f0232506811ca9cef10e812f6ea6227b2069afe6577695b5",
+        "manifestSha256": "213d6f3977af7aca0349304207f95e070a280db10fbd41a674192a739ffe8328",
+        "policySha256": "950c0d78db7707ba366aed4045ebfcace97db87cdd11bb7380ac12407890379d",
+        "topologySha256": "566eeb6b7d176b1c851e8c8723dd49dc31499ab86d86e8d213a3e89f7ca198f1"
+      },
+      "path": [
+        0
+      ],
+      "absoluteReach": 1,
+      "evBb": [
+        1.1068411406348733,
+        0.8931588564725483
+      ],
+      "equity": [
+        0.5608080828891081,
+        0.43919192166889415
+      ],
+      "eqr": [
+        0.9868270219401737,
+        1.0168206795318733
+      ],
+      "actions": [
+        "check",
+        "bet-to:100"
+      ]
+    },
+    "path": [
+      0
+    ],
+    "publicPath": [
+      {
+        "kind": "action",
+        "index": 0
+      }
+    ],
+    "steps": [
+      {
+        "decision": {
+          "actor": 0,
+          "actions": [
+            "Check"
+          ],
+          "potBb": 2,
+          "investedBb": [
+            0,
+            0
+          ]
+        },
+        "actor": 0,
+        "action": "Check",
+        "sizeCbb": -1,
+        "card": null,
+        "forced": true,
+        "allIn": false,
+        "conditionalProbability": 1
+      }
+    ],
+    "stacksBb": [
+      9,
+      9
+    ],
+    "investedBb": [
+      0,
+      0
+    ],
+    "actionHistory": {
+      "actionProduct": 1,
+      "fullProduct": 1
+    },
+    "defaultPath": [],
+    "turnPath": null,
+    "publicBoard": [
+      "Jh",
+      "9d",
+      "2d"
+    ],
+    "potBb": 2,
+    "kind": "decision",
+    "actor": 1,
+    "player": 0,
+    "menu": [
+      {
+        "index": 0,
+        "action": "Check",
+        "kind": "Check",
+        "card": null,
+        "sizeCbb": -1,
+        "frequency": 0.5070724470368879
+      },
+      {
+        "index": 1,
+        "action": "Bet(100)",
+        "kind": "Bet",
+        "card": null,
+        "sizeCbb": 100,
+        "frequency": 0.492927552963112
+      }
+    ],
+    "rows": [
+      {
+        "combo": "2c4d",
+        "hand": "42o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 12,
+        "compatibleMass": 12,
+        "conditionalProbability": 0.1411764705882353,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.5405724048614502,
+        "eqr": 1.2318637601578952,
+        "evBb": 1.3318231105804443,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "2h6s",
+        "hand": "62o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 12,
+        "compatibleMass": 12,
+        "conditionalProbability": 0.1411764705882353,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.5173400640487671,
+        "eqr": 0.586101303227849,
+        "evBb": 0.6064273715019226,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "3hJs",
+        "hand": "J3o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 11,
+        "compatibleMass": 11,
+        "conditionalProbability": 0.12941176470588237,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.7679522633552551,
+        "eqr": 1.5490015174516252,
+        "evBb": 2.3791184425354004,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "6dTh",
+        "hand": "T6o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.25757575035095215,
+        "eqr": 0.8073422434005244,
+        "evBb": 0.41590356826782227,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "6dAh",
+        "hand": "A6o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.4447474777698517,
+        "eqr": 0.6311986753018729,
+        "evBb": 0.5614480376243591,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "7d7h",
+        "hand": "77",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 9,
+        "compatibleMass": 9,
+        "conditionalProbability": 0.10588235294117647,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.6033108830451965,
+        "eqr": 1.0973476559732942,
+        "evBb": 1.3240835666656494,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "9sAc",
+        "hand": "A9o",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 11,
+        "compatibleMass": 11,
+        "conditionalProbability": 0.12941176470588237,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.7766299247741699,
+        "eqr": 0.9508939891730331,
+        "evBb": 1.4769854545593262,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      },
+      {
+        "combo": "QsAd",
+        "hand": "AQo",
+        "availability": "not-actor",
+        "ownReachWeight": 1,
+        "opponentMass": 10,
+        "compatibleMass": 10,
+        "conditionalProbability": 0.11764705882352941,
+        "allocation": null,
+        "storedStrategy": null,
+        "equity": 0.5530303120613098,
+        "eqr": 0.6071168248438373,
+        "evBb": 0.6715080142021179,
+        "actionEvBb": null,
+        "bestEvBb": null,
+        "actionLossBb": null,
+        "strategyLossBb": null
+      }
+    ],
+    "blockedRows": [],
+    "jointMass": 85,
+    "classes": {
+      "77": {
+        "ev": 1.3240835666656494,
+        "eq": 0.6033108830451965,
+        "eqr": 1.0973476559732942,
+        "combos": [
+          "7d7h"
+        ],
+        "jointMass": 9,
+        "share": 0.10588235294117647,
+        "frequencies": null
+      },
+      "42o": {
+        "ev": 1.3318231105804443,
+        "eq": 0.5405724048614502,
+        "eqr": 1.2318637601578952,
+        "combos": [
+          "2c4d"
+        ],
+        "jointMass": 12,
+        "share": 0.1411764705882353,
+        "frequencies": null
+      },
+      "62o": {
+        "ev": 0.6064273715019226,
+        "eq": 0.5173400640487671,
+        "eqr": 0.586101303227849,
+        "combos": [
+          "2h6s"
+        ],
+        "jointMass": 12,
+        "share": 0.1411764705882353,
+        "frequencies": null
+      },
+      "J3o": {
+        "ev": 2.3791184425354004,
+        "eq": 0.7679522633552551,
+        "eqr": 1.5490015174516252,
+        "combos": [
+          "3hJs"
+        ],
+        "jointMass": 11,
+        "share": 0.12941176470588237,
+        "frequencies": null
+      },
+      "T6o": {
+        "ev": 0.41590356826782227,
+        "eq": 0.25757575035095215,
+        "eqr": 0.8073422434005244,
+        "combos": [
+          "6dTh"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      },
+      "A6o": {
+        "ev": 0.5614480376243591,
+        "eq": 0.4447474777698517,
+        "eqr": 0.6311986753018729,
+        "combos": [
+          "6dAh"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      },
+      "A9o": {
+        "ev": 1.4769854545593262,
+        "eq": 0.7766299247741699,
+        "eqr": 0.9508939891730331,
+        "combos": [
+          "9sAc"
+        ],
+        "jointMass": 11,
+        "share": 0.12941176470588237,
+        "frequencies": null
+      },
+      "AQo": {
+        "ev": 0.6715080142021179,
+        "eq": 0.5530303120613098,
+        "eqr": 0.6071168248438373,
+        "combos": [
+          "QsAd"
+        ],
+        "jointMass": 10,
+        "share": 0.11764705882352941,
+        "frequencies": null
+      }
+    },
+    "reachCombos": 8,
+    "canResolveRiver": false,
+    "fixedOopFirstCheck": false,
+    "usedNoSolver": true,
+    "nonterminalEv": "ARCHIVED",
+    "quality": {
+      "state": "unknown"
+    }
+  }
+}

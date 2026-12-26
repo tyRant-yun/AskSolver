@@ -29,7 +29,7 @@ const layout = z
 
 export const layoutFields = {
   trainingLayout: layout.optional(),
-  policyExport: z.enum(["physical-pipeline/1", "gpu-direct-full/1", "gpu-native-frozen-s3/1"]).optional(),
+  policyExport: z.enum(["physical-pipeline/1", "gpu-direct-full/1", "gpu-native-frozen-s3/1", "gpu-native-frozen-policy/1"]).optional(),
   layoutSelection: z
     .object({
       reason: z.enum(["compact", "river-unavailable", "no-net-saving"]),

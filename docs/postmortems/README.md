@@ -21,6 +21,9 @@
 | PM-009 / 12-25 | [发行运行时漂移与 Windows Sandbox WebView2 例外](2026-12-25-release-exception.md) | v0.3.8 已公开，一次性例外仍待实机补证 |
 | PM-010 / 12-25 | [低到达率导致显示误导](2026-12-25-low-reach-display.md) | 已有显示层约束；求解精度与新 UI 设计仍独立 |
 | PM-011 / 12-25 | [旧值档案的河牌选择延迟与发牌报告混入导航](2026-12-25-river-read-latency.md) | 实机只读观察；读取分层和轻量菜单待实现 |
+| PM-012 / 12-25 | [CPU/GPU 带值档案保存的结构性延迟与退役](2026-12-25-valued-writer-retirement.md) | CPU/GPU现场计量和小型候选；已决定新策略单写，实施与真实验收待完成 |
+| PM-013 / 12-25–26 | [策略恢复目标符号链接越界](2026-12-26-policy-recovery-symlink.md) | 合成OS真实反例及候选回归；正式安装文件系统独立待验 |
+| PM-014 / 12-25–26 | [候选环境重置与证据身份断裂](2026-12-26-candidate-evidence-identity.md) | 工程交付失效，源码与部分证据已重建；非产品事故 |
 
 [现有证据与缺口检查](INVENTORY.md) · [新增事故最小模板](TEMPLATE.md)
 

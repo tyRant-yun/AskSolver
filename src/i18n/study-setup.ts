@@ -2,6 +2,14 @@ import { getProductLocale } from "./product-locale";
 
 // Only authored interface copy belongs here. Never translate user-authored values.
 const english = {
+  "训练已完成 ": "Training completed: ",
+  "正在逐块校验存档字节": "Checking archive bytes block by block",
+  "写入未完成，正在保留可恢复策略": "Write incomplete; retaining recoverable strategy",
+  "完整保存策略与到达率，查看节点时自动计算 EV/EQ。": "Complete strategy and reach saved. EV/EQ calculated automatically when viewing a position.",
+  "当前 GPU 引擎未验证完整策略保存能力，请更新求解器后开始。": "This GPU engine has no verified complete strategy writer. Update the solver before starting.",
+  "当前 GPU 完整策略保存仅支持 DCFR。": "Complete strategy storage on GPU requires DCFR.",
+  "POLICY_STORAGE_REQUIRED": "New studies must save complete strategy. Update the request or the solver.",
+  "CUDA_POLICY_STORAGE_REQUIRED": "New GPU studies must save complete strategy.",
   "原生宽度落盘（无损）": "Native-width freeze (lossless)",
   "自适应精度检查（实验）": "Adaptive quality checks (experimental)",
   "原生宽度临时策略文件": "Native-width temporary policy",

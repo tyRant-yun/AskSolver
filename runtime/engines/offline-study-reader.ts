@@ -4,7 +4,7 @@ import { lstatSync, readFileSync } from "node:fs";
 import { isAbsolute } from "node:path";
 import { createInterface } from "node:readline";
 import { z } from "zod";
-import { studyDigest } from "../../contracts/solver/offline-study.ts";
+import { studyDigest, studyChance, studyChanceMenu, legacyChanceMenu, type StudyChanceMenu, studyNode, studyRange, storedStrategyNode, storedStrategyRange } from "../../contracts/solver/offline-study.ts";
 
 const absolute = z.string().refine(isAbsolute);
 const settings = z
@@ -29,7 +29,7 @@ const settings = z
 type Settings = z.infer<typeof settings>;
 type Entry = Settings["archives"][number];
 
-const limits = { node: 24, chance: 4, range: 2 };
+const limits = { node: 24, chance: 4, "chance-menu": 12, range: 2, "strategy-node":24, "strategy-range":4 };
 type Cached<T = unknown> = { line: string; schema: z.ZodType<T>; value: T };
 
 function stamp(file: string) {
@@ -66,10 +66,14 @@ export class StudyReader {
   private pending: Promise<void> = Promise.resolve();
   private closed = false;
   private stderrTail = "";
+  private readerProtocol?: boolean;
+  private storedProtocol?:boolean;
   private readonly recent: Record<keyof typeof limits, Cached[]> = {
     node: [],
     chance: [],
+    "chance-menu": [],
     range: [],
+    "strategy-node":[], "strategy-range":[],
   };
 
   constructor(
@@ -81,12 +85,12 @@ export class StudyReader {
     private readonly protocol:
       | "study"
       | "lazy-strategy"
-      | "lazy-metrics" = "study",
+      | "lazy-metrics" | "window-strategy" | "window-metrics" | "lazy-hybrid" = "study",
     metricBudgetBytes?:number,
   ) {
     if (!Number.isInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > 600_000)
       throw Error("Invalid offline reader deadline");
-    if(metricBudgetBytes!==undefined&&(protocol!=="lazy-metrics"||!Number.isSafeInteger(metricBudgetBytes)||metricBudgetBytes<1||metricBudgetBytes>256*1024**2))throw Error("Invalid lazy evaluator budget");
+    if(metricBudgetBytes!==undefined&&(!["lazy-metrics","window-metrics","lazy-hybrid"].includes(protocol)||!Number.isSafeInteger(metricBudgetBytes)||metricBudgetBytes<1||metricBudgetBytes>256*1024**2))throw Error("Invalid lazy evaluator budget");
     this.original = stamp(entry.archive);
     if (protocol !== "study" && "viewer" in config)
       throw Error("Lazy policy requires a pinned native host");
@@ -111,16 +115,18 @@ export class StudyReader {
               "-c",
               protocol === "study"
                 ? "import sys;sys.path.insert(0,sys.argv.pop(1));from study.view import main;raise SystemExit(main())"
-                : "import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_view import main;raise SystemExit(main())",
+                : protocol.startsWith("window-")
+                  ? "import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_window_view import main;raise SystemExit(main())"
+                  : "import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_view import main;raise SystemExit(main())",
               config.evaluationRoot,
             ]),
         entry.archive,
         entry.manifestSha256,
         protocol === "study"
           ? "serve"
-          : protocol === "lazy-strategy"
+          : protocol.endsWith("-strategy")
             ? "strategy"
-            : "metrics",
+            : protocol === "lazy-hybrid" ? "hybrid" : "metrics",
         ...(metricBudgetBytes===undefined?[]:["--budget-bytes",String(metricBudgetBytes)]),
       ],
       { windowsHide: true, stdio: ["pipe", "pipe", "pipe"] },
@@ -148,12 +154,14 @@ export class StudyReader {
       z.object({ ready: z.literal(true) })
         .strict()
         .parse(raw);
+    else if (this.protocol === "lazy-hybrid")
+      z.object({ready:z.literal(true),profile:z.literal("fixed-policy-lazy/1"),mode:z.literal("hybrid"),protocol:z.literal("fixed-policy-hybrid/1")}).strict().parse(raw);
     else
       z.object({
         ready: z.literal(true),
         profile: z.literal("fixed-policy-lazy/1"),
         mode: z.literal(
-          this.protocol === "lazy-strategy" ? "strategy" : "metrics",
+          this.protocol.endsWith("-strategy") ? "strategy" : "metrics",
         ),
       })
         .strict()
@@ -189,7 +197,7 @@ export class StudyReader {
       const result: unknown = JSON.parse(line.value);
       if (!result || typeof result !== "object")
         throw Error("Offline reader refused request");
-      if ("error" in result)
+      if ("error" in result && !(this.protocol==="lazy-hybrid" && "jobId" in result))
         throw Error(
           "Offline reader refused request" +
             (typeof result.error === "string"
@@ -205,13 +213,41 @@ export class StudyReader {
     }
   }
 
+  async chanceMenu(path: (string | number)[], legacy?:()=>Promise<StudyChanceMenu>) {
+    const snapshot = [...path];
+    if (this.readerProtocol === undefined)
+      await this.request(z.object({ readerProtocol: z.string().optional() }), {op:"meta"});
+    return this.readerProtocol
+      ? this.request(studyChanceMenu,{op:"chance-menu",path:snapshot})
+      : legacy ? legacy() : legacyChanceMenu(await this.request(studyChance,{op:"chance",path:snapshot}));
+  }
+
+  private async supportsStoredStrategy() {
+    if(this.storedProtocol===undefined)
+      await this.request(z.object({valueReaderProtocol:z.string().optional()}),{op:"meta"});
+    return this.storedProtocol===true;
+  }
+  async strategyNode(path:(string|number)[]) {
+    const snapshot=[...path];
+    return await this.supportsStoredStrategy()
+      ? this.request(storedStrategyNode,{op:"strategy-node",path:snapshot})
+      : this.request(studyNode,{op:"node",path:snapshot});
+  }
+  async strategyRange(path:(string|number)[],seat:0|1) {
+    const snapshot=[...path];
+    return await this.supportsStoredStrategy()
+      ? this.request(storedStrategyRange,{op:"strategy-range",path:snapshot,seat})
+      : this.request(studyRange,{op:"range",path:snapshot,seat});
+  }
+
   request<T>(
     schema: z.ZodType<T>,
     request:
       | {
-          op: "node" | "range" | "meta" | "chance" | "metric-range" | "verify";
+          op: "node" | "range" | "meta" | "chance" | "chance-menu" | "strategy-node" | "strategy-range" | "metric-range" | "verify" | "subscribe" | "state" | "result" | "cancel" | "release" | "pause-background" | "resume-background";
           path?: (string | number)[];
           seat?: 0 | 1;
+          subscription?:string; metric?:"equity"|"values"; consumer?:string; priority?:"foreground"|"background";
         }
       | {
           op: "contributions";
@@ -223,7 +259,7 @@ export class StudyReader {
     // Snapshot the full physical path and seat before entering the serial queue.
     const op = request.op;
     const kind =
-      op === "node" || op === "chance" || op === "range" ? op : undefined;
+      op === "node" || op === "chance" || op === "chance-menu" || op === "range" || op==="strategy-node" || op==="strategy-range" ? op : undefined;
     const line = JSON.stringify(request, Object.keys(request).sort());
     const result = this.pending.then(async () => {
       if (this.closed) throw Error("Offline study closed");
@@ -244,7 +280,12 @@ export class StudyReader {
         }
       }
       this.child.stdin.write(line + "\n");
-      const value = schema.parse(await this.receive());
+      const raw = await this.receive();
+      if (op === "meta") {
+        this.readerProtocol = z.object({readerProtocol:z.literal("chance-menu/1")}).safeParse(raw).success;
+        this.storedProtocol = z.object({valueReaderProtocol:z.literal("stored-values/1")}).safeParse(raw).success;
+      }
+      const value = schema.parse(raw);
       if (kind && !this.closed) {
         const entries = this.recent[kind];
         entries.push({ line, schema, value: structuredClone(value) });

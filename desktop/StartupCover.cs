@@ -4,6 +4,28 @@ using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Windows.Forms;
 
+internal static class DesktopInstance {
+    internal static System.Threading.Mutex Acquire(string name,Func<bool> retry) {
+        while(true) {
+            bool first;
+            var handle=new System.Threading.Mutex(true,name,out first);
+            if(first) return handle;
+            // Holding a second handle while prompting would keep the name alive after exit.
+            handle.Dispose();
+            if(retry==null || !retry()) return null;
+        }
+    }
+    internal static string Message(bool zh) {
+        return zh
+            ? "AskSolver 正在运行或正在退出。\n\n要回到已打开的窗口，请选择“取消”，再从任务栏切换到 AskSolver。\n如果刚刚关窗，请等几秒，让保存完成，再选择“重试”。"
+            : "AskSolver is open or still closing.\n\nTo return to the open window, choose Cancel and select AskSolver on the taskbar.\nIf you just closed it, wait a few seconds for saving to finish, then choose Retry.";
+    }
+    internal static bool PromptRetry() {
+        return MessageBox.Show(Message(StartupCover.Chinese),"AskSolver",MessageBoxButtons.RetryCancel,
+            MessageBoxIcon.Information,MessageBoxDefaultButton.Button2)==DialogResult.Retry;
+    }
+}
+
 internal enum StartupPhase { Checking, Installing, TestingUpdate, StartingLocal, PreparingBrowser, InstallingBrowser, OpeningEditor }
 
 // No percent is derived from elapsed time. The moving accent only indicates activity.
@@ -109,5 +131,53 @@ internal sealed class StartupFeedback {
         if(s==null) return;
         s.closing=true;
         s.thread.Join(250);
+    }
+}
+
+internal static class WebViewStartupReport {
+    // Stable desktop-to-bootstrap exit codes. A verification probe continues to use 11.
+    private static readonly string[] Codes={
+        "runtime-missing","runtime-registered-unavailable","installer-newer-version-present",
+        "installer-access-denied","installer-timeout","installer-completed-runtime-unavailable",
+        "installer-setup-failed","runtime-probe-failed","runtime-initialize-failed",
+        "installer-start-failed","installer-failed"
+    };
+    internal static int ChildExitCode(string code,bool probe) {return probe||code==null?11:ExitCode(code);}
+    internal static int ExitCode(string code) {
+        int i=Array.IndexOf(Codes,code);
+        return i<0?11:21+i;
+    }
+    internal static string Category(int exitCode) {
+        int i=exitCode-21;
+        return i>=0 && i<Codes.Length?Codes[i]:null;
+    }
+    internal static string DiagnosticsPath(string lastStartPath) {
+        return string.IsNullOrEmpty(lastStartPath)?null:System.IO.Path.Combine(System.IO.Path.GetDirectoryName(lastStartPath),"startup-phases.txt");
+    }
+    internal static string UserMessage(string code,bool zh) {
+        switch(code) {
+         case "runtime-missing": return zh?"未检测到可用的 Microsoft Edge WebView2 运行时。":"Microsoft Edge WebView2 Runtime was not found.";
+         case "runtime-registered-unavailable": return zh?"Windows 已登记 WebView2，但运行时无法被加载。请通过微软提供的安装程序修复或更新，勿卸载较新版本。":"Windows registers WebView2, but it cannot be loaded. Repair or update it using Microsoft's installer; do not remove a newer version.";
+         case "installer-newer-version-present": return zh?"安装器检测到更高版本，拒绝降级，但当前 WebView2 仍不可用。请修复现有较新版本。":"The installer refused a downgrade because a newer WebView2 is present, but it is not usable. Repair the newer version.";
+         case "installer-access-denied": return zh?"WebView2 安装程序访问被拒绝。请检查安装权限。":"WebView2 setup was denied access. Check installation permissions.";
+         case "installer-timeout": return zh?"WebView2 安装未在限定时间内结束。请等待现有安装结束后再试，不要重复启动安装程序。":"WebView2 setup did not finish in time. Wait for the existing installation to finish before retrying.";
+         case "installer-completed-runtime-unavailable": return zh?"安装程序返回成功，但 WebView2 仍无法加载。请修复运行时或查阅安装日志。":"Setup reported success, but WebView2 still cannot be loaded. Repair the runtime or inspect the setup logs.";
+         case "installer-setup-failed": return zh?"WebView2 安装失败。请检查磁盘空间、安装目录权限和微软安装日志。":"WebView2 setup failed. Check available disk space, installation permissions and Microsoft's installer logs.";
+         case "runtime-probe-failed": return zh?"WebView2 组件探测失败，可能是本地程序组件损坏。请重新安装 AskSolver 并查看启动诊断。":"WebView2 component detection failed. The installed application may be damaged. Reinstall AskSolver and inspect startup diagnostics.";
+         case "runtime-initialize-failed": return zh?"WebView2 已检测到，但界面初始化失败。请修复运行时并查看启动诊断。":"WebView2 is detected but could not initialize the interface. Repair the runtime and inspect startup diagnostics.";
+         default: return zh?"WebView2 安装程序启动或运行失败。":"WebView2 setup could not start or failed.";
+        }
+    }
+    internal static void Show(string code,string lastStartPath) {
+        bool zh=StartupCover.Chinese;
+        string guidance=UserMessage(code,zh);
+        if(code=="runtime-missing") guidance+="\n\n"+(zh?"可以安装微软官方 Evergreen Runtime（x64），或从产品发布页下载含运行时的 offline 版本。":"Install Microsoft's official Evergreen Runtime (x64), or use the offline package on the product Releases page.");
+        if(code!="installer-timeout") guidance+="\n\n"+(zh?"修复后重新打开 AskSolver。":"Reopen AskSolver after repair.");
+        guidance+="\nhttps://developer.microsoft.com/microsoft-edge/webview2/\nhttps://github.com/tyRant-yun/AskSolver/releases/latest";
+        string path=DiagnosticsPath(lastStartPath);
+        if(path!=null && System.IO.File.Exists(path))
+            guidance+="\n\n"+(zh?"启动诊断：":"Startup diagnostics: ")+path;
+        guidance+="\n"+(zh?"错误：":"Error: ")+code;
+        MessageBox.Show(guidance,zh?"AskSolver · WebView2 启动失败":"AskSolver · WebView2 startup failed",MessageBoxButtons.OK,MessageBoxIcon.Warning);
     }
 }

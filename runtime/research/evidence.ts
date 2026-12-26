@@ -1,6 +1,8 @@
 import { rangeAnalyzeQuery,rangeAnalyzeResult,rangeContrastQuery,rangeContrastResult } from "../../contracts/research-matrix.ts";
 import { matrixQuerySha } from "./range-matrix.ts";
 import { lineageQuery, lineageResult } from "../../contracts/research-lineage.ts";
+import {equityQuery,equityResult} from "../../contracts/research-numeric.ts";
+import {actionResponseQuery,actionResponseResult} from "../../contracts/research-action-response.ts";
 import { z } from "zod";
 import {
   knowledgeReference,
@@ -88,7 +90,7 @@ export function bindEvidence(
       if(!parsedInput.success||!parsedResult.success)throw problem("EVIDENCE_MISMATCH","Invalid matrix evidence schema");
       const request=parsedInput.data, result=parsedResult.data, proof=result.proof;
       const actual=ref(proof.identity);expect(actual,ref(request));
-      if(proof.querySha256!==matrixQuerySha(request)||proof.identity.archiveKind==="policy-lossless-1"&&(request.includeValues===true?proof.identity.valueAvailability!=="fixed-policy-ready":proof.identity.valueAvailability!=="deferred"))
+      if(proof.querySha256!==matrixQuerySha(request)||proof.identity.archiveKind!=="legacy-valued"&&(request.includeValues===true?proof.identity.valueAvailability!=="fixed-policy-ready":proof.identity.valueAvailability!=="deferred")||request.includeValues===true&&proof.identity.valueAvailability==="stored-deferred")
         throw problem("EVIDENCE_MISMATCH","Range evidence query or value capability mismatch");
       const requestedGroups="groups" in request?request.groups:[request.left,request.right];
       const returnedGroups="groups" in result?result.groups:[result.left,result.right];
@@ -98,15 +100,33 @@ export function bindEvidence(
         throw problem("EVIDENCE_MISMATCH","Range contrast matching mismatch");
       return [actual];
     }
+    case "action.response": {
+      const q=actionResponseQuery.parse(input),r=actionResponseResult.parse(data);
+      if(JSON.stringify(r.query)!==JSON.stringify(q))throw problem("EVIDENCE_MISMATCH","Action response query mismatch");
+      const parent=ref(r.parent),child=ref(r.child);expect(parent,ref(q));
+      expect(child,{studyId:q.studyId,path:[...q.path,r.actionIndex],seat:1-q.seat as 0|1});
+      return [parent,child];
+    }
+    case "range.equity": {
+      const q=equityQuery.parse(input),r=equityResult.parse(data);
+      if(JSON.stringify(q)!==JSON.stringify(r.query))throw problem("EVIDENCE_MISMATCH","Equity query mismatch");
+      const actual=ref(r.identity);expect(actual,ref(q));return [actual];
+    }
     case "range.lineage": {
       const t = lineageResult.parse(data), request = lineageQuery.parse(input);
       if (
         JSON.stringify(t.target) !== JSON.stringify(request.target) ||
-        t.steps.some((step, i) => JSON.stringify(step.path) !== JSON.stringify(request.path.slice(0, i))) ||
+        !!t.includeValues !== !!request.includeValues ||
+        (request.includeValues===true && t.status==="complete" &&
+          t.harnessIdentity?.archiveKind==="legacy-valued" &&
+          t.harnessIdentity.valueAvailability!=="archived-ready") ||
+        t.steps.some((step, i) => JSON.stringify(step.path) !== JSON.stringify(request.path.slice(0, i))||step.equityEvaluation&&step.equityEvaluation.archiveSha256!==request.studyId) ||
+        (t.harnessIdentity?.archiveKind==="policy-lossless-1"&&request.includeValues===true&&t.steps.some(step=>step.rangeEquity!=null&&!step.equityEvaluation)) ||
         (t.status === "complete" && (t.stop !== null || t.steps.length !== request.path.length + 1)) ||
         (t.status === "partial" && (t.stop === null || t.steps.length > request.path.length))
       )
         throw problem("EVIDENCE_MISMATCH", "范围追溯身份不符");
+      if(t.harnessIdentity&&(t.status!=="complete"||t.harnessIdentity.studyId!==request.studyId||t.harnessIdentity.gameId!==t.gameId||t.harnessIdentity.seat!==request.seat||JSON.stringify(t.harnessIdentity.path)!==JSON.stringify(request.path)||JSON.stringify(t.harnessIdentity.board)!==JSON.stringify(t.steps.at(-1)?.board)))throw problem("EVIDENCE_MISMATCH","Lineage harness identity mismatch");
       const a = ref({ ...t, combo: t.target.kind === "combo" ? t.target.combo : undefined });
       expect(a, ref(request));
       return t.status === "partial" ? [{ ...a, path: t.steps.at(-1)!.path }] : [a];

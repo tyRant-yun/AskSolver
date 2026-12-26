@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { rangeAnalyzeQuery,rangeContrastQuery } from "./research-matrix.ts";
 import { lineageQuery } from "./research-lineage.ts";
+import {equityQuery} from "./research-numeric.ts";
+import {actionResponseQuery} from "./research-action-response.ts";
 import { knowledgeSearch, theoryTopic } from "./research-knowledge.ts";
 export type { TheoryTopic } from "./research-knowledge.ts";
 import { spot, solvePlan } from "./research-solve.ts";
@@ -88,6 +90,8 @@ export const operations = {
   "combo.contributions": z.strictObject({ ...node, seat, combo }),
   "combo.inspect": z.object({ ...node, seat, combo,includeValues:z.boolean().optional() }).strict(),
   "range.lineage": lineageQuery,
+  "range.equity": equityQuery,
+  "action.response": actionResponseQuery,
   "range.analyze": rangeAnalyzeQuery,
   "range.contrast": rangeContrastQuery,
   "range.report": z.object({ ...node, seat,includeValues:z.boolean().optional(), hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
@@ -95,6 +99,7 @@ export const operations = {
     .object({
       ...node, otherStudyId: digest, otherPath: path,
       requireRelation: z.literal("direct-derivation").optional(),
+      includeValues:z.boolean().optional(),
     })
     .strict(),
   "range.preview": spot,
@@ -128,6 +133,8 @@ export const readOperations = new Set<ResearchOperation>([
   "combo.inspect",
   "range.report",
   "range.lineage",
+  "range.equity",
+  "action.response",
   "range.analyze",
   "range.contrast",
   "range.preview",

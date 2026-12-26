@@ -19,8 +19,8 @@ import {
   type StrategyHeightMode,
   type StrategyHeightView,
 } from "./strategy-range-height";
-import type { ActionLineReach } from "./action-line-reach";
-import { postflopActionLineReach } from "./postflop-line-reach";
+import type { ActionLineReach, ActionLineReachDetail } from "./action-line-reach";
+import { postflopActionLineReachDetail } from "./postflop-line-reach";
 import { ActiveNodeFilters, NodeFilterControls } from "./NodeFilterControls";
 import { HuComboSummary } from "./HuComboSummary";
 import { HuComboCards } from "./HuComboCards";
@@ -66,6 +66,7 @@ import { PresentationComparison } from "./PresentationComparison";
 import "./HuResearchWorkbench.css";
 import "./hu-strategy-scope.css";
 import "./effective-reach.css";
+import type { CurrentPolicyMetrics } from "./policy-evaluation-client";
 type Metric = "strategy" | "weight" | "equity" | "ev";
 type Tab = "strategy" | "ranges" | "composition" | "report" | "ev";
 type Inspect = "prior" | "combos" | "summary" | "filter" | "block";
@@ -81,6 +82,7 @@ type Props = {
     onHand?: (hand: string) => void;
     resident?: boolean;
     hasValues?: boolean;
+    policyMetrics?: CurrentPolicyMetrics;
     absoluteReach?: number;
     canSwitch: boolean;
     terminalEv?: [number | null, number | null];
@@ -94,8 +96,8 @@ type Props = {
     ranges?: [RangeDistributionSeries, RangeDistributionSeries];
     rangeError?: string;
     requestRanges: () => void;
-    lineReach?: ActionLineReach;
-    loadLineReach?: () => Promise<ActionLineReach>;
+    lineReach?: ActionLineReachDetail;
+    loadLineReach?: () => Promise<ActionLineReachDetail>;
   };
   priorActionKey?: string;
   loadPriorAction?: () => Promise<HuPriorAction | undefined>;
@@ -266,6 +268,7 @@ export function HuResearchWorkbench(e: Props) {
   const { locale, t: tr } = useProductLocale();
   const probabilityUnit=useProbabilityUnit();
   const strategyOnly = e.archive?.resident && !e.archive.hasValues;
+  const policyMetrics=e.archive?.policyMetrics;
   let t = k.useRef<HTMLDivElement>(null);
   const dealTrigger = k.useRef<HTMLButtonElement>(null);
   const [picker, setPicker] = k.useState<string>();
@@ -381,7 +384,6 @@ export function HuResearchWorkbench(e: Props) {
         return preferredStrategyHeight(null);
       }
     }),
-    [suitThreshold, setSuitThreshold] = k.useState(5),
     [f, p] = k.useState<{ identity: string; action: string } | null>(null),
     m =
       n === `ranges` ||
@@ -514,7 +516,7 @@ export function HuResearchWorkbench(e: Props) {
       });
     }
     const root = await postflopRoot.current.task;
-    return postflopActionLineReach(
+    return postflopActionLineReachDetail(
       [root.series[0].rows, root.series[1].rows],
       root.board,
       e.rows,
@@ -527,8 +529,13 @@ export function HuResearchWorkbench(e: Props) {
     async () => archivedLine,
     [archivedLine],
   );
+  const loadPreflopLine = e.preflop?.loadActionLine;
+  const loadPreflopLineDetail = k.useCallback(async () => {
+    const classes = await loadPreflopLine?.();
+    return classes && { classes, combos: {} };
+  }, [loadPreflopLine]);
   const loadActionLine =
-    e.preflop?.loadActionLine ??
+    (loadPreflopLine ? loadPreflopLineDetail : undefined) ??
     (archivedLine ? loadArchivedLine : e.archive?.loadLineReach) ??
     (postflopSupported ? loadPostflopLine : undefined);
   const strategyHeight = k.useMemo<StrategyHeightView | undefined>(() => {
@@ -537,7 +544,7 @@ export function HuResearchWorkbench(e: Props) {
   }, [heightMode, e.rows, e.board, e.loading, e.error, e.kind, e.preflop]);
   const [lineReach, setLineReach] = k.useState<{
     key: string;
-    data?: ActionLineReach;
+    data?: ActionLineReachDetail;
     error?: string;
   }>();
   k.useEffect(() => {
@@ -958,6 +965,8 @@ export function HuResearchWorkbench(e: Props) {
       className={
         "hu-research-workbench" + (rightSummary ? " hu-horizontal" : "")
       }
+      data-policy-eq={policyMetrics?.equity}
+      data-policy-ev={policyMetrics?.ev}
       data-line={horizontal ? "top" : "left"}
       data-table={table}
       data-tab={n}
@@ -1213,27 +1222,6 @@ export function HuResearchWorkbench(e: Props) {
                     }
                   />
                 )}
-              {n === "strategy" &&
-                !e.preflop &&
-                comboSlots &&
-                !showActionLine &&
-                e.metric === "strategy" && (
-                  <select
-                    aria-label={studyText("suitSplitThreshold")}
-                    className="hu-suit-threshold"
-                    title={studyText("splitBySuitIfReachOrActionMix")}
-                    value={suitThreshold}
-                    onChange={(event) =>
-                      setSuitThreshold(Number(event.target.value))
-                    }
-                  >
-                    <option value={0}>{studyText("alwaysSplit")}</option>
-                    {[2, 5, 10, 15, 25].map((value) => (
-                      <option key={value} value={value}>{studyText("difference2")}{value}pp
-                      </option>
-                    ))}
-                  </select>
-                )}
               {strategyHeight &&
                 n === "strategy" &&
                 !strategyOverlay &&
@@ -1379,12 +1367,13 @@ export function HuResearchWorkbench(e: Props) {
                   {
                     <div className={`hu-main-matrix`}>
                       {!e.preflop &&
-                      comboSlots &&
-                      !showActionLine &&
-                      e.metric === "strategy" ? (
+                      ((showActionLine && loadActionLine) ||
+                      (comboSlots && e.metric === "strategy")) ? (
                         <ComboSlotMatrix
                           strategyHeight={strategyHeight} reachPresentation={reachPresentation} showRawReach={showRawReach}
-                          threshold={suitThreshold / 100}
+                          metric={showActionLine ? "line-reach" : "strategy"}
+                          lineReach={lineReach?.key === inspectionKey ? lineReach.data : undefined}
+                          lineReachError={lineReach?.key === inspectionKey ? lineReach.error : undefined}
                           rows={e.rows}
                           visibleRows={O}
                           board={e.board}
@@ -1413,7 +1402,7 @@ export function HuResearchWorkbench(e: Props) {
                           lineReachScope={e.preflop ? "preflop" : "postflop"}
                           lineReach={
                             lineReach?.key === inspectionKey
-                              ? lineReach?.data
+                              ? lineReach?.data?.classes
                               : undefined
                           }
                           onLineReachError={

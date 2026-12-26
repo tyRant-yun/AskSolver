@@ -11,10 +11,10 @@ const server=await createServer({server:{host:"127.0.0.1",port:0},configFile:res
 await server.listen();
 const address=server.httpServer?.address();
 assert(address&&typeof address==="object");
-const executablePath=["/usr/bin/chromium","C:/Program Files/Google/Chrome/Application/chrome.exe","C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
+const executablePath=process.env.ASKSOLVER_ACCEPTANCE_CHROMIUM??["/usr/bin/chromium","C:/Program Files/Google/Chrome/Application/chrome.exe","C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe"].find(existsSync);
 let browser:Awaited<ReturnType<typeof chromium.launch>>|undefined;
 try{
- browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox"]});
+ browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox","--disable-dev-shm-usage","--single-process","--no-zygote"]});
  const page=await browser.newPage({viewport:{width:1366,height:768}});
  const errors:string[]=[];page.on("pageerror",e=>errors.push(e.message));
  await page.goto("http://127.0.0.1:"+address.port+"/tests/fixtures/matrix-overlay/");
@@ -53,15 +53,20 @@ try{
    await page.locator('[data-heat-scale-toggle="absolute"]').click();
    await control.selectOption("line-reach");
    const line=page.locator('[data-matrix-role="strategy"][data-matrix-metric="line-reach"]');
-   const hand=(h:string)=>line.locator("button").filter({has:page.getByText(h,{exact:true})}).first();
-   await hand("AA").locator('small:text-is("19.64‰")').waitFor();
-   assert.equal(await hand("AA").getAttribute("data-reach-band"),"7");
-   assert.equal(await hand("QQ").getAttribute("data-reach-band"),"0");
-   assert.equal(await hand("JJ").getAttribute("data-reach-band"),"-1");
+   const high=line.locator('[data-combo-slot="AhAc"]');
+   await high.waitFor();
+   await page.waitForFunction(()=>document.querySelector('[data-combo-slot="AhAc"]')?.getAttribute("data-line-reach")===".02428" ||
+     document.querySelector('[data-combo-slot="AhAc"]')?.getAttribute("data-line-reach")==="0.02428");
+   assert.equal(await line.locator('[data-combo-slot]').count(),1326);
+   assert.equal(await high.getAttribute("data-reach-band"),"7");
+   assert.equal(await line.locator('[data-combo-slot="AsAd"]').getAttribute("data-line-reach"),"0.015");
+   assert.equal(await line.locator('[data-combo-slot="QsQd"]').getAttribute("data-slot-status"),"zero");
+   assert.equal(await line.locator('[data-combo-slot="JsJd"]').getAttribute("data-slot-status"),"unknown");
    await page.screenshot({path:join(out,language+"-local-reach.png")});
    await page.locator('[data-heat-scale-toggle="local"]').click();
-   assert.notEqual(await hand("AA").getAttribute("data-reach-band"),"7");
-   assert.equal(await hand("AA").locator("small").innerText(),"19.64‰");
+   assert.notEqual(await high.getAttribute("data-reach-band"),"7");
+   assert.equal(await high.getAttribute("data-line-reach"),"0.02428");
+   assert.match(await high.getAttribute("title")??"",/24.28‰/);
    await page.locator('[data-heat-scale-toggle="absolute"]').click();
    await page.locator(".hu-probability-unit").selectOption("%");
    await control.selectOption("strategy-ev");

@@ -1,0 +1,152 @@
+import {
+  type ActionResponseQuery,
+  actionResponseResult,
+} from "../../contracts/research-action-response.ts";
+import type { askAgent } from "../../contracts/research-agent.ts";
+import { handClass } from "../../contracts/research-matrix.ts";
+import { studyCombo } from "../../contracts/solver/offline-study.ts";
+import type { ResearchReply } from "../../contracts/research.ts";
+import { type z } from "zod";
+import { coachReadIntent } from "./coach-wire-catalog.ts";
+import { evidenceIdentity, sameImmutable } from "./turn-recovery.ts";
+const valueCue =
+  /(?:价值对象|薄价值|价值下注|更差.{0,12}跟(?:注)?|跟(?:注)?.{0,12}更差|差牌.{0,8}跟(?:注)?|worse.{0,18}call|calls?.{0,18}worse|thin value|value bet)/iu;
+const allBets =
+  /(?:每个下注(?:尺寸|档|尺度)|所有下注(?:尺寸|档|尺度)|各个下注(?:尺寸|档|尺度)|each (?:legal )?(?:bet|raise) size|all (?:legal )?(?:bet|raise) sizes)/iu;
+const actualCue =
+  /(?:实际下注(?:后|时)|实际下注路径|已发生的下注|actual selected bet|actual betting path|observed bet response)/iu;
+const key = (s: string) => s.match(/../g)!.sort().join("");
+const equalTarget = (
+  a: ActionResponseQuery["target"],
+  b: ActionResponseQuery["target"],
+) =>
+  a.kind === "combo" && b.kind === "combo"
+    ? key(a.combo) === key(b.combo)
+    : a.kind === "hand" && b.kind === "hand" && a.hand === b.hand;
+export function specifiedTarget(
+  q: z.infer<typeof askAgent>,
+): ActionResponseQuery["target"] | undefined {
+  if (q.selection?.combo) return { kind: "combo", combo: q.selection.combo };
+  const physical = [
+    ...q.question.matchAll(
+      /(?:^|[^A-Za-z0-9])((?:[2-9TJQKA][cdhs]){2})(?![A-Za-z0-9%])/giu,
+    ),
+  ]
+    .map(
+      (x) =>
+        x[1][0].toUpperCase() +
+        x[1][1].toLowerCase() +
+        x[1][2].toUpperCase() +
+        x[1][3].toLowerCase(),
+    )
+    .filter((x) => studyCombo.safeParse(x).success);
+  const combos = [...new Set(physical.map(key))];
+  if (combos.length === 1) return { kind: "combo", combo: combos[0] };
+  if (combos.length > 1) return;
+  const hands = [
+    ...new Set(
+      [
+        ...q.question.matchAll(
+          /(?:^|[^A-Za-z0-9])([2-9TJQKA]{2}[so]?)(?![A-Za-z0-9%])/giu,
+        ),
+      ]
+        .map(
+          (x) => x[1].slice(0, 2).toUpperCase() + x[1].slice(2).toLowerCase(),
+        )
+        .filter((x) => handClass.safeParse(x).success),
+    ),
+  ];
+  if (hands.length === 1) return { kind: "hand", hand: hands[0] };
+  if (hands.length > 1) return;
+  // Deictic hand request is only grounded in the verified current selection.
+  if (/(?:这手|这张|this hand|selected hand)/iu.test(q.question)) {
+    if (q.focus?.combo) return { kind: "combo", combo: q.focus.combo };
+    if (q.focus?.hand && handClass.safeParse(q.focus.hand).success)
+      return { kind: "hand", hand: q.focus.hand };
+  }
+}
+export function actionCoachNeed(
+  q: z.infer<typeof askAgent>,
+  evidence: unknown,
+) {
+  if (!valueCue.test(q.question) || coachReadIntent(q, evidence) !== "decision")
+    return;
+  const target = specifiedTarget(q),
+    identity = evidenceIdentity(evidence);
+  if (
+    !target ||
+    !identity ||
+    identity.actor !== identity.seat ||
+    (q.selection && q.selection.seat !== identity.seat)
+  )
+    return;
+  return {
+    target,
+    identity,
+    actions: identity.actions.filter((a) => /^(?:bet|raise)-to:/.test(a)),
+    all: allBets.test(q.question),
+    actual: actualCue.test(q.question),
+  };
+}
+export type ActionCoachNeed = NonNullable<ReturnType<typeof actionCoachNeed>>;
+export function checkActionCoachReceipt(
+  n: ActionCoachNeed,
+  q: ActionResponseQuery,
+  result: ResearchReply,
+  projectionComplete: boolean,
+) {
+  if (
+    !equalTarget(n.target, q.target) ||
+    q.studyId !== n.identity.studyId ||
+    JSON.stringify(q.path) !== JSON.stringify(n.identity.path) ||
+    q.seat !== n.identity.seat ||
+    !n.actions.includes(q.action)
+  )
+    return { matches: false, code: "ACTION_RESPONSE_TARGET_MISMATCH" };
+  if (!result.ok) return { matches: true, code: "ACTION_RESPONSE_READ_FAILED" };
+  const parsed = actionResponseResult.safeParse(result.data);
+  if (
+    !parsed.success ||
+    !sameImmutable(parsed.data.parent, n.identity) ||
+    !equalTarget(parsed.data.query.target, n.target) ||
+    parsed.data.query.action !== q.action
+  )
+    return { matches: true, code: "ACTION_RESPONSE_IDENTITY_MISMATCH" };
+  if (!projectionComplete)
+    return { matches: true, code: "ACTION_RESPONSE_PROJECTION_LIMIT" };
+  if (parsed.data.status !== "complete-observed")
+    return { matches: true, code: "ACTION_RESPONSE_INCOMPLETE" };
+  if (n.actual && parsed.data.actualSelectedBet.expectedCompatibleMass === 0)
+    return { matches: true, code: "ACTION_RESPONSE_NO_OBSERVED_BET" };
+  return { matches: true, code: undefined };
+}
+export function actionCoachGapText(codes: string[], locale?: string) {
+  if (!codes.length) return "";
+  const en = locale === "en";
+  const reasons = codes.map((c) =>
+    c === "ACTION_RESPONSE_DISPLAY_SCOPE_CHANGED"
+      ? en ? "the displayed physical target changed after value-response evidence was requested" : "展示的实体牌或节点已改变，原应对证据不是当前局面的证据"
+    : c === "ACTION_RESPONSE_NO_LEGAL_BET"
+      ? en
+        ? "no legal bet/raise child is recorded at this node"
+        : "此节点未记录合法下注/加注子节点"
+      : c === "ACTION_RESPONSE_NO_OBSERVED_BET"
+        ? en
+          ? "this hand has no observed positive betting mass"
+          : "该手牌实际下注路径没有正到达质量"
+        : c === "ACTION_RESPONSE_PROJECTION_LIMIT"
+          ? en
+            ? "the full response evidence would exceed the input evidence budget"
+            : "完整应对证据超出了上下文预算"
+          : c === "ACTION_RESPONSE_INCOMPLETE"
+            ? en
+              ? "the archived conditional response has missing compatible mass or strategy"
+              : "归档的条件应对范围缺少相容质量或策略"
+            : en
+              ? "the requested hand-conditioned response was not verified at the actual legal bet child"
+              : "未核实指定手牌在实际合法下注子节点的条件应对证据",
+  );
+  return en
+    ? `Evidence limitation: ${[...new Set(reasons)].join("; ")}. General value-betting principles remain possible, but do not establish which actual worse hands call or justify the specific strategy.`
+    : `证据限制：${[...new Set(reasons)].join("；")}。可以解释一般价值下注原理，但不能确认这个实际节点中哪些更差手牌跟注，或据此断言具体策略原因。`;
+}

@@ -1,4 +1,4 @@
-import { storageTargetIntent, type StorageProfile, type StorageTargetIntent } from "../../../contracts/solver/storage-target";
+import { storageTargetIntent, policyStartSupported, type StorageProfile, type StorageTargetIntent } from "../../../contracts/solver/storage-target";
 import { nativeFreezeProtocol, type CpuOptionalFeatures } from "../../../contracts/solver/cpu-optional";
 
 export type ValuedStorageMode = "full" | "standard" | "compact";
@@ -45,4 +45,52 @@ export function matchesStoragePlan(expected:StorageTargetIntent|undefined,actual
   if(!expected)return actual===undefined;
   const parsed=storageTargetIntent.safeParse(actual);
   return parsed.success&&parsed.data.profile===expected.profile&&parsed.data.audit===expected.audit&&parsed.data.qualityAudit===expected.qualityAudit;
+}
+
+export type CpuStoragePreference = { mode: CpuStorageMode; useLegacy: boolean };
+type CpuStoragePreferences = Partial<Record<3 | 4 | 5, CpuStoragePreference>>;
+export const cpuStoragePreferenceKey = "asksolver.cpu-storage-preferences.v1";
+export function readCpuStoragePreferences(raw: string | null): CpuStoragePreferences {
+  try {
+    const candidate = JSON.parse(raw ?? "{}");
+    if (!candidate || typeof candidate !== "object") return {};
+    const result: CpuStoragePreferences = {};
+    for (const street of [3,4,5] as const) {
+      const p = candidate[street];
+      if (p && ["compact","standard","full","policy"].includes(p.mode) &&
+          typeof p.useLegacy === "boolean" &&
+          (p.mode !== "policy" || (street === 3 && !p.useLegacy)))
+        result[street] = {mode:p.mode,useLegacy:p.useLegacy};
+    }
+    return result;
+  } catch { return {}; }
+}
+// Capability changes cannot silently overwrite the user's explicit choice.
+export function preferredCpuStorage(boardSize: number, ready: boolean, features: CpuOptionalFeatures,
+    preferences: CpuStoragePreferences): CpuStoragePreference {
+  if (boardSize===3||boardSize===4||boardSize===5) {
+    const choice = preferences[boardSize];
+    if (choice) return choice;
+  }
+  return {mode:ready && boardSize===3 && features.storageTargets?.includes("policy-lossless-1") ? "policy" : "compact",useLegacy:false};
+}
+
+// New Product calculations have one explicit storage intent. The legacy
+// selectors are kept only for internal compatibility/research tooling.
+export function productCpuStorage(input:{ready:boolean;boardSize:number;bits:number;features:CpuOptionalFeatures;preferNative:boolean;byteAudit:boolean}) {
+  const {ready,boardSize,bits,features,preferNative,byteAudit}=input;
+  const street=boardSize===3?"flop":boardSize===4?"turn":boardSize===5?"river":undefined;
+  const supported=!!street&&policyStartSupported(features.storageTargets,features.policyStartStreets,street);
+  const nativeAvailable=features.nativeFreeze===nativeFreezeProtocol&&(bits===8||bits===16);
+  return {mode:"policy" as const,archiveMode:"compact" as const,
+    blocked:!ready?"checking":!street||street!=="flop"&&!supported?"street":!supported?"unavailable":undefined,
+    target:ready&&supported?intent("policy-lossless-1",byteAudit,false):undefined,
+    nativeAvailable,nativeExport:ready&&nativeAvailable&&preferNative} as const;
+}
+export function productGpuStorage(input:{ready:boolean;dcfr:boolean;profiles:readonly StorageProfile[];byteAudit:boolean}) {
+  const {ready,dcfr,profiles,byteAudit}=input;
+  const supported=dcfr&&profiles.includes("policy-lossless-1");
+  return {blocked:!ready?"checking":!dcfr?"algorithm":!supported?"unavailable":undefined,
+    targetIntent:ready&&supported?intent("policy-lossless-1",byteAudit,false):undefined,
+    directFull:false,reducedArchive:undefined,independentByteReadback:false} as const;
 }

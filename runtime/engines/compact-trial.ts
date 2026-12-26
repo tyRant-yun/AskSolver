@@ -1,5 +1,6 @@
 import { spawn, execFileSync } from "node:child_process";
-import { isLazyPolicyArchive, verifyPolicyImport, type PolicyHost } from "./policy-archive-reader.ts";
+import { authenticateFrozenPolicyPublication,authenticateManagedPolicyPublication,canAuthenticateManagedPolicyPublication,authenticatePolicyImport,assertRecoveredCpuPolicyTarget } from "./policy-publication.ts";
+import { isLazyPolicyArchive, type PolicyHost } from "./policy-archive-reader.ts";
 import { createHash, randomUUID } from "node:crypto";
 import {
   readFileSync,
@@ -9,9 +10,7 @@ import {
   rmSync,
   renameSync,
   lstatSync,
-  createWriteStream,
 } from "node:fs";
-import { pipeline } from "node:stream/promises";
 import { createInterface } from "node:readline";
 import { join, basename } from "node:path";
 import { availableParallelism } from "node:os";
@@ -21,13 +20,13 @@ import { acceptCpuSaveProgress, cpuSaveResourcesSchema, type CpuSaveProgress, ty
 import type { DesktopComputeJobs } from "../desktop-compute-jobs.ts";
 import { compactPhaseClock } from "./compact-job-progress.ts";
 import { compactJobStates, type CompactJobOwner } from "./compact-job-state.ts";
-import { storageTargetIntent, frozenPolicySource, storageTargetExpectation } from "../../contracts/solver/storage-target.ts";
+import { storageTargetIntent, frozenPolicySource, storageTargetExpectation, policyStartSupported, requireFreshPolicy } from "../../contracts/solver/storage-target.ts";
 import { assertStorageCapability, frozenSourceDigest, verifyStorageTargetBinding } from "./storage-target-binding.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
 import { mainlineWorkerSource } from "../../contracts/solver/resident-worker-pin.ts";
 import compactWorker from "../../contracts/solver/compact-worker.json";
 import { assertCpuJobOptions, assertCpuOptionalReceipt, cpuOptionalSettings,
-  verifyCpuOptionalProof, type CpuJobOptions } from "../../contracts/solver/cpu-optional.ts";
+  verifyCpuOptionalProof, type CpuJobOptions, type CpuOptionalFeatures } from "../../contracts/solver/cpu-optional.ts";
 
 import {
   managedStudies,
@@ -35,6 +34,7 @@ import {
   folder,
   regular,
   managedLibraryBytes,
+  receiveStudyUpload,
   archivePublicationIdentity,
   json,
   cap,
@@ -66,7 +66,50 @@ export interface TrialPin {
   pin: string;
   adapter: string;
 }
-export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost) {
+// Trusted bridge fields are projected into the bounded terminal diagnostic.
+// Byte counters are logical in-process extents, never measured SSD traffic.
+const exactSaveCounters = new Set([
+  "source_logical_bank_bytes", "dense_evaluation_bytes", "owned_policy_banks",
+  "policy_copy_bytes", "archive_packet_bytes",
+]);
+export function cpuTerminalTimings(data: Record<string, unknown> | undefined) {
+const keys = [
+  "plan_s", "prepare_s", "train_s", "checks_s", "audit_s", "step_s", "final_quality_s",
+  "replay_and_final_s", "freeze_s", "post_train_s", "post_train_elapsed_s", "writer_s",
+  "fresh_readback_s", "fresh_open_s", "fresh_root_summary_s", "verify_readback_s", "catalog_publish_s",
+  // Optional compact CPU Full writer spans. Concurrent task times overlap.
+  "geometry_prepare_wall_s", "spool_read_wall_s",
+  "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
+  "group_setup_task_s", "group_native_eval_task_s",
+  "group_finite_check_task_s", "group_front_pack_task_s",
+  "group_shuffle_task_s", "group_river_pack_task_s",
+  "group_hash_task_s", "group_wait_wall_s",
+  "group_reduce_wall_s", "group_write_wall_s",
+  "group_pipeline_wall_s", "root_quality_pack_wall_s",
+  "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
+  "manifest_write_wall_s", "flush_wall_s",
+  "fsync_wall_s", "publication_wall_s",
+  "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
+  "spool_hash_wall_s", "raw_prepare_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
+  "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
+  "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
+  "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
+  "encoder_workers", "bank_groups_started", "bank_groups_completed", "failed_task_count",
+  "maximum_pending_banks", "planned_encoder_workers", "memory_fallback",
+  "admission_room_bytes", "admission_disk_bytes",
+  "source_logical_bank_bytes", "dense_evaluation_bytes", "owned_policy_banks",
+  "policy_copy_bytes", "policy_copy_wall_s", "archive_packet_bytes",
+];
+  return Object.fromEntries(keys.flatMap(key => {
+    const raw = data?.[key];
+    if (typeof raw !== "number" && (typeof raw !== "string" || !raw.trim())) return [];
+    const value = Number(raw);
+    return Number.isFinite(value) && value >= 0 &&
+      (!exactSaveCounters.has(key) || Number.isSafeInteger(value)) ? [[key,value]] : [];
+  }));
+}
+
+export function compactTrial(config: TrialPin, data: string, desktopJobs?: DesktopComputeJobs, externalPolicyHost?: PolicyHost, productPolicyOnly=false) {
   const { root, pin } = config,
     dep = join(root, "compact"),
     manifest = join(dep, "manifest.json");
@@ -103,8 +146,19 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     "compact/compact-cpu.exe","compact/solver/study/candidate.py","compact/solver/study/cpu_frozen.py",
     "compact/solver/study/frozen_source.py","compact/solver/study/storage_target.py",
   ],hash(exe));
-  const policyHost=externalPolicyHost??(storageCap?.profiles.includes("policy-lossless-1")?{python,evaluationRoot:join(dep,"solver"),compact:true as const}:undefined);
-  const features={...optionalFeatures,...(storageCap?{storageTargets:storageCap.profiles}:{})};
+  // The window reader and lock producer are one verified module closure; an
+  // external policy reader root cannot confer the CPU constraint capability.
+  const lockModules=["policy_lock.py","policy_lock_cli.py","policy_window.py","policy_window_view.py"];
+  const presentLocks=lockModules.filter(name=>dist.files.some((f:{path:string})=>f.path==="solver/study/"+name));
+  if(presentLocks.length&&presentLocks.length!==lockModules.length)fail("Incomplete policy window modules");
+  const policyLockSource=presentLocks.length===lockModules.length&&storageCap?.profiles.includes("policy-lossless-1")?pin:undefined;
+  const packagedPolicyHost=storageCap?.profiles.includes("policy-lossless-1")?{python,evaluationRoot:join(dep,"solver"),compact:true as const,
+    ...(policyLockSource?{policyWindow:true as const}:{}),
+    ...(storageCap.policyEvaluationProtocol?{evaluationProtocol:storageCap.policyEvaluationProtocol}:{})}:undefined;
+  // Prefer the verified packaged Core closure when it includes the window reader.
+  const policyHost=policyLockSource||storageCap?.policyEvaluationProtocol?packagedPolicyHost:externalPolicyHost??packagedPolicyHost;
+  const legacyLockSource=!productPolicyOnly&&dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined;
+  const features={...optionalFeatures,...(storageCap?{storageTargets:storageCap.profiles,...(storageCap.policyStartStreets?{policyStartStreets:storageCap.policyStartStreets}:{})}:{})};
   const nativeThreads = Number(
     execFileSync(exe, ["--max-threads"], {
       windowsHide: true,
@@ -124,6 +178,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     evaluationRoot: join(dep, "solver"),
     compact: true as const,
     ...(policyHost ? { policyHost } : {}),
+    ...(productPolicyOnly?{legacyLock:false as const}:legacyLockSource?{legacyLock:true as const}:{}),
   };
   const catalog = managedStudies(data);
   const { home, library } = catalog;
@@ -168,8 +223,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     rows.splice(7,0,...Array.from({length:skip},()=>"-"));
     return createHash("sha256").update(rows.join("\n"),"ascii").digest("hex");
   }
-  function assertTarget(params:z.infer<typeof settings>){
+  function assertTarget(params:z.infer<typeof settings>,fresh=false){
+    if(fresh&&productPolicyOnly)requireFreshPolicy(params.targetIntent);
     if(!params.targetIntent)return;
+    if(params.targetIntent.profile==="policy-lossless-1"&&!policyStartSupported(features.storageTargets,features.policyStartStreets,startStreet(params.frame)))fail("CPU_STORAGE_TARGET_UNAVAILABLE");
     const expected=storageTargetExpectation(params.targetIntent.profile,"cpu",startStreet(params.frame));
     if(expected.mode!==params.mode||params.audit!==params.targetIntent.qualityAudit||
        (expected.layout==="policy-lossless-1"&&!policyHost))fail("CPU_STORAGE_TARGET_UNAVAILABLE");
@@ -320,16 +377,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     catalog.ensureWritable();
     const id = publication ? z.string().uuid().parse(publication.jobId) : randomUUID(),
       work = join(jobs, id),
-      temp = join(library, id + (publication || req.targetIntent ? ".rls" : ".pending"));
+      temp = join(library, id + (publication || req.targetIntent || upload ? ".rls" : ".pending"));
     const durable=!!req.targetIntent&&req.action!=="plan"&&!upload;
     let retained=req.recovery;
+    let importedTransfer:Awaited<ReturnType<typeof authenticatePolicyImport>>|undefined;
+    let uploadIdentity:ReturnType<typeof archivePublicationIdentity>|undefined;
     const originalSource=retained?.id??id;
     active = true;
     current = work;
     if(owner==="desktop" && (req.action==="run"||req.action==="resume") && req.frame && req.mode && desktopJobs) {
       const [,cards,pot,stack]=req.frame.split("\n");
       desktopJobs.start({id,engine:"cpu",name:req.name,board:cards?.split(","),pot:Number(pot),stack:Number(stack),
-        inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.mode},"planning",req.rounds);
+        inputSha256:createHash("sha256").update(req.frame).digest("hex"),storage:req.targetIntent?.profile==="policy-lossless-1"?"policy":req.mode},"planning",req.rounds);
     }
     update({ stage: "planning", id, owner, name: req.name, roundsLimit: req.rounds });
     try {
@@ -346,17 +405,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         )
           fail("导入文件大小或研究库配额超限");
         update({ ...state, stage: "importing" });
-        await pipeline(upload, createWriteStream(temp, { flags: "wx" }));
-        if (regular(temp) !== size) fail("导入文件不完整");
+        uploadIdentity = await receiveStudyUpload(temp, upload, size);
+        update({ ...state, stage: "verifying" });
       }
       let result: Event;
-      if (upload && req.digest && policyHost && isLazyPolicyArchive(temp, req.digest)) {
+      if (upload && req.digest && isLazyPolicyArchive(temp, req.digest)) {
         if (!policyHost) fail("POLICY_ARCHIVE_NOT_ENABLED");
-        update({ ...state, stage: "verifying" });
-        result = {stage:"saved", receipt:await verifyPolicyImport(policyHost!,{
-          archive:temp,manifestSha256:req.digest,label:req.name,
-        })};
+        const imported=await authenticatePolicyImport(policyHost!,temp,req.digest);
+        if(!uploadIdentity||JSON.stringify(uploadIdentity)!==JSON.stringify(imported.identity))fail("POLICY_PUBLICATION_BINDING");
+        importedTransfer=imported;
+        result = {stage:"saved",receipt:imported.receipt};
       } else {
+        if(upload&&productPolicyOnly)fail("POLICY_IMPORT_REQUIRED");
         const {recovery,...fields}=req;
         result = await launch({ ...fields, output: temp, work, source, pin,
           ...(durable?{freezeDir:sourceDir(originalSource)}:{}),
@@ -407,7 +467,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         const receipt=z.object({manifestSha256:studyDigest}).passthrough().parse(result.receipt);
         const validated=publication?publication.verify(receipt):receipt;
         const key=studyDigest.parse(validated.manifestSha256);
-        catalog.publishGpu(id,{...validated,jobId:id},req.name,archivePublicationIdentity(temp));
+        const identity=req.targetIntent?.profile==="policy-lossless-1"
+          ? await authenticateFrozenPolicyPublication(policyHost!,temp,validated,false)
+          :archivePublicationIdentity(temp);
+        catalog.publishGpu(id,{...validated,jobId:id},req.name,identity);
         // Archive is now registered. Keep a durable cleanup-pending marker if
         // safe exact source retirement cannot be completed.
         retained={...retained,publishedStudy:key};
@@ -419,6 +482,12 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
           else throw Error("CPU_FROZEN_RELEASE_PENDING");
         }catch(error){console.warn("CPU archive saved; source cleanup deferred",error);}
         update({...state,stage:"saved",key,receipt:validated,data:publishedData(),recoverableSource:existsSync(recordPath(retained.id))});
+        return state;
+      }
+      if(importedTransfer){
+        const receipt=catalog.publishGpu(id,{...importedTransfer.receipt,jobId:id},req.name,importedTransfer.identity);
+        const key=receipt.manifestSha256;
+        update({...state,stage:"saved",key,receipt,data:publishedData()});
         return state;
       }
       if (publication) {
@@ -470,36 +539,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         // One bounded, local diagnostic record; no input frame, range or file path.
         // Diagnostic I/O must not change a successful publication into a failed job.
         try {
-          const keys = [
-            "plan_s", "prepare_s", "train_s", "checks_s", "audit_s", "step_s", "final_quality_s",
-            "replay_and_final_s", "freeze_s", "post_train_s", "post_train_elapsed_s", "writer_s",
-            "fresh_readback_s", "fresh_open_s", "fresh_root_summary_s", "verify_readback_s", "catalog_publish_s",
-            // Optional compact CPU Full writer spans. Concurrent task times overlap.
-            "geometry_prepare_wall_s", "spool_read_wall_s",
-            "spool_sha256_wall_s", "group_encoder_prepare_wall_s",
-            "group_setup_task_s", "group_native_eval_task_s",
-            "group_finite_check_task_s", "group_front_pack_task_s",
-            "group_shuffle_task_s", "group_river_pack_task_s",
-            "group_hash_task_s", "group_wait_wall_s",
-            "group_reduce_wall_s", "group_write_wall_s",
-            "group_pipeline_wall_s", "root_quality_pack_wall_s",
-            "root_write_hash_wall_s", "manifest_encode_hash_wall_s",
-            "manifest_write_wall_s", "flush_wall_s",
-            "fsync_wall_s", "publication_wall_s",
-            "save_total_wall_s", "source_wait_wall_s", "spool_bank_read_wall_s",
-            "spool_hash_wall_s", "raw_prepare_wall_s", "raw_eval_wall_s", "bank_wait_wall_s",
-            "bank_validate_wall_s", "block_index_hash_wall_s", "file_write_wall_s",
-            "front_pack_task_s", "river_policy_codec_task_s", "decoded_replay_task_s",
-            "river_residual_task_s", "river_compress_task_s", "root_check_wall_s", "optional_verify_wall_s",
-            "encoder_workers", "bank_groups_started", "bank_groups_completed", "failed_task_count",
-            "maximum_pending_banks", "planned_encoder_workers", "memory_fallback",
-            "admission_room_bytes", "admission_disk_bytes",
-          ];
-          const timings = Object.fromEntries(keys.flatMap((key) => {
-            const value = state.data?.[key];
-            return value !== undefined && Number.isFinite(Number(value)) && Number(value) >= 0
-              ? [[key, Number(value)]] : [];
-          }));
+          const timings = cpuTerminalTimings(state.data);
           write(join(home, "last-cpu-timings.json"), {
             schema: "compact-cpu-timings/1",
             id,
@@ -530,7 +570,13 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       }
       current = "";
       active = false;
-      if (!(publication||durable) || !catalog.ownsPublication(id))
+      if(upload){
+        // A pending authenticated transfer must retain its candidate. Never
+        // unlink a substituted path or an upload we did not exclusively own.
+        if(uploadIdentity&&!catalog.ownsPublication(id)){
+          try{if(JSON.stringify(archivePublicationIdentity(temp))===JSON.stringify(uploadIdentity))rmSync(temp,{force:true});}catch{/* Preserve unrecognized or already published entry. */}
+        }
+      }else if (!(publication||durable) || !catalog.ownsPublication(id))
         rmSync(temp, { force: true });
       rmSync(work, { recursive: true, force: true, maxRetries: 3 });
     }
@@ -548,7 +594,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
     if (!params.success)
       throw Object.assign(Error("请检查求解参数和目标误差"), { code: "INVALID_INPUT" });
     assertCpuJobOptions(features, params.data);
-    assertTarget(params.data);
+    assertTarget(params.data,true);
     signal.addEventListener("abort", cancel, { once: true });
     try {
       return await job(
@@ -572,8 +618,13 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         },
         req,
       );
-      if (result.stage === "failed")
+      if (result.stage === "failed") {
+        if (result.failedPhase === "importing")
+          fail("导入文件未完整写入，请检查可用空间后重试");
+        if (result.message === "导入文件大小或研究库配额超限") fail(result.message);
+        if (result.message === "POLICY_IMPORT_REQUIRED") fail("请选择策略档及其配套回执");
         fail("导入失败，请检查配套回执及档案完整性");
+      }
       return list();
     }
     req.setEncoding("utf8");
@@ -583,15 +634,47 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       if (text.length > 320000) fail("请求过大");
     }
     const r = JSON.parse(text);
-    if (r.action === "capabilities") return { threads: threadLimit, ...features };
+    if (r.action === "capabilities") return { threads: threadLimit, ...features,...(productPolicyOnly?{storageTargets:features.storageTargets?.filter(x=>x==="policy-lossless-1")??[]}: {}) };
+    if(r.action==="publication-recovery"){
+      try{
+        const p=catalog.pendingPublication();
+        return p?{id:p.id,manifestSha256:p.manifestSha256,board:p.receipt.board,source:p.receipt.source,
+          profile:p.receipt.analysisProfile??null,blocked:!canAuthenticateManagedPolicyPublication(policyHost,p.receipt)}:null;
+      }catch{return {blocked:true,reason:"untrusted-publication-journal"};}
+    }
+    if(r.action==="recover-publication"){
+      if(active)fail("已有 CPU 作业在运行");
+      const authenticatedHost=policyHost;
+      if(!authenticatedHost)throw Error("POLICY_ARCHIVE_NOT_ENABLED");
+      const id=z.string().uuid().parse(r.id),manifest=studyDigest.parse(r.manifestSha256);
+      const selected=catalog.pendingPublication();
+      if(!selected||selected.id!==id||selected.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
+      if(!canAuthenticateManagedPolicyPublication(authenticatedHost,selected.receipt))throw Error("POLICY_PUBLICATION_BINDING");
+      active=true;
+      try{
+        const recovered=await catalog.recoverAuthenticatedPublication(p=>{
+          if(p.id!==id||p.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
+          return authenticateManagedPolicyPublication(authenticatedHost,p.archive,p.receipt);
+        });
+        if(!recovered||recovered.manifestSha256!==manifest)throw Error("PUBLICATION_RECOVERY_STALE");
+        return {study:recovered.manifestSha256};
+      }finally{active=false;}
+    }
     if(r.action==="frozen-sources")return frozenList();
     if(r.action==="resume-frozen"){
       if(active)fail("已有 CPU 作业在运行");
       catalog.ensureWritable();
       const retained=readFrozen(z.string().uuid().parse(r.id));
-      if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
       const params=settings.parse(retained.request);
-      assertCpuJobOptions(features,params);assertTarget(params);
+      assertCpuJobOptions(features,params);assertTarget(params,true);
+      const already=catalog.list().entries.find(e=>e.available&&e.receipt.frozenSourceSha256===retained.source.receiptSha256);
+      // A catalog commit can precede the cleanup marker; only the identical
+      // authenticated policy target is evidence of a completed publication.
+      if(already){
+        assertRecoveredCpuPolicyTarget(already.receipt,retained.source.receipt.gameId,retained.source.receiptSha256,params.targetIntent);
+        storeFrozen({...retained,publishedStudy:already.receipt.manifestSha256});fail("CPU_FROZEN_ALREADY_PUBLISHED");
+      }
+      if(retained.publishedStudy)fail("CPU_FROZEN_ALREADY_PUBLISHED");
       void job({...params,action:"resume",recovery:retained}).catch(()=>console.warn("CPU source resume failed"));
       return state;
     }
@@ -620,7 +703,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       catalog.ensureWritable();
       const params = settings.parse(r);
       assertCpuJobOptions(features, params);
-      assertTarget(params);
+      assertTarget(params,true);
       if (params.threads > threadLimit)
         fail("线程数超过 CPU 引擎上限 " + threadLimit);
       void job({ ...params, action: r.action }).catch(() => {
@@ -672,6 +755,15 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         reading = false;
       }
     }
+    if(r.action==="export"){
+      if(active)fail("已有 CPU 作业在运行");
+      const host=policyHost;
+      if(!host)throw Error("POLICY_ARCHIVE_NOT_ENABLED");
+      return catalog.exportAuthenticated(studyDigest.parse(r.key),p=>{
+        if(!canAuthenticateManagedPolicyPublication(host,p.receipt))throw Error("POLICY_EXPORT_REQUIRED");
+        return authenticateManagedPolicyPublication(host,p.archive,p.receipt);
+      });
+    }
     return catalog.manage(r);
   }
   return {
@@ -697,8 +789,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       };
     },
     host,
+    ...({features} as {readonly features?:Readonly<CpuOptionalFeatures>}),
     solveSource: pin, // verified manifest and native CPU handshake above
-    lockSource: dist.files.some((f:{path:string})=>f.path==="solver/research_lock.py")?pin:undefined,
+    lockSource: legacyLockSource,
+    ...(policyLockSource?{policyLockSource}:{}),
     catalog,
     busy: () => active,
     acquire(dir: string) {

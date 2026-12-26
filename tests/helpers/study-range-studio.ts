@@ -60,6 +60,7 @@ export async function verifyStudyRangeStudio(page: Page) {
   await fromLine.click();
   await expect(fromLine).toHaveAttribute("aria-pressed", "true");
   await expect(builder).toBeVisible();
+  await expect(controls.save).toBeDisabled();
   await expect(
     builder.getByLabel("初始筹码", { exact: true }),
   ).toBeInViewport();
@@ -98,6 +99,7 @@ export async function verifyStudyRangeStudio(page: Page) {
   await expect(apply).toBeInViewport();
   await apply.click();
   await expect(edit).toBeFocused();
+  await expect(controls.save).toBeEnabled();
   await expect(edit).toHaveAttribute("aria-pressed", "true");
   await expect(
     players.getByRole("button", { name: /^OOP SB 范围/ }),

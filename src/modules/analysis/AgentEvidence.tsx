@@ -163,7 +163,7 @@ function Strategy({
       {complete && showEv && (
         <div className="rl-evidence-note" data-copy-evidence>
           {reportText(
-            "EV 下方为与最高行动 EV 的差值（原始精度，bb），不代表改策略后的均衡收益。",
+            "差额按未舍入的行动 EV 与最高值计算（bb）。仅凭微差不能判定打法有误，也不能推断改策略后的均衡收益。",
           )}{" "}
         </div>
       )}

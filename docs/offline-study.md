@@ -76,3 +76,35 @@ npm start
 运行 `node --import tsx --test tests/local/offline-study.test.ts`。
 该测试需要真实档案，缺少配置会失败。它打开普通产品服务，检查坏摘要、
 行动与发牌、五张牌双席范围、逐手动作收益、真实零值与空值、关闭和重开。
+
+### 发牌导航与跨牌面报告（chance-menu/1）
+
+普通工作台发牌选择及路径索引仅需要父节点的物理候选牌/条件发牌概率，
+不应为选择一张河牌重放全部 48 个子节点。Core JSONL `meta` 响应的
+`readerProtocol: "chance-menu/1"` 表示支持独立 `chance-menu` 请求；
+旧 reader 不宣告时继续走原有 `chance` 路径。此声明来自受信 reader，
+不是写入存档的格式升级，已保存的 Full / Standard / Compact / policy 档无需转换。
+返回值校验父局面、实体牌顺序、概率守恒以及不可达状态，仅适用于导航，不含 EV/EQ。
+显式 `report=chance` 保留原有完整跨牌面分析合同。
+
+A known conditional deal distribution is preserved even when a subnormal positive parent mass makes the absolute root reach round to zero. This is not an unreachable node: only unavailable conditional probability uses null. Do not infer probabilityStatus from absoluteReach for negotiated chance-menu/1.
+
+### 策略与已保存价值的独立读取（stored-values/1）
+
+有价值的 S2/S3 reader 仅在 meta 宣告 `valueReaderProtocol: "stored-values/1"`
+且已认证根返回 `stored-deferred` 时启用。普通定位、行动/发牌导航、矩阵及范围
+查询使用 `strategy-node` / `strategy-range`。这些读数不重放 EV/EQ bank，
+数值缺失表示尚未读取而非零；旧 reader 没有此能力时仍完整读取原 `node` / `range`。
+
+工作台先显示策略。可见节点摘要或 EV/EQ 视图按需发起 `values=1`，并使用独立、
+可取消的 reader 队列，避免阻塞下一个策略节点。已读指标的缓存绑定档案身份、
+物理路径、玩家和指标协议；切换节点会中止旧请求，响应身份必须匹配当前策略节点。
+显式研究调用、贡献/跨牌面报告仍读取真实存档数值。此路径不会重算或产生新解。
+只有策略的 policy 档仍使用独立 fixed-policy evaluation 合同，不可混同已保存价值读取。
+
+公开冻结 Full、Standard、Compact 的路由回归：
+`VALUED_QA_PROFILES`、`VALUED_QA_CORE`、`VALUED_QA_OLD_CORE` 和
+`VALUED_QA_PYTHON` 分别指向公开档案目录、新旧真实 reader 及 Python，
+执行 `node --import tsx --test tests/solver/stored-value-route.test.ts`。
+真实浏览器脚本另用 `node --import tsx tests/solver/stored-value-browser.mts /tmp/stored-value-ui`；
+须已构建前端并配备可启动的 Chromium，浏览器环境不可用时不算通过。

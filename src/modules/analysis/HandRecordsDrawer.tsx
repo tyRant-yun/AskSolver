@@ -3,6 +3,7 @@ import { useProductLocale } from "../../i18n/product-locale";
 import { useEffect, useState, useRef } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { gameCall } from "../play/client";
+import { downloadHandBackup } from "../play/hand-backup";
 import {
   emptyQuery,
   visibleHands,
@@ -44,6 +45,7 @@ export function HandRecordsDrawer({
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState("");
   const [error, setError] = useState("");
+  const [backupMessage, setBackupMessage] = useState("");
   const [reload, setReload] = useState(0);
   const ticket = useRef(0);
   const visible = visibleHands(hands, query);
@@ -112,15 +114,9 @@ export function HandRecordsDrawer({
   }, [open, position, street, markedOnly, reload]);
   async function exportHands() {
     try {
-      const backup = await gameCall("game_export");
-      const url = URL.createObjectURL(
-        new Blob([JSON.stringify(backup)], { type: "application/json" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = "asksolver-hands.json";
-      a.click();
-      URL.revokeObjectURL(url);
+      setBackupMessage("");
+      setError("");
+      setBackupMessage(await downloadHandBackup("asksolver-hands.json", locale));
     } catch (e) {
       setError(String(e));
     }
@@ -294,6 +290,7 @@ export function HandRecordsDrawer({
         <p>
           {studyText("navFiltersCheckTheLatest1000HandsAndReturnUpTo100SearchAndSortApplyToTheseResultsExportIncludesAllHands")}</p>
         <button onClick={() => void exportHands()}>{studyText("navExportHandHistory")}</button>
+        {backupMessage && <p role="status">{backupMessage}</p>}
         <a href="/play">{studyText("navGoToHUPractice")}</a>
       </details>
     </StudyDrawer>

@@ -1,13 +1,18 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, rmdirSync, rmSync, statfsSync } from "node:fs";
+import { existsSync, mkdirSync, rmdirSync, rmSync, statfsSync, lstatSync } from "node:fs";
 import { freemem } from "node:os";
 import { join, resolve } from "node:path";
 import { z } from "zod";
-import type { LockPlan } from "../../contracts/research.ts";
-import type { SolvePlan } from "../../contracts/research-solve.ts";
+import { lockPlan,type LockPlan } from "../../contracts/research.ts";
+import { policySolvePlan, type SolvePlan } from "../../contracts/research-solve.ts";
+import { frozenPolicySource, storageTargetIntent, storageTargetWitness, storageVerification, storageValueCoverage, storageTargetExpectation } from "../../contracts/solver/storage-target.ts";
+import { frozenSourceDigest, verifyStorageTargetBinding } from "../engines/storage-target-binding.ts";
+import compactWorker from "../../contracts/solver/compact-worker.json";
+import { requirePolicySolve, policySolveStreet, newNodeLockUnavailable } from "./policy-solve.ts";
 import { studyDigest } from "../../contracts/solver/offline-study.ts";
-import { cap, M } from "../analysis/managed-studies.ts";
+import { cap, M,archivePublicationIdentity } from "../analysis/managed-studies.ts";
+import { PolicyArchiveReader,policyArchiveLayout } from "../engines/policy-archive-reader.ts";
 import { StudyS1 } from "../engines/study-s1.ts";
 import { studyMeta, studyNode } from "../../contracts/solver/offline-study.ts";
 import { researchJobs, type Submit } from "../jobs/research.ts";
@@ -26,6 +31,13 @@ const cpuCost = z.object({
   blocked: z.array(z.string().regex(/^[\w ,.-]+$/)),
   activeThreads: size,
   startStreet: z.union([size, z.string().regex(/^\w+$/)]),
+  targetIntent:storageTargetIntent,
+  targetExpectation:z.strictObject({
+    mode:z.literal("compact"),
+    layout:z.literal("policy-lossless-1"),
+    strategyEncoding:z.literal("raw-average-fp32"),
+    valueCoverage:z.literal("strategy-reach-only/fixed-policy-lazy"),
+  }),
 });
 // Both fresh and recovered responses use the same allowlist. The catalog also
 // stores local publication metadata that does not belong in a tool response.
@@ -55,6 +67,16 @@ const cpuReceipt = z.object({
   targetCbb: z.number().nonnegative(),
   audited: z.boolean(),
   maxRootErrorCbb: z.number().nullish(),
+  analysisProfile:z.literal("fixed-policy-lazy/1").optional(),
+  targetIntent:storageTargetIntent.optional(),
+  targetWitness:storageTargetWitness.optional(),
+  frozenSource:frozenPolicySource.optional(),
+  frozenSourceSha256:studyDigest.optional(),
+  physicalPolicySha256:studyDigest.optional(),
+  logicalPolicyBytesConsumed:size.positive().optional(),
+  recoverySha256:studyDigest.optional(),
+  storageVerification:storageVerification.optional(),
+  valueCoverage:storageValueCoverage.optional(),
 });
 
 function threshold(plan: SolvePlan) {
@@ -66,7 +88,7 @@ function threshold(plan: SolvePlan) {
 }
 
 function solveInput(plan: SolvePlan, frame: string) {
-  const { name, mode, bits, threads, rounds, audit, maxSeconds } = plan;
+  const { name, mode, bits, threads, rounds, audit, maxSeconds, targetIntent } = policySolvePlan.parse(plan);
   return {
     name,
     mode,
@@ -74,6 +96,7 @@ function solveInput(plan: SolvePlan, frame: string) {
     threads,
     rounds,
     audit,
+    targetIntent,
     frame,
     ms: maxSeconds * 1000,
     target: threshold(plan).targetCbb,
@@ -83,8 +106,31 @@ function solveInput(plan: SolvePlan, frame: string) {
 function verifySolve(raw: unknown, plan: SolvePlan, recovering = false) {
   const receipt = cpuReceipt.parse(raw);
   const target = threshold(plan);
+  const fresh=policySolvePlan.safeParse(plan);
+  if(fresh.success) {
+    const source=receipt.frozenSource, witness=receipt.targetWitness, intent=fresh.data.targetIntent;
+    if(!source||!witness||!receipt.targetIntent||
+       hash(receipt.targetIntent)!==hash(intent)||
+       receipt.analysisProfile!=="fixed-policy-lazy/1"||
+       receipt.strategyEncoding!=="raw-average-fp32"||
+       !receipt.recoverySha256||!receipt.logicalPolicyBytesConsumed||
+       source.backend!=="cpu"||source.gameId!==receipt.gameId||
+       source.publicNodes!==receipt.nodes||source.rounds!==receipt.rounds||
+       (!recovering&&source.sourceCommit!==compactWorker.sourceCommit)||
+       receipt.frozenSourceSha256!==frozenSourceDigest(source)||
+       receipt.physicalPolicySha256!==witness.physicalPolicySha256)
+      throw Error("Policy archive publication proof mismatch");
+    const actual=verifyStorageTargetBinding(intent,source,witness,policySolveStreet(plan),receipt.logicalPolicyBytesConsumed);
+    if(receipt.valueCoverage!==actual.valueCoverage||hash(receipt.storageVerification)!==hash(actual.verification))
+      throw Error("Policy archive value coverage or verification mismatch");
+  } else {
+    // Previous published valued jobs remain readable. No fresh execution may
+    // use this branch or treat an invalid policy intent as a legacy job.
+    if(!recovering||plan.targetIntent!==undefined||receipt.targetIntent!==undefined||receipt.analysisProfile!==undefined)
+      throw Error("Unsupported historical solve result");
+  }
   const legacy =
-    recovering &&
+    recovering && !fresh.success &&
     receipt.targetCbb !== target.targetCbb &&
     receipt.targetCbb === Math.round(plan.targetPctPot * plan.potBb);
   if (
@@ -113,6 +159,51 @@ function verifySolve(raw: unknown, plan: SolvePlan, recovering = false) {
   return { ...receipt, ...target };
 }
 
+const policyScript="import sys;sys.path.insert(0,sys.argv.pop(1));from study.policy_lock_cli import main;raise SystemExit(main())";
+const previewEvidence=z.object({
+  referenceStudyId:studyDigest,referenceRoot:lockPlan.shape.root,referencePath:lockPlan.shape.path,
+  referencePolicy:z.literal("exact"),referenceEncoding:z.literal("raw-average-fp32"),
+  referencePolicySha256:studyDigest,reportSha256:studyDigest,gameId:studyDigest,
+  mode:lockPlan.shape.mode,rootBoard:z.array(z.string()).length(5),board:z.array(z.string()).length(5),
+  actor:z.union([z.literal(0),z.literal(1)]),actions:z.array(z.string()).min(2),
+  path:lockPlan.shape.path,rounds:size.positive(),
+}).passthrough();
+const windowReceipt=previewEvidence.extend({
+  layout:z.literal("policy-explicit-river-window/1"),analysisProfile:z.literal("fixed-policy-lazy/1"),
+  strategyEncoding:z.literal("normalized-policy-fp64/1"),metricsState:z.literal("not-materialized"),
+  targetIntent:z.literal("complete-strategy-only"),archiveByteVerified:z.literal(true),
+  manifestSha256:studyDigest,logicalPolicySha256:studyDigest,archiveBytes:size.positive(),nodes:size.positive(),
+  quality:z.object({mode:lockPlan.shape.mode,rounds:size.positive(),algorithm:z.string(),
+    restricted:z.object({halfNashConvPctPot:z.number().min(-1e-8)}).passthrough(),
+    unlocked:z.object({halfNashConvPctPot:z.number().min(-1e-8)}).passthrough(),
+    targets:z.array(z.unknown()),responseComparison:z.unknown().optional()}).passthrough(),
+}).passthrough();
+function checkReference(raw:unknown,plan:LockPlan){
+  const p=previewEvidence.parse(raw);
+  if(p.referenceStudyId!==plan.studyId||hash(p.referenceRoot)!==hash(plan.root)||hash(p.referencePath)!==hash(plan.path)||
+    hash(p.path)!==hash(plan.path.slice(plan.root.length))||p.mode!==plan.mode||
+    p.rounds!==(plan.mode==="response"?1:plan.rounds)||hash(p.rootBoard)!==hash(p.board))throw Error("Policy lock source identity mismatch");
+  return p;
+}
+function referenceBinding(raw:unknown,plan:LockPlan){const p=checkReference(raw,plan);
+  return {gameId:p.gameId,policySha256:p.referencePolicySha256,reportSha256:p.reportSha256};
+}
+function routePolicy(cpu:Cpu,plan:LockPlan){
+  const entry=cpu.find(plan.studyId);
+  if(!entry)throw problem("REFERENCE_REQUIRED","无法找到参考档");
+  if(entry.analysisProfile!=="fixed-policy-lazy/1"){
+    throw problem("LOCK_UNAVAILABLE","当前生产版本只支持已验证的完整策略档锁定，旧值档写入已退役");
+  }
+  if(!cpu.policyLockSource||!cpu.host.policyHost?.policyWindow)
+    throw problem("LOCK_UNAVAILABLE","当前 CPU 模块不支持完整策略档锁定");
+  if(plan.referencePolicy||policyArchiveLayout(entry.archive,plan.studyId)!=="policy-lossless-1")
+    throw problem("LOCK_UNAVAILABLE","仅支持原生完整策略档精确引用；派生锁定档暂不可再次锁定");
+  const source=cpu.catalog.list().entries.find(r=>r.receipt.manifestSha256===plan.studyId&&r.available&&!r.trash);
+  if(!source||source.receipt.board.length+plan.root.filter(x=>typeof x==="string").length!==5||
+    plan.path.slice(plan.root.length).some(x=>typeof x==="string"))
+    throw problem("LOCK_UNAVAILABLE","完整策略档目前仅支持河牌窗口");
+  return true;
+}
 const script = `
 import sys,json
 from pathlib import Path
@@ -140,7 +231,7 @@ function worker(
   output?: string,
 ) {
   const entry = cpu.find(plan.studyId);
-  if(entry?.analysisProfile==="fixed-policy-lazy/1")throw problem("LOCK_UNAVAILABLE","Policy archive Node Lock is not supported yet.");
+  const policy=routePolicy(cpu,plan);
   const sourceNodes = cpu.catalog
     .list()
     .entries.find(
@@ -153,23 +244,24 @@ function worker(
     sourceNodes <= 0
   )
     throw problem("RESOURCE_LIMIT", "缺少有效的参考研究节点预算");
-  if (!entry || !cpu.lockSource)
+  if (!entry || !(policy?cpu.policyLockSource:cpu.lockSource))
     throw problem(
       "REFERENCE_REQUIRED",
       "需要已登记的精确研究档和支持锁定的 CPU 模块",
     );
+  const stamp=archivePublicationIdentity(entry.archive);
+  const host=policy?cpu.host.policyHost!:cpu.host;
   return new Promise<Record<string, unknown>>((accept, reject) => {
     const child = spawn(
-      cpu.host.python,
+      host.python,
       [
         "-I",
         "-B",
         "-c",
-        script,
-        cpu.host.evaluationRoot,
+        policy?policyScript:script,
+        host.evaluationRoot,
         entry.archive,
-        String(memoryBytes),
-        String(sourceNodes),
+        ...(policy?[plan.studyId,"--memory-bytes",String(memoryBytes),"--source-nodes",String(sourceNodes)]:[String(memoryBytes),String(sourceNodes)]),
       ],
       {
         windowsHide: true,
@@ -197,7 +289,6 @@ function worker(
       clearTimeout(timer);
       signal.removeEventListener("abort", stop);
       try {
-        if (code !== 0) throw Error();
         const reply = JSON.parse(raw);
         if (reply.error)
           return reject(
@@ -205,11 +296,13 @@ function worker(
               reply.code === "RESOURCE_LIMIT"
                 ? "RESOURCE_LIMIT"
                 : "LOCK_INVALID",
-              reply.error,
+              policy ? (reply.code==="RESOURCE_LIMIT"?"河牌锁定窗口超过资源预算":"参考策略、锁定输入或约束窗口未通过核对") : reply.error,
             ),
           );
-        if (!reply.result || reply.result.referenceStudyId !== plan.studyId)
+        if (code !== 0 || !reply.result || reply.result.referenceStudyId !== plan.studyId ||
+          hash(archivePublicationIdentity(entry.archive))!==hash(stamp))
           throw Error();
+        if(policy)checkReference(reply.result,plan);
         accept(reply.result);
       } catch {
         reject(
@@ -237,19 +330,20 @@ export function lockService(
     { previewId: string; digest: string; expires: number }
   >();
   let previewing: AbortController | undefined;
-  const identity = (plan: Submit["plan"], frame?: string) =>
+  const identity = (plan: Submit["plan"], frame?: string,evidence?:ReturnType<typeof referenceBinding>) =>
     hash({
       plan,
-      source: "kind" in plan ? cpu.solveSource : cpu.lockSource,
-      ...("kind" in plan ? { qualityTarget: "fractional-cbb/1" } : {}),
+      source: "kind" in plan ? cpu.solveSource : evidence?cpu.policyLockSource:cpu.lockSource,
+      ...(evidence?{policyWindow:"policy-explicit-river-window/1",evidence}:{}),
+      ...("kind" in plan ? { qualityTarget: "fractional-cbb/1", newStorage:"complete-strategy-only/1" } : {}),
       frame,
     });
   function issue<P extends Submit["plan"]>(
     plan: P,
     frame?: string,
-    blocked = false,
+    blocked = false, evidence?:ReturnType<typeof referenceBinding>,
   ) {
-    const previewId = identity(plan, frame);
+    const previewId = identity(plan, frame,evidence);
     const intentId = randomUUID();
     if (!blocked) {
       for (const [id, item] of issued)
@@ -268,10 +362,12 @@ export function lockService(
     if ("kind" in plan) {
       if (!cpu.solveSource)
         throw problem("SOLVE_UNAVAILABLE", "CPU 求解器尚未就绪");
+      requirePolicySolve(cpu,plan);
       return;
     }
-    if (!cpu.lockSource)
-      throw problem("LOCK_UNAVAILABLE", "当前 CPU 模块未包含锁定求解器");
+    // Production constraints may write the new complete policy window only.
+    if(!cpu.policyLockSource||!cpu.host?.policyHost?.policyWindow)
+      throw problem("LOCK_UNAVAILABLE",newNodeLockUnavailable);
   }
   function guardMemory(required = 258 * M) {
     const free = available();
@@ -314,7 +410,7 @@ export function lockService(
         )
       )
         throw problem("RESOURCE_LIMIT", "研究库预算或磁盘空间不足");
-      return { ...result, ...issue(plan) };
+      return { ...result, ...issue(plan,undefined,false,routePolicy(cpu,plan)?referenceBinding(result,plan):undefined) };
     } finally {
       previewing = undefined;
       release();
@@ -339,6 +435,10 @@ export function lockService(
           "WORKER_ERROR",
           "CPU 预检失败，请检查范围、行动树和计算资源",
         );
+      const expected=policySolvePlan.parse(plan).targetIntent;
+      if(parsed.data.startStreet!==policySolveStreet(plan)||hash(parsed.data.targetIntent)!==hash(expected)||
+        hash(parsed.data.targetExpectation)!==hash(storageTargetExpectation(expected.profile,"cpu",policySolveStreet(plan))))
+        throw problem("WORKER_ERROR","CPU preflight did not authenticate the requested policy target.");
       const cost = { ...parsed.data, ...threshold(plan) };
       return { ...issue(plan, frame, cost.blocked.length > 0), summary, cost };
     } finally {
@@ -380,10 +480,12 @@ export function lockService(
         throw Error("基础求解档案摘要不匹配");
       return { studyId: event.key, receipt };
     }
-    if (input.previewId !== identity(plan))
+    const policy=routePolicy(cpu,plan);
+    if (!policy&&input.previewId !== identity(plan))
       throw problem("STALE_PREVIEW", "求解器已更新，请重新预览");
     const source = cpu.find(plan.studyId);
     if (!source) throw problem("REFERENCE_REQUIRED", "无法找到参考档");
+    const sourceStamp=policy?archivePublicationIdentity(source.archive):undefined;
     const dir = join(home, jobId);
     // Another desktop solver may own the publisher even when the lock queue is empty.
     if (cpu.busy() || previewing)
@@ -395,7 +497,63 @@ export function lockService(
       const result = await worker(cpu, plan, signal, guardMemory(), temp);
       const cost = windowCost.parse(result.cost);
       guardMemory(cost.estimatedBytes + cost.estimatedReaderBytes);
+      signal.throwIfAborted();
       const studyId = studyDigest.parse(result.manifestSha256);
+      const publicationIdentity=archivePublicationIdentity(temp);
+      let normalizedResult:Record<string,unknown>=result;
+      if(policy){
+        const r=windowReceipt.parse(result);
+        if(input.previewId!==identity(plan,undefined,referenceBinding(r,plan)))
+          throw problem("STALE_PREVIEW","参考策略或约束预览已变化，请重新预览");
+        const reader=await PolicyArchiveReader.open(cpu.host.policyHost!,{archive:temp,manifestSha256:studyId,label:"Node Lock"},120_000);
+        try{
+          const meta=reader.meta;
+          const original=await PolicyArchiveReader.open(cpu.host.policyHost!,{archive:source.archive,manifestSha256:plan.studyId,label:source.label});
+          try{
+            if(original.meta.sourceKind==="locked-river-window/1"||
+              original.meta.provenance.policySha256!==r.referencePolicySha256)
+              throw Error("Original strategy evidence mismatch");
+            if(meta.sourceKind==="locked-river-window/1"&&
+              (meta.provenance.referenceGameId!==original.meta.gameId||meta.provenance.referenceContextId!==original.meta.contextId))
+              throw Error("Original game/context evidence mismatch");
+          }finally{await original.close();}
+          if(meta.sourceKind!=="locked-river-window/1")throw Error("Invalid derived policy window");
+          const p=meta.provenance, root=await reader.node([]), target=await reader.node(plan.path.slice(plan.root.length));
+          if(!meta.nodeLock||meta.mode!==plan.mode||p.referenceStudyId!==plan.studyId||
+            hash(p.referenceRoot)!==hash(plan.root)||hash(p.referencePath)!==hash(plan.path)||
+            p.referencePolicySha256!==r.referencePolicySha256||p.referenceReportSha256!==r.reportSha256||
+            p.policySha256!==r.logicalPolicySha256||p.nodes!==r.nodes||meta.gameId!==r.gameId||
+            root.gameId!==r.gameId||target.actor!==r.actor||hash(target.actions)!==hash(r.actions)||
+            r.quality.mode!==plan.mode||r.quality.rounds!==r.rounds||r.archiveBytes!==lstatSync(temp).size||
+            !Number.isSafeInteger(meta.game.potBb*100)&&Math.abs(Math.round(meta.game.potBb*100)-meta.game.potBb*100)>1e-7)
+            throw Error("Derived policy receipt identity mismatch");
+          // Exact origin metadata and source constraint certificate are checked
+          // by the native window reader's full byte verification.
+          await reader.verify();
+          signal.throwIfAborted();
+          if(plan.rule.kind==="manual"){
+            const report=await reader.range(plan.path.slice(plan.root.length),r.actor);
+            for(const [combo,row] of Object.entries(plan.rule.rows)){
+              const found=report.rows.find(x=>x.combo===combo);
+              if(!found||!found.strategy)throw Error("Derived lock row missing");
+              for(const [action,value] of Object.entries(row)){
+                const i=target.actions.indexOf(action);
+                if(i<0||Math.abs(found.strategy[i]-value)>1e-10)throw Error("Derived lock row drift");
+              }
+            }
+          }else{
+            const action=plan.rule.action;
+            if(typeof r.target!=="number"||!meta.nodeLock.targets.some(t=>t.action===action&&hash(t.path)===hash(plan.path.slice(plan.root.length))&&
+              Math.abs(t.target-(r.target as number))<=1e-10))throw Error("Derived lock target missing");
+          }
+          if(hash(meta.nodeLock.targets)!==hash((r.quality.targets as unknown[]).map(x=>studyMeta.shape.nodeLock.unwrap().shape.targets.element.parse(x)))||
+             meta.nodeLock.restricted.halfNashConvPctPot!==Math.max(0,r.quality.restricted.halfNashConvPctPot)||
+             meta.nodeLock.unlocked.halfNashConvPctPot!==Math.max(0,r.quality.unlocked.halfNashConvPctPot))
+            throw Error("Derived policy quality mismatch");
+          normalizedResult={...r,quality:{solution:r.quality},board:meta.game.board,pot:Math.round(meta.game.potBb*100),
+            constraintSha256:p.constraintSha256,referenceGameId:p.referenceGameId,referenceContextId:p.referenceContextId,sourceKind:meta.sourceKind};
+        }finally{await reader.close();}
+      }else{
       const reader = new StudyS1({
         archive: temp,
         manifestSha256: studyId,
@@ -418,13 +576,15 @@ export function lockService(
       } finally {
         await reader.close();
       }
+      }
       check(plan);
       signal.throwIfAborted();
       if (!cpu.find(plan.studyId)) throw Error("参考研究已移除");
+      if(sourceStamp&&hash(archivePublicationIdentity(source.archive))!==hash(sourceStamp))throw Error("参考策略已变化，未登记锁定结果");
       const receipt = {
-        ...result,
+        ...normalizedResult,
         studyId,
-        mode: "s1",
+        mode: policy?"compact":"s1",
         lockMode: plan.mode,
         source: "Node Lock",
         jobId,
@@ -443,6 +603,7 @@ export function lockService(
         jobId,
         receipt,
         ("锁定 · " + label + " · " + source.label).slice(0, 100),
+        publicationIdentity,
       );
       return receipt;
     } finally {
@@ -459,7 +620,8 @@ export function lockService(
       // Native process and filesystem failures can contain private workspace paths.
       if (
         err instanceof Error &&
-        /^[\u4e00-\u9fff]/.test(err.message) &&
+        (/^[\u4e00-\u9fff]/.test(err.message) ||
+          ["POLICY_STORAGE_REQUIRED","SOLVE_UNAVAILABLE","LOCK_UNAVAILABLE"].includes(String((err as {code?:unknown}).code))) &&
         !/[\\/]/.test(err.message)
       )
         throw err;

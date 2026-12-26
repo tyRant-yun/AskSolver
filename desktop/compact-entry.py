@@ -47,7 +47,16 @@ SAVE_TIMINGS = (
     "encoder_workers", "bank_groups_started", "bank_groups_completed", "failed_task_count",
     "maximum_pending_banks", "planned_encoder_workers", "memory_fallback",
     "admission_room_bytes", "admission_disk_bytes",
+    "source_logical_bank_bytes", "dense_evaluation_bytes", "owned_policy_banks",
+    "policy_copy_bytes", "policy_copy_wall_s", "archive_packet_bytes",
 )
+
+
+# New writer counters are exact nonnegative integers, not measured disk traffic.
+SAVE_INTEGER_COUNTERS = frozenset({
+    "source_logical_bank_bytes", "dense_evaluation_bytes", "owned_policy_banks",
+    "policy_copy_bytes", "archive_packet_bytes",
+})
 
 
 def timing_data(fields, keys=NATIVE_TIMINGS):
@@ -58,6 +67,9 @@ def timing_data(fields, keys=NATIVE_TIMINGS):
         if key in fields and type(fields[key]) in (int, float, str):
             try:
                 value = float(fields[key])
+                if key in SAVE_INTEGER_COUNTERS and not (math.isfinite(value) and
+                        value.is_integer() and 0 <= value <= 2**53 - 1):
+                    continue
                 if math.isfinite(value) and value >= 0:
                     result[key] = f"{value:.6f}"
             except (TypeError, ValueError, OverflowError):

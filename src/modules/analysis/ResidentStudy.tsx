@@ -16,7 +16,7 @@ import { NodeAvailability } from "./NodeAvailability";
 import { ResearchLock } from "./constraints/ResearchLock";
 import { residentResearchFocus } from "./resident-research-focus";
 import { actionLabel } from "./action-label";
-import { postflopActionLineReach } from "./postflop-line-reach";
+import { postflopActionLineReachDetail } from "./postflop-line-reach";
 import { ArchiveDeals } from "./archive-deals";
 import { lazy, Suspense } from "react";
 const ResidentFlops = lazy(() =>
@@ -174,7 +174,7 @@ export function ResidentStudy({
   const lineReach = useMemo(
     () =>
       p?.kind === "decision" && p.root
-        ? postflopActionLineReach(
+        ? postflopActionLineReachDetail(
             [p.root[0], p.root[1]],
             p.board.slice(0, 3),
             p.rows[player],

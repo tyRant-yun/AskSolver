@@ -1,3 +1,4 @@
+import { postflopLineReachFromInputs } from "./postflop-line-reach";
 import { useProductLocale } from "../../i18n/product-locale";
 import { call as studyCall } from "./compact-api";
 import { CompactChanceReport } from "./CompactReports";
@@ -19,6 +20,7 @@ import type {
 import { ArchiveSource } from "./archive-source";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
+import { useRootPolicyEvaluation } from "./policy-evaluation-client";
 import {
   matchesPresentation, loadedHarnessIdentity,
   usePresentationResult,
@@ -132,20 +134,22 @@ export function OfflineTurnWorkbenchSource({
     player,
     refresh,
     metric === "equity" || (metric==="strategy"&&strategyOverlay==="equity"),
-    metric==="ev"||metric==="equity"||(metric==="strategy"&&strategyOverlay!==null),
+    presentation?.panel==="ev"||metric==="ev"||(metric==="strategy"&&strategyOverlay==="ev"),
+    !presentation||presentation?.proofTarget?.identity.valueAvailability!=="stored-deferred",
+    !presentation||presentation?.proofTarget?.identity.valueAvailability!=="deferred",
   );
   const { view, rows, ranges, rangeError, requestRanges, loadLineReach } = state;
+  const rootEvaluation=useRootPolicyEvaluation(study,view,!presentation);
   const target =
     presentation && matchesPresentation(view, presentation)
       ? {...presentation, ...(presentation.proofTarget?{loadedIdentity:loadedHarnessIdentity(view)}:{})}
       : undefined;
+  const awaitingRequestedValues=presentation?.proofTarget?.identity.valueAvailability==="fixed-policy-ready"||presentation?.proofTarget?.identity.valueAvailability==="archived-ready"||presentation?.panel==="ev";
+  const presentationPending=state.loading||!!awaitingRequestedValues&&state.metricLoading;
   useLayoutEffect(()=>{
-    if(presentation?.proofTarget&&(state.loading||!target))presentation.invalidateProof?.();
-  },[presentation?.invalidateProof,presentation?.proofTarget,state.loading,!!target]);
-  usePresentationResult(
-    presentation,
-    state.loading || target ? undefined : false,
-  );
+    if(presentation?.proofTarget&&(presentationPending||!target))presentation.invalidateProof?.();
+  },[presentation?.invalidateProof,presentation?.proofTarget,presentationPending,!!target]);
+  usePresentationResult(presentation,presentationPending||target?undefined:false);
   const riverSolve = useLocalRiver(view, study, profile);
   const batch = useRiverCardBatch(view, state.loading, study, profile);
   const singleResult = riverSolve.current?.value;
@@ -299,26 +303,9 @@ export function OfflineTurnWorkbenchSource({
   const river = view?.kind === "river";
   const terminal = view?.terminalEvBb;
   const prior = view?.actionHistory?.priorAction;
-  const lineReach = useMemo(() => {
-    if (!view?.lineReachInputs) return undefined;
-    const result = new Map<
-      string,
-      { denominator: number; numerator: number }
-    >();
-    for (const entry of view.lineReachInputs) {
-      const hand = comboHand(entry.combo);
-      const sums = result.get(hand) ?? { denominator: 0, numerator: 0 };
-      sums.denominator += entry.denominator;
-      sums.numerator += entry.numerator;
-      result.set(hand, sums);
-    }
-    return Object.fromEntries(
-      [...result].map(([hand, r]) => [
-        hand,
-        r.denominator > 0 ? Math.min(1, r.numerator / r.denominator) : null,
-      ]),
-    );
-  }, [view]);
+  const lineReach = useMemo(() => view?.lineReachInputs
+    ? postflopLineReachFromInputs(view.lineReachInputs)
+    : undefined, [view]);
   const details = localResult
     ? "EV 从河牌开始计算，单位 bb。仅适用于这个分支的到达范围与原树菜单。"
     : river && Array.isArray(view.reachCombos)
@@ -502,6 +489,7 @@ export function OfflineTurnWorkbenchSource({
           equityLoading={state.equityLoading}
           equityError={state.equityError}
           metricLoading={state.metricLoading} metricError={state.metricError} requestValues={state.requestValues}
+          currentPolicyMetrics={state.currentPolicyMetrics} requestPolicyEquity={state.requestPolicyEquity} rootEvaluation={rootEvaluation}
           retry={() => setRefresh((n) => n + 1)}
           reset={() => {
             setPathKey("");
@@ -614,6 +602,7 @@ export function OfflineTurnWorkbenchSource({
                       ? view.study.evBb
                       : undefined,
                   identity,
+                  policyMetrics: localResult ? undefined : state.currentPolicyMetrics,
                   notice:
                     view?.nonterminalEv === "ARCHIVED"
                       ? view.study.scope === "complete-tree"

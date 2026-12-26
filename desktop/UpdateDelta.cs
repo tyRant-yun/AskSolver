@@ -73,7 +73,7 @@ internal static class UpdateStage {
         try {
             using(var zip=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)) {
                 if(delta==null) {
-                    fetch("Riverline-win-x64.zip",zip,target.Bytes);
+                    fetch("AskSolver-policy-win-x64.zip",zip,target.Bytes);
                     target.Authenticate(zip);
                 } else {
                     var path=delta.Source(state);
@@ -81,7 +81,7 @@ internal static class UpdateStage {
                     UpdateStore.Local(path);
                     using(var source=File.OpenRead(path))
                     using(var diff=new FileStream(patch,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None)) {
-                        fetch("Riverline-win-x64.delta",diff,delta.Patch.Bytes);
+                        fetch("AskSolver-policy-win-x64.delta",diff,delta.Patch.Bytes);
                         delta.Rebuild(target,source,diff,zip);
                     }
                 }

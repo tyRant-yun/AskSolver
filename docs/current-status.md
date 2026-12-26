@@ -1,5 +1,11 @@
 # 当前能力与版本
 
+## v0.3.9 发布范围
+
+[Windows 新通道](../desktop/policy-first-release.md) 使用独立工作区。CPU 翻牌、转牌和河牌起算，以及 GPU 翻牌 DCFR 路径直接保存策略。打开后按所选节点读取 EV 与权益，尚未取得的数值不视作零。研究能重开与求解是否收敛分别判断。默认质量目标是根底池的 0.1%，局部行动 EV 的微差不能单独证明决策错误。
+
+实际可下载版本以[发行页](https://github.com/tyRant-yun/AskSolver/releases)为准。Go 宿主和三街 Node Lock 研究原型不在本版中。
+
 [跨层能力与可恢复研究台账](capability-delivery-ledger.md)
 
 [当前公开发行](https://github.com/tyRant-yun/AskSolver/releases/latest) · [研究使用手册](user/README.md) · [源码定位](source-map.md)
@@ -17,6 +23,8 @@
 | 内嵌源码快照与 Bot pin | [组件锁](../components.lock.json) · [构建命令](../package.json) | 包括旧模板所用的引擎快照和 Bot；不代表桌面原生 worker 或本机正在运行的版本 |
 | 当前产品源码或本机实际运行 | 产品 `origin/main`（源码）, [工作台与发行识别](workbench-baseline.md), 实际求解器握手/构建清单/运行回执 | 先确认具体构建或运行目标。仅知道合同 pin 或 Core/Bot HEAD 不足以证明本机实际使用；没有回执就记录未核实 |
 | 官网演示 | [案例来源与参数](../site/media/case.json) | 画面取自 `7007e10`，用于教学，不能用来确认当前版本按钮或菜单 |
+
+**下一版本存储策略（已决策，未发布）**：所有新 CPU/GPU 求解仅保存完整策略，自动按需 EV/EQ；取消现行旧 Full / Standard / Compact / RLP 新写入口，无兼容写 fallback。已有档案不主动删除，保留其原义或明确拒绝未知格式。实际旧版能力仍如上表，只有生产入口、真实 staged producer、重开及宽树门禁验证后才更新发行能力。[决策](design/solver-storage-decision-2026-12-25.md) · [入口退役审计](design/strategy-writer-retirement.md) · [现场复盘](postmortems/2026-12-25-valued-writer-retirement.md)。
 
 Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，不手工同步到这个表。按[原生升级说明](desktop-solver-upgrades.md)核对合同、构建记录和运行回执。历史版本从其发行 tag 下读取同名合同。
 
@@ -54,3 +62,14 @@ Compact 和 Resident 的当前源码 pin 分别从自己的 JSON 合同读取，
 ### 求解器与档案
 
 正式 v0.3.7 的 CPU、共享 Study 与主线 GPU 使用已合并的 Core PR #51 固定提交 `de712efa690186c597960b72b5c96f7409a2d048`。v0.3.8 存储源码 pin 为 `d3d7830221c168f8500e548cf7599d80393da78f`，共享 Study 源摘要 `f9263d14fe47132c3e6fb8551451b9e4c578daacd869071cf6c2d75b1df89cce`（107 个跟踪源文件）。此 pin 修复了 CPU valued Full/Standard/Compact 归档来源哈希未写入 manifest 的问题，来源绑定必须在原子发布前通过；实际旧候选的 Windows Full 失败记录仍有效，修复候选须重新验收。传统兼容 Worker 仍按组件锁独立绑定。候选的 direct storage 能力必须经过真实 stage 的已认证 CPU/GPU producer probe、exact manifest 和运行校验后才能出现；不能从源码存在或旧 directFull 标志推断。v0.3.8 的工作台在已认证 producer 支持时，GPU Full/Standard/Compact 默认直接生成所选档，不先写 RLP；不支持时须明确选择旧版兼容路径或 RLP。CPU 已认证 8/16 位训练表默认原生宽度无损冻结，32 位或用户取消时使用原始 FP32 临时策略。普通新保存不默认增加独立全树 FP64/BR 审计；策略优先档明确延迟值，旧档和显式 RLP 语义不迁移。本轮仍未证明新的宽树训练性能或 Windows native-GPU/CPU 六路径全量实机验收；一般交付仍遵守 [原生求解器更新说明](desktop-solver-upgrades.md) 的统一真实交付门，上述一次性发行例外不变更通用门禁。
+### Next source candidate — storage performance (not released)
+
+Core PR #53 merged at `1341c936a808b13ddab8c2ec10dd60142955f555`, tree `d71aaff57a712a4ba937fef5f611b8a2e8ff8857`. The next Product source pin binds CPU and resident/shared Study to that exact commit; Study SHA-256 is `ad6594ac2d92164668d34f3cbbc635eaaa080424ad85b8f88ad4a97537bb8174` (111 tracked files). This supersedes the 0.3.8 source pin only for future builds. CPU flop fresh defaults to policy-first when the staged capability proves it; other modes remain available, EV/EQ is evaluated on explicit UI demand, and old valued archives keep their format. A new signed distributable, hardware GPU storage gate and full lifecycle are not implied.
+
+
+### Lightweight chance-navigation follow-up (unreleased source)
+Core PR #54 merged at 6ae58a2194522b48e9a3520bed7b927476239011, tree 89b361015b67e8593c1b1aa0f26ef05bcbf93f91. The CPU, resident and shared Study pins now select that exact commit; source SHA-256 bca0f1c3d902d46845c108f5a8e0d4205e8c2649f5c1200f95181b0625b0b3df covers 112 tracked source files. This extends the #53 performance candidate, not the historical 0.3.8 release. The chance-menu/1 reader protocol provides legal ordered cards and exact probabilities from parent reach without reading child strategy/EV/EQ; legacy readers negotiate the full-report fallback. Explicit chance reports continue to provide complete EV/EQ/strategy evidence. Source and host-only capability validation are not real GPU or signed lifecycle acceptance.
+
+### Unreleased policy-only cutover candidate
+
+The new creation policy and capability gates are specified in [policy-production-cutover.md](policy-production-cutover.md). The previous release remains historical; this candidate must not be described as shipped. Node Lock reference support, measured installed hardware paths, agent integration and publication gates remain prerequisites.

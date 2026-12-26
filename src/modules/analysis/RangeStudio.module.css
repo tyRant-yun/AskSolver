@@ -89,7 +89,7 @@
   --study-text: inherit;
   --study-muted: inherit;
   min-width: 0;
-  height: max(525px, calc(100cqh - 60px));
+  height: max(455px, calc(100cqh - 60px));
   background: var(--study-panel);
   color-scheme: inherit;
 }
@@ -103,7 +103,28 @@
   min-width: 0;
 }
 .embedded .studio {
-  grid-template-rows: max-content minmax(412px, 1fr) max-content;
+  /* Keep the line actions above the study footer on short workspaces. */
+  grid-template-rows: max-content minmax(335px, 1fr) max-content;
+}
+.embedded .title label {
+  display: flex;
+  align-items: center;
+  margin: 0;
+}
+.embedded .title label input {
+  margin: 0;
+}
+@media (max-height: 820px) {
+  .embedded .title {
+    padding-block: 3px;
+    margin-bottom: 2px;
+  }
+  .embedded .status {
+    padding-block: 3px;
+  }
+  .embedded .footer .primary {
+    padding-block: 8px;
+  }
 }
 .embedded .top label {
   display: flex;

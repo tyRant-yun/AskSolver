@@ -68,3 +68,12 @@ if($ResidentSolverSource){
 }
 node desktop/build-cpu-assets.mjs $payload --original-product @extra
 if($LASTEXITCODE){throw 'Bundle failed'}
+# Fresh build inventory for the Policy launch. This records bytes, never user acceptance.
+if(!$UpdateCode){
+ $inventory=@{}
+ foreach($f in Get-ChildItem -LiteralPath $payload -Recurse -Force -File){
+  $name=[IO.Path]::GetRelativePath($payload,$f.FullName).Replace('\','/')
+  $inventory[$name]=(Get-FileHash -LiteralPath $f.FullName).Hash.ToLowerInvariant()
+ }
+ Write-TrialJson "$Stage/policy-files.json" $inventory
+}

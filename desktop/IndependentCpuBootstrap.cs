@@ -21,7 +21,7 @@ internal static partial class IndependentCpuBootstrap {
         try {
             string host=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
 #if RIVERLINE_COMPACT_TRIAL
-                "Riverline","CpuS3Trial","versions");
+                "AskSolver","PolicyV1","versions");
 #elif RIVERLINE_PRODUCT
                 "Riverline","OriginalWorkbench","versions");
 #else
@@ -30,9 +30,8 @@ internal static partial class IndependentCpuBootstrap {
             Directory.CreateDirectory(host);
             CheckNotRedirected(host);
 #if RIVERLINE_UPDATES
-            bool first;
-            using(var mutex=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial.Update",out first)) {
-                if(!first) {MessageBox.Show("AskSolver 已经在运行。");return;}
+            using(var mutex=DesktopInstance.Acquire(@"Local\AskSolver.PolicyV1.Update",DesktopInstance.PromptRetry)) {
+                if(mutex==null) return;
                 ShowFeedback(StartupPhase.Checking);
                 LaunchCurrent(host);
             }
@@ -55,7 +54,9 @@ internal static partial class IndependentCpuBootstrap {
                 }
             }
             string exe=Path.Combine(folder,"AskSolver-Workbench.exe");
+#if !RIVERLINE_COMPACT_TRIAL
             if(!File.Exists(exe)) exe=Path.Combine(folder,"Riverline-CPU-Workbench.exe");
+#endif
             if(!File.Exists(exe)) throw new IOException("Verified CPU workbench not found.");
             StopFeedback();
             using(var app=Process.Start(new ProcessStartInfo(exe){UseShellExecute=false,WorkingDirectory=folder})) {

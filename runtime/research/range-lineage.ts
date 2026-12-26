@@ -11,7 +11,12 @@ import type {
   StudyMeta,
 } from "../../contracts/solver/offline-study.ts";
 import { researchFocus } from "../../contracts/research.ts";
+import {
+  harnessNodeIdentity,
+  type HarnessNodeIdentity,
+} from "../../contracts/research-harness.ts";
 import { problem } from "./observe.ts";
+import type {EquityRangeWire} from "../../contracts/research-numeric.ts";
 
 type Seat = LineageQuery["seat"];
 type Node = StudyNode & {
@@ -19,11 +24,15 @@ type Node = StudyNode & {
   scope: StudyMeta["scope"];
   lockReference: { encoding: string };
   source: StudyMeta["provenance"];
+  harnessIdentity?: HarnessNodeIdentity;
 };
 type Read = (
   studyId: string,
   path: StudyNode["path"],
   seat: Seat,
+  includeLedger?: boolean,
+  includeValues?: boolean,
+  signal?: AbortSignal,
 ) => Promise<{
   observation: Node;
   report?: { node: StudyNode; seat: Seat; jointMass: number; rows: StudyRow[] };
@@ -51,6 +60,8 @@ export async function rangeLineage(
   guard = () => {},
   now = Date.now,
   admit = () => true,
+  signal?: AbortSignal,
+  readEquity?:(base:Awaited<ReturnType<Read>>,target:{studyId:string,path:StudyNode["path"],seat:Seat},signal:AbortSignal|undefined,guard:()=>void)=>Promise<EquityRangeWire>,
 ): Promise<LineageResult> {
   const q = lineageQuery.parse(input);
   const keys =
@@ -63,6 +74,7 @@ export async function rangeLineage(
           )
         : allCombos;
   const steps: LineageResult["steps"] = [];
+  let equityPin:string|undefined;
   let root: Node | undefined,
     prev: Node | undefined,
     previousRows = new Map<string, StudyRow>(),
@@ -91,7 +103,30 @@ export async function rangeLineage(
     let data: Awaited<ReturnType<Read>>;
     try {
       reads++;
-      data = await read(q.studyId, path, q.seat);
+      // Determine the archive capability through its authenticated root.
+      // Legacy-valued rows can be recovered from storage. Do not turn an
+      // all-street lineage into a new fixed-policy subtree calculation.
+      data = await read(q.studyId, path, q.seat, false,
+        q.includeValues===true && root?.harnessIdentity?.archiveKind==="legacy-valued", signal);
+      if (i===0 && q.includeValues===true &&
+          data.observation.harnessIdentity?.valueAvailability==="stored-deferred") {
+        guard();signal?.throwIfAborted();
+        if (!admit()) {
+          // Retain the genuine strategy-only prefix but do not pretend the
+          // requested equity was read. Budget exhaustion is explicit.
+          stop="read-budget";
+        } else {
+          const initial=data;
+          reads++;
+          data=await read(q.studyId,path,q.seat,false,true,signal);
+          const a=initial.observation,b=data.observation;
+          if (b.harnessIdentity?.valueAvailability!=="archived-ready"||
+              !same({...a.harnessIdentity,valueAvailability:"archived-ready"},b.harnessIdentity)||
+              a.absoluteReach!==b.absoluteReach||a.potBb!==b.potBb||
+              !same(a.frequencies,b.frequencies)||initial.report?.jointMass!==data.report?.jointMass)
+            throw identityFailure();
+        }
+      }
     } catch (e) {
       guard();
       if (
@@ -121,7 +156,19 @@ export async function rangeLineage(
       !same(r.node.actions, n.actions) ||
       r.node.actor !== n.actor ||
       r.node.kind !== n.kind ||
-      (root && n.gameId !== root.gameId)
+      (root &&
+        (n.gameId !== root.gameId ||
+          n.scope !== root.scope ||
+          n.lockReference.encoding !== root.lockReference.encoding ||
+          n.source.referenceStudyId !== root.source.referenceStudyId ||
+          !same(n.source.referenceRoot, root.source.referenceRoot) ||
+          (root.harnessIdentity &&
+            (!n.harnessIdentity ||
+              n.harnessIdentity.contextId !== root.harnessIdentity.contextId ||
+              !same(
+                n.harnessIdentity.rootBoard,
+                root.harnessIdentity.rootBoard,
+              )))))
     )
       throw identityFailure();
     if (
@@ -133,7 +180,21 @@ export async function rangeLineage(
     )
       throw identityFailure();
     root ??= n;
-    const rows = new Map(r.rows.map((row) => [pair(row.combo), row]));
+    let equity:EquityRangeWire|undefined,equityReadError:LineageResult["steps"][number]["equityReadError"];
+    if(q.includeValues===true&&n.harnessIdentity?.archiveKind==="policy-lossless-1"){
+      if(!readEquity)equityReadError="unsupported";
+      else if(now()>=deadline)equityReadError="time-budget";
+      else if(!admit())equityReadError="read-budget";
+      else{
+        // Separate reached-equity read for this physical prefix only. Never
+        // use combined EV/metric-range to fill an all-street equity lineage.
+        const timeout=AbortSignal.timeout(Math.max(1,Math.ceil(deadline-now())));
+        const waiter=signal?AbortSignal.any([signal,timeout]):timeout;
+        try{reads++;equity=await readEquity(data,{studyId:q.studyId,path,seat:q.seat},waiter,guard);guard();signal?.throwIfAborted();if(equityPin!==undefined&&equityPin!==equity.evaluation.evaluatorSha256)throw identityFailure();equityPin=equity.evaluation.evaluatorSha256;}
+        catch(e){guard();signal?.throwIfAborted();if(["INFORMATION_RESTRICTED","EVIDENCE_MISMATCH","INVALID_PATH","OFFLINE_ARCHIVE_INVALID"].includes(String((e as {code?:unknown})?.code)))throw e;equityReadError=timeout.aborted?"time-budget":"unavailable";}
+      }
+    }
+    const rows = new Map((equity?.rows??r.rows).map((row) => [pair(row.combo), row]));
     if (rows.size !== r.rows.length) throw identityFailure();
     let own = 0,
       opp = 0,
@@ -201,6 +262,12 @@ export async function rangeLineage(
               kind: "own-action",
               actor: q.seat,
               action: prev.actions[edge],
+              ...(q.target.kind === "range"
+                ? {
+                    recordedRangeActionFrequency:
+                      prev.frequencies?.[edge] ?? null,
+                  }
+                : {}),
               selectedJointWeightedFrequency:
                 actionKnown && actionDenominator > 0
                   ? actionNumerator / actionDenominator
@@ -210,9 +277,126 @@ export async function rangeLineage(
               kind: "opponent-action",
               actor: prev.actor!,
               action: prev.actions[edge],
+              ...(q.target.kind === "range"
+                ? {
+                    recordedRangeActionFrequency:
+                      prev.frequencies?.[edge] ?? null,
+                  }
+                : {}),
             };
     // The archive may omit a compatible row. Never turn omitted rows into zero mass.
     const known = missing === 0 && matching > 0;
+    const leading = new Map<
+      string,
+      { joint: number; weightedEq: number; known: number }
+    >();
+    let observedRange = 0;
+    if (q.target.kind === "range")
+      for (const row of rows.values()) {
+        if (
+          row.blocked ||
+          row.jointMass <= 0 ||
+          row.combo.match(/../g)!.some((c) => n.board.includes(c))
+        )
+          continue;
+        observedRange += row.jointMass;
+        const label = handOf(pair(row.combo));
+        const a = leading.get(label) ?? { joint: 0, weightedEq: 0, known: 0 };
+        a.joint += row.jointMass;
+        if (row.eq !== null) {
+          a.weightedEq += row.eq * row.jointMass;
+          a.known += row.jointMass;
+        }
+        leading.set(label, a);
+      }
+    if (
+      q.target.kind === "range" &&
+      observedRange > r.jointMass * (1 + 1e-6) + 1e-9
+    )
+      throw identityFailure();
+    const rangeCoverage =
+      r.jointMass > 0 ? Math.min(1, observedRange / r.jointMass) : null;
+    const classes =
+      r.jointMass > 0
+        ? [...leading.entries()]
+            .sort((a, b) => b[1].joint - a[1].joint || a[0].localeCompare(b[0]))
+            .slice(0, 6)
+            .map(([hand, a]) => ({
+              hand,
+              jointShare: a.joint / r.jointMass,
+              equity:
+                a.known === a.joint
+                  ? Math.min(1, Math.max(0, a.weightedEq / a.joint))
+                  : null,
+            }))
+        : [];
+    let foldComposition: LineageResult["steps"][number]["foldComposition"];
+    const fold = n.actions.indexOf("fold");
+    if (
+      q.target.kind === "range" &&
+      i === q.path.length &&
+      n.actor === q.seat &&
+      fold >= 0
+    ) {
+      const byClass = new Map<
+        string,
+        { mass: number; known: number; folded: number }
+      >();
+      let knownMass = 0,
+        foldedMass = 0;
+      for (const row of rows.values()) {
+        if (
+          row.blocked ||
+          row.jointMass <= 0 ||
+          row.combo.match(/../g)!.some((c) => n.board.includes(c))
+        )
+          continue;
+        const label = handOf(pair(row.combo)),
+          a = byClass.get(label) ?? { mass: 0, known: 0, folded: 0 };
+        a.mass += row.jointMass;
+        const f = row.strategy?.[fold];
+        if (f !== undefined && Number.isFinite(f) && f >= 0 && f <= 1) {
+          knownMass += row.jointMass;
+          a.known += row.jointMass;
+          foldedMass += row.jointMass * f;
+          a.folded += row.jointMass * f;
+        }
+        byClass.set(label, a);
+      }
+      const denominator = r.jointMass,
+        recorded = n.frequencies?.[fold] ?? null,
+        coverage =
+          denominator > 0 ? Math.min(1, knownMass / denominator) : null;
+      const observed =
+        denominator > 0 && knownMass > 0 ? foldedMass / denominator : null;
+      foldComposition = {
+        recordedFrequency: recorded,
+        observedNodeContribution: observed,
+        knownCoverage: coverage,
+        matchesRecorded:
+          recorded !== null &&
+          observed !== null &&
+          coverage !== null &&
+          coverage >= 0.999999 &&
+          Math.abs(recorded - observed) <= 0.0001,
+        classes:
+          denominator > 0
+            ? [...byClass.entries()]
+                .filter(([, x]) => x.folded > 0)
+                .sort(
+                  (a, b) =>
+                    b[1].folded - a[1].folded || a[0].localeCompare(b[0]),
+                )
+                .slice(0, 6)
+                .map(([hand, x]) => ({
+                  hand,
+                  nodeContribution: x.folded / denominator,
+                  withinClassFrequency:
+                    x.known === x.mass ? Math.min(1, x.folded / x.mass) : null,
+                }))
+            : [],
+      };
+    }
     steps.push({
       path,
       board: n.board,
@@ -232,9 +416,17 @@ export async function rangeLineage(
       zeroOwnAction,
       zeroOpponentMass,
       otherZero,
+      rangeEquity: equity?.node.eq[q.seat]??n.eq[q.seat],
+      ...(equity?{equityEvaluation:equity.evaluation}:{}),
+      ...(equityReadError?{equityReadError}:{}),
+      ...(foldComposition ? { foldComposition } : {}),
+      ...(q.target.kind === "range"
+        ? { observedRangeCoverage: rangeCoverage, leadingClasses: classes }
+        : {}),
     });
     prev = n;
     previousRows = rows;
+    if(stop!==null)break;
   }
   if (!root) throw problem("REPORT_UNAVAILABLE", "原档无可用范围");
   const supported = new Map<string, number>();
@@ -275,6 +467,11 @@ export async function rangeLineage(
         ? root.source.referenceRoot
         : undefined,
     reads,
+    ...(stop === null &&
+    prev?.harnessIdentity &&
+    harnessNodeIdentity.safeParse(prev.harnessIdentity).success
+      ? { harnessIdentity: prev.harnessIdentity }
+      : {}),
     steps,
     positiveAtLast,
     note: "仅证实本档内的已存值；根前、未存组合与不可读分支不倒推。reach 是自身权重，不是归一化份额；jointShare 是当节点全席相容联合质量份额。opponentMass 仅对单组合有定义。zeroOwnAction 仅表示本档上一步自身权重正且所选策略为零、子节点权重为零；量化值和显示筛选不能证明原策略的精确删除。缺失为未知，observedJointMass 仅为可读行的和，positiveAtLast 是最后可读节点至多12项，非完整列表；计数按档案可确认组合。",

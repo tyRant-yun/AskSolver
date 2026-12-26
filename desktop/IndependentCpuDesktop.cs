@@ -127,14 +127,12 @@ internal sealed class IndependentCpuDesktop : Form {
         Application.EnableVisualStyles();
         Application.SetCompatibleTextRenderingDefault(false);
 #if RIVERLINE_COMPACT_TRIAL
-        bool first;
-        using(var single=new System.Threading.Mutex(true,@"Local\Riverline.CpuS3Trial",out first)){
-            if(!first) {
+        Func<bool> retry=DesktopInstance.PromptRetry;
 #if RIVERLINE_UPDATES
-                if(probeHome!=null) return;
+        if(probeHome!=null) retry=null;
 #endif
-                MessageBox.Show("AskSolver 已经在运行。"); return;
-            }
+        using(var single=DesktopInstance.Acquire(@"Local\AskSolver.PolicyV1",retry)){
+            if(single==null) return;
             Application.Run(new IndependentCpuDesktop());
         }
 #else
@@ -159,7 +157,7 @@ internal sealed class IndependentCpuDesktop : Form {
         if (!String.IsNullOrEmpty(q) && Path.IsPathRooted(q)) return Path.GetFullPath(q);
 #endif
 #if RIVERLINE_COMPACT_TRIAL
-        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline","CpuS3Trial");
+        return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "AskSolver","PolicyV1");
 #elif RIVERLINE_PRODUCT
         return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Riverline", "OriginalWorkbench");
 #else
@@ -232,7 +230,7 @@ internal sealed class IndependentCpuDesktop : Form {
             string home = Home();
             Directory.CreateDirectory(home);
             diagnostics=Path.Combine(home,"last-start.txt");
-            try { File.WriteAllText(Path.Combine(home,"startup-phases.txt"),""); } catch(IOException) {} catch(UnauthorizedAccessException) {}
+            try { File.WriteAllText(WebViewStartupReport.DiagnosticsPath(diagnostics),""); } catch(IOException) {} catch(UnauthorizedAccessException) {}
             Mark("desktop-start");
             TracePhase("desktop-pid:"+Process.GetCurrentProcess().Id);
             cover.SetPhase(StartupPhase.StartingLocal);
@@ -358,13 +356,26 @@ internal sealed class IndependentCpuDesktop : Form {
             core.Navigate(loopback.ToString());
 #endif
         } catch(Exception error) {
+            var webViewFailure=error as WebViewStartupFailure;
+            if(webViewFailure==null && phase=="webview-runtime-present") {
+                TracePhase("webview-initialize-error:"+error.GetType().Name+":"+WebViewStartupFailureCode.Hex(error.HResult));
+                webViewFailure=new WebViewStartupFailure("runtime-initialize-failed");
+            }
             Mark("startup-failed:"+phase+":"+error.GetType().Name+":"+error.Message+":"+childError);
             cover.Visible=false;
-            status.Text=StartupCover.Chinese?"无法启动工作台。请检查本地程序与 WebView2 运行时。":"Could not start the workbench. Verify the local application and WebView2 runtime.";
+            status.Text=webViewFailure!=null?WebViewStartupReport.UserMessage(webViewFailure.Code,StartupCover.Chinese):
+                (StartupCover.Chinese?"无法启动工作台，请检查本地程序。":"Could not start the workbench. Verify the local application.");
             status.Visible=true;
             StopRuntime();
 #if RIVERLINE_UPDATES
-            if(!readyForUse) { Environment.ExitCode=11; Close(); }
+            // The bootstrap waits for this child to exit before attempting rollback.
+            // Never display a synchronous dialog in a pre-ready update child.
+            if(!readyForUse) {
+                Environment.ExitCode=WebViewStartupReport.ChildExitCode(webViewFailure==null?null:webViewFailure.Code,probeHome!=null);
+                Close();
+            }
+#else
+            if(webViewFailure!=null && !IsDisposed && !Disposing) WebViewStartupReport.Show(webViewFailure.Code,diagnostics);
 #endif
         }
     }
@@ -383,51 +394,128 @@ internal sealed class IndependentCpuDesktop : Form {
     }
     private void TracePhase(string value) {
         if(diagnostics!=null) try {
-            File.AppendAllText(Path.Combine(Path.GetDirectoryName(diagnostics),"startup-phases.txt"),
+            File.AppendAllText(WebViewStartupReport.DiagnosticsPath(diagnostics),
                 startupClock.ElapsedMilliseconds+"\t"+value+Environment.NewLine);
         } catch(IOException) {} catch(UnauthorizedAccessException) {}
     }
-    private static bool HasWebViewRuntime() {
-        try { return !String.IsNullOrEmpty(CoreWebView2Environment.GetAvailableBrowserVersionString()); }
-        catch (WebView2RuntimeNotFoundException) { return false; }
-    }
     private async Task EnsureWebViewRuntime(string app) {
-        if(HasWebViewRuntime()) return;
+        var before=WebViewDependencyState.Probe();
+        TracePhase("webview-probe-before:"+before.Describe());
         string installer=Path.Combine(app,"webview2-runtime-x64.exe");
-        if (!File.Exists(installer)) {
-#if RIVERLINE_UPDATES
-            if (probeHome == null)
-#endif
-                MessageBox.Show("未检测到 Microsoft Edge WebView2 运行时。请安装微软 WebView2 Evergreen x64 后重新打开，或从 AskSolver 发布页下载文件名含 offline 的完整离线版。\n\nhttps://github.com/tyRant-yun/AskSolver/releases/latest",
-                    "AskSolver · 需要 WebView2", MessageBoxButtons.OK, MessageBoxIcon.Information);
-            throw new FileNotFoundException("WebView2 runtime required.");
-        }
+        string action=WebViewStartupFailureCode.BeforeInstall(before,File.Exists(installer));
+        if(action==null) return;
+        if(action!="install") throw new WebViewStartupFailure(action);
         cover.SetPhase(StartupPhase.InstallingBrowser);
         Mark("webview-install-started");
         var start=new ProcessStartInfo(installer,"/silent /install"){
             UseShellExecute=false,CreateNoWindow=true,WorkingDirectory=app
         };
-        using (var process=Process.Start(start)) {
-            if(process==null) throw new InvalidOperationException("WebView2 installer could not start.");
+        Process process;
+        try { process=Process.Start(start); }
+        catch(System.ComponentModel.Win32Exception ex) {
+            TracePhase("webview-installer-start-error:"+WebViewStartupFailureCode.Hex(ex.NativeErrorCode));
+            throw new WebViewStartupFailure(ex.NativeErrorCode==5?"installer-access-denied":"installer-start-failed");
+        }
+        if(process==null) throw new WebViewStartupFailure("installer-start-failed");
+        using(process) {
             bool done=await Task.Run(()=>process.WaitForExit(150000));
-            if(!done || !HasWebViewRuntime()) throw new InvalidOperationException("WebView2 offline setup did not complete.");
+            TracePhase(done?"webview-installer-exit:"+WebViewStartupFailureCode.Hex(process.ExitCode):"webview-installer-timeout");
+            var after=WebViewDependencyState.Probe();
+            TracePhase("webview-probe-after:"+after.Describe());
+            string failure=WebViewStartupFailureCode.AfterInstall(done,done?(int?)process.ExitCode:null,after);
+            if(failure!=null) throw new WebViewStartupFailure(failure);
         }
     }
     private void StopRuntime() {
         if (stopping) return;
         stopping=true;
-        if(runtime==null) return;
-        try {
-            if(!runtime.HasExited) {
-                runtime.StandardInput.WriteLine("close");
-                runtime.StandardInput.Close();
-#if RIVERLINE_COMPACT_TRIAL
-                if(!runtime.WaitForExit(30000)) runtime.Kill();
-#else
-                if(!runtime.WaitForExit(5000)) runtime.Kill();
+#if RIVERLINE_UPDATES
+        if(watchdog!=null) watchdog.Dispose();
 #endif
-            }
-        } catch (Exception) { }
-        finally { runtime.Dispose(); }
+        if(runtime==null) return;
+        using(runtime) {
+            try { RuntimeShutdown.Stop(runtime); }
+            catch(InvalidOperationException) { }
+            catch(System.ComponentModel.Win32Exception) { }
+        }
+    }
+}
+
+internal static class RuntimeShutdown {
+    internal static void Stop(Process child) {
+        if(child.HasExited) return;
+        // The child also handles EOF. A broken pipe must not skip the exit wait.
+        try { child.StandardInput.WriteLine("close"); }
+        catch(IOException) { }
+        catch(InvalidOperationException) { }
+        try { child.StandardInput.Close(); }
+        catch(IOException) { }
+        catch(InvalidOperationException) { }
+#if RIVERLINE_COMPACT_TRIAL
+        const int timeout=30000;
+#else
+        const int timeout=5000;
+#endif
+        if(!child.WaitForExit(timeout)) {
+            child.Kill();
+            child.WaitForExit(1000);
+        }
+    }
+}
+
+internal sealed class WebViewStartupFailure : Exception {
+    internal readonly string Code;
+    internal WebViewStartupFailure(string code) : base(code) { Code=code; }
+}
+
+internal sealed class WebViewDependencyState {
+    internal string Version;
+    internal string RegisteredVersion;
+    internal string SdkError;
+    internal bool Available { get { return !String.IsNullOrEmpty(Version); } }
+    internal string Describe() {
+        return "available="+Available+";version="+(Version??"-")+";registered="+(RegisteredVersion??"-")+";sdk="+(SdkError??"-");
+    }
+    internal static WebViewDependencyState Probe() {
+        var state=new WebViewDependencyState();
+        try {state.Version=CoreWebView2Environment.GetAvailableBrowserVersionString();}
+        catch(Exception ex) {
+            state.SdkError=ex.GetType().Name+":"+WebViewStartupFailureCode.Hex(ex.HResult);
+        }
+        // This is only diagnostic evidence: a registered pv does not prove a usable runtime.
+        foreach(var hive in new[]{Microsoft.Win32.RegistryHive.LocalMachine,Microsoft.Win32.RegistryHive.CurrentUser})
+            foreach(var registryView in new[]{Microsoft.Win32.RegistryView.Registry32,Microsoft.Win32.RegistryView.Registry64})
+                try {
+                    using(var root=Microsoft.Win32.RegistryKey.OpenBaseKey(hive,registryView))
+                    using(var key=root.OpenSubKey(@"SOFTWARE\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}")) {
+                        var pv=key==null?null:key.GetValue("pv") as string;
+                        System.Version parsed;
+                        if(System.Version.TryParse(pv,out parsed) && parsed.Major>0) {
+                            System.Version previous;
+                            if(!System.Version.TryParse(state.RegisteredVersion,out previous)||parsed>previous) state.RegisteredVersion=parsed.ToString();
+                        }
+                    }
+                } catch(System.Security.SecurityException) {} catch(UnauthorizedAccessException) {} catch(IOException) {}
+        return state;
+    }
+}
+
+internal static class WebViewStartupFailureCode {
+    internal static string Hex(int code) {return "0x"+unchecked((uint)code).ToString("X8");}
+    internal static string BeforeInstall(WebViewDependencyState state,bool bundledInstaller) {
+        if(state.Available) return null;
+        if(state.SdkError!=null && !state.SdkError.StartsWith("WebView2RuntimeNotFoundException:",StringComparison.Ordinal)) return "runtime-probe-failed";
+        if(bundledInstaller) return "install";
+        return String.IsNullOrEmpty(state.RegisteredVersion)?"runtime-missing":"runtime-registered-unavailable";
+    }
+    internal static string AfterInstall(bool completed,int? exitCode,WebViewDependencyState state) {
+        if(!completed) return "installer-timeout";
+        // An installer status is not evidence. Never accept an unavailable SDK; a working SDK is sufficient.
+        if(state.Available) return null;
+        uint code=unchecked((uint)(exitCode??-1));
+        if(code==0x8004090d) return "installer-newer-version-present";
+        if(code==5 || code==0x80070005) return "installer-access-denied";
+        if(code==0x80040902) return "installer-setup-failed";
+        return code==0?"installer-completed-runtime-unavailable":"installer-failed";
     }
 }

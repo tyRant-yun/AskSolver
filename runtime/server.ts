@@ -10,12 +10,13 @@ import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
 import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
+import {rootActions} from "../contracts/solver/policy-evaluation.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
 import type { ResidentOption } from "./desktop-resident.ts";
 import { installSchema, residentApi } from "./engines/resident-flop.ts";
-import { createServer } from "node:http";
+import { localHttp } from "./local-http.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
@@ -80,7 +81,7 @@ export function startRuntime(
   const studyConfig = options.studyConfig ?? projectEnv("STUDY_CONFIG");
   const studies = service.real.offlineStudies;
   const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
-  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost):undefined;
+  const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost,true):undefined;
   const vault=profiles(directory);
   if(!options.toolAllowlist)maintainAgentDevTraces(directory);
   const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
@@ -137,7 +138,7 @@ export function startRuntime(
           directory,
           (dir) => studies.addGpu(dir),
           direct,
-          desktopJobs,
+          desktopJobs,true,
         )
       : undefined;
   const referenceToken = randomUUID();
@@ -226,7 +227,7 @@ export function startRuntime(
       }
     })());
   const notebook = notebooks(directory);
-  const server = createServer(async (req, res) => {
+  const { server, close } = localHttp(async (req, res) => {
     const respond = (code: number, value: unknown) => {
       res.writeHead(code, {
         "Content-Type": "application/json",
@@ -393,6 +394,7 @@ export function startRuntime(
       res.once("close", close);
       try {
         if(source===studies)await attach(key);
+        if (abort.signal.aborted) return;
         const result = await source.equity(key, q.get("path"), seat === "0" ? 0 : 1, abort.signal);
         if (!abort.signal.aborted) respond(200, result);
       } catch(error) {
@@ -403,6 +405,21 @@ export function startRuntime(
       } finally {
         res.removeListener("close", close);
       }
+      return;
+    }
+    if(req.url==="/api/analysis/policy-evaluation"){
+      if(req.method!=="POST"||options.toolAllowlist||service.state.independent||req.headers["x-riverline-session"]!==token){
+        respond(403,{code:"INFORMATION_RESTRICTED"});return;
+      }
+      try{
+        const chunks:Buffer[]=[];let size=0;
+        for await(const chunk of req){size+=chunk.length;if(size>4096){respond(413,{code:"INVALID_REQUEST"});return;}chunks.push(chunk);}
+        const request=z.object({action:rootActions,studyId:z.string().regex(/^[a-f0-9]{64}$/)}).strict().parse(JSON.parse(Buffer.concat(chunks).toString("utf8")));
+        await attach("study-"+request.studyId);
+        if(service.state.independent){respond(403,{code:"INFORMATION_RESTRICTED"});return;}
+        const state=await studies.policyEvaluation(request.studyId,request.action);
+        respond(200,state);
+      }catch(e){respond(422,{code:(e as {code?:string}).code??"POLICY_VALUE_UNAVAILABLE"});}
       return;
     }
     if (req.url?.split("?", 1)[0] === "/api/analysis/offline-turn") {
@@ -432,9 +449,10 @@ export function startRuntime(
             skipped:(catalog.skipped ?? 0)+registered.skipped});
         } else if (archived) {
           await attach(key);
+          if (res.destroyed) return;
           if (q.has("report")) {
             const kind = q.get("report");
-            const abort = kind === "range-contributions" || kind === "ev-breakdown"
+            const abort = kind === "range-contributions" || kind === "ev-breakdown" || kind==="chance" || kind==="contributions"
               ? new AbortController()
               : undefined;
             if (abort) res.once("close", () => abort.abort());
@@ -448,12 +466,13 @@ export function startRuntime(
             const quality=cpu?.catalog.workbenchQuality(view.identity,view.study.gameId,view.study.rootPotBb,view.study.provenance);
             return {...view,quality:quality??{state:"unknown"}};
           };
-          if(q.get("values")==="1"){
+          if(q.get("values")==="1"&&q.get("equity")==="1"){respond(400,{code:"INVALID_PATH"});return;}
+          if(q.get("values")==="1"||q.get("equity")==="1"){
             const abort=new AbortController();
             const stop=()=>abort.abort();
             res.once("close",stop);
             try{
-              const result=await studies.view(key,q.get("path"),selectedSeat,q.get("combo"),abort.signal);
+              const result=await studies.view(key,q.get("path"),selectedSeat,q.get("combo"),abort.signal,q.get("equity")==="1");
               if(!res.destroyed)respond(200,projectQuality(result));
             }finally{res.removeListener("close",stop);}
           }else{
@@ -512,7 +531,7 @@ export function startRuntime(
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
-          ...(direct ? {residentDirectFull:true, residentReducedSave:true,...(options.residentFlop?.storageTargets?{residentStorageTargets:options.residentFlop.storageTargets.profiles}:{})}:{}),
+          ...(direct&&options.residentFlop?.storageTargets?{residentStorageTargets:options.residentFlop.storageTargets.profiles.filter(p=>p==="policy-lossless-1"&&!!(direct.host.policyHost&&options.residentFlop?.storageTargets?.gpuPolicy))}:{}),
           ...(options.residentFlop?.riverBinary16 ? {residentRiverBinary16:true}: {}),
           ...(options.residentFlop?.sourceCommit ? {residentDcfr:true}: {}),
         }:{}),
@@ -643,17 +662,9 @@ export function startRuntime(
         return;
       }
       if (req.url === "/api/analysis/cpu-study" && !tools && !isReference) {
-        const stop = new AbortController();
-        res.once("close", () => stop.abort());
-        try {
-          respond(200, await service.real.saveCpuStudy(body, stop.signal));
-        } catch (error) {
-          const message =
-            error instanceof Error && /^[\u4e00-\u9fff]/.test(error.message)
-              ? error.message
-              : "无法保存完整研究档，请检查可用空间和求解状态。";
-          respond(422, { message });
-        }
+        // Legacy CPU study conversion wrote valued S1/S2. New durable work
+        // must pass the authenticated strategy-only producer, not this route.
+        respond(422,{code:"CPU_POLICY_STORAGE_REQUIRED",message:"旧值档写入已退役，只支持新完整策略存档。原文件不会删除。"});
         return;
       }
 
@@ -731,29 +742,21 @@ export function startRuntime(
         message: error instanceof Error ? error.message : "输入无效",
       });
     }
+  }, async () => {
+    notices?.close();
+    await Promise.all([
+      resident?.close(),
+      cpu?.close(),
+      research?.close().then(() => service.close()) ?? service.close(),
+      mounted?.then((value) => value?.service.close()),
+    ]);
   });
-  server.once("close", () => {notices?.close();research?.access.close();cpu?.cancel();resident?.close()});
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(projectEnv("PORT") ?? 5174),
       "127.0.0.1",
     );
-  return {
-    server,
-    service,
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.close(() =>
-          resolve(
-            Promise.all([
-              cpu?.close(),
-              research?.close().then(()=>service.close()) ?? service.close(),
-              mounted?.then((value) => value?.service.close()),
-            ]).then(() => undefined),
-          ),
-        );
-      }),
-  };
+  return { server, service, close };
 }
 function requestedDesktopReadyFile(args: string[]) {
   const indices=args.flatMap((v,i)=>v.startsWith("--desktop-ready-file")?[i]:[]);

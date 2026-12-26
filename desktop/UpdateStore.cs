@@ -13,7 +13,7 @@ internal sealed class UpdateTicket {
     internal int Serial;
     internal long Bytes;
     internal const long MaxBytes=650L*1024*1024;
-    internal const string Protocol="riverline/tyRant-yun/riverline/win-x64/cpu-s3/1";
+    internal const string Protocol="asksolver/tyRant-yun/AskSolver/win-x64/policy/1";
     internal static UpdateTicket Parse(string wire) {
         if(String.IsNullOrEmpty(wire) || wire.Length>8192) throw new InvalidDataException();
         string[] s=wire.Split('\n');
@@ -61,7 +61,7 @@ internal sealed class UpdateStore {
         Environment.GetEnvironmentVariable("RIVERLINE_UPDATE_TEST_HOME")),"updates-v1");
 #else
     internal static readonly string Root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
-        "Riverline","CpuS3Trial","updates-v1");
+        "AskSolver","PolicyV1","updates-v1");
 #endif
     private static readonly string State=Path.Combine(Root,"state.json");
     internal static void Local(string path) {

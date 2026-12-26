@@ -42,6 +42,8 @@ import {
 import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
+import { coachReadIntent } from "./coach-wire-catalog.ts";
+import {currentNumericPlan,requestedNumeric,storedValueCheck} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -239,7 +241,10 @@ export function embeddedAgent(
     lifecycle?.setBudget(budget.receipt());
     let layoutDecision: ResearchTrace["layoutDecision"];
     let endFinalize: ReturnType<typeof latency.begin> | undefined;
+    const failedReads=new Map<string,string>();
     const snapshot = () => {
+      if(budget.receipt().status==="partial")for(const code of failedReads.values())budget.noteMissing(code);
+      for(const code of lifecycle?.missing??[])budget.noteMissing(code);
       endFinalize?.();
       lifecycle?.setBudget(budget.receipt());
       return {
@@ -583,6 +588,14 @@ export function embeddedAgent(
         presentationEvidence: initialOffers,
       };
 
+    // Catalog discovery restores schemas, never expands this question’s authorized subject.
+    const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
+    const currentIdentity = evidenceIdentity(current);
+    const currentPolicy=currentIdentity?.archiveKind==="policy-lossless-1";
+    const requestedValue=requestedNumeric(q.question);
+    const currentValuePlan=currentNumericPlan(q,current);
+    const stored = storedValueCheck(q, current);
+    const expiredValueWaits=new Set<string>();
     const executeTool = async (
       name: ResearchOperation,
       input: unknown,
@@ -611,6 +624,37 @@ export function embeddedAgent(
         ].includes(name)
       )
         return failure("提交只能在桌面确认卡上完成");
+      if(coachStudy){
+        const scope=valid.data as {studyId?:string;otherStudyId?:string};
+        if(["study.list","range.preview","solve.preview","constraint.preview","job.get","job.list","job.cancel"].includes(name)||
+          local.focus?.studyId!==coachStudy||[scope.studyId,scope.otherStudyId].some(id=>id!==undefined&&id!==coachStudy))
+          return failure("This current-node coaching request permits read-only evidence in the authenticated study; ask separately to change research scope.");
+      }
+      const valueInput=valid.data as {studyId?:string;path?:unknown;seat?:0|1;includeValues?:boolean};
+      if (currentIdentity?.valueAvailability === "stored-deferred" && valueInput.includeValues && !requestedValue)
+        return failure("This strategy-only question did not request stored values.");
+      if (stored && valueInput.includeValues && name === "combo.inspect") {
+        const { studyId, path, seat, combo } = operations["combo.inspect"].parse(valid.data);
+        if (studyId !== stored.identity.studyId || hash(path) !== hash(stored.identity.path) ||
+            seat !== stored.identity.seat || (stored.target.kind === "combo" && keyOf(combo) !== keyOf(stored.target.combo)))
+          return failure("Read the requested archived hand at this node and seat.");
+      }
+      const numericRead=currentPolicy&&(valueInput.includeValues===true||name==="range.equity");
+      if(numericRead){
+        if(!requestedValue)return failure("This strategy-only question did not request fixed-policy values.");
+        if(name!=="range.lineage"){
+          if(currentValuePlan?.boardBlocked||currentValuePlan?.menuMissing)return failure("The specified physical target or action comparison is impossible in the recorded current node; no value calculation is relevant.");
+          if(requestedValue.metric==="equity"&&name!=="range.equity")return failure("An equity-only question must use the separate reached-equity capability, not EV replay.");
+          if(local.focus?.studyId!==valueInput.studyId||hash(local.focus?.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus?.seat))return failure("Numeric evidence is scoped to the authenticated current node and seat.");
+        }
+      }
+      if(name==="range.equity"&&q.selection){const eq=operations["range.equity"].parse(valid.data);if(eq.seat!==q.selection.seat||q.selection.combo&&(eq.target.kind!=="combo"||keyOf(eq.target.combo)!==keyOf(q.selection.combo)))return failure("Reached equity must use the explicitly selected physical target.");}
+      if(name==="action.response"){
+        const qAction=operations["action.response"].parse(valid.data);
+        if(!local.focus||qAction.studyId!==local.focus.studyId||hash(qAction.path)!==hash(local.focus.path))return failure("Action-response evidence is restricted to the authenticated current parent.");
+        if(q.selection&&qAction.seat!==q.selection.seat)return failure("Action-response must use the explicitly selected seat.");
+        if(q.selection?.combo&&(qAction.target.kind!=="combo"||keyOf(qAction.target.combo)!==keyOf(q.selection.combo)||qAction.seat!==q.selection.seat))return failure("Action-response must use the explicitly selected physical hand and seat.");
+      }
       if((String(name)==="range.analyze"||String(name)==="range.contrast")&&local.focus&&
         /(?:这里|当前|这个节点|这手|this node|here|current)/i.test(q.question)&&
         !/(?:另一|其它|其他节点|切换|换到|different node|another node|switch)/i.test(q.question)){
@@ -632,6 +676,7 @@ export function embeddedAgent(
           "range.analyze",
           "range.contrast",
           "range.lineage",
+          "action.response",
           "constraint.preview",
         ].includes(name)
       ) {
@@ -689,8 +734,17 @@ export function embeddedAgent(
           return failure(safe(err));
         }
       }
-      const result = await checkedCall(name, valid.data);
+      // Joining the existing reader's shared in-flight value queue is a
+      // bounded subscription, not a new solver job. Timeout detaches only
+      // this subscriber; an independent UI waiter continues. No hidden retry.
+      const isWait=numericRead&&name!=="range.lineage";
+      const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:name==="range.equity"?"equity":"ev"});
+      if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
+      const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(8000,Math.floor(budget.remainingMs()/3)))):undefined;
+      const boundedView=deadline?{...local,signal:AbortSignal.any([signal,deadline])}:local;
+      let result=await checkedCall(name,valid.data,boundedView);
       check();
+      if(deadline?.aborted&&!result.ok){expiredValueWaits.add(waitKey);result={ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"This answer stopped waiting for the shared fixed-policy evaluator; another UI subscriber may continue. No value was returned."};}
       if (result.ok) {
         if (name !== "node.inspect" || q.resultJobId || !q.selection)
           project(name, result.data);
@@ -877,6 +931,7 @@ export function embeddedAgent(
           };
         }
       }
+      if(readOperations.has(name)){const key=name+hash(input);if(result.ok)failedReads.delete(key);else if(failedReads.size<32)failedReads.set(key,result.code);}
       if (name === "theory.lookup" || name === "theory.search")
         knowledge.collect(result);
       const revision = references.some(
@@ -1055,7 +1110,7 @@ export function embeddedAgent(
             budget.traceOmitted();
           // Discovery negotiation is recorded as a non-executed call, not a
           // permanent evidence gap. Actual requested proof still gates coverage.
-          if(denied.code!=="TOOL_CATALOG_EXPANDED") lifecycle?.noteMissing(denied.code);
+          if(denied.code!=="TOOL_CATALOG_EXPANDED"){lifecycle?.noteMissing(denied.code);if(failedReads.size<32)failedReads.set("denied:"+operation,denied.code);}
         },
         activity,
         (text) =>
@@ -1088,10 +1143,12 @@ export function embeddedAgent(
       if(researchSubject.kind==="resolved"){
         if(!subjectVerified){
           lifecycle?.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
+          budget.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
           if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
           budget.markIncomplete();
         }else if(subjectIncomplete){
           lifecycle?.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
+          budget.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
           if(lifecycle?.failure==="none")lifecycle.markFailure("tool-failure");
           budget.markIncomplete();
         }
@@ -1130,9 +1187,14 @@ export function embeddedAgent(
       ]
         .join("\n")
         .slice(0, 3000);
+      // A failed value request may still show the original strategy, but only
+      // for the same physical selection and unchanged view.
+      const target = (currentValuePlan ?? stored)?.target;
+      const keepStrategy = target?.kind === "combo" && keyOf(target.combo) === keyOf(q.focus?.combo) &&
+        local.revision === initialRevision && budget.receipt().missingEvidence?.some((code) => code.startsWith("NUMERIC_"));
       if (
         !charts.items.length &&
-        !projectionAttempted &&
+        (!projectionAttempted || keepStrategy) &&
         current &&
         !review &&
         !card &&

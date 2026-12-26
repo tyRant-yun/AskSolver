@@ -1,6 +1,6 @@
 # PowerShell 7 / Windows. Optional paired clean stages contain payload + BuildPin.cs.
 # Keys, versions and user data are disposable, never a release or live installation.
-param([string]$BeforeStage,[string]$AfterStage,[ValidateRange(0,1000)][int]$Mbps=0,[switch]$LargeFixture)
+param([string]$BeforeStage,[string]$AfterStage,[ValidateRange(0,1000)][int]$Mbps=0,[switch]$LargeFixture,[switch]$WebViewRecoveryOnly)
 $ErrorActionPreference='Stop'
 if ([bool]$BeforeStage -ne [bool]$AfterStage) {throw 'Provide both stages or neither'}
 if ($BeforeStage -and $LargeFixture) {throw 'LargeFixture requires synthetic stages'}
@@ -41,14 +41,14 @@ try {
         Copy-Item -LiteralPath $item.FullName -Destination $payload -Recurse
       }
       $ui=@('/target:winexe','/reference:System.Drawing.dll',"/reference:$payload\Microsoft.Web.WebView2.Core.dll",
-        "/reference:$payload\Microsoft.Web.WebView2.WinForms.dll","/out:$payload\Riverline-CPU-Workbench.exe",
+        "/reference:$payload\Microsoft.Web.WebView2.WinForms.dll","/out:$payload\AskSolver-Workbench.exe",
         "$PSScriptRoot\DesktopUpdates.cs","$PSScriptRoot\StartupCover.cs","$PSScriptRoot\IndependentCpuDesktop.cs","$source\BuildPin.cs",$anchor)
       Invoke-Checked $csc ($common+$ui+@($store,$delta))
     } else {
       $bytes=[byte[]]::new(131072)
       [Random]::new(42).NextBytes($bytes)
       [IO.File]::WriteAllBytes("$payload/node.exe",$bytes)
-      foreach($file in 'Riverline-CPU-Workbench.exe','server.mjs','index.html','new.txt') {
+      foreach($file in 'AskSolver-Workbench.exe','server.mjs','index.html','new.txt') {
         [IO.File]::WriteAllText("$payload/$file","fixture $i")
       }
       if($i -eq 1) { [IO.File]::WriteAllText("$payload/obsolete","deleted") }
@@ -58,25 +58,32 @@ try {
         try { $file.SetLength(100000000); $file.WriteByte($i) } finally { $file.Dispose() }
       }
     }
-    $zip=Join-Path $dir 'Riverline-win-x64.zip'
+    $zip=Join-Path $dir 'AskSolver-policy-win-x64.zip'
     [IO.Compression.ZipFile]::CreateFromDirectory($payload,$zip,$compression,$false)
-    $binding=@{productVersion="0.0.$i";serial=$i;sha256=(Get-Digest $zip);anchor=(Get-Digest $anchor)}
+    $binding=@{channel='asksolver/tyRant-yun/AskSolver/win-x64/policy/1';productVersion="0.0.$i";serial=$i;sha256=(Get-Digest $zip);anchor=(Get-Digest $anchor)}
+    if($i -eq 1){
+      $binding.productCommit='a'*40
+      foreach($v in 'standard','offline'){
+        $file=Join-Path $dir "AskSolver-$v.exe"
+        [IO.File]::WriteAllText($file,$v)
+        $binding[$v]=Get-Digest $file
+      }
+    }
     [IO.File]::WriteAllText("$zip.build.json",($binding|ConvertTo-Json -Compress))
     $sign=@($tool,'sign',$key,$i,"$test/release$i","v0.0.$i",$zip,$anchor)
     $history=Join-Path $test "history$i.json"
     if($i -eq 2) {
-      [IO.File]::WriteAllText($history,(ConvertTo-Json -InputObject @(@{tag_name="v0.0.1";draft=$false;prerelease=$false;assets=@(@{name="Riverline-win-x64.zip";state="uploaded"},@{name="Riverline-win-x64.ticket";state="uploaded"})}) -Depth 4))
+      [IO.File]::WriteAllText($history,(ConvertTo-Json -InputObject @(@{tag_name="v0.0.1";draft=$false;prerelease=$false;assets=@(@{name="AskSolver-policy-win-x64.zip";state="uploaded"},@{name="AskSolver-policy-win-x64.ticket";state="uploaded"})}) -Depth 4))
       $sign+=@("$test/release1","v0.0.1",$history)
     } else {
-      [IO.File]::WriteAllText($history,"[]")
-      $sign+=@("--no-compatible-base","First signed fixture",$history)
+      $sign[1]='sign-first'
     }
     Invoke-Checked node $sign
   }
   Remove-Item -LiteralPath $key
-  $base="$test/release1/Riverline-win-x64.zip"
+  $base="$test/release1/AskSolver-policy-win-x64.zip"
   if($LargeFixture -and ((Get-Item $base).Length -lt 100000000 -or
-      (Get-Item "$test/release2/Riverline-win-x64.delta").Length -lt 100000000)) {throw 'Expected large base and patch'}
+      (Get-Item "$test/release2/AskSolver-policy-win-x64.delta").Length -lt 100000000)) {throw 'Expected large base and patch'}
   $pin=Join-Path $test 'BasePin.cs'
   [IO.File]::WriteAllText($pin,('internal static class DesktopPayloadPin { internal const string Sha256="'+(Get-Digest $base)+'"; }'))
   $runner=Join-Path $test 'test.exe'
@@ -85,7 +92,7 @@ try {
     "$PSScriptRoot\StartupCover.cs","$PSScriptRoot\IndependentCpuBootstrap.cs","$PSScriptRoot\test-update-delta.cs")
   Invoke-Checked $csc ($common+$testArgs+@($store,$delta))
   $probe=if($BeforeStage){'probe'}else{'fixture'}
-  foreach($mode in 'negative','active','full','delta') {
+  foreach($mode in $(if($WebViewRecoveryOnly){ @('negative','webview-active') }else{ @('negative','active','full','delta','webview-active') })) {
     $env:RIVERLINE_UPDATE_TEST_HOME=Join-Path $test $mode
     Invoke-Checked $runner @("$test/release2",$mode,($Mbps*1000000),$probe)
   }

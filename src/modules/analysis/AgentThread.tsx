@@ -45,7 +45,7 @@ import { AgentProposal, JobProgress } from "./AgentProposal";
 import type { Conversation } from "../../../contracts/research-notebook";
 import { AgentNotebook, useAgentNotebook } from "./AgentNotebook";
 import { notebookScope } from "./notebook-client";
-import { canRecover, type RecoverableTurn } from "./agent-recovery";
+import { canRecover, sameFocus, type RecoverableTurn } from "./agent-recovery";
 import { matchesProofFocus } from "./presentation";
 import { confirmedCoachEvidence } from "../../../contracts/research-coach";
 import { history, restore, savedTurns, type Turn } from "./agent-history";
@@ -206,7 +206,12 @@ export function AgentThread({
     firstDraftCommittedMs?: number;
   } | null>(null);
   const pending = useRef<AbortController | null>(null);
-  const stopping=useRef(false);
+  const liveView = useRef<{
+    id: number;
+    expected: Focus | null;
+    navigating: boolean;
+    navigation: AbortController;
+  } | null>(null);
   const preview = useRef<string | null>(null);
   const submitting = useRef(false);
   const log = useRef<HTMLDivElement>(null);
@@ -354,11 +359,19 @@ export function AgentThread({
 
   useLayoutEffect(
     () => () => {
+      liveView.current?.navigation.abort();
       pending.current?.abort();
       if (preview.current) release(preview.current);
     },
     [],
   );
+  // Revoke the pending turn on the first manual switch. A → B → A must
+  // not revive a draft, a delayed view command or a completed old answer.
+  useLayoutEffect(() => {
+    const live = liveView.current;
+    if (live && !live.navigating && !sameFocus(live.expected, focus))
+      void stop(true);
+  }, [focus, latest?.id]);
   // DOM commit, not a GPU paint timer. A hidden/reset panel is not a visible draft.
   useLayoutEffect(() => {
     const clock = clientClock.current;
@@ -515,7 +528,12 @@ export function AgentThread({
     showNode(false);
     const controller = new AbortController();
     pending.current = controller;
+    // Ignore every late callback as soon as Stop is clicked. Keep the HTTP
+    // stream open for the server's explicit cancellation acknowledgement.
+    const accepting = () => pending.current === controller && !controller.signal.aborted;
     const id = ++sequence.current;
+    const live = { id, expected: focus, navigating: false, navigation: new AbortController() };
+    liveView.current = live;
     const start = performance.now();
     clientClock.current = { id, start };
     const turnConfig: AgentConfig = {
@@ -549,6 +567,7 @@ export function AgentThread({
         steps: [],
         selection,
         startedAt: Date.now(),
+        startedFocus: focus,
         activity: { phase: "preparing" },
       },
     ]);
@@ -566,42 +585,61 @@ export function AgentThread({
         },
         controller.signal,
         (text) => {
-          if (controller.signal.aborted) return;
+          if (!accepting()) return;
           steps.push(text);
           patch(id, { steps: [...steps] });
         },
-        display,
+        {
+          ...display,
+          show: async (command) => {
+            if (!accepting()) return null;
+            live.navigating = true;
+            try {
+              const shown = await display.show(command, live.navigation.signal);
+              if (shown && accepting()) live.expected = shown;
+              return accepting() ? shown : null;
+            } finally {
+              live.navigating = false;
+              if (accepting() && !sameFocus(live.expected, display.current()))
+                void stop(true);
+            }
+          },
+        },
         (activity) => {
-          if (!controller.signal.aborted)
+          if (accepting())
             patch(id, { activity, draft: undefined });
         },
         (draft) => {
-          if (!controller.signal.aborted) patch(id, { draft });
+          if (accepting()) patch(id, { draft });
         },
         start,
         chatId?{conversation:chatId,parentAttempt:recovery?.attempt.attempt,
-          attempt:(attempt)=>{if(!controller.signal.aborted){attemptRef.current=attempt;patch(id,{attempt});}},
-          coachEvidence:(e)=>{if(!controller.signal.aborted)setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
-          presentationAck:(a)=>{if(!controller.signal.aborted)setTurns(items=>items.map(t=>t.id===id?{...t,presentationAcks:[...(t.presentationAcks??[]),a].slice(-16)}:t));},
+          attempt:(attempt)=>{if(accepting()){attemptRef.current=attempt;patch(id,{attempt});}},
+          coachEvidence:(e)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,coachEvidence:[...(t.coachEvidence??[]),e].slice(-12)}:t));},
+          presentationAck:(a)=>{if(accepting())setTurns(items=>items.map(t=>t.id===id?{...t,presentationAcks:[...(t.presentationAcks??[]),a].slice(-16)}:t));},
         }:undefined,
       );
-      if (controller.signal.aborted) {
+      if (!accepting()) {
         if (outcome.proposal) release(outcome.proposal.id);
         return;
       }
       preview.current = outcome.proposal?.id ?? null;
       patch(id, { outcome });
     } catch (e) {
-      if (!controller.signal.aborted)
+      if (accepting())
         patch(id, {
+          draft:undefined,activity:undefined,steps:[],
           ...(e instanceof AgentResponseError && e.latency
             ? { errorLatency: e.latency }
             : {}),
           error: e instanceof Error ? e.message : aiUi("未收到回答，请重试。"),
         });
     } finally {
-      if (pending.current === controller) pending.current = null;
-      setContinuing(undefined);
+      if (pending.current === controller) {
+        liveView.current = null;
+        pending.current = null;
+        setContinuing(undefined);
+      }
     }
   }
   function submit() {
@@ -611,24 +649,37 @@ export function AgentThread({
     openTools(false);
     setDraft("");
   }
-  async function stop() {
-    if (!pending.current || !latest || stopping.current) return;
-    stopping.current=true;
-    const c=pending.current, a=attemptRef.current;
-    let confirmed=false;
-    if(chatId&&a?.state==="running") {
-      try{confirmed=await Promise.race([
-        cancelAgentAttempt(chatId,a.turn,a.attempt).then(()=>true),
-        new Promise<boolean>(resolve=>window.setTimeout(()=>resolve(false),1500))
-      ]);}catch{/* disconnected; do not claim server cancellation */}
+  async function stop(switched = false) {
+    const c = pending.current, a = attemptRef.current;
+    const id = liveView.current?.id;
+    if (!c || id === undefined) return;
+    // Detach now. Only this attempt's status may change after the ACK.
+    pending.current = null;
+    liveView.current?.navigation.abort();
+    liveView.current = null;
+    attemptRef.current = undefined;
+    setContinuing(undefined);
+    const changed = coachText("研究位置已切换，旧回答已丢弃。", "View changed. The old reply was discarded.");
+    patch(id, {
+      draft: undefined, activity: undefined, steps: [], coachEvidence: undefined, presentationAcks: undefined,
+      attempt: undefined,
+      error: switched ? changed : coachText("已停止等待，正在确认取消。", "Stopped waiting. Confirming cancellation."),
+    });
+    let confirmed = false;
+    if (chatId && a?.state === "running") {
+      let timeout: number | undefined;
+      try {
+        confirmed = await Promise.race([
+          cancelAgentAttempt(chatId, a.turn, a.attempt).then(r => r.cancelled),
+          new Promise<boolean>(resolve => { timeout = window.setTimeout(() => resolve(false), 1500); }),
+        ]);
+      } catch { /* Local stop does not imply server confirmation. */ }
+      finally { window.clearTimeout(timeout); }
     }
     c.abort();
-    stopping.current=false;
-    if(pending.current===c)pending.current=null;
-    setContinuing(undefined);
-    patch(latest.id,{coachEvidence:[],presentationAcks:[],error:confirmed?
-      coachText("已取消本轮。","Turn cancelled."):
-      coachText("已停止本地等待；远端请求可能已产生费用。","Stopped waiting locally; the provider request may already have incurred cost.")});
+    if (!switched) patch(id, { error: confirmed
+      ? coachText("已取消本轮。", "Turn cancelled.")
+      : coachText("已停止本地等待，远端请求可能已产生费用。", "Stopped waiting locally. The provider request may already have incurred cost.") });
   }
   function edit(text: string) {
     openTools(false);
@@ -770,7 +821,7 @@ export function AgentThread({
             attempt,coachEvidence,presentationAcks,
             decision,
             activity,
-            startedAt,
+            startedAt, startedFocus,
             draft: draftText,
           }) => (
             <article className="rl-tutor-turn" key={id}>
@@ -798,7 +849,7 @@ export function AgentThread({
               </div>
               <div className="rl-evidence-process">
                 <div className="rl-tutor-muted">{source}</div>
-                {!!steps.length && !outcome?.trace && (
+                {!!steps.length && !outcome?.trace && (startedFocus === undefined || sameFocus(startedFocus,focus)) && (
                   <details className="rl-tutor-steps" aria-live="polite">
                     <summary>
                       {outcome || error
@@ -841,7 +892,7 @@ export function AgentThread({
                 <AgentActivity
                   activity={activity}
                   startedAt={startedAt}
-                  draft={draftText}
+                  draft={startedFocus === undefined || sameFocus(startedFocus,focus) ? draftText : undefined}
                 />
               ) : (
                 <AgentResult
@@ -1038,7 +1089,7 @@ export function AgentThread({
           toolsOpen={tools} toggleTools={()=>openTools(!tools)}
           config={config} override={override} chooseReasoning={chooseReasoning}
           destination={destination} transportRequired={transportRequired} ready={ready}
-          busy={!!busy} waiting={waiting} settings={settings} send={submit} stop={stop}
+          busy={!!busy} waiting={waiting} settings={settings} send={submit} stop={()=>void stop()}
           contextDescription={
             (destination ? destination+" "+aiUi("· 推理选择")+" "+reasoningLabel(effectiveConfig)+"\n" : "")+
             aiUi("会发送对话、摘要")+(memory?aiUi("、偏好记忆"):"")+

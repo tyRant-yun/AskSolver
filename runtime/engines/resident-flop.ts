@@ -13,6 +13,8 @@ import { storageTargetIntent, storageTargetCapability, storageTargetExpectation,
 import { verifyStorageTargetBinding, assertStorageCapability } from "./storage-target-binding.ts";
 import { studyMeta, studyNode } from "../../contracts/solver/offline-study.ts";
 import { StudyStream } from "./study-stream.ts";
+import { PolicyArchiveReader } from "./policy-archive-reader.ts";
+import { nativeMode,nativePlan,nativeReceipt,assertNativeProducer,type NativeReceipt } from "./resident-native-contract.ts";
 import {fullSaveSeconds,fullRecoverySeconds,fullWatchdog,directFailure,classifyFullFailure,recordFullRecovery,recordCompletedFull,loadFullRecovery,recoveryArchive,clearFullRecovery,type FullRecoveryRecord,type RecoveryContext} from "./resident-recovery.ts";
 import { execFile } from "node:child_process";
 import { residentReader } from "./resident-reader.ts";
@@ -220,7 +222,7 @@ function validateMeasuredAdmission(raw: unknown, plan: Frozen, full: boolean, na
   const data = rejected
     ? preflight.extend({ ok: z.literal(false), code: z.literal("gpu-out-of-memory"), availableBytes: z.number().int() }).parse(raw)
     : preflight.extend({ admission: z.literal("estimated"), availableBytes: positive }).parse(raw);
-  if ((data.policyExport === "gpu-direct-full/1") !== full || (data.policyExport === "gpu-native-frozen-s3/1") !== native)
+  if ((data.policyExport === "gpu-direct-full/1") !== full || (["gpu-native-frozen-s3/1","gpu-native-frozen-policy/1"].includes(data.policyExport??"")) !== native)
     throw Error("CUDA_LAYOUT_MISMATCH");
   checkStorage(data, plan.averageStorage);
   checkLayout(plan.algorithm, data);
@@ -316,7 +318,7 @@ async function verifyInstall(install: Installation,native=false) {
     .map((stem) => join(root, stem + ".py"));
   if(native){
     if(!install.sourceCommit||!install.storageTargets)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
-    assertStorageCapability(resolve(root,"../../.."),install.storageTargets,install.sourceCommit,["gpu/cuda/worker/packed_native.py","study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py","study-runtime/study/storage_target.py"]);
+    assertStorageCapability(resolve(root,"../../.."),install.storageTargets,install.sourceCommit,["gpu/cuda/worker/packed_native.py","study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py","study-runtime/study/storage_target.py",...(install.storageTargets.gpuPolicy?["study-runtime/study/gpu_policy_frozen.py","study-runtime/study/policy_archive.py","study-runtime/study/policy_view.py","study-runtime/study/policy_views.py","study-runtime/study/policy_equity.py","study-runtime/study/policy_hybrid.py"]:[])]);
     files.push(join(root,"packed_native.py"));
   }
   for (const file of await readdir(join(root, "kernels")))
@@ -1123,33 +1125,21 @@ export type ResidentStudyView = Omit<ResidentView, "page"> & {
 };
 
 
-const nativeMode=z.enum(["full","standard","compact"]);
-const nativePlan=z.object({requestedMode:nativeMode,encoderSha256:digest,
-  hostAvailable:z.object({commit:z.number().int().nonnegative(),ram:z.number().int().nonnegative()}),
-  studyPlan:z.object({mode:nativeMode,archiveEstimateBytes:positive,nativeStagingUpperBytes:positive,
-    estimatedTemporaryPeakBytes:positive,physicalPolicyBytes:positive,reopenHostEstimateBytes:positive,encoderWorkers:positive})});
-const nativeReceipt=z.object({
-  requestedMode:nativeMode,actualMode:nativeMode,mode:nativeMode,pipeline:z.literal("gpu-native-frozen-s3/1"),
-  manifestSha256:digest,gameId:digest,nodes:positive,archiveBytes:positive,
-  targetIntent:storageTargetIntent,targetWitness:z.unknown(),frozenSource:frozenPolicySource,
-  frozenSourceSha256:digest,physicalPolicySha256:digest,logicalPolicyBytesConsumed:positive,
-  archiveSampledReadback:z.literal(true),archiveByteVerified:z.boolean(),nativeSourceVerified:z.literal(true),
-  sourceQuality:z.unknown(),
-}).passthrough();
-function nativeTarget(install:Installation,plan:Frozen,intent:StorageTargetIntent){
+export function nativeTarget(install:Installation,plan:Frozen,intent:StorageTargetIntent){
   const expected=storageTargetExpectation(intent.profile,"gpu","flop");
-  const mode=nativeMode.parse(expected.mode);
-  if(plan.algorithm!==dcfr||!install.storageTargets?.profiles.includes(intent.profile)||!install.sourceCommit)
-    throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
-  return {mode,flags:[...layoutArgs(plan.algorithm),"--direct-study",mode,"--source-commit",install.sourceCommit,
-    "--cap",String(plan.vramCapBytes)]};
+  const mode=nativeMode.parse(expected.mode),policy=intent.profile==="policy-lossless-1";
+  if(plan.algorithm!==dcfr||!install.storageTargets?.profiles.includes(intent.profile)||!install.sourceCommit||policy&&!install.storageTargets.gpuPolicy)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
+  return {mode,policy,flags:[...layoutArgs(plan.algorithm),...(policy?["--direct-policy-study"]:["--direct-study",mode]),"--source-commit",install.sourceCommit,"--cap",String(plan.vramCapBytes)]};
 }
 async function nativeQuote(install:Installation,lib:FullLibrary,plan:Frozen,input:string,intent:StorageTargetIntent,trace:PreflightTrace,signal?:AbortSignal){
   const t=nativeTarget(install,plan,intent);
+  if(t.policy&&!lib.host.policyHost)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
   const raw=await runWorker(install,plan.preflightTimeout,["preflight",input,...t.flags,"--timeout",String(plan.preflightTimeout)],undefined,trace,signal);
   const measurement=measuredResidentPreflight(raw,plan,false,true);
   const admitted=measurement.data,q=nativePlan.parse(raw),b=q.studyPlan;
-  if(q.requestedMode!==t.mode||b.mode!==t.mode||b.estimatedTemporaryPeakBytes<b.archiveEstimateBytes+b.nativeStagingUpperBytes)
+  if(q.requestedMode!==t.mode||b.mode!==t.mode||b.estimatedTemporaryPeakBytes<b.archiveEstimateBytes+b.nativeStagingUpperBytes||
+     (t.policy?(q.requestedProfile!=="policy-lossless-1"||b.profile!=="policy-lossless-1"||admitted.policyExport!=="gpu-native-frozen-policy/1"||q.encoderSha256!==install.storageTargets?.gpuPolicy?.encoderSha256):
+       (q.requestedProfile!==undefined||b.profile!==undefined||admitted.policyExport!=="gpu-native-frozen-s3/1")))
     throw Error("CUDA_PREFLIGHT_REJECTED");
   const disk=statfsSync(lib.catalog.library);
   const resources:GpuResource[]=[
@@ -1161,19 +1151,59 @@ async function nativeQuote(install:Installation,lib:FullLibrary,plan:Frozen,inpu
   const archiveLimit=Math.floor((Math.min(resources[2].availableBytes,resources[3].availableBytes)-b.nativeStagingUpperBytes-64*1024)/MiB);
   return {t,q,admitted,archiveLimit,vramSupported:measurement.supported,view:{supported:measurement.supported&&gpuResourcesFit(resources)&&archiveLimit>0,nodes:admitted.publicNodes,archiveBytes:b.archiveEstimateBytes, vram:measurement.vram,
     precision:precisionFromReceipt(plan.algorithm,admitted),handSharing:!!admitted.trainingLayout?.riverHandMapping,
-    layoutSavedMiB:(admitted.layoutSelection?.netBytesSaved??0)/MiB,resources,targetIntent:intent}};
+    layoutSavedMiB:(admitted.layoutSelection?.netBytesSaved??0)/MiB,resources,targetIntent:intent,
+    nativeHostAdmission:{phase:"preflight" as const,plannedEncoderWorkers:b.encoderWorkers,plannedHostRequirementBytes:b.reopenHostEstimateBytes,physicalAvailableBytes:q.hostAvailable.ram,commitAvailableBytes:q.hostAvailable.commit,effectiveAvailableBytes:Math.min(q.hostAvailable.ram,q.hostAvailable.commit)}}};
 }
-async function publishNative(install:Installation,lib:FullLibrary,plan:Pick<Frozen,"inputSha256"|"pot">,archive:string,raw:unknown,intent:StorageTargetIntent,nodes:number,uncertain=false){
-  const s=nativeReceipt.parse(raw),source=s.frozenSource;
-  const actual=verifyStorageTargetBinding(intent,source,s.targetWitness,"flop",s.logicalPolicyBytesConsumed);
+type PolicyNativeReceipt=Extract<NativeReceipt,{pipeline:"gpu-native-frozen-policy/1"}>;
+const policyLeaseJournal=z.strictObject({sourceIdentity:z.strictObject({dev:z.string(),ino:z.string(),size:z.string(),mtimeNs:z.string()}),leaseSha256:digest});
+type PolicyLeaseJournal=z.infer<typeof policyLeaseJournal>;
+// Never retire a worker-owned path before catalog acknowledgement and exact lease binding.
+export async function bindPolicyLease(s:PolicyNativeReceipt,install:Installation,lib:FullLibrary,id:string,intent:StorageTargetIntent){
+  const source=s.retainedNativeSourcePath,lease=s.retainedLeasePath,base=basename(source),leaseBase=basename(lease);
+  if(!new RegExp("^\\."+z.string().uuid().parse(id)+"\\.[a-f0-9]{32}\\.candidate\\.native$","i").test(base)||
+     leaseBase!==base+".receipt.json"||resolve(source)!==resolve(lib.catalog.library,base)||resolve(lease)!==resolve(lib.catalog.library,leaseBase)||regular(source)!==s.frozenSource.artifactBytes)throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+  const identity=archivePublicationIdentity(source),st=await lstat(lease);
+  if(!st.isFile()||st.isSymbolicLink()||st.size>64*1024)throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+  const bytes=await readFile(lease);if(hash(bytes)!==s.leaseSha256)throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+  const proof=z.strictObject({format:z.literal("asksolver-gpu-native-policy-recovery/1"),nativeFile:z.string(),nativeReceipt:z.object({manifestSha256:digest,archiveBytes:positive}).passthrough(),sourceCommit:z.string().regex(/^[a-f0-9]{40}$/),
+    requestedProfile:z.literal("policy-lossless-1"),targetIntent:storageTargetIntent,contextVerified:z.literal(true),writerIndexVerified:z.literal(true),archiveByteVerified:z.literal(false),studyPlan:z.unknown(),encoderSha256:digest}).parse(JSON.parse(bytes.toString("utf8")));
+  if(proof.nativeFile!==base||proof.sourceCommit!==install.sourceCommit||proof.sourceCommit!==s.frozenSource.sourceCommit||proof.nativeReceipt.manifestSha256!==s.frozenSource.artifactSha256||proof.nativeReceipt.archiveBytes!==s.frozenSource.artifactBytes||proof.encoderSha256!==install.storageTargets?.gpuPolicy?.encoderSha256||!isDeepStrictEqual(proof.targetIntent,intent)||!isDeepStrictEqual(identity,archivePublicationIdentity(source)))throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+  return {sourceIdentity:identity,leaseSha256:s.leaseSha256};
+}
+export async function retirePolicyLease(s:PolicyNativeReceipt,install:Installation,lib:FullLibrary,id:string,intent:StorageTargetIntent,proof:PolicyLeaseJournal){
+  try{if(!lib.catalog.find(s.manifestSha256)||!isDeepStrictEqual(proof,await bindPolicyLease(s,install,lib,id,intent)))return false;
+    await unlink(s.retainedNativeSourcePath);await unlink(s.retainedLeasePath);return true;
+  }catch(error){console.warn("Policy study registered; exact source retirement pending",error);return false;}
+}
+function publicNativeReceipt(s:NativeReceipt){
+  if(s.pipeline!=="gpu-native-frozen-policy/1")return s;
+  const {retainedNativeSourcePath:_,retainedLeasePath:__,leaseSha256:___,sourceRetained:____,nativeSourceRetention:_____,...summary}=s;return {...summary,sourceRetainedAtWrite:true};
+}
+export async function publishNative(install:Installation,lib:FullLibrary,plan:Pick<Frozen,"inputSha256"|"pot">,archive:string,raw:unknown,intent:StorageTargetIntent,nodes:number,uncertain=false){
+  const s=assertNativeProducer(nativeReceipt.parse(raw),intent),source=s.frozenSource;
+  const policy=s.pipeline==="gpu-native-frozen-policy/1";
+  const actual=verifyStorageTargetBinding(intent,source,s.targetWitness,"flop",s.logicalPolicyBytesConsumed,policy&&uncertain&&s.archiveByteVerified);
   if(source.backend!=="gpu"||source.sourceCommit!==install.sourceCommit||source.buildSha256!==install.storageTargets?.buildSha256||
      source.inputSha256!==plan.inputSha256||source.publicNodes!==nodes||source.gameId!==s.gameId||s.nodes!==nodes||
      s.requestedMode!==actual.mode||s.actualMode!==actual.mode||s.mode!==actual.mode||
      s.frozenSourceSha256!==actual.frozenSourceSha256||s.physicalPolicySha256!==actual.physicalPolicySha256||
-     !isDeepStrictEqual(s.targetIntent,intent)||s.archiveByteVerified!==(intent.audit==="independent-full")||regular(archive)!==s.archiveBytes)
+     !isDeepStrictEqual(s.targetIntent,intent)||s.archiveByteVerified!==((policy&&uncertain&&s.archiveByteVerified)||intent.audit==="independent-full")||regular(archive)!==s.archiveBytes)
     throw Error("CUDA_STORAGE_TARGET_BINDING");
-  const reader=new StudyStream(lib.host,{archive,manifestSha256:s.manifestSha256,label:"GPU"},600_000);
+  const publicationIdentity=archivePublicationIdentity(archive);
   let board:string[];
+  if(policy){
+    if(!lib.host.policyHost||!install.storageTargets?.gpuPolicy)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
+    const reader=await PolicyArchiveReader.open(lib.host.policyHost,{archive,manifestSha256:s.manifestSha256,label:"GPU"},600_000);
+    try{
+      const meta=reader.meta,root=await reader.node([]);
+      if(meta.sourceKind!=="resident-policy/1")throw Error("CUDA_STORAGE_TARGET_BINDING");
+      const p=meta.provenance;
+      if(meta.gameId!==s.gameId||meta.storageMode!==s.mode||p.frozenSourceSha256!==s.frozenSourceSha256||p.physicalPolicySha256!==s.physicalPolicySha256||p.policySha256!==s.physicalPolicySha256||!isDeepStrictEqual(p.frozenSource,source)||
+         p.producer!==s.pipeline||p.encoderSha256!==install.storageTargets.gpuPolicy.encoderSha256||p.nativeSourceManifestSha256!==source.artifactSha256||p.sourceManifestSha256!==source.artifactSha256||root.gameId!==s.gameId||root.path.length||root.kind!=="decision"||!root.actions.length||root.valueStatus!=="deferred"||!isDeepStrictEqual(root.board,meta.game.board))throw Error("CUDA_STORAGE_TARGET_BINDING");
+      board=root.board;if(uncertain)await reader.verify();
+    }finally{await reader.close();}
+  }else{
+  const reader=new StudyStream(lib.host,{archive,manifestSha256:s.manifestSha256,label:"GPU"},600_000);
   try{
     const meta=await reader.request(studyMeta.extend({storageMode:nativeMode,provenance:studyMeta.shape.provenance.extend({
       frozenSource:frozenPolicySource,frozenSourceSha256:digest,physicalPolicySha256:digest})}),{op:"meta"});
@@ -1185,11 +1215,13 @@ async function publishNative(install:Installation,lib:FullLibrary,plan:Pick<Froz
     board=root.board;
     if(uncertain&&intent.audit!=="independent-full")await reader.request(z.object({verified:z.literal(true)}),{op:"verify"});
   }finally{await reader.close();}
-  lib.catalog.publishGpu(basename(archive,".rls"),{...s,jobId:basename(archive,".rls"),board,source:"GPU",pot:plan.pot,
-    rounds:source.rounds,storageVerification:{...actual.verification,byteScope:uncertain?"full-readback":actual.verification.byteScope},valueCoverage:actual.valueCoverage},"GPU 翻牌研究",archivePublicationIdentity(archive));
+  }
+  if(!isDeepStrictEqual(publicationIdentity,archivePublicationIdentity(archive)))throw Error("CUDA_STORAGE_TARGET_BINDING");
+  lib.catalog.publishGpu(basename(archive,".rls"),{...publicNativeReceipt(s),jobId:basename(archive,".rls"),board,source:"GPU",pot:plan.pot,
+    rounds:source.rounds,storageVerification:{...actual.verification,byteScope:uncertain?"full-readback":actual.verification.byteScope},valueCoverage:actual.valueCoverage,...(policy?{analysisProfile:"fixed-policy-lazy/1"}:{})},"GPU 翻牌研究",publicationIdentity);
   let status:"registered-open-failed"|undefined;
   try{await lib.open(s.manifestSha256);}catch{status="registered-open-failed";}
-  return {study:s.manifestSha256,rounds:source.rounds,nodes,archiveBytes:s.archiveBytes,...(status?{status}:{}),jobId:basename(archive,".rls"),storageTarget:s};
+  return {study:s.manifestSha256,rounds:source.rounds,nodes,archiveBytes:s.archiveBytes,...(status?{status}:{}),jobId:basename(archive,".rls"),storageTarget:publicNativeReceipt(s)};
 }
 async function nativeAction(install:Installation,lib:FullLibrary,plan:Frozen,id:string,intent:StorageTargetIntent,operation:"plan"|"solve",traceFolder:string,send?:ProgressSink,signal?:AbortSignal){
   const trace=new PreflightTrace(traceFolder,{
@@ -1231,13 +1263,18 @@ async function nativeAction(install:Installation,lib:FullLibrary,plan:Frozen,id:
       throw Error(raw.code==="cancelled"?"CUDA_CANCELLED":nativeLease.safeParse(raw.recovery).success?"CUDA_NATIVE_SOURCE_RETAINED":"CUDA_WORKER_FAILED");
     }
     const report=z.object({inputSha256:digest,buildSha256:digest,contextVerified:z.literal(true),policyValidated:z.literal(true),
-      publicNodes:positive,encoderSha256:digest,study:nativeReceipt,gpu:z.object({rounds:positive}),trainingLayout:z.unknown()}).parse(raw);
+      publicNodes:positive,encoderSha256:digest,study:nativeReceipt,gpu:z.object({rounds:positive}),trainingLayout:z.unknown(),nativeStagingRetired:z.boolean().optional()}).parse(raw);
     if(report.inputSha256!==plan.inputSha256||report.buildSha256!==install.storageTargets?.buildSha256||
        report.publicNodes!==stats.nodes||report.encoderSha256!==quoted.q.encoderSha256||
-       !isDeepStrictEqual(report.trainingLayout,quoted.admitted.trainingLayout)||report.gpu.rounds!==report.study.frozenSource.rounds)
+       !isDeepStrictEqual(report.trainingLayout,quoted.admitted.trainingLayout)||report.gpu.rounds!==report.study.frozenSource.rounds||
+       (quoted.t.policy&&(report.study.pipeline!=="gpu-native-frozen-policy/1"||report.nativeStagingRetired!==false)))
       throw Error("CUDA_STORAGE_TARGET_BINDING");
     await writeFile(join(job,"native-result.json"),JSON.stringify(raw),{flag:"wx",flush:true});
+    const retained=report.study.pipeline==="gpu-native-frozen-policy/1"?await bindPolicyLease(report.study,install,lib,id,intent):undefined;
+    if(retained)await writeFile(join(job,"policy-cleanup.json"),JSON.stringify(retained),{flag:"wx",flush:true});
+    send?.({...stats,stage:"verify",rounds:report.gpu.rounds});
     const result=await publishNative(install,lib,plan,archive,report.study,intent,stats.nodes);
+    if(retained&&report.study.pipeline==="gpu-native-frozen-policy/1"&&!await retirePolicyLease(report.study,install,lib,id,intent,retained))return {...result,cleanupPending:true};
     finished=true;return result;
   }finally{
     try{if(finished||operation==="plan")await rm(job,{recursive:true,force:true});}finally{release?.();}
@@ -1276,11 +1313,14 @@ async function nativeRecoveries(install:Installation,lib:FullLibrary){
   }));
   return items.filter(x=>x&&x.kind!=="unavailable");
 }
-async function recoverNative(install:Installation,lib:FullLibrary,id:string,send?:ProgressSink){
+async function recoverNative(install:Installation,lib:FullLibrary,id:string,send?:ProgressSink,policyOnly=false){
   await verifyInstall(install,true);
   lib.catalog.ensureWritable();
   const info=await nativeRecoveryInfo(install,lib,id),{context,job}=info;
   const mode=nativeMode.parse(storageTargetExpectation(context.intent.profile,"gpu","flop").mode);
+  const policy=context.intent.profile==="policy-lossless-1";
+  if(policyOnly&&!policy)throw Error("CUDA_LEGACY_WRITER_RETIRED");
+  if(policy&&(!lib.host.policyHost||!install.storageTargets?.gpuPolicy))throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
   let result=info.result,lease:z.infer<typeof nativeLease>|undefined;
   let sourceIdentity:PublicationIdentity|undefined;
   const archive=join(lib.catalog.library,id+".rls");
@@ -1296,16 +1336,25 @@ async function recoverNative(install:Installation,lib:FullLibrary,id:string,send
         throw Error("CUDA_NATIVE_RECOVERY_INVALID");
       sourceIdentity=archivePublicationIdentity(lease.archivePath);
       await writeFile(join(job,"resume-start.json"),JSON.stringify({leaseSha256:lease.leaseSha256}),{flag:"w",flush:true});
-      const raw=await runWorker(install,fullRecoverySeconds,["resume-study",lease.leasePath,archive,
-        "--lease-sha256",lease.leaseSha256,"--storage",mode,"--study-limit-mib",String(libraryCap/MiB),"--timeout",String(fullRecoverySeconds)]);
-      if(raw.ok!==true||raw.sourceRetained!==true)throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+      const raw=await runWorker(install,fullRecoverySeconds,[policy?"resume-policy-study":"resume-study",lease.leasePath,archive,
+        "--lease-sha256",lease.leaseSha256,...(policy?[]:["--storage",mode]),"--study-limit-mib",String(libraryCap/MiB),"--timeout",String(fullRecoverySeconds)]);
+      if(raw.ok!==true||(policy?nativeReceipt.safeParse(raw.study).data?.pipeline!=="gpu-native-frozen-policy/1":raw.sourceRetained!==true))throw Error("CUDA_NATIVE_RECOVERY_INVALID");
       if(!isDeepStrictEqual(sourceIdentity,archivePublicationIdentity(lease.archivePath))||
          hash(await readFile(lease.leasePath))!==lease.leaseSha256)throw Error("CUDA_NATIVE_RECOVERY_INVALID");
       result=raw;
       await writeFile(join(job,"native-result.json"),JSON.stringify(result),{flag:"wx",flush:true});
       await writeFile(join(job,"native-cleanup.json"),JSON.stringify({identity:sourceIdentity,leaseSha256:lease.leaseSha256}),{flag:"wx",flush:true});
     }
-    const receipt=nativeReceipt.parse(result.study);
+    const receipt=assertNativeProducer(nativeReceipt.parse(result.study),context.intent);
+    if(policy&&receipt.pipeline!=="gpu-native-frozen-policy/1")throw Error("CUDA_NATIVE_RECOVERY_INVALID");
+    if(receipt.pipeline==="gpu-native-frozen-policy/1"){
+      const registered=lib.catalog.find(receipt.manifestSha256);
+      let proof=await boundedJson(join(job,"policy-cleanup.json")).then(x=>policyLeaseJournal.parse(x)).catch(()=>undefined);
+      if(!registered){const verified=await bindPolicyLease(receipt,install,lib,id,context.intent);if(proof&&!isDeepStrictEqual(proof,verified))throw Error("CUDA_NATIVE_RECOVERY_INVALID");if(!proof){proof=verified;await writeFile(join(job,"policy-cleanup.json"),JSON.stringify(proof),{flag:"wx",flush:true});}}
+      if(registered){await lib.open(receipt.manifestSha256);const retired=!!proof&&await retirePolicyLease(receipt,install,lib,id,context.intent,proof);if(retired)await rm(job,{recursive:true,force:true});return {study:receipt.manifestSha256,jobId:id,storageTarget:publicNativeReceipt(receipt),cleanupPending:!retired};}
+      send?.({stage:"verify",rounds:receipt.frozenSource.rounds,limit:receipt.frozenSource.rounds,nodes:context.nodes});
+      const published=await publishNative(install,lib,context,archive,receipt,context.intent,context.nodes,true);const retired=!!proof&&await retirePolicyLease(receipt,install,lib,id,context.intent,proof);if(retired)await rm(job,{recursive:true,force:true});return {...published,cleanupPending:!retired};
+    }
     if(lib.catalog.find(receipt.manifestSha256)){
       await lib.open(receipt.manifestSha256);
       // A previous interrupted cleanup needs explicit identity recovery, never
@@ -1333,7 +1382,7 @@ async function recoverNative(install:Installation,lib:FullLibrary,id:string,send
 }
 
 // RLP remains immutable. The optional fixed-policy study has its own receipt.
-export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>, library?:FullLibrary, desktopJobs?:DesktopComputeJobs) {
+export function residentApi(install: Installation, workspace: string, registerStudy?:(dir:string)=>Promise<unknown>, library?:FullLibrary, desktopJobs?:DesktopComputeJobs, productPolicyOnly=false) {
   const training = new ResidentTrainingControl();
   let busy = false;
   let reader: ReturnType<typeof residentReader> | undefined;
@@ -1363,6 +1412,9 @@ export function residentApi(install: Installation, workspace: string, registerSt
     planSignal?: AbortSignal,
   ) => {
     const cmd = command.parse(raw);
+    // The compatibility decoder and old experiments remain available, but
+    // production must not generate a new valued archive from an old RLP.
+    if(productPolicyOnly&&(cmd.op==="archive"||cmd.op==="evaluate"))throw Error("CUDA_LEGACY_WRITER_RETIRED");
     if (cmd.op === "cancel-training") {
       const reply=training.cancel(cmd.jobId);
       if(reply.status==="requested")desktopJobs?.progress(cmd.jobId,{cancelRequested:true,canCancel:false});
@@ -1392,13 +1444,14 @@ export function residentApi(install: Installation, workspace: string, registerSt
       return value;
     }
     try {
-      if(cmd.op==="native-recover"){if(!library)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");return await recoverNative(install,library,cmd.id,send);}
+      if(cmd.op==="native-recover"){if(!library)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");return await recoverNative(install,library,cmd.id,send,productPolicyOnly);}
       if (cmd.op === "plan" || cmd.op === "solve") {
+        if(productPolicyOnly&&(cmd.targetIntent?.profile!=="policy-lossless-1"||cmd.targetIntent.qualityAudit))throw Error("CUDA_POLICY_STORAGE_REQUIRED");
         const current =
           "input" in cmd.request
             ? cmd.request
             : await replayInput(folder, cmd.request);
-        if(cmd.targetIntent && (cmd.directFull||cmd.reducedArchive||cmd.independentByteReadback||!("input" in cmd.request)||!library))
+        if(cmd.targetIntent && (cmd.directFull||cmd.reducedArchive||cmd.independentByteReadback||(!("input" in cmd.request)&&cmd.targetIntent.profile!=="policy-lossless-1")||!library))
           throw Error("CUDA_INVALID_REQUEST");
         const reduced=cmd.reducedArchive;
         if(cmd.independentByteReadback&&!cmd.directFull)throw Error("CUDA_INVALID_REQUEST");
@@ -1408,7 +1461,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
         if(desktopJobs && cmd.op==="solve") {
           const frozen=freezeResidentFlop(current);
           desktopJobs.start({id,engine:"gpu",board:current.input.board,pot:current.input.pot,stack:current.input.stack,
-            inputSha256:frozen.inputSha256,storage:cmd.targetIntent?nativeMode.parse(storageTargetExpectation(cmd.targetIntent.profile,"gpu","flop").mode):reduced??(cmd.directFull?"full":"rlp"),
+            inputSha256:frozen.inputSha256,storage:cmd.targetIntent?.profile==="policy-lossless-1"?"policy":cmd.targetIntent?nativeMode.parse(storageTargetExpectation(cmd.targetIntent.profile,"gpu","flop").mode):reduced??(cmd.directFull?"full":"rlp"),
             ...("input" in cmd.request?{}:{source:{kind:"gpu" as const,id:cmd.request.id,manifest:cmd.request.manifest}})},
             "preflight",frozen.rounds);
           desktopJobId=id;
@@ -1761,7 +1814,7 @@ export function residentApi(install: Installation, workspace: string, registerSt
         if(reason==="CUDA_FULL_SAVED"&&key)desktopJobs.finish(desktopJobId,{status:"saved",reason:"registered-open-failed",output:{kind:"study",key}});
         else if(cmd.op==="archive"||cmd.op==="evaluate")desktopJobs.finish(desktopJobId,{status:"recovery",reason,output:{kind:"gpu",id:cmd.id,manifest:cmd.manifest}});
         else desktopJobs.finish(desktopJobId,{status:reason==="CUDA_CANCELLED"?"cancelled":
-          ["CUDA_FULL_SAVED","CUDA_FULL_RECOVERY_READY","CUDA_FULL_POLICY_RETAINED","CUDA_RLP_PENDING"].includes(reason)?"recovery":"failed",reason});
+          ["CUDA_FULL_SAVED","CUDA_FULL_RECOVERY_READY","CUDA_FULL_POLICY_RETAINED","CUDA_RLP_PENDING","CUDA_NATIVE_SOURCE_RETAINED"].includes(reason)?"recovery":"failed",reason});
       }
       throw error;
     } finally {

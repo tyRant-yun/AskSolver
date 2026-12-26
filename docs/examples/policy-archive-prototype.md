@@ -145,7 +145,14 @@ Lock / bulk attribution / chance EV or EV-breakdown visual reports are gated
 rather than pretending to have legacy value planes; strategy navigation and
 lineage remain available. This is a capability gap to close separately.
 
-Run real isolated browser acceptance:
+Historical prototype witness (not the current release gate): checkout the
+recorded prototype Product/Core identities before reproducing this command.
+The manual-click/zero automatic value-read assertions no longer describe the
+current auto-EQ/EV and background root lifecycle. For current candidates use
+the scoped policy UI journeys and actual native fixture gate in the
+[policy-only pre-release review](../research/policy-only-pre-release-review.md).
+
+Run the historical isolated browser acceptance:
 `node --import tsx scripts/policy-workbench-acceptance.ts VERIFIED_OLD_CPU_STAGE RESEARCH_CORE FIXTURE_DIR FRESH_QA_DIR PYTHON`
 after `VITE_COMPACT_TRIAL=1 npm run build`. The fixture pair is the previously
 frozen actual native small CPU policy (87,967 nodes) and same-policy Full;

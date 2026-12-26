@@ -1,0 +1,31 @@
+# AI numeric evidence over policy-first archives — candidate 1
+
+Base Product 64490b45a9181f24fce1ce577ee0d2149ae3aa38. This source-only candidate is for integration; no model API and no production release. Strategy-only archive support must not make the coach lose access to EV/equity, or confuse frequency with payoff.
+
+## Contract and scope
+
+- Recognized, authenticated single-target current-node numeric questions use a typed exact physical study/game/archive/path/seat/menu/hand identity. Target may be a physical combo, legal class, or observed range. Pure strategy-frequency questions do not authorize fixed-policy value replay. Explicit theory-only, temporal/side-effect requests and ambiguous subjects do not authorize an automatic current-node numeric fetch.
+- Actual EV/action-EV service is the same existing OfflineStudies / PolicyArchiveReader path as the UI. In a single turn, one verified successful prefetch may satisfy the exact repeated tool query. A new identity or a different query must be reauthorized. No missing values become 0. Absent/zero support, compatible joint mass, observed range mass, legal action menu and action-EV denominator remain distinct. A comparison absent from the legal menu cannot be asserted; a class with incomplete support is partial.
+- Equity-only is separately typed: range.equity verifies strategy identity, physical rows, compatible joint weights, finite equity, same archive and evaluator receipt, and aggregate reconciliation. An equity-only receipt has valueStatus equity-ready: EV/action EV/EQR stay null. Its identity does not say fixed-policy-ready. A legal missing target row is counted separately from zero joint support. Coverage records known and total positive joint mass and observed range mass; this is not a claim about unobserved archive support.
+- At this base, the Product does not yet have a real independent equity backend. The optional researchEquity accessor is an integration seam. Capability absence is explicit POLICY_EQUITY_UNAVAILABLE, never an EV fallback. The real Core's separate equity and hybrid subscription protocol are owned by its backend integration, not duplicated here. The adapter test supplies stored Full equity from the same public frozen source and real strategy rows, so it tests identity/semantics, not new native separate-equity execution.
+- A cross-street equity-cause question uses both seats at each reachable prefix via range.lineage and the explicit optional equity capability, with bounded deadline and consistent evaluator identity. Stored legacy lineage retains its existing includeValues behavior. No broad full-game EV replay is implied.
+- Thin value explanations require two separate kinds of proof: fixed-policy value at the same parent/target and action-response conditional compatible worse/tie/better masses. A fixed action EV is not the conditional realized value of actual bets. An unconditional opponent range or equity by itself does not prove a worse hand pays.
+- AI may wait up to eight seconds for a local current numeric subscriber, under the remaining turn budget. A timeout detaches the AI subscriber; an existing independent UI subscriber survives. The same timed-out request is not repeatedly attempted in that turn. A partial answer explicitly states missing evidence. This is not a newly durable background job, and no async readiness is advertised until the actual shared scheduler is wired.
+
+## Reproducible validation
+
+Real Windows public synthetic policy-v2 RLS (133,809B) paired with Full RLS (506,521B), same frozen source; native reader 404f4e3, NumPy 2.4.6, no training. Existing fixture receipts and SHA identify the files. The tests use the real OfflineStudies + research service + embedded agent HTTP + actual native fixed-policy cache; the provider on loopback is scripted, never paid.
+
+At physical node [0], seat 1, independent Full oracle for a positive physical combo: EV 1.552756428718567 bb, EQ 0.8147950172424316, actions [1.552756428718567, 1.2191574573516846] bb. Actual policy reader matches. One physical native metric-range call, two UI/AI subscribers; model repeats exact tool once, but no second physical call. Scripted first request 47,709 serialized UTF-8 bytes; not token count or a real model latency measure. Strategy-only question and malicious unsolicited values produce zero metric-range calls. Optional equity fixture allocates eight prefix+seat reads and zero EV lane requests; a deliberately incorrect digest returns partial. Separate eight-second timeout test observes a waiting UI complete after AI stops and one native call only. Check the accompanying raw regression log for exact totals, not a claim of actual model answer quality.
+
+## Focused code review
+
+- contracts/research-numeric.ts and runtime/research/equity-evidence.ts: typed independent EQ identity, denominator and optional backend trust boundary.
+- runtime/research/numeric-coach.ts: semantic intent, exact target/identity/legal menu, evidence completeness and limitations.
+- runtime/research/agent-engine.ts / embedded.ts: prefetch, question-based scope, bounded waiter, exact duplicate, no unsolicited computation, final partial state.
+- runtime/research/range-lineage.ts / line-attribution.ts: both-seat per-prefix proof without combined EV request for equity-only questions.
+- runtime/engines/policy-archive-reader.ts: shared resource rejection contract; no archive math or precision changes.
+- runtime/research/service.ts / evidence.ts: capability exposure/identity checking; runtime/research/turn-recovery.ts: exact equity evidence trace, no opaque value replay entry.
+- tests/solver/agent-numeric-policy.test.ts: actual route, public fixtures, failure and shared-subscriber evidence.
+
+Unverified and follow-on: actual Core dedicated native EQ and shared hybrid integration, direct multi-hand/multi-seat numeric contrast, complete coach task corpus, token usage from a real provider, model answer interpretation, and actual UI/Generative UI acceptance. Do not publish as release-ready until integrated with scheduler and product acceptance.

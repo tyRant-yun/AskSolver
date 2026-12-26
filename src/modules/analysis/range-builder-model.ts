@@ -23,7 +23,8 @@ function priority(hand: HandClass) {
     hi * 1.4 + lo + (hand.row < hand.col ? 2 : 0) + (hi - lo <= 2 ? 1.5 : 0)
   );
 }
-const ordered = [...handClasses].sort((a, b) => priority(b) - priority(a));
+export const orderedHandClasses = [...handClasses].sort((a, b) => priority(b) - priority(a));
+const ordered = orderedHandClasses;
 const speculative =
   "A5s A4s A3s A2s K5s 76s 65s 54s K4s 87s 98s K3s K2s 75s 64s 53s 86s 97s T8s".split(
     " ",

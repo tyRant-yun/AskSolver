@@ -1,3 +1,4 @@
+import {equityResult} from "../../contracts/research-numeric.ts";
 import { randomUUID } from "node:crypto";
 import {
   lstatSync,
@@ -158,8 +159,9 @@ export function evidenceIdentity(
   const r = jsonObject(data),
     node = jsonObject(r.node),
     proof = jsonObject(r.proof);
+  const equity=r.kind==="reached-equity-only"?equityResult.safeParse(r):undefined;
   const i = harnessNodeIdentity.safeParse(
-    proof.identity ?? r.harnessIdentity ?? node.harnessIdentity,
+    proof.identity ?? r.harnessIdentity ?? node.harnessIdentity ?? (equity?.success?equity.data.identity:undefined),
   );
   if (!i.success) return;
   if (seat !== undefined && i.data.seat !== seat) return;
@@ -668,7 +670,7 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       if (
         (entry?.input as { includeValues?: boolean } | undefined)
           ?.includeValues &&
-        ["deferred", "absent", "error"].includes(identity.valueAvailability)
+        ["deferred", "stored-deferred", "absent", "error"].includes(identity.valueAvailability)
       )
         failed.set(
           key,
