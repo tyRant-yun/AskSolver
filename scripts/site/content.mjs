@@ -1,20 +1,20 @@
 // Change release metadata only after public asset verification.
 export const release = {
-  tag: "v0.3.8",
-  label: "v0.3.8",
-  skill: "asksolver-research-0.3.8.zip",
-  date: "2026-12-25",
-  source: "cdb242a",
+  tag: "v0.3.9",
+  label: "v0.3.9",
+  skill: "asksolver-research-0.3.9.zip",
+  date: "2026-12-26",
+  source: "d43a599",
   platform: "Windows 11 x64",
-  file: "AskSolver-0.3.8-win-x64.exe",
-  bytes: 69162496,
-  sha256: "4fa32cba1625a329268f7f8251dde4a8083e77799180226d5668faa2dbf261e7",
+  file: "AskSolver-0.3.9-win-x64.exe",
+  bytes: 69310976,
+  sha256: "ea11ad76b13a13e443f882fc2391a680b390f62a4bb593fb9c1e0b50caea9a03",
   offline: {
-    file: "AskSolver-0.3.8-win-x64-offline.exe",
-    bytes: 363829760,
-    sha256: "5c4af7473e9d9f2d26e42cb0eef69293df9db481faafe1bba850982727264584",
+    file: "AskSolver-0.3.9-win-x64-offline.exe",
+    bytes: 363977728,
+    sha256: "8a54d9676fe330daa3d60fd09ed9613c2bb95c24ad83824acba8b16cb7ffdf1e",
   },
-  manualInstall: false,
+  manualInstall: true,
   signed: false,
 };
 export const base = "https://tyrant-yun.github.io/AskSolver/";

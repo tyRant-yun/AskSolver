@@ -7,7 +7,7 @@
 
 以本地 Solver 为计算基础、以 AI 为研究入口的德州扑克工作台。按自己的范围与行动树求解，读懂每手牌的策略，并把对手偏差变成可复查的实验。
 
-[**下载 Windows v0.3.8**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.8/AskSolver-0.3.8-win-x64.exe) · [官网](https://tyrant-yun.github.io/AskSolver/) · [第一次求解](https://tyrant-yun.github.io/AskSolver/quick-start/) · [接入 AI](#接入-ai) · [English](README.en.md)
+[**下载 Windows v0.3.9**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64.exe) · [官网](https://tyrant-yun.github.io/AskSolver/) · [第一次求解](https://tyrant-yun.github.io/AskSolver/quick-start/) · [接入 AI](#接入-ai) · [English](README.en.md)
 
 Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与练习
 
@@ -63,16 +63,16 @@ Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与�
 
 ## 安装
 
-1. [下载标准 EXE（69.16 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.8/AskSolver-0.3.8-win-x64.exe)，已装 Microsoft Edge WebView2 时使用。
-2. 缺少运行时或需要离线安装，选择[完整离线 EXE（363.83 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.8/AskSolver-0.3.8-win-x64-offline.exe)。两版功能相同。
-3. 核对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.8/SHA256.txt)，校验不一致时停止。EXE 未附 Windows 发布者签名，保留系统防护。
+1. [下载标准 EXE（69.31 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64.exe)，已装 Microsoft Edge WebView2 时使用。
+2. 缺少运行时或需要离线安装，选择[完整离线 EXE（363.98 MB）](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64-offline.exe)。两版功能相同。
+3. 核对 [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/SHA256.txt)，校验不一致时停止。EXE 未附 Windows 发布者签名，保留系统防护。
 4. 打开「研究」，从已有入门解或[河牌教程](https://tyrant-yun.github.io/AskSolver/quick-start/)开始。不需要模型 API 密钥。
 
-新版 GPU 原始策略 RLP 与构建绑定。请保留原文件；回退到 v0.3.3 前，在当前版本生成 Full 副本并确认可以重新打开、读取策略。如果校验报错或未完成，不要把该副本作为唯一备份。
+请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。研究保存在 %LOCALAPPDATA%\AskSolver\PolicyV1。旧工作区保留，数据不会自动迁移。
 
-[安装、升级与回退](https://tyrant-yun.github.io/AskSolver/windows/) · [v0.3.8 更新说明](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.8)
+[安装、升级与回退](https://tyrant-yun.github.io/AskSolver/windows/) · [v0.3.9 更新说明](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9)
 
-v0.3.7 标准包的精确基线可使用本次已签名增量（40.91 MB，约节省 40.5%）；没有匹配基线时仍提供完整更新包。
+本次未完成全套 Windows 安装验收。两个安装包都需要 WebView2，离线版附带运行时安装器。
 
 ## 接入 AI
 
@@ -81,9 +81,9 @@ v0.3.7 标准包的精确基线可使用本次已签名增量（40.91 MB，约�
 
 让具备本机操作能力的 Agent 安装：
 
-> 请按 https://github.com/tyRant-yun/AskSolver/blob/v0.3.8/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
+> 请按 https://github.com/tyRant-yun/AskSolver/blob/v0.3.9/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
 
-[固定版本安装指南](https://github.com/tyRant-yun/AskSolver/blob/v0.3.8/INSTALL-AGENT.md) · [研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.8/asksolver-research-0.3.8.zip) · [源码 CLI / MCP 合同](docs/research-agent.md)
+[固定版本安装指南](https://github.com/tyRant-yun/AskSolver/blob/v0.3.9/INSTALL-AGENT.md) · [研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/asksolver-research-0.3.9.zip) · [源码 CLI / MCP 合同](docs/research-agent.md)
 
 模型服务商可能收到研究数据、问题与会话上下文，临时会话不写入本机历史，但仍会向指定模型发送信息。手动研究与本地求解不依赖模型 API。模型不能提供未建行动的精确 EV，也不应将缺失数据按 0 解释。
 
@@ -95,7 +95,7 @@ v0.3.7 标准包的精确基线可使用本次已签名增量（40.91 MB，约�
 | GPU Beta | 兼容 NVIDIA CUDA/NVML 的受支持翻牌起点，双人、无抽水、等有效后手；默认 FP32，资源不足时停止 |
 | Node Lock | 河牌及符合条件的[有预算限制的翻牌/转牌 CPU 窗口](docs/examples/postflop-window-lock.md)：参考策略与后续街必须完整可核验，不是 GPU 整树重训。 |
 | 研究档案 | 策略和报告取决于已求解节点、编码、到达范围与存储模式；未覆盖数据不补零 |
-| 最新源码 | v0.3.8 内置 Node.js 24.24.0 LTS，改进直写存档、AI 研究预算与显示，并启用独立签名公告。完整升级后实机验收例外见发布说明；后续 main 与正式发行分别核对。 |
+| 最新源码 | v0.3.9 已发布。CPU 与 GPU 可直接保存策略。重开研究时先看行动频率，再按节点读取 EV 和权益。数值尚未就绪时不会显示为零。后续源码改动单独核对。 |
 
 **版本不要混用。** 公共发行、内核固定版本、主线源码和本机运行的 worker 是独立身份。[当前能力与版本证据](docs/current-status.md) · [CPU/GPU 性能及存档实测](https://tyrant-yun.github.io/AskSolver/performance/)
 
