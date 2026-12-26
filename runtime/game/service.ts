@@ -69,19 +69,13 @@ import {
   type PracticeSession,
 } from "../../src/modules/play/practice.ts";
 import {
-  draw,
-  newPractice,
   practiceSetup,
   practiceView,
   verifyPractice,
 } from "./practice-deal.ts";
-import {
-  opponentId,
-  practiceDistribution,
-  practiceObservation,
-  practiceProfileHash,
-  samplePractice,
-} from "./practice-opponent.ts";
+import { opponentId } from "./practice-opponent.ts";
+import { PracticeRuntime } from "./practice-runtime.ts";
+import type { PracticeOptions } from "./practice-gateway.ts";
 import {
   stackBbSchema,
   startingChips,
@@ -94,7 +88,7 @@ import {
   type SngHand,
 } from "../../src/modules/play/sng.ts";
 
-type Hand = {
+export type Hand = {
   practice?: PracticeSession;
   practicalSession?: PracticalSession;
   solverSession?: LiveSolverSession;
@@ -152,6 +146,7 @@ const shuffle = () => {
 export class GameService {
   private db: DatabaseSync;
   private rules = new Rules();
+  private practice: PracticeRuntime;
   private providers = new BotRegistry();
   private queue: Promise<unknown> = Promise.resolve();
   private live?: LivePolicyRuntime;
@@ -160,7 +155,9 @@ export class GameService {
     private store: DiskStore,
     private strategies?: StrategyService,
     private entropy: { handId?: () => string; deck?: () => string[] } = {},
+    practice: PracticeOptions = {},
   ) {
+    this.practice = new PracticeRuntime(this.rules, practice);
     this.db = new DatabaseSync(join(store.directory, "hands.sqlite"));
     this.db
       .exec(`PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=3000;
@@ -190,6 +187,7 @@ export class GameService {
   close() {
     this.live?.close();
     this.practical?.close();
+    this.practice.close();
     this.rules.close();
     this.providers.close();
     this.db.close();
@@ -680,37 +678,7 @@ export class GameService {
     });
   }
   private async bots(hand: Hand) {
-    if (hand.practice) {
-      const p = hand.practice;
-      if (p.profileHash !== practiceProfileHash)
-        throw Error("练习对手版本已更改，请保留记录后重开");
-      while (!hand.state.complete && hand.state.actor !== hand.hero) {
-        const started = performance.now(),
-          s = practiceObservation(p.root, hand.state);
-        const sequence = hand.actions.length,
-          id = opponentId(p, sequence);
-        if (p.opponent === "policy") throw Error("请先加载同档策略");
-        const row = practiceDistribution(
-          s,
-          hand.state.holes[s.actor],
-          p.root.ranges[hand.hero],
-          p.opponent,
-          p.root.betPotFractions,
-        );
-        hand.actions.push(
-          samplePractice(row, draw(p.seed, "action", sequence)),
-        );
-        (hand.botDecisions ??= []).push({
-          sequence,
-          actor: s.actor,
-          requested: id,
-          executed: id,
-          elapsedMs: performance.now() - started,
-        });
-        hand.state = await this.replay(hand);
-      }
-      return;
-    }
+    if (hand.practice) return this.practice.advance(hand);
     // Legal, card-aware, versioned heuristic. These actions are not GTO claims.
     for (
       let i = 0;
@@ -957,6 +925,8 @@ export class GameService {
     };
   }
   execute(name: GameTool, raw: unknown): Promise<Reply> {
+    // Cancellation must not sit behind the work it is cancelling.
+    if (name === "game_practice_cancel") return this.call(name, raw);
     const task = this.queue.then(() => this.call(name, raw));
     this.queue = task.catch(() => {});
     return task;
@@ -974,6 +944,11 @@ export class GameService {
         "INFORMATION_RESTRICTED",
       );
       const write = ![
+        "game_practice_studies",
+        "game_practice_preview",
+        "game_practice_review",
+        "game_practice_teaching",
+        "game_practice_cancel",
         "game_list",
         "game_bot_list",
         "game_get",
@@ -1077,7 +1052,40 @@ export class GameService {
         saveSource: ResearchSource | undefined;
       const importHands: Hand[] = [],
         importSources: ResearchSource[] = [];
-      if (name === "game_bot_list") result = this.catalog();
+      if (name === "game_practice_studies") {
+        const { offset, limit } =
+          gameSchemas.game_practice_studies.parse(input);
+        result = await this.practice.list(offset, limit);
+      } else if (name === "game_practice_preview") {
+        result = await this.practice.preview(
+          gameSchemas.game_practice_preview.parse(input).studyId,
+        );
+      } else if (name === "game_practice_cancel") {
+        const { handId, cancellationId } =
+          gameSchemas.game_practice_cancel.parse(input);
+        result = { cancelled: this.practice.cancel(handId, cancellationId) };
+      } else if (
+        name === "game_practice_review" ||
+        name === "game_practice_teaching"
+      ) {
+        const { decision, handId, cancellationId } =
+          gameSchemas[name].parse(input);
+        const hand = this.get(handId),
+          teaching = name === "game_practice_teaching";
+        demand(
+          hand.state.complete &&
+            !hand.stopped &&
+            (!teaching || hand.actions[decision]?.actor === hand.hero),
+          "仅在完局后讲解本人已完成的决定",
+          "INFORMATION_RESTRICTED",
+        );
+        result = await this.practice.review(
+          hand,
+          decision,
+          teaching,
+          cancellationId,
+        );
+      } else if (name === "game_bot_list") result = this.catalog();
       else if (name === "game_list") {
         const summaries: HandSummary[] = [];
         // A full pair of physical ranges can be larger than the public history page.
@@ -1102,37 +1110,14 @@ export class GameService {
         result = summaries;
       } else if (name === "game_practice_start") {
         const config = gameSchemas.game_practice_start.parse(input);
-        const deal = newPractice(config, practiceProfileHash);
-        const state = await this.rules.replay({
-          players: 2,
-          actions: [],
-          deck: deal.deck,
-          ...practiceSetup(deal.practice.root),
-        });
-        const hand: Hand = {
-          ...deal,
-          state,
-          id: randomUUID(),
-          players: 2,
-          created: new Date().toISOString(),
-          number: Number(
+        const hand = await this.practice.start(
+          config,
+          Number(
             this.db
               .prepare("SELECT COALESCE(MAX(number),0)+1 AS n FROM hands")
               .get()!.n,
           ),
-          revision: 0,
-          actions: [],
-          marks: [],
-          botDecisions: [],
-        };
-        await this.bots(hand);
-        hand.transition = {
-          batchId: hash([hand.id, 0, hand.actions]),
-          fromRevision: -1,
-          toRevision: 0,
-          fromAction: 0,
-          toAction: hand.actions.length,
-        };
+        );
         saveHand = hand;
         result = this.project(hand);
       } else if (name === "game_practice_control") {
@@ -1148,10 +1133,7 @@ export class GameService {
           "该手牌已变化，请刷新后重试",
           "REVISION_CONFLICT",
         );
-        demand(operation === "stop", "当前没有可恢复的暂停节点");
-        hand.stopped = true;
-        hand.revision++;
-        delete hand.transition;
+        await this.practice.control(hand, operation);
         saveHand = hand;
         result = this.project(hand);
       } else if (name === "game_create" || name === "game_next") {
@@ -2110,8 +2092,24 @@ export class GameService {
           throw error;
         }
       }
+      if (
+        saveHand &&
+        !saveHand.state.complete &&
+        !saveHand.stopped &&
+        (name === "game_create" ||
+          name === "game_next" ||
+          name === "game_practice_start")
+      )
+        this.practice.onDeal();
       return reply;
     } catch (error) {
+      if (error instanceof Error && error.name === "AbortError")
+        return {
+          ok: false,
+          code: "CANCELLED",
+          message: "已取消本次复盘",
+          retryable: false,
+        };
       return {
         ok: false,
         code: error instanceof GameFault ? error.code : "VALIDATION_ERROR",

@@ -68,7 +68,22 @@ export const practiceStart = write
     opponent: opponent.optional(),
   })
   .strict();
+const review = baseInput
+  .extend({ handId, decision, cancellationId: z.string().uuid().optional() })
+  .strict();
 export const practiceSchemas = {
+  game_practice_studies: baseInput
+    .extend({
+      offset: z.number().int().nonnegative().default(0),
+      limit: z.number().int().min(1).max(100).default(25),
+    })
+    .strict(),
+  game_practice_preview: baseInput.extend({ studyId: digest }).strict(),
+  game_practice_review: review,
+  game_practice_teaching: review,
+  game_practice_cancel: baseInput
+    .extend({ handId, cancellationId: z.string().uuid() })
+    .strict(),
   game_practice_start: practiceStart,
   game_practice_control: write
     .extend({
@@ -79,6 +94,15 @@ export const practiceSchemas = {
     .strict(),
 };
 export const practiceTools: Record<keyof typeof practiceSchemas, string> = {
+  game_practice_studies:
+    "分页查看本地已有研究。候选仍须逐档预检，作答中拒绝读取",
+  game_practice_preview:
+    "只读核对双席实体范围、筹码、档案身份与质量，禁止代填缺失条件",
+  game_practice_review:
+    "完局后查看 practice-review/1 指定一步的物理行动、频率与可核对的 EV",
+  game_practice_teaching:
+    "仅按明确选择讲解本人已完成的决定，不返回其他人底牌或未来牌",
+  game_practice_cancel: "仅取消同一手牌和取消令牌的按需复盘，不改变牌局",
   game_practice_start:
     "按两个物理组合权重范围或指定研究 SHA 创建翻后单挑，0=OOP、1=IP，100 cbb=1 bb",
   game_practice_control:
@@ -110,6 +134,22 @@ export type PracticeOpponent = z.infer<typeof opponent>;
 export type PracticeStudy = z.infer<typeof practiceStudy>;
 export type PracticeSource = PracticeStart["source"];
 export type PracticeQuality = WorkbenchQuality;
+export type PracticeStudyPage = {
+  offset: number;
+  total: number;
+  entries: {
+    studyId: string;
+    title: string;
+    board: string[];
+    gameId: string;
+    supported: boolean;
+  }[];
+};
+export type PracticeStudyPreview = {
+  root: PracticeRoot;
+  rootHash: string;
+  quality: PracticeQuality;
+};
 export type PracticeView = {
   origin: "study" | "ranges" | "snapshot";
   opponent: PracticeOpponent;

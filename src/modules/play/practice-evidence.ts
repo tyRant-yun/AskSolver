@@ -306,7 +306,7 @@ function validSource(e: PracticeEvidence) {
         return false;
     }
   }
-  if (e.coverage === "approximate" && e.study) return false;
+  if (e.coverage === "approximate" && e.actions.length) return false;
   if (
     !e.study &&
     (e.quality.state !== "unknown" || e.coverage !== "approximate")

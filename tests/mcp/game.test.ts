@@ -79,6 +79,15 @@ test(
       for (const name of Object.keys(gameTools))
         assert(list.tools.some((t) => t.name === name));
       assert.deepEqual(await call("game_list"), []);
+      assert.deepEqual(await call("game_practice_studies"), {
+        offset: 0,
+        total: 0,
+        entries: [],
+      });
+      const missing = await raw("game_practice_preview", {
+        studyId: "f".repeat(64),
+      });
+      assert(!missing.ok);
       const practice = await call<HandView>("game_practice_start", {
         hero: 0,
         heroCombo: "7d7h",
@@ -120,6 +129,44 @@ test(
         operation: "stop",
       });
       assert.equal(stopped.stopped, true);
+      const timedSpot = await call<HandView>("game_practice_start", {
+        hero: 0,
+        seed: "mcp-report",
+        source: {
+          kind: "ranges",
+          board: ["Jh", "9d", "2d", "3c", "4d"],
+          potCbb: 600,
+          stacksCbb: [500, 500],
+          ranges: [{ "7h7d": 1 }, { AdKc: 0.9 }],
+        },
+      });
+      const move = await call<HandView>("game_act", {
+        handId: timedSpot.id,
+        handRevision: 0,
+        kind: "raise",
+        amount: 500,
+      });
+      assert(move.complete);
+      const selection = { handId: move.id, decision: 0 };
+      const teaching = await call<{ version: string; coverage: string }>(
+        "game_practice_teaching",
+        selection,
+      );
+      assert.equal(teaching.version, "practice-review/1");
+      assert.equal(teaching.coverage, "approximate");
+      assert.deepEqual(await call("game_practice_review", selection), teaching);
+      const unavailable = await raw("game_practice_teaching", {
+        ...selection,
+        decision: 1,
+      });
+      assert(!unavailable.ok && unavailable.code === "INFORMATION_RESTRICTED");
+      assert.deepEqual(
+        await call("game_practice_cancel", {
+          handId: move.id,
+          cancellationId: crypto.randomUUID(),
+        }),
+        { cancelled: false },
+      );
       const catalog = await call<{ id: string }[]>("game_bot_list");
       for (const id of [
         "baseline-heuristic/1",

@@ -228,7 +228,7 @@ export function practiceView(p: PracticeSession, live: boolean): PracticeView {
   return {
     origin: root.study ? "study" : root.rangeSnapshot ? "snapshot" : "ranges",
     hero,
-    opponent,
+    opponent: p.switchedAt === undefined ? opponent : "balanced",
     rootStreet: root.board.length - 2,
     potCbb: root.potCbb,
     stacksCbb: [...root.stacksCbb],
