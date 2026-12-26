@@ -5,6 +5,8 @@ import { useLocation, useNavigate } from "react-router-dom";
 import { Board } from "../../shared/ui";
 import { PracticeSetup, opponentLabel } from "./PracticeSetup";
 import { PracticePause, StudySizes } from "./PracticePolicyControls";
+import { PracticeReviewDialog } from "./PracticeReview";
+import type { Drill } from "./PracticeProgress";
 import { ReplayControls } from "./ReplayControls";
 import { handResult, handTime } from "./hand-history";
 import { gameCall } from "./client";
@@ -219,6 +221,7 @@ export function PlayPage() {
   const selected = params.get("hand");
   const rawDecision = params.get("decision");
   const [setup, setSetup] = useState(false);
+  const [review, setReview] = useState<{ target?: Drill; route: string }>();
   const [confirmStop, setConfirmStop] = useState<string>();
   const [hand, setHand] = useState<HandView>();
   const [history, setHistory] = useState<HandSummary[]>([]);
@@ -441,6 +444,7 @@ export function PlayPage() {
     );
   };
   function openSpot(next: HandView) {
+    setReview(undefined);
     setSetup(false);
     setTimeline("actions");
     setRaise("");
@@ -646,6 +650,11 @@ export function PlayPage() {
       <header className={s.toolbar}>
         <div>
           <h1>{snapKey ? practiceUi("手牌回放") : practiceUi("单挑练习")}</h1>
+          {hand?.practice?.repeatFrom !== undefined && (
+            <small>
+              {locale === "en" ? "Guided replay · ungraded" : "提示重练 · 不计分"}
+            </small>
+          )}
         </div>
         <div className={s.options} aria-label={practiceUi("开局与显示设置")}>
           {location.state?.fromRecords && (
@@ -862,6 +871,27 @@ export function PlayPage() {
                     {amount(hand.payoffs[hand.hero])}
                   </span>
                 </strong>
+                {hand.practice && (
+                  <button
+                    aria-haspopup="dialog"
+                    className={s.primary}
+                    disabled={!canOpen}
+                    onClick={() =>
+                      setReview({
+                        route: location.search,
+                        target: {
+                          handId: hand.id,
+                          decision:
+                            hand.marks[0] ??
+                            hand.decisions[0]?.sequence ??
+                            preferred,
+                        },
+                      })
+                    }
+                  >
+                    {locale === "en" ? "Review hand" : "整手复盘"}
+                  </button>
+                )}
                 {hand.events.length > 0 && chosen === undefined && (
                   <button
                     onClick={() => {
@@ -1201,6 +1231,20 @@ export function PlayPage() {
                     >
                       {practiceUi("送入研究")}
                     </button>
+                    {hand?.practice && hand.complete && chosen !== undefined && (
+                      <button
+                        aria-haspopup="dialog"
+                        disabled={!canOpen}
+                        onClick={() =>
+                          setReview({
+                            route: location.search,
+                            target: { handId: hand.id, decision: chosen },
+                          })
+                        }
+                      >
+                        {locale === "en" ? "Review this step" : "复盘所选步骤"}
+                      </button>
+                    )}
                     {!researchReady && (
                       <p role="status">
                         {event?.street === 0
@@ -1268,6 +1312,14 @@ export function PlayPage() {
         >
           {practiceUi("练习说明")}
         </button>
+        <button
+          type="button"
+          disabled={!canOpen}
+          aria-haspopup="dialog"
+          onClick={() => setReview({ route: location.search })}
+        >
+          {locale === "en" ? "Training focus" : "练习重点"}
+        </button>
         <details>
           <summary>{practiceUi("备份与显示")}</summary>
           <div>
@@ -1309,6 +1361,13 @@ export function PlayPage() {
       </footer>
       {setup && (
         <PracticeSetup onClose={() => setSetup(false)} onStart={openSpot} />
+      )}
+      {review && review.route === location.search && (
+        <PracticeReviewDialog
+          initial={review.target}
+          onStart={openSpot}
+          onClose={() => setReview(undefined)}
+        />
       )}
       <dialog ref={helpRef} className={s.help} aria-labelledby="hu-play-help">
         <h2 id="hu-play-help">{practiceUi("练习说明")}</h2>

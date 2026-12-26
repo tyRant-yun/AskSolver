@@ -293,6 +293,12 @@ export type HandSummary = {
   created: string;
 };
 export type ResearchSource = {
+  /** Read-only enrichment rebuilt by game_study_get from the completed hand. */
+  practiceOrigin?: {
+    rootHash: string;
+    minBetCbb: number;
+    ranges?: [Record<string, number>, Record<string, number>];
+  };
   id: string;
   handId: string;
   sequence: number;

@@ -1623,8 +1623,34 @@ export class GameService {
             saveSource = result as ResearchSource;
           }
         }
-      } else if (name === "game_study_get") result = this.source(arg.studyId!);
-      else if (name === "game_study_note") {
+      } else if (name === "game_study_get") {
+        const source = this.source(arg.studyId!);
+        if (source.snapshot.practice) {
+          const hand = this.get(source.handId),
+            p = hand.practice;
+          if (
+            !p ||
+            !hand.state.complete ||
+            hand.stopped ||
+            source.handHash !== hash([hand.deck, hand.actions])
+          )
+            throw Error("练习来源与原牌局不一致，请返回原手重新选择");
+          const sameStreet =
+            source.root && hash(source.root.board) === hash(p.root.board);
+          if (sameStreet)
+            demand(
+              source.root?.pot === p.root.potCbb &&
+                source.root.stack === Math.min(...p.root.stacksCbb),
+              "练习起始价格与原牌局不一致",
+            );
+          source.practiceOrigin = {
+            rootHash: p.rootHash,
+            minBetCbb: p.root.minBetCbb,
+            ...(sameStreet ? { ranges: p.root.ranges } : {}),
+          };
+        }
+        result = source;
+      } else if (name === "game_study_note") {
         const source = this.source(arg.studyId!);
         source.note = arg.note;
         saveSource = source;

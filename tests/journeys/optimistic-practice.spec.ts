@@ -55,13 +55,63 @@ test("指定局面从转牌开始，保留精确筹码、双席权重和重开�
   await area.getByLabel("下注或加注至 bb").fill("12.25");
   await area.getByRole("button", { name: "下注/加注", exact: true }).click();
   await expect(area.getByRole("button", { name: "回看决定" })).toBeVisible();
+  const review = page.getByRole("dialog", { name: "逐步复盘" });
+  const inspect = area.getByRole("button", { name: "整手复盘", exact: true });
+  await expect(inspect).toBeVisible({ timeout: 2000 });
+  await inspect.click();
+  await expect(review).toContainText("7d7h");
+  await expect(review).toContainText("12.25 bb");
+  await expect(review).toContainText("近似对手");
+  await expect(review).toContainText("无同档 EV");
+  const drill = review.getByRole("button", { name: "从这一步重练" });
+  const close = review.getByRole("button", { name: "关闭", exact: true });
+  const positions = await measureControls({ drill, close });
+  await review.getByRole("button", { name: /第 2 步/ }).click();
+  await expect(drill).toBeDisabled();
+  await expect(
+    review.getByRole("button", { name: "请教练讲解" }),
+  ).toBeDisabled();
+  await expect(
+    review.getByRole("button", { name: "打开原研究" }),
+  ).toBeDisabled();
+  await expect(review).toContainText("8.50 bb");
+  await expectStableControls({ drill, close }, positions, "查看对手待跟价格");
+  await review.getByRole("button", { name: "练习重点", exact: true }).click();
+  await expect(review).toContainText("暂无可评分的决定");
+  await close.click();
+  await expect(review).toHaveCount(0);
   await area.getByRole("button", { name: "回看决定" }).click();
   await expect(page.getByLabel("当前牌桌", { exact: true })).toContainText(
     "5.01 bb",
   );
   await expect(page.getByRole("button", { name: /下注.+12.25/ })).toBeVisible();
+  await page.getByRole("button", { name: "复盘所选步骤", exact: true }).click();
+  await expect(review).toContainText("无同档 EV");
+  await drill.click();
+  await expect(review).toHaveCount(0);
+  await expect.poll(() => page.url()).not.toBe(url);
+  await expect(area.getByLabel("下注或加注至 bb")).toBeVisible();
+  await expect(page.getByText(/提示重练/).first()).toBeVisible();
+  await expect(page.getByLabel("当前牌桌", { exact: true })).toContainText(
+    "5.01 bb",
+  );
+  await page.getByRole("button", { name: "停止本手", exact: true }).click();
+  await page.getByRole("button", { name: "确认停止", exact: true }).click();
+  await expect(area).toContainText("本手已停止");
+  await page.goto(url);
+  await expect(inspect).toBeEnabled();
+  await inspect.click();
+  await review.getByRole("button", { name: "预检重建", exact: true }).click();
+  await expect(page).toHaveURL(/solver\/real\?source=study-/);
+  const strip = page.getByLabel("HU 练习来源");
+  await expect(strip).toBeVisible();
+  await strip.locator("summary").click();
+  await expect(strip).toContainText("已带入开局双席权重");
+  await expect(strip).toContainText("12.25 bb");
+  await expect(strip).toContainText("8.5 bb");
+  await strip.getByRole("link", { name: "返回原手牌" }).click();
+  await expect(page).toHaveURL(/play\?hand=.+decision=0/);
 });
-
 
 test("真实练习：立即确认、延迟响应、重复点击隔离与丢失回包后同步", async ({
   page,
@@ -252,7 +302,8 @@ test("未提交即断网时回滚预览，同步失败则阻止继续行动", as
   expect(await button.evaluate((el) => !!el.closest("[inert]"))).toBe(true);
   const inertActions = area.locator("[inert] button");
   await expect(inertActions.first()).toBeDisabled();
-  for (const action of await inertActions.all()) await expect(action).toBeDisabled();
+  for (const action of await inertActions.all())
+    await expect(action).toBeDisabled();
   const unchanged = await call("game_get", { handId: h.id });
   expect(unchanged.events).toEqual(h.events);
   expect(unchanged.pot).toBe(h.pot);

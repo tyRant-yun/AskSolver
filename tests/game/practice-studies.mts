@@ -14,7 +14,11 @@ import { OfflineStudies } from "../../runtime/analysis/offline-study.ts";
 import { GameService } from "../../runtime/game/service.ts";
 import { DiskStore } from "../../runtime/store.ts";
 import { practiceGateway } from "../../runtime/game/practice-gateway.ts";
-import type { HandView, GameTool } from "../../src/modules/play/domain.ts";
+import type {
+  HandView,
+  GameTool,
+  ResearchSource,
+} from "../../src/modules/play/domain.ts";
 import { practiceSnapshotSchema } from "../../src/modules/play/practice-snapshot.ts";
 import type { PracticeStudyPreview } from "../../src/modules/play/practice.ts";
 import {
@@ -203,6 +207,15 @@ try {
   );
   assert.equal(snapshot.root.study?.studyId, studyId);
   assert.deepEqual(snapshot.combos, ["7d7h", "AdKc"]);
+  const later = await call<ResearchSource>("game_research", {
+    handId: h.id,
+    decision: 2,
+  });
+  const rebuild = await call<ResearchSource>("game_study_get", {
+    studyId: later.id,
+  });
+  assert.equal(rebuild.practiceOrigin?.rootHash, snapshot.rootHash);
+  assert.equal(rebuild.practiceOrigin?.ranges, undefined);
   const repeat = await call("game_practice_repeat", {
     handId: h.id,
     mode: "decision",

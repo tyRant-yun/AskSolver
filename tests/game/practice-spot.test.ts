@@ -10,7 +10,11 @@ import {
   practiceDeck,
 } from "../../runtime/game/practice-deal.ts";
 import { Rules } from "../../runtime/game/rules.ts";
-import type { GameTool, HandView } from "../../src/modules/play/domain.ts";
+import type {
+  GameTool,
+  HandView,
+  ResearchSource,
+} from "../../src/modules/play/domain.ts";
 
 import { practiceSnapshotSchema } from "../../src/modules/play/practice-snapshot.ts";
 
@@ -379,6 +383,17 @@ test("finished snapshots reconcile actual refunds and repeated prefixes without 
     const snapshot = practiceSnapshotSchema.parse(
       await f.call("game_practice_snapshot", { handId }),
     );
+    const origin = await f.call<ResearchSource>("game_research", {
+      handId,
+      decision: 0,
+    });
+    const full = await f.call<ResearchSource>("game_study_get", {
+      studyId: origin.id,
+    });
+    assert.deepEqual(full.practiceOrigin?.ranges, snapshot.root.ranges);
+    assert.equal(full.practiceOrigin?.rootHash, snapshot.rootHash);
+    assert.equal(full.root?.stack, 850);
+    assert.equal(full.snapshot.board.length, 4);
     assert.equal(snapshot.version, "practice-snapshot/1");
     assert.equal(snapshot.root.potCbb, 501);
     assert.equal(snapshot.combos[0], "7d7h");
