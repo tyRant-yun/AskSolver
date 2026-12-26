@@ -8,9 +8,11 @@ import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
+import { practiceGateway } from "./game/practice-gateway.ts";
 import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
 import {rootActions} from "../contracts/solver/policy-evaluation.ts";
+import { policyFailureDetail } from "./engines/policy-hybrid-reader.ts";
 import { createOfflineRiverRunner } from "./analysis/offline-river-runner.cjs";
 import { createConditionalStudyApi } from "./analysis/offline-conditional-study.cjs";
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
@@ -57,6 +59,8 @@ export function startRuntime(
     independentProduct?: IndependentProductConfig;
     parallelProduct?: true;
     packagedStarter?: string;
+    /** Only the fixed sample journal was authored under this workspace. */
+    packagedStarterWorkspaceId?: string;
     residentFlop?: Parameters<typeof residentApi>[0];
     residentIssue?: ResidentOption["residentIssue"];
     /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
@@ -82,11 +86,13 @@ export function startRuntime(
   const studies = service.real.offlineStudies;
   const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
   const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost,true):undefined;
+  const practice=practiceGateway(studies,cpu,()=>service.handRestricted()||!!service.state.independent);
+  service.practice=practice.options;
   const vault=profiles(directory);
   if(!options.toolAllowlist)maintainAgentDevTraces(directory);
   const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
   const research = options.toolAllowlist ? undefined :
-    researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent);
+    researchService(studies,practice.allowed,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent);
   const notices = !options.toolAllowlist && options.serve && (options.desktopUiCulture !== undefined || options.noticeOptions)
     ? noticeCenter(directory, options.noticeOptions ?? {
         version: productPackage.version.split("-")[0],
@@ -203,7 +209,7 @@ export function startRuntime(
         }
         const manifest = readReferenceManifest(folder);
         if (!manifest) return undefined;
-        reader = new AnalysisService(new DiskStore(folder, workspaceId), options.independentProduct);
+        reader = new AnalysisService(new DiskStore(folder, options.packagedStarterWorkspaceId ?? workspaceId), options.independentProduct);
         const result = await loadFixedReference(reader, manifest);
         const query = new URLSearchParams({
           reference: referenceId,
@@ -229,6 +235,7 @@ export function startRuntime(
   const notebook = notebooks(directory);
   const { server, close } = localHttp(async (req, res) => {
     const respond = (code: number, value: unknown) => {
+      if(res.destroyed||res.writableEnded)return;
       res.writeHead(code, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
@@ -249,6 +256,7 @@ export function startRuntime(
       });
       return;
     }
+    if (!practice.enter(req,res)) return;
     if (req.url === noticePath) {
       if (!notices) { respond(404, {}); return; }
       if(req.method!=="POST" || origin!==`http://${req.headers.host}` || req.headers["x-riverline-session"]!==token || service.state.independent) {
@@ -497,6 +505,7 @@ export function startRuntime(
         const code=(error as {code?:string}).code;
         respond(code==="INVALID_PATH"||code==="UNKNOWN_BOARD"||code==="ZERO_REACH"?400:422,{
           code: code??"OFFLINE_ARCHIVE_INVALID",
+          ...policyFailureDetail(error),
           message: code==="ZERO_REACH"?"这条分支没有可达的范围。":"本机档案校验或行动线读取失败。",
         });
       }
@@ -527,7 +536,7 @@ export function startRuntime(
       req.method === "GET"
     ) {
       respond(200, {
-        workspaceId,
+        workspaceId: activeService.state.workspaceId,
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
@@ -636,7 +645,7 @@ export function startRuntime(
             return;
           }
           if(req.url==="/api/research/agent"){
-            await research.agent.serve(body,res);
+            await research.agent.serve(body,res,(input)=>service.executeAsync("game_practice_teaching",{workspaceId:service.state.workspaceId,...input}));
             return;
           }
           if(req.url==="/api/research/context"){
@@ -655,7 +664,7 @@ export function startRuntime(
             return;
           }
           const scope=(body as {scope?:unknown}).scope;
-          const access=research.access.set(scope,req.socket.localPort!);
+          const access=research.access.set(scope,req.socket.localPort);
           if(scope!==undefined) {research.viewer.reset(); research.context.reset();}
           respond(200,access);
         }
@@ -756,7 +765,7 @@ export function startRuntime(
       options.port ?? Number(projectEnv("PORT") ?? 5174),
       "127.0.0.1",
     );
-  return { server, service, close };
+  return { server, service, research, close };
 }
 function requestedDesktopReadyFile(args: string[]) {
   const indices=args.flatMap((v,i)=>v.startsWith("--desktop-ready-file")?[i]:[]);

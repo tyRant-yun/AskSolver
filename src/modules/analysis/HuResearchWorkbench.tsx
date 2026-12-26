@@ -95,7 +95,7 @@ type Props = {
     ) => ReactNode;
     ranges?: [RangeDistributionSeries, RangeDistributionSeries];
     rangeError?: string;
-    requestRanges: () => void;
+    requestRanges: (mode: "details" | "blockers" | null) => void;
     lineReach?: ActionLineReachDetail;
     loadLineReach?: () => Promise<ActionLineReachDetail>;
   };
@@ -485,8 +485,8 @@ export function HuResearchWorkbench(e: Props) {
     m && !!e.archive && e.kind === "decision" && !e.loading;
   const requestRanges = e.archive?.requestRanges;
   k.useEffect(() => {
-    if (needArchiveRanges) requestRanges?.();
-  }, [needArchiveRanges, requestRanges]);
+    requestRanges?.(!needArchiveRanges ? null : n === "ranges" ? "details" : "blockers");
+  }, [needArchiveRanges, requestRanges, n]);
 
   const postflopRoot = k.useRef<
     | {
@@ -1613,6 +1613,10 @@ export function HuResearchWorkbench(e: Props) {
                           />
                         ) : (
                           <RangeDistributionChart
+                            equityNotice={policyMetrics?.equityBySeat?.map(status =>
+                              status === "loading" ? (locale === "en" ? "Reading hand equities…" : "正在读取逐手权益…") :
+                              status === "error" ? (locale === "en" ? "Hand equities unavailable. Retry EQ above." : "逐手权益暂不可用，请在上方重试 EQ。") : undefined
+                            )}
                             equityOnly={strategyOnly}
                             compact
                             series={se}

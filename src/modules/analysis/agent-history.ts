@@ -1,3 +1,5 @@
+import { isSourceReply, sourceIntent, type SourceIntent } from "./coach-source-context";
+import { taskState } from "../../../contracts/research-agent";
 import type { Exchange, Outcome } from "../../../contracts/research-agent";
 import type { SavedTurn } from "../../../contracts/research-notebook";
 import type { Decision } from "./AgentProposal";
@@ -9,6 +11,8 @@ export type Turn = {
   selection?: import("../../../contracts/research-agent").CardSelection;
   source: string;
   snapshot: string;
+  localSource?: SourceIntent;
+  verifiedSteps?: import("./coach-steps").CoachStep[];
   suggestionScope?: string; // Ephemeral; notebooks keep their strict v1 schema.
   location: string;
   steps: string[];
@@ -40,7 +44,7 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
       decision,
     }) => {
       if (!outcome) return [];
-      const task = decision?.type === "job" ? decision.task : undefined;
+      const task = decision?.type === "job" ? taskState.parse(decision.task) : undefined;
       // Keep the evidence and budget receipt. Detailed timings belong to the
       // live session and its optional diagnostic export.
       const trace = outcome.trace ? { ...outcome.trace } : undefined;
@@ -75,6 +79,7 @@ export function restore(saved: SavedTurn, id: number): Turn {
     question,
     source,
     snapshot,
+    localSource:sourceIntent(saved),
     location: location ?? "",
     steps,
     outcome: {
@@ -92,7 +97,8 @@ export function restore(saved: SavedTurn, id: number): Turn {
 export function history(turns: Turn[]) {
   const all: Exchange[] = turns.flatMap(
     ({ question, selection, outcome, decision }) => {
-      if (!outcome) return [];
+      // Explicit teaching never follows the user into another model request.
+      if (!outcome || isSourceReply(outcome)) return [];
       let action = "";
       if (decision?.type === "job") {
         const { jobId, status, studyId } = decision.task;

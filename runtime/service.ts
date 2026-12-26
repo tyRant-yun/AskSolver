@@ -616,12 +616,13 @@ export class AnalysisService {
     });
     worker.send({ outcome: job.outcome, attempt: job.attempt });
   }
+  practice?: import("./game/practice-gateway.ts").PracticeOptions;
   private game?: GameService;
   private autoReview?: AutoReviewService;
   private strategies?: StrategyService;
   private ensureGame() {
     this.strategies ??= new StrategyService(this.store.directory);
-    this.game ??= new GameService(this.store, this.strategies);
+    this.game ??= new GameService(this.store, this.strategies, {}, this.practice);
     this.autoReview ??= new AutoReviewService(
       this.store,
       this.game,
@@ -629,7 +630,7 @@ export class AnalysisService {
       this.strategies,
     );
   }
-  private handRestricted() {
+  handRestricted() {
     if (!this.game && existsSync(join(this.store.directory, "hands.sqlite")))
       this.ensureGame();
     return this.game?.restricted() ?? false;
@@ -764,13 +765,13 @@ export class AnalysisService {
         }
       }
       const reply = await this.game!.execute(name as GameTool, raw);
-      if (reply.ok && ["game_create", "game_next"].includes(name)) {
+      if (reply.ok && ["game_create", "game_next", "game_practice_start", "game_practice_repeat"].includes(name)) {
         this.autoReview!.deferForPlay();
         reply.revision = this.state.revision;
       }
       if (reply.ok && ["game_act", "game_create", "game_next"].includes(name)) {
-        const hand = reply.data as { id: string; complete: boolean };
-        if (hand.complete) {
+        const hand = reply.data as { id: string; complete: boolean; practice?: unknown };
+        if (hand.complete && !hand.practice) {
           try {
             this.autoReview!.enqueue(
               hand.id,

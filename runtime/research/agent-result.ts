@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { pairedBrief } from "../../src/modules/analysis/coach-paired.ts";
+import { pairedExplanation } from "./agent-paired.ts";
 import { studyNode } from "../../contracts/solver/offline-study.ts";
 import { domainAssumptions } from "../../contracts/research-assumptions.ts";
 import { nodeMetricFacts, comboMetricFacts } from "../../contracts/research-metric-facts.ts";
@@ -305,7 +307,10 @@ export async function resultReview(
     if (!r.ok) throw Error(r.message);
     return r.data;
   }
-  const job = resolved.safeParse(await query("job.get", { jobId }));
+  const receipt=await query("job.get", { jobId });
+  const paired=z.object({jobId:z.literal(jobId),status:z.literal("succeeded"),result:pairedBrief}).safeParse(receipt);
+  if(paired.success&&paired.data.result.jobId===jobId)return pairedExplanation(paired.data.result);
+  const job = resolved.safeParse(receipt);
   if (!job.success) throw Error("作业尚未发布，不能展示。");
   const { studyId } = job.data.result;
   const at = { studyId, path: [] };

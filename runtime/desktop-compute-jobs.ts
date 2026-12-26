@@ -50,12 +50,20 @@ export function desktopComputeJobs(directory: string, clock = Date.now) {
       // No disk work per iteration. Persist phase boundaries only.
       if(changed || patch.cancelRequested===true && !row.cancelRequested) persist();
     },
-    finish(id:string,outcome:Ending) {
+    finish(id:string,{recoveredInputSha256,...outcome}:Ending & {recoveredInputSha256?:string}) {
       const row=rows.get(id);
-      if(!row || row.status!=="running" || outcome.status==="running") return;
+      if(!row || outcome.status==="running") return;
+      // Only an acknowledged native publication may supersede this specific
+      // recovery record. An ordinary late completion still cannot change it.
+      if(recoveredInputSha256!==undefined) {
+        if(row.status!=="recovery" || row.reason!=="CUDA_NATIVE_SOURCE_RETAINED" ||
+          row.engine!=="gpu" || row.storage!=="policy" || row.inputSha256!==recoveredInputSha256 ||
+          outcome.status!=="saved" || outcome.output?.kind!=="study") return;
+      } else if(row.status!=="running") return;
       const next={...row,...outcome,updatedAt:Math.max(clock(),row.updatedAt),canCancel:false};
       // A malformed projection cannot leave a dead job looking permanently live.
       const result=computeJob.safeParse(next);
+      if(recoveredInputSha256!==undefined && !result.success) return;
       put(result.success?result.data:{...row,status:"failed",reason:"invalid-result-identity",updatedAt:next.updatedAt,canCancel:false});
       persist();
     },

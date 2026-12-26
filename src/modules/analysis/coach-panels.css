@@ -1,0 +1,70 @@
+#rl-research-assistant .rl-coach-source {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  & label {
+    display: grid;
+    gap: 4px;
+    min-width: 0;
+  }
+  & p {
+    margin: 0;
+  }
+  & input {
+    width: 100%;
+    min-width: 0;
+    padding: 6px 8px;
+    background: var(--study-panel);
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    font: inherit;
+    box-sizing: border-box;
+  }
+  & button {
+    justify-self: start;
+  }
+}
+#rl-research-assistant .rl-coach-read {
+  background: var(--wash);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px;
+  & > div {
+    margin-block: 6px;
+    white-space: pre-line;
+  }
+  & summary {
+    cursor: pointer;
+  }
+  & code {
+    overflow-wrap: anywhere;
+    font-size: 11px;
+  }
+}
+
+#rl-research-assistant .rl-coach-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+  font-size: 12px;
+  & :is(th, td) {
+    text-align: right;
+    padding: 4px 2px;
+    border-bottom: 1px solid var(--line);
+    overflow-wrap: anywhere;
+  }
+  & :is(th, td):first-child {
+    text-align: left;
+  }
+  & button {
+    min-width: 0;
+    padding-inline: 4px;
+  }
+}
+#rl-research-assistant .rl-coach-read[data-class-selection] {
+  margin-block: 6px;
+  & .rl-tutor-row {
+    flex-wrap: wrap;
+  }
+}

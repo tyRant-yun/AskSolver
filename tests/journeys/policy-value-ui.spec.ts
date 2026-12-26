@@ -1,3 +1,6 @@
+import { calculateShowdownEquity } from "../../runtime/analysis/offline-showdown-equity.cjs";
+import { writeFile } from "node:fs/promises";
+import type { Page } from "@playwright/test";
 import { test,expect,type Route } from "@playwright/test";
 const archive="a".repeat(64),study="study-"+archive,evalHash="b".repeat(64),jobId="c".repeat(32);
 const board=["2c","7d","9h"];
@@ -135,4 +138,192 @@ test("explicit frozen-source and interrupted-publication recovery in real librar
  await shelf.locator("[data-recovery-kind=publication]").getByRole("button").click();
  await expect.poll(()=>pubRestored).toBe(true);
  expect(recorded.filter(x=>x.action==="resume-frozen"||x.action==="recover-publication"||x.op==="native-recover")).toHaveLength(3);
+});
+
+// Synthetic, disjoint from user studies. Enumerate each seat independently.
+// AhKs has positive own reach but is blocked by every OOP holding.
+const flop = ["Qh", "Jh", "9d"];
+const holdings = [
+  [["AhAd", "AA"], ["KsQs", "KQs"]],
+  [["AcKd", "AKo"], ["8h7d", "87o"], ["AhTs", "ATo"], ["AhKs", "AKo"]],
+];
+const cardId = (card: string) => "23456789TJQKA".indexOf(card[0])*4 + "cdhs".indexOf(card[1]);
+function bilateralView(child: boolean, seat: number, equity: boolean) {
+  const path = child ? [0] : [], actor = child ? 1 : 0;
+  const source = view(path, seat, equity ? "equity" : "strategy");
+  const weights = [child ? [.6, .15] : [1, .5], [.5, .5, .25, .125]];
+  const pairs = holdings.map((side, s) => side.map(([combo], i) => [
+    ...[cardId(combo.slice(0,2)),cardId(combo.slice(2))].sort((a,b)=>a-b),weights[s][i],
+  ]));
+  const sides = pairs.map((hero,s) => {
+    const opponent = pairs[1-s];
+    const mass = hero.map(([a,b,w]) => w * opponent.reduce((n,[x,y,v]) =>
+      n + (a===x||a===y||b===x||b===y ? 0 : v),0));
+    const total = mass.reduce((n,x)=>n+x,0);
+    const eq = calculateShowdownEquity({ board: flop.map(cardId), hero, opponent }).values;
+    return { mass, total, eq, mean: mass.reduce((n,x,i)=>n+x*(eq[i]??0),0)/total };
+  });
+  const side = sides[seat];
+  const rows = holdings[seat].map(([combo,hand],i) => ({
+    combo, hand, ownReachWeight:weights[seat][i], compatibleMass:side.mass[i],
+    conditionalProbability:side.mass[i]/side.total, equity:equity ? side.eq[i] : null,
+    allocation:seat===actor ? (!child && i===1 ? [.3,.5,.2] : [.6,.2,.2]) : null,
+    availability:side.mass[i]===0 ? "unreachable" : seat===actor ? "available" : "not-actor",
+    evBb:null, actionEvBb:null,
+  }));
+  const check = .7875 / 1.625;
+  const menu = [
+    {index:0,action:"Check",kind:"Check",sizeCbb:-1,card:null,frequency:child ? .6 : check},
+    {index:1,action:"Bet(660)",kind:"Bet",sizeCbb:660,card:null,frequency:child ? .2 : .8-check},
+    {index:2,action:"Bet(1500)",kind:"Bet",sizeCbb:1500,card:null,frequency:.2},
+  ];
+  return { ...source, rows, menu, publicBoard:flop, potBb:20, stacksBb:[90,90],
+    quality:{state:"unmet",targetPct:.1,actualPct:.4,basis:"physical",stop:"rounds"},
+    steps:source.steps.map(step=>({...step,conditionalProbability:check,decision:{...step.decision,potBb:20,actions:menu.map(m=>m.action)}})),
+    actionHistory:{actionProduct:child?check:1,fullProduct:child?check:1},
+    reachCombos:weights.map(values=>values.reduce((sum,v)=>sum+v,0)),
+    study:{...source.study,actions:["check","bet-to:660","bet-to:1500"],rootPotBb:20,
+      absoluteReach:child?check:1,equity:sides.map(s=>equity?s.mean:null)},
+  };
+}
+
+async function openBilateral(page: Page, locale: "zh-CN"|"en", intercept?: (route:Route,n:number)=>Promise<void>, evGate?: Promise<void>) {
+  const calls:string[] = [];
+  await page.setViewportSize({width:locale==="en"?1100:1520,height:940});
+  await page.route("**/api/analysis/policy-evaluation", async route=>{
+    expect(route.request().postDataJSON().action).toBe("status");
+    await json(route,{status:"resource-limit",archiveSha256:archive,physicalPath:[],jobId,evaluatorSha256:evalHash,
+      bankProgress:{completed:0,total:49},readiness:{equity:"deferred",ev:"deferred","action-ev":"deferred"},error:"POLICY_VALUE_RESOURCE_LIMIT"});
+  });
+  await page.route("**/api/analysis/offline-turn?**", async route=>{
+    const q = new URL(route.request().url()).searchParams;
+    if(q.get("board")!==study) return route.continue();
+    const path=q.get("path")??"", child=path==="0", seat=Number(q.get("player")??(child?1:0));
+    const lane=q.has("equity")?"eq":q.has("values")?"ev":"strategy";
+    const name=[path||"root",seat,lane].join("/");
+    calls.push(name);
+    if(lane==="ev"){
+      if(!evGate)return route.fulfill({status:429,json:{code:"POLICY_VALUE_RESOURCE_LIMIT"}});
+      await evGate;
+      // A delayed synthetic value reply supplies EV but no independent EQ.
+      const payload=bilateralView(child,seat,false), values=view([],seat,"values");
+      return json(route,{...payload,study:{...payload.study,valueStatus:"ready",evaluation:values.study.evaluation,evBb:values.study.evBb},
+        rows:payload.rows.map(row=>({...row,evBb:0,actionEvBb:[0,0,0]})).reverse()});
+    }
+    if(intercept&&name==="root/1/eq")return intercept(route,calls.filter(call=>call===name).length);
+    await json(route,bilateralView(child,seat,lane==="eq"));
+  });
+  await page.goto("/solver/real?new=1&offlineStudy="+study+"&offlineProfile=solutions");
+  const language=page.locator(".product-language-select");
+  if(await language.count())await language.selectOption(locale);
+  await expect(page.locator("[data-current-value=ev]")).toHaveAttribute("data-state",evGate?"loading":"error");
+  await expect(page.locator("[data-current-value=eq]")).toHaveAttribute("data-state","ready");
+  expect(calls.filter(c=>c.endsWith("/eq"))).toEqual(["root/0/eq"]);
+  await page.locator('[data-hu-view="ranges"]').click();
+  await expect(page.locator(".study-chart-readouts [data-side='0'] [data-surface='percentile-hand']")).toBeVisible();
+  return calls;
+}
+
+test("策略档详情按需读取双席 EQ 且 EV 资源受限不遮蔽曲线", async({page},info)=>{
+  const calls=await openBilateral(page,"zh-CN");
+  const readings=page.locator(".rl-node-readings");
+  const row=page.locator(".study-chart-readouts [data-surface=percentile-hand]");
+  await expect.soft(row).toHaveCount(2,{timeout:3000});
+  await page.screenshot({path:info.outputPath("distribution-zh.png")});
+  await writeFile(info.outputPath("equity-requests.json"),JSON.stringify({calls,summary:await readings.innerText(),
+    rows:await row.allTextContents(),root:await page.locator(".policy-root-status summary").innerText()},null,2));
+  await expect(page.locator(".rl-quality-badge")).toHaveAttribute("data-quality","unmet");
+  await expect(readings).toContainText("—");
+  await expect(page.locator(".policy-root-status summary")).toContainText("资源受限");
+  await expect(page.locator("[data-current-value=ev]")).toHaveAttribute("title",/资源受限/);
+  await page.locator(".policy-root-status summary").click();
+  await expect(page.locator(".policy-root-menu")).toContainText("0/49");
+  await expect(page.locator(".policy-root-menu")).toContainText("前沿");
+  await page.screenshot({path:info.outputPath("root-progress-zh.png")});
+  await page.locator(".policy-root-status summary").click();
+  expect(calls.filter(c=>c.endsWith("/eq"))).toEqual(["root/0/eq","root/1/eq"]);
+  expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev"]);
+  await page.locator('[data-hu-view="strategy"]').click();
+  await page.locator('[data-hu-view="ranges"]').click();
+  await expect(row).toHaveCount(2);
+  expect(calls.filter(c=>c.endsWith("/eq"))).toHaveLength(2);
+  expect(calls.filter(c=>c.endsWith("/ev"))).toHaveLength(1);
+});
+
+test("策略档双席 EQ 按身份重试并丢弃旧节点响应",async({page},info)=>{
+  const late=delay();
+  const calls=await openBilateral(page,"en",async(route,n)=>{
+    if(n===1) return json(route,bilateralView(false,0,true)); // Wrong seat.
+    if(n===2) {
+      const partial=bilateralView(false,1,true);
+      partial.rows[0].equity=null;
+      return json(route,partial);
+    }
+    if(n===3)return route.fulfill({status:429,json:{code:"BUSY"}});
+    await late.promise;
+    await json(route,bilateralView(false,1,true));
+  });
+  const eq=page.locator("[data-current-value=eq]");
+  const actor=page.locator(".study-chart-readouts [data-side='0'] [data-surface=percentile-hand]");
+  const other=page.locator(".study-chart-readouts [data-side='1']");
+  await expect(eq).toHaveAttribute("data-state","error");
+  await expect(actor).toBeVisible();
+  await expect(other.locator("[data-surface=percentile-hand]")).toHaveCount(0);
+  await eq.click();
+  await expect(eq).toHaveAttribute("data-state","error");
+  await expect(actor).toBeVisible();
+  await expect(other.locator("[data-surface=percentile-hand]")).toHaveCount(0);
+  await page.screenshot({path:info.outputPath("partial-en.png")});
+  await eq.click();
+  await expect(eq).toHaveAttribute("title",/busy/i);
+  await page.screenshot({path:info.outputPath("retry-en.png")});
+  await eq.click();
+  await expect(eq).toHaveAttribute("data-state","loading");
+  await expect.poll(()=>calls.filter(c=>c==="root/1/eq").length).toBe(4);
+  await expect(actor).toBeVisible();
+  await expect(other).toContainText(/Reading|Computing/i);
+  const cancelled=page.waitForEvent("requestfailed",{timeout:5000,predicate:req=>{
+    const q=new URL(req.url()).searchParams;
+    return q.get("player")==="1"&&q.has("equity")&&q.get("path")==="";
+  }});
+  await page.locator('[data-hu-view="strategy"]').click();
+  await page.getByRole("button",{name:"Check · follow this line",exact:true}).click();
+  const failed=await cancelled;
+  late.release();
+  await expect(eq).toHaveAttribute("data-state","ready");
+  await expect(page.locator("[data-current-value=ev]")).toHaveAttribute("data-state","error");
+  await page.locator('[data-hu-view="ranges"]').click();
+  await expect(page.locator(".study-chart-readouts [data-surface=percentile-hand]")).toHaveCount(2);
+  await expect(page.locator(".rl-quality-badge")).toHaveAttribute("data-quality","unmet");
+  expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev","0/1/ev"]);
+  expect(calls.filter(c=>c.endsWith("/eq"))).toEqual(["root/0/eq",...Array(4).fill("root/1/eq"),"0/1/eq","0/0/eq"]);
+  await page.screenshot({path:info.outputPath("child-en.png")});
+  await writeFile(info.outputPath("aborted.json"),JSON.stringify({calls,aborted:failed.failure()?.errorText},null,2));
+});
+
+test("补读副席 EQ 时保留已启动的 EV 请求",async({page})=>{
+  const ev=delay();
+  try {
+    const calls=await openBilateral(page,"zh-CN",async(route,n)=>{
+      if(n===1)return route.fulfill({status:408,json:{code:"POLICY_VALUE_TIMEOUT"}});
+      await json(route,bilateralView(false,1,true));
+    },ev.promise);
+    const eq=page.locator("[data-current-value=eq]");
+    await expect(eq).toHaveAttribute("title",/IP EQ.*超时/);
+    await expect(eq).toBeEnabled();
+    await eq.click();
+    await expect(eq).toHaveAttribute("data-state","ready");
+    const readouts=page.locator(".study-chart-readouts [data-surface=percentile-hand]");
+    await expect(readouts).toHaveCount(2);
+    const exact=await readouts.allTextContents();
+    await expect(page.locator("[data-current-value=ev]")).toHaveAttribute("data-state","loading");
+    ev.release();
+    await expect(page.locator("[data-current-value=ev]")).toHaveAttribute("data-state","ready");
+    await expect(page.locator(".rl-node-readings")).toContainText("81.19%");
+    expect(await readouts.allTextContents()).toEqual(exact);
+    expect(calls.filter(c=>c.endsWith("/eq"))).toEqual(["root/0/eq","root/1/eq","root/1/eq"]);
+    expect(calls.filter(c=>c.endsWith("/ev"))).toEqual(["root/0/ev"]);
+  } finally {
+    ev.release();
+  }
 });

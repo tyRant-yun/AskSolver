@@ -14,6 +14,7 @@ export type RuleInput = {
   deck: string[];
   actions: GameAction[];
   stacks?: number[];
+  spot?: { board: string[]; potCbb: number; minBetCbb: number };
   smallBlind?: number;
   bigBlind?: number;
   trace?: {
@@ -23,7 +24,8 @@ export type RuleInput = {
     limit: number;
   };
 };
-export class Rules {
+class RuleWorker {
+  constructor(private readonly script: string) {}
   private child?: ChildProcessWithoutNullStreams;
   private pending = new Map<
     number,
@@ -46,7 +48,7 @@ export class Rules {
     if (!existsSync(python))
       throw Error("规则环境未安装，请运行 npm run rules:setup");
     // The bundled interpreter lives inside the authenticated immutable updater payload.
-    const child = spawn(python, ["-B", "-u", "engines/rules/helper.py"], {
+    const child = spawn(python, ["-B", "-u", this.script], {
       windowsHide: true,
       stdio: ["pipe", "pipe", "pipe"],
       env: { ...process.env, PYTHONUTF8: "1", PYTHONDONTWRITEBYTECODE: "1" },
@@ -100,5 +102,19 @@ export class Rules {
   }
   close() {
     this.child?.kill();
+  }
+}
+
+export class Rules {
+  private readonly standard = new RuleWorker("engines/rules/helper.py");
+  private readonly postflop = new RuleWorker("runtime/game/practice-rules.py");
+
+  replay(input: RuleInput) {
+    return (input.spot ? this.postflop : this.standard).replay(input);
+  }
+
+  close() {
+    this.standard.close();
+    this.postflop.close();
   }
 }

@@ -29,9 +29,10 @@ export function parseRange(
       ? [concrete]
       : handClasses.find((v) => v.label === token)?.combos;
     if (!combos || value < 0 || value > maximum || !Number.isFinite(value)) {
-      const examples = unit === "fraction"
-        ? "AA、AKs:0.1、AcAd:1"
-        : "AA、AKs:37.125、AcAd:100";
+      const examples =
+        unit === "fraction"
+          ? "AA、AKs:0.1、AcAd:1"
+          : "AA、AKs:37.125、AcAd:100";
       throw Error(`范围格式不正确：${entry}；支持 ${examples}`);
     }
     for (const combo of combos) {
@@ -121,6 +122,16 @@ export function effectiveStudyRanges(
     effectiveRange(parseRange(oop), board),
     effectiveRange(parseRange(ip), board),
   ] as const;
+  requireCompatibleRanges(ranges);
+  return { board, ranges };
+}
+
+export function requireCompatibleRanges(
+  ranges: readonly [
+    ReturnType<typeof effectiveRange>,
+    ReturnType<typeof effectiveRange>,
+  ],
+) {
   ranges.forEach((r, i) => {
     if (!r.effectiveCount)
       throw Error(
@@ -142,5 +153,4 @@ export function effectiveStudyRanges(
     throw Error(
       "双方有效范围没有合法联合私牌；请调整双方范围，避免占用同一张牌。",
     );
-  return { board, ranges };
 }

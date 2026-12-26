@@ -1,8 +1,8 @@
-import { useMemo, useState, type CSSProperties } from "react";
+import { useImperativeHandle, useMemo, useRef, useState, type CSSProperties, type Ref } from "react";
 import { projectConditionalFrequency, conditionalFrequencyLabel, useRawConditionalFrequencies } from "./conditional-frequency-display";
 import { comboKey } from "./workbench-data";
 import { type ReachPresentation } from "./effective-reach";
-import { formatProbability, formatStrategyProbability } from "./probability-display";
+import { formatProbability, formatStrategyProbability, getProbabilityUnit, rawProbability } from "./probability-display";
 import { getProductLocale } from "../../i18n/product-locale";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { handClasses } from "../study/domain";
@@ -19,6 +19,37 @@ import m from "./ComboSlotMatrix.module.css";
 
 const cards = (combo: string) =>
   `${combo[0]}${comboSuitSymbols[combo[1]]}${combo[2]}${comboSuitSymbols[combo[3]]}`;
+
+// Keep pointer movement local to this readout, without repainting 1,326 slots.
+type Inspection = { combo: string; hand: string; source: ActionLineReachDetail };
+type ReadingControl = {
+  preview: (value?: Inspection) => void;
+  pin: (value?: Inspection) => void;
+};
+
+function ComboReading({ ref, source, selected, en, visible }: {
+  ref: Ref<ReadingControl>;
+  source?: ActionLineReachDetail;
+  selected: string;
+  en: boolean;
+  visible: ReadonlySet<string>;
+}) {
+  const [hover, preview] = useState<Inspection>();
+  const [picked, pin] = useState<Inspection>();
+  useImperativeHandle(ref, () => ({ preview, pin }), []);
+  const current = hover ?? (picked?.hand === selected ? picked : undefined);
+  const combo = current?.source === source && current?.combo;
+  const key = combo ? comboKey(combo) : undefined;
+  const reading = key && visible.has(key) ? source?.combos[key] : undefined;
+  const p = reading?.status === "available" ? reading.probability : null;
+  const text = !combo || !key || !visible.has(key)
+    ? (en ? "Class value · ← → combos" : "数字为整类 · ← → 看单组合")
+    : cards(combo) + "  " + (reading?.status === "no-denominator"
+      ? (en ? "No denominator" : "无分母")
+      : formatProbability(p));
+  return <output data-combo-reading className={m.reading}
+    title={p == null ? text : text + " · " + rawProbability(p)}>{text}</output>;
+}
 
 export function ComboSlotMatrix({
   strategyHeight, rows, visibleRows, board, actions, sizeContext, ready, selected,
@@ -45,6 +76,9 @@ export function ComboSlotMatrix({
   const en = getProductLocale() === "en";
   const copy = (zh: string, english: string) => en ? english : zh;
   const isReach = metric === "line-reach";
+  const unit = getProbabilityUnit();
+  const readingControl = useRef<ReadingControl>(null);
+  const keyboard = useRef<Inspection | undefined>(undefined);
   const byCombo = useMemo(() => comboMap(rows), [rows]);
   const visible = useMemo(() => new Set(comboMap(visibleRows).keys()), [visibleRows]);
   const blockers = useMemo(() => new Set(board.map(card => card[0].toUpperCase() + card[1].toLowerCase())), [board]);
@@ -75,6 +109,7 @@ export function ComboSlotMatrix({
       {!isReach && <span className={m.actionKey}>
         {displayOrder.map(({action, index}) => <span key={index}><i style={{background:actionPaint(action,actions)}}/>{actionLabel(action,sizeContext,getProductLocale())}</span>)}
       </span>}
+      {isReach && <ComboReading ref={readingControl} source={lineReach} visible={visible} selected={selected} en={en}/>}
       {isReach && <span className={m.heatKey} title={copy("色阶只改变颜色，不改变绝对概率；节点色阶用平方根增强对比。", "Colors only; probabilities are unchanged. Local colors use a square-root scale.")}>
         <span>{formatProbability(0)}</span>
         <span className={m.ramp}>{reachBands.map((_, index) => <i key={index} data-reach-band={index} style={reachBandVariables(index)}/>)}</span>
@@ -95,12 +130,55 @@ export function ComboSlotMatrix({
         const groups = groupPhysicalComboSlots(label, slots);
         const legal = slots.filter(slot => slot.status !== "blocked").length;
         const boardCount = studyText("value0UnblockedCombos12", label, legal, combos.length);
+        // Use the full compatible-mass ratio already computed for the class.
+        // Filtering only masks physical slots. Neither color scale normalizes this number.
+        const inputs = isReach && lineReach && !lineReachError
+          ? slots.flatMap(slot => {
+              const reading = lineReach.combos[comboKey(slot.combo)];
+              return reading && slot.status !== "blocked" && slot.status !== "filtered" ? [reading] : [];
+            })
+          : [];
+        const classP = inputs.length ? lineReach?.classes[label] : undefined;
+        const classStatus = !inputs.length ? undefined : classP != null
+          ? classP === 0 ? "zero" : "available"
+          : inputs.every(r => r.status === "no-denominator") ? "no-denominator" : "unknown";
+        const classText = classStatus ? formatProbability(classP) : "";
+        const scaled = classP != null ? classP * (unit === "‰" ? 1000 : 100) : 0;
+        const compact = scaled > 0 && scaled < .1 && classText.length > 6
+          ? (scaled < .01 ? "<0.01" : scaled.toFixed(3)) + unit : undefined;
+        const classTitle = classStatus
+          ? boardCount + " · " + copy("整类条件到达率", "Full class line reach") + " " +
+            (classStatus === "no-denominator" ? copy("无分母", "No denominator") : classText)
+          : boardCount;
+        const inspect = (combo: string) => lineReach && { combo, hand: label, source: lineReach };
+        const clearPreview = () => {
+          keyboard.current = undefined;
+          readingControl.current?.preview();
+        };
         return <button type="button" key={label} aria-pressed={selected === label}
-          aria-label={boardCount} title={boardCount} data-hand={label}
+          aria-label={classTitle} title={classTitle} data-hand={label}
+          onPointerLeave={isReach ? clearPreview : undefined}
+          onBlur={isReach ? clearPreview : undefined}
+          onKeyDown={isReach && lineReach ? event => {
+            if (event.key !== "ArrowRight" && event.key !== "ArrowLeft") return;
+            const available = groups.flatMap(group => group.slots).filter(slot =>
+              slot.status !== "blocked" && slot.status !== "filtered" &&
+              visible.has(comboKey(slot.combo)) && lineReach.combos[comboKey(slot.combo)]);
+            if (!available.length) return;
+            event.preventDefault();
+            const index = available.findIndex(slot => slot.combo === keyboard.current?.combo);
+            const next = event.key === "ArrowRight" ? index + 1 : (index <= 0 ? available.length : index) - 1;
+            keyboard.current = inspect(available[next % available.length].combo);
+            readingControl.current?.preview(keyboard.current);
+          } : undefined}
           data-board-legal={legal} data-total-combos={combos.length}
           onClick={event => {
-            const combo = event.detail && (event.target as HTMLElement).closest<HTMLElement>("[data-combo-slot]")?.dataset.comboSlot;
+            const focus = keyboard.current;
+            const combo = event.detail
+              ? (event.target as HTMLElement).closest<HTMLElement>("[data-combo-slot]")?.dataset.comboSlot
+              : isReach && focus && focus.hand === label && focus.source === lineReach ? focus.combo : undefined;
             const slot = combo && slots.find(slot => slot.combo === combo);
+            if (isReach) readingControl.current?.pin(combo ? inspect(combo) : undefined);
             // Keep the established class selection path even when this physical slot has no inspectable result.
             onSelect(label, slot && ["strategy", "no-strategy", "unreachable"].includes(slot.status) ? slot.combo : undefined);
           }}>
@@ -134,7 +212,9 @@ export function ComboSlotMatrix({
                 const paint = isReach && canPaint && band >= 0 ? reachBandVariables(band) : undefined;
                 const description = [
                   cards(combo),
-                  resolvedStatus === "available" ? copy("到达率可用", "Line reach available") : resolvedStatus === "no-denominator" ? copy("起始相容质量为零，条件概率未定义", "No compatible root mass; conditional probability undefined") : studyTerm(comboSlotStatus[resolvedStatus]),
+                  resolvedStatus === "available" ? copy("到达率可用", "Line reach available") :
+                  isReach && resolvedStatus === "zero" ? copy("条件到达率为零", "Zero conditional line reach") :
+                  resolvedStatus === "no-denominator" ? copy("起始相容质量为零，条件概率未定义", "No compatible root mass; conditional probability undefined") : studyTerm(comboSlotStatus[resolvedStatus]),
                   dot && (effective === "effective-zero" ? studyText("effectiveZeroReach") : copy("低节点占比（非零）", "Low node share (positive)")),
                   isReach ? copy("条件到达率", "Conditional line reach") + " " + formatProbability(p) :
                     reach !== null && (!strategyHeight || strategyHeight.entry) ? studyText("ownReach") + formatEntryReach(reach) : undefined,
@@ -144,6 +224,8 @@ export function ComboSlotMatrix({
                     (distribution.muted.has(index) ? " (" + formatStrategyProbability(allocation[index]) + ")" : "")).join(" · "),
                 ].filter(Boolean).join(" · ");
                 return <span key={combo} className={m.combo} data-combo-slot={combo} data-slot-status={resolvedStatus}
+                  onPointerEnter={isReach ? () => readingControl.current?.preview(
+                    blocked || filtered ? undefined : inspect(combo)) : undefined}
                   data-effective-reach={effective} data-effective-muted={effective === "effective-zero" && dot || undefined}
                   data-reach-emphasis={dot ? effective === "effective-zero" ? "muted" : "low" : "normal"}
                   data-own-reach={reach ?? undefined}
@@ -165,12 +247,18 @@ export function ComboSlotMatrix({
               })}
             </span>)}
           </span>
+          {isReach && <span className={m.classValue} data-class-line-status={classStatus}
+            data-class-line-reach={classP ?? undefined} title={classP == null ? classTitle : classTitle + " · " + rawProbability(classP)}>
+            {!classStatus ? "\u00a0" : compact
+              ? <><span className={m.full}>{classText}</span><span className={m.short}>{compact}</span></>
+              : classText}
+          </span>}
         </button>;
       })}
     </div>
     <div className={m.notes} data-surface="matrix-legend" aria-label={studyText("matrixLegend")}>
       <span>{isReach && lineReachError ? lineReachError : isReach && !lineReach ? studyText("readingLineReach") :
-        isReach ? copy("每块一手物理组合 · 颜色为条件到达率；悬停看原值。", "Each block is one physical combo · color is conditional line reach; hover for its value.") :
+        isReach ? copy("数字为整类到达率，筛选不重算。色块为单组合，悬停或用 ← → 精读。", "Numbers show full class reach, unchanged by filters. Hover a suit block or use ← → for combo reach.") :
           strategyHeight?.mode === "normalized" ? copy("每块一手组合；高度为自身到达率（最高值归一）。", "One combo per block; height is own reach (normalized to the maximum).") :
           strategyHeight?.mode === "range" ? copy("每块一手组合；高度为自身到达率。", "One combo per block; height is own reach.") :
             copy("每块一手组合；宽度为行动频率。", "One combo per block; width is action frequency.")}</span>

@@ -62,6 +62,7 @@ const fail = (message: string): never => {
   throw Error(message);
 };
 export interface TrialPin {
+  readers?: PolicyHost["readers"];
   root: string;
   pin: string;
   adapter: string;
@@ -173,7 +174,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   )
     fail("CPU 线程上限无效");
   const threadLimit = Math.min(nativeThreads, availableParallelism());
+  const readers = policyHost === packagedPolicyHost && policyHost?.evaluationProtocol === "fixed-policy-hybrid/1"
+    ? config.readers : undefined;
   const host = {
+    ...(readers ? {readers} : {}),
     python,
     evaluationRoot: join(dep, "solver"),
     compact: true as const,
@@ -306,15 +310,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   };
   function launch(request: Record<string, unknown>, work: string, jobId?: string, onFrozen?:(raw:unknown)=>void) {
     return new Promise<Event>((resolveJob, reject) => {
-      const child = spawn(python, ["-I", "-B", bridge], {
+      // The pinned bridge uses json.load(sys.stdin). With a Windows pipe,
+      // isolated Python ignores PYTHONUTF8 and otherwise uses the ANSI code page.
+      const child = spawn(python, ["-I", "-B", "-X", "utf8", bridge], {
         cwd: work,
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
       });
       let last: Event | undefined;
       let err = "";
-      child.stderr.on("data", (data) => {
-        err = (err + data.toString()).slice(-640);
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (data: string) => {
+        err = (err + data).slice(-640);
       });
       child.once("error", reject);
       let writeFailed = false;
@@ -369,7 +376,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         else if (code !== 0 || !last) reject(Error("CPU 进程异常 " + err));
         else resolveJob(last);
       });
-      child.stdin.end(JSON.stringify(request));
+      child.stdin.end(JSON.stringify(request), "utf8");
     });
   }
   async function job(req: Job, upload?: IncomingMessage, publication?: Publication, owner: CompactJobOwner = upload ? "import" : "desktop") {
@@ -678,7 +685,17 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       void job({...params,action:"resume",recovery:retained}).catch(()=>console.warn("CPU source resume failed"));
       return state;
     }
-    if (r.action === "list") return r.ifRevision === catalog.revision() ? null : list();
+    if (r.action === "list") {
+      if (r.ifRevision === catalog.revision()) return null;
+      const result = list();
+      // Shelf refresh polls carry ifRevision. Only an explicit open with
+      // a usable, non-trashed policy may launch speculative imports.
+      if (!active && r.ifRevision === undefined && result.entries.some(row =>
+        row.available && !row.trash && row.receipt.analysisProfile === "fixed-policy-lazy/1" &&
+        row.receipt.sourceKind !== "locked-river-window/1"))
+        readers?.prepare();
+      return result;
+    }
     if (r.action === "folder") {
       const child = spawn(
         join(process.env.SystemRoot!, "explorer.exe"),

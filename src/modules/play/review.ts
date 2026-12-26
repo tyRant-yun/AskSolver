@@ -1,3 +1,4 @@
+import { contestablePot } from "./practice-price";
 import { handClasses } from "../study/domain";
 import type { HandView, GameAction } from "./domain";
 import {
@@ -251,11 +252,10 @@ export function nodeFacts(input: ReviewInput): ReviewNode {
     call = s.legal.find((a) => a.kind === "call")?.amount ?? 0,
     unit = s.sng?.bigBlind ?? 100,
     opponent = s.active.findIndex((live, p) => live && p !== s.hero),
-    excess =
+    pricedPot =
       opponent >= 0 && s.active.filter(Boolean).length === 2
-        ? Math.max(0, s.bets[opponent] - s.bets[s.hero] - call)
-        : 0,
-    contestablePot = s.pot - excess;
+        ? contestablePot(s.pot, s.bets[s.hero], s.bets[opponent], call)
+        : s.pot;
   return {
     sequence: input.sequence,
     actorRole: input.actorRole ?? "hero",
@@ -266,10 +266,10 @@ export function nodeFacts(input: ReviewInput): ReviewNode {
     chosen: input.chosen,
     marked: s.marks.includes(input.sequence),
     board: s.board,
-    potBb: contestablePot / unit,
+    potBb: pricedPot / unit,
     heroInvestedBb: s.bets[s.hero] / unit,
     callBb: call / unit,
-    requiredEquity: call > 0 ? call / (contestablePot + call) : null,
+    requiredEquity: call > 0 ? call / (pricedPot + call) : null,
     betPotFraction:
       input.chosen.kind === "raise" && s.pot > 0
         ? (input.chosen.amount! - s.bets[s.hero]) / s.pot

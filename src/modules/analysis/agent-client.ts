@@ -1,4 +1,10 @@
+import {sourceCaps,sourceInput,sourcePreview,sameSource, type SourceInput} from "./coach-source";
+import {verifySourceReply} from "./coach-source-context";
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
+import { inspectClass,checkClass,type ClassSelection } from "./coach-class";
+import { coachTask } from "./coach-paired";
+import type { ApprovalScope } from "./coach-authorization";
+import { coachStepEvent,stepAtFocus } from "./coach-steps";
 import { coachEvidenceEvent } from "../../../contracts/research-coach";
 import { recoverableTurn, sameFocus, acceptAttempt, acceptPresentationAck,type PendingPresentation, type RecoveryRequest } from "./agent-recovery";
 import { aiUi } from "../../i18n/ai-messages";
@@ -19,7 +25,6 @@ import {
   proposal,
   type CardSelection,
   outcome,
-  taskState,
   type AgentConfig,
   type Exchange,
   type Outcome,
@@ -44,6 +49,7 @@ const event = z.discriminatedUnion("type", [
   researchDraftEvent,
   z.object({type:z.literal("attempt"),attempt:turnAttempt}),
   coachEvidenceEvent,
+  coachStepEvent,
   z.strictObject({type:z.literal("presentation-ack"),ack:presentationAck}),
   z.object({ type: z.literal("display"), command: target }),
   z.object({ type: z.literal("progress"), text: z.string() }),
@@ -83,8 +89,9 @@ async function post(input: unknown, signal: AbortSignal) {
   if (!r.ok) throw Error(aiUi("当前桌面无法使用研究助手，请检查会话。"));
   return r;
 }
-async function control(input: unknown) {
-  const r = await post(input, AbortSignal.timeout(20000));
+async function control(input: unknown,signal?:AbortSignal) {
+  const timeout=AbortSignal.timeout(20000);
+  const r = await post(input, signal?AbortSignal.any([timeout,signal]):timeout);
   const data = z
     .discriminatedUnion("ok", [
       z.object({ ok: z.literal(true), data: z.unknown() }),
@@ -105,18 +112,35 @@ export async function cancelAgentAttempt(conversation:string,turn:string,attempt
     await control({action:"cancel-turn",conversation,turn,attempt}),
   );
 }
-export async function replan(id: string, plan: unknown) {
-  return proposal.parse(await control({ action: "replan", id, plan }));
+export async function replan(id: string, plan: unknown, scope: ApprovalScope) {
+  return proposal.parse(await control({ action: "replan", id, plan, scope }));
+}
+export async function sourceCapabilities(signal:AbortSignal){
+  return sourceCaps.parse(await control({action:"source-capabilities"},signal));
+}
+export async function previewSource(input:SourceInput,signal:AbortSignal){
+  const source=sourceInput.parse(input);
+  const preview=sourcePreview.parse(await control({action:"source-read",source},signal));
+  signal.throwIfAborted();
+  if(!sameSource(source,preview)) throw Error("AGENT_SOURCE_MISMATCH");
+  return preview;
+}
+export async function classRows(selection:ClassSelection,signal:AbortSignal){
+  const q=inspectClass.parse(selection);
+  const raw=await control(q,signal);
+  signal.throwIfAborted();
+  return checkClass(q,raw);
 }
 export async function locate(
   targetNode: unknown,
   display: Display,
   signal: AbortSignal,
+  board?:string[],
 ) {
   const request = operations["view.show"].parse(targetNode);
   const before = display.current();
   const command = target.parse(
-    await control({ action: "locate", target: request }),
+    await control({ action: "locate", target: request, board },signal),
   );
   signal.throwIfAborted();
   if (
@@ -135,13 +159,15 @@ export async function locate(
     throw Error(aiUi("未确认目标画面，请重试。"));
   return shown;
 }
-export async function confirmAgent(id: string, acceptDecoded: boolean) {
-  return taskState.parse(
-    await control({ action: "confirm", id, acceptDecoded }),
+export async function confirmAgent(id: string, acceptDecoded: boolean, scope: ApprovalScope) {
+  return coachTask.parse(
+    await control({ action: "confirm", id, acceptDecoded, scope }),
   );
 }
 export async function jobState(jobId: string) {
-  return taskState.parse(await control({ action: "status", jobId }));
+  const task=coachTask.parse(await control({action:"status",jobId}));
+  if(task.jobId!==jobId) throw Error("AGENT_JOB_MISMATCH");
+  return task;
 }
 export async function rejectAgent(id: string) {
   await control({ action: "reject", id });
@@ -208,13 +234,16 @@ export async function askAgent(
   let firstDraftReceivedMs: number | undefined;
   const displays: NonNullable<ClientLatency["displays"]> = [];
   const turn = crypto.randomUUID();
-  let expected = input.focus;
+  const attached = recovery?.attachment;
+  if(attached && (recovery?.parentAttempt || input.selection || input.focus || input.resultJobId ||
+    input.memory || input.digest || input.history.length)) throw Error("AGENT_SOURCE_MISMATCH");
+  let expected = attached ? display.current() : input.focus;
   let lastActivity = 0;
   let currentAttempt: z.infer<typeof turnAttempt>|undefined;
   const presentations=new Map<string,PendingPresentation>();
   const renderedRevisions=new Set<string>();
   const request={ ...input, uiLocale: getProductLocale(), turn };
-  const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:"start-turn",conversation:recovery.conversation,request}) : request;
+  const envelope=recovery ? (recovery.parentAttempt ? {action:"continue-turn",conversation:recovery.conversation,parentAttempt:recovery.parentAttempt,request} : {action:recovery.temporary?"temporary-turn":"start-turn",conversation:recovery.conversation,attachment:attached,request}) : request;
   const response = await post(envelope, signal);
   const headersMs = elapsed();
   if (
@@ -235,10 +264,22 @@ export async function askAgent(
         buffer = buffer.slice(end + 1);
         if (!record.success) throw Error(aiUi("桌面返回未知消息。"));
         const e = record.data;
+        if(attached && !["attempt","activity","error","done"].includes(e.type))
+          throw Error("AGENT_SOURCE_MISMATCH");
         if(e.type==="attempt"){
           if(!recovery)throw Error("AGENT_ATTEMPT_MISMATCH");
           currentAttempt=acceptAttempt(currentAttempt,e.attempt,turn,recovery);
-          recovery.attempt?.(currentAttempt); continue;
+          recovery.attempt?.(currentAttempt);
+          if(currentAttempt.state==="cancelled")throw Error(getProductLocale()==="en"?"Turn cancelled.":"已取消本轮。");
+          continue;
+        }
+        if(e.type==="coach-step"){
+          if(!recovery || e.turn!==turn || currentAttempt?.state!=="running" ||
+             currentAttempt.attempt!==e.attempt || !stepAtFocus(e,expected) ||
+             !sameFocus(expected,display.current())) throw Error("AGENT_EVIDENCE_MISMATCH");
+          signal.throwIfAborted();
+          recovery.step?.(e);
+          continue;
         }
         if(e.type==="coach-evidence"){
           if(!recovery||e.turn!==turn||currentAttempt?.state!=="running")throw Error("AGENT_EVIDENCE_MISMATCH");
@@ -264,13 +305,14 @@ export async function askAgent(
           // The user can switch studies or physical targets while the last
           // provider request is in flight. A successful display ACK alone
           // does not authorize the eventual answer in a later workspace.
-          if (expected && !sameFocus(expected, display.current())) {
+          if (!sameFocus(expected, display.current()) || (e.result.proposal && currentAttempt && currentAttempt.state!=="complete")) {
             if (e.result.proposal)
               void rejectAgent(e.result.proposal.id).catch(() => console.warn("Stale preview will expire."));
             throw Error(getProductLocale() === "en"
               ? "The research view changed. The old reply was discarded. Ask again in the current view."
               : "研究位置已切换，已丢弃旧位置的回答。请在当前位置重新提问。");
           }
+          if (attached) verifySourceReply(attached, e.result);
           if (e.result.trace?.latency) {
             e.result.trace.latency.client = {
               headersMs,
@@ -287,7 +329,7 @@ export async function askAgent(
           return e.result;
         }
         if (e.type === "draft") {
-          if (expected && !sameFocus(expected, display.current())) continue;
+          if (!sameFocus(expected, display.current())) continue;
           if (e.turn !== turn || e.seq <= lastActivity) continue;
           lastActivity = e.seq;
           if (!signal.aborted) {

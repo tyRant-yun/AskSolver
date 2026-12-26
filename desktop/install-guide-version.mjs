@@ -9,8 +9,10 @@ export function packagedInstallGuide(guide, version) {
   if (new Set(tags).size !== 1) throw Error("Install guide must identify exactly one published release");
   const published = tags[0];
   for (const name of [`AskSolver-${published}-win-x64.exe`,
-    `AskSolver-${published}-win-x64-offline.exe`, `asksolver-research-${published}.zip`]) {
+    `asksolver-research-${published}.zip`]) {
     if (!guide.includes(name)) throw Error("Missing release asset in install guide: " + name);
   }
+  if (!guide.includes("DesktopV1") && !guide.includes(`AskSolver-${published}-win-x64-offline.exe`))
+    throw Error("Missing release asset in the two-installer guide");
   return guide.replaceAll(published, version);
 }

@@ -391,7 +391,7 @@
     gap: 6px;
     color: var(--study-muted);
   }
-  & .run-form :is(input, select) {
+  & .run-form :is(input, select):not(:where([type="checkbox"])) {
     font-size: 15px;
     min-width: 0;
     width: 100%;
@@ -422,21 +422,39 @@
     margin: 0;
     padding-top: 4px;
   }
-  & .run-form .cs-row .cpu-audit {
+  /* CPU and GPU switches share the same first-line alignment, even when the label wraps. */
+  & .run-form label:has(> input[type="checkbox"]) {
     display: inline-flex;
-    align-items: center;
-    margin: 0 auto 0 0;
+    justify-self: start;
+    align-items: flex-start;
     gap: 7px;
+    max-width: 100%;
+    min-width: 0;
+    line-height: 20px;
+    padding-block: 4px;
+    overflow-wrap: anywhere;
     cursor: pointer;
   }
-  & .run-form .cs-row .cpu-audit input {
-    flex: none;
+  & .run-form label:has(> input[type="checkbox"]:disabled) {
+    cursor: default;
+  }
+  & .run-form input[type="checkbox"] {
+    box-sizing: border-box;
+    flex: 0 0 16px;
     width: 16px;
     height: 16px;
-    min-width: 0;
-    min-height: 0;
-    padding: 0 !important;
-    margin: 0;
+    min-width: 16px;
+    min-height: 16px;
+    padding: 0;
+    margin: 2px 0 0;
+    accent-color: var(--focus);
+    cursor: inherit;
+  }
+  & .run-form .cs-row:has(> .cpu-audit) {
+    justify-content: flex-start;
+  }
+  & .run-form .cs-row:has(> .cpu-audit) > button:first-of-type {
+    margin-inline-start: auto !important;
   }
   & .run-form .cs-row > button {
     margin: 0 !important;

@@ -14,7 +14,7 @@ const rt=startRuntime({directory:join(out,"profile"),workspaceId:"local",port:0,
 await once(rt.server,"listening");
 const address=rt.server.address();
 assert(address&&typeof address==="object");
-const mb=1024**2,profiles=["s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1"];
+const mb=1024**2,profiles=["policy-lossless-1"];
 const proof:unknown[]=[];
 const executablePath=process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE??["C:/Program Files/Google/Chrome/Application/chrome.exe","/usr/lib/chromium/chromium"].find(existsSync);
 const browser=await chromium.launch({executablePath,headless:true,args:["--no-sandbox"]});
@@ -35,7 +35,7 @@ try{
    const cudaFreeBytes=(scenario==="cap"?14000:scenario==="free"?6500:scenario==="pass"?9000:7600)*mb;
    const nvmlFreeBytes=cudaFreeBytes+128*mb,reserveBytes=512*mb;
    const effectiveAvailableBytes=Math.min(userCapBytes,cudaFreeBytes-reserveBytes);
-   const vram={userCapBytes,cudaFreeBytes,nvmlFreeBytes,reserveBytes,estimatedGpuBufferBytes:requiredBytes-384*mb,runtimeMarginBytes:384*mb,requiredBytes,effectiveAvailableBytes};
+   const vram={...(scenario==="both"?{deviceName:"NVIDIA GeForce RTX 4070 SUPER"}:{}),userCapBytes,cudaFreeBytes,nvmlFreeBytes,reserveBytes,estimatedGpuBufferBytes:requiredBytes-384*mb,runtimeMarginBytes:384*mb,requiredBytes,effectiveAvailableBytes};
    const resources=[{kind:"vram",requiredBytes,availableBytes:effectiveAvailableBytes},
     {kind:"disk",requiredBytes:500*mb,availableBytes:10000*mb}];
    return r.fulfill({json:{supported:scenario==="pass",nodes:2624418,archiveBytes:600*mb,resources,handSharing:false,layoutSavedMiB:0,
@@ -54,19 +54,19 @@ try{
  }
  await page.getByRole("tab",{name:"计算",exact:true}).click();
  await page.getByRole("button",{name:"GPU",exact:true}).click();
- await page.getByLabel("GPU 保存方式",{exact:true}).selectOption("compact");
+ await page.locator(".run-gpu [data-policy-storage-notice]").waitFor();
  await page.getByLabel("GPU 显存上限",{exact:true}).fill("8000");
  await page.screenshot({path:join(out,"zh-CN-initial.png")});
  const boxes=page.locator(".run-gpu input[type=checkbox]");
- assert.equal(await boxes.count(),3);
- assert.deepEqual(await boxes.evaluateAll(xs=>xs.map(x=>(x as HTMLInputElement).checked)),[false,false,false]);
+ assert.equal(await boxes.count(),1);
+ assert.deepEqual(await boxes.evaluateAll(xs=>xs.map(x=>(x as HTMLInputElement).checked)),[false]);
  async function checkGeometry(locale:string,width:number,height:number){
   await page.setViewportSize({width,height});
   const g=await boxes.evaluateAll(xs=>xs.map(x=>{
     const a=x.getBoundingClientRect(),t=x.nextElementSibling!.getBoundingClientRect();
-    return {w:a.width,h:a.height,gap:t.left-a.right,center:Math.abs(t.top-a.top),overflow:x.closest("fieldset")!.scrollWidth>x.closest("fieldset")!.clientWidth+1};
+    return {w:a.width,h:a.height,gap:t.left-a.right,center:Math.abs(t.top-a.top),overflow:x.closest("label")!.scrollWidth>x.closest("label")!.clientWidth+1};
   }));
-  assert.equal(g.length,3);assert(g.every(x=>x.w>=14&&x.w<=20&&x.h>=14&&x.h<=20&&x.gap>=0&&x.gap<15&&!x.overflow),JSON.stringify(g));
+  assert.equal(g.length,1);assert(g.every(x=>x.w>=14&&x.w<=20&&x.h>=14&&x.h<=20&&x.gap>=0&&x.gap<15&&!x.overflow),JSON.stringify(g));
   const overflow=await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+1);assert(!overflow);
   proof.push({locale,width,height,checks:g,overflow});
  }
@@ -81,7 +81,11 @@ try{
    await card.getByText(english?"VRAM cap and current device memory are both insufficient":"显存上限与实际可用显存均不足",{exact:true}).waitFor();
    assert.equal(await card.getAttribute("data-preflight-result"),"blocked");
    assert.equal(await run.isDisabled(),true);
+   assert.match(await card.locator("header").innerText(),/NVIDIA GeForce RTX 4070 SUPER/);
+   assert.match(await card.locator("[data-vram-metric=free]").innerText(), english ? /lower of CUDA and NVML/i : /CUDA 与 NVML 较小值/);
    assert.equal(await card.locator("[data-vram-metric=free] b").innerText(),"7.42 GiB");
+   assert.equal(await card.locator("[data-vram-metric=cuda] b").textContent(),"7.42 GiB");
+   assert.equal(await card.locator("[data-vram-metric=nvml] b").textContent(),"7.55 GiB");
    assert.equal(await card.locator("[data-vram-metric=deficit] b").innerText(),"3.82 GiB");
    await card.scrollIntoViewIfNeeded();await page.screenshot({path:join(out,locale+"-"+w+"-both.png")});
   }
@@ -94,16 +98,17 @@ try{
    scenario=kind;await preflight.click();await card.getByText(english?en:zh,{exact:true}).waitFor();
    assert.equal(await run.isDisabled(),true);
    if(kind==="unknown"){assert.equal(await card.locator("[data-vram-metric]").count(),0);assert.match(await card.innerText(),english?/unknown/:/未知/);}
+   if(kind!=="unknown")assert.match(await card.locator("header").innerText(),english?/Not reported/:/回执未提供/);
    if(kind==="legacy")assert.match(await card.locator("[data-vram-metric=free]").innerText(),english?/Not reported/:/回执未提供/);
   }
-  scenario="pass";await boxes.nth(1).check();await boxes.nth(2).check();await preflight.click();
+  scenario="pass";await boxes.check();await preflight.click();
   await card.locator("[data-vram-metric=required]").waitFor();
   assert.equal(await card.getAttribute("data-preflight-result"),"pass");
   assert.equal(await run.isEnabled(),true);
-  assert.deepEqual(requests.at(-1)?.targetIntent,{profile:"s3-valued-compact/1",audit:"independent-full",qualityAudit:true});
-  await boxes.nth(1).uncheck();await boxes.nth(2).uncheck();
+  assert.deepEqual(requests.at(-1)?.targetIntent,{profile:"policy-lossless-1",audit:"independent-full",qualityAudit:false});
+  await boxes.uncheck();
  }
  assert.deepEqual(errors,[]);
  await writeFile(join(out,"receipt.json"),JSON.stringify({status:"PASS",scope:"actual compact production UI, controlled worker replies, no real GPU execution",proof,requests:requests.map(q=>({op:q.op,request:{vramCapBytes:q.request.vramCapBytes},targetIntent:q.targetIntent})),errors},null,2));
- console.log("PASS: actual bilingual resource UX; 3 viewport sizes; 4 rejection paths; unchanged direct audit request");
+ console.log("PASS: actual bilingual resource UX; 3 viewport sizes; 4 rejection paths; policy byte-audit request");
 }finally{await browser.close();rt.server.closeAllConnections();await new Promise<void>(r=>rt.server.close(()=>r()));}

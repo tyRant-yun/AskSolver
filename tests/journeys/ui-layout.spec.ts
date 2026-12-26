@@ -5,6 +5,7 @@ import {
 } from "../helpers/study-layout";
 import { expectStableControls, measureControls } from "../helpers/ui-layout";
 import { verifyStudyRangeStudio } from "../helpers/study-range-studio";
+import { verifyComputeOptions } from "../helpers/study-compute-options";
 import { verifyProductShell } from "../helpers/product-shell";
 
 for (const width of [1919, 900]) {
@@ -25,6 +26,32 @@ for (const viewport of studyLayoutViewports) {
   });
 }
 
+test("行动树切换语言时保留各街尺度并翻译设置和撤销提示", async ({ page }) => {
+  await page.goto("/solver/real?new=1");
+  const language = page.locator(".product-language-select");
+  await language.selectOption("zh-CN");
+  await page.getByLabel("公共牌", { exact: true }).fill("Ac 9h 7d");
+  await page.getByRole("tab", { name: "行动树", exact: true }).click();
+  const notice = page.locator(".study-tree-notice[role=status]");
+  await page.getByRole("button", { name: "33% / 75%，2.5× 加注", exact: true }).click();
+  await expect(notice).toHaveText("翻牌、转牌、河牌已套用：33% / 75%，2.5× 加注一次");
+  await language.selectOption("en");
+  await expect(notice).toHaveText("Flop, Turn, River · applied: 33% / 75%, one raise to 2.5×");
+  await page.getByRole("button", { name: "Undo preset", exact: true }).click();
+  await expect(notice).toHaveText("Preset undone.");
+  await language.selectOption("zh-CN");
+  await expect(notice).toHaveText("已撤销快捷设置。");
+  await page.getByRole("button", { name: "半池，不加注", exact: true }).click();
+  await page.getByLabel("河牌 加注上限", { exact: true }).selectOption("2");
+  await language.selectOption("en");
+  await expect(notice).toHaveText("River: both raise sizes were set to an editable 2.5x. The opening bet does not count toward the cap.");
+  await language.selectOption("zh-CN");
+  for (const seat of ["OOP", "IP"]) {
+    await expect(page.getByLabel("河牌 " + seat + " 加注", { exact: true })).toHaveValue("2.5x");
+    await expect(page.getByLabel("转牌 " + seat + " 下注", { exact: true })).toHaveValue("50%");
+  }
+});
+
 test("研究配置内切换并应用 Range Studio 行动线", async ({ page }) => {
   await page.setViewportSize({ width: 1366, height: 768 });
   await page.goto("/solver/real?new=1");
@@ -44,3 +71,13 @@ test("切换翻前桌型时保留 Range Studio 桌型按钮位置", async ({ pag
   await expect(controls.sixMax).toHaveAttribute("aria-pressed", "true");
   await expectStableControls(controls, before, "切换到六人桌");
 });
+
+test("研究计算 GPU 全存档字节校验的中英文布局与预检选项", async ({ page }, info) => {
+  await verifyComputeOptions(page, info, "GPU");
+});
+
+if (process.env.VITE_COMPACT_TRIAL === "1") {
+  test("研究计算 CPU 全存档字节校验的中英文布局与预检选项", async ({ page }, info) => {
+    await verifyComputeOptions(page, info, "CPU");
+  });
+}

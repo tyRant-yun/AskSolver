@@ -135,3 +135,69 @@ test("capability absent and native resource rejection leave true frozen strategy
   assert.equal(result.node.valueStatus,"deferred");
   assert.ok(result.rows.every(r=>r.ev===null&&r.eq===null));
 });
+
+test("hybrid startup denial and foreground saturation preserve the archive with distinct causes", {skip:!enabled}, async t=>{
+  const {PolicyArchiveReader}=await import("../../runtime/engines/policy-archive-reader.ts");
+  const entry=input("policy");
+  const host={python:python!,evaluationRoot:core!,compact:true as const,evaluationProtocol:"fixed-policy-hybrid/1" as const};
+  const limited=await PolicyArchiveReader.open({...host,metricBudgetBytes:28*1024**2},entry);
+  t.after(()=>limited.close());
+  await assert.rejects(limited.rootEvaluation("start-root"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
+  assert.equal((await limited.node([])).valueStatus,"deferred");
+  await limited.close();
+
+  const reader=await PolicyArchiveReader.open(host,entry);
+  t.after(()=>reader.close());
+  // All four slots are reserved synchronously, before the first worker acquisition.
+  const active=Promise.all([0,1,0,1].map(seat=>reader.equityRange([],seat===1?1:0)));
+  try {
+    await assert.rejects(reader.equityRange([],1),{code:"BUSY"});
+  } finally {
+    const completed=await active;
+    assert.deepEqual(completed.map(v=>v.seat),[0,1,0,1]);
+    assert.deepEqual((await reader.equityRange([],1)).rows,completed[1].rows);
+  }
+});
+
+test("a denied flop EV preserves both equity ranges, a legal turn, and explicit root retry", {skip:!enabled}, async t=>{
+  const {PolicyArchiveReader}=await import("../../runtime/engines/policy-archive-reader.ts");
+  // Frozen public 3/5 pair. After cache reservations this admits reached EQ
+  // (17,380,352 bytes) but not even the root workspace (17,384,540 bytes).
+  const reader=await PolicyArchiveReader.open({
+    python:python!,evaluationRoot:core!,compact:true,evaluationProtocol:"fixed-policy-hybrid/1",
+    metricBudgetBytes:28*1024**2+17_382_000,
+  },input("policy"));
+  t.after(()=>reader.close());
+  const strategy=await reader.range([],0);
+  const limited=async()=>{
+    let state=await reader.rootEvaluation("start-root");
+    const deadline=performance.now()+5000;
+    while (["running","queued"].includes(state.status)&&performance.now()<deadline) {
+      await new Promise(resolve=>setTimeout(resolve,20));
+      state=await reader.rootEvaluation("status");
+    }
+    assert.equal(state.status,"resource-limit");
+    assert.deepEqual(state.bankProgress,{completed:0,total:49});
+    assert.ok(state.error==="VALUE_RESOURCE_LIMIT"||state.error==="VALUE_LIMIT_WORKSPACE");
+    assert.ok(Object.values(state.readiness).every(value=>value==="deferred"));
+    return state;
+  };
+  const denied=await limited();
+  const pairs=await Promise.all([reader.equityRange([],0),reader.equityRange([],1)]);
+  for (const [seat,report] of pairs.entries()) {
+    assert.equal(report.seat,seat);
+    assert.deepEqual(report.node.ev,[null,null]);
+    const live=report.rows.filter(row=>row.jointMass>0);
+    assert.ok(live.length);
+    assert.ok(live.every(row=>row.eq!==null&&row.ev===null&&row.actionEv===null));
+  }
+  assert.deepEqual(pairs[0].node.eq,pairs[1].node.eq);
+  await assert.rejects(reader.metricRange([],0),{code:"POLICY_VALUE_RESOURCE_LIMIT",reason:denied.error});
+  const turn=await reader.metricRange([0,0,"2c"],0);
+  assert.equal(turn.node.valueStatus,"ready");
+  assert.ok(turn.node.ev.every(Number.isFinite));
+  const retry=await limited();
+  assert.notEqual(retry.jobId,denied.jobId);
+  assert.deepEqual((await reader.equityRange([],1)).rows,pairs[1].rows);
+  assert.deepEqual(await reader.range([],0),strategy);
+});

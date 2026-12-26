@@ -27,6 +27,15 @@ function parsed(stdout: unknown): Reply | undefined {
 // Never persist arbitrary worker text, CLI args or raw stderr. Preserve only
 // audited error signatures and traceback source basename/line numbers. The
 // process can echo user ranges, filenames, credentials or local paths.
+// Keep Python module names on an explicit allowlist. An arbitrary import
+// error can contain a private package name or a path supplied by the caller.
+export function missingWorkerModule(message: unknown) {
+  if (typeof message !== "string") return;
+  const match = /^(?:ModuleNotFoundError: )?No module named ['"]([^'"\r\n]+)['"](?:; .*)?$/m.exec(message.slice(-8192));
+  if (!match) return;
+  return /^(?:study(?:\.(?:gpu_policy_frozen|gpu_frozen|frozen_source|storage_target|policy_archive|direct_full|capacity))?|packed_native|worker|numpy)$/.test(match[1])
+    ? match[1] : "other";
+}
 function signature(message:unknown) {
   if (typeof message !== "string") return undefined;
   // CUDA driver wrapper reports a fixed API name and numeric CUresult.
@@ -56,7 +65,7 @@ function stderrEvidence(stderr: unknown) {
 export class PreflightTrace {
   private readonly started = Date.now();
   private probes: object[] = [];
-  private pending?: {operation:string; direct:boolean; started:number; budgetSeconds:number};
+  private pending?: {operation:string; direct:boolean; started:number; budgetSeconds:number; studyRuntimeVerified?:true};
   private state = "preparing";
   private failure?: string;
   private result?: object;
@@ -78,13 +87,19 @@ export class PreflightTrace {
   begin(operation:string,direct:boolean,budgetSeconds=this.context.timeoutSeconds) {
     this.state="probing";this.pending={operation,direct,started:Date.now(),budgetSeconds};this.persist();
   }
+  studyVerified() {
+    if (this.pending?.direct) this.pending.studyRuntimeVerified = true;
+  }
   record(raw:Reply|undefined, child:Child, classification:string, outcome:string) {
     const known=raw&&typeof raw.code==="string"&&workerCode.test(raw.code)?raw.code:undefined;
     const errorCode=typeof child.code==="number"?child.code:
       typeof child.code==="string"&&/^(?:E[A-Z0-9_]{1,30}|ERR_CHILD_PROCESS_STDIO_MAXBUFFER|ABORT_ERR)$/.test(child.code)?child.code:undefined;
+    const missingModule = classification === "CUDA_EVAL_UNAVAILABLE"
+      ? missingWorkerModule(raw?.message) ?? missingWorkerModule(child.stderr) : undefined;
     this.probes.push({
       ...this.pending,elapsedMs:this.pending?Date.now()-this.pending.started:undefined,
-      outcome,classification,workerCode:known,workerReason:signature(raw?.message),
+      outcome,classification,workerCode:known,workerReason:missingModule ? "No module named" : signature(raw?.message),
+      ...(missingModule ? { missingModule, action: "repair-installation" } : {}),
       exitCode:errorCode, killed:child.killed===true, signal:child.signal==="SIGTERM"||child.signal==="SIGKILL"?child.signal:undefined,
       stderrTail:stderrEvidence(child.stderr), measured:numbers(raw,numberFields),
       device:numbers(raw?.device,["cudaFreeBytes","nvmlFreeBytes"]),
@@ -124,6 +139,7 @@ export async function preflightReply(promise:Promise<{stdout:string;stderr:strin
     if(code==="gpu-out-of-memory") classification="CUDA_OVER_BUDGET";
     else if(code==="timeout")classification="CUDA_PREFLIGHT_TIMEOUT";
     else if(code==="cancelled")classification="CUDA_CANCELLED";
+    else if(missingWorkerModule(reply.message))classification="CUDA_EVAL_UNAVAILABLE";
     else if(message==="host commit")classification="CUDA_FULL_MEMORY";
     else if(message==="disk"||message==="byte limit")classification="CUDA_FULL_DISK";
     else if(message&&(message.startsWith("cu")||message.startsWith("CUDA_ERROR_")||
@@ -133,7 +149,8 @@ export async function preflightReply(promise:Promise<{stdout:string;stderr:strin
   } else if(child.code==="ERR_CHILD_PROCESS_STDIO_MAXBUFFER") classification="CUDA_PREFLIGHT_BAD_REPLY";
   else if(child.killed===true&&child.signal==="SIGTERM") {
     classification="CUDA_PREFLIGHT_WATCHDOG";
-  } else if(!exited||(typeof child.stdout==="string"&&child.stdout.trim().length>0)) classification="CUDA_PREFLIGHT_BAD_REPLY";
+  } else if(exited && !reply && missingWorkerModule(child.stderr)) classification="CUDA_EVAL_UNAVAILABLE";
+  else if(!exited||(typeof child.stdout==="string"&&child.stdout.trim().length>0)) classification="CUDA_PREFLIGHT_BAD_REPLY";
   const accepted=child.code!=="ABORT_ERR"&&((reply?.ok===true&&!exited)|| (reply?.ok===false&&code==="gpu-out-of-memory"));
   trace.record(reply,child,accepted&&reply?.ok===true?"CUDA_PREFLIGHT_OK":classification,accepted?"reply":"failure");
   if(!accepted)throw Error(classification);

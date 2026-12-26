@@ -15,9 +15,10 @@ test("bundle install guide follows the actual package, not the last public downl
   const rendered=packagedInstallGuide(guide,version);
   assert.equal(rendered,guide,"published tag and bundled installation instructions must resolve to the same version");
   assert(rendered.includes("releases/tag/v"+version));
-  for(const file of [`AskSolver-${version}-win-x64.exe`,`AskSolver-${version}-win-x64-offline.exe`,`asksolver-research-${version}.zip`])
+  for(const file of [`AskSolver-${version}-win-x64.exe`,`asksolver-research-${version}.zip`])
     assert(rendered.includes(file));
-  assert(rendered.includes("v0.2.2"));
+  assert(!rendered.includes("-win-x64-offline.exe"));
+  assert(rendered.includes(String.raw`%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`));
   const published=version==="0.3.7"?"0.3.6":"0.3.7";
   const publicGuide=packagedInstallGuide(guide,published);
   assert(publicGuide.includes("releases/tag/v"+published));

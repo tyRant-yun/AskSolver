@@ -15,7 +15,7 @@ async function main([command, arg, ...extra]: string[]) {
         "  <操作名称> [JSON|-]    省略输入时使用 {}，仅 - 从标准输入读取",
         "  mcp                    启动 MCP stdio 服务",
         "例如 node.exe research.cjs study.list '{\"limit\":5}'",
-        "先在工作台开启授权。提交重试请复用预览的 intentId。",
+        "请先在工作台开启只读授权。求解另需手动授权计算，提交后断开请先查作业。",
       ].join("\n"),
     );
     return;
@@ -35,7 +35,7 @@ async function main([command, arg, ...extra]: string[]) {
   }
   const { callResearch, researchTools } = await import("./client.ts");
   if (command === "list") {
-    output({ ok: true, data: { tools: researchTools() } });
+    output({ ok: true, data: { tools: await researchTools() } });
     return;
   }
   let raw: unknown;

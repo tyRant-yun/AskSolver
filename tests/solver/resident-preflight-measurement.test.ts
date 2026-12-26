@@ -47,6 +47,30 @@ test("validated native and RLP preflight preserve the same actual measurements a
   assert.equal(depleted.supported,false);
 });
 
+test("preflight exposes only a safe model from the matched CUDA and NVML sample", () => {
+  const uuid = "GPU-00000000-0000-0000-0000-000000000123";
+  const name = "NVIDIA GeForce RTX 4070 SUPER";
+  for (const ok of [false, true]) {
+    const raw = record(true, ok);
+    const read = (label: unknown, id = uuid) => measuredResidentPreflight(
+      { ...raw, device: { ...raw.device, name: label, uuid: id } }, plan, false, true);
+    const baseline = measuredResidentPreflight(raw, plan, false, true);
+    const result = read(name);
+    assert.deepEqual(result.vram, { ...baseline.vram, deviceName: name });
+    assert.equal(result.supported, ok);
+    assert.deepEqual(result.resource, baseline.resource);
+    assert(!JSON.stringify(result.vram).includes(uuid));
+    for (const invalid of [undefined, null, "", 1, uuid, "NVIDIA " + uuid,
+      "NVIDIA\nGPU", "NVIDIA <script>", "NVIDIA C:\\model", "NVIDIA " + "X".repeat(65)]) {
+      const unknown = read(invalid);
+      assert.deepEqual(unknown.vram, baseline.vram);
+      assert.deepEqual(unknown.resource, baseline.resource);
+      assert.equal(unknown.supported, ok);
+    }
+    assert.deepEqual(read(name, "not-a-device-id").vram, baseline.vram);
+  }
+});
+
 test("malformed, inconsistent or misbound rejection never yields a verified measurement",()=>{
   const raw=record(true);
   for (const invalid of [
@@ -73,14 +97,38 @@ test("resident API dispatch: all direct modes retain measured OOM, preserve trac
   const source=[
     "import sys, json, hashlib",
     "def main():",
-    "    assert sys.argv[1] == 'preflight', 'training must never start after negative admission'",
-    "    args=sys.argv[2:]",
+    "    from pathlib import Path",
+    "    cmd, args = sys.argv[1], sys.argv[2:]",
+    "    policy = '--direct-policy-study' in args",
+    "    if policy or cmd == 'resume-policy-study':",
+    "        import study",
+    "        assert '--direct-study' not in args and '--storage' not in args",
+    "    if cmd == 'resume-policy-study':",
+    "        assert hashlib.sha256(Path(args[0]).read_bytes()).hexdigest() == args[args.index('--lease-sha256')+1]",
+    "        print(json.dumps(dict(protocol='riverline-cuda-worker/1',ok=False,code='rejected',message='incompatible native policy recovery lease')))",
+    "        return 1",
+    "    if cmd == 'solve':",
+    "        assert policy and '--audit' in args and '--study-verify-quality' not in args",
+    "        assert int(args[args.index('--cap')+1])==9000*1048576, 'no training after negative admission'",
+    "        out = Path(args[1])",
+    "        native = out.with_name('.'+out.stem+'.'+'f'*32+'.candidate.native')",
+    "        lease = Path(str(native)+'.receipt.json')",
+    "        native.write_bytes(b'stub')",
+    "        lease.write_bytes(b'{}')",
+    "        recovery = dict(kind='native-frozen-writer-index',archivePath=str(native),archiveBytes=4,leasePath=str(lease),leaseSha256=hashlib.sha256(b'{}').hexdigest(),manifestSha256='b'*64,sourceCommit=args[args.index('--source-commit')+1],contextVerified=True,writerIndexVerified=True,requiresFullSourceAuthentication=True)",
+    "        print(json.dumps(dict(protocol='riverline-cuda-worker/1',ok=False,code='save-rejected',phase='save',message='fixture-original',recovery=recovery)))",
+    "        return 1",
+    "    assert cmd == 'preflight'",
     "    mode=args[args.index('--direct-study')+1] if '--direct-study' in args else ('legacyfull' if '--direct-full' in args else None)",
     "    result=json.loads("+JSON.stringify(JSON.stringify(record(false)))+")",
     "    result['inputSha256']=hashlib.sha256(open(args[0],'rb').read()).hexdigest()",
     "    result['limitBytes']=int(args[args.index('--cap')+1])",
+    "    if policy: mode='compact'",
     "    if mode in ['full','standard','compact']:",
     "        result.update(policyExport='gpu-native-frozen-s3/1',requestedMode=mode,encoderSha256='a'*64,hostAvailable={'commit':16<<30,'ram':16<<30},studyPlan={'mode':mode,'archiveEstimateBytes':1048576,'nativeStagingUpperBytes':1048576,'estimatedTemporaryPeakBytes':2097152,'physicalPolicyBytes':1024,'reopenHostEstimateBytes':1048576,'encoderWorkers':1})",
+    "    if policy:",
+    "        result.update(policyExport='gpu-native-frozen-policy/1',requestedProfile='policy-lossless-1')",
+    "        result['studyPlan']['profile']='policy-lossless-1'",
     "    if mode=='legacyfull':",
     "        result.update(policyExport='gpu-direct-full/1',encoderSha256='a'*64,hostAvailable={'commit':16<<30,'ram':16<<30},fullPlan={'archiveBytes':1048576,'taskBytes':1048576,'reserveBytes':1048576})",
     "    if result['limitBytes']==9000*1048576:",
@@ -94,7 +142,8 @@ test("resident API dispatch: all direct modes retain measured OOM, preserve trac
   mkdirSync(join(workerRoot,"kernels"));
   const dll=make(join(installRoot,"gpu","target","resident","resident.dll"),"fixture");
   const packed=make(join(workerRoot,"packed_native.py"),"# fixture");
-  const deps=["gpu/cuda/worker/packed_native.py","study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py","study-runtime/study/storage_target.py"];
+  const deps=["gpu/cuda/worker/packed_native.py","study-runtime/study/gpu_frozen.py","study-runtime/study/frozen_source.py","study-runtime/study/storage_target.py",
+    ...["gpu_policy_frozen","policy_archive","policy_view","policy_views","policy_equity","policy_hybrid"].map(name=>"study-runtime/study/"+name+".py")];
   const files=deps.map(path=>({path,sha256:sha(readFileSync(path===deps[0]?packed:make(join(installRoot,...path.split("/")),"# fixture")))}));
   const build=(input:string[])=>{
     const h=createHash("sha256");
@@ -104,11 +153,12 @@ test("resident API dispatch: all direct modes retain measured OOM, preserve trac
   const buildSha256=build([...moduleFiles,dll]);
   const install={python:python!,worker,buildSha256,sourceCommit:mainlineWorkerSource,evaluationRoot:evaluationRoot!,
     storageTargets:{protocol:"asksolver-storage-target/1" as const,sourceCommit:mainlineWorkerSource,
-      buildSha256:build([...moduleFiles,dll,packed]),profiles:["s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1"] as const,files}};
+      buildSha256:build([...moduleFiles,dll,packed]),profiles:["s3-valued-full/1","s3-valued-standard/1","s3-valued-compact/1","policy-lossless-1"] as const,files,
+      gpuPolicy:{producer:"gpu-native-frozen-policy/1" as const,encoderSha256:"a".repeat(64),recovery:"asksolver-gpu-native-policy-recovery/1" as const}}};
   const data=join(dir,"workspace"),catalog=managedStudies(data);
   mkdirSync(join(catalog.home,"jobs"),{recursive:true});
   const api=residentApi({...install,storageTargets:{...install.storageTargets,profiles:[...install.storageTargets.profiles]}},data,undefined,{
-    catalog,host:{python:python!,evaluationRoot:evaluationRoot!,compact:true},
+    catalog,host:{python:python!,evaluationRoot:evaluationRoot!,compact:true,policyHost:{python:python!,evaluationRoot:evaluationRoot!,compact:true}},
     acquire:()=>()=>{},open:async()=>{throw Error("Unexpected publication");},
   });
   t.after(()=>api.close());
@@ -125,7 +175,7 @@ test("resident API dispatch: all direct modes retain measured OOM, preserve trac
   const legacyPass=await api({op:"plan",request:supportedRequest});
   assert.ok("vram" in legacyPass && "supported" in legacyPass);
   assert.equal(legacyPass.supported,true);
-  for(const mode of ["full","standard","compact"] as const){
+  for(const mode of ["full","standard","compact","policy"] as const){
     const targetIntent=storageIntentForMode(mode);
     const result=await api({op:"plan",request,targetIntent});
     assert.ok("vram" in result && "supported" in result && "targetIntent" in result);
@@ -135,6 +185,7 @@ test("resident API dispatch: all direct modes retain measured OOM, preserve trac
     const proof=trace();
     assert.equal(proof.state,"resource-rejected");
     assert.equal(proof.probes[0].classification,"CUDA_OVER_BUDGET");
+    assert.equal(proof.probes[0].studyRuntimeVerified,true);
     assert.equal(proof.result.nodes,123456);
     assert.deepEqual(proof.result.vram,old.vram);
     await assert.rejects(api({op:"solve",request,targetIntent}),/CUDA_OVER_BUDGET/);
@@ -148,4 +199,20 @@ test("resident API dispatch: all direct modes retain measured OOM, preserve trac
     assert.equal(trace().state,"failed");
     assert.equal(trace().failure,"CUDA_PREFLIGHT_REJECTED");
   }
+  // Admit the exact policy request, require --audit, retain the original
+  // failure across a rejected lease retry and never register the dummy bytes.
+  const targetIntent=storageIntentForMode("policy",true);
+  await assert.rejects(api({op:"solve",request:supportedRequest,targetIntent}),/CUDA_NATIVE_SOURCE_RETAINED/);
+  const jobs=await api({op:"native-recoveries"});
+  assert(Array.isArray(jobs) && jobs.length===1);
+  const [job]=jobs;
+  assert(job && "kind" in job && job.kind==="native-source");
+  const file=join(catalog.home,"jobs",job.id,"native-failure.json");
+  const before=readFileSync(file,"utf8"), failure=JSON.parse(before);
+  assert.equal(failure.message,"fixture-original");
+  await assert.rejects(api({op:"native-recover",id:job.id}),/CUDA_NATIVE_RECOVERY_INVALID/);
+  assert.equal(readFileSync(file,"utf8"),before);
+  assert.equal(readFileSync(failure.recovery.archivePath,"utf8"),"stub");
+  assert.equal(readFileSync(failure.recovery.leasePath,"utf8"),"{}");
+  assert.equal(catalog.list().entries.length,0);
 });

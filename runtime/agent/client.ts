@@ -1,5 +1,8 @@
 import { policySolvePlan } from "../../contracts/research-solve.ts";
 import { researchConnectionPath } from "../research/connection-path.ts";
+import { pipeGrant } from "../go-research-pipe.ts";
+import { callResearchPipe } from "./research-pipe.ts";
+import { projectEnv } from "../project-env.ts";
 import { readFileSync } from "node:fs";
 import { z } from "zod";
 import {
@@ -29,7 +32,7 @@ export const descriptions: Record<ResearchOperation, string> = {
   "view.show":
     "Show a verified study node in the user's opted-in AI presentation window. Use strategy or ev (turn/river EV breakdown) on decisions with optional actor seat and physical combo, report on chance nodes without seat or combo. Only status shown confirms display. Does not solve or change stored data.",
   "node.locate":
-    "Locate a verified node in the current desktop session. The loopback URL is temporary. Keep studyId and physical path as durable evidence.",
+    "Locate a verified node in the current desktop session. Use the returned route only inside the desktop. Keep studyId and physical path as durable evidence.",
   "chance.report":
     "Inspect physical runout probabilities and conditional strategy summaries at a chance node only.",
   "combo.contributions":
@@ -60,7 +63,7 @@ export const descriptions: Record<ResearchOperation, string> = {
     "List recent and historical job IDs and statuses, newest first. Use job_get for a result.",
 };
 
-const endpoint = z.object({
+const sourceEndpoint = z.strictObject({
   url: z
     .string()
     .regex(/^http:\/\/127\.0\.0\.1:[1-9]\d{0,4}$/)
@@ -68,6 +71,7 @@ const endpoint = z.object({
   token: z.string().regex(/^[A-Za-z0-9._~+\/-]+=*$/),
   scope: z.enum(["read", "compute"]),
 });
+const endpoint = z.union([pipeGrant, sourceEndpoint]);
 const response = z.discriminatedUnion("ok", [
   z.object({ ok: z.literal(true), data: z.json() }),
   z.object({ ok: z.literal(false), code: z.string(), message: z.string() }),
@@ -79,7 +83,12 @@ const unavailable = "请在桌面工作台开启本机研究授权，并检查�
 function connection() {
   const path = researchConnectionPath();
   try {
-    return endpoint.parse(JSON.parse(readFileSync(path, "utf8")));
+    const config = endpoint.parse(JSON.parse(readFileSync(path, "utf8")));
+    // Plain loopback grants belong only to explicit source test fixtures.
+    // A missing/invalid desktop pipe never causes a fallback to HTTP.
+    if ("url" in config && (!projectEnv("RESEARCH_FILE") || !/\.[cm]?ts$/.test(process.argv[1] ?? "")))
+      throw Error(unavailable);
+    return config;
   } catch {
     // Never propagate filesystem, JSON or validator errors containing credentials.
     throw Error(unavailable);
@@ -90,11 +99,20 @@ function known(name: string): name is ResearchOperation {
   return Object.hasOwn(operations, name);
 }
 
-export function researchTools() {
-  const { scope } = connection();
+export async function researchTools() {
+  const config = connection();
+  const { scope } = config;
+  let available: Set<string> | undefined;
+  if ("pipe" in config) {
+    const capabilities = await callResearch("capabilities.get", {});
+    const live = z.object({ permissions: z.literal(scope), operations: z.array(z.string()) })
+      .safeParse(capabilities.ok ? capabilities.data : null);
+    if (!live.success) throw Error(unavailable);
+    available = new Set(live.data.operations);
+  }
   return Object.keys(operations)
     .filter(known)
-    .filter((name) => scope === "compute" || readOperations.has(name))
+    .filter((name) => (scope === "compute" || readOperations.has(name)) && (!available || available.has(name)))
     .map((name) => {
       const schema =
         name === "experiment.submit"
@@ -153,6 +171,15 @@ export async function callResearch(
     input = parsed.data;
   }
   try {
+    const body = JSON.stringify({ tool, input });
+    if ("pipe" in config) {
+      const parsed = response.safeParse(await callResearchPipe(config, body));
+      const current = connection();
+      if (!("pipe" in current) || current.pipe !== config.pipe || current.token !== config.token || current.scope !== config.scope)
+        return { ok: false, code: "AUTH_UNAVAILABLE", message: unavailable };
+      if (!parsed.success) return { ok: false, code: "INVALID_RESPONSE", message: "本机研究响应无效" };
+      return parsed.data;
+    }
     const res = await fetch(config.url + "/api/research", {
       method: "POST",
       redirect: "error",
@@ -161,7 +188,7 @@ export async function callResearch(
         "Content-Type": "application/json",
         Authorization: "Bearer " + config.token,
       },
-      body: JSON.stringify({ tool, input }),
+      body,
     });
     const parsed = response.safeParse(await res.json());
     if (parsed.success && (res.ok || !parsed.data.ok)) {
@@ -190,8 +217,9 @@ export async function callResearch(
     return {
       ok: false,
       code: "RUNTIME_UNAVAILABLE",
-      message:
-        "未收到本机研究服务响应。若刚提交实验，请保留原意图和请求键重连。",
+      message: config.scope === "read"
+        ? "只读连接已中断，请确认桌面仍在运行并检查当前授权。"
+        : "未收到本机研究服务响应。若刚提交实验，请保留原意图和请求键重连。",
     };
   }
 }

@@ -10,7 +10,7 @@ import {
   legacyChanceMenu,
 } from "../../contracts/solver/offline-study.ts";
 import { frozenPolicySource } from "../../contracts/solver/storage-target.ts";
-import { StudyReader, OfflineReaderDeadline } from "./offline-study-reader.ts";
+import { StudyReader, OfflineReaderDeadline, type ManagedReaders } from "./offline-study-reader.ts";
 import {HybridReader,idleRoot} from "./policy-hybrid-reader.ts";
 import type {RootAction,RootState} from "../../contracts/solver/policy-evaluation.ts";
 
@@ -109,7 +109,7 @@ const chanceSchema = z.object({
     .max(49),
 });
 
-export type PolicyHost = { python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number; evaluationProtocol?:"fixed-policy-hybrid/1" };
+export type PolicyHost = { readers?: ManagedReaders; python: string; evaluationRoot: string; compact: true; policyWindow?: true; metricBudgetBytes?:number;metricDeadlineMs?:number; evaluationProtocol?:"fixed-policy-hybrid/1" };
 type Entry = StudyReader["entry"];
 type Path = (string | number)[];
 type Metrics = z.infer<typeof metricSchema>;
@@ -121,6 +121,23 @@ const invalid = (): never => {
 let metricTail: Promise<unknown> = Promise.resolve();
 let owner: PolicyArchiveReader | undefined;
 let pendingGlobal = 0;
+
+// Startup and control requests can fail before a subscription exists. Apply
+// the same classification to root and selected-node requests in that case.
+function hybridFailure(error: unknown) {
+  if (error instanceof OfflineReaderDeadline)
+    return Object.assign(Error("Fixed-policy value deadline"), {code: "POLICY_VALUE_TIMEOUT"});
+  if (error instanceof Error) {
+    switch (error.message) {
+      case "Offline reader refused request: hybrid retained caches exceed workspace budget":
+        return Object.assign(Error("Fixed-policy value budget"), {code: "POLICY_VALUE_RESOURCE_LIMIT"});
+      case "Offline reader refused request: hybrid subscription limit":
+      case "Offline reader refused request: hybrid pending target limit":
+        return Object.assign(Error("Fixed-policy evaluator busy"), {code: "BUSY"});
+    }
+  }
+  return error;
+}
 
 function exactPath(node: Node, meta: z.infer<typeof metaSchema>, path: Path) {
   if (
@@ -414,7 +431,7 @@ export class PolicyArchiveReader {
     schema:z.ZodType<T>,path:Path,seat:0|1,lane:"values"|"equity",signal?:AbortSignal
   ):Promise<T>{
     this.check();signal?.throwIfAborted();
-    if(this.hybridForeground>=4||pendingGlobal>=8)throw Object.assign(Error("Fixed-policy evaluator busy"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
+    if(this.hybridForeground>=4||pendingGlobal>=8)throw Object.assign(Error("Fixed-policy evaluator busy"),{code:"BUSY"});
     this.hybridForeground++;pendingGlobal++;
     let hybrid: HybridReader | undefined;
     try{
@@ -427,9 +444,7 @@ export class PolicyArchiveReader {
       signal?.throwIfAborted();
       if(hybrid && hybrid !== this.hybrid)throw Object.assign(Error("Fixed-policy reader replaced"),{code:"POLICY_VALUE_CANCELLED"});
       if((e as {code?:string}).code==="POLICY_VALUE_IDENTITY")await this.stopMetrics();
-      if(e instanceof OfflineReaderDeadline)throw Object.assign(Error("Fixed-policy value deadline"),{code:"POLICY_VALUE_TIMEOUT"});
-      if(e instanceof Error&&/resource budget|retained caches exceed|memory cannot be sampled|streaming limit|frontier exceeds/i.test(e.message))throw Object.assign(Error("Fixed-policy value budget"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
-      throw e;
+      throw hybridFailure(e);
     }finally{
       this.hybridForeground--;pendingGlobal--;
       this.armHybridIdle();
@@ -442,15 +457,17 @@ export class PolicyArchiveReader {
     this.check();
     if(this.hybrid&&!this.worker?.available())await this.stopMetrics();
     if(action!=="start-root"&&!this.hybrid)return this.rootSnapshot??idleRoot(this.entry.manifestSha256);
-    const hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
-    // Status polls observe the cache without extending its lifetime.
-    if (action !== "status") this.clearIdle();
     try {
+      const hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
+      // Status polls observe the cache without extending its lifetime.
+      if (action !== "status") this.clearIdle();
       const next = await hybrid.rootCommand(action);
       this.check();
       if (hybrid !== this.hybrid) return this.rootSnapshot ?? idleRoot(this.entry.manifestSha256);
       if (next.status !== "idle" || !this.rootSnapshot) this.rootSnapshot = next;
       return this.rootSnapshot;
+    } catch (error) {
+      throw hybridFailure(error);
     } finally {
       this.armHybridIdle();
     }

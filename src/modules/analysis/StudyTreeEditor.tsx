@@ -12,6 +12,7 @@ export type DraftUpdate = <K extends keyof StudyDraft>(
   key: K,
   value: StudyDraft[K],
 ) => void;
+type PresetDescription = Parameters<typeof setupLabel>[0];
 const isTwoAndHalf = (token: string) => /^0*2\.50{0,3}[x×]$/i.test(token.trim());
 const splitRaise = (value: string) => {
   const prefix = /^@([0-4]):/.exec(value);
@@ -54,7 +55,11 @@ export function StudyTreeEditor({
     fixed = ["turn", "flop", "flop-wide", "postflop"].includes(draft.model);
   const helpId = useId();
   const helpDialog = useRef<HTMLDialogElement>(null);
-  const [notice, setNotice] = useState("");
+  const [notice, setNotice] = useState<
+    | { kind: "preset"; first: number; description: PresetDescription }
+    | { kind: "fill"; street: number }
+    | { kind: "undo" }
+  >();
   const [lastMenus, setLastMenus] = useState<StudyDraft["streetMenus"]>();
   const streets = ["flop", "turn", "river"] as const;
   const streetNames = [setupLabel("翻牌"), setupLabel("转牌"), setupLabel("河牌")] as const;
@@ -65,19 +70,31 @@ export function StudyTreeEditor({
   } catch {
     /* The situation tab reports invalid cards. */
   }
+  const noticeText = () => {
+    if (!notice) return "";
+    switch (notice.kind) {
+      case "undo":
+        return setupLabel("已撤销快捷设置。");
+      case "preset":
+        return streetNames.slice(notice.first).join(isSetupEnglish() ? ", " : "、") +
+          setupLabel("已套用：") + setupLabel(notice.description);
+      case "fill":
+        return isSetupEnglish()
+          ? `${streetNames[notice.street]}: both raise sizes were set to an editable 2.5x. The opening bet does not count toward the cap.`
+          : `${streetNames[notice.street]}双方加注已填入 2.5x，可修改。首次下注不计入上限。`;
+    }
+  };
   const applyPreset = (
     preset: Parameters<typeof applyStreetMenuPreset>[2],
-    description: string,
+    description: PresetDescription,
   ) => {
     if (activeIndex === undefined) return;
     const next = applyStreetMenuPreset(draft.streetMenus, activeIndex, preset);
     setLastMenus(draft.streetMenus);
     update("streetMenus", next);
-    setNotice(
-      streetNames.slice(activeIndex).join(isSetupEnglish() ? ", " : "、") + setupLabel("已套用：") + description,
-    );
+    setNotice({ kind: "preset", first: activeIndex, description });
   };
-  const changeMenus = (bet: string, raise: string, description: string) =>
+  const changeMenus = (bet: string, raise: string, description: PresetDescription) =>
     applyPreset(() => ({ bet, raise }), description);
   const streetMenu = (index: number) => {
     const street = streets[index];
@@ -99,7 +116,7 @@ export function StudyTreeEditor({
         ? amounts.filter((v) => !matches(v))
         : [...amounts, token];
       setLastMenus(undefined);
-      setNotice("");
+      setNotice(undefined);
       update("streetMenus", {
         ...draft.streetMenus,
         [street]: menus.map((menu, i) =>
@@ -133,9 +150,7 @@ export function StudyTreeEditor({
               const selected = e.target.value;
               const fill = Number(selected) >= 2 && !a.value.trim() && !b.value.trim();
               setLastMenus(undefined);
-              setNotice(fill
-                ? (isSetupEnglish() ? `${streetNames[index]}: both raise sizes were set to an editable 2.5x. The opening bet does not count toward the cap.` : `${streetNames[index]}双方加注已填入 2.5x，可修改。首次下注不计入上限。`)
-                : "");
+              setNotice(fill ? { kind: "fill", street: index } : undefined);
               update("streetMenus", {
                 ...draft.streetMenus,
                 [street]: menus.map((m) => ({
@@ -185,7 +200,7 @@ export function StudyTreeEditor({
                     disabled={kind === "raise" && cap === "0"}
                     onChange={(e) => {
                       setLastMenus(undefined);
-                      setNotice("");
+                      setNotice(undefined);
                       update("streetMenus", {
                         ...draft.streetMenus,
                         [street]: draft.streetMenus[street].map((v, i) =>
@@ -306,25 +321,25 @@ export function StudyTreeEditor({
               <span className="study-tree-preset-label">{setupLabel("快捷设置")}</span>
               <button
                 type="button"
-                onClick={() => changeMenus("50%", "@0:", setupLabel("半池，不加注"))}
+                onClick={() => changeMenus("50%", "@0:", "半池，不加注")}
               >{setupLabel("半池，不加注")}</button>
               <button
                 type="button"
                 onClick={() =>
-                  changeMenus("33%,75%", "@0:", setupLabel("33% / 75%，不加注"))
+                  changeMenus("33%,75%", "@0:", "33% / 75%，不加注")
                 }
               >{setupLabel("33% / 75%，不加注")}</button>
               <button
                 type="button"
                 onClick={() =>
-                  changeMenus("33%,75%", "@1:2.5x", setupLabel("33% / 75%，2.5× 加注一次"))
+                  changeMenus("33%,75%", "@1:2.5x", "33% / 75%，2.5× 加注一次")
                 }
               >{setupLabel("33% / 75%，2.5× 加注")}</button>
               <button
                 type="button"
                 title={setupLabel("双方翻牌 33/75%，转牌 50/100%，河牌 33/100%，每街至多两次普通加注（跟注后底池 60%）。研究模板，非当前牌面最优尺度；实际可用行动与资源以预检为准。")}
                 onClick={() =>
-                  applyPreset(balancedTwoRaiseMenu, setupLabel("均衡进阶（最多 2 次普通加注）"))
+                  applyPreset(balancedTwoRaiseMenu, "均衡进阶（最多 2 次普通加注）")
                 }
               >{setupLabel("均衡进阶・2 次加注")}</button>
               {lastMenus && (
@@ -333,14 +348,14 @@ export function StudyTreeEditor({
                   onClick={() => {
                     update("streetMenus", lastMenus);
                     setLastMenus(undefined);
-                    setNotice(setupLabel("已撤销快捷设置。"));
+                    setNotice({ kind: "undo" });
                   }}
                 >{setupLabel("撤销快捷设置")}</button>
               )}
             </div>
             {notice && (
               <p role="status" className="study-tree-notice">
-                {notice}
+                {noticeText()}
               </p>
             )}
             <div

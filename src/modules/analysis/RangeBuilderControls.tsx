@@ -177,11 +177,11 @@ export type GeneratorSettings = {
   reactionOverrides?: ReactionOverrides;
   continuing?: boolean;
 };
-type ProfileControls = { context: ProfileContext; parent: RangeWeights; capacity: RangeWeights; parentMass: number; selected: HandClass; preview?: RangeWeights };
+type ProfileControls = { context?: ProfileContext; parent: RangeWeights; capacity: RangeWeights; parentMass: number; selected: HandClass; preview?: RangeWeights };
 const tr = (zh: string, en: string) => isSetupEnglish() ? en : zh;
 const getModes = () => [
-  ["linear", setupLabel("线性"), setupLabel("按示例牌力顺序填充，边界牌类按比例分配。")],
-  ["polar", setupLabel("极化"), setupLabel("优先分配 25% 给同花 A、K 与连张等，余量按线性顺序填充。")],
+  ["linear", setupLabel("线性"), tr("按牌力曲线逐手增加频率", "Increase frequencies along hand strength curves")],
+  ["polar", setupLabel("极化"), tr("兼顾强牌与阻断牌候选", "Mix strong hands with blocker candidates")],
   [
     "band",
     setupLabel("裁剪"),
@@ -246,6 +246,7 @@ export function GeneratorControls({
   reactionSource,
   combinedPreview,
   reaction,
+  linked,
   profile,
 }: {
   label: string;
@@ -267,6 +268,7 @@ export function GeneratorControls({
   reactionSource?: RangeWeights;
   combinedPreview?: boolean;
   reaction?: ReactionSplit;
+  linked?: ReactionSplit;
   profile?: ProfileControls;
 }) {
   const originalModes = getModes();
@@ -287,7 +289,7 @@ export function GeneratorControls({
   const reactionDenom = reactionBasis === "source" ? frozenMass : 1326;
   let reactionMax=0;
   let reactionCurve: {score:number;width:number}|undefined;
-  if(reacting&&profile&&reactionSource&&frozenMass>0) {
+  if(reacting&&profile?.context&&reactionSource&&frozenMass>0) {
     try {
       reactionCurve=studioReactionCurves(profile.context,reactionShape,settings.reactionOverrides)[profile.selected.label];
       reactionMax=allocateStudioReaction({source:reactionSource,context:profile.context,shape:reactionShape,basis:reactionBasis,percent:0,premiumSlowplayPct:slowplay,reactionOverrides:settings.reactionOverrides,individualSlowplay:settings.individualSlowplay}).maximumRaise;
@@ -385,7 +387,7 @@ export function GeneratorControls({
             {profile && isSetupEnglish() && key === "polar" ? "Polar" : profile && isSetupEnglish() && key === "condensed" ? "Call bias" : title}
           </button>
         ))}
-        {studioHint && current > 0 && (
+        {profile && current > 0 && (
           <button aria-pressed={shape === "tune"} onClick={() => start("tune")}>{setupLabel("微调")}</button>
         )}
         {fitCount !== undefined && (
@@ -419,6 +421,8 @@ export function GeneratorControls({
               ? current > 0
                 ? setupLabel("从当前动作范围裁剪，保留花色和权重比例。")
                 : setupLabel("当前动作范围为空，从本席上游到达范围裁剪。")
+              : linked ? tr("自动跟注与反击按目标联合分配", "Call and raise targets allocated together")
+              : continuous && !profile?.context ? tr("全牌模板 · 未假设位置或行动线", "Full deck · no assumed position or action line")
               : continuous ? tr("逐手混频 · 启发式", "Mixed frequencies · heuristic") : modes.find(([key]) => shape === key)?.[2]}
       </div>
       {band && (
@@ -440,7 +444,7 @@ export function GeneratorControls({
         <small>{tr("反击上限","Reaction ceiling")} {amount(reactionCeiling,3)}% · {tr("冻结质量","Frozen mass")} {amount(frozenMass)}</small>
         <label className={s.reactionSlowplay} title={tr("AA、KK、QQ、AKs、AKo至少保留此前权重的该比例用于跟注；可在单手参数中覆盖", "Minimum fraction of AA, KK, QQ, AKs and AKo source kept for calling; adjustable per hand")} >{tr("强牌慢打保底","Premium slowplay floor")} <input type="number" aria-label={tr("强牌慢打保底","Premium slowplay floor")} min={0} max={100} step={1} value={slowplay} onChange={e=>adjustSlowplay(e.target.valueAsNumber)} />%</label>
       </div>}
-      {continuous && profile && (
+      {continuous && profile?.context && (
         <div className={s.profileBasis}>
           {canReact && <div className={s.shortcuts} role="group" aria-label={tr("生成目标","Generation target")}>
             <button aria-pressed={!settings.continuing} onClick={()=>onSettings({...settings,continuing:false})}>{tr("当前动作","Current action")}</button>
@@ -498,8 +502,8 @@ export function GeneratorControls({
             <label>{tr("增长宽度", "Ramp width")}<input aria-label={tr("增长宽度", "Ramp width")} type="number" min={0.05} max={200} step={0.1} value={entry.width} onChange={e => override("width", e.target.valueAsNumber)} /></label>
           </div>
           <div className={s.profileFrequency}>
-            <span>{tr("绝对权重", "Absolute reach")} {amount(selectedMass / profile.selected.combos.length / 100, 3)}%</span>
-            <span>{tr("上游内频率", "Within parent")} {parentHandMass ? amount(selectedMass / parentHandMass * 100, 3) + "%" : "—"}</span>
+            <span>{profile.context ? tr("绝对权重", "Absolute reach") : tr("本牌频率", "Hand frequency")} {amount(selectedMass / profile.selected.combos.length / 100, 3)}%</span>
+            {profile.context && <span>{tr("上游内频率", "Within parent")} {parentHandMass ? amount(selectedMass / parentHandMass * 100, 3) + "%" : "—"}</span>}
           </div>
           <button onClick={() => { const overrides = { ...settings.overrides }; delete overrides[entry.hand.label]; onSettings({ ...settings, overrides }); }}>{tr("恢复本牌默认", "Reset this hand")}</button>
         </details>
@@ -546,9 +550,10 @@ export function GeneratorControls({
           {adjusting && (
             <div>{setupLabel("有权重组合　")}{originalCount} → {available}{setupLabel(" 组")}</div>
           )}
-          {reacting ? tr("应用同时替换两条范围 · 可撤销","Apply both ranges together · undo available") : atLimit
+          {linked ? tr("跟注 ", "Call ") + amount(linked.callMass) + tr(" 组 · 反击 ", " combos · Raise ") + amount(linked.raiseMass) + tr(" 组", " combos")
+            : reacting ? tr("应用同时替换两条范围 · 可撤销","Apply both ranges together · undo available") : atLimit
             ? setupLabel("目标超过可用上限，将按 ") + amount(maximum) + setupLabel("% 应用。")
-            : adjusting
+            : adjusting && studioHint
               ? setupLabel("下游超额将同步收缩 · 可撤销")
               : (studioHint ?? (
                   <>{setupLabel("仅替换 ")}{label}{setupLabel(" · 公牌排除后有效 ")}{available}{setupLabel(" 组 · 可撤销")}</>
@@ -560,7 +565,7 @@ export function GeneratorControls({
           className={s.primary}
           disabled={!!issue || !available}
           onClick={onApply}
-        >{reacting ? tr("应用跟注与反击","Apply call & reaction") : settings.continuing&&canReact ? tr("拆分跟注与反击","Split call & reaction") : setupLabel("应用到 ") + label}
+        >{reacting || linked ? tr("应用跟注与反击","Apply call & reaction") : settings.continuing&&canReact ? tr("拆分跟注与反击","Split call & reaction") : setupLabel("应用到 ") + label}
         </button>
         <button onClick={onCancel}>{setupLabel("取消预览")}</button>
       </div>

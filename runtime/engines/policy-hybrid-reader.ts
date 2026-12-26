@@ -24,14 +24,42 @@ const subscribed=z.object({subscription:token}).strict();
 const ok=z.object({ok:z.literal(true)}).strict();
 const result=z.object({result:z.unknown()}).strict();
 function fault(code:string) {return Object.assign(Error(code),{code});}
+const resourceReason = z.enum([
+  "VALUE_RESOURCE_LIMIT", "VALUE_LIMIT_WORKSPACE", "VALUE_LIMIT_GROUP_CELLS",
+  "VALUE_LIMIT_TOTAL_CELLS", "VALUE_LIMIT_FRONTIER", "VALUE_LIMIT_HOST",
+  "VALUE_LIMIT_RESULT", "VALUE_ALLOCATION_FAILED",
+]);
+type ResourceReason = z.infer<typeof resourceReason>;
+type FailureReason = "VALUE_HOST_SAMPLE_FAILED" | "VALUE_READ_FAILED";
+
+// The original scheduler knows only the two generic errors. A newer worker
+// can report a narrower cause. Never forward arbitrary native messages.
+function cause(s: State): ResourceReason | FailureReason | null {
+  if (s.status === "resource-limit")
+    return resourceReason.safeParse(s.error).data ?? "VALUE_RESOURCE_LIMIT";
+  if (s.status === "failed")
+    return s.error === "VALUE_HOST_SAMPLE_FAILED" ? s.error : "VALUE_READ_FAILED";
+  return null;
+}
+
+class EvaluationError extends Error {
+  constructor(readonly code: "POLICY_VALUE_RESOURCE_LIMIT" | "POLICY_VALUE_UNAVAILABLE",
+              readonly reason: ResourceReason | FailureReason) {
+    super(code);
+  }
+}
+
+export function policyFailureDetail(error: unknown) {
+  return error instanceof EvaluationError ? {reason: error.reason} : {};
+}
+
 export function idleRoot(archiveSha256:string):RootState {
   return {status:"idle",jobId:null,archiveSha256,physicalPath:[],evaluatorSha256:null,
     bankProgress:{completed:0,total:0},error:null,readiness:{...initialReadiness}};
 }
-const terminal=new Set<State["status"]>(["ready","cancelled","resource-limit","failed","evicted"]);
 const normalized=(s:State):RootState=>({status:s.status==="ready"?"complete":s.status==="failed"?"error":s.status,
   jobId:s.jobId,archiveSha256:s.archiveSha256,physicalPath:[],evaluatorSha256:s.evaluatorSha256,
-  bankProgress:s.bankProgress,error:s.error,readiness:s.readiness});
+  bankProgress:s.bankProgress,error:cause(s),readiness:s.readiness});
 
 /** One authenticated archive, one shared native scheduler. Only short control messages
  * occupy the JSONL queue; await native results outside it. An abandoned HTTP waiter
@@ -41,7 +69,7 @@ export class HybridReader {
   private root:RootState;
   private rootTail:Promise<unknown>=Promise.resolve();
   private fingerprints=new Map<Lane,string>();
-  constructor(private readonly reader:StudyReader,private readonly digest:string,private readonly deadline:number) {
+  constructor(private readonly reader:Pick<StudyReader,"request"|"available">,private readonly digest:string,private readonly deadline:number) {
     this.root=idleRoot(digest);
   }
   private validate(s:State,path:Path,seat:0|1,lane:Lane) {
@@ -73,7 +101,7 @@ export class HybridReader {
         if(s.status==="ready"){
           const raw=await this.reader.request(result,{op:"result",subscription:sub});
           // A ready view can be evicted between state and result. Never return guessed values.
-          if(raw.result===null)throw fault("POLICY_VALUE_RESOURCE_LIMIT");
+          if(raw.result===null)throw fault("POLICY_VALUE_EVICTED");
           const value=schema.parse(raw.result);
           const evidence=(value as {evaluation?:{archiveSha256:string;evaluatorSha256:string}}).evaluation;
           if(!evidence||evidence.archiveSha256!==this.digest||evidence.evaluatorSha256!==s.evaluatorSha256)
@@ -81,7 +109,12 @@ export class HybridReader {
           signal?.throwIfAborted();
           return value;
         }
-        if(terminal.has(s.status))throw fault(s.status==="resource-limit"||s.status==="evicted"?"POLICY_VALUE_RESOURCE_LIMIT":s.status==="cancelled"?"POLICY_VALUE_CANCELLED":"POLICY_VALUE_UNAVAILABLE");
+        const reason = cause(s);
+        if (reason) throw new EvaluationError(
+          s.status === "resource-limit" ? "POLICY_VALUE_RESOURCE_LIMIT" : "POLICY_VALUE_UNAVAILABLE", reason,
+        );
+        if (s.status === "evicted") throw fault("POLICY_VALUE_EVICTED");
+        if (s.status === "cancelled") throw fault("POLICY_VALUE_CANCELLED");
         await delay(35,undefined,{signal});
       }
     }finally {
@@ -97,7 +130,13 @@ export class HybridReader {
       if(action==="status")return snapshot();
       if(action==="start-root"){
         if(this.rootToken&&["complete","queued","running","paused"].includes(this.root.status))return snapshot();
-        if(this.rootToken)await this.reader.request(ok,{op:"release",subscription:this.rootToken});
+        if (this.rootToken) {
+          await this.reader.request(ok,{op:"release",subscription:this.rootToken});
+          this.rootToken = undefined;
+          // Pause is scheduler-wide and survives cancellation. Only a new
+          // explicit start may clear it, never a status poll or a duplicate.
+          await this.reader.request(ok,{op:"resume-background"});
+        }
         this.rootToken=await this.subscribe([],0,"values","background");
         this.root=normalized(await this.state(this.rootToken,[],0,"values"));
       } else if(this.rootToken&&["queued","running","paused"].includes(this.root.status)) {

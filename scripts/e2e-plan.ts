@@ -129,6 +129,9 @@ export type JourneyTest = {
   results: { status: string }[];
 };
 
+const gpuAuditTitle = "研究计算 GPU 全存档字节校验的中英文布局与预检选项";
+const cpuAuditTitle = "研究计算 CPU 全存档字节校验的中英文布局与预检选项";
+
 const compactAssistantTitles = [
   "compact assistant drags from the logo, saves position and still opens",
   "compact assistant opens floating by default and remembers an explicit pin",
@@ -153,6 +156,8 @@ export function optionalJourneyTest(
     title ===
       "compact assistant reports model and DOM latency from a controlled streamed reply"
   )
+    return env.VITE_COMPACT_TRIAL !== "1";
+  if (name === "ui-layout" && title === cpuAuditTitle)
     return env.VITE_COMPACT_TRIAL !== "1";
   if (name === "research-ux" && compactAssistantTitles.includes(title))
     return env.VITE_COMPACT_TRIAL !== "1";
@@ -192,6 +197,7 @@ export function classifyJourneyTest(test: JourneyTest) {
 }
 
 const requiredJourneyTitles: Record<string, readonly string[]> = {
+  "ui-layout": [gpuAuditTitle, cpuAuditTitle],
   "agent-latency": [
     "compact assistant reports model and DOM latency from a controlled streamed reply",
   ],

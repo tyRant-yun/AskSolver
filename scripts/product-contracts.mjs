@@ -9,6 +9,8 @@ import { docsOnly } from "./product-delivery.mjs";
 // The rest of each selected file must also execute without skip/todo/failure.
 export const contracts = {
   solver: {
+    "tests/solver/resident-worker-contract.test.ts":
+      "Resident worker modes bind isolated Python dependencies",
     "tests/solver/policy-transfer-fs.test.ts":
       "legacy import never replaces dangling target, unknown bytes, or nonregular leaf",
     "tests/solver/storage-stage-capability.test.mjs":
@@ -131,6 +133,59 @@ export const contracts = {
       "a run with only skips, no matches, missing reports or flaky retries cannot be reported as a passing gate",
   },
 };
+// Kept out of the default Linux groups. These use actual Windows links,
+// named pipes and the same classifier and no-skip proof as product contracts.
+const windowsContracts = {
+  "tests/solver/policy-publication-lifecycle.test.ts":
+    "Windows publication pins the linked journal on EPERM and never overwrites a changed record",
+  "tests/solver/desktop-compute-jobs.test.ts":
+    "only the matching retained GPU policy job can acknowledge a recovered Study after restart",
+  "runtime/go-research.test.ts":
+    "DesktopV1 grants terminate old reads, including read -> read",
+  "tests/solver/desktop-bridge.test.mjs":
+    "the installed bridge scopes the window credential to same-origin API and exact update POST",
+};
+
+export function desktopImpact(paths) {
+  return paths.some((path) =>
+    !path.endsWith(".md") &&
+    (Object.hasOwn(windowsContracts, path) ||
+      path.startsWith("desktop/go/") ||
+      path.startsWith("runtime/go-") ||
+      [
+        ".github/workflows/product-evidence.yml",
+        "scripts/product-contracts.mjs",
+        "desktop/desktop-release.mjs",
+        "runtime/analysis/managed-studies.ts",
+        "runtime/desktop-compute-jobs.ts",
+        "runtime/engines/resident-flop.ts",
+        "src/app/DesktopUpdates.tsx",
+      ].includes(path)),
+  );
+}
+
+// The setting lives in the rendered setup flow. The Linux solver group
+// checks the worker boundary separately, without a browser or a CUDA device.
+export function computeOptionsImpact(paths) {
+  return paths.some((p) =>
+    /^src\/modules\/analysis\/(?:ResidentFlopPanel|CompactTrial|StudyEditor|StudyCompute|StudySetup|RealAnalysisPage|storage-selection|gpu-adapter|cpu-adapter|study-input|study-theme|study-experience|hu-workspace|hu-skins|hu-semantic-themes|research-studio)\./.test(p) ||
+    /^src\/(?:styles\/.*\.css|i18n\/study-setup\.ts|app\/ProductShell\.[^/]+)$/.test(p) ||
+    /^tests\/helpers\/(?:study-compute-options|study-layout|ui-layout)\.ts$/.test(p) ||
+    [
+      "contracts/solver/storage-target.ts",
+      "tests/journeys/ui-layout.spec.ts",
+      "scripts/e2e-plan.ts",
+      "scripts/e2e-reporter.ts",
+      "scripts/test-first-round.mjs",
+      "scripts/product-contracts.mjs",
+      "playwright.config.ts",
+      "playwright.shared.ts",
+      "vite.config.ts",
+      ".github/workflows/product-evidence.yml",
+    ].includes(p),
+  );
+}
+
 export function noticeImpact(path) {
   return path === "scripts/check-release-site.mjs" ||
     path.startsWith("site/notices/") ||
@@ -242,17 +297,24 @@ async function main() {
       c.files.map((f) => f.productPath),
     );
     const plan = evidencePlan(paths, pinned);
-    console.log(JSON.stringify({ paths, ...plan }));
+    const desktop = desktopImpact(paths);
+    const computeUI = computeOptionsImpact(paths);
+    console.log(JSON.stringify({ paths, ...plan, desktop, computeUI }));
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        `docs=${plan.docsOnly}\nsource=${plan.source}\ngroups=${plan.groups.join(",")}\n`,
+        `desktop=${desktop}\ncompute_ui=${computeUI}\ndocs=${plan.docsOnly}\nsource=${plan.source}\ngroups=${plan.groups.join(",")}\n`,
       );
   } else if (mode === "run") {
     const groups = (args[0] ?? "").split(",").filter(Boolean);
-    if (!groups.length || groups.some((g) => !Object.hasOwn(contracts, g)))
+    const desktop = groups.length === 1 && groups[0] === "desktop-windows";
+    if (desktop && process.platform !== "win32")
+      throw Error("Desktop contracts require a Windows runner");
+    if (!desktop && (!groups.length || groups.some((g) => !Object.hasOwn(contracts, g))))
       throw Error("Expected selected deterministic contract groups");
-    const required = Object.assign({}, ...groups.map((g) => contracts[g]));
+    const required = desktop
+      ? windowsContracts
+      : Object.assign({}, ...groups.map((g) => contracts[g]));
     const events = [];
     const stream = run({
       files: Object.keys(required),

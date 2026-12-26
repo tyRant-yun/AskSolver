@@ -53,6 +53,7 @@ export function RangeDistributionChart({
   onSelectStreet,
   onSelectCombo,
   rangeWarning,
+  equityNotice,
   compact = false,
   equityOnly = false,
 }: {
@@ -64,6 +65,7 @@ export function RangeDistributionChart({
   onSelectStreet?: (street: ChartStreet) => void;
   onSelectCombo?: (player: 0 | 1, combo: string) => void;
   rangeWarning?: string;
+  equityNotice?: readonly (string | undefined)[];
   compact?: boolean;
   equityOnly?: boolean;
 }) {
@@ -118,7 +120,7 @@ export function RangeDistributionChart({
   const id = useId();
   const data = useMemo(
     () =>
-      series.map((item) => {
+      series.map((item, player) => {
         const summary = summarizeRange(item.rows);
         const incompleteProbability = item.rows.some(
           (row) =>
@@ -136,11 +138,12 @@ export function RangeDistributionChart({
             : summary.mass === 0
               ? studyText("zeroReachNoDistribution")
               : !segments
-                ? studyText("incomplete0ForPositiveWeightCombosNoDistribution", metric === "equity" ? "权益" : "EV")
+                ? (metric === "equity" ? equityNotice?.[player] : undefined) ??
+                  studyText("incomplete0ForPositiveWeightCombosNoDistribution", metric === "equity" ? "权益" : "EV")
                 : null;
         return { ...item, summary, segments, incompleteProbability, reason };
       }),
-    [series, metric],
+    [series, metric, equityNotice],
   );
   // The endpoints are already ordered by the selected metric.
   const low =

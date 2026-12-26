@@ -1,5 +1,7 @@
 # Win64 发布的产品基线
 
+DesktopV1 的正式入口是随包 CEF 的 Win32 窗口。候选验收使用真实安装包、稳定入口和独立工作区。下文浏览器、旧启动器及旧版附件流程仅适用于对应的历史版本。 参见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。
+
 ## 先更新产品，再打包
 
 1. **唯一产品仓：** [tyRant-yun/AskSolver](https://github.com/tyRant-yun/AskSolver)，路径随设备而异。先查[产品工作台接续基线](workbench-baseline.md)，核对真实远端和分支。出包前以用户正在验收的研究与练习界面为准；不能用 GitHub 上某个旧提交、其他工作树或独立求解 QA 界面代替。如果该工作区有未提交修改，先在隔离工作树审计并固定要发布的产品源；不要直接对含本机数据或实验的工作区打包。

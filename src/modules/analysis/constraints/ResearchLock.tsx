@@ -13,6 +13,7 @@ import { archiveNumber, frequency, lockAction } from "../archive-display";
 import { url } from "../study-file-info";
 import { LockEditor, initialDraft, planFor, position, referenceIssue } from "./LockEditor";
 import { LockResult } from "./LockResult";
+import { PairedEntry } from "./PairedLock";
 import {
   job, message, preview, record, research, statuses,
   type Attempt, type Job, type Preview,
@@ -53,7 +54,7 @@ function active(job: Job | undefined) {
   return !job || job.status === "queued" || job.status === "running" || job.status === "cancelling";
 }
 
-function Experiment({ view, storageKey }: Props & { storageKey: string }) {
+function Experiment({ view, storageKey, pair }: Props & { storageKey: string; pair?: () => void }) {
   const [saved] = useState(() => restore(storageKey, view));
   const [draft, setDraft] = useState(() => initialDraft(view));
   const [review, setReview] = useState<Preview>();
@@ -190,6 +191,8 @@ function Experiment({ view, storageKey }: Props & { storageKey: string }) {
       <Board cards={view.publicBoard} small />
       <span>{view.actor === 0 ? "OOP" : "IP"}{studyText("actionPot")}{archiveNumber(view.potBb, " bb")}</span>
       <span>{studyText("lockedNode3")}{position(view, view.study.path.length)}</span>
+      {pair && <button type="button" disabled={!!busy || (!!attempt && active(current))} onClick={pair}>
+        {getProductLocale() === "en" ? "Paired study" : "配对实验"}</button>}
     </div>
     <div className="rl-lock-scroll" key={attempt ? "task" : "edit"}>
       {!plan ? <LockEditor view={view} draft={draft} change={patch => {
@@ -248,6 +251,13 @@ export function ResearchLock({ view, managed, pending = false, readError = false
   const key = "riverline.research.lock.v1:" + view?.identity + ":" + JSON.stringify(view?.study.path);
   const block = lockBlock(view, managed, pending, readError);
   const reason = block && lockReasons[block][en ? 1 : 0];
+  const eligible = (!block || block === "encoding") && view?.study.policyLayout === "policy-lossless-1"
+    && view.study.lockReference?.encoding === "raw-average-fp32" && view.study.lockReference.sourcePolicySha256;
+  const original = (pair?: () => void) => view && !reason
+    ? <Experiment key={key + JSON.stringify(view.study.lockReference)} view={view} storageKey={key} pair={pair} />
+    : <section className="resident-tools"><p role="status">{reason}</p>
+      {block === "unmanaged" && convert && <ConvertPolicy {...convert} managedOnly onWriting={setWriting} />}
+    </section>;
   return <>
     <button type="button" aria-haspopup="dialog"
       title={reason || studyText("nodeLock")}
@@ -256,9 +266,7 @@ export function ResearchLock({ view, managed, pending = false, readError = false
     </button>
     {host && createPortal(
       <Dialog title={en ? "Node Lock" : "节点锁定 · Node Lock"} onClose={() => {if(!writing) setHost(null);}}>
-        {view && !reason ? <Experiment key={key + JSON.stringify(view.study.lockReference)} view={view} storageKey={key} /> : <section className="resident-tools"><p role="status">{reason}</p>
-          {block === "unmanaged" && convert && <ConvertPolicy {...convert} managedOnly onWriting={setWriting} />}
-        </section>}
+        {view && eligible ? <PairedEntry key={key + eligible} view={view} river={!reason} fallback={original} /> : original()}
       </Dialog>, host)}
   </>;
 }

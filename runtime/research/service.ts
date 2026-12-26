@@ -142,6 +142,7 @@ export function researchService(
                 source:"complete, budget-admitted river window on an exact original strategy archive; inspect node.lockReference and preview first",
                 referencePolicy:{exact:"omit referencePolicy",decoded:"not a production writer",unsupported:"read only"},
                 maxRounds:1000,maxPairCells:20000000,previewSeconds:900,
+                paired: locks.paired(),
               }
             : null,
           ...(!lockReady()?{lockUnavailableReason:newNodeLockUnavailable}:{}),
@@ -177,11 +178,18 @@ export function researchService(
         return context.current(evidence);
       case "node.inspect": {
         const q = parse(tool);
-        return (await read.inspect(q.studyId, q.path, undefined, q.includeLedger, q.includeValues, local?.signal)).observation;
+        const { observation } = await read.inspect(q.studyId, q.path, undefined, q.includeLedger, q.includeValues, local?.signal);
+        const ref = observation.lockReference;
+        if (compute && ref.encoding === "raw-average-fp32" && ref.sourcePolicySha256 &&
+            observation.kind === "decision" && observation.actions.length >= 2 && observation.absoluteReach > 0 &&
+            cpu?.find(q.studyId) && locks?.paired())
+          return { ...observation, lockReference: { ...ref, paired: "node-lock/2" } };
+        return observation;
       }
       case "view.show": {
         const q = parse(tool);
         const owner = local ? "" : viewer.current();
+        const sameGrant = access.capture();
         let { observation: n } = await read.inspect(q.studyId, q.path);
         const study = "study-" + q.studyId;
         let selected: { seat?: 0 | 1; combo?: string } = {};
@@ -292,6 +300,9 @@ export function researchService(
           comparison: diff,
           ...(proofTarget?{proofTarget}:{}),
         };
+        // The same presentation window can rejoin after a revoke and regrant.
+        if (!local && !sameGrant())
+          throw problem("INFORMATION_RESTRICTED", "演示授权已更改");
         const shown = local
           ? await local.show(target, q.path)
           : await viewer.show(owner, target);
