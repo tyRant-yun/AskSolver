@@ -16,6 +16,7 @@ const price = z.strictObject({
   contestablePotCbb: cbb,
   uncallableCbb: cbb,
 });
+export const practiceActionSchema = price;
 export type PracticeAction = z.infer<typeof price>;
 
 export function practiceSeat(index: number): PracticeSeat {

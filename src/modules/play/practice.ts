@@ -79,6 +79,18 @@ export const practiceSchemas = {
     })
     .strict(),
   game_practice_preview: baseInput.extend({ studyId: digest }).strict(),
+  game_practice_snapshot: baseInput.extend({ handId }).strict(),
+  game_practice_repeat: write
+    .extend({
+      handId,
+      mode: z.enum(["decision", "fresh"]),
+      decision: decision.optional(),
+    })
+    .strict()
+    .refine(
+      (input) => (input.mode === "decision") === (input.decision !== undefined),
+      "从本人决定开始时必须指定序号，随机发牌时不指定序号",
+    ),
   game_practice_review: review,
   game_practice_teaching: review,
   game_practice_cancel: baseInput
@@ -98,6 +110,10 @@ export const practiceTools: Record<keyof typeof practiceSchemas, string> = {
     "分页查看本地已有研究。候选仍须逐档预检，作答中拒绝读取",
   game_practice_preview:
     "只读核对双席实体范围、筹码、档案身份与质量，禁止代填缺失条件",
+  game_practice_snapshot:
+    "读取已完局的 practice-snapshot/1，含双席物理组合、逐步价格与结算，不导出牌堆或种子",
+  game_practice_repeat:
+    "从本人某步带提示重练同手，或同范围重新随机发牌，原手只读保留",
   game_practice_review:
     "完局后查看 practice-review/1 指定一步的物理行动、频率与可核对的 EV",
   game_practice_teaching:

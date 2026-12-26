@@ -167,6 +167,23 @@ test(
         }),
         { cancelled: false },
       );
+      const finished = await call<{ version: string; handId: string }>(
+        "game_practice_snapshot",
+        { handId: move.id },
+      );
+      assert.equal(finished.version, "practice-snapshot/1");
+      assert.equal(finished.handId, move.id);
+      const guided = await call<HandView>("game_practice_repeat", {
+        ...selection,
+        mode: "decision",
+      });
+      assert.equal(guided.practice?.repeatFrom, 0);
+      assert.deepEqual(guided.heroCards, timedSpot.heroCards);
+      await call("game_practice_control", {
+        handId: guided.id,
+        handRevision: guided.revision,
+        operation: "stop",
+      });
       const catalog = await call<{ id: string }[]>("game_bot_list");
       for (const id of [
         "baseline-heuristic/1",

@@ -1,4 +1,4 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import type { PracticeOptions } from "./practice-gateway.ts";
 import {
   PracticeMiss,
@@ -7,7 +7,16 @@ import {
 } from "./practice-study.ts";
 import type { Hand } from "./service.ts";
 import type { Rules } from "./rules.ts";
-import { draw, newPractice, practiceSetup } from "./practice-deal.ts";
+import {
+  practiceSnapshotSchema,
+  returnedChips,
+} from "../../src/modules/play/practice-snapshot.ts";
+import {
+  draw,
+  newPractice,
+  practiceSetup,
+  practiceDeck,
+} from "./practice-deal.ts";
 import {
   opponentId,
   practiceDistribution,
@@ -117,9 +126,78 @@ export class PracticeRuntime {
         ? await this.preview(config.source.studyId)
         : undefined;
     const deal = newPractice(config, practiceProfileHash, preview?.root);
+    return this.create(deal, number, [], []);
+  }
+  snapshot(hand: Hand) {
+    const p = needSpot(hand),
+      state = hand.state;
+    if (!state.complete || hand.stopped) throw Error("请完成本手后查看复盘");
+    const actions = pricedActions(p.root, state.events);
+    return practiceSnapshotSchema.parse({
+      version: "practice-snapshot/1",
+      handId: hand.id,
+      number: hand.number,
+      revision: hand.revision,
+      created: hand.created,
+      hero: p.hero,
+      root: p.root,
+      rootHash: p.rootHash,
+      opponent: p.opponent,
+      profileHash: p.profileHash,
+      ...(p.switchedAt !== undefined ? { switchedAt: p.switchedAt } : {}),
+      ...(p.repeat ? { repeat: p.repeat } : {}),
+      actions,
+      combos: state.holes.map((cards) => practicalCombo(cards)),
+      board: state.board,
+      returnedCbb: returnedChips(actions),
+      finalStacksCbb: state.stacks,
+      payoffsCbb: state.payoffs,
+      bot: hand.botDecisions,
+    });
+  }
+  async repeat(source: Hand, number: number, decision?: number) {
+    const p = needSpot(source);
+    if (!source.state.complete || source.stopped)
+      throw Error("只能重练已完成的手牌");
+    if (decision !== undefined && source.actions[decision]?.actor !== p.hero)
+      throw Error("只能从本人已作答的决定开始");
+    if (
+      p.root.study &&
+      (await this.preview(p.root.study.studyId)).rootHash !== p.rootHash
+    )
+      throw Error("原研究条件已更改，无法按同一档重练");
+    const practice: PracticeSession = {
+      version: p.version,
+      root: p.root,
+      rootHash: p.rootHash,
+      hero: p.hero,
+      opponent: p.opponent,
+      profileHash: p.profileHash,
+      seed: decision === undefined ? randomBytes(24).toString("hex") : p.seed,
+    };
+    const prefix = decision ?? 0;
+    if (decision !== undefined) {
+      practice.repeat = { handId: source.id, from: decision };
+      if (p.heroCombo) practice.heroCombo = p.heroCombo;
+      if (p.switchedAt !== undefined && p.switchedAt <= decision)
+        practice.switchedAt = p.switchedAt;
+    }
+    return this.create(
+      { practice, hero: p.hero, deck: practiceDeck(practice) },
+      number,
+      source.actions.slice(0, prefix),
+      (source.botDecisions ?? []).filter((d) => d.sequence < prefix),
+    );
+  }
+  private async create(
+    deal: ReturnType<typeof newPractice>,
+    number: number,
+    actions: GameAction[],
+    botDecisions: NonNullable<Hand["botDecisions"]>,
+  ): Promise<Hand> {
     const state = await this.rules.replay({
       players: 2,
-      actions: [],
+      actions,
       deck: deal.deck,
       ...practiceSetup(deal.practice.root),
     });
@@ -131,9 +209,9 @@ export class PracticeRuntime {
       created: new Date().toISOString(),
       number,
       revision: 0,
-      actions: [],
+      actions,
       marks: [],
-      botDecisions: [],
+      botDecisions,
     };
     await this.advance(hand);
     this.transition(hand, -1, 0);

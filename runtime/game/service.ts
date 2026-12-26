@@ -946,6 +946,7 @@ export class GameService {
       const write = ![
         "game_practice_studies",
         "game_practice_preview",
+        "game_practice_snapshot",
         "game_practice_review",
         "game_practice_teaching",
         "game_practice_cancel",
@@ -977,6 +978,7 @@ export class GameService {
               [
                 "game_create",
                 "game_practice_start",
+                "game_practice_repeat",
                 "game_practice_control",
                 "game_next",
                 "game_act",
@@ -1060,6 +1062,16 @@ export class GameService {
         result = await this.practice.preview(
           gameSchemas.game_practice_preview.parse(input).studyId,
         );
+      } else if (name === "game_practice_snapshot") {
+        const hand = this.get(
+          gameSchemas.game_practice_snapshot.parse(input).handId,
+        );
+        demand(
+          hand.state.complete && !hand.stopped,
+          "只能查看已完局的练习快照",
+          "INFORMATION_RESTRICTED",
+        );
+        result = this.practice.snapshot(hand);
       } else if (name === "game_practice_cancel") {
         const { handId, cancellationId } =
           gameSchemas.game_practice_cancel.parse(input);
@@ -1108,16 +1120,29 @@ export class GameService {
           if (summaries.length === 100) break;
         }
         result = summaries;
-      } else if (name === "game_practice_start") {
-        const config = gameSchemas.game_practice_start.parse(input);
-        const hand = await this.practice.start(
-          config,
-          Number(
-            this.db
-              .prepare("SELECT COALESCE(MAX(number),0)+1 AS n FROM hands")
-              .get()!.n,
-          ),
+      } else if (
+        name === "game_practice_start" ||
+        name === "game_practice_repeat"
+      ) {
+        const number = Number(
+          this.db
+            .prepare("SELECT COALESCE(MAX(number),0)+1 AS n FROM hands")
+            .get()!.n,
         );
+        let hand: Hand;
+        if (name === "game_practice_start") {
+          hand = await this.practice.start(
+            gameSchemas.game_practice_start.parse(input),
+            number,
+          );
+        } else {
+          const config = gameSchemas.game_practice_repeat.parse(input);
+          hand = await this.practice.repeat(
+            this.get(config.handId),
+            number,
+            config.mode === "decision" ? config.decision : undefined,
+          );
+        }
         saveHand = hand;
         result = this.project(hand);
       } else if (name === "game_practice_control") {
@@ -2098,7 +2123,8 @@ export class GameService {
         !saveHand.stopped &&
         (name === "game_create" ||
           name === "game_next" ||
-          name === "game_practice_start")
+          name === "game_practice_start" ||
+          name === "game_practice_repeat")
       )
         this.practice.onDeal();
       return reply;

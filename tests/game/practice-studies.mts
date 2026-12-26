@@ -15,6 +15,7 @@ import { GameService } from "../../runtime/game/service.ts";
 import { DiskStore } from "../../runtime/store.ts";
 import { practiceGateway } from "../../runtime/game/practice-gateway.ts";
 import type { HandView, GameTool } from "../../src/modules/play/domain.ts";
+import { practiceSnapshotSchema } from "../../src/modules/play/practice-snapshot.ts";
 import type { PracticeStudyPreview } from "../../src/modules/play/practice.ts";
 import {
   practiceReviewSchema,
@@ -193,6 +194,37 @@ try {
       assert(!denied.ok && denied.code === "INFORMATION_RESTRICTED");
     }
   }
+  const snapshot = practiceSnapshotSchema.parse(
+    await call("game_practice_snapshot", { handId: h.id }),
+  );
+  assert.deepEqual(
+    snapshot.actions,
+    reviews.map((r) => r.actual),
+  );
+  assert.equal(snapshot.root.study?.studyId, studyId);
+  assert.deepEqual(snapshot.combos, ["7d7h", "AdKc"]);
+  const repeat = await call("game_practice_repeat", {
+    handId: h.id,
+    mode: "decision",
+    decision: 2,
+  });
+  assert.deepEqual(repeat.board, next.board);
+  assert.deepEqual(repeat.events, next.events.slice(0, 2));
+  assert.deepEqual(repeat.heroCards, h.heroCards);
+  assert.equal(repeat.practice?.repeatFrom, 2);
+  const redo = await call("game_act", {
+    handId: repeat.id,
+    handRevision: repeat.revision,
+    kind: "check",
+  });
+  assert(redo.complete);
+  const guided = await call<PracticeReview>("game_practice_review", {
+    handId: repeat.id,
+    decision: 2,
+  });
+  assert(guided.guided);
+  assert.deepEqual(guided.path, reviews[2].path);
+  assert.deepEqual(guided.prefix, reviews[2].prefix);
   const off = await call("game_practice_start", request);
   const paused = await call("game_act", {
     handId: off.id,
@@ -241,6 +273,12 @@ try {
   console.log(
     JSON.stringify({
       studyId,
+      snapshot,
+      reviews,
+      teaching,
+      guided,
+      outside,
+      switched,
       events: next.events,
       elapsed,
       rows: reviews.map((r) => [r.combo, r.coverage, r.gapBb, r.path]),

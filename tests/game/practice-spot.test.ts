@@ -12,6 +12,8 @@ import {
 import { Rules } from "../../runtime/game/rules.ts";
 import type { GameTool, HandView } from "../../src/modules/play/domain.ts";
 
+import { practiceSnapshotSchema } from "../../src/modules/play/practice-snapshot.ts";
+
 const board = ["Jh", "9d", "2d", "3c"];
 const cards = [
   "7d",
@@ -344,6 +346,102 @@ test("seeded positions, legal actions and intervening restarts hold across multi
     f.close();
   }
 });
+test("finished snapshots reconcile actual refunds and repeated prefixes without exposing a live or undealt card", async () => {
+  const f = fixture();
+  try {
+    const h = await f.call("game_practice_start", request);
+    const handId = h.id;
+    const denied = await f.raw("game_practice_snapshot", { handId });
+    assert(!denied.ok && denied.code === "INFORMATION_RESTRICTED");
+    const done = await f.call("game_act", {
+      handId,
+      handRevision: 0,
+      kind: "raise",
+      amount: 1225,
+    });
+    assert(done.complete);
+    const snapshot = practiceSnapshotSchema.parse(
+      await f.call("game_practice_snapshot", { handId }),
+    );
+    assert.equal(snapshot.version, "practice-snapshot/1");
+    assert.equal(snapshot.root.potCbb, 501);
+    assert.equal(snapshot.combos[0], "7d7h");
+    assert.equal(snapshot.actions[0].toCbb, 1225);
+    assert.equal(snapshot.actions[1].callCbb, 850);
+    assert.equal(snapshot.actions[1].uncallableCbb, 375);
+    assert.equal(
+      snapshot.returnedCbb[0],
+      done.events[1].kind === "call" ? 375 : 1225,
+    );
+    assert.deepEqual(snapshot.finalStacksCbb, done.stacks);
+    assert.deepEqual(snapshot.board, done.board);
+    assert(!("seed" in snapshot || "deck" in snapshot));
+    assert(
+      !practiceSnapshotSchema.safeParse({ ...snapshot, returnedCbb: [0, 0] })
+        .success,
+    );
+    assert(
+      !practiceSnapshotSchema.safeParse({
+        ...snapshot,
+        combos: ["7d7h", "7h7d"],
+      }).success,
+    );
+    assert(
+      !practiceSnapshotSchema.safeParse({
+        ...snapshot,
+        actions: [
+          { ...snapshot.actions[0], addedCbb: 12 },
+          snapshot.actions[1],
+        ],
+      }).success,
+    );
+    const bot = await f.raw("game_practice_repeat", {
+      handId,
+      mode: "decision",
+      decision: 1,
+    });
+    assert(!bot.ok);
+    const again = await f.call("game_practice_repeat", {
+      handId,
+      mode: "decision",
+      decision: 0,
+    });
+    assert.notEqual(again.id, handId);
+    assert.deepEqual(again.heroCards, h.heroCards);
+    assert.deepEqual(again.board, h.board);
+    assert.deepEqual(again.legal, h.legal);
+    assert.equal(again.practice?.repeatFrom, 0);
+    f.reopen();
+    assert.deepEqual(await f.call("game_get", { handId: again.id }), again);
+    const repeated = await f.call("game_act", {
+      handId: again.id,
+      handRevision: again.revision,
+      kind: "raise",
+      amount: 1225,
+    });
+    assert.deepEqual(repeated.events, done.events);
+    assert.deepEqual(repeated.stacks, done.stacks);
+    const guided = await f.call<{ guided: boolean }>("game_practice_review", {
+      handId: again.id,
+      decision: 0,
+    });
+    assert.equal(guided.guided, true);
+    assert.deepEqual(
+      await f.call("game_practice_snapshot", { handId }),
+      snapshot,
+    );
+    const fresh = await f.call("game_practice_repeat", {
+      handId,
+      mode: "fresh",
+    });
+    assert.equal(fresh.practice?.repeatFrom, undefined);
+    assert.deepEqual(fresh.practice?.stacksCbb, h.practice?.stacksCbb);
+    assert(!("combos" in fresh) && !("root" in fresh.practice!));
+  } finally {
+    f.close();
+  }
+});
+
 function fixture() {
   const directory = mkdtempSync(join(tmpdir(), "as-practice-"));
   let store = new DiskStore(directory, "local"),

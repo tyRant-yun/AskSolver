@@ -285,7 +285,10 @@ export function verifyPractice(hand: {
         p.pause ||
         hand.state.actor !== p.hero)) ||
     (p.switchedAt !== undefined && p.switchedAt > hand.actions.length) ||
-    (p.repeat && p.repeat.from > hand.actions.length) ||
+    (p.repeat &&
+      (p.repeat.from > hand.actions.length ||
+        (p.repeat.from < hand.actions.length &&
+          hand.actions[p.repeat.from].actor !== p.hero))) ||
     hand.players !== 2 ||
     hand.seating ||
     hand.sng ||
