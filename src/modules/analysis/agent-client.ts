@@ -1,4 +1,5 @@
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
+import { inspectClass,checkClass,type ClassSelection } from "./coach-class";
 import { coachTask } from "./coach-paired";
 import type { ApprovalScope } from "./coach-authorization";
 import { coachStepEvent,stepAtFocus } from "./coach-steps";
@@ -86,8 +87,9 @@ async function post(input: unknown, signal: AbortSignal) {
   if (!r.ok) throw Error(aiUi("当前桌面无法使用研究助手，请检查会话。"));
   return r;
 }
-async function control(input: unknown) {
-  const r = await post(input, AbortSignal.timeout(20000));
+async function control(input: unknown,signal?:AbortSignal) {
+  const timeout=AbortSignal.timeout(20000);
+  const r = await post(input, signal?AbortSignal.any([timeout,signal]):timeout);
   const data = z
     .discriminatedUnion("ok", [
       z.object({ ok: z.literal(true), data: z.unknown() }),
@@ -111,15 +113,22 @@ export async function cancelAgentAttempt(conversation:string,turn:string,attempt
 export async function replan(id: string, plan: unknown, scope: ApprovalScope) {
   return proposal.parse(await control({ action: "replan", id, plan, scope }));
 }
+export async function classRows(selection:ClassSelection,signal:AbortSignal){
+  const q=inspectClass.parse(selection);
+  const raw=await control(q,signal);
+  signal.throwIfAborted();
+  return checkClass(q,raw);
+}
 export async function locate(
   targetNode: unknown,
   display: Display,
   signal: AbortSignal,
+  board?:string[],
 ) {
   const request = operations["view.show"].parse(targetNode);
   const before = display.current();
   const command = target.parse(
-    await control({ action: "locate", target: request }),
+    await control({ action: "locate", target: request, board },signal),
   );
   signal.throwIfAborted();
   if (

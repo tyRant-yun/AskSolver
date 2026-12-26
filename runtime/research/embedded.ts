@@ -1,5 +1,7 @@
 import type { ComparisonRead } from "./comparison-prefetch.ts";
 import { turnLatency } from "./turn-latency.ts";
+import { inspectClass, classQuery, checkClass } from "../../src/modules/analysis/coach-class.ts";
+import { physicalBoard } from "../../contracts/research-harness.ts";
 import { bindEvidence, evidenceTrace } from "./evidence.ts";
 import type { ResearchActivity } from "../../contracts/research-progress.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
@@ -92,6 +94,7 @@ const ack = z.strictObject({
   actual:z.unknown().optional(),
 });
 const action = z.discriminatedUnion("action", [
+  inspectClass,
   ack,
   z.strictObject({
     action: z.literal("replan"),
@@ -102,6 +105,7 @@ const action = z.discriminatedUnion("action", [
   z.strictObject({
     action: z.literal("locate"),
     target: operations["view.show"],
+    board:physicalBoard.optional(),
   }),
   z.strictObject({
     action: z.literal("confirm"),
@@ -174,9 +178,17 @@ export function embeddedAgent(
           return authorized()?result:failure("研究权限已关闭");
         });
       }
+      case "inspect-class": {
+        const input=classQuery(q);
+        const result=await call("range.analyze",input,false);
+        if(!authorized())throw Error("研究权限已关闭。");
+        if(!result.ok)throw Error(q.values?"无法读取此档的行动价值，请保留已核验的范围。":"无法读取原档组合，请核对来源和路径。");
+        bindEvidence("range.analyze",input,result.data);
+        return checkClass(q,result.data);
+      }
       case "locate": {
         let command: Target | undefined;
-        const result = await call("view.show", q.target, true, {
+        const result = await call("view.show", q.target, false, {
           focus: null,
           show: async (target) => {
             command = target;
@@ -189,6 +201,12 @@ export function embeddedAgent(
           },
         });
         if (!result.ok) throw Error(result.message);
+        if(!authorized())throw Error("研究权限已关闭。");
+        if(q.board){
+          bindEvidence("view.show",q.target,result.data);
+          const shown=z.object({board:physicalBoard}).parse(result.data);
+          if(JSON.stringify(shown.board)!==JSON.stringify(q.board))throw Error("公共牌与原档不符，已阻止定位。");
+        }
         if (!command) throw Error("未找到匹配的节点。");
         return { ...command, id: randomUUID() };
       }
