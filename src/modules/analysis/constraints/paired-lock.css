@@ -1,0 +1,153 @@
+.riverline-study dialog[open]:has(> .rl-lock.pl-shell) {
+  width: min(984px, calc(100vw - 24px));
+  height: min(768px, calc(100dvh - 24px));
+  max-height: calc(100dvh - 24px);
+}
+.pl-shell .rl-lock-scroll { padding: 16px 18px; }
+.pl-shell .pl-heading {
+  display: grid;
+  grid-template-columns: auto 1fr minmax(160px, 280px) auto;
+  min-height: 55px;
+}
+.pl-heading strong { color: var(--hu-focus); }
+.pl-heading > span { color: var(--study-muted); }
+.pl-fieldset {
+  margin: 0;
+  border: 0;
+  min-width: 0;
+  padding: 0;
+}
+.pl-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1.32fr) minmax(266px, 1fr);
+  gap: 20px;
+}
+.pl-editor aside {
+  min-width: 0;
+  border-left: 1px solid var(--lock-line);
+  padding-left: 20px;
+}
+.pl-editor aside > label { margin-top: 8px; }
+.pl-line, .pl-spot, .pl-next, .pl-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+.pl-line { margin-bottom: 8px; }
+.pl-line > h3, .pl-row > span { margin-right: auto; }
+.pl-line > input, .pl-path { flex: 1; }
+.pl-line > select { max-width: 62%; }
+.pl-picker, .pl-comparison, .pl-check { min-width: 0; }
+.pl-path, .pl-shell select {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.pl-path { color: var(--study-muted); font-size: 12px; }
+.pl-spot {
+  background: var(--study-raised);
+  border-radius: 6px;
+  padding: 10px;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  margin: 10px 0;
+}
+.pl-spot > span { font-size: 12px; color: var(--study-muted); }
+.pl-next {
+  flex-wrap: wrap;
+  max-height: 140px;
+  overflow-y: auto;
+  gap: 5px;
+  padding-bottom: 2px;
+}
+.pl-next > span, .pl-next small { color: var(--study-muted); font-size: 12px; }
+.pl-next small { margin-left: 5px; font-size: 11px; }
+.pl-hands, .pl-section {
+  border-top: 1px solid var(--lock-line);
+  margin-top: 14px;
+  padding-top: 12px;
+}
+.pl-inputs {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(112px, 1fr));
+  gap: 8px;
+  margin: 10px 0;
+}
+.pl-combos {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(78px, 1fr));
+  gap: 5px;
+  max-height: 138px;
+  overflow: auto;
+  padding: 6px;
+  border-radius: 6px;
+  background: var(--study-raised);
+}
+.pl-combos span { font-size: 11px; margin-left: 4px; color: var(--hu-focus); }
+.riverline-study .pl-shell button[aria-pressed="true"], .riverline-study .pl-shell button.pl-apply {
+  background: var(--hu-selected);
+  border-color: var(--hu-focus);
+  color: var(--hu-focus);
+  font-weight: 600;
+}
+.pl-shell button.pl-apply { width: 100%; margin-top: 10px; }
+.pl-shell .rl-lock-tabs { margin: 10px 0; }
+.pl-shell p { margin-top: 6px; overflow-wrap: anywhere; }
+.pl-shell summary { color: var(--hu-focus); cursor: pointer; font-size: 12px; padding: 5px 0; }
+.pl-entry { padding: 6px 0; }
+.pl-entry > .pl-line { margin: 0; }
+.pl-line button:first-child { overflow-wrap: anywhere; }
+.pl-entry .pl-line button:first-child { flex: 1; }
+.pl-row { padding: 3px 0; border-top: 1px solid var(--lock-line); font-size: 12px; }
+.pl-cards {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+  margin: 14px 0 10px;
+}
+.pl-cards > div {
+  border: 1px solid var(--lock-line);
+  border-radius: 8px;
+  padding: 10px 12px;
+  color: var(--study-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.pl-cards :is(strong,b) { display: block; margin: 5px 0; color: var(--study-text); }
+.pl-cards strong { font-size: 18px; }
+.pl-cards b { font-size: 14px; }
+.pl-cards > div:first-child { background: var(--study-raised); }
+.pl-cards > div:first-child strong { color: var(--hu-focus); }
+.pl-shell table { font-variant-numeric: tabular-nums; }
+.pl-shell .rl-lock-table { overflow: auto; max-height: 340px; margin-top: 8px; }
+.pl-shell thead th { position: sticky; top: 0; background: var(--study-panel); }
+.pl-shell .pl-run { padding: 20px; }
+
+/* Keep the action and its text on the same theme pair even when a skin
+   overrides the hover background of every study button. */
+@layer study-layout {
+  .riverline-study dialog[open] .rl-lock.pl-shell .rl-lock-footer button.rl-lock-primary,
+  .riverline-study dialog[open] .rl-lock.pl-shell .rl-lock-footer button.rl-lock-primary:hover {
+    background: var(--hu-primary-bg, #00695d) !important;
+    color: var(--hu-primary-fg, #fff) !important;
+    border-color: transparent !important;
+  }
+  .riverline-study dialog[open] .rl-lock.pl-shell .pl-combos button[aria-pressed="true"] {
+    background: var(--hu-selected) !important;
+    color: var(--hu-focus) !important;
+    border-color: var(--hu-focus) !important;
+  }
+}
+@media (max-width: 760px) {
+  .pl-editor { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .pl-editor aside { padding: 12px 0 0; border-left: 0; border-top: 1px solid var(--lock-line); }
+  .pl-shell .pl-heading { grid-template-columns: auto 1fr; }
+  .pl-shell .pl-heading select { width: 100%; }
+  .pl-shell .rl-lock-scroll { padding: 12px; }
+  .pl-line { flex-wrap: wrap; }
+}
+@media (max-width: 560px) {
+  .pl-cards { grid-template-columns: minmax(0, 1fr); }
+  .pl-line > select { max-width: 100%; }
+}
