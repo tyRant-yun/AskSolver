@@ -2,6 +2,7 @@ import { shareAsset } from "./site/brand.mjs";
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import { benchmarkLinks } from "./site/performance.mjs";
 import { slugs } from "./site/guides.mjs";
+import { withdrawn } from "./site/withdrawal.mjs";
 import { studySlugs } from "./site/study-guides.mjs";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync, lstatSync, existsSync } from "node:fs";
@@ -43,6 +44,15 @@ assert.equal(typeof release.manualInstall, "boolean");
 assert(Number.isSafeInteger(release.bytes) && release.bytes > 0);
 const notes = repo + "/releases/tag/" + release.tag;
 const read = (path) => readFileSync(join("site", path), "utf8");
+
+function checkPaused(content, path, en) {
+  assert(content.includes(en ? "v0.3.9 withdrawn" : "v0.3.9 已撤回"), path + " missing withdrawal");
+  assert.doesNotMatch(content, /\/releases(?:[/"'#?)]|$)|INSTALL-AGENT|install\.js|install-prompt|copy-install|asksolver-research-[\d.]+\.zip|\.exe\b|SHA256\.txt|downloadUrl|手动下载|Download for Windows/i, path);
+  if (!path.endsWith(".html") || /^(?:en\/)?(?:windows\/|known-issues\/)?index\.html$/.test(path)) {
+    for (const term of ["PolicyV1", "GPU", en ? "VRAM" : "显存"])
+      assert(content.includes(term), path + " missing " + term);
+  }
+}
 const evidence = JSON.parse(read("media/workbench-evidence.json"));
 assert.equal(evidence.build.dirty, false);
 assert.match(evidence.build.productCommit, /^[0-9a-f]{40}$/);
@@ -177,6 +187,7 @@ for (const language of ["", "en/"]) {
       assert(page.includes(target), path + " missing " + target);
     assert(read("sitemap.xml").includes("<loc>" + loc + "</loc>"));
     assert(!/preview\.4|ReleaseCandidate\.exe|Download Windows ZIP/.test(page));
+    if (withdrawn) checkPaused(page, path, !!language);
     const data = [...page.matchAll(/ld\+json">([^<]+)<\/script>/g)].map((m) =>
       JSON.parse(m[1]),
     );
@@ -196,7 +207,7 @@ for (const language of ["", "en/"]) {
     if (slug) {
       assert.equal(data[0]["@type"], "BreadcrumbList");
       assert.equal(data[0].itemListElement.at(-1).item, loc);
-      if (slug === "windows/")
+      if (slug === "windows/" && !withdrawn)
         for (const target of [exe, ...runtimeChecks, release.sha256, dir + "SHA256.txt"])
           assert(page.includes(target));
     } else {
@@ -236,36 +247,43 @@ for (const language of ["", "en/"]) {
     page = read(path);
   assert.equal(
     page.split('href="' + exe + '"').length - 1,
-    2,
-    "Exactly two visible installer links must agree",
+    withdrawn ? 0 : 2,
+    "Visible installer count must match the distribution state",
   );
   assert.equal((page.match(/<h1>/g) || []).length, 1);
   assert(!page.includes("/releases/latest"));
   assert(page.includes(repo + "/blob/main/docs/site-release.md"));
   for (const slug of studySlugs) assert(page.includes('href="' + slug + '"'), path + " missing content entry " + slug);
-  for (const html of [page, read(language + "windows/index.html")]) {
-    for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
-    const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
-    assert(publicGuide.includes("> " + prompt));
-    assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes("> " + prompt));
-  }
-  if (release.manualInstall) {
+  if (!withdrawn) {
     for (const html of [page, read(language + "windows/index.html")]) {
-      assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));
-      assert(html.includes(language ? "delta updates" : "增量更新"));
+      for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
+      const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
+      assert(publicGuide.includes("> " + prompt));
+      assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes("> " + prompt));
+    }
+    if (release.manualInstall) {
+      for (const html of [page, read(language + "windows/index.html")]) {
+        assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));
+        assert(html.includes(language ? "delta updates" : "增量更新"));
+      }
     }
   }
   const social = base + "media/" + shareAsset(!!language);
   const meta = JSON.parse(page.match(/ld\+json">([^<]+)<\/script>/)[1]);
   assert.equal(meta.url, base + language);
-  assert.equal(meta.downloadUrl, exe);
-  assert.equal(meta.softwareVersion, release.tag);
   assert.equal(meta.isAccessibleForFree, true);
-  assert.deepEqual(meta.offers, {
-    "@type": "Offer", price: 0, priceCurrency: "USD", url: exe,
-  });
+  if (withdrawn) {
+    for (const key of ["downloadUrl", "softwareVersion", "fileSize", "releaseNotes", "offers"])
+      assert(!Object.hasOwn(meta, key), path + " advertises " + key);
+  } else {
+    assert.equal(meta.downloadUrl, exe);
+    assert.equal(meta.softwareVersion, release.tag);
+    assert.deepEqual(meta.offers, {
+      "@type": "Offer", price: 0, priceCurrency: "USD", url: exe,
+    });
+  }
   const heroActions = page.match(/<div class="hero-actions">([\s\S]*?)<\/div>/)?.[1];
-  assert(heroActions?.includes('class="home-primary" href="' + exe + '"'), path);
+  assert(heroActions?.includes('class="home-primary" href="' + (withdrawn ? 'windows/' : exe) + '"'), path);
   assert(heroActions?.includes('class="home-secondary" href="' + repo + '"'), path);
   assert(page.includes('class="nav-github" href="' + repo + '"'), path);
   assert(page.includes('class="hero-quick"><a class="home-link" href="quick-start/"'), path);
@@ -278,22 +296,18 @@ for (const language of ["", "en/"]) {
     'name="twitter:image" content="' + social + '"',
     'hreflang="en" href="' + base + 'en/"',
     'hreflang="zh-Hans" href="' + base + '"',
-    'href="' + exe + '"',
-    notes,
     'href="performance/"',
-    dir + "SHA256.txt",
-    release.sha256,
-    ...runtimeChecks,
+    ...(withdrawn ? [] : [
+      'href="' + exe + '"', notes, dir + "SHA256.txt", release.sha256, ...runtimeChecks,
+      "NVIDIA", "CPython", "FP32",
+      ...(release.signed ? [] : [language ? "Unsigned" : "未签名"]),
+    ]),
     'href="quick-start/"',
     'href="windows/"',
     repo + "/issues/new?template=bug.yml",
     repo + "/issues/new?template=collaboration.yml",
     "GPU Beta",
-    "NVIDIA",
-    "CPython",
-    "FP32",
     "CPU",
-    ...(release.signed ? [] : [language ? "Unsigned" : "未签名"]),
   ])
     assert(page.includes(target), path + " missing " + target);
   assert(read("sitemap.xml").includes("<loc>" + base + language + "</loc>"));
@@ -316,8 +330,14 @@ assert.equal(descriptions.size, 2 * (1 + slugs.length));
 for (const a of showcase.actions)
   assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));
-for (const target of [exe, ...(offline ? [offline, "WebView2"] : ["DesktopV1", "CEF"])])
-  assert(read("windows-installation.md").includes(target));
+if (withdrawn) {
+  checkPaused(read("windows-installation.md"), "windows-installation.md", false);
+  checkPaused(read("windows-installation.md"), "windows-installation.md", true);
+  checkPaused(read("llms.txt"), "llms.txt", true);
+} else {
+  for (const target of [exe, ...(offline ? [offline, "WebView2"] : ["DesktopV1", "CEF"])])
+    assert(read("windows-installation.md").includes(target));
+}
 for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
   const doc = readFileSync(path, "utf8");
   assert(
@@ -325,9 +345,16 @@ for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
     path,
   );
   if (path.startsWith("README")) {
-    for (const link of [exe, offline, dir + skillFile, agentGuide, dir + "SHA256.txt", notes].filter(Boolean))
-      assert(doc.includes(link), path + " missing " + link);
+    if (withdrawn) checkPaused(doc, path, path === "README.en.md");
+    else {
+      for (const link of [exe, offline, dir + skillFile, agentGuide, dir + "SHA256.txt", notes].filter(Boolean))
+        assert(doc.includes(link), path + " missing " + link);
+    }
   } else {
+    if (withdrawn) {
+      assert(doc.includes("v0.3.9 已撤回"));
+      for (const link of [dir, agentGuide, notes]) assert(!doc.includes(link), path + " still lists " + link);
+    }
     for (const n of [2, 3, 4])
       assert(doc.includes(repo + "/releases/tag/v0.1.0-preview." + n));
   }

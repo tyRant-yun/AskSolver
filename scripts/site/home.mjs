@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { brandAsset, shareAsset } from "./brand.mjs";
 import { release as r, agentSetup, agentGuide, base, repo, showcase } from "./content.mjs";
+import { withdrawn, withdrawal } from "./withdrawal.mjs";
 
 const capture = JSON.parse(readFileSync(new URL("../../site/media/workbench-evidence.json", import.meta.url), "utf8"));
 const notes = repo + "/releases/tag/" + r.tag;
@@ -24,6 +25,7 @@ export function renderHome(en) {
  const brand='<a class="brand" href="#top" aria-label="AskSolver"><img src="'+media+brandAsset+'" alt="" width="40" height="40">AskSolver</a>';
  const nav=[["overview",t("产品","Product")],["features",t("能力","Capabilities")],["case",t("实验","Experiment")],["guide",t("接入 AI","Connect AI")]];
  const status=r.platform+" · "+r.label+" · "+(r.signed?t("已签名","Signed"):t("未签名","Unsigned"));
+ const notice=withdrawal(t);
  const scene=capture.board.map(card).join("");
  const combo=capture.combo.match(/../g).map(card).join("");
  return `<!doctype html>
@@ -44,24 +46,24 @@ export function renderHome(en) {
 <link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver documentation"><meta name="theme-color" content="#fbf9f2">
 <link rel="icon" href="${media}${brandAsset}" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css"><link rel="stylesheet" href="${root}home.css">
-<script defer src="${root}site.js"></script><script defer src="${root}install.js"></script>
-<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"AskSolver",url:loc,description:desc,operatingSystem:r.platform,applicationCategory:"EducationalApplication",softwareVersion:r.tag,downloadUrl:download,fileSize:r.bytes+" bytes",releaseNotes:notes,sameAs:repo,image:base+"media/"+shareAsset(en),applicationSubCategory:"Postflop poker solver",isAccessibleForFree:true,offers:{"@type":"Offer",price:0,priceCurrency:"USD",url:download}})}</script>
+<script defer src="${root}site.js"></script>${withdrawn ? "" : `<script defer src="${root}install.js"></script>`}
+<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"AskSolver",url:loc,description:desc,operatingSystem:r.platform,applicationCategory:"EducationalApplication",sameAs:repo,image:base+"media/"+shareAsset(en),applicationSubCategory:"Postflop poker solver",isAccessibleForFree:true,...(withdrawn ? {} : {softwareVersion:r.tag,downloadUrl:download,fileSize:r.bytes+" bytes",releaseNotes:notes,offers:{"@type":"Offer",price:0,priceCurrency:"USD",url:download}})})}</script>
 </head>
 <body id="top" class="home">
 <a class="skip" href="#overview">${t("跳至主要内容","Skip to content")}</a>
 <header><div class="wrap bar">${brand}
 <nav id="nav" aria-label="${t("主菜单","Main menu")}">${nav.map(([id,label])=>'<a href="#'+id+'">'+label+'</a>').join("")}<a class="nav-github" href="${repo}">GitHub ${arrowOut}</a></nav>
 <div class="tools"><a class="lang" href="${t("en/","../")}" hreflang="${t("en","zh-Hans")}" aria-label="${t("Switch to English","切换至中文")}">${t("<b>中</b> / EN","中 / <b>EN</b>")}</a>
-<a class="head-cta" href="#download">${t("下载","Download")} ↓</a><button id="menu" type="button" aria-label="${t("菜单","Menu")}" aria-controls="nav" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="M2 6h16M2 14h16"/></svg><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>
+<a class="head-cta" href="#download">${withdrawn ? t("撤回说明","Status") : t("下载","Download")} ↓</a><button id="menu" type="button" aria-label="${t("菜单","Menu")}" aria-controls="nav" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="M2 6h16M2 14h16"/></svg><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>
 </div></header>
 <main>
 <section class="wrap home-hero" id="overview">
 <div class="hero-copy"><div class="eyebrow"><span class="status-dot"></span>${t("免费 · 开源 · 本地运行","FREE · OPEN SOURCE · LOCAL")}</div>
 <h1>${t("德州扑克 GTO 求解器<br><em>与 AI 研究工作台</em>","Poker GTO solver.<br><em>AI research workbench.</em>")}</h1>
 <p class="hero-intro">${t("自定义范围与行动树，用本地 Solver 计算真实策略。结合 AI 读取解、比较方案、规划实验；用可定位的 Solver 证据核对判断。","Define the ranges and betting tree, solve locally, then ask AI to read the evidence, compare strategies and plan controlled experiments.")}</p>
-<div class="hero-actions"><a class="home-primary" href="${download}">${iconWin}${t("下载 Windows 版","Download for Windows")}</a><a class="home-secondary" href="${repo}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></svg>${t("在 GitHub 上 Star","Star on GitHub")}</a></div>
+<div class="hero-actions">${withdrawn ? `<a class="home-primary" href="windows/">${notice.status} ${arrow}</a>` : `<a class="home-primary" href="${download}">${iconWin}${t("下载 Windows 版","Download for Windows")}</a>`}<a class="home-secondary" href="${repo}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></svg>${t("在 GitHub 上 Star","Star on GitHub")}</a></div>
 <div class="hero-quick">${link("quick-start/",t("第一次求解","Quick start"))}</div>
-<p class="release-line">${status} · ${(r.bytes/1e6).toFixed(2)} MB · ${t("应用免费下载；AI API 费用由服务商另计。","Free application download; AI API fees are billed separately by the provider.")}</p>
+${withdrawn ? `<p class="release-line">${t("请停止下载和安装。请保留 PolicyV1 工作区，勿用旧版覆盖。","Do not download or install. Keep PolicyV1 intact and do not overwrite it with an older version.")}</p>` : `<p class="release-line">${status} · ${(r.bytes/1e6).toFixed(2)} MB · ${t("应用免费下载；AI API 费用由服务商另计。","Free application download; AI API fees are billed separately by the provider.")}</p>`}
 <p class="hero-caption">Ask. Solve. Understand.</p>
 </div>
 <figure class="workbench-preview"><div class="workbench-frame"><button type="button" data-zoom="${media}workbench.webp" aria-label="${t("放大真实工作台截图","Enlarge real workbench screenshot")}"><img src="${media}workbench.webp" width="1600" height="1000" fetchpriority="high" alt="${alt}"></button><span class="frame-note">${t("当前源码预览 · 真实归档回放","Current-source preview · real archive replay")}</span></div>
@@ -112,18 +114,26 @@ ${link("study-first-query/",t("怎样读懂这份河牌解？","How to read this
 
 <section class="ai-section home-section" id="guide"><div class="wrap"><div class="section-head"><div class="eyebrow">${t("两种 AI 接入方式","TWO WAYS TO CONNECT AI")}</div><h2>${t("与自己的 AI 一起研究。","Research with your own AI.")}</h2><p>${t("同一研究服务，同一本地解库。模型解释和计算结果不是一回事。","One research service, one local study library. Model explanations and solver results are not the same thing.")}</p></div>
 <div class="ai-grid"><article><div class="ai-kicker">01 / ${t("内置助手","IN-APP ASSISTANT")}</div><h3>${t("配置自己的模型 API","Bring your model API")}</h3><p>${t("在研究工作台打开 AI 研究助手，配置 OpenAI、DeepSeek 或兼容接口；按当前牌面、行动线和组合提问。可用临时会话。","Open the research assistant and configure OpenAI, DeepSeek or a compatible endpoint. Ask about the current board, line and combo; temporary chats are supported.")}</p><div class="ai-example">${t("“比较这手牌的行动频率与 EV。”","“Compare the frequencies and EV of this hand.”")}</div></article>
-<article><div class="ai-kicker">02 / ${t("外部 Agent","EXTERNAL AGENT")}</div><h3>Codex · Claude Code · ${t("其他 Agent","Other agents")}</h3><p>${t("通过研究 Skill、CLI 或 MCP 查解、创建计划和查询作业；用户授予只读或计算权限，主动共享当前视图。","Use the research skill, CLI or MCP to read studies, plan and query jobs. Grant read or compute access and explicitly share the current view.")}</p><div class="ai-links">${link(agentGuide,t("安装 Skill","Install the skill"),arrowOut)}${link(docs+"docs/research-agent.md","CLI / MCP",arrowOut)}</div></article></div>
-<div class="trust-strip"><strong>${t("Solver 负责数字；Agent 负责研究流程。","Solver computes; the agent researches.")}</strong><p>${t("本地手动求解、查看存档不需要模型密钥。内置模型可能把研究数据发送至你指定的服务商；求解或锁定提交必须明确授权，未建动作没有精确 EV；AI 的解读仍可能有误，应以实际解与证据为准。","Manual local solving and saved-study browsing require no model key. Your chosen model provider may receive study data. Solves and locks require authorization; an unmodeled action has no exact action EV. Model explanations can be wrong; verify them against the actual study.")}</p></div>
+<article><div class="ai-kicker">02 / ${t("外部 Agent","EXTERNAL AGENT")}</div><h3>Codex · Claude Code · ${t("其他 Agent","Other agents")}</h3><p>${t("通过研究 Skill、CLI 或 MCP 查解、创建计划和查询作业；用户授予只读或计算权限，主动共享当前视图。","Use the research skill, CLI or MCP to read studies, plan and query jobs. Grant read or compute access and explicitly share the current view.")}</p><div class="ai-links">${withdrawn ? "" : link(agentGuide,t("安装 Skill","Install the skill"),arrowOut)}${link(docs+"docs/research-agent.md","CLI / MCP",arrowOut)}</div></article></div>
+<div class="trust-strip"><strong>${t("Solver 负责数字；Agent 负责研究流程。","Solver computes; the agent researches.")}</strong><p>${t("本地手动求解、查看存档不需要模型密钥。AI API 费用由服务商另计。内置模型可能把研究数据发送至你指定的服务商；求解或锁定提交必须明确授权，未建动作没有精确 EV；AI 的解读仍可能有误，应以实际解与证据为准。","Manual local solving and saved-study browsing require no model key. AI API fees are billed separately. Your chosen model provider may receive study data. Solves and locks require authorization; an unmodeled action has no exact action EV. Model explanations can be wrong; verify them against the actual study.")}</p></div>
 </div></section>
 
-<section class="wrap home-section release-area" id="download"><div class="section-head"><div class="eyebrow">${t("开始使用","GET STARTED")}</div><h2>${t("下载 AskSolver。","Download AskSolver.")}</h2><p>${t("Windows 11 x64，无需独立显卡或另装 CPython；本地研究无需模型 API。","Windows 11 x64. No discrete GPU or separate CPython installation required. Local research needs no model API.")}</p></div>
+<section class="wrap home-section release-area" id="download">
+${withdrawn ? `<div class="section-head"><div class="eyebrow">${t("Windows 版暂停分发","WINDOWS DOWNLOADS PAUSED")}</div>
+<h2>${notice.status}</h2><p>${notice.stop}</p></div>
+<div class="release-grid">
+<div class="download-panel"><h3>${t("GPU 求解可能失败","GPU solves can fail")}</h3>
+<p>${notice.problem}</p>${link("known-issues/",t("已知问题与恢复指引","Known issues and recovery"))}</div>
+<div class="download-panel source-panel"><h3>${t("已经安装？","Already installed?")}</h3>
+<p>${notice.safety}</p>${link("windows/",t("如何保留工作区","Keeping your workspace"))}</div>
+</div>` : `<div class="section-head"><div class="eyebrow">${t("开始使用","GET STARTED")}</div><h2>${t("下载 AskSolver。","Download AskSolver.")}</h2><p>${t("Windows 11 x64，无需独立显卡或另装 CPython；本地研究无需模型 API。","Windows 11 x64. No discrete GPU or separate CPython installation required. Local research needs no model API.")}</p></div>
 <div class="release-grid"><div class="download-panel"><span class="release-badge">${t("正式发行","Stable release")} · ${r.label}</span><h3>${t("Windows 桌面版","Windows desktop")}</h3><p>${r.date} · ${t("未签名 Windows 发布者","Unsigned Windows publisher")}</p><a class="home-primary" href="${download}">${iconWin}${r.offline ? t("标准 EXE","Standard EXE") : t("下载 EXE","Download EXE")} · ${(r.bytes/1e6).toFixed(2)} MB ↓</a><p class="small">${r.offline ? t("标准版使用已安装的 WebView2。","Standard uses the installed WebView2 Runtime.") : t("自带 CEF 桌面窗口，无需另装浏览器。","Includes the CEF desktop runtime. No browser installation required.")}</p>
 ${r.manualInstall ? `<p class="small">${r.offline ? t("请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。","Please download the EXE manually. This release uses a separate workspace. Earlier versions cannot receive v0.3.9 through delta updates.") : t("从旧版升级请手动下载 EXE。新版工作区独立，不提供跨通道增量更新。","To switch from the old channel, download the EXE manually. The new workspace is separate and cross-channel delta updates are unavailable.")}</p>` : ""}
 <div class="links">${r.offline ? `<a href="${dir+r.offline.file}">${t("完整离线版","Offline EXE")} · ${(r.offline.bytes/1e6).toFixed(2)} MB ↓</a>` : ""}<a href="${notes}">${t("发行说明","Release notes")} ↗</a><a href="${dir+"SHA256.txt"}">SHA256.txt ↗</a></div>
 <details><summary>${t("校验下载文件","Verify file hashes")} +</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code>${r.offline ? `<code>Get-FileHash .\\${r.offline.file} -Algorithm SHA256</code><code>${r.offline.sha256}</code>` : ""}<p class="small">${t("校验不符时停止运行；保留系统安全防护。","Stop if a hash differs; retain system protections.")}</p></details></div>
 <div class="download-panel source-panel"><span class="release-badge source-badge">${t("当前源码","Current source")} · main</span><h3>${t("重开研究，先看策略","Strategy first on reopen")}</h3><p>${t("CPU 与 GPU 可直接保存策略。重开研究时先看行动频率，再按节点读取 EV 和权益。数值尚未就绪时不会显示为零。官网示例使用独立研究档回放。","CPU and GPU studies can save strategy directly. On reopen, inspect action frequencies while EV and equity load for the selected node. Pending values are not treated as zero. The example on this site replays a separate saved study.")}</p>
 <p>${t("NVIDIA GPU Beta 只支持兼容 CUDA/NVML 的特定双人、无抽水、等有效筹码翻牌模型，默认 FP32。受限或量化归档按实际精度说明。","NVIDIA GPU Beta requires supported CUDA/NVML and compatible two-player, no-rake, equal-stack flop models; FP32 is the default. Archive limitations and precision are reported separately.")}</p>${link(docs+"docs/current-status.md",t("当前能力与版本身份","Current scope and version identity"),arrowOut)}${link("known-issues/",t("已知问题与恢复指引","Known issues and recovery"))}${link("windows/",t("安装、升级与回退","Install, update and roll back"))}</div></div>
-${agentSetup(t)}
+${agentSetup(t)}`}
 </section>
 
 <section class="dev-section home-section"><div class="wrap"><div class="section-head"><div class="eyebrow">${t("工程与协作","ENGINEERING & CONTRIBUTION")}</div><h2>${t("独立计算核心，统一研究接口。","Independent solver, shared research interface.")}</h2><p>${t("产品、数值内核与训练对手按职责维护；研究界面和 Agent 复用同一服务。","The product, numerical engine and practice opponent have separate responsibilities; the workbench and agents share a research service.")}</p></div>

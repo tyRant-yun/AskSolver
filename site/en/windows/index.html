@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>AskSolver for Windows | Download, verify and roll back</title>
-<meta name="description" content="Download AskSolver for Windows x64. Check the EXE checksum, move from Preview, keep local studies offline and roll back a desktop update.">
+<title>AskSolver v0.3.9 withdrawn | Keep your Windows workspace</title>
+<meta name="description" content="Do not download or install v0.3.9, including through an agent. Wait for a verified release.">
 <meta name="robots" content="max-image-preview:large">
 <link rel="canonical" href="https://tyrant-yun.github.io/AskSolver/en/windows/">
 <link rel="alternate" hreflang="zh-Hans" href="https://tyrant-yun.github.io/AskSolver/windows/">
@@ -13,18 +13,17 @@
 <meta property="og:type" content="article">
 <meta property="og:site_name" content="AskSolver">
 <meta property="og:url" content="https://tyrant-yun.github.io/AskSolver/en/windows/">
-<meta property="og:title" content="AskSolver for Windows | Download, verify and roll back">
-<meta property="og:description" content="Download AskSolver for Windows x64. Check the EXE checksum, move from Preview, keep local studies offline and roll back a desktop update.">
+<meta property="og:title" content="AskSolver v0.3.9 withdrawn | Keep your Windows workspace">
+<meta property="og:description" content="Do not download or install v0.3.9, including through an agent. Wait for a verified release.">
 <meta property="og:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394">
-<meta name="twitter:title" content="AskSolver for Windows | Download, verify and roll back">
-<meta name="twitter:description" content="Download AskSolver for Windows x64. Check the EXE checksum, move from Preview, keep local studies offline and roll back a desktop update.">
+<meta name="twitter:title" content="AskSolver v0.3.9 withdrawn | Keep your Windows workspace">
+<meta name="twitter:description" content="Do not download or install v0.3.9, including through an agent. Wait for a verified release.">
 <link rel="help" type="text/plain" href="../../llms.txt" title="AskSolver documentation">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://tyrant-yun.github.io/AskSolver/media/share-en.png?v=86c11394">
 <link rel="icon" href="../../media/asksolver.svg?v=af057d76" type="image/svg+xml">
 <link rel="stylesheet" href="../../site.css">
-<script defer src="../../install.js"></script>
-<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Download and update","item":"https://tyrant-yun.github.io/AskSolver/en/windows/"}]}</script>
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":1,"name":"AskSolver","item":"https://tyrant-yun.github.io/AskSolver/en/"},{"@type":"ListItem","position":2,"name":"Windows downloads paused","item":"https://tyrant-yun.github.io/AskSolver/en/windows/"}]}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">
@@ -33,23 +32,13 @@
 </div></header>
 <main class="wrap">
 <div class="trail"><a href="../">Home</a>　/　Guides</div>
-<h1>Download and update</h1>
+<h1>Windows downloads paused</h1>
+
 <div class="instructions">
-<aside><h2>AskSolver v0.3.9</h2>
-<p>Windows 11 x64 · 69.31 MB</p>
-<a class="primary" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64.exe">Standard EXE ↓</a>
-<p>SHA-256</p><code>ea11ad76b13a13e443f882fc2391a680b390f62a4bb593fb9c1e0b50caea9a03</code>
-<p><a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64-offline.exe">Offline EXE · 363.98 MB</a></p>
-<p>SHA-256</p><code>8a54d9676fe330daa3d60fd09ed9613c2bb95c24ad83824acba8b16cb7ffdf1e</code>
-<section class="agent-setup">
-<h3>Ask your AI to install AskSolver</h3>
-<p>Send this to an agent that can download files and run local programs.</p>
-<code id="install-prompt">Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.9/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.</code>
-<button type="button" id="copy-install" hidden aria-live="polite">Copy instructions</button>
-<div class="links"><a href="https://github.com/tyRant-yun/AskSolver/blob/v0.3.9/INSTALL-AGENT.md">Setup guide</a><a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/asksolver-research-0.3.9.zip">Research skill ZIP</a></div>
-</section>
-<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/SHA256.txt">SHA256.txt</a>　<a class="link" href="https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9">Release notes</a></aside>
-<ol><li><h2>Verify the download</h2><p>Please download the EXE manually. This release uses a separate workspace. Earlier versions cannot receive v0.3.9 through delta updates.</p><p>Choose the standard EXE if Microsoft Edge WebView2 is installed. Otherwise choose the offline EXE, which includes the Microsoft x64 runtime installer. Run the matching command in PowerShell in the download folder and compare it with SHA256.txt.</p><code>Get-FileHash .\AskSolver-0.3.9-win-x64.exe -Algorithm SHA256</code><code>Get-FileHash .\AskSolver-0.3.9-win-x64-offline.exe -Algorithm SHA256</code><p>Neither EXE has a Windows publisher signature. Windows may show an unknown publisher. Keep security protections enabled. Stop if you cannot verify the source or the hash.</p></li><li><h2>Keep your studies</h2><p>Studies use %LOCALAPPDATA%\AskSolver\PolicyV1. Older workspaces stay in place without automatic migration. CPU and GPU studies can save strategy directly. On reopen, inspect action frequencies while EV and equity load for the selected node. Pending values are not treated as zero.</p></li><li><h2>Work offline and get updates</h2><p>Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, AskSolver verifies the update on the next launch.</p><p>Full Windows installation testing was not completed. Both editions require WebView2. The offline EXE includes the runtime installer. If startup fails, repair WebView2 with the Microsoft Evergreen installer.</p></li><li><h2>What if an update fails?</h2><p>A failed trial launch returns to the working version. If an earlier version is available after an upgrade, choose Roll back (回退版本) in More and relaunch. For a deleted study, use recovery in the study library instead.</p></li></ol>
+<aside><h2>v0.3.9 withdrawn</h2><p>Do not download or install v0.3.9, including through an agent. Wait for a verified release.</p>
+<p><a href="../known-issues/">Known issues and recovery</a></p>
+<p><a href="https://github.com/tyRant-yun/AskSolver/issues/new?template=bug.yml">Report an issue</a></p></aside>
+<ol><li><h2>What can go wrong</h2><p>In v0.3.9, GPU solves using the unified strategy archive can fail before video memory is measured. This error alone does not establish a VRAM shortage or damage to all saved studies.</p></li><li><h2>If you already installed it</h2><p>Keep your installation, studies and workspace in place. Do not delete, migrate or overwrite PolicyV1 with an older version.</p><code>%LOCALAPPDATA%\AskSolver\PolicyV1</code><p>Do not install the previous release shown on GitHub over this workspace. Keep system protections and signature checks enabled.</p></li><li><h2>If you see an error</h2><p>Record the running version, steps and error message. Remove keys and private study data from screenshots or logs before sharing them.</p></li></ol>
 </div>
 <div class="next"><a class="link" href="../">← Home</a><a class="link" href="../quick-start/">River tutorial →</a></div>
 </main>
