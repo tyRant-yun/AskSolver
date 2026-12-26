@@ -1,8 +1,8 @@
 {
   "version": "node-lock/2",
-  "sourceCommit": "33cfc7ad74e6961ef34c3253f5e3b58a9a8d56f3",
-  "baseCommit": "d950690da043c999e5c6b182f7d1a387fee853f9",
-  "compactManifestSha256": "8ed5a382765cf0b5f079c3c632864691174175dd0734bf98b360218e4f2918e3",
+  "sourceCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
+  "baseCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
+  "compactManifestSha256": "939dad1a4c903390ec05b7afc9c129947ee754135c4678c522f057399b88dfea",
   "modules": {
     "__init__.py": "b866eeb1becc9fb9ed5ee2e25dd55798208239261b7109ebf192ba90594d0e9e",
     "__main__.py": "269b2c3150f03ee61a6105a39385e87305a2bb3677f6e4e6d529c01218168227",

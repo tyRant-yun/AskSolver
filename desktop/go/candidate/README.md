@@ -4,12 +4,12 @@ Windows x64，版本 v0.4.0，序号 1。单个自解压 EXE 包含 Win32 窗口
 
 ## 一条命令做隔离演练
 
-用新 PowerShell 7.4+ 进程从产品仓库根运行。准备已审计、与 package-lock.json 对应的 node_modules，Windows x64 Node 24.24.0、Go 1.24+（实测 1.27.5）、VS 2022 C++、CMake、[同版 CEF SDK](../host/native/README.md) 和经 [独立清单](../../../runtime/go-solver-assets.ts) 核验的引擎目录。全部参数使用绝对路径。输出必须是新的短路径。缓存仅在本线同一 SDK 和工具链下复用。切换 SDK 时改用空缓存。运行前关闭本次测试自己的旧窗口，避免会话互斥冲突。
+用新 PowerShell 7.4+ 进程从产品仓库根运行。准备已审计、与 package-lock.json 对应的 node_modules，Windows x64 Node 24.24.0、Go 1.24+（实测 1.27.5）、VS 2022 C++、CMake、[同版 CEF SDK](../host/native/README.md) 和经 [独立清单](../../../runtime/go-solver-assets.ts) 核验的引擎目录。`$core` 指向包含该提交 Git 对象的本地 Core 仓库。构建从固定提交读取[三街研究模块](../../../contracts/solver/paired-lock-engine.json)，逐件校验后写入 `paired-core/node_lock`，不读取 Core 工作区的未提交文件。全部路径参数使用绝对路径。输出必须是新的短路径。缓存仅在本线同一 SDK 和工具链下复用。切换 SDK 时改用空缓存。运行前关闭本次测试自己的旧窗口，避免会话互斥冲突。
 
 引擎目录使用 d43a599 的教学档、固定兼容引擎、Node、配置、桥接文件和原构建回执。Compact、Resident 和 Study 须按 [Compact](../../../contracts/solver/compact-worker.json) 与 [Resident](../../../contracts/solver/resident-worker.json) 锁定的同一 Core 提交另行制作。逐项保留工具链、原始归档摘要和已验目录，复建候选时复用这份只读输入。旧发行目录不能直接通过新清单。切换 Core 时先审查变更，重建并核对各目录和清单，再提交摘要，不能从待安装目录反填可信值。
 
 ~~~powershell
-pwsh -NoProfile -File desktop/go/candidate/build.ps1 -Commit (git rev-parse HEAD) -Output $fresh -Cache $cache -Node $node -Go $go -Cmake $cmake -CefRoot $cef -EngineSeed $seed -TemporarySigning
+pwsh -NoProfile -File desktop/go/candidate/build.ps1 -Commit (git rev-parse HEAD) -Output $fresh -Cache $cache -Node $node -Go $go -Cmake $cmake -CefRoot $cef -EngineSeed $seed -CoreSource $core -TemporarySigning
 ~~~
 
 - 脚本核验干净提交、Node 指纹、CEF 150.0.26 minimal 原始解压目录的 974 项文件清单和本地签名公告，重建原生 DLL，按锁定摘要取用引擎和配置。检查 Compact 和 Resident 存储能力，不启动 GPU 求解。Vite 生产包要求 VITE_COMPACT_TRIAL=1。宿主启用 nativecef,product，使用 desktop/go/go.work。

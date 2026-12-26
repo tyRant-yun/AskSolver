@@ -9,6 +9,7 @@ param(
   [Parameter(Mandatory)][string]$CefRoot,
   [Parameter(Mandatory)][string]$Cache,
   [Parameter(Mandatory)][string]$EngineSeed,
+  [Parameter(Mandatory)][string]$CoreSource,
   [Parameter(Mandatory,ParameterSetName='Test')][switch]$TemporarySigning,
   [Parameter(Mandatory,ParameterSetName='Release')][string]$UpdatePublicKey
 )
@@ -22,7 +23,7 @@ function Assert-Checkout {
   }
 }
 Assert-Checkout
-foreach ($path in $Output,$Cache,$Node,$Go,$Cmake,$CefRoot,$EngineSeed) {
+foreach ($path in $Output,$Cache,$Node,$Go,$Cmake,$CefRoot,$EngineSeed,$CoreSource) {
   if (![IO.Path]::IsPathFullyQualified($path)) { throw "Use an absolute path: $path" }
 }
 $Output = [IO.Path]::GetFullPath($Output)
@@ -77,13 +78,13 @@ if (!$TemporarySigning) {
   & $Node --import tsx scripts/verify-notice-pins.ts $UpdatePublicKey
 }
 & "$PSScriptRoot/../host/native/build.ps1" -WindowOnly -CefRoot $CefRoot -Cmake $Cmake -Build $Cache -Output "$Output/native" *> "$Output/native.log"
-& $Node desktop/go/host/build.mjs $payload $modules $EngineSeed $pin --product > "$Output/build.log"
+& $Node desktop/go/host/build.mjs $payload $modules $EngineSeed $pin --product $CoreSource > "$Output/build.log"
 Move-Item -LiteralPath "$Output/native/window" -Destination $payload
 $goRoot=& $Go env GOROOT
 Copy-Item -LiteralPath "$goRoot/LICENSE" -Destination "$payload/GO-LICENSE.txt"
 Copy-Item -LiteralPath "$goRoot/PATENTS" -Destination "$payload/GO-PATENTS.txt"
 & $Go build -buildvcs=false -tags nativecef,product -trimpath -ldflags="-s -w -H=windowsgui" -o "$payload/AskSolver.exe" ./desktop/go/host
-foreach ($file in 'research.cjs','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
+foreach ($file in 'research.cjs','runtime/game/practice-rules.py','paired-core/node_lock/__main__.py','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
   if (!(Get-Item -LiteralPath "$payload/$file").Length) { throw "Missing $file" }
 }
 Assert-Checkout

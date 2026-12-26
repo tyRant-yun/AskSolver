@@ -5,12 +5,12 @@
     "cpu": {
       "path": "contracts/solver/compact-worker.json",
       "field": "sourceCommit",
-      "reviewed": "f5053cdce4e40c2ac71280c6960caed6fa183f88"
+      "reviewed": "69b15ba59db25e06445b5d00fd26a43eb569b9d5"
     },
     "resident": {
       "path": "contracts/solver/resident-worker.json",
       "field": "mainlineWorkerSource",
-      "reviewed": "f5053cdce4e40c2ac71280c6960caed6fa183f88"
+      "reviewed": "69b15ba59db25e06445b5d00fd26a43eb569b9d5"
     }
   },
   "sharedStudyUses": "resident",
@@ -496,8 +496,8 @@
   "reviewedStudy": {
     "path": "contracts/solver/resident-worker.json",
     "field": "residentEvaluationSourceSha256",
-    "reviewed": "5908c600c3ed23e8212e0b71fa6603446d2fc9701b060170c6cd0b4280a7c386",
-    "coreCommit": "f5053cdce4e40c2ac71280c6960caed6fa183f88",
-    "scope": "Core #56 and #57, physical CPU and native GPU policy archives, on-demand EV and equity, bounded river windows. Hybrid evaluation uses host headroom when no budget is set. Explicit budgets and cancellation remain enforced. Source review only. Signed Windows acceptance is separate."
+    "reviewed": "9b28e59d4085fcb060d99776fc182180976260da92e47cdd8ea31be5418b9ffd",
+    "coreCommit": "69b15ba59db25e06445b5d00fd26a43eb569b9d5",
+    "scope": "Core #56 through #59, physical CPU and native GPU policy archives, on-demand EV and equity, bounded river windows and direct verification of near-zero showdown mass. Paired NodeLock uses separately pinned modules from the same revision. Hybrid evaluation uses host headroom when no budget is set. Explicit budgets and cancellation remain enforced. Source review only. Signed Windows acceptance is separate."
   }
 }

@@ -7,12 +7,12 @@ import {solverNotices} from "./solver-notices.mjs";
 
 const here=dirname(fileURLToPath(import.meta.url));
 const root=resolve(here,"../../..");
-const [out,modules,payload,pin,mode,...extra]=process.argv.slice(2);
+const [out,modules,payload,pin,mode,core,...extra]=process.argv.slice(2);
 const product=mode==="--product", checkOnly=mode==="--solver-check";
 const full=product||checkOnly;
 process.chdir(root);
-if(extra.length || (mode!==undefined&&!full) || !out || !modules || Boolean(payload)!==Boolean(pin))
-  throw Error("Usage: node build.mjs OUT NODE_MODULES [PAYLOAD COMPACT_SHA256 [--product | --solver-check]]");
+if(extra.length || (product ? !core || !isAbsolute(core) : core!==undefined) || (mode!==undefined&&!full) || !out || !modules || Boolean(payload)!==Boolean(pin))
+  throw Error("Usage: node build.mjs OUT NODE_MODULES [PAYLOAD COMPACT_SHA256 [--product CORE_REPO | --solver-check]]");
 if(full && (!payload || !isAbsolute(out) || !isAbsolute(modules) || !isAbsolute(payload)))
   throw Error("Product builds require absolute paths and the reviewed engine seed");
 const git=(...args)=>execFileSync("git",args,{encoding:"utf8",maxBuffer:4<<20,windowsHide:true});
@@ -20,6 +20,10 @@ if(product && (git("status","--porcelain").trim() || JSON.parse(readFileSync("pa
   throw Error("Use a clean 0.4.0 product revision");
 const stage=payload?await import("./stage-policy.mjs"):null;
 const solver=full?await stage.stageProductSolver(root,out,payload,pin):null;
+if (product) {
+  solver.paired = JSON.parse(execFileSync(process.execPath,
+    [join(root, "scripts/stage-node-lock.mjs"), core, out], { encoding:"utf8", windowsHide:true }));
+}
 const compact=solver?.compact??stage?.stagePolicy(root,out,payload,pin)??null;
 if(compact)process.env.VITE_COMPACT_TRIAL="1";
 else delete process.env.VITE_COMPACT_TRIAL;

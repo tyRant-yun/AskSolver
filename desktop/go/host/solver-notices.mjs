@@ -48,7 +48,7 @@ export function solverNotices() {
     const sources = new Map([
       ["Product, UI, service, Go host and build scripts",["https://github.com/tyRant-yun/AskSolver",build.productCommit]],
       ["Frozen compatibility files and distribution seed",["https://github.com/tyRant-yun/AskSolver",solver.origin]],
-      ["Compact CPU, Resident CUDA, kernels and Study",["https://github.com/tyRant-yun/AskSolver-Core",solver.resident.sourceCommit]],
+      [solver.paired ? "Compact CPU, Resident CUDA, kernels, Study and paired NodeLock" : "Compact CPU, Resident CUDA, kernels and Study",["https://github.com/tyRant-yun/AskSolver-Core",solver.resident.sourceCommit]],
     ]);
     if(!bot?.commit)throw Error("Missing bot provenance");
     const cpu=lock.components.solver;

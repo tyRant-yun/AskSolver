@@ -20,7 +20,7 @@
 
 ## 接线与复验
 
-[独立模块合同](../../contracts/solver/paired-lock-engine.json) 固定 Core 研究提交、基础提交和六份模块的 SHA-256。只对新建的本地研究候选，在复制过已核验的 Compact 物料后、生成清单和签名前运行下列命令。候选目录包含 compact/manifest.json。该脚本不会覆盖现有扩展，正式发行依赖和存储合同不变。
+[独立模块合同](../../contracts/solver/paired-lock-engine.json) 将六份模块和 Compact 清单的 SHA-256 绑定到与 Resident 相同的正式 Core 提交。[DesktopV1 构建入口](../../desktop/go/candidate/README.md) 在复制已核验的 Compact 物料后、生成清单和签名前执行下列命令。候选目录须包含 `compact/manifest.json`。脚本仅从固定 Git 对象读取模块，遇到依赖不一致或已有扩展时终止。存储合同保持不变。
 
     node scripts/stage-node-lock.mjs CORE_REPO FRESH_CANDIDATE_PAYLOAD
 
