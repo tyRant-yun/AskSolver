@@ -16,7 +16,7 @@ import { createConditionalStudyApi } from "./analysis/offline-conditional-study.
 import { createDroppedOfflineTurnApi, createOfflineTurnApi } from "./analysis/offline-turn-source.cjs";
 import type { ResidentOption } from "./desktop-resident.ts";
 import { installSchema, residentApi } from "./engines/resident-flop.ts";
-import { createServer } from "node:http";
+import { localHttp } from "./local-http.ts";
 import { randomUUID } from "node:crypto";
 import { z } from "zod";
 import { basename, dirname, isAbsolute, resolve } from "node:path";
@@ -227,7 +227,7 @@ export function startRuntime(
       }
     })());
   const notebook = notebooks(directory);
-  const server = createServer(async (req, res) => {
+  const { server, close } = localHttp(async (req, res) => {
     const respond = (code: number, value: unknown) => {
       res.writeHead(code, {
         "Content-Type": "application/json",
@@ -394,6 +394,7 @@ export function startRuntime(
       res.once("close", close);
       try {
         if(source===studies)await attach(key);
+        if (abort.signal.aborted) return;
         const result = await source.equity(key, q.get("path"), seat === "0" ? 0 : 1, abort.signal);
         if (!abort.signal.aborted) respond(200, result);
       } catch(error) {
@@ -448,6 +449,7 @@ export function startRuntime(
             skipped:(catalog.skipped ?? 0)+registered.skipped});
         } else if (archived) {
           await attach(key);
+          if (res.destroyed) return;
           if (q.has("report")) {
             const kind = q.get("report");
             const abort = kind === "range-contributions" || kind === "ev-breakdown" || kind==="chance" || kind==="contributions"
@@ -740,29 +742,21 @@ export function startRuntime(
         message: error instanceof Error ? error.message : "输入无效",
       });
     }
+  }, async () => {
+    notices?.close();
+    await Promise.all([
+      resident?.close(),
+      cpu?.close(),
+      research?.close().then(() => service.close()) ?? service.close(),
+      mounted?.then((value) => value?.service.close()),
+    ]);
   });
-  server.once("close", () => {notices?.close();research?.access.close();cpu?.cancel();resident?.close()});
   if (!options.deferListen)
     server.listen(
       options.port ?? Number(projectEnv("PORT") ?? 5174),
       "127.0.0.1",
     );
-  return {
-    server,
-    service,
-    close: () =>
-      new Promise<void>((resolve) => {
-        server.close(() =>
-          resolve(
-            Promise.all([
-              cpu?.close(),
-              research?.close().then(()=>service.close()) ?? service.close(),
-              mounted?.then((value) => value?.service.close()),
-            ]).then(() => undefined),
-          ),
-        );
-      }),
-  };
+  return { server, service, close };
 }
 function requestedDesktopReadyFile(args: string[]) {
   const indices=args.flatMap((v,i)=>v.startsWith("--desktop-ready-file")?[i]:[]);
