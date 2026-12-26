@@ -306,15 +306,18 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   };
   function launch(request: Record<string, unknown>, work: string, jobId?: string, onFrozen?:(raw:unknown)=>void) {
     return new Promise<Event>((resolveJob, reject) => {
-      const child = spawn(python, ["-I", "-B", bridge], {
+      // The pinned bridge uses json.load(sys.stdin). With a Windows pipe,
+      // isolated Python ignores PYTHONUTF8 and otherwise uses the ANSI code page.
+      const child = spawn(python, ["-I", "-B", "-X", "utf8", bridge], {
         cwd: work,
         windowsHide: true,
         stdio: ["pipe", "pipe", "pipe"],
       });
       let last: Event | undefined;
       let err = "";
-      child.stderr.on("data", (data) => {
-        err = (err + data.toString()).slice(-640);
+      child.stderr.setEncoding("utf8");
+      child.stderr.on("data", (data: string) => {
+        err = (err + data).slice(-640);
       });
       child.once("error", reject);
       let writeFailed = false;
@@ -369,7 +372,7 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         else if (code !== 0 || !last) reject(Error("CPU 进程异常 " + err));
         else resolveJob(last);
       });
-      child.stdin.end(JSON.stringify(request));
+      child.stdin.end(JSON.stringify(request), "utf8");
     });
   }
   async function job(req: Job, upload?: IncomingMessage, publication?: Publication, owner: CompactJobOwner = upload ? "import" : "desktop") {
