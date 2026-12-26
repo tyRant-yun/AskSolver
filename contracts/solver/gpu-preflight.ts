@@ -8,6 +8,8 @@ export type GpuResource = {
 };
 
 export type GpuVramMeasurement = {
+  /** Matched worker sample only. No device identifier is exposed to the UI. */
+  deviceName?: string;
   userCapBytes: number;
   cudaFreeBytes: number;
   nvmlFreeBytes: number;

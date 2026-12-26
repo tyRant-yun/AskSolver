@@ -168,6 +168,7 @@ const preflight = z.object({
   maxAverageRounds: z.literal(riverBinary16MaxRounds).optional(),
   device: z.object({
     uuid: z.string().min(1),
+    name: z.unknown().optional(),
     cudaFreeBytes: z.number().int().nonnegative(),
     nvmlFreeBytes: z.number().int().nonnegative(),
   }),
@@ -239,12 +240,25 @@ export function residentAdmission(raw: unknown, plan: Frozen, full=false, native
   return validateMeasuredAdmission(raw, plan, full, native, false);
 }
 
+// The pinned worker compares CUDA and NVML IDs before returning these
+// samples. Optional display metadata must never affect admission or expose IDs.
+function sampledModel({ uuid, name }: { uuid: string; name?: unknown }) {
+  if (!/^GPU-[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(uuid) ||
+      typeof name !== "string" || name.length > 64 ||
+      !/^[A-Za-z0-9][A-Za-z0-9 .()+-]*$/.test(name) ||
+      /(?:GPU-|[a-f0-9]{8}-[a-f0-9]{4}-|[a-f0-9]{16})/i.test(name))
+    return;
+  return name.trim();
+}
+
 // A negative admission can provide evidence; it is never permission to solve.
 export function measuredResidentPreflight(raw: unknown, plan: Frozen, full=false, native=false) {
   const envelope = z.object({protocol:z.literal(protocol),ok:z.boolean()}).parse(raw);
   const data = validateMeasuredAdmission(raw, plan, full, native, !envelope.ok);
   if (!data.fp32TableBytes) throw Error("CUDA_PREFLIGHT_REJECTED");
+  const deviceName = sampledModel(data.device);
   const vram: GpuVramMeasurement = {
+    ...(deviceName ? { deviceName } : {}),
     userCapBytes: data.limitBytes,
     cudaFreeBytes: data.device.cudaFreeBytes,
     nvmlFreeBytes: data.device.nvmlFreeBytes,

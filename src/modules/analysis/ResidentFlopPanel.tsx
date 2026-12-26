@@ -66,12 +66,12 @@ function PreflightResources({plan}: {plan: GpuPlan}) {
     aria-label={setupLabel("GPU 预检资源")}>
     <header>
       <strong role="status">{setupLabel(headline)}</strong>
-      <span>{setupLabel("GPU 型号")} · {setupLabel("回执未提供")}</span>
+      <span>{setupLabel("GPU 型号")} · {valid && measured.deviceName ? measured.deviceName : setupLabel("回执未提供")}</span>
     </header>
     <div className={s.vramMetrics}>
       {metric("估算所需显存",required,"required")}
       {metric("设定的显存上限",valid?measured.userCapBytes:undefined,"cap")}
-      {metric("设备当前空闲显存",free,"free")}
+      {metric(valid ? "设备当前空闲显存（取 CUDA 与 NVML 较小值）" : "设备当前空闲显存",free,"free")}
       {metric("扣除预留后的有效显存",available,"available")}
       {metric("显存缺口",deficit,"deficit")}
     </div>
@@ -89,6 +89,8 @@ function PreflightResources({plan}: {plan: GpuPlan}) {
         })}</tbody>
       </table>}
       {valid&&<div className={s.vramMetrics}>
+        {metric("CUDA 空闲显存",measured.cudaFreeBytes,"cuda")}
+        {metric("NVML 空闲显存",measured.nvmlFreeBytes,"nvml")}
         {metric("GPU 缓冲区估算",measured.estimatedGpuBufferBytes,"buffers")}
         {metric("运行余量",measured.runtimeMarginBytes,"margin")}
         {metric("设备保留显存",measured.reserveBytes,"reserve")}

@@ -47,6 +47,30 @@ test("validated native and RLP preflight preserve the same actual measurements a
   assert.equal(depleted.supported,false);
 });
 
+test("preflight exposes only a safe model from the matched CUDA and NVML sample", () => {
+  const uuid = "GPU-00000000-0000-0000-0000-000000000123";
+  const name = "NVIDIA GeForce RTX 4070 SUPER";
+  for (const ok of [false, true]) {
+    const raw = record(true, ok);
+    const read = (label: unknown, id = uuid) => measuredResidentPreflight(
+      { ...raw, device: { ...raw.device, name: label, uuid: id } }, plan, false, true);
+    const baseline = measuredResidentPreflight(raw, plan, false, true);
+    const result = read(name);
+    assert.deepEqual(result.vram, { ...baseline.vram, deviceName: name });
+    assert.equal(result.supported, ok);
+    assert.deepEqual(result.resource, baseline.resource);
+    assert(!JSON.stringify(result.vram).includes(uuid));
+    for (const invalid of [undefined, null, "", 1, uuid, "NVIDIA " + uuid,
+      "NVIDIA\nGPU", "NVIDIA <script>", "NVIDIA C:\\model", "NVIDIA " + "X".repeat(65)]) {
+      const unknown = read(invalid);
+      assert.deepEqual(unknown.vram, baseline.vram);
+      assert.deepEqual(unknown.resource, baseline.resource);
+      assert.equal(unknown.supported, ok);
+    }
+    assert.deepEqual(read(name, "not-a-device-id").vram, baseline.vram);
+  }
+});
+
 test("malformed, inconsistent or misbound rejection never yields a verified measurement",()=>{
   const raw=record(true);
   for (const invalid of [
