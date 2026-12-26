@@ -8,6 +8,7 @@ import { projectEnv } from "./project-env.ts";
 import { profiles } from "./research/profiles.ts";
 import { notebooks } from "./research/notebook.ts";
 import { researchService } from "./research/service.ts";
+import { practiceGateway } from "./game/practice-gateway.ts";
 import { agentDevTrace, maintainAgentDevTraces } from "./research/dev-trace.ts";
 import {compactTrial,type TrialPin} from "./engines/compact-trial.ts";
 import {rootActions} from "../contracts/solver/policy-evaluation.ts";
@@ -85,11 +86,13 @@ export function startRuntime(
   const studies = service.real.offlineStudies;
   const desktopJobs=!options.toolAllowlist&&(options.compact||options.residentFlop)?desktopComputeJobs(directory):undefined;
   const cpu=options.compact?compactTrial(options.compact,directory,desktopJobs,options.policyHost,true):undefined;
+  const practice=practiceGateway(studies,cpu,()=>service.handRestricted()||!!service.state.independent);
+  service.practice=practice.options;
   const vault=profiles(directory);
   if(!options.toolAllowlist)maintainAgentDevTraces(directory);
   const debugAgent = !options.toolAllowlist && process.env.ASKSOLVER_AGENT_DEV_TRACE === "1" ? agentDevTrace(directory,true) : undefined;
   const research = options.toolAllowlist ? undefined :
-    researchService(studies,()=>!service.state.independent,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent);
+    researchService(studies,practice.allowed,cpu,vault.resolve,join(directory,"research-knowledge.sqlite"),debugAgent);
   const notices = !options.toolAllowlist && options.serve && (options.desktopUiCulture !== undefined || options.noticeOptions)
     ? noticeCenter(directory, options.noticeOptions ?? {
         version: productPackage.version.split("-")[0],
@@ -232,6 +235,7 @@ export function startRuntime(
   const notebook = notebooks(directory);
   const { server, close } = localHttp(async (req, res) => {
     const respond = (code: number, value: unknown) => {
+      if(res.destroyed||res.writableEnded)return;
       res.writeHead(code, {
         "Content-Type": "application/json",
         "Cache-Control": "no-store",
@@ -252,6 +256,7 @@ export function startRuntime(
       });
       return;
     }
+    if (!practice.enter(req,res)) return;
     if (req.url === noticePath) {
       if (!notices) { respond(404, {}); return; }
       if(req.method!=="POST" || origin!==`http://${req.headers.host}` || req.headers["x-riverline-session"]!==token || service.state.independent) {

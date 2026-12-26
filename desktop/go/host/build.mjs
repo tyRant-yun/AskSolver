@@ -57,6 +57,7 @@ try {
   if(linked)unlinkSync(link);
   rmSync(ui,{recursive:true,force:true,maxRetries:3});
 }
+copy("runtime/game/practice-rules.py",out);
 const index=join(dist,"index.html");
 const html=readFileSync(index,"utf8");
 if(!html.includes("<head>")) throw Error("Missing product entry");
