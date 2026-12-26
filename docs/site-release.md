@@ -53,6 +53,8 @@ git diff --check
 2. PR 合入并确认 main 的 site 树后，在单独的 gh-pages 工作区应用该树。保留现有分支历史，检查差异和发布树，无授权不推送。普通 Pages 发布必须保留实际线上签名公告的逐字节快照；已有更晚公告时先独立验证并同步至候选树，不得用 main 中过时公告覆盖。`node scripts/check-release-site.mjs --deploy` 只允许保留；`node --import tsx scripts/notice-pages.ts --check GH_PAGES_WORKTREE SHA40` 检查候选唯一父提交等于当前官方分支、实际提交内的公告字节。明确授权后用同脚本 `--push` 非强制推送。确要发布新公告才按 [公告生产流程](notice-production-handoff.md) 使用 `--publish-notice`，核验实际线上回读。
 3. 发布后匿名核验中英文首页、安装、河牌和性能指南共八页、canonical、hreflang、社交分享图片、站点地图、视频分段请求、指南、反馈、下载和校验文件。核对线上静态文件与 main 的 site 树。发现问题时用后续提交恢复已知良好站点，避免移动历史标签或覆盖旧发行包。
 
+4. 发布收尾运行 `node scripts/check-published-site.mjs` 和 `node --import tsx scripts/verify-notices.ts --readback`。前者比对最新稳定版、公开 SHA256.txt、安装包元数据、main 双语 README、安装指南和实际 Pages 文件，后者独立回读已签名公告。正式 Release 和 Pages 构建触发 published-site 工作流，也能手动重跑。版本切换期间允许等待同步，失败时检查具体差异，直至两个检查通过才记录发布完成。此检查不能代替实际下载和安装验证。
+
 产品版本更新另按[产品发布门禁](product-release-baseline.md)执行。
 
 ### AskSolver 品牌迁移后的官网媒体
