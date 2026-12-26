@@ -11,10 +11,10 @@ import { assertStorageCapability } from "../runtime/engines/storage-target-bindi
 import { residentPinCandidate } from "./resident-pin-update.mjs";
 import { studySources } from "./stage-resident.mjs";
 
-const [checkout, revision, expectedDigest, archives] = process.argv.slice(2);
-if (process.platform !== "win32" || process.argv.length !== 6 || !checkout || !archives ||
+const [checkout, revision, expectedDigest, archives, ...samples] = process.argv.slice(2);
+if (process.platform !== "win32" || ![0, 2, 3].includes(samples.length) || !checkout || !archives ||
     !/^[a-f0-9]{40}$/.test(revision) || !/^[a-f0-9]{64}$/.test(expectedDigest))
-  throw Error("Usage: node --import tsx desktop/preflight-policy-stage.mjs <Core> <commit> <expected-study-sha256> <offline-archives>");
+  throw Error("Usage: node --import tsx desktop/preflight-policy-stage.mjs <Core> <commit> <expected-study-sha256> <offline-archives> [<cpu-sample> <gpu-sample> [<wide-sample>]]");
 
 const product = resolve(import.meta.dirname, "..");
 const read = (root, file) => JSON.parse(readFileSync(join(root, file), "utf8"));
@@ -102,7 +102,13 @@ async function rehearse(work) {
   assert.deepEqual(gpu.policyStartStreets, ["flop"]);
   probe(python, studyRoot, true);
 
+  let replay;
+  if (samples.length) {
+    const { runSessions } = await import("./rehearse-policy-sessions.mjs");
+    replay = await runSessions(work, samples.map(dir => resolve(dir)), compactSha256);
+  }
   return {
+    replay,
     scope: "candidate-only/windows-host-preflight", release: false,
     reviewed: { cpu: reviewedPins.cpu.reviewed, resident: reviewedPins.resident.reviewed, study: reviewedStudy.reviewed },
     candidate: { revision, study: digest, sourceFiles: files.length },

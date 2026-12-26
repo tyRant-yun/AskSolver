@@ -354,7 +354,7 @@ export class PolicyArchiveReader {
     return schema.parse(value);
   }
   private async stopMetrics() {
-    clearTimeout(this.idle);
+    this.clearIdle();
     const worker = this.worker;
     if(this.hybrid)this.rootSnapshot=this.hybrid.closeSnapshot();
     this.hybrid=undefined;
@@ -363,12 +363,37 @@ export class PolicyArchiveReader {
     await worker?.close();
   }
   supportsHybrid(){return !this.window&&this.host.evaluationProtocol==="fixed-policy-hybrid/1";}
-  private acquireHybrid():Promise<HybridReader>{
+  private clearIdle() {
+    clearTimeout(this.idle);
+    this.idle = undefined;
+  }
+  // A foreground request owns its worker until release. A background root can
+  // finish after the UI stops polling, so sample it at the idle deadline too.
+  private armHybridIdle() {
+    const hybrid = this.hybrid;
+    if (!hybrid || this.idle || this.hybridForeground) return;
+    const timer = this.idle = setTimeout(async () => {
+      const state = await hybrid.rootCommand("status").catch(() => undefined);
+      if (this.idle !== timer || this.hybrid !== hybrid) return;
+      this.idle = undefined;
+      if (this.hybridForeground) return;
+      if (state && ["queued", "running", "paused"].includes(state.status)) {
+        this.armHybridIdle();
+        return;
+      }
+      await this.stopMetrics();
+    }, 20_000);
+    timer.unref();
+  }
+  private acquireHybrid(signal?: AbortSignal):Promise<HybridReader>{
     if(!this.supportsHybrid())return Promise.reject(Object.assign(Error("Fixed-policy hybrid capability unavailable"),{code:"POLICY_VALUE_UNAVAILABLE"}));
     const acquire=metricTail.then(async()=>{
       this.check();
+      signal?.throwIfAborted();
       if(owner&&owner!==this)await owner.stopMetrics();
-      clearTimeout(this.idle);
+      this.check();
+      signal?.throwIfAborted();
+      this.clearIdle();
       if(!this.worker?.available()||!this.hybrid){
         await this.stopMetrics();
         owner=this;
@@ -391,23 +416,23 @@ export class PolicyArchiveReader {
     this.check();signal?.throwIfAborted();
     if(this.hybridForeground>=4||pendingGlobal>=8)throw Object.assign(Error("Fixed-policy evaluator busy"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
     this.hybridForeground++;pendingGlobal++;
+    let hybrid: HybridReader | undefined;
     try{
-      const hybrid=await this.acquireHybrid();
+      hybrid=await this.acquireHybrid(signal);
       const r=await hybrid.read(schema,[...path],seat,lane,signal);
       exactPath(r.node,this.meta,path);checkRange(r,seat,lane==="equity"?"equity-ready":"ready");
       this.check();
       return r;
     }catch(e){
+      signal?.throwIfAborted();
+      if(hybrid && hybrid !== this.hybrid)throw Object.assign(Error("Fixed-policy reader replaced"),{code:"POLICY_VALUE_CANCELLED"});
       if((e as {code?:string}).code==="POLICY_VALUE_IDENTITY")await this.stopMetrics();
       if(e instanceof OfflineReaderDeadline)throw Object.assign(Error("Fixed-policy value deadline"),{code:"POLICY_VALUE_TIMEOUT"});
       if(e instanceof Error&&/resource budget|retained caches exceed|memory cannot be sampled|streaming limit|frontier exceeds/i.test(e.message))throw Object.assign(Error("Fixed-policy value budget"),{code:"POLICY_VALUE_RESOURCE_LIMIT"});
       throw e;
     }finally{
       this.hybridForeground--;pendingGlobal--;
-      if(!this.hybridForeground&&(!this.rootSnapshot||this.rootSnapshot.status==="idle")){
-        this.idle=setTimeout(()=>{if(!this.hybridForeground&&(!this.rootSnapshot||this.rootSnapshot.status==="idle"))void this.stopMetrics();},20_000);
-        this.idle.unref();
-      }
+      this.armHybridIdle();
     }
   }
   async equityRange(path:Path,seat:0|1,signal?:AbortSignal){
@@ -418,11 +443,17 @@ export class PolicyArchiveReader {
     if(this.hybrid&&!this.worker?.available())await this.stopMetrics();
     if(action!=="start-root"&&!this.hybrid)return this.rootSnapshot??idleRoot(this.entry.manifestSha256);
     const hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
-    clearTimeout(this.idle);
-    const next=await hybrid.rootCommand(action);
-    if(next.status!=="idle"||!this.rootSnapshot)this.rootSnapshot=next;
-    this.check();
-    return this.rootSnapshot;
+    // Status polls observe the cache without extending its lifetime.
+    if (action !== "status") this.clearIdle();
+    try {
+      const next = await hybrid.rootCommand(action);
+      this.check();
+      if (hybrid !== this.hybrid) return this.rootSnapshot ?? idleRoot(this.entry.manifestSha256);
+      if (next.status !== "idle" || !this.rootSnapshot) this.rootSnapshot = next;
+      return this.rootSnapshot;
+    } finally {
+      this.armHybridIdle();
+    }
   }
   async metricRange(
     path: Path,
