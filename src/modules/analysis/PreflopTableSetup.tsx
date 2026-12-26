@@ -29,19 +29,20 @@ export function PreflopTableSetup({
   }
   return (
     <details className="study-preflop-table">
-      <summary>{setupLabel("翻前座位")}{context && ` · ${context.table === "hu" ? "HU" : "6-max"}`}
+      <summary>{setupLabel("翻前座位")}{context && ` · ${context.table === "hu" ? "HU" : context.table === "9max" ? "9-max" : "6-max"}`}
       </summary>
       <div className="study-preflop-fields">
         <label>{setupLabel("翻前桌型")}<select
             value={draft.table}
             onChange={(e) => {
               const table = e.target.value;
-              if (table === "hu" || table === "6max")
+              if (table === "hu" || table === "6max" || table === "9max")
                 onChange(makePreflopContext(table));
             }}
           >
             <option value="hu">HU</option>
             <option value="6max">6-max</option>
+            <option value="9max">9-max</option>
           </select>
         </label>
         <label>{setupLabel("行动线")}<select
@@ -63,7 +64,7 @@ export function PreflopTableSetup({
             <option value="open-3bet-4bet-call">4-bet</option>
           </select>
         </label>
-        {draft.table === "6max" &&
+        {draft.table !== "hu" &&
           ([0, 1] as const).map((index) => (
             <label key={index}>{setupLabel("在局座位 ")}{index + 1}
               <select
