@@ -1445,7 +1445,22 @@ export function residentApi(install: Installation, workspace: string, registerSt
       return value;
     }
     try {
-      if(cmd.op==="native-recover"){if(!library)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");return await recoverNative(install,library,cmd.id,send,productPolicyOnly);}
+      if(cmd.op==="native-recover") {
+        if(!library)throw Error("CUDA_STORAGE_TARGET_UNAVAILABLE");
+        const result=await recoverNative(install,library,cmd.id,send,productPolicyOnly);
+        // Do not attach a failed retry to the original training job. Only a
+        // registered policy, bound to the same frozen input, resolves it.
+        if(result.storageTarget.pipeline==="gpu-native-frozen-policy/1") {
+          const outcome={
+            status:"saved" as const,
+            output:{kind:"study" as const,key:result.study},
+            reason:"status" in result ? result.status : undefined,
+            recoveredInputSha256:result.storageTarget.frozenSource.inputSha256,
+          };
+          desktopJobs?.finish(result.jobId,outcome);
+        }
+        return result;
+      }
       if (cmd.op === "plan" || cmd.op === "solve") {
         if(productPolicyOnly&&(cmd.targetIntent?.profile!=="policy-lossless-1"||cmd.targetIntent.qualityAudit))throw Error("CUDA_POLICY_STORAGE_REQUIRED");
         const current =
