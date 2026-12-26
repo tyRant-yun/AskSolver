@@ -10,7 +10,7 @@ import { operations } from "../../../contracts/research.ts";
 
 const fixture = name => readFileSync(join(process.env.AS_COACH_WIRE, name));
 const config = { provider: "compatible", key: "", endpoint: "http://127.0.0.1:3100/chat/completions", model: "scripted" };
-const focus = { studyId: "a".repeat(64), path: [0,0,"Ac"], panel: "strategy", combo: "7d7h", seat: 0 };
+const standardFocus = { studyId: "a".repeat(64), path: [0,0,"Ac"], panel: "strategy", combo: "7d7h", seat: 0 };
 function fragmented(b, type) {
   return new Response(new ReadableStream({
     start(controller) {
@@ -25,7 +25,7 @@ const provider = (name, onText) => readProvider(
   name.startsWith("responses") ? { provider: "openai", model: "scripted", reasoning: "low" } : config,
   onText,
 );
-async function replay(name, finalState, changed=false) {
+async function replay(name, finalState, changed=false,focus=standardFocus,parentAttempt) {
   const bytes = fixture(name + ".ndjson");
   const frames = bytes.toString().trim().split("\n").map(line=>JSON.parse(line));
   const { conversation,turn } = frames[0].attempt;
@@ -39,6 +39,7 @@ async function replay(name, finalState, changed=false) {
     const body=JSON.parse(init.body);
     assert.equal(body.request.turn,turn);
     assert.equal(body.conversation,conversation);
+    assert.equal(body.parentAttempt,parentAttempt);
     return fragmented(bytes,"application/x-ndjson; charset=utf-8");
   };
   let result;
@@ -48,7 +49,7 @@ async function replay(name, finalState, changed=false) {
       new AbortController().signal, ()=>{},
       {current:()=>changed?{...focus,combo:"AdKs"}:focus,show:()=>assert.fail("unexpected projection")},
       event=>activities.push(event),text=>drafts.push(text),performance.now(),
-      { conversation,attempt:a=>attempts.push(a) },
+      { conversation,parentAttempt,attempt:a=>attempts.push(a) },
     );
     if(changed) await assert.rejects(pending,/旧位置|old reply/);
     else if(finalState==="cancelled") await assert.rejects(pending,/CANCELLED/);
@@ -68,7 +69,66 @@ async function replay(name, finalState, changed=false) {
   console.log(JSON.stringify({name,changed,frames:frames.length,bytes:bytes.length,drafts:drafts.length,finalState,verified:attempts.at(-1).coverage.verified.length}));
   return {result,drafts,attempt:attempts.at(-1)};
 }
+async function comparePolicy(){
+  const values=JSON.parse(fixture("w1-values.json"));
+  const strategy=JSON.parse(fixture("w1-strategy.json"));
+  const {studyId,path,seat,board}=values.node.harnessIdentity;
+  const focus={studyId,path,seat,combo:values.combo,panel:"strategy"};
+  const broken=await replay("w1-broken","partial",false,focus);
+  assert.equal(broken.attempt.recovery,"explicit-continue");
+  assert.equal(broken.attempt.failure,"provider-network-unknown-spend");
+  assert.equal(broken.attempt.budget.providerRequests,2);
+  assert(!broken.result.answer.includes("尚未完成的草稿"));
+  const preview=JSON.parse(fixture("w1-preview.json"));
+  assert.equal(preview.evidence.receiptSha256,hash(strategy));
+  assert.equal(preview.evidence.identity.valueAvailability,"deferred");
+  assert.equal(preview.strategy.ev,null);
+  assert.equal(preview.strategy.eq,null);
+  const resumed=await replay("w1-resumed","complete",false,focus,broken.attempt.attempt);
+  const a=resumed.attempt;
+  assert.notEqual(a.viewRevision,broken.attempt.viewRevision);
+  assert.equal(a.budget.providerRequests,1);
+  assert.equal(a.budget.localReads,1);
+  assert.equal(a.evidence[0].receiptSha256,hash(values));
+  assert.equal(a.evidence[0].querySha256,hash({studyId,path,seat,combo:focus.combo,includeValues:true}));
+  assert.deepEqual(a.evidence[0].identity,values.node.harnessIdentity);
+  assert.deepEqual(resumed.result.trace.events[0].references,[{studyId,path,seat,combo:values.combo}]);
+  const v=resumed.result.visuals[0];
+  assert.deepEqual(v.board,board);
+  for(const key of ["ev","eq","actionEv","strategy"])assert.deepEqual(v[key],values[key]);
+  assert.equal(v.eq,0);
+  assert.notEqual(v.actionEv[0],0);
+  const missing=await replay("w1-missing","partial",false,focus);
+  assert.equal(missing.result.visuals[0].ev,null);
+  assert.equal(missing.result.visuals[0].eq,null);
+  assert.equal(missing.attempt.budget.providerRequests,1);
+  const limited=await replay("w1-length","partial",false,focus);
+  assert.equal(limited.attempt.failure,"provider-length");
+  assert.equal(limited.attempt.budget.providerRequests,2);
+  assert(!limited.result.answer.includes("草稿"));
+  const wrong=await replay("w1-evaluator","partial",false,focus);
+  assert.deepEqual(wrong.result.visuals,[]);
+  await replay("w1-stop","cancelled",false,focus);
+  await replay("w1-switch","failed",false,focus);
+  await replay("w1-resumed","complete",true,focus,broken.attempt.attempt);
+
+  // Render the current Product card. Only the final micro-gap case is
+  // synthetic and detached from the recorded provenance and real receipts.
+  const {createElement}=await import("react");
+  const {renderToStaticMarkup}=await import("react-dom/server");
+  const {AgentEvidence}=await import("../../../src/modules/analysis/AgentEvidence.tsx");
+  const render=visual=>renderToStaticMarkup(createElement(AgentEvidence,{
+    v:visual,focus,display:{current:()=>focus},disabled:false,edit:()=>{},
+  }));
+  assert.match(render(v),/(?:手牌权益|Hand equity)<\/span><b>0(?:\.0)?%<\/b>/);
+  assert.match(render(missing.result.visuals[0]),/(?:手牌权益|Hand equity)<\/span><b>—<\/b>/);
+  const tiny=render({...v,actionEv:[1,1.0000001]});
+  assert.match(tiny,/微差不能判定|tiny gap alone cannot establish a mistake/);
+  assert.match(tiny,/&lt;0\.000001/);
+  console.log("PASS W1: receipt, deferred vs EQ=0, action EV",v.actionEv[0],"and separate synthetic gap 1e-7 bb");
+}
 async function main(){
+  if(process.argv.includes("--policy"))return comparePolicy();
   const tools=await provider("tools.sse");
   assert.deepEqual(tools.tool_calls.map(x=>x.id),["a","b"]);
   const first=await replay("complete","complete");

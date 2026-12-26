@@ -43,6 +43,7 @@ type scope struct {
 	path           []any
 	seat           int
 	board, actions []string
+	evaluator      string
 }
 
 func freeze(t Turn) (scope, error) {
@@ -91,7 +92,7 @@ func freeze(t Turn) (scope, error) {
 		}
 		seen[v] = true
 	}
-	return scope{t, raw, i.StudyID, i.Path, *i.Seat, board, i.Actions}, nil
+	return scope{Turn: t, identity: raw, study: i.StudyID, path: i.Path, seat: *i.Seat, board: board, actions: i.Actions}, nil
 }
 func (s scope) ref(combo bool) object {
 	r := object{"studyId": s.study, "path": s.path}
@@ -248,6 +249,10 @@ func (s scope) verify(q Query, raw json.RawMessage) (fact, error) {
 		return fact{}, errMismatch
 	}
 	id := node.HarnessIdentity
+	if s.evaluator != "" && !q.IncludeValues && (id["valueAvailability"] != "deferred" || id["evaluatorSha256"] != nil || node.Evaluation != nil ||
+		row.EV != nil || row.EQ != nil || row.ActionEv != nil) {
+		return fact{}, errMismatch
+	}
 	v := s.ref(combo)
 	v["kind"] = "strategy"
 	v["seat"] = s.seat
@@ -268,10 +273,13 @@ func (s scope) verify(q Query, raw json.RawMessage) (fact, error) {
 			}
 		case "fixed-policy-ready":
 			e := node.Evaluation
-			if id["archiveKind"] == "legacy-valued" || e == nil || e.Method != "fixed-subtree-native/1" || e.ArchiveSha256 != s.study || !hexID.MatchString(e.EvaluatorSha256) || e.EvaluatorSha256 != id["evaluatorSha256"] {
+			if id["archiveKind"] == "legacy-valued" || e == nil || e.Method != "fixed-subtree-native/1" || e.ArchiveSha256 != s.study || !hexID.MatchString(e.EvaluatorSha256) || e.EvaluatorSha256 != id["evaluatorSha256"] || (s.evaluator != "" && e.EvaluatorSha256 != s.evaluator) {
 				return fact{}, errMismatch
 			}
 		default:
+			if s.evaluator != "" && (id["valueAvailability"] != "deferred" || id["evaluatorSha256"] != nil || node.Evaluation != nil) {
+				return fact{}, errMismatch
+			}
 			if row.EV != nil || row.EQ != nil || row.ActionEv != nil {
 				return fact{}, errMismatch
 			}
@@ -286,4 +294,13 @@ func (s scope) verify(q Query, raw json.RawMessage) (fact, error) {
 	}
 	ref := object{"receiptSha256": digest(raw), "operation": q.Operation, "identity": id, "querySha256": digest(q.Input), "read": "authenticated"}
 	return fact{v, ref, ready}, nil
+}
+
+func (f fact) reply(input Query) Reply {
+	projected := object{"evidence": f.reference, "strategy": f.visual}
+	if f.ready {
+		projected["interpretation"] = "Fixed continuation policy. A tiny action EV difference alone does not establish a mistake, a recommendation, or convergence."
+	}
+	data, _ := json.Marshal(projected)
+	return Reply{input, data}
 }

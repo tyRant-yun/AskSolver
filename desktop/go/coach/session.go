@@ -28,6 +28,7 @@ type Ports struct {
 type Report struct {
 	Attempt         json.RawMessage
 	VerifiedQueries []Query
+	CheckpointError error // local diagnostics only, never forwarded to the model
 }
 
 var (
@@ -91,6 +92,7 @@ const (
 
 type run struct {
 	scope
+	checkpoint *recovery
 	Ports
 	ctx                                             context.Context
 	w                                               http.ResponseWriter
@@ -218,15 +220,72 @@ func (r *run) attempt(state, failure string, missing []string, budget object) ob
 	} else if len(r.refs) > 0 {
 		coverage = "partial"
 	}
+	var parent any
+	if r.checkpoint != nil && r.checkpoint.parent != "" {
+		parent = r.checkpoint.parent
+	}
 	return object{"version": "asksolver-harness/1", "conversation": r.Conversation, "turn": r.Turn.Turn, "attempt": r.Attempt,
-		"parentAttempt": nil, "state": state, "failure": failure, "authorizationScopeSha256": r.AuthorizationScopeSHA256,
+		"parentAttempt": parent, "state": state, "failure": failure, "authorizationScopeSha256": r.AuthorizationScopeSHA256,
 		"frozenIdentity": r.identity, "viewRevision": r.Revision, "budget": budget, "evidence": r.refs, "sideEffectIds": []string{}, "recovery": "none",
 		"coverage": object{"state": coverage, "verified": r.hashes, "missing": missing}}
+}
+
+func (r *run) read(q Query) (Reply, error) {
+	if err := r.event("activity", "activity", object{"phase": "local", "operation": q.Operation}); err != nil {
+		return Reply{}, err
+	}
+	if err := r.check(); err != nil {
+		return Reply{}, err
+	}
+	r.semantic++
+	r.reads++
+	start := time.Now()
+	input := q
+	input.Input = slices.Clone(q.Input)
+	data, readErr := r.Read(r.ctx, input)
+	if err := r.check(); err != nil {
+		return Reply{}, err
+	}
+	event := object{"operation": q.Operation, "seq": len(r.events) + 1, "durationMs": time.Since(start).Milliseconds(),
+		"references": []object{}, "revision": r.Revision, "status": "error", "code": "RESEARCH_FAILED"}
+	r.events = append(r.events, event)
+	if readErr != nil {
+		return Reply{}, errTool
+	}
+	f, err := r.verify(q, data)
+	if err != nil {
+		event["code"] = "EVIDENCE_MISMATCH"
+		return Reply{}, err
+	}
+	delete(event, "code")
+	event["status"] = "ok"
+	event["receiptSha256"] = f.reference["receiptSha256"]
+	event["references"] = []object{r.ref(q.Operation == "combo.inspect")}
+	r.visuals = append(r.visuals, f.visual)
+	r.refs = append(r.refs, f.reference)
+	r.hashes = append(r.hashes, f.reference["receiptSha256"].(string))
+	r.verified = append(r.verified, q)
+	r.ready = r.ready || f.ready
+	if q.IncludeValues && !f.ready {
+		return Reply{}, errMissing
+	}
+
+	return f.reply(input), nil
 }
 
 func (r *run) execute() (string, error) {
 	seen := map[string]bool{}
 	var replies []Reply
+	continuing := r.checkpoint != nil && r.checkpoint.parent != ""
+	if continuing {
+		// No provider tool ID survives a restart. The host receives this as
+		// verified context on a new conversation, never an orphaned tool reply.
+		fresh, err := r.read(r.freshCombo(r.RequireValues))
+		if err != nil {
+			return "", err
+		}
+		replies = []Reply{fresh}
+	}
 	for r.requests < maxRequests {
 		if err := r.event("activity", "activity", object{"phase": "model", "progress": "waiting", "request": r.requests + 1}); err != nil {
 			return "", err
@@ -277,6 +336,9 @@ func (r *run) execute() (string, error) {
 				return "", err
 			}
 		}
+		if continuing {
+			return "", errDenied
+		}
 		if r.requests >= maxRequests || r.semantic+len(m.calls) > maxTools {
 			return "", errCalls
 		}
@@ -294,46 +356,11 @@ func (r *run) execute() (string, error) {
 		r.rounds++
 		replies = nil
 		for _, q := range batch {
-			if err = r.event("activity", "activity", object{"phase": "local", "operation": q.Operation}); err != nil {
-				return "", err
-			}
-			if err = r.check(); err != nil {
-				return "", err
-			}
-			r.semantic++
-			r.reads++
-			start := time.Now()
-			input := q
-			input.Input = slices.Clone(q.Input)
-			data, readErr := r.Read(r.ctx, input)
-			if err = r.check(); err != nil {
-				return "", err
-			}
-			event := object{"operation": q.Operation, "seq": len(r.events) + 1, "durationMs": time.Since(start).Milliseconds(),
-				"references": []object{}, "revision": r.Revision, "status": "error", "code": "RESEARCH_FAILED"}
-			r.events = append(r.events, event)
-			if readErr != nil {
-				return "", errTool
-			}
-			f, err := r.verify(q, data)
+			reply, err := r.read(q)
 			if err != nil {
-				event["code"] = "EVIDENCE_MISMATCH"
 				return "", err
 			}
-			delete(event, "code")
-			event["status"] = "ok"
-			event["receiptSha256"] = f.reference["receiptSha256"]
-			event["references"] = []object{r.ref(q.Operation == "combo.inspect")}
-			r.visuals = append(r.visuals, f.visual)
-			r.refs = append(r.refs, f.reference)
-			r.hashes = append(r.hashes, f.reference["receiptSha256"].(string))
-			r.verified = append(r.verified, q)
-			r.ready = r.ready || f.ready
-			if q.IncludeValues && !f.ready {
-				return "", errMissing
-			}
-			projection, _ := json.Marshal(object{"evidence": f.reference, "strategy": f.visual})
-			replies = append(replies, Reply{input, projection})
+			replies = append(replies, reply)
 		}
 	}
 	return "", errLimit
@@ -402,8 +429,12 @@ func (r *run) finish(answer string, err error) (Report, error) {
 	}
 	b := r.budget(missing, t.stop)
 	a := r.attempt(t.state, t.failure, missing, b)
+	resumable, saveErr := r.checkpoint.remember(r, t)
+	if resumable {
+		a["recovery"] = "explicit-continue"
+	}
 	raw, _ := json.Marshal(a)
-	report := Report{raw, r.verified}
+	report := Report{Attempt: raw, VerifiedQueries: r.verified, CheckpointError: saveErr}
 	if t.state == "interrupted" {
 		return report, err
 	}
@@ -436,6 +467,10 @@ func (r *run) finish(answer string, err error) (Report, error) {
 // Run streams a start-turn envelope. One writer per HTTP request. An error
 // after streaming has started must not trigger another HTTP reply or retry.
 func (s *Session) Run(parent context.Context, w http.ResponseWriter, t Turn, p Ports) (Report, error) {
+	return s.run(parent, w, t, p, nil)
+}
+
+func (s *Session) run(parent context.Context, w http.ResponseWriter, t Turn, p Ports, prepare func(scope) (*recovery, error)) (Report, error) {
 	// Reserve the ordering ticket before host authorization: an old, slow
 	// permission check must not evict a newer turn, even after it has ended.
 	s.mu.Lock()
@@ -455,6 +490,17 @@ func (s *Session) Run(parent context.Context, w http.ResponseWriter, t Turn, p P
 	frozen, err := freeze(t)
 	if err != nil || p.Next == nil || p.Read == nil || p.Allowed == nil || !p.Allowed(ctx) {
 		return Report{}, errDenied
+	}
+	var h *recovery
+	if prepare != nil {
+		if ctx.Err() != nil {
+			return Report{}, ctx.Err()
+		}
+		h, err = prepare(frozen)
+		if err != nil {
+			return Report{}, err
+		}
+		frozen.evaluator = h.evaluator
 	}
 	x := &slot{t.Turn, t.Attempt, cancel}
 	s.mu.Lock()
@@ -480,7 +526,7 @@ func (s *Session) Run(parent context.Context, w http.ResponseWriter, t Turn, p P
 	w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")
-	r := run{scope: frozen, Ports: p, ctx: ctx, w: w, start: time.Now(), events: []object{}, refs: []object{}, visuals: []object{}, hashes: []string{}, finishes: []string{}, stops: []string{}}
+	r := run{scope: frozen, checkpoint: h, Ports: p, ctx: ctx, w: w, start: time.Now(), events: []object{}, refs: []object{}, visuals: []object{}, hashes: []string{}, finishes: []string{}, stops: []string{}}
 	var answer string
 	if err = r.write(object{"type": "attempt", "attempt": r.attempt("running", "none", []string{"ANSWER_INCOMPLETE"}, nil)}); err == nil {
 		answer, err = r.execute()
