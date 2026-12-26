@@ -86,7 +86,7 @@ export function classifyArtifacts({source,paths,oldFiles,files,oldBuild,build,ol
  const oldKeys=entries(oldFiles),keys=entries(files);
  const full=reason=>({tier:'FULL',reason,paths,fields:source.fields});
  if(!oldKeys||!keys||!commit(base)||!commit(head))return full('missing exact adjacent manifest/source identity');
- for(const p of ['dist/build.json','dist/index.html','CORRESPONDING-SOURCE.md','node.exe','NODE-LICENSE.txt','server.mjs','research.cjs','AskSolver-Workbench.exe','Riverline-CPU-Workbench.exe','components.lock.json','compact/manifest.json','compact/python/python.exe','native/solver-manifest.json','engines/rules/helper.py','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll'])
+ for(const p of ['dist/build.json','dist/index.html','CORRESPONDING-SOURCE.md','node.exe','NODE-LICENSE.txt','server.mjs','research.cjs','AskSolver-Workbench.exe','components.lock.json','compact/manifest.json','compact/python/python.exe','native/solver-manifest.json','engines/rules/helper.py','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll'])
   if(!oldFiles[p]||!files[p])return full('required packed entry missing: '+p);
  if(!buildMatches(oldBuild,base,previousTag,baseTree)||!buildMatches(build,head,tag,headTree))return full('packed build identity not established');
  const index='dist/index.html',oldIndex=oldText?.[index],nextIndex=text?.[index];

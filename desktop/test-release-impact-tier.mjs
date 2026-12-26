@@ -16,7 +16,7 @@ function sample(){
  const p='dist/index.html',g='CORRESPONDING-SOURCE.md';
  const oldText={[p]:'<script src="/assets/index-00000000.js"></script><link rel="stylesheet" href="/assets/index-aaaaaaaa.css">',[g]:'exact product '+base};
  const text={[p]:oldText[p].replace('aaaaaaaa','bbbbbbbb'),[g]:oldText[g].replace(base,head)};
- const protectedFiles=Object.fromEntries(['node.exe','NODE-LICENSE.txt','server.mjs','research.cjs','components.lock.json','native/solver-manifest.json','engines/rules/helper.py','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','AskSolver-Workbench.exe','Riverline-CPU-Workbench.exe','compact/python/python.exe','compact/manifest.json','gpu/resident-manifest.json','runtime/restore.js','dist/assets/index-00000000.js'].map(p=>[p,h(p)]));
+ const protectedFiles=Object.fromEntries(['node.exe','NODE-LICENSE.txt','server.mjs','research.cjs','components.lock.json','native/solver-manifest.json','engines/rules/helper.py','Microsoft.Web.WebView2.Core.dll','Microsoft.Web.WebView2.WinForms.dll','WebView2Loader.dll','AskSolver-Workbench.exe','compact/python/python.exe','compact/manifest.json','gpu/resident-manifest.json','runtime/restore.js','dist/assets/index-00000000.js'].map(p=>[p,h(p)]));
  return {source:source(),paths:[style,'package.json','package-lock.json'],oldFiles:{...protectedFiles,[oldCss]:h('a'),[p]:h(oldText[p]),[g]:h(oldText[g]),'dist/build.json':h(JSON.stringify(oldBuild))},files:{...protectedFiles,[css]:h('b'),[p]:h(text[p]),[g]:h(text[g]),'dist/build.json':h(JSON.stringify(build))},oldBuild,build,oldText,text,base,head,baseTree,headTree,previousTag,tag};
 }
 test('only reviewed no-binary or style/version source changes can lower risk',()=>{

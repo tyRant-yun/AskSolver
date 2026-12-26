@@ -35,7 +35,6 @@ internal static partial class IndependentCpuBootstrap {
             }
         }
         string exe=Path.Combine(folder,"AskSolver-Workbench.exe");
-        if(!File.Exists(exe)) exe=Path.Combine(folder,"Riverline-CPU-Workbench.exe");
         if(!File.Exists(exe)) throw new IOException();
         return exe;
     }

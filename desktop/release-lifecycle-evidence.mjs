@@ -14,7 +14,7 @@ const json=f=>JSON.parse(read(f));
 const check=(v,m)=>{if(!v)throw Error('Lifecycle evidence: '+m);};
 const hex=/^[0-9a-f]{64}$/, commit=/^[0-9a-f]{40}$/;
 const equal=(a,b)=>a!==null&&b!==null&&typeof a==='object'&&typeof b==='object'&&Object.keys(a).length===Object.keys(b).length&&Object.entries(b).every(([k,v])=>a[k]===v);
-const zip='Riverline-win-x64.zip', ticket='Riverline-win-x64.ticket', patch='Riverline-win-x64.delta';
+const zip='AskSolver-policy-win-x64.zip', ticket='AskSolver-policy-win-x64.ticket', patch='AskSolver-policy-win-x64.delta';
 const exeName=tag=>'AskSolver-'+tag.slice(1)+'-win-x64.exe';
 const offlineName=tag=>'AskSolver-'+tag.slice(1)+'-win-x64-offline.exe';
 const git=(...args)=>execFileSync('git',args,{encoding:'utf8'}).trim();

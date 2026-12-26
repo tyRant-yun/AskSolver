@@ -99,10 +99,10 @@ internal static partial class IndependentCpuBootstrap {
         Directory.CreateDirectory(Host);
         UpdateStore.Load();
         Release=args[0];
-        Target=UpdateTicket.Parse(File.ReadAllText(Path.Combine(Release,"Riverline-win-x64.ticket")));
+        Target=UpdateTicket.Parse(File.ReadAllText(Path.Combine(Release,"AskSolver-policy-win-x64.ticket")));
         bool full=args[1]=="full";
         bool live=args[3]=="probe";
-        string ticket=full ? null : File.ReadAllText(Path.Combine(Release,"Riverline-win-x64.delta.ticket"));
+        string ticket=full ? null : File.ReadAllText(Path.Combine(Release,"AskSolver-policy-win-x64.delta.ticket"));
         Delta=full ? null : UpdateDelta.Parse(ticket,Target);
         Environment.SetEnvironmentVariable("RIVERLINE_EMBEDDED_SHA256",DesktopPayloadPin.Sha256);
         string old=Prepare(Host,null);
@@ -131,7 +131,7 @@ internal static partial class IndependentCpuBootstrap {
         if(args[1]=="active") {
             // A v1 launcher may have an active signed ZIP but no embedded cache.
             var active=UpdateTicket.Parse(File.ReadAllText(Path.Combine(
-                Path.GetDirectoryName(Release),"release1","Riverline-win-x64.ticket")));
+                Path.GetDirectoryName(Release),"release1","AskSolver-policy-win-x64.ticket")));
             File.Move(UpdateStore.Embedded,UpdateStore.Package(active));
             new UpdateStore {Active=active.Wire, Highest=active.Serial}.Save();
             Environment.SetEnvironmentVariable("RIVERLINE_EMBEDDED_SHA256",null);

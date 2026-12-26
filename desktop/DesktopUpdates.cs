@@ -65,7 +65,7 @@ internal sealed class DesktopUpdates {
             default: return "";
         }
     }
-    private const string PreferenceKey=@"Software\AskSolver\Interface";
+    private const string PreferenceKey=@"Software\AskSolver\PolicyV1\Interface";
     private const string NoticeKey="LastUpdateNotice";
     private static bool AlreadyShown(string version) {
         try {
@@ -147,21 +147,21 @@ internal sealed class DesktopUpdates {
         int count=0;
         foreach(var r in releases) {
             if(r==null || !StableRelease(r.draft,r.prerelease,r.tag_name) || r.assets==null ||
-                !Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.ticket") ||
-                !Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.zip")) continue;
+                !Array.Exists(r.assets,a=>a.name=="AskSolver-policy-win-x64.ticket") ||
+                !Array.Exists(r.assets,a=>a.name=="AskSolver-policy-win-x64.zip")) continue;
             if(++count>4) break;
-            var t=UpdateTicket.Parse(Read(Assets+Uri.EscapeDataString(r.tag_name)+"/Riverline-win-x64.ticket",8192));
+            var t=UpdateTicket.Parse(Read(Assets+Uri.EscapeDataString(r.tag_name)+"/AskSolver-policy-win-x64.ticket",8192));
             if(t.Tag==r.tag_name && t.Serial>floor) {
                 best=t;floor=t.Serial;releaseSummary=Summary(r.body);
-                hasDelta=Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.delta.ticket") &&
-                    Array.Exists(r.assets,a=>a.name=="Riverline-win-x64.delta");
+                hasDelta=Array.Exists(r.assets,a=>a.name=="AskSolver-policy-win-x64.delta.ticket") &&
+                    Array.Exists(r.assets,a=>a.name=="AskSolver-policy-win-x64.delta");
             }
         }
         return best;
     }
     private static UpdateDelta FindDelta(UpdateTicket target, UpdateStore state) {
         try {
-            var delta=UpdateDelta.Parse(Read(Assets+target.Tag+"/Riverline-win-x64.delta.ticket",8192),target);
+            var delta=UpdateDelta.Parse(Read(Assets+target.Tag+"/AskSolver-policy-win-x64.delta.ticket",8192),target);
             var path=delta.Source(state);
             if(path!=null && File.Exists(path)) return delta;
         } catch(Exception) {

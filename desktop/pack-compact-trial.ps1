@@ -15,9 +15,21 @@ $payload=Join-Path $root 'payload'
 . (Join-Path $PSScriptRoot 'sealed-file-policy.ps1')
 Assert-SealedFileSet @((Get-ChildItem -LiteralPath $payload -File -Recurse -Force).FullName)
 if([bool]$UpdatePublicKey -ne ($UpdateSequence -gt 0)){throw 'Use UpdatePublicKey and UpdateSequence together'}
-$noticeArgs=@("--import","tsx",(Join-Path $PSScriptRoot "../scripts/verify-notice-pins.ts"))
-if($UpdatePublicKey){$noticeArgs+=(Resolve-Path -LiteralPath $UpdatePublicKey).Path}
-node @noticeArgs
+$first=$UpdateSequence -eq 1
+if($first -and !$OfflineOutputFile){throw 'First release requires both standard and offline launchers'}
+if($UpdatePublicKey){
+ $entry=Get-Content -LiteralPath "$PSScriptRoot/IndependentCpuDesktop.cs" -Raw
+ if($entry.Contains('CpuS3Trial') -or !$entry.Contains('Local\AskSolver.PolicyV1') -or
+    $entry -notmatch '"AskSolver"\s*,\s*"PolicyV1"'){throw 'Integrate the PolicyV1 desktop data root and mutex before packaging'}
+}
+if($first){
+ # Check the locally reviewed SPKI and notice key separation without a network readback.
+ node --import tsx (Join-Path $PSScriptRoot 'verify-policy-pin.mjs') (Resolve-Path -LiteralPath $UpdatePublicKey).Path
+}else{
+ $noticeArgs=@("--import","tsx",(Join-Path $PSScriptRoot "../scripts/verify-notice-pins.ts"))
+ if($UpdatePublicKey){$noticeArgs+=(Resolve-Path -LiteralPath $UpdatePublicKey).Path}
+ node @noticeArgs
+}
 if($LASTEXITCODE){throw "Announcement trust is not approved for this package"}
 $updates=@()
 $bootstrapUpdates=@()
@@ -33,7 +45,10 @@ if($UpdatePublicKey){
 $build=Get-Content "$payload/dist/build.json" -Raw|ConvertFrom-Json
 $version=(Get-Content -LiteralPath "$PSScriptRoot/../package.json" -Raw|ConvertFrom-Json).version
 if($build.productVersion -cne $version){throw 'Build product version differs from source package'}
-if($build.dirty -or (git status --porcelain) -or $build.productCommit -ne (git rev-parse HEAD)){throw 'Rebuild clean product trial'}
+$head=git rev-parse HEAD
+if($LASTEXITCODE -or $head -cnotmatch '^[0-9a-f]{40}$'){throw 'Missing product commit'}
+$dirty=git status --porcelain
+if($LASTEXITCODE -or $dirty -or $build.dirty -isnot [bool] -or $build.dirty -or $build.productCommit -cne $head){throw 'Rebuild clean product trial'}
 if(Test-Path -LiteralPath $OutputFile){throw 'Fresh trial destination required'}
 if($OfflineOutputFile -and ((Test-Path -LiteralPath $OfflineOutputFile) -or
   [IO.Path]::GetFullPath($OfflineOutputFile) -eq [IO.Path]::GetFullPath($OutputFile))){throw 'Separate fresh offline destination required'}
@@ -81,17 +96,28 @@ if($storagePin.storageTargetProtocol -eq 'asksolver-storage-target/1'){
  }
 }
 $proofName=if($UpdatePublicKey){"upgrade.ok"}else{"final.ok"}
-$proof=Get-Content "$root/accept/$proofName" -Raw|ConvertFrom-Json -AsHashtable
+$inventoryPath=if($first){"$root/policy-files.json"}else{"$root/accept/$proofName"}
+$proof=Get-Content -LiteralPath $inventoryPath -Raw|ConvertFrom-Json -AsHashtable
+if($first){
+ $files=@(Get-ChildItem -LiteralPath $payload -File -Recurse -Force)
+ if($files.Count -ne $proof.Count){throw 'Fresh stage file set changed'}
+ foreach($f in $files){
+  $name=[IO.Path]::GetRelativePath($payload,$f.FullName).Replace('\','/')
+  if(!$proof.ContainsKey($name)){throw "Unrecorded stage file $name"}
+ }
+}
+if(Test-Path -LiteralPath "$payload/Riverline-CPU-Workbench.exe"){throw 'Old workbench alias in Policy stage'}
 $required=@('LICENSE','LICENSE-SCOPE.md','CORRESPONDING-SOURCE.md','skills/asksolver-research/LICENSE','research.cjs','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','INSTALL-AGENT.md','server.mjs','dist/index.html','compact-entry.py','compact/manifest.json','native/solver-manifest.json','engines/rules/helper.py')
+if($first){$required+=@('engines/bot/source.json','node.exe','components.lock.json')}
 if(Test-Path -LiteralPath "$payload/gpu"){
  $required+='gpu/resident-manifest.json'
  $required+='study-runtime/study/stream_eval.cpp'
 }
 foreach($item in $required){
- if(!$proof[$item]){throw "Browser proof missing $item"}
+ if(!$proof[$item]){throw "Build inventory missing $item"}
 }
 foreach($item in $proof.Keys){
- if((Get-FileHash -LiteralPath "$payload/$item").Hash -ne $proof[$item]){throw "Browser build changed $item"}
+ if((Get-FileHash -LiteralPath "$payload/$item").Hash -ne $proof[$item]){throw "Staged file changed $item"}
 }
 $web=@{
  'Microsoft.Web.WebView2.Core.dll'='43319ABB99F77A74CC7E05C987E8E3DC9029BFD95BB2BBB9EEF61C4976998313'
@@ -114,7 +140,7 @@ $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
 $core="$payload/Microsoft.Web.WebView2.Core.dll"
 $win="$payload/Microsoft.Web.WebView2.WinForms.dll"
 $legacy=(Get-Content "$payload/native/solver-manifest.json" -Raw|ConvertFrom-Json).solverCommit
-$hash=$proof['native/solver-manifest.json']
+$hash=$proof['native/solver-manifest.json'].ToLowerInvariant()
 $pin=Join-Path $root 'BuildPin.cs'
 [IO.File]::WriteAllText($pin,('internal static class DesktopBuildPin { public const string SourceCommit="'+$legacy+'"; public const string ManifestSha256="'+$hash+'"; }'))
 $icon=Join-Path $root 'AskSolver.ico'
@@ -124,8 +150,6 @@ $desktop=Join-Path $payload 'AskSolver-Workbench.exe'
 $defines=@('/define:RIVERLINE_PRODUCT,RIVERLINE_PARALLEL_CPU,RIVERLINE_COMPACT_TRIAL')
 & $csc @defines /nologo /codepage:65001 /target:winexe /platform:x64 "/win32icon:$icon" "/out:$desktop" "/reference:$core" "/reference:$win" /reference:System.Windows.Forms.dll /reference:System.Drawing.dll /reference:System.Web.Extensions.dll @updates @uiUpdates (Join-Path $PSScriptRoot 'StartupCover.cs') (Join-Path $PSScriptRoot 'IndependentCpuDesktop.cs') $pin
 if($LASTEXITCODE){throw 'Native desktop compile failed'}
-# Old signed launchers require this exact inner executable filename.
-Copy-Item -LiteralPath $desktop -Destination (Join-Path $payload 'Riverline-CPU-Workbench.exe')
 function Write-Launcher([string]$zip,[string]$variant,[string]$destination) {
  $zipHash=(Get-FileHash $zip).Hash.ToLowerInvariant()
  $zipPin=Join-Path $root "$variant-PayloadPin.cs"
@@ -166,9 +190,13 @@ if($OfflineOutputFile){
  }finally{[IO.File]::Delete($offline)}
 }
 if($UpdatePublicKey){
- $updateZip=Join-Path $root 'Riverline-win-x64.zip'
+ $updateZip=Join-Path $root 'AskSolver-policy-win-x64.zip'
  [IO.File]::Move($zip,$updateZip)
  $zipHash=(Get-FileHash $updateZip).Hash.ToLowerInvariant()
- $binding=@{productVersion=$build.productVersion;serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
+ $binding=@{channel='asksolver/tyRant-yun/AskSolver/win-x64/policy/1';productCommit=$head;productVersion=$build.productVersion;serial=$UpdateSequence;sha256=$zipHash;anchor=(Get-FileHash -LiteralPath $anchor).Hash.ToLowerInvariant()}
+ if($first){
+  $binding.standard=(Get-FileHash -LiteralPath $OutputFile).Hash.ToLowerInvariant()
+  $binding.offline=(Get-FileHash -LiteralPath $OfflineOutputFile).Hash.ToLowerInvariant()
+ }
  [IO.File]::WriteAllText("$updateZip.build.json",($binding|ConvertTo-Json -Compress),[Text.UTF8Encoding]::new($false))
 }

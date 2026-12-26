@@ -1,7 +1,7 @@
 ﻿$ErrorActionPreference='Stop'
 if($env:USERNAME -ne 'WDAGUtilityAccount'){throw 'Run only inside the Windows Sandbox.'}
 $src='C:\Release'; $inputRoot='C:\Input'; $out='C:\Results'
-$homePath=Join-Path $env:LOCALAPPDATA 'Riverline\CpuS3Trial'
+$homePath=Join-Path $env:LOCALAPPDATA 'AskSolver\PolicyV1'
 $mark=Join-Path $homePath 'last-start.txt'
 $trace=Join-Path $homePath 'startup-phases.txt'
 $updateRoot=Join-Path $homePath 'updates-v1'; $statePath=Join-Path $updateRoot 'state.json'
@@ -182,7 +182,7 @@ function Open-App([string]$exe,[string]$commit){
       # A candidate must never fall back to navigation-only readiness.
       if(!($rows -match '^\d+	editor-ready$')){continue}
     }
-    $script:desk=Get-Process 'AskSolver-Workbench','Riverline-CPU-Workbench' -ErrorAction SilentlyContinue|Where-Object MainWindowTitle -eq 'AskSolver'|Select-Object -First 1
+    $script:desk=Get-Process 'AskSolver-Workbench' -ErrorAction SilentlyContinue|Where-Object MainWindowTitle -eq 'AskSolver'|Select-Object -First 1
     Require ($null -ne $desk) 'desktop window not found'
     $script:folder=Split-Path $desk.Path
     if($requireReady){
@@ -197,7 +197,7 @@ function Open-App([string]$exe,[string]$commit){
   }
   if($launcher.HasExited){throw "launcher exited $($launcher.ExitCode)"}
  }while((Get-Date)-lt$until)
- $seen=(Get-Process -Name 'AskSolver-Workbench','Riverline-CPU-Workbench','msedgewebview2' -ErrorAction SilentlyContinue|Select-Object -Expand ProcessName -Unique) -join ','
+ $seen=(Get-Process -Name 'AskSolver-Workbench','msedgewebview2' -ErrorAction SilentlyContinue|Select-Object -Expand ProcessName -Unique) -join ','
  throw "desktop startup timeout; last marker=$priorMark; running=$seen"
 }
 function Close-App{
