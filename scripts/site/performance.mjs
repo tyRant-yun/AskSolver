@@ -45,8 +45,8 @@ ${link(benchmarkLinks[0], t("时间对照", "Timing report"))}　${link(benchmar
           "FLOP-PAIR-02 uses synthetic ranges on J♦ T♦ 9♥ with no rake, 318,852 nodes per tree and a half-NashConv target of 0.5% of the root pot. Windows x64, i7-14700HX, 28 logical threads, 16 GB RAM. One run per configuration with S3 Full, excluding desktop UI, compilation and the separate audit.",
         ),
         t(
-          "在这两棵树上，CPU 先完成首查。GPU 引擎基准使用 RTX 4060 Laptop 和 S3 直写，桌面 GPU 仍使用 RLP 查询。实际用时随范围、树和硬件变化，尤其不能用这两次测量推算千万节点的速度。",
-          "CPU reached the first query sooner on these two trees. The GPU benchmark used an RTX 4060 Laptop and direct S3 writes. Desktop GPU queries use RLP. Results vary with ranges, tree and hardware, especially on much larger trees.",
+          "在这两棵树上，CPU 先完成首查。GPU 引擎基准使用 RTX 4060 Laptop 和 S3 直写。v0.3.9 桌面版可直接保存策略，本页没有重新测量该发行包。实际用时随范围、树和硬件变化，尤其不能用这两次测量推算千万节点的速度。",
+          "CPU reached the first query sooner on these two trees. The GPU benchmark used an RTX 4060 Laptop and direct S3 writes. The v0.3.9 desktop app can save strategies directly. This benchmark predates that release. Results vary with ranges, tree and hardware, especially on much larger trees.",
         ),
       ],
       [

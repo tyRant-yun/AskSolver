@@ -59,6 +59,7 @@ test("frozen valued storage host evidence does not imply staged native Product d
 });
 
 import { createHash } from "node:crypto";
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, writeFileSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
@@ -80,9 +81,14 @@ test("optional archive evidence rejects altered bytes, missing file, and never m
  const folder=mkdtempSync(join(tmpdir(),"ask-evidence-"));
  t.after(()=>rmSync(folder,{recursive:true,force:true}));
  const file="fixture.tar.gz",content=Buffer.from("content"),sha256=createHash("sha256").update(content).digest("hex");
- const data={schema:"asksolver-research-recoveries/1",entries:[{id:"test.fixture",repository:"AskSolver",disposition:"prototype",owner:"Test",basis:"Synthetic bytes only",next:"Do not ship",artifacts:[{kind:"archive",file,bytes:content.length,sha256,base:"95cfe1df51352c6f7c6f689b5d1176470a979ae1"}]}]};
+ // The synthetic archive belongs to this checkout. CI may have no earlier history.
+ const base=execFileSync("git",["rev-parse","--verify","HEAD^{commit}"],{cwd:import.meta.dirname,encoding:"utf8"}).trim();
+ const data={schema:"asksolver-research-recoveries/1",entries:[{id:"test.fixture",repository:"AskSolver",disposition:"prototype",owner:"Test",basis:"Synthetic bytes only",next:"Do not ship",artifacts:[{kind:"archive",file,bytes:content.length,sha256,base}]}]};
  assert.throws(()=>verifyRecoveryArtifacts(data,folder));
  writeFileSync(join(folder,file),content);
+ const missing=structuredClone(data);
+ missing.entries[0].artifacts[0].base="0".repeat(40);
+ assert.throws(()=>verifyRecoveryArtifacts(missing,folder),/cat-file|missing exact recovery base/);
  const r=verifyRecoveryArtifacts(data,folder);
  assert.equal(r.results[0].verified,"archive-bytes-only");assert.equal(r.productAcceptance,false);
  writeFileSync(join(folder,file),"changed");

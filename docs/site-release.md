@@ -8,7 +8,7 @@
 
 ## Windows x64
 
-[v0.3.8 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.8) · [安装、校验与更新](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)。标准 EXE 为 69.16 MB，使用已安装的 WebView2。另提供 [完整离线 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.8/AskSolver-0.3.8-win-x64-offline.exe)（363.83 MB）。已启用签名更新且匹配 v0.3.7 精确基线时，可通过应用内提示差分升级；其他情况可下载完整包。另附 [研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.8/asksolver-research-0.3.8.zip) 与 SHA256.txt。按[安装步骤](https://github.com/tyRant-yun/AskSolver/blob/v0.3.8/INSTALL-AGENT.md)可让本机 Agent 代为下载与校验。同一发行页附有签名票据、完整更新包和 v0.3.7 的签名差分（40.91 MB，约节省 40.5%）。
+[v0.3.9 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9) · [安装与校验](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)。[标准 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64.exe) 为 69.31 MB，[完整离线 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64-offline.exe) 为 363.98 MB。请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。研究保存在 %LOCALAPPDATA%\AskSolver\PolicyV1。旧工作区保留，数据不会自动迁移。本次未完成全套 Windows 安装验收。两个安装包都需要 WebView2，离线版附带运行时安装器。另附[研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/asksolver-research-0.3.9.zip)、[SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/SHA256.txt) 和独立更新与安装文件摘要票据。签名票据不提供 Windows 发布者身份。
 
 ## 历史预览包 / Archived previews
 
@@ -29,7 +29,7 @@ Preview 2 and 3 retain their original website tags. For historical research, ver
 
 [中文首页](https://tyrant-yun.github.io/AskSolver/) · [English](https://tyrant-yun.github.io/AskSolver/en/)
 
-GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.3.8 来自 `cdb242a`，历史 v0.3.7 来自 `c718b0a`，历史 v0.3.6 来自 `d7d8eb0`，历史 v0.3.5 来自 `419d493`，历史 v0.3.4 来自 `05b2a41`，历史 v0.3.3 来自 `e759f8b`，历史 v0.3.2 来自 `1867551`，历史 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
+GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.3.9 来自 `d43a599`，历史 v0.3.8 来自 `cdb242a`，历史 v0.3.7 来自 `c718b0a`，历史 v0.3.6 来自 `d7d8eb0`，历史 v0.3.5 来自 `419d493`，历史 v0.3.4 来自 `05b2a41`，历史 v0.3.3 来自 `e759f8b`，历史 v0.3.2 来自 `1867551`，历史 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
 
 ### 如何更新内容
 
