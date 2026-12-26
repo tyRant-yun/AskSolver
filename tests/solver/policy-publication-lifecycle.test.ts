@@ -18,7 +18,7 @@ function workspace(t:TestContext) {
 function candidate(root:string) {
   const book=managedStudies(root),id=randomUUID(),path=join(book.library,id+".rls");
   writeFileSync(path,"good");
-  return {book,id,path,target:join(book.library,digest+".rls"),journal:join(book.home,"gpu-publish.json"),
+  return {book,id,path,target:join(book.library,digest+".rls"),staged:join(book.home,"publication-"+id+".rls"),journal:join(book.home,"publication-v2.json"),legacy:join(book.home,"gpu-publish.json"),
     identity:archivePublicationIdentity(path)};
 }
 test("fresh policy publication requires a producer-authenticated identity before journal creation",t=>{
@@ -29,13 +29,58 @@ test("fresh policy publication requires a producer-authenticated identity before
 });
 test("legacy identity-less journal cannot register a same-size unknown file",t=>{
   const root=workspace(t),x=candidate(root);
-  writeFileSync(x.journal,JSON.stringify({id:x.id,receipt,title:"old"}));
+  writeFileSync(x.legacy,JSON.stringify({id:x.id,receipt,title:"old"}));
   const reopened=managedStudies(root);
   assert(reopened.ownsPublication(x.id));assert(!reopened.ownsPublication(randomUUID()));
   assert.equal(reopened.list().entries.length,0);
   assert.throws(()=>reopened.ensureWritable(),/恢复/);
-  assert.equal(readFileSync(x.path,"utf8"),"good");assert(existsSync(x.journal));
+  assert.equal(readFileSync(x.path,"utf8"),"good");assert(existsSync(x.legacy));
 });
+test("rollback can save the identical archive before the public link and keep its own metadata",async t=>{
+  const root=workspace(t),x=candidate(root);
+  const current=managedStudies(root,{checkpoint(phase){if(phase==="after-archive")throw Error("stop");}});
+  assert.throws(()=>current.publishGpu(x.id,{...receipt,publicationOrigin:"policy-import/1"},"new",x.identity),/stop/);
+  assert(!existsSync(x.target));assert(!existsSync(x.legacy));
+  // State left by a separately verified old writer, with its own object and title.
+  writeFileSync(x.target,"good",{flag:"wx"});
+  const saved={...receipt,jobId:randomUUID()};
+  writeFileSync(join(x.book.home,"catalog.json"),JSON.stringify([{title:"renamed",created:"old",trash:true,receipt:saved}]));
+  const next=managedStudies(root);
+  await next.recoverAuthenticatedPublication(async p=>{
+    assert.equal(readFileSync(p.archive,"utf8"),"good");return archivePublicationIdentity(p.archive);
+  });
+  const entries=managedStudies(root).list().entries;
+  assert.equal(entries.length,1);assert.equal(entries[0].title,"renamed");
+  assert.equal(entries[0].trash,true);assert.deepEqual(entries[0].receipt,saved);
+  assert(!existsSync(x.staged));assert(!existsSync(x.path));assert(!existsSync(x.journal));
+});
+
+test("a rollback journal and the interrupted new journal must each authenticate, without stealing either source",async t=>{
+  const root=workspace(t),x=candidate(root);
+  const current=managedStudies(root,{checkpoint(phase){if(phase==="after-archive")throw Error("stop");}});
+  assert.throws(()=>current.publishGpu(x.id,receipt,"new",x.identity),/stop/);
+  const id=randomUUID(),path=join(x.book.library,id+".rls"),other={...receipt,manifestSha256:"c".repeat(64)};
+  writeFileSync(path,"old!");
+  const raw=JSON.stringify({id,receipt:other,title:"old",identity:archivePublicationIdentity(path)});
+  writeFileSync(x.legacy,raw,{flag:"wx"});
+  const next=managedStudies(root);
+  assert(next.ownsPublication(id)&&next.ownsPublication(x.id));
+  await next.recoverAuthenticatedPublication(async p=>{
+    assert.equal(p.id,x.id);assert.equal(readFileSync(p.archive,"utf8"),"good");return archivePublicationIdentity(p.archive);
+  });
+  assert.equal(readFileSync(x.legacy,"utf8"),raw);assert.throws(()=>next.ensureWritable());
+  assert.equal(next.pendingPublication()?.id,id);
+  await assert.rejects(next.recoverAuthenticatedPublication(async ()=>{throw Error("stopped")}),/stopped/);
+  assert.equal(readFileSync(x.legacy,"utf8"),raw);
+  await next.recoverAuthenticatedPublication(async p=>{
+    assert.equal(p.id,id);assert.equal(readFileSync(p.archive,"utf8"),"old!");return archivePublicationIdentity(p.archive);
+  });
+  assert(!existsSync(x.legacy));assert(!existsSync(x.journal));
+  assert.equal(readFileSync(next.find(other.manifestSha256)!.archive,"utf8"),"old!");
+  assert.equal(readFileSync(next.find(digest)!.archive,"utf8"),"good");
+  next.ensureWritable();
+});
+
 test("unknown target is never overwritten, removed, or silently registered",t=>{
   const x=candidate(workspace(t));
   writeFileSync(x.target,"evil");
@@ -53,7 +98,7 @@ test("fresh commit returns after visible catalog and exact archive, then removes
   assert.equal(managedStudies(root).list().entries[0].receipt.manifestSha256,digest);
   assert.equal(readFileSync(frozen,"utf8"),"policy","catalog does not retire the producer lease");
 });
-for (const phase of ["after-journal","after-archive","after-catalog","after-commit-marker"] as const) {
+for (const phase of ["after-journal","after-archive","after-catalog","after-public-link","after-commit-marker","after-source-unlink"] as const) {
  test("abrupt child process exits after "+phase+"; requires independent auth before resuming",async t=>{
    const root=workspace(t),x=candidate(root),frozen=join(root,"owned-freeze");
    writeFileSync(frozen,"policy");
@@ -63,7 +108,12 @@ for (const phase of ["after-journal","after-archive","after-catalog","after-comm
    assert(existsSync(x.journal));assert.equal(readFileSync(frozen,"utf8"),"policy");
    const reopened=managedStudies(root);
    assert.throws(()=>reopened.ensureWritable(),/恢复/);
-   if(phase==="after-catalog"||phase==="after-commit-marker"){
+   assert(!existsSync(x.legacy),"v0.3.8 must never attempt to resume the link pair");
+   if(phase==="after-archive"||phase==="after-catalog"){
+     assert(!existsSync(x.target));assert.equal(readFileSync(x.staged,"utf8"),"good");
+   }
+   if(phase==="after-public-link")assert.equal(readFileSync(x.target,"utf8"),"good");
+   if(phase!=="after-journal"&&phase!=="after-archive"){
      assert.equal(reopened.list().entries[0].available,false);
      assert.throws(()=>reopened.find(digest),/待认证/);
    }
@@ -77,7 +127,7 @@ for (const phase of ["after-journal","after-archive","after-catalog","after-comm
    });
    assert.equal(authentic,1);
    assert.equal(readFileSync(x.target,"utf8"),"good");
-   assert(!existsSync(x.path));assert(!existsSync(x.journal));
+   assert(!existsSync(x.path));assert(!existsSync(x.journal));assert(!existsSync(x.staged));
    assert.equal(reopened.list().entries.length,1);
    assert.equal(managedStudies(root).list().entries.length,1);
    assert.equal(readFileSync(frozen,"utf8"),"policy");
@@ -88,22 +138,36 @@ test("a same-size tampered pending target cannot be blessed when independent ver
   const book=managedStudies(root,{checkpoint(phase){if(phase==="after-archive")throw Error("synthetic crash");}});
   assert.throws(()=>book.publishGpu(x.id,receipt,"fixture",x.identity),/synthetic/);
   // Force the same mtime, demonstrating why even persisted metadata is not independent authentication.
-  const p=x.target,st=statSync(p);
+  const p=x.staged,st=statSync(p);
   writeFileSync(p,"evil");utimesSync(p,st.atime,st.mtime);
   const reopened=managedStudies(root);
   await assert.rejects(async()=>reopened.recoverAuthenticatedPublication(async q=>{
     assert.equal(readFileSync(q.archive,"utf8"),"good");
     return archivePublicationIdentity(q.archive);
   }));
-  assert(existsSync(x.journal));assert.equal(readFileSync(x.target,"utf8"),"evil");
+  assert(existsSync(x.journal));assert.equal(readFileSync(x.staged,"utf8"),"evil");
   assert.equal(reopened.list().entries.length,0);
 });
+test("a public link replaced after catalog readback is preserved and cannot receive an ACK",async t=>{
+  const root=workspace(t),x=candidate(root);
+  const book=managedStudies(root,{checkpoint(phase){if(phase==="after-public-link")throw Error("stop");}});
+  assert.throws(()=>book.publishGpu(x.id,receipt,"fixture",x.identity),/stop/);
+  rmSync(x.target);writeFileSync(x.target,"evil",{flag:"wx"});
+  const reopened=managedStudies(root);
+  await assert.rejects(reopened.recoverAuthenticatedPublication(async p=>{
+    assert.equal(readFileSync(p.archive,"utf8"),"good");return archivePublicationIdentity(p.archive);
+  }),/冲突/);
+  assert.equal(readFileSync(x.target,"utf8"),"evil");
+  assert.equal(readFileSync(x.staged,"utf8"),"good");assert(existsSync(x.journal));
+  assert.throws(()=>reopened.find(digest),/待认证/);
+});
+
 test("catalog disk-full failure retains authenticated archive & frozen source for recovery",async t=>{
   const root=workspace(t),x=candidate(root),frozen=join(root,"owned-freeze");
   writeFileSync(frozen,"policy");
   const book=managedStudies(root,{checkpoint(phase){if(phase==="after-archive")throw Object.assign(Error("synthetic disk full"),{code:"ENOSPC"});}});
   assert.throws(()=>book.publishGpu(x.id,receipt,"fixture",x.identity),/disk full/);
-  assert(existsSync(x.journal));assert.equal(readFileSync(x.target,"utf8"),"good");
+  assert(existsSync(x.journal));assert.equal(readFileSync(x.staged,"utf8"),"good");assert(!existsSync(x.target));
   assert.equal(book.list().entries.length,0);
   assert.equal(readFileSync(frozen,"utf8"),"policy");
   const reopened=managedStudies(root);

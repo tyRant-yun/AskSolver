@@ -32,6 +32,7 @@ test("publication checks exact immutable file identity, not just same-length con
   assert.throws(()=>c.publishGpu(id,receipt,"Unchanged?",original),/变化/);
   assert.equal(c.list().entries.length,0); assert.equal(readFileSync(target,"utf8"),"ABCD");
   assert(!existsSync(join(c.home,"gpu-publish.json")));
+  assert(!existsSync(join(c.home,"publication-v2.json")));
   // An authentic newly observed writer source may register, still without
   // calling byte/EV audit. This tiny fake is not a real study byte proof.
   const current=archivePublicationIdentity(target);c.publishGpu(id,receipt,"Fixture",current);

@@ -145,7 +145,7 @@ function sameBytes(a:string,b:string,size:number){
   }finally{closeSync(left);}
 }
 
-type PublicationCheckpoint="after-journal"|"after-archive"|"after-catalog"|"after-commit-marker";
+type PublicationCheckpoint="after-journal"|"after-archive"|"after-catalog"|"after-public-link"|"after-commit-marker"|"after-source-unlink";
 type PublicationOptions={checkpoint?:(phase:PublicationCheckpoint)=>void};
 export function managedStudies(data:string,options:PublicationOptions={}) {
   const home = folder(join(data, "research")),
@@ -199,9 +199,9 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     }
   };
   const list=()=>{
-    const unfinished=pendingKey();
+    const unfinished=pendingKeys();
     return {revision,home,cap,entries:[...records.values()].map(r=>{
-      const pending=r.receipt.manifestSha256===unfinished;
+      const pending=unfinished.has(r.receipt.manifestSha256);
       return {...r,path:position(r.receipt.manifestSha256),available:status(r)&&!pending,
         ...(pending?{publicationPending:true}:{})};
     }).reverse()};
@@ -252,7 +252,12 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
   // One durable write-ahead transaction owns the same-library publication.
   // An interrupted process never promotes an archive on size or journal text
   // alone. Recovery needs a trusted host's independent archive authentication.
-  const pending=join(home,"gpu-publish.json");
+  // v0.3.8 automatically replays gpu-publish.json using rename semantics.
+  // Never give that reader a v2 link pair: it would block every later write.
+  const pending=join(home,"publication-v2.json");
+  const legacy=join(home,"gpu-publish.json");
+  const journals=()=>[pending,legacy].filter(hasEntry);
+  const stagingPath=(id:string)=>join(home,"publication-"+id+".rls");
   const journal=z.object({
     format:z.literal("asksolver-publication/2").optional(),
     id:z.string().uuid(),receipt:receiptSchema,title:name,
@@ -261,16 +266,20 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
   });
   type Journal=z.infer<typeof journal>;
   let recovering=false;
-  function readJournal():Journal{
-    if(!lstatSync(pending).isFile())fail("研究登记恢复记录无效");
-    return journal.parse(json(pending));
+  function readJournal(path:string){
+    if(!lstatSync(path).isFile())fail("研究登记恢复记录无效");
+    const raw=readFileSync(path,"utf8");
+    return {raw,row:journal.parse(JSON.parse(raw))};
   }
-  function pendingKey(){
-    if(!hasEntry(pending))return undefined;
-    try{return readJournal().receipt.manifestSha256;}
-    catch{return undefined;} // unknown journal does not arbitrarily hide unrelated studies
+  function pendingKeys(){
+    const keys=new Set<string>();
+    for(const path of journals()){
+      try{keys.add(readJournal(path).row.receipt.manifestSha256);}
+      catch{} // An unreadable journal blocks writes, not unrelated reads.
+    }
+    return keys;
   }
-  function publicationPending(key:string){return pendingKey()===key;}
+  function publicationPending(key:string){return pendingKeys().has(key);}
   function requireIdentity(row:Journal):PublicationIdentity{
     return row.identity??fail("旧研究登记缺少可信文件身份，需保留原档并人工重新校验");
   }
@@ -283,54 +292,81 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     try{fsyncSync(fd);}finally{closeSync(fd);}
     assertIdentity(path,identity);
   }
-  function pendingPublication(){
-    if(!hasEntry(pending))return undefined;
-    const row=readJournal(),identity=requireIdentity(row);
+  function publicationInfo(row:Journal){
+    const identity=requireIdentity(row);
     const temp=join(library,row.id+".rls"),target=file(row.receipt.manifestSha256);
-    const archive=row.committedIdentity?target:hasEntry(temp)?temp:target;
+    const staged=stagingPath(row.id);
+    const archive=row.committedIdentity?target:hasEntry(temp)?temp:hasEntry(staged)?staged:target;
     const expected=row.committedIdentity??identity;
     assertIdentity(archive,expected);
     if(regular(archive)!==row.receipt.archiveBytes)fail("研究档大小不符");
     return {id:row.id,archive,manifestSha256:row.receipt.manifestSha256,receipt:row.receipt,identity:expected};
   }
+  function pendingPublication(){
+    const [path]=journals();
+    return path?publicationInfo(readJournal(path).row):undefined;
+  }
   function assertCurrentJournal(row:Journal){
-    if(!isDeepStrictEqual(readJournal(),row))fail("研究档登记恢复证据已变化");
+    if(!isDeepStrictEqual(readJournal(pending).row,row))fail("研究档登记恢复证据已变化");
+  }
+  // A verified legacy transaction must also leave the old slot before
+  // creating a second archive name. Link first so interruption never loses
+  // the journal. Distinct journals belong to separate jobs across rollback.
+  function isolateJournal(path:string,raw:string){
+    if(path===legacy)linkSync(legacy,pending);
+    if(readJournal(pending).raw!==raw)fail("研究档登记恢复证据已变化");
+    if(!hasEntry(legacy)||!lstatSync(legacy).isFile())return;
+    const identity=archivePublicationIdentity(pending);
+    if(identity.ino!=="0"&&samePublicationIdentity(legacy,identity)){
+      syncDirectory(home);
+      unlinkSync(legacy);
+      syncDirectory(home);
+    }else if(path===legacy)fail("研究档登记恢复证据已变化");
   }
   function finishPublication(row:Journal){
     assertCurrentJournal(row);
     const identity=requireIdentity(row),key=row.receipt.manifestSha256;
     const temp=join(library,row.id+".rls"),target=file(key);
     const before=records.get(key);
+    const staged=stagingPath(row.id);
     const hasTemp=hasEntry(temp);
+    if(hasEntry(staged))assertIdentity(staged,identity);
+    const source=hasTemp?temp:staged;
     let registeredDuplicate=false;
+    const needsLink=!hasEntry(target);
     if(hasTemp)flushArchive(temp,identity);
     if(row.committedIdentity){
       assertIdentity(target,row.committedIdentity);
       registeredDuplicate=!!(before&&status(before));
-    }else if(hasEntry(target)){
+    }else if(!needsLink){
       // Before a crash, link may have succeeded already. A separately known
       // registered duplicate is accepted only after exact bytes match.
       const same=samePublicationIdentity(target,identity);
-      registeredDuplicate=!!(before&&status(before)&&(same||(hasTemp&&sameBytes(target,temp,row.receipt.archiveBytes))));
+      registeredDuplicate=!!(before&&status(before)&&(same||(hasEntry(source)&&sameBytes(target,source,row.receipt.archiveBytes))));
       if(!same&&!registeredDuplicate)fail("研究档已存在或冲突，请保留原档");
     }else{
-      if(!hasTemp)fail("研究档恢复失败，缺少原始档案");
-      // Atomic no-clobber publication. The hard link leaves the exact source
-      // present until catalog acknowledgement; unsupported filesystems fail
-      // closed rather than replacing a newly appeared target.
-      linkSync(temp,target);
-      syncDirectory(library);
+      // The old writer refuses an unregistered digest name, even on a
+      // same-study retry. Keep the durable second link outside its library
+      // until a catalog row exists. The source stays owned until commit.
+      if(!hasEntry(staged)){
+        if(!hasTemp)fail("研究档恢复失败，缺少原始档案");
+        linkSync(temp,staged);
+        syncDirectory(home);
+      }
+      assertIdentity(staged,identity);
     }
-    const targetIdentity=archivePublicationIdentity(target);
-    if(regular(target)!==row.receipt.archiveBytes)fail("研究档大小不符");
-    flushArchive(target,targetIdentity);
-    syncDirectory(library);
+    const archive=needsLink?staged:target;
+    const targetIdentity=needsLink?identity:archivePublicationIdentity(archive);
+    if(regular(archive)!==row.receipt.archiveBytes)fail("研究档大小不符");
+    flushArchive(archive,targetIdentity);
+    syncDirectory(dirname(archive));
     options.checkpoint?.("after-archive");
+    if(needsLink&&hasEntry(target))fail("研究档已存在或冲突，请保留原档");
     const preserveSource=registeredDuplicate&&row.receipt.publicationOrigin==="policy-import/1"&&before&&
       before.receipt.gameId===row.receipt.gameId&&before.receipt.nodes===row.receipt.nodes&&
       before.receipt.archiveBytes===row.receipt.archiveBytes&&isDeepStrictEqual(before.receipt.board,row.receipt.board);
     const entry:Entry=before
-      ? {...before,trash:false,receipt:preserveSource?before.receipt:row.receipt}
+      ? {...before,trash:recovering && before.trash===true,receipt:preserveSource?before.receipt:row.receipt}
       : {title:row.title,created:new Date().toISOString(),receipt:row.receipt};
     records.set(key,entry);
     try{
@@ -346,16 +382,29 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       throw error;
     }
     options.checkpoint?.("after-catalog");
+    if(needsLink){
+      assertCurrentJournal(row);
+      assertIdentity(staged,identity);
+      linkSync(staged,target); // never replace a file that appeared during commit
+      syncDirectory(library);
+    }
+    options.checkpoint?.("after-public-link");
     assertIdentity(target,targetIdentity);
     assertCurrentJournal(row);
     const committed=journal.parse({...row,format:"asksolver-publication/2",committedIdentity:targetIdentity});
     durableJson(pending,committed);
     options.checkpoint?.("after-commit-marker");
+    if(hasEntry(staged)){
+      assertIdentity(staged,identity);
+      unlinkSync(staged);
+      syncDirectory(home);
+    }
     if(hasEntry(temp)){
       assertIdentity(temp,identity); // only unlink our own file name/object
       unlinkSync(temp);
       syncDirectory(library);
     }
+    options.checkpoint?.("after-source-unlink");
     assertIdentity(target,targetIdentity);
     assertCurrentJournal(committed);
     unlinkSync(pending);
@@ -364,17 +413,19 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
   }
   async function recoverAuthenticatedPublication(authenticate:(p:NonNullable<ReturnType<typeof pendingPublication>>)=>Promise<PublicationIdentity>){
     if(recovering)fail("研究档登记恢复正在运行");
-    const info=pendingPublication();
-    if(!info)return;
-    const raw=readFileSync(pending,"utf8"),row=journal.parse(JSON.parse(raw));
+    const [path]=journals();
+    if(!path)return;
+    const {raw,row}=readJournal(path);
+    const info=publicationInfo(row);
     recovering=true;
     try{
       // authenticate must be a trusted host's actual full byte/semantic
       // decoder plus root identity check, never a caller-supplied HTTP proof.
       const verified=publicationIdentity.parse(await authenticate(info));
       if(JSON.stringify(verified)!==JSON.stringify(info.identity)||
-         readFileSync(pending,"utf8")!==raw)fail("研究档登记恢复证据已变化");
+         readJournal(path).raw!==raw)fail("研究档登记恢复证据已变化");
       assertIdentity(info.archive,verified);
+      isolateJournal(path,raw);
       return finishPublication(row);
     }finally{recovering=false;}
   }
@@ -382,12 +433,13 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
   // Reads remain available; no new expensive writer can start behind an
   // unresolved journal. The host must authenticate it before resuming.
   function ensureWritable(){
-    if(hasEntry(pending)||recovering)fail("研究档登记恢复失败，请保留原档与恢复记录");
+    if(journals().length||recovering)fail("研究档登记恢复失败，请保留原档与恢复记录");
   }
   function ownsPublication(id:string){
-    if(!hasEntry(pending))return false;
-    try{return readJournal().id===id;}
-    catch{return true;} // uncertain ownership: preserve, never discard
+    return journals().some(path=>{
+      try{return readJournal(path).row.id===id;}
+      catch{return true;} // uncertain ownership: preserve, never discard
+    });
   }
   /** Export copies the exact opened regular object, then authenticates those
    * exact copied bytes with the real host before exclusive publication.
