@@ -1,4 +1,5 @@
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
+import { coachTask } from "./coach-paired";
 import type { ApprovalScope } from "./coach-authorization";
 import { coachStepEvent,stepAtFocus } from "./coach-steps";
 import { coachEvidenceEvent } from "../../../contracts/research-coach";
@@ -21,7 +22,6 @@ import {
   proposal,
   type CardSelection,
   outcome,
-  taskState,
   type AgentConfig,
   type Exchange,
   type Outcome,
@@ -139,12 +139,12 @@ export async function locate(
   return shown;
 }
 export async function confirmAgent(id: string, acceptDecoded: boolean, scope: ApprovalScope) {
-  return taskState.parse(
+  return coachTask.parse(
     await control({ action: "confirm", id, acceptDecoded, scope }),
   );
 }
 export async function jobState(jobId: string) {
-  return taskState.parse(await control({ action: "status", jobId }));
+  return coachTask.parse(await control({ action: "status", jobId }));
 }
 export async function rejectAgent(id: string) {
   await control({ action: "reject", id });

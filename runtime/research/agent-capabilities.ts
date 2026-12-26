@@ -3,7 +3,7 @@ import { operations, type ResearchReply } from "../../contracts/research.ts";
 
 const capabilities = z.object({
   operations: z.string().array(),
-  lock: z.object({ policyWindow: z.string().optional() }).nullish(),
+  lock: z.object({policyWindow:z.string().optional(),paired:z.object({version:z.string()}).nullish()}).nullish(),
   solve: z
     .object({
       storage: z
@@ -25,7 +25,7 @@ export function supportedPreview(
     const q = operations[name].parse(input);
     return (
       c.operations.includes("experiment.submit") &&
-      c.lock?.policyWindow === "policy-explicit-river-window/1" &&
+      (q.paired ? c.lock?.paired?.version===q.paired.version : c.lock?.policyWindow === "policy-explicit-river-window/1") &&
       !q.referencePolicy
     );
   }

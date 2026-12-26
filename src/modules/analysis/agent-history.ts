@@ -1,3 +1,4 @@
+import { taskState } from "../../../contracts/research-agent";
 import type { Exchange, Outcome } from "../../../contracts/research-agent";
 import type { SavedTurn } from "../../../contracts/research-notebook";
 import type { Decision } from "./AgentProposal";
@@ -40,7 +41,7 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
       decision,
     }) => {
       if (!outcome) return [];
-      const task = decision?.type === "job" ? decision.task : undefined;
+      const task = decision?.type === "job" ? taskState.parse(decision.task) : undefined;
       // Keep the evidence and budget receipt. Detailed timings belong to the
       // live session and its optional diagnostic export.
       const trace = outcome.trace ? { ...outcome.trace } : undefined;

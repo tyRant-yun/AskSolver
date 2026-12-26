@@ -6,6 +6,8 @@ import {
 } from "../../src/modules/analysis/coach-authorization.ts";
 import { z } from "zod";
 import { operations, type ResearchReply } from "../../contracts/research.ts";
+import {pairedDescription,pairedJobBrief} from "./agent-paired.ts";
+import type {CoachTask} from "../../src/modules/analysis/coach-paired.ts";
 import type { Proposal, TaskState } from "../../contracts/research-agent.ts";
 
 const job = z.object({
@@ -35,8 +37,13 @@ type Submit = (
   op: "job.get" | "job.cancel" | "solve.submit" | "experiment.submit",
   input: unknown,
 ) => Promise<ResearchReply>;
-function state(reply: ResearchReply, expectedJobId?: string): TaskState {
+function state(reply: ResearchReply, expectedJobId?: string): CoachTask {
   if (!reply.ok) throw Error(reply.message);
+  const paired=pairedJobBrief(reply.data);
+  if(paired){
+    if(expectedJobId && paired.jobId!==expectedJobId)throw Error("作业回执编号不符，请重新读取作业。");
+    return {jobId:paired.jobId,status:"succeeded",detail:"配对实验已完成",paired};
+  }
   const j = job.parse(reply.data);
   if (expectedJobId !== undefined && j.jobId !== expectedJobId)
     throw Error("作业回执编号不符，请重新读取作业。");
@@ -137,7 +144,7 @@ export function approvals(submit: Submit, now = Date.now) {
     return save(
       {
         kind: "lock",
-        description:
+        description:q.paired ? pairedDescription(raw,q) :
           q.studyId.slice(0, 10) +
           " · 根 " +
           JSON.stringify(q.root) +

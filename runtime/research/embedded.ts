@@ -42,6 +42,7 @@ import {
 import { resolveLine } from "./agent-line.ts";
 import { isDeepStrictEqual } from "node:util";
 import { approvalScope, type ApprovalScope } from "../../src/modules/analysis/coach-authorization.ts";
+import { pairedJobBrief } from "./agent-paired.ts";
 import { supportedPreview } from "./agent-capabilities.ts";
 import { secretText } from "./turn-recovery.ts";
 import { approvals } from "./agent-approval.ts";
@@ -448,6 +449,10 @@ export function embeddedAgent(
           )
             return invalid();
         }
+        if(name==="job.get"){
+          const paired=pairedJobBrief(result.data);
+          if(paired)return {ok:true,data:{status:"succeeded",jobId:paired.jobId,result:paired}};
+        }
         if(name==="solve.preview"||name==="constraint.preview"){
           const returned=z.object({plan:z.unknown()}).parse(result.data);
           if(!isDeepStrictEqual(operations[name].parse(input),returned.plan))return invalid();
@@ -754,6 +759,18 @@ export function embeddedAgent(
         }
         const caps=await checkedCall("capabilities.get",{});
         if(!supportedPreview(caps,name,input))return failure("当前未开放该项计算，请保留只读证据。");
+        if(name==="constraint.preview"){
+          const {studyId,path,paired}=operations[name].parse(input);
+          if(paired){
+            const target=await checkedCall("node.inspect",{studyId,path});
+            if(!target.ok)return target;
+            const verified=z.object({actor:z.literal(paired.actor),actions:z.string().array(),lockReference:z.object({
+              paired:z.literal(paired.version),sourcePolicySha256:z.literal(paired.policySha256)
+            })}).safeParse(target.data);
+            if(!verified.success||!isDeepStrictEqual(verified.data.actions,paired.actions))
+              return failure("原档未开放配对实验或行动菜单已变化，请重新核对。");
+          }
+        }
       }
       if (name === "job.cancel") {
         try {
