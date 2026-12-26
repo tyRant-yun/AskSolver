@@ -84,6 +84,17 @@ export function notebooks(directory: string) {
           ),
         ),
       );
+      // The shipped 0.3.8 reader validates every v1 budget strictly. Even
+      // providerStops: [] would make every chat in this scope unreadable.
+      // Project only the detached disk copy, before hashing. Keep coverage,
+      // providerFinishes, sources and the live turn's full diagnostics.
+      for (const chat of body.chats) {
+        for (const { trace } of chat.turns) {
+          if (!trace?.budget) continue;
+          delete trace.budget.providerStops;
+          delete trace.budget.missingEvidence;
+        }
+      }
       const encoded = JSON.stringify({ version: 1, body, digest: hash(body) });
       if (Buffer.byteLength(encoded) > cap)
         return fail("本机会话已达 12 MiB，请清理不再需要的会话。");
