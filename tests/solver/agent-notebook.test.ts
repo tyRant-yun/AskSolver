@@ -60,8 +60,8 @@ test("saved chat survives restart, isolated by endpoint and CAS, corrupt data is
   assert(!writer({ scope, data: { ...data, revision: 1 } }).ok);
   assert.equal(readFileSync(file, "utf8"), raw);
 });
-test("v1 disk budgets preserve partial status and omit only post-0.3.8 diagnostics", (t) => {
-  const root = mkdtempSync(join(tmpdir(), "coach-rollback-"));
+test("reopened turns keep partial coverage and stop reasons out of model history", (t) => {
+  const root = mkdtempSync(join(tmpdir(), "coach-budget-"));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const scope = "http://127.0.0.1:3100/chat/completions";
   const budget = turnBudget({ provider: "compatible", endpoint: scope, model: "local", key: "" }, "EQ?");
@@ -72,17 +72,18 @@ test("v1 disk budgets preserve partial status and omit only post-0.3.8 diagnosti
   const turn = { question: "EQ?", answer: "Unavailable", steps: [], source: "local", snapshot: "", context: "", trace };
   const data = {
     revision: 0, useMemory: false, memory: "",
-    chats: [{ id: randomUUID(), updated: 1, title: "Public", turns: [turn] }],
+    chats: [{ id: randomUUID(), updated: 1, title: "Public", turns: savedTurns([restore(turn, 1)]) }],
   };
   assert(notebooks(root)({ scope, data }).ok);
   const read = notebooks(root)({ scope });
   assert("data" in read);
-  const saved = read.data.chats[0].turns[0].trace;
-  const { providerStops, missingEvidence, ...compatible } = trace.budget;
-  assert.deepEqual(providerStops, ["content_filter"]);
-  assert.deepEqual(missingEvidence, ["NUMERIC_UNAVAILABLE"]);
-  assert.deepEqual(saved, { ...trace, budget: compatible });
+  const reopened = restore(read.data.chats[0].turns[0], 2);
+  const saved = reopened.outcome?.trace;
+  assert.deepEqual(saved, trace);
   assert.equal(saved?.budget?.status, "partial");
+  assert.deepEqual(saved?.budget?.providerStops, ["content_filter"]);
+  assert.deepEqual(saved?.budget?.missingEvidence, ["NUMERIC_UNAVAILABLE"]);
+  assert.doesNotMatch(JSON.stringify(history([reopened])), /content_filter|NUMERIC_UNAVAILABLE/);
 });
 
 test("eight recent exchanges plus bounded summary; never restore approvals", () => {

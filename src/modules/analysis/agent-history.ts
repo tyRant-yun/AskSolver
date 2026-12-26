@@ -41,8 +41,8 @@ export function savedTurns(turns: Turn[]): SavedTurn[] {
     }) => {
       if (!outcome) return [];
       const task = decision?.type === "job" ? decision.task : undefined;
-      // Notebook v1 is also read by the shipped rollback version. Diagnostics
-      // are explicitly exported, never added to that persisted strict schema.
+      // Keep the evidence and budget receipt. Detailed timings belong to the
+      // live session and its optional diagnostic export.
       const trace = outcome.trace ? { ...outcome.trace } : undefined;
       if (trace) delete trace.latency;
       return [
