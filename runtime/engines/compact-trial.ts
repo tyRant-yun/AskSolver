@@ -10,9 +10,7 @@ import {
   rmSync,
   renameSync,
   lstatSync,
-  createWriteStream,
 } from "node:fs";
-import { pipeline } from "node:stream/promises";
 import { createInterface } from "node:readline";
 import { join, basename } from "node:path";
 import { availableParallelism } from "node:os";
@@ -36,6 +34,7 @@ import {
   folder,
   regular,
   managedLibraryBytes,
+  receiveStudyUpload,
   archivePublicationIdentity,
   json,
   cap,
@@ -406,14 +405,12 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         )
           fail("导入文件大小或研究库配额超限");
         update({ ...state, stage: "importing" });
-        await pipeline(upload, createWriteStream(temp, { flags: "wx" }));
-        if (regular(temp) !== size) fail("导入文件不完整");
-        uploadIdentity=archivePublicationIdentity(temp);
+        uploadIdentity = await receiveStudyUpload(temp, upload, size);
+        update({ ...state, stage: "verifying" });
       }
       let result: Event;
       if (upload && req.digest && isLazyPolicyArchive(temp, req.digest)) {
         if (!policyHost) fail("POLICY_ARCHIVE_NOT_ENABLED");
-        update({ ...state, stage: "verifying" });
         const imported=await authenticatePolicyImport(policyHost!,temp,req.digest);
         if(!uploadIdentity||JSON.stringify(uploadIdentity)!==JSON.stringify(imported.identity))fail("POLICY_PUBLICATION_BINDING");
         importedTransfer=imported;
@@ -621,8 +618,13 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
         },
         req,
       );
-      if (result.stage === "failed")
+      if (result.stage === "failed") {
+        if (result.failedPhase === "importing")
+          fail("导入文件未完整写入，请检查可用空间后重试");
+        if (result.message === "导入文件大小或研究库配额超限") fail(result.message);
+        if (result.message === "POLICY_IMPORT_REQUIRED") fail("请选择策略档及其配套回执");
         fail("导入失败，请检查配套回执及档案完整性");
+      }
       return list();
     }
     req.setEncoding("utf8");

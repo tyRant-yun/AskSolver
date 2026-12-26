@@ -1,3 +1,4 @@
+import { open } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
 import {
   mkdirSync,
@@ -101,6 +102,26 @@ function handleIdentity(fd:number){return regularIdentity(fstatSync(fd,{bigint:t
 function samePublicationIdentity(path:string,expected:PublicationIdentity){
   return JSON.stringify(archivePublicationIdentity(path))===JSON.stringify(expected);
 }
+/** Receive into an exclusively owned file. Before the upload completes there
+ * is no publication journal, so the still-open handle is our ownership proof. */
+export async function receiveStudyUpload(path: string, input: AsyncIterable<Uint8Array>, size: number) {
+  const file = await open(path, "wx");
+  try {
+    await file.writeFile(input);
+    const identity = handleIdentity(file.fd);
+    if (Number(identity.size) !== size) throw Error("导入文件不完整");
+    if (!samePublicationIdentity(path, identity)) throw Error("导入文件已变化");
+    return identity;
+  } catch (error) {
+    try {
+      if (samePublicationIdentity(path, handleIdentity(file.fd))) unlinkSync(path);
+    } catch { /* Preserve an unknown or replaced path and the original error. */ }
+    throw error;
+  } finally {
+    await file.close();
+  }
+}
+
 // Retained CPU sources count against the library quota.
 export function managedLibraryBytes(library:string){
   function frozen(path:string,depth:number):number{
