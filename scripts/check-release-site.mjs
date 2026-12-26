@@ -29,12 +29,16 @@ assert.equal(packagedInstallGuide(sourceGuide, sourceVersion), sourceGuide,
 const publicGuide = packagedInstallGuide(sourceGuide, release.tag.slice(1));
 const dir = repo + "/releases/download/" + release.tag + "/";
 const exe = dir + release.file;
-const offline = dir + release.offline.file;
+const offline = release.offline && dir + release.offline.file;
+assert.equal(Boolean(offline), /^v0\.[0-3]\./.test(release.tag), "Unexpected installer channel");
 assert.equal(release.file, "AskSolver-" + release.tag.slice(1) + "-win-x64.exe");
-assert.equal(release.offline.file, release.file.replace(".exe", "-offline.exe"));
-assert.match(release.offline.sha256, /^[a-f0-9]{64}$/);
-assert.notEqual(release.offline.sha256, release.sha256);
-assert(release.offline.bytes > release.bytes);
+if (offline) {
+  assert.equal(release.offline.file, release.file.replace(".exe", "-offline.exe"));
+  assert.match(release.offline.sha256, /^[a-f0-9]{64}$/);
+  assert.notEqual(release.offline.sha256, release.sha256);
+  assert(release.offline.bytes > release.bytes);
+}
+const runtimeChecks = offline ? [offline, "WebView2", release.offline.sha256] : ["CEF"];
 assert.equal(typeof release.manualInstall, "boolean");
 assert(Number.isSafeInteger(release.bytes) && release.bytes > 0);
 const notes = repo + "/releases/tag/" + release.tag;
@@ -193,7 +197,7 @@ for (const language of ["", "en/"]) {
       assert.equal(data[0]["@type"], "BreadcrumbList");
       assert.equal(data[0].itemListElement.at(-1).item, loc);
       if (slug === "windows/")
-        for (const target of [exe, offline, "WebView2", release.sha256, release.offline.sha256, dir + "SHA256.txt"])
+        for (const target of [exe, ...runtimeChecks, release.sha256, dir + "SHA256.txt"])
           assert(page.includes(target));
     } else {
       assert.equal(data.length, 1);
@@ -279,9 +283,7 @@ for (const language of ["", "en/"]) {
     'href="performance/"',
     dir + "SHA256.txt",
     release.sha256,
-    offline,
-    release.offline.sha256,
-    "WebView2",
+    ...runtimeChecks,
     'href="quick-start/"',
     'href="windows/"',
     repo + "/issues/new?template=bug.yml",
@@ -314,7 +316,7 @@ assert.equal(descriptions.size, 2 * (1 + slugs.length));
 for (const a of showcase.actions)
   assert.equal(Number(a.call) + Number(a.fold), 100);
 assert(read("robots.txt").includes(base + "sitemap.xml"));
-for (const target of [exe, offline, "WebView2"])
+for (const target of [exe, ...(offline ? [offline, "WebView2"] : ["DesktopV1", "CEF"])])
   assert(read("windows-installation.md").includes(target));
 for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
   const doc = readFileSync(path, "utf8");
@@ -323,7 +325,7 @@ for (const path of ["README.md", "README.en.md", "docs/site-release.md"]) {
     path,
   );
   if (path.startsWith("README")) {
-    for (const link of [exe, offline, dir + skillFile, agentGuide, dir + "SHA256.txt", notes])
+    for (const link of [exe, offline, dir + skillFile, agentGuide, dir + "SHA256.txt", notes].filter(Boolean))
       assert(doc.includes(link), path + " missing " + link);
   } else {
     for (const n of [2, 3, 4])

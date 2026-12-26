@@ -7,6 +7,23 @@ export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/
 const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 
+function desktopSetup(t) {
+  return [
+    [t("核对文件再启动", "Verify the download"),
+      ...(r.manualInstall ? [t("从旧版升级请手动下载 EXE。新版工作区独立，不提供跨通道增量更新。",
+        "To switch from the old channel, download the EXE manually. The new workspace is separate and cross-channel delta updates are unavailable.")] : []),
+      t("安装包自带 CEF。将下方哈希与发布页 SHA256.txt 中同名条目比对。EXE 未附 Windows 发布者签名，遇到疑问请停止并保留系统防护。",
+        "The EXE includes CEF. Verify its hash against the matching entry in SHA256.txt. There is no Windows publisher signature. Stop if unsure and keep Windows protections enabled."),
+      `<code>Get-FileHash .\\${r.file} -Algorithm SHA256</code>`],
+    [t("安装和重开", "Install and reopen"),
+      t("双击安装包。之后从 %LOCALAPPDATA%\\AskSolver\\DesktopV1\\AskSolver.exe 打开。研究保存在同目录的 data 中，旧工作区保留，数据不会自动迁移。",
+        "Run the installer. Reopen %LOCALAPPDATA%\\AskSolver\\DesktopV1\\AskSolver.exe. Studies stay in the adjacent data folder. Older workspaces remain separate without automatic migration.")],
+    [t("更新与恢复", "Updates and recovery"),
+      t("本地研究和 CPU 求解可离线使用。确认下载后，下次启动会验证更新。若有可用旧版本，可以安排回退。请保留 data。",
+        "Local studies and CPU solves work offline. After you approve a download, the next launch verifies the update. Schedule rollback if a previous version is available. Keep the data folder.")],
+  ];
+}
+
 export function guide(slug, en) {
   const t = (zh, us) => (en ? us : zh);
   const known = slug === "known-issues/";
@@ -46,7 +63,7 @@ export function guide(slug, en) {
         "用 AA、QQ 对 KK 练习单挑河牌求解。设置带权范围和半池下注，读取组合频率和行动 EV，再用完整案例比较三种下注尺度。",
         "Solve AA and QQ against KK on the river. Enter weighted ranges, build a half-pot bet, read action EV and compare three bet sizes in a second example.",
       );
-  const steps = perf ? perf.steps : setup
+  const steps = perf ? perf.steps : setup && !r.offline ? desktopSetup(t) : setup
     ? [
         [
           t("核对文件再启动", "Verify the download"),
@@ -193,11 +210,11 @@ ${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type=
     setup
       ? `<h2>AskSolver ${r.tag}</h2>
 <p>${r.platform} · ${(r.bytes / 1e6).toFixed(2)} MB</p>
-<a class="primary" href="${dir}${r.file}">${t("下载标准版", "Standard EXE")} ↓</a>
+<a class="primary" href="${dir}${r.file}">${r.offline ? t("下载标准版", "Standard EXE") : t("下载 EXE", "Download EXE")} ↓</a>
 <p>SHA-256</p><code>${r.sha256}</code>
-<p>${link(dir + r.offline.file, t("完整离线版", "Offline EXE") + " · " + (r.offline.bytes / 1e6).toFixed(2) + " MB")}</p>
+${r.offline ? `<p>${link(dir + r.offline.file, t("完整离线版", "Offline EXE") + " · " + (r.offline.bytes / 1e6).toFixed(2) + " MB")}</p>
 <p>SHA-256</p><code>${r.offline.sha256}</code>
-${agentSetup(t)}
+` : ""}${agentSetup(t)}
 ${link(dir + "SHA256.txt", "SHA256.txt")}　${link(repo + "/releases/tag/" + r.tag, t("发布说明", "Release notes"))}`
       : `<h2>${t("河牌设置", "River setup")}</h2>
 <div class="board"><span class="c">2♣</span><span class="d">3♦</span><span class="h">7♥</span><span class="s">9♠</span><span class="c">J♣</span></div>
