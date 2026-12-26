@@ -1,4 +1,4 @@
-# 证据覆盖与缺口（首轮）
+# 证据覆盖与缺口
 
 先在既有结构查，不把每个旧提交都抄成事故。当前可查事实按领域列示；未查到公开或独立证据的内容不是修复承诺。
 
@@ -12,6 +12,18 @@
 | Core — 算法与速度/内存/精度 | [PR 决策规范](https://github.com/tyRant-yun/AskSolver-Core/blob/a121a3870497edadcb0fb5a92d520e75e0ddff5e/.github/pull_request_template.md)、[工程复盘](https://github.com/tyRant-yun/AskSolver-Core/blob/a121a3870497edadcb0fb5a92d520e75e0ddff5e/benchmarks/ENGINEERING-LESSONS.zh-CN.md)、[基线](https://github.com/tyRant-yun/AskSolver-Core/blob/a121a3870497edadcb0fb5a92d520e75e0ddff5e/benchmarks/BASELINES.md) | 保留现有实验与图；后续只有确认触发与受影响契约才加事故，局部加速不能外推 |
 | Bot — 策略数据、独立验收及接入 | [AGENTS](https://github.com/tyRant-yun/AskSolver-Bot/blob/aa5f908da810a3f52d7c60ed773a7be8b246fd06/AGENTS.md)、[历史基线](https://github.com/tyRant-yun/AskSolver-Bot/blob/aa5f908da810a3f52d7c60ed773a7be8b246fd06/docs/archive/2026-11-27/BASELINE-ACCEPTANCE-2026-11-27.md)、[架构决策](https://github.com/tyRant-yun/AskSolver-Bot/blob/aa5f908da810a3f52d7c60ed773a7be8b246fd06/docs/archive/2026-11-27/evidence/v222-architect-decision.md) | 现有资料已包括历史验收与决策，本轮未独立核实新 Bot 事故，不虚构；以后回链中央索引，无需复制整个目录 |
 | 历史原型与任务交接 | [原型](../prototypes/)、[任务索引](../task-packs/README.md)、[历史归档](../archive/README.md) | 明确存档只作追溯；不把原型埋入长期事故表，待有实际回归再编号 |
+
+## 2026-12-26 增补
+
+本表按用户入口更新首轮清单。已有事故只追加证据或互链，按分支说明独立试验。文中短提交用于定位本地候选，公开合入和实际发行分别查 Git 与发布回执。
+
+| 仓和入口 | 本次记录与证据边界 | 尚待核实 |
+| --- | --- | --- |
+| Product 恢复、安装和磁盘完整性 | [PM-013](2026-12-26-policy-recovery-symlink.md)、[PM-014](2026-12-26-candidate-evidence-identity.md)、[PM-015](2026-12-26-windows-policy-journal.md) 继续保留。集成树 [PM-016](README.md#事故索引) 单列教学档漏件、长路径和系统相对缓存。[PM-021](2026-12-26-desktop-lifecycle.md) 补关窗、回退后修复、打包和 CEF 操作。[PM-024](2026-12-26-compact-path-encoding.md) 单列输入编码。 | 长安装根、深操作后整树比对、正式签名安装、语言默认与系统交接分别取证。 |
+| Product 发行与网站 | [PM-017](2026-12-26-policy-worker-and-controls.md) 分开 Core、新命令、正式包、控件与审查缺口。[PM-018](2026-12-26-withdrawal-and-channel.md) 记录 #155、#157、#158 的程序、官网和撤回时点。 | 官网撤回有线上回读，修复版仍须独立发布验收。 |
+| Product / Core 策略和估值 | [PM-019](2026-12-26-ev-progress-and-equity.md) 分开真实 CPU 小档、合成宽档、双席曲线和后台拒绝。[PM-020](2026-12-26-reach-matrix.md) 核对加权到达率。 | 用户实例的具体限制未知。Core 候选的分组成本、数值与产品固定依赖独立核对。 |
+| Product 教练、范围与练习 | [PM-022](2026-12-26-coach-context.md) 补 PM-008 的切档、停止、旧值和授权证据。[PM-023](2026-12-26-range-and-practice.md) 记录顺序依赖、单位、备份和复盘。 | 区分离线回放、受控原型、实用入口和真实模型，未外发用户问题。 |
+| Core、Bot 及工程试验 | [同日实测记录](2026-12-26-integration-notes.md) 归纳跨档投影、预算、调度、参考频率和固定延续与重求的区别。遗漏 Bot 启动元数据属于产品组装问题，见 PM-021。 | 未据此更换 Core、Bot 依赖或推断 Bot 强度。 |
 
 ## 仍要继续探索，而不是已经决定的方案
 
