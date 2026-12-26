@@ -1,7 +1,6 @@
 // Only attach to this child's brand-new disposable browser profile.
 import {createRequire} from "node:module";
 import {spawn, execFileSync, spawnSync} from "node:child_process";
-import {existsSync} from "node:fs";
 import {readFile, stat} from "node:fs/promises";
 import {createInterface} from "node:readline";
 import {request} from "node:http";
@@ -11,10 +10,12 @@ import {randomUUID} from "node:crypto";
 import {setTimeout as wait} from "node:timers/promises";
 import assert from "node:assert/strict";
 
+import {existsSync} from "node:fs";
 const [dir,modules,mode,samples]=process.argv.slice(2);
 assert.equal(existsSync(resolve(dir,"policy-build.json")),Boolean(samples),"Pass W1 samples only for a Policy build");
 const policy=samples?await import("./check-policy.mjs"):null;
-const exe=resolve(dir,"AskSolver-Go.exe");
+const native=mode==="native";
+const exe=resolve(dir,native?"AskSolver.exe":"AskSolver-Go.exe");
 const {chromium}=createRequire(resolve(modules,"../package.json"))("playwright");
 const id=randomUUID();
 const studyName="Go 首开 "+id.slice(0,8);
@@ -45,17 +46,19 @@ function directPipe(pipe,host){
 }
 async function run(previous,visible){
  const start=performance.now();
- const child=spawn(exe,["-probe",...(visible?["-window"]:[])],{cwd:resolve(dir),stdio:["ignore","pipe","inherit"],windowsHide:true});
+ let owner;
+ const child=spawn(exe,["-probe",...(visible&&!native?["-window"]:[])],{cwd:resolve(dir),stdio:["ignore","pipe","inherit"],windowsHide:true});
  const exit=once(child,"exit");
  const lines=createInterface({input:child.stdout});
  let browser;
- const result={mode:visible?"app-window":"headless"};
+ const result={mode:native?"win32-cef":visible?"app-window":"headless"};
  try{
   const ready=await Promise.race([once(lines,"line").then(([s])=>JSON.parse(s)),exit.then(()=>{throw Error("early exit")})]);
   result.hostMs=elapsed(start);
   const {host,devtools,pipe}=ready;
+  owner=ready.browser;
   const base="http://"+host;
-  const port=await until(async()=>{try{return Number((await readFile(devtools,"utf8")).split("\n")[0])}catch{}});
+  const port=await until(async()=>{if(child.exitCode!==null)throw Error("window closed before inspection");try{return Number((await readFile(devtools,"utf8")).split("\n")[0])}catch{}});
   browser=await chromium.connectOverCDP("http://127.0.0.1:"+port);
   const page=await until(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith(base+"/play")));
   page.setDefaultTimeout(10000);
@@ -72,6 +75,14 @@ async function run(previous,visible){
   await page.goto(base+"/solver/real?new=1",{waitUntil:"domcontentloaded"});
   await page.getByLabel(/作品名称|Study name|研究名称/i).first().waitFor();
   result.editorMs=elapsed(start);
+  if(native){
+   result.build=await page.evaluate(async()=> (await fetch("/build.json")).json());
+   assert.equal(result.build.uiTree,execFileSync("git",["rev-parse","HEAD:src"],{encoding:"utf8"}).trim());
+   assert.equal(result.build.dirty,false);
+   await page.evaluate(()=>{window.open("about:blank");});
+   await wait(250);
+   assert.equal(browser.contexts().flatMap(c=>c.pages()).length,1);
+  }
   const check=policy?await policy.policyCheck(page,dir,resolve(samples),previous):await page.evaluate(async ({name,previous})=>{
     async function send(path,body){
      const s=await (await fetch("/api/analysis/session")).json();
@@ -102,10 +113,30 @@ async function run(previous,visible){
   assert.ok(check.id);
   if(previous)assert.equal(previous,check.id);
   result.study=check;
+  if(policy&&!previous)result.interrupted=await policy.partial(page,dir,resolve(samples));
   result.tree=tree(child.pid);
+  if(native){
+    // A GUI parent may cause Windows to attach a hidden console to the Node service.
+    const allowedParents=new Set([ready.node]);
+    if(policy){
+      for(const p of result.tree.filter(p=>p.Name.toLowerCase()==="python.exe")){
+        assert.equal(p.ParentProcessId,ready.node);
+        const path=ps(`(Get-Process -Id ${p.ProcessId}).Path`);
+        assert.equal(path.toLowerCase(),resolve(dir,"compact/python/python.exe").toLowerCase());
+        allowedParents.add(p.ProcessId);
+      }
+    }
+    assert.ok(result.tree.every(p=>(policy && p.Name.toLowerCase()==="python.exe") ||/^(AskSolver(Window)?|node)\.exe$/i.test(p.Name) ||
+      (p.Name.toLowerCase()==="conhost.exe" && allowedParents.has(p.ParentProcessId))),JSON.stringify(result.tree));
+    assert.ok(result.tree.filter(p=>p.Name==="AskSolverWindow.exe").length>=2);
+    result.cef=JSON.parse(ps(`
+     $window=Get-Process -Id ${ready.browser}
+     $modules=$window.Modules | ForEach-Object ModuleName
+     [pscustomobject]@{libcef='libcef.dll' -in $modules;app='AskSolverWindow.dll' -in $modules;webview=@($modules | Where-Object {$_ -match 'WebView2'}).Count;hwnd=$window.MainWindowHandle -ne 0} | ConvertTo-Json -Compress`));
+    assert.deepEqual(result.cef,{libcef:true,app:true,webview:0,hwnd:true});
+  }
   assert.ok(result.tree.some(p=>p.ProcessId===ready.node));
   assert.ok(result.tree.some(p=>p.ProcessId===ready.browser && p.ParentProcessId===child.pid));
-  if(policy&&!previous)result.interrupted=await policy.partial(page,dir,resolve(samples));
   const closeStart=performance.now();
   if(visible){
     const sent=ps(`$app=Get-Process -Id ${ready.browser};if($app.MainWindowHandle -ne 0 -and $app.MainWindowTitle -match 'AskSolver'){$app.CloseMainWindow()}`);
@@ -129,12 +160,17 @@ async function run(previous,visible){
   if(child.exitCode===null && browser?.isConnected()){
     await browser.newBrowserCDPSession().then(s=>s.send("Browser.close")).catch(()=>{});
   }
+  if(child.exitCode===null && native && Number.isInteger(owner)){
+   ps(`Get-Process -Id ${owner} -ErrorAction Ignore | Where-Object { $_.MainWindowHandle -ne 0 -and $_.Path -eq '${resolve(dir,"window/AskSolverWindow.exe").replaceAll("'","''")}' } | ForEach-Object { $_.CloseMainWindow() }`);
+  }
   if(child.exitCode===null)await until(()=>child.exitCode!==null,30000);
   lines.close();
  }
 }
-const missing=spawnSync(exe,["-browser=missing"],{encoding:"utf8",windowsHide:true});
-assert.equal(missing.status,1);assert.match(missing.stderr,/Chrome.*Edge/);
-console.log("missing-browser branch rejected before launch");
-const saved=await run(undefined,false);
-await run(saved,mode==="window");
+if(!native){
+  const missing=spawnSync(exe,["-browser=missing"],{encoding:"utf8",windowsHide:true});
+  assert.equal(missing.status,1);assert.match(missing.stderr,/Chrome.*Edge/);
+  console.log("missing-browser branch rejected before launch");
+}
+const saved=await run(undefined,native);
+await run(saved,native||mode==="window");

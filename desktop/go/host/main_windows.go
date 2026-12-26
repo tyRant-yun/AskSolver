@@ -11,7 +11,6 @@ import (
 	"net"
 	"net/http"
 	"os"
-	"os/exec"
 	"os/signal"
 	"path/filepath"
 	"syscall"
@@ -44,28 +43,6 @@ func containTree() error {
 		return err
 	}
 	return nil
-}
-
-func findBrowser(name string) (string, error) {
-	for _, vendor := range []string{"chrome", "edge"} {
-		if name != "auto" && name != vendor {
-			continue
-		}
-		for _, base := range []string{"ProgramFiles", "ProgramFiles(x86)"} {
-			dir := os.Getenv(base)
-			if !filepath.IsAbs(dir) {
-				continue
-			}
-			path := filepath.Join(dir, "Google", "Chrome", "Application", "chrome.exe")
-			if vendor == "edge" {
-				path = filepath.Join(dir, "Microsoft", "Edge", "Application", "msedge.exe")
-			}
-			if st, err := os.Stat(path); err == nil && !st.IsDir() {
-				return path, nil
-			}
-		}
-	}
-	return "", errors.New("找不到所选浏览器。请使用已安装的桌面版 Chrome 或 Edge，或切换 -browser 选项。未启动服务，也未更改工作区。")
 }
 
 func workspace(root string) (func(), error) {
@@ -110,23 +87,22 @@ func removeProfile(profile string) {
 		}
 		time.Sleep(75 * time.Millisecond)
 	}
-	fmt.Fprintln(os.Stderr, "临时浏览器目录尚未完全释放。研究工作区已保留。")
+	fmt.Fprintln(os.Stderr, "临时窗口目录尚未完全释放。研究工作区已保留。")
 }
 
+var probe = flag.Bool("probe", false, "isolated development check only; enables a DevTools port")
+
 func run() (result error) {
-	browser := flag.String("browser", "auto", "auto, chrome or edge")
-	probe := flag.Bool("probe", false, "isolated headless check only; enables a DevTools port")
-	window := flag.Bool("window", false, "use an isolated native app window during -probe")
 	flag.Parse()
-	executable, err := findBrowser(*browser)
-	if err != nil {
-		return err
-	}
 	self, err := os.Executable()
 	if err != nil {
 		return err
 	}
 	root := filepath.Dir(self)
+	executable, err := selectShell(root)
+	if err != nil {
+		return err
+	}
 	if err = containTree(); err != nil {
 		return errors.New("无法隔离应用进程，请检查系统策略。")
 	}
@@ -170,17 +146,9 @@ func run() (result error) {
 		// Disconnect streams. Node owns already-dispatched operations and waits for them on EOF.
 		server.Close()
 	}()
-	args := []string{"--user-data-dir=" + profile, "--no-first-run", "--no-default-browser-check", "--disable-background-mode", "--disable-extensions", "--disable-background-networking", "--disable-component-update", "--disable-sync", "--no-proxy-server", "--disable-gpu", "--host-resolver-rules=MAP * ~NOTFOUND, EXCLUDE 127.0.0.1"}
-	if *probe {
-		if !*window {
-			args = append(args, "--headless=new")
-		}
-		args = append(args, "--remote-debugging-port=0")
-	}
-	args = append(args, "--app=http://"+host+"/play#"+app.ticket)
-	cmd := exec.CommandContext(life, executable, args...)
-	if err = cmd.Start(); err != nil {
-		return errors.New("浏览器应用窗口启动失败，请切换 Chrome 或 Edge。")
+	cmd, err := startShell(life, executable, profile, host, app.ticket)
+	if err != nil {
+		return err
 	}
 	exit := make(chan struct{})
 	var browserErr error
@@ -194,9 +162,9 @@ func run() (result error) {
 	select {
 	case <-app.ready:
 	case <-time.After(25 * time.Second):
-		return errors.New("浏览器未接入，请检查应用窗口策略或切换浏览器。")
+		return errors.New("窗口未接入，请检查组件或系统策略。")
 	case <-exit:
-		return errors.New("浏览器在连接前退出。")
+		return errors.New("窗口在连接前退出。")
 	case <-ctx.Done():
 		return nil
 	case <-backend.stopped:
@@ -226,7 +194,7 @@ func main() {
 		if _, ok := err.(*os.PathError); ok {
 			err = errors.New("无法访问开发包，请检查文件是否齐全、目录是否允许写入。")
 		}
-		fmt.Fprintln(os.Stderr, err)
+		reportError(err)
 		os.Exit(1)
 	}
 }
