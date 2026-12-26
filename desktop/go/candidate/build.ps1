@@ -1,0 +1,73 @@
+#requires -Version 7.4
+[CmdletBinding()]
+param(
+  [Parameter(Mandatory)][string]$Commit,
+  [Parameter(Mandatory)][string]$Output,
+  [Parameter(Mandatory)][string]$Node,
+  [Parameter(Mandatory)][string]$Go,
+  [Parameter(Mandatory)][string]$Cmake,
+  [Parameter(Mandatory)][string]$CefRoot,
+  [Parameter(Mandatory)][string]$Cache,
+  [Parameter(Mandatory)][string]$EngineSeed,
+  [Parameter(Mandatory,ParameterSetName='Test')][switch]$TemporarySigning,
+  [Parameter(Mandatory,ParameterSetName='Release')][string]$UpdatePublicKey
+)
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$root = (Resolve-Path "$PSScriptRoot/../../..").Path
+Set-Location $root
+function Assert-Checkout {
+  if ($Commit -cnotmatch '^[a-f0-9]{40}$' -or (git rev-parse HEAD) -cne $Commit -or (git status --porcelain)) {
+    throw 'Use a clean checkout of the specified revision'
+  }
+}
+Assert-Checkout
+foreach ($path in $Output,$Cache,$Node,$Go,$Cmake,$CefRoot,$EngineSeed) {
+  if (![IO.Path]::IsPathFullyQualified($path)) { throw "Use an absolute path: $path" }
+}
+$Output = [IO.Path]::GetFullPath($Output)
+if (!$IsWindows -or (Test-Path -LiteralPath $Output)) { throw 'Use a fresh output on Windows' }
+if ((Get-FileHash -LiteralPath $Node).Hash -ne '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e') {
+  throw 'Expected the reviewed Windows x64 Node 24.24.0'
+}
+foreach ($key in 'NODE_OPTIONS','NODE_PATH','GOFLAGS','ESBUILD_BINARY_PATH','PYTHONPATH','PYTHONHOME') {
+  [Environment]::SetEnvironmentVariable($key,$null)
+}
+Get-ChildItem Env:VITE_* | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name,$null) }
+$env:NODE_ENV='production'
+$env:GOENV='off'
+$env:GOTOOLCHAIN='local'
+$env:GOPROXY='off'
+$env:CGO_ENABLED='0'
+$env:GOOS='windows'
+$env:GOARCH='amd64'
+$env:GOCACHE=Join-Path $Cache 'go'
+$env:GOPATH=Join-Path $Cache 'gopath'
+$env:GOWORK=(Resolve-Path desktop/go/go.work).Path
+$modules=(Resolve-Path node_modules).Path
+$pin='8ed5a382765cf0b5f079c3c632864691174175dd0734bf98b360218e4f2918e3'
+$payload=Join-Path $Output 'payload'
+New-Item -ItemType Directory -Path $Output | Out-Null
+& $Go version
+& $Node --import tsx scripts/verify-notices.ts --local
+if (!$TemporarySigning) {
+  # Operator-only gate. A release requires live fresh notices and a reviewed, separate public pin.
+  $UpdatePublicKey=(Resolve-Path -LiteralPath $UpdatePublicKey).Path
+  & $Node --import tsx scripts/verify-notice-pins.ts $UpdatePublicKey
+}
+& "$PSScriptRoot/../host/native/build.ps1" -WindowOnly -CefRoot $CefRoot -Cmake $Cmake -Build $Cache -Output "$Output/native" *> "$Output/native.log"
+& $Node desktop/go/host/build.mjs $payload $modules $EngineSeed $pin --product > "$Output/build.log"
+Move-Item -LiteralPath "$Output/native/window" -Destination $payload
+& $Go build -buildvcs=false -tags nativecef,product -trimpath -ldflags="-s -w -H=windowsgui" -o "$payload/AskSolver.exe" ./desktop/go/host
+foreach ($file in 'research.cjs','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
+  if (!(Get-Item -LiteralPath "$payload/$file").Length) { throw "Missing $file" }
+}
+Assert-Checkout
+if (!$TemporarySigning) {
+  & $Node desktop/desktop-release.mjs pack $Go $UpdatePublicKey 1 v0.4.0 $Commit $payload "$Output/stage"
+  return
+}
+& $Node "$PSScriptRoot/rehearse.mjs" $Go $Output $Commit
+& "$PSScriptRoot/assemble.ps1" -Node $Node -Output $Output -Commit $Commit -PublicKey "$Output/test-public.pem"
+& "$PSScriptRoot/smoke.ps1" -Output $Output
+Assert-Checkout
