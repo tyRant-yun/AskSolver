@@ -35,6 +35,32 @@ test("range parser: classes and exact suits preserve fractional weights; overlap
   ])
     assert.throws(() => parseRange(text), /.*/, text);
 });
+test("fraction imports accept spaced weights and preserve percentage drafts on reload", () => {
+  const input = "3h3c: 0.1649, AKs: 0.1, AcAd: 1, QQ, 2s2h: 0";
+  const weights = parseRange(input, "fraction");
+  const percent = parseRange("3c3h:16.49 AKs:10 AcAd:100 QQ 2s2h:0");
+  assert.deepEqual(Object.keys(weights), Object.keys(percent));
+  for (const [combo, value] of Object.entries(weights))
+    assert(Math.abs(percent[combo] - value) < 1e-9);
+  assert.equal(weights["3h3c"], 1649);
+  assert.equal(weights.AsKs, 1000);
+  assert.equal(weights.AdAc, 10000);
+  assert.equal(parseRange(input).AsKs, 10);
+  assert.equal(parseRange(input).AdAc, 100);
+  const restored = parseRange(rangeText(weights));
+  assert.equal(restored.AsKs, 1000);
+  assert.equal(restored.AdAc, 10000);
+  assert(Math.abs(restored["3h3c"] - 1649) < 1e-9);
+  for (const invalid of [
+    "AA: 1.01",
+    "AA: 100",
+    "AA: ",
+    "AA: -0.1",
+    "AA, AcAd: 0.5",
+    "3d3c: 1, 3c3d: 0.1",
+  ])
+    assert.throws(() => parseRange(invalid, "fraction"), /范围/, invalid);
+});
 test("classification: best-five, wheel, two trips, blocked cards and overlapping draws are distinct from EQ", () => {
   assert.equal(
     classifyCombo("AcAd", ["Ah", "Kc", "Kd", "Kh", "2c"])?.made,
