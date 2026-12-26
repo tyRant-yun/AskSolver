@@ -10,7 +10,7 @@ Windows x64，版本 v0.4.0，序号 1。单个自解压 EXE 包含 Win32 窗口
 pwsh -NoProfile -File desktop/go/candidate/build.ps1 -Commit (git rev-parse HEAD) -Output $fresh -Cache $cache -Node $node -Go $go -Cmake $cmake -CefRoot $cef -EngineSeed $seed -TemporarySigning
 ~~~
 
-- 脚本核验干净提交、Node 指纹、本地签名公告，重建原生 DLL，按锁定摘要取用引擎和配置。检查 Compact 和 Resident 存储能力，不启动 GPU 求解。Vite 生产包要求 VITE_COMPACT_TRIAL=1。宿主启用 nativecef,product，使用 desktop/go/go.work。
+- 脚本核验干净提交、Node 指纹、CEF 150.0.26 minimal 原始解压目录的 974 项文件清单和本地签名公告，重建原生 DLL，按锁定摘要取用引擎和配置。检查 Compact 和 Resident 存储能力，不启动 GPU 求解。Vite 生产包要求 VITE_COMPACT_TRIAL=1。宿主启用 nativecef,product，使用 desktop/go/go.work。
 - 测试签名器在内存生成一次性 RSA 密钥，签发进程通过 stdin 接收。新目录内只保留临时公钥、候选和证据。禁止分发演练输出。不要在实际用户目录启动它。重新打包会产生不同的公钥和安装包摘要。
 - smoke.ps1 用新的合成配置启动已校验的完整 EXE，随后从稳定入口重开。预置关闭远程公告和自动更新。记录 Win32 启动提示、CEF 窗口、工作台挂载后启动提示消失、活动票据、私有提交内存快照和关窗回收。首次激活要求 Active 与签名票据逐字匹配。另用独立命名管道和合成数据检查语言偏好、随包 CLI 的授权及撤权，不向模型或求解器提交工作。服务检查直接连接 Node 的内部管道，不能替代宿主边界测试。
 - 结果见 native.log、payload/solver-build.json、attachments.json、smoke.json、service.json。保留首装与重开的不同口径。日志中没有安装成功时应先查启动提示和系统防护，再核实目录、空间、单实例和签名。不要改写已验收的版本目录。

@@ -30,6 +30,24 @@ if (!$IsWindows -or (Test-Path -LiteralPath $Output)) { throw 'Use a fresh outpu
 if ((Get-FileHash -LiteralPath $Node).Hash -ne '48d1892809ac34d21aed7b21b3fbf6d6a4273b34a6637215e02f2d8fcefcb38e') {
   throw 'Expected the reviewed Windows x64 Node 24.24.0'
 }
+# Bind the extracted SDK used by CMake to the reviewed minimal archive.
+# SHA-256 over ordinal relative path, NUL, lowercase file SHA-256 and LF.
+$CefRoot=(Resolve-Path -LiteralPath $CefRoot).Path
+$paths=foreach ($entry in Get-ChildItem -LiteralPath $CefRoot -Recurse -Force) {
+  if ($entry.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw 'Unexpected redirect in CEF SDK' }
+  if (!$entry.PSIsContainer) { [IO.Path]::GetRelativePath($CefRoot,$entry.FullName).Replace('\','/') }
+}
+[Array]::Sort($paths,[StringComparer]::Ordinal)
+$inventory=[Text.StringBuilder]::new()
+foreach ($relative in $paths) {
+  $hash=(Get-FileHash -LiteralPath (Join-Path $CefRoot $relative) -Algorithm SHA256).Hash.ToLowerInvariant()
+  [void]$inventory.Append($relative).Append([char]0).Append($hash).Append([char]10)
+}
+$cefDigest=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($inventory.ToString())))
+if ($paths.Count -ne 974 -or $cefDigest -ne '665e48fb5b4c209203cf3dc8589201532e7e03ae0eaa53d84d8c35624a3ec8cc') {
+  throw 'Expected the unmodified CEF 150.0.26 Windows x64 minimal SDK'
+}
+Write-Output "CEF SDK $($paths.Count) files $cefDigest"
 foreach ($key in 'NODE_OPTIONS','NODE_PATH','GOFLAGS','ESBUILD_BINARY_PATH','PYTHONPATH','PYTHONHOME') {
   [Environment]::SetEnvironmentVariable($key,$null)
 }

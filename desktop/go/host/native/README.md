@@ -15,7 +15,7 @@ $archive=Join-Path $Build $name
 curl.exe -fsSL --proto '=https' ('https://cef-builds.spotifycdn.com/'+$name.Replace('+','%2B')) -o $archive
 if ($LASTEXITCODE -or (Get-Item $archive).Length -ne 132044156 -or
     (Get-FileHash $archive -Algorithm SHA1).Hash -ne '1aaa6f741402f2abea0f6a7d36779fec3c734398' -or
-    (Get-FileHash $archive).Hash -ne 'c9a56b734303c9958177cb2d64a8cfca3995e19a28ccbfabe586a2d9e69e5ac9') { throw 'CEF mismatch' }
+    (Get-FileHash $archive).Hash -ne 'c9a56b734303c9958177cb2d64a8cfca3995e19a28cbcfabe586a2d9e69e5ac9') { throw 'CEF mismatch' }
 tar.exe -xf $archive --strip-components 1 -C $CefRoot
 if ($LASTEXITCODE) { throw 'CEF extraction failed' }
 ```
