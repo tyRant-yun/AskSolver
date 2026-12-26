@@ -90,7 +90,7 @@ function lastPair() {
 function initialPair(text: string | undefined): Pair | undefined {
   if (text === undefined) return lastPair();
   const context = readPreflopTableContext(text);
-  if (!context || context.table === "hu") return;
+  if (context?.table !== "6max") return;
   const seats = sixSeats.filter((s) => context.seats.includes(s));
   return [seats[0], seats[1]];
 }

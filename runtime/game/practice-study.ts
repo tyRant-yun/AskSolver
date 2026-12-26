@@ -1,0 +1,431 @@
+import { z } from "zod";
+import { observations, type Cpu } from "../research/observe.ts";
+import type { OfflineStudies } from "../analysis/offline-study.ts";
+import type { StudyNode } from "../../contracts/solver/offline-study.ts";
+import type { PublicObservation } from "../../engines/policy-core/live.ts";
+import { practicalCombo } from "../../engines/policy-core/practical.ts";
+import { hash } from "../store.ts";
+import type { GameAction } from "../../src/modules/play/domain.ts";
+import {
+  practiceStudy,
+  type PracticeQuality,
+  type PracticeRoot,
+  type PracticeSeat,
+  type PracticeSession,
+  type PracticeStudy,
+  type PracticeStudyPreview,
+  type PracticeStudyPage,
+} from "../../src/modules/play/practice.ts";
+import {
+  actionPrice,
+  actionLabel,
+  practiceSeat,
+  type PracticeEvidence,
+} from "../../src/modules/play/practice-evidence.ts";
+import { normalizedRoot, splitCombo } from "./practice-deal.ts";
+import { legalPracticeAction } from "./practice-opponent.ts";
+
+type Read = Awaited<ReturnType<OfflineStudies["research"]>>;
+type Pause = NonNullable<PracticeSession["pause"]>;
+export class PracticeMiss extends Error {
+  constructor(
+    readonly causeCode: Pause,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+function match(ok: unknown, message = "档案与当前物理局面不一致"): asserts ok {
+  if (!ok) throw new PracticeMiss("mismatch", message);
+}
+function requireReach(live: unknown): asserts live {
+  if (!live)
+    throw new PracticeMiss("unreachable", "此节点或组合在原解没有正到达");
+}
+const same = (a: unknown, b: unknown) => hash(a) === hash(b);
+const money = (bb: number) => {
+  const value = Math.round(bb * 100);
+  match(
+    Number.isSafeInteger(value) && Math.abs(value - bb * 100) < 1e-6,
+    "档案金额不能精确转换为 cbb",
+  );
+  return value;
+};
+const specSchema = z.object({
+  minBet: z.number().int().positive(),
+  stack: z.number().int().positive(),
+});
+
+function source(studyId: string, r: Read): PracticeStudy {
+  const { meta, node } = r,
+    p = meta.provenance;
+  match(
+    meta.scope === "complete-tree" &&
+      meta.mode === "fixed-policy" &&
+      (meta.sourceKind === "cpu-physical-average/2" ||
+        meta.sourceKind === "resident-policy/1") &&
+      !!p.policySha256 &&
+      meta.strategyEncoding === "raw-average-fp32" &&
+      !meta.nodeLock &&
+      !p.constraintSha256 &&
+      !p.referenceStudyId &&
+      !p.prefix?.length &&
+      meta.game.paidBb.every((n) => n === 0) &&
+      meta.gameId === node.gameId &&
+      (r.valueStatus === "deferred" || r.valueStatus === "ready"),
+    "本档不是从零投入起始的完整物理策略，不能作为同档对手",
+  );
+  return practiceStudy.parse({
+    studyId,
+    gameId: meta.gameId,
+    contextId: meta.contextId,
+    sourceKind: meta.sourceKind,
+    policySha256: p.policySha256,
+    ...(p.inputSha256 ? { inputSha256: p.inputSha256 } : {}),
+    ...(p.rounds === undefined ? {} : { rounds: p.rounds }),
+  });
+}
+function rootWeights(r: Read, seat: PracticeSeat) {
+  match(
+    r.node.actor === 0 &&
+      r.node.kind === "decision" &&
+      r.node.path.length === 0 &&
+      r.report?.seat === seat,
+  );
+  const weights: Record<string, number> = {};
+  for (const row of r.report.rows) {
+    if (row.blocked || !row.reach) continue;
+    const combo = practicalCombo(splitCombo(row.combo));
+    match(!Object.hasOwn(weights, combo) && row.reach <= 1);
+    weights[combo] = row.reach;
+  }
+  match(Object.keys(weights).length > 0, "研究没有本席的物理范围");
+  return weights;
+}
+function ledger(
+  r: Read,
+  pot: number,
+  bets: readonly number[],
+  stacks: readonly number[],
+) {
+  const l = r.ledger;
+  match(
+    l?.status === "verified" &&
+      l.actor === r.node.actor &&
+      l.streetCommitmentsBb &&
+      l.remainingStacksBb &&
+      money(l.potBb) === pot &&
+      money(r.node.potBb) === pot &&
+      same(l.streetCommitmentsBb.map(money), bets) &&
+      same(l.remainingStacksBb.map(money), stacks),
+    "原档行动前底池、投入或后手无法核对",
+  );
+}
+function action(s: PublicObservation, label: string): GameAction {
+  const actor = s.actor;
+  if (label === "fold" || label === "call" || label === "check")
+    return { actor, kind: label };
+  const hit = /^(bet|raise)-to:([1-9]\d*)$/.exec(label);
+  match(hit && (hit[1] === "raise") === s.bets[actor] < s.bets[1 - actor]);
+  return { actor, kind: "raise", amount: Number(hit[2]) };
+}
+function liveRow(r: Read, own: readonly string[]) {
+  const key = practicalCombo(own);
+  const rows = r.report?.rows;
+  match(rows && r.report?.seat === r.node.actor);
+  const row = rows.find((v) => practicalCombo(splitCombo(v.combo)) === key);
+  requireReach(row && !row.blocked && row.reach > 0 && row.jointMass > 0);
+  const total = rows.reduce((n, v) => n + v.jointMass, 0);
+  match(
+    row.strategy &&
+      row.strategy.length === r.node.actions.length &&
+      Math.abs(row.strategy.reduce((n, f) => n + f, 0) - 1) <= 1e-6 &&
+      total >= row.jointMass,
+  );
+  return { row, share: row.jointMass / total, frequencies: row.strategy };
+}
+
+export type StudyReadout = Pick<
+  PracticeEvidence,
+  | "actions"
+  | "reach"
+  | "jointMass"
+  | "share"
+  | "path"
+  | "indexPath"
+  | "quality"
+  | "selectedIndex"
+  | "coverage"
+  | "evaluatorSha256"
+>;
+export function noReadout(
+  coverage: Exclude<StudyReadout["coverage"], "exact">,
+): StudyReadout {
+  return {
+    coverage,
+    actions: [],
+    reach: null,
+    jointMass: null,
+    share: null,
+    path: null,
+    indexPath: null,
+    quality: { state: "unknown" },
+    selectedIndex: null,
+  };
+}
+
+export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
+  const catalog = observations(studies, cpu);
+  async function list(
+    offset: number,
+    limit: number,
+  ): Promise<PracticeStudyPage> {
+    const { entries, total } = await catalog.list(offset, limit);
+    return {
+      offset,
+      total,
+      entries: entries.map((e) => ({
+        studyId: e.studyId,
+        title: e.title,
+        board: e.board,
+        gameId: e.gameId,
+        supported: e.storage === "policy-lossless-1" && !e.referenceStudyId,
+      })),
+    };
+  }
+  async function attach(studyId: string) {
+    const entry = cpu?.find(studyId);
+    if (cpu && entry) {
+      match(
+        entry.digest === studyId &&
+          entry.analysisProfile === "fixed-policy-lazy/1",
+        "请选择完整无损策略档",
+      );
+      await studies.trial(entry, cpu.host);
+    } else if (!(await studies.hasArchive("study-" + studyId))) {
+      throw new PracticeMiss("unavailable", "未找到研究，可能已移至回收站");
+    }
+  }
+  async function current(studyId: string, r: Read) {
+    if (
+      r.managed
+        ? cpu?.find(studyId)?.digest !== studyId
+        : !(await studies.hasArchive("study-" + studyId))
+    )
+      throw new PracticeMiss("unavailable", "原档已不可读，请先恢复该档");
+  }
+  function quality(studyId: string, r: Read): PracticeQuality {
+    if (
+      "qualityBasis" in r.meta &&
+      r.meta.qualityBasis === "gpu-checkpoint-not-evaluated"
+    )
+      return { state: "unknown" };
+    return (
+      cpu?.catalog.workbenchQuality(
+        studyId,
+        r.meta.gameId,
+        r.rootPotBb,
+        r.meta.provenance,
+      ) ?? { state: "unknown" }
+    );
+  }
+  async function load(studyId: string): Promise<PracticeStudyPreview> {
+    await attach(studyId);
+    const a = await studies.research(studyId, [], 0, true, false);
+    const identity = source(studyId, a);
+    const spec = specSchema.safeParse(a.meta.spec);
+    match(spec.success, "档案缺少原始最小下注或后手，无法安全开局");
+    const b = await studies.research(studyId, [], 1, true, false);
+    match(
+      same(source(studyId, b), identity) &&
+        same(a.node, b.node) &&
+        same(a.meta.game.board, a.node.board),
+    );
+    const root = normalizedRoot({
+      board: a.node.board,
+      stacksCbb: [spec.data.stack, spec.data.stack],
+      potCbb: money(a.rootPotBb),
+      minBetCbb: spec.data.minBet,
+      ranges: [rootWeights(a, 0), rootWeights(b, 1)],
+      study: identity,
+    });
+    ledger(a, root.potCbb, [0, 0], root.stacksCbb);
+    ledger(b, root.potCbb, [0, 0], root.stacksCbb);
+    requireReach(
+      a.node.absoluteReach > 0 &&
+        [a, b].every((r) => r.report?.rows.some((row) => row.jointMass > 0)),
+    );
+    await current(studyId, a);
+    return { root, rootHash: hash(root), quality: quality(studyId, a) };
+  }
+
+  // OfflineStudies provides immutable, validated reads. Recheck every public edge and
+  // use the actual chance card, never the nearest bet, suit representative or a private hand.
+  async function locate(
+    root: PracticeRoot,
+    s: PublicObservation,
+    seat?: PracticeSeat,
+    signal?: AbortSignal,
+  ) {
+    const study = root.study;
+    match(study);
+    const id = study.studyId;
+    await attach(id);
+    const path: StudyNode["path"] = [];
+    const bets = [0, 0],
+      stacks = [...root.stacksCbb],
+      board = [...root.board];
+    let pot = root.potCbb;
+    for (let i = 0; i <= s.history.length; i++) {
+      signal?.throwIfAborted();
+      const last = i === s.history.length;
+      const r = await studies.research(
+        id,
+        [...path],
+        last ? seat : undefined,
+        last,
+        false,
+      );
+      match(
+        same(source(id, r), study) &&
+          same(r.node.path, path) &&
+          same(r.node.board, board) &&
+          money(r.node.potBb) === pot,
+      );
+      requireReach(r.node.absoluteReach > 0);
+      const actor = last ? s.actor : s.history[i].actor;
+      match(r.node.kind === "decision" && r.node.actor === actor);
+      if (last) {
+        match(
+          same(board, s.board) &&
+            pot === s.pot &&
+            same(bets, s.bets) &&
+            same(stacks, s.stacks),
+        );
+        ledger(r, pot, bets, stacks);
+        const actions = r.node.actions.map((label) => action(s, label));
+        match(
+          actions.every((a) => legalPracticeAction(s, a)),
+          "原档策略含超出当前规则的行动",
+        );
+        await current(id, r);
+        return { r, actions, path, id };
+      }
+      const evt = s.history[i];
+      match(evt.street === board.length - 2);
+      const actual = actionPrice(
+        { bets, stacks, pot, street: evt.street },
+        evt,
+      );
+      const index = r.node.actions.indexOf(actionLabel(actual));
+      if (index < 0)
+        throw new PracticeMiss("off-tree", "公开行动或下注尺度在原档树外");
+      path.push(index);
+      bets[actor] = actual.toCbb;
+      stacks[actor] -= actual.addedCbb;
+      pot += actual.addedCbb;
+      const next = s.history[i + 1]?.street ?? s.street;
+      if (next !== evt.street) {
+        const card = s.board[board.length];
+        match(next === evt.street + 1 && !!card && bets[0] === bets[1]);
+        board.push(card);
+        path.push(card);
+        bets.fill(0);
+      }
+      if (path.length > 24)
+        throw new PracticeMiss(
+          "unavailable",
+          "超过当前档案可定位的最大路径长度",
+        );
+    }
+    throw new PracticeMiss("mismatch", "缺少决定节点");
+  }
+
+  async function play(
+    root: PracticeRoot,
+    s: PublicObservation,
+    own?: readonly string[],
+  ) {
+    if (!own) {
+      const { actions } = await locate(root, s);
+      return {
+        sizesCbb: actions.flatMap((a) =>
+          a.amount === undefined ? [] : [a.amount],
+        ),
+      };
+    }
+    const { r, actions } = await locate(root, s, practiceSeat(s.actor));
+    const { frequencies } = liveRow(r, own);
+    return { row: { actions, frequencies } };
+  }
+  async function review(
+    root: PracticeRoot,
+    s: PublicObservation,
+    own: readonly string[],
+    chosen: GameAction,
+    signal?: AbortSignal,
+  ): Promise<StudyReadout> {
+    const seat = practiceSeat(s.actor);
+    const { r, path, id } = await locate(root, s, seat, signal);
+    const { row, share, frequencies } = liveRow(r, own);
+    const index = r.node.actions.indexOf(actionLabel(actionPrice(s, chosen)));
+    const indexPath = await studies.researchIndices(id, path);
+    const facts = {
+      reach: row.reach,
+      jointMass: row.jointMass,
+      share,
+      path,
+      indexPath,
+      quality: quality(id, r),
+      actions: r.node.actions.map((label, i) => ({
+        label,
+        frequency: frequencies[i],
+        evBb: null,
+      })),
+    };
+    if (index < 0)
+      return { ...facts, coverage: "off-tree", selectedIndex: null };
+    signal?.throwIfAborted();
+    let v: Read;
+    try {
+      v = await studies.research(id, path, seat, true, true, signal);
+    } catch (error) {
+      signal?.throwIfAborted();
+      if (error instanceof PracticeMiss) throw error;
+      // Keep the verified strategy and exact path when numerical evaluation is not available.
+      await current(id, r);
+      return { ...facts, coverage: "exact", selectedIndex: index };
+    }
+    signal?.throwIfAborted();
+    await current(id, v);
+    match(
+      same(source(id, v), root.study) &&
+        same(v.node.path, path) &&
+        same(v.node.board, s.board) &&
+        same(v.node.actions, r.node.actions) &&
+        v.node.actor === s.actor &&
+        v.evaluation?.archiveSha256 === id &&
+        v.valueStatus === "ready",
+    );
+    ledger(v, s.pot, s.bets, s.stacks);
+    const evaluated = liveRow(v, own);
+    match(
+      evaluated.row.combo === row.combo &&
+        evaluated.frequencies.length === frequencies.length &&
+        evaluated.frequencies.every(
+          (f, i) => Math.abs(f - frequencies[i]) < 1e-6,
+        ),
+    );
+    const vector = evaluated.row.actionEv;
+    match(vector !== null && vector.length === r.node.actions.length);
+    return {
+      ...facts,
+      coverage: "exact",
+      selectedIndex: index,
+      evaluatorSha256: v.evaluation.evaluatorSha256,
+      actions: facts.actions.map((a, i) => ({ ...a, evBb: vector[i] })),
+    };
+  }
+  return { load, list, play, review };
+}
+export type PracticeStudies = ReturnType<typeof practiceStudies>;

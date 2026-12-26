@@ -138,7 +138,7 @@ export function HandRecordsDrawer({
             onChange={(e) => setQuery({ ...query, position: e.target.value })}
           >
             <option value="">{studyText("navAllPositions")}</option>
-            {["BB", "BTN/SB"].map((v) => (
+            {["BB", "BTN/SB", "OOP", "IP"].map((v) => (
               <option key={v}>{v}</option>
             ))}
           </select>
@@ -235,7 +235,7 @@ export function HandRecordsDrawer({
                 </span>
                 <span>
                   {h.position ?? "HU"}
-                  <small>{h.stackBb ? h.stackBb + " bb" : "—"}</small>
+                  <small>{h.practice ? h.practice.stacksCbb[h.hero] / 100 + " bb" : h.stackBb ? h.stackBb + " bb" : "—"}</small>
                 </span>
                 <span>
                   {studyText("nav0Decisions",h.decisions)}
