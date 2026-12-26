@@ -17,10 +17,11 @@ try {
   });
   const errors: string[] = [];
   page.on("pageerror", (e) => errors.push(e.message));
-  page.setDefaultTimeout(6000);
+  // Let Vite finish its initial dependency scan before timing interactions.
   await page.goto(
     "http://127.0.0.1:" + address.port + "/tests/fixtures/matrix-overlay/",
   );
+  page.setDefaultTimeout(6000);
   const metric = page.locator(".hu-matrix-metric");
   await metric.selectOption("line-reach");
   const grid = page.locator(
