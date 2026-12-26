@@ -6,6 +6,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { startRuntime } from "./server.ts";
 import { configureGoResearch } from "./go-research.ts";
+import { DesktopReaders } from "./go-policy-readers.ts";
 import { goSolverOptions } from "./go-solver.ts";
 
 declare const __GO_HOST_PRODUCT__: boolean;
@@ -45,8 +46,10 @@ async function run() {
   if (!product && solver.compact) {
     process.env.ASKSOLVER_PYTHON = join(solver.compact.root, "compact", "python", "python.exe");
   }
+  const readers = product ? new DesktopReaders(directory) : undefined;
   const runtime = startRuntime({
     ...solver,
+    ...(readers && solver.compact ? { compact: { ...solver.compact, readers } } : {}),
     ...(product ? {desktopUiCulture: Intl.DateTimeFormat().resolvedOptions().locale} : {}),
     workspaceId: product ? "AskSolver.DesktopV1" : "go-host-v1",
     directory, serve:true, deferListen:true,
@@ -81,6 +84,7 @@ async function run() {
       }
       handle.call(server,req,res);
     });
+    readers?.attach(server, host, key);
     closeResearch = await attachResearch(runtime.research);
     server.listen("\\\\.\\pipe\\asksolver-go-"+pipe);
     await once(server, "listening");
@@ -90,6 +94,7 @@ async function run() {
     try {
       await closeResearch?.();
     } finally {
+      readers?.close();
       await runtime.close();
     }
   }

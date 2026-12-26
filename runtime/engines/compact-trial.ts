@@ -62,6 +62,7 @@ const fail = (message: string): never => {
   throw Error(message);
 };
 export interface TrialPin {
+  readers?: PolicyHost["readers"];
   root: string;
   pin: string;
   adapter: string;
@@ -173,7 +174,10 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
   )
     fail("CPU 线程上限无效");
   const threadLimit = Math.min(nativeThreads, availableParallelism());
+  const readers = policyHost === packagedPolicyHost && policyHost?.evaluationProtocol === "fixed-policy-hybrid/1"
+    ? config.readers : undefined;
   const host = {
+    ...(readers ? {readers} : {}),
     python,
     evaluationRoot: join(dep, "solver"),
     compact: true as const,
@@ -681,7 +685,17 @@ export function compactTrial(config: TrialPin, data: string, desktopJobs?: Deskt
       void job({...params,action:"resume",recovery:retained}).catch(()=>console.warn("CPU source resume failed"));
       return state;
     }
-    if (r.action === "list") return r.ifRevision === catalog.revision() ? null : list();
+    if (r.action === "list") {
+      if (r.ifRevision === catalog.revision()) return null;
+      const result = list();
+      // Shelf refresh polls carry ifRevision. Only an explicit open with
+      // a usable, non-trashed policy may launch speculative imports.
+      if (!active && r.ifRevision === undefined && result.entries.some(row =>
+        row.available && !row.trash && row.receipt.analysisProfile === "fixed-policy-lazy/1" &&
+        row.receipt.sourceKind !== "locked-river-window/1"))
+        readers?.prepare();
+      return result;
+    }
     if (r.action === "folder") {
       const child = spawn(
         join(process.env.SystemRoot!, "explorer.exe"),

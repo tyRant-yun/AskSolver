@@ -3,17 +3,24 @@
 package main
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
 	"syscall"
 	"unsafe"
+
+	"asksolver.local/jobs/reader"
 )
 
 // Product neither parses debug options nor publishes gateway details.
 const probe = false
 
 func options() {}
+
+func (b *backend) startReaders(ctx context.Context, host, root, data string) func() {
+	return reader.Start(ctx, b.transport, host, b.key, root, data)
+}
 
 // A GUI started directly has no pipe. An installed launcher gets exactly one
 // line after the authenticated workbench has mounted, never a probe response.
