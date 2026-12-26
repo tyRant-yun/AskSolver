@@ -3,7 +3,7 @@ param([Parameter(Mandatory)][string]$Output)
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$true
 $Output=(Resolve-Path -LiteralPath $Output).Path
-$local=Join-Path $Output '合成'
+$local=Join-Path $Output ('合成-'+[guid]::NewGuid().ToString('N').Substring(0,6))
 $desktop=Join-Path $local 'AskSolver\DesktopV1'
 $data=Join-Path $desktop 'data'
 if (Test-Path -LiteralPath $local) { throw 'Use a fresh isolated profile' }
@@ -39,15 +39,15 @@ function Test-Launch([string]$Exe,[bool]$First) {
     do {
       if ($process.HasExited) { throw "Early launcher exit $($process.ExitCode)" }
       $process.Refresh()
-      if ($process.MainWindowHandle -and !$report.launcherNoticeMs) { $report.launcherNoticeMs=$timer.ElapsedMilliseconds }
+      if ($process.MainWindowHandle -ne 0 -and !$report.launcherNoticeMs) { $report.launcherNoticeMs=$timer.ElapsedMilliseconds }
       $running=@(Get-ProductProcesses)
       $hostApp=$running | Where-Object Path -eq "$app\AskSolver.exe"
-      if ($hostApp -and $hostApp.MainWindowHandle -and !$report.hostNoticeMs) {
+      if ($hostApp -and $hostApp.MainWindowHandle -ne 0 -and !$report.hostNoticeMs) {
         $report.hostNoticeMs=$timer.ElapsedMilliseconds
       }
-      $window=$running | Where-Object { $_.Path -eq $windowExe -and $_.MainWindowHandle } | Select-Object -First 1
+      $window=$running | Where-Object { $_.Path -eq $windowExe -and $_.MainWindowHandle -ne 0 } | Select-Object -First 1
       if ($window -and !$report.windowMs) { $report.windowMs=$timer.ElapsedMilliseconds }
-      if ($window -and $report.hostNoticeMs -and $hostApp -and !$hostApp.MainWindowHandle) {
+      if ($window -and $report.hostNoticeMs -and $hostApp -and $hostApp.MainWindowHandle -eq 0) {
         $state=Get-Content -LiteralPath "$desktop/desktop.json" -Raw | ConvertFrom-Json
         if ($state.Active -ceq $ticket -and !$state.Retry) { break }
       }
