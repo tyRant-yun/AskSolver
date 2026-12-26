@@ -24,11 +24,13 @@ export function actionSizeNumbers(amountBb:number, context:ActionSizeContext) {
   const addedBb=amountBb-ledger.own;
   const increaseAboveCallBb=addedBb-ledger.outstandingBb;
   if(increaseAboveCallBb<=0)return null;
-  return {addedBb,increaseAboveCallBb,relativePotFraction:increaseAboveCallBb/ledger.potAfterCallBb,
+  // Raise-to uses the opponent's total on this street, not the outstanding call.
+  const raiseToMultiple = ledger.outstandingBb > 0 ? amountBb / ledger.other : null;
+  return {addedBb,increaseAboveCallBb,raiseToMultiple,relativePotFraction:increaseAboveCallBb/ledger.potAfterCallBb,
     relativePotBasis:ledger.outstandingBb>0?"pot-after-call" as const:"current-pot" as const};
 }
 
-/** Raises are measured above the call, against the pot after calling. */
+/** Buttons use the first scale. The full label also explains the equivalent pot fraction. */
 export function actionLabel(action: string, context?: ActionSizeContext, locale: ProductLocale = "zh-CN") {
   const en = locale === "en";
   if (action === "Limp") return "Limp";
@@ -46,8 +48,14 @@ export function actionLabel(action: string, context?: ActionSizeContext, locale:
   const numbers=context ? actionSizeNumbers(amountBb,context):null;
   if(!numbers)return exact;
   const percent = Math.round(numbers.relativePotFraction * 1000) / 10;
-  if (en) return `${exact} · ${percent}% ${numbers.relativePotBasis === "pot-after-call" ? "of pot after call" : "pot"}`;
-  return `${exact} · ${percent}%${numbers.relativePotBasis === "pot-after-call" ? "跟注后底池" : "底池"}`;
+  const basis = numbers.relativePotBasis === "pot-after-call";
+  const fraction = en ? `${percent}% ${basis ? "of pot after call" : "pot"}`
+    : `${percent}%${basis ? "跟注后底池" : "底池"}`;
+  const multiple = numbers.raiseToMultiple;
+  if (kind !== "raise" || multiple === null) return `${exact} · ${fraction}`;
+  const rounded = Math.round(multiple * 100) / 100;
+  const approx = Math.abs(multiple - rounded) > 1e-9 ? "≈" : "";
+  return `${exact} · ${approx}${rounded}× · ${fraction}`;
 }
 
 /** Convert the same native ledger to the current hand's BB for nodes and reports. */

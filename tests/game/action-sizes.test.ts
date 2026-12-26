@@ -12,7 +12,7 @@ test("action sizes label exact pot bets, overbets and raises above the call", ()
   assert.equal(actionLabel("Bet(667)", root), "下注至 6.67 bb · 33.4%底池");
   assert.equal(
     actionLabel("Raise(6700)", { potBb: 39, investedBb: [7, 12], actor: 0 }),
-    "加注至 67 bb · 125%跟注后底池",
+    "加注至 67 bb · ≈5.58× · 125%跟注后底池",
   );
   assert.equal(
     actionLabel("AllIn(1200)", { potBb: 39, investedBb: [7, 12], actor: 0 }),
@@ -28,6 +28,16 @@ test("action sizes label exact pot bets, overbets and raises above the call", ()
     actionLabel("AllIn(1000)", { ...root, actor: null }),
     "全下至 10 bb",
   );
+});
+
+test("raise buttons lead with the street multiple, even when its pot equivalent is 25%", () => {
+  const facing = { potBb: 12.5, investedBb: [2.5, 0], actor: 1 as const };
+  assert.equal(actionLabel("Raise(625)", facing), "加注至 6.25 bb · 2.5× · 25%跟注后底池");
+  assert.equal(actionLabel("Raise(1250)", { ...facing, potBb: 15, investedBb: [5, 0] }),
+    "加注至 12.5 bb · 2.5× · 37.5%跟注后底池");
+  assert.equal(actionLabel("Raise(1250)", { ...facing, potBb: 17, investedBb: [5, 2] }),
+    "加注至 12.5 bb · 2.5× · 37.5%跟注后底池");
+  assert.equal(actionLabel("Raise(1250)"), "加注至 12.5 bb");
 });
 
 test("percentage river drafts freeze exact amounts at each node and retain legacy BB", () => {

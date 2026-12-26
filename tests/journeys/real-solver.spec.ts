@@ -430,7 +430,7 @@ test("Matrix opens exact combo frequencies and percentage trees include native o
     .click();
   await expect(
     nodeActions.getByRole("button", {
-      name: "加注至 20 bb · 75%跟注后底池",
+      name: "加注至 20 bb · 4× · 75%跟注后底池",
       exact: true,
     }),
   ).toBeVisible();

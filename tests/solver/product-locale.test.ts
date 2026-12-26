@@ -12,8 +12,8 @@ test("all migrated messages have nonempty translations; malformed preferences pr
 });
 test("localizing a raise preserves raise-to amount and pot-after-call basis",()=>{
   const ctx={ actor:0 as const, investedBb:[0,5], potBb:15 };
-  assert.equal(actionLabel("Raise(1500)",ctx),"加注至 15 bb · 50%跟注后底池");
-  assert.equal(actionLabel("Raise(1500)",ctx,"en"),"Raise to 15 bb · 50% of pot after call");
+  assert.equal(actionLabel("Raise(1500)",ctx),"加注至 15 bb · 3× · 50%跟注后底池");
+  assert.equal(actionLabel("Raise(1500)",ctx,"en"),"Raise to 15 bb · 3× · 50% of pot after call");
   assert.equal(actionLabel("Bet(1200)",{actor:1,investedBb:[0,0],potBb:10},"en"),"Bet 12 bb · 120% pot");
 });
 test("answer language is a narrow optional preference, not a free-form instruction or a tool argument",()=>{
