@@ -43,7 +43,7 @@ import { resolveLine } from "./agent-line.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import {currentNumericPlan,requestedNumeric} from "./numeric-coach.ts";
+import {currentNumericPlan,requestedNumeric,storedValueCheck} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
@@ -590,9 +590,11 @@ export function embeddedAgent(
 
     // Catalog discovery restores schemas, never expands this question’s authorized subject.
     const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
-    const currentPolicy=evidenceIdentity(current)?.archiveKind==="policy-lossless-1";
+    const currentIdentity = evidenceIdentity(current);
+    const currentPolicy=currentIdentity?.archiveKind==="policy-lossless-1";
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
+    const stored = storedValueCheck(q, current);
     const expiredValueWaits=new Set<string>();
     const executeTool = async (
       name: ResearchOperation,
@@ -629,6 +631,14 @@ export function embeddedAgent(
           return failure("This current-node coaching request permits read-only evidence in the authenticated study; ask separately to change research scope.");
       }
       const valueInput=valid.data as {studyId?:string;path?:unknown;seat?:0|1;includeValues?:boolean};
+      if (currentIdentity?.valueAvailability === "stored-deferred" && valueInput.includeValues && !requestedValue)
+        return failure("This strategy-only question did not request stored values.");
+      if (stored && valueInput.includeValues && name === "combo.inspect") {
+        const { studyId, path, seat, combo } = operations["combo.inspect"].parse(valid.data);
+        if (studyId !== stored.identity.studyId || hash(path) !== hash(stored.identity.path) ||
+            seat !== stored.identity.seat || (stored.target.kind === "combo" && keyOf(combo) !== keyOf(stored.target.combo)))
+          return failure("Read the requested archived hand at this node and seat.");
+      }
       const numericRead=currentPolicy&&(valueInput.includeValues===true||name==="range.equity");
       if(numericRead){
         if(!requestedValue)return failure("This strategy-only question did not request fixed-policy values.");
@@ -1177,9 +1187,14 @@ export function embeddedAgent(
       ]
         .join("\n")
         .slice(0, 3000);
+      // A failed value request may still show the original strategy, but only
+      // for the same physical selection and unchanged view.
+      const target = (currentValuePlan ?? stored)?.target;
+      const keepStrategy = target?.kind === "combo" && keyOf(target.combo) === keyOf(q.focus?.combo) &&
+        local.revision === initialRevision && budget.receipt().missingEvidence?.some((code) => code.startsWith("NUMERIC_"));
       if (
         !charts.items.length &&
-        !projectionAttempted &&
+        (!projectionAttempted || keepStrategy) &&
         current &&
         !review &&
         !card &&

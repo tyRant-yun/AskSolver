@@ -36,7 +36,13 @@ const named =
   /(?:^|[^A-Za-z0-9])(?:[2-9TJQKA][cdhs][2-9TJQKA][cdhs]|[2-9TJQKA]{2}[so]?)(?![A-Za-z0-9%])/iu;
 type Question = z.infer<typeof askAgent>;
 export function requestedNumeric(question: string) {
-  if (theoryOnly.test(question)) return undefined;
+  if (
+    theoryOnly.test(question) ||
+    /只(?:看|讲|查)策略|(?:仅|只)看频率|\b(?:strategy|frequencies) only\b/iu.test(
+      question,
+    )
+  )
+    return undefined;
   const ev = evCue.test(question),
     eq = eqCue.test(question);
   return ev
@@ -55,11 +61,9 @@ export function requestedNumeric(question: string) {
         }
       : undefined;
 }
-export function explicitCurrentNumeric(q: Question, raw: unknown) {
-  const i = evidenceIdentity(raw);
+function asksCurrentValue(q: Question, raw: unknown) {
   return !!(
     requestedNumeric(q.question) &&
-    i?.archiveKind === "policy-lossless-1" &&
     q.focus &&
     !q.resultJobId &&
     !lineAttributionIntent(q.question) &&
@@ -70,6 +74,87 @@ export function explicitCurrentNumeric(q: Question, raw: unknown) {
       coachReadIntent(q, raw))
   );
 }
+export function explicitCurrentNumeric(q: Question, raw: unknown) {
+  return (
+    evidenceIdentity(raw)?.archiveKind === "policy-lossless-1" &&
+    asksCurrentValue(q, raw)
+  );
+}
+
+// Stored values use ordinary inspection, not the fixed-policy evaluator.
+// Track a direct node/physical-hand question without initiating another read.
+export function storedValueCheck(q: Question, raw: unknown) {
+  const i = evidenceIdentity(raw),
+    want = requestedNumeric(q.question);
+  if (
+    i?.valueAvailability !== "stored-deferred" ||
+    !want ||
+    !asksCurrentValue(q, raw)
+  )
+    return;
+  const target = specifiedTarget(q);
+  if (target?.kind === "hand" || (!target && named.test(q.question))) return;
+  const combo = target?.combo;
+  const seat = q.selection?.seat ?? q.focus?.seat;
+  const at = q.focus;
+  const accepts = (operation: ResearchOperation, data: unknown) => {
+    const id = evidenceIdentity(data);
+    if (
+      !at ||
+      seat !== i.seat ||
+      at.studyId !== i.studyId ||
+      !same(at.path, i.path) ||
+      (seat === 0 ? /\bIP\b/i : /\bOOP\b/i).test(q.question) ||
+      id?.valueAvailability !== "archived-ready" ||
+      !sameImmutable(i, id)
+    )
+      return false;
+    const valid = (ev: unknown, eq: unknown) =>
+      (want.metric !== "ev" || finite(ev)) &&
+      (!want.needsEq || (finite(eq) && eq >= 0 && eq <= 1));
+    if (combo) {
+      if (operation !== "combo.inspect") return false;
+      const r = z
+        .object({
+          combo: z.string(),
+          seat: z.number(),
+          jointMass: z.number().positive(),
+          ev: z.number().nullable(),
+          eq: z.number().nullable(),
+          actionEv: z.number().nullable().array().nullish(),
+        })
+        .safeParse(data);
+      return (
+        r.success &&
+        r.data.seat === seat &&
+        pair(r.data.combo) === pair(combo) &&
+        valid(r.data.ev, r.data.eq) &&
+        (!want.needsActions ||
+          (id.actor === seat &&
+            r.data.actionEv?.length === id.actions.length &&
+            r.data.actionEv.every(finite)))
+      );
+    }
+    if (
+      want.needsActions ||
+      (operation !== "node.inspect" && operation !== "range.report")
+    )
+      return false;
+    const node =
+      operation === "node.inspect"
+        ? data
+        : z.object({ node: z.unknown() }).safeParse(data).data?.node;
+    const r = z
+      .object({
+        ev: z.array(z.number().nullable()),
+        eq: z.array(z.number().nullable()),
+      })
+      .safeParse(node);
+    return r.success && valid(r.data.ev[seat], r.data.eq[seat]);
+  };
+  return { identity: i, target: target ?? { kind: "range" as const }, accepts };
+}
+
 export function currentNumericPlan(q: Question, raw: unknown) {
   const want = requestedNumeric(q.question),
     i = evidenceIdentity(raw);
@@ -229,7 +314,7 @@ export function sameDisplayedNumericScope(
     : comboHand(actual.data.combo) === target.hand;
 }
 
-const finite = (v: unknown) => typeof v === "number" && Number.isFinite(v);
+const finite = (v: unknown): v is number => typeof v === "number" && Number.isFinite(v);
 export function numericProof(
   plan: NumericPlan,
   result: ResearchReply,
@@ -391,6 +476,10 @@ export function numericProof(
 export function numericGapText(code: string | undefined, locale?: string) {
   if (!code) return "";
   const en = locale === "en";
+  if (code === "NUMERIC_STORED_UNVERIFIED")
+    return en
+      ? "Evidence limitation: the requested archived values were not verified for this selection. Check the strategy first, then retry the value request. Missing values are not zero."
+      : "本轮未核实当前选择的存档数值。可先看策略，再重试读取。缺值不等于零。";
   const why =
     code === "NUMERIC_TARGET_BOARD_BLOCKED"
       ? en

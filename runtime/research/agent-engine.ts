@@ -30,7 +30,7 @@ import {actionCoachNeed,checkActionCoachReceipt,actionCoachGapText} from "./acti
 import {boundedPublicEvidence,contextProjectionBudget} from "./evidence-projection.ts";
 import {coachInstructions,coachEvidenceGuidance} from "./coach-instructions.ts";
 import {createCoachWireCatalog,compactCoachView,wireBreakdown} from "./coach-wire-catalog.ts";
-import {currentNumericPlan,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
+import {currentNumericPlan,storedValueCheck,explicitCurrentNumeric,numericProof,numericGapText,sameDisplayedNumericScope,type NumericProof} from "./numeric-coach.ts";
 import {subjectQuery,publicSubject,priorUserContext,type ResearchSubject} from "./research-subject.ts";
 
 import { isDeepSeekThinking } from "../../contracts/provider-reasoning.ts";
@@ -500,7 +500,15 @@ export async function runAgent(
   }
   const numericPlan=currentNumericPlan(q,evidence),numericUnresolved=explicitCurrentNumeric(q,evidence)&&!numericPlan;
   let numericResult:ResearchReply|undefined,numericReceipt:NumericProof|undefined,numericMoved=false;
-  const numericMissing=()=>numericUnresolved?"NUMERIC_TARGET_UNRESOLVED":numericPlan?(numericMoved?"NUMERIC_IDENTITY_UNVERIFIED":numericReceipt?.code??(numericReceipt?undefined:"NUMERIC_UNAVAILABLE")):undefined;
+  const stored = storedValueCheck(q, evidence);
+  let storedReady = stored && replayed.some(({ name, result }) => result.ok && stored.accepts(name, result.data));
+  function numericMissing() {
+    if (stored && (!storedReady || numericMoved)) return "NUMERIC_STORED_UNVERIFIED";
+    if (numericUnresolved) return "NUMERIC_TARGET_UNRESOLVED";
+    if (!numericPlan) return;
+    if (numericMoved) return "NUMERIC_IDENTITY_UNVERIFIED";
+    return numericReceipt ? numericReceipt.code : "NUMERIC_UNAVAILABLE";
+  }
   const numericPayload=()=>numericPlan?{kind:"current-fixed-policy-numeric",metric:numericPlan.metric,target:numericPlan.target,physicalIdentity:numericPlan.identity,complete:!numericMissing(),missing:numericMissing(),...(numericMoved?{}:{receipt:numericReceipt?.data}),note:"Use this exact current-parent/hand evidence together with action-response compatible masses when explaining thin value; do not compare against another path, infer EV from frequencies, or repeat a successful numeric query. EQ-only never authorizes EV replay."}:numericUnresolved?{kind:"current-fixed-policy-numeric",complete:false,missing:"NUMERIC_TARGET_UNRESOLVED",note:"Clarify the requested physical subject or seat; do not treat strategy frequencies as values."}:undefined;
   async function readNumeric(){
     if(!numericPlan)return;
@@ -538,6 +546,19 @@ export async function runAgent(
     if (knowledge.clarification) return knowledge.clarification;
     if(lineRequired)await readLine();
     if(numericPlan)await readNumeric();
+    if (numericMissing()) {
+      // An earlier answer or digest can contain a perfectly valid number for
+      // a different hand. Keep user intent, not those answers, on a failed read.
+      messages.splice(1);
+      if (q.memory || q.history.length)
+        messages.push({
+          role: "user",
+          content: JSON.stringify({
+            preferences: q.memory,
+            priorUserQuestions: priorUserContext(q),
+          }),
+        });
+    }
     const endKnowledge = latency?.begin("knowledge");
     try {
       await knowledge.prefetch(async (name, input) => {
@@ -806,7 +827,7 @@ export async function runAgent(
           }
           if (credential && full.includes(credential))
             throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
-          if (signal.aborted || deadline.aborted) return;
+          if (signal.aborted || deadline.aborted || numericMissing()) return;
           if (previousDraft && performance.now() - lastDraftAt < 80) return;
           const hold = Math.max(24, credential.length);
           let end = Math.min(16000,Math.max(0, full.length - hold));
@@ -956,6 +977,9 @@ export async function runAgent(
         const fullAnswer=wantsDisplay && readCombo && !displayed
           ? "本轮未确认展示目标手牌。\n" + answer : answer;
         const lineLimit=finalEvidenceLimit();
+        // A disclaimer cannot make an unverified value safe to display or
+        // persist. The application can still show this turn's strategy cards.
+        if (numericMissing()) return lineLimit;
         return knowledge.disclose(lineLimit?lineLimit+"\n\n"+fullAnswer:fullAnswer,()=>budget.markIncomplete("public-text-limit"));
       }
       if(!budget.countToolRound()){
@@ -1000,6 +1024,9 @@ export async function runAgent(
           requestId,
         );
         const primary = names.get(call.function.name);
+        const sameNumericRequest = numericPlan && !numericMoved &&
+          primary === numericPlan.request.name &&
+          memoKey === primary.replace(".", "_") + JSON.stringify(normalized(numericPlan.request.input));
         let priorRead:ResearchReply|undefined,priorInput:unknown,replayedMatch:typeof replayed[number]|undefined;
         if(lifecycle&&primary){
           try{
@@ -1033,7 +1060,7 @@ export async function runAgent(
             result={ok:false,code:"TOOL_CATALOG_EXPANDED",message:"This operation was not advertised in this request and did not execute. The full catalog will be available on the next turn; request it again if needed."};
           }else result={ok:false,code:"INFORMATION_RESTRICTED",message:"This operation is outside the authorized tool set for this request."};
         }
-        else if(numericPlan&&numericResult?.ok&&!numericMoved&&primary===numericPlan.request.name&&memoKey===primary.replace(".","_")+JSON.stringify(normalized(numericPlan.request.input))){
+        else if(sameNumericRequest && numericResult?.ok){
           // The same live attempt, same exact request, already authorized and
           // returned by the shared backend. No second subscriber/evaluation.
           authorize?.();signal.throwIfAborted();result=numericResult;budget.reused();reused=true;
@@ -1068,6 +1095,11 @@ export async function runAgent(
             return execute(name, input, scenario);
           });
           if (result.ok) {
+            if (sameNumericRequest && numericPlan && primaryExecuted) {
+              // Only a fresh, matching successful read can repair a failed prefetch.
+              numericResult = result;
+              numericReceipt = numericProof(numericPlan, result);
+            }
             explored = true;
             budget.verified(call.function.name);
             if((result.data as {proof?:{cache?:string}}|null)?.proof?.cache==="verified-reuse")budget.reused();
@@ -1104,6 +1136,7 @@ export async function runAgent(
         }
         if (result.ok) {
           const name = call.function.name;
+          if (stored && primary && stored.accepts(primary, result.data)) storedReady = true;
           if (name === "combo_inspect" || name === "combo_contributions") {
             const key = identity(JSON.parse(call.function.arguments));
             if (key) reads.add(key);
@@ -1120,7 +1153,8 @@ export async function runAgent(
             shownKey = shown.success ? identity(shown.data.evidence) : "";
             shownPanel = shown.success ? shown.data.panel : "";
             if(compactResponse&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==q.focus?.studyId||JSON.stringify(at.data.path)!==JSON.stringify(q.focus?.path))catalog.expand();}
-            if(numericPlan&&shown.success&&!sameDisplayedNumericScope(numericPlan.identity,numericPlan.target,shown.data.evidence))numericMoved=true;
+            const scope = numericPlan ?? stored;
+            if(scope&&shown.success&&!sameDisplayedNumericScope(scope.identity,scope.target,shown.data.evidence))numericMoved=true;
             if(responseNeed&&shown.success&&!sameDisplayedNumericScope(responseNeed.identity,responseNeed.target,shown.data.evidence))responseMoved=true;
             if(linePlan&&shown.success){const at=z.object({studyId:z.string(),path:operations["node.inspect"].shape.path}).safeParse(shown.data.evidence);if(!at.success||at.data.studyId!==linePlan.identity.studyId||JSON.stringify(at.data.path)!==JSON.stringify(linePlan.identity.path))lineMoved=true;}
           }
