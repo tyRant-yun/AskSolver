@@ -147,7 +147,7 @@ export function RangeStudio({
   const [broken, setBroken] = useState(start.broken);
   const lastSix = useRef<Pair>(start.data.pair ?? ["BTN", "BB"]);
   const [data, setData] = useState(start.data);
-  const [saveIssue, setSaveIssue] = useState("");
+  const [saveIssue, setSaveIssue] = useState<"line" | "seat" | "">("");
   const [keepConditional, setKeepConditional] = useState(false);
   const [redistribute, setRedistribute] = useState(false),
     [mixed, setMixed] = useState(false);
@@ -181,6 +181,10 @@ export function RangeStudio({
     if (next.pair) lastSix.current = next.pair;
   }
   function switchPair(pair?: Pair) {
+    if (saveIssue === "line" && !window.confirm(tr(
+      "当前行动线未保存。切换会丢失更改，仍要切换吗？",
+      "Switching seats will discard the unsaved line. Continue?",
+    ))) return;
     const next = restore(pair);
     replaceLine(next.data, next.broken);
   }
@@ -286,15 +290,24 @@ export function RangeStudio({
     for (const c of Object.keys(w)) out[c] = Math.min(w[c], limit[c] ?? 0);
     return out;
   };
-  useEffect(() => {
+  function persistLine() {
     if (broken) return;
     try {
-      saveStudioDraft(localStorage, data);
-      setSaveIssue("");
+      setSaveIssue(saveStudioDraft(localStorage, data) ? "" : "seat");
     } catch {
-      setSaveIssue(setupLabel("浏览器存储不可用，当前更改未保存"));
+      setSaveIssue("line");
     }
-  }, [data, broken]);
+  }
+  useEffect(persistLine, [data, broken]);
+  useEffect(() => {
+    if (saveIssue !== "line") return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = true;
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [saveIssue]);
   function select(key: Slot, previewFit = false) {
     // A pending workspace read can finish with the guide open on this very slot.
     setFitRequest(previewFit ? fitRequest + 1 : 0);
@@ -363,12 +376,7 @@ export function RangeStudio({
   const anchorPreview =
     anchorTarget == null ? undefined : interpolate?.(target);
   function backup() {
-    const blob = new Blob(
-      [
-        studioFileText(data),
-      ],
-      { type: "application/json" },
-    );
+    const blob = new Blob([studioFileText(data)], { type: "application/json" });
     const link = document.createElement("a");
     link.href = URL.createObjectURL(blob);
     link.download =
@@ -504,7 +512,12 @@ export function RangeStudio({
             )}
             {broken
               ? setupLabel("本机草稿无法读取，未覆盖")
-              : saveIssue || setupLabel("本浏览器自动保存")}
+              : saveIssue === "line"
+                ? tr("未保存，可导出行动线", "Unsaved · Export line available")
+                : saveIssue === "seat"
+                  ? tr("已保存，未记住位置", "Saved · Seat not remembered")
+                  : setupLabel("本浏览器自动保存")}
+            {saveIssue && <button type="button" onClick={persistLine}>{tr("重试", "Retry")}</button>}
           </span>
         </header>
         <div className={s.layout}>
@@ -718,10 +731,7 @@ export function RangeStudio({
                 }
                 onClose={() => setIncoming(undefined)}
                 onApply={(line) => {
-                  // Older backups include weights and anchors only. Keep the
-                  // user's local controls for this pair when importing them.
-                  const profiles = line.profiles ?? restore(line.pair).data.profiles;
-                  replaceLine({ ...line, profiles });
+                  replaceLine(line);
                   setNote(setupLabel("已导入行动线与锚点"));
                   if (incoming.length > 1 && incoming !== library) {
                     setLibrary(incoming);
