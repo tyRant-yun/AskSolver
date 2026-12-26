@@ -45,7 +45,16 @@ func startShell(life context.Context, executable, profile, host, ticket string) 
 	// The trusted native DLL receives the one-use capability via an anonymous pipe.
 	// Neither the executable arguments nor the environment contain credentials.
 	cmd.Stdin = strings.NewReader(host + " " + ticket + " " + filepath.Base(profile) + "\n")
-	cmd.Env = []string{"SystemRoot=" + os.Getenv("SystemRoot"), "TEMP=" + profile, "TMP=" + profile, "LOCALAPPDATA=" + profile, "APPDATA=" + profile, "USERPROFILE=" + profile}
+	// Shell components can expand %SystemDrive%\ProgramData relative to
+	// the executable when SystemDrive is absent, even with a private cwd.
+	// Map both forms into the same disposable profile in this child only.
+	programData := filepath.Join(profile, "ProgramData")
+	cmd.Env = []string{
+		"SystemRoot=" + os.Getenv("SystemRoot"),
+		"SystemDrive=" + profile, "ProgramData=" + programData, "ALLUSERSPROFILE=" + programData,
+		"TEMP=" + profile, "TMP=" + profile,
+		"LOCALAPPDATA=" + profile, "APPDATA=" + profile, "USERPROFILE=" + profile,
+	}
 	if err := cmd.Start(); err != nil {
 		return nil, hint("无法启动本地窗口组件，请检查应用完整性。", err)
 	}
