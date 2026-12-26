@@ -76,6 +76,18 @@ const node=await bundle({...input,bundle:true,platform:"node",format:"esm",targe
   define:{__GO_HOST_COMPACT__:JSON.stringify(compact),__GO_HOST_PRODUCT__:JSON.stringify(product)},
   nodePaths:[modules],outfile:join(out,checkOnly?"solver-check.mjs":"runtime.mjs"),
   banner:{js:'import {createRequire} from "node:module";const require=createRequire(import.meta.url);'}});
+if (product) {
+  const cli = await bundle({
+    entryPoints: ["runtime/agent/cli.ts"], bundle: true, platform: "node",
+    format: "cjs", target: "node24", metafile: true, nodePaths: [modules],
+    outfile: join(out, "research.cjs"),
+  });
+  Object.assign(node.metafile.inputs, cli.metafile.inputs);
+  const skill = git("ls-files", "-z", "--", "skills/asksolver-research");
+  if (!skill.split("\0").includes("skills/asksolver-research/SKILL.md")) throw Error("Missing research skill");
+  for (const name of skill.split("\0").filter(Boolean)) copy(name, out);
+  copy("INSTALL-AGENT.md",out);
+}
 const buildInfo=JSON.parse(readFileSync(join(dist,"build.json"),"utf8"));
 if(full){
   const inputs=Object.values(node.metafile.outputs).flatMap(output=>Object.keys(output.inputs));

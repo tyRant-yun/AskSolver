@@ -57,6 +57,8 @@ export function startRuntime(
     independentProduct?: IndependentProductConfig;
     parallelProduct?: true;
     packagedStarter?: string;
+    /** Only the fixed sample journal was authored under this workspace. */
+    packagedStarterWorkspaceId?: string;
     residentFlop?: Parameters<typeof residentApi>[0];
     residentIssue?: ResidentOption["residentIssue"];
     /** Optional for locked, dedicated reference previews; normal runtimes keep all tools. */
@@ -203,7 +205,7 @@ export function startRuntime(
         }
         const manifest = readReferenceManifest(folder);
         if (!manifest) return undefined;
-        reader = new AnalysisService(new DiskStore(folder, workspaceId), options.independentProduct);
+        reader = new AnalysisService(new DiskStore(folder, options.packagedStarterWorkspaceId ?? workspaceId), options.independentProduct);
         const result = await loadFixedReference(reader, manifest);
         const query = new URLSearchParams({
           reference: referenceId,
@@ -527,7 +529,7 @@ export function startRuntime(
       req.method === "GET"
     ) {
       respond(200, {
-        workspaceId,
+        workspaceId: activeService.state.workspaceId,
         token: activeToken,
         ...(resident && !isReference ? {
           residentFlop: true,
@@ -655,7 +657,7 @@ export function startRuntime(
             return;
           }
           const scope=(body as {scope?:unknown}).scope;
-          const access=research.access.set(scope,req.socket.localPort!);
+          const access=research.access.set(scope,req.socket.localPort);
           if(scope!==undefined) {research.viewer.reset(); research.context.reset();}
           respond(200,access);
         }
@@ -756,7 +758,7 @@ export function startRuntime(
       options.port ?? Number(projectEnv("PORT") ?? 5174),
       "127.0.0.1",
     );
-  return { server, service, close };
+  return { server, service, research, close };
 }
 function requestedDesktopReadyFile(args: string[]) {
   const indices=args.flatMap((v,i)=>v.startsWith("--desktop-ready-file")?[i]:[]);
