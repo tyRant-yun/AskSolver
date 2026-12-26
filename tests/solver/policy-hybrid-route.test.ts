@@ -78,7 +78,15 @@ test("real hybrid Product routes share one evaluator and preserve independent EQ
   const value=await get(index,0,"values");
   assert.equal(value.study.valueStatus,"ready");assert.equal(value.study.evaluation?.method,"fixed-subtree-native/1");
   assert.notEqual(value.study.evaluation?.evaluatorSha256,eq.study.evaluation?.evaluatorSha256);
-  assert.deepEqual(value.study.evBb,old.node.ev);
+  // Full and native subtree reductions can differ in the last binary digit.
+  // Missing seats stay exact. Repeated reads from the same worker stay exact below.
+  assert.equal(value.study.evBb.length,old.node.ev.length);
+  value.study.evBb.forEach((ev,i)=>{
+    const oracle=old.node.ev[i];
+    if(ev===null || oracle===null)assert.equal(ev,oracle);
+    else assert.ok(Number.isFinite(ev)&&Number.isFinite(oracle)&&
+      Math.abs(ev-oracle)<=2*Number.EPSILON*Math.abs(oracle),`seat ${i}: ${ev} vs ${oracle}`);
+  });
   const repeat=await get(index,0,"values");assert.deepEqual(repeat.study.evBb,value.study.evBb);
   assert.equal(new Set(requests.filter(r=>r.op==="subscribe").map(r=>r.reader)).size,1);
   // Abort only after the real native worker has accepted the first foreground

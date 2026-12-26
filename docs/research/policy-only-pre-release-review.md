@@ -31,6 +31,18 @@
 
 所有候选均非本次已公开发行。发布负责人只有在可访问候选对象的 commit/tree/base 和 bundle 实际验证一致后，才将对应 lane 记入联合证据。未提交工作副本、不可恢复对象与只报哈希的记录不是可发布输入。如果后来修复或整合改变 tree，按变更影响重验；不能把上述计数相加成最终门禁总票数。
 
+### Windows 主机与 Product 运行时联调补记（2026-12-26）
+
+[Core #56](https://github.com/tyRant-yun/AskSolver-Core/pull/56) 的 `942c48ea7ab428d62158364f14d1e8010fd4b0cc` 在基线 `324fede` 上通过 [solver-correctness](https://github.com/tyRant-yun/AskSolver-Core/actions/runs/51884538479) 和 [evidence](https://github.com/tyRant-yun/AskSolver-Core/actions/runs/51884538455)。Product 运行时代码取自 `c89fd81afe4d7f1b732a505f9d4d858aa243c571`。本次显式配置候选读取器，正式 CPU/GPU 合同仍固定旧主线。参见 [PM-012](../postmortems/2026-12-25-valued-writer-retirement.md)。
+
+| 观察 | 实际结果 | 限制 |
+| --- | --- | --- |
+| 公开微型输入的原生直写 | Core 的 test_compact.FRAME、CurrentPolicy.frame(4/5) 和 test_resident_layout.fixture()。Rust Packed16 翻/转/河与 CUDA DCFR E6M9 翻牌共四档。策略先读，双席 26 组路径与同源 Full 对比，EV、动作 EV、EQ 误差均不超过 2e-6。 | 各 4 轮，GPU 半 NashConv 为根池 33.6598%，未达 0.1%。输入不同，禁止比较后端速度。 |
+| 真实存档及恢复 | 四份副本均通过运行时目标绑定、目录登记、重开和根数值对照。河牌在 after-archive 强制终止子进程，重新认证后仅登记一份。GPU 经 publishNative 登记。 | 未经完整安装版启动，未验断电和正式设备租约回收。单独从 CPU 冻结源重写时策略字节相同，清单键顺序可能改变，必须绑定新回执。 |
+| UI/Agent 服务与文件系统 | 原生与协议组合首轮 26/29。三项差异定位于一次异构 EV 归约和两处派生摘要。定向复验 3/3。根任务实测 49/49，AI 与前台可共用 EV 作业。 | 仅脚本服务商，未测真实模型、最终安装态渲染、宽树性能。根任务完成不等于全树值已物化。 |
+
+复验保留原始冻结档。跨引擎 EV 只容许相对于参考值的两倍 Number.EPSILON，零、缺失和同一读取器重复值仍精确比较。河牌响应档从 2943 到 2944 字节，单独解码确认仅 unlocked 的两个半 NashConv 数字末位有差异。校验各自真实清单摘要、完整策略载荷和其余字段。实际运行时继续按精确文件身份鉴权，不接受近似摘要。
+
 ## 2. 核心门禁（阻断新策略版默认发布）
 
 | 门 | 正式路径与不变量 | 已有证据 | 联合版本上最小剩余验收 |

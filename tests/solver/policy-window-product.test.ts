@@ -23,6 +23,37 @@ import {lockBlock} from "../../src/modules/analysis/node-availability.ts";
 import {preview as uiPreview,job as uiJob} from "../../src/modules/analysis/constraints/research.ts";
 import {loadedHarnessIdentity} from "../../src/modules/analysis/presentation.ts";
 const core=process.env.POLICY_WINDOW_CORE, files=process.env.POLICY_WINDOW_FIXTURE, python=process.env.POLICY_QA_PYTHON;
+
+// The same frozen response can round its unlocked diagnostic differently across
+// native math libraries. Authenticate both files separately. Keep the compressed
+// strategy, source, constraint and every other manifest field exact.
+function checkResponseArchive(archive:string,id:string,bytes:number,expected:{file:string,digest:string,sha256:string}){
+ const sha=(data:Buffer)=>createHash("sha256").update(data).digest("hex");
+ const frozen=readFileSync(join(files!,expected.file)), actual=readFileSync(archive);
+ assert.equal(sha(frozen),expected.sha256);
+ assert.equal(frozen.length,2943);
+ assert.equal(actual.length,bytes);
+ if(id===expected.digest){assert.equal(sha(actual),expected.sha256);return;}
+ function readWindow(data:Buffer,digest:string){
+   assert.equal(data.subarray(-8).toString(),"RLSTUDY3");
+   const size=Number(data.readBigUInt64LE(data.length-16));
+   assert(size>0 && size<=data.length-56);
+   const manifest=data.subarray(-48-size,-48);
+   assert.equal(data.subarray(-48,-16).toString("hex"),digest);
+   assert.equal(sha(manifest),digest);
+   return {body:data.subarray(0,-48-size),manifest:JSON.parse(manifest.toString("utf8"))};
+ }
+ const source=readWindow(frozen,expected.digest),result=readWindow(actual,id);
+ assert.deepEqual(result.body,source.body);
+ const unlocked=result.manifest.meta.nodeLock.unlocked, reference=source.manifest.meta.nodeLock.unlocked;
+ for(const key of ["halfNashConvBb","halfNashConvPctPot"]){
+   const a=unlocked[key],b=reference[key];
+   assert(Number.isFinite(a)&&Number.isFinite(b)&&Math.abs(a-b)<=2*Number.EPSILON*Math.abs(b),key);
+   unlocked[key]=b;
+ }
+ assert.deepEqual(result.manifest,source.manifest);
+}
+
 test("actual public frozen river strategy → approved lock → strategy-only derived archive → EV/EQ and UI contract",{
  skip:!core||!files||!python,
 },async t=>{
@@ -67,9 +98,9 @@ test("actual public frozen river strategy → approved lock → strategy-only de
  assert.equal(done.status,"succeeded",JSON.stringify(done));assert(uiJob.safeParse(done).success,JSON.stringify(done));
  const elapsedMs=performance.now()-jobStart, result=done.result as any,id=result.studyId;
  assert.equal(result.layout,"policy-explicit-river-window/1");assert.equal(result.mode,"compact");assert.equal(result.referenceStudyId,plan.studyId);
- assert.equal(id,proof.derived.digest);assert.equal(result.archiveBytes,2943);
+ assert.equal(typeof id,"string");
  const derived=cpu.find(id)!;assert(derived);assert.equal(policyArchiveLayout(derived.archive,id),"policy-explicit-river-window/1");
- assert.equal(createHash("sha256").update(readFileSync(derived.archive)).digest("hex"),proof.derived.sha256);
+ checkResponseArchive(derived.archive,id,result.archiveBytes,proof.derived);
  assert.equal(sha(),proof.reference.sha256);assert.equal(createHash("sha256").update(readFileSync(source.archive)).digest("hex"),proof.reference.sha256);
  assert.equal(catalog.list().entries.length,2);
  const imported=await verifyPolicyImport(host,{archive:derived.archive,manifestSha256:id,label:"derived"});
@@ -161,7 +192,7 @@ test("real research service over isolated loopback: CLI and MCP share authorized
  const alias=await cli("experiment.submit",payload);assert(alias.ok);assert.equal(alias.data.jobId,first.data.jobId);
  let done:any;for(let i=0;i<200;i++){const q=await service.call("job.get",{jobId:first.data.jobId},true);assert(q.ok,JSON.stringify(q));done=q.data;
   if(!["queued","running"].includes(done.status))break;await delay(25);}
- assert.equal(done.status,"succeeded",JSON.stringify(done));assert.equal(done.result.studyId,proof.derived.digest);
+ assert.equal(done.status,"succeeded",JSON.stringify(done));checkResponseArchive(catalog.find(done.result.studyId)!.archive,done.result.studyId,done.result.archiveBytes,proof.derived);
  const derived=await client.callTool({name:"node_inspect",arguments:{studyId:done.result.studyId,path:[],includeValues:true}});
  const out=derived.structuredContent as any;assert(out.ok,JSON.stringify(out));assert.deepEqual(out.data.ev,proof.metrics.ev);
  const comparison=await cli("node.compare",{studyId:plan.studyId,path:plan.path,otherStudyId:done.result.studyId,otherPath:[],requireRelation:"direct-derivation"});
