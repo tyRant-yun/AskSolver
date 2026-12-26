@@ -7,7 +7,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: published-site
+  group: published-site-${{ github.event_name }}-${{ github.event.release.tag_name }}
   cancel-in-progress: true
 jobs:
   public-readback:
@@ -31,12 +31,15 @@ jobs:
             git fetch -q --depth 1 origin main
             git checkout -q --detach FETCH_HEAD
             if node --input-type=module -e "import {release} from './scripts/site/content.mjs'; process.exitCode = Number(release.tag !== process.env.TAG)"; then
-              break
+              exit 0
             fi
             sleep 60
           done
+          exit 1
       - run: npm ci --no-audit --no-fund
       - name: Compare latest, release assets, bilingual docs and production Pages
+        env:
+          PUBLISHED_TAG: ${{ github.event.release.tag_name }}
         run: |
           for i in {1..5}; do
             node scripts/check-published-site.mjs && node --import tsx scripts/verify-notices.ts --readback && exit 0

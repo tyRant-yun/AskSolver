@@ -18,29 +18,55 @@ async function get(url, redirect = "error") {
   return Buffer.from(await response.arrayBuffer());
 }
 
-export function verifyMetadata(latest, expected, checksums) {
+export function verifyAssets(latest, expected) {
   assert.equal(latest.tag_name, expected.tag, "Website must name the latest stable release");
-  assert(!latest.draft && !latest.prerelease);
-  const assets = new Map(latest.assets.map((a) => [a.name, a]));
-  const root = repo + "/releases/download/" + expected.tag + "/";
-  for (const name of [expected.file, expected.offline?.file, expected.skill, "SHA256.txt"].filter(Boolean)) {
-    assert.equal(assets.get(name)?.browser_download_url, root + name, name);
+  assert.equal(latest.draft, false);
+  assert.equal(latest.prerelease, false);
+  assert.equal(latest.html_url, repo + "/releases/tag/" + expected.tag);
+  assert.match(expected.tag, /^v\d+\.\d+\.\d+$/);
+  const version = expected.tag.slice(1);
+  const legacy = /^v0\.[0-3]\./.test(expected.tag);
+  assert.equal(expected.file, "AskSolver-" + version + "-win-x64.exe");
+  assert.equal(expected.skill, "asksolver-research-" + version + ".zip");
+  assert.equal(Boolean(expected.offline), legacy, "Unexpected installer channel");
+  const required = [expected.file, expected.skill, "SHA256.txt"];
+  if (legacy) {
+    required.push(expected.offline.file);
+  } else {
+    const prefix = "AskSolver-desktop-win-x64";
+    required.push(prefix + ".zip", prefix + ".ticket", prefix + ".installers.ticket");
   }
-  assert.equal(assets.get("SHA256.txt").digest, "sha256:" + sha256(checksums));
-  const lines = checksums.toString("utf8").trimEnd().split(/\r?\n/);
+  const assets = new Map(latest.assets.map((a) => [a.name, a]));
+  assert.equal(assets.size, latest.assets.length, "Duplicate attachment");
+  for (const name of required) assert(assets.has(name), "Missing " + name);
+  if (!legacy) assert.equal(assets.size, required.length, "Unexpected DesktopV1 attachment");
+  const root = repo + "/releases/download/" + expected.tag + "/";
   for (const a of assets.values()) {
-    if (a.name === "SHA256.txt") continue;
+    assert.equal(a.state, "uploaded", a.name);
+    assert(Number.isSafeInteger(a.size) && a.size > 0, a.name);
+    assert.equal(a.browser_download_url, root + a.name, a.name);
     assert.match(a.digest, /^sha256:[a-f0-9]{64}$/);
-    assert(lines.includes(a.digest.slice(7) + "  " + a.name), "Missing or stale checksum for " + a.name);
   }
   for (const { file, bytes, sha256 } of [expected, expected.offline].filter(Boolean)) {
     const asset = assets.get(file);
     assert.equal(asset.size, bytes, file);
     assert.equal(asset.digest, "sha256:" + sha256, file);
   }
+  return assets;
+}
+
+export function verifyMetadata(latest, expected, checksums) {
+  const assets = verifyAssets(latest, expected);
+  assert.equal(assets.get("SHA256.txt").digest, "sha256:" + sha256(checksums));
+  assert.equal(assets.get("SHA256.txt").size, checksums.length);
+  assets.delete("SHA256.txt");
+  const lines = checksums.toString("utf8").replace(/\r?\n$/, "").split(/\r?\n/);
+  assert.deepEqual(lines.sort(), [...assets.values()].map(a => a.digest.slice(7) + "  " + a.name).sort(),
+    "Missing, duplicate or stale checksum");
 }
 
 async function check() {
+  if (process.env.PUBLISHED_TAG) assert.equal(release.tag, process.env.PUBLISHED_TAG);
   const json = async (path) => JSON.parse(await get(api + path));
   const [latest, main, pages] = await Promise.all([
     json("releases/latest"), json("git/trees/main"), json("commits/gh-pages"),
@@ -51,8 +77,16 @@ async function check() {
   for (const name of ["site", "README.md", "README.en.md", "INSTALL-AGENT.md"]) {
     const oid = git("rev-parse", "HEAD:" + name).toString().trim();
     assert.equal(main.tree.find((item) => item.path === name)?.sha, oid, name + " must match main");
-    if (name !== "site") assert(git("show", "HEAD:" + name).includes(release.tag), name);
+    if (name !== "site") {
+      const tag = name === "INSTALL-AGENT.md" ? "v" + JSON.parse(git("show", "HEAD:package.json")).version : release.tag;
+      assert(git("show", "HEAD:" + name).includes(tag), name);
+    }
   }
+  // The published site links to the tagged guide, even when main targets a new candidate.
+  const guide = await json("contents/INSTALL-AGENT.md?ref=" + release.tag);
+  assert.equal(guide.encoding, "base64");
+  const body = Buffer.from(guide.content, "base64").toString("utf8");
+  for (const needle of [release.tag, release.file, release.skill]) assert(body.includes(needle), needle);
   // Signed notices have an independent publication lifecycle and readback command.
   const files = (entries) => entries.tree.filter((x) => x.type === "blob" && x.path !== "notices/v1/feed.json")
     .map((x) => x.sha + " " + x.path).sort();
