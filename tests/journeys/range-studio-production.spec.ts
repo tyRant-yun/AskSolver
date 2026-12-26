@@ -1,5 +1,5 @@
 import { test, expect } from "@playwright/test";
-import { blankStudio,pairKey,parseStudio } from "../../src/modules/analysis/studio-session";
+import { blankStudio,pairKey,readStudioDraft,studioProfilesKey } from "../../src/modules/analysis/studio-session";
 import { handClasses, allCombos, type RangeWeights } from "../../src/modules/study/domain";
 import { capacity } from "../../src/modules/analysis/studio-line";
 import { profileAllocation } from "../../src/modules/analysis/range-studio-profile";
@@ -16,7 +16,12 @@ for(const [locale,width,height] of [["zh-CN",1366,850],["en",1920,1032],["en",10
   await page.goto("/ranges");
   await page.locator(".product-language-select").selectOption(locale);
   const btn=(zh:string,english:string)=>page.getByRole("button",{name:en?english:zh,exact:true});
-  const stored=async()=>parseStudio(await page.evaluate(key=>localStorage.getItem(key)!,key));
+  const stored=async()=>{
+    const values=await page.evaluate(keys=>Object.fromEntries(keys.map(k=>[k,localStorage.getItem(k)])),
+      [key,studioProfilesKey()]);
+    expect(JSON.parse(values[key]!)).not.toHaveProperty("profiles");
+    return readStudioDraft({getItem:k=>values[k]})!;
+  };
   const selectCall=()=>page.getByRole("complementary").getByRole("button",{name:en?/^BB Call/:/^BB 跟注/}).click();
   const matrix=page.locator("[data-range-cell]");
   await selectCall();

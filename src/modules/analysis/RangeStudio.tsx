@@ -25,7 +25,9 @@ import {
   coverage,
   lines,
   lineKeys,
-  parseStudio,
+  readStudioDraft,
+  saveStudioDraft,
+  studioFileText,
   readStudioFile,
   slots,
   sixSeats,
@@ -72,9 +74,7 @@ function freshStudio(pair?: Pair): StudioData {
 }
 function restore(pair?: Pair) {
   try {
-    const saved = localStorage.getItem(pairKey(pair));
-    const data = saved ? parseStudio(saved) : freshStudio(pair);
-    if (pairKey(data.pair) !== pairKey(pair)) throw Error();
+    const data = readStudioDraft(localStorage, pair) ?? freshStudio(pair);
     return { data: { ...data, slot: "open" as const }, broken: false };
   } catch {
     return { data: freshStudio(pair), broken: true };
@@ -289,10 +289,7 @@ export function RangeStudio({
   useEffect(() => {
     if (broken) return;
     try {
-      localStorage.setItem(pairKey(data.pair), JSON.stringify(data));
-      if (data.pair)
-        localStorage.setItem(lastPairKey, JSON.stringify(data.pair));
-      else localStorage.removeItem(lastPairKey);
+      saveStudioDraft(localStorage, data);
       setSaveIssue("");
     } catch {
       setSaveIssue(setupLabel("浏览器存储不可用，当前更改未保存"));
@@ -368,10 +365,7 @@ export function RangeStudio({
   function backup() {
     const blob = new Blob(
       [
-        JSON.stringify({
-          format: pair ? "riverline-6max-line/1" : "riverline-hu-line/1",
-          data,
-        }),
+        studioFileText(data),
       ],
       { type: "application/json" },
     );
@@ -724,19 +718,15 @@ export function RangeStudio({
                 }
                 onClose={() => setIncoming(undefined)}
                 onApply={(line) => {
-                  replaceLine(line);
+                  // Older backups include weights and anchors only. Keep the
+                  // user's local controls for this pair when importing them.
+                  const profiles = line.profiles ?? restore(line.pair).data.profiles;
+                  replaceLine({ ...line, profiles });
                   setNote(setupLabel("已导入行动线与锚点"));
                   if (incoming.length > 1 && incoming !== library) {
                     setLibrary(incoming);
                     try {
-                      sessionStorage.removeItem(packKey);
-                      sessionStorage.setItem(
-                        packKey,
-                        JSON.stringify({
-                          format: "riverline-lines/1",
-                          lines: incoming,
-                        }),
-                      );
+                      sessionStorage.setItem(packKey, studioFileText(incoming));
                     } catch {
                       setNote(setupLabel("已导入所选行动线，刷新后需重新选择范围包"));
                     }

@@ -172,30 +172,88 @@ export function parseStudio(text: string): StudioData {
   return { ...parsed, ranges: validateRanges(parsed.ranges) };
 }
 
+// v0.3.8 validates each line with a strict schema. Keep preferences separate
+// from the shared v1 payload, so an old editor can change weights and anchors
+// without deleting the scenario-specific settings it does not understand.
+export const studioProfilesKey = (pair?: Pair) => pairKey(pair) + ".profiles.v1";
+type DraftStorage = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+
+export function readStudioDraft(storage: Pick<Storage, "getItem">, pair?: Pair) {
+  const raw = storage.getItem(pairKey(pair));
+  if (raw === null) return;
+  const data = parseStudio(raw);
+  if (pairKey(data.pair) !== pairKey(pair)) throw Error("行动线位置不符");
+  // Early candidates wrote preferences inline. Migrate only on successful save.
+  if (data.profiles !== undefined) return data;
+  const prefs = storage.getItem(studioProfilesKey(pair));
+  if (prefs !== null) data.profiles = studioProfilesSchema.parse(JSON.parse(prefs));
+  return data;
+}
+
+export function saveStudioDraft(storage: DraftStorage, data: StudioData) {
+  const { profiles, ...line } = data;
+  const key = studioProfilesKey(data.pair);
+  const previous = storage.getItem(key);
+  const next = profiles === undefined ? null : JSON.stringify(profiles);
+  const raw = JSON.stringify(line);
+  // Never strip the only inline copy before its replacement is durable.
+  if (next !== null && next !== previous) storage.setItem(key, next);
+  try {
+    storage.setItem(pairKey(data.pair), raw);
+  } catch (error) {
+    if (next !== null && next !== previous) {
+      if (previous === null) storage.removeItem(key);
+      else storage.setItem(key, previous);
+    }
+    throw error;
+  }
+  // A legacy import carries no preference update. An explicit reset writes {}.
+  if (data.pair) storage.setItem(lastPairKey, JSON.stringify(data.pair));
+  else storage.removeItem(lastPairKey);
+}
+
+function lineKey({ pair, sizes, reference }: StudioData) {
+  return JSON.stringify([pairKey(pair), sizes.stack, sizes.open, sizes.three, sizes.four, reference]);
+}
+
+// Legacy file readers ignore envelope metadata but reject unknown line fields.
+// Bind each extension to the line identity, never to its order in a pack.
+export function studioFileText(data: StudioData | StudioData[]) {
+  const settings: Record<string, StudioProfiles> = {};
+  function base(line: StudioData) {
+    const { profiles, ...rest } = line;
+    if (profiles !== undefined) settings[lineKey(line)] = profiles;
+    return rest;
+  }
+  const payload = Array.isArray(data)
+    ? { format: "riverline-lines/1", lines: data.map(base) }
+    : { format: data.pair ? "riverline-6max-line/1" : "riverline-hu-line/1", data: base(data) };
+  return JSON.stringify({ ...payload, ...(Object.keys(settings).length && { lineProfiles: settings }) });
+}
+
 export function readStudioFile(text: string): StudioData[] {
   const file = JSON.parse(text);
-  if (file?.format === "riverline-lines/1") {
-    const entries = z.array(z.unknown()).min(1).max(64).parse(file.lines);
-    const seen = new Set<string>();
-    return entries.map((entry) => {
-      const line = parseStudio(JSON.stringify(entry));
-      const key = JSON.stringify([
-        pairKey(line.pair),
-        line.sizes,
-        line.reference,
-      ]);
-      if (seen.has(key)) throw Error("重复行动线");
-      seen.add(key);
-      return line;
-    });
-  }
-  const line = parseStudio(JSON.stringify(file.data));
-  if (
-    file.format !==
-    (line.pair ? "riverline-6max-line/1" : "riverline-hu-line/1")
-  )
-    throw Error("行动线格式错误");
-  return [line];
+  const pack = file?.format === "riverline-lines/1";
+  const entries = pack ? z.array(z.unknown()).min(1).max(64).parse(file.lines) : [file.data];
+  const settings = new Map<string, StudioProfiles>(Object.entries(file.lineProfiles === undefined
+    ? {} : z.record(z.string(), studioProfilesSchema).parse(file.lineProfiles)));
+  const seen = new Set<string>();
+  const lines = entries.map((entry) => {
+    const line = parseStudio(JSON.stringify(entry));
+    if (!pack && file.format !== (line.pair ? "riverline-6max-line/1" : "riverline-hu-line/1"))
+      throw Error("行动线格式错误");
+    const key = lineKey(line);
+    if (seen.has(key)) throw Error("重复行动线");
+    seen.add(key);
+    if (settings.has(key)) {
+      if (line.profiles !== undefined) throw Error("重复行动线参数");
+      line.profiles = settings.get(key);
+      settings.delete(key);
+    }
+    return line;
+  });
+  if (settings.size) throw Error("行动线参数不匹配");
+  return lines;
 }
 export function coverage(weights: RangeWeights) {
   return (weightedCombos(weights) / allCombos.length) * 100;
