@@ -28,6 +28,12 @@ const premiums = new Set(["AA","KK","QQ","AKs","AKo"]);
 const ranks = "23456789TJQKA";
 function bounded(x:number,min:number,max:number){return Math.max(min,Math.min(max,x));}
 function unit(x:number){return bounded(x,0,1);}
+// Compare posted raise-to values in integer cbb, including exact minimum raises.
+function cbb(value:number) {
+ const units=Math.round(value*100);
+ if(!Number.isSafeInteger(units)||units/100!==value) throw Error("range-model-context");
+ return units;
+}
 export function validateModelContext(c:RangeModelContext){
  if(!["hu","6max"].includes(c.table)||!["open","facing-open","facing-three-bet"].includes(c.stage)||
  !seats.includes(c.opener)||c.opener==="BB"||!Number.isFinite(c.stackBb)||!Number.isFinite(c.openToBb)||
@@ -38,10 +44,11 @@ export function validateModelContext(c:RangeModelContext){
  if(c.stage!=="open"&&(!c.responder||!seats.includes(c.responder)||seats.indexOf(c.responder)<=seats.indexOf(c.opener)||
    (c.table==="hu"&&c.responder!=="BB")))throw Error("range-model-context");
  if(c.stage==="facing-three-bet"&&(!Number.isFinite(c.threeBetToBb)||
-   c.threeBetToBb!<2*c.openToBb-1||c.threeBetToBb!>=c.stackBb))throw Error("range-model-context");
+   cbb(c.threeBetToBb!)<2*cbb(c.openToBb)-100||c.threeBetToBb!>=c.stackBb))throw Error("range-model-context");
  if(c.offeredRaiseToBb!==undefined){
-  const min=c.stage==="open"?c.openToBb:c.stage==="facing-open"?2*c.openToBb-1:2*c.threeBetToBb!-c.openToBb;
-  if(!Number.isFinite(c.offeredRaiseToBb)||c.offeredRaiseToBb<min||c.offeredRaiseToBb>=c.stackBb)throw Error("range-model-context");
+  const open=cbb(c.openToBb);
+  const min=c.stage==="open"?open:c.stage==="facing-open"?2*open-100:2*cbb(c.threeBetToBb!)-open;
+  if(!Number.isFinite(c.offeredRaiseToBb)||cbb(c.offeredRaiseToBb)<min||c.offeredRaiseToBb>=c.stackBb)throw Error("range-model-context");
  }
  return c;
 }

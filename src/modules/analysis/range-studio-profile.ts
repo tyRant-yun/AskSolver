@@ -3,7 +3,9 @@ import {
   handByCombo,
   type RangeWeights,
 } from "../study/domain.ts";
-import { allocateStudioReaction, type StudioProfilePreferences } from "./studio-profile-settings.ts";
+import { jointCurves, jointModelVersion, jointStage } from "./studio-joint-model.ts";
+import { allocateScoreMass, splitScoredMass } from "./range-studio-calibration.ts";
+import { allocateStudioReaction, studioModelContext, type StudioProfilePreferences } from "./studio-profile-settings.ts";
 import { orderedHandClasses, weightedCombos } from "./range-builder-model.ts";
 import {
   capacity,
@@ -246,21 +248,23 @@ export type AutomaticTarget = {
   overrides?: ProfileOverrides;
 };
 
-/** Both nominations see the same physical parent. Fill the overlap once,
- * using the existing linear continuation prior, then split that fixed mass.
- * The split is conditional on continuing, never on the opposing seat. */
+/** Order-independent targets share the same physical parent. Compatible
+ * requests stand as entered. Where nominations compete, allocate a single
+ * continuation range, then price the reraise against the calling alternative. */
 export function automaticDecision(
   parent: RangeWeights,
   context: ProfileContext,
   targets: { call: AutomaticTarget; raise: AutomaticTarget },
   preferences: StudioProfilePreferences = {},
-): ReactionSplit {
+): ReactionSplit & { method: "direct" | "profile" | typeof jointModelVersion } {
   const slots = reactionSlots(context.slot);
   if (!slots) throw Error("reaction-node-unsupported");
   const parentMass = weightedCombos(parent);
   const nominate = (branch: "call" | "raise") => {
     return profileAllocation({
-      ...targets[branch], capacity: parent, parentMass,
+      ...targets[branch],
+      capacity: parent,
+      parentMass,
       context: { ...context, slot: slots[branch] },
     });
   };
@@ -268,7 +272,13 @@ export function automaticDecision(
   const raise = nominate("raise");
   const total = call.target + raise.target;
   if (total > parentMass + 1e-9) throw Error("profile-target-capacity");
-  const source: RangeWeights = {}, free: RangeWeights = {};
+  const callContext = { ...context, slot: slots.call };
+  const stage =
+    call.target && raise.target
+      ? jointStage(studioModelContext(callContext, true))
+      : undefined;
+  const source: RangeWeights = {},
+    free: RangeWeights = {};
   let overlap = 0;
   for (const [combo, cap] of Object.entries(parent)) {
     const want = (call.weights[combo] ?? 0) + (raise.weights[combo] ?? 0);
@@ -276,30 +286,101 @@ export function automaticDecision(
     if (want < cap) free[combo] = cap - want;
     if (want > cap) overlap += (want - cap) / 10000;
   }
-  // Pure or already compatible requests need no redistribution.
-  if (!overlap) return {
-    source, call: call.weights, raise: raise.weights, sourceMass: total,
-    callMass: call.achieved, raiseMass: raise.achieved,
-    maximumRaise: total, target: raise.target,
-  };
-  const fill = profileAllocation({
-    shape: "linear", context: { ...context, slot: slots.call },
-    capacity: free, parentMass, basis: "parent", percent: 100 * overlap / parentMass,
-  });
-  for (const [combo, weight] of Object.entries(fill.weights))
-    source[combo] = Math.min(parent[combo], (source[combo] ?? 0) + weight);
-  const split = allocateStudioReaction({
-    source, context: { ...context, slot: slots.call },
-    shape: targets.raise.shape === "polar" ? "polar" : "linear",
-    basis: "source", percent: 100 * raise.target / total,
-    premiumSlowplayPct: preferences.premiumSlowplay ?? defaultSlowplayPct,
-    reactionOverrides: preferences.reactionOverrides,
+  // Compatible nominations are already valid unless the user has also
+  // reserved part of a continuing hand or tuned its reaction directly.
+  // A single explicit target stays pure even under a saved split profile.
+  const explicitSplit =
+    call.target > 0 &&
+    raise.target > 0 &&
+    (Object.keys(preferences.reactionOverrides ?? {}).length > 0 ||
+      handClasses.some(({ label, combos }) => {
+        const reserve = slowplayReserve(
+          label,
+          preferences.premiumSlowplay ?? 0,
+          preferences.individualSlowplay,
+        );
+        return (
+          reserve > 0 &&
+          combos.some(
+            (c) =>
+              (call.weights[c] ?? 0) + 1e-9 <
+              ((source[c] ?? 0) * reserve) / 100,
+          )
+        );
+      }));
+  if (!overlap && !explicitSplit)
+    return {
+      method: "direct",
+      source,
+      call: call.weights,
+      raise: raise.weights,
+      sourceMass: total,
+      callMass: call.achieved,
+      raiseMass: raise.achieved,
+      maximumRaise: total,
+      target: raise.target,
+    };
+  const options = {
+    basis: "source" as const,
+    percent: (100 * raise.target) / total,
     individualSlowplay: preferences.individualSlowplay,
-  });
-  if (Math.abs(split.callMass - call.target) > 1e-8 ||
-      Math.abs(split.raiseMass - raise.target) > 1e-8)
+  };
+  const slowplay = preferences.premiumSlowplay ?? defaultSlowplayPct;
+  const shape = targets.raise.shape === "polar" ? "polar" : "linear";
+  // User-edited activation curves belong to the existing profile scale.
+  // Keep them authoritative instead of silently discarding or reinterpreting them.
+  const custom =
+    [targets.call, targets.raise].some(
+      (t) => Object.keys(t.overrides ?? {}).length,
+    ) || Object.keys(preferences.reactionOverrides ?? {}).length > 0;
+  let split: ReactionSplit, method: "profile" | typeof jointModelVersion;
+  if (
+    stage &&
+    overlap &&
+    !custom &&
+    targets.call.shape === "condensed" &&
+    targets.raise.shape !== "condensed"
+  ) {
+    const { onward, response } = jointCurves(
+      stage,
+      shape,
+      profileEntries("linear", callContext),
+    );
+    const combined = allocateScoreMass(parent, onward, total);
+    split = splitScoredMass({
+      ...options,
+      source: combined.weights,
+      curves: response,
+      slowplayPct: slowplay,
+    });
+    method = jointModelVersion;
+  } else {
+    const fill = profileAllocation({
+      shape: "linear",
+      context: callContext,
+      capacity: free,
+      parentMass,
+      basis: "parent",
+      percent: (100 * overlap) / parentMass,
+    });
+    for (const [combo, weight] of Object.entries(fill.weights))
+      source[combo] = Math.min(parent[combo], (source[combo] ?? 0) + weight);
+    split = allocateStudioReaction({
+      ...options,
+      source,
+      context: callContext,
+      shape,
+      premiumSlowplayPct: slowplay,
+      reactionOverrides: preferences.reactionOverrides,
+    });
+    method = "profile";
+  }
+  if (
+    Math.abs(split.callMass - call.target) > 1e-8 ||
+    Math.abs(split.raiseMass - raise.target) > 1e-8
+  )
     throw Error("profile-mass-invariant");
-  return split;
+  return { ...split, method };
 }
 
 export function emptyLine(): Ranges {
