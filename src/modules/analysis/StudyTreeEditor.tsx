@@ -12,6 +12,7 @@ export type DraftUpdate = <K extends keyof StudyDraft>(
   key: K,
   value: StudyDraft[K],
 ) => void;
+const isTwoAndHalf = (token: string) => /^0*2\.50{0,3}[x×]$/i.test(token.trim());
 const splitRaise = (value: string) => {
   const prefix = /^@([0-4]):/.exec(value);
   return prefix
@@ -92,6 +93,7 @@ export function StudyTreeEditor({
         .map((v) => v.trim())
         .filter(Boolean);
       const matches = (v: string) => v === token ||
+        (kind === "raise" && token === "2.5x" && isTwoAndHalf(v)) ||
         (kind === "bet" && token === residentJamAny && /^(jam|all-in)$/i.test(v));
       const bet = amounts.some(matches)
         ? amounts.filter((v) => !matches(v))
@@ -210,6 +212,22 @@ export function StudyTreeEditor({
                     onClick={() => toggleSize(player, kind, residentJamAny)}>
                     {kind === "bet" ? setupLabel("可全下首注") : setupLabel("可全下 · 任意加注层")}
                   </button></div>
+                )}
+                {kind === "raise" && cap !== "custom" && (
+                  <div className="bet-choices">
+                    <button
+                      type="button"
+                      disabled={cap === "0"}
+                      aria-label={`${streetNames[index]} ${player ? "IP" : "OOP"} ${isSetupEnglish() ? "raise to" : "加注至"} 2.5×`}
+                      title={isSetupEnglish()
+                        ? "Raise to 2.5 times the opponent’s total bet on this street"
+                        : "加注至对方本街总投入的 2.5 倍"}
+                      aria-pressed={cap !== "0" && splitRaise(menus[player].raise).value.split(/[,，]/).some(isTwoAndHalf)}
+                      onClick={() => toggleSize(player, "raise", "2.5x")}
+                    >
+                      2.5×
+                    </button>
+                  </div>
                 )}
                 {kind === "bet" && (
                   <div className="bet-choices">
