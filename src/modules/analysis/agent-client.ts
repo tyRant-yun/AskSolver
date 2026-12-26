@@ -1,4 +1,5 @@
 import { turnAttempt,presentationAck } from "../../../contracts/research-harness";
+import { coachStepEvent,stepAtFocus } from "../../../runtime/agent/coach-steps";
 import { coachEvidenceEvent } from "../../../contracts/research-coach";
 import { recoverableTurn, sameFocus, acceptAttempt, acceptPresentationAck,type PendingPresentation, type RecoveryRequest } from "./agent-recovery";
 import { aiUi } from "../../i18n/ai-messages";
@@ -44,6 +45,7 @@ const event = z.discriminatedUnion("type", [
   researchDraftEvent,
   z.object({type:z.literal("attempt"),attempt:turnAttempt}),
   coachEvidenceEvent,
+  coachStepEvent,
   z.strictObject({type:z.literal("presentation-ack"),ack:presentationAck}),
   z.object({ type: z.literal("display"), command: target }),
   z.object({ type: z.literal("progress"), text: z.string() }),
@@ -239,6 +241,14 @@ export async function askAgent(
           if(!recovery)throw Error("AGENT_ATTEMPT_MISMATCH");
           currentAttempt=acceptAttempt(currentAttempt,e.attempt,turn,recovery);
           recovery.attempt?.(currentAttempt); continue;
+        }
+        if(e.type==="coach-step"){
+          if(!recovery || e.turn!==turn || currentAttempt?.state!=="running" ||
+             currentAttempt.attempt!==e.attempt || !stepAtFocus(e,expected) ||
+             !sameFocus(expected,display.current())) throw Error("AGENT_EVIDENCE_MISMATCH");
+          signal.throwIfAborted();
+          recovery.step?.(e);
+          continue;
         }
         if(e.type==="coach-evidence"){
           if(!recovery||e.turn!==turn||currentAttempt?.state!=="running")throw Error("AGENT_EVIDENCE_MISMATCH");

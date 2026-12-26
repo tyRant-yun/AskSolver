@@ -177,6 +177,27 @@ export function sameImmutable(a: HarnessNodeIdentity, b: HarnessNodeIdentity) {
   });
   return hash(omit(a)) === hash(omit(b));
 }
+// node.inspect describes the acting player. It authenticates the shared
+// immutable node (including both actions and actor), never the requested hand.
+// The archived seat remains part of the canonical key, receipt and payload.
+export function confirmsReadMenu(
+  menu: HarnessNodeIdentity | undefined,
+  prior: HarnessNodeIdentity,
+  name: ResearchOperation,
+  input: unknown,
+) {
+  if (!menu || prior.valueAvailability === "fixed-policy-ready") return false;
+  if (menu.seat === prior.seat) return sameImmutable(menu, prior);
+  if (menu.kind !== "decision" || menu.seat !== menu.actor ||
+      prior.kind !== "decision" || prior.actor !== menu.actor) return false;
+  const query = operations[name].safeParse(input);
+  if (!query.success || !("seat" in query.data) || query.data.seat !== prior.seat ||
+      !("studyId" in query.data) || query.data.studyId !== prior.studyId ||
+      !("path" in query.data) || hash(query.data.path) !== hash(prior.path)) return false;
+  // Derive the expected actor menu from the already seat-authenticated receipt.
+  // Never convert or replace the returned range, combo or proof identity.
+  return sameImmutable(menu, { ...prior, seat: prior.actor });
+}
 function replayInput(
   name: ResearchOperation,
   input: unknown,

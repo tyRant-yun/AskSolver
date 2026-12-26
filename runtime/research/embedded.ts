@@ -47,8 +47,9 @@ import {currentNumericPlan,requestedNumeric,storedValueCheck} from "./numeric-co
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
+import { verifiedStep } from "./agent-steps.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
-import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,sameImmutable} from "./turn-recovery.ts";
+import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,confirmsReadMenu} from "./turn-recovery.ts";
 import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,type TurnAttempt} from "../../contracts/research-harness.ts";
 import {coachEvidenceEvent} from "../../contracts/research-coach.ts";
 import {hash} from "../store.ts";
@@ -488,11 +489,12 @@ export function embeddedAgent(
       lifecycle?.markFailure(failureForTool(first.code));
       throw Object.assign(Error(first.message),{code:first.code});
     }
+    let initialRef: ReturnType<RecoveryTracker["track"]>;
     if(first?.ok){
       budget.verified("view.current");
       lifecycle?.setBudget(budget.receipt());
       lifecycle?.freeze(first.data,local.revision);
-      lifecycle?.track("view.current",{},first,trace.snapshot().events.at(-1)?.receiptSha256,local.revision);
+      initialRef=lifecycle?.track("view.current",{},first,trace.snapshot().events.at(-1)?.receiptSha256,local.revision);
     }
     let current = first?.data ?? null;
     if (current && q.selection) {
@@ -527,6 +529,10 @@ export function embeddedAgent(
       }
     }
     check();
+    if (lifecycle && local.focus && initialRef) {
+      const step = verifiedStep(q.turn,lifecycle.id,local.focus,initialRef,current);
+      if(step) emit(step);
+    }
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
     const researchSubject=resolveResearchSubject(q,current);
     let subjectVerified=false,subjectIncomplete=false;
@@ -961,6 +967,10 @@ export function embeddedAgent(
       if(recorded&&lifecycle){
         lifecycle.setBudget(budget.receipt());
         const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision);
+        if (result.ok && ref && local.focus) {
+          const step=verifiedStep(q.turn,lifecycle.id,local.focus,ref,result.data);
+          if(step) emit(step);
+        }
         if(result.ok&&(name==="range.analyze"||name==="range.contrast")){
           const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref,data:result.data});
           if(!event.success){
@@ -1126,8 +1136,8 @@ export function embeddedAgent(
           const fresh=await checkedCall("node.inspect",{studyId:prior.studyId,path:prior.path});
           check();
           if(!fresh.ok)return false;
-          const identity=evidenceIdentity(fresh.data,prior.seat);
-          if(!identity||!sameImmutable(identity,prior))return false;
+          const identity=evidenceIdentity(fresh.data);
+          if(!confirmsReadMenu(identity,prior,name,input))return false;
           const data=result.data as {node?:{assessment?:unknown};assessment?:unknown;proof?:{sourceQuality?:string}};
           const latest=fresh.data as {assessment?:unknown;harnessSourceQuality?:string};
           if(!data.proof&&hash(data.node?.assessment??data.assessment??null)!==hash(latest.assessment??null))return false;

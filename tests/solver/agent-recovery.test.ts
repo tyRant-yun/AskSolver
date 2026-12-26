@@ -84,13 +84,13 @@ function finish(events: any[]) {
     events.filter((e) => e.type === "attempt").at(-1)?.attempt,
   );
 }
-function fixture(directory: string) {
+function fixture(directory: string, rangeSeat: 0 | 1 | "both" = 0) {
   let reads = 0,
     menus = 0,
     allowed = true,
     stale = false;
   const agent = embeddedAgent(
-    async (name, _, _compute, local): Promise<ResearchReply> => {
+    async (name, raw, _compute, local): Promise<ResearchReply> => {
       if (name === "view.current")
         return {
           ok: true,
@@ -108,15 +108,16 @@ function fixture(directory: string) {
         };
       if (name === "node.inspect") {
         menus++;
-        return { ok: true, data: node };
+        return { ok: true, data: stale ? {...node, harnessIdentity:{...identity,contextId:"d".repeat(64)}} : node };
       }
       if (name === "range.report") {
         reads++;
+        const seat=rangeSeat==="both"&&raw&&typeof raw==="object"&&"seat" in raw ? raw.seat : rangeSeat;
         return {
           ok: true,
           data: {
-            node,
-            seat: 0,
+            node: {...node, harnessIdentity: {...identity, seat}, evidence: {...node.evidence,seat}},
+            seat,
             jointMass: 2,
             classes: {
               77: {
@@ -128,7 +129,7 @@ function fixture(directory: string) {
                 eq: null,
               },
             },
-            evidence: { studyId, path: [], seat: 0 },
+            evidence: { studyId, path: [], seat },
           },
         };
       }
@@ -988,6 +989,68 @@ test("same-attempt duplicate verified range query is reauthorized, not another r
     await close(h.server);
     await close(p.provider);
     rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("an explicit two-range question emits verified position and both scoped reads before any model text", async () => {
+  const dir=mkdtempSync(join(tmpdir(),"ask-plan-")),f=fixture(dir,"both");
+  const p=await testProvider((_,i,res)=>{
+    if(i===0){
+      const tools=toolResponse(),calls=tools.choices[0].message.tool_calls;
+      calls.push({...calls[0],id:"read-duplicate"});
+      return json(res,tools);
+    }
+    json(res,finalResponse);
+  });
+  const h=await agentHttp(f.agent);
+  try{
+    const events=parsedLines(await(await h.post({action:"start-turn",conversation:randomUUID(),
+      request:{...request(p.endpoint),question:"当前节点为什么下注？请核对双方范围。不查本地资料。"}})).text());
+    const steps=events.filter(e=>e.type==="coach-step");
+    assert.deepEqual(steps.map(e=>[e.ref.operation,e.ref.identity.seat]),
+      [["view.current",0],["range.report",0],["range.report",1]]);
+    assert.equal(steps[0].potBb,20);
+    assert.equal(steps[1].range.jointMass,2);
+    assert.equal(steps[2].range.jointMass,2);
+    assert.ok(events.indexOf(steps[2])<events.findIndex(e=>e.type==="done"));
+    const a=finish(events);
+    assert.equal(a.state,"complete");
+    assert.equal(f.reads,2);
+    assert.equal(p.bodies.length,2);
+    assert.ok(JSON.stringify(p.bodies[0]).includes("verifiedRanges"));
+    assert.ok(JSON.stringify(p.bodies[1]).includes("sameResultAs"));
+    assert.ok(!JSON.stringify(steps).includes("classes"));
+    for(const e of steps)assert.ok(a.evidence.some(x=>x.receiptSha256===e.ref.receiptSha256));
+  }finally{
+    f.agent.close();await close(h.server);await close(p.provider);
+    rmSync(dir,{recursive:true,force:true});
+  }
+});
+
+test("non-actor range reuse needs both the original seat and a fresh, unchanged actor menu", async () => {
+  for(const stale of [false,true]){
+    const dir=mkdtempSync(join(tmpdir(),"ask-range-seat-")), f=fixture(dir,1);
+    const p=await testProvider((_,i,res)=>{
+      if(i>=2)return json(res,finalResponse);
+      if(i===1&&stale)f.stale();
+      const tool=toolResponse(),call=tool.choices[0].message.tool_calls[0];
+      call.id="opponent-"+i;
+      call.function.arguments=JSON.stringify({...input,seat:1});
+      json(res,tool);
+    });
+    const h=await agentHttp(f.agent);
+    try{
+      const q={...request(p.endpoint),question:"Explain the opponent frequency. Don't look up local theory."};
+      const events=parsedLines(await(await h.post({action:"start-turn",conversation:randomUUID(),request:q})).text());
+      const a=finish(events);
+      assert.equal(a.state,stale?"partial":"complete");
+      assert.equal(f.reads,1);
+      assert.equal(f.menus,1);
+      assert.equal(a.budget?.reusedReads,stale?0:1);
+      assert.equal(a.evidence.find(e=>e.operation==="range.report")?.identity.seat,1);
+    }finally{
+      f.agent.close();await close(h.server);await close(p.provider);
+      rmSync(dir,{recursive:true,force:true});
+    }
   }
 });
 test("completed explanation with solely structural sparse archive gaps cannot sell a pointless Continue; provider failure remains recoverable", async () => {

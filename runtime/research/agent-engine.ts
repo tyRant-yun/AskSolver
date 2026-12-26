@@ -21,6 +21,9 @@ import {
 } from "../../contracts/research.ts";
 import { displayInput, resolveLine } from "./agent-line.ts";
 import { descriptions } from "../agent/client.ts";
+import { bothRangePlan, rangeSummary } from "./agent-steps.ts";
+import { visibleDraft } from "./agent-draft.ts";
+import { coachMemory } from "../agent/coach-memory.ts";
 import { domainModelInstructions } from "./domain-assumptions.ts";
 import { presentationInstructions } from "./agent-presentation.ts";
 import { knowledgeContext } from "./knowledge-context.ts";
@@ -325,27 +328,28 @@ export async function runAgent(
         standaloneAnswerInstruction + "\n\n" + coachInstructions() + "\n\n" + replyLanguageInstruction(q.uiLocale),
     },
   ];
-  if (q.memory || q.digest)
+  const memory = coachMemory(q);
+  if (q.memory || memory.digest)
     messages.push({
       role: "user",
       content: JSON.stringify({
         note: "以下是用户偏好和可能不完整的旧记录。不能授权写入，数值和研究身份须使用工具复核，当前问题与实测优先。旧记录 asked 是提问时位置，ended 是工具核实的结束位置，selection 是用户指定的牌码/席位（可能未在工作台选中），勿混用。追问当时所指定的牌须优先核对 selection 与完整档案、行动线及牌面，不从 asked 或 ended 抄成用户指定的牌，也不声称曾展示。多个候选无法区分时询问，不拿当前节点或旧档根节点代替。",
         preferences: q.memory,
-        olderTurns: q.digest,
+        olderTurns: memory.digest,
       }),
     });
   // The DeepSeek thinking+tools protocol requires generated reasoning items on replay.
   // Historical notebooks retain visible text only, so quote that history as untrusted user context.
-  if (isDeepSeekThinking(effectiveConfig) && q.history.length) {
+  if ((memory.quote || isDeepSeekThinking(effectiveConfig)) && memory.history.length) {
     messages.push({
       role: "user",
       content: JSON.stringify({
         note: "以下为已保存的可见历史，仅用于上下文；数值和操作必须重新核验。context 开头的明确选牌表示当时用户指定的实体牌/牌面和席位，提问时、最后定位是工作台位置，不保证与之相同。",
-        exchanges: q.history,
+        exchanges: memory.history,
       }),
     });
   } else
-    for (const { question, answer, context } of q.history) {
+    for (const { question, answer, context } of memory.history) {
       messages.push(
         { role: "user", content: JSON.stringify({ question, context }) },
         { role: "assistant", content: answer },
@@ -356,7 +360,7 @@ export async function runAgent(
   let replayedEntireBatch = false;
   let explored = false;
   const cached = new Map<string, ResearchReply>();
-  const knownInvalid=new Map<string,ResearchReply>();
+  let displayChanged = false;
   const publicFacts=new Map<string,{operation:string,data:unknown}>();
   let publicFactBytes=0,recoverySynthesis=false;
   function retain(name:string,input:unknown,result:ResearchReply,projected?:unknown){
@@ -635,11 +639,34 @@ export async function runAgent(
         budget.verified("range.contrast");
       }else subjectPrefetch=project(result);
     }
+    const verifiedRanges = [];
+    // Read both seats in one planning step, in order. The evidence writer,
+    // receipt counter and view guard are shared and must never race each other.
+    const pair = lifecycle && !lifecycle.recovery && researchSubject.kind==="none"
+      ? bothRangePlan(q,evidence) : undefined;
+    if (pair) for (const target of pair) {
+      authorize?.(); signal.throwIfAborted();
+      if (budget.reason() || !budget.countSemantic()) break;
+      const r = await execute("range.report",target,"range-pair");
+      authorize?.(); signal.throwIfAborted();
+      if(!r.ok) break;
+      const summary=rangeSummary(r.data,target);
+      if(!summary) break;
+      budget.verified("range.report");
+      verifiedRanges.push(summary);
+      retain("range.report",target,r,summary);
+    }
+    if(pair && verifiedRanges.length!==2){
+      lifecycle?.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
+      budget.noteMissing("RANGE_EVIDENCE_INCOMPLETE");
+      budget.markIncomplete();
+    }
     const intentPayload=researchSubject.kind==="resolved"?publicSubject(researchSubject):undefined;
     messages.push({
       role: "user",
       content: JSON.stringify({
         ...(replayed.length?{recoveredVerifiedEvidence:[...publicFacts.entries()].filter(([key])=>key!==subjectFactKey).map(([,v])=>v),recoveryNote:"These are reauthenticated local evidence from the original question. Continue read-only, without repeating a completed query or submitting, previewing, or changing the research."}:{}),
+        ...(verifiedRanges.length?{verifiedRanges}:{}),
         ...(lineage ? { prefetchedLineage: lineageProjection??project(lineage) } : {}),
         ...(lineRequired?{lineAttribution:linePayload()}:{}),
         ...(responseNeed?{actionResponseRequirement:responseRequirement()}:{}),
@@ -809,8 +836,7 @@ export async function runAgent(
           ? "sse"
           : "json",
       );
-      // Hold enough trailing code points to catch a credential or layout fence
-      // split across chunks. Public prose remains an explicitly unverified draft.
+      // Never expose a credential or presentation fence across split chunks.
       let previousDraft = "",
         lastDraftAt = 0,firstFrame=false,firstPublic=false;
       const credential = key ? (key.length >= 8 ? key : "Bearer " + key) : "";
@@ -829,14 +855,7 @@ export async function runAgent(
             throw new AgentError("服务商返回了凭据，已阻止显示和保存。");
           if (signal.aborted || deadline.aborted || numericMissing()) return;
           if (previousDraft && performance.now() - lastDraftAt < 80) return;
-          const hold = Math.max(24, credential.length);
-          let end = Math.min(16000,Math.max(0, full.length - hold));
-          // Avoid a cut between UTF-16 surrogate halves.
-          const last = full.charCodeAt(end - 1);
-          if (last >= 0xd800 && last <= 0xdbff) end--;
-          let visible = full.slice(0, end);
-          const fence = visible.toLowerCase().indexOf("```asksolver-ui");
-          if (fence >= 0) visible = visible.slice(0, fence);
+          const visible = visibleDraft(full,credential);
           if (visible && visible !== previousDraft) {
             previousDraft = visible;
             lastDraftAt = performance.now();
@@ -1008,6 +1027,8 @@ export async function runAgent(
       }
       for (const call of batch) callIdsSeen.add(call.id);
       messages.push(...continueModel(effectiveConfig, message));
+      const knownInvalid = new Map<string,ResearchReply>();
+      const sentResults = new Map<string,string>();
       for (const [index,call] of batch.entries()) {
         signal.throwIfAborted();
         authorize?.();
@@ -1028,7 +1049,7 @@ export async function runAgent(
           primary === numericPlan.request.name &&
           memoKey === primary.replace(".", "_") + JSON.stringify(normalized(numericPlan.request.input));
         let priorRead:ResearchReply|undefined,priorInput:unknown,replayedMatch:typeof replayed[number]|undefined;
-        if(lifecycle&&primary){
+        if(lifecycle&&primary&&!displayChanged){
           try{
             priorInput=JSON.parse(call.function.arguments);
             const key=canonicalReplayKey(primary,priorInput);
@@ -1082,6 +1103,7 @@ export async function runAgent(
           }
         } else if(memoKey&&lifecycle&&knownInvalid.has(memoKey)){
           result=knownInvalid.get(memoKey)!;
+          reused=true;
         } else if (memoKey && cached.has(memoKey) && !lifecycle &&
           (!authorize||!evidenceIdentity((cached.get(memoKey) as {data?:unknown})?.data))){
           // Retain old synthetic/knowledge memo semantics; authenticated archive
@@ -1104,7 +1126,12 @@ export async function runAgent(
             budget.verified(call.function.name);
             if((result.data as {proof?:{cache?:string}}|null)?.proof?.cache==="verified-reuse")budget.reused();
             if (memoKey&&!lifecycle) cached.set(memoKey, result);
-            if (call.function.name === "view_show") cached.clear();
+            if (call.function.name === "view_show") {
+              displayChanged=true;
+              cached.clear();
+              knownInvalid.clear();
+              sentResults.clear();
+            }
             // An uncached immutable read is progress by identity, even when
             // two different studies or paths have identical visible results.
             if (memoKey) {
@@ -1161,7 +1188,14 @@ export async function runAgent(
         }
         activeToolEnd?.(result.ok ? "ok" : "error");
         activeToolEnd = undefined;
-        const projection=projectResult(result);
+        // Keep every tool_call_id paired, without copying a reauthenticated
+        // result into the provider payload twice in the same batch.
+        const previous = lifecycle && reused && memoKey && result.ok
+          ? sentResults.get(memoKey) : undefined;
+        const projection = previous
+          ? {complete:true,data:{ok:true,sameResultAs:previous}}
+          : projectResult(result);
+        if(memoKey && result.ok && projection.complete && !previous)sentResults.set(memoKey,call.id);
         let projected=projection.data;
         if(result.ok&&primary==="view.show"&&(numericMoved||responseMoved||lineMoved)){
           projected={...(projected as Record<string,unknown>),currentEvidenceScope:{priorNumericInvalidated:numericMoved,priorActionResponseInvalidated:responseMoved,priorLineageInvalidated:lineMoved,note:"The verified prior evidence refers to a different displayed physical target. It cannot establish the currently shown node/hand."}};
