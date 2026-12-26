@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { brandAsset, shareAsset } from "./brand.mjs";
-import { release as r, agentSetup, agentGuide, base, repo, showcase } from "./content.mjs";
+import { release as r, agentSetup, agentGuide, desktopCopy, base, repo, showcase } from "./content.mjs";
 import { withdrawn, withdrawal } from "./withdrawal.mjs";
 
 const capture = JSON.parse(readFileSync(new URL("../../site/media/workbench-evidence.json", import.meta.url), "utf8"));
@@ -24,7 +24,8 @@ export function renderHome(en) {
  const alt=t("AskSolver 当前源码工作台：真实河牌归档、策略矩阵、具体组合和右侧证据回放。","AskSolver current-source workbench: real archived river study, strategy matrix, exact combo and evidence replay.");
  const brand='<a class="brand" href="#top" aria-label="AskSolver"><img src="'+media+brandAsset+'" alt="" width="40" height="40">AskSolver</a>';
  const nav=[["overview",t("产品","Product")],["features",t("能力","Capabilities")],["case",t("实验","Experiment")],["guide",t("接入 AI","Connect AI")]];
- const status=r.platform+" · "+r.label+" · "+(r.signed?t("已签名","Signed"):t("未签名","Unsigned"));
+ const copy=desktopCopy(t);
+ const status=r.platform+" · "+r.label+" · "+(r.signed?t("EXE 已签名","Signed EXE"):t("EXE 未签名","Unsigned EXE"));
  const notice=withdrawal(t);
  const scene=capture.board.map(card).join("");
  const combo=capture.combo.match(/../g).map(card).join("");
@@ -126,13 +127,14 @@ ${withdrawn ? `<div class="section-head"><div class="eyebrow">${t("Windows 版�
 <p>${notice.problem}</p>${link("known-issues/",t("已知问题与恢复指引","Known issues and recovery"))}</div>
 <div class="download-panel source-panel"><h3>${t("已经安装？","Already installed?")}</h3>
 <p>${notice.safety}</p>${link("windows/",t("如何保留工作区","Keeping your workspace"))}</div>
-</div>` : `<div class="section-head"><div class="eyebrow">${t("开始使用","GET STARTED")}</div><h2>${t("下载 AskSolver。","Download AskSolver.")}</h2><p>${t("Windows 11 x64，无需独立显卡或另装 CPython；本地研究无需模型 API。","Windows 11 x64. No discrete GPU or separate CPython installation required. Local research needs no model API.")}</p></div>
-<div class="release-grid"><div class="download-panel"><span class="release-badge">${t("正式发行","Stable release")} · ${r.label}</span><h3>${t("Windows 桌面版","Windows desktop")}</h3><p>${r.date} · ${t("未签名 Windows 发布者","Unsigned Windows publisher")}</p><a class="home-primary" href="${download}">${iconWin}${r.offline ? t("标准 EXE","Standard EXE") : t("下载 EXE","Download EXE")} · ${(r.bytes/1e6).toFixed(2)} MB ↓</a><p class="small">${r.offline ? t("标准版使用已安装的 WebView2。","Standard uses the installed WebView2 Runtime.") : t("自带 CEF 桌面窗口，无需另装浏览器。","Includes the CEF desktop runtime. No browser installation required.")}</p>
-${r.manualInstall ? `<p class="small">${r.offline ? t("请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。","Please download the EXE manually. This release uses a separate workspace. Earlier versions cannot receive v0.3.9 through delta updates.") : t("从旧版升级请手动下载 EXE。新版工作区独立，不提供跨通道增量更新。","To switch from the old channel, download the EXE manually. The new workspace is separate and cross-channel delta updates are unavailable.")}</p>` : ""}
-<div class="links">${r.offline ? `<a href="${dir+r.offline.file}">${t("完整离线版","Offline EXE")} · ${(r.offline.bytes/1e6).toFixed(2)} MB ↓</a>` : ""}<a href="${notes}">${t("发行说明","Release notes")} ↗</a><a href="${dir+"SHA256.txt"}">SHA256.txt ↗</a></div>
-<details><summary>${t("校验下载文件","Verify file hashes")} +</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code>${r.offline ? `<code>Get-FileHash .\\${r.offline.file} -Algorithm SHA256</code><code>${r.offline.sha256}</code>` : ""}<p class="small">${t("校验不符时停止运行；保留系统安全防护。","Stop if a hash differs; retain system protections.")}</p></details></div>
-<div class="download-panel source-panel"><span class="release-badge source-badge">${t("当前源码","Current source")} · main</span><h3>${t("重开研究，先看策略","Strategy first on reopen")}</h3><p>${t("CPU 与 GPU 可直接保存策略。重开研究时先看行动频率，再按节点读取 EV 和权益。数值尚未就绪时不会显示为零。官网示例使用独立研究档回放。","CPU and GPU studies can save strategy directly. On reopen, inspect action frequencies while EV and equity load for the selected node. Pending values are not treated as zero. The example on this site replays a separate saved study.")}</p>
-<p>${t("NVIDIA GPU Beta 只支持兼容 CUDA/NVML 的特定双人、无抽水、等有效筹码翻牌模型，默认 FP32。受限或量化归档按实际精度说明。","NVIDIA GPU Beta requires supported CUDA/NVML and compatible two-player, no-rake, equal-stack flop models; FP32 is the default. Archive limitations and precision are reported separately.")}</p>${link(docs+"docs/current-status.md",t("当前能力与版本身份","Current scope and version identity"),arrowOut)}${link("known-issues/",t("已知问题与恢复指引","Known issues and recovery"))}${link("windows/",t("安装、升级与回退","Install, update and roll back"))}</div></div>
+</div>` : `<div class="section-head"><div class="eyebrow">${t("开始使用","GET STARTED")}</div><h2>${t("下载 AskSolver。","Download AskSolver.")}</h2><p>${copy.runtime}</p></div>
+<div class="release-grid"><div class="download-panel"><span class="release-badge">${t("正式发行","Stable release")} · ${r.label}</span><h3>${t("Windows 桌面版","Windows desktop")}</h3><p>${r.date} · ${t("独立安装包","Standalone installer")}</p><a class="home-primary" href="${download}">${iconWin}${t("下载 EXE","Download EXE")} · ${(r.bytes/1e6).toFixed(2)} MB ↓</a>
+<p class="small">${copy.workspace}</p><p class="small">${copy.publisher}</p>
+<div class="links"><a href="${notes}">${t("发行说明","Release notes")} ↗</a><a href="${dir+"SHA256.txt"}">SHA256.txt ↗</a></div>
+<details><summary>${t("校验下载文件","Verify file hashes")} +</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code><code>Get-FileHash .\\${r.skill} -Algorithm SHA256</code><code>${r.skillSha256}</code></details></div>
+<div class="download-panel source-panel"><span class="release-badge source-badge">DesktopV1</span><h3>${t("打开研究工作区","Open the study workspace")}</h3><p>${copy.reopen}</p><code>${copy.executable}</code><p>${copy.boundary}</p>
+<p class="small">${t("本站画面和实验取自另行记录的研究，具体版本见发行说明。","Screenshots and experiments come from separately documented studies. Check the release notes for this build.")}</p>
+${link("windows/",t("安装与校验","Install and verify"))}${link("known-issues/",notice.status+" · "+t("保留旧工作区","Keep your old workspace"))}</div></div>
 ${agentSetup(t)}`}
 </section>
 

@@ -1,7 +1,7 @@
 import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
 import { studySlugs, studyGuide } from "./study-guides.mjs";
-import { agentSetup, base, repo, release as r, showcase } from "./content.mjs";
+import { agentSetup, desktopCopy, base, repo, release as r, showcase } from "./content.mjs";
 import { withdrawn, withdrawal, windowsStatus } from "./withdrawal.mjs";
 
 export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs];
@@ -9,19 +9,17 @@ const dir = repo + "/releases/download/" + r.tag + "/";
 const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 
 function desktopSetup(t) {
+  const copy = desktopCopy(t);
   return [
+    [t("选择独立安装包", "Use the standalone installer"), copy.runtime, copy.workspace],
     [t("核对文件再启动", "Verify the download"),
-      ...(r.manualInstall ? [t("从旧版升级请手动下载 EXE。新版工作区独立，不提供跨通道增量更新。",
-        "To switch from the old channel, download the EXE manually. The new workspace is separate and cross-channel delta updates are unavailable.")] : []),
-      t("安装包自带 CEF。将下方哈希与发布页 SHA256.txt 中同名条目比对。EXE 未附 Windows 发布者签名，遇到疑问请停止并保留系统防护。",
-        "The EXE includes CEF. Verify its hash against the matching entry in SHA256.txt. There is no Windows publisher signature. Stop if unsure and keep Windows protections enabled."),
-      `<code>Get-FileHash .\\${r.file} -Algorithm SHA256</code>`],
-    [t("安装和重开", "Install and reopen"),
-      t("双击安装包。之后从 %LOCALAPPDATA%\\AskSolver\\DesktopV1\\AskSolver.exe 打开。研究保存在同目录的 data 中，旧工作区保留，数据不会自动迁移。",
-        "Run the installer. Reopen %LOCALAPPDATA%\\AskSolver\\DesktopV1\\AskSolver.exe. Studies stay in the adjacent data folder. Older workspaces remain separate without automatic migration.")],
-    [t("更新与恢复", "Updates and recovery"),
-      t("本地研究和 CPU 求解可离线使用。确认下载后，下次启动会验证更新。若有可用旧版本，可以安排回退。请保留 data。",
-        "Local studies and CPU solves work offline. After you approve a download, the next launch verifies the update. Schedule rollback if a previous version is available. Keep the data folder.")],
+      t("在下载目录打开 PowerShell。将 EXE 和选装的 Skill ZIP 的哈希与本版 SHA256.txt 中的同名条目逐一核对。",
+        "In the download folder, open PowerShell. Compare the EXE and optional skill ZIP hashes with their matching entries in this release’s SHA256.txt."),
+      `<code>Get-FileHash .\\${r.file} -Algorithm SHA256</code>`,
+      `<code>Get-FileHash .\\${r.skill} -Algorithm SHA256</code>`, copy.publisher],
+    [t("安装和重开", "Install and reopen"), copy.reopen, `<code>${copy.executable}</code>`,
+      t("请勿手动解压更新 ZIP 覆盖旧安装，勿将 v0.3.9 作为回退版本。", "Do not unpack the update ZIP over an existing installation or roll back to v0.3.9.")],
+    [t("开始研究", "Start a study"), copy.boundary],
   ];
 }
 
@@ -34,9 +32,9 @@ export function guide(slug, en) {
     heading: t("已知问题与恢复指引","Known issues and recovery"),
     title: t("AskSolver 已知问题及安全恢复","AskSolver known issues and safe recovery"),
     desc: t("查看 AskSolver 的版本问题及保护本地研究文件的恢复指引。","Find release issue reporting and safe local study recovery guidance for AskSolver."),
-    aside: `<h2>${t("官方入口","Official sources")}</h2><p>${link("../windows/",withdrawn ? notice.status : t("Windows 安装与更新指南","Windows installation and updates"))}</p>${withdrawn ? "" : `<p>${link(repo+"/releases",t("正式版本","Stable releases"))}</p>`}<p>${link(repo+"/issues","GitHub Issues")}</p>`,
+    aside: `<h2>${t("官方入口","Official sources")}</h2><p>${link("../windows/",withdrawn ? notice.status : t("Windows 安装与校验指南","Windows installation and verification"))}</p>${withdrawn ? "" : `<p>${link(repo+"/releases",t("正式版本","Stable releases"))}</p>`}<p>${link(repo+"/issues","GitHub Issues")}</p>`,
     steps: [
-      ...(withdrawn ? [[notice.status, notice.problem, notice.safety]] : []),
+      [notice.status, notice.problem, notice.safety],
       [t("应用无法更新或启动到预期版本","Update or startup issues"),t("保留原有研究文件和安装包，先检查产品显示的实际版本。不要删除本地研究库、手工修改更新状态或关闭签名校验。","Keep your studies and installers. First check the version actually running. Do not delete the study library, hand-edit update state, or disable signature checks.")],
       [t("报告问题","Report an issue"),t("在 GitHub 记录实际版本、复现步骤和错误信息。确认截图与日志中没有 API 密钥或私人研究数据再上传。旧客户端不一定支持独立公告，本页可通过浏览器直接访问。","Report the actual version, reproduction steps and error in GitHub Issues. Remove API keys and private study data before attaching logs or screenshots. Older clients may not support independent announcements; this page remains directly accessible in a browser.")]
     ],
@@ -46,12 +44,12 @@ export function guide(slug, en) {
   const url = home + slug;
   const image = base + "media/" + shareAsset(en);
   const heading = perf ? perf.heading : setup
-    ? t("下载与更新", "Download and update")
+    ? t("安装与校验", "Install and verify")
     : t("用一手 AA 研究河牌", "Study pocket aces on the river");
   const title = perf ? perf.title : setup
     ? t(
-        "AskSolver Windows 下载、文件校验与版本回退",
-        "AskSolver for Windows | Download, verify and roll back",
+        "AskSolver Windows 独立安装包、文件校验与工作区",
+        "AskSolver for Windows | Verify the installer and keep your studies",
       )
     : t(
         "德州扑克河牌求解教程｜范围、行动树与 EV · AskSolver",
@@ -59,8 +57,8 @@ export function guide(slug, en) {
       );
   const desc = perf ? perf.desc : setup
     ? t(
-        "下载 AskSolver Windows x64 正式版，核对 EXE 的 SHA-256，了解从预览版迁移、离线使用、应用内更新与启动失败回退。",
-        "Download AskSolver for Windows x64. Check the EXE checksum, move from Preview, keep local studies offline and roll back a desktop update.",
+        "核对 Windows x64 独立 EXE 与研究 Skill 的 SHA-256，安装内置 CEF 的 DesktopV1 并保留原工作区。",
+        "Verify the standalone Windows x64 EXE and research skill, install DesktopV1 with bundled CEF, and keep existing workspaces intact.",
       )
     : t(
         "用 AA、QQ 对 KK 练习单挑河牌求解。设置带权范围和半池下注，读取组合频率和行动 EV，再用完整案例比较三种下注尺度。",
@@ -228,7 +226,7 @@ ${link(root + "examples/river-ranges.txt", t("打开范围文本", "Open range t
   }</aside>
 <ol>${steps.map(([title, ...lines]) => `<li><h2>${title}</h2>${lines.map((line) => (line.startsWith("<code>") ? line : `<p>${line}</p>`)).join("")}</li>`).join("")}</ol>
 </div>
-<div class="next">${link("../", t("← 返回首页", "← Home"))}${slug === "quick-start/" ? link("../study-first-query/", t("读懂第一次河牌查询", "Read your first river query")) : slug === "performance/" ? link("../study-gpu-benchmark/", t("理解 GPU 首查时间", "Understanding GPU time to first query")) : ""}${setup ? link("../quick-start/", t("河牌入门 →", "River tutorial →")) : link("../windows/", withdrawn ? t("撤回说明 →", "Withdrawal notice →") : t("安装与更新 →", "Install and update →"))}</div>
+<div class="next">${link("../", t("← 返回首页", "← Home"))}${slug === "quick-start/" ? link("../study-first-query/", t("读懂第一次河牌查询", "Read your first river query")) : slug === "performance/" ? link("../study-gpu-benchmark/", t("理解 GPU 首查时间", "Understanding GPU time to first query")) : ""}${setup ? link("../quick-start/", t("河牌入门 →", "River tutorial →")) : link("../windows/", withdrawn ? t("撤回说明 →", "Withdrawal notice →") : t("安装与校验 →", "Install and verify →"))}</div>
 </main>
 </body></html>
 `;

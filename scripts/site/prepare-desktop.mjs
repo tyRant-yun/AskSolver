@@ -1,0 +1,95 @@
+// Local transition only. Receipts are supplied by the release owner after publication.
+// This command has no network, signing, publishing or deployment mode.
+import assert from "node:assert/strict";
+import { execFileSync } from "node:child_process";
+import { readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { verifyMetadata } from "../check-published-site.mjs";
+import { packagedInstallGuide } from "../../desktop/install-guide-version.mjs";
+import { installPrompt, repo, withdrawn } from "./content.mjs";
+
+const tag = "v0.4.0", file = "AskSolver-0.4.0-win-x64.exe", skill = "asksolver-research-0.4.0.zip";
+const text = (path) => readFileSync(path, "utf8").replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
+const node = (...args) => execFileSync(process.execPath, args, { encoding: "utf8" });
+const byName = (a, b) => a.name.localeCompare(b.name);
+
+export function desktopRelease(input, now = Date.now()) {
+  const { latest, tagCommit, verified, assembled, downloaded, sums, publisher, tagGuide, localNotice, notice } = input;
+  assert(Number.isSafeInteger(latest.id) && latest.id > 0, "Expected public GitHub release metadata");
+  assert.match(latest.published_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
+  const published = Date.parse(latest.published_at);
+  assert(published <= now, "Release has not been published yet");
+  assert.equal(new Date(published).toISOString().replace(".000Z", "Z"), latest.published_at);
+  assert.match(tagCommit.sha, /^[a-f0-9]{40}$/);
+  assert.equal(tagCommit.html_url, repo + "/commit/" + tagCommit.sha);
+
+  // The signed updater identity and Windows Authenticode are separate checks.
+  assert.equal(verified.channel, "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1");
+  assert.equal(verified.serial, "1");
+  assert.equal(verified.tag, tag);
+  assert.equal(verified.commit, tagCommit.sha);
+  assert.match(verified.tree, /^[a-f0-9]{64}$/);
+  assert.equal(verified.name, file);
+  assert.equal(publisher.sha256, verified.sha256);
+  assert.equal(publisher.status, "NotSigned", "Review changed publisher status and the tagged guide together");
+  const expected = { tag, file, skill, bytes: verified.bytes, sha256: verified.sha256 };
+  verifyMetadata(latest, expected, sums);
+  const assets = latest.assets.map(({ name, size, digest }) => ({ name, size, digest })).sort(byName);
+  for (const receipt of [assembled, downloaded]) {
+    assert.equal(receipt.offline, true, "Expected check-set output");
+    assert.deepEqual([...receipt.assets].sort(byName), assets, "All six public files must match the assembly");
+  }
+  assert.equal(verified.zipBytes, assets.find((a) => a.name === "AskSolver-desktop-win-x64.zip").size);
+  const guide = repo + "/blob/" + tag + "/INSTALL-AGENT.md";
+  assert.equal(tagGuide, packagedInstallGuide(text("INSTALL-AGENT.md"), tag.slice(1)), "Tagged guide differs");
+  for (const en of [false, true]) {
+    assert(tagGuide.includes("> " + installPrompt((zh, us) => en ? us : zh, guide)), "Tagged install prompt differs");
+  }
+  assert(tagGuide.includes("EXE 未附 Windows 发布者签名") && tagGuide.includes("DesktopV1"));
+
+  assert.equal(localNotice.action, "local-signature");
+  assert.equal(notice.action, "preserve", "Notice publication needs a separate review");
+  assert.match(notice.branchHead, /^[a-f0-9]{40}$/);
+  assert.match(notice.digest, /^[a-f0-9]{64}$/);
+  assert(Number.isSafeInteger(notice.generation) && notice.generation > 0);
+  assert.equal(notice.digest, localNotice.digest);
+  assert.equal(notice.generation, localNotice.generation);
+  assert.equal(notice.expired, false);
+  assert(Date.parse(notice.validUntil) > now, "Refresh the notice readback");
+  return {
+    ...expected, label: tag, source: verified.commit, date: latest.published_at.slice(0, 10),
+    platform: "Windows 11 x64", signed: false, manualInstall: true,
+    skillSha256: assets.find((a) => a.name === skill).digest.slice(7),
+  };
+}
+
+async function prepare() {
+  const [folder, mode, extra] = process.argv.slice(2);
+  assert(folder && !extra && (!mode || mode === "--write"), "Usage: node scripts/site/prepare-desktop.mjs RECEIPTS [--write]");
+  assert.equal(resolve("."), dirname(fileURLToPath(new URL("../../package.json", import.meta.url))), "Run from repository root");
+  assert(withdrawn, "This transition starts at the reviewed withdrawal");
+  const read = (name) => JSON.parse(text(join(folder, name + ".json")));
+  const facts = {
+    latest: read("latest"), tagCommit: read("tag-commit"), verified: read("verified"),
+    assembled: read("attachments"), publisher: read("publisher"), notice: read("notice"),
+    tagGuide: text(join(folder, "INSTALL-AGENT.md")),
+    sums: readFileSync(join(folder, "public", "SHA256.txt")),
+    downloaded: JSON.parse(node("desktop/go/candidate/check-set.mjs", join(folder, "public"))),
+    localNotice: JSON.parse(node("--import", "tsx", "scripts/verify-notices.ts", "--local")),
+  };
+  const release = desktopRelease(facts);
+  const { desktopDocuments } = await import("./desktop-documents.mjs");
+  const documents = desktopDocuments(release, text);
+  documents.set("scripts/site/distribution.json", JSON.stringify({ withdrawn: false, release }, null, 2) + "\n");
+  if (mode === "--write") {
+    assert.equal(execFileSync("git", ["status", "--porcelain"], {encoding: "utf8"}), "", "Use a clean site worktree");
+    for (const [path, content] of documents) writeFileSync(path, content);
+    node("scripts/site/build.mjs");
+    node("scripts/check-release-site.mjs");
+  }
+  console.log(JSON.stringify({ mode: mode ? "local-build" : "dry-run", release, assets: facts.latest.assets.length,
+    releaseId: facts.latest.id, notice: facts.notice, files: [...documents.keys()] }, null, 2));
+}
+
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) await prepare();

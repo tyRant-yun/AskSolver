@@ -1,6 +1,6 @@
 # AskSolver 官网与 Windows 分发
 
-DesktopV1 首发使用单个安装包、更新 ZIP、两份票据、Skill ZIP 和五项 SHA256 清单。新通道附件核验通过前，保持下文的已发布版本。 参见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。
+DesktopV1 首发只有一个独立 EXE，另有完整更新 ZIP、两份更新票据、研究 Skill ZIP 和列出前五件的 SHA256.txt。详见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。工作台内置 CEF，保留旧安装和 PolicyV1，不自动跨通道升级、迁移或增量更新。以本页 Windows x64 栏中的分发状态为准。
 
 官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/AskSolver/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
 
@@ -43,8 +43,8 @@ GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内�
 
 ### 如何更新内容
 
-- [暂停分发开关](../scripts/site/withdrawal.mjs)绑定已撤回的 v0.3.9 及其源码。保留原 `release` 及版本化安装模板供核验。暂停期间，站点、AI 索引和两份 README 均不得提供安装、下载或 Agent 代装入口。恢复时必须先按正式发行门禁验证不同版本，再同步新版本元数据、说明及开关，重建并通过下方校验。不得把历史清单当作当前最新版本的证明。
-- [内容配置](../scripts/site/content.mjs)中的 `release` 只描述已公开的安装包。修改前核对标签、日期、源码提交、平台、签名状态、文件名、字节数和 SHA-256。下载 GitHub 实物比对后，再同步双语安装指南和 README。勿使用 latest 代替固定发布标签。
+- [分发状态和安装参数](../scripts/site/distribution.json)由[撤回保护](../scripts/site/withdrawal.mjs)一起核对。暂停期间保留 v0.3.9 的历史身份，站点、AI 索引和两份 README 均不得提供下载或代装入口。恢复后仍须在已知问题中保留旧版本撤回原因和工作区保护说明。
+- [内容入口](../scripts/site/content.mjs)中的 `release` 由同一数据文件提供。使用固定标签。只将实测过的产品行为归入发行说明，单独标注示例、历史实验和源码能力。
 - `showcase` 独立管理界面版本、展示图、分支读数、影片和章节。替换主案例须更新 [研究参数](../site/media/case.json)、双方输入文本、原始界面取材、文字中的牌面和行动树、图片剪裁、两份字幕和上手文档。参数文件只允许原创公开教学输入，不含可载入的研究存档。网页读数按同一固定解的 IP **整体范围**记录，不得用单个组合的频率替代。
 - `features` 与 `extras` 中可按项修改双语文案、替换图片或设置 `enabled: false`。至少保留一个分析视图。扩展功能状态用 `preview` 表示新版演示，`local` 表示开发环境演示。确认公开包可用后才改为 `public`。练习画面来自补齐 PokerKit 0.7.8 规则环境的独立副本。未承诺下载版练习依赖齐全。当前独立 CPU 引擎可查看行动 EV，未把终局 EV 归因列为可用功能。
 - [模板](../scripts/site/build.mjs)和[指南](../scripts/site/guides.mjs)生成双语首页、安装页、入门页、性能页、AI 索引、robots 和 sitemap。不要只改生成文件。样式和交互入口分别为 `site/site.css`、`site/site.js`。图片按原界面等比压缩，组合展示使用同一帧裁切。新增公开文件须检查 [站点白名单](../scripts/check-release-site.mjs)。原视频和旧图片保留历史路径。
@@ -58,11 +58,47 @@ git diff --check
 
 [性能文案](../scripts/site/performance.mjs)绑定特定 Solver 报告，调整前先核对计时起止点和存档模式。根目录 [llms.txt](../llms.txt) 是 AI 导航源，随页面生成同步到官网。
 
+### 从撤回状态切换到 DesktopV1 首发
+
+只在产品发布负责人完成正式签发、同一成品的安装验收、授权公开与匿名回读后使用。准备独立的干净官网工作树，先核对产品主线和本次正式标签的源码关系。回执目录放在仓库外，只收下表的公开文件和非敏感校验结果，JSON 使用 UTF-8。不要把签名材料、凭证或临时签发结果交给官网任务。
+
+| 本地输入 | 取得方式与核对范围 |
+|---|---|
+| `latest.json`、`tag-commit.json` | 匿名读取本仓 GitHub REST 的 `releases/latest` 和 `commits/v0.4.0`。必须为本版公开稳定发行，提交应与正式验证结果一致。日期取公开时间的 UTC 日期。 |
+| `INSTALL-AGENT.md` | 本版标签的公开原文，与源码指南和双语提示逐项核对。 |
+| `public/` | 从同一公开发布页匿名重新下载全部六件，目录仅含这六个文件。用现有 `check-set.mjs` 逐文件复算大小与摘要，再同公开元数据、原组装结果及五行清单比对。 |
+| `attachments.json`、`verified.json` | 发布负责人交接正式组装脚本生成的附件清单和同批次 `desktop-release.mjs verify` 输出的单个 JSON 对象。核对 DesktopV1、序号 1、标签、提交、EXE 身份和更新包大小。载荷树摘要在这里仅检查格式。临时票据也可产生相同形状的回执，发布负责人须另行核对正式信任链、载荷树和绑定的实包验收。 |
+| `publisher.json` | 对公开 EXE 执行下方只读检查，将结果写入回执目录。当前安装指南说明 EXE 未附 Windows 发布者签名。遇到其他状态先复核文件和指南。更新票据与 Windows 发布者签名分开核对。 |
+| `notice.json` | 使用最新 `node --import tsx scripts/verify-notices.ts --readback` 的 JSON。必须为有效的 preserve，且与本地签名校验的代次和摘要一致。部署时再次核对分支头及公告原字节，独立公告已前移时先停止并同步。 |
+
+以下命令使用 PowerShell 7.4+ 和 Node 24。`$proof` 为上述目录的绝对路径。首次调用只检查并列出计划。生成器不联网、不签发、不推送。它只验证输入的一致性，无法独立证明回执来源、下载可用性或实际安装能力。
+
+~~~powershell
+$ErrorActionPreference = 'Stop'
+$PSNativeCommandUseErrorActionPreference = $true
+$exe = Join-Path $proof 'public/AskSolver-0.4.0-win-x64.exe'
+@{ status = (Get-AuthenticodeSignature -LiteralPath $exe).Status.ToString()
+   sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
+} | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath (Join-Path $proof 'publisher.json')
+node scripts/site/prepare-desktop.mjs $proof
+~~~
+
+人工复核真实回执与计划无误后，在同一干净的官网工作树生成待审改动。这一步再次核对证据，写入双语文档及分发配置，随后重建站点并调用本地静态门禁。
+
+~~~powershell
+node scripts/site/prepare-desktop.mjs $proof --write
+node scripts/check-public-release-site.mjs (Join-Path $proof 'latest.json')
+node --test tests/site/desktop-release.test.mjs tests/site/study-guides.test.mjs tests/solver/published-site.test.mjs
+git diff --check
+~~~
+
+核对全部改动，再按下文执行发布后独立官网 PR 和 Pages 验收。生成失败时保留暂停站，检查本地差异，在新干净工作树重做，不上传部分生成结果。需要撤回时用独立审核的后续提交恢复暂停内容，保留实际线上公告及历史标签，不推荐旧安装包。正式发布触发的 `published-site` 最多等约 20 分钟同步 main 元数据。超时后在官网和公告同步完成时复核或重跑，不能据此提前开放下载。
+
 ### 接入与复核
 
 1. 从最新 main 建分支。检查双语页面、窄屏导航、键盘、减少动态效果、图片缩放、各下注分支、视频字幕、章节、全屏、下载和反馈入口。脚本只核验本地内容，不能证明外部文件可用。
 2. PR 合入并确认 main 的 site 树后，在单独的 gh-pages 工作区应用该树。保留现有分支历史，检查差异和发布树，无授权不推送。普通 Pages 发布必须保留实际线上签名公告的逐字节快照；已有更晚公告时先独立验证并同步至候选树，不得用 main 中过时公告覆盖。`node scripts/check-release-site.mjs --deploy` 只允许保留；`node --import tsx scripts/notice-pages.ts --check GH_PAGES_WORKTREE SHA40` 检查候选唯一父提交等于当前官方分支、实际提交内的公告字节。明确授权后用同脚本 `--push` 非强制推送。确要发布新公告才按 [公告生产流程](notice-production-handoff.md) 使用 `--publish-notice`，核验实际线上回读。
-3. 发布后匿名核验中英文首页、安装、河牌和性能指南共八页、canonical、hreflang、社交分享图片、站点地图、视频分段请求、指南、反馈、下载和校验文件。核对线上静态文件与 main 的 site 树。发现问题时用后续提交恢复已知良好站点，避免移动历史标签或覆盖旧发行包。
+3. 发布后匿名回读中英文首页与全部指南，核对真实 HTML 数量、canonical、hreflang、分享图、站点地图、反馈、下载和清单。按 main 与 gh-pages 对应提交的文件表逐项比对公开原始字节，排除部署标记 `.nojekyll`，对独立公告另核签名与部署状态。静态内容尚未刷新时记录差异并在刷新后复核。仅在实际包含视频时检查分段请求。
 
 4. 发布收尾运行 `node scripts/check-published-site.mjs` 和 `node --import tsx scripts/verify-notices.ts --readback`。前者比对最新稳定版、公开 SHA256.txt、安装包元数据、main 双语 README、安装指南和实际 Pages 文件，后者独立回读已签名公告。正式 Release 和 Pages 构建触发 published-site 工作流，也能手动重跑。版本切换期间允许等待同步，失败时检查具体差异，直至两个检查通过才记录发布完成。此检查不能代替实际下载和安装验证。
 
