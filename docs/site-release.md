@@ -8,7 +8,15 @@
 
 ## Windows x64
 
-[v0.3.9 正式版](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9) · [安装与校验](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)。[标准 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64.exe) 为 69.31 MB，[完整离线 EXE](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64-offline.exe) 为 363.98 MB。请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。研究保存在 %LOCALAPPDATA%\AskSolver\PolicyV1。旧工作区保留，数据不会自动迁移。本次未完成全套 Windows 安装验收。两个安装包都需要 WebView2，离线版附带运行时安装器。另附[研究 Skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/asksolver-research-0.3.9.zip)、[SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/SHA256.txt) 和独立更新与安装文件摘要票据。签名票据不提供 Windows 发布者身份。
+**v0.3.9 已撤回，Windows 版暂停分发。** 请停止下载和安装，也不要让 Agent 代装。
+
+v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败。仅凭这个错误无法判断显存是否不足，也不能认定所有存档都已损坏。
+
+已安装的用户请保留原安装目录、研究文件和 `%LOCALAPPDATA%\AskSolver\PolicyV1` 工作区。请勿删除、迁移或用旧版本覆盖。请等待经过验证的正式版本。
+
+[工作区保护说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)
+
+撤回仅将 GitHub Release 498331638 设回草稿，保留标签、正文与附件。GitHub 的 latest 可能指向更早版本，不能作为覆盖安装建议。[历史分发记录](https://github.com/tyRant-yun/AskSolver/blob/15e2a5fee4f729b76d3e697fb017ca68788338e3/docs/site-release.md)只供追溯。
 
 ## 历史预览包 / Archived previews
 
@@ -21,18 +29,19 @@
 | [Preview 3](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.1.0-preview.3) | 334,939,868 | `85eb98d8503e9bc3184c447bc63cf8f26671753209468356240098e086f20038` |
 | [Preview 2](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.1.0-preview.2) | 353,196,779 | `fb1ddf3ccc4e85ca06c239d0cdfc717ad8d67a3ccaa5ba5cda73e4ee879affdc` |
 
-历史包是 Windows x64 未签名 CPU 预览版。表中数值来自 GitHub 资产元数据及原始 SHA256.txt；下载后仍应[计算本地文件哈希](../site/windows-installation.md)。Preview 2、3 完整保留原标签指向的网站快照、ZIP 和校验文件。原站的 [19 个公开提交](https://github.com/tyRant-yun/AskSolver/tree/42e7524b4518519fe4528b63f04b2eb46071e9de) 已并入本仓历史。旧网址仅作兼容，构建、安装和更新均无需旧仓。不要把它们重打在当前产品提交上，也不要使用仅适用于正式版的 latest 链接。
+历史包是 Windows x64 未签名 CPU 预览版。表中数值来自 GitHub 资产元数据及原始 SHA256.txt；下载后仍应计算本地文件哈希。Preview 2、3 完整保留原标签指向的网站快照、ZIP 和校验文件。原站的 [19 个公开提交](https://github.com/tyRant-yun/AskSolver/tree/42e7524b4518519fe4528b63f04b2eb46071e9de) 已并入本仓历史。旧网址仅作兼容，构建、安装和更新均无需旧仓。不要把它们重打在当前产品提交上，也不要使用仅适用于正式版的 latest 链接。
 
-Preview 2 and 3 retain their original website tags. For historical research, verify the ZIP against the SHA256.txt attached to that exact tag. For new installations use the [current Windows installer](https://tyrant-yun.github.io/AskSolver/en/windows/).
+Preview 2 and 3 retain their original website tags. For historical research, verify the ZIP against the SHA256.txt attached to that exact tag. Windows downloads are paused. [Keep your existing workspace](https://tyrant-yun.github.io/AskSolver/en/windows/).
 
 ## 静态站点维护与发布
 
 [中文首页](https://tyrant-yun.github.io/AskSolver/) · [English](https://tyrant-yun.github.io/AskSolver/en/)
 
-GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。正式版 v0.3.9 来自 `d43a599`，历史 v0.3.8 来自 `cdb242a`，历史 v0.3.7 来自 `c718b0a`，历史 v0.3.6 来自 `d7d8eb0`，历史 v0.3.5 来自 `419d493`，历史 v0.3.4 来自 `05b2a41`，历史 v0.3.3 来自 `e759f8b`，历史 v0.3.2 来自 `1867551`，历史 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
+GitHub Pages 使用 `gh-pages` 分支根目录。产品仓只将 `site/` 的内容发布到该分支，绝不上传仓库根、开发依赖、本机研究库或候选安装文件。网站与 Windows 程序独立发布。已撤回的 v0.3.9 来自 `d43a599`，历史 v0.3.8 来自 `cdb242a`，历史 v0.3.7 来自 `c718b0a`，历史 v0.3.6 来自 `d7d8eb0`，历史 v0.3.5 来自 `419d493`，历史 v0.3.4 来自 `05b2a41`，历史 v0.3.3 来自 `e759f8b`，历史 v0.3.2 来自 `1867551`，历史 v0.2.2 来自 `7fe94aa`，v0.2.1 来自 `91dc1ba`，v0.2.0 来自 `d325c8e`，v0.1.3 来自 `bd33dd0`， v0.1.2 来自 `e568f73`，v0.1.1 来自 `5aace4f`，v0.1.0 来自 `32157c9`，Preview 4 来自 `91fdd4c`。官网研究画面与 64 秒教学片使用 `7007e10` 的本地工作台，与发行包分别记录。
 
 ### 如何更新内容
 
+- [暂停分发开关](../scripts/site/withdrawal.mjs)绑定已撤回的 v0.3.9 及其源码。保留原 `release` 及版本化安装模板供核验。暂停期间，站点、AI 索引和两份 README 均不得提供安装、下载或 Agent 代装入口。恢复时必须先按正式发行门禁验证不同版本，再同步新版本元数据、说明及开关，重建并通过下方校验。不得把历史清单当作当前最新版本的证明。
 - [内容配置](../scripts/site/content.mjs)中的 `release` 只描述已公开的安装包。修改前核对标签、日期、源码提交、平台、签名状态、文件名、字节数和 SHA-256。下载 GitHub 实物比对后，再同步双语安装指南和 README。勿使用 latest 代替固定发布标签。
 - `showcase` 独立管理界面版本、展示图、分支读数、影片和章节。替换主案例须更新 [研究参数](../site/media/case.json)、双方输入文本、原始界面取材、文字中的牌面和行动树、图片剪裁、两份字幕和上手文档。参数文件只允许原创公开教学输入，不含可载入的研究存档。网页读数按同一固定解的 IP **整体范围**记录，不得用单个组合的频率替代。
 - `features` 与 `extras` 中可按项修改双语文案、替换图片或设置 `enabled: false`。至少保留一个分析视图。扩展功能状态用 `preview` 表示新版演示，`local` 表示开发环境演示。确认公开包可用后才改为 `public`。练习画面来自补齐 PokerKit 0.7.8 规则环境的独立副本。未承诺下载版练习依赖齐全。当前独立 CPU 引擎可查看行动 EV，未把终局 EV 归因列为可用功能。

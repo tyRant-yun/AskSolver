@@ -2,6 +2,7 @@ import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
 import { studySlugs, studyGuide } from "./study-guides.mjs";
 import { agentSetup, base, repo, release as r, showcase } from "./content.mjs";
+import { withdrawn, withdrawal, windowsStatus } from "./withdrawal.mjs";
 
 export const slugs = ["windows/", "known-issues/", "quick-start/", "performance/", ...studySlugs];
 const dir = repo + "/releases/download/" + r.tag + "/";
@@ -10,17 +11,19 @@ const link = (url, label) => `<a class="link" href="${url}">${label}</a>`;
 export function guide(slug, en) {
   const t = (zh, us) => (en ? us : zh);
   const known = slug === "known-issues/";
-  const perf = known ? {
+  const setup = slug === "windows/";
+  const notice = withdrawal(t);
+  const perf = setup && withdrawn ? windowsStatus(t) : known ? {
     heading: t("已知问题与恢复指引","Known issues and recovery"),
     title: t("AskSolver 已知问题及安全恢复","AskSolver known issues and safe recovery"),
     desc: t("查看 AskSolver 的版本问题及保护本地研究文件的恢复指引。","Find release issue reporting and safe local study recovery guidance for AskSolver."),
-    aside: `<h2>${t("官方入口","Official sources")}</h2><p>${link("../windows/",t("Windows 安装与更新指南","Windows installation and updates"))}</p><p>${link(repo+"/releases",t("正式版本","Stable releases"))}</p><p>${link(repo+"/issues","GitHub Issues")}</p>`,
+    aside: `<h2>${t("官方入口","Official sources")}</h2><p>${link("../windows/",withdrawn ? notice.status : t("Windows 安装与更新指南","Windows installation and updates"))}</p>${withdrawn ? "" : `<p>${link(repo+"/releases",t("正式版本","Stable releases"))}</p>`}<p>${link(repo+"/issues","GitHub Issues")}</p>`,
     steps: [
+      ...(withdrawn ? [[notice.status, notice.problem, notice.safety]] : []),
       [t("应用无法更新或启动到预期版本","Update or startup issues"),t("保留原有研究文件和安装包，先检查产品显示的实际版本。不要删除本地研究库、手工修改更新状态或关闭签名校验。","Keep your studies and installers. First check the version actually running. Do not delete the study library, hand-edit update state, or disable signature checks.")],
       [t("报告问题","Report an issue"),t("在 GitHub 记录实际版本、复现步骤和错误信息。确认截图与日志中没有 API 密钥或私人研究数据再上传。旧客户端不一定支持独立公告，本页可通过浏览器直接访问。","Report the actual version, reproduction steps and error in GitHub Issues. Remove API keys and private study data before attaching logs or screenshots. Older clients may not support independent announcements; this page remains directly accessible in a browser.")]
     ],
   } : slug === "performance/" ? performanceGuide(t, link) : studyGuide(slug, t, link);
-  const setup = slug === "windows/";
   const root = en ? "../../" : "../";
   const home = base + (en ? "en/" : "");
   const url = home + slug;
@@ -178,7 +181,7 @@ export function guide(slug, en) {
 <meta name="twitter:image" content="${image}">
 <link rel="icon" href="${root}media/${brandAsset}" type="image/svg+xml">
 <link rel="stylesheet" href="${root}site.css">
-${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
+${setup && !withdrawn ? `<script defer src="${root}install.js"></script>\n` : ""}<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">
@@ -188,6 +191,7 @@ ${setup ? `<script defer src="${root}install.js"></script>\n` : ""}<script type=
 <main class="wrap">
 <div class="trail"><a href="../">${t("首页", "Home")}</a>　/　${t("使用指南", "Guides")}</div>
 <h1>${heading}</h1>
+${withdrawn && !setup && !known ? `<p class="trail"><a href="../windows/">${notice.status} · ${t("查看工作区保护说明", "How to keep your workspace")}</a></p>` : ""}
 <div class="instructions">
 <aside>${perf ? perf.aside :
     setup
@@ -207,7 +211,7 @@ ${link(root + "examples/river-ranges.txt", t("打开范围文本", "Open range t
   }</aside>
 <ol>${steps.map(([title, ...lines]) => `<li><h2>${title}</h2>${lines.map((line) => (line.startsWith("<code>") ? line : `<p>${line}</p>`)).join("")}</li>`).join("")}</ol>
 </div>
-<div class="next">${link("../", t("← 返回首页", "← Home"))}${slug === "quick-start/" ? link("../study-first-query/", t("读懂第一次河牌查询", "Read your first river query")) : slug === "performance/" ? link("../study-gpu-benchmark/", t("理解 GPU 首查时间", "Understanding GPU time to first query")) : ""}${setup ? link("../quick-start/", t("河牌入门 →", "River tutorial →")) : link("../windows/", t("安装与更新 →", "Install and update →"))}</div>
+<div class="next">${link("../", t("← 返回首页", "← Home"))}${slug === "quick-start/" ? link("../study-first-query/", t("读懂第一次河牌查询", "Read your first river query")) : slug === "performance/" ? link("../study-gpu-benchmark/", t("理解 GPU 首查时间", "Understanding GPU time to first query")) : ""}${setup ? link("../quick-start/", t("河牌入门 →", "River tutorial →")) : link("../windows/", withdrawn ? t("撤回说明 →", "Withdrawal notice →") : t("安装与更新 →", "Install and update →"))}</div>
 </main>
 </body></html>
 `;
