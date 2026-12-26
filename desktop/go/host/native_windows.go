@@ -39,7 +39,9 @@ func startShell(life context.Context, executable, profile, host, ticket string) 
 		args = append(args, "--remote-debugging-port=0")
 	}
 	cmd := exec.CommandContext(life, executable, args...)
-	cmd.Dir = filepath.Dir(executable)
+	// Windows accessibility and COM can create relative caches when the
+	// environment is isolated. Keep those writes out of the signed version.
+	cmd.Dir = profile
 	// The trusted native DLL receives the one-use capability via an anonymous pipe.
 	// Neither the executable arguments nor the environment contain credentials.
 	cmd.Stdin = strings.NewReader(host + " " + ticket + " " + filepath.Base(profile) + "\n")

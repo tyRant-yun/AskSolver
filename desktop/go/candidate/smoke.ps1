@@ -18,6 +18,45 @@ $app=Join-Path $desktop "versions\$zip\app"
 $windowExe=Join-Path $app 'window\AskSolverWindow.exe'
 $ticket=[IO.File]::ReadAllText("$Output/release/AskSolver-desktop-win-x64.ticket")
 
+# Read the installed workbench through Windows accessibility. Mount acknowledgement
+# alone cannot show whether a user can interact with it, or reveal relative writes
+# from COM initialization under the window's private environment.
+Add-Type -AssemblyName UIAutomationClient,UIAutomationTypes
+function Wait-StudyLink([IntPtr]$Handle) {
+  $windowRoot=[System.Windows.Automation.AutomationElement]::FromHandle($Handle)
+  $links=[System.Windows.Automation.PropertyCondition]::new(
+    [System.Windows.Automation.AutomationElement]::ControlTypeProperty,
+    [System.Windows.Automation.ControlType]::Hyperlink)
+  $wait=[Diagnostics.Stopwatch]::StartNew()
+  do {
+    foreach ($link in $windowRoot.FindAll([System.Windows.Automation.TreeScope]::Descendants,$links)) {
+      $item=$link.Current
+      if ($item.Name -cin '研究','Study' -and $item.IsEnabled -and !$item.IsOffscreen -and
+          $item.BoundingRectangle.Width -gt 0 -and $item.BoundingRectangle.Height -gt 0) { return }
+    }
+    Start-Sleep -Milliseconds 40
+  } while ($wait.ElapsedMilliseconds -lt 10000)
+  throw 'No actionable Study link in installed window'
+}
+
+function Assert-InstalledInventory {
+  $archive=[IO.Compression.ZipFile]::OpenRead("$Output/release/AskSolver-desktop-win-x64.zip")
+  try {
+    $expected=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+    foreach ($item in $archive.Entries) {
+      if (!$expected.Add($item.FullName)) { throw 'Duplicate ZIP entry' }
+    }
+    foreach ($item in Get-ChildItem -LiteralPath $app -Recurse -Force) {
+      $name=[IO.Path]::GetRelativePath($app,$item.FullName).Replace('\','/')
+      if ($item.PSIsContainer) { $name+='/' }
+      if (($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -or !$expected.Remove($name)) {
+        throw "Unexpected installed entry: $name"
+      }
+    }
+    if ($expected.Count) { throw 'Missing installed entries' }
+  } finally { $archive.Dispose() }
+}
+
 function Get-ProductProcesses {
   Get-Process -Name AskSolver,AskSolverWindow,node -ErrorAction Ignore |
     Where-Object { $_.Path -and $_.Path.StartsWith("$app\",[StringComparison]::OrdinalIgnoreCase) }
@@ -55,6 +94,8 @@ function Test-Launch([string]$Exe,[bool]$First) {
       Start-Sleep -Milliseconds 45
     } while ($true)
     $report.readyMs=$timer.ElapsedMilliseconds
+    Wait-StudyLink $window.MainWindowHandle
+    $report.studyLinkMs=$timer.ElapsedMilliseconds
     $report.title=$window.MainWindowTitle
     $modules=$window.Modules.FileName
     foreach ($name in 'libcef.dll','AskSolverWindow.dll') {
@@ -74,6 +115,8 @@ function Test-Launch([string]$Exe,[bool]$First) {
     if (!$window.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) { throw 'Close failed' }
     $report.closeMs=$timer.ElapsedMilliseconds-$before
     if ((Get-ProductProcesses) -or (Test-Path $profile[0].FullName)) { throw 'Leaked process or profile' }
+    Assert-InstalledInventory
+    $report.installedNamesMatch=$true
     $report
   } finally {
     if (!$process.HasExited) {
