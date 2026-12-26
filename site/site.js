@@ -24,7 +24,7 @@ q(".lang").onclick = (e) => {
   const id = location.hash.slice(1);
   if (id && document.getElementById(id)) e.currentTarget.hash = id;
 };
-const links = all("nav a");
+const links = all('nav a[href^="#"]');
 function trackSection() {
   const pos =
     q("#download").getBoundingClientRect().top < innerHeight * 0.35 &&

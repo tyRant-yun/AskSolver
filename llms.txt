@@ -4,17 +4,17 @@
 
 ## Use AskSolver
 
-- [Install AskSolver and its skill](https://github.com/tyRant-yun/AskSolver/blob/v0.3.9/INSTALL-AGENT.md): Windows x64. Verify downloads. Wait for user-granted read-only access.
+- **v0.3.9 withdrawn / 已撤回**. Windows downloads paused. Do not install AskSolver or its skill from this release. Keep PolicyV1 intact. Do not overwrite with an older version. GPU solves with unified strategy archives can fail before VRAM measurement. This alone does not establish low VRAM or damage to all studies.
 - [Research skill](https://github.com/tyRant-yun/AskSolver/blob/main/skills/asksolver-research/SKILL.md) and [CLI / MCP](https://github.com/tyRant-yun/AskSolver/blob/main/docs/research-agent.md): Read the current view, plan studies and compare river Node Lock results.
 
-- [中文官网](https://tyrant-yun.github.io/AskSolver/): Research workflow and actual current-source teaching-study evidence. The downloaded release is v0.3.9; see the release notes for actual acceptance scope, and distinguish the release tag from subsequent main.
-- [English overview](https://tyrant-yun.github.io/AskSolver/en/): Research workflow, current-source capability boundaries, and stable download.
-- [Windows setup](https://tyrant-yun.github.io/AskSolver/en/windows/): Verify the EXE, update, work offline and roll back.
+- [中文官网](https://tyrant-yun.github.io/AskSolver/): 研究示例与源码证据。
+- [English overview](https://tyrant-yun.github.io/AskSolver/en/): Research workflow and current-source capability boundaries.
+- [Windows 撤回说明](https://tyrant-yun.github.io/AskSolver/windows/) · [Windows withdrawal notice](https://tyrant-yun.github.io/AskSolver/en/windows/)
 - [河牌教程](https://tyrant-yun.github.io/AskSolver/quick-start/): Exact input ranges for a first solve.
 - [River tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/): AA and QQ versus KK, with Chinese UI labels.
 - [使用与排错](https://github.com/tyRant-yun/AskSolver/blob/main/docs/user/README.md): CPU, GPU Beta, EV, study recovery.
 - [Performance evidence](https://tyrant-yun.github.io/AskSolver/en/performance/): Solver timings and S3 storage trade-offs. Measurements exclude desktop UI time.
-- [Published release](https://github.com/tyRant-yun/AskSolver/releases/latest): Stable Windows release, checksums and release-specific limitations.
+- [Known issues and recovery](https://tyrant-yun.github.io/AskSolver/en/known-issues/)
 
 ## Read the repository
 

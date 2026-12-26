@@ -7,7 +7,9 @@
 
 A local Texas Hold’em solver and AI research workbench. Solve your own ranges and betting trees, investigate individual decisions, and turn opponent deviations into verifiable experiments.
 
-[**Download Windows v0.3.9**](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64.exe) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Quick start](https://tyrant-yun.github.io/AskSolver/en/quick-start/) · [Connect AI](#connect-ai) · [中文](README.md)
+> **v0.3.9 withdrawn. Windows downloads are paused.** Do not download or install this version, including through an agent.
+
+[How to protect your workspace](#windows-workspace) · [Website](https://tyrant-yun.github.io/AskSolver/en/) · [Quick start](https://tyrant-yun.github.io/AskSolver/en/quick-start/) · [Connect AI](#connect-ai) · [中文](README.md)
 
 Windows 11 x64 · Local CPU solver · NVIDIA GPU Beta · Off-table study only
 
@@ -61,29 +63,20 @@ This is a local river experiment with reaching ranges fixed before the window, n
 
 **Further study:** [Read your first river query](https://tyrant-yun.github.io/AskSolver/en/study-first-query/) · [Frequency versus action EV](https://tyrant-yun.github.io/AskSolver/en/study-bb77/) · [Node Lock and reaching weights](https://tyrant-yun.github.io/AskSolver/en/study-river-lock/) · [Understand GPU benchmark timing](https://tyrant-yun.github.io/AskSolver/en/study-gpu-benchmark/)
 
-## Install
+## Windows workspace
 
-1. [Standard EXE (69.31 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64.exe) uses the installed Microsoft Edge WebView2 Runtime.
-2. For offline setup or a missing runtime, use the [offline EXE (363.98 MB)](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/AskSolver-0.3.9-win-x64-offline.exe). Both variants offer the same features.
-3. Compare file hashes with [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/SHA256.txt); stop on a mismatch. The EXEs are unsigned by a Windows publisher; keep system protections enabled.
-4. Open the research workspace and start with a saved study or the [river tutorial](https://tyrant-yun.github.io/AskSolver/en/quick-start/). No model API key is required.
+In v0.3.9, GPU solves using the unified strategy archive can fail before video memory is measured. This error alone does not establish a VRAM shortage or damage to all saved studies.
 
-Please download the EXE manually. This release uses a separate workspace. Earlier versions cannot receive v0.3.9 through delta updates. Studies use %LOCALAPPDATA%\AskSolver\PolicyV1. Older workspaces stay in place without automatic migration.
+If you already installed it, keep the installation, your studies and the `%LOCALAPPDATA%\AskSolver\PolicyV1` workspace in place. Do not delete, migrate or overwrite this workspace with an older version. Wait for a verified release.
 
-[Installation, update and rollback guide](https://tyrant-yun.github.io/AskSolver/en/windows/) · [v0.3.9 release notes](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.3.9)
-
-Full Windows installation testing was not completed. Both editions require WebView2. The offline EXE includes the runtime installer.
+[Windows withdrawal notice](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Known issues](https://tyrant-yun.github.io/AskSolver/en/known-issues/)
 
 ## Connect AI
 
 - **Built-in assistant:** Configure OpenAI, DeepSeek or a compatible tool-calling API in the research assistant. Ask about a current board, action line or combo, or prepare a solve. Choose a temporary or persisted conversation.
 - **External agent:** Codex, Claude Code and other agents with local commands or MCP can use the same study service. Start with read-only authorization; share a current node and combo explicitly. Computation, locking and job operations require corresponding access.
 
-Ask an agent that can access your Windows PC to install the application:
-
-> Follow https://github.com/tyRant-yun/AskSolver/blob/v0.3.9/INSTALL-AGENT.md to install AskSolver and its research skill for this agent on my Windows PC. Verify the files, start the app and wait for me to grant read-only access before testing.
-
-[Version-pinned installation guide](https://github.com/tyRant-yun/AskSolver/blob/v0.3.9/INSTALL-AGENT.md) · [Research skill ZIP](https://github.com/tyRant-yun/AskSolver/releases/download/v0.3.9/asksolver-research-0.3.9.zip) · [Source CLI / MCP contract](docs/research-agent.md)
+[Source CLI / MCP contract](docs/research-agent.md)
 
 Your model provider may receive research data, questions and context. A temporary conversation is not saved locally, but still sends requests to the chosen provider. Manual local solving and browsing do not require a model API. Do not treat unmodeled actions as exact EV or unavailable data as zero.
 
@@ -95,7 +88,7 @@ Your model provider may receive research data, questions and context. A temporar
 | GPU Beta | Supported NVIDIA CUDA/NVML flop configurations: heads-up, no rake, equal effective stacks; FP32 default; refuse insufficient resources |
 | Node Lock | River windows and eligible [budgeted flop and turn CPU windows](docs/examples/postflop-window-lock.md) require complete verifiable continuations; this is not full-tree GPU retraining. |
 | Study archive | Strategy and reports depend on solved nodes, encoding, reach and stored coverage; missing data is not zero |
-| Current source | v0.3.9 is available. CPU and GPU studies can save strategy directly. On reopen, inspect action frequencies while EV and equity load for the selected node. Pending values are not treated as zero. Subsequent source changes are tracked separately. |
+| Distribution | v0.3.9 withdrawn. Check the source revision and the running version separately. |
 
 The public release, pinned native engine, current main source and the worker actually running on a PC are separate identities. [Current status and version evidence](docs/current-status.md) · [CPU/GPU performance and storage evidence](https://tyrant-yun.github.io/AskSolver/en/performance/)
 
