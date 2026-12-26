@@ -144,6 +144,22 @@ test("PokerKit starts a study at its exact street, price and physical board; no 
     assert.equal(root.pot, 501);
     assert.deepEqual(root.bets, [0, 0]);
     assert.equal(root.actor, 0);
+    assert.deepEqual(
+      root.legal.map((a) => a.kind),
+      ["check", "raise"],
+    );
+    await assert.rejects(
+      rules.replay({ ...setup, actions: [{ actor: 0, kind: "fold" }] }),
+    );
+    await assert.rejects(
+      rules.replay({
+        ...setup,
+        actions: [
+          { actor: 0, kind: "check" },
+          { actor: 1, kind: "fold" },
+        ],
+      }),
+    );
     assert.equal(root.street, 2);
     assert.equal(root.legal.find((a) => a.kind === "raise")?.min, 1);
     assert.deepEqual(root.events, []);

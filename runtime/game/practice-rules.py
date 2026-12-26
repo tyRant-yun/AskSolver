@@ -162,6 +162,8 @@ def replay(data):
         if (kind == "raise") != ("amount" in command):
             raise ValueError("Invalid raise-to declaration")
         if kind == "fold":
+            if state.checking_or_calling_amount <= 0:
+                raise ValueError("Cannot fold when checking is free")
             state.fold()
         elif kind in ("check", "call"):
             if (state.checking_or_calling_amount == 0) != (kind == "check"):
@@ -177,9 +179,11 @@ def replay(data):
     actor = state.actor_index if state.status else None
     legal = []
     if actor is not None:
-        if state.can_fold():
-            legal.append({"kind": "fold"})
         call = state.checking_or_calling_amount
+        # PokerKit cash mode also permits surrendering a free check. Such a
+        # fold has no price or policy edge in the heads-up practice contract.
+        if call > 0 and state.can_fold():
+            legal.append({"kind": "fold"})
         legal.append({"kind": "check" if call == 0 else "call", "amount": call})
         if state.can_complete_bet_or_raise_to():
             legal.append({"kind": "raise", "min": state.min_completion_betting_or_raising_to_amount,
