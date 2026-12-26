@@ -1,3 +1,4 @@
+import { attachedSource } from "../../src/modules/analysis/coach-source.ts";
 import {equityResult} from "../../contracts/research-numeric.ts";
 import { randomUUID } from "node:crypto";
 import {
@@ -85,6 +86,7 @@ const fileSchema = z.strictObject({
 });
 export const startTurn = z.strictObject({
   action: z.literal("start-turn"),
+  attachment: attachedSource.optional(),
   conversation: z.uuid(),
   request: askAgent,
 });

@@ -293,6 +293,7 @@ export async function runAgent(
   researchSubject:ResearchSubject={kind:"none"},
   forceFullCoachWire=false,
 ): Promise<string> {
+  const sourceReview=z.object({sourceReview:z.enum(["range","practice"])}).safeParse(evidence).success;
   const effectiveConfig = budget.config;
   const projectionBudget=contextProjectionBudget({maxProviderInputBytes:320000,maxTurnProviderInputBytes:2*1024*1024});
 
@@ -320,7 +321,9 @@ export async function runAgent(
       content:
         domainModelInstructions +
         "\n\n" +
-        (q.resultJobId
+        (sourceReview
+          ? "只解释本轮用户明确转交的本机材料。以 evidence 为限。practice 仅含本人决定和此前的公开前缀，金额 cbb 除以 100 得 bb。只解释当前一步，不能推断对手底牌或未来行动，不可改变评分。质量未知、未达标、混合策略、极小差异均不可据此判错。range 是已条件化的翻前范围输入和阻断后统计，未求解，不代表策略、权益或 EV。数字与来源由界面展示，避免重复。不要调用工具、声称跳转或计算。"
+          : q.resultJobId
           ? (z.object({experiment:z.object({version:z.literal("node-lock/2")})}).safeParse(evidence).success
             ? "这是已核验的 node-lock/2 配对实验报告。只解释指定观察根内的对照收益和适用范围。无新档案或跳转。response 固定对手，比较同一席最佳回应；equilibrium 对照两次独立重求，区间含零时差异未确定。未同时达标须说明。不要重列数字。"
             : decomposition +
@@ -741,7 +744,7 @@ export async function runAgent(
       // Freeze the outbound schema set and omissions for this entire reply,
       // not the mutable future catalog. Mid-batch discovery cannot authorize a
       // call that was absent from the request.
-      const offered=q.resultJobId||recoverySynthesis?undefined:
+      const offered=q.resultJobId||sourceReview||recoverySynthesis?undefined:
         lifecycle?.recovery?tools.filter(t=>{const op=names.get(t.function.name);return !!op&&readOperations.has(op)&&op!=="view.show";}):catalog.tools();
       const advertisedNames=new Set(offered?.map(t=>t.function.name)??[]);
       const omittedAtDispatch=new Set(tools.filter(t=>catalog.isOmitted(t.function.name)).map(t=>t.function.name));
@@ -931,7 +934,7 @@ export async function runAgent(
       }
       const batch = message.tool_calls;
       budget.providerFinish(batch?.length?"tool_calls":!message.content?.trim()||!hasVisibleAnswer(message.content)?"empty":message.providerStop==="completed"?"completed":message.providerStop==="stop"?"stop":"other",message.providerStop);
-      if ((budget.synthesis || q.resultJobId) && batch?.length) {
+      if ((budget.synthesis || q.resultJobId || sourceReview) && batch?.length) {
         for (const call of batch) {
           record(t=>({event:"tool-disposition",round:traceRound,callId:t.sanitize.text(call.id),status:"not-executed",reason:"final-or-review-tools-forbidden"}));
           budget.rejectedAttempt();

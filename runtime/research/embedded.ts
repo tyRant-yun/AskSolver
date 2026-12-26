@@ -1,4 +1,6 @@
 import type { ComparisonRead } from "./comparison-prefetch.ts";
+import { sourceInput,sourceCaps,type AttachedSource } from "../../src/modules/analysis/coach-source.ts";
+import { readSource,explainSource,type ReadTeaching } from "./agent-sources.ts";
 import { turnLatency } from "./turn-latency.ts";
 import { inspectClass, classQuery, checkClass } from "../../src/modules/analysis/coach-class.ts";
 import { physicalBoard } from "../../contracts/research-harness.ts";
@@ -23,7 +25,7 @@ import {
 import { randomUUID } from "node:crypto";
 import type { ServerResponse } from "node:http";
 import { z } from "zod";
-import { askAgent, type Proposal } from "../../contracts/research-agent.ts";
+import { askAgent, traceEvent, type Proposal } from "../../contracts/research-agent.ts";
 import {
   operations,
   readOperations,
@@ -95,6 +97,8 @@ const ack = z.strictObject({
 });
 const action = z.discriminatedUnion("action", [
   inspectClass,
+  z.strictObject({action:z.literal("source-read"),source:sourceInput}),
+  z.strictObject({action:z.literal("source-capabilities")}),
   ack,
   z.strictObject({
     action: z.literal("replan"),
@@ -155,7 +159,7 @@ export function embeddedAgent(
   const live = new Map<string, {controller:AbortController;conversation?:string;attempt?:string;explicit:boolean}>();
   const recovery=recoveryStore(checkpointDirectory);
   const waiting = new Map<string, (a: z.infer<typeof ack>) => void>();
-  async function control(raw: unknown) {
+  async function control(raw: unknown,readTeaching?:ReadTeaching) {
     if (!authorized()) throw Error("当前页面不可使用研究服务");
     const listing=recoverableTurns.safeParse(raw);
     if(listing.success)return recovery.list(listing.data.conversation,listing.data.config);
@@ -177,6 +181,13 @@ export function embeddedAgent(
           const result=await call("solve.preview",plan,true);
           return authorized()?result:failure("研究权限已关闭");
         });
+      }
+      case "source-capabilities":
+        return sourceCaps.parse({version:"coach-source/1",practice:!!readTeaching,range:"asksolver.range-snapshot/1"});
+      case "source-read": {
+        const preview=await readSource(q.source,readTeaching);
+        if(!authorized())throw Error("研究权限已关闭。");
+        return preview;
       }
       case "inspect-class": {
         const input=classQuery(q);
@@ -232,6 +243,8 @@ export function embeddedAgent(
     latency: ReturnType<typeof turnLatency>,
     binding:ApprovalScope,
     lifecycle?:RecoveryTracker,
+    attachment?:AttachedSource,
+    readTeaching?:ReadTeaching,
   ) {
     function check() {
       signal.throwIfAborted();
@@ -290,6 +303,38 @@ export function embeddedAgent(
         ...(layoutDecision ? { layoutDecision } : {}),
       };
     };
+    // An explicitly attached source is independent of the active study.
+    // Re-read at send time. Never persist a raw attachment, its model context
+    // or a checkpoint that could be continued without the user's source.
+    if(attachment){
+      lifecycle?.markBlocked();
+      if(q.focus||q.resultJobId||q.selection||q.digest||q.history.length||q.memory||!budget.localRead())
+        throw Error("独立材料不能同时附带研究或旧对话。");
+      const started=Date.now(),endRead=latency.begin("context");
+      const fresh=await readSource(attachment.source,readTeaching);
+      endRead();check();
+      if(fresh.receipt!==attachment.receipt)throw Error("材料已变化，请重新预览后发送。");
+      const en=q.uiLocale==="en";
+      const {operation,evidence,anchor,summary}=explainSource(fresh,en);
+      const receipt=traceEvent.parse({seq:1,operation,status:"ok",durationMs:Math.max(0,Date.now()-started),
+        references:[],receiptSha256:fresh.receipt});
+      const raw=await engine(q,evidence,async()=>failure("独立教学仅解释选中的材料。"),
+        signal,undefined,budget,undefined,activity,
+        // The source card is already visible. Verify model figures before display.
+        undefined,
+        latency,undefined,undefined,lifecycle,[],undefined,check);
+      check();
+      activity({phase:"verifying"});
+      endFinalize=latency.begin("finalize");
+      const clean=removeModelCitationLabels(extractPresentation(raw).answer);
+      const unverified=extraFigures(clean,[evidence,summary,q.question]);
+      const body=boundPublicAnswer(summary+"\n\n"+(unverified?
+        (en?"The explanation included unverified figures. Showing the local evidence.":"讲解中出现材料外的数字，已保留本机依据。"):
+        (en?"Model commentary\n":"模型讲解\n")+clean),en);
+      if(body.truncated)budget.markIncomplete("public-text-limit");
+      return {answer:body.text,context:anchor+"\n提问时 null\n结束位置 null",
+        trace:{...snapshot(),events:[receipt]},...(unverified?{unverified:clean}:{})};
+    }
     const endContext = latency.begin("context");
     let projectionAttempted = false;
     let latestCombo: string | undefined;
@@ -1402,7 +1447,7 @@ export function embeddedAgent(
       throw e;
     }
   }
-  async function serve(raw: unknown, res: ServerResponse) {
+  async function serve(raw: unknown, res: ServerResponse,readTeaching?:ReadTeaching) {
     const envelope=recoveryEnvelope.safeParse(raw);
     const request=askAgent.safeParse(envelope.success?envelope.data.request:raw);
     res.writeHead(200, {
@@ -1413,7 +1458,7 @@ export function embeddedAgent(
       "X-Content-Type-Options": "nosniff",
     });
     if (!request.success) {
-      try {res.end(JSON.stringify({ok:true,data:await control(raw)}));}
+      try {res.end(JSON.stringify({ok:true,data:await control(raw,readTeaching)}));}
       catch(error){res.end(JSON.stringify({ok:false,message:safe(error)}));}
       return;
     }
@@ -1456,7 +1501,8 @@ export function embeddedAgent(
       return attempt;
     }
     try{
-      const result=await ask(q,controller.signal,emit,latency,binding,lifecycle);
+      const attachment=envelope.success&&envelope.data.action!=="continue-turn"?envelope.data.attachment:undefined;
+      const result=await ask(q,controller.signal,emit,latency,binding,lifecycle,attachment,readTeaching);
       const b=result.trace?.budget;
       if(b)lifecycle?.setBudget(b);
       if(controller.signal.aborted)terminal(entry.explicit?"cancelled":"interrupted",entry.explicit?"cancelled":"interrupted");
