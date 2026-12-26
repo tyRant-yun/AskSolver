@@ -1,5 +1,7 @@
 # Windows 桌面更新与回退
 
+v0.4.0 候选使用独立 DesktopV1 通道。单个自解压 EXE 已含 CEF，重开入口为 `%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`。本地研究保存在同目录的 `data` 中。 参见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。
+
 ## v0.3.9 新工作区
 
 本版从 [Policy v1 首发](../desktop/policy-first-release.md) 开始，序号 1。请从 [正式发布页](https://github.com/tyRant-yun/AskSolver/releases) 下载标准或离线 EXE。两者均使用 WebView2。工作台、研究授权、更新与偏好按新通道隔离，数据根目录为 %LOCALAPPDATA%\AskSolver\PolicyV1。旧目录保留，应用不自动导入。

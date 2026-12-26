@@ -1,5 +1,7 @@
 # AskSolver 官网与 Windows 分发
 
+DesktopV1 首发使用单个安装包、更新 ZIP、两份票据、Skill ZIP 和五项 SHA256 清单。新通道附件核验通过前，保持下文的已发布版本。 参见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。
+
 官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/AskSolver/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
 
 ## 发布入口

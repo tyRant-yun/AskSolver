@@ -1,0 +1,28 @@
+# DesktopV1 首发候选
+
+Windows x64，版本 v0.4.0，序号 1。单个自解压 EXE 包含 Win32 窗口、CEF、Go 监管进程、React、Node 服务和 CLI、研究技能、CPU 与 CUDA 组件。启动器留在 %LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe，程序目录为 `versions\<ZIP SHA-256>\app`，工作区为 data。不自动迁移旧目录。用户安装步骤见 [INSTALL-AGENT.md](../../../INSTALL-AGENT.md)。
+
+## 一条命令做隔离演练
+
+用新 PowerShell 7.4+ 进程从产品仓库根运行。准备已审计、与 package-lock.json 对应的 node_modules，Windows x64 Node 24.24.0、Go 1.24+（实测 1.27.5）、VS 2022 C++、CMake、[同版 CEF SDK](../host/native/README.md) 和由 stage-policy.mjs 锁定的 d43a599 引擎目录。全部参数使用绝对路径。输出必须是新的短路径。缓存仅在本线同一 SDK 和工具链下复用。切换 SDK 时改用空缓存。运行前关闭本次测试自己的旧窗口，避免会话互斥冲突。
+
+~~~powershell
+pwsh -NoProfile -File desktop/go/candidate/build.ps1 -Commit (git rev-parse HEAD) -Output $fresh -Cache $cache -Node $node -Go $go -Cmake $cmake -CefRoot $cef -EngineSeed $seed -TemporarySigning
+~~~
+
+- 脚本核验干净提交、Node 指纹、本地签名公告，重建原生 DLL，按锁定摘要取用引擎和配置。检查 Compact 和 Resident 存储能力，不启动 GPU 求解。Vite 生产包要求 VITE_COMPACT_TRIAL=1。宿主启用 nativecef,product，使用 desktop/go/go.work。
+- 测试签名器在内存生成一次性 RSA 密钥，签发进程通过 stdin 接收。新目录内只保留临时公钥、候选和证据。禁止分发演练输出。不要在实际用户目录启动它。重新打包会产生不同的公钥和安装包摘要。
+- smoke.ps1 用新的合成配置启动已校验的完整 EXE，随后从稳定入口重开。预置关闭远程公告和自动更新。记录 Win32 启动提示、CEF 窗口、工作台挂载后启动提示消失、活动票据、私有提交内存快照和关窗回收。首次激活要求 Active 与签名票据逐字匹配。另用独立命名管道和合成数据检查语言偏好、随包 CLI 的授权及撤权，不向模型或求解器提交工作。服务检查直接连接 Node 的内部管道，不能替代宿主边界测试。
+- 结果见 native.log、payload/solver-build.json、attachments.json、smoke.json、service.json。保留首装与重开的不同口径。日志中没有安装成功时应先查启动提示和系统防护，再核实目录、空间、单实例和签名。不要改写已验收的版本目录。
+
+## 正式签发分界
+
+1. 授权发布负责人使用同一命令，将 -TemporarySigning 换为 -UpdatePublicKey $public。仅输入受信更新公钥 SPKI PEM。此模式执行 scripts/verify-notice-pins.ts，检查公告与更新公钥分离、已审查的更新指纹、在线部署与新鲜度，并在 pack 完成后停止。公告未通过时不得降级至临时签名。复核引擎和窗口来源、对应源码、许可、完整可用性及 stage/desktop.build。
+2. 按[启动器签发说明](../launcher/README.md)使用受控签发器把本次 stage 签到同一输出根下新建的 signed。私钥不进入参数、环境变量、工作树、脚本或日志。独立票据不提供 Windows Authenticode 身份。
+3. 对同一干净提交运行下列组装命令。保留 signed 的四项原始清单。脚本验证票据及内嵌内容，将四个附件原样复制到新建的 release，从随包技能生成独立 ZIP，分别对照 Git 文件表和源文件逐字节校验两个 ZIP 内的技能，再生成五行 SHA256.txt。对六个文件复算摘要并调用线上回读使用的同一校验函数。Skill 的独立 SHA256 条目用于完整性核对，更新票据覆盖的是随包副本。
+
+~~~powershell
+pwsh -NoProfile -File desktop/go/candidate/assemble.ps1 -Node $node -Output $fresh -Commit (git rev-parse HEAD) -PublicKey $public
+~~~
+
+4. 仅 release 内的 EXE、AskSolver-desktop-win-x64.zip、同名前缀的 .ticket 与 .installers.ticket、asksolver-research-0.4.0.zip 和 SHA256.txt 属于发布附件。签发后在专用环境验收实际成品。线上发布、部署和签名公告回读分开授权。正式附件可核实前保持旧官网与双语 README 的已发布版本。切换时从 scripts/site/content.mjs 的 release 移除 offline，填写实际安装包大小和摘要，更新双语 README、静态安装指南、llms.txt 和发布记录，重建站点并执行 scripts/check-release-site.mjs。发布工作流只回读已上线的内容。

@@ -34,7 +34,9 @@ foreach ($key in 'NODE_OPTIONS','NODE_PATH','GOFLAGS','ESBUILD_BINARY_PATH','PYT
   [Environment]::SetEnvironmentVariable($key,$null)
 }
 Get-ChildItem Env:VITE_* | ForEach-Object { [Environment]::SetEnvironmentVariable($_.Name,$null) }
+$env:GOAMD64='v1'
 $env:NODE_ENV='production'
+[Environment]::SetEnvironmentVariable('GOROOT',$null)
 $env:GOENV='off'
 $env:GOTOOLCHAIN='local'
 $env:GOPROXY='off'
@@ -58,6 +60,9 @@ if (!$TemporarySigning) {
 & "$PSScriptRoot/../host/native/build.ps1" -WindowOnly -CefRoot $CefRoot -Cmake $Cmake -Build $Cache -Output "$Output/native" *> "$Output/native.log"
 & $Node desktop/go/host/build.mjs $payload $modules $EngineSeed $pin --product > "$Output/build.log"
 Move-Item -LiteralPath "$Output/native/window" -Destination $payload
+$goRoot=& $Go env GOROOT
+Copy-Item -LiteralPath "$goRoot/LICENSE" -Destination "$payload/GO-LICENSE.txt"
+Copy-Item -LiteralPath "$goRoot/PATENTS" -Destination "$payload/GO-PATENTS.txt"
 & $Go build -buildvcs=false -tags nativecef,product -trimpath -ldflags="-s -w -H=windowsgui" -o "$payload/AskSolver.exe" ./desktop/go/host
 foreach ($file in 'research.cjs','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
   if (!(Get-Item -LiteralPath "$payload/$file").Length) { throw "Missing $file" }
