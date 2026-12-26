@@ -68,16 +68,17 @@ func TestDesktopTransitions(t *testing.T) {
 	starter := filepath.Join(root, "AskSolver.exe")
 	must(t, os.WriteFile(starter, []byte("stub"), 0600))
 	s := installation{root: root, key: &key.PublicKey}
-	first, err := offline(s.key, update(t, key, 1))
+	firstTicket := update(t, key, 1)
+	first, err := offline(s.key, firstTicket)
 	must(t, err)
 	must(t, s.stage(context.Background(), nil, first))
 	must(t, first.file.Close())
 	var launched []string
 	failures := map[string]error{}
 	notices := 0
-	execute := func(args ...string) error {
+	executeFrom := func(entry string, args ...string) error {
 		launched = nil
-		return run(context.Background(), nil, starter, local, args, func(path string, ready func() error) error {
+		return run(context.Background(), nil, entry, local, args, func(path string, ready func() error) error {
 			data, err := os.ReadFile(path)
 			must(t, err)
 			launched = append(launched, string(data))
@@ -87,6 +88,7 @@ func TestDesktopTransitions(t *testing.T) {
 			return ready()
 		}, func() { notices++ })
 	}
+	execute := func(args ...string) error { return executeFrom(starter, args...) }
 	expect := func(want string) {
 		t.Helper()
 		if strings.Join(launched, ",") != want {
@@ -240,6 +242,32 @@ func TestDesktopTransitions(t *testing.T) {
 	if plan.Action != "" {
 		t.Fatal("left replayable intent")
 	}
+	// After rollback the signed original must still repair the active
+	// version without lowering the replay fence or selecting another build.
+	must(t, s.load())
+	beforeRepair := s.state
+	if beforeRepair.Previous != "" || beforeRepair.Active != first.Wire || beforeRepair.Highest == first.Wire {
+		t.Fatal("expected an older active release after rollback")
+	}
+	if !errors.Is(execute("--install", firstTicket), replay) {
+		t.Fatal("accepted an older package for an intact tree")
+	}
+	expect("")
+	must(t, os.WriteFile(filepath.Join(s.app(first.release), "AskSolver.exe"), []byte("damaged"), 0600))
+	if !errors.Is(execute(), invalid) {
+		t.Fatal("launched a damaged application")
+	}
+	expect("")
+	must(t, execute("--install", firstTicket))
+	expect("test-host-1")
+	must(t, s.load())
+	if s.state != beforeRepair {
+		t.Fatal("repair changed the replay fence or selection")
+	}
+	if !errors.Is(execute("--install", second), replay) {
+		t.Fatal("an unrelated older release was accepted after repair")
+	}
+	expect("")
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	attempt, err := offline(s.key, update(t, key, 6))
@@ -251,6 +279,20 @@ func TestDesktopTransitions(t *testing.T) {
 	must(t, attempt.file.Close())
 	must(t, execute())
 	expect("test-host-1")
+	// A valid old installer is a second entry point, not permission to
+	// select that installer's target if the active release is damaged.
+	sixth := update(t, key, 6)
+	must(t, execute("--install", sixth))
+	expect("test-host-6")
+	must(t, s.load())
+	broken, err := authenticate(s.key, s.Active)
+	must(t, err)
+	must(t, os.WriteFile(filepath.Join(s.app(broken), "AskSolver.exe"), []byte("damaged"), 0600))
+	must(t, executeFrom(dropped))
+	expect("test-host-1")
+	if notices != 4 || !errors.Is(execute("--install", sixth), replay) {
+		t.Fatal("old installer bypassed normal fallback")
+	}
 }
 
 func TestArchiveNames(t *testing.T) {

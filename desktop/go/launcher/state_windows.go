@@ -160,12 +160,15 @@ func (s *installation) checked(ctx context.Context, wire string) (string, error)
 }
 
 func (s *installation) stage(ctx context.Context, ui *progress, p payload) error {
+	// A confirmed rollback can leave the only working version below the
+	// high-water mark. An exact repair must not lower it or consume Retry.
+	repairOnly := p.Wire == s.Active && p.Wire != s.Highest
 	if s.Highest != "" {
 		high, err := authenticate(s.key, s.Highest)
 		if err != nil {
 			return err
 		}
-		if p.Wire != s.Highest && (p.Sequence <= high.Sequence || !trust.Newer(p.Tag, high.Tag)) {
+		if !repairOnly && p.Wire != s.Highest && (p.Sequence <= high.Sequence || !trust.Newer(p.Tag, high.Tag)) {
 			return replay
 		}
 		if p.Wire == s.Highest && s.Active != "" && p.Wire != s.Active && !s.Retry {
@@ -193,6 +196,9 @@ func (s *installation) stage(ctx context.Context, ui *progress, p payload) error
 	}
 	if err := ctx.Err(); err != nil {
 		return err
+	}
+	if repairOnly && !missing && !repair {
+		return replay
 	}
 	if missing || repair {
 		ui.stage(2)
@@ -235,6 +241,9 @@ func (s *installation) stage(ctx context.Context, ui *progress, p payload) error
 			}
 			return fmt.Errorf("publish version: %w", err)
 		}
+	}
+	if repairOnly {
+		return nil
 	}
 	// Advance the replay fence BEFORE attempting launch. Active is still the
 	// confirmed last-good release if power is lost in this interval.

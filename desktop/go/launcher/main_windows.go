@@ -135,10 +135,19 @@ func run(ctx context.Context, ui *progress, self, local string, args []string, r
 			if er != nil {
 				return er
 			}
-			if p.Sequence < high.Sequence || p.Wire == s.Active && p.Wire == s.Highest {
-				if _, er = s.checked(ctx, s.Active); er == nil && plain(starter, false) == nil {
+			if plain(starter, false) == nil {
+				// A different, older installer opens the existing selection.
+				// Let activate verify it and choose the last good version on
+				// failure. Only an exact active ticket can repair the tree.
+				if p.Wire != s.Active && p.Sequence < high.Sequence {
 					checkQueue = true
 					break
+				}
+				if p.Wire == s.Active {
+					if _, er = s.checked(ctx, s.Active); er == nil {
+						checkQueue = true
+						break
+					}
 				}
 			}
 		}
