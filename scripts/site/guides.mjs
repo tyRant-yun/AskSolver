@@ -51,8 +51,8 @@ export function guide(slug, en) {
         [
           t("核对文件再启动", "Verify the download"),
           ...(r.manualInstall ? [t(
-            "本次升级请手动下载 EXE。先导出重要研究并关闭旧程序。旧版读取新版 Standard 存档的兼容性尚未验证。",
-            "For this upgrade, download the EXE manually. Export important studies and close the older app first. Older versions may not open new Standard studies.",
+            "请手动下载 EXE。v0.3.9 启用独立工作区，不向旧版本提供增量更新。",
+            "Please download the EXE manually. This release uses a separate workspace. Earlier versions cannot receive v0.3.9 through delta updates.",
           )] : []),
           t(
             "已安装 Microsoft Edge WebView2 运行时，选标准版。缺少运行时或要离线装机，选完整离线版，内含微软 x64 安装器。两版任选一个。在下载目录打开 PowerShell，按所选文件名执行命令，与 SHA256.txt 中同名文件比对。",
@@ -68,8 +68,8 @@ export function guide(slug, en) {
         [
           t("保留原来的研究", "Keep your studies"),
           t(
-            "原 CpuS3Trial 工作区会继续使用，其他预览版的独立目录保留在原处，不会自动迁移。首次启动后用「打开研究」核对存档，再决定是否清理旧目录。新版 GPU 原始策略 RLP 与构建绑定。请保留原文件；回退到 v0.3.3 前，在当前版本生成 Full 副本并确认可以重新打开、读取策略。如果校验报错或未完成，不要把该副本作为唯一备份。",
-            "The CpuS3Trial workspace stays in use. Separate directories from other previews stay in place without automatic migration. Check Open Study (打开研究) before removing any old files. GPU raw-policy RLP files are build-bound. Keep the original. Before rolling back to v0.3.3, create a Full copy with the current build, then reopen it and check that its strategy is readable. If verification fails or never finishes, do not rely on that copy as your only backup.",
+            "研究保存在 %LOCALAPPDATA%\\AskSolver\\PolicyV1。旧工作区保留，数据不会自动迁移。CPU 与 GPU 可直接保存策略。重开研究时先看行动频率，再按节点读取 EV 和权益。数值尚未就绪时不会显示为零。",
+            "Studies use %LOCALAPPDATA%\\AskSolver\\PolicyV1. Older workspaces stay in place without automatic migration. CPU and GPU studies can save strategy directly. On reopen, inspect action frequencies while EV and equity load for the selected node. Pending values are not treated as zero.",
           ),
         ],
         [
@@ -79,8 +79,8 @@ export function guide(slug, en) {
             "Saved studies and CPU solves work offline. In study setup, More (更多) lets you check for updates or disable automatic checks. After you approve the download, AskSolver verifies the update on the next launch.",
           ),
           t(
-            "匹配上一稳定版精确基线时，程序可下载签名增量并还原完整包。离线版首次更新或无法匹配基线时可能需要完整包。完整升级后实机验收例外见本版发布说明。WebView2 出现启动故障时，使用微软官方 Evergreen 安装器修复，不要降级已有较新运行时。",
-            "When the exact preceding stable baseline matches, AskSolver can download the signed delta and reconstruct the full package. The offline edition or an unmatched baseline may need a complete download. See this release’s notes for the post-use lifecycle acceptance exception. If WebView2 cannot start, use Microsoft’s official Evergreen repair/installer rather than downgrade an existing newer runtime.",
+            "本次未完成全套 Windows 安装验收。两个安装包都需要 WebView2，离线版附带运行时安装器。若启动失败，请使用微软官方 Evergreen 安装器修复 WebView2。",
+            "Full Windows installation testing was not completed. Both editions require WebView2. The offline EXE includes the runtime installer. If startup fails, repair WebView2 with the Microsoft Evergreen installer.",
           ),
         ],
         [
