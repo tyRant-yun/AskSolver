@@ -41,3 +41,42 @@ test("server-owned jobs survive UI reattachment; only a new runtime invalidates 
     assert.equal(desktopComputeJobs(dir,clock).get(c)?.status,"cancelled");
   }finally{rmSync(dir,{recursive:true,force:true});}
 });
+
+test("only the matching retained GPU policy job can acknowledge a recovered Study after restart", t => {
+  const root = mkdtempSync(join(tmpdir(), "asksolver-recovery-"));
+  t.after(() => rmSync(root, {recursive:true, force:true}));
+  const seed = { engine:"gpu", storage:"policy", inputSha256:"a".repeat(64) } as const;
+  const reason = "CUDA_NATIVE_SOURCE_RETAINED";
+  const jobs = desktopComputeJobs(root);
+  const ack = {
+    status:"saved", reason:undefined, recoveredInputSha256:seed.inputSha256,
+    output:{kind:"study", key:"b".repeat(64)},
+  } as const;
+  const id = randomUUID();
+  jobs.start({...seed, id}, "train", 4);
+  jobs.finish(id, ack);
+  assert.equal(jobs.get(id)?.status, "running");
+  jobs.finish(id, {status:"recovery", reason});
+  for (const other of [
+    {...seed, engine:"cpu"}, {...seed, storage:"full"}, {...seed, inputSha256:"c".repeat(64)},
+  ] as const) {
+    const otherId = randomUUID();
+    jobs.start({...other,id:otherId}, "train", 4);
+    jobs.finish(otherId, {status:"recovery", reason});
+    jobs.finish(otherId, ack);
+    assert.equal(jobs.get(otherId)?.status, "recovery");
+  }
+  const resumed = desktopComputeJobs(root);
+  resumed.finish(id, {status:"saved", output:ack.output});
+  resumed.finish(id, {...ack, recoveredInputSha256:"f".repeat(64)});
+  resumed.finish(id, {...ack, output:{kind:"study",key:"invalid"}});
+  assert.equal(resumed.get(id)?.status, "recovery");
+  assert.equal(resumed.get(id)?.reason, reason);
+  resumed.finish(id, ack);
+  resumed.finish(id, {status:"failed", reason:"late completion"});
+  const saved = desktopComputeJobs(root).get(id);
+  assert.equal(saved?.status, "saved");
+  assert.deepEqual(saved.output, ack.output);
+  assert.equal(saved.reason, undefined);
+  assert(!("recoveredInputSha256" in saved));
+});

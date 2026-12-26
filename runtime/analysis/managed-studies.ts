@@ -56,16 +56,43 @@ function hasEntry(path:string){
     throw error;
   }
 }
-function durableJson(file:string,obj:unknown,exclusive=false){
+type JournalReplacement = { previous: PublicationIdentity; verify: () => void };
+
+// Windows can persistently reject replacement of a journal created with an
+// exclusive link after its first name is unlinked. Pin the original under a
+// second name for exactly one atomic retry. Never delete the journal first.
+function replaceLinkedJournal(file:string,tmp:string,owned:PublicationIdentity,guard:JournalReplacement){
+  const backup=file+"."+randomUUID()+".link";
+  const unchanged=(path:string,expected:PublicationIdentity)=>{
+    if(!samePublicationIdentity(path,expected))fail("研究档登记恢复证据已变化");
+  };
+  unchanged(file,guard.previous);
+  linkSync(file,backup);
+  try{
+    unchanged(backup,guard.previous);
+    unchanged(tmp,owned);
+    unchanged(file,guard.previous);
+    guard.verify();
+    renameSync(tmp,file);
+  }finally{
+    unchanged(backup,guard.previous);
+    unlinkSync(backup);
+  }
+}
+function durableJson(file:string,obj:unknown,mode?:"exclusive"|JournalReplacement){
   const tmp=file+"."+randomUUID()+".tmp";
   let owned:PublicationIdentity|undefined;
   try{
     writeFileSync(tmp,JSON.stringify(obj),{flag:"wx",flush:true});
     owned=archivePublicationIdentity(tmp);
-    if(exclusive)linkSync(tmp,file); // no-clobber even if another writer wins the race
+    if(mode==="exclusive")linkSync(tmp,file); // no-clobber even if another writer wins the race
     else{
       if(hasEntry(file)&&!lstatSync(file).isFile())fail("研究记录路径无效");
-      renameSync(tmp,file);
+      try{renameSync(tmp,file);}catch(error){
+        if(!mode || process.platform!=="win32" || !(error instanceof Error) ||
+          !("code" in error) || error.code!=="EPERM")throw error;
+        replaceLinkedJournal(file,tmp,owned,mode);
+      }
     }
     syncDirectory(dirname(file));
   }finally{
@@ -411,9 +438,13 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
     }
     options.checkpoint?.("after-public-link");
     assertIdentity(target,targetIdentity);
+    const previous=archivePublicationIdentity(pending);
     assertCurrentJournal(row);
     const committed=journal.parse({...row,format:"asksolver-publication/2",committedIdentity:targetIdentity});
-    durableJson(pending,committed);
+    durableJson(pending,committed,{previous,verify(){
+      assertIdentity(target,targetIdentity);
+      assertCurrentJournal(row);
+    }});
     options.checkpoint?.("after-commit-marker");
     if(hasEntry(staged)){
       assertIdentity(staged,identity);
@@ -512,7 +543,7 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       assertIdentity(partial,copied);
       unlinkSync(partial);
       assertIdentity(archive,identity);
-      durableJson(join(dir,"receipt.json"),{...row.receipt,title:row.title},true);
+      durableJson(join(dir,"receipt.json"),{...row.receipt,title:row.title},"exclusive");
       syncDirectory(exportsDir);
       return {path:dir};
     }finally{closeSync(input);}
@@ -575,7 +606,7 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
       if(regular(temp)!==receipt.archiveBytes)fail("档案大小不符");
       flushArchive(temp,identity);
       const row=journal.parse({format:"asksolver-publication/2",id,receipt,title,identity});
-      durableJson(pending,row,true);
+      durableJson(pending,row,"exclusive");
       options.checkpoint?.("after-journal");
       return finishPublication(row);
     },
