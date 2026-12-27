@@ -7,7 +7,7 @@
 
 An open-source heads-up postflop workbench. Set the ranges and betting tree, solve locally, then compare strategy, EV and opponent deviations on the same action line. The optional AI coach reads solver evidence; it doesn't generate the numbers.
 
-**<a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe">Download for Windows 11 x64</a>** · [Star AskSolver on GitHub](https://github.com/tyRant-yun/AskSolver)
+**<a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-0.5.0-win-x64.exe">Download for Windows 11 x64</a>** · [Star AskSolver on GitHub](https://github.com/tyRant-yun/AskSolver)
 
 [Try a precomputed study](https://tyrant-yun.github.io/AskSolver/en/sandbox/?case=bb77) · [Watch the 48-second film](https://tyrant-yun.github.io/AskSolver/en/#film) · [中文](README.md)
 
@@ -15,7 +15,7 @@ An open-source heads-up postflop workbench. Set the ranges and betting tree, sol
 
 [![Installed workbench: selecting 77 on Q♠ 8♥ 4♦ shows six suit combinations beside the range matrix](docs/media/v0.5/bb77-en.png)](docs/media/v0.5/bb77-en.png)
 
-Download: [v0.4.0](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt). The screenshot and case results below are from a **0.5.0 candidate build**, not the older release. The film was recorded on 0.4.0 with supplementary 0.3.8 material; a matching board does not mean identical ranges or frequencies.
+Download: [v0.5.0](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.0) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/SHA256.txt). The screenshot and case results below were collected on a **0.5.0 candidate build before release**, with their original provenance retained. The film was recorded on 0.4.0 with supplementary 0.3.8 material; a matching board does not mean identical ranges or frequencies.
 
 ## First study: should pocket sevens bet big?
 
@@ -53,7 +53,7 @@ Compare the installer with the matching SHA-256 list. The EXE has no Windows pub
 
 ## How does the coach get its answer?
 
-Manual study stays local. The built-in assistant accepts OpenAI, DeepSeek or a compatible tool-calling API; questions and authorized study context may go to the provider you select. Codex and Claude Code can use the same research service through the [release-matched skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip), CLI or MCP. Start read-only; inspect the state before granting compute or lock permissions. [Install the skill](https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md) · [Research tools and permissions](docs/research-agent.md)
+Manual study stays local. The built-in assistant accepts OpenAI, DeepSeek or a compatible tool-calling API; questions and authorized study context may go to the provider you select. Codex and Claude Code can use the same research service through the [release-matched skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/asksolver-research-0.5.0.zip), CLI or MCP. Start read-only; inspect the state before granting compute or lock permissions. [Install the skill](https://github.com/tyRant-yun/AskSolver/blob/v0.5.0/INSTALL-AGENT.md) · [Research tools and permissions](docs/research-agent.md)
 
 ```mermaid
 flowchart LR

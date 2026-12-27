@@ -1,10 +1,12 @@
 import { release, repo, withdrawn } from "./content.mjs";
+import { identity } from "../../desktop/go/launcher/identity.mjs";
 
 export { withdrawn };
 const paused = withdrawn === true && release.tag === "v0.3.9" && release.source === "d43a599";
-const desktop = withdrawn === false && release.tag === "v0.4.0" && !release.offline &&
+const desktop = withdrawn === false && /^v\d+\.\d+\.\d+$/.test(release.tag) && !release.offline &&
   release.manualInstall === true && release.signed === false &&
   /^[a-f0-9]{40}$/.test(release.source) && /^[a-f0-9]{64}$/.test(release.skillSha256);
+if (desktop) identity(release.serial ?? (release.tag === "v0.4.0" ? "1" : ""), release.tag, release.source);
 if (!paused && !desktop)
   throw Error("Review the Windows distribution state and release identity together");
 

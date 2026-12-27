@@ -1,17 +1,29 @@
 {
   "withdrawn": false,
   "release": {
-    "tag": "v0.4.0",
-    "file": "AskSolver-0.4.0-win-x64.exe",
-    "skill": "asksolver-research-0.4.0.zip",
-    "bytes": 282656755,
-    "sha256": "ff3df7ec40b3d14e0372dbf66cd9418738e14b71846d6058c3df5eae89a34056",
-    "label": "v0.4.0",
-    "source": "3384744acad0aed0f4324e5c611cc60e6574b622",
+    "tag": "v0.5.0",
+    "file": "AskSolver-0.5.0-win-x64.exe",
+    "skill": "asksolver-research-0.5.0.zip",
+    "bytes": 283089132,
+    "sha256": "474fd806f9144274922ce2a0a2d7b517e478781a6d87b0f6fdd33a49e99295c6",
+    "delta": {
+      "baseTag": "v0.4.0",
+      "base": "88b85fdfe0b0fc6562e73b32c8e0f25f66da9c5c4e2a216b1c0d3dc0a2a77b27",
+      "targetTicketHash": "320f72d7654765bb451e6ae1170304990178cc0d85c0aba6afaf6ec3a0d92536",
+      "targetTag": "v0.5.0",
+      "targetZipHash": "c4902af5babfe6ffef8e93572362b3de3c9ce8492289373dbda81c4719463614",
+      "targetZipBytes": 277969832,
+      "bytes": 8681764,
+      "hash": "311b85fb5d9d0804c8e3755ff41438ec3010517b58e527cde851c9c21e41607d",
+      "ticketHash": "e58c1715e199e5dd8b05139538352ebb7017dc8005626196c5d2e67a806174f4"
+    },
+    "label": "v0.5.0",
+    "source": "d7693560b80c01f97babe462b0cace7b2588c968",
     "date": "2026-12-27",
     "platform": "Windows 11 x64",
     "signed": false,
     "manualInstall": true,
-    "skillSha256": "68be18a6bfe2b72dd5906c466c033b8dd920e1eefbf0e4e6aaef882c0a72e708"
+    "skillSha256": "ff625b85d18bf1cee4055c2bbf4d8d69e3173935be6f98060adcb673937268cc",
+    "serial": "2"
   }
 }
