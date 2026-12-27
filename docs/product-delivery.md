@@ -2,19 +2,19 @@
 
 ## 交付口径
 
-- 正式产品以 `tyRant-yun/AskSolver` 的远端 `main` 为准。原仓名为 `poker_coach`。验收前确认当前产品检出的 origin 指向更名后的地址，PR 链接、源码树和构建身份须一致。源码已写、分支浏览器验收通过、正式 main 已合入、公开发布，分别是不同状态。
-- 未验证真实产品，不写「验收通过」。只读存档通过，不写「实时求解通过」。PR 未合并或远端源码树未核对，不写「已交付」。
-- 产品改动从最新 main 开始。打开普通的 `/solver/real` 或 `/play` 做逐项实测，留具体操作与预期结果。核对 `/build.json` 的 productCommit、uiTree 和 dirty；临时演示、旧工作树或打开首页不能代替验收。
-- 对已授权合入的改动，验收后立即走统一命令，中间不要将任务标为已完成。未获授权时只执行 seal，待允许合并后执行 land。PR 权限、审批、状态检查均照常适用。
+普通 PR 使用干净候选、精确提交和远端 CI。纯说明按窄路径判定。产品改动要求同一 HEAD 的具名工作流和作业成功。检查分支、评审、合并状态和完整源码树。获合并授权后执行一次即可。
 
 ```powershell
-node scripts/product-delivery.mjs deliver 123 http://127.0.0.1:56825/solver/real "从真实存档走到河牌，验证双方权益曲线及刷新恢复"
-# 仅记录已验收，暂不合并：
-node scripts/product-delivery.mjs seal 123 http://127.0.0.1:56825/solver/real "真实研究流程与预期结果"
-node scripts/product-delivery.mjs land 123
+node scripts/product-delivery.mjs deliver 123
 ```
 
-命令将实际浏览器操作记录绑定到干净构建、候选提交、PR 与远端 main。记录场景不是代跑浏览器测试；执行者必须先在产品中完成操作。PR 头、源码树或 main 变化，必须更新后复验。只有脚本回读远端确认合并且完整源码树等于验收候选，才输出 `DELIVERED_ON_MAIN`。门禁约束此交付命令和本仓执行规范，不是 GitHub 分支保护；直接在 GitHub 界面合并不受此客户端命令约束。
+需要延后合并时，先用 `seal 123`，获授权后用 `land 123` 重新核对候选。合并后回读 main 和完整树一致才输出 `DELIVERED_ON_MAIN`。该命令不配置 GitHub 分支保护，也不发布版本。
+
+若验收依赖实际交互，验证受影响的操作。可在 seal 或 deliver 后附本机产品 URL 与已实际完成的场景，命令会校验路由和构建身份。CI 回执不声称运行过浏览器。需要验证额外现场记录时设置 `ASKSOLVER_FIELD_EVIDENCE`，提交的记录会被核实。[正式发布的现场检查](field-acceptance.md)单独执行。
+
+```powershell
+node scripts/product-delivery.mjs seal 123 http://127.0.0.1:56825/solver/real "从真实存档走到河牌，核对双方权益和刷新恢复"
+```
 
 ## 2026-12-13 历史对账
 

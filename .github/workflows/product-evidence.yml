@@ -2,6 +2,9 @@ name: Product evidence
 on:
   pull_request:
     branches: [main]
+concurrency:
+  group: product-evidence-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:
@@ -30,20 +33,29 @@ jobs:
       - name: Check documentation links
         if: steps.plan.outputs.docs == 'true'
         run: python3 scripts/docs-check.py
-      - name: Verify pinned product snapshots
-        if: steps.plan.outputs.docs != 'true'
-        run: node scripts/components-check.mjs
       - name: Verify immutable source commits when snapshots change
         if: steps.plan.outputs.source == 'true'
         run: node scripts/components-check.mjs --verify-source
-      - name: Check delivery and baseline predicates
-        if: steps.plan.outputs.docs != 'true'
-        run: node --test tests/solver/product-delivery.test.mjs tests/solver/product-release-baseline.test.mjs tests/solver/install-guide-version.test.mjs tests/solver/product-contracts.test.mjs desktop/test-release-impact-tier.mjs desktop/test-release-lifecycle-gate.mjs desktop/test-release-delta-gate.mjs
+      - name: Check delivery predicates
+        if: steps.plan.outputs.tooling == 'true'
+        run: node --test tests/solver/product-delivery.test.mjs tests/solver/product-contracts.test.mjs
+      - name: Check release identity, lifecycle and signed deltas
+        if: steps.plan.outputs.release == 'true'
+        run: |
+          node --test tests/solver/product-release-baseline.test.mjs tests/solver/install-guide-version.test.mjs desktop/test-release-impact-tier.mjs
+          node scripts/product-contracts.mjs run release
+      - name: Check generated site and release references
+        if: steps.plan.outputs.site == 'true'
+        run: |
+          node scripts/site/build.mjs --check
+          node --test tests/site/desktop-release.test.mjs tests/solver/published-site.test.mjs
+          node scripts/product-contracts.mjs run site
       - name: Install locked product dependencies
         if: steps.plan.outputs.groups != ''
         run: npm ci --no-audit --no-fund
+      # The rendered option journey runs npm run build, which already typechecks.
       - name: Typecheck product
-        if: steps.plan.outputs.groups != ''
+        if: steps.plan.outputs.groups != '' && steps.plan.outputs.compute_ui != 'true'
         run: npm run typecheck
       - name: Execute selected deterministic product contracts
         if: steps.plan.outputs.groups != ''

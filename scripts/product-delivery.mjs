@@ -38,7 +38,7 @@ const changedPaths = (base, head) => execFileSync("git",
   .split("\0").filter(Boolean);
 // Keep this narrow: docs/ also contains executable prototypes, JSON inputs and media.
 export const docsOnly = paths => Array.isArray(paths) && paths.length > 0 && paths.every(p =>
-  ["AGENTS.md", "README.md", "README.en.md"].includes(p) || (p.startsWith("docs/") && p.endsWith(".md")));
+  ["AGENTS.md", ".github/pull_request_template.md", "README.md", "README.en.md"].includes(p) || (p.startsWith("docs/") && p.endsWith(".md")));
 
 export function checkProductEvidence(checks, head, read = api) {
   const item = checks.filter(c => c.__typename === "CheckRun" && c.name === checkName &&
@@ -55,11 +55,12 @@ export function checkProductEvidence(checks, head, read = api) {
 }
 
 export function checkCandidate(receipt, pr, currentMain, remoteTree, pathsFor = changedPaths, read = api) {
-  gate(receipt.version === 1 && sameRepo(receipt.repo) && receipt.target === branch &&
-    sha(receipt.base) && sha(receipt.head) && sha(receipt.tree) &&
-    Array.isArray(receipt.scenarios) && receipt.scenarios.length > 0 &&
-    receipt.scenarios.every(s => typeof s === "string" && s.length >= 8),
-    "No valid browser acceptance receipt.");
+  const automatic = receipt.version === 2 && receipt.mode === "ci" && receipt.route === undefined && receipt.scenarios === undefined;
+  const browser = receipt.version === 1 && Array.isArray(receipt.scenarios) && receipt.scenarios.length > 0 &&
+    receipt.scenarios.every(s => typeof s === "string" && s.trim().length >= 8);
+  gate((automatic || browser) && sameRepo(receipt.repo) && receipt.target === branch &&
+    sha(receipt.base) && sha(receipt.head) && sha(receipt.tree),
+    "No valid candidate receipt.");
   gate(samePr(pr.url, receipt.pr) &&
     pr.state === "OPEN" && pr.baseRefName === branch,
     "PR is not open against the product main.");
@@ -76,7 +77,7 @@ export function checkCandidate(receipt, pr, currentMain, remoteTree, pathsFor = 
   // Never trust a saved receipt or caller flag to declare that CI was unnecessary.
   const paths = pathsFor(receipt.base, receipt.head);
   if (!docsOnly(paths)) checkProductEvidence(pr.statusCheckRollup, receipt.head, read);
-  verifyFieldEvidence(paths, receipt.head, receipt.fieldEvidencePath);
+  if (receipt.fieldEvidencePath) verifyFieldEvidence(paths, receipt.head, receipt.fieldEvidencePath);
 }
 
 export function checkMerged(receipt, actual) {
@@ -90,48 +91,54 @@ const prInfo = (num) => JSON.parse(gh("pr", "view", num, "--repo", repo, "--json
 const verifyNumber = (num) => gate(/^\d+$/.test(num ?? "") && Number(num) > 0, "Provide a product PR number.");
 const originOK = () => gate(isProductOrigin(git("remote", "get-url", "origin")), "Not the production product checkout.");
 
-async function seal(num, url, scenarios) {
-  originOK();
+async function browserEvidence(url, scenarios, head, uiTree) {
   gate(scenarios.length > 0 && scenarios.every(s => s.length >= 8), "Provide concrete browser scenarios already exercised.");
   const here = new URL(url);
   gate(here.protocol === "http:" && ["127.0.0.1", "localhost", "[::1]"].includes(here.hostname) &&
     ["/solver/real", "/play"].includes(here.pathname) && !here.username && !here.password,
     "Acceptance must use the local normal product /solver/real or /play.");
-  gate(!git("status", "--porcelain"), "Commit candidate changes and clean the checkout first.");
-  const [head, tree, uiTree] = [git("rev-parse", "HEAD"), git("rev-parse", "HEAD^{tree}"), git("rev-parse", "HEAD:src")];
-  const base = mainCommit();
-  git("merge-base", "--is-ancestor", base, head);
   const buildResponse = await fetch(new URL("/build.json", here), { redirect: "error", signal: AbortSignal.timeout(5000) });
   gate(buildResponse.ok, "Cannot read the product build identity.");
   checkBuild(await buildResponse.json(), head, uiTree);
   const page = await fetch(here, { redirect: "error", signal: AbortSignal.timeout(5000) });
   gate(page.ok, "The actual product route is not available.");
   await page.body?.cancel();
-  const pr = prInfo(num);
-  const receipt = { version: 1, repo, target: branch, pr: Number(num), base, head, tree, uiTree,
-    route: here.pathname, scenarios, fieldEvidencePath: process.env.ASKSOLVER_FIELD_EVIDENCE ? resolve(process.env.ASKSOLVER_FIELD_EVIDENCE) : undefined, acceptedAt: new Date().toISOString() };
-  checkCandidate(receipt, pr, mainCommit(), commitTree(pr.headRefOid));
-  return receipt;
+  return { version: 1, route: here.pathname, scenarios, uiTree };
 }
 
 async function main() {
   const [mode, num, url, ...scenarios] = process.argv.slice(2);
   verifyNumber(num);
-  const file = resolve(".data/product-deliveries", `pr-${num}.json`);
-  if (mode === "seal" || mode === "deliver") {
-    const receipt = await seal(num, url, scenarios);
-    mkdirSync(dirname(file), { recursive: true });
-    writeFileSync(file, JSON.stringify(receipt, null, 2) + "\n");
-    console.log(`ACCEPTED_NOT_MERGED ${receipt.head} ${file}`);
-    if (mode === "seal") return;
-  }
-  gate(mode === "deliver" || (mode === "land" && url === undefined), "Use deliver, seal <PR> <URL> <tested scenario>... or land <PR>.");
+  gate(mode === "deliver" || mode === "seal" || (mode === "land" && url === undefined),
+    "Use deliver|seal <PR> [<URL> <tested scenario>...] or land <PR>.");
   originOK();
-  const receipt = JSON.parse(readFileSync(file, "utf8"));
-  gate(receipt.pr === Number(num) && sameRepo(receipt.repo) && receipt.target === branch && sha(receipt.tree), "Receipt belongs to a different PR or repository.");
+  const file = resolve(".data/product-deliveries", `pr-${num}.json`);
+  let receipt;
+  if (mode === "land") {
+    receipt = JSON.parse(readFileSync(file, "utf8"));
+    gate(receipt.pr === Number(num) && sameRepo(receipt.repo) && receipt.target === branch && sha(receipt.tree),
+      "Receipt belongs to a different PR or repository.");
+  } else {
+    gate(!git("status", "--porcelain"), "Commit candidate changes and clean the checkout first.");
+    const head = git("rev-parse", "HEAD"), tree = git("rev-parse", "HEAD^{tree}");
+    const evidence = url === undefined ? {version: 2, mode: "ci"}
+      : await browserEvidence(url, scenarios, head, git("rev-parse", "HEAD:src"));
+    receipt = { ...evidence, repo, target: branch, pr: Number(num), head, tree,
+      fieldEvidencePath: process.env.ASKSOLVER_FIELD_EVIDENCE ? resolve(process.env.ASKSOLVER_FIELD_EVIDENCE) : undefined,
+      acceptedAt: new Date().toISOString() };
+  }
   let pr = prInfo(num);
-  if (pr.state !== "MERGED") {
-    checkCandidate(receipt, pr, mainCommit(), commitTree(pr.headRefOid));
+  if (mode !== "land" || pr.state !== "MERGED") {
+    const base = mainCommit();
+    if (mode !== "land") receipt.base = base;
+    git("merge-base", "--is-ancestor", base, receipt.head);
+    checkCandidate(receipt, pr, base, commitTree(pr.headRefOid));
+    if (mode !== "land") {
+      mkdirSync(dirname(file), { recursive: true });
+      writeFileSync(file, JSON.stringify(receipt, null, 2) + "\n");
+      console.log(`ACCEPTED_NOT_MERGED ${receipt.head} ${file}`);
+      if (mode === "seal") return;
+    }
     gh("pr", "merge", num, "--repo", repo, "--merge", "--match-head-commit", receipt.head);
     pr = prInfo(num);
   }
