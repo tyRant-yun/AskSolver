@@ -28,7 +28,7 @@ import {
 import { RangeInput } from "./RangeInput";
 import { RangeStudio, studioSetup, type StudioRangeSetup } from "./RangeStudio";
 import { RangeScenarios } from "./RangeScenarios";
-import { sourceSummary } from "./studio-favorites";
+import { RangeSourceDetails } from "./RangeSourceDetails";
 import {
   parseRange,
   rangeText,
@@ -383,16 +383,7 @@ export function StudyEditor({
                 }
               />
             )}
-            {draft.preflopSource ? (
-              <details>
-                <summary>
-                  {draft.preflopSource.startsWith("Range Studio")
-                    ? setupLabel("Range Studio · 翻前来源")
-                    : setupLabel("公开来源与范围交接")}
-                </summary>
-                <p>{sourceSummary(draft.preflopSource)}</p>
-              </details>
-            ) : null}
+            {draft.preflopSource && <RangeSourceDetails draft={draft} />}
             {!boardError && !rangeFocus && (
               <RangePair
                 draft={draft}
@@ -465,6 +456,7 @@ export function StudyEditor({
                 configuration={{
                   draft,
                   tableContext: draft.preflopTableContext,
+                  active: editingLine && tab === "situation" && open,
                   onLeave: studio.onLeave,
                   onApply: (ranges) => {
                     studio.onApply(ranges);

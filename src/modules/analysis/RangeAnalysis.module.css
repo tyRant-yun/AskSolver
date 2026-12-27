@@ -1,0 +1,264 @@
+.dialog.dialog[open] {
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  font-variant-numeric: tabular-nums;
+  --oop: var(--rl-accent);
+  --ip: #3978ac;
+  --blue-text: #286b9d;
+  --red-text: color-mix(in srgb, var(--study-text) 34%, var(--oop));
+}
+:global([data-hu-visual="matte"]) .dialog.dialog[open] {
+  --blue-text: #8bc6f7;
+  --red-text: #ff9c81;
+  --ip: #569cdc;
+}
+.dialog [data-side="oop"] {
+  --ink: var(--red-text);
+  --bar: var(--oop);
+}
+.dialog [data-side="ip"] {
+  --ink: var(--blue-text);
+  --bar: var(--ip);
+}
+.dialog.dialog h3 {
+  font-size: 15px;
+}
+.dialog small {
+  font-size: 11px;
+}
+.menu,
+.tools,
+.headline,
+.bottom,
+.note {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.menu,
+.bottom {
+  padding: 10px var(--pad);
+  border-bottom: 1px solid var(--hu-soft-line);
+}
+.menu label {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--study-muted);
+}
+.menu label input {
+  width: 166px;
+}
+.dialog .menu select {
+  width: auto;
+  max-width: 200px;
+}
+.menu label + button,
+.tools button[aria-pressed="true"] {
+  background: var(--tint);
+  border-color: var(--rl-accent);
+}
+.content {
+  overflow: auto;
+  min-height: 0;
+  scrollbar-gutter: stable;
+  padding: var(--pad);
+}
+.columns {
+  display: grid;
+  grid-template-columns: minmax(0, 1.36fr) minmax(380px, 1fr);
+  gap: clamp(20px, 3.6vw, 52px);
+}
+.columns > section {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.overview {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+.overview > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 10px;
+}
+.overview > div:nth-child(2) {
+  justify-content: flex-end;
+}
+.number {
+  font-size: clamp(23px, 2.6vw, 36px);
+  font-weight: 670;
+  color: var(--ink);
+  letter-spacing: -0.03em;
+}
+.diff {
+  color: var(--study-muted);
+  font-size: 12px;
+}
+.split {
+  height: 9px;
+  display: flex;
+  border-radius: 4px;
+  overflow: hidden;
+  background: var(--ip);
+}
+.split i {
+  display: block;
+  background: var(--oop);
+  border-right: 1px solid var(--study-panel);
+}
+.note,
+.headline {
+  font-size: 12px;
+  color: var(--study-muted);
+}
+.note span {
+  padding-right: 6px;
+}
+.headline {
+  margin-top: 5px;
+}
+.headline h3 {
+  color: var(--study-text);
+  margin-right: auto;
+}
+.table {
+  border-collapse: collapse;
+  width: 100%;
+  font-size: clamp(11px, 1vw, 13px);
+  line-height: 1.3;
+}
+.table :is(th, td) {
+  padding: 6px 5px;
+  text-align: right;
+  border-bottom: 1px solid var(--hu-soft-line);
+}
+.table th:first-child {
+  text-align: left;
+}
+.table thead {
+  color: var(--study-muted);
+}
+.table :is(td, th)[data-side],
+.headline b[data-side],
+.tools [data-side] {
+  color: var(--ink);
+}
+.table tbody tr:hover {
+  background: var(--soft);
+}
+.table sup {
+  color: var(--oop);
+  font-size: 9px;
+}
+.tools input {
+  flex: 1 1 88px;
+  min-width: 78px;
+}
+.tools select {
+  width: auto;
+  max-width: 116px;
+}
+.tools span {
+  font-size: 12px;
+  color: var(--study-muted);
+}
+.chart {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.made {
+  display: grid;
+  grid-template-columns: 15% 1fr 1fr;
+  align-items: center;
+  gap: 12px;
+  font-size: 12px;
+}
+.made > div {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--ink);
+}
+.made b {
+  min-width: 60px;
+  text-align: right;
+  font-size: 11px;
+}
+.made > div span {
+  flex: 1;
+  display: block;
+  height: 8px;
+  background: var(--soft);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.made i {
+  display: block;
+  background: var(--bar);
+  height: 100%;
+}
+.bottom {
+  border-top: 1px solid var(--hu-soft-line);
+  border-bottom: 0;
+}
+.bottom p {
+  flex: 1 1 155px;
+}
+.quick {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.quick button {
+  display: grid;
+  gap: 5px;
+  text-align: left;
+  min-height: 62px;
+}
+.quick button span {
+  color: var(--study-muted);
+  font-size: 12px;
+}
+.textures {
+  display: grid;
+  gap: 14px;
+  overflow: auto;
+}
+@media (max-width: 1000px) {
+  .columns {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .menu,
+  .bottom {
+    padding: 7px 10px;
+  }
+  .columns > section {
+    gap: 8px;
+  }
+  .menu label input {
+    width: 138px;
+  }
+  .menu select {
+    max-width: 152px;
+  }
+}
+@media (max-width: 600px) {
+  .table :is(th, td) {
+    padding-inline: 2px;
+  }
+  .made {
+    gap: 5px;
+    grid-template-columns: 20% 1fr 1fr;
+  }
+  .menu label input {
+    width: 118px;
+  }
+}

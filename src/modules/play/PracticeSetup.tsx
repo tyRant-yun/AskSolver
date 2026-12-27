@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import { practiceStreet } from "../../i18n/practice-messages";
 import { RangeStudioImport } from "../analysis/RangeStudioImport";
-import { parseRangeSnapshot } from "../analysis/studio-snapshot";
+import { readRangeFile } from "../analysis/studio-analysis-source";
+import type { PracticeRangeInput } from "../analysis/studio-practice-transfer";
 import { Board } from "../../shared/ui";
 import { gameCall } from "./client";
 import {
@@ -31,11 +32,13 @@ export function opponentLabel(opponent: PracticeOpponent, en: boolean) {
 }
 
 export function PracticeSetup({
+  initial,
   onClose,
   onStart,
 }: {
   onClose: () => void;
   onStart: (hand: HandView) => void;
+  initial?: PracticeRangeInput;
 }) {
   const { locale } = useProductLocale(),
     en = locale === "en",
@@ -43,9 +46,9 @@ export function PracticeSetup({
   const dialog = useRef<HTMLDialogElement>(null),
     lock = useRef(false),
     reader = useRef(0);
-  const [mode, setMode] = useState<"ranges" | "snapshot" | "study">("ranges");
+  const [mode, setMode] = useState<"ranges" | "snapshot" | "study">(initial ? "snapshot" : "ranges");
   const [study, setStudy] = useState<PracticeStudyPreview>();
-  const [draft, setDraft] = useState<PracticeDraft>(example);
+  const [draft, setDraft] = useState<PracticeDraft>(()=>({...example,...initial}));
   const [hero, setHero] = useState("0"),
     [combo, setCombo] = useState(""),
     [seed, setSeed] = useState("");
@@ -128,9 +131,8 @@ export function PracticeSetup({
     setReading(true);
     try {
       if (file.size > 512 * 1024) throw Error("range-snapshot-size");
-      const text = await file.text();
-      parseRangeSnapshot(text);
-      if (seq === reader.current) update({ snapshot: text });
+      const {json,board}=await readRangeFile(await file.text());
+      if (seq === reader.current) update({ snapshot: json, ...(board && {board:board.join(" ")}) });
     } catch {
       if (seq === reader.current)
         setError(

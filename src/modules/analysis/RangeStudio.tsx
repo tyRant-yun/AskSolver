@@ -11,16 +11,21 @@ import { useProductAppearance } from "../../app/product-appearance";
 import type { RangeWeights } from "../study/domain";
 import type { StudyDraft } from "./study-templates";
 import { RangeScenarios } from "./RangeScenarios";
-import { snapshotFromLine } from "./studio-presets";
+import { hasSnapshot } from "./studio-favorites";
+import { draftFromScene, lineFromScene, sceneFromLine, studyLine, type BoundLine } from "./studio-handoff";
+import type { SceneStep } from "./studio-scene";
 import { RangeInput } from "./RangeInput";
 import { amount } from "./RangeBuilderControls";
 import { generateRange, weightedCombos } from "./range-builder-model";
+import { RangeDecisionEditor } from "./RangeDecisionEditor";
+import { lineDecision, type DecisionRequest } from "./studio-decision-plan";
+import { sceneError } from "./studio-scene";
+import { rangeRevision, rememberTargets, resizeLine, restoreTargets, type RangeRevision } from "./studio-automatic";
 import { automaticDecision, type AutomaticTarget, basisMass, commitReactionSplit, continuingRange, editConditional, profileAllocation, profileExample, profileVersion, reactionSlots, type ReactionSplit } from "./range-studio-profile";
 import {
   capacity,
   editSlot,
   prepareInterpolation,
-  type Ranges,
   type Slot,
 } from "./studio-line";
 import {
@@ -76,8 +81,12 @@ function freshStudio(pair?: Pair): StudioData {
 }
 function restore(pair?: Pair) {
   try {
-    const data = readStudioDraft(localStorage, pair) ?? freshStudio(pair);
-    return { data: { ...data, slot: "open" as const }, broken: false };
+    const data = restoreTargets(readStudioDraft(localStorage, pair) ?? freshStudio(pair));
+    // Return an untouched sizing draft to the first action. Once a range or
+    // explicit target exists, its selected branch also determines the study.
+    const empty = !data.automatic && !data.profiles && !Object.keys(data.anchors).length &&
+      lineKeys.every((k) => Object.keys(data.ranges[k]).length === 0);
+    return { data: empty ? { ...data, slot: "open" as const } : data, broken: false };
   } catch {
     return { data: freshStudio(pair), broken: true };
   }
@@ -102,7 +111,7 @@ const groups: Slot[][] = [
   ["defend", "four"],
   ["last"],
 ];
-const percent = (v: number) => amount(v, 2) + "%";
+const percent = (v: number) => amount(v, 3) + "%";
 const other: Partial<Record<Slot, Slot>> = {
   three: "call",
   call: "three",
@@ -130,15 +139,65 @@ export function studioSetup(next:StudyDraft,amounts:boolean):StudioRangeSetup{
   return {oop,ip,preflopSource,preflopTableContext,...(amounts?{pot,stack}:{})};
 }
 
-export function RangeStudio({
-  configuration,
-}: {
-  configuration?: {
-    tableContext: string;
-    draft: StudyDraft;
-    onLeave: () => void;
-    onApply: (ranges: StudioRangeSetup) => void;
-  };
+type StudioConfiguration = {
+  tableContext: string;
+  draft: StudyDraft;
+  onLeave: () => void;
+  onApply: (ranges: StudioRangeSetup) => void;
+  active?: boolean;
+};
+
+export function RangeStudio({ configuration }: { configuration?: StudioConfiguration }) {
+  return configuration ? <StudyLine configuration={configuration} /> : <LineWorkspace />;
+}
+
+// Study drafts and the separate browser scratchpad are independent. Opening
+// a saved study never writes to, or falls back to, another line for that pair.
+function StudyLine({ configuration }: { configuration: StudioConfiguration }) {
+  useProductLocale();
+  const { draft, active = true } = configuration;
+  const { pot, stack, oop, ip, preflopTableContext, preflopSource } = draft;
+  const [result, setResult] = useState<{ bound?: BoundLine; warning?: string; scene?: boolean }>();
+  useEffect(() => {
+    let live = true;
+    setResult(undefined);
+    const source = { pot, stack, oop, ip, preflopTableContext, preflopSource };
+    const context = readPreflopTableContext(preflopTableContext);
+    if (!hasSnapshot(preflopSource)) {
+      setResult({
+        scene: context?.table === "9max",
+        warning: oop || ip ? tr(
+          "当前两席未记录完整翻前分支。新行动线从空白开始，原两席保留到应用时。",
+          "No recorded sibling actions. The new line starts empty. Existing ranges stay until you apply.",
+        ) : undefined,
+      });
+      return;
+    }
+    void studyLine(source).then(bound => {
+      if (live) setResult({bound});
+    }).catch(error => {
+      if (live) setResult({ scene: true, warning: sceneError(error) });
+    });
+    return () => { live = false; };
+  }, [pot, stack, oop, ip, preflopTableContext, preflopSource]);
+  if (!result) return <p role="status">{tr("正在核对行动历史与范围…", "Checking action history and ranges…")}</p>;
+  if (result.scene) return (
+    <section className={s.bound} aria-label={tr("已保存的行动线", "Saved line")}>
+      <h3>{tr("用当前场景编辑", "Edit the current scene")}</h3>
+      <p>{result.warning ?? sceneError(Error("range-line-unsupported"))}</p>
+      {active && <RangeScenarios draft={draft} startOpen onApply={(next,amounts) => configuration.onApply(studioSetup(next,amounts))}/>}
+      <button type="button" onClick={() => setResult({})}>
+        {tr("另起空白 HU / 六人桌行动线", "Start a separate blank HU / 6-max line")}
+      </button>
+    </section>
+  );
+  return <LineWorkspace configuration={configuration} initial={result.bound} warning={result.warning} />;
+}
+
+function LineWorkspace({ configuration, initial, warning }: {
+  configuration?: StudioConfiguration;
+  initial?: BoundLine;
+  warning?: string;
 }) {
   // setupLabel reads the shared locale; subscribe this standalone workspace.
   useProductLocale();
@@ -146,13 +205,17 @@ export function RangeStudio({
   const picker = useRef<HTMLInputElement>(null);
   const fitGuide = useRef<HTMLDialogElement>(null);
   const [fitRequest, setFitRequest] = useState(0);
+  const [joint, setJoint] = useState(false);
   const [isPreview, setPreview] = useState(false);
   const [incoming, setIncoming] = useState<StudioData[]>();
   const [library, setLibrary] = useState<StudioData[] | undefined>(readLibrary);
   const navigate = useNavigate();
   const [start] = useState(() =>
-    restore(initialPair(configuration?.tableContext)),
+    configuration ? { data: initial?.data ?? freshStudio(initialPair(configuration.tableContext)), broken: false } : restore(initialPair(undefined)),
   );
+  const drafts = useRef(new Map<string, StudioData>());
+  const [bound, setBound] = useState(initial);
+  const [sending, setSending] = useState(false);
   const [broken, setBroken] = useState(start.broken);
   const lastSix = useRef<Pair>(start.data.pair ?? ["BTN", "BB"]);
   const [data, setData] = useState(start.data);
@@ -160,27 +223,32 @@ export function RangeStudio({
   const [keepConditional, setKeepConditional] = useState(false);
   const [redistribute, setRedistribute] = useState(false),
     [mixed, setMixed] = useState(false);
-  const [past, setPast] = useState<Ranges[]>([]),
-    [future, setFuture] = useState<Ranges[]>([]);
-  const [note, setNote] = useState(""),
+  const [past, setPast] = useState<RangeRevision[]>([]),
+    [future, setFuture] = useState<RangeRevision[]>([]);
+  const [note, setNote] = useState(warning ?? ""),
     [anchorTarget, setAnchorTarget] = useState<number>();
   const { ranges: r, sizes, slot } = data;
   const [rawAction, end] = slots[slot];
   const action = setupCatalogLabel(rawAction);
   const { pair } = data;
-  // Only a range generated here, still intact in this scenario, can be rebalanced.
-  // Manual edits, imports and reloaded drafts have no automatic target.
-  const [automatic] = useState(() => new WeakMap<RangeWeights, { scenario: string; target: AutomaticTarget }>());
-  const scenario = JSON.stringify([pair, sizes]);
+  function checkpoint() {
+    setPast([...past.slice(-49), rangeRevision(data)]);
+    setFuture([]);
+  }
   const names = positionNames(pair),
     seat = names[slot];
   const context = tableFor(pair, end);
   const roles = preflopSeatRoles(context);
   const roleName = (p: string) => (p === "BTN/SB" ? "SB" : p);
-  const blocked = isPreview || anchorTarget !== undefined || !!incoming;
-  function replaceLine(next: StudioData, invalid = false) {
+  const node = reactionSlots(slot);
+  const locked = node && data.automatic?.[node.call]?.locks;
+  const actor = seat + (node?.call === "call" ? tr(" 面对开池", " vs open") : tr(" 面对 3-bet", " vs 3-bet"));
+  const blocked = sending || joint || isPreview || anchorTarget !== undefined || !!incoming;
+  function replaceLine(next: StudioData, invalid = false, step?: SceneStep) {
     setFitRequest(0);
-    setData({ ...next, slot: "open" });
+    const restored = restoreTargets(next);
+    setBound(step ? { data: restored, step, rangesOnly: false } : undefined);
+    setData(restored);
     setPast([]);
     setFuture([]);
     setMixed(false);
@@ -198,8 +266,11 @@ export function RangeStudio({
       "当前行动线未保存。切换会丢失更改，仍要切换吗？",
       "Switching seats will discard the unsaved line. Continue?",
     ))) return;
-    const next = restore(pair);
-    replaceLine(next.data, next.broken);
+    if (configuration) replaceLine(drafts.current.get(pairKey(pair)) ?? freshStudio(pair));
+    else {
+      const next = restore(pair);
+      replaceLine(next.data, next.broken);
+    }
   }
   const weights = r[slot],
     sibling = other[slot];
@@ -281,24 +352,30 @@ export function RangeStudio({
   const onLine = path[slot];
   const upstream = useMemo(() => capacity(r, slot, true), [r, slot]);
   const splitSource = useMemo(() => continuingRange(r, slot), [r, slot]);
-  function applyReaction(split: ReactionSplit, targets?: { call: AutomaticTarget; raise: AutomaticTarget }) {
+  function linkedPreferences(raise: AutomaticTarget) {
+    // A restored decision carries its own intent even without local profiles.
+    const saved = node && data.automatic?.[node.call]?.preferences;
+    return saved ?? profilePreferences(data.profiles, data, raise.shape === "polar" ? "reaction:polar" : "reaction:linear");
+  }
+  function applyReaction(split: ReactionSplit, targets?: { call: AutomaticTarget; raise: AutomaticTarget }, request?: DecisionRequest) {
     const pair = reactionSlots(slot);
     if (!pair) return false;
     try {
       const next = commitReactionSplit(r, slot, split, keepConditional);
-      setPast([...past.slice(-49), r]);
-      setFuture([]);
-      if (targets) {
-        automatic.set(next[pair.call], { scenario, target: targets.call });
-        automatic.set(next[pair.raise], { scenario, target: targets.raise });
-      }
-      setData({ ...data, ranges: next, slot: targets ? slot : pair.call });
+      const mode = targets?.raise.shape === "polar" ? "reaction:polar" : "reaction:linear";
+      const preferences = request?.preferences ?? (targets ? linkedPreferences(targets.raise) : {});
+      const saved = rememberTargets(data, next, request ?? (targets && { ...targets, preferences }));
+      if (request) saved.profiles = updateProfilePreferences(data.profiles, data, mode, preferences);
+      checkpoint();
+      setData({ ...saved, slot: targets ? slot : pair.call });
       setMixed(true);
       setAnchorTarget(undefined);
       setNote(tr("跟注与反击已同时应用 · 可撤销", "Call and reaction applied together · undo available"));
       return true;
-    } catch {
-      setNote(tr("分拆超出当前行动线容量，原范围未更改", "Split exceeds current line capacity; original ranges unchanged"));
+    } catch (error) {
+      if (request) throw error;
+      setNote(error instanceof Error && error.message === "range-lock-protected" ? sceneError(error) :
+        tr("分拆超出当前行动线容量，原范围未更改", "Split exceeds current line capacity; original ranges unchanged"));
       return false;
     }
   }
@@ -308,6 +385,10 @@ export function RangeStudio({
     return out;
   };
   function persistLine() {
+    if (configuration) {
+      drafts.current.set(pairKey(data.pair), data);
+      return;
+    }
     if (broken) return;
     try {
       setSaveIssue(saveStudioDraft(localStorage, data) ? "" : "seat");
@@ -353,18 +434,20 @@ export function RangeStudio({
         .filter(Boolean)
         .join(" · "),
     );
-    if (
-      JSON.stringify(next[slot]) === JSON.stringify(weights) &&
-      !changed.length
-    ) {
-      if (target) automatic.set(weights, { scenario, target });
-      else automatic.delete(weights);
+    const same = JSON.stringify(next[slot]) === JSON.stringify(weights) && !changed.length;
+    const branch = reactionSlots(slot);
+    let saved: StudioData;
+    try {
+      saved = rememberTargets(data, same ? r : next, target && branch
+        ? slot === branch.call ? { call: target } : { raise: target }
+        : undefined);
+    } catch (error) {
+      setNote(sceneError(error));
       return;
     }
-    if (target) automatic.set(next[slot], { scenario, target });
-    setData({ ...data, ranges: next });
-    setPast([...past.slice(-49), r]);
-    setFuture([]);
+    if (same && JSON.stringify(saved.automatic) === JSON.stringify(data.automatic)) return;
+    checkpoint();
+    setData(saved);
     setAnchorTarget(undefined);
   }
   function travel(redo: boolean) {
@@ -372,13 +455,13 @@ export function RangeStudio({
     const next = entries.at(-1);
     if (!next) return;
     if (redo) {
-      setPast([...past, r]);
+      setPast([...past, rangeRevision(data)]);
       setFuture(entries.slice(0, -1));
     } else {
-      setFuture([...future, r]);
+      setFuture([...future, rangeRevision(data)]);
       setPast(entries.slice(0, -1));
     }
-    setData({ ...data, ranges: next });
+    setData(restoreTargets({ ...data, ...next }));
     setNote((redo ? setupLabel("已重做") : setupLabel("已撤销")) + setupLabel(" · 全行动线"));
     setAnchorTarget(undefined);
   }
@@ -423,6 +506,36 @@ export function RangeStudio({
     (k === "three" || k === "open" || k === "four"
       ? " " + (sizes[k] || "—")
       : "");
+  function writeLine(step: SceneStep) {
+    const next = lineFromScene(step);
+    const existing = configuration
+      ? drafts.current.get(pairKey(next.pair))
+      : readStudioDraft(localStorage, next.pair);
+    if (existing && lineKeys.some(k => Object.keys(existing.ranges[k]).length) &&
+        JSON.stringify(existing.ranges) !== JSON.stringify(next.ranges) &&
+        !window.confirm(tr(
+          "将替换这两个位置上原有行动线的全部分支。继续吗？",
+          "Replace the existing branches for these seats?",
+        ))) return false;
+    replaceLine(next, false, step);
+    return true;
+  }
+  async function transferLine(rangesOnly: boolean) {
+    if (!draft || sending) return;
+    setSending(true);
+    try {
+      const next = await draftFromScene(sceneFromLine(data, bound), rangesOnly);
+      if (configuration && rangesOnly) configuration.onApply(studioSetup(next, false));
+      else {
+        configuration?.onLeave();
+        navigate("/solver/real?new=1", { state: { studioDraft: { ...next, name: draft.name } } });
+      }
+    } catch (error) {
+      setNote(sceneError(error));
+    } finally {
+      setSending(false);
+    }
+  }
   const Workspace = configuration ? "section" : "main";
   return (
     <div
@@ -430,6 +543,11 @@ export function RangeStudio({
       data-hu-visual={coral && !night ? "day" : "matte"}
       data-four-color
     >
+      {joint && node && (
+        <RangeDecisionEditor actor={actor} plan={lineDecision(data)}
+          close={() => setJoint(false)}
+          apply={(request, split) => { applyReaction(split, request, request); }} />
+      )}
       <Workspace
         className={s.studio}
         aria-label={configuration ? setupLabel("翻前行动线编辑") : undefined}
@@ -515,10 +633,7 @@ export function RangeStudio({
                 onFocus={(e) => e.target.select()}
                 value={sizes[key]}
                 onChange={(e) =>
-                  setData({
-                    ...data,
-                    sizes: { ...sizes, [key]: e.target.value },
-                  })
+                  setData(resizeLine(data, { ...sizes, [key]: e.target.value }))
                 }
               />
             </label>
@@ -526,7 +641,9 @@ export function RangeStudio({
           <small>bb</small>
           <RangeScenarios
             draft={configuration?.draft}
-            currentLine={()=>snapshotFromLine(data,end)}
+            currentLine={() => sceneFromLine(data, bound)}
+            preferLine={!!draft}
+            onLine={writeLine}
             disabled={blocked||!!anchorPreview||!!incoming||isPreview||!!configuration&&!draft}
             onApply={configuration?(next,amounts)=>configuration.onApply(studioSetup(next,amounts)):undefined}
           />
@@ -543,7 +660,11 @@ export function RangeStudio({
                 ? tr("未保存，可导出行动线", "Unsaved · Export line available")
                 : saveIssue === "seat"
                   ? tr("已保存，未记住位置", "Saved · Seat not remembered")
-                  : setupLabel("本浏览器自动保存")}
+                  : configuration
+                    ? bound?.rangesOnly
+                      ? tr("来源金额 · 仅应用范围", "Source amounts · Ranges only")
+                      : tr("研究内编辑 · 应用后生效", "Study copy · Apply to use")
+                    : setupLabel("本浏览器自动保存")}
             {saveIssue && <button type="button" onClick={persistLine}>{tr("重试", "Retry")}</button>}
           </span>
         </header>
@@ -642,9 +763,8 @@ export function RangeStudio({
                   try {
                     const exampleSizes = Object.values(sizes).every(v => !v) ? { stack: "100", open: "2.5", three: "10", four: "24" } : sizes;
                     const ranges = profileExample(pair, exampleSizes);
-                    setPast([...past.slice(-49), r]);
-                    setFuture([]);
-                    setData({ ...data, ranges, sizes: exampleSizes, slot: "open", reference: profileVersion });
+                    checkpoint();
+                    setData({ ...data, automatic: undefined, ranges, sizes: exampleSizes, slot: "open", reference: profileVersion });
                     setNote(tr("已载入启发式示例；撤销仅恢复范围，保留尺寸", "Heuristic example loaded; undo restores ranges, retains sizes"));
                   } catch { setNote(tr("请填写完整合法的筹码与加注至金额", "Enter complete legal stack and raise-to amounts")); }
                 }}>{tr("启发式行动线示例", "Heuristic line example")}</button>
@@ -663,10 +783,10 @@ export function RangeStudio({
                   sizes={sizes}
                   disabled={blocked}
                   onApply={(ranges) => {
-                    setPast([...past.slice(-49), r]);
-                    setFuture([]);
+                    checkpoint();
                     setData({
                       ...data,
+                      automatic: undefined,
                       ranges,
                       slot: "open",
                       reference: "工作区位置预设",
@@ -848,6 +968,12 @@ export function RangeStudio({
                   onClick={() => setMixed(true)}
                 >{setupLabel("动作分布")}</button>
               </div>
+              {node && (
+                <button className={s.joint} disabled={blocked || !parent} onClick={() => setJoint(true)}
+                  aria-label={tr("联合编辑 · ", "Joint edit · ") + actor}>
+                  {tr("联合编辑", "Joint edit")}{locked && Object.keys(locked).length > 0 && " · " + Object.keys(locked).length}
+                </button>
+              )}
               {sibling && (
                 <label title={setupLabel("允许当前动作从同节点的另一动作转入份额，下游超额会一并收缩")}>
                   <input
@@ -919,7 +1045,13 @@ export function RangeStudio({
                   studio={{
                     anchorPreview: anchorPreview && constrain(anchorPreview),
                     onPreviewChange: setPreview,
-                    confirmUnchanged: () => automatic.delete(weights),
+                    confirmUnchanged: () => {
+                      const group = reactionSlots(slot);
+                      if (group && data.automatic?.[group.call]) {
+                        checkpoint();
+                        setData(rememberTargets(data, r));
+                      }
+                    },
                     mix:
                       mixed && !anchorPreview
                         ? { call, raise, base, partial: !!data.reference }
@@ -953,18 +1085,18 @@ export function RangeStudio({
                           studioModelContext(context);
                           const target = { shape, overrides, basis, percent: Number(upper) } satisfies AutomaticTarget;
                           const branches = reactionSlots(slot);
-                          const otherTarget = sibling && !redistribute && !continuing
-                            ? automatic.get(r[sibling]) : undefined;
-                          if (branches && otherTarget?.scenario === scenario) {
+                          const otherTarget = branches && !redistribute && !continuing
+                            ? data.automatic?.[branches.call]?.[slot === branches.call ? "raise" : "call"] : undefined;
+                          if (branches && otherTarget) {
                             const targets = slot === branches.call
-                              ? { call: target, raise: otherTarget.target }
-                              : { call: otherTarget.target, raise: target };
-                            const preferences = profilePreferences(data.profiles, context,
-                              targets.raise.shape === "polar" ? "reaction:polar" : "reaction:linear");
-                            const linked = automaticDecision(upstream, context, targets, preferences);
+                              ? { call: target, raise: otherTarget }
+                              : { call: otherTarget, raise: target };
+                            const preferences = linkedPreferences(targets.raise);
+                            const linked = automaticDecision(upstream, context, targets, preferences, locked);
                             return { next: slot === branches.call ? linked.call : linked.raise,
                               linked, applyGenerated: () => applyReaction(linked, targets) };
                           }
+                          if (locked && Object.keys(locked).length) throw Error("range-lock-protected");
                           const next = profileAllocation({
                             ...target, context, parentMass: parent,
                             capacity: continuing && splitSource !== undefined ? upstream : limit,
@@ -972,6 +1104,7 @@ export function RangeStudio({
                           return { next, applyGenerated: branches && !continuing && !redistribute
                             ? () => { edit(next, target); return true; } : undefined };
                         } catch (e) {
+                          if (e instanceof Error && /^(range-lock-|range-generator-)/.test(e.message)) throw Error(sceneError(e));
                           if (e instanceof Error && e.message === "range-model-capacity")
                             throw Error(tr("慢打保留与目标冲突，请降低反击目标或调整慢打", "Reduce the raise target or adjust slowplay reserves"));
                           if (e instanceof Error && e.message === "profile-target-capacity") {
@@ -1054,21 +1187,15 @@ export function RangeStudio({
               className={s.primary}
               data-hu-primary
               type="button"
-              disabled={!draft || !!anchorPreview || !!incoming || isPreview}
-              onClick={() => {
-                if (!draft) return;
-                configuration.onApply(studioSetup(draft,false));
-              }}
+              disabled={!draft || blocked}
+              onClick={() => void transferLine(true)}
             >{setupLabel("应用双方范围")}</button>
           )}
           <button
             type="button"
             className={configuration ? undefined : s.primary}
-            disabled={!draft || !!anchorPreview || !!incoming || isPreview}
-            onClick={() => {
-              configuration?.onLeave();
-              navigate("/solver/real?new=1", { state: { studioDraft: draft } });
-            }}
+            disabled={!draft || blocked}
+            onClick={() => void transferLine(false)}
           >
             {configuration ? setupLabel("另建翻后研究") : setupLabel("新建翻后研究　→")}
           </button>

@@ -2,8 +2,9 @@
  * Pure data layer: physical weights remain authoritative (0..10000).
  * @license AGPL-3.0-or-later
  */
+import { curveExp } from "./studio-curve-math.ts";
 import { handClasses, handByCombo, type RangeWeights } from "../study/domain.ts";
-import { weightedCombos } from "./range-builder-model.ts";
+import { sameMass, weightedCombos } from "./range-builder-model.ts";
 import { tableSeats } from "./preflop-table-context.ts";
 import type { ReactionSplit } from "./range-studio-profile.ts";
 
@@ -59,7 +60,8 @@ export function validateModelContext(c:RangeModelContext){
  }
  return c;
 }
-export function handMorphology(label:string){
+export function handMorphology(label:string, legacyCurves=false){
+ const exp=legacyCurves?Math.exp:curveExp;
  if(!Object.hasOwn(handByLabel,label))throw Error("range-model-hand");
  const p=label.length===2, s=label.endsWith("s"), high=ranks.indexOf(label[0])/12,
  low=ranks.indexOf(label[1])/12, gap=(high-low), adjacency=unit(1-gap*3);
@@ -73,8 +75,8 @@ export function handMorphology(label:string){
  const suitedConnection=s?adjacency*(1-0.65*high):0;
  // Midrange candidate regret of raising: no universal categorization of a
  // specific hand as a call or bluff; this is a soft role prior.
- const midPair=p?Math.exp(-(((high-0.59)/0.25)**2)):0;
- const midBroadway=s&&!p?Math.exp(-(((value-0.79)/0.12)**2))*low:0;
+ const midPair=p?exp(-(((high-0.59)/0.25)**2)):0;
+ const midBroadway=s&&!p?exp(-(((value-0.79)/0.12)**2))*low:0;
  const midCall=Math.max(midPair,midBroadway)*(1-valuePeak);
  return {high,low,suited:+s,pair:+p,pairRank:p?high:0,suitedConnection,ace,wheelAce,suitedLowKing,value,valuePeak,midCall,gap};
 }
@@ -91,12 +93,12 @@ export function handFeatures(label:string,c:RangeModelContext):number[]{
  return [m.high,m.low,m.suited,m.pair,m.pairRank,m.suitedConnection,m.ace,m.wheelAce,m.suitedLowKing,
  m.value,m.valuePeak,m.midCall,m.gap,early*m.value,wide*(m.wheelAce+0.5*m.suitedLowKing),pressure*m.value,+oop*m.suitedConnection];
 }
-export function heuristicCurves(c:RangeModelContext,shape:Shape,objective:"attack"|"continue"|"reaction"){
+export function heuristicCurves(c:RangeModelContext,shape:Shape,objective:"attack"|"continue"|"reaction",legacyCurves=false){
  validateModelContext(c);
  if(!["linear","polar","condensed"].includes(shape)||!["attack","continue","reaction"].includes(objective))throw Error("range-model-shape");
  const tight=c.stage==="facing-three-bet"?1.2:0.4*earlyPosition(c);
  return Object.fromEntries(handClasses.map(h=>{
-  const m=handMorphology(h.label);
+  const m=handMorphology(h.label,legacyCurves);
   const bluff=m.wheelAce*0.95 + m.suitedLowKing*0.4 + m.suitedConnection*0.35;
   let score=10*m.value+0.5*m.suited-0.65*m.gap;
   // Very tight linear attack retains the highest value while the named
@@ -119,7 +121,14 @@ export function validateWeights(weights:RangeWeights){
  for(const [c,w] of Object.entries(weights)) if(!Object.hasOwn(handByCombo,c)||!Number.isFinite(w)||w<0||w>10000)throw Error("range-model-weights");
 }
 const EPS=0.0001;
-function shapeFraction(x:number){const s=x>=0?1/(1+Math.exp(-x)):Math.exp(x)/(1+Math.exp(x));return unit((s-EPS)/(1-2*EPS));}
+function shapeFraction(x:number,exp:(x:number)=>number){
+ // The existing EPS clip already saturates the sigmoid outside ±10.
+ if(x>=10)return 1;
+ if(x<=-10)return 0;
+ const e=exp(-Math.abs(x));
+ const s=x>=0?1/(1+e):e/(1+e);
+ return unit((s-EPS)/(1-2*EPS));
+}
 function checkedCurve(curve:HandCurve){
  const lo=curve?.minShare??0, hi=curve?.maxShare??1;
  if(!curve||!Number.isFinite(curve.score)||Math.abs(curve.score)>200||!Number.isFinite(curve.width)||curve.width<0.05||curve.width>20||
@@ -131,16 +140,17 @@ export type MassResult={weights:RangeWeights,target:number,achieved:number,minim
  * curves. Each physical combo retains its source capacity. Finite support
  * via saturated logistic (zero/full allowed), no approximated suit expansion. */
 export function allocateScoreMass(source:RangeWeights,curves:Record<string,HandCurve>,targetCombos:number,
- individual:Partial<Record<string,HandCurve>>={}):MassResult{
+ individual:Partial<Record<string,HandCurve>>={},legacyCurves=false):MassResult{
+ const exp=legacyCurves?Math.exp:curveExp;
  validateWeights(source);
  if(!Number.isFinite(targetCombos)||targetCombos<0)throw Error("range-model-target");
  for(const k of [...Object.keys(curves),...Object.keys(individual)])if(!Object.hasOwn(handByLabel,k))throw Error("range-model-curve");
  const groups=handClasses.map(h=>({...h,...checkedCurve(individual[h.label]??curves[h.label]!),
  mass:h.combos.reduce((a,c)=>a+(source[c]??0),0)/10000}));
  const minimum=groups.reduce((a,g)=>a+g.mass*g.lo,0),maximum=groups.reduce((a,g)=>a+g.mass*g.hi,0);
- if(targetCombos<minimum-1e-9||targetCombos>maximum+1e-9)throw Error("range-model-capacity");
- const lower=targetCombos<=minimum+1e-11, upper=targetCombos>=maximum-1e-11;
- const at=(g:(typeof groups)[number],pressure:number)=>g.lo+(g.hi-g.lo)*shapeFraction((g.score+pressure)/g.width);
+ if((targetCombos<minimum&&!sameMass(targetCombos,minimum))||(targetCombos>maximum&&!sameMass(targetCombos,maximum)))throw Error("range-model-capacity");
+ const lower=targetCombos<=minimum, upper=targetCombos>=maximum;
+ const at=(g:(typeof groups)[number],pressure:number)=>g.lo+(g.hi-g.lo)*shapeFraction((g.score+pressure)/g.width,exp);
  let l=-700,h=700;
  if(!lower&&!upper){
   for(let i=0;i<64;i++){const m=(l+h)/2; if(groups.reduce((a,g)=>a+g.mass*at(g,m),0)<targetCombos)l=m;else h=m;}
@@ -151,7 +161,7 @@ export function allocateScoreMass(source:RangeWeights,curves:Record<string,HandC
   for(const c of g.combos){const w=(source[c]??0)*q;if(w>0)weights[c]=w;}
  }
  const achieved=weightedCombos(weights);
- if(Math.abs(achieved-targetCombos)>1e-8)throw Error("range-model-mass");
+ if(!sameMass(achieved,targetCombos,maximum))throw Error("range-model-mass");
  return {weights,target:targetCombos,achieved,minimum,maximum,pressure:lower||upper?null:h};
 }
 /** Calibrated profiles must be explicitly supplied, versioned and traceable.
@@ -194,6 +204,7 @@ export function fittedCurves(p:CalibrationProfile,c:RangeModelContext,objective:
  return Object.fromEntries(handClasses.map(h=>[h.label,{score:p.classScores?.[h.label]??bounded(handFeatures(h.label,c).reduce((a,x,i)=>a+x*p.coefficients[i],0),-200,200),width:1}])) as Record<string,HandCurve>;
 }
 export function splitScoredMass(input:{
+ legacyCurves?:boolean;
  source:RangeWeights;curves:Record<string,HandCurve>;percent:number;basis:"source"|"deck";
  slowplayPct:number;individualSlowplay?:Record<string,number>;overrides?:Partial<Record<string,HandCurve>>;
 }):ReactionSplit{
@@ -211,10 +222,10 @@ export function splitScoredMass(input:{
   return [label,{score:checked.score,width:checked.width,minShare:checked.lo,maxShare:Math.min(checked.hi,1-floor)}];
  }));
  const target=input.percent*(input.basis==="source"?sourceMass:1326)/100;
- const r=allocateScoreMass(source,curves,target),call:RangeWeights={};
+ const r=allocateScoreMass(source,curves,target,{},input.legacyCurves),call:RangeWeights={};
  for(const [c,w] of Object.entries(source)){const raised=r.weights[c]??0;let k=w-raised;if(raised+k>w)k*=1-Number.EPSILON;if(k>0)call[c]=k;}
  const callMass=weightedCombos(call);
- if(Math.abs(callMass+r.achieved-sourceMass)>1e-8)throw Error("range-model-mass");
+ if(!sameMass(callMass+r.achieved,sourceMass))throw Error("range-model-mass");
  return {source,call,raise:r.weights,sourceMass,callMass,raiseMass:r.achieved,maximumRaise:r.maximum,target};
 }
 /** An authorized exact action reference is not a fit. Replaying it never
@@ -224,7 +235,7 @@ export function replayExactReaction(input:{source:RangeWeights;call:RangeWeights
  for(const weights of [input.source,input.call,input.raise])validateWeights(weights);
  const keys=new Set([...Object.keys(input.source),...Object.keys(input.call),...Object.keys(input.raise)]);
  for(const k of keys){const b=input.source[k]??0,c=input.call[k]??0,r=input.raise[k]??0;
-  if(Math.abs(c+r-b)>Math.max(1e-10,b*1e-13)||c>b||r>b)throw Error("range-model-exact-mass");}
+  if(!sameMass(c+r,b)||c>b||r>b)throw Error("range-model-exact-mass");}
  const source=Object.fromEntries(Object.entries(input.source).filter(([,v])=>v>0)),call=Object.fromEntries(Object.entries(input.call).filter(([,v])=>v>0)),raise=Object.fromEntries(Object.entries(input.raise).filter(([,v])=>v>0));
  const sourceMass=weightedCombos(source),callMass=weightedCombos(call),raiseMass=weightedCombos(raise);
  return {source,call,raise,sourceMass,callMass,raiseMass,maximumRaise:raiseMass,target:raiseMass};

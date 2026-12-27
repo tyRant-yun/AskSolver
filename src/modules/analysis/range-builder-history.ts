@@ -7,7 +7,7 @@ export type RangeHistory = {
 };
 
 // The editor owns history for one seat. A template, swap or raw text edit
-// supplies a new baseline. Allow the percent round trip in the parent draft.
+// supplies a new baseline. Decimal round trips now preserve exact inputs.
 export function historyFor(
   weights: RangeWeights,
   previous?: RangeHistory,
@@ -18,7 +18,7 @@ export function historyFor(
     allCombos.every((c) => {
       const expected = previous.current[c] ?? 0;
       const actual = weights[c] ?? 0;
-      return expected === actual || (expected / 100) * 100 === actual;
+      return expected === actual;
     })
   )
     return previous;

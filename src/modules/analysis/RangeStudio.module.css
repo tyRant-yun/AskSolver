@@ -83,6 +83,15 @@
   display: grid;
   grid-template-rows: auto minmax(412px, 1fr) auto;
 }
+.bound {
+  margin: 12px 0;
+  padding: 18px;
+  border: 1px solid var(--hu-soft-line);
+  border-radius: 12px;
+  color: var(--study-text);
+  background: var(--study-panel);
+}
+.bound button { margin: 8px 10px 0 0; }
 .root.embedded {
   --edge: 0px;
   --study-panel: inherit;
@@ -451,6 +460,15 @@
   padding: clamp(10px, 1.4vh, 18px) 0;
   border-bottom: 1px solid var(--hu-soft-line);
   margin-bottom: clamp(8px, 1.2vh, 14px);
+}
+.title button.joint {
+  border-radius: 7px;
+  min-height: 30px;
+  padding: 4px 10px;
+  border: 1px solid color-mix(in srgb, var(--rl-accent) 42%, transparent);
+  background: var(--tint);
+  color: var(--study-text);
+  font-weight: 620;
 }
 .title h2 {
   font-size: clamp(16px, 1vw, 21px);

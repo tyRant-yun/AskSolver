@@ -1,0 +1,238 @@
+.dialog:not([open]) {
+  display: none;
+}
+.dialog[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  width: min(1130px, calc(100dvw - 30px));
+  height: min(836px, calc(100dvh - 28px));
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 1px solid var(--hu-soft-line);
+  border-radius: 16px;
+  box-shadow: 0 18px 90px #0d141e55;
+  font-size: clamp(12px, 1vw, 14px);
+  background: var(--study-panel);
+  color: var(--study-text);
+  --pad: clamp(12px, 1.3vw, 19px);
+}
+.dialog::backdrop {
+  background: rgb(13 18 27 / 50%);
+}
+.dialog * {
+  box-sizing: border-box;
+  min-width: 0;
+}
+.dialog :is(h2, h3, p) {
+  margin: 0;
+}
+.dialog h2 {
+  font-size: 1.35em;
+}
+.dialog h3 {
+  font-size: 1.1em;
+}
+.dialog small,
+.dialog p {
+  font-size: 0.93em;
+  color: var(--study-muted);
+  line-height: 1.45;
+}
+.dialog small {
+  overflow-wrap: anywhere;
+}
+.dialog :is(button:not([data-range-cell]), input, select) {
+  font: inherit;
+  line-height: 1.3;
+  color: inherit;
+  background: var(--study-panel);
+  border: 1px solid var(--hu-soft-line);
+  border-radius: 7px;
+  min-height: 31px;
+  padding: 5px 10px;
+}
+.dialog button:not([data-range-cell]) {
+  font-weight: 620;
+  white-space: nowrap;
+}
+.dialog :is(input, select) {
+  width: 100%;
+  margin-top: 4px;
+  min-height: 34px;
+  font-size: 1.06em;
+}
+.dialog :is(button, input, select):focus-visible {
+  outline: 2px solid var(--rl-accent);
+  outline-offset: -2px;
+}
+.dialog > header,
+.dialog > footer,
+.pills,
+.summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  justify-content: space-between;
+}
+.dialog > header,
+.dialog > footer {
+  padding: 10px var(--pad);
+}
+.dialog > header {
+  border-bottom: 1px solid var(--hu-soft-line);
+}
+.dialog > footer {
+  border-top: 1px solid var(--hu-soft-line);
+  min-height: 59px;
+}
+.dialog [role="alert"] {
+  color: var(--hot);
+}
+.dialog button.apply:not([data-range-cell]) {
+  background: var(--cta);
+  color: var(--on-cta);
+  padding: 9px 17px;
+  border: none;
+  flex-shrink: 0;
+}
+.dialog button.apply:enabled:hover {
+  filter: brightness(0.92);
+  background: var(--cta);
+}
+.body {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(330px, 34vw, 415px);
+  min-height: 0;
+  overflow: auto;
+}
+.main {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  gap: 11px;
+  padding: var(--pad);
+  min-height: 400px;
+  --canvas-height: 100%;
+}
+.matrix[aria-label],
+.matrix > div {
+  min-height: 0;
+  height: 100%;
+}
+.main [data-surface] {
+  min-height: 0;
+  min-width: 0;
+}
+.summary {
+  flex-wrap: wrap;
+}
+.summary > span {
+  display: inline-flex;
+  gap: 6px;
+  align-items: center;
+}
+.summary i {
+  display: inline-block;
+  height: 10px;
+  width: 10px;
+  border-radius: 50%;
+  background: var(--mix-fold);
+}
+.summary i[data-action="call"] {
+  background: var(--mix-call);
+}
+.summary i[data-action="raise"] {
+  background: var(--mix-raise);
+}
+.controls {
+  background: var(--study-bg);
+  overflow: auto;
+  min-height: 0;
+  border-left: 1px solid var(--hu-soft-line);
+}
+.controls section {
+  display: grid;
+  gap: 10px;
+  padding: var(--pad);
+}
+.controls section + section {
+  border-top: 1px solid var(--hu-soft-line);
+}
+.controls h3 {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.controls h3 small {
+  font-weight: 500;
+}
+.fields {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 9px 12px;
+}
+.fields label {
+  align-self: end;
+  color: var(--study-muted);
+  font-size: 0.96em;
+  font-weight: 580;
+}
+.fields :is(input, select) {
+  color: var(--study-text);
+}
+.pills,
+.suits,
+.list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.controls button:not([data-range-cell]) {
+  padding: 5px 9px;
+}
+.suits button[aria-pressed="true"],
+.dialog button.pin:not([data-range-cell]) {
+  background: var(--tint);
+  border-color: var(--rl-accent);
+  color: var(--hot);
+}
+.suits button[data-locked]::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin-right: 4px;
+  background: var(--rl-accent);
+  vertical-align: middle;
+}
+.list button:not([data-range-cell]) {
+  font-size: 0.9em;
+  min-height: 26px;
+}
+.pills > :first-child {
+  margin-right: auto;
+}
+@media (max-width: 880px) {
+  .body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .controls {
+    border-left: 0;
+    overflow: visible;
+    min-height: auto;
+  }
+  .main {
+    min-height: clamp(410px, 88vw, 660px);
+  }
+}
+@media (max-height: 740px) {
+  .controls section {
+    padding: 10px 13px;
+    gap: 7px;
+  }
+  .fields {
+    gap: 6px 10px;
+  }
+}

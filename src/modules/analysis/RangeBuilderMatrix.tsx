@@ -3,6 +3,7 @@ import { useProductLocale } from "../../i18n/product-locale";
 import { memo, useRef, type PointerEvent } from "react";
 import { handClasses, type RangeWeights } from "../study/domain";
 import { amount } from "./RangeBuilderControls";
+import { rectangle, type SelectionControl, type RangeSelection } from "./range-selection";
 import { strokeSegment } from "./range-builder-model";
 import s from "./RangeInput.module.css";
 
@@ -24,6 +25,7 @@ export function RangeBuilderMatrix({
   mix,
   blocked,
   selected,
+  selection,
   onSelect,
   brush,
   preview,
@@ -40,6 +42,7 @@ export function RangeBuilderMatrix({
   };
   blocked: Set<string>;
   selected: number;
+  selection?: SelectionControl;
   onSelect: (i: number) => void;
   brush?: number;
   preview?: BrushPreview;
@@ -53,6 +56,17 @@ export function RangeBuilderMatrix({
       : null;
   }
   const stroke = useRef<Stroke | null>(null);
+  const box = useRef<{
+    pointer:number; start:number; index:number; origin:number;
+    previous?:RangeSelection; additive:boolean;
+  }|null>(null);
+  function mark(index:number) {
+    const drag=box.current;
+    if(!drag || !selection)return;
+    drag.index=index;
+    selection.update(rectangle(drag.start,index,drag.previous,drag.additive));
+    onSelect(index);
+  }
   function paint(index: number) {
     const active = stroke.current;
     if (!active) return;
@@ -71,16 +85,22 @@ export function RangeBuilderMatrix({
     });
   }
   function move(e: PointerEvent<HTMLDivElement>) {
-    const active = stroke.current;
+    const active = box.current ?? stroke.current;
     if (!active || active.pointer !== e.pointerId) return;
     const cell = document
       .elementFromPoint(e.clientX, e.clientY)
       ?.closest("[data-range-cell]");
     if (!cell || !e.currentTarget.contains(cell)) return;
     const index = Number(cell.getAttribute("data-range-cell"));
-    if (index !== active.index) paint(index);
+    if (index !== active.index) { if(box.current) mark(index); else paint(index); }
   }
   function finish(pointer: number, commit: boolean) {
+    if(box.current?.pointer===pointer){
+      const drag=box.current;
+      box.current=null;
+      if(!commit){ selection?.update(drag.previous);onSelect(drag.origin); }
+      return;
+    }
     const active = stroke.current;
     if (!active || active.pointer !== pointer) return;
     stroke.current = null;
@@ -97,6 +117,7 @@ export function RangeBuilderMatrix({
     <div
       className={s.matrix}
       data-surface="range-classes" aria-label={seatSetupLabel(label, "牌类")}
+      data-selecting={!!selection?.value||undefined}
       data-painting={brush !== undefined || undefined}
       data-erasing={(preview?.weight ?? brush) === 0 || undefined}
       onContextMenu={(e) => {
@@ -106,6 +127,17 @@ export function RangeBuilderMatrix({
         const cell = cellAt(e.target);
         if (!cell) return;
         const index = Number(cell.dataset.rangeCell);
+        if (selection && brush===undefined && e.button===0 && e.isPrimary &&
+            (selection.value||e.ctrlKey||e.metaKey||e.shiftKey)) {
+          if(box.current || stroke.current)return;
+          e.preventDefault();
+          cell.focus({preventScroll:true});
+          e.currentTarget.setPointerCapture(e.pointerId);
+          box.current={pointer:e.pointerId,previous:selection.value,
+            start:e.shiftKey?(selection.value?.anchor??selected):index,index,origin:selected,additive:e.ctrlKey||e.metaKey};
+          mark(index);
+          return;
+        }
         if (
           brush === undefined ||
           (e.button !== 0 && e.button !== 2) ||
@@ -130,6 +162,8 @@ export function RangeBuilderMatrix({
         const cell = cellAt(e.target);
         if (!cell) return;
         const index = Number(cell.dataset.rangeCell);
+        if(selection && selection.value && e.detail===0)
+          selection.update(rectangle(index,index,selection.value,true));
         onSelect(index);
         if (brush !== undefined && e.detail === 0) {
           const next = { ...weights };
@@ -140,13 +174,25 @@ export function RangeBuilderMatrix({
       onPointerMove={move}
       onPointerUp={(e) => {
         move(e);
-        if (stroke.current?.pointer === e.pointerId)
-          focusCell(e.currentTarget, stroke.current.index);
+        const drag=box.current??stroke.current;
+        if (drag?.pointer === e.pointerId)
+          focusCell(e.currentTarget, drag.index);
         finish(e.pointerId, true);
       }}
       onPointerCancel={(e) => finish(e.pointerId, false)}
       onLostPointerCapture={(e) => finish(e.pointerId, false)}
       onKeyDown={(event) => {
+        if(event.key==="Escape"&&selection && (box.current||selection.value)){
+          event.preventDefault();
+          event.stopPropagation();
+          if(box.current){
+            const {pointer,origin}=box.current;
+            finish(pointer,false);
+            focusCell(event.currentTarget,origin);
+            if(event.currentTarget.hasPointerCapture(pointer))event.currentTarget.releasePointerCapture(pointer);
+          }else selection.update(undefined);
+          return;
+        }
         if (event.key === "Escape" && stroke.current) {
           event.preventDefault();
           event.stopPropagation();
@@ -161,7 +207,15 @@ export function RangeBuilderMatrix({
         if (!cell) return;
         const index = Number(cell.dataset.rangeCell);
         const { row, col } = handClasses[index];
-        if (event.ctrlKey || event.altKey || event.metaKey || stroke.current)
+        if(selection && brush===undefined && !box.current && !stroke.current &&
+          (event.ctrlKey||event.metaKey) && !event.altKey &&
+          (event.key.toLowerCase()==="a"||event.key===" ")){
+          event.preventDefault();
+          event.stopPropagation();
+          selection.update(event.key===" "?rectangle(index,index,selection.value,true):rectangle(0,168,selection.value));
+          return;
+        }
+        if (event.ctrlKey || event.altKey || event.metaKey || stroke.current || box.current)
           return;
         const next =
           event.key === "ArrowLeft" && col > 0
@@ -175,6 +229,8 @@ export function RangeBuilderMatrix({
                   : undefined;
         if (next === undefined) return;
         event.preventDefault();
+        if(selection && brush===undefined && event.shiftKey)
+          selection.update(rectangle(selection.value?.anchor??index,next,selection.value));
         onSelect(next);
         focusCell(event.currentTarget, next, false);
       }}
@@ -204,6 +260,7 @@ export function RangeBuilderMatrix({
             label={label}
             index={index}
             selected={selected === index}
+            marked={selection?.value?.cells.has(index)}
             mean={mean}
             mixed={mixed}
             removed={removed}
@@ -230,6 +287,7 @@ const HandCell = memo(function HandCell({
   label,
   index,
   selected,
+  marked,
   mean,
   removed,
   removedWeight,
@@ -243,6 +301,7 @@ const HandCell = memo(function HandCell({
   label: string;
   index: number;
   selected: boolean;
+  marked?:boolean;
   mean: number;
   removed: number;
   removedWeight: boolean;
@@ -272,7 +331,8 @@ const HandCell = memo(function HandCell({
   return (
     <button
       aria-label={label + " " + code}
-      aria-pressed={selected}
+      aria-pressed={marked??selected}
+      data-marked={marked || undefined}
       aria-description={hint}
       title={hint}
       data-range-cell={index}
@@ -282,6 +342,7 @@ const HandCell = memo(function HandCell({
       data-removed={removedWeight || undefined}
       data-trail={trail || undefined}
       data-weighted={mean > 0 || undefined}
+      data-trace={!mix && mean > 0 && mean < 1 || undefined}
       data-mixed={mixed || undefined}
     >
       {split ? (

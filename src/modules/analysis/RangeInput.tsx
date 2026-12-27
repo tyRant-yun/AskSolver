@@ -1,7 +1,11 @@
+import { SelectionEditor, SelectionToggle } from "./RangeSelectionTools";
+import { percentageWeight } from "./range-text";
+import { type RangeSelection, selectionKeys } from "./range-selection";
 import { isSetupEnglish, setupDiagnostic, setupLabel, seatSetupLabel } from "../../i18n/study-setup";
 import { useState, useRef, useEffect, useLayoutEffect, useMemo } from "react";
 import { allCombos, handClasses, type RangeWeights } from "../study/domain";
-import { parseRange, rangeText } from "./range-text";
+import { compactNotation, readNotation } from "./range-notation";
+import { RangeExchange, notationMessage, type ExchangeRef } from "./RangeExchange";
 import { WorkbenchGuide } from "./WorkbenchGuide";
 import { RangeStudioImport } from "./RangeStudioImport";
 import { RangePresetControls } from "./RangePresetControls";
@@ -87,10 +91,16 @@ export function RangeInput({
   const [selected, setSelected] = useState(0);
   const [percent, setPercent] = useState("100");
   const [expanded, setExpanded] = useState(false);
-  const [text, setText] = useState("");
+  const exchange = useRef<ExchangeRef>(null);
   const [fractionText, setFractionText] = useState<string>();
   const [message, setMessage] = useState("");
   const [tool, setTool] = useState<"select" | "paint" | "erase">("select");
+  const [selection,setSelection]=useState<RangeSelection>();
+  const pick={value:selection,update:(v?:RangeSelection)=>{
+    setSelection(v);
+    setTool("select");
+    if(focus)changeFocus(false);
+  }};
   const [stroke, setStroke] = useState<BrushPreview>();
   const [generating, setGenerating] = useState(!!studio?.startFit);
   const reportPreview = studio?.onPreviewChange;
@@ -181,6 +191,7 @@ export function RangeInput({
     };
   }, [expanded, inline]);
   function changeFocus(next: boolean) {
+    setSelection(undefined);
     setFocus(next);
     onFocusChange?.(next);
   }
@@ -199,11 +210,11 @@ export function RangeInput({
   }
   function importText(input: string, unit: "percent" | "fraction") {
     try {
-      const next = parseRange(input, unit);
+      const next = readNotation(input, unit);
       setFractionText(undefined);
       commit(next, setupLabel("范围文本已导入"));
     } catch (e) {
-      setMessage(String(e));
+      setMessage(notationMessage(e));
     }
   }
   function step(redo: boolean) {
@@ -379,12 +390,27 @@ export function RangeInput({
       : tool === "erase"
         ? 0
         : percent !== "" && Number(percent) >= 0 && Number(percent) <= 100
-          ? Number(percent) * 100
+          ? percentageWeight(Number(percent))
           : undefined;
   const hand = handClasses[selected];
   return (
     <section
       className={s.editor}
+      onCopy={e=>{
+        if(!(e.target instanceof Element) || !e.target.closest("[data-range-cell]") || generating || stroke) return;
+        e.preventDefault();
+        e.clipboardData.setData("text/plain",compactNotation(selection?Object.fromEntries(selectionKeys(selection,blocked).map(c=>[c,weights[c]??0])):weights));
+        setMessage(selection?tr("已复制选区简写。","Copied selection."):tr("已复制当前范围简写。","Copied current range."));
+      }}
+      onPaste={e=>{
+        if(!(e.target instanceof Element) || !e.target.closest("[data-range-cell]") || generating || stroke) return;
+        const value=e.clipboardData.getData("text/plain");
+        if(!value||!importPanel.current)return;
+        e.preventDefault();
+        changeFocus(false);
+        importPanel.current.open=true;
+        exchange.current?.paste(value);
+      }}
       data-surface="range-editor" data-reaction-view={preview?.reaction ? settings.reactionView ?? "call" : undefined} aria-label={seatSetupLabel(label, "图形范围")}
       onKeyDown={(e) => {
         if (!(e.target instanceof Node) || !e.currentTarget.contains(e.target))
@@ -395,6 +421,7 @@ export function RangeInput({
             ":scope > details[open]",
           );
           if (generating) cancelPreview();
+          else if(selection) setSelection(undefined);
           else if (focus) changeFocus(false);
           else if (source) {
             source.open = false;
@@ -506,6 +533,7 @@ export function RangeInput({
             {!generating && (
               <>
                 <div className={s.tools}>
+                  {!focus && <SelectionToggle selection={pick} index={selected} disabled={!!stroke}/>}
                   <label
                     className={s.paint}
                     title={setupLabel("左键拖绘，右键临时擦除，Esc 取消当前笔画")}
@@ -514,9 +542,10 @@ export function RangeInput({
                       type="checkbox"
                       aria-label={setupLabel("拖动批量赋权")}
                       checked={tool === "paint"}
-                      onChange={(e) =>
-                        setTool(e.target.checked ? "paint" : "select")
-                      }
+                      onChange={(e) => {
+                        setSelection(undefined);
+                        setTool(e.target.checked ? "paint" : "select");
+                      }}
                     />
                     <svg aria-hidden="true" viewBox="0 0 20 20">
                       <path d="m4 12 9-9a2.6 2.6 0 0 1 4 4l-9 9-5 1zM11 5l4 4M4 12l4 4" />
@@ -526,9 +555,10 @@ export function RangeInput({
                     aria-label={setupLabel("拖绘擦除")}
                     aria-pressed={tool === "erase"}
                     title={setupLabel("拖动擦除牌类，再次点击退出")}
-                    onClick={() =>
-                      setTool(tool === "erase" ? "select" : "erase")
-                    }
+                    onClick={() => {
+                      setSelection(undefined);
+                      setTool(tool === "erase" ? "select" : "erase");
+                    }}
                   >
                     <svg aria-hidden="true" viewBox="0 0 20 20">
                       <path d="m3 11 8-8 6 6-8 8H7l-4-4zM6 8l6 6m-4 3h9" />
@@ -610,6 +640,7 @@ export function RangeInput({
               blocked={blocked}
               selected={selected}
               onSelect={setSelected}
+              selection={!generating && !focus && tool==="select"?pick:undefined}
               brush={brush}
               preview={stroke}
               onPreview={setStroke}
@@ -664,7 +695,7 @@ export function RangeInput({
                 onCancel={cancelPreview}
               />
             ) : (
-              !focus && (
+              !focus && (selection ? <SelectionEditor selection={{...pick,value:selection}} weights={weights} blocked={blocked} limit={studio?.profile?.capacity} commit={next=>commit(next)} /> :
                 <BrushControls
                   label={label}
                   weights={visible}
@@ -726,36 +757,12 @@ export function RangeInput({
             <details ref={importPanel} className="study-range-import">
               <summary>{setupLabel("导入文本 / 我的范围预设")}</summary>
               <div className={s.importBody}>
-                <div>
-                  <strong>{setupLabel("粘贴范围 · 默认百分比")}</strong>
-                  <textarea
-                    aria-label={seatSetupLabel(label, "导入范围文本")}
-                    placeholder="AA, AKs:37.125, AcAd:100"
-                    value={text}
-                    onChange={(e) => {
-                      setText(e.target.value);
-                      setMessage("");
-                    }}
-                  />
-                  <div className={s.row}>
-                    <button
-                      disabled={!text.trim()}
-                      onClick={() => importText(text, "percent")}
-                      title={setupLabel("粘贴范围 · 百分比")}
-                    >{setupLabel("导入范围文本")}</button>
-                    <button
-                      disabled={!text.trim()}
-                      onClick={() => importText(text, "fraction")}
-                    >{setupLabel("按 0–1 导入（0.1 = 10%）")}</button>
-                    <button
-                      onClick={() => {
-                        setText(rangeText(weights));
-                        setMessage(setupLabel("当前范围已复制到文本框，可全选复制"));
-                      }}
-                    >{setupLabel("复制范围到文本框")}</button>
-                    <WorkbenchGuide topic="ranges" label={setupLabel("范围格式")} />
-                  </div>
-                </div>
+                <RangeExchange ref={exchange} label={seatSetupLabel(label,"导入范围文本")} action={setupLabel("导入范围文本")}
+                  weights={weights} board={cards} constrain={studio?.constrain}
+                  onEdit={()=>setMessage("")}
+                  apply={next=>{setFractionText(undefined);commit(next,setupLabel("范围文本已导入"));}}
+                  extra={<WorkbenchGuide topic="ranges" label={setupLabel("范围格式")} />}
+                />
                 <RangePresetControls
                   weights={weights}
                   onLoad={(next) =>

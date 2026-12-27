@@ -1,0 +1,27 @@
+.copy {
+  border-top: 1px solid var(--archive-rule);
+  margin-block-start: 12px;
+  padding-block: 14px 2px;
+  display: flex;
+  gap: 10px 22px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.copy > div {
+  flex: 1 1 320px;
+}
+.copy > button {
+  flex: none;
+  min-height: 34px;
+  padding-inline: 14px;
+  font-weight: 600;
+  color: var(--study-text);
+  border: 1px solid var(--archive-rule);
+  border-radius: 6px;
+}
+.copy > button:hover:not(:disabled) {
+  border-color: currentColor;
+}
+.copy > div > p.error {
+  color: var(--study-danger, #c33535);
+}

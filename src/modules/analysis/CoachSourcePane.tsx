@@ -1,4 +1,5 @@
-import { useEffect, useEffectEvent, useState } from "react";
+import { readRangeFile } from "./studio-analysis-source";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import { CardText } from "./AgentCards";
 import { previewSource, sourceCapabilities } from "./agent-client";
@@ -34,6 +35,7 @@ export function CoachSourcePane({
     !practice ? (intent.board?.join(" ") ?? "") : "",
   );
   const [file, setFile] = useState<File>();
+  const boardFile=useRef<File | undefined>(undefined);
   const [attempt, retry] = useState(0);
   const [status, setStatus] = useState<
     "pending" | "missing" | "offline" | "invalid" | "changed" | "ready"
@@ -73,9 +75,23 @@ export function CoachSourcePane({
             return;
           }
           if (file.size > 512 * 1024) throw Error("size");
+          const attached=await readRangeFile(await file.text());
+          signal.throwIfAborted();
+          if(attached.board && boardFile.current!==file){
+            const original=attached.board.join(" ");
+            if(intent.receipt&&original!==board) {
+              setStatus("changed");
+              return;
+            }
+            boardFile.current=file;
+            if(original!==board){
+              setBoard(original);
+              return;
+            }
+          }
           source = sourceInput.parse({
             kind: "range",
-            json: await file.text(),
+            json: attached.json,
             board: studyBoard(board),
           });
         }
@@ -144,8 +160,8 @@ export function CoachSourcePane({
               "Review only your decision and its public prefix.",
             )
           : t(
-              "从 Range Studio 导出 JSON 快照，输入待研究的公共牌。",
-              "Choose a Range Studio JSON snapshot and the board to check.",
+              "打开 Range Studio 快照。带牌面快照会填入公共牌，请核对后提问。",
+              "Choose a Range Studio snapshot. Check the supplied board or enter one.",
             )}
       </p>
       {!practice && (
@@ -160,6 +176,7 @@ export function CoachSourcePane({
               readOnly={!!intent.receipt}
               onChange={(e) => {
                 invalidate();
+                boardFile.current=file;
                 setBoard(e.target.value);
               }}
             />

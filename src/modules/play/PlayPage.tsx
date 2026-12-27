@@ -3,6 +3,7 @@ import { practiceUi, practiceStreet } from "../../i18n/practice-messages";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Board } from "../../shared/ui";
+import { takePractice, type PracticeRangeInput } from "../analysis/studio-practice-transfer";
 import { PracticeSetup, opponentLabel } from "./PracticeSetup";
 import { PracticePause, StudySizes } from "./PracticePolicyControls";
 import { PracticeReviewDialog } from "./PracticeReview";
@@ -415,6 +416,20 @@ export function PlayPage() {
     !playback.playing &&
     !blockedLegacy &&
     (!hand || !unfinished(hand));
+  const ticket=location.state?.rangePractice;
+  const consumed=useRef<string | undefined>(undefined);
+  const [rangeInput,setRangeInput]=useState<PracticeRangeInput>();
+  useEffect(()=>{
+    if(loading || typeof ticket!=="string" || consumed.current===ticket)return;
+    consumed.current=ticket;
+    const start=takePractice(ticket);
+    if(start&&canOpen&&!error){
+      setRangeInput(start);
+      setSetup(true);
+    } else if(!error) setNotice(!canOpen?
+      (locale==="en"?"There is an unfinished hand. Return to Range Studio after finishing it.":"有未完成的牌局。完成后请从范围分析重新进入练习。"):
+      (locale==="en"?"The range selection expired. Reopen Range Studio.":"本次范围选择已失效，请从范围分析重新进入练习。"));
+  },[ticket,loading,canOpen,error,locale]);
   const canAct =
     !!hand &&
     unfinished(hand) &&
@@ -445,6 +460,7 @@ export function PlayPage() {
   };
   function openSpot(next: HandView) {
     setReview(undefined);
+    setRangeInput(undefined);
     setSetup(false);
     setTimeline("actions");
     setRaise("");
@@ -1360,7 +1376,7 @@ export function PlayPage() {
         </details>
       </footer>
       {setup && (
-        <PracticeSetup onClose={() => setSetup(false)} onStart={openSpot} />
+        <PracticeSetup initial={rangeInput} onClose={() => {setRangeInput(undefined);setSetup(false);}} onStart={openSpot} />
       )}
       {review && review.route === location.search && (
         <PracticeReviewDialog

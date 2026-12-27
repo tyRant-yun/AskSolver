@@ -252,7 +252,7 @@ dialog.dialog {
   user-select: none;
   container: matrix / inline-size;
 }
-.matrix[data-painting] {
+.matrix[data-painting], .matrix[data-selecting] {
   touch-action: none;
 }
 .editor[aria-label] .dialog[aria-label] .matrix button[data-range-cell] {
@@ -289,11 +289,16 @@ dialog.dialog {
 .matrix button i {
   position: absolute;
   inset: auto 0 0;
-  min-height: 2px;
+  min-height: 0;
   background: var(--fill);
   border-radius: inherit;
   z-index: -1;
   pointer-events: none;
+}
+/* A fixed-height fill grossly overstates a nonzero tail on small cells. */
+.matrix button[data-trace] > span {
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
 }
 .matrix button[data-mixed]::after {
   content: "";
@@ -351,6 +356,15 @@ dialog.dialog {
   outline: 2px solid var(--ink) !important;
   outline-offset: -2px !important;
   color: var(--ink) !important;
+}
+.editor[aria-label] .dialog[aria-label] .matrix[data-selecting] button[data-range-cell] {cursor:crosshair;}
+.editor[aria-label] .dialog[aria-label] .matrix[data-selecting] button[data-range-cell][data-marked] {
+  outline:2px solid var(--ink) !important;
+  box-shadow:inset 0 0 0 3px var(--panel) !important;
+}
+.editor[aria-label] .dialog[aria-label] .matrix[data-selecting] button[data-range-cell]:focus-visible {
+  outline:3px dashed var(--accent)!important;
+  outline-offset:-3px!important;
 }
 .editor[aria-label] .dialog[aria-label] .matrix button[data-range-cell]:hover {
   outline: 2px solid var(--accent) !important;

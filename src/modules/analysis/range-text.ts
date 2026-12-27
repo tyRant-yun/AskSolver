@@ -11,8 +11,21 @@ export function parseRange(
   text: string,
   unit: "percent" | "fraction" = "percent",
 ): Record<string, number> {
+  return readWeights(text, unit, false);
+}
+
+// Early study favorites recorded exact binary products plus sparse
+// corrections. Only their identity check should use that earlier codec.
+export function readProductWeights(text: string) {
+  return readWeights(text, "percent", true);
+}
+
+function readWeights(
+  text: string,
+  unit: "percent" | "fraction",
+  prior: boolean,
+) {
   const maximum = unit === "fraction" ? 1 : 100;
-  const scale = 10000 / maximum;
   const result: Record<string, number> = {};
   for (const entry of text
     .trim()
@@ -23,12 +36,20 @@ export function parseRange(
     const [token, raw = String(maximum)] = parts;
     if (parts.length > 2 || !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(raw))
       throw Error(`范围格式不正确：${entry}`);
-    const value = Number(raw);
+    const value = prior
+      ? Number(raw) * 100
+      : Number(raw + (maximum === 1 ? "e4" : "e2"));
     const concrete = canonical.get(token);
     const combos = concrete
       ? [concrete]
       : handClasses.find((v) => v.label === token)?.combos;
-    if (!combos || value < 0 || value > maximum || !Number.isFinite(value)) {
+    if (
+      !combos ||
+      !Number.isFinite(value) ||
+      value > 10000 ||
+      (value === 0 && /[1-9]/.test(raw)) ||
+      (value === 10000 && /[1-9]/.test(raw.split(".")[1] ?? ""))
+    ) {
       const examples =
         unit === "fraction"
           ? "AA、AKs:0.1、AcAd:1"
@@ -37,23 +58,51 @@ export function parseRange(
     }
     for (const combo of combos) {
       if (Object.hasOwn(result, combo)) throw Error(`范围组合重复：${combo}`);
-      result[combo] = value * scale;
+      result[combo] = value;
     }
   }
   return result;
 }
-// The manual range grammar intentionally accepts decimal percentages only.
-// Serialize tiny mixed weights in that grammar, not JS exponent notation.
-function percentText(weight: number) {
-  const [mantissa, exponent] = String(weight / 100).split("e-");
-  return exponent
-    ? "0." + "0".repeat(Number(exponent) - 1) + mantissa.replace(".", "")
-    : mantissa;
+// Shift the decimal point before converting to binary. A second FP multiply
+// can change even 37.125%, which would invalidate exact fixed-input matches.
+export function fractionWeight(fraction: number) {
+  if (!Number.isFinite(fraction) || fraction < 0 || fraction > 1)
+    throw Error("非法范围权重");
+  const [mantissa, exponent = "0"] = String(fraction).split("e");
+  return Number(mantissa + "e" + (Number(exponent) + 4));
 }
-export function rangeText(weights: Record<string, number>): string {
+
+export function percentageWeight(percent: number) {
+  if (!Number.isFinite(percent) || percent < 0 || percent > 100)
+    throw Error("非法范围权重");
+  const [mantissa, exponent = "0"] = String(percent).split("e");
+  return Number(mantissa + "e" + (Number(exponent) + 2));
+}
+
+export function weightText(
+  weight: number,
+  unit: "fraction" | "percent" = "percent",
+) {
+  if (!Number.isFinite(weight) || weight < 0 || weight > 10000)
+    throw Error("非法范围权重");
+  if (weight === 0) return "0";
+  const [mantissa, exponent = "0"] = String(weight).split("e");
+  const [whole, fractional = ""] = mantissa.split(".");
+  const digits = whole + fractional;
+  const point = whole.length + Number(exponent) - (unit === "fraction" ? 4 : 2);
+  const before = point <= 0 ? "0" : digits.slice(0, point);
+  const after = (
+    "0".repeat(Math.max(0, -point)) + digits.slice(Math.max(0, point))
+  ).replace(/0+$/, "");
+  return before.replace(/^0+(?=\d)/, "") + (after ? "." + after : "");
+}
+export function rangeText(
+  weights: Record<string, number>,
+  unit: "fraction" | "percent" = "percent",
+): string {
   return Object.entries(weights)
     .filter(([, w]) => w > 0)
-    .map(([c, w]) => `${c}:${percentText(w)}`)
+    .map(([c, w]) => `${c}:${weightText(w, unit)}`)
     .join("\n");
 }
 export function validateRangeWeights(weights: Record<string, number>) {

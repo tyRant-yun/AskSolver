@@ -18,6 +18,7 @@ import type {
   OfflineTurnView,
 } from "../../../contracts/solver/offline-turn-source";
 import { ArchiveSource } from "./archive-source";
+import { ArchiveRangeTransfer } from "./ArchiveRangeTransfer";
 import s from "./RealAnalysisPage.module.css";
 import { useArchiveQuery } from "./archive-query";
 import {
@@ -508,6 +509,10 @@ export function OfflineTurnWorkbenchSource({
             setRefresh((n) => n + 1);
           }}
         >
+          {!presentation && !localResult && !state.loading && !state.error &&
+            view?.nonterminalEv === "ARCHIVED" && view.kind === "decision" && (
+              <ArchiveRangeTransfer view={view} profile={profile} />
+            )}
           {details && <p>{details}</p>}
           {localNode &&
             localEntryMass !== undefined &&

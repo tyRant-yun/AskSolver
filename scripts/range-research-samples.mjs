@@ -9,6 +9,7 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 
+const expanded = process.argv[4] === "--additional-hu";
 const base = process.argv[2],
   output = process.argv[3];
 assert(base && output, "expected input directory, output observations");
@@ -66,6 +67,7 @@ function add(meta, parent, choices, acts) {
     raise,
     extra: mass(remaining),
     jam: mass(jam),
+    ...(expanded && { jamByHand: jam, otherByHand: remaining }),
   });
 }
 
@@ -225,13 +227,20 @@ const manifest = JSON.parse(
   ),
 );
 for (const s of manifest.shards) {
-  if (s.ante_bb !== 0 || ![20, 40, 60, 100, 150, 200].includes(s.stack_bb))
+  if (expanded) {
+    if (s.ante_bb !== 0 && ![40, 100, 175].includes(s.stack_bb)) continue;
+  } else if (
+    s.ante_bb !== 0 ||
+    ![20, 40, 60, 100, 150, 200].includes(s.stack_bb)
+  )
     continue;
   const { config, infosets } = JSON.parse(checked(s.filename, s.sha256, true));
   assert.equal(config.stack_bb, s.stack_bb);
+  assert.equal(config.ante_bb, s.ante_bb);
   const stack = s.stack_bb,
     common = {
       source: "ashen",
+      ...(expanded && { ante: s.ante_bb }),
       table: "hu",
       stack,
       opener: "SB",
@@ -251,8 +260,13 @@ for (const s of manifest.shards) {
               : "other",
     );
   const prob = (node) => labels.map((l) => node.strategy[l]);
-  for (const open of config.preflop_open_sizes_bb) {
-    const label = "open_to_" + open * 100;
+  // The pinned engine posts both antes into the player's contribution.
+  // Decode the action actually offered; do not use the nominal menu (the
+  // engine changes it on some ante shards). Convert to raise-to ex ante.
+  for (const label of root.actions.filter((a) => a.startsWith("open_to_"))) {
+    const opening = Number(label.slice(8));
+    const open = opening / 100 - s.ante_bb;
+    if (open < 2 || opening >= stack * 100) continue;
     assert(root.actions.includes(label));
     add(
       { ...common, stage: 0, open },
@@ -260,21 +274,25 @@ for (const s of manifest.shards) {
       prob(root),
       actionKinds(root, label),
     );
-    const node = infosets["||p|b" + open * 100];
+    const node = infosets["||p|b" + opening];
     for (const size of node.actions.filter((a) => a.startsWith("raise_to_"))) {
-      const three = +size.slice(9) / 100;
+      const third = Number(size.slice(9));
+      const three = third / 100 - s.ante_bb;
+      if (three < 2 * open - 1 || third >= stack * 100) continue;
       add(
         { ...common, stage: 1, open, three },
         full,
         prob(node),
         actionKinds(node, size),
       );
-      const facing = infosets["||p|b" + open * 100 + "r" + three * 100];
+      const facing = infosets["||p|b" + opening + "r" + third];
       const parent = prob(root).map((v) => v[root.actions.indexOf(label)]);
       for (const next of facing.actions.filter((a) =>
         a.startsWith("raise_to_"),
       )) {
-        const four = +next.slice(9) / 100;
+        const fourth = Number(next.slice(9));
+        const four = fourth / 100 - s.ante_bb;
+        if (four < 2 * three - open || fourth >= stack * 100) continue;
         add(
           { ...common, stage: 2, open, three, four },
           parent,
