@@ -1,10 +1,10 @@
 # Windows 桌面更新与回退
 
-v0.4.0 候选使用独立 DesktopV1 通道。单个自解压 EXE 已含 CEF，重开入口为 `%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`。本地研究保存在同目录的 `data` 中。 参见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。
+[v0.4.0](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0) 是独立 DesktopV1 通道的首版，序号 1。没有同通道前驱或跨通道增量包。请手动安装，保留旧工作区。单个自解压 EXE 已含 CEF，重开入口为 `%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`。本地研究保存在同目录的 `data` 中。 参见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。
 
-## v0.3.9 新工作区
+## 历史通道记录（v0.3.9 已撤回）
 
-本版从 [Policy v1 首发](../desktop/policy-first-release.md) 开始，序号 1。请从 [正式发布页](https://github.com/tyRant-yun/AskSolver/releases) 下载标准或离线 EXE。两者均使用 WebView2。工作台、研究授权、更新与偏好按新通道隔离，数据根目录为 %LOCALAPPDATA%\AskSolver\PolicyV1。旧目录保留，应用不自动导入。
+本版从 [Policy v1 首发](../desktop/policy-first-release.md) 开始，序号 1。当时提供标准和离线 EXE，均已撤回。两者均使用 WebView2。工作台、研究授权、更新与偏好按新通道隔离，数据根目录为 %LOCALAPPDATA%\AskSolver\PolicyV1。旧目录保留，应用不自动导入。
 
 首发分发两个 EXE、完整更新 ZIP、更新票据、安装包签名摘要、研究技能和 SHA256.txt。没有同通道前驱，本版不生成增量或前驱升级回执。本次首发免除交互验收，不声称安装和升级验证已完成。后文 cpu-s3/1、Riverline-win-x64 和 RLP 的说明用于追溯历史版本，后续 Policy v1 更新使用新通道标识和附件名。
 

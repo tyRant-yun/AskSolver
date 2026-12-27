@@ -1,21 +1,17 @@
 {
-  "withdrawn": true,
+  "withdrawn": false,
   "release": {
-    "tag": "v0.3.9",
-    "label": "v0.3.9",
-    "skill": "asksolver-research-0.3.9.zip",
-    "date": "2026-12-26",
-    "source": "d43a599",
+    "tag": "v0.4.0",
+    "file": "AskSolver-0.4.0-win-x64.exe",
+    "skill": "asksolver-research-0.4.0.zip",
+    "bytes": 282656755,
+    "sha256": "ff3df7ec40b3d14e0372dbf66cd9418738e14b71846d6058c3df5eae89a34056",
+    "label": "v0.4.0",
+    "source": "3384744acad0aed0f4324e5c611cc60e6574b622",
+    "date": "2026-12-27",
     "platform": "Windows 11 x64",
-    "file": "AskSolver-0.3.9-win-x64.exe",
-    "bytes": 69310976,
-    "sha256": "ea11ad76b13a13e443f882fc2391a680b390f62a4bb593fb9c1e0b50caea9a03",
-    "offline": {
-      "file": "AskSolver-0.3.9-win-x64-offline.exe",
-      "bytes": 363977728,
-      "sha256": "8a54d9676fe330daa3d60fd09ed9613c2bb95c24ad83824acba8b16cb7ffdf1e"
-    },
+    "signed": false,
     "manualInstall": true,
-    "signed": false
+    "skillSha256": "68be18a6bfe2b72dd5906c466c033b8dd920e1eefbf0e4e6aaef882c0a72e708"
   }
 }

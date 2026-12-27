@@ -10,13 +10,27 @@ DesktopV1 首发只有一个独立 EXE，另有完整更新 ZIP、两份更新�
 
 ## Windows x64
 
-**v0.3.9 已撤回，Windows 版暂停分发。** 请停止下载和安装，也不要让 Agent 代装。
+**[v0.4.0 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0)**，公开日期 2026-12-27 UTC，源码提交 [3384744acad0aed0f4324e5c611cc60e6574b622](https://github.com/tyRant-yun/AskSolver/commit/3384744acad0aed0f4324e5c611cc60e6574b622)。
 
-v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败。仅凭这个错误无法判断显存是否不足，也不能认定所有存档都已损坏。
+| 公开附件 | 用途 |
+|---|---|
+| [AskSolver-0.4.0-win-x64.exe](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe) | 独立安装包，282656755 字节，SHA-256 `ff3df7ec40b3d14e0372dbf66cd9418738e14b71846d6058c3df5eae89a34056` |
+| [asksolver-research-0.4.0.zip](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip) | 选装研究 Skill，SHA-256 `68be18a6bfe2b72dd5906c466c033b8dd920e1eefbf0e4e6aaef882c0a72e708` |
+| AskSolver-desktop-win-x64.zip | 完整更新包 |
+| AskSolver-desktop-win-x64.ticket | 更新包票据 |
+| AskSolver-desktop-win-x64.installers.ticket | 安装包票据 |
+| [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt) | 上述五个附件的摘要 |
 
-已安装的用户请保留原安装目录、研究文件和 `%LOCALAPPDATA%\AskSolver\PolicyV1` 工作区。请勿删除、迁移或用旧版本覆盖。请等待经过验证的正式版本。
 
-[工作区保护说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/)
+EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。
+
+请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。
+
+[安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md)
+
+### v0.3.9 已撤回
+
+v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败。仅凭这个错误无法判断显存是否不足，也不能认定所有存档都已损坏。请保留原安装目录、研究文件和工作区。不要删除、迁移或用旧版本覆盖 PolicyV1。
 
 撤回仅将 GitHub Release 498331638 设回草稿，保留标签、正文与附件。GitHub 的 latest 可能指向更早版本，不能作为覆盖安装建议。[历史分发记录](https://github.com/tyRant-yun/AskSolver/blob/15e2a5fee4f729b76d3e697fb017ca68788338e3/docs/site-release.md)只供追溯。
 
@@ -33,7 +47,7 @@ v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败
 
 历史包是 Windows x64 未签名 CPU 预览版。表中数值来自 GitHub 资产元数据及原始 SHA256.txt；下载后仍应计算本地文件哈希。Preview 2、3 完整保留原标签指向的网站快照、ZIP 和校验文件。原站的 [19 个公开提交](https://github.com/tyRant-yun/AskSolver/tree/42e7524b4518519fe4528b63f04b2eb46071e9de) 已并入本仓历史。旧网址仅作兼容，构建、安装和更新均无需旧仓。不要把它们重打在当前产品提交上，也不要使用仅适用于正式版的 latest 链接。
 
-Preview 2 and 3 retain their original website tags. For historical research, verify the ZIP against the SHA256.txt attached to that exact tag. Windows downloads are paused. [Keep your existing workspace](https://tyrant-yun.github.io/AskSolver/en/windows/).
+Preview 2 and 3 retain their original website tags. For historical research, verify the ZIP against the SHA256.txt attached to that exact tag. [Install DesktopV1 and keep your existing workspace](https://tyrant-yun.github.io/AskSolver/en/windows/).
 
 ## 静态站点维护与发布
 

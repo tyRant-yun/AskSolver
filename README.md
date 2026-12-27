@@ -7,9 +7,9 @@
 
 以本地 Solver 为计算基础、以 AI 为研究入口的德州扑克工作台。按自己的范围与行动树求解，读懂每手牌的策略，并把对手偏差变成可复查的实验。
 
-> **v0.3.9 已撤回，Windows 版暂停分发。** 请停止下载和安装，也不要让 Agent 代装。
+> **[v0.4.0 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0)** · 2026-12-27 UTC · [独立安装包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe) · [研究 Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt)
 
-[如何保留工作区](#windows-工作区) · [官网](https://tyrant-yun.github.io/AskSolver/) · [第一次求解](https://tyrant-yun.github.io/AskSolver/quick-start/) · [接入 AI](#接入-ai) · [English](README.en.md)
+[安装与工作区](#windows-工作区) · [官网](https://tyrant-yun.github.io/AskSolver/) · [第一次求解](https://tyrant-yun.github.io/AskSolver/quick-start/) · [接入 AI](#接入-ai) · [English](README.en.md)
 
 Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与练习
 
@@ -23,10 +23,11 @@ Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与�
 
 | 研究问题 | AskSolver 的能力 |
 | :--- | :--- |
-| 我想研究自己的范围和尺度 | 范围编辑器、组合权重、单挑翻后建树、下注与加注配置、资源预检、本地存档 |
+| 我想研究自己的范围和尺度 | 在 Range Studio 编辑双方范围，按百分比或 0–1 权重导入。建树时区分加注到 2.5 倍和跟注后底池百分比 |
 | 这手牌为什么过牌或下注？ | 策略矩阵、实体组合、行动频率、权益与 EV、阻挡效应、策略分组 |
 | 换一张公共牌或行动，会怎样？ | 行动线、发牌分支和公共牌报告；按实际存档覆盖进行查询 |
-| 对手有偏差，如何调整？ | 可重建河牌节点的 Node Lock、预检与重解、原解与派生解对照 |
+| 对手有偏差，如何调整？ | 从精确策略档选择翻牌、转牌或河牌节点，指定对手哪些组合少诈唬，再对比调整前后的最佳回应 |
+| 刚才那手练习牌打得如何？ | 完局后选中自己的决定，核对所关联研究的策略与可用的行动 EV，再交给教练复盘 |
 | 能不能让 Agent 帮我研究？ | 内置 API 模型或外部 Skill、CLI / MCP，共用本地研究服务与权限 |
 
 **研究不是让 AI 猜一个 GTO 答案。** 我们希望用户能够提出问题、从真实 Solver 结果获得证据，再决定是否需要改变条件重新求解。数值由具体档案、节点、组合和单位限定；AI 解读可能出错，仍需核对计算结果。
@@ -65,11 +66,32 @@ Windows 11 x64 · CPU 本地求解 · NVIDIA GPU Beta · 仅供离桌研究与�
 
 ## Windows 工作区
 
-v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败。仅凭这个错误无法判断显存是否不足，也不能认定所有存档都已损坏。
+**[v0.4.0 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0)** · 2026-12-27 UTC
 
-已安装的用户请保留原安装目录、研究文件和 `%LOCALAPPDATA%\AskSolver\PolicyV1` 工作区。请勿删除、迁移或用旧版本覆盖。请等待经过验证的正式版本。
+Windows 11 x64 使用一个独立 EXE，内含 CEF，无需另装 WebView2、浏览器或 CPython。
 
-[Windows 撤回说明](https://tyrant-yun.github.io/AskSolver/windows/) · [已知问题](https://tyrant-yun.github.io/AskSolver/known-issues/)
+[独立安装包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe) · [研究 Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt)
+
+使用前，在下载目录用 PowerShell 计算所选文件的 SHA-256，与本版清单的同名条目比对。Skill 仅供需要 Agent 接入的用户选装。
+
+```powershell
+Get-FileHash -Algorithm SHA256 .\AskSolver-0.4.0-win-x64.exe
+Get-FileHash -Algorithm SHA256 .\asksolver-research-0.4.0.zip
+```
+
+EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。
+
+请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。
+
+运行校验过的安装包。以后从下方路径打开工作台，研究保存在同目录的 data 文件夹。
+
+`%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`
+
+[安装与校验](https://tyrant-yun.github.io/AskSolver/windows/) · [让 Agent 安装](https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md)
+
+> 请按 https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md 在这台 Windows 电脑安装并启动 AskSolver 和当前 Agent 的研究技能，校验文件，等我亲自开启只读权限后检查连接。
+
+**[v0.3.9 已撤回](https://tyrant-yun.github.io/AskSolver/known-issues/)**  v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败。仅凭这个错误无法判断显存是否不足，也不能认定所有存档都已损坏。 请保留原安装目录、研究文件和工作区。不要删除、迁移或用旧版本覆盖 PolicyV1。
 
 ## 接入 AI
 
@@ -88,7 +110,7 @@ v0.3.9 使用统一策略存档时，GPU 求解可能在测量显存前就失败
 | GPU Beta | 兼容 NVIDIA CUDA/NVML 的受支持翻牌起点，双人、无抽水、等有效后手；默认 FP32，资源不足时停止 |
 | Node Lock | 河牌及符合条件的[有预算限制的翻牌/转牌 CPU 窗口](docs/examples/postflop-window-lock.md)：参考策略与后续街必须完整可核验，不是 GPU 整树重训。 |
 | 研究档案 | 策略和报告取决于已求解节点、编码、到达范围与存储模式；未覆盖数据不补零 |
-| 分发状态 | v0.3.9 已撤回。源码版本和本机运行版本请分别核对。 |
+| 分发状态 | [v0.4.0](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0) 使用独立 DesktopV1 工作区。请另外核对实际运行版本。 |
 
 **版本不要混用。** 公共发行、内核固定版本、主线源码和本机运行的 worker 是独立身份。[当前能力与版本证据](docs/current-status.md) · [CPU/GPU 性能及存档实测](https://tyrant-yun.github.io/AskSolver/performance/)
 
