@@ -1,148 +1,234 @@
-import { readFileSync } from "node:fs";
 import { brandAsset, shareAsset } from "./brand.mjs";
-import { release as r, agentSetup, agentGuide, desktopCopy, base, repo, showcase } from "./content.mjs";
+import {
+  release as r,
+  agentSetup,
+  desktopCopy,
+  base,
+  repo,
+} from "./content.mjs";
 import { withdrawn, withdrawal } from "./withdrawal.mjs";
-
-const capture = JSON.parse(readFileSync(new URL("../../site/media/workbench-evidence.json", import.meta.url), "utf8"));
+import { liveExample } from "./hero.mjs";
+import { sample, catalog } from "./check-samples.mjs";
+import {
+  metadata,
+  brand,
+  locale,
+  edition,
+  assetPath,
+  download,
+  iconWin,
+  play,
+  arrow,
+} from "./shell.mjs";
+import { cardHtml, fmt, pct } from "../../site/strategy.js";
 const notes = repo + "/releases/tag/" + r.tag;
-const dir = repo + "/releases/download/" + r.tag + "/";
-const download = dir + r.file;
-const docs = repo + "/blob/main/";
-const pct = n => (n*100).toFixed(1) + "%";
-const bb = n => n.toFixed(3);
-const arrow = '<span aria-hidden="true">→</span>';
-const arrowOut = '<span aria-hidden="true">↗</span>';
-const iconWin = '<svg width="19" height="19" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M2 4l9-1.3v8.6H2zm10-1.5L22 1v10.3H12zM2 12.5h9v8.8L2 20zm10 0h10V23l-10-1.5z"/></svg>';
-const card = c => '<span class="'+c[1]+'">'+c[0]+({h:"♥",s:"♠",d:"♦",c:"♣"})[c[1]]+'</span>';
-const link = (url, text, mark=arrow) => '<a class="home-link" href="'+url+'">'+text+' '+mark+'</a>';
+const names = ["bb77", "river-lock"];
+const [flop, river] = names.map((id) =>
+  sample(id + "-root.json", catalog.cases[id].paths.root.sha256),
+);
+const chapters = [
+  [0, "翻牌与范围", "Flop and ranges"],
+  [8.5, "组合矩阵", "Combo matrix"],
+  [16, "权益曲线", "Equity curves"],
+  [22.8, "49 张转牌", "49 turns"],
+  [28.1, "EV 构成", "EV breakdown"],
+  [33.5, "助手草稿", "Coach draft"],
+  [36.8, "存档练习", "Practice"],
+];
+const more = (href, label) =>
+  `<a class="text-link" href="${href}">${label} <span aria-hidden="true">→</span></a>`;
+function movie(en, t, media) {
+  const title = t(
+    "从一手牌，看懂整个范围",
+    "See the whole range, one hand at a time",
+  );
+  return `<section id="film" class="wrap film-block" aria-labelledby="film-title">
+  <div class="film-description"><p class="kicker">${t("产品短片", "Product film")}　/　00:48</p>
+  <h2 id="film-title">${title}</h2>
+  <p>${t("从对七出发，跟着行动线看权益、转牌报告与摊牌贡献，再把练习中的决定送回研究台。", "Start with pocket sevens. Follow equity, turn cards and showdown contributions, then bring a practice decision back to the workbench.")}</p>
+  <p class="caption">${t("0.4.0 实机 · 普通话 · 中英字幕", "Recorded on 0.4.0 · Mandarin · EN / 中文 captions")}</p>
+  <details><summary>${t("影片与在线案例的区别", "How the film differs from this study")}</summary>
+  <p>${t("同一翻牌和尺度。影片用了部分权重范围，BB 的 77 权重为 25%。在线案例中列出的牌类均为满权重。报告路径为 5.63 bb 后跟注，练习里的 16.88 bb 是另一处决定。", "The board and bet sizes match. The film weights BB’s sevens at 25%. The sandbox uses full weights. The report follows a 5.63 bb bet and a call. Practice shows a different 16.88 bb decision.")}</p>
+  <p>${t("影片里的转牌报告和 EV 构成读取了 0.3.8 生成的补充数值档。研究助手只展示提问草稿。", "The film reads turn and EV reports from an additional 0.3.8 value archive. The coach scene shows a draft question only.")}</p></details>
+  ${more("sandbox/?case=bb77", t("研究同一翻牌", "Explore this flop"))}</div>
+  <div class="cinema">
+  <div class="screen"><a class="poster" id="play-film" href="${media}ranges.mp4" aria-label="${t("播放 48 秒宣传片", "Play the 48-second film")}"><img src="${media}ranges.jpg" width="1920" height="1080" alt="${t("两席范围的权益曲线", "Equity curves for both players")}" loading="lazy">
+  <span>${play} ${t("播放短片", "Play film")}</span></a>
+  <video id="film-player" controls playsinline preload="none" hidden aria-label="${title}">
+  <track kind="captions" src="${media}ranges-en.vtt" srclang="en" label="English"${en ? " default" : ""}>
+  <track kind="captions" src="${media}ranges-zh.vtt" srclang="zh" label="中文"></video></div>
+  <div class="chapters" role="group" aria-label="${t("章节", "Chapters")}">${chapters.map(([at, zh, us]) => `<button data-time="${at}"><small>0:${String(Math.floor(at)).padStart(2, "0")}</small> ${t(zh, us)}</button>`).join("")}</div>
+  <p id="play-issue" role="status" hidden>${t("此浏览器未能播放。", "Playback unavailable.")} <a href="${media}ranges.mp4">${t("打开原片", "Open MP4")}</a> · <a href="${media}ranges-${en ? "en" : "zh"}.vtt">${t("阅读字幕", "Read captions")}</a></p></div>
+ </section>`;
+}
+function intro(t) {
+  const v = flop.original.rows[0].find((x) => x[0] === "7s7h");
+  return `<section id="features" class="wrap studies" aria-labelledby="study-title">
+ <p class="kicker">${edition(t)}　/　${t("互动研究", "Interactive studies")}</p>
+ <h2 id="study-title">${t("换一个条件，策略怎么变？", "Change one thing. What moves?")}</h2>
+ <p>${t("直接读两份本机 CPU 预计算结果。网页不上传牌谱，不运行求解，也不需要 API。", "Explore two precomputed CPU studies. No hand upload, browser solve or API key.")}</p>
+ <div class="chapter-row"><div class="chapter-copy"><span class="index-no">01</span><div>
+ <h3>${t("下得少，就差很多吗？", "Does a rare bet cost more?")}</h3>
+ <p>${t("7♠7♥ 很少下 16.88 bb。固定后续策略，两种下注的期望值却只差约 ", "With 7♠7♥, the 16.88 bb bet is rare. Hold the continuation fixed and the bets differ by about ")}<b>${fmt(v[6][1] - v[6][2], 5)} bb</b>${t("。换成 7♠7♦ 再比较。", ". Now try 7♠7♦.")}</p>
+ ${more("sandbox/?case=bb77&amp;combo=7s7h&amp;compare=7s7d", t("并排比较两个组合", "Compare two combos"))}
+ </div></div>
+ <div class="next-cards"><b>${t("下注 5.63 bb → 跟注 → 转牌", "Bet 5.63 bb → Call → Turn")}</b>
+ <div class="turn-rows">${["2c", "Kc"]
+   .map((c) => {
+     const key = "turn-" + c.toLowerCase(),
+       ref = catalog.cases.bb77.paths[key],
+       x = sample("bb77-" + key + ".json", ref.sha256).original.frequencies[1];
+     return `<a href="sandbox/?case=bb77&amp;node=${key}">${cardHtml(c)}<span class="mini-meter"><i style="width:${x * 100}%"></i></span><b>${pct(x)}</b> ↗</a>`;
+   })
+   .join("")}</div>
+ <small>${t("转牌 BB 全范围下注频率", "BB range bet frequency on the turn")}</small> ${more("sandbox/?case=bb77&amp;node=to-turn", t("全部 49 张", "All 49 turns"))}
+ </div></div>
+ <div class="chapter-row" id="case"><div class="chapter-copy"><span class="index-no">02</span><div>
+ <h3>${t("对手多弃牌，我怎么调？", "What if IP overfolds?")}</h3>
+ <p>${t("在另一手 20 bb 的河牌局，IP 面对 15 bb 时，用原解权重把弃牌率提高 10 个百分点。重算后，先行动方会拿哪些新组合下注？", "In a separate 20 bb river study, add ten percentage points to IP’s fold rate facing 15 bb, using the original weights. Which hands does OOP start betting?")}</p>
+ ${more("sandbox/?case=river-lock", t("对比原解与锁定结果", "Compare both solutions"))}
+ </div></div>
+ <div class="comparison-tease"><div>${river.board.map(cardHtml).join("")}</div>
+ <p>${pct(river.original.frequencies[1], 2)} <span>→</span> ${pct(river.locked.frequencies[1], 2)}</p>
+ <small>${t("OOP 首注频率 · 此假设仅适用该树与范围", "OOP opening bet frequency · specific to this tree and these ranges")}</small></div></div></section>`;
+}
 
+function install(t) {
+  const copy = desktopCopy(t),
+    notice = withdrawal(t);
+  if (withdrawn)
+    return `<section class="wrap get-desktop" id="download"><h2>${notice.status}</h2><p>${notice.problem} ${notice.safety} ${notice.stop}</p><a href="known-issues/">${t("恢复说明", "Recovery guidance")} →</a></section>`;
+  return `<section class="wrap get-desktop" id="download">
+ <p class="kicker">${r.platform}　/　${r.label}　/　${r.date}</p>
+ <div class="install-line"><h2>${t("在自己的电脑上求解", "Solve on your computer")}</h2><a class="home-primary" href="${download}">${iconWin} ${t("下载 EXE", "Download EXE")} · ${fmt(r.bytes / 1e6)} MB</a></div>
+ <p>${copy.runtime}</p><p>${copy.workspace}</p>
+ <p class="install-links">${more("windows/", t("安装与校验", "Install and verify"))}${more(notes, t("更新说明", "Release notes"))}${more(assetPath + "SHA256.txt", "SHA256.txt")}</p>
+ <details><summary>${t("校验 Windows 安装包与 Skill · EXE 未签名", "Verify the installer and skill · Unsigned EXE")}</summary>
+ <p>${copy.publisher}</p><code>Get-FileHash .\\${r.file} -Algorithm SHA256<br>${r.sha256}</code><code>Get-FileHash .\\${r.skill} -Algorithm SHA256<br>${r.skillSha256}</code></details>
+ <details><summary>${t("保存、重开与硬件支持", "Saving, reopening and hardware")}</summary>
+ <p>${copy.reopen}</p><code>${copy.executable}</code><p>${copy.boundary}</p>
+ <p>${t("v0.3.9 已撤回。请妥善保留原安装和研究文件。", "v0.3.9 was withdrawn. Keep your previous installation and studies intact.")} ${more("known-issues/", t("已知问题", "Known issues"))}</p></details></section>`;
+}
 export function renderHome(en) {
- const root=en?"../":"", media=root+"media/", loc=base+(en?"en/":""), lang=en?"en":"zh-Hans";
- const t=(zh,english)=>en?english:zh;
- const title=t("AskSolver｜免费开源德州扑克 GTO 求解器与 AI 研究工作台","AskSolver | Free open-source Texas Hold’em GTO solver and AI research workbench");
- const desc=t("免费开源的本地德州扑克翻后 GTO 求解器。自定义范围与行动树，查看策略、权益、EV 和公共牌报告；用三街 Node Lock 研究对手偏差，结合 AI 复盘练习牌局。","Free, open-source Texas Hold’em postflop GTO solver and AI research workbench. Build ranges and betting trees, explore strategy, equity and EV, compare node locks across all three streets, and connect your agent through CLI or MCP.");
- const alt=t("AskSolver 当前源码工作台：真实河牌归档、策略矩阵、具体组合和右侧证据回放。","AskSolver current-source workbench: real archived river study, strategy matrix, exact combo and evidence replay.");
- const brand='<a class="brand" href="#top" aria-label="AskSolver"><img src="'+media+brandAsset+'" alt="" width="40" height="40">AskSolver</a>';
- const nav=[["overview",t("产品","Product")],["features",t("能力","Capabilities")],["case",t("实验","Experiment")],["guide",t("接入 AI","Connect AI")]];
- const copy=desktopCopy(t);
- const status=r.platform+" · "+r.label+" · "+(r.signed?t("EXE 已签名","Signed EXE"):t("EXE 未签名","Unsigned EXE"));
- const notice=withdrawal(t);
- const scene=capture.board.map(card).join("");
- const combo=capture.combo.match(/../g).map(card).join("");
- return `<!doctype html>
-<html lang="${lang}">
-<head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${title}</title><meta name="description" content="${desc}">
-<meta name="robots" content="max-image-preview:large">
-<link rel="canonical" href="${loc}">
-<link rel="alternate" hreflang="zh-Hans" href="${base}">
-<link rel="alternate" hreflang="en" href="${base}en/">
-<link rel="alternate" hreflang="x-default" href="${base}">
-<meta property="og:type" content="website"><meta property="og:site_name" content="AskSolver">
-<meta property="og:title" content="${title}"><meta property="og:description" content="${desc}"><meta property="og:url" content="${loc}">
-<meta property="og:locale" content="${t("zh_CN","en_US")}"><meta property="og:locale:alternate" content="${t("en_US","zh_CN")}">
-<meta property="og:image" content="${base}media/${shareAsset(en)}"><meta property="og:image:width" content="1200"><meta property="og:image:height" content="630"><meta property="og:image:alt" content="${alt}">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="${title}"><meta name="twitter:description" content="${desc}"><meta name="twitter:image" content="${base}media/${shareAsset(en)}"><meta name="twitter:image:alt" content="${alt}">
-<link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver documentation"><meta name="theme-color" content="#fbf9f2">
-<link rel="icon" href="${media}${brandAsset}" type="image/svg+xml">
-<link rel="stylesheet" href="${root}site.css"><link rel="stylesheet" href="${root}home.css">
-<script defer src="${root}site.js"></script>${withdrawn ? "" : `<script defer src="${root}install.js"></script>`}
-<script type="application/ld+json">${JSON.stringify({"@context":"https://schema.org","@type":"SoftwareApplication",name:"AskSolver",url:loc,description:desc,operatingSystem:r.platform,applicationCategory:"EducationalApplication",sameAs:repo,image:base+"media/"+shareAsset(en),applicationSubCategory:"Postflop poker solver",isAccessibleForFree:true,...(withdrawn ? {} : {softwareVersion:r.tag,downloadUrl:download,fileSize:r.bytes+" bytes",releaseNotes:notes,offers:{"@type":"Offer",price:0,priceCurrency:"USD",url:download}})})}</script>
+  const t = (zh, us) => (en ? us : zh),
+    lang = t("zh-Hans", "en"),
+    root = en ? "../" : "",
+    media = root + "media/",
+    loc = base + (en ? "en/" : "");
+  const title = t(
+    "AskSolver｜开源德州扑克翻后求解器与策略研究台",
+    "AskSolver | Open-source postflop poker solver",
+  );
+  const desc = t(
+    "下载本地德州扑克 GTO 求解器，或在线比较同一手牌的组合、下注频率和行动 EV，沿转牌报告与节点锁定查看策略变化。",
+    "Download the free desktop poker solver or explore two solved hands online. Compare suit combinations, action EV, turn cards and node locks.",
+  );
+  const nav = [
+    ["features", t("案例", "Studies")],
+    ["film", t("宣传片", "Film")],
+    ["guide", t("AI 接入", "AI tools")],
+    ["download", t("安装", "Install")],
+  ];
+  const schema = {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    name: "AskSolver",
+    url: loc,
+    description: desc,
+    operatingSystem: r.platform,
+    applicationCategory: "EducationalApplication",
+    sameAs: repo,
+    image: base + "media/" + shareAsset(en),
+    applicationSubCategory: "Postflop poker solver",
+    isAccessibleForFree: true,
+    ...(withdrawn
+      ? {}
+      : {
+          softwareVersion: r.tag,
+          downloadUrl: download,
+          fileSize: r.bytes + " bytes",
+          releaseNotes: notes,
+          offers: {
+            "@type": "Offer",
+            price: 0,
+            priceCurrency: "USD",
+            url: download,
+          },
+        }),
+  };
+  const video = {
+    "@context": "https://schema.org",
+    "@type": "VideoObject",
+    name: t(
+      "AskSolver · 从一手牌，看懂整个范围",
+      "AskSolver · From a hand to the entire range",
+    ),
+    description: t(
+      "0.4.0 实机，含 0.3.8 生成的补充数值档。",
+      "Recorded on 0.4.0 with an additional 0.3.8 value archive.",
+    ),
+    inLanguage: "zh-CN",
+    duration: "PT48S",
+    thumbnailUrl: base + "media/ranges.jpg",
+    contentUrl: base + "media/ranges.mp4",
+  };
+  return `<!doctype html>
+<html lang="${lang}"><head>
+${metadata(en, "", title, desc)}
+<link rel="help" type="text/plain" href="${root}llms.txt" title="AskSolver docs"><meta name="theme-color" content="#faf9f4">
+<link rel="icon" href="${media + brandAsset}" type="image/svg+xml">
+<link rel="stylesheet" href="${root}strategy.css"><link rel="stylesheet" href="${root}home.css">
+<script type="module" src="${root}site.js"></script>${withdrawn ? "" : `<script defer src="${root}install.js"></script>`}
+<script type="application/ld+json">${JSON.stringify(schema)}</script>
+<script type="application/ld+json">${JSON.stringify(video)}</script>
 </head>
-<body id="top" class="home">
-<a class="skip" href="#overview">${t("跳至主要内容","Skip to content")}</a>
-<header><div class="wrap bar">${brand}
-<nav id="nav" aria-label="${t("主菜单","Main menu")}">${nav.map(([id,label])=>'<a href="#'+id+'">'+label+'</a>').join("")}<a class="nav-github" href="${repo}">GitHub ${arrowOut}</a></nav>
-<div class="tools"><a class="lang" href="${t("en/","../")}" hreflang="${t("en","zh-Hans")}" aria-label="${t("Switch to English","切换至中文")}">${t("<b>中</b> / EN","中 / <b>EN</b>")}</a>
-<a class="head-cta" href="#download">${withdrawn ? t("撤回说明","Status") : t("下载","Download")} ↓</a><button id="menu" type="button" aria-label="${t("菜单","Menu")}" aria-controls="nav" aria-expanded="false"><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="M2 6h16M2 14h16"/></svg><svg width="20" height="20" viewBox="0 0 20 20" stroke="currentColor" stroke-width="1.5"><path d="m4 4 12 12M16 4 4 16"/></svg></button></div>
-</div></header>
+<body class="home" id="top">
+<a class="skip" href="#overview">${t("跳至主要内容", "Skip to content")}</a>
+<header class="as-header"><div class="wrap head-row">
+${brand(media, "#top")}
+<nav id="nav" aria-label="${t("主导航", "Main menu")}">${nav.map(([k, x]) => `<a href="#${k}">${x}</a>`).join("")}<a href="quick-start/">${t("使用指南", "Quick start")}</a><a class="nav-github" href="${repo}">GitHub ${arrow}</a></nav>
+${locale(en, en ? "../" : "en/")}<button aria-expanded="false" aria-label="${t("菜单", "Menu")}" aria-controls="nav" id="menu"><span></span><span></span></button></div></header>
 <main>
-<section class="wrap home-hero" id="overview">
-<div class="hero-copy"><div class="eyebrow"><span class="status-dot"></span>${t("免费 · 开源 · 本地运行","FREE · OPEN SOURCE · LOCAL")}</div>
-<h1>${t("德州扑克 GTO 求解器<br><em>与 AI 研究工作台</em>","Poker GTO solver.<br><em>AI research workbench.</em>")}</h1>
-<p class="hero-intro">${t("自定义范围与行动树，用本地 Solver 计算真实策略。结合 AI 读取解、比较方案、规划实验；用可定位的 Solver 证据核对判断。","Define the ranges and betting tree, solve locally, then ask AI to read the evidence, compare strategies and plan controlled experiments.")}</p>
-<div class="hero-actions">${withdrawn ? `<a class="home-primary" href="windows/">${notice.status} ${arrow}</a>` : `<a class="home-primary" href="${download}">${iconWin}${t("下载 Windows 版","Download for Windows")}</a>`}<a class="home-secondary" href="${repo}"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" aria-hidden="true"><path d="m12 2.5 2.9 5.9 6.5.9-4.7 4.6 1.1 6.5-5.8-3.1-5.8 3.1 1.1-6.5-4.7-4.6 6.5-.9z"/></svg>${t("在 GitHub 上 Star","Star on GitHub")}</a></div>
-<div class="hero-quick">${link("quick-start/",t("第一次求解","Quick start"))}</div>
-${withdrawn ? `<p class="release-line">${t("请停止下载和安装。请保留 PolicyV1 工作区，勿用旧版覆盖。","Do not download or install. Keep PolicyV1 intact and do not overwrite it with an older version.")}</p>` : `<p class="release-line">${status} · ${(r.bytes/1e6).toFixed(2)} MB · ${t("应用免费下载；AI API 费用由服务商另计。","Free application download; AI API fees are billed separately by the provider.")}</p>`}
-<p class="hero-caption">Ask. Solve. Understand.</p>
+<section class="wrap hero" id="overview">
+<div class="hero-copy">
+<p class="kicker"><i></i>${t("免费 · 开源 · 本地运行", "Free · Open source · Local")}</p>
+<h1>${t("从一手牌，<br>看懂整个<span>范围</span>。", "One hand.<br>See the <span>range.</span>")}</h1>
+<p class="lead">${t("AskSolver 是开源的德州扑克翻后求解器，在本机计算策略，逐个组合比较下注频率和期望值。", "AskSolver is an open-source postflop poker solver. Run a study locally and compare bet frequencies and expected values for every combo.")}</p>
+<div class="hero-actions">
+${withdrawn ? `<a class="home-primary" href="windows/">${withdrawal(t).status}</a>` : `<a class="home-primary" href="${download}">${iconWin} ${t("下载桌面版", "Download desktop")}</a>`}
+<a class="home-secondary" href="${repo}"><span aria-hidden="true">★</span> GitHub Star</a>
 </div>
-<figure class="workbench-preview"><div class="workbench-frame"><button type="button" data-zoom="${media}workbench.webp" aria-label="${t("放大真实工作台截图","Enlarge real workbench screenshot")}"><img src="${media}workbench.webp" width="1600" height="1000" fetchpriority="high" alt="${alt}"></button><span class="frame-note">${t("当前源码预览 · 真实归档回放","Current-source preview · real archive replay")}</span></div>
-<figcaption>${t("截图不是模拟页面，也不是实时模型回复。","Actual application capture, not a mock-up or a live model response.")} ${link(media+"workbench-evidence.json",t("核对读数","Verify data"),arrowOut)}</figcaption></figure>
-</section>
-<section class="work-flow"><div class="wrap"><div class="flow-title"><div class="eyebrow">${t("一条研究主线","ONE RESEARCH LOOP")}</div><h2>${t("从问题到可复查的结论。","From question to verifiable result.")}</h2></div>
-<ol class="flow-grid">
-<li><span class="step-n">01 / ASK</span><h3>${t("提出研究问题","Ask a question")}</h3><p>${t("指定牌面、位置和范围，询问一手牌的策略或提出一个对手偏差假设。","Specify the board, positions and ranges. Ask about a strategy or propose an opponent deviation.")}</p></li>
-<li><span class="step-n">02 / SOLVE</span><h3>${t("计算或读取证据","Solve or read evidence")}</h3><p>${t("读取已有解，或确认树、预算和约束后本地求解。不替用户偷偷修改条件。","Read a saved solution or confirm the tree, budget and constraints before solving locally.")}</p></li>
-<li><span class="step-n">03 / UNDERSTAND</span><h3>${t("对照 · 验证 · 复现","Compare, verify, repeat")}</h3><p>${t("在同一节点对比频率、权益和 EV；保留原解及派生解，记录条件与精度限制。","Compare frequencies, equity and EV at the same node. Retain the original and derived studies with their assumptions and limits.")}</p></li>
-</ol></div></section>
-
-<section class="wrap home-section evidence-feature" id="evidence">
-<div class="evidence-copy"><div class="eyebrow">${t("让数据回答，而不是让 AI 猜","EVIDENCE, NOT GUESSWORK")}</div>
-<h2>${t("同一节点，不同手牌。","Same node. Different hand.")}</h2>
-<p>${t("在真实归档里，切换范围和实体组合，就能看见它们的行动频率差异。Agent 查询的是相同的本地 Solver 数据。","Switch between the entire range and an exact combo in a real study. The agent reads the same local solver data.")}</p>
-<div class="board evidence-board"><div class="evidence-cards">${scene}</div><small>${t("底池","Pot")} ${capture.potBb} bb</small><div class="evidence-cards"><span class="hand-divider">/</span>${combo}</div></div>
-<div class="metric-row">
-<div><span>${t("本手过牌","Combo checks")}</span><strong>${pct(capture.comboStrategy[0])}</strong></div>
-<div><span>${t("全范围过牌","Range checks")}</span><strong>${pct(capture.rangeFrequencies[0])}</strong></div>
-<div><span>${t("过牌 − 下注 EV","Check − bet EV")}</span><strong>${bb(capture.actionEv[0]-capture.actionEv[1])}<small> bb</small></strong></div>
+<p class="hero-version">${withdrawn ? withdrawal(t).safety : `${r.tag} · ${r.platform} · <a href="windows/">${t("安装校验", "Verify EXE")}</a>`}</p>
+<div class="hero-explore">
+<a href="sandbox/?case=bb77"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="12" y="2" width="6" height="6" rx="1"/><rect x="2" y="12" width="6" height="6" rx="1"/><path d="m12 18 6-6m-6 0h6v6"/></svg>${t("立即在线体验", "Try online")}</a>
+<a href="#film" data-watch>${play} ${t("观看宣传片", "Watch film")}</a>
 </div>
-<p class="evidence-note">${t("教学用河牌锁定派生档；行动 EV 差对应这份解的后续策略，不是重新优化后的均衡收益。","Educational river node-lock derivative. Action EV differences use the recorded continuation policy; they are not a newly optimized equilibrium.")}</p>
-${link("study-first-query/",t("怎样读懂这份河牌解？","How to read this river solve"))} ${link(media+"workbench-evidence.json",t("查看本机回执 JSON","Read local receipt JSON"),arrowOut)}
 </div>
-<figure class="evidence-figure"><button type="button" data-zoom="${media}evidence-panel.webp" aria-label="${t("放大策略证据","Enlarge strategy evidence")}"><img src="${media}evidence-panel.webp" width="406" height="349" loading="lazy" alt="${t("真实证据卡：本手与全范围的行动频率及 EV 对照。","Actual evidence panel comparing combo and range action frequencies and EV.")}"></button><figcaption>${t("本机 Solver 回执 · 当前源码界面","Local solver receipt · current-source rendering")}</figcaption></figure>
+${liveExample(t)}
 </section>
-
-<section class="capabilities home-section" id="features"><div class="wrap">
-<div class="section-head"><div class="eyebrow">${t("研究能力","CAPABILITIES")}</div><h2>${t("不局限于一张策略表。","More than a strategy chart.")}</h2><p>${t("从自定义输入开始，深入研究每条行动线。","Define your own inputs and examine each line in depth.")}</p></div>
-<div class="cap-grid">
-<article><span class="cap-index">01</span><h3>${t("范围与行动树","Ranges and betting trees")}</h3><p>${t("在 Range Studio 编辑双方范围或沿翻前行动线导入。建树时设定底池、有效后手和尺度，区分加注倍数与跟注后底池百分比。","Edit both ranges in Range Studio or bring them in from a preflop line. Set the pot, stacks and bet sizes. Choose a raise multiple or a percentage of the pot after calling.")}</p>${link(docs+"docs/user/README.md",t("范围和建树指引","Range and tree guide"),arrowOut)}</article>
-<article><span class="cap-index">02</span><h3>${t("逐手、逐街的策略解释","Strategy at every saved street")}</h3><p>${t("矩阵、实体组合、策略分组、权益与 EV、行动线、阻挡效应和公共牌报告。具体视图取决于存档覆盖。","Strategy matrix, exact combos, hand groups, equity, EV, action history, blockers and board reports, where supported by the archive.")}</p>${link("study-bb77/",t("大注低频，是否更亏？","Does a rare bet lose more EV?"))}</article>
-<article><span class="cap-index">03</span><h3>${t("本地 CPU / GPU 求解","Local CPU / GPU solving")}</h3><p>${t("CPU 支持翻、转、河牌起算并保存研究；GPU Beta 面向受支持的翻牌局面。预检资源、到达范围与存档精度，不隐式改变输入。","CPU studies can start on the flop, turn or river; GPU Beta targets supported flop trees. Check resource, range and archive constraints without silently changing inputs.")}</p>${link("performance/",t("性能与存储实测","Performance and storage"))} ${link("study-gpu-benchmark/",t("如何读 GPU 首查时间？","How to read GPU time to first query"))}</article>
-<article><span class="cap-index">04</span><h3>${t("Node Lock 反事实实验","Node Lock counterfactuals")}</h3><p>${t("如果对手在转牌少诈唬，我该多弃多少牌？在支持的翻牌、转牌或河牌节点调整组合频率，用同一份精确策略档对比最佳回应。","Should I fold more if my opponent bluffs less on the turn? Adjust combo frequencies at a supported flop, turn or river decision and compare best responses in the same exact study.")}</p>${link("#case",t("看一个锁定实验","See a lock experiment"))} ${link("study-river-lock/",t("为何多弃牌不到十个百分点？","Why fewer than ten points?"))}</article>
-</div></div></section>
-
-<section class="wrap home-section experiment" id="case"><div class="section-head"><div class="eyebrow">${t("一项可核验的受控实验","A CONTROLLED EXPERIMENT")}</div><h2>${t("如果对手面对下注，多弃牌 10 个百分点？","What if the opponent folds ten percentage points more?")}</h2><p>${t("独立教学案例：河牌 J♠ 7♦ 2♣ 9♥ 4♠，底池 20 bb，有效后手 80 bb。锁定 IP 面对 75% 底池下注的弃牌率，重算 OOP 首注策略。","Separate educational study: river J♠ 7♦ 2♣ 9♥ 4♠, pot 20 bb, effective stack 80 bb. Lock IP’s fold frequency facing a 75%-pot bet and re-solve OOP’s opening policy.")}</p></div>
-<div class="experiment-grid"><div class="experiment-chart"><div class="chart-head">${t("OOP 首注频率","OOP opening bet frequency")}<span>${t("原解 / 派生解","Original / Derivative")}</span></div>
-<div class="comparison-line"><span>${t("原解","Original")}</span><div><i style="width:22.482%"></i></div><b>22.482%</b></div>
-<div class="comparison-line emphasized"><span>${t("派生解","Derivative")}</span><div><i style="width:52.012%"></i></div><b>52.012%</b></div>
-<div class="experiment-ev"><small>${t("OOP 起点范围 EV","OOP root range EV")}</small><div>9.1804 <span>→</span> 9.6363 <small>bb</small></div><strong>+0.4559 bb</strong></div></div>
-<div class="experiment-copy"><h3>${t("用真实到达范围解释差异。","Account for the new reaching range.")}</h3><p>${t("原解 IP 弃牌 45.433%，按原到达权重锁至 55.433%。重算后按新联合到达权重，实际为 53.529%。锁定目标达到，不代表新权重下也恰好多 10 个百分点。","IP folds 45.433% in the original and is locked to 55.433% under its original reach weights. With the new joint reach weights after re-solving, the observed frequency is 53.529%.")}</p>${link(docs+"docs/examples/river-lock.md",t("查看完整输入、精度与复现","Full experiment and limitations"),arrowOut)}<small>${t("历史研究实测，非实时生成；与上方工作台是两个不同的解。","Published historical result, not a live calculation; distinct from the workbench study above.")}</small></div></div>
-<details class="more-case"><summary>${t("另一个可复现的下注尺度实验","Another reproducible bet-sizing study")} <span>+</span></summary><p>${t("Q♥ 8♥ 5♣ 2♠ J♦，底池 10 bb，有效后手 30 bb。固定范围，比较 IP 面对三个已建下注尺度的跟注与弃牌频率。","Q♥ 8♥ 5♣ 2♠ J♦, pot 10 bb, effective stack 30 bb. Fixed input ranges, compare IP’s call/fold frequencies at three existing sizes.")}</p>
-<div class="sizing-results">${showcase.actions.map(a=>'<div><b>'+a.percent+'% · '+a.stake+' bb</b><div class="sizing-bar"><span style="width:'+a.call+'%">'+t("跟注","Call")+' '+a.call+'%</span><span style="width:'+a.fold+'%">'+t("弃牌","Fold")+' '+a.fold+'%</span></div></div>').join("")}</div>
-<div class="links"><a href="${media}OOP.txt" download>OOP 377 ↓</a><a href="${media}IP.txt" download>IP 264 ↓</a><a href="${media}case.json" download>${t("完整输入 JSON","Full input JSON")} ↓</a></div><small>${t("历史教学案例，所有概率为 IP 整体范围。","Historical educational example; all probabilities refer to IP’s overall range.")}</small></details>
-</section>
-
-<section class="ai-section home-section" id="guide"><div class="wrap"><div class="section-head"><div class="eyebrow">${t("两种 AI 接入方式","TWO WAYS TO CONNECT AI")}</div><h2>${t("与自己的 AI 一起研究。","Research with your own AI.")}</h2><p>${t("同一研究服务，同一本地解库。模型解释和计算结果不是一回事。","One research service, one local study library. Model explanations and solver results are not the same thing.")}</p></div>
-<div class="ai-grid"><article><div class="ai-kicker">01 / ${t("内置助手","IN-APP ASSISTANT")}</div><h3>${t("配置自己的模型 API","Bring your model API")}</h3><p>${t("在研究工作台打开 AI 研究助手，配置 OpenAI、DeepSeek 或兼容接口；按当前牌面、行动线和组合提问。可用临时会话。","Open the research assistant and configure OpenAI, DeepSeek or a compatible endpoint. Ask about the current board, line and combo; temporary chats are supported.")}</p><div class="ai-example">${t("“比较这手牌的行动频率与 EV。”","“Compare the frequencies and EV of this hand.”")}</div></article>
-<article><div class="ai-kicker">02 / ${t("外部 Agent","EXTERNAL AGENT")}</div><h3>Codex · Claude Code · ${t("其他 Agent","Other agents")}</h3><p>${t("通过研究 Skill、CLI 或 MCP 查解、创建计划和查询作业；用户授予只读或计算权限，主动共享当前视图。","Use the research skill, CLI or MCP to read studies, plan and query jobs. Grant read or compute access and explicitly share the current view.")}</p><div class="ai-links">${withdrawn ? "" : link(agentGuide,t("安装 Skill","Install the skill"),arrowOut)}${link(docs+"docs/research-agent.md","CLI / MCP",arrowOut)}</div></article></div>
-<div class="trust-strip"><strong>${t("Solver 负责数字；Agent 负责研究流程。","Solver computes; the agent researches.")}</strong><p>${t("本地手动求解、查看存档不需要模型密钥。AI API 费用由服务商另计。内置模型可能把研究数据发送至你指定的服务商；求解或锁定提交必须明确授权，未建动作没有精确 EV；AI 的解读仍可能有误，应以实际解与证据为准。","Manual local solving and saved-study browsing require no model key. AI API fees are billed separately. Your chosen model provider may receive study data. Solves and locks require authorization; an unmodeled action has no exact action EV. Model explanations can be wrong; verify them against the actual study.")}</p></div>
+${intro(t)}
+<div class="film-surface">${movie(en, t, media)}</div>
+<section class="wrap extra" id="guide">
+<div><p class="kicker">${t("可选接入", "Optional")}　/　CLI · MCP</p>
+<h2>${t("带着问题回到这手牌", "Ask about the hand")}</h2></div>
+<div><blockquote>${t("“BB 常下大注，为什么偏偏这手 77 用小注？”", "“BB usually bets big. Why does this combo of sevens bet small?”")}</blockquote>
+<p>${t("查解、预检和 CPU 求解都可离线完成。可选用内置助手或通过 Skill、CLI、MCP 连接自己的 Agent。先授予只读访问，核对局面和来源后再决定是否授权计算。", "Inspect a study, run preflight and solve on CPU offline. Optionally connect the built-in coach or your own agent through the skill, CLI or MCP. Start with read access. Verify the spot and evidence before granting compute access.")}</p>
+<p class="caption">${t("连接在线模型时，问题及所选上下文会发往配置的服务商。AI API 费用由服务商另计。", "Online models receive your question and selected context. AI API fees are billed separately by your provider.")}</p>
+${more(repo + "/blob/main/docs/research-agent.md", t("研究接口文档", "Research interface guide"))}
+${withdrawn ? "" : `<details><summary>${t("让 Agent 协助安装", "Install with an agent")}</summary>${agentSetup(t)}</details>`}
 </div></section>
-
-<section class="wrap home-section release-area" id="download">
-${withdrawn ? `<div class="section-head"><div class="eyebrow">${t("Windows 版暂停分发","WINDOWS DOWNLOADS PAUSED")}</div>
-<h2>${notice.status}</h2><p>${notice.stop}</p></div>
-<div class="release-grid">
-<div class="download-panel"><h3>${t("GPU 求解可能失败","GPU solves can fail")}</h3>
-<p>${notice.problem}</p>${link("known-issues/",t("已知问题与恢复指引","Known issues and recovery"))}</div>
-<div class="download-panel source-panel"><h3>${t("已经安装？","Already installed?")}</h3>
-<p>${notice.safety}</p>${link("windows/",t("如何保留工作区","Keeping your workspace"))}</div>
-</div>` : `<div class="section-head"><div class="eyebrow">${t("开始使用","GET STARTED")}</div><h2>${t("下载 AskSolver。","Download AskSolver.")}</h2><p>${copy.runtime}</p></div>
-<div class="release-grid"><div class="download-panel"><span class="release-badge">${t("正式发行","Stable release")} · ${r.label}</span><h3>${t("Windows 桌面版","Windows desktop")}</h3><p>${r.date} · ${t("独立安装包","Standalone installer")}</p><a class="home-primary" href="${download}">${iconWin}${t("下载 EXE","Download EXE")} · ${(r.bytes/1e6).toFixed(2)} MB ↓</a>
-<p class="small">${copy.workspace}</p><p class="small">${copy.publisher}</p>
-<div class="links"><a href="${notes}">${t("发行说明","Release notes")} ↗</a><a href="${dir+"SHA256.txt"}">SHA256.txt ↗</a></div>
-<details><summary>${t("校验下载文件","Verify file hashes")} +</summary><code>Get-FileHash .\\${r.file} -Algorithm SHA256</code><code>${r.sha256}</code><code>Get-FileHash .\\${r.skill} -Algorithm SHA256</code><code>${r.skillSha256}</code></details></div>
-<div class="download-panel source-panel"><span class="release-badge source-badge">DesktopV1</span><h3>${t("打开研究工作区","Open the study workspace")}</h3><p>${copy.reopen}</p><code>${copy.executable}</code><p>${copy.boundary}</p>
-<p class="small">${t("本站画面和实验取自另行记录的研究，具体版本见发行说明。","Screenshots and experiments come from separately documented studies. Check the release notes for this build.")}</p>
-${link("windows/",t("安装与校验","Install and verify"))}${link("known-issues/",notice.status+" · "+t("保留旧工作区","Keep your old workspace"))}</div></div>
-${agentSetup(t)}`}
-</section>
-
-<section class="dev-section home-section"><div class="wrap"><div class="section-head"><div class="eyebrow">${t("工程与协作","ENGINEERING & CONTRIBUTION")}</div><h2>${t("独立计算核心，统一研究接口。","Independent solver, shared research interface.")}</h2><p>${t("产品、数值内核与训练对手按职责维护；研究界面和 Agent 复用同一服务。","The product, numerical engine and practice opponent have separate responsibilities; the workbench and agents share a research service.")}</p></div>
-<div class="repo-grid"><article><b>AskSolver</b><p>${t("桌面、研究工作台、AI 接口与发行。","Desktop workbench, research interface and releases.")}</p>${link(repo,t("产品源码","Product source"),arrowOut)}</article><article><b>AskSolver-Core</b><p>${t("CPU / CUDA、算法、存档、性能基准。","CPU / CUDA, algorithms, storage and benchmarks.")}</p>${link(repo+"-Core",t("计算内核","Solver core"),arrowOut)}</article><article><b>AskSolver-Bot</b><p>${t("练习对手、策略包和离线评估。","Practice opponents, strategies and offline evaluation.")}</p>${link(repo+"-Bot",t("Bot 仓库","Bot repository"),arrowOut)}</article></div><div class="dev-links">${link(docs+"CONTRIBUTING.md",t("开发与贡献","Contribute"),arrowOut)}${link(docs+"docs/architecture.md",t("架构","Architecture"),arrowOut)}${link(docs+"docs/site-release.md",t("发行与证据","Release evidence"),arrowOut)}${link("performance/",t("性能报告","Benchmarks"))}</div></div></section>
+${install(t)}
+<section class="wrap reading" id="evidence">
+<h2>${t("继续研究", "Further reading")}</h2>
+<div><p>${t("早期教学记录与实测，版本及数据以各文原始回执为准。", "Earlier studies and benchmarks. Each uses its own recorded version and evidence.")}</p>
+<div class="read-links">${more("study-first-query/", t("河牌组合回执", "River combo receipt"))}${more("study-bb77/", t("对七的原始案例", "Original sevens study"))}${more("study-river-lock/", t("总频率锁定", "Aggregate lock"))}${more("study-gpu-benchmark/", t("GPU 首查", "First GPU query"))}${more("performance/", t("性能实测", "Benchmarks"))}</div>
+<details><summary>${t("旧版实机画面与证据", "Earlier workbench and evidence")}</summary>
+<p>${t("9♣6♠2♦A♣3♥ · 历史教学档回放，OOP 过牌 59.8%，7♥7♠ 过牌 98.1%。与在线两例各自独立。", "9♣6♠2♦A♣3♥ · An earlier study replay. OOP checks 59.8% of its range and 98.1% with 7♥7♠. Separate from both online studies.")}</p>
+<a href="${media}workbench.webp"><img src="${media}workbench.webp" loading="lazy" alt="${t("历史河牌工作台", "Historical river workbench")}"></a>
+<div class="read-links">${more(media + "evidence-panel.webp", t("证据面板", "Evidence panel"))}${more(media + "workbench-evidence.json", t("回执原文", "Receipt"))}</div>
+</details></div></section>
 </main>
-<footer class="home-footer"><div class="wrap"><div>${brand}<p>${t("仅供离桌研究与学习，不用于实时辅助。","For off-table research and learning only. No real-time assistance.")}</p></div><div class="links"><a href="${repo}">GitHub</a><a href="${docs}docs/README.md">${t("文档","Docs")}</a><a href="${root}llms.txt">llms.txt</a><a href="${repo}/issues/new?template=bug.yml">${t("报告问题","Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("参与协作","Contribute")}</a></div></div></footer>
-<dialog aria-label="${t("工作台大图","Workbench image")}" id="viewer"><div class="viewer-bar"><span>${t("实际工作台","Real workbench")}</span><button id="scale" aria-label="${t("切换原始大小","Toggle actual size")}">＋/−</button><button id="close" aria-label="${t("关闭","Close")}">×</button></div><div class="viewport" tabindex="0"><img alt=""></div></dialog>
+<footer class="bottom"><div class="wrap">${brand(media, "#top")}<div><a href="${repo}/blob/main/LICENSE">AGPL-3.0</a><a href="${repo}/blob/main/docs/site-release.md">${t("分发记录", "Distribution")}</a><a href="known-issues/">${t("已知问题", "Known issues")}</a><a href="${repo}/issues/new?template=bug.yml">${t("反馈问题", "Report issue")}</a><a href="${repo}/issues/new?template=collaboration.yml">${t("合作", "Collaborate")}</a></div></div></footer>
 </body></html>
 `;
 }

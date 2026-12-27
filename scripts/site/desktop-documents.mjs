@@ -1,6 +1,6 @@
 // Only replace the withdrawal sections. Other product and research material stays in place.
 import assert from "node:assert/strict";
-import { base, desktopCopy, installPrompt, repo } from "./content.mjs";
+import { base, desktopCopy, installPrompt, repo, release as previous, withdrawn } from "./content.mjs";
 import { withdrawal } from "./withdrawal.mjs";
 
 function replaceOnce(text, pattern, next) {
@@ -10,6 +10,7 @@ function replaceOnce(text, pattern, next) {
 }
 
 export function desktopDocuments(r, read) {
+  if (!withdrawn) return advanceDocuments(previous,r,read);
   const files = new Map();
   const url = repo + "/releases/download/" + r.tag + "/";
   const guide = repo + "/blob/" + r.tag + "/INSTALL-AGENT.md";
@@ -79,4 +80,33 @@ export function desktopDocuments(r, read) {
   doc = replaceOnce(doc, /Windows downloads are paused\. \[Keep your existing workspace\]/g, "[Install DesktopV1 and keep your existing workspace]");
   files.set("docs/site-release.md", doc);
   return files;
+}
+
+// Update only distribution claims. Media provenance, example versions, and the user-written
+// narrative are independent of the current download (including a historical v0.4.0 film).
+export function advanceDocuments(old,r,read) {
+  const paths=["README.md","README.en.md","site/windows-installation.md","site/quick-start.md","llms.txt","docs/site-release.md"];
+  const output=new Map();
+  const terms = x=>[x.tag,x.file,x.skill,x.bytes,x.sha256,x.skillSha256,x.source,x.date].map(String);
+  const oldDir=repo+"/releases/download/"+old.tag+"/", nextDir=repo+"/releases/download/"+r.tag+"/";
+  function advance(line) {
+    const taggedInstall=repo+"/blob/"+old.tag+"/INSTALL-AGENT.md";
+    const taggedRelease=repo+"/releases/tag/"+old.tag;
+    const currentClaim=line.includes(oldDir)||line.includes(taggedInstall)||line.includes(taggedRelease)||line.includes(old.file)||line.includes(old.skill);
+    if (!currentClaim) return line;
+    const to=terms(r);
+    for (const [i,from] of terms(old).entries()) line=line.replaceAll(from,to[i]);
+    return line;
+  }
+  for (const path of paths) {
+    const src=read(path);
+    const next=src.split("\n").map(advance).join("\n");
+    if(path.startsWith("README") || path==="site/windows-installation.md") {
+      for (const target of [nextDir+r.file,nextDir+r.skill,nextDir+"SHA256.txt",repo+"/blob/"+r.tag+"/INSTALL-AGENT.md"])
+        assert(next.includes(target),path+" missing current distribution link "+target);
+    }
+    if(path==="docs/site-release.md") for (const term of [r.source,r.sha256,r.skillSha256]) assert(next.includes(term),"Missing current site-release evidence: "+term);
+    output.set(path,next);
+  }
+  return output;
 }

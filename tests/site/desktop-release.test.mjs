@@ -2,7 +2,8 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { desktopDocuments } from "../../scripts/site/desktop-documents.mjs";
+import { packagedInstallGuide } from "../../desktop/install-guide-version.mjs";
+import { desktopDocuments, advanceDocuments } from "../../scripts/site/desktop-documents.mjs";
 import { repo, release, withdrawn } from "../../scripts/site/content.mjs";
 import { desktopRelease } from "../../scripts/site/prepare-desktop.mjs";
 
@@ -30,7 +31,7 @@ function example() {
     verified: { channel: "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1", serial: "1",
       tag, commit, name: files[0], sha256: hash(files[0]), bytes: rows[0].size, zipBytes: rows[1].size, tree: hash("payload") },
     publisher: { status: "NotSigned", sha256: hash(files[0]) },
-    tagGuide: readFileSync("INSTALL-AGENT.md", "utf8"),
+    tagGuide: packagedInstallGuide(readFileSync("INSTALL-AGENT.md", "utf8"), tag.slice(1)),
     localNotice: { action: "local-signature", generation: 2, digest, deployVerified: false },
     notice: { action: "preserve", generation: 2, digest, expired: false,
       branchHead: "b".repeat(40), validUntil: "2030-01-20T00:00:00Z" },
@@ -110,4 +111,13 @@ test("DesktopV1 keeps the withdrawal history while synchronizing both installati
   }
   assert(output("llms.txt").includes(r.tag + "/INSTALL-AGENT.md"));
   assert(!output("site/quick-start.md").includes("撤回说明"));
+});
+
+test("Rewriting the site preserves historical film provenance and a new README narrative",()=>{
+  const next={...release,tag:"v0.5.0",file:"AskSolver-0.5.0-win-x64.exe",skill:"asksolver-research-0.5.0.zip",sha256:"a".repeat(64),skillSha256:"b".repeat(64),source:"c".repeat(40),bytes:310123456,date:"2027-01-01"};
+  const custom="Historical film was recorded on v0.4.0. Do not rewrite.";
+  const plan=advanceDocuments(release,next,path=>readFileSync(path,"utf8").replaceAll("\r\n","\n")+(path.startsWith("README")?"\n"+custom:""));
+  for(const path of ["README.md","README.en.md"]){
+    assert(plan.get(path).includes(custom)); assert(plan.get(path).includes("v0.5.0/AskSolver-0.5.0-win-x64.exe")); assert(!plan.get(path).includes("v0.4.0/AskSolver-0.4.0-win-x64.exe"));
+  }
 });

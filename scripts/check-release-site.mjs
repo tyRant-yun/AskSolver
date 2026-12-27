@@ -1,3 +1,4 @@
+import { checkSamples, sampleFiles } from "./site/check-samples.mjs";
 import { shareAsset } from "./site/brand.mjs";
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import { benchmarkLinks } from "./site/performance.mjs";
@@ -99,12 +100,14 @@ for (const [i, seat] of readInputs.rangeOrder.entries()) {
     readInputs.ranges[i],
   );
 }
+checkSamples();
 const mediaNames = [
+  "ranges.jpg", "ranges.mp4", "ranges-en.vtt", "ranges-zh.vtt",
   "aces.svg", "asksolver.svg", "case.json", "OOP.txt", "IP.txt", "workbench.webp", "evidence-panel.webp", "workbench-evidence.json",
   "share.png", "share-en.png", showcase.hero + ".webp", showcase.combo + ".webp",
 ];
 for (const name of mediaNames)
-  assert(/^[a-z0-9.-]+\.(?:png|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
+  assert(/^[a-z0-9.-]+\.(?:png|jpg|webp|svg|mp4|vtt|txt|json)$/i.test(name), name);
 const signedFeed = "notices/v1/feed.json";
 const includesFeed = existsSync(join("site",signedFeed));
 const deploy=process.argv.includes("--deploy"), publishNotice=process.argv.includes("--publish-notice");
@@ -119,7 +122,8 @@ const allowed = new Set([
   "en/index.html",
   ...slugs.flatMap((slug) => [slug + "index.html", "en/" + slug + "index.html"]),
   "llms.txt",
-  "site.css", "home.css",
+  "site.css", "home.css", "strategy.css", "strategy.js", "sandbox.js",
+  ...sampleFiles.map(f=>"samples/"+f),
   "site.js",
   "install.js",
   "robots.txt",
@@ -138,6 +142,7 @@ function checkDirectory(dir = "") {
         [
           "media",
           "en",
+          "samples",
           "examples",
           ...(includesFeed ? ["notices","notices/v1"] : []),
           ...slugs.flatMap((slug) => [slug.slice(0, -1), "en/" + slug.slice(0, -1)]),
@@ -211,9 +216,12 @@ for (const language of ["", "en/"]) {
         for (const target of [exe, ...runtimeChecks, release.sha256, dir + "SHA256.txt"])
           assert(page.includes(target));
     } else {
-      assert.equal(data.length, 1);
+      assert.equal(data.length, 2);
+      assert.equal(data[1]["@type"],"VideoObject");
+      assert.equal(data[1].contentUrl,base+"media/ranges.mp4");
       assert.equal(data[0]["@type"], "SoftwareApplication");
-      assert(!/<video\b|VideoObject|data-time=/.test(page));
+      assert.match(page, /<video (?=[^>]*preload="none")(?![^>]*\bsrc=)(?![^>]*autoplay)[^>]+>/);
+      assert(page.includes("data-time=") && page.includes("ranges-en.vtt") && page.includes("ranges-zh.vtt"));
     }
     for (const [, ref] of page.matchAll(
       /(?:href|src|poster|data-zoom|data-img)="([^"]+)"/g,
@@ -286,7 +294,9 @@ for (const language of ["", "en/"]) {
   assert(heroActions?.includes('class="home-primary" href="' + (withdrawn ? 'windows/' : exe) + '"'), path);
   assert(heroActions?.includes('class="home-secondary" href="' + repo + '"'), path);
   assert(page.includes('class="nav-github" href="' + repo + '"'), path);
-  assert(page.includes('class="hero-quick"><a class="home-link" href="quick-start/"'), path);
+  const explore=page.match(/<div class="hero-explore">([\s\S]*?)<\/div>/)?.[1];
+  assert(explore?.includes('href="sandbox/?case=bb77"') && explore.includes('href="#film"'),path);
+  assert(page.indexOf(heroActions)<page.indexOf(explore),path);
   assert(page.includes(language ? "AI API fees are billed separately" : "AI API 费用由服务商另计"), path);
   assert(!/aggregateRating|"review"/.test(page), path + " must not claim reviews");
   for (const target of [

@@ -7,14 +7,18 @@ import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyMetadata } from "../check-published-site.mjs";
 import { packagedInstallGuide } from "../../desktop/install-guide-version.mjs";
-import { installPrompt, repo, withdrawn } from "./content.mjs";
+import { installPrompt, repo, release as current, withdrawn } from "./content.mjs";
 
-const tag = "v0.4.0", file = "AskSolver-0.4.0-win-x64.exe", skill = "asksolver-research-0.4.0.zip";
+
 const text = (path) => readFileSync(path, "utf8").replace(/^\uFEFF/, "").replaceAll("\r\n", "\n");
 const node = (...args) => execFileSync(process.execPath, args, { encoding: "utf8" });
 const byName = (a, b) => a.name.localeCompare(b.name);
 
-export function desktopRelease(input, now = Date.now()) {
+export function desktopRelease(input, now = Date.now(), expectedIdentity = {version:"0.4.0", serial:"1"}) {
+  const {version, serial} = expectedIdentity;
+  assert.match(version, /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/);
+  assert.match(serial, /^[1-9]\d*$/);
+  const tag = "v"+version, file = "AskSolver-"+version+"-win-x64.exe", skill = "asksolver-research-"+version+".zip";
   const { latest, tagCommit, verified, assembled, downloaded, sums, publisher, tagGuide, localNotice, notice } = input;
   assert(Number.isSafeInteger(latest.id) && latest.id > 0, "Expected public GitHub release metadata");
   assert.match(latest.published_at, /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\dZ$/);
@@ -26,7 +30,7 @@ export function desktopRelease(input, now = Date.now()) {
 
   // The signed updater identity and Windows Authenticode are separate checks.
   assert.equal(verified.channel, "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1");
-  assert.equal(verified.serial, "1");
+  assert.equal(verified.serial, serial);
   assert.equal(verified.tag, tag);
   assert.equal(verified.commit, tagCommit.sha);
   assert.match(verified.tree, /^[a-f0-9]{64}$/);
@@ -65,10 +69,16 @@ export function desktopRelease(input, now = Date.now()) {
 }
 
 async function prepare() {
-  const [folder, mode, extra] = process.argv.slice(2);
-  assert(folder && !extra && (!mode || mode === "--write"), "Usage: node scripts/site/prepare-desktop.mjs RECEIPTS [--write]");
+  const [folder, serialArg, mode, extra] = process.argv.slice(2);
+  const version = JSON.parse(text("package.json")).version;
+  const serial = /^--serial=([1-9]\d*)$/.exec(serialArg ?? "")?.[1];
+  assert(serial, "Specify the independently assigned production --serial=N (not a rehearsal sequence)");
+  assert(folder && !extra && (!mode || mode === "--write"), "Usage: node scripts/site/prepare-desktop.mjs RECEIPTS --serial=N [--write]");
   assert.equal(resolve("."), dirname(fileURLToPath(new URL("../../package.json", import.meta.url))), "Run from repository root");
-  assert(withdrawn, "This transition starts at the reviewed withdrawal");
+  const prior = current.tag.slice(1).split(".").map(Number), next = version.split(".").map(Number);
+  const changed = next.findIndex((v,i)=>v!==prior[i]);
+  assert(changed>=0 && next[changed]>prior[changed], "Refuse to downgrade or republish the current version");
+  if (!withdrawn) assert(BigInt(serial)>BigInt(current.serial ?? (current.tag==="v0.4.0" ? "1" : (()=>{throw Error("Missing previous serial")})())), "Production sequence must advance");
   const read = (name) => JSON.parse(text(join(folder, name + ".json")));
   const facts = {
     latest: read("latest"), tagCommit: read("tag-commit"), verified: read("verified"),
@@ -78,7 +88,7 @@ async function prepare() {
     downloaded: JSON.parse(node("desktop/go/candidate/check-set.mjs", join(folder, "public"))),
     localNotice: JSON.parse(node("--import", "tsx", "scripts/verify-notices.ts", "--local")),
   };
-  const release = desktopRelease(facts);
+  const release = {...desktopRelease(facts, Date.now(), {version,serial}), serial};
   const { desktopDocuments } = await import("./desktop-documents.mjs");
   const documents = desktopDocuments(release, text);
   documents.set("scripts/site/distribution.json", JSON.stringify({ withdrawn: false, release }, null, 2) + "\n");
