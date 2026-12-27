@@ -1,0 +1,71 @@
+{
+  "kind": "solve",
+  "name": "BB vs BTN · 3-bet pot · 100 bb",
+  "board": [
+    "Qs",
+    "8h",
+    "4d"
+  ],
+  "ranges": {
+    "kind": "explicit",
+    "oop": "AA,KK,QQ,JJ,TT,99,88,77,AKs,AQs,AJs,ATs,A5s,A4s,A3s,KQs,KJs,KTs,QJs,QTs,JTs,T9s,98s,87s,76s,AKo,AQo,AJo,KQo",
+    "ip": "JJ,TT,99,88,77,66,55,44,33,22,AQs,AJs,ATs,A9s,A8s,A5s,A4s,KQs,KJs,KTs,QJs,QTs,JTs,J9s,T9s,98s,87s,76s,65s,AQo,AJo,KQo"
+  },
+  "hero": {
+    "seat": 0,
+    "combo": "7s7h"
+  },
+  "potBb": 22.5,
+  "stackBb": 89,
+  "streets": [
+    {
+      "oopBetsPct": [
+        25,
+        75
+      ],
+      "ipBetsPct": [
+        50
+      ],
+      "raiseCap": 1,
+      "raises": [
+        "jam"
+      ]
+    },
+    {
+      "oopBetsPct": [
+        66
+      ],
+      "ipBetsPct": [
+        66
+      ],
+      "raiseCap": 1,
+      "raises": [
+        "jam"
+      ]
+    },
+    {
+      "oopBetsPct": [
+        75
+      ],
+      "ipBetsPct": [
+        75
+      ],
+      "raiseCap": 1,
+      "raises": [
+        "jam"
+      ]
+    }
+  ],
+  "mode": "compact",
+  "bits": 32,
+  "threads": 8,
+  "rounds": 1000,
+  "maxSeconds": 180,
+  "targetPctPot": 0.1,
+  "audit": false,
+  "targetIntent": {
+    "profile": "policy-lossless-1",
+    "audit": "independent-full",
+    "qualityAudit": false
+  }
+}

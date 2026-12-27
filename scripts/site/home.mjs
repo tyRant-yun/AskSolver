@@ -62,6 +62,20 @@ function movie(en, t, media) {
   <p id="play-issue" role="status" hidden>${t("此浏览器未能播放。", "Playback unavailable.")} <a href="${media}ranges.mp4">${t("打开原片", "Open MP4")}</a> · <a href="${media}ranges-${en ? "en" : "zh"}.vtt">${t("阅读字幕", "Read captions")}</a></p></div>
  </section>`;
 }
+function nativeHero(en,t,media){
+ return `<figure class="native-preview"><iframe id="native-workbench" title="${t("固定解研究工作台","Fixed solution Research workbench")}" src="sandbox/?case=bb77&amp;embed=1" loading="eager"></iframe></figure>`;
+}
+function capabilities(t){
+ const cards=[
+ ["01",t("本地求解","Local solving"),t("CPU 与受支持的 NVIDIA GPU；在自己的电脑完成解算。","CPU and supported NVIDIA GPU solving on your own computer."),"windows/"],
+ ["02",t("范围工作室","Range Studio"),t("构造并调整翻前范围，为翻后分析建模。","Build and edit preflop ranges for postflop studies."),"quick-start/"],
+ ["03",t("策略与行动线","Strategy & action paths"),t("按花色组合检查频率、EV、权益，并沿已导出行动线研究转河牌。","Inspect combo frequencies, EV and equity, then follow exported turn and river branches."),"sandbox/?case=bb77"],
+ ["04",t("锁点与对手偏离","Node locking"),t("比较同一牌局中原始策略与已预计算的对手偏离。","Compare original and precomputed opponent deviations."),"sandbox/?case=river-lock&node=bet&view=locked"],
+ ["05",t("AI 教练","AI coach"),t("根据求解证据解释策略；桌面内置或通过 CLI/MCP 接入。","Discuss solver evidence in the built-in coach or through CLI/MCP."),"#guide"],
+ ["06",t("练习与复盘","Practice & review"),t("从桌面练习的一次决策回到研究，重新审视牌局。","Revisit a desktop practice decision in the Research workbench."),"#film"],
+ ];
+ return `<section class="wrap capabilities" aria-labelledby="cap-title"><p class="kicker">${t("核心能力","CORE CAPABILITIES")}</p><h2 id="cap-title">${t("从求解、研究，到理解策略","From solving to understanding")}</h2><div class="cap-grid">${cards.map(([n,title,copy,href])=>`<a class="cap-card" href="${href.replaceAll("&","&amp;")}"><span>${n}</span><h3>${title}</h3><p>${copy}</p><b>${t("了解更多","Explore")} ↗</b></a>`).join("")}</div></section>`;
+}
 function intro(t) {
   const v = flop.original.rows[0].find((x) => x[0] === "7s7h");
   return `<section id="features" class="wrap studies" aria-labelledby="study-title">
@@ -193,21 +207,20 @@ ${locale(en, en ? "../" : "en/")}<button aria-expanded="false" aria-label="${t("
 <section class="wrap hero" id="overview">
 <div class="hero-copy">
 <p class="kicker"><i></i>${t("免费 · 开源 · 本地运行", "Free · Open source · Local")}</p>
-<h1>${t("从一手牌，<br><span class='hero-clause'>看懂整个<span>范围</span>。</span>", "One hand.<br>See the <span>range.</span>")}</h1>
-<p class="lead">${t("AskSolver 是开源的德州扑克翻后求解器，在本机计算策略，逐个组合比较下注频率和期望值。", "AskSolver is an open-source postflop poker solver. Run a study locally and compare bet frequencies and expected values for every combo.")}</p>
+<h1>${t("从策略，<br>到<span>理解</span>。", "Solve it.<br>Understand<br><span>why.</span>")}</h1>
+<p class="lead">${t("开源、本地运行的德州扑克翻后求解器与 AI 教练。从建立范围到研究策略，再用真实的求解证据理解每个决策。", "An open-source local postflop poker solver and AI coach. Build your ranges, study strategies and understand each decision with real solver evidence.")}</p>
 <div class="hero-actions">
 ${withdrawn ? `<a class="home-primary" href="windows/">${withdrawal(t).status}</a>` : `<a class="home-primary" href="${download}">${iconWin} ${t("下载桌面版", "Download desktop")}</a>`}
 <a class="home-secondary" href="${repo}"><span aria-hidden="true">★</span> GitHub Star</a>
 </div>
 <p class="hero-version">${withdrawn ? withdrawal(t).safety : `${r.tag} · ${r.platform} · <a href="windows/">${t("安装校验", "Verify EXE")}</a>`}</p>
-<div class="hero-explore">
-<a href="sandbox/?case=bb77"><svg viewBox="0 0 20 20" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="2" y="2" width="6" height="6" rx="1"/><rect x="12" y="2" width="6" height="6" rx="1"/><rect x="2" y="12" width="6" height="6" rx="1"/><path d="m12 18 6-6m-6 0h6v6"/></svg>${t("立即在线体验", "Try online")}</a>
-<a href="#film" data-watch>${play} ${t("观看宣传片", "Watch film")}</a>
+<div class="hero-explore"><a href="sandbox/?case=bb77">${t("在线体验", "Try fixed study")} ${arrow}</a><a href="#film" data-watch>${play} ${t("观看产品短片", "Watch film")}</a></div>
 </div>
-</div>
-${liveExample(t)}
+${nativeHero(en,t,media)}
 </section>
+${capabilities(t)}
 ${intro(t)}
+<section class="wrap micro-study"><div><h2>${t("一手牌，一个问题","One hand, one question")}</h2><p>${t("先选择手牌，再进入完整研究工作台。","Select a combo, then open the full Research workbench.")}</p></div>${liveExample(t)}</section>
 <div class="film-surface">${movie(en, t, media)}</div>
 <section class="wrap extra" id="guide">
 <div><p class="kicker">${t("可选接入", "Optional")}　/　CLI · MCP</p>

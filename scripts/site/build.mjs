@@ -5,6 +5,8 @@ import { renderHome } from "./home.mjs";
 import { dirname } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { base } from "./content.mjs";
+import { checkCurrentSourceData } from "./native-sandbox-assets.mjs";
+checkCurrentSourceData();
 syncBrand(process.argv.includes("--check"));
 syncBrowserAssets(process.argv.includes("--check"));
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>

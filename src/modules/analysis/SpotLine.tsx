@@ -15,6 +15,7 @@ import "./SpotRail.css";
 
 export type DecisionColumn = {
   actions: string[];
+  availableActions?: readonly boolean[];
   actor: 0 | 1;
   context?: ActionSizeContext;
 };
@@ -384,7 +385,7 @@ export function SpotLine({
                       action={action}
                       node={node}
                       selected={selected === n}
-                      disabled={locked}
+                      disabled={locked || node.availableActions?.[n] === false}
                       onClick={() => {
                         if (selected === n) back(i + 1);
                         else
@@ -427,7 +428,7 @@ export function SpotLine({
                     node={live}
                     action={action}
                     pending={pendingAction === n}
-                    disabled={locked}
+                    disabled={locked || live.availableActions?.[n] === false}
                     onClick={() => choose(n)}
                   />
                 ))

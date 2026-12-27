@@ -16,6 +16,7 @@ export function StrategyActions({
   filtered,
   comparison,
   locked,
+  availableActions,
 }: {
   seatLabel: string;
   choices: { action: string; index: number; frequency: number | null }[];
@@ -26,6 +27,7 @@ export function StrategyActions({
   onContinue: (index: number) => void;
   filtered: boolean;
   locked?: boolean;
+  availableActions?: readonly boolean[];
   comparison?: {
     combo?: string;
     frequency: (index: number) => string;
@@ -123,7 +125,7 @@ export function StrategyActions({
               </button>
               <button
                 type="button"
-                disabled={locked}
+                disabled={locked || availableActions?.[index] === false}
                 aria-label={label + studyText("followThisLine")}
                 title={studyText("continue") + label}
                 onClick={() => onContinue(index)}

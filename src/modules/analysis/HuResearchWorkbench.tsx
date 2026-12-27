@@ -127,6 +127,7 @@ type Props = {
   board: string[];
   pot: number | null;
   actions: string[];
+  availableActions?: readonly boolean[];
   sizeContext?: ActionSizeContext;
   evScale: number;
   loading: boolean;
@@ -293,7 +294,7 @@ export function HuResearchWorkbench(e: Props) {
     (e.board.length === 3 || e.board.length === 4) &&
     !!e.publicDeal;
   function followDecision(index: number) {
-    if (e.loading) return;
+    if (e.loading || e.availableActions?.[index] === false) return;
     if (e.retainNodeWhileLoading) setPendingAction(index);
     setPicker(undefined);
     pendingDeal.current =
@@ -950,6 +951,7 @@ export function HuResearchWorkbench(e: Props) {
         sizeContext={e.sizeContext}
         filtered={O.length !== e.rows.length}
         locked={e.loading}
+        availableActions={e.availableActions}
         highlighted={te}
         onHighlight={(action) =>
           p(action ? { action, identity: inspectionKey } : null)
@@ -1028,7 +1030,7 @@ export function HuResearchWorkbench(e: Props) {
           pendingAction={e.loading && !e.loadingLabel ? pendingAction : undefined}
           live={
             e.kind === "decision" && e.actor !== null
-              ? { actor: e.actor, actions: e.actions, context: e.sizeContext }
+              ? { actor: e.actor, actions: e.actions, context: e.sizeContext, availableActions: e.availableActions }
               : undefined
           }
           move={moveLine}
@@ -1110,7 +1112,7 @@ export function HuResearchWorkbench(e: Props) {
               e.actions.map((t, n) => (
                 <button
                   type={`button`}
-                  disabled={e.loading || !!e.error}
+                  disabled={e.loading || !!e.error || e.availableActions?.[n] === false}
                   onClick={() => followDecision(n)}
                   key={t}
                 >
