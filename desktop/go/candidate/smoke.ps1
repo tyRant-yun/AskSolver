@@ -126,7 +126,8 @@ function Test-Launch([string]$Exe,[bool]$First) {
     $process.Dispose()
   }
 }
-$first=Test-Launch "$Output\release\AskSolver-0.4.0-win-x64.exe" $true
+$version=(Get-Content -Raw -LiteralPath "$PSScriptRoot/../../../package.json" | ConvertFrom-Json).version
+$first=Test-Launch "$Output\release\AskSolver-$version-win-x64.exe" $true
 $again=Test-Launch "$desktop\AskSolver.exe" $false
 $oldHome=$env:ASKSOLVER_HOME
 $env:ASKSOLVER_HOME=$app

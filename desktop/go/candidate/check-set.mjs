@@ -6,8 +6,12 @@ import { join } from "node:path";
 import { verifyMetadata } from "../../../scripts/check-published-site.mjs";
 import { repo } from "../../../scripts/site/content.mjs";
 
+import product from "../../../package.json" with { type: "json" };
+import { productVersion } from "../launcher/identity.mjs";
+
 const dir = process.argv[2];
-const tag = "v0.4.0", file = "AskSolver-0.4.0-win-x64.exe", skill = "asksolver-research-0.4.0.zip";
+const version = productVersion(product.version);
+const tag = "v" + version, file = "AskSolver-" + version + "-win-x64.exe", skill = "asksolver-research-" + version + ".zip";
 const assets = [];
 for (const name of await readdir(dir)) {
   const path = join(dir, name);

@@ -11,6 +11,7 @@ param(
   [Parameter(Mandatory)][string]$EngineSeed,
   [Parameter(Mandatory)][string]$CoreSource,
   [Parameter(Mandatory,ParameterSetName='Test')][switch]$TemporarySigning,
+  [Parameter(Mandatory,ParameterSetName='Release')][ValidateRange(1,999999999)][int]$Sequence,
   [Parameter(Mandatory,ParameterSetName='Release')][string]$UpdatePublicKey
 )
 $ErrorActionPreference = 'Stop'
@@ -23,6 +24,9 @@ function Assert-Checkout {
   }
 }
 Assert-Checkout
+$version=(Get-Content -Raw -LiteralPath package.json | ConvertFrom-Json).version
+# Disposable QA tickets never allocate a production update sequence.
+if ($TemporarySigning) { $Sequence = if ($version -eq '0.4.0') { 1 } else { 2 } }
 foreach ($path in $Output,$Cache,$Node,$Go,$Cmake,$CefRoot,$EngineSeed,$CoreSource) {
   if (![IO.Path]::IsPathFullyQualified($path)) { throw "Use an absolute path: $path" }
 }
@@ -92,10 +96,10 @@ foreach ($file in 'research.cjs','runtime/game/practice-rules.py','paired-core/n
 }
 Assert-Checkout
 if (!$TemporarySigning) {
-  & $Node desktop/desktop-release.mjs pack $Go $UpdatePublicKey 1 v0.4.0 $Commit $payload "$Output/stage"
+  & $Node desktop/desktop-release.mjs pack $Go $UpdatePublicKey $Sequence "v$version" $Commit $payload "$Output/stage"
   return
 }
-& $Node "$PSScriptRoot/rehearse.mjs" $Go $Output $Commit
-& "$PSScriptRoot/assemble.ps1" -Node $Node -Output $Output -Commit $Commit -PublicKey "$Output/test-public.pem"
+& $Node "$PSScriptRoot/rehearse.mjs" $Go $Output $Commit $Sequence
+& "$PSScriptRoot/assemble.ps1" -Sequence $Sequence -Node $Node -Output $Output -Commit $Commit -PublicKey "$Output/test-public.pem"
 & "$PSScriptRoot/smoke.ps1" -Output $Output
 Assert-Checkout

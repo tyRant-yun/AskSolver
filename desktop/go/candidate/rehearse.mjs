@@ -4,7 +4,9 @@ import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-const [go, output, commit] = process.argv.slice(2);
+import product from "../../../package.json" with { type: "json" };
+
+const [go, output, commit, sequence] = process.argv.slice(2);
 const pem = join(output, "test-public.pem");
 const stage = join(output, "stage");
 const { publicKey, privateKey } = generateKeyPairSync("rsa", { modulusLength: 3072 });
@@ -13,7 +15,7 @@ function run(args, input) {
   execFileSync(process.execPath, ["desktop/desktop-release.mjs", ...args],
     {windowsHide: true, stdio: ["pipe", "inherit", "inherit"], input});
 }
-run(["pack", go, pem, "1", "v0.4.0", commit, join(output, "payload"), stage]);
+run(["pack", go, pem, sequence, "v" + product.version, commit, join(output, "payload"), stage]);
 const bytes = Buffer.from(privateKey.export({type: "pkcs8", format: "pem"}));
 try {
   run(["sign", pem, stage, join(output, "signed")], bytes);
