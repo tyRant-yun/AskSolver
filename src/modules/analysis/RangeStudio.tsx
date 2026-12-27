@@ -829,7 +829,7 @@ function LineWorkspace({ configuration, initial, warning }: {
             >
               <h2 id="fit-guide-title">{setupLabel("跟注拟合")}</h2>
               {slot !== fitSlot && (
-                <p>{setupLabel("当前是 ")}{seat} {actionText(slot)}{setupLabel("。用「生成范围」微调当前权重。拟合只用于跟注。")}</p>
+                <p>{tr("当前：", "Current: ")}{seat} {actionText(slot)}{tr("。仅跟注可拟合；其他动作请用「生成范围」。", ". Fit applies to calls only. For other actions, use Generate range.")}</p>
               )}
               <p role="status">{fitReason}</p>
               <footer>

@@ -82,7 +82,6 @@
   & .rl-tree-warnings,
   & [role="alert"],
   & [role="status"] {
-    border-left: 2px solid var(--caution);
     padding-left: 7px;
   }
   & ul {

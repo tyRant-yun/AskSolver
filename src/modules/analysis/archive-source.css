@@ -246,7 +246,6 @@
 }
 .rl-library [role="alert"] {
   color: var(--study-text);
-  border-inline-start: 2px solid var(--archive-accent);
   padding-inline-start: 10px;
   grid-column: 1/-1;
 }

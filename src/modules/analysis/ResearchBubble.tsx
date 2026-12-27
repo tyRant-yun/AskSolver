@@ -250,14 +250,22 @@ export function ResearchBubble({
   const profiles = useAgentProfiles();
   const { config } = profiles;
   const [docked, dock] = useState(initialDockPreference);
-  const [narrow, setNarrow] = useState(() => window.innerWidth < 1100);
+  const layout = () => innerWidth < 1100 ? "narrow" : innerWidth < 1280 ? "floating" : "can-dock";
+  const [availableLayout, setAvailableLayout] = useState(layout);
   useEffect(() => {
-    const media = window.matchMedia("(max-width: 1099px)");
-    const update = () => setNarrow(media.matches);
-    media.addEventListener("change", update);
-    return () => media.removeEventListener("change", update);
+    const compact = matchMedia("(max-width: 1099px)");
+    const wide = matchMedia("(min-width: 1280px)");
+    const update = () => setAvailableLayout(layout());
+    compact.addEventListener("change", update);
+    wide.addEventListener("change", update);
+    update();
+    return () => {
+      compact.removeEventListener("change", update);
+      wide.removeEventListener("change", update);
+    };
   }, []);
-  const pinned = docked && !narrow;
+  const narrow = availableLayout === "narrow";
+  const pinned = docked && availableLayout === "can-dock";
   const parsed = agentConfig.safeParse(config);
   const destination = parsed.success
     ? new URL(agentEndpoint(parsed.data)).host
@@ -370,7 +378,7 @@ export function ResearchBubble({
           </button>
           <button
             type="button"
-            hidden={narrow}
+            hidden={availableLayout !== "can-dock"}
             className="rl-pin rl-header-control"
             aria-label={docked ? aiUi("恢复浮动窗口") : aiUi("停靠右侧")}
             title={docked ? aiUi("恢复浮动窗口") : aiUi("停靠右侧")}

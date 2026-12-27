@@ -307,7 +307,6 @@
   padding: 6px 10px;
   font-size: 12px;
   background: var(--workspace-selected);
-  border-left: 3px solid var(--workspace-accent);
 }
 .study-postflop > [data-surface="save-status"] {
   display: block;
