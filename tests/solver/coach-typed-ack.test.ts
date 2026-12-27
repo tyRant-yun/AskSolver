@@ -21,6 +21,17 @@ const identity=harnessNodeIdentity.parse({
 const expected=presentationTarget.parse({identity,panel:"strategy",combo:"AcAd"});
 const command=target.parse({id:randomUUID(),study:"study-"+sha("a"),initialPath:"0.0.11",seat:0,panel:"strategy",combo:"AcAd",proofTarget:expected});
 const f={studyId:identity.studyId,path:identity.path,seat:0 as const,panel:"strategy" as const,combo:"AcAd"};
+test("policy chance support cannot authorize EV attribution or the reverse",()=>{
+ const v=view as Extract<OfflineTurnView,{nonterminalEv:"ARCHIVED"}>;
+ const target={id:randomUUID(),study:v.key,initialPath:"0.0.11"};
+ const study={...v.study,reports:true,valueStatus:"ready" as const,reportCapabilities:{chance:true,contributions:false,evBreakdown:false}};
+ assert.equal(matchesPresentation({...v,study},{...target,panel:"ev"}),false);
+ const chance={...v,kind:"chance" as const,actor:null,study};
+ assert.equal(matchesPresentation(chance,{...target,panel:"report"}),true);
+ const legacy={...study,reportCapabilities:{chance:false,evBreakdown:true,contributions:true}};
+ assert.equal(matchesPresentation({...chance,study:legacy},{...target,panel:"report"}),false);
+ assert.equal(matchesPresentation({...v,study:legacy},{...target,panel:"ev"}),true);
+});
 test("derive exact identity independently from loaded archive, not renderer command",()=>{
  const observed=loadedHarnessIdentity(view);
  assert.deepEqual(observed,identity);

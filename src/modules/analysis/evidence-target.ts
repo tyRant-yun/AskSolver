@@ -7,7 +7,8 @@ import type { PresentationCommand } from "./presentation";
 export function evidenceTarget(v: Visual) {
   if (v.kind === "preview") return;
   const node = { studyId: v.studyId, path: v.path };
-  if (v.kind === "chance") return { ...node, panel: "report" as const };
+  if (v.kind === "chance") return v.coverage === "physical-deals"
+    ? undefined : { ...node, panel: "report" as const };
   if (v.kind === "range")
     return v.matrixAvailable
       ? { ...node, panel: "strategy" as const, seat: v.seat }

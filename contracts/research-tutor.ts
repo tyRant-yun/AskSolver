@@ -16,6 +16,7 @@ export const tutorReply = z.discriminatedUnion("ok", [
       potBb: z.number(),
       actions: z.array(z.string()),
       frequencies,
+      contributionsAvailable:z.boolean().optional(),
       hand: z.object({ frequencies, jointMass: z.number() }).nullish(),
       combo: z
         .object({

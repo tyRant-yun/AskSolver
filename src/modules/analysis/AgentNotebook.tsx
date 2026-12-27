@@ -1,4 +1,6 @@
 import { AgentServiceNotice } from "./AgentServiceNotice";
+import { addGoal } from "./coach-drill";
+import { useProductLocale } from "../../i18n/product-locale";
 import { aiUi } from "../../i18n/ai-messages";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type {
@@ -116,12 +118,24 @@ type Props = {
   scope: string;
   selected?: Conversation;
   recovery?: ReactNode;
+  trainingGoal?: string;
   select: (chat?: Conversation | null) => void;
 };
 
-export function AgentNotebook({ data, scope, selected, select, recovery }: Props) {
+export function AgentNotebook({ data, scope, selected, select, recovery, trainingGoal }: Props) {
   const { book, error, change, reload } = data;
-  const [memory, setMemory] = useState(book?.memory ?? "");
+  const en=useProductLocale().locale==="en";
+  const initial=book?.memory??"";
+  const draft=trainingGoal?addGoal(initial,trainingGoal):initial;
+  const [memory, setMemory] = useState(draft??initial);
+  const editor=useRef<HTMLTextAreaElement>(null);
+  useEffect(()=>{
+    if(trainingGoal){
+      editor.current?.focus({preventScroll:true});
+      editor.current?.scrollIntoView({block:"center"});
+      editor.current?.setSelectionRange(initial.length,draft?.length??initial.length);
+    }
+  },[]);
   const [title, setTitle] = useState(selected?.title ?? "");
   const [confirmDelete, confirm] = useState(false);
   const full = book && book.chats.length >= 80;
@@ -305,7 +319,9 @@ export function AgentNotebook({ data, scope, selected, select, recovery }: Props
                     "开启后向当前接口发送已保存笔记；不会自动学习，请勿填写密钥。",
                   )}
                 </p>
-                <textarea
+                {trainingGoal && draft===undefined&&<div role="alert">{en?"No space left. Goal was not added. ":"笔记空间不足，未加入目标。"}{trainingGoal}</div>}
+                {trainingGoal&&memory!==book.memory&&<p role="status">{en?"Unsaved draft. Review it before saving.":"草稿未保存，请核对后再保存。"}</p>}
+                <textarea ref={editor}
                   aria-label={aiUi("偏好笔记")}
                   maxLength={3000}
                   value={memory}

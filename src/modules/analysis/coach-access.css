@@ -1,0 +1,57 @@
+#rl-research-assistant [data-coach-access] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+  max-height: min(340px, 40dvh);
+  overflow: auto;
+  & > p {
+    margin: 0;
+    font-size: 12px;
+  }
+  & > label {
+    display: flex;
+    min-width: 0;
+    cursor: pointer;
+    gap: 6px;
+    align-items: start;
+    margin: 0;
+    line-height: 1.45;
+  }
+  & > label input[type="checkbox"] {
+    flex: none;
+    width: 16px;
+    height: 16px;
+    padding: 0;
+    margin: 2px;
+    accent-color: var(--tone);
+  }
+  & > .rl-access-choices {
+    display: flex;
+    gap: 4px;
+  }
+  & > .rl-access-choices button {
+    flex: 1;
+  }
+  & > .rl-access-choices button[aria-pressed="true"] {
+    border-color: var(--coach-border);
+    background: var(--coach-bg);
+    color: var(--coach-fg);
+  }
+  & small {
+    font-size: 11px;
+    line-height: 1.45;
+    color: var(--study-muted);
+  }
+}
+@container assistant (max-height:475px) {
+  #rl-research-assistant .rl-tutor-context:has([data-coach-access]) {
+    max-height: 38dvh;
+  }
+}
+#rl-research-assistant [data-open-access] {
+  white-space: nowrap;
+}
+#rl-research-assistant [data-open-access][data-library="true"] {
+  color: var(--coach-fg);
+  border-color: var(--coach-border);
+}

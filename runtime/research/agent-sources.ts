@@ -1,4 +1,8 @@
-import { sourceSummary } from "../../src/modules/analysis/coach-source-summary.ts";
+import {
+  sourceSummary,
+  teachingComparison,
+  type ReviewInfo,
+} from "../../src/modules/analysis/coach-source-summary.ts";
 import { z } from "zod";
 import { hash } from "../store.ts";
 import {
@@ -100,6 +104,93 @@ export async function readSource(
   return preview;
 }
 
+// This is the exact provider projection. Project from the validated packet
+// even for nested values. Future Practice fields are local until reviewed.
+function practiceFacts(r: ReviewInfo) {
+  const action = ({
+    actor,
+    street,
+    kind,
+    toCbb,
+    addedCbb,
+    callCbb,
+    contestablePotCbb,
+    uncallableCbb,
+  }: Omit<ReviewInfo["actual"], "actor"> & { actor: number }) => ({
+    actor,
+    street,
+    kind,
+    toCbb,
+    addedCbb,
+    callCbb,
+    contestablePotCbb,
+    uncallableCbb,
+  });
+  const q = r.quality,
+    proof = r.terminalProof,
+    offline = r.offline;
+  return {
+    version: r.version,
+    decision: r.decision,
+    seat: r.seat,
+    hero: r.hero,
+    combo: r.combo,
+    board: r.board,
+    potCbb: r.potCbb,
+    stacksCbb: r.stacksCbb,
+    betsCbb: r.betsCbb,
+    prefix: r.prefix.map(action),
+    actual: action(r.actual),
+    path: r.path,
+    ...(offline && {
+      offline: {
+        kind: offline.kind,
+        players: offline.players,
+        oop: offline.oop,
+        ip: offline.ip,
+        sbCbb: offline.sbCbb,
+        earlier: offline.earlier.map(action),
+      },
+    }),
+    coverage: r.coverage,
+    quality:
+      q.state === "unknown"
+        ? { state: q.state }
+        : {
+            state: q.state,
+            actualPct: q.actualPct,
+            targetPct: q.targetPct,
+            basis: q.basis,
+            stop: q.stop,
+          },
+    reach: r.reach,
+    nodeReach: r.nodeReach,
+    jointMass: r.jointMass,
+    share: r.share,
+    actions: r.actions.map(({ label, frequency, evBb }) => ({
+      label,
+      frequency,
+      evBb,
+    })),
+    selectedIndex: r.selectedIndex,
+    guided: r.guided,
+    verdict: r.verdict,
+    reason: r.reason,
+    gapBb: r.gapBb,
+    lossBb: r.lossBb,
+    valueIssue: r.valueIssue,
+    ...(proof && {
+      terminalProof: {
+        rule: proof.rule,
+        outcome: proof.outcome,
+        compatible: proof.compatible,
+      },
+    }),
+    sourceKind: r.study?.sourceKind ?? null,
+    ...teachingComparison(r),
+  };
+}
+
 export function explainSource(
   { packet: p, receipt }: SourcePreview,
   en: boolean,
@@ -115,15 +206,7 @@ export function explainSource(
       summary,
     };
   }
-  const {
-    handId,
-    revision,
-    rootHash,
-    study,
-    evaluatorSha256,
-    indexPath,
-    ...facts
-  } = p.review;
+  const { handId } = p.review;
   return {
     operation: "practice.teaching",
     anchor:
@@ -132,8 +215,7 @@ export function explainSource(
     summary,
     evidence: {
       sourceReview: "practice",
-      ...facts,
-      sourceKind: study?.sourceKind ?? null,
+      ...practiceFacts(p.review),
     },
   };
 }

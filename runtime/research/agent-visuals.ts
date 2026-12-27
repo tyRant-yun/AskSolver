@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {contributionSheet} from "../../contracts/research-contributions.ts";
 import { createHash } from "node:crypto";
 import {
   visual,
@@ -87,6 +88,7 @@ const shape = z.object({
     frequencies: z.number().array().nullable(),
     absoluteReach: z.number(),
     ev: z.array(z.number().nullable()).length(2).optional(),
+    reportCapabilities:z.object({contributions:z.boolean()}).optional(),
   }),
   seat: z.number().optional(),
   combo: z.string().optional(),
@@ -95,8 +97,9 @@ const shape = z.object({
   actionEv: z.number().nullable().array().nullable().optional(),
   ev: z.number().nullable().optional(),
   eq: z.number().nullable().optional(),
-  result: z.object({ cards: z.unknown() }).optional(),
+  result: z.object({ cards: z.unknown().optional(), coverage:z.string().optional() }).optional(),
   classes: z.unknown().optional(),
+  contributions:contributionSheet.optional(),
 });
 const preview = z.object({
   board: z.string().array(),
@@ -124,11 +127,12 @@ export function evidenceCards() {
     const i = items.findIndex((row) => key(row) === key(v));
     if (i >= 0) {
       const old = items[i];
+      if(old.kind==="range"&&old.contributions&&v.kind==="range"&&!v.contributions)return;
       if (
         old.kind === "strategy" &&
-        old.parts &&
+        (old.parts||old.contributions) &&
         v.kind === "strategy" &&
-        !v.parts
+        !v.parts && !v.contributions
       )
         return;
       items.splice(i, 1);
@@ -184,15 +188,17 @@ export function evidenceCards() {
     const comparisonWindow = commonWindow(rawNode);
     const base = { studyId, path, board };
     if (op === "chance.report")
-      add({ ...base, kind: "chance", cards: result?.cards });
+      add({ ...base, kind: "chance", cards: result?.cards,
+        ...(result?.coverage==="physical-deals"?{coverage:result.coverage}:{}) });
     if (op === "range.report")
       add({
         ...base,
         kind: "range",
         seat,
         classes,
+        contributions:parsed.data.contributions,
         matrixAvailable:
-          seat === actor &&
+          actor !== null && (seat === 0 || seat === 1) &&
           absoluteReach > 0 &&
           !!frequencies &&
           actions.length > 0,
@@ -222,19 +228,21 @@ export function evidenceCards() {
       strategy &&
       combo
     ) {
+      const sheet=contributionSheet.safeParse(parts).data;
       add({
         ...base,
         kind: "strategy",
         seat,
         combo,
+        contributionsAvailable:node.reportCapabilities?.contributions,
         potBb,
         actions,
         frequencies,
         strategy,
         actionEv,
-        ev,
+        ev:ev??sheet?.nodeEv??null,
         eq: eq ?? null,
-        parts: z.object({ parts: z.unknown() }).safeParse(parts).data?.parts,
+        contributions:sheet,
       });
     }
   }

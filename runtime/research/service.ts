@@ -9,6 +9,7 @@ import {
   type ResearchReply,
 } from "../../contracts/research.ts";
 import type { OfflineStudies } from "../analysis/offline-study.ts";
+import { readerFailure } from "./reader-issues.ts";
 import { observations, problem, type Cpu } from "./observe.ts";
 import { sharedView, viewEvidence } from "./context.ts";
 import { tutor } from "./tutor.ts";
@@ -18,12 +19,14 @@ import { presentation } from "./presentation.ts";
 import {presentationTarget} from "../../contracts/research-harness.ts";
 import { researchAccess } from "./access.ts";
 import { rangePreview } from "./model.ts";
+import { checkedSheet, requireDecision } from "./contributions.ts";
 import { bindEvidence } from "./evidence.ts";
 import { classCardFacts, comboCardFacts } from "./card-facts.ts";
 import { comboMetricsEvidence } from "./metric-facts.ts";
 import { analyzeRange,contrastRange,readRangeSnapshot,validateRangeSnapshot,rangeClassificationVersion,type RangeSnapshot } from "./range-matrix.ts";
 import { rangeLineage } from "./range-lineage.ts";
-import {equityEvidence,fixedEquityCapability,readReachedEquity} from "./equity-evidence.ts";
+import { physicalDeals, readerCapabilities,reportSupport } from "./reader-capabilities.ts";
+import {equityEvidence,readReachedEquity} from "./equity-evidence.ts";
 import {actionResponse} from "./action-response.ts";
 import { lockService } from "./lock.ts";
 import { policySolveStreets,newNodeLockUnavailable } from "./policy-solve.ts";
@@ -43,7 +46,7 @@ export function researchService(
   const knowledge = theoryRepository(knowledgeFile);
   const access = researchAccess();
   const viewer = presentation();
-  const read = observations(studies, cpu);
+  const read = observations(studies, cpu, id=>reportSupport(studies,id,true));
   const solveStreets=()=>policySolveStreets(cpu);
   const lockReady=()=>!!(cpu?.policyLockSource&&cpu.host?.policyHost?.policyWindow);
   const context = sharedView();
@@ -104,10 +107,15 @@ export function researchService(
       case "theory.search":
         return knowledge.search(parse(tool));
       case "capabilities.get": {
-        parse(tool);
-        const activeStudy=local?.focus?.studyId;
-        const sourceAuthorized=activeStudy===undefined||!!cpu?.find(activeStudy)||await studies.hasArchive("study-"+activeStudy);
-        const equityReady=sourceAuthorized&&await fixedEquityCapability(studies,activeStudy);
+        const {studyId}=parse(tool);
+        const current=local?.focus;
+        if(current&&studyId&&current.studyId!==studyId)
+          throw problem("INFORMATION_RESTRICTED","请先切换到要核对能力的研究。");
+        const activeStudy=current?.studyId??studyId;
+        local?.guardRead?.();
+        const {reports,equity,scope}=await readerCapabilities(studies,cpu,read,activeStudy);
+        local?.guardRead?.();
+        if(local&&current!==local.focus)throw problem("VIEW_UNAVAILABLE","当前画面已切换");
         return {
           version: researchVersion,
           permissions: compute ? "compute" : "read",
@@ -115,7 +123,7 @@ export function researchService(
           context: { sharing: local ? !!local.focus : context.live() },
           presentation: {
             active: !!local || viewer.live(),
-            panels: ["strategy", "ev", "report"],
+            panels: ["strategy", ...(reports.evBreakdown?["ev"]:[]), ...(reports.chance?["report"]:[])],
             confirmation: "shown",
           },
           solve:
@@ -134,7 +142,8 @@ export function researchService(
                 }
               : null,
           operations: [
-            ...[...readOperations].filter(op=>op!=="range.equity"||equityReady),
+            ...[...readOperations].filter(op=>op==="range.equity"?equity.verification!=="unavailable":
+              op==="chance.report"?reports.chance||reports.dealProbabilities:op==="combo.contributions"?reports.contributions:true),
             ...(compute && locks ? ["job.get", "job.list", "job.cancel"] : []),
             ...(compute && locks && solveStreets().length ? ["solve.preview", "solve.submit"] : []),
             ...(compute && locks && lockReady() ? ["constraint.preview", "experiment.submit"] : []),
@@ -149,7 +158,8 @@ export function researchService(
               }
             : null,
           ...(!lockReady()?{lockUnavailableReason:newNodeLockUnavailable}:{}),
-          fixedPolicyEquity:{available:equityReady,method:"fixed-reached-equity-native/1",separateFromEv:true},
+          readerScope:scope, reportCapabilities:reports,
+          fixedPolicyEquity:{...equity,method:"fixed-reached-equity-native/1",separateFromEv:true},
 
           rangeAnalysis:{version:"asksolver-harness/1",maxGroups:8,maxSamplesPerGroup:12,defaultValues:"strategy-only",contrast:"same-node-descriptive-not-causal"},
           units: {
@@ -193,10 +203,14 @@ export function researchService(
         const q = parse(tool);
         const owner = local ? "" : viewer.current();
         const sameGrant = access.capture();
-        let { observation: n } = await read.inspect(q.studyId, q.path);
+        let { observation: n } = await read.inspect(q.studyId, q.path,undefined,false,false,local?.signal,q.seat);
         const study = "study-" + q.studyId;
         let selected: { seat?: 0 | 1; combo?: string } = {};
-        if(n.valueStatus && n.valueStatus!=="stored-deferred" && q.panel!=="strategy")throw problem("REPORT_UNAVAILABLE","Policy archive supports strategy presentation; request node values separately.");
+        if(q.panel!=="strategy"){
+          const caps=n.reportCapabilities??await reportSupport(studies,q.studyId,false);
+          if(q.panel==="report"?!caps.chance:!caps.evBreakdown)
+            throw problem("REPORT_UNAVAILABLE",q.panel==="report"?"此档没有逐牌报告。":"此档不支持 EV 构成，可单独查询条件 EV。");
+        }
         if (q.panel === "report") {
           if (
             n.kind !== "chance" ||
@@ -212,16 +226,16 @@ export function researchService(
             n.kind !== "decision" ||
             n.actor === null ||
             !n.absoluteReach ||
-            (q.seat !== undefined && q.seat !== n.actor) ||
+            (q.panel === "ev" && q.seat !== undefined && q.seat !== n.actor) ||
             (q.panel === "ev" && n.board.length < 4)
           )
             throw problem(
               "REPORT_UNAVAILABLE",
               "请选择可达决策节点的行动席，EV 构成仅支持转牌与河牌",
             );
-          selected = { seat: n.actor };
+          selected = { seat: q.seat ?? n.actor };
           if (q.combo) {
-            const { report } = await read.inspect(q.studyId, q.path, n.actor);
+            const { report } = await read.inspect(q.studyId, q.path, selected.seat,false,false,local?.signal);
             const reversed = q.combo.slice(2) + q.combo.slice(0, 2);
             const row = report?.rows.find(
               (r) => r.combo === q.combo || r.combo === reversed,
@@ -244,7 +258,7 @@ export function researchService(
             !referenceRoot ||
             q.path.length !== 0 ||
             q.panel !== "strategy" ||
-            actor === null
+            actor === null || actor !== selected.seat || n.valueStatus==="deferred"
           )
             return;
           try {
@@ -253,7 +267,7 @@ export function researchService(
               referenceRoot,
               q.studyId,
               q.path,
-              "direct-derivation",
+              "direct-derivation", true, local?.signal,
             );
             const beforeEv = before.ev[actor],
               afterEv = after.ev[actor];
@@ -291,7 +305,7 @@ export function researchService(
           if(!i)throw problem("EVIDENCE_MISMATCH","The archive cannot prove an authenticated display identity.");
           const parsed=presentationTarget.safeParse({identity:i,panel:q.panel,...(selected.combo?{combo:selected.combo}:{})});
           if(!parsed.success||i.kind!=="decision"||i.studyId!==q.studyId||
-            JSON.stringify(i.path)!==JSON.stringify(q.path)||i.seat!==selected.seat||i.actor!==selected.seat)
+            JSON.stringify(i.path)!==JSON.stringify(q.path)||i.seat!==selected.seat||(q.panel==="ev"&&i.actor!==selected.seat))
             throw problem("EVIDENCE_MISMATCH","The display target is not the authenticated decision.");
           proofTarget=parsed.data;
         }
@@ -323,7 +337,8 @@ export function researchService(
       case "chance.report":
       case "combo.contributions": {
         const q = parse(tool);
-        let { observation: node } = await read.inspect(q.studyId, q.path);
+        let { observation: node, report } = await read.inspect(q.studyId, q.path,
+          "combo" in q?q.seat:undefined,false,false,local?.signal);
         const path = await studies.researchIndices(q.studyId, q.path);
         const key = "study-" + q.studyId;
         if (tool === "node.locate")
@@ -336,21 +351,13 @@ export function researchService(
               key +
               (path ? "&offlinePath=" + path : ""),
           };
-        if(node.valueStatus&&node.valueStatus!=="stored-deferred")throw problem("REPORT_UNAVAILABLE","Bulk attribution and chance value reports are not yet available for this policy archive.");
-        if(node.valueStatus==="stored-deferred")
-          node=(await read.inspect(q.studyId,q.path,undefined,false,true,local?.signal)).observation;
+        const caps=node.reportCapabilities??await reportSupport(studies,q.studyId,false);
+        if("combo" in q && !caps.contributions)
+          throw problem("REPORT_UNAVAILABLE","该档案不支持 EV 构成。");
+        if("combo" in q&&node.valueStatus==="stored-deferred")
+          ({observation:node,report}=await read.inspect(q.studyId,q.path,q.seat,false,true,local?.signal));
         if ("combo" in q) {
-          if (
-            node.board.length < 4 ||
-            node.actor !== q.seat ||
-            node.kind !== "decision" ||
-            !node.absoluteReach
-          )
-            throw problem(
-              "REPORT_UNAVAILABLE",
-              "需要转牌或河牌的可达决策节点与行动席",
-            );
-          const { report } = await read.inspect(q.studyId, q.path, q.seat);
+          requireDecision(node,q.seat);
           const row = report?.rows.find(
             (r) =>
               r.combo === q.combo ||
@@ -358,21 +365,30 @@ export function researchService(
           );
           if (!row?.jointMass)
             throw problem("COMBO_NOT_FOUND", "此组合缺少有效到达");
+          local?.guardRead?.();
           const result = await studies.report(
             key,
             path,
             "contributions",
             q.seat,
             row.combo,
+            local?.signal,
           );
-          return { node, seat: q.seat, combo: row.combo, result };
+          local?.guardRead?.();
+          return { node, seat:q.seat,combo:row.combo,jointMass:row.jointMass,strategy:row.strategy,
+            actionEv:row.actionEv,ev:row.ev,eq:row.eq,result:checkedSheet(node,path,q.seat,row,result) };
         }
         if (node.kind !== "chance")
           throw problem("REPORT_UNAVAILABLE", "请先走到发牌节点");
-        return {
-          node,
-          result: await studies.report(key, path, "chance", null, null),
-        };
+        if(!caps.chance) {
+          if(node.valueMethod!=="fixed-policy-only-not-re-solved"||typeof studies.view!=="function")
+            throw problem("REPORT_UNAVAILABLE","此档没有公共牌报告。");
+          return {node,result:await physicalDeals(studies,key,path,node,local?.signal)};
+        }
+        const result=await studies.report(key,path,"chance",null,null,local?.signal);
+        if(result.key!==key||result.path!==path||!("cards" in result))
+          throw problem("EVIDENCE_MISMATCH","报告与当前档案或路径不符。");
+        return {node,result};
       }
       case "action.response": {
         const q=parse(tool),focus=local?.focus,revision=local?.revision;
@@ -466,6 +482,8 @@ export function researchService(
       case "range.report":
       case "combo.inspect": {
         const q = parse(tool);
+        if("includeContributions" in q&&q.includeContributions&&q.hand)
+          throw problem("INVALID_INPUT","范围贡献针对整个行动范围，不能与牌类筛选合用。");
         const { observation: node, report } = await read.inspect(
           q.studyId,
           q.path,
@@ -488,9 +506,21 @@ export function researchService(
             evidence: { ...node.evidence, combo: row.combo },
           };
         }
+        let contributions;
+        if(q.includeContributions){
+          requireDecision(node,q.seat);
+          const caps=node.reportCapabilities??await reportSupport(studies,q.studyId,false);
+          if(!caps.contributions)throw problem("REPORT_UNAVAILABLE","该档案不支持 EV 构成。");
+          const path=await studies.researchIndices(q.studyId,q.path);
+          local?.guardRead?.();
+          const raw=await studies.report("study-"+q.studyId,path,"range-contributions",q.seat,null,local?.signal);
+          local?.guardRead?.();
+          contributions=checkedSheet(node,path,q.seat,undefined,raw);
+        }
         return {
           node,
           seat: q.seat,
+          ...(contributions?{contributions}:{}),
           jointMass: report.jointMass,
           classes: report.classes,
           ...(q.hand ? { handCardFacts: classCardFacts(node, q.seat, q.hand, report.rows, node.valueStatus) } : {}),
@@ -498,7 +528,7 @@ export function researchService(
       }
       case "node.compare": {
         const q = parse(tool);
-        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation,q.includeValues);
+        return read.compare(q.studyId, q.path, q.otherStudyId, q.otherPath, q.requireRelation,q.includeValues,local?.signal);
       }
     }
     if (recoveryFailed)
@@ -545,11 +575,13 @@ export function researchService(
       bindEvidence(tool as ResearchOperation, raw, data);
       return { ok: true, data };
     } catch (e) {
+      const failure = readerFailure(e);
+      if (failure) return failure;
       if (
         e instanceof Error &&
         "code" in e &&
         typeof e.code === "string" &&
-        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|POLICY_STORAGE_REQUIRED|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_VALUE_RESOURCE_LIMIT|POLICY_VALUE_TIMEOUT|POLICY_EQUITY_UNAVAILABLE|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
+        /^(?:KNOWLEDGE_UNAVAILABLE|EVIDENCE_MISMATCH|VIEW_UNAVAILABLE|UNKNOWN_TOOL|INFORMATION_RESTRICTED|INVALID_INPUT|STUDY_NOT_FOUND|INCOMPARABLE|REPORT_UNAVAILABLE|COMBO_NOT_FOUND|SOLVE_UNAVAILABLE|POLICY_STORAGE_REQUIRED|LOCK_UNAVAILABLE|REFERENCE_REQUIRED|WORKER_ERROR|LOCK_INVALID|RESOURCE_LIMIT|BUSY|WINDOW_MISMATCH|STALE_PREVIEW|JOB_NOT_FOUND|JOB_CLOSED|IDEMPOTENCY_CONFLICT|RECOVERY_FAILED|UNKNOWN_BOARD|INVALID_PATH|OFFLINE_ARCHIVE_INVALID|POLICY_ARCHIVE_NOT_ENABLED)$/.test(
           e.code,
         ) &&
         !/[A-Za-z]:[\\/]/.test(e.message)

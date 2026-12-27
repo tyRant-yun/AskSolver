@@ -6,6 +6,8 @@ import {
 } from "../../src/modules/analysis/coach-authorization.ts";
 import { z } from "zod";
 import { operations, type ResearchReply } from "../../contracts/research.ts";
+import {sensitivityJob,describeSensitivity} from "./agent-sensitivity.ts";
+import type {TwoStreetPlan} from "../../src/modules/analysis/coach-underbluff.ts";
 import {pairedDescription,pairedJobBrief} from "./agent-paired.ts";
 import type {CoachTask} from "../../src/modules/analysis/coach-paired.ts";
 import type { Proposal, TaskState } from "../../contracts/research-agent.ts";
@@ -38,7 +40,12 @@ type Submit = (
   input: unknown,
 ) => Promise<ResearchReply>;
 function state(reply: ResearchReply, expectedJobId?: string): CoachTask {
-  if (!reply.ok) throw Error(reply.message);
+  if (!reply.ok) throw Object.assign(Error(reply.message),{code:reply.code,limitDetail:reply.limitDetail});
+  const sensitivity=sensitivityJob(reply.data);
+  if(sensitivity){
+    if(expectedJobId&&sensitivity.jobId!==expectedJobId)throw Error("作业回执编号不符，请重新读取作业。");
+    return {jobId:sensitivity.jobId,status:"succeeded",detail:"两档假设已核对",sensitivity};
+  }
   const paired=pairedJobBrief(reply.data);
   if(paired){
     if(expectedJobId && paired.jobId!==expectedJobId)throw Error("作业回执编号不符，请重新读取作业。");
@@ -54,8 +61,10 @@ function state(reply: ResearchReply, expectedJobId?: string): CoachTask {
     studyId: j.result?.studyId,
   };
 }
-function bytes(n: number | undefined) {
-  return n == null ? "" : " · 预计 " + (n / 1048576).toFixed(1) + " MiB";
+function bytes(n: number | undefined, en=false, archive=false) {
+  if(n==null)return "";
+  const amount=n>0&&n<0.05*1048576?"<0.1":(n/1048576).toFixed(1);
+  return " · "+(archive?(en?"Archive ":"存档 "):(en?"Estimated RAM ":"预计内存 "))+amount+" MiB";
 }
 export function approvals(submit: Submit, now = Date.now) {
   // Only this desktop endpoint holds the exact validated submission and the
@@ -124,7 +133,15 @@ export function approvals(submit: Submit, now = Date.now) {
           bytes(p.cost.ram),
       ].join(" · ");
       return save(
-        { kind: "solve", description, plan: q, cost: p.cost, decoded: false },
+        { kind: "solve", description,
+          descriptionEn:[
+            q.name,q.board.join(" "),
+            "Pot "+q.potBb+" bb, stack "+q.stackBb+" bb",
+            "Up to "+q.rounds+" rounds, "+q.maxSeconds+" s training, "+q.threads+(q.threads===1?" thread":" threads"),
+            (q.targetIntent?.profile==="policy-lossless-1"?"Complete strategy (EV and EQ on demand)":q.mode)+
+              " · "+q.bits+" bits · "+(p.cost.nodes??"Unknown")+" nodes"+bytes(p.cost.ram,true),
+          ].join(" · "),plan:q,cost:p.cost,decoded:false
+        },
         async () => state(await submit("solve.submit", payload)),
         scope,
       );
@@ -132,39 +149,23 @@ export function approvals(submit: Submit, now = Date.now) {
     const payload = operations["experiment.submit"].parse(input);
     const q = payload.plan,
       r = q.rule;
-    const desc =
-      r.kind === "manual"
-        ? "锁定 " + Object.keys(r.rows).length + " 组合"
-        : (r.kind === "ev" ? "按 EV 调整 " : "整体调整 ") +
-          r.action +
-          " " +
-          (r.deltaPp >= 0 ? "+" : "") +
-          r.deltaPp +
-          " 个百分点";
+    const describe=(en:boolean)=>{
+      const t=(cn:string,us:string)=>en?us:cn;
+      const count=r.kind==="manual"?Object.keys(r.rows).length:0;
+      const desc=r.kind==="manual" ? t("锁定 ","Lock ")+count+t(" 组合",count===1?" hand":" hands") :
+        (r.kind==="ev"?t("按 EV 调整 ","Adjust by EV "):t("整体调整 ","Adjust overall "))+r.action+" "+
+        (r.deltaPp>=0?"+":"")+r.deltaPp+t(" 个百分点"," percentage points");
+      const rounds=q.mode==="response"?1:q.rounds;
+      return q.studyId.slice(0,10)+t(" · 根 "," · Root ")+JSON.stringify(q.root)+" → "+JSON.stringify(q.path)+
+       " · "+desc+" · "+(q.mode==="response"?t("最佳响应","Best response"):t("受限均衡","Constrained equilibrium"))+
+       " · "+rounds+t(" 轮",rounds===1?" round":" rounds")+
+       bytes(p.cost.estimatedBytes==null?undefined:p.cost.estimatedBytes+(p.cost.estimatedReaderBytes??0),en)+
+       (p.cost.estimatedArchiveBytes!=null?bytes(p.cost.estimatedArchiveBytes,en,true):"");
+    };
     return save(
       {
         kind: "lock",
-        description:q.paired ? pairedDescription(raw,q) :
-          q.studyId.slice(0, 10) +
-          " · 根 " +
-          JSON.stringify(q.root) +
-          " → " +
-          JSON.stringify(q.path) +
-          " · " +
-          desc +
-          " · " +
-          (q.mode === "response" ? "最佳响应" : "受限均衡") +
-          " · " +
-          (q.mode === "response" ? 1 : q.rounds) +
-          " 轮" +
-          bytes(
-            p.cost.estimatedBytes == null
-              ? undefined
-              : p.cost.estimatedBytes + (p.cost.estimatedReaderBytes ?? 0),
-          ) +
-          (p.cost.estimatedArchiveBytes != null
-            ? " · 存档" + bytes(p.cost.estimatedArchiveBytes)
-            : ""),
+        ...(q.paired ? pairedDescription(raw,q) : {description:describe(false),descriptionEn:describe(true)}),
         plan: q,
         cost: p.cost,
         decoded: q.referencePolicy === "decoded",
@@ -172,6 +173,16 @@ export function approvals(submit: Submit, now = Date.now) {
       async () => state(await submit("experiment.submit", payload)),
       scope,
     );
+  }
+  // Only the guided, physical two-street workflow can request this ticket.
+  // Keep the model-facing lock schema unchanged.
+  function prepareSensitivity(raw:unknown,expected:TwoStreetPlan,scope:ApprovalScope){
+    const p=preview.parse(structuredClone(raw));
+    if(p.cost.blocked?.length||scope.focus?.studyId!==expected.studyId)return;
+    const descriptions=describeSensitivity(raw,expected);
+    const input={plan:p.plan,previewId:p.previewId,intentId:p.intentId,requestId:p.intentId};
+    return save({kind:"lock",...descriptions,plan:p.plan,cost:p.cost,decoded:false},
+      async()=>state(await submit("experiment.submit",input)),scope);
   }
   async function status(jobId: string) {
     return state(await submit("job.get", { jobId }), jobId);
@@ -184,6 +195,7 @@ export function approvals(submit: Submit, now = Date.now) {
       {
         kind: "cancel",
         description: "取消作业 " + jobId,
+        descriptionEn: "Cancel job " + jobId,
         plan: { jobId },
         cost: null,
         decoded: false,
@@ -274,6 +286,7 @@ export function approvals(submit: Submit, now = Date.now) {
   }
   return {
     prepare,
+    prepareSensitivity,
     activate,
     supersede,
     replan,

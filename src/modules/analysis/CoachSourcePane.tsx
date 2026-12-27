@@ -8,7 +8,8 @@ import {
   type SourceInput,
   type SourcePreview,
 } from "./coach-source";
-import { sourceSummary } from "./coach-source-summary";
+import { sourceSummary, priorDecisions } from "./coach-source-summary";
+import { ReviewLink } from "./CoachDrill";
 import { studyBoard } from "./range-text";
 import type { SourceIntent } from "./coach-source-context";
 
@@ -31,6 +32,7 @@ export function CoachSourcePane({
   const en = locale === "en",
     t = (zh: string, eng: string) => (en ? eng : zh);
   const practice = intent.kind === "practice";
+  const earlier=ready?.preview.packet.kind==="practice"?priorDecisions(ready.preview.packet.review,en):[];
   const [board, setBoard] = useState(
     !practice ? (intent.board?.join(" ") ?? "") : "",
   );
@@ -214,6 +216,12 @@ export function CoachSourcePane({
             <div>
               <CardText text={sourceSummary(ready.preview.packet, en)} />
             </div>
+            {earlier.length>0&&<details data-public-prefix>
+              <summary>{t("此前公开行动","Prior public actions")} · {earlier.length}</summary>
+              {earlier.map(row=><div key={row}>{row}</div>)}
+            </details>}
+            {ready.preview.packet.kind==="practice"&&!("offline" in ready.preview.packet.review)&&
+              <ReviewLink target={ready.preview.packet.review}/>}
             <details>
               <summary>{t("查看回执", "View receipt")}</summary>
               {ready.preview.packet.kind === "range" && (

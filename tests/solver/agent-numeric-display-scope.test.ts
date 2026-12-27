@@ -54,6 +54,7 @@ test("failed EQ never replays history or a provider draft as evidence", async ()
       model: "local",
       key: "",
       endpoint: "http://127.0.0.1:3100/chat/completions",
+      grant:{read:"library",plans:false},
     },
     question: "What is the exact EQ for this hand?",
     uiLocale: "en",

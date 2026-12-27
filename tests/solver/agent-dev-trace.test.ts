@@ -37,6 +37,7 @@ const q = (turn = randomUUID()) => ({
   config: {
     provider: "deepseek",
     model: "deepseek-v4-pro",
+    grant: { read: "library", plans: false }, // scripted list tool
     key: credential,
     reasoning: "high",
   } as AgentConfig,

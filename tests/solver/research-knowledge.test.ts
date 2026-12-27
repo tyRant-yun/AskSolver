@@ -730,7 +730,22 @@ test("BB77 continuous turn routing retrieves real SQLite teaching evidence once 
           input.evidence.facts.combo.actionEv,
           [3.965552, 3.961818, 3.947367],
         );
-        assert.equal(body.messages.length, 2 + history.length * 2);
+        // Saved answers are an untrusted quotation, not prior provider turns.
+        // The current question still has an independent SQLite retrieval.
+        assert.deepEqual(
+          body.messages.map((m: { role: string }) => m.role),
+          history.length ? ["system", "user", "user"] : ["system", "user"],
+        );
+        if (history.length) {
+          const quoted = JSON.parse(body.messages[1].content);
+          assert.deepEqual(
+            quoted.exchanges.map((x: {question: string}) => x.question),
+            history.map(x=>x.question),
+          );
+          assert.ok(quoted.exchanges.every((x: {context: string}) =>
+            x.context.includes(focus.studyId) && x.context.includes(focus.combo)));
+          assert.match(quoted.note, /重新核验/);
+        }
         if (turnIndex < 4) {
           assert.equal(input.localTheory.status, "retrieved");
           assert.equal(input.localTheory.intent, "reasoning");

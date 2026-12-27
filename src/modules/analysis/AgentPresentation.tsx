@@ -7,7 +7,7 @@ import { AgentEvidence } from "./AgentEvidence";
 import { readingComparison } from "../../../contracts/research-composition";
 import { CardText } from "./AgentCards";
 import { agentActionLabel as lockAction } from "./agent-action-label";
-import { resultFrequency } from "./result-display";
+import { resultFrequency } from "./coach-display";
 import { actionDisplayOrder, actionPaint } from "./action-colors";
 import "./agent-presentation.css";
 

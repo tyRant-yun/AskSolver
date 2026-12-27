@@ -21,7 +21,8 @@ import { AgentThread } from "./AgentThread";
 import { tutorReply } from "../../../contracts/research-tutor";
 import { agentActionLabel as lockAction } from "./agent-action-label";
 import { archiveNumber, cardName } from "./archive-display";
-import { resultEv, resultFrequency as frequency } from "./result-display";
+import { resultEv, resultFrequency as frequency } from "./coach-display";
+import { LocalContributions } from "./CoachContributions";
 import { connectAnalysis } from "./client";
 import type { Focus } from "./research-focus";
 import "./research-bubble.css";
@@ -176,6 +177,8 @@ function NodeFacts({ focus, facts }: { focus: Focus; facts: Facts }) {
       {available && actor !== null && actor !== focus.seat && (
         <div>{aiUi("查看席未行动，仅显示行动席的整体策略。")}</div>
       )}
+      {facts.contributionsAvailable&&<LocalContributions key={JSON.stringify([focus,facts.board])}
+        focus={focus} board={facts.board} validCombo={selected&&!!combo&&!!focus.combo}/>}
       <div className="rl-tutor-muted">
         {aiUi("本机档案 ·")} {hostQuality(facts.quality,locale)} {aiUi("· — 表示无可用数据")}
       </div>
@@ -424,7 +427,7 @@ export function ResearchBubble({
         >
           {focus &&
             (local?.ok ? (
-              <NodeFacts focus={focus} facts={local.facts} />
+              active&&<NodeFacts focus={focus} facts={local.facts} />
             ) : (
               <div role="status" className="rl-tutor-row">
                 {local?.message ? (

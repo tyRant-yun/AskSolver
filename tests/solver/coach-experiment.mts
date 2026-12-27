@@ -153,7 +153,7 @@ async function ask(resultJobId?: string) {
       question: resultJobId
         ? "讲解这次配对实验"
         : "从转牌根做固定对手实验。66 cbb 分支 IP 的 9hTd 弃 75%，150 cbb 分支 QcAc 和 QsAs 跟 35%。请预检。",
-      config: { provider: "openai", model: "offline", key: "synthetic-test" },
+      config: { provider: "openai", model: "offline", key: "synthetic-test", grant:{read:"current",plans:true} },
     },
   });
   const events = raw

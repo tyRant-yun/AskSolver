@@ -54,11 +54,10 @@ export function sourceFiles(street: Street) {
   };
 }
 
-export async function openBench(streets: Street[]) {
+export async function openBench(streets: Street[], library = new OfflineStudies(() => true)) {
   const root = process.env.COACH_RUNTIME;
   assert(root, "Set COACH_RUNTIME to a verified DesktopV1 payload");
   const directory = mkdtempSync(join(tmpdir(), "coach-public-"));
-  const library = new OfflineStudies(() => true);
   const accepted = new Map<Street, StudyReader>();
   const cpu = compactTrial(
     { root, ...compactPin },
@@ -106,6 +105,10 @@ export async function openBench(streets: Street[]) {
     return {
       service,
       close,
+      // Use the same mounted book as the desktop menu, never its returned
+      // values as the independent oracle.
+      desktop: library.view.bind(library),
+      indices: library.researchIndices.bind(library),
       reference(street: Street, path: (number | string)[], seat: 0 | 1) {
         const reader = accepted.get(street);
         assert(reader);

@@ -135,7 +135,9 @@ function configScope(config: Question["config"], fixedReasoning?: true) {
     config.profileId ?? null,
     config.reasoning ?? null,
     config.researchBudget ?? null,
+    "study-access/1",config.grant??{read:"current",plans:false},
     !!fixedReasoning,
+    ...(config.compatibleStream?[config.compatibleStream]:[]),
     // Preserve scope hashes for all historical configurations without overrides.
     ...(config.maxOutputTokens === undefined && config.maxModelRequests === undefined && config.maxToolRounds === undefined
       ? [] : [config.maxOutputTokens ?? null, config.maxModelRequests ?? null, config.maxToolRounds ?? null]),
@@ -259,10 +261,12 @@ function publicList(x: RecordBody) {
 }
 export function failureForTool(code: string): Failure {
   if (code === "INFORMATION_RESTRICTED") return "revoked";
+  if (code === "POLICY_VALUE_CANCELLED") return "cancelled";
   if (
     [
       "VIEW_UNAVAILABLE",
       "EVIDENCE_MISMATCH",
+      "POLICY_VALUE_IDENTITY",
       "STUDY_NOT_FOUND",
       "UNKNOWN_BOARD",
       "INVALID_PATH",
@@ -828,7 +832,17 @@ export function recoveryStore(directory: string | undefined, now = Date.now) {
       },
     };
   }
-  return { create, list, consume };
+  // Drop resumable attempts, never notebook exchanges or research jobs.
+  // A live attempt is separately cancelled before it can save a retry.
+  function revoke(conversation: string) {
+    for (const id of entries()) {
+      if (read(id)?.checkpoint.attempt.conversation !== conversation) continue;
+      warm.delete(id);
+      remove(id);
+      if (read(id)) throw Error("Could not retire the saved attempt.");
+    }
+  }
+  return { create, list, consume, revoke };
 }
 export type RecoveryTracker = ReturnType<
   ReturnType<typeof recoveryStore>["create"]

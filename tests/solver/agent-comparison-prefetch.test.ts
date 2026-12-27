@@ -9,6 +9,7 @@ import {
   runAgent,
   boundedEvidence,
 } from "../../runtime/research/agent-engine.ts";
+import { requestedNumeric } from "../../runtime/research/numeric-coach.ts";
 import { theoryRepository } from "../../runtime/research/theory.ts";
 import { operations, type ResearchReply } from "../../contracts/research.ts";
 import { askAgent } from "../../contracts/research-agent.ts";
@@ -96,6 +97,7 @@ const question = askAgent.parse({
     provider: "deepseek",
     model: "deepseek-v4-pro",
     key: "fixture-only",
+    grant: { read:"library", plans:false }, // compare two distinct studies
     reasoning: "none",
   },
   focus,
@@ -149,6 +151,35 @@ test("related-study prefetch bundles only the unique exact root and target and k
   assert.deepEqual(result.target, comparison([1]));
   assert.equal(result.current.studyId, ids.a);
   assert.equal(result.counterpart.studyId, ids.b);
+});
+
+test("compound exclusions keep the other metric separate", () => {
+  assert.equal(requestedNumeric("看频率，不要算 EV 和 EQ"), undefined);
+  assert.equal(requestedNumeric("Don't need EQ or EV"), undefined);
+  assert.equal(requestedNumeric("查权益，不算 EV")?.metric, "equity");
+  assert.equal(requestedNumeric("Compare equities without computing EV. Give EQ.")?.metric, "equity");
+  assert.equal(requestedNumeric("查行动 EV，不用读取权益")?.needsEq, false);
+  assert.equal(requestedNumeric("Compare expected value and equity")?.needsEq, true);
+});
+
+test("prefetch follows the requested value scope even for the same exact targets", async () => {
+  for (const [text, values] of [
+    ["请比较两份研究和原档派生档，只比较频率，不求 EV。", false],
+    ["Compare the two studies. Just compare frequencies, do not compute EV.", false],
+    ["比较两份研究的 EQ，不算 EV。", false],
+    [question.question, true],
+  ] as const) {
+    const requested: (boolean | undefined)[] = [];
+    const result = await prefetchStudyComparison(
+      { ...question, question: text }, evidence, async (name, input) => {
+        if (name === "node.compare")
+          requested.push(operations[name].parse(input).includeValues);
+        return read(name, input);
+      },
+    );
+    assert(result, text);
+    assert.deepEqual(requested, [values, values], text);
+  }
 });
 
 test("ambiguous or unrelated studies, missing lineage, wrong target and opt-out cannot make a prefetched comparison", async () => {

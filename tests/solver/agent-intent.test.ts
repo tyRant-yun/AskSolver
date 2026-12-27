@@ -113,6 +113,13 @@ async function fixture() {
     },
     () => allowed,
     async (q, _, execute) => {
+      if(q.question.includes("检查能力")){
+        const caps=await execute("capabilities.get",{});
+        assert.ok(caps.ok);
+        const {operations}=z.object({operations:z.string().array()}).parse(caps.data);
+        assert.ok(operations.includes("constraint.preview"));
+        assert.ok(!operations.some(n=>n.endsWith(".submit")));
+      }
       const response = q.question.includes("建树")
         ? await execute("solve.preview", solve)
         : await execute("constraint.preview", lock);
@@ -163,6 +170,7 @@ async function fixture() {
           provider: "openai",
           model: "offline",
           key: "synthetic-intent",
+          grant: {read:"library",plans:true},
         },
       };
       const body = await post({ action, conversation, request });
@@ -208,6 +216,15 @@ async function fixture() {
   };
 }
 
+test("desktop approval checks real submit availability without giving it to the provider", async t=>{
+  const f=await fixture();
+  t.after(f.close);
+  const a=await f.ask("检查能力并预检锁定");
+  assert.ok(a.done.proposal);
+  assert.equal((await f.control({action:"revoke-access",conversation:a.scope.conversation})).ok,true);
+  assert.equal((await f.control(a.confirm)).ok,false);
+  assert.equal(f.hits.filter(x=>x==="experiment.submit").length,0);
+});
 test("a partial turn cannot confirm an earlier successful preview, including without a selected study", async (t) => {
   const f = await fixture();
   t.after(f.close);
@@ -226,6 +243,8 @@ test("intent is private, scoped, invalidated on another turn or revoked access a
   assert.match(a.done.proposal.description, /1 轮/);
   assert.doesNotMatch(a.done.proposal.description, /99 轮/);
   assert.match(a.done.proposal.description, /3\.0 MiB/);
+  assert.match(a.done.proposal.descriptionEn ?? "", /best response.*1 round.*3\.0 MiB/i);
+  assert.doesNotMatch(a.done.proposal.descriptionEn ?? "", /99 rounds|[\u3400-\u9FFF]/);
   assert.equal((await f.control({ ...a.confirm, scope: undefined })).ok, false);
   assert.equal(
     (
@@ -270,6 +289,8 @@ test("a replan can only replace streets on a live owned solve ticket", async (t)
   };
   const next = proposal.parse((await f.control({ ...change, plan })).data);
   assert.deepEqual(next.plan, plan);
+  assert.match(next.descriptionEn ?? "", /pot 2 bb.*stack 4 bb.*4 rounds.*20 s.*1 thread/i);
+  assert.match(next.descriptionEn ?? "", /EV.*EQ.*on demand/);
   assert.equal((await f.control(a.confirm)).ok, false);
   assert.equal((await f.control({ action: "reject", id: next.id })).ok, true);
   assert.equal((await f.control({ ...change, id: next.id })).ok, false);

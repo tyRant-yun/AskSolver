@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { lockLimitDetail } from "./solver/lock-budget.ts";
+import { matchesPolicyLimit, policyLimitDetail } from "./solver/policy-evaluation.ts";
 import { rangeAnalyzeQuery,rangeContrastQuery } from "./research-matrix.ts";
 import { lineageQuery } from "./research-lineage.ts";
 import {equityQuery} from "./research-numeric.ts";
@@ -82,7 +84,7 @@ export function isExperiment(plan: ConstraintPlan): plan is ExperimentPlan {
 export const operations = {
   "theory.lookup":z.strictObject({topic:theoryTopic}),
   "theory.search": knowledgeSearch,
-  "capabilities.get": z.object({}).strict(),
+  "capabilities.get": z.strictObject({ studyId: digest.optional() }),
   "study.list": z
     .object({
       offset: z.number().int().nonnegative().optional(),
@@ -106,7 +108,7 @@ export const operations = {
   "action.response": actionResponseQuery,
   "range.analyze": rangeAnalyzeQuery,
   "range.contrast": rangeContrastQuery,
-  "range.report": z.object({ ...node, seat,includeValues:z.boolean().optional(), hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
+  "range.report": z.object({ ...node, seat,includeValues:z.boolean().optional(), includeContributions:z.boolean().optional(), hand: z.string().regex(/^[2-9TJQKA]{2}[so]?$/).optional() }).strict(),
   "node.compare": z
     .object({
       ...node, otherStudyId: digest, otherPath: path,
@@ -160,6 +162,31 @@ export const readOperations = new Set<ResearchOperation>([
   "range.preview",
   "node.compare",
 ]);
+// Preserve the worker's narrow, non-sensitive classification across MCP.
+// Unrecognized native text and path fragments are never a reason code.
+export const researchValueReason = z.enum([
+  "VALUE_RESOURCE_LIMIT", "VALUE_LIMIT_WORKSPACE", "VALUE_LIMIT_GROUP_CELLS",
+  "VALUE_LIMIT_TOTAL_CELLS", "VALUE_LIMIT_FRONTIER", "VALUE_LIMIT_HOST",
+  "VALUE_LIMIT_RESULT", "VALUE_ALLOCATION_FAILED", "VALUE_HOST_SAMPLE_FAILED",
+  "VALUE_READ_FAILED", "VALUE_LIMIT_ATTRIBUTION_NODES",
+]);
+// Only the paired / lock service issues limitDetail. A fixed-policy
+// reader authenticates a separate quantity, even when both use bytes.
+export const researchFailure = z.object({
+  ok: z.literal(false),
+  code: z.string(),
+  message: z.string(),
+  reason: researchValueReason.optional(),
+  valueLimitDetail: policyLimitDetail.optional(),
+  limitDetail: lockLimitDetail.optional(),
+}).refine(({code,reason,valueLimitDetail,limitDetail}) => {
+  if (limitDetail) return code==="RESOURCE_LIMIT" && !reason && !valueLimitDetail;
+  if (!reason) return !valueLimitDetail;
+  if (reason==="VALUE_HOST_SAMPLE_FAILED" || reason==="VALUE_READ_FAILED")
+    return !valueLimitDetail && (code==="POLICY_VALUE_UNAVAILABLE" || code==="POLICY_EQUITY_UNAVAILABLE");
+  return code==="POLICY_VALUE_RESOURCE_LIMIT" &&
+    (!valueLimitDetail || matchesPolicyLimit(reason,valueLimitDetail));
+});
 export type ResearchReply =
   | { ok: true; data: unknown }
-  | { ok: false; code: string; message: string; limitDetail?: import("./solver/lock-budget.ts").LockLimitDetail };
+  | z.infer<typeof researchFailure>;

@@ -39,6 +39,7 @@ test("final answer gate rejects only concrete empty/metadata/reference shapes", 
 
 const syntheticKey = "fixture-provider-key";
 const config = {
+  grant: { read: "library" as const, plans: false },
   provider: "deepseek" as const,
   model: "deepseek-v4-pro",
   key: syntheticKey,

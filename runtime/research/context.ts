@@ -167,6 +167,7 @@ export function viewEvidence(reader: Reader) {
       actions: node.actions,
       frequencies: node.frequencies,
       absoluteReach: node.absoluteReach,
+      contributionsAvailable:node.reportCapabilities?.contributions===true&&seat===node.actor&&node.absoluteReach>0&&node.board.length>=4,
       quality,
       assumptions: node.assumptions,
       combo: row,

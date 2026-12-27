@@ -1,3 +1,5 @@
+import { recheckHint } from "../../contracts/research-recall.ts";
+import { currentOnly } from "../../contracts/research-grant.ts";
 import { z } from "zod";
 import {
   cardSelection,
@@ -13,6 +15,7 @@ const olderEntry = z.object({
   selection: cardSelection.optional(),
   asked: researchFocus.nullable().optional(),
   ended: researchFocus.nullable().optional(),
+  recheck: recheckHint.optional(),
   refsToRecheck: z
     .array(z.union([z.uuid(), researchFocus.shape.studyId]))
     .max(3)
@@ -52,6 +55,8 @@ export function studyPointers(context: string) {
     ended: read(ended),
     invalid:
       (selected.length > 0 && !selection) ||
+      (asked.length > 0 && read(asked) === undefined) ||
+      (ended.length > 0 && read(ended) === undefined) ||
       asked.length > 1 ||
       ended.length > 1,
     typed: selected.length + asked.length + ended.length > 0,
@@ -80,10 +85,72 @@ function excerpt(text: string, chars: number) {
   return text.slice(0, chars).replace(/[\uD800-\uDBFF]$/, "") + "…";
 }
 
+// Filter before any planner, knowledge query, tool prefetch or provider
+// projection can see the history. The notebook itself remains intact.
+export function scopedQuestion(q: Question): Question {
+  const grant = q.config.grant ?? currentOnly;
+  if (grant.read === "library" && !q.resultJobId) return q;
+  const focus = grant.read === "dialogue" ? null : q.focus;
+  if (q.resultJobId) return { ...q, focus, history: [], digest: undefined, memory: undefined, selection: undefined };
+  const allowed = (
+    asked?: ResearchFocus | null,
+    ended?: ResearchFocus | null,
+  ) => {
+    const positions = [asked, ended].filter((x) => x !== undefined);
+    if (!focus) return positions.every((x) => x === null);
+    return (
+      positions.length > 0 &&
+      positions.every((x) => x?.studyId === focus.studyId)
+    );
+  };
+  // A switch breaks conversational adjacency even on return to the same
+  // study. Keep earlier goals in the scoped digest, never as a direct reply.
+  const boundary = q.history
+    .map(({ context }) => {
+      const p = studyPointers(context);
+      return (
+        !p.invalid &&
+        allowed(p.asked, p.ended) &&
+        (!p.typed ||
+          !!p.selection ||
+          p.asked !== undefined ||
+          p.ended !== undefined)
+      );
+    })
+    .lastIndexOf(false);
+  const history = q.history.slice(boundary + 1);
+  const entries = (q.digest ?? "").split("\n").flatMap((line) => {
+    const v = parsed(line, olderEntry);
+    if (
+      !v ||
+      !allowed(v.asked, v.ended) ||
+      (v.asked === undefined && v.ended === undefined)
+    )
+      return [];
+    const { refsToRecheck: _, ...entry } = v;
+    return [entry];
+  });
+  const digest = entries.length
+    ? [
+        "早期研究目标 " + entries[0].question.replace(/[\r\n]/g, " "),
+        ...entries.map((v) => JSON.stringify(v)),
+      ]
+        .join("\n")
+        .split("\n")
+        .reduce(
+          (a, line) =>
+            a.length + line.length + 1 > 5500 ? a : (a ? a + "\n" : "") + line,
+          "",
+        )
+    : undefined;
+  return { ...q, focus, history, digest };
+}
+
 // Notebook records stay intact. Only the outbound context is shortened.
 // Retain goals and machine-parseable recheck pointers, not an old source's
 // verdict, estimated EVs, free-form tool text, credentials or action tickets.
 export function coachMemory(q: Question) {
+  q = scopedQuestion(q);
   const history: Exchange[] = q.history.map((row, i) => {
     const { selection, asked, ended, invalid, typed } = studyPointers(
       row.context,
@@ -120,7 +187,12 @@ export function coachMemory(q: Question) {
       ),
       context,
       answer:
-        matches || legacy
+        matches ||
+        legacy ||
+        (q.config.grant?.read === "dialogue" &&
+          asked === null &&
+          ended === null &&
+          !invalid)
           ? excerpt(row.answer, i >= q.history.length - 2 ? 800 : 200)
           : "旧答已省略，须重新核验。",
     };

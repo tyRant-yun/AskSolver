@@ -14,7 +14,8 @@ export type Cpu = ReturnType<typeof compactTrial>;
 export function problem(code: string, message: string) {
   return Object.assign(new Error(message), { code });
 }
-export function observations(studies: OfflineStudies, cpu?: Cpu) {
+export function observations(studies: OfflineStudies, cpu?: Cpu,
+  policyReports?: (id: string) => Promise<{chance:boolean;contributions:boolean;evBreakdown:boolean}>) {
   async function list(offset = 0, limit = 25) {
     const offline = await studies.catalog();
     const entries = new Map<
@@ -53,7 +54,10 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
         gameId: r.gameId,
         managed: true,
         nodes: r.nodes,
-        storage: r.analysisProfile==="fixed-policy-lazy/1" ? "policy-lossless-1" : r.mode,
+        storage: r.analysisProfile === "fixed-policy-lazy/1"
+          ? r.sourceKind === "locked-river-window/1" || r.layout === "policy-explicit-river-window/1"
+            ? "policy-explicit-river-window/1" : "policy-lossless-1"
+          : r.mode,
         referenceStudyId:
           typeof r.referenceStudyId === "string" &&
           /^[a-f0-9]{64}$/.test(r.referenceStudyId)
@@ -79,11 +83,17 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
       total: entries.size,
     };
   }
-  async function inspect(studyId: string, path: Path, seat?: 0 | 1, includeLedger=false, includeValues=false, valueSignal?:AbortSignal,identitySeat?:0|1) {
+  async function mount(studyId:string) {
     const entry = cpu?.find(studyId);
     if (cpu && entry) await studies.trial(entry, cpu.host);
     else if (!(await studies.hasArchive("study-" + studyId)))
       throw problem("STUDY_NOT_FOUND", "研究不存在或已移至回收站");
+    return entry;
+  }
+  async function inspect(studyId: string, path: Path, seat?: 0 | 1, includeLedger=false, includeValues=false, valueSignal?:AbortSignal,identitySeat?:0|1) {
+    valueSignal?.throwIfAborted();
+    const entry = await mount(studyId);
+    valueSignal?.throwIfAborted();
     const { node, meta, report, rootPotBb,ledger,valueStatus,evaluation } = await studies.research(studyId, path, seat, includeLedger, includeValues, valueSignal);
     const quality = cpu?.catalog.assessment(studyId);
     const assessment = quality ? {...quality, targetCbb: quality.targetCbb ?? meta.provenance.targetCbb ?? null} : null;
@@ -101,6 +111,10 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     const observation = {
       ...node,
       studyId,
+      ...(lazy?{
+        policyLayout:meta.sourceKind==="locked-river-window/1"?"policy-explicit-river-window/1":"policy-lossless-1",
+        reportCapabilities:await policyReports?.(studyId),
+      }:{}),
       contextId:meta.contextId,
       ...("qualityBasis" in meta&&meta.qualityBasis==="gpu-checkpoint-not-evaluated"?{harnessSourceQuality:"not-evaluated" as const}:{}),
       ...(identity?.success?{harnessIdentity:identity.data}:{}),
@@ -132,11 +146,10 @@ export function observations(studies: OfflineStudies, cpu?: Cpu) {
     otherPath: Path,
     requireRelation?: "direct-derivation",
     includeValues=true,
+    signal?: AbortSignal,
   ) {
-    let { observation: before } = await inspect(studyId,path,undefined,false,includeValues);
-    let { observation: after } = await inspect(otherStudyId,otherPath,undefined,false,includeValues);
-    if(before.valueStatus==="stored-deferred")before=(await inspect(studyId,path,undefined,false,true)).observation;
-    if(after.valueStatus==="stored-deferred")after=(await inspect(otherStudyId,otherPath,undefined,false,true)).observation;
+    const { observation: before } = await inspect(studyId,path,undefined,false,includeValues,signal);
+    const { observation: after } = await inspect(otherStudyId,otherPath,undefined,false,includeValues,signal);
     const ref = after.source;
     const linked =
       studyId !== otherStudyId &&

@@ -1,3 +1,6 @@
+import {readingArchive} from "./research-recall.ts";
+import {researchGrant} from "./research-grant.ts";
+import {lineNote} from "./research-study-note.ts";
 import { z } from "zod";
 import { researchPresentation } from "./research-presentation.ts";
 import {
@@ -15,6 +18,9 @@ export const savedTurn = exchange
     location: z.string().max(1200).optional(),
     steps: z.array(z.string().max(100)).max(30),
     task: taskState.optional(),
+    lineNote:lineNote.optional(),
+    archive:readingArchive.optional(),
+    originAccess:researchGrant.shape.read.optional(),
     trace: researchTrace.optional(),
     presentation: researchPresentation.optional(),
     visuals: visuals.optional(),
@@ -31,6 +37,7 @@ export const notebook = z.strictObject({
   revision: z.number().int().nonnegative(),
   memory: z.string().max(3000),
   useMemory: z.boolean(),
+  grant: researchGrant.optional(),
   chats: z.array(conversation).max(80),
 });
 export type Notebook = z.infer<typeof notebook>;

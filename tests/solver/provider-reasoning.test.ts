@@ -32,7 +32,7 @@ const options = (config: AgentConfig): Record<string, unknown> =>
 const controller = new AbortController();
 const question = (config: AgentConfig) =>
   askAgent.parse({
-    config,
+    config: {...config,grant:{read:"library",plans:false}},
     turn: randomUUID(),
     focus: null,
     question: "查找档案",

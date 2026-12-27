@@ -1,4 +1,5 @@
 import { z } from "zod";
+import {estimatedCost} from "./research-pricing.ts";
 export const researchBudgetMode = z.enum(["quick", "standard", "deep", "auto"]);
 export type ResearchBudgetMode = z.infer<typeof researchBudgetMode>;
 export const researchBudgetLimits = {
@@ -21,7 +22,7 @@ export const turnBudgetReceipt = z.strictObject({
   finalOutputTokens: z.number().int().positive().max(24576).optional(),
   limitToolRounds: z.number().int().min(0).max(23).optional(),
   toolRounds: z.number().int().min(0).max(23).optional(),
-  providerFinishes: z.array(z.enum(["stop", "completed", "tool_calls", "length", "incomplete", "empty", "protocol", "network", "cancelled", "other"])).max(24).optional(),
+  providerFinishes: z.array(z.enum(["stop", "completed", "tool_calls", "length", "incomplete", "empty", "protocol", "network", "rate-limit", "auth", "server", "cancelled", "other"])).max(24).optional(),
   providerStops: z.array(z.enum(["stop","completed","tool_calls","length","incomplete","content_filter","error","unknown","other"])).max(24).optional(),
   // Bounded diagnostic codes only; no provider text, prompts or tool arguments.
   missingEvidence: z.array(z.string().regex(/^[A-Z_]{1,48}$/)).max(16).optional(),
@@ -40,6 +41,10 @@ export const turnBudgetReceipt = z.strictObject({
   inputTokens: z.number().int().nonnegative().nullable(),
   completionTokens: z.number().int().nonnegative().nullable(),
   reasoningTokens: z.number().int().nonnegative().nullable(),
+  cacheHitTokens: z.number().int().nonnegative().nullable().optional(),
+  cacheMissTokens: z.number().int().nonnegative().nullable().optional(),
+  usageReports:z.number().int().min(0).max(24).optional(),
+  estimatedCost:estimatedCost.nullable().optional(),
   chargedCompletionUpperBound: z.number().int().nonnegative(),
   synthesis: z.boolean(),
   status: z.enum(["complete", "partial"]),

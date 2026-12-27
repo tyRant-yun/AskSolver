@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { test, type TestContext } from "node:test";
 import { profileList } from "../../contracts/agent-profiles.ts";
 import type { AgentConfig } from "../../contracts/research-agent.ts";
+import {agentConfigFromSavedProfile} from "../../src/modules/analysis/agent-profile-selection.ts";
 import { profiles } from "../../runtime/research/profiles.ts";
 
 const config: AgentConfig = {
@@ -103,11 +104,22 @@ if (process.platform === "win32") {
       await restarted.control({
         ...save,
         name: "第二份",
-        config: { ...config, key: "synthetic-second" },
+        config: { ...config, key: "synthetic-second", compatibleStream:"events-usage", prices:{currency:"USD",input:2.5,cached:0.08,output:15},grant:{read:"library",plans:true} },
       }),
     );
     assert(second.defaultId && second.defaultId !== first.defaultId);
     assert.equal(second.items.length, 2);
+    const saved=agentConfigFromSavedProfile(second.items.find(i=>i.id===second.defaultId)!);
+    assert.equal(saved.compatibleStream,"events-usage");
+    assert.deepEqual(saved.prices,{currency:"USD",input:2.5,cached:0.08,output:15});
+    assert.equal(saved.grant,undefined);
+    assert.equal(saved.key,"");
+    const selected=await profiles(dir).resolve(saved);
+    assert.deepEqual(selected.prices,saved.prices);
+    assert.equal(selected.grant,undefined);
+    const switched=await profiles(dir).resolve({...saved,model:"other",prices:undefined,compatibleStream:undefined});
+    assert.equal(switched.prices,undefined);
+    assert.equal(switched.compatibleStream,undefined);
     assert.equal((await read()).defaultId, second.defaultId);
     assert.equal((await restarted.resolve(ref)).key, config.key);
     const update = {

@@ -1,3 +1,21 @@
+import {numericReaderCode,numericReaderMessage} from "./reader-issues.ts";
+import {publicLockDetail} from "./lock-budget.ts";
+import type {PolicyLimitDetail} from "../../contracts/solver/policy-evaluation.ts";
+import {responseRequest} from "../../contracts/research-response-sheet.ts";
+import {readResponseSheet} from "./coach-response-sheet.ts";
+import {EVReportRequest, verifyRequestedSheet} from "../../contracts/research-contributions.ts";
+import {experimentLesson,hasLessonFigures} from "./coach-experiment-lesson.ts";
+import {valuePolicy,hiddenValues,noValueHistory,valueLane} from "./coach-value-policy.ts";
+import {visibleStrategy} from "./coach-strategy-answer.ts";
+import {specifiedTarget} from "./action-coach-coverage.ts";
+import {comparisonIntent} from "./comparison-prefetch.ts";
+import {equityResult} from "../../contracts/research-numeric.ts";
+import {sensitivityJob} from "./agent-sensitivity.ts";
+import {sensitivityEvidence} from "../../contracts/research-sensitivity.ts";
+import {readLine,previewLine,pairedLinePlan,twoStreetPlan} from "../../src/modules/analysis/coach-underbluff.ts";
+import {scopedQuestion} from "../agent/coach-memory.ts";
+import {currentOnly,researchOpAllowed} from "../../contracts/research-grant.ts";
+import {studyUnderbluff} from "./coach-underbluff.ts";
 import type { ComparisonRead } from "./comparison-prefetch.ts";
 import { sourceInput,sourceCaps,type AttachedSource } from "../../src/modules/analysis/coach-source.ts";
 import { readSource,explainSource,type ReadTeaching } from "./agent-sources.ts";
@@ -48,15 +66,15 @@ import { isDeepStrictEqual } from "node:util";
 import { approvalScope, type ApprovalScope } from "../../src/modules/analysis/coach-authorization.ts";
 import { pairedJobBrief } from "./agent-paired.ts";
 import { supportedPreview } from "./agent-capabilities.ts";
-import { secretText } from "./turn-recovery.ts";
+import { secretText, sameImmutable } from "./turn-recovery.ts";
 import { approvals } from "./agent-approval.ts";
 import { runAgent } from "./agent-engine.ts";
 import { coachReadIntent } from "./coach-wire-catalog.ts";
-import {currentNumericPlan,requestedNumeric,storedValueCheck} from "./numeric-coach.ts";
+import {currentNumericPlan,requestedNumeric,storedValueCheck,numericProof} from "./numeric-coach.ts";
 import {boundPublicAnswer} from "./final-answer.ts";
 import { turnBudget } from "./turn-budget.ts";
 import { localFactAnswer, unboundCurrentNode } from "./local-fact.ts";
-import { verifiedStep } from "./agent-steps.ts";
+import { bothRangePlan,verifiedStep } from "./agent-steps.ts";
 import type { AgentTraceFactory } from "./dev-trace.ts";
 import {recoveryStore,recoveryEnvelope,recoverableTurns,recoverableConversations,cancelTurn, type RecoveryTracker, evidenceIdentity,failureForTool,confirmsReadMenu} from "./turn-recovery.ts";
 import {harnessVersion,presentationAck,presentationTarget,type PresentationAck,type TurnAttempt} from "../../contracts/research-harness.ts";
@@ -96,7 +114,7 @@ const ack = z.strictObject({
   actual:z.unknown().optional(),
 });
 const action = z.discriminatedUnion("action", [
-  inspectClass,
+  inspectClass,readLine,previewLine,EVReportRequest,responseRequest,
   z.strictObject({action:z.literal("source-read"),source:sourceInput}),
   z.strictObject({action:z.literal("source-capabilities")}),
   ack,
@@ -117,6 +135,7 @@ const action = z.discriminatedUnion("action", [
     id: z.uuid(),
     acceptDecoded: z.boolean(),
   }),
+  z.strictObject({ action: z.literal("revoke-access"), conversation: z.uuid() }),
   z.strictObject({ action: z.literal("reject"), id: z.uuid() }),
   z.strictObject({ action: z.literal("status"), jobId: z.uuid() }),
 ]);
@@ -125,6 +144,9 @@ const failure = (message: string): ResearchReply => ({
   code: "INFORMATION_RESTRICTED",
   message,
 });
+class MetricIssue extends Error {
+  constructor(readonly issue:string,message:string,readonly valueLimitDetail?:PolicyLimitDetail){ super(message); }
+}
 function safe(error: unknown) {
   return error instanceof Error &&
     !(error instanceof z.ZodError) &&
@@ -146,8 +168,17 @@ export function embeddedAgent(
   traceFactory?: AgentTraceFactory,
   checkpointDirectory?:string,
 ) {
+  // One small, verified receipt, never serialized. There is no safe "peek"
+  // on the evaluator queue, so a cache miss never falls through to a read.
+  type SavedValue={session:string;key:string;expires:number;result:ResearchReply};
+  let receiptCache:SavedValue|undefined;
+  const localReads=new Set<AbortController>();
+  const lineReads=new Map<string,AbortController>();
   function authorized(){
     if(allowed())return true;
+    receiptCache=undefined;
+    for(const r of localReads)r.abort();
+    for(const r of lineReads.values())r.abort();
     tickets.clear();
     return false;
   }
@@ -159,7 +190,7 @@ export function embeddedAgent(
   const live = new Map<string, {controller:AbortController;conversation?:string;attempt?:string;explicit:boolean}>();
   const recovery=recoveryStore(checkpointDirectory);
   const waiting = new Map<string, (a: z.infer<typeof ack>) => void>();
-  async function control(raw: unknown,readTeaching?:ReadTeaching) {
+  async function control(raw: unknown,readTeaching?:ReadTeaching,response?:ServerResponse) {
     if (!authorized()) throw Error("当前页面不可使用研究服务");
     const listing=recoverableTurns.safeParse(raw);
     if(listing.success)return recovery.list(listing.data.conversation,listing.data.config);
@@ -174,6 +205,56 @@ export function embeddedAgent(
     }
     const q = action.parse(raw);
     switch (q.action) {
+      case "revoke-access": {
+        receiptCache=undefined;
+        for(const entry of live.values()){
+          if(entry.conversation!==q.conversation)continue;
+          entry.explicit=true;
+          entry.controller.abort();
+        }
+        lineReads.get(q.conversation)?.abort();
+        tickets.supersede(q.conversation);
+        recovery.revoke(q.conversation);
+        return {revoked:true};
+      }
+      case "underbluff-read":
+      case "underbluff-preview": {
+        const id=q.scope.conversation!;
+        if(lineReads.size>=4&&!lineReads.has(id))throw Error("已有研究正在读取，请稍后重试。");
+        lineReads.get(id)?.abort();
+        tickets.supersede(id);
+        const c=new AbortController(),abort=()=>c.abort();
+        lineReads.set(id,c);
+        response?.once("close",abort);
+        const check=()=>{
+          c.signal.throwIfAborted();
+          if(!authorized())throw Error("研究权限已关闭。");
+        };
+        const local:LocalView={focus:q.scope.focus,signal:c.signal,guardRead:check,
+          show:async()=>{throw Error("本次研究只允许读数。");}};
+        try{
+          const line=await studyUnderbluff({...q,action:"underbluff-read"},async(name,input)=>{
+            check();
+            const result=await call(name,input,name==="node.inspect"||name==="capabilities.get",local);
+            check();return result;
+          });
+          check();
+          if(q.action==="underbluff-read")return line;
+          const series=q.contrast?twoStreetPlan(line,q):undefined;
+          const plan=series??pairedLinePlan(line,q);
+          const result=await call("constraint.preview",plan,true,local);
+          check();
+          if(!result.ok)throw Object.assign(Error("预检未通过。"+result.message),{code:result.code,limitDetail:result.limitDetail});
+          const card=series?tickets.prepareSensitivity(result.data,series,q.scope)
+            :tickets.prepare("constraint.preview",result.data,q.scope);
+          if(!card)throw Error("预算或原档不满足配对预检，请核对原档与资源。");
+          if(hash(card.plan)!==hash(plan)){tickets.reject(card.id);throw Error("预检方案不一致，已停止。");}
+          tickets.activate(card.id,q.scope);return card;
+        }finally{
+          response?.off("close",abort);
+          if(lineReads.get(id)===c)lineReads.delete(id);
+        }
+      }
       case "replan": {
         return tickets.replan(q.id,q.plan,q.scope,async plan=>{
           const cap=await call("capabilities.get",{},true);
@@ -189,13 +270,55 @@ export function embeddedAgent(
         if(!authorized())throw Error("研究权限已关闭。");
         return preview;
       }
-      case "inspect-class": {
-        const input=classQuery(q);
-        const result=await call("range.analyze",input,false);
-        if(!authorized())throw Error("研究权限已关闭。");
-        if(!result.ok)throw Error(q.values?"无法读取此档的行动价值，请保留已核验的范围。":"无法读取原档组合，请核对来源和路径。");
-        bindEvidence("range.analyze",input,result.data);
-        return checkClass(q,result.data);
+      case "response-sheet": {
+        const guard=()=>{if(response?.destroyed||!authorized())throw Error("研究权限已关闭。");};
+        return readResponseSheet(q,async jobId=>{
+          guard();
+          const r=await call("job.get",{jobId},true);
+          guard();
+          if(!r.ok)throw Error("无法读取实验，请核对作业和来源。");
+          return r.data;
+        });
+      }
+      case "inspect-class":
+      case "read-contributions": {
+        const focus=q.action==="inspect-class"
+          ? {studyId:q.studyId,path:q.path,seat:q.seat,panel:"strategy" as const}
+          : q.focus;
+        const {studyId,path,seat}=focus;
+        const hand=q.action==="read-contributions"&&q.subject==="combo";
+        const op=q.action==="inspect-class"?"range.analyze":hand?"combo.contributions":"range.report";
+        const input=q.action==="inspect-class"?classQuery(q):hand
+          ? {studyId,path,seat,combo:q.focus.combo}
+          : {studyId,path,seat,includeContributions:true};
+        const c=new AbortController(),abort=()=>c.abort();
+        localReads.add(c);
+        response?.once("close",abort);
+        const guardRead=()=>{
+          if(response?.destroyed)abort();
+          c.signal.throwIfAborted();
+          if(!authorized())throw Error("研究权限已关闭。");
+        };
+        try{
+          guardRead();
+          const result=await call(op,input,false,{focus,signal:c.signal,guardRead,
+            show:async()=>{throw Error("这里只能核对原档读数。");}});
+          guardRead();
+          if(!result.ok){
+            const code=numericReaderCode(result);
+            const message=code&&numericReaderMessage(code,false,result.valueLimitDetail);
+            if(code&&message)throw new MetricIssue(code.slice("NUMERIC_".length),message,result.valueLimitDetail);
+            if(q.action==="inspect-class")throw Error(q.values?"无法读取此档的行动价值，请保留已核验的范围。":"无法读取原档组合，请核对来源和路径。");
+            throw Error(result.message);
+          }
+          bindEvidence(op,input,result.data);
+          if(q.action==="inspect-class")return checkClass(q,result.data);
+          const data=z.record(z.string(),z.unknown()).parse(result.data);
+          return verifyRequestedSheet(q,hand?data.result:data.contributions);
+        }finally{
+          response?.off("close",abort);
+          localReads.delete(c);
+        }
       }
       case "locate": {
         let command: Target | undefined;
@@ -245,12 +368,19 @@ export function embeddedAgent(
     lifecycle?:RecoveryTracker,
     attachment?:AttachedSource,
     readTeaching?:ReadTeaching,
+    stageValue?:(v:SavedValue|undefined)=>void,
   ) {
     function check() {
       signal.throwIfAborted();
       if (!authorized()) throw Object.assign(Error("研究权限已关闭"),{code:"INFORMATION_RESTRICTED"});
     }
     check();
+    const rules = valuePolicy(q.question);
+    const limitedOutput = hiddenValues(rules);
+    const withoutHistory = noValueHistory(rules);
+    if(withoutHistory && !attachment) q={...q,history:[],memory:undefined,digest:undefined};
+    if((attachment?.source.kind==="practice" || q.resultJobId) && limitedOutput)
+      throw Error("此复盘包含价值回执，按本轮限制未读取。可单独打开策略节点查看频率。");
     let activitySeq = 0;
     const activity = (value: ResearchActivity) =>
       emit({
@@ -271,7 +401,8 @@ export function embeddedAgent(
       if (!resolveProfile) throw Error("本机不支持保存的凭据。");
       const endProfile = latency.begin("profile");
       try {
-        q = { ...q, config: await resolveProfile(q.config) };
+        const resolved=await resolveProfile(q.config);
+        q = { ...q, config: {...resolved,grant:q.config.grant} };
         check();
         endProfile();
       } catch (error) {
@@ -279,6 +410,7 @@ export function embeddedAgent(
         throw error;
       }
     }
+    const grant=q.config.grant??currentOnly;
     lifecycle?.resolved(q.config);
     const budget = turnBudget(
       q.config,
@@ -338,6 +470,7 @@ export function embeddedAgent(
     const endContext = latency.begin("context");
     let projectionAttempted = false;
     let latestCombo: string | undefined;
+    let valueBasis: string | undefined;
     let range: string | undefined;
     let simple = true;
     let basis: unknown[] | undefined;
@@ -357,7 +490,7 @@ export function embeddedAgent(
         if(parsed&&!parsed.success)throw problem("EVIDENCE_MISMATCH","Invalid authenticated display target.");
         const proof=parsed?.data;
         if(proof&&(proof.identity.studyId!==target.study.slice(6)||JSON.stringify(proof.identity.path)!==JSON.stringify(path)||
-          proof.identity.actor!==target.seat||proof.identity.seat!==target.seat||proof.panel!==target.panel||
+          (proof.panel==="ev"&&proof.identity.actor!==target.seat)||proof.identity.seat!==target.seat||proof.panel!==target.panel||
           keyOf(proof.combo)!==keyOf(target.combo)||proof.querySha256!==undefined))
           throw problem("EVIDENCE_MISMATCH","Display command identity mismatch.");
         const endAck = latency.begin("displayAck", undefined, undefined, id);
@@ -467,8 +600,10 @@ export function embeddedAgent(
       name: ResearchOperation,
       input: unknown,
       view:LocalView=local,
+      audience:"model"|"desktop-preview"="model",
     ): Promise<ResearchReply> {
       view.guardRead?.();
+      if(!researchOpAllowed(q,name,input))return failure("本轮未授权该读取或预检，请在教练权限中选择所需范围。");
       if (!budget.localRead())
         return {
           ok: false,
@@ -476,7 +611,7 @@ export function embeddedAgent(
           message: "本机读取或时间预算已到，请依据已获得的回执完成结论。",
         };
       activity({ phase: "local", operation: name });
-      const result = await call(name, input, true, view);
+      const result = await call(name, input, grant.plans||name==="job.get"||name==="job.list", view);
       view.guardRead?.();
       check();
       if (!result.ok) return result;
@@ -492,6 +627,14 @@ export function embeddedAgent(
             .success
         )
           return invalid();
+        // Preview eligibility must check the host's actual submit support.
+        // Only the local gate sees it. The model cannot submit any job.
+        if(name==="capabilities.get"&&audience==="model"){
+          const data=z.looseObject({operations:z.array(z.string())}).parse(result.data);
+          return {ok:true,data:{...data,operations:data.operations.filter(n=>researchOpAllowed(q,n as ResearchOperation)),
+            ...(grant.read==="current"&&!q.focus?{fixedPolicyEquity:undefined,reportCapabilities:undefined,readerScope:undefined}:{}),
+            studyAccess:grant.read,requiresDesktopConfirmation:true}};
+        }
         if (name === "view.current") {
           const { focus, revision } = z
             .object({
@@ -513,7 +656,15 @@ export function embeddedAgent(
             return invalid();
         }
         if(name==="job.get"){
+          const series=sensitivityJob(result.data);
+          if(series){
+            if(view.focus&&series.referenceStudyId!==view.focus.studyId)
+              return {ok:false,code:"EVIDENCE_MISMATCH",message:"请回到两档对照的原研究。"};
+            return {ok:true,data:{status:"succeeded",jobId:series.jobId,result:sensitivityEvidence.parse(series)}};
+          }
           const paired=pairedJobBrief(result.data);
+          if(paired&&view.focus&&paired.referenceStudyId!==view.focus.studyId)
+            return {ok:false,code:"EVIDENCE_MISMATCH",message:"请回到配对实验的原研究，再讲解作业回执。"};
           if(paired)return {ok:true,data:{status:"succeeded",jobId:paired.jobId,result:paired}};
         }
         if(name==="solve.preview"||name==="constraint.preview"){
@@ -545,10 +696,10 @@ export function embeddedAgent(
     const menuKey = (node: { studyId: string; path: (string | number)[] }) =>
       JSON.stringify([node.studyId, node.path]);
 
-    async function checkedCall(name: ResearchOperation, input: unknown, view:LocalView=local) {
+    async function checkedCall(name: ResearchOperation, input: unknown, view:LocalView=local, audience:"model"|"desktop-preview"="model") {
       const end = latency.begin("local", name);
       try {
-        const result = await checkedCallImpl(name, input,view);
+        const result = await checkedCallImpl(name, input,view,audience);
         if (name === "node.inspect" && result.ok && menus.size < 64) {
           const at = operations["node.inspect"].safeParse(input);
           const fields = menuFields.safeParse(result.data);
@@ -617,9 +768,17 @@ export function embeddedAgent(
       }
     }
     check();
+    function publishStep(step:ReturnType<typeof verifiedStep>){
+      if(!step)return;
+      if(!limitedOutput||!step.hand)return emit(step);
+      const hand={...step.hand};
+      if(!rules.ev.show){hand.ev=null;hand.actionEv=null;}
+      if(!rules.eq.show)hand.eq=null;
+      emit({...step,hand});
+    }
     if (lifecycle && local.focus && initialRef) {
       const step = verifiedStep(q.turn,lifecycle.id,local.focus,initialRef,current);
-      if(step) emit(step);
+      publishStep(step);
     }
     knowledgeRequest.verifiedSolver=!!(first?.ok&&evidenceIdentity(current));
     const researchSubject=resolveResearchSubject(q,current);
@@ -634,7 +793,7 @@ export function embeddedAgent(
       return {answer:clarifySubject(researchSubject,q.uiLocale),context:["提问时 "+text(q.focus),"结束位置 "+text(local.focus)].join("\n"),trace:snapshot()};
     }
     const localAnswer =
-      first?.ok && current && initialRevision && !budget.reason()
+      first?.ok && current && initialRevision && !limitedOutput && !budget.reason()
         ? localFactAnswer(q, current, initialRevision)
         : undefined;
     const missingAnswer = unboundCurrentNode(q);
@@ -686,6 +845,15 @@ export function embeddedAgent(
     const coachStudy=coachReadIntent(q,current)?q.focus?.studyId:undefined;
     const currentIdentity = evidenceIdentity(current);
     const currentPolicy=currentIdentity?.archiveKind==="policy-lossless-1";
+    const origin=(current as {node?:{assessment?:unknown;harnessSourceQuality?:string;lockReference?:{sourcePolicySha256?:string}}}|null)?.node;
+    const sessionKey = lifecycle && stageValue && currentPolicy && !withoutHistory
+      ? hash([lifecycle.scope,q.focus,q.selection??null,currentIdentity,origin?.assessment??null,origin?.harnessSourceQuality??null,origin?.lockReference?.sourcePolicySha256??null]) : undefined;
+    // Never inspect the saved receipt on a no-read turn, even to count a hit.
+    if(!sessionKey||sessionKey!==receiptCache?.session)receiptCache=undefined;
+    let latestHand:unknown;
+    let verifiedEquity:number|undefined;
+    let supplementFailed=false;
+    const reusedValues=new Set<string>();
     const requestedValue=requestedNumeric(q.question);
     const currentValuePlan=currentNumericPlan(q,current);
     const stored = storedValueCheck(q, current);
@@ -695,6 +863,7 @@ export function embeddedAgent(
       input: unknown,
       scenario?: string,
       project: typeof charts.collect = () => undefined,
+      settledRange?:ResearchReply,
     ): Promise<ResearchReply> => {
       check();
       if (!Object.hasOwn(operations, name)) return failure("没有这项操作");
@@ -718,30 +887,59 @@ export function embeddedAgent(
         ].includes(name)
       )
         return failure("提交只能在桌面确认卡上完成");
+      if(!researchOpAllowed(q,name,valid.data))return failure("请先授权该研究范围或预检。计算始终需要手动确认。");
       if(coachStudy){
         const scope=valid.data as {studyId?:string;otherStudyId?:string};
         if(["study.list","range.preview","solve.preview","constraint.preview","job.get","job.list","job.cancel"].includes(name)||
           local.focus?.studyId!==coachStudy||[scope.studyId,scope.otherStudyId].some(id=>id!==undefined&&id!==coachStudy))
           return failure("This current-node coaching request permits read-only evidence in the authenticated study; ask separately to change research scope.");
       }
-      const valueInput=valid.data as {studyId?:string;path?:unknown;seat?:0|1;includeValues?:boolean};
-      if (currentIdentity?.valueAvailability === "stored-deferred" && valueInput.includeValues && !requestedValue)
-        return failure("This strategy-only question did not request stored values.");
-      if (stored && valueInput.includeValues && name === "combo.inspect") {
-        const { studyId, path, seat, combo } = operations["combo.inspect"].parse(valid.data);
-        if (studyId !== stored.identity.studyId || hash(path) !== hash(stored.identity.path) ||
-            seat !== stored.identity.seat || (stored.target.kind === "combo" && keyOf(combo) !== keyOf(stored.target.combo)))
+      const valueInput=valid.data as {studyId?:string;path?:unknown;seat?:0|1;combo?:string;includeValues?:boolean;otherStudyId?:string;otherPath?:unknown};
+      const lane = valueLane(name,valid.data,currentPolicy);
+      const partsRead=lane==="report";
+      const numericRead=currentPolicy&&!!lane;
+      const crossComparison = name==="node.compare" && grant.read==="library" && comparisonIntent(q);
+      const selected=specifiedTarget(q);
+      const selectedCombo=selected?.kind==="combo"?selected.combo:q.focus?.combo;
+      const rule=lane==="eq"?rules.eq:rules.ev;
+      // Resuming an interrupted turn must not silently start another
+      // fixed-policy evaluation, including through a model retry.
+      if(lifecycle?.recovery&&currentPolicy&&lane==="ev")
+        return failure("Reopen the current strategy and request a new evaluation explicitly.");
+      const existingOnly=rule.access==="existing";
+      if(withoutHistory && (name==="job.get" || name==="job.list")) return failure("This answer excludes saved value reports.");
+      if(name==="view.show" && (limitedOutput||rules.ev.access!=="on-demand"||rules.eq.access!=="on-demand"))
+        return failure("This view may show additional values. Use read-only strategy evidence instead.");
+      if(lane){
+        if(rule.access==="none" || (lane!=="eq"&&rules.eq.access==="none"))return failure("Do not read this metric, including saved values. Use checked frequencies.");
+        if(q.resultJobId)return failure("Use only the attached receipt.");
+        if(name!=="range.lineage"&&!crossComparison&&(currentPolicy||currentIdentity?.valueAvailability==="stored-deferred"||!requestedValue)){
+          if(!currentIdentity||local.revision!==initialRevision||!local.focus||local.focus.studyId!==valueInput.studyId||
+            hash(local.focus.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus.seat)||
+            (name==="node.compare"&&(valueInput.otherStudyId!==local.focus.studyId||hash(valueInput.otherPath)!==hash(local.focus.path)))||
+            (name==="node.inspect"&&currentIdentity.actor!==local.focus.seat))
+            return failure("Use this authenticated study, physical node and seat for supplementary values.");
+          if(currentValuePlan?.boardBlocked||currentValuePlan?.menuMissing)
+            return failure("The specified physical target or action comparison is impossible in this node.");
+          const hand=valueInput.combo;
+          if(hand && ((selectedCombo&&keyOf(hand)!==keyOf(selectedCombo))||hand.match(/../g)?.some(c=>currentIdentity.board.includes(c))))
+            return failure("Use the selected compatible physical hand.");
+          if(!requestedValue && selectedCombo && !hand && name!=="range.equity")
+            return failure("Read the selected physical combo before substituting a wider range.");
+          if(!requestedValue && ((local.focus.seat===0?/\bIP\b/i:/\bOOP\b/i).test(q.question)))
+            return failure("The question and the displayed seat differ. Clarify the seat.");
+        }
+        if(stored && valueInput.includeValues && name==="combo.inspect" && stored.target.kind==="combo"&&keyOf(valueInput.combo)!==keyOf(stored.target.combo))
           return failure("Read the requested archived hand at this node and seat.");
       }
-      const numericRead=currentPolicy&&(valueInput.includeValues===true||name==="range.equity");
-      if(numericRead){
-        if(!requestedValue)return failure("This strategy-only question did not request fixed-policy values.");
-        if(name!=="range.lineage"){
-          if(currentValuePlan?.boardBlocked||currentValuePlan?.menuMissing)return failure("The specified physical target or action comparison is impossible in the recorded current node; no value calculation is relevant.");
-          if(requestedValue.metric==="equity"&&name!=="range.equity")return failure("An equity-only question must use the separate reached-equity capability, not EV replay.");
-          if(local.focus?.studyId!==valueInput.studyId||hash(local.focus?.path)!==hash(valueInput.path)||(valueInput.seat!==undefined&&valueInput.seat!==local.focus?.seat))return failure("Numeric evidence is scoped to the authenticated current node and seat.");
-        }
-      }
+      const existingArchive = currentIdentity?.valueAvailability==="stored-deferred" &&
+        ["combo.inspect","node.inspect","range.report"].includes(name)&&!partsRead;
+      const useSaved = !!lane && (existingOnly||lane!=="eq"&&rules.eq.access==="existing") && !existingArchive;
+      const receiptKey = name==="combo.inspect" && valueInput.includeValues && sessionKey && currentPolicy
+        ? hash([sessionKey,valid.data]) : undefined;
+      const saved=useSaved && receiptKey && receiptCache?.key===receiptKey && receiptCache.expires>Date.now()?receiptCache:undefined;
+      if(useSaved && !saved)
+        return failure("No verified existing value for this selection. Do not compute or retry; answer with available frequencies.");
       if(name==="range.equity"&&q.selection){const eq=operations["range.equity"].parse(valid.data);if(eq.seat!==q.selection.seat||q.selection.combo&&(eq.target.kind!=="combo"||keyOf(eq.target.combo)!==keyOf(q.selection.combo)))return failure("Reached equity must use the explicitly selected physical target.");}
       if(name==="action.response"){
         const qAction=operations["action.response"].parse(valid.data);
@@ -794,7 +992,7 @@ export function embeddedAgent(
         ) {
           const node = await checkedCall(
             "node.inspect",
-            operations["node.inspect"].strip().parse(valid.data),
+            operations["node.inspect"].strip().parse({...valid.data,includeValues:false}),
           );
           if (!node.ok) return node;
           const board = z
@@ -820,7 +1018,7 @@ export function embeddedAgent(
           if(local.focus ? lock.studyId!==local.focus.studyId : !q.question.includes(lock.studyId))
             return failure("请先打开需要锁定的原研究并重新预检。");
         }
-        const caps=await checkedCall("capabilities.get",{});
+        const caps=await checkedCall("capabilities.get",{},local,"desktop-preview");
         if(!supportedPreview(caps,name,input))return failure("当前未开放该项计算，请保留只读证据。");
         if(name==="constraint.preview"){
           const {studyId,path,paired}=operations[name].parse(input);
@@ -853,14 +1051,39 @@ export function embeddedAgent(
       // Joining the existing reader's shared in-flight value queue is a
       // bounded subscription, not a new solver job. Timeout detaches only
       // this subscriber; an independent UI waiter continues. No hidden retry.
-      const isWait=numericRead&&name!=="range.lineage";
-      const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:name==="range.equity"?"equity":"ev"});
+      const isWait=numericRead&&!useSaved&&name!=="range.lineage";
+      const waitKey=hash({studyId:valueInput.studyId,path:valueInput.path,seat:valueInput.seat??local.focus?.seat,metric:partsRead?"contributions":name==="range.equity"?"equity":"ev"});
       if(isWait&&expiredValueWaits.has(waitKey))return {ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"Earlier shared value subscription ended; no duplicate retry in this turn."};
-      const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(8000,Math.floor(budget.remainingMs()/3)))):undefined;
+      const deadline=isWait?AbortSignal.timeout(Math.max(1,Math.min(requestedValue?8000:1800,Math.floor(budget.remainingMs()/3)))):undefined;
       const boundedView=deadline?{...local,signal:AbortSignal.any([signal,deadline])}:local;
-      let result=await checkedCall(name,valid.data,boundedView);
+      let result=saved?structuredClone(saved.result):settledRange??await checkedCall(name,valid.data,boundedView);
       check();
+      if(useSaved){
+        budget.reused();
+        reusedValues.add(hash(valid.data));
+      }
+      if(result.ok && name==="combo.inspect" && valueInput.includeValues && currentIdentity && currentPolicy){
+        // Supplementary and requested values must identify the same physical
+        // policy, actor, hand and evaluator as a direct numeric answer.
+        const data=result.data as {node?:typeof origin};
+        const proof=numericProof({metric:"ev",identity:currentIdentity,needsActions:currentIdentity.actor===currentIdentity.seat,
+          needsEq:false,needsComparison:false,menuMissing:false,boardBlocked:false,target:{kind:"combo",combo:valueInput.combo!},
+          request:{name,input:valid.data}},result);
+        if(proof.code==="NUMERIC_IDENTITY_UNVERIFIED"||origin?.lockReference?.sourcePolicySha256!==data.node?.lockReference?.sourcePolicySha256||
+          hash(origin?.assessment??null)!==hash(data.node?.assessment??null)||origin?.harnessSourceQuality!==data.node?.harnessSourceQuality)
+          result={ok:false,code:"EVIDENCE_MISMATCH",message:"The hand, evaluator, quality or strategy basis changed."};
+        else if(!requestedValue&&proof.code)
+          result={ok:false,code:"POLICY_VALUE_UNAVAILABLE",message:"No compatible mass or verified action value. Use the authenticated frequencies if available."};
+        else if(!proof.code&&receiptKey&&sessionKey&&!useSaved&&Buffer.byteLength(JSON.stringify(result))<=128*1024)
+          stageValue?.({key:receiptKey,session:sessionKey,expires:Date.now()+180000,result:structuredClone(result)});
+      }
+      if(result.ok && lane==="ev" && currentPolicy && !requestedValue && name!=="node.compare"){
+        const id=evidenceIdentity(result.data);
+        if(!id||!currentIdentity||!sameImmutable(currentIdentity,id)||id.valueAvailability!=="fixed-policy-ready")
+          result={ok:false,code:"EVIDENCE_MISMATCH",message:"Supplementary value does not match the current strategy."};
+      }
       if(deadline?.aborted&&!result.ok){expiredValueWaits.add(waitKey);result={ok:false,code:"POLICY_VALUE_WAIT_EXPIRED",message:"This answer stopped waiting for the shared fixed-policy evaluator; another UI subscriber may continue. No value was returned."};}
+
       if (result.ok) {
         if (name !== "node.inspect" || q.resultJobId || !q.selection)
           project(name, result.data);
@@ -897,13 +1120,11 @@ export function embeddedAgent(
             z.object({ summary: z.unknown() }).parse(result.data).summary,
           );
         if (name === "combo.contributions") {
-          const row = await checkedCall("combo.inspect", valid.data);
-          if (!row.ok) return row;
           const { result: parts } = z
             .object({ result: z.unknown() })
             .parse(result.data);
-          contributions = comboMetrics(row.data, parts);
-          project("combo.inspect", row.data, parts);
+          contributions = comboMetrics(result.data, parts);
+          project("combo.inspect", result.data, parts);
           refs.push(name + " " + text(valid.data));
           return {
             ok: true,
@@ -958,7 +1179,19 @@ export function embeddedAgent(
           }
           if (name === "combo.inspect") {
             refs.push(name + " " + text(valid.data));
+            valueBasis=undefined;
             latestCombo = comboMetrics(result.data);
+            if(latestCombo&&valueInput.includeValues&&currentPolicy){
+              const en=q.uiLocale==="en";
+              const quality=origin?.assessment as {audited?:boolean;scoreSource?:string;targetMet?:boolean|null}|undefined;
+              const note=origin?.harnessSourceQuality==="not-evaluated"
+                ? en?"GPU checkpoint has no global evaluation.":"GPU 检查点未做全局评估。"
+                : !quality?.audited||quality.scoreSource==="training"||quality.targetMet==null
+                  ? en?"Global convergence unverified.":"全局收敛情况未核验。"
+                  : quality.targetMet?"":en?"Global target not met.":"全局目标未达标。";
+              valueBasis=(en?"Fixed policy. ":"固定策略求值。")+note;
+              latestCombo+="\n"+valueBasis;
+            }
           }
           return {
             ok: true,
@@ -1005,8 +1238,16 @@ export function embeddedAgent(
       name: ResearchOperation,
       input: unknown,
       scenario?: string,
+      settled?:{started:number;range:ResearchReply},
     ): Promise<ResearchReply> {
-      const started = Date.now();
+      const started = settled?.started??Date.now();
+      // Persist and check the effective input, including on recovery. An
+      // omitted compare flag would otherwise bypass the value-read checks.
+      if (name === "node.compare") {
+        const request = operations[name].safeParse(input);
+        if (request.success && request.data.includeValues === undefined)
+          input = { ...request.data, includeValues: !q.resultJobId && rules.ev.access==="on-demand" && rules.eq.access==="on-demand" && requestedValue?.metric === "ev" };
+      }
       if (
         [
           "node.inspect",
@@ -1024,6 +1265,7 @@ export function embeddedAgent(
         projectionAttempted = true;
       const projected: Parameters<typeof charts.collect>[] = [];
       const prior = {
+        valueBasis,
         latestCombo,
         contributions,
         range,
@@ -1034,8 +1276,10 @@ export function embeddedAgent(
       };
       let result = await executeTool(name, input, scenario, (...args) => {
         projected.push(args);
-      });
+      },settled?.range);
       if(result.ok && name==="view.show"){
+        stageValue?.(undefined);
+        receiptCache=undefined;
         if(card){tickets.reject(card.id);card=undefined;}
         binding.focus=local.focus;
       }
@@ -1051,6 +1295,7 @@ export function embeddedAgent(
           };
         }
       }
+      if(!result.ok&&!requestedValue&&input&&valueLane(name,input,currentPolicy))supplementFailed=true;
       if(readOperations.has(name)){const key=name+hash(input);if(result.ok)failedReads.delete(key);else if(failedReads.size<32)failedReads.set(key,result.code);}
       if (name === "theory.lookup" || name === "theory.search")
         knowledge.collect(result);
@@ -1080,12 +1325,12 @@ export function embeddedAgent(
       }
       if(recorded&&lifecycle){
         lifecycle.setBudget(budget.receipt());
-        const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision);
+        const ref=lifecycle.track(name,input,result,trace.snapshot().events.at(-1)?.receiptSha256,revision,reusedValues.has(hash(input))?"verified-reuse":"authenticated");
         if (result.ok && ref && local.focus) {
           const step=verifiedStep(q.turn,lifecycle.id,local.focus,ref,result.data);
-          if(step) emit(step);
+          publishStep(step);
         }
-        if(result.ok&&(name==="range.analyze"||name==="range.contrast")){
+        if(!limitedOutput&&result.ok&&(name==="range.analyze"||name==="range.contrast")){
           const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref,data:result.data});
           if(!event.success){
             lifecycle.markFailure("stale-context");lifecycle.noteMissing("EVIDENCE_MISMATCH");lifecycle.markBlocked();
@@ -1097,6 +1342,11 @@ export function embeddedAgent(
         if(card&&(name==="solve.preview"||name==="constraint.preview"||name==="job.cancel"))lifecycle.markSideEffect(randomUUID());
       }
       if (recorded && result.ok) {
+        if(name==="combo.inspect")latestHand=result.data;
+        if(name==="range.equity" && currentValuePlan?.metric==="equity" && !numericProof(currentValuePlan,result).code){
+          const r=equityResult.safeParse(result.data);
+          if(r.success&&r.data.equity.state==="ready")verifiedEquity=r.data.equity.value;
+        }
         const event = trace.snapshot().events.at(-1);
         const previous = new Set(charts.items);
         for (const args of projected) charts.collect(...args);
@@ -1115,7 +1365,7 @@ export function embeddedAgent(
             },
           };
       } else {
-        ({ latestCombo, contributions, range, simple, basis } = prior);
+        ({ latestCombo, valueBasis, contributions, range, simple, basis } = prior);
         refs.length = prior.refs;
         if (card && card.id !== prior.card?.id) {
           tickets.reject(card.id);
@@ -1130,6 +1380,34 @@ export function embeddedAgent(
           }
         : result;
     }
+    // Only immutable strategy reads for the exact same node can overlap.
+    // Reconstruct targets locally. The engine cannot supply an extra seat,
+    // a new position, an EV request, or a synthetic receipt for this path.
+    async function readBothRanges():Promise<ResearchReply[]> {
+      const targets=bothRangePlan(q,current);
+      if(!targets||!lifecycle||lifecycle.recovery||!currentIdentity||
+        researchSubject.kind!=="none"||local.revision!==initialRevision)return [];
+      const pending=targets.map(target=>{
+        const input=operations["range.report"].parse(target);
+        return {input,started:Date.now(),result:checkedCall("range.report",input).catch(():ResearchReply=>
+          ({ok:false,code:"RESEARCH_FAILED",message:"Range read failed."}))};
+      });
+      const replies:ResearchReply[]=[];
+      // Commit in deterministic OOP/IP order. The mutable trace, projection
+      // and checkpoint are never written from concurrent callbacks.
+      for(const {input,started,result} of pending){
+        let range=await result;
+        check();
+        const identity=range.ok?evidenceIdentity(range.data,input.seat):undefined;
+        if(local.revision!==initialRevision || range.ok &&
+           (!identity||!lifecycle.sameImmutable({...currentIdentity,seat:input.seat},identity))){
+          lifecycle.markBlocked();lifecycle.markFailure("stale-context");
+          range={ok:false,code:"EVIDENCE_MISMATCH",message:"The source node changed."};
+        }
+        replies.push(await execute("range.report",input,"range-pair",{started,range}));
+      }
+      return replies;
+    }
     // Pre-reads use the same checked service and durable evidence trace, but
     // must not change the visible node, project a speculative chart or create a proposal.
     const comparisonRead: ComparisonRead = async (name, input) => {
@@ -1138,6 +1416,9 @@ export function embeddedAgent(
         return failure("Only read-only comparison operations are allowed");
       const parsed = operations[name].safeParse(input);
       if (!parsed.success) return failure("Invalid comparison pre-read");
+      if(name==="node.compare" && valueLane(name,parsed.data,currentPolicy) &&
+          (rules.ev.access!=="on-demand"||rules.eq.access!=="on-demand"||requestedValue?.metric!=="ev"))
+        return failure("Automatic comparison uses strategy first.");
       const result = await checkedCall(name, parsed.data);
       let refs: ReturnType<typeof bindEvidence> = [];
       if (result.ok) refs = bindEvidence(name, parsed.data, result.data);
@@ -1153,8 +1434,15 @@ export function embeddedAgent(
     };
     try {
       const review = q.resultJobId
-        ? await resultReview(q.resultJobId, execute)
+        ? await resultReview(q.resultJobId, execute, q.uiLocale === "en")
         : undefined;
+      const lesson = !review ? undefined : "experiment" in review
+        ? experimentLesson(review.experiment)
+        : {
+            assumptions: review.assumptions, metricFacts: review.metricFacts,
+            valueStatus: review.valueStatus, referenceComparison: review.referenceComparison,
+            verified: review.verified,
+          };
       endContext();
       const replayed:{name:ResearchOperation,input:unknown,result:ResearchReply}[]=[];
       if(lifecycle?.recovery){
@@ -1164,6 +1452,13 @@ export function embeddedAgent(
           if(!ref||!Object.hasOwn(operations,name)||!readOperations.has(name))continue;
           const valid=operations[name].safeParse(e.input);
           if(!valid.success)continue;
+          if(withoutHistory)continue;
+          if(ref.identity.valueAvailability==="fixed-policy-ready"){
+            lifecycle.noteMissing("DEFERRED_VALUE_RECHECK");
+            continue;
+          }
+          if(valueLane(name,valid.data,currentPolicy) &&
+            (rules.ev.access!=="on-demand"||rules.eq.access!=="on-demand"))continue;
           const cached=lifecycle.warmRead(e);
           // The initial view was reauthenticated against the current archive.
           // A different node must be re-read, never reuse stale local data.
@@ -1176,7 +1471,7 @@ export function embeddedAgent(
           const cachedProof=cached?.ok?(cached.data as {proof?:{sourceQuality?:string}}).proof:undefined;
           const qualityMatches=cachedProof?currentQuality===cachedProof.sourceQuality:hash(currentSource?.assessment??null)===hash((cachedSource as {assessment?:unknown}|undefined)?.assessment??null);
           let result:ResearchReply;
-          if(cached?.ok&&same&&qualityMatches&&ref.identity.valueAvailability!=="fixed-policy-ready"&&hash(cached.data)===ref.receiptSha256){
+          if(cached?.ok&&same&&qualityMatches&&hash(cached.data)===ref.receiptSha256){
             try{bindEvidence(name,e.input,cached.data);}catch{continue;}
             const raw=cached.data as Record<string,unknown>,proof=raw.proof;
             result=proof&&typeof proof==="object"?
@@ -1186,19 +1481,13 @@ export function embeddedAgent(
             lifecycle.setBudget(budget.receipt());
             const rebound=lifecycle.track(name,e.input,result,trace.snapshot().events.at(-1)?.receiptSha256,local.revision,"verified-reuse");
             if(!rebound)continue;
-            if(name==="range.analyze"||name==="range.contrast"){
+            if(!limitedOutput&&(name==="range.analyze"||name==="range.contrast")){
               const event=coachEvidenceEvent.safeParse({type:"coach-evidence",turn:q.turn,ref:rebound,data:result.data});
               if(!event.success){lifecycle.markBlocked();throw Object.assign(Error("Recovered range evidence mismatch."),{code:"STALE_CONTEXT"});}
               emit(event.data);
             }
             budget.reused();
           }else{
-            if(ref.identity.valueAvailability==="fixed-policy-ready"){
-              // Restart cannot safely reuse an absent in-memory evaluation:
-              // don't repeat expensive EV compute automatically.
-              lifecycle.noteMissing("DEFERRED_VALUE_RECHECK");
-              continue;
-            }
             result=await execute(name,valid.data);
             if(result.ok){
               const identity=evidenceIdentity(result.data,ref.identity.seat);
@@ -1219,13 +1508,13 @@ export function embeddedAgent(
       }
       const rawAnswer = await engine(
         q,
-        review ?? current,
+        lesson ?? current,
         review
           ? async (name, input) =>
               name === "theory.lookup" || name === "theory.search"
                 ? execute(name, input)
                 : failure("此次只解释已核验的作业回执。")
-          : execute,
+          : Object.assign((name:ResearchOperation,input:unknown,scenario?:string)=>execute(name,input,scenario),{readBothRanges}),
         signal,
         undefined,
         budget,
@@ -1237,10 +1526,11 @@ export function embeddedAgent(
           if(denied.code!=="TOOL_CATALOG_EXPANDED"){lifecycle?.noteMissing(denied.code);if(failedReads.size<32)failedReads.set("denied:"+operation,denied.code);}
         },
         activity,
-        (text) =>
+        // Keep unreviewed figures out of the streaming transcript.
+        lesson || limitedOutput ? undefined : (text) =>
           emit({ type: "draft", turn: q.turn, seq: ++activitySeq, text }),
         latency,
-        review ? undefined : comparisonRead,
+        review || grant.read!=="library" ? undefined : comparisonRead,
         traceFactory,
         lifecycle,replayed,async(name,input,result)=>{
           check();
@@ -1283,7 +1573,7 @@ export function embeddedAgent(
         const question=q.question;
         const groupComparison=/(?:前门.{0,36}后门|后门.{0,36}前门|front.?door.{0,50}back.?door|back.?door.{0,50}front.?door|两组|两类手牌|同类手牌|two (?:draw )?groups|range groups)/i.test(question)&&/(?:比|差异|区别|为什么|更|compare|why|differ)/i.test(question);
         if(researchSubject.kind==="none"&&groupComparison&&!lifecycle.hasOperation("range.analyze")&&!lifecycle.hasOperation("range.contrast"))lifecycle.noteMissing("GROUP_EVIDENCE_UNAVAILABLE");
-        if(/(?:这里|当前|这手|这个节点|this node|this hand).{0,24}(?:各动作EV|每个动作EV|动作价值|action EV)|(?:展示|查看|读取|给我|show|read).{0,16}(?:EV|期望值)/i.test(question)&&!lifecycle.hasReadyValues())lifecycle.noteMissing("VALUE_UNAVAILABLE");
+        if(requestedValue?.metric==="ev"&&/(?:这里|当前|这手|这个节点|this node|this hand).{0,24}(?:各动作EV|每个动作EV|动作价值|action EV)|(?:展示|查看|读取|给我|show|read).{0,16}(?:EV|期望值)/i.test(question)&&!lifecycle.hasReadyValues())lifecycle.noteMissing("VALUE_UNAVAILABLE");
       }
       if(lifecycle?.missing.length){
         if(lifecycle.failure==="none")lifecycle.markFailure("tool-failure");
@@ -1312,6 +1602,18 @@ export function embeddedAgent(
       ]
         .join("\n")
         .slice(0, 3000);
+      if(limitedOutput || supplementFailed && !requestedValue){
+        const localFacts=local.revision===initialRevision?visibleStrategy(q,current,rules,latestHand,verifiedEquity):undefined;
+        if(limitedOutput || localFacts){
+          if(card)tickets.reject(card.id);
+          const en=q.uiLocale==="en";
+          const reply=localFacts??(en?"I could not confirm the requested strategy for this selection.":"当前选择没有可核实的目标策略。");
+          // Do not expose unreviewed numerical prose or model-supplied cards.
+          const teaching=limitedOutput && !rules.frequencyOnly && localFacts &&
+            !/[0-9%‰￥$]|\b(?:ev|eq|equity|value|bb)\b|期望|权益|胜率|价值|收益|亏损|盲注|筹码|底池单位/iu.test(answer) ? "\n"+answer : "";
+          return {answer:reply+teaching+(limitedOutput?"":en?"\nSupplementary values could not be verified.":"\n补充数值未能核实。"),context,trace:snapshot()};
+        }
+      }
       // A failed value request may still show the original strategy, but only
       // for the same physical selection and unchanged view.
       const target = (currentValuePlan ?? stored)?.target;
@@ -1377,11 +1679,11 @@ export function embeddedAgent(
         .events.flatMap((e) =>
           e.status === "ok" ? (e.knowledgeRefs ?? []) : [],
         );
-      const presentedText =
+      const presentedText = (valueBasis ? valueBasis+"\n\n" : "") + (
         presentation?.knowledge.length &&
         currentKnowledge.every((k) => represented.has(k.id))
           ? knowledge.withoutCitations(answer)
-          : answer;
+          : answer);
       // A terminal non-answer can still show the already checked initial combo
       // if it is the unchanged focus; never reuse an earlier hand after a switch.
       const initialFallback =
@@ -1397,11 +1699,23 @@ export function embeddedAgent(
             initialVerified
           : undefined);
       const evidence = [
-        verified ? "Solver 核对\n" + verified : "",
+        verified ? (review && q.uiLocale === "en" ? "Solver check\n" : "Solver 核对\n") + verified : "",
         range ? "本机范围预览\n" + range : "",
       ]
         .filter(Boolean)
         .join("\n\n");
+      if (lesson && hasLessonFigures(cleaned)) {
+        const en = q.uiLocale === "en";
+        const notice = en
+          ? "The model included unchecked figures. Only the local report is shown here. The original is available for this turn."
+          : "模型讲解含未核对的数值，仅保留本机报告。原文仅本轮可展开。";
+        return {
+          answer: boundPublicAnswer(evidence + "\n\n" + notice, en).text,
+          unverified: answer.slice(0, 16000),
+          context,
+          trace: snapshot(),
+        };
+      }
       if (
         !card &&
         simple &&
@@ -1418,7 +1732,9 @@ export function embeddedAgent(
         };
       }
       const combined=boundPublicAnswer(evidence
-        ? evidence+(budget.receipt().status==="partial"?"\n\n本机阶段性说明\n":"\n\n模型讲解\n")+answer
+        ? evidence+(budget.receipt().status==="partial"
+            ? (review && q.uiLocale === "en" ? "\n\nPartial local notes\n" : "\n\n本机阶段性说明\n")
+            : (review && q.uiLocale === "en" ? "\n\nModel commentary\n" : "\n\n模型讲解\n"))+answer
         :answer,q.uiLocale==="en");
       if(combined.truncated){
         budget.markIncomplete("public-text-limit");
@@ -1458,11 +1774,12 @@ export function embeddedAgent(
       "X-Content-Type-Options": "nosniff",
     });
     if (!request.success) {
-      try {res.end(JSON.stringify({ok:true,data:await control(raw,readTeaching)}));}
-      catch(error){res.end(JSON.stringify({ok:false,message:safe(error)}));}
+      try {res.end(JSON.stringify({ok:true,data:await control(raw,readTeaching,res)}));}
+      catch(error){res.end(JSON.stringify({ok:false,message:safe(error),
+        ...(error instanceof MetricIssue?{issue:error.issue,valueLimitDetail:error.valueLimitDetail}:publicLockDetail(error))}));}
       return;
     }
-    const q=request.data;
+    const q=scopedQuestion(request.data);
     function emit(data:unknown){if(!res.destroyed&&!res.writableEnded)res.write(JSON.stringify(data)+"\n");}
     if(live.has(q.turn)||live.size>=4){emit({type:"error",message:"已有对话正在处理，请稍后重试"});res.end();return;}
     let lifecycle:RecoveryTracker|undefined;
@@ -1481,6 +1798,7 @@ export function embeddedAgent(
           active.controller.abort();
         }
       }
+      lineReads.get(e.conversation)?.abort();
       tickets.supersede(e.conversation);
     }else if(envelope.success){
       emit({type:"error",turn:q.turn,message:"Research permission is disabled."});res.end();return;
@@ -1502,7 +1820,10 @@ export function embeddedAgent(
     }
     try{
       const attachment=envelope.success&&envelope.data.action!=="continue-turn"?envelope.data.attachment:undefined;
-      const turn=(signal:AbortSignal)=>ask(q,signal,emit,latency,binding,lifecycle,attachment,readTeaching);
+      let candidate:SavedValue|undefined;
+      const save=envelope.success&&envelope.data.action==="start-turn"&&!attachment
+        ?(value:SavedValue|undefined)=>{candidate=value;}:undefined;
+      const turn=(signal:AbortSignal)=>ask(q,signal,emit,latency,binding,lifecycle,attachment,readTeaching,save);
       const result=platform ? await platform.run<Awaited<ReturnType<typeof turn>>>({
         kind:"research",priority:"normal",signal:controller.signal,interruptible:true,
         outcome:answer=>({status:answer.trace?.budget?.status==="partial"?"failed":"succeeded"}),
@@ -1519,6 +1840,8 @@ export function embeddedAgent(
         const f=lifecycle?.failure;
         const failure=partial?(f&&f!=="none"?f:b?.stop==="no-progress"?"no-progress":b?.stop==="provider-error"?"provider-network-unknown-spend":b?.stop==="provider-incomplete"?"provider-incomplete":"budget"):"none";
         const end=terminal(partial?"partial":"complete",failure);
+        if(candidate&&!partial&&end?.state==="complete"&&authorized()&&!res.destroyed&&!res.writableEnded)
+          receiptCache=candidate;
         if("proposal" in result && result.proposal){
           if(!authorized() || partial || (end && end.state!=="complete") || res.destroyed || res.writableEnded){
             tickets.reject(result.proposal.id);
@@ -1546,7 +1869,10 @@ export function embeddedAgent(
   return {
     serve,
     close() {
+      receiptCache=undefined;
       for (const c of live.values()) c.controller.abort();
+      for (const c of localReads) c.abort();
+      for (const c of lineReads.values()) c.abort();
       tickets.clear();
     },
   };

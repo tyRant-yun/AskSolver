@@ -57,6 +57,17 @@
     overflow-wrap: anywhere;
   }
 
+  & [data-observation] {
+    display:grid;
+    grid-template-columns:repeat(auto-fit,minmax(134px,1fr));
+    color:var(--study-text);
+    font-size:12px;
+    gap:5px;
+    & small{grid-column:1/-1}
+  }
+  & [data-rate-settings] .rl-profile-fields,
+  & [data-tool-check] button { margin-block:6px; }
+  & [data-rate-settings] button { display:block; margin-top:3px; }
   & .rl-profile-section {
     display: grid;
     gap: 6px;

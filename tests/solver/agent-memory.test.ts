@@ -22,7 +22,7 @@ async function provider(history: Exchange[], digest?: string) {
     turn: randomUUID(),
     question: "Explain briefly. Don't look up local theory.",
     focus,
-    config: { provider: "deepseek", model: "fixture", key: "no-real-provider" },
+    config: { provider: "deepseek", model: "fixture", key: "no-real-provider", grant:{read:"library",plans:false} },
     history,
     digest,
   });

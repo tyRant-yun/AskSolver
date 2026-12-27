@@ -1,0 +1,48 @@
+#rl-research-assistant {
+  & [data-coach-index],
+  & [data-past-readings] {
+    display: block;
+    margin: 4px 0;
+    padding: 0;
+    font-size: 12px;
+    overflow-wrap: anywhere;
+    & summary {
+      cursor: pointer;
+      color: var(--tone);
+      font-weight: 600;
+      margin: 0;
+      padding: 4px 0;
+    }
+    & small {
+      font-size: 11px;
+      color: var(--study-muted);
+      line-height: 1.55;
+    }
+    & details {
+      padding: 0;
+      margin: 5px 0;
+    }
+    & .rl-coach-read {
+      margin: 6px 0;
+    }
+  }
+  & [data-coach-index][open] {
+    overflow: auto;
+    max-height: min(180px, 25dvh);
+    & button {
+      display: flex;
+      gap: 6px;
+      align-items: center;
+      width: 100%;
+      margin-block: 3px;
+      & b {
+        flex: none;
+      }
+      & span {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+    }
+  }
+}

@@ -104,13 +104,20 @@ export function matchesPresentation(
   )
     return false;
   if(proofTarget&&(!same(loadedHarnessIdentity(view),proofTarget.identity)||proofTarget.querySha256!==undefined))return false;
+  // The pre-split host has only reports. Newer policy readers may expose
+  // conditional strategy while never supporting EV attribution.
+  const capabilities = (view.study as {reportCapabilities?: {
+    chance:boolean; evBreakdown:boolean;
+  }}).reportCapabilities;
   if (panel === "report")
     return (
-      view.kind === "chance" && view.study.reports && !combo && !comparison
+      view.kind === "chance" && (capabilities?.chance ?? view.study.reports) &&
+      !combo && !comparison
     );
   if (
     view.kind !== "decision" ||
-    view.actor !== view.player ||
+    view.actor == null || view.player == null ||
+    (view.actor !== view.player && (panel !== "strategy" || seat !== view.player || !!comparison)) ||
     !view.menu?.length
   )
     return false;
@@ -125,14 +132,14 @@ export function matchesPresentation(
     return false;
   if (
     panel === "ev" &&
-    (!view.study.reports || (["deferred","stored-deferred","equity-ready"].includes(String(view.study.valueStatus))) ||
+    (!(capabilities?.evBreakdown ?? view.study.reports) || (["deferred","stored-deferred","equity-ready"].includes(String(view.study.valueStatus))) ||
       view.study.scope !== "complete-tree" ||
       view.publicBoard.length < 4)
   )
     return false;
   return view.rows?.some(
     (row) =>
-      row.availability === "available" &&
+      row.availability === (view.actor === view.player ? "available" : "not-actor") &&
       (row.conditionalProbability ?? 0) > 0 &&
       (!combo || comboKey(row.combo) === comboKey(combo)),
   );

@@ -6,7 +6,12 @@ import { createServer } from "node:http";
 import { z } from "zod";
 import { embeddedAgent } from "../../runtime/research/embedded.ts";
 import { runAgent } from "../../runtime/research/agent-engine.ts";
-import { assessPractice } from "../../src/modules/play/practice-evidence.ts";
+import { sourceSummary } from "../../src/modules/analysis/coach-source-summary.ts";
+import { explainSource } from "../../runtime/research/agent-sources.ts";
+import {
+  assessPractice,
+  practiceTeachingSchema,
+} from "../../src/modules/play/practice-evidence.ts";
 import { buildScenario } from "../../src/modules/analysis/studio-scenario.ts";
 import { rangeSnapshotId } from "../../src/modules/analysis/studio-snapshot.ts";
 
@@ -281,4 +286,180 @@ test("no injection means teaching is unavailable; raw client evidence never subs
   } finally {
     await f.close();
   }
+});
+test("give the reason for withholding a grade in both locales and distinguish combo share from reach", () => {
+  const exact = {
+    ...sample,
+    study: {
+      studyId: "a".repeat(64),
+      gameId: "b".repeat(64),
+      contextId: "c".repeat(64),
+      policySha256: "d".repeat(64),
+      sourceKind: "cpu-physical-average/2" as const,
+    },
+    coverage: "exact" as const,
+    path: [],
+    indexPath: "",
+    evaluatorSha256: "e".repeat(64),
+    reach: 0.7,
+    share: 0.45,
+    jointMass: 0.315,
+    selectedIndex: 0,
+    actions: [
+      { label: "bet-to:425", frequency: 0.000011338, evBb: -0.0002 },
+      { label: "check", frequency: 0.999988662, evBb: 0 },
+    ],
+  };
+  const checked = assessPractice(exact);
+  const zh = sourceSummary({ kind: "practice", review: checked }, false);
+  assert.match(zh, /缺少收敛证明/);
+  assert.match(zh, /到达权重 0.7.*组合占比 45%/);
+  assert.doesNotMatch(zh, /quality-unknown|unknown|exact/);
+  assert.match(zh, /-0\.0002 bb/);
+  const en = sourceSummary({ kind: "practice", review: checked }, true);
+  assert.match(en, /Convergence unknown/);
+  const met = assessPractice({
+    ...exact,
+    quality: {
+      state: "met",
+      actualPct: 0.01,
+      targetPct: 0.02,
+      basis: "physical",
+      stop: "target",
+    },
+  });
+  assert.equal(met.verdict, "close");
+  const summary = sourceSummary({ kind: "practice", review: met }, false);
+  assert.match(summary, /近等值/);
+  assert.match(summary, /0\.01%.*0\.02%/);
+  assert.doesNotMatch(summary, /明确失误|resolved/);
+});
+
+test("only the teaching comparison crosses the model boundary, including after a Practice schema upgrade", async () => {
+  const jobId = randomUUID(),
+    experiment = {
+      version: "asksolver.experiment-plan/1",
+      jobId,
+      evidenceSha256: "2".repeat(64),
+      modelSha256: "3".repeat(64),
+      actor: 1,
+      sites: 1,
+      rows: 4,
+      scenario: 2,
+      scale: 0.5,
+    };
+  const review = {
+    ...sample,
+    study: {
+      studyId: "4".repeat(64),
+      gameId: "5".repeat(64),
+      contextId: "6".repeat(64),
+      policySha256: "7".repeat(64),
+      sourceKind: "cpu-physical-average/2" as const,
+    },
+    path: [],
+    indexPath: "",
+    coverage: "exact" as const,
+    jointMass: 0.1,
+    share: 0.2,
+    reach: 1,
+    nodeReach: 1,
+    actions: [
+      { label: "check", frequency: 0.3, evBb: null },
+      { label: "bet-to:425", frequency: 0.7, evBb: null },
+    ],
+    selectedIndex: 1,
+    verdict: "unrated" as const,
+    reason: "experiment" as const,
+    gapBb: null,
+    lossBb: null,
+    experiment,
+    deviation: {
+      kind: "response" as const,
+      beforeBb: [0.35746085, 1],
+      afterBb: [0.67873043, 1],
+    },
+  };
+  const preview = {
+    packet: { kind: "practice", review },
+    receipt: "8".repeat(64),
+  } as unknown as Parameters<typeof explainSource>[0];
+  const privateFields = new RegExp(
+    [
+      jobId,
+      handId,
+      preview.receipt,
+      review.rootHash,
+      experiment.evidenceSha256,
+      experiment.modelSha256,
+      review.study.studyId,
+      review.study.gameId,
+      review.study.contextId,
+      review.study.policySha256,
+      "jobId",
+      "Sha256",
+      "privateExtra",
+    ].join("|"),
+  );
+  const f = await fixture();
+  try {
+    f.set(review);
+    const result = await f.control(practice);
+    if (!practiceTeachingSchema.safeParse(review).success) {
+      assert.notEqual(
+        process.env.COACH_MODEL_PRACTICE,
+        "1",
+        "Expected the real scenario-enabled Practice reader",
+      );
+      assert.equal(result.ok, false);
+      assert.equal(f.wire.length, 0);
+    } else {
+      const { receipt } = read.parse(result).data;
+      const answer = await f.ask(practice, receipt);
+      assert.equal(f.wire.length, 1);
+      assert.match(f.wire[0], /0\.67873043/);
+      assert.doesNotMatch(f.wire[0], privateFields);
+      assert.match(answer, /情景 3/);
+      assert.equal(JSON.parse(f.wire[0]).tools, undefined);
+      f.set({ ...review, experiment: { ...experiment, scenario: 3 } });
+      await f.ask(practice, receipt);
+      assert.equal(f.wire.length, 1);
+    }
+  } finally {
+    await f.close();
+  }
+  // Simulate new local metadata not known to this coach version.
+  const projection = explainSource(
+    {
+      ...preview,
+      packet: {
+        ...preview.packet,
+        review: {
+          ...review,
+          privateExtra: "local",
+          actual: { ...review.actual, privateExtra: "local" },
+        },
+      },
+    } as unknown as typeof preview,
+    false,
+  );
+  const sent = JSON.stringify(projection.evidence);
+  assert.doesNotMatch(sent, privateFields);
+  assert.match(sent, /0\.67873043/);
+  assert.match(projection.summary, /情景 3.*50%/);
+  assert.match(projection.summary, /0\.35746085 → 0\.67873043/);
+  assert.match(projection.summary, /不计成绩/);
+  assert.doesNotMatch(projection.summary, /缺少可比 EV|undefined/);
+  const unavailable = explainSource(
+    {
+      packet: {
+        kind: "practice",
+        review: { ...review, deviation: { kind: "unreachable" } },
+      },
+      receipt: preview.receipt,
+    } as unknown as typeof preview,
+    true,
+  );
+  assert.match(unavailable.summary, /reach/i);
+  assert.doesNotMatch(unavailable.summary, /0\.67873043|undefined/);
 });

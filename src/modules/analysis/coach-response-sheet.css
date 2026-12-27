@@ -1,0 +1,57 @@
+#rl-research-assistant .rl-response-sheet {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 7px;
+  overflow-wrap: anywhere;
+  margin-block: 7px;
+  & .rl-tutor-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  & small {
+    font-size: 11px;
+    opacity: 0.86;
+    line-height: 1.55;
+  }
+  & select {
+    max-width: 100%;
+    padding: 4px;
+    background: var(--study-panel);
+    color: inherit;
+    border: 1px solid var(--line);
+    border-radius: 5px;
+  }
+  & .rl-range-grid {
+    display: grid;
+    grid-template-columns: repeat(13, minmax(0, 1fr));
+    gap: 1px;
+  }
+  & .rl-range-grid button {
+    padding: 0;
+    height: 24px;
+    font-size: 10px;
+    border: 0;
+    border-radius: 3px;
+    color: var(--study-text) !important;
+  }
+  & .rl-range-grid button:disabled {
+    opacity: 0.28;
+  }
+  & .rl-range-grid button:enabled {
+    background: var(--wash) !important;
+    font-weight: 650;
+  }
+  & .rl-range-grid button[data-change="up"] {
+    background: color-mix(in srgb, #4a95e7 45%, var(--study-panel)) !important;
+  }
+  & .rl-range-grid button[data-change="down"] {
+    background: color-mix(in srgb, #e59c36 45%, var(--study-panel)) !important;
+  }
+  & .rl-range-grid button[aria-pressed="true"] {
+    outline: 2px solid var(--tone);
+    outline-offset: -2px;
+  }
+}

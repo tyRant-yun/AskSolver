@@ -15,6 +15,7 @@ type Ref = z.infer<typeof knowledgeReference>;
 
 // Deterministic intent routing does not infer facts or judge answer truth.
 type Context = {
+  uiLocale?: "en" | "zh-CN";
   focus?: {
     panel: string;
     studyId?: string;
@@ -416,8 +417,16 @@ export function knowledgeContext(question: string, context: Context = {}) {
       note: "先结合确切的Solver实测和检索到的理论适用条件、边界再形成结论；教学依据和caseRefs只指向公开历史资料，不是当前研究的Solver实测，pendingCaseRefs明确尚缺。只引用实际返回条目；缺失说明未查到。",
     };
   }
+  const en = context.uiLocale === "en";
   function citationSuffix() {
     if (!refs.size) return "";
+    if(en) return (
+      (incomplete ? "\n\nSome teaching references are unavailable." : "") +
+      "\n\nLocal teaching references (separate from this study’s solver results) · " +
+      [...refs.values()].map(r =>
+        `[${r.details?.titleEn ?? r.id}](${r.source.url}) (${r.id}@${r.catalogVersion})`
+      ).join(" · ")
+    );
     return (
       (incomplete ? "\n\n部分教学依据未取得；不得视为完整核验。" : "") +
       "\n\n本机教学参考（非本档求解实测）：" +
@@ -432,11 +441,12 @@ export function knowledgeContext(question: string, context: Context = {}) {
     const bounded=(suffix="")=>{const result=boundPublicAnswer(answer,!/\p{Script=Han}/u.test(question),suffix);if(result.truncated)onTruncated?.();return result.text;};
     if (!requested && !refs.size) return bounded();
     if (requested && !refs.size && route.kind==="reasoning" && context.verifiedSolver) {
-      const note=/\p{Script=Han}/u.test(question)? "\n\n本地教学参考暂不可用；这里只陈述核实过的求解器事实，解释未得到资料支持。":"\n\nLocal teaching references are unavailable. The checked solver facts are separate from any unverified explanation.";
+      const note=!en && /\p{Script=Han}/u.test(question)? "\n\n本地教学参考暂不可用；这里只陈述核实过的求解器事实，解释未得到资料支持。":"\n\nLocal teaching references are unavailable. The checked solver facts are separate from any unverified explanation.";
       return bounded(note);
     }
     if (requested && !refs.size)
-      return "本轮未取得本机教学参考，无法按要求提供经本地知识库核实的解释。可改用更具体的检索主题，或只读取当前已核对的数字。";
+      return en ? "Local teaching references were unavailable. Try a more specific topic or ask for the verified figures alone." :
+        "本轮未取得本机教学参考，无法按要求提供经本地知识库核实的解释。可改用更具体的检索主题，或只读取当前已核对的数字。";
     const suffix = citationSuffix();
     return bounded(suffix);
   }

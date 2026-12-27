@@ -257,6 +257,7 @@ test("embedded response contains solver evidence, a trace and no provider secret
           provider: "openai",
           model: "fixture",
           key: "private-credential",
+          grant: {read:"library",plans:false},
         },
       },
       res,
@@ -438,7 +439,8 @@ async function evidenceTurn(
         question: "核对手牌",
         focus,
         history: [],
-        config: { provider: "openai", model: "fixture", key: "fixture-key" },
+        config: { provider: "openai", model: "fixture", key: "fixture-key",
+          ...(!focus ? {grant:{read:"library",plans:false}} : {}) },
       },
       res,
     );

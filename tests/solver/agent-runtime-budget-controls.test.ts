@@ -17,6 +17,7 @@ import { contextProjectionBudget } from "../../runtime/research/evidence-project
 import { turnLatency } from "../../runtime/research/turn-latency.ts";
 import { researchLatency } from "../../contracts/research-latency.ts";
 const base: AgentConfig = {
+  grant: { read: "library", plans: false }, // scripted cross-study reads with no active view
   provider: "deepseek",
   model: "deepseek-v4-pro",
   key: "fake-synthetic-key",

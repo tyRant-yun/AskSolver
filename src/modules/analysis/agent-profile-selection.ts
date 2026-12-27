@@ -8,5 +8,7 @@ export function agentConfigFromSavedProfile(item:ProfileList["items"][number]):A
     profileId:item.id,provider:item.provider,model:item.model,endpoint:item.endpoint,reasoning:item.reasoning,
     researchBudget:item.researchBudget,maxOutputTokens:item.maxOutputTokens,maxModelRequests:item.maxModelRequests,
     maxToolRounds:item.maxToolRounds,key:"",
+    ...(item.compatibleStream&&{compatibleStream:item.compatibleStream}),
+    ...(item.prices&&{prices:item.prices}),
   };
 }

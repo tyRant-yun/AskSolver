@@ -3,11 +3,12 @@ import type { Visual } from "../../../contracts/research-agent";
 import { useProductLocale } from "../../i18n/product-locale";
 import { CardText } from "./AgentCards";
 import { agentActionLabel as action } from "./agent-action-label";
-import { classRows, locate, type Display } from "./agent-client";
-import type { CoachStep } from "./coach-steps";
+import { classRows, locate, LocalMetricError, type Display } from "./agent-client";
+import type { CoachReading } from "./coach-steps";
+import {CoachResponse} from "./CoachResponse";
 import type { PairedBrief } from "./coach-paired";
-import { effectLabel } from "./coach-paired";
-import { resultFrequency as pct } from "./result-display";
+import { effectLabel, experimentQuality, observationWindow } from "./coach-paired";
+import { resultFrequency as pct } from "./coach-display";
 
 function useText() {
   const { locale } = useProductLocale();
@@ -18,12 +19,15 @@ const bb = (n: number | null | undefined) =>
   n == null ? "—" : short(n) + " bb";
 const seat = (s: number) => (s ? "IP" : "OOP");
 
-// Only server-verified, bounded fields are rendered while the model is working.
-export function StepFacts({ steps }: { steps: CoachStep[] }) {
+// Both paths use the same reading schema. A restored receipt cannot
+// claim that the corresponding workbench view is currently displayed.
+export function StepFacts({ steps,historical,locate:open,disabled }: {
+ steps: CoachReading[];historical?:boolean;locate?:(step:CoachReading)=>void;disabled?:boolean;
+}) {
   const t = useText();
   return (
-    <section className="rl-coach-read" data-local-steps aria-live="polite">
-      <b>{t("本机已核实", "Checked locally")}</b>
+    <section className="rl-coach-read" data-local-steps aria-live={historical?"off":"polite"}>
+      <b>{historical?t("原档记录","Archive record"):t("本机已核实", "Checked locally")}</b>
       {steps.map((s) => {
         const i = s.ref.identity;
         const name = s.range
@@ -31,6 +35,8 @@ export function StepFacts({ steps }: { steps: CoachStep[] }) {
           : s.hand
             ? s.hand.combo
             : t("节点", "Node");
+        const freq = s.hand ? s.hand.jointMass > 0 && s.hand.strategy : s.absoluteReach > 0 && i.actor === i.seat && s.frequencies;
+        const lead = freq && freq.length ? freq.indexOf(Math.max(...freq)) : -1;
         return (
           <details key={s.ref.receiptSha256}>
             <summary>
@@ -38,12 +44,14 @@ export function StepFacts({ steps }: { steps: CoachStep[] }) {
               <CardText text={name + " · " + i.board.join(" ")} /> ·{" "}
               {s.range
                 ? t("有权重牌类 ", "Reached classes ") + s.range.positiveClasses
-                : s.hand
+                : s.hand?.ev != null
                   ? "EV " + bb(s.hand.ev)
-                  : t("底池 ", "Pot ") + bb(s.potBb)}
+                  : freq && lead >= 0
+                    ? action(i.actions[lead]) + " " + pct(freq[lead])
+                    : t("底池 ", "Pot ") + bb(s.potBb)}
             </summary>
             <div>
-              {t("质量", "Quality")} · {s.quality} ·{" "}
+              {t("质量", "Quality")} · {s.quality === "not-evaluated" ? t("GPU 检查点未做全局评估", "GPU checkpoint has no global evaluation") : s.quality} ·{" "}
               {t("从根到达", "Root reach")} {pct(s.absoluteReach)}
             </div>
             {s.range && (
@@ -53,16 +61,20 @@ export function StepFacts({ steps }: { steps: CoachStep[] }) {
             )}
             {s.hand && (
               <div>
-                {t("手牌到达", "Hand reach")} {pct(s.hand.reach)} · EQ{" "}
-                {pct(s.hand.eq)}
+                {t("手牌到达", "Hand reach")} {pct(s.hand.reach)}
+                {s.hand.eq != null && " · EQ " + pct(s.hand.eq)}
               </div>
+            )}
+            {s.line?.length ? <div>{s.line.join(" → ")}</div>:null}
+            {!s.hand && i.actor!==null&&i.actions.length>0 && (
+              <small>{t("行动方整体策略","Acting range")} · {seat(i.actor)}</small>
             )}
             {i.actions.map((a, j) => (
               <div key={a} className="rl-tutor-row">
                 <span>{action(a)}</span>
                 <span>
                   {s.hand ? pct(s.hand.strategy?.[j]) : pct(s.frequencies?.[j])}{" "}
-                  {s.hand && bb(s.hand.actionEv?.[j])}
+                  {s.hand?.actionEv?.[j] != null && bb(s.hand.actionEv[j])}
                 </span>
               </div>
             ))}
@@ -70,6 +82,11 @@ export function StepFacts({ steps }: { steps: CoachStep[] }) {
               {i.studyId.slice(0, 12)} · {JSON.stringify(i.path)} ·{" "}
               {s.ref.receiptSha256.slice(0, 12)}
             </small>
+            {historical&&<div>
+              <small>{i.valueAvailability} · {i.archiveKind}</small>
+              {open&&<button type="button" data-reading-open disabled={disabled} onClick={()=>open(s)}>
+                {t("回原节点","Open source node")}</button>}
+            </div>}
           </details>
         );
       })}
@@ -98,6 +115,12 @@ export function PhysicalRows({
   const { studyId, path, seat } = v;
   const g = data?.groups[0],
     c = g?.coverage;
+  function stop() {
+    active.current?.abort();
+    active.current = null;
+    setLoading(false);
+    say(t("已停止本次核对。", "Stopped checking."));
+  }
   async function inspect(values: boolean, combo?: string) {
     if (active.current || disabled) return;
     const ctrl = (active.current = new AbortController());
@@ -130,10 +153,12 @@ export function PhysicalRows({
         show(result);
         say("");
       }
-    } catch {
+    } catch (error) {
       if (!ctrl.signal.aborted)
         say(
-          combo
+          error instanceof LocalMetricError
+            ? error.message + t(" 保留已有策略，缺值不等于零。"," Strategy is retained. Missing values are not zero.")
+            : combo
             ? t(
                 "未确认原档、节点或手牌，请核对后再试。",
                 "Could not verify the original node and cards.",
@@ -144,8 +169,10 @@ export function PhysicalRows({
               ),
         );
     } finally {
-      active.current = null;
-      if (!ctrl.signal.aborted) setLoading(false);
+      if(active.current===ctrl){
+        active.current = null;
+        if (!ctrl.signal.aborted) setLoading(false);
+      }
     }
   }
   return (
@@ -165,6 +192,7 @@ export function PhysicalRows({
         >
           {t("按需读 EV / EQ", "Read EV / EQ")}
         </button>
+        {loading && <button type="button" data-stop-class onClick={stop}>{t("停止","Stop")}</button>}
       </div>
       {status && <small role="status">{status}</small>}
       {g && c && data && (
@@ -212,7 +240,7 @@ export function PhysicalRows({
                 row.jointMass !== null && row.jointMass > 0 ? (
                   <tr key={row.combo}>
                     <td>
-                      {row.availability === "available" ? (
+                      {row.availability === "available" || row.availability === "not-actor" ? (
                         <button
                           type="button"
                           data-locate-combo={row.combo}
@@ -254,7 +282,7 @@ export function PhysicalRows({
   );
 }
 
-export function PairedCard({ report: p }: { report: PairedBrief }) {
+export function PairedCard({ report: p,activeStudy }: { report: PairedBrief;activeStudy?:string }) {
   const t = useText();
   const bounds = p.deltaBoundsBb,
     inconclusive = !!bounds && bounds[0] <= 0 && bounds[1] >= 0;
@@ -279,7 +307,7 @@ export function PairedCard({ report: p }: { report: PairedBrief }) {
       </b>
       <div>
         <CardText text={p.rootBoard.join(" ")} /> · {t("底池", "Pot")}{" "}
-        {bb(p.rootPotCbb / 100)}
+        {bb(p.rootPotCbb / 100)} · {observationWindow(p.referenceRoot, t)}
       </div>
       <table className="rl-coach-table">
         <thead>
@@ -305,6 +333,7 @@ export function PairedCard({ report: p }: { report: PairedBrief }) {
         Δ {bb(p.deltaBb)}{" "}
         {bounds && "[" + bounds.map(short).join(", ") + "] bb"}
       </div>
+      <small data-experiment-quality>{experimentQuality(p.qualityBasis, t)}</small>
       {!response && (
         <b>
           {p.bothMet
@@ -315,6 +344,7 @@ export function PairedCard({ report: p }: { report: PairedBrief }) {
       <div>
         {label} · {t("局部差不能跨步相加。", "Do not add across steps.")}
       </div>
+      <CoachResponse key={p.evidenceSha256} report={p} activeStudy={activeStudy}/>
       <details>
         <summary>
           {t("锁定与回执", "Locks and receipt")} · {p.points.length}

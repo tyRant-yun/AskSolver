@@ -1,0 +1,43 @@
+#rl-research-assistant .rl-coach-deals {
+  margin-block: 10px;
+  & .rl-tutor-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    justify-content: space-between;
+    flex-wrap: wrap;
+  }
+  & select {
+    margin-inline-start: 6px;
+    max-width: 174px;
+    color: inherit;
+    background: var(--study-panel);
+    border: 1px solid var(--line);
+    border-radius: 6px;
+    padding: 5px;
+  }
+  & .rl-chance-grid {
+    margin-block: 10px;
+    font-variant-numeric: tabular-nums;
+  }
+  & .rl-chance-grid button {
+    position: relative;
+    overflow: hidden;
+  }
+  & .rl-chance-grid button[aria-pressed="true"] {
+    outline: 2px solid var(--tone);
+    outline-offset: 1px;
+  }
+  & .rl-chance-grid i {
+    position: absolute;
+    bottom: 0;
+    inset-inline-start: 0;
+    height: 3px;
+    background: var(--tone);
+    pointer-events: none;
+  }
+  & small {
+    line-height: 1.5;
+    font-size: 11px;
+  }
+}
