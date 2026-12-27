@@ -42,21 +42,16 @@ export function NodeAvailability({
   const [open, setOpen] = useState(false);
   const [writing, setWriting] = useState(false);
   const reason = focusReasons[issue][en ? 1 : 0];
-  const state = focus
-    ? en
-      ? "AI · Node connected"
-      : "AI · 节点已绑定"
-    : en
-      ? "AI · No node"
-      : "AI · 节点未绑定";
+  // The assistant already names the active node or explains its absence.
+  // Keep the legacy source action in the toolbar for linked studies.
+  if (focus || !source || issue !== "raw") return null;
+  const state = en ? "AI · No node" : "AI · 节点未绑定";
   return (
     <>
       <button
         type="button"
         aria-haspopup="dialog"
-        title={
-          focus ? (en ? "Built-in AI context" : "内置 AI 节点信息") : reason
-        }
+        title={reason}
         onClick={() => setOpen(true)}
       >
         {state}
@@ -69,29 +64,8 @@ export function NodeAvailability({
           }}
         >
           <section className="resident-tools">
-            <strong>{state}</strong>
-            <p>
-              {focus
-                ? [
-                    focus.seat ? "IP" : "OOP",
-                    focus.path.length
-                      ? focus.path.join(" → ")
-                      : en
-                        ? "Root"
-                        : "根节点",
-                    focus.hand,
-                    focus.combo,
-                  ]
-                    .filter(Boolean)
-                    .join(" · ")
-                : reason}
-            </p>
-            <small>
-              {en
-                ? "External MCP access is separate. Leave it off unless connecting another client."
-                : "外部 MCP 只用于连接其他客户端。使用内置 AI 不用开启。"}
-            </small>
-            {!focus && source && position && issue === "raw" && (
+            <p>{reason}</p>
+            {position && (
               <ConvertPolicy
                 key={source.id + source.manifest}
                 source={source}

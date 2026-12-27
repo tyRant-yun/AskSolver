@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { DialogPage } from "../../shared/DialogPage";
+import { useMemo, useRef, useState } from "react";
 import { allCombos } from "../study/domain";
 import { studyBoard } from "./range-text";
 import type { AnalysisTask } from "./studio-analysis.worker";
@@ -123,7 +124,7 @@ export function RangeAnalysis({
   practice,
 }: Props) {
   const s = step.snapshot;
-  const modal = useRef<HTMLDialogElement>(null);
+  const menu = useRef<HTMLElement>(null);
   const choices = useMemo(() => {
     const rows = [];
     if (compare)
@@ -176,17 +177,12 @@ export function RangeAnalysis({
     notify("");
     run({ value, many });
   };
-  useEffect(() => {
-    const el = modal.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
   async function handoff(toPractice = false) {
     if (!canUse || !transfer || !result) return;
     block(true);
     try {
       const data = await makeAnalysisSource(s, result.board);
-      if (!modal.current?.open) return;
+      if (!menu.current?.isConnected) return;
       if (toPractice && practice) practice({snapshot:JSON.stringify(data.snapshot),board:data.board.join(" ")});
       else {
         download(
@@ -214,17 +210,7 @@ export function RangeAnalysis({
   }
   const selected = result?.report;
   return (
-    <dialog
-      ref={modal}
-      aria-label={tr("范围分析", "Range analysis")}
-      className={base.dialog + " " + css.dialog}
-      onCancel={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        close();
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
-    >
+    <DialogPage title={tr("范围分析", "Range analysis")} className={css.dialog} onBack={close}>
       <header className={base.top}>
         <h2>{tr("范围分析", "Range analysis")}</h2>
         <span>
@@ -236,7 +222,7 @@ export function RangeAnalysis({
           </button>
         </div>
       </header>
-      <section className={css.menu}>
+      <section className={css.menu} ref={menu}>
         <label>
           {tr("公牌", "Board")}
           <input
@@ -417,6 +403,6 @@ export function RangeAnalysis({
           </button>
         )}
       </footer>
-    </dialog>
+    </DialogPage>
   );
 }

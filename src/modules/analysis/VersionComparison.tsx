@@ -40,9 +40,7 @@ function Value({
           <span style={{ width: Math.min(100, value) + "%" }} />
         </i>
         <b>{pretty(value)}%</b>
-        {reference ? (
-          <small>{tr("基准", "Base")}</small>
-        ) : (
+        {!reference && (
           <small data-shift={diff > 0 ? "up" : diff < 0 ? "down" : undefined}>
             {!diff && moved ? tr("换花色", "Suits") : sign(diff)}
           </small>
@@ -204,13 +202,18 @@ export function VersionComparison({
           <tbody>
             {list.map((row) => {
               const detail = expanded === row.label;
+              const toggle = () => expand(detail ? "" : row.label);
               return (
                 <Fragment key={row.label}>
-                  <tr>
+                  <tr onClick={event => {
+                    if ((event.target as Element).closest("button") || window.getSelection()?.isCollapsed === false) return;
+                    event.currentTarget.querySelector("button")?.focus({preventScroll: true});
+                    toggle();
+                  }}>
                     <th scope="row">
                       <button
-                        onClick={() => expand(detail ? "" : row.label)}
-                        aria-label={tr("展开 ", "Expand ") + row.label}
+                        onClick={toggle}
+                        aria-label={(detail ? tr("收起 ", "Collapse ") : tr("展开 ", "Expand ")) + row.label}
                         aria-expanded={detail}
                       >
                         {detail ? "▾" : "▸"} {row.label}{" "}
@@ -260,8 +263,8 @@ export function VersionComparison({
       </div>
       <small>
         {tr(
-          "同席位比较最终到达权重。每行显示均重和相差的百分点，点击牌类查看实体。筛选不改原范围。",
-          "Compare final reach by seat. Rows show mean weight and change in percentage points. Expand for exact combos. Filters leave ranges unchanged.",
+          "同席位的平均到达权重，变化以百分点计。",
+          "Mean reach for the same seat. Changes are in percentage points.",
         )}
       </small>
     </div>

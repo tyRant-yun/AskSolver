@@ -1,6 +1,7 @@
 import { setupDiagnostic } from "../../i18n/study-setup";
 import { studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
+import { LoadingPlaceholder } from "../../shared/LoadingPlaceholder";
 import {TrialLibrary} from "./StudyFiles";
 import { OfflineTurnStudyList, useOfflineTurnCatalog } from "./OfflineTurnStudyList";
 import { useEffect, useState, type ReactNode } from "react";
@@ -19,13 +20,14 @@ export function StudyLibraryTabs({
 }) {
   const { t } = useProductLocale();
   const [tab, setTab] = useState("library"),
-    [presets, setPresets] = useState<RangePresetSummary[]>([]),
+    [presets, setPresets] = useState<RangePresetSummary[]>(),
     [player, setPlayer] = useState<"oop" | "ip">("oop"),
     [error, setError] = useState("");
   const offline = useOfflineTurnCatalog(tab === "local-turn");
   useEffect(() => {
     if (tab !== "mine") return;
     let active = true;
+    setError("");
     void (async () => {
       const r = await callAnalysis<RangePresetSummary[]>(
         await connectAnalysis(),
@@ -86,7 +88,7 @@ export function StudyLibraryTabs({
             <option value="ip">IP</option>
           </select>
         </label>
-        {presets.length ? (
+        {!presets ? (!error && <LoadingPlaceholder/>) : presets.length ? (
           presets.map((p) => (
             <button key={p.name} onClick={() => void load(p.name)}>
               {p.name}{studyText("original")}{p.combos}{studyText("combos2")}</button>

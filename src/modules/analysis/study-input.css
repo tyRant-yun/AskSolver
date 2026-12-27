@@ -686,36 +686,11 @@
   }
 }
 
-.riverline-study.riverline-hu-product
-  .study-drawer
-  .study-files.compact-shelf
-  .cs-row
-  button.open-policy:enabled {
-  background: var(--workspace-accent) !important;
-  color: var(--workspace-accent-text) !important;
-  border-color: var(--workspace-accent) !important;
-}
-.study-files .file-subline {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-}
-.study-files .cs-row strong {
-  overflow-wrap: anywhere;
-}
 .study-files [role="status"] {
   overflow-wrap: anywhere;
 }
 .study-files article {
   font-variant-numeric: tabular-nums;
-}
-.study-files article .cs-row time {
-  font-size: 12px;
-}
-.study-files .cs-row a:not(:first-child) {
-  display: inline-flex;
-  align-items: center;
 }
 .riverline-study.hu-editor-mode .study-editor.input-design:not([hidden]) {
   & .run-form .gpu-options label:nth-last-child(-n + 2) {

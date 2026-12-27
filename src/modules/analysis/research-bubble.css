@@ -695,7 +695,6 @@
     gap: 7px;
     padding: 10px 12px;
     border: 1px solid var(--line);
-    border-left: 3px solid var(--hu-focus);
     background: var(--study-raised);
     border-radius: 8px;
     margin-top: 10px;

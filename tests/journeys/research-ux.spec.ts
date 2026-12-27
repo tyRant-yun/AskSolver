@@ -980,6 +980,17 @@ browserTest(
     await launcher.click();
     await expect(panel).toHaveAttribute("data-docked", "true");
 
+    // Mid-size windows do not reserve a sidebar. A stored pin must become an
+    // overlay, without displacing the table or losing the desktop preference.
+    await page.setViewportSize({ width: 1200, height: 800 });
+    await expect(panel).toHaveAttribute("data-narrow", "false");
+    await expect(panel).toHaveAttribute("data-docked", "false");
+    await expect(pin).toBeHidden();
+    const floatingWidth = await width();
+    await close.click();
+    await expect.poll(width).toBe(floatingWidth);
+    await launcher.click();
+
     await page.setViewportSize({ width: 900, height: 800 });
     await expect(panel).toHaveAttribute("data-narrow", "true");
     await expect(panel).toHaveAttribute("data-docked", "false");

@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { DialogPage } from "../../shared/DialogPage";
+import { useRef, useState } from "react";
 import { sceneError, tr, type SceneStep } from "./studio-scene";
 import type { Side } from "./studio-pair";
 import { charges, checkdownFee } from "./studio-costs";
@@ -82,7 +83,6 @@ export function RangeVersions({
   compare,
   download,
 }: Props) {
-  const ref = useRef<HTMLDialogElement>(null);
   const picker = useRef<HTMLInputElement>(null);
   const [name, title] = useState(() => suggest(versions));
   const [selected, choose] = useState(versions[0]?.identity);
@@ -93,11 +93,6 @@ export function RangeVersions({
   const [status, notify] = useState("");
   const active = versions.find((v) => v.identity === selected) ?? versions[0];
   const price = active && charges(active.snapshot.table, active.recipe?.costs);
-  useEffect(() => {
-    const el = ref.current!;
-    el.showModal();
-    return () => el.close();
-  }, []);
   function pick(id: string) {
     choose(id);
     confirm(false);
@@ -181,16 +176,10 @@ export function RangeVersions({
     );
   }
   return (
-    <dialog
-      ref={ref}
-      className={base.dialog + " " + css.dialog}
-      aria-label={tr("版本与模板", "Versions & templates")}
-      onCancel={(e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        if (!busy) close();
-      }}
-      onKeyDown={(e) => e.stopPropagation()}
+    <DialogPage
+      className={css.dialog}
+      title={tr("版本与模板", "Versions & templates")}
+      onBack={() => { if (!busy) close(); }}
     >
       <header className={base.top}>
         <h2>{tr("版本与模板", "Versions & templates")}</h2>
@@ -438,6 +427,6 @@ export function RangeVersions({
           </p>
         )}
       </footer>
-    </dialog>
+    </DialogPage>
   );
 }

@@ -565,7 +565,6 @@ dialog.dialog {
 }
 .warning,
 .generator [role="alert"] {
-  border-left: 3px solid var(--accent);
   padding-inline: 6px;
 }
 .editor .generator .percent input[type="range"] {

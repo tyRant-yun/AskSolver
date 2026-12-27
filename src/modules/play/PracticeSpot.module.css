@@ -275,6 +275,8 @@
 .note {
   margin-bottom: 0;
 }
+.note summary { cursor: pointer; }
+.note p { margin: 4px 0 0; }
 @media (max-width: 690px) {
   .top,
   .bottom {

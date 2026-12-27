@@ -1,7 +1,7 @@
-.dialog:not([open]) {
+dialog.dialog:not([open]) {
   display: none;
 }
-.dialog[open] {
+.dialog:is([open], [data-dialog-page]) {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   width: min(1130px, calc(100dvw - 30px));

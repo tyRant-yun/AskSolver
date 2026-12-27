@@ -1,3 +1,4 @@
+import { DialogHost } from "../../shared/DialogPage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import { practiceStreet } from "../../i18n/practice-messages";
@@ -290,7 +291,7 @@ export function PracticeSetup({
       : "—";
   };
   return (
-    <dialog
+    <DialogHost
       ref={dialog}
       className={s.dialog}
       aria-labelledby="practice-title"
@@ -636,12 +637,13 @@ export function PracticeSetup({
                   )}
                 </small>
               </details>
-              <p className={s.note}>
-                {t(
-                  "无档对手仅依据公开行动、公开范围与自己的底牌决策。此类练习不计 EV 错误。有完整翻前线的翻牌局按实际投入结算，其他局面均摊起始底池，奇数多计给 IP。",
-                  "Practice opponents use only public information and their own cards. No EV grades. Flop spots with a preflop line use real contributions. Otherwise the opening pot is split, with the odd chip charged to IP.",
-                )}
-              </p>
+              <details className={s.note}>
+                <summary>{t("此练习不计 EV 评分 · 规则", "No EV grading · Practice rules")}</summary>
+                <p>{t(
+                  "对手只看公开行动、公开范围和自己的底牌。有完整翻前线的翻牌局按实际投入结算；其他局面平分起始底池，多出的一枚筹码计给 IP。",
+                  "The opponent sees public actions, public ranges and its own cards. Flop spots with a full preflop line use actual contributions. Otherwise the opening pot is split; IP contributes the odd chip.",
+                )}</p>
+              </details>
             </>
           )}
         </fieldset>
@@ -671,6 +673,6 @@ export function PracticeSetup({
           </button>
         </footer>
       </div>
-    </dialog>
+    </DialogHost>
   );
 }

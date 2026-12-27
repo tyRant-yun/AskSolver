@@ -1,4 +1,5 @@
 import { studyText } from "../../i18n/study-copy";
+import { LoadingPlaceholder } from "../../shared/LoadingPlaceholder";
 import s from "./StudyLibraryPanel.module.css";
 import { useEffect, useState } from "react";
 import type {
@@ -25,11 +26,14 @@ export function StudyLibraryPanel({
 }) {
   const [studies, setStudies] = useState<StudyCatalogEntry[]>([]);
   const [nextOffset, setNextOffset] = useState<number | null>(null);
-  const [total, setTotal] = useState(0);
+  const [total, setTotal] = useState<number>();
+  const [catalogError, setCatalogError] = useState("");
+  const [attempt, setAttempt] = useState(0);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let active = true;
+    setCatalogError("");
     call<StudyCatalogPage>("real_study_list")
       .then((v) => {
         if (active) {
@@ -39,12 +43,12 @@ export function StudyLibraryPanel({
         }
       })
       .catch((e) => {
-        if (active) setError(String(e));
+        if (active) setCatalogError(String(e));
       });
     return () => {
       active = false;
     };
-  }, [current?.id, current?.version, call]);
+  }, [current?.id, current?.version, call, attempt]);
   async function save(copy: boolean) {
     setBusy(true);
     setError("");
@@ -57,11 +61,15 @@ export function StudyLibraryPanel({
     }
   }
   return (
-    <section className={s.panel} aria-label={studyText("independentStudyDirectory")}>
+    <section
+      className={s.panel}
+      aria-label={studyText("independentStudyDirectory")}
+    >
       <h2>{studyText("independentStudy")}</h2>
       <div className={s.controls}>
         <button onClick={onNew}>{studyText("newStudy")}</button>
-        <label>{studyText("studyName")}{" "}
+        <label>
+          {studyText("studyName")}{" "}
           <input
             aria-label={studyText("studyName")}
             value={name}
@@ -72,47 +80,82 @@ export function StudyLibraryPanel({
         <button
           disabled={busy || !name.trim()}
           onClick={() => void save(false)}
-        >{studyText("saveStudy")}</button>
-        <button disabled={busy || !name.trim()} onClick={() => void save(true)}>{studyText("duplicateAsACustomStudy")}</button>
+        >
+          {studyText("saveStudy")}
+        </button>
+        <button disabled={busy || !name.trim()} onClick={() => void save(true)}>
+          {studyText("duplicateAsACustomStudy")}
+        </button>
       </div>
       {current && (
-        <p>{studyText("savedVersions")}{current.version} ·{" "}
+        <p>
+          {studyText("savedVersions")}
+          {current.version} ·{" "}
           {new Date(current.updated).toLocaleString("zh-CN")}
         </p>
       )}
       {error && <p role="alert">{error}</p>}
       <details open>
-        <summary>{studyText("openStudyLibrary")}{total}）</summary>
-        {studies.length === 0 && (
+        <summary>
+          {studyText("openStudyLibrary")}
+          {total ?? "…"}）
+        </summary>
+        {catalogError && (
+          <p role="alert">
+            {catalogError}{" "}
+            <button
+              type="button"
+              onClick={() => setAttempt((value) => value + 1)}
+            >
+              {studyText("retryLoading")}
+            </button>
+          </p>
+        )}
+        {total === undefined && !catalogError && (
+          <LoadingPlaceholder rows={2} />
+        )}
+        {total === 0 && !catalogError && (
           <p>{studyText("noStudiesSavedYet")}</p>
         )}
         {studies.map((v) => (
           <article className="hu-saved-entry" key={v.id}>
-            <a href={`/solver/real?study=${encodeURIComponent(v.id)}`}>
-              {v.name}
-            </a>{" "}
-            ·{" "}
-            {
+            <a
+              className={s.saved}
+              href={`/solver/real?study=${encodeURIComponent(v.id)}`}
+            >
+              <strong>{v.name}</strong> ·{" "}
               {
-                solution: studyText("solvedStudyAvailable"),
-                job: studyText("jobSubmitted"),
-                draft: studyText("draftUnsolved"),
-                "missing-artifact": studyText("nativeArtifactMissing"),
-              }[v.status]
-            }{" "}
-            · v{v.version}
-            <small style={{ display: "block" }}>{studyText("huNlheOopIpNoRake")}{" "}
-              {v.catalog.stack === undefined
-                ? studyText("inputsNotPinned")
-                : studyText("effectiveStack0BbRootPot1Bb", v.catalog.stack / 100, v.catalog.pot! / 100)}{" "}
-              · {v.catalog.quality}
-            </small>
-            <small>{v.catalog.missing.join("；")}</small>
+                {
+                  solution: studyText("solvedStudyAvailable"),
+                  job: studyText("jobSubmitted"),
+                  draft: studyText("draftUnsolved"),
+                  "missing-artifact": studyText("nativeArtifactMissing"),
+                }[v.status]
+              }{" "}
+              · v{v.version}
+              <small style={{ display: "block" }}>
+                {studyText("huNlheOopIpNoRake")}{" "}
+                {v.catalog.stack === undefined
+                  ? studyText("inputsNotPinned")
+                  : studyText(
+                      "effectiveStack0BbRootPot1Bb",
+                      v.catalog.stack / 100,
+                      v.catalog.pot! / 100,
+                    )}{" "}
+                · {v.catalog.quality}
+              </small>
+              <small>{v.catalog.missing.join("；")}</small>
+            </a>
             <details>
               <summary>{studyText("inputsTreeAndEngineVersion")}</summary>
-              <small style={{ display: "block", overflowWrap: "anywhere" }}>{studyText("input")}{v.catalog.inputHash ?? studyText("notPinned")}{studyText("tree")}{" "}
-                {v.catalog.treeHash ?? studyText("notPinned")}{studyText("model")}{" "}
-                {v.catalog.queryModel ?? studyText("notSolved")}{studyText("engine")}{" "}
+              <small style={{ display: "block", overflowWrap: "anywhere" }}>
+                {studyText("input")}
+                {v.catalog.inputHash ?? studyText("notPinned")}
+                {studyText("tree")}{" "}
+                {v.catalog.treeHash ?? studyText("notPinned")}
+                {studyText("model")}{" "}
+                {v.catalog.queryModel ?? studyText("notSolved")}
+                {studyText("engine")}{" "}
                 {v.catalog.engineCommit ?? studyText("notSolved")}
               </small>
             </details>
@@ -130,7 +173,9 @@ export function StudyLibraryPanel({
                 })
                 .catch((e) => setError(String(e)))
             }
-          >{studyText("loadMoreStudies")}</button>
+          >
+            {studyText("loadMoreStudies")}
+          </button>
         )}
       </details>
     </section>

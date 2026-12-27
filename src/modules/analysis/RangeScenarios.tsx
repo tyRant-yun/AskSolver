@@ -1,3 +1,4 @@
+import { DialogHost } from "../../shared/DialogPage";
 import { ToolIcon } from "../../shared/ToolIcon";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -305,7 +306,7 @@ function SceneDialog(props: Props & { close: () => void; versions:Version[]; rem
         ));
   const error = problem || (!pending ? validation.error : "");
   return (
-    <dialog
+    <DialogHost
       ref={modal}
       className={shell.root + " " + styles.dialog}
       aria-label={tr("双方范围场景", "Range scenes")}
@@ -632,6 +633,6 @@ function SceneDialog(props: Props & { close: () => void; versions:Version[]; rem
             setMessage(tr("联合目标与行动比例已更新，可撤销。", "Joint targets and locks updated. Undo is available."));
           }} />
       )}
-    </dialog>
+    </DialogHost>
   );
 }

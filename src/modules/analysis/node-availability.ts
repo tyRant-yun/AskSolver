@@ -26,8 +26,8 @@ export const focusReasons: Record<FocusIssue, [string, string]> = {
     "Return to Strategy, or wait for the selected panel to finish reading.",
   ],
   choose: [
-    "请打开一份研究并选择策略节点，不需要开启外部 MCP。",
-    "Open a study and select a strategy node. External MCP access is not required.",
+    "打开研究，选择策略节点。",
+    "Open a study and select a strategy node.",
   ],
 };
 type LockView = Pick<ArchivedStudyView, "kind" | "publicBoard"> & {

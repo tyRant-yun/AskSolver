@@ -16,6 +16,7 @@ import type { HandSummary, HandView } from "../play/domain";
 import { streetNames } from "../play/domain";
 import { practiceReplayUrl } from "./practice-origin";
 import { StudyDrawer } from "./StudyDrawer";
+import { LoadingPlaceholder } from "../../shared/LoadingPlaceholder";
 
 export function HandRecordsDrawer({
   open,
@@ -195,7 +196,7 @@ export function HandRecordsDrawer({
           </p>
         )}
         {loading ? (
-          <p role="status">{studyText("navLoadingHUHands")}</p>
+          <LoadingPlaceholder rows={4} label={studyText("navLoadingHUHands")}/>
         ) : (
           <>
             <p role="status">

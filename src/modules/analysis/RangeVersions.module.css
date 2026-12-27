@@ -1,4 +1,4 @@
-.dialog.dialog[open] {
+.dialog.dialog[data-dialog-page] {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr) auto;
   font-variant-numeric: tabular-nums;
@@ -200,8 +200,10 @@
   justify-content: space-between;
   align-items: center;
 }
-.table button:hover,
-.table tbody tr:hover > * {
+.table tbody tr:not([data-combo]) {
+  cursor: pointer;
+}
+.table tbody tr:not([data-combo]):is(:hover, :focus-within) > * {
   background: var(--pale);
 }
 .table tbody tr[data-combo] th {

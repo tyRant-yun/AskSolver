@@ -613,8 +613,10 @@
       sans-serif !important;
     margin: 0 !important;
     padding: 16px !important;
-    max-width: min(328px, 92vw);
-    max-height: 210px;
+    box-sizing: border-box;
+    inset: auto;
+    max-width: min(328px, 100vw - 16px);
+    max-height: min(210px, 100dvh - 16px);
     overflow: auto;
     border-radius: 10px;
     box-shadow: 0 8px 36px #18253a20;

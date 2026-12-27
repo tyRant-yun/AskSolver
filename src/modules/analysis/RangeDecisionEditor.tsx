@@ -1,3 +1,4 @@
+import { DialogPage } from "../../shared/DialogPage";
 import { SelectionToggle, SelectionFilter } from "./RangeSelectionTools";
 import {
   displayMass,
@@ -6,8 +7,7 @@ import {
   selectionKeys,
   type RangeSelection,
 } from "./range-selection";
-import { useEffect, useMemo, useRef, useState } from "react";
-import { createPortal } from "react-dom";
+import { useMemo, useState } from "react";
 import { handClasses, type RangeWeights } from "../study/domain";
 import { amount } from "./RangeBuilderControls";
 import matrix from "./RangeInput.module.css";
@@ -134,7 +134,6 @@ type Props = {
 };
 
 export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
-  const modal = useRef<HTMLDialogElement>(null);
   const [request, setRequest] = useState(plan.request);
   const parent = weightedCombos(plan.parent);
   const [call, setCall] = useState(displayMass(request.call.percent, true));
@@ -245,11 +244,6 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
     }
     commit(next);
   }
-  useEffect(() => {
-    const d = modal.current!;
-    d.showModal();
-    return () => d.close();
-  }, []);
   function adjust(next: DecisionRequest) {
     report("");
     setRequest(next);
@@ -298,18 +292,12 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
     );
   };
   const launch = tr("联合行动", "Joint actions");
-  return createPortal(
-    <dialog
+  return (
+    <DialogPage
       className={shell.root + " " + s.dialog}
-      ref={modal}
-      aria-label={launch}
-      onCancel={(e) => {
-        e.stopPropagation();
-        e.preventDefault();
-        close();
-      }}
+      title={launch}
+      onBack={close}
       onKeyDown={(e) => {
-        e.stopPropagation();
         if (e.key === "Escape" && selection) {
           e.preventDefault();
           selectionControl.update(undefined);
@@ -611,7 +599,6 @@ export function RangeDecisionEditor({ actor, plan, apply, close }: Props) {
           {tr("应用联合行动", "Apply joint actions")}
         </button>
       </footer>
-    </dialog>,
-    document.body,
+    </DialogPage>
   );
 }

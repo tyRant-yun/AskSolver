@@ -9,7 +9,8 @@ import { connectAnalysis } from "./client";
 import { useOfflineTurnCatalog } from "./OfflineTurnStudyList";
 import { storageVerificationLabel } from "../../../contracts/solver/storage-target";
 import { studyQuality } from "../../../contracts/study-quality";
-import { Board } from "../../shared/ui";
+import { LoadingPlaceholder } from "../../shared/LoadingPlaceholder";
+import { StudyFileMenu, StudyFileRow } from "./StudyFileRow";
 import { ResearchAccess } from "./ResearchAccess";
 import { trial, call } from "./compact-api";
 import { useDesktopActivity } from "../../app/DesktopActivity";
@@ -21,7 +22,7 @@ type Entry = {
   trash?: boolean;
   created: string;
   available: boolean;
-  unsupportedProfile?:boolean;
+  unsupportedProfile?: boolean;
   receipt: {
     board: string[];
     source: string;
@@ -31,26 +32,40 @@ type Entry = {
     rounds: number;
     targetMet?: boolean;
     strategyEncoding?: string;
-    analysisProfile?:"fixed-policy-lazy/1";
+    analysisProfile?: "fixed-policy-lazy/1";
     referencePolicy?: string;
     scoreSource?: "physical" | "training" | null;
     audited?: boolean;
-    storageVerification?:unknown;
-    valueCoverage?:unknown;
+    storageVerification?: unknown;
+    valueCoverage?: unknown;
     halfCbb?: number;
     pot: number;
     archiveBytes: number;
     nodes: number;
   };
 };
-type Catalog = { revision?: string; entries: Entry[]; home: string; space?: {usedBytes:number;availableBytes:number}; threads: number };
+type Catalog = {
+  revision?: string;
+  entries: Entry[];
+  home: string;
+  space?: { usedBytes: number; availableBytes: number };
+  threads: number;
+};
 
 export function TrialLibrary({
   openGpu,
 }: { openGpu?: (key: ResidentKey) => void } = {}) {
   const { t, locale } = useProductLocale();
-  const modeNames: Record<string, string> = {standard:t("standard"),compact:t("compact"),full:t("full"),s2:"S2",s1:"S1"};
+  const modeNames: Record<string, string> = {
+    standard: t("standard"),
+    compact: t("compact"),
+    full: t("full"),
+    s2: "S2",
+    s1: "S1",
+  };
   const offline = useOfflineTurnCatalog();
+  const [readingGpu, setReadingGpu] = useState(true);
+  const [libraryFailure, setLibraryFailure] = useState("");
   const [gpu, setGpu] = useState<ResidentCatalog>([]),
     [gpuError, gpuNote] = useState(""),
     [source, selectSource] = useState("all");
@@ -67,6 +82,9 @@ export function TrialLibrary({
       })
       .catch(() => {
         if (active) gpuNote(studyText("couldNotReadGpuArchiveDirectory"));
+      })
+      .finally(() => {
+        if (active) setReadingGpu(false);
       });
     return () => {
       active = false;
@@ -78,7 +96,7 @@ export function TrialLibrary({
     [trash, showTrash] = useState(false),
     [msg, note] = useState(""),
     [busy, wait] = useState(false),
-    [recovering,setRecovering]=useState(false),
+    [recovering, setRecovering] = useState(false),
     [editing, edit] = useState(""),
     [rename, type] = useState("");
   async function manageGpu(
@@ -96,12 +114,16 @@ export function TrialLibrary({
         });
         note(studyText("exportedTo") + result.folder);
       } else if (action === "recover") {
-        const result=await residentRequest<{study?:string}>({...key,op:"recover"});
-        setGpu(await residentRequest<ResidentCatalog>({op:"catalog"}));
-        if(result.study){
-          set(await call("list"));offline.reload();
+        const result = await residentRequest<{ study?: string }>({
+          ...key,
+          op: "recover",
+        });
+        setGpu(await residentRequest<ResidentCatalog>({ op: "catalog" }));
+        if (result.study) {
+          set(await call("list"));
+          offline.reload();
           note(studyText("fullStudyRestoredAndRegistered"));
-        }else note(studyText("strategyVerifiedReadyToOpen"));
+        } else note(studyText("strategyVerifiedReadyToOpen"));
       } else {
         await residentRequest({
           ...key,
@@ -127,13 +149,18 @@ export function TrialLibrary({
     file?: File | { native: "zh-CN" | "en" },
   ) => {
     wait(true);
+    if (op === "list") setLibraryFailure("");
     note(file ? t("loadingImport") : "");
     try {
       const value = await call(op, params, file);
-      if (file && value === undefined) { note(""); return; }
+      if (file && value === undefined) {
+        note("");
+        return;
+      }
       if (op === "export") note(studyText("exportedTo") + value.path);
       else {
         set(value);
+        setLibraryFailure("");
         if (file) {
           showTrash(false);
           search("");
@@ -143,7 +170,8 @@ export function TrialLibrary({
       }
       edit("");
     } catch (e) {
-      note(String(e));
+      if (op === "list") setLibraryFailure(String(e));
+      else note(String(e));
     } finally {
       wait(false);
     }
@@ -160,8 +188,10 @@ export function TrialLibrary({
     async function refresh() {
       try {
         if (!document.hidden) {
-          const next: Catalog | null = await call("list", { ifRevision: book?.revision });
-          if (active && next) set(old => old === book ? next : old);
+          const next: Catalog | null = await call("list", {
+            ifRevision: book?.revision,
+          });
+          if (active && next) set((old) => (old === book ? next : old));
         }
       } catch {
         if (active) note(studyText("libraryRefreshFailedRetrying"));
@@ -170,16 +200,20 @@ export function TrialLibrary({
       }
     }
     timer = window.setTimeout(refresh, 1500);
-    return () => { active = false; window.clearTimeout(timer); };
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+    };
   }, [book, busy, recovering, editing]);
-  const reloadOffline=useRef(offline.reload);
-  reloadOffline.current=offline.reload;
-  const refreshRecoveries=useCallback(async()=>{
-    const c=await connectAnalysis();
-    if(trial)set(await call("list"));
-    if(c.residentFlop)setGpu(await residentRequest<ResidentCatalog>({op:"catalog"}));
+  const reloadOffline = useRef(offline.reload);
+  reloadOffline.current = offline.reload;
+  const refreshRecoveries = useCallback(async () => {
+    const c = await connectAnalysis();
+    if (trial) set(await call("list"));
+    if (c.residentFlop)
+      setGpu(await residentRequest<ResidentCatalog>({ op: "catalog" }));
     reloadOffline.current();
-  },[]);
+  }, []);
   const all = book?.entries ?? [];
 
   const match = (text: string) =>
@@ -191,7 +225,14 @@ export function TrialLibrary({
   const rows = all.filter(
     (r) =>
       !!r.trash === trash &&
-      (trash || bySource(r.receipt.source === "GPU" ? "gpu" : r.receipt.source === "Node Lock" ? "lock" : "cpu")) &&
+      (trash ||
+        bySource(
+          r.receipt.source === "GPU"
+            ? "gpu"
+            : r.receipt.source === "Node Lock"
+              ? "lock"
+              : "cpu",
+        )) &&
       match(r.title + r.receipt.board.join("")),
   );
   const external = offline.entries.filter(
@@ -228,16 +269,59 @@ export function TrialLibrary({
             match(e.label + e.board.join("")),
         );
   const total = rows.length + policies.length + mounted.length;
+  const discarded =
+    all.filter((item) => item.trash).length +
+    gpu.filter((item) => item.trash).length;
+  const loading =
+    (trial && !book && !libraryFailure) || offline.loading || readingGpu;
+  const failed = !!libraryFailure || !!gpuError || !!offline.failures.length;
+  const locked = busy || recovering;
+  const editor = (title: string, length: number, save: () => void) => (
+    <form
+      className="file-rename"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!locked && rename.trim()) save();
+      }}
+    >
+      <input
+        autoFocus
+        aria-label={title}
+        maxLength={length}
+        value={rename}
+        onFocus={(event) => event.currentTarget.select()}
+        onChange={(event) => type(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key === "Escape" && !event.nativeEvent.isComposing) {
+            event.preventDefault();
+            event.stopPropagation();
+            if (!locked) edit("");
+          }
+        }}
+      />
+      <button type="submit" disabled={locked || !rename.trim()}>
+        {t("saveName")}
+      </button>
+      <button type="button" disabled={locked} onClick={() => edit("")}>
+        {t("cancel")}
+      </button>
+    </form>
+  );
   return (
-    <section className="compact-shelf study-files">
+    <section className="compact-shelf study-files" aria-busy={loading}>
       <div className="cs-row">
         <a href="/solver/real?new=1">{t("newStudy")}</a>
         {trial && <ResearchAccess />}
         {trial && (
           <>
-            <button disabled={busy||recovering} onClick={() => nativeImport
-              ? void exec("import", {}, { native: locale })
-              : input.current?.click()}>
+            <button
+              disabled={busy || recovering}
+              onClick={() =>
+                nativeImport
+                  ? void exec("import", {}, { native: locale })
+                  : input.current?.click()
+              }
+            >
               {t("import")}
             </button>
             <input
@@ -286,8 +370,7 @@ export function TrialLibrary({
             {trash
               ? t("backLibrary")
               : t("trash") +
-                (all.filter((x) => x.trash).length +
-                  gpu.filter((x) => x.trash).length)}
+                (!loading && discarded ? " (" + discarded + ")" : "")}
           </button>
         )}
       </div>
@@ -307,229 +390,329 @@ export function TrialLibrary({
         )}
         <input
           type="search"
+          aria-label={t("search")}
           value={filter}
           placeholder={t("search")}
           onChange={(e) => search(e.target.value)}
         />
-        <span>{total} {t(total === 1 ? "singleStudy" : "studyCount")} </span>
+        <span className="file-count" aria-live="polite">
+          {loading
+            ? studyText("navLoading")
+            : failed && !total
+              ? "—"
+              : total + " " + t(total === 1 ? "singleStudy" : "studyCount")}
+        </span>
       </div>
-      {!trash&&<StudyRecoveryShelf cpuEnabled={trial} disabled={busy} refreshLibrary={refreshRecoveries} onBusy={setRecovering}/>}
+      {!trash && (
+        <StudyRecoveryShelf
+          cpuEnabled={trial}
+          disabled={busy}
+          refreshLibrary={refreshRecoveries}
+          onBusy={setRecovering}
+        />
+      )}
       {msg && <p role="status">{setupDiagnostic(msg)}</p>}
+      {libraryFailure && (
+        <p role="alert">
+          {setupDiagnostic(libraryFailure)}{" "}
+          <button
+            type="button"
+            disabled={locked}
+            onClick={() => void exec("list")}
+          >
+            {studyText("retryLoading")}
+          </button>
+        </p>
+      )}
       {gpuError && <p role="alert">{setupDiagnostic(gpuError)}</p>}
       {!!offline.failures.length && (
-        <p role="alert">{offline.failures.join("、")}{studyText("readFailed")}</p>
+        <p role="alert">
+          {offline.failures.join("、")}
+          {studyText("readFailed")}
+        </p>
       )}
-      {!!offline.skipped && <p>{studyText("found")}{offline.skipped}{studyText("archivesThatFailedVerification")}</p>}
-      {!offline.loading && !busy && !total && (
-        <p>{filter ? t("noMatches") : trash ? t("emptyTrash") : t("empty")}</p>
+      {!!offline.skipped && (
+        <p>
+          {studyText("found")}
+          {offline.skipped}
+          {studyText("archivesThatFailedVerification")}
+        </p>
       )}
-      {policies.map((a) => {
-        const tree = linked(a);
-        return (
-          <article key={a.id} data-kind="gpu">
-            <div className="cs-row">
-              <strong>
-                {a.saved?.name || (a.rawStrategyOnly?studyText("gpuStrategySource"):studyText("flopStudy")) + a.board.join(" ")}
-              </strong>
-              <span>
-                GPU · {a.algorithm} · {a.pending ? studyText("pendingVerification") : a.rounds + studyText("iterations")}{a.rawStrategyOnly&&!tree?studyText("originalStrategy"):""}
-              </span>
-            </div>
-            <div className="cs-row">
-              <Board cards={a.board} small />
-              {a.pending ? (
-                <>
-                  <span title={a.recoveryCode==="save-timeout"?studyText("saveTimedOut"):a.recoveryCode==="save-rejected"?studyText("saveVerificationFailed"):a.recoveryCode==="save-io"?studyText("fileWriteError"):a.recoveryCode==="product-publication"?studyText("verificationBeforeRegistrationFailed"):undefined}>{a.recoveryKind==="quarantined-full"?studyText("fullCandidateQuarantined"):
-                    a.recoveryKind==="frozen-policy"?studyText("fullSaveFailedStrategyRetained"):
-                    a.recoveryKind?studyText("fullRetainedAwaitingRegistration"):studyText("strategySavedAwaitingVerification")} · {size(a.archiveBytes)}</span>
-                  {a.recoveryKind!=="quarantined-full"&&<button disabled={busy || recovering || !a.compatible} onClick={()=>void manageGpu(a,"recover")}>
-                    {a.recoveryKind==="frozen-policy"?studyText("recoverStrategySource"):studyText("verifyAgain")}
-                  </button>}
-                </>
-              ) : editing === a.id ? (
-                <>
-                  <input
-                    aria-label={t("gpuName")}
-                    maxLength={96}
-                    value={rename}
-                    onChange={(e) => type(e.target.value)}
-                  />
-                  <button
-                    disabled={busy || recovering || !rename.trim()}
-                    onClick={() => void manageGpu(a, "rename")}
-                  >
-                    {t("saveName")}
-                  </button>
-                  <button onClick={() => edit("")}>{t("cancel")}</button>
-                </>
-              ) : trash ? (
-                <button
-                  disabled={busy||recovering}
-                  onClick={() => void manageGpu(a, "restore")}
-                >
-                  {t("restore")}
-                </button>
-              ) : (
-                <>
-                  {tree && <a href={externalUrl(tree)}>{t("fullStudy")}</a>}
-                  {!tree&&a.rawStrategyOnly&&<small>{locale==="en"?"Legacy source: read or export only; new valued-archive conversion is retired.":"历史策略源可读取或导出；旧值档转存已经退役。"}</small>}
-                  {a.compatible ? (
+      {!total &&
+        (loading ? (
+          <LoadingPlaceholder rows={4} />
+        ) : (
+          !failed &&
+          !busy && (
+            <p>
+              {filter ? t("noMatches") : trash ? t("emptyTrash") : t("empty")}
+            </p>
+          )
+        ))}
+      {total > 0 && (
+        <div className="file-list">
+          {policies.map((a) => {
+            const tree = linked(a);
+            const name =
+              a.saved?.name ||
+              (a.rawStrategyOnly
+                ? studyText("gpuStrategySource")
+                : studyText("flopStudy")) + a.board.join(" ");
+            const open = () => {
+              if (a.saved)
+                try {
+                  localStorage.setItem(
+                    "riverline.gpu.path." + a.id,
+                    JSON.stringify(a.saved.path),
+                  );
+                } catch {}
+              if (openGpu) openGpu({ id: a.id, manifest: a.manifest });
+              else
+                location.assign(
+                  "/solver/real?new=1#gpu=" + a.id + "." + a.manifest,
+                );
+            };
+            const label = a.rawStrategyOnly ? t("viewPolicy") : t("enterStudy");
+            return (
+              <StudyFileRow
+                key={a.id}
+                kind="gpu"
+                name={name}
+                board={a.board}
+                label={label}
+                warning={!!a.pending || !a.compatible}
+                editing={editing === a.id}
+                primary={
+                  !a.pending && !trash && editing !== a.id && a.compatible
+                    ? { open }
+                    : undefined
+                }
+                info={
+                  <>
+                    GPU · {a.algorithm} ·{" "}
+                    {a.pending
+                      ? studyText("pendingVerification")
+                      : a.rounds + studyText("iterations")}
+                    {a.rawStrategyOnly && !tree
+                      ? studyText("originalStrategy")
+                      : ""}
+                  </>
+                }
+                note={
+                  a.pending ? (
+                    <span
+                      title={
+                        a.recoveryCode === "save-timeout"
+                          ? studyText("saveTimedOut")
+                          : a.recoveryCode === "save-rejected"
+                            ? studyText("saveVerificationFailed")
+                            : a.recoveryCode === "save-io"
+                              ? studyText("fileWriteError")
+                              : a.recoveryCode === "product-publication"
+                                ? studyText(
+                                    "verificationBeforeRegistrationFailed",
+                                  )
+                                : undefined
+                      }
+                    >
+                      {a.recoveryKind === "quarantined-full"
+                        ? studyText("fullCandidateQuarantined")
+                        : a.recoveryKind === "frozen-policy"
+                          ? studyText("fullSaveFailedStrategyRetained")
+                          : a.recoveryKind
+                            ? studyText("fullRetainedAwaitingRegistration")
+                            : studyText(
+                                "strategySavedAwaitingVerification",
+                              )}{" "}
+                      · {size(a.archiveBytes)}
+                    </span>
+                  ) : (
+                    a.rawStrategyOnly &&
+                    !tree && (
+                      <>
+                        {locale === "en"
+                          ? "Legacy policy. Read or export only."
+                          : "历史策略源仅可读取或导出。"}{" "}
+                        {studyText("theOriginalStrategyDependsOnItsGpuVersion")}
+                      </>
+                    )
+                  )
+                }
+              >
+                {a.pending ? (
+                  a.recoveryKind !== "quarantined-full" && (
                     <button
-                      className="open-policy"
-                      onClick={() => {
-                        if (a.saved)
-                          try {
-                            localStorage.setItem(
-                              "riverline.gpu.path." + a.id,
-                              JSON.stringify(a.saved.path),
-                            );
-                          } catch {}
-                        if (openGpu)
-                          openGpu({ id: a.id, manifest: a.manifest });
-                        else
-                          location.assign(
-                            "/solver/real?new=1#gpu=" + a.id + "." + a.manifest,
-                          );
+                      disabled={locked || !a.compatible}
+                      onClick={() => void manageGpu(a, "recover")}
+                    >
+                      {a.recoveryKind === "frozen-policy"
+                        ? studyText("recoverStrategySource")
+                        : studyText("verifyAgain")}
+                    </button>
+                  )
+                ) : editing === a.id ? (
+                  editor(t("gpuName"), 96, () => void manageGpu(a, "rename"))
+                ) : trash ? (
+                  <button
+                    disabled={locked}
+                    onClick={() => void manageGpu(a, "restore")}
+                  >
+                    {t("restore")}
+                  </button>
+                ) : (
+                  <>
+                    {tree && <a href={externalUrl(tree)}>{t("fullStudy")}</a>}
+                    {!a.compatible && (
+                      <a href={"/solver/real?new=1&reuseGpu=" + a.id}>
+                        {studyText("legacyReuseInputs")}
+                      </a>
+                    )}
+                    <StudyFileMenu
+                      name={name}
+                      busy={locked}
+                      rename={() => {
+                        edit(a.id);
+                        type(a.saved?.name || "GPU · " + a.board.join(" "));
                       }}
-                    >
-                      {a.rawStrategyOnly?t("viewPolicy"):t("enterStudy")}
-                    </button>
-                  ) : (
-                    <a href={"/solver/real?new=1&reuseGpu=" + a.id}>{studyText("legacyReuseInputs")}</a>
-                  )}
+                      exportFile={
+                        a.compatible && (() => void manageGpu(a, "export"))
+                      }
+                      trash={() => void manageGpu(a, "trash")}
+                    />
+                  </>
+                )}
+              </StudyFileRow>
+            );
+          })}
+          {mounted.map((e) => (
+            <StudyFileRow
+              key={(e.profile ?? "") + e.key}
+              kind="external"
+              board={e.board}
+              name={e.label}
+              info={t("readOnly")}
+              primary={{ href: externalUrl(e) }}
+            />
+          ))}
+          {rows.map((r) => {
+            const a = r.receipt,
+              k = a.manifestSha256;
+            const precision =
+              a.referencePolicy === "decoded"
+                ? studyText("decodedStrategy")
+                : a.strategyEncoding?.startsWith("river-positive-simplex/")
+                  ? studyText("quantizedRiverStrategy")
+                  : !a.strategyEncoding &&
+                      a.mode === "compact" &&
+                      a.board.length === 3
+                    ? studyText("verifyPrecisionBeforeNodeLocking")
+                    : "";
+            const quality = studyQuality(a, a.pot, locale);
+            const format = a.analysisProfile
+              ? locale === "en"
+                ? "Policy-first"
+                : "策略优先"
+              : modeNames[a.mode];
+            const sizeInfo = [
+              a.source,
+              format,
+              size(a.archiveBytes),
+              a.source === "Node Lock" && k.slice(0, 8),
+              a.nodes.toLocaleString(locale) + " " + t("nodeCount"),
+              a.rounds != null && a.rounds + " " + t("rounds"),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            const note = [
+              !r.available &&
+                !trash &&
+                (r.unsupportedProfile
+                  ? locale === "en"
+                    ? "Reader unavailable"
+                    : "此档案读取功能未启用"
+                  : t("missing")),
+              precision,
+              quality,
+              a.storageVerification !== undefined &&
+                storageVerificationLabel(
+                  a.storageVerification,
+                  locale,
+                  a.valueCoverage,
+                ),
+            ]
+              .filter(Boolean)
+              .join(" · ");
+            return (
+              <StudyFileRow
+                key={k}
+                kind="managed"
+                name={r.title}
+                date={r.created}
+                board={a.board}
+                warning={!r.available || a.targetMet === false || !!precision}
+                editing={editing === k}
+                info={sizeInfo}
+                note={note || undefined}
+                primary={
+                  r.available && !trash && editing !== k
+                    ? { href: url(k) }
+                    : undefined
+                }
+              >
+                {editing === k ? (
+                  editor(
+                    t("name"),
+                    100,
+                    () => void exec("rename", { key: k, name: rename }),
+                  )
+                ) : trash ? (
                   <button
-                    disabled={busy||recovering}
-                    onClick={() => {
-                      edit(a.id);
-                      type(a.saved?.name || "GPU · " + a.board.join(" "));
-                    }}
+                    disabled={locked}
+                    onClick={() => void exec("restore", { key: k })}
                   >
-                    {t("rename")}
+                    {t("restore")}
                   </button>
-                  {a.compatible && (
-                    <button
-                      disabled={busy||recovering}
-                      onClick={() => void manageGpu(a, "export")}
-                    >
-                      {t("export")}
-                    </button>
-                  )}
-                  <button
-                    disabled={busy||recovering}
-                    onClick={() => void manageGpu(a, "trash")}
-                  >
-                    {t("toTrash")}
-                  </button>
-                </>
-              )}
-            </div>
-            {!a.pending&&a.rawStrategyOnly&&!tree&&<small>{studyText("theOriginalStrategyDependsOnItsGpuVersion")}</small>}
-          </article>
-        );
-      })}
-      {mounted.map((e) => (
-        <article key={(e.profile ?? "") + e.key}>
-          <div className="cs-row">
-            <strong>{e.label}</strong>
-            <span>{t("readOnly")}</span>
-          </div>
-          <div className="cs-row">
-            <Board cards={e.board} small />
-            <a href={externalUrl(e)}>{t("open")}</a>
-          </div>
-        </article>
-      ))}
-      {rows.map((r) => {
-        const a = r.receipt,
-          k = a.manifestSha256;
-        return (
-          <article key={k} data-kind="managed">
-            <div className="cs-row">
-              <strong>{r.title}</strong>
-              <span>
-                {a.source} · {a.analysisProfile?(locale==="en"?"Policy-first":"策略优先"):modeNames[a.mode]} · {size(a.archiveBytes)}
-                {a.source === "Node Lock" && " · " + k.slice(0, 8)}
-              </span>
-            </div>
-            <div className="file-subline">
-              <Board cards={a.board} small /> {a.nodes.toLocaleString(locale)} {t("nodeCount")} ·{" "}
-              {a.rounds==null?"":a.rounds+" "+t("rounds")+" "}
-              {a.referencePolicy === "decoded" ? studyText("decodedStrategy") :
-                a.strategyEncoding?.startsWith("river-positive-simplex/") ? studyText("quantizedRiverStrategy") :
-                !a.strategyEncoding && a.mode === "compact" && a.board.length === 3 ? studyText("verifyPrecisionBeforeNodeLocking") : ""}
-              {studyQuality(a, a.pot, locale)}
-              {a.storageVerification!==undefined&&<span> · {storageVerificationLabel(a.storageVerification,locale,a.valueCoverage)}</span>}
-            </div>
-            <div className="cs-row">
-              <small>{new Date(r.created).toLocaleString(locale)}</small>
-              {editing === k ? (
-                <>
-                  <input
-                    aria-label={t("name")}
-                    maxLength={100}
-                    value={rename}
-                    onChange={(e) => type(e.target.value)}
-                  />
-                  <button
-                    disabled={busy || recovering || !rename.trim()}
-                    onClick={() =>
-                      void exec("rename", { key: k, name: rename })
-                    }
-                  >
-                    {t("saveName")}
-                  </button>
-                  <button onClick={() => edit("")}>{t("cancel")}</button>
-                </>
-              ) : trash ? (
-                <button
-                  disabled={busy||recovering}
-                  onClick={() => void exec("restore", { key: k })}
-                >
-                  {t("restore")}
-                </button>
-              ) : (
-                <>
-                  {r.available ? (
-                    <>
-                      {r.path && (
-                        <a href={url(k) + "&offlinePath=" + r.path}>{t("resume")}</a>
-                      )}
-                      <a href={url(k)}>{t("open")}</a>
-                    </>
-                  ) : (
-                    <span>{r.unsupportedProfile?(locale==="en"?"Reader unavailable":"此档案读取功能未启用"):t("missing")}</span>
-                  )}
-                  <button
-                    onClick={() => {
-                      edit(k);
-                      type(r.title);
-                    }}
-                  >
-                    {t("rename")}
-                  </button>
-                  <button
-                    disabled={busy || recovering || !r.available}
-                    onClick={() => void exec("export", { key: k })}
-                  >
-                    {t("export")}
-                  </button>
-                  <button
-                    disabled={busy||recovering}
-                    onClick={() => void exec("trash", { key: k })}
-                  >
-                    {t("toTrash")}
-                  </button>
-                </>
-              )}
-            </div>
-          </article>
-        );
-      })}
+                ) : (
+                  <>
+                    {r.available && r.path && (
+                      <a href={url(k) + "&offlinePath=" + r.path}>
+                        {t("resume")}
+                      </a>
+                    )}
+                    <StudyFileMenu
+                      name={r.title}
+                      busy={locked}
+                      rename={() => {
+                        edit(k);
+                        type(r.title);
+                      }}
+                      exportFile={
+                        r.available && (() => void exec("export", { key: k }))
+                      }
+                      trash={() => void exec("trash", { key: k })}
+                    />
+                  </>
+                )}
+              </StudyFileRow>
+            );
+          })}
+        </div>
+      )}
       {book && (
         <div className="cs-row">
-          <small title={book.home}>{book.space
-            ? <>{studyText("managedStorage")}{size(book.space.usedBytes)} · {locale==="en"?"Available ":"可用 "}{size(book.space.availableBytes)}</>
-            : locale==="en"?"Storage space unknown":"存储空间未测得"}
+          <small title={book.home}>
+            {book.space ? (
+              <>
+                {studyText("managedStorage")}
+                {size(book.space.usedBytes)} ·{" "}
+                {locale === "en" ? "Available " : "可用 "}
+                {size(book.space.availableBytes)}
+              </>
+            ) : locale === "en" ? (
+              "Storage space unknown"
+            ) : (
+              "存储空间未测得"
+            )}
           </small>
           <button onClick={() => void exec("folder")}>{t("openFolder")}</button>
         </div>

@@ -137,7 +137,6 @@
   font-size: 12px;
 }
 .advice {
-  border-left: 3px solid var(--ok);
   padding: 8px 12px;
   margin: 12px 0;
 }
