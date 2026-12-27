@@ -1,6 +1,6 @@
 # HU Bot B3 Q1：终局独立 oracle 验收
 
-> 接续标记（2026-12-04）：本文保留原日期的任务/验收事实，后续修复和版本以[换环境接续入口](../handoff-2026-12-04.md)及[N01–N10设计](bot-vnext-equilibrium-design-2026-12-04.md)为准；本机资产未随Git分发。
+> 接续标记（2026-12-04）：本文保留原日期的任务/验收事实，后续修复和版本以[换环境接续入口](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-04.md)及[N01–N10设计](bot-vnext-equilibrium-design-2026-12-04.md)为准；本机资产未随Git分发。
 
 2026-12-03。范围按共享 [B3任务卡](hu-bot-strength-b3-2026-12-03.md) 的Q1冻结；计划 `contracts/bot-strength/b3-plan.json` SHA256 `27a527606b6b2e0a4606974928e9ce51c19d00f4b600e01920764a6cdd7d7cf7`。本线独占此记录、隔离制品和源仓 `benchmarks/solver/hu_bot_b3/`。没有修改引擎、策略、产品业务/合同/锁/总状态或原始数据。
 

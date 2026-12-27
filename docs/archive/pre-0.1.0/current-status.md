@@ -12,7 +12,7 @@
 
 2026-12-09 新任务已下发：[Solver产品能力与百倍体验](../../task-packs/solver-product-enablement-100x-2026-12-09.md)。源执行进程先实现解常驻和完整节点查询，后续串行补报告、多街锁定和EV构成；主负责人持有合同、集成与提交。本条表示已启动，不代表功能、100倍性能或产品接入已通过。
 
-2026-12-09 当前：[三仓整理交付](../../task-packs/repository-organization-2026-12-09.md)更新职责与实际策略读取边界；CPU已[接入](../../task-packs/solver-cpu-product-delivery-2026-12-09.md)。后续从[新接续入口](../../handoff-2026-12-09.md)按[设计基线](../../design/solver-product-foundation-2026-12-09.md)重建产品，旧UI仍运行。以下为各日期历史记录，不再决定当前设计或优先级。
+2026-12-09 当前：[三仓整理交付](../../task-packs/repository-organization-2026-12-09.md)更新职责与实际策略读取边界；CPU已[接入](../../task-packs/solver-cpu-product-delivery-2026-12-09.md)。后续从[新接续入口](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-09.md)按[设计基线](../../design/solver-product-foundation-2026-12-09.md)重建产品，旧UI仍运行。以下为各日期历史记录，不再决定当前设计或优先级。
 
 2026-12-08 首轮独立审查：[独立验收与反馈](../../task-packs/solver-study-v1-independent-review-2026-12-08.md)。独立研究与真实公牌查询已贯通，新增私牌对枚举核对概率/范围通过，旧复盘旅程复跑通过；发现SNG报告单位、跨案例撤销、宽范围预设回复容量和来源并发恢复四项问题，最终接纳待修复。下方“完成”为执行者有限覆盖交付结论，不等于独立最终验收通过。
 

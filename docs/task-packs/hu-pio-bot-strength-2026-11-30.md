@@ -1,6 +1,6 @@
 # HU100BB：使用本批翻前数据改进 Bot 并验证强度
 
-> 接续标记（2026-12-04）：本文保留原日期的任务/验收事实，后续修复和版本以[换环境接续入口](../handoff-2026-12-04.md)及[N01–N10设计](bot-vnext-equilibrium-design-2026-12-04.md)为准；本机资产未随Git分发。
+> 接续标记（2026-12-04）：本文保留原日期的任务/验收事实，后续修复和版本以[换环境接续入口](https://github.com/tyRant-yun/AskSolver/blob/d7693560b80c01f97babe462b0cace7b2588c968/docs/handoff-2026-12-04.md)及[N01–N10设计](bot-vnext-equilibrium-design-2026-12-04.md)为准；本机资产未随Git分发。
 
 设计日期：2026-11-30；执行更新：2026-12-01。阶段：**本轮B01＋B02a基线/价格诊断工程验收完成并封版；策略开发、数据接纳及强度验收未开始。** 本文件是本任务唯一文字验收记录。本线独占此文件与 `.data/reference-candidates/pio-pack3-20261130/bot-development-plan-v1/`；源码在Bot独立工作树实现并本地提交，详见第9–10节。本线未修改策略、Solver、组件锁、旧发行、数据库及其他聊天文件；没有推送、安装或启动服务。
 

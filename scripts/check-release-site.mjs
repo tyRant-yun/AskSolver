@@ -1,5 +1,6 @@
 import { checkSamples, sampleFiles } from "./site/check-samples.mjs";
 import { shareAsset } from "./site/brand.mjs";
+import { browserAsset, browserFiles } from "./site/browser-assets.mjs";
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import { benchmarkLinks } from "./site/performance.mjs";
 import { slugs } from "./site/guides.mjs";
@@ -12,6 +13,7 @@ import { execFileSync } from "node:child_process";
 import { packagedInstallGuide } from "../desktop/install-guide-version.mjs";
 import {
   release,
+  desktopWorkspace,
   agentGuide,
   skillFile,
   showcase,
@@ -126,6 +128,7 @@ const allowed = new Set([
   ...sampleFiles.map(f=>"samples/"+f),
   "site.js",
   "install.js",
+  ...browserFiles(),
   "robots.txt",
   "sitemap.xml",
   "windows-installation.md",
@@ -264,7 +267,7 @@ for (const language of ["", "en/"]) {
   for (const slug of studySlugs) assert(page.includes('href="' + slug + '"'), path + " missing content entry " + slug);
   if (!withdrawn) {
     for (const html of [page, read(language + "windows/index.html")]) {
-      for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
+      for (const link of [agentGuide, dir + skillFile, browserAsset("install.js")]) assert(html.includes(link));
       const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
       assert(publicGuide.includes("> " + prompt));
       assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes(agentGuide), "README must lead to the same tagged install instructions");
@@ -274,7 +277,12 @@ for (const language of ["", "en/"]) {
         if (release.delta) {
           assert(html.includes(language ? "For a first installation, download the EXE" : "首次安装请下载 EXE"));
           assert(html.includes(release.delta.baseTag));
-          assert(html.includes(language ? "signed delta" : "签名增量更新"));
+          assert(html.includes(language ? "signed delta" : "签名增量"));
+          assert(html.includes(desktopWorkspace((zh, us)=>language?us:zh, release)));
+          if (release.tag === "v0.5.0" && release.delta.baseTag === "v0.4.0") {
+            assert(html.includes(language ? "must use the full update" : "请使用完整更新包"));
+            assert(html.includes(language ? "updater adds signed delta support" : "更新器新增签名增量支持"));
+          }
           assert(html.includes(language ? "do not upgrade to DesktopV1 automatically" : "不会自动升级到 DesktopV1"));
         } else {
           assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));

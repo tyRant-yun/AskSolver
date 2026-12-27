@@ -1,10 +1,12 @@
 import { syncBrand } from "./brand.mjs";
+import { syncBrowserAssets } from "./browser-assets.mjs";
 import { slugs, guide } from "./guides.mjs";
 import { renderHome } from "./home.mjs";
 import { dirname } from "node:path";
 import { mkdirSync, writeFileSync, readFileSync } from "node:fs";
 import { base } from "./content.mjs";
 syncBrand(process.argv.includes("--check"));
+syncBrowserAssets(process.argv.includes("--check"));
 const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:xhtml="http://www.w3.org/1999/xhtml">
 ${["", ...slugs]

@@ -17,6 +17,7 @@ import { taskLabel, useDesktopActivity } from "./DesktopActivity";
 import { showComputations, useDesktopComputeJobs } from "./ComputeJobs";
 import { UpdateActions } from "./DesktopUpdates";
 import { notificationView } from "./notification-view";
+import { mayShowStartupPrompt, startupPromptWindowMs } from "./startup-prompt";
 import "./notice-center.css";
 
 async function request(command: NoticeCommand) {
@@ -161,6 +162,7 @@ export function NoticeCenter() {
       setAck(false);
     }
   }
+  const [startupOpen, setStartupOpen] = useState(false);
   const [open, setOpen] = useState(false),
     [error, setError] = useState(false);
   const [available, setAvailable] = useState(true),
@@ -241,7 +243,7 @@ export function NoticeCenter() {
     const escape = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
-        root.current?.contains(document.activeElement)
+        (startupOpen || root.current?.contains(document.activeElement))
       ) {
         setOpen(false);
         button.current?.focus();
@@ -253,8 +255,34 @@ export function NoticeCenter() {
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", escape);
     };
-  }, [open]);
-  // No autofocus, modal, sound or OS toast. Busy/playing users are never interrupted.
+  }, [open, startupOpen]);
+  useEffect(() => { if (!open) setStartupOpen(false); }, [open]);
+  // A verified, unread announcement can open the existing non-modal center once
+  // during desktop startup. Read/disabled/untrusted announcements stay quiet.
+  const startupDeadline = useRef(Date.now() + startupPromptWindowMs);
+  const startupShown = useRef(false);
+  const startupUnread = data?.configured && data.enabled && data.status === "fresh" &&
+    data.remote.some((n) => !n.read && !n.startupSeen);
+  useEffect(() => {
+    if (!startupUnread || !document.querySelector('script[src="/host.js"]')) return;
+    let timer: number | undefined;
+    const tick = () => {
+      if (open) startupShown.current = true;
+      if (startupShown.current || Date.now() >= startupDeadline.current) return;
+      if (mayShowStartupPrompt("notice")) {
+        startupShown.current = true;
+        setStartupOpen(true);
+        setOpen(true);
+        const notices = data?.remote.filter(n => !n.read && !n.startupSeen)
+          .map(({id, revision}) => ({id, revision})) ?? [];
+        void fetchNotice({op:"markPrompted", notices});
+        return;
+      }
+      timer = window.setTimeout(tick, 400);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [startupUnread, open, data, fetchNotice]);
   if (!available) return null;
   const show = (item: { read: boolean; severity?: string }) =>
     showRead || !item.read || item.severity === "important";
@@ -292,6 +320,7 @@ export function NoticeCenter() {
         title={w.title}
         data-important={important || undefined}
         onClick={() => {
+          setStartupOpen(false);
           setOpen((v) => !v);
           void fetchNotice({ op: "get" });
         }}
@@ -314,7 +343,7 @@ export function NoticeCenter() {
         )}
       </button>
       {open && (
-        <section className="as-notice-panel" aria-label={w.title}>
+        <section className="as-notice-panel" data-startup={startupOpen || undefined} aria-label={w.title}>
           <header className="as-notice-head">
             <h2>{w.title}</h2>
             <button

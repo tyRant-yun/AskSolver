@@ -1,3 +1,4 @@
+import { browserAsset } from "./browser-assets.mjs";
 import { sandbox } from "./sandbox.mjs";
 import { brandAsset, shareAsset } from "./brand.mjs";
 import { performanceGuide } from "./performance.mjs";
@@ -197,8 +198,8 @@ export function guide(slug, en) {
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="${image}">
 <link rel="icon" href="${root}media/${brandAsset}" type="image/svg+xml">
-<link rel="stylesheet" href="${root}site.css">
-${setup && !withdrawn ? `<script defer src="${root}install.js"></script>\n` : ""}<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
+<link rel="stylesheet" href="${root}${browserAsset("site.css")}">
+${setup && !withdrawn ? `<script defer src="${root}${browserAsset("install.js")}"></script>\n` : ""}<script type="application/ld+json">${JSON.stringify(breadcrumbs)}</script>
 </head>
 <body class="manual">
 <header><div class="wrap bar">

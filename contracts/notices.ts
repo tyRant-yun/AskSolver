@@ -76,7 +76,7 @@ export const noticeEnvelope = z.strictObject({
 });
 export type NoticeFeed = z.infer<typeof noticeFeed>;
 export type Notice = z.infer<typeof notice>;
-export const remoteNotice = notice.safeExtend({ read: z.boolean() });
+export const remoteNotice = notice.safeExtend({ read: z.boolean(), startupSeen: z.boolean().optional() });
 export const localNotice = z.strictObject({
   source: z.enum(["solver", "research", "cpu", "gpu"]),
   id: z.string().min(1).max(120),
@@ -96,6 +96,7 @@ export const noticeCommand = z.discriminatedUnion("op", [
   z.strictObject({ op: z.literal("refresh") }),
   z.strictObject({ op: z.literal("setEnabled"), enabled: z.boolean() }),
   z.strictObject({ op: z.literal("markRead"), id, revision: integer }),
+  z.strictObject({ op: z.literal("markPrompted"), notices: z.array(z.strictObject({id, revision:integer})).max(30) }),
   z.strictObject({
     op: z.literal("markLocalRead"),
     source: localNotice.shape.source,

@@ -7,19 +7,30 @@ export const repo = "https://github.com/tyRant-yun/AskSolver";
 export const agentGuide = repo + "/blob/" + release.tag + "/INSTALL-AGENT.md";
 export const skillFile = release.skill;
 
+// A published delta attachment proves that exact patch, not the updater capabilities
+// of any older installed client. DesktopV1's first signed delta consumer is v0.5.0.
+export function desktopWorkspace(t, r = release) {
+  if (r.tag === "v0.5.0" && r.delta?.baseTag === "v0.4.0") return t(
+    "首次安装请下载 EXE。v0.4.0 DesktopV1 首次升级到 v0.5.0 请使用完整更新包；v0.5.0 更新器新增签名增量支持。本版附有经验证的 v0.4.0 基线差分包，不代表旧客户端可以自动使用。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。",
+    "For a first installation, download the EXE. DesktopV1 v0.4.0 clients must use the full update for their first upgrade to v0.5.0. The v0.5.0 updater adds signed delta support. This release includes a verified delta from v0.4.0, but that does not mean the old client can apply it automatically. Older PolicyV1 versions do not upgrade to DesktopV1 automatically; keep your workspaces and studies. Data is not migrated automatically.",
+  );
+  if (r.delta) return t(
+    "首次安装请下载 EXE。提供以 "+r.delta.baseTag+" 为基线的签名差分包；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。",
+    "For a first installation, download the EXE. A signed delta from "+r.delta.baseTag+" is available; follow the release notes and the installed updater's capabilities. Older PolicyV1 versions do not upgrade to DesktopV1 automatically; keep your workspaces and studies. Data is not migrated automatically.",
+  );
+  return t(
+    "请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。",
+    "Please download the EXE manually. Older versions do not upgrade to DesktopV1 automatically. There are no cross-channel delta updates. Keep the previous installation, PolicyV1 and your studies intact. Data is not migrated automatically.",
+  );
+}
+
 export function desktopCopy(t) {
   return {
     runtime: t(
       "Windows 11 x64 使用一个独立 EXE，内含 CEF，无需另装 WebView2、浏览器或 CPython。",
       "One standalone EXE for Windows 11 x64 includes CEF. No separate WebView2, browser or CPython installation is required.",
     ),
-    workspace: release.delta ? t(
-      "首次安装请下载 EXE；匹配同一 DesktopV1 通道 "+release.delta.baseTag+" 的安装可用签名增量更新。旧 PolicyV1 不会自动升级到 DesktopV1，保留原工作区与研究文件，数据不会自动迁移。",
-      "For a first installation, download the EXE. A matching "+release.delta.baseTag+" DesktopV1 installation can use the signed delta. Older PolicyV1 versions do not upgrade to DesktopV1 automatically; keep those workspaces and studies. Data is not migrated automatically.",
-    ) : t(
-      "请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。",
-      "Please download the EXE manually. Older versions do not upgrade to DesktopV1 automatically. There are no cross-channel delta updates. Keep the previous installation, PolicyV1 and your studies intact. Data is not migrated automatically.",
-    ),
+    workspace: desktopWorkspace(t),
     executable: "%LOCALAPPDATA%\\AskSolver\\DesktopV1\\AskSolver.exe",
     reopen: t(
       "运行校验过的安装包。以后从下方路径打开工作台，研究保存在同目录的 data 文件夹。",

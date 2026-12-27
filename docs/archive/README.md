@@ -21,3 +21,7 @@
 ## 2026-12-08 Solver 布局样机
 
 该样机验证 169 格矩阵、组合查看、范围比较及配置保存的交互布局。以手写示例对照桌面视口，实际产品已用正式研究页承接。示例不连接 Solver，牌局概率不用于求解和评估。[固定源码与复现入口](https://github.com/tyRant-yun/riverline/blob/f5e16895c583f285c399d578e32e34d4925ffcc4/docs/prototypes/solver-study-ui/README.md)。使用 `git archive f5e1689 docs/prototypes/solver-study-ui` 还原后，打开入口或在装有 Playwright Chromium 的环境运行 `node docs/prototypes/solver-study-ui/check.cjs`。Windows 本轮复验通过 1440×900 和 1280×800 两种视口，历史求解结果请从实际工作台定位。
+
+## 2026-12-27 · 旧文档与原型退休
+
+[首批退休清单与精确 Git 恢复索引](2026-12-27-retirement.md)列出 24 个固定文件和旧失败经验。当前活动树不再保留这些旧入口；历史内容仍可按原对象恢复。

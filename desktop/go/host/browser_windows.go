@@ -47,7 +47,7 @@ func startShell(life context.Context, executable, profile, host, ticket string) 
 		}
 		args = append(args, "--remote-debugging-port=0")
 	}
-	args = append(args, "--app=http://"+host+"/play#"+ticket)
+	args = append(args, "--app=http://"+host+"/solver/real#"+ticket)
 	cmd := exec.CommandContext(life, executable, args...)
 	if err := cmd.Start(); err != nil {
 		return nil, errors.New("浏览器应用窗口启动失败，请切换 Chrome 或 Edge。")
