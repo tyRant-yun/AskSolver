@@ -388,6 +388,18 @@ test("P0 detail matrix tracks and assistant discovery",async({page},info)=>{
         expect(cardBox&&box&&cardBox.y+cardBox.height<=box.y+1).toBeTruthy();
       }
     }
+    if(locale==="en" && width===980){
+      const tabs=page.locator(".hu-inspector .hu-tabs");
+      const block=tabs.getByRole("button",{name:"Blocker effects",exact:true});
+      const overflow=await tabs.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,overflowX:getComputedStyle(el).overflowX}));
+      if(overflow.scrollWidth>overflow.clientWidth)expect(["auto","scroll"]).toContain(overflow.overflowX);
+      await block.click();
+      await expect(block).toHaveAttribute("aria-pressed","true");
+      await page.screenshot({path:info.outputPath(prefix+"-blockers.png")});
+      const back=tabs.getByRole("button",{name:/^combos$/i});
+      await back.click();
+      await expect(back).toHaveAttribute("aria-pressed","true");
+    }
     await page.locator('[data-hu-view="composition"]').click();
     await page.screenshot({path:info.outputPath(prefix+"-groups.png")});
     await page.locator('[data-hu-view="ranges"]').click();
