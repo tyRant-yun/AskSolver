@@ -22,10 +22,13 @@ test("DesktopV1 grants terminate old reads, including read -> read", {
   let release!: () => void;
   const reading = new Promise<void>((resolve) => { entered = resolve; });
   const hold = new Promise<void>((resolve) => { release = resolve; });
+  let blockRead = false;
   const studies = {
     async catalog() {
-      entered();
-      await hold;
+      if (blockRead) {
+        entered();
+        await hold;
+      }
       return { entries: [] };
     },
   } as unknown as OfflineStudies;
@@ -57,8 +60,11 @@ test("DesktopV1 grants terminate old reads, including read -> read", {
 
   const query = JSON.stringify({ tool: "study.list", input: {} });
   await assert.rejects(callResearchPipe({ ...original, scope: "compute" }, query));
+  // Capability discovery also reads the catalog. Block only the in-flight study request.
+  blockRead = true;
   const old = assert.rejects(callResearchPipe(original, query));
   await reading;
+  blockRead = false;
   access.set("read");
   release();
   await old;
