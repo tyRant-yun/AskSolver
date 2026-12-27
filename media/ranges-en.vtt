@@ -1,0 +1,85 @@
+WEBVTT
+
+1
+00:00:00.155 --> 00:00:01.680
+AskSolver.
+
+2
+00:00:01.680 --> 00:00:04.234
+An open-source postflop solver for Texas Hold’em.
+
+3
+00:00:04.510 --> 00:00:07.060
+Set both players’ ranges and the available bet sizes.
+
+4
+00:00:07.060 --> 00:00:08.433
+Run the solve on your computer.
+
+5
+00:00:08.745 --> 00:00:10.125
+Open the strategy matrix
+
+6
+00:00:10.125 --> 00:00:12.063
+to see how often each combo bets.
+
+7
+00:00:12.610 --> 00:00:15.606
+Select a strategy pattern to see which hands use it.
+
+8
+00:00:16.140 --> 00:00:18.810
+Line up both ranges from weakest to strongest.
+
+9
+00:00:18.810 --> 00:00:20.064
+Compare equity at each percentile.
+
+10
+00:00:20.445 --> 00:00:22.646
+Follow the action to the turn.
+
+11
+00:00:22.815 --> 00:00:24.440
+Forty-nine possible turns.
+
+12
+00:00:24.440 --> 00:00:27.008
+One chart shows how betting frequency changes.
+
+13
+00:00:27.370 --> 00:00:28.252
+Pick the king of clubs.
+
+14
+00:00:28.430 --> 00:00:30.180
+Look at folds and showdowns.
+
+15
+00:00:30.180 --> 00:00:33.197
+How much does each contribute to the range’s expected value?
+
+16
+00:00:33.520 --> 00:00:36.444
+Connect a model and ask about the current spot.
+
+17
+00:00:36.865 --> 00:00:39.752
+Practise against a saved strategy.
+
+18
+00:00:39.900 --> 00:00:41.480
+Choose a decision
+
+19
+00:00:41.480 --> 00:00:43.160
+and send it back to the workbench.
+
+20
+00:00:43.625 --> 00:00:44.980
+AskSolver.
+
+21
+00:00:44.980 --> 00:00:47.579
+See the whole range, one hand at a time.

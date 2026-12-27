@@ -1,76 +1,91 @@
-const q = (selector) => document.querySelector(selector);
-const all = (selector) => [...document.querySelectorAll(selector)];
-const english = document.documentElement.lang === "en";
-document.documentElement.classList.add("ready");
-
-function toggleMenu(open) {
-  q(".bar").classList.toggle("open", open);
-  q("#menu").setAttribute("aria-expanded", String(open));
+import { fmt, pct, ribbon, handText, handHtml } from "./strategy.js";
+const $ = (selector) => document.querySelector(selector);
+const menu = $("#menu");
+function menuOpen(open) {
+  menu.setAttribute("aria-expanded", String(open));
+  $("#nav").classList.toggle("open", open);
 }
-q("#menu").onclick = () => toggleMenu(!q(".bar").classList.contains("open"));
+menu.addEventListener("click", () =>
+  menuOpen(menu.getAttribute("aria-expanded") !== "true"),
+);
 document.addEventListener("click", (e) => {
-  if (!e.target.closest("#menu")) toggleMenu(false);
+  if (!menu.contains(e.target)) menuOpen(false);
 });
 document.addEventListener("focusin", (e) => {
-  if (!e.target.closest("header")) toggleMenu(false);
+  if (!e.target.closest(".as-header")) menuOpen(false);
 });
 document.addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && q(".bar").classList.contains("open")) {
-    toggleMenu(false);
-    q("#menu").focus();
+  if (e.key === "Escape" && menu.getAttribute("aria-expanded") === "true") {
+    menuOpen(false);
+    menu.focus();
   }
 });
-q(".lang").onclick = (e) => {
-  const id = location.hash.slice(1);
-  if (id && document.getElementById(id)) e.currentTarget.hash = id;
-};
-const links = all('nav a[href^="#"]');
-function trackSection() {
-  const pos =
-    q("#download").getBoundingClientRect().top < innerHeight * 0.35 &&
-    q("#guide").getBoundingClientRect().top >= innerHeight * 0.35
-      ? null
-      : links
-          .filter(
-            (a) => q(a.hash).getBoundingClientRect().top < innerHeight * 0.35,
-          )
-          .at(-1);
-  for (const a of links) {
-    a.classList.toggle("current", a === pos);
-    if (a === pos) a.setAttribute("aria-current", "location");
-    else a.removeAttribute("aria-current");
-  }
+$("#language").addEventListener("click", (e) => {
+  e.currentTarget.hash = document.getElementById(location.hash.slice(1))
+    ? location.hash
+    : "";
+});
+for (const button of document.querySelectorAll("[data-hand]")) {
+  button.addEventListener("click", () => {
+    const { hand, mix, gap } = button.dataset,
+      values = mix.split(",").map(Number);
+    const order = [1, 2, 0],
+      palette = ["check", "bet-to:563", "bet-to:1688"];
+    document
+      .querySelectorAll("[data-hand]")
+      .forEach((b) => b.setAttribute("aria-pressed", String(b === button)));
+    const pocket = $("#pocket");
+    const faces = hand
+      .match(/../g)
+      .map((c) => pocket.querySelector("." + c[1]));
+    pocket.append(...faces);
+    pocket.setAttribute("aria-label", handText(hand));
+    $("#pocket-row").innerHTML =
+      `<strong>${handHtml(hand)}</strong>${order.map((i) => `<span>${pct(values[i])}</span>`).join("")}${ribbon(palette, order, values)}`;
+    $("#hero-gap").textContent = fmt(Number(gap), 5) + " bb";
+    $("#open-hand").href = "sandbox/?case=bb77&combo=" + hand;
+  });
 }
-trackSection();
-window.addEventListener("scroll", trackSection, { passive: true });
 
-// Open the user-controlled source image viewer.
-const viewer = q("#viewer"),
-  box = q(".viewport"),
-  full = box.querySelector("img");
-function scale(x = 0.5, y = 0.5) {
-  const large = viewer.classList.toggle("large");
-  q("#scale").setAttribute("aria-pressed", String(large));
-  box.scrollLeft = x * full.clientWidth - box.clientWidth / 2;
-  box.scrollTop = y * full.clientHeight - box.clientHeight / 2;
-}
-for (const trigger of all("button[data-zoom]")) {
-  trigger.onclick = () => {
-    full.src = trigger.dataset.zoom;
-    full.alt = trigger.querySelector("img")?.alt || trigger.innerText;
-    viewer.showModal();
-    q("#close").focus();
-  };
-}
-q("#scale").onclick = () => scale();
-full.onclick = (e) =>
-  scale(e.offsetX / full.clientWidth, e.offsetY / full.clientHeight);
-q("#close").onclick = () => viewer.close();
-viewer.onclick = (e) => {
-  if (e.target === viewer) viewer.close();
+const film = $("#film-player"),
+  poster = $("#play-film"),
+  issue = $("#play-issue");
+let cue = 0;
+const seek = () => {
+  film.currentTime = cue;
 };
-viewer.onclose = () => {
-  viewer.classList.remove("large");
-  q("#scale").setAttribute("aria-pressed", "false");
-  full.removeAttribute("src");
-};
+film.addEventListener("loadedmetadata", seek);
+film.addEventListener("error", () => {
+  issue.hidden = false;
+});
+film.addEventListener("timeupdate", () => {
+  const items = [...document.querySelectorAll("[data-time]")];
+  const now = items
+    .filter((b) => Number(b.dataset.time) <= film.currentTime)
+    .at(-1);
+  for (const b of items)
+    if (b === now) b.setAttribute("aria-current", "true");
+    else b.removeAttribute("aria-current");
+});
+function start(seconds) {
+  cue = seconds;
+  poster.hidden = true;
+  film.hidden = false;
+  issue.hidden = true;
+  if (!film.hasAttribute("src") || film.error) film.src = poster.href;
+  else if (film.readyState >= 1) seek();
+  film.play().catch((e) => {
+    if (e.name !== "AbortError") issue.hidden = false;
+  });
+}
+poster.addEventListener("click", (e) => {
+  e.preventDefault();
+  start(0);
+  film.focus({ preventScroll: true });
+});
+for (const b of document.querySelectorAll("[data-time]"))
+  b.addEventListener("click", () => start(Number(b.dataset.time)));
+$("[data-watch]").addEventListener("click", (e) => {
+  if (!e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) start(0);
+});
+window.addEventListener("pagehide", () => film.pause());
