@@ -47,7 +47,7 @@ pwsh -NoProfile -File $script -CefRoot $CefRoot -Build $Build -Output $AppOut -C
 
 - [正式构建](../product_windows.go) 排除系统浏览器入口，忽略开发参数，包括 -probe。窗口文件缺失会提示修复。使用 Local\AskSolver.DesktopV1 互斥体，另以独占文件保护跨会话写权。Launcher 应传入当前用户本机的绝对 LOCALAPPDATA。工作区位于 %LOCALAPPDATA%\AskSolver\DesktopV1\data，启动时拒绝重解析目录，不扫描或迁移其他数据。
 - Go 仅监听随机 IPv4 回环端口。传给 Node 的 stdin 首行 JSON 含 pipe、key、host，正式构建另含绝对路径 dataDirectory。父进程只传 SystemRoot 和隔离的 TEMP、TMP、LOCALAPPDATA、APPDATA、USERPROFILE。Node 完成组件校验并开始监听管道后输出 `ready\n`。网关核对管道所属 PID，保留 Host、Origin、单次票据和会话令牌验证。业务写入由 Node 独占。
-- [窗口进程](../native_windows.go) 以单独的 .browser-数字 目录作为自己的用户环境，正式版在 data 同级创建。匿名管道只传一行 `127.0.0.1:<port> <64位小写十六进制票据> <目录名>\n`。DLL 核对目录名与专属 LOCALAPPDATA。启动票据进入 /play 的片段后立即由 host.js 清除和兑换。窗口只允许同源主框架，禁止新窗口和站外导航，拒绝权限请求。没有特权 JS 桥。
+- [窗口进程](../native_windows.go) 以单独的 .browser-数字 目录作为自己的用户环境，正式版在 data 同级创建。匿名管道只传一行 `127.0.0.1:<port> <64位小写十六进制票据> <目录名>\n`。DLL 核对目录名与专属 LOCALAPPDATA。启动票据进入 /solver/real 的片段后立即由 host.js 清除和兑换。窗口只允许同源主框架，禁止新窗口和站外导航，拒绝权限请求。没有特权 JS 桥。
 - [宿主](../main_windows.go) 在组件检查期间显示可关闭的提示。首次 /play 的 React 页头挂载且取得已授权窗口连接后，正式宿主经继承的 stdout 管道输出 `AskSolver.DesktopV1 ready\n` 一次并关闭该管道。该回执只确认工作台连接，游戏库按需创建，求解与数值另验。准备阶段取消或重复启动返回 2，错误返回 1，正常关窗返回 0。启动器应区分无回执时的退出码，避免对取消或忙碌执行回退。
 - WM_CLOSE 交给 TryCloseBrowser，OnBeforeClose 结束消息循环。渲染进程异常会触发关窗并报告故障。网关停止接收请求，留两秒供已进入的请求完成，阻塞流随后断开。Node 收到 stdin EOF 后继续等已接收的操作结束，Go 等进程退出再放锁。未上传完成的内容不能保证恢复。若保存耗时较长，显示等待提示。强制结束宿主时 Job Object 负责终止子树，不能保证事务已提交。
 

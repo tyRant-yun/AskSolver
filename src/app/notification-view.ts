@@ -54,7 +54,8 @@ export function notificationView(
   const visible = ({ id }: { id: string }) => noticeMatches(id, local);
   const data = raw && {
     ...raw,
-    remote: raw.remote.filter(visible),
+    remote: raw.remote.filter(visible).sort((a,b) =>
+      Date.parse(b.publishedAt) - Date.parse(a.publishedAt)),
     history: raw.history.filter(visible),
   };
   const unread =
