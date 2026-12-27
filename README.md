@@ -7,7 +7,7 @@
 
 开源的单挑翻后研究工作台。自己设范围和下注树，本机求解；在同一条行动线上核对策略、EV 和对手偏离。AI 教练可选，不是计算来源。
 
-**<a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe">下载 Windows 11 x64 安装包</a>** · [在 GitHub 给项目 Star](https://github.com/tyRant-yun/AskSolver)
+**<a href="https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-0.5.0-win-x64.exe">下载 Windows 11 x64 安装包</a>** · [在 GitHub 给项目 Star](https://github.com/tyRant-yun/AskSolver)
 
 [在线体验固定解](https://tyrant-yun.github.io/AskSolver/sandbox/?case=bb77) · [看 48 秒实机短片](https://tyrant-yun.github.io/AskSolver/#film) · [English](README.en.md)
 
@@ -15,7 +15,7 @@
 
 [![实机研究：在 Q♠ 8♥ 4♦ 选择 77，矩阵右侧展开六个具体组合](docs/media/v0.5/bb77-zh.png)](docs/media/v0.5/bb77-zh.png)
 
-下载：[v0.4.0](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt)。上图及下列案例采自 **0.5.0 候选实包**，不是旧版发行截图。短片另录于 0.4.0，含 0.3.8 补充资料；牌面相同不代表范围或数值相同。
+下载：[v0.5.0](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.0) · [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/SHA256.txt)。上图及下列案例采自 **0.5.0 正式发布前的候选实包**；保留原始采证版本。短片另录于 0.4.0，含 0.3.8 补充资料；牌面相同不代表范围或数值相同。
 
 ## 第一次研究：77 应该下大注吗？
 
@@ -53,7 +53,7 @@
 
 ## AI 如何拿到答案？
 
-手动研究完全在本地进行。内置教练可接 OpenAI、DeepSeek 或兼容工具调用的 API；提问及授权研究上下文可能发送到你选择的提供商。外部 Codex / Claude Code 通过[同版研究 Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip)、CLI 或 MCP 使用同一研究服务。先授只读，核对当前局面后再授权求解或锁点。[安装 Skill](https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md) · [工具与权限契约](docs/research-agent.md)
+手动研究完全在本地进行。内置教练可接 OpenAI、DeepSeek 或兼容工具调用的 API；提问及授权研究上下文可能发送到你选择的提供商。外部 Codex / Claude Code 通过[同版研究 Skill](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/asksolver-research-0.5.0.zip)、CLI 或 MCP 使用同一研究服务。先授只读，核对当前局面后再授权求解或锁点。[安装 Skill](https://github.com/tyRant-yun/AskSolver/blob/v0.5.0/INSTALL-AGENT.md) · [工具与权限契约](docs/research-agent.md)
 
 ```mermaid
 flowchart LR

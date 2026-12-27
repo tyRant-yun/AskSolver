@@ -1,6 +1,6 @@
 # AskSolver 官网与 Windows 分发
 
-DesktopV1 首发只有一个独立 EXE，另有完整更新 ZIP、两份更新票据、研究 Skill ZIP 和列出前五件的 SHA256.txt。详见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。工作台内置 CEF，保留旧安装和 PolicyV1，不自动跨通道升级、迁移或增量更新。以本页 Windows x64 栏中的分发状态为准。
+DesktopV1 正式版提供一个独立 EXE，另有完整更新 ZIP、两份更新票据、研究 Skill ZIP 和列出前五件的 SHA256.txt。详见 [DesktopV1 构建和分发](../desktop/go/candidate/README.md)。工作台内置 CEF，保留旧安装和 PolicyV1，不自动跨通道升级、迁移或增量更新。同一 DesktopV1 通道如有经过签名及绑定验证的差分包，可使用匹配基线增量更新。以本页 Windows x64 栏中的分发状态为准。
 
 官网源码在 [site/](../site/)，从 [原站 cf77848](https://github.com/tyRant-yun/AskSolver/tree/cf77848f43cd4f75f8bc36d8d1490666f805fbfd/docs) 迁入，包含中英文首页、产品演示、字幕、安装说明和合成示例。反馈表单在 [.github/ISSUE_TEMPLATE](../.github/ISSUE_TEMPLATE)。官网不是求解器运行入口，站点更新也不会更新已经下载的程序。
 
@@ -10,23 +10,25 @@ DesktopV1 首发只有一个独立 EXE，另有完整更新 ZIP、两份更新�
 
 ## Windows x64
 
-**[v0.4.0 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.4.0)**，公开日期 2026-12-27 UTC，源码提交 [3384744acad0aed0f4324e5c611cc60e6574b622](https://github.com/tyRant-yun/AskSolver/commit/3384744acad0aed0f4324e5c611cc60e6574b622)。
+**[v0.5.0 · Windows 11 x64](https://github.com/tyRant-yun/AskSolver/releases/tag/v0.5.0)**，公开日期 2026-12-27 UTC，源码提交 [d7693560b80c01f97babe462b0cace7b2588c968](https://github.com/tyRant-yun/AskSolver/commit/d7693560b80c01f97babe462b0cace7b2588c968)。
 
 | 公开附件 | 用途 |
 |---|---|
-| [AskSolver-0.4.0-win-x64.exe](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/AskSolver-0.4.0-win-x64.exe) | 独立安装包，282656755 字节，SHA-256 `ff3df7ec40b3d14e0372dbf66cd9418738e14b71846d6058c3df5eae89a34056` |
-| [asksolver-research-0.4.0.zip](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/asksolver-research-0.4.0.zip) | 选装研究 Skill，SHA-256 `68be18a6bfe2b72dd5906c466c033b8dd920e1eefbf0e4e6aaef882c0a72e708` |
+| [AskSolver-0.5.0-win-x64.exe](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-0.5.0-win-x64.exe) | 独立安装包，283089132 字节，SHA-256 `474fd806f9144274922ce2a0a2d7b517e478781a6d87b0f6fdd33a49e99295c6` |
+| [asksolver-research-0.5.0.zip](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/asksolver-research-0.5.0.zip) | 选装研究 Skill，SHA-256 `ff625b85d18bf1cee4055c2bbf4d8d69e3173935be6f98060adcb673937268cc` |
 | AskSolver-desktop-win-x64.zip | 完整更新包 |
 | AskSolver-desktop-win-x64.ticket | 更新包票据 |
 | AskSolver-desktop-win-x64.installers.ticket | 安装包票据 |
-| [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.4.0/SHA256.txt) | 上述五个附件的摘要 |
+| [SHA256.txt](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/SHA256.txt) | 上述五个附件的摘要 |
 
 
 EXE 未附 Windows 发布者签名。两份票据分别用于校验安装包和更新包。请保留系统防护，来源存疑或哈希不符时停止安装。
 
-请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。
+首次安装请下载 EXE；匹配同一 DesktopV1 通道 v0.4.0 的安装可用签名增量更新。旧 PolicyV1 不会自动升级到 DesktopV1，保留原工作区与研究文件，数据不会自动迁移。
 
-[安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.4.0/INSTALL-AGENT.md)
+[安装说明](https://tyrant-yun.github.io/AskSolver/windows/) · [English](https://tyrant-yun.github.io/AskSolver/en/windows/) · [Agent](https://github.com/tyRant-yun/AskSolver/blob/v0.5.0/INSTALL-AGENT.md)
+
+可选增量包：v0.4.0 的匹配 ZIP → v0.5.0，[差分包](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-desktop-win-x64.from-88b85fdfe0b0fc6562e73b32c8e0f25f66da9c5c4e2a216b1c0d3dc0a2a77b27.delta)、[对应票据](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/AskSolver-desktop-win-x64.from-88b85fdfe0b0fc6562e73b32c8e0f25f66da9c5c4e2a216b1c0d3dc0a2a77b27.delta.ticket)、[独立校验清单](https://github.com/tyRant-yun/AskSolver/releases/download/v0.5.0/SHA256.delta.txt)。其余用户使用完整包。
 
 ### v0.3.9 已撤回
 
@@ -78,29 +80,29 @@ git diff --check
 
 | 本地输入 | 取得方式与核对范围 |
 |---|---|
-| `latest.json`、`tag-commit.json` | 匿名读取本仓 GitHub REST 的 `releases/latest` 和 `commits/v0.4.0`。必须为本版公开稳定发行，提交应与正式验证结果一致。日期取公开时间的 UTC 日期。 |
+| `latest.json`、`tag-commit.json` | 匿名读取本仓 GitHub REST 的 `releases/latest` 和对应新标签的 `commits/<tag>`。必须为本版公开稳定发行，提交应与正式验证结果一致。日期取公开时间的 UTC 日期。 |
 | `INSTALL-AGENT.md` | 本版标签的公开原文，与源码指南和双语提示逐项核对。 |
-| `public/` | 从同一公开发布页匿名重新下载全部六件，目录仅含这六个文件。用现有 `check-set.mjs` 逐文件复算大小与摘要，再同公开元数据、原组装结果及五行清单比对。 |
-| `attachments.json`、`verified.json` | 发布负责人交接正式组装脚本生成的附件清单和同批次 `desktop-release.mjs verify` 输出的单个 JSON 对象。核对 DesktopV1、序号 1、标签、提交、EXE 身份和更新包大小。载荷树摘要在这里仅检查格式。临时票据也可产生相同形状的回执，发布负责人须另行核对正式信任链、载荷树和绑定的实包验收。 |
+| `public/` | 从同一公开发布页匿名重新下载全部六件（附正式差分资产时为九件），目录仅含对应发行的文件。用现有 `check-set.mjs` 逐文件复算大小与摘要，再同公开元数据、原组装结果及五行基础清单比对。附差分包时另有两行清单、实际 verify-delta 与可信公钥等独立回执，见 [差分发布流程](../scripts/site/README.md)。 |
+| `attachments.json`、`verified.json` | 发布负责人交接正式组装脚本生成的附件清单和同批次 `desktop-release.mjs verify` 输出的单个 JSON 对象。核对 DesktopV1、独立分配的正式序号、标签、提交、EXE 身份和更新包大小。载荷树摘要在这里仅检查格式。临时票据也可产生相同形状的回执，发布负责人须另行核对正式信任链、载荷树和绑定的实包验收。 |
 | `publisher.json` | 对公开 EXE 执行下方只读检查，将结果写入回执目录。当前安装指南说明 EXE 未附 Windows 发布者签名。遇到其他状态先复核文件和指南。更新票据与 Windows 发布者签名分开核对。 |
 | `notice.json` | 使用最新 `node --import tsx scripts/verify-notices.ts --readback` 的 JSON。必须为有效的 preserve，且与本地签名校验的代次和摘要一致。部署时再次核对分支头及公告原字节，独立公告已前移时先停止并同步。 |
 
-以下命令使用 PowerShell 7.4+ 和 Node 24。`$proof` 为上述目录的绝对路径。首次调用只检查并列出计划。生成器不联网、不签发、不推送。它只验证输入的一致性，无法独立证明回执来源、下载可用性或实际安装能力。
+以下命令使用 PowerShell 7.4+ 和 Node 24。`$proof` 为上述目录的绝对路径；将 `N` 替换为本版正式发布序号。首次调用只检查并列出计划。生成器不联网、不签发、不推送。它只验证输入的一致性，无法独立证明回执来源、下载可用性或实际安装能力。
 
 ~~~powershell
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
-$exe = Join-Path $proof 'public/AskSolver-0.4.0-win-x64.exe'
+$exe = Join-Path $proof 'public/AskSolver-0.5.0-win-x64.exe'
 @{ status = (Get-AuthenticodeSignature -LiteralPath $exe).Status.ToString()
    sha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $exe).Hash.ToLowerInvariant()
 } | ConvertTo-Json | Set-Content -Encoding utf8 -LiteralPath (Join-Path $proof 'publisher.json')
-node scripts/site/prepare-desktop.mjs $proof
+node scripts/site/prepare-desktop.mjs $proof --serial=N
 ~~~
 
 人工复核真实回执与计划无误后，在同一干净的官网工作树生成待审改动。这一步再次核对证据，写入双语文档及分发配置，随后重建站点并调用本地静态门禁。
 
 ~~~powershell
-node scripts/site/prepare-desktop.mjs $proof --write
+node scripts/site/prepare-desktop.mjs $proof --serial=N --write
 node scripts/check-public-release-site.mjs (Join-Path $proof 'latest.json')
 node --test tests/site/desktop-release.test.mjs tests/site/study-guides.test.mjs tests/solver/published-site.test.mjs
 git diff --check

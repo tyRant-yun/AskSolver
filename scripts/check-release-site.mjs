@@ -271,8 +271,15 @@ for (const language of ["", "en/"]) {
     }
     if (release.manualInstall) {
       for (const html of [page, read(language + "windows/index.html")]) {
-        assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));
-        assert(html.includes(language ? "delta updates" : "增量更新"));
+        if (release.delta) {
+          assert(html.includes(language ? "For a first installation, download the EXE" : "首次安装请下载 EXE"));
+          assert(html.includes(release.delta.baseTag));
+          assert(html.includes(language ? "signed delta" : "签名增量更新"));
+          assert(html.includes(language ? "do not upgrade to DesktopV1 automatically" : "不会自动升级到 DesktopV1"));
+        } else {
+          assert(html.includes(language ? "download the EXE manually" : "手动下载 EXE"));
+          assert(html.includes(language ? "delta updates" : "增量更新"));
+        }
       }
     }
   }
