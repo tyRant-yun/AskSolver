@@ -349,3 +349,92 @@ test("补读副席 EQ 时保留已启动的 EV 请求",async({page})=>{
     ev.release();
   }
 });
+test("P0 detail matrix tracks and assistant discovery",async({page},info)=>{
+ for(const locale of ["zh-CN","en"] as const){
+  await openBilateral(page,locale);
+  for(const [width,height] of [[1920,1032],[1366,768],[980,760]]){
+   await page.setViewportSize({width,height});
+   for(const theme of ["coral","porcelain","obsidian"]){
+    await page.locator(".product-appearance-toggle").click();
+    await page.locator('.appearance-menu [data-theme="'+theme+'"]').click();
+    const grid=page.locator(".hu-range-top [data-matrix-role=range]");
+    await expect(grid).toHaveCount(2);
+    const boxes=await grid.evaluateAll(els=>els.map(el=>{const b=el.getBoundingClientRect(),p=el.closest(".hu-range-top")!,r=p.getBoundingClientRect(),cells=Array.from(el.querySelectorAll("button"));return {width:b.width,parent:r.width,columns:getComputedStyle(p).gridTemplateColumns,minCell:Math.min(...cells.map(c=>c.getBoundingClientRect().width)),overlap:cells.filter(c=>{const label=c.querySelector("span");return label&&label.getBoundingClientRect().width>c.getBoundingClientRect().width+.5}).length}}));
+    const prefix=locale+"-"+width+"-"+theme;
+    console.log(prefix,JSON.stringify(boxes));
+    await page.screenshot({path:info.outputPath(prefix+"-details.png")});
+    for(const b of boxes){expect(b.width).toBeGreaterThanOrEqual(width>1120?b.parent-2:b.parent/2-8);expect(b.minCell).toBeGreaterThanOrEqual(21);expect(b.overlap).toBe(0);}
+    await page.locator('[data-hu-view="strategy"]').click();
+    await page.locator(".hu-main-matrix [data-matrix-role=strategy] button").filter({hasText:"KQs"}).first().click();
+    await page.mouse.move(1,1);
+    const combos=page.locator(".hu-inspector [data-count='4']");
+    await expect(combos).toHaveCount(1);
+    await expect(combos.locator("article")).toHaveCount(4);
+    {
+      const metric=await combos.evaluate(el=>{const b=el.getBoundingClientRect(),s=el.closest(".hu-scroll")!.getBoundingClientRect();return {height:b.height,remaining:s.bottom-b.bottom}});
+      console.log(prefix,"combo cards",JSON.stringify(metric));
+      if(width===1920)expect(metric.remaining).toBeLessThanOrEqual(72);
+    }
+    await page.screenshot({path:info.outputPath(prefix+"-strategy.png")});
+    const launch=page.locator(".rl-tutor-launch");await expect(launch).toBeVisible();
+    {
+      const label=launch.locator(".rl-coach-launch-label");
+      await expect(label).toBeVisible();
+      const box=await launch.boundingBox(), glyph=await label.boundingBox();
+      expect(box&&glyph&&glyph.x+glyph.width<=Math.min(width,box.x+box.width)).toBeTruthy();
+      {
+        await combos.evaluate(el=>{const scroll=el.closest(".hu-scroll")!;scroll.scrollTop=scroll.scrollHeight;});
+        const cardBox=await combos.boundingBox();
+        expect(cardBox&&box&&cardBox.y+cardBox.height<=box.y+1).toBeTruthy();
+      }
+    }
+    if(locale==="en" && width===980){
+      const tabs=page.locator(".hu-inspector .hu-tabs");
+      const block=tabs.getByRole("button",{name:"Blocker effects",exact:true});
+      const overflow=await tabs.evaluate(el=>({scrollWidth:el.scrollWidth,clientWidth:el.clientWidth,overflowX:getComputedStyle(el).overflowX}));
+      if(overflow.scrollWidth>overflow.clientWidth)expect(["auto","scroll"]).toContain(overflow.overflowX);
+      await block.click();
+      await expect(block).toHaveAttribute("aria-pressed","true");
+      await page.screenshot({path:info.outputPath(prefix+"-blockers.png")});
+      const back=tabs.getByRole("button",{name:/^combos$/i});
+      await back.click();
+      await expect(back).toHaveAttribute("aria-pressed","true");
+    }
+    await page.locator('[data-hu-view="composition"]').click();
+    await page.screenshot({path:info.outputPath(prefix+"-groups.png")});
+    await page.locator('[data-hu-view="ranges"]').click();
+   }
+  }
+  if(locale==="zh-CN")await page.unrouteAll({behavior:"wait"});
+ }
+});
+
+test("assistant keeps its normalized position from result to setup and back", async ({page})=>{
+  await openBilateral(page,"en");
+  await page.setViewportSize({width:1366,height:768});
+  const launcher=page.locator(".rl-tutor-launch");
+  await expect(launcher.locator(".rl-coach-launch-label")).toBeVisible();
+  const url=page.url(), initial=(await launcher.boundingBox())!;
+  expect(initial.width).toBe(154);
+  const x=initial.x+initial.width/2,y=initial.y+initial.height/2;
+  await page.mouse.move(x,y);await page.mouse.down();await page.mouse.move(x-190,y-140,{steps:10});await page.mouse.up();
+  const storage="riverline.assistant.dock.v1";
+  const saved=await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage);
+  expect(saved.x).toBeLessThan(1);expect(saved.y).toBeLessThan(1);
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-default-corner","false");
+  await page.goto("/solver/real?new=1");
+  await expect(launcher).toBeVisible();
+  await expect(launcher.locator(".rl-coach-launch-label")).toBeHidden();
+  const position=async(w:number,h:number)=>{
+    await expect.poll(async()=>{const b=(await launcher.boundingBox())!;return Math.abs(b.x-(8+(1366-16-w)*saved.x))<2&&Math.abs(b.y-(8+(768-16-h)*saved.y))<2&&Math.abs(b.width-w)<1&&Math.abs(b.height-h)<1;}).toBe(true);
+  };
+  await position(58,58);
+  // Navigating does not rewrite a user-chosen anchor.
+  expect(await page.evaluate(k=>JSON.parse(localStorage.getItem(k)!),storage)).toEqual(saved);
+  await page.goto(url);
+  await expect(launcher.locator(".rl-coach-launch-label")).toBeVisible();
+  await position(154,54);
+  await launcher.click();
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-open","true");
+  await expect(page.locator("#rl-research-assistant")).toHaveAttribute("data-docked","false");
+});

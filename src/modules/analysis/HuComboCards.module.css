@@ -20,6 +20,10 @@
     max-block-size: 23rem;
   }
 
+  .cards[data-count="4"] {
+    max-block-size: 26rem;
+  }
+
   .cards > article {
     container: combo-card / size;
     min-inline-size: 0;

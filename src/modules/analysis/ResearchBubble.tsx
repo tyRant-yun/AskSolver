@@ -347,6 +347,7 @@ export function ResearchBubble({
         }}
       >
         {appearance === "coral" ? mark : <CoachMark appearance={appearance} />}
+        <span className="rl-coach-launch-label" aria-hidden="true">{t("assistantLabel")}</span>
         {sharing && <span className="rl-coach-sharing">{aiUi("共享中")}</span>}
       </button>
       <div className="rl-tutor-panel" hidden={!open}>
