@@ -29,7 +29,6 @@ export function StudyActions({
           className={s.action}
           data-action={action}
           style={{
-            borderLeftColor: actionColor(action, actions),
             background: `color-mix(in srgb, ${actionColor(action, actions)} ${/^check$/i.test(action) ? 75 : 28}%, var(--study-panel, #18222d))`,
           }}
         >

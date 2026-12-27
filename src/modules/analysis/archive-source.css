@@ -279,7 +279,6 @@
 }
 .rl-library-results a:is(:hover, :focus-visible) {
   background: color-mix(in srgb, var(--archive-accent) 7%, var(--study-panel));
-  box-shadow: inset 2px 0 var(--archive-accent);
 }
 .rl-archive-deals {
   padding: 8px;

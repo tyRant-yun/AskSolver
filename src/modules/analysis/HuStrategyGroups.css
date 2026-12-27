@@ -134,7 +134,6 @@
   text-align: left;
   gap: 2px;
   padding: 2px 6px;
-  border-inline-start-width: 5px;
   background: var(--workspace-wash);
 }
 .hu-group-rollup button span {
@@ -186,6 +185,5 @@
   max-height: 108px;
 }
 .hu-research-workbench .hu-group-rollup button[data-accent] {
-  border-inline-start: 5px solid var(--hu-action-color);
   background: color-mix(in srgb, var(--hu-action-color) 14%, var(--study-panel));
 }

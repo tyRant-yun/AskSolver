@@ -816,7 +816,6 @@
 .page .step[aria-pressed="true"] {
   background: var(--selected);
   border-color: transparent;
-  box-shadow: inset 3px 0 var(--accent);
 }
 .page .step:disabled {
   opacity: 1;

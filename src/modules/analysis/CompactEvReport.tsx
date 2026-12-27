@@ -346,8 +346,8 @@ export function CompactEvReport({
                 <EvProbabilityBar values={model.probabilities} />
                 <dl>
                   {evOutcomes.map(({ label, color }, i) => (
-                    <div key={label} style={{ borderInlineStartColor: color }}>
-                      <dt>{studyTerm(label)}</dt>
+                    <div key={label}>
+                      <dt><i className="rl-outcome-swatch" aria-hidden="true" style={{background:color}}/>{studyTerm(label)}</dt>
                       <dd>
                         {evPercent(model.probabilities[i])}{" "}
                         <small>{evBb(model.contributions[i])} bb</small>

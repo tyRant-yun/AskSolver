@@ -156,7 +156,6 @@
     var(--hu-action-color) 19%,
     var(--study-raised)
   ) !important;
-  border-inline-start-color: var(--hu-action-color) !important;
 }
 .riverline-study
   :is(
