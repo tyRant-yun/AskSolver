@@ -53,6 +53,13 @@ async function catalog(page: Page, pending?: Promise<void>) {
   const mutations: string[] = [];
   await page.route("**/api/compact", async (route) => {
     const body = route.request().postDataJSON();
+    if (
+      body.action === "frozen-sources" ||
+      body.action === "publication-recovery"
+    )
+      return route.fulfill({
+        json: body.action === "frozen-sources" ? [] : null,
+      });
     if (body.action !== "list") {
       if (["trash", "restore", "rename", "export"].includes(body.action))
         mutations.push(body.action);
@@ -213,6 +220,150 @@ try {
       await expect(search).toHaveValue("Review");
       await single(page);
     });
+  await check("loading", async (page) => {
+    let release!: () => void;
+    const promise = new Promise<void>((done) => {
+      release = done;
+    });
+    try {
+      await catalog(page, promise);
+      const shelf = page.locator(".study-files");
+      await expect(shelf).toBeVisible();
+      await shot(page, "loading");
+      const search = shelf.getByRole("searchbox");
+      const initial = await search.boundingBox();
+      assert.equal(
+        await shelf.getAttribute("aria-busy"),
+        "true",
+        "Catalogue is still loading",
+      );
+      assert(
+        !/暂无研究|未找到匹配的研究|0 份/.test(await shelf.innerText()),
+        "Never advertise empty results while reading",
+      );
+      release();
+      await expect(shelf.getByText("Review 1", { exact: true })).toBeVisible();
+      await expect(shelf).not.toHaveAttribute("aria-busy", "true");
+      assert.deepEqual(
+        await search.boundingBox(),
+        initial,
+        "Loading must not resize search",
+      );
+    } finally {
+      release();
+    }
+  });
+  await check("saved-loading", async (page) => {
+    let release!: () => void;
+    const pending = new Promise<void>((done) => {
+      release = done;
+    });
+    await page.route("**/api/analysis/call", async (r) => {
+      const name = r.request().postDataJSON().tool;
+      if (name === "real_study_list" || name === "real_range_presets")
+        await pending;
+      await r.fallback();
+    });
+    try {
+      await catalog(page);
+      await page.getByRole("tab", { name: "我的研究 / 范围" }).click();
+      const drawer = screen(page, "打开研究面板");
+      assert(
+        !/还没有保存的研究|还没有范围预设/.test(await drawer.innerText()),
+        "Saved work should not flash empty",
+      );
+      await expect(
+        drawer.getByRole("status", { name: "读取中" }).first(),
+      ).toBeVisible();
+      release();
+      await expect(drawer.getByText("还没有范围预设。")).toBeVisible();
+    } finally {
+      release();
+    }
+  });
+  await check("failed-loading", async (page) => {
+    let failed = true;
+    await page.route("**/api/compact", async (route) => {
+      if (route.request().postDataJSON().action !== "list")
+        return route.fallback();
+      if (failed)
+        return route.fulfill({
+          status: 503,
+          json: { ok: false, message: "Test read failure" },
+        });
+      return route.fulfill({
+        json: { home: "synthetic", threads: 1, entries: [] },
+      });
+    });
+    await page.goto(study);
+    await button(page, "打开研究").first().click();
+    const drawer = screen(page, "打开研究面板");
+    await expect(drawer.getByText(/Test read failure/)).toBeVisible();
+    await expect(drawer.getByText("暂无研究")).not.toBeVisible();
+    failed = false;
+    await button(page, "重试读取").click();
+    await expect(drawer.getByText("暂无研究")).toBeVisible();
+    await expect(drawer.getByText(/Test read failure/)).not.toBeVisible();
+  });
+  await check("library", async (page) => {
+    const mutations = await catalog(page);
+    const drawer = screen(page, "打开研究面板");
+    const entry = drawer
+      .getByRole("article")
+      .filter({ has: page.getByText("Review 1", { exact: true }) })
+      .first();
+    const title = entry.getByText("Review 1", { exact: true });
+    await expect(title).toBeVisible();
+    await shot(page, "library");
+    await expect(
+      entry.getByRole("button", { name: "移到回收站" }),
+    ).not.toBeVisible();
+    const more = entry.getByRole("button", { name: /更多/ });
+    await more.click();
+    await shot(page, "library-actions");
+    await page.keyboard.press("ArrowDown");
+    await expect(entry.getByRole("button", { name: "重命名" })).toBeFocused({
+      timeout: 500,
+    });
+    await page.keyboard.press("Escape");
+    await expect(more).toBeFocused();
+    await single(page);
+    await more.click();
+    await entry.getByText("重命名", { exact: true }).click();
+    await expect(entry.getByLabel("新名称")).toHaveValue("Review 1");
+    await expect(entry.getByLabel("新名称")).toBeFocused();
+    await shot(page, "renaming");
+    await entry.getByText("取消", { exact: true }).click();
+    await expect(more).toBeFocused({ timeout: 500 });
+    assert.deepEqual(mutations, []);
+    assert.equal(new URL(page.url()).search, "?new=1");
+    const absent = drawer
+      .getByRole("article")
+      .filter({ has: page.getByText("Review 2", { exact: true }) })
+      .first();
+    await absent.getByText("Review 2", { exact: true }).click();
+    await expect(drawer).toBeVisible();
+    const last = drawer
+      .getByRole("article")
+      .filter({ has: page.getByText("Review 10", { exact: true }) })
+      .first();
+    const lastMenu = last.getByRole("button", { name: /更多/ });
+    await lastMenu.click();
+    await expect(
+      last.getByRole("button", { name: "移到回收站" }),
+    ).toBeInViewport({ ratio: 1 });
+    await page.keyboard.press("Escape");
+    await expect(lastMenu).toBeFocused();
+    await drawer.getByRole("searchbox").fill("Review 1");
+    await expect(last).toBeVisible();
+    await expect(absent).not.toBeVisible();
+    await expect(entry.getByRole("link", { name: "继续上次" })).toHaveAttribute(
+      "href",
+      /offlinePath=1\.2\.1/,
+    );
+    await title.click();
+    await expect(page).toHaveURL(new RegExp("offlineStudy=study-" + key + "$"));
+  });
   assert.deepEqual(faults, []);
 } finally {
   await browser?.close();

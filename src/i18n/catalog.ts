@@ -28,7 +28,7 @@ export const catalog = {
   newStudy: { "zh-CN": "＋ 新建研究", en: "＋ New study" },
   import: { "zh-CN": "导入档案与回执", en: "Import archive and receipt" },
   backLibrary: { "zh-CN": "返回研究库", en: "Back to library" },
-  trash: { "zh-CN": "回收站 · ", en: "Trash · " },
+  trash: { "zh-CN": "回收站", en: "Trash" },
   source: { "zh-CN": "研究来源", en: "Study source" },
   all: { "zh-CN": "全部研究", en: "All studies" },
   cpuImported: { "zh-CN": "CPU 与导入", en: "CPU & imported" },

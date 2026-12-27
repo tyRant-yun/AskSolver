@@ -5,6 +5,20 @@
   padding: 16px 18px;
   margin: 12px 0;
 }
+.panel .saved {
+  display: block;
+  padding: 6px;
+  border-radius: 5px;
+  text-decoration: none;
+  color: var(--study-text) !important;
+}
+.saved:is(:hover,:focus-visible) {
+  background: var(--workspace-wash);
+}
+.saved:is(:hover,:focus-visible) strong {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .controls {
   display: flex;
   align-items: end;
