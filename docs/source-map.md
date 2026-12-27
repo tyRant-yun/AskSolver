@@ -4,7 +4,7 @@
 
 | 用户任务 | 页面或入口 | 实现与边界 | 检查位置 |
 | --- | --- | --- | --- |
-| 启动与切换页面 | [App](../src/app/App.tsx) | [本地 Node 服务](../runtime/server.ts) · [桌面业务入口](../runtime/desktop-product-entry.ts) · [正式 Go/CEF 宿主](../desktop/go/host/README.md) | [浏览器旅程](../tests/journeys/) |
+| 启动与切换页面 | [React 路由](../src/main.tsx) · [桌面布局](../src/app/ProductShell.tsx) | [本地 Node 服务](../runtime/server.ts) · [正式桌面业务入口](../runtime/go-host-entry.ts) · [正式 Go/CEF 宿主](../desktop/go/host/README.md) | [浏览器旅程](../tests/journeys/) |
 | 输入范围与行动树 | [StudyEditor](../src/modules/analysis/StudyEditor.tsx) | [研究输入](../src/modules/analysis/study-draft.ts) · [研究校验](../runtime/analysis/study-validation.ts) | [研究域](../tests/solver/study-domain.test.ts) |
 | CPU 预检、训练与保存 | [CompactTrial](../src/modules/analysis/CompactTrial.tsx) | [CPU 适配](../src/modules/analysis/cpu-adapter.ts) · [CPU Study](../runtime/engines/cpu-study.ts) · [原生合同](../contracts/solver/compact-worker.json) | [CPU 研究](../tests/solver/cpu-study.test.ts) |
 | GPU 运行态与读取 | [ResidentFlopPanel](../src/modules/analysis/ResidentFlopPanel.tsx) | [桌面桥接](../runtime/desktop-resident.ts) · [GPU 适配](../runtime/engines/resident-adapter.ts) · [原生合同](../contracts/solver/resident-worker.json) | [桌面联动](../tests/solver/desktop-resident.test.ts) |
