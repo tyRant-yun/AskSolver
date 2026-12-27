@@ -1237,7 +1237,6 @@
 }
 .rl-agent-draft {
   margin: 8px 0 0;
-  border-left: 2px solid color-mix(in srgb, var(--hu-focus) 35%, transparent);
   padding: 6px 10px;
   color: var(--study-text);
 }

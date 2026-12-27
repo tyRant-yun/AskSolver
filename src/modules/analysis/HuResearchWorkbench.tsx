@@ -887,12 +887,8 @@ export function HuResearchWorkbench(e: Props) {
               {actionDisplayOrder(e.actions).map(({ action, index }) => (
                 <tr key={action}>
                   <td>
-                    <span
-                      style={{
-                        borderLeft: `4px solid ${actionColor(action, e.actions)}`,
-                        paddingLeft: 4,
-                      }}
-                    >
+                    <span>
+                      <i className="rl-outcome-swatch" aria-hidden="true" style={{background: actionColor(action, e.actions)}}/>
                       {actionLabel(action, e.sizeContext, locale)}
                     </span>
                   </td>
