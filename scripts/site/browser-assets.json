@@ -1,0 +1,41 @@
+{
+  "version": 1,
+  "current": {
+    "strategy.js": {
+      "file": "strategy.82b60df5d0040bbf.js",
+      "sha256": "82b60df5d0040bbf5bef359c7deb684e183138979435a9c57a589a9d1e5066ff",
+      "bytes": 3337
+    },
+    "strategy.css": {
+      "file": "strategy.1cc702c68c32d096.css",
+      "sha256": "1cc702c68c32d0968dde80707686df5fc80739a8a99c219131846fba8d92ce97",
+      "bytes": 4221
+    },
+    "home.css": {
+      "file": "home.98c7fadb469efa81.css",
+      "sha256": "98c7fadb469efa81146a1e11f732b3a3302ba1b5db0cdd7e91eafed1e049db61",
+      "bytes": 6504
+    },
+    "site.css": {
+      "file": "site.2096cf98932bd4d8.css",
+      "sha256": "2096cf98932bd4d8a262b328b5ca292c3c99d4d5571c8b5d6d2d5569d610d801",
+      "bytes": 32747
+    },
+    "install.js": {
+      "file": "install.740bcd036cb3facf.js",
+      "sha256": "740bcd036cb3facf00d98d9008546aa956e5704acd3d2dc8dae0f4cb00314d98",
+      "bytes": 719
+    },
+    "site.js": {
+      "file": "site.6a57eb9fba96a743.js",
+      "sha256": "6a57eb9fba96a743266b916da97f7a4af6a25d2d68a2105bda00c3fbc6f9fabe",
+      "bytes": 3200
+    },
+    "sandbox.js": {
+      "file": "sandbox.9f33ef57e4b43c2a.js",
+      "sha256": "9f33ef57e4b43c2a261fde7480ab7d7751fa96db1bd9402b3b0c18a66ec0cf16",
+      "bytes": 13463
+    }
+  },
+  "previous": null
+}

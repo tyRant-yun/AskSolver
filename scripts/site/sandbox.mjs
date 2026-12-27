@@ -1,6 +1,7 @@
 import { metadata, brand, locale, edition, download } from "./shell.mjs";
 import { withdrawn, release, base } from "./content.mjs";
 import { brandAsset } from "./brand.mjs";
+import { browserAsset } from "./browser-assets.mjs";
 
 export function sandbox(en) {
   const t = (zh, us) => en ? us : zh;
@@ -14,8 +15,8 @@ export function sandbox(en) {
   return `<!doctype html>
 <html lang="${t("zh-Hans","en")}"><head>
 ${metadata(en, "sandbox/", title, desc)}
-<link rel="icon" href="${root}media/${brandAsset}"><link rel="stylesheet" href="${root}strategy.css">
-<script type="application/ld+json">${JSON.stringify(crumb)}</script><script type="module" src="${root}sandbox.js"></script></head>
+<link rel="icon" href="${root}media/${brandAsset}"><link rel="stylesheet" href="${root}${browserAsset("strategy.css")}">
+<script type="application/ld+json">${JSON.stringify(crumb)}</script><script type="module" src="${root}${browserAsset("sandbox.js")}"></script></head>
 <body class="reader"><a class="skip" href="#study">${t("跳到牌局","Skip to study")}</a>
 <header class="as-header"><div class="wrap head-row">${brand(root+"media/","../")}${locale(en,en?"../../sandbox/":"../en/sandbox/")}</div></header>
 <main class="wrap" id="study"><p class="kicker">${edition(t)} · ${t("固定解沙盒","Fixed solution sandbox")}</p>

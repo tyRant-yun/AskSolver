@@ -1,5 +1,6 @@
 import { checkSamples, sampleFiles } from "./site/check-samples.mjs";
 import { shareAsset } from "./site/brand.mjs";
+import { browserAsset, browserFiles } from "./site/browser-assets.mjs";
 // Run from the repository root. Local checks do not imply that Pages or the EXE are live.
 import { benchmarkLinks } from "./site/performance.mjs";
 import { slugs } from "./site/guides.mjs";
@@ -127,6 +128,7 @@ const allowed = new Set([
   ...sampleFiles.map(f=>"samples/"+f),
   "site.js",
   "install.js",
+  ...browserFiles(),
   "robots.txt",
   "sitemap.xml",
   "windows-installation.md",
@@ -265,7 +267,7 @@ for (const language of ["", "en/"]) {
   for (const slug of studySlugs) assert(page.includes('href="' + slug + '"'), path + " missing content entry " + slug);
   if (!withdrawn) {
     for (const html of [page, read(language + "windows/index.html")]) {
-      for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
+      for (const link of [agentGuide, dir + skillFile, browserAsset("install.js")]) assert(html.includes(link));
       const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
       assert(publicGuide.includes("> " + prompt));
       assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes(agentGuide), "README must lead to the same tagged install instructions");
