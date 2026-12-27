@@ -267,7 +267,7 @@ for (const language of ["", "en/"]) {
       for (const link of [agentGuide, dir + skillFile, "install.js"]) assert(html.includes(link));
       const prompt = html.match(/<code id="install-prompt">([^<]+)<\/code>/)[1];
       assert(publicGuide.includes("> " + prompt));
-      assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes("> " + prompt));
+      assert(readFileSync(language ? "README.en.md" : "README.md", "utf8").includes(agentGuide), "README must lead to the same tagged install instructions");
     }
     if (release.manualInstall) {
       for (const html of [page, read(language + "windows/index.html")]) {

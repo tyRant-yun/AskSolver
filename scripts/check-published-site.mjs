@@ -1,4 +1,5 @@
 // Run after the public assets and Pages deployment are live, never on a candidate PR.
+import { baseZip, deltaNames, deltaManifest, prefix } from "./site/delta-proof.mjs";
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -7,7 +8,7 @@ import { resolve } from "node:path";
 import { base, release, repo } from "./site/content.mjs";
 
 const api = "https://api.github.com/repos/tyRant-yun/AskSolver/";
-const git = (...args) => execFileSync("git", args, { maxBuffer: 16 << 20 });
+const git = (...args) => execFileSync("git", args, { maxBuffer: 64 << 20 });
 const sha256 = (data) => createHash("sha256").update(data).digest("hex");
 
 async function get(url, redirect = "error") {
@@ -38,6 +39,13 @@ export function verifyAssets(latest, expected) {
   }
   const assets = new Map(latest.assets.map((a) => [a.name, a]));
   assert.equal(assets.size, latest.assets.length, "Duplicate attachment");
+  if(expected.delta) {
+    assert(!legacy); const d=expected.delta, names=deltaNames(d); required.push(...names);
+    assert.equal(assets.get(prefix+".zip")?.digest,"sha256:"+d.target,"Delta target mismatch");
+    assert.equal(assets.get(names[0])?.digest,"sha256:"+d.hash,"Delta patch mismatch");
+    assert.equal(assets.get(names[0])?.size,d.bytes);
+    assert.equal(assets.get(names[1])?.digest,"sha256:"+d.ticketHash,"Delta ticket mismatch");
+  }
   for (const name of required) assert(assets.has(name), "Missing " + name);
   if (!legacy) assert.equal(assets.size, required.length, "Unexpected DesktopV1 attachment");
   const root = repo + "/releases/download/" + expected.tag + "/";
@@ -55,11 +63,19 @@ export function verifyAssets(latest, expected) {
   return assets;
 }
 
-export function verifyMetadata(latest, expected, checksums) {
+export function verifyMetadata(latest, expected, checksums, deltaChecksums) {
   const assets = verifyAssets(latest, expected);
   assert.equal(assets.get("SHA256.txt").digest, "sha256:" + sha256(checksums));
   assert.equal(assets.get("SHA256.txt").size, checksums.length);
   assets.delete("SHA256.txt");
+  if(expected.delta){
+    const [patch,ticket,list]=deltaNames(expected.delta);
+    assert(Buffer.isBuffer(deltaChecksums),"Missing separate delta checksum list");
+    assert.equal(assets.get(list).digest,"sha256:"+sha256(deltaChecksums));assert.equal(assets.get(list).size,deltaChecksums.length);
+    const refs=[patch,ticket].map(n=>assets.get(n).digest.slice(7)+"  "+n+"\n").join("");
+    assert(deltaChecksums.equals(Buffer.from(refs)),"Delta manifest must bind the patch and its matching ticket only");
+    for(const name of [patch,ticket,list]) assets.delete(name);
+  }else assert.equal(deltaChecksums,undefined,"Unexpected delta manifest");
   const lines = checksums.toString("utf8").replace(/\r?\n$/, "").split(/\r?\n/);
   assert.deepEqual(lines.sort(), [...assets.values()].map(a => a.digest.slice(7) + "  " + a.name).sort(),
     "Missing, duplicate or stale checksum");
@@ -73,7 +89,13 @@ async function check() {
   ]);
   assert.equal(latest.tag_name, release.tag, "Sync the website and bilingual README to the latest release");
   const sums = await get(repo + "/releases/download/" + release.tag + "/SHA256.txt", "follow");
-  verifyMetadata(latest, release, sums);
+  let deltaSums;
+  if(release.delta){
+    const prev=await json("releases/tags/"+release.delta.baseTag);
+    assert.equal(baseZip(prev,release.delta.baseTag,repo),release.delta.base,"Different public source ZIP");
+    deltaSums=await get(repo+"/releases/download/"+release.tag+"/"+deltaManifest,"follow");
+  }
+  verifyMetadata(latest, release, sums,deltaSums);
   for (const name of ["site", "README.md", "README.en.md", "INSTALL-AGENT.md"]) {
     const oid = git("rev-parse", "HEAD:" + name).toString().trim();
     assert.equal(main.tree.find((item) => item.path === name)?.sha, oid, name + " must match main");

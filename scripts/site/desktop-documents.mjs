@@ -100,7 +100,14 @@ export function advanceDocuments(old,r,read) {
   }
   for (const path of paths) {
     const src=read(path);
-    const next=src.split("\n").map(advance).join("\n");
+    let next=src.split("\n").map(advance).join("\n");
+    if(path==="docs/site-release.md") {
+      next=next.replace(/^可选增量包：.*\n?/gm,"");
+      if(r.delta) {
+        const name="AskSolver-desktop-win-x64.from-"+r.delta.base+".delta";
+        next=replaceOnce(next,/^### v0\.3\.9 已撤回$/gm,`可选增量包：${r.delta.baseTag} 的匹配 ZIP → ${r.tag}，[差分包](${nextDir+name})、[对应票据](${nextDir+name}.ticket)、[独立校验清单](${nextDir}SHA256.delta.txt)。其余用户使用完整包。\n\n### v0.3.9 已撤回`);
+      }
+    }
     if(path.startsWith("README") || path==="site/windows-installation.md") {
       for (const target of [nextDir+r.file,nextDir+r.skill,nextDir+"SHA256.txt",repo+"/blob/"+r.tag+"/INSTALL-AGENT.md"])
         assert(next.includes(target),path+" missing current distribution link "+target);

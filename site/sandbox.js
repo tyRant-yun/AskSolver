@@ -28,7 +28,7 @@ async function read(name) {
 }
 const headings = (items) => items.map(x => `<th scope="col">${x}</th>`).join("");
 const cells = (items) => items.map(x => `<td>${x}</td>`).join("");
-const table = (headers, rows) => `<div class="table-scroll" tabindex="0" role="region" aria-label="${headers.join(" · ")}"><table><thead><tr>${headings(headers)}</tr></thead><tbody>${rows.map(([name,...rest])=>`<tr><th scope="row">${name}</th>${cells(rest)}</tr>`).join("")}</tbody></table></div>`;
+const table = (headers, rows) => `<p class="swipe-hint" hidden>${t("左右滑动查看全部列；键盘可聚焦表格后按方向键。","Swipe sideways for all columns, or focus the table and use the arrow keys.")} ↔</p><div class="table-scroll" tabindex="0" role="region" aria-label="${headers.join(" · ")}"><table><thead><tr>${headings(headers)}</tr></thead><tbody>${rows.map(([name,...rest])=>`<tr><th scope="row">${name}</th>${cells(rest)}</tr>`).join("")}</tbody></table></div>`;
 const note = (zh, en) => `<p class="note">${t(zh,en)}</p>`;
 const action = a => label(a,t);
 const seat = n => id === "bb77" ? ["BB","BTN"][n] : ["OOP","IP"][n];
@@ -165,3 +165,8 @@ async function openStudy() {
   document.querySelector("#paired")?.addEventListener("toggle",e=>{if(e.currentTarget.open&&!document.querySelector("#pair").textContent) showPair();});
 }
 openStudy().then(()=>{status.textContent=t("已读取样本目录","Sample catalog loaded");},()=>{result.innerHTML=retry();status.textContent="";}).finally(()=>result.setAttribute("aria-busy","false"));
+
+const fitTables=()=>document.querySelectorAll(".table-scroll").forEach(el=>{const hint=el.previousElementSibling;if(hint?.matches(".swipe-hint"))hint.hidden=el.scrollWidth<=el.clientWidth+2;});
+new MutationObserver(fitTables).observe(result,{childList:true,subtree:true});
+window.addEventListener("resize",fitTables);
+document.addEventListener("toggle",fitTables,true);

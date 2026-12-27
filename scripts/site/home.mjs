@@ -192,7 +192,7 @@ ${locale(en, en ? "../" : "en/")}<button aria-expanded="false" aria-label="${t("
 <section class="wrap hero" id="overview">
 <div class="hero-copy">
 <p class="kicker"><i></i>${t("免费 · 开源 · 本地运行", "Free · Open source · Local")}</p>
-<h1>${t("从一手牌，<br>看懂整个<span>范围</span>。", "One hand.<br>See the <span>range.</span>")}</h1>
+<h1>${t("从一手牌，<br><span class='hero-clause'>看懂整个<span>范围</span>。</span>", "One hand.<br>See the <span>range.</span>")}</h1>
 <p class="lead">${t("AskSolver 是开源的德州扑克翻后求解器，在本机计算策略，逐个组合比较下注频率和期望值。", "AskSolver is an open-source postflop poker solver. Run a study locally and compare bet frequencies and expected values for every combo.")}</p>
 <div class="hero-actions">
 ${withdrawn ? `<a class="home-primary" href="windows/">${withdrawal(t).status}</a>` : `<a class="home-primary" href="${download}">${iconWin} ${t("下载桌面版", "Download desktop")}</a>`}

@@ -2,7 +2,9 @@
 // This command has no network, signing, publishing or deployment mode.
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { deltaManifest,deltaNames,loadDelta } from "./delta-proof.mjs";
+import { identity } from "../../desktop/go/launcher/identity.mjs";
+import { existsSync,readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { verifyMetadata } from "../check-published-site.mjs";
@@ -31,18 +33,21 @@ export function desktopRelease(input, now = Date.now(), expectedIdentity = {vers
   // The signed updater identity and Windows Authenticode are separate checks.
   assert.equal(verified.channel, "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1");
   assert.equal(verified.serial, serial);
+  identity(serial,tag,tagCommit.sha);
   assert.equal(verified.tag, tag);
   assert.equal(verified.commit, tagCommit.sha);
   assert.match(verified.tree, /^[a-f0-9]{64}$/);
   assert.equal(verified.name, file);
   assert.equal(publisher.sha256, verified.sha256);
   assert.equal(publisher.status, "NotSigned", "Review changed publisher status and the tagged guide together");
-  const expected = { tag, file, skill, bytes: verified.bytes, sha256: verified.sha256 };
-  verifyMetadata(latest, expected, sums);
+  const expected = { tag, file, skill, bytes: verified.bytes, sha256: verified.sha256, ...(input.delta ? {delta:input.delta}: {}) };
+  verifyMetadata(latest, expected, sums,input.deltaSums);
   const assets = latest.assets.map(({ name, size, digest }) => ({ name, size, digest })).sort(byName);
   for (const receipt of [assembled, downloaded]) {
     assert.equal(receipt.offline, true, "Expected check-set output");
-    assert.deepEqual([...receipt.assets].sort(byName), assets, "All six public files must match the assembly");
+    const assembledOriginalSix=receipt===assembled && input.delta && receipt.assets.length===6;
+    const toMatch=assembledOriginalSix ? assets.filter(a=>!deltaNames(input.delta).includes(a.name)) : assets;
+    assert.deepEqual([...receipt.assets].sort(byName), toMatch, "Public files must match the verified assembly and independent anonymous download");
   }
   assert.equal(verified.zipBytes, assets.find((a) => a.name === "AskSolver-desktop-win-x64.zip").size);
   const guide = repo + "/blob/" + tag + "/INSTALL-AGENT.md";
@@ -78,14 +83,20 @@ async function prepare() {
   const prior = current.tag.slice(1).split(".").map(Number), next = version.split(".").map(Number);
   const changed = next.findIndex((v,i)=>v!==prior[i]);
   assert(changed>=0 && next[changed]>prior[changed], "Refuse to downgrade or republish the current version");
-  if (!withdrawn) assert(BigInt(serial)>BigInt(current.serial ?? (current.tag==="v0.4.0" ? "1" : (()=>{throw Error("Missing previous serial")})())), "Production sequence must advance");
+  if (!withdrawn) {
+    const previousSerial=current.serial ?? (current.tag==="v0.4.0" ? "1" : null);
+    assert(previousSerial && BigInt(serial)>BigInt(previousSerial), "Production sequence must advance from a known release serial");
+  }
   const read = (name) => JSON.parse(text(join(folder, name + ".json")));
+  const publishedDir=join(folder,"public");
+  const delta=existsSync(join(publishedDir,deltaManifest))?loadDelta(folder,publishedDir,current.tag,repo):undefined;
   const facts = {
+    delta,deltaSums:delta?readFileSync(join(publishedDir,deltaManifest)):undefined,
     latest: read("latest"), tagCommit: read("tag-commit"), verified: read("verified"),
     assembled: read("attachments"), publisher: read("publisher"), notice: read("notice"),
     tagGuide: text(join(folder, "INSTALL-AGENT.md")),
     sums: readFileSync(join(folder, "public", "SHA256.txt")),
-    downloaded: JSON.parse(node("desktop/go/candidate/check-set.mjs", join(folder, "public"))),
+    downloaded: JSON.parse(node("desktop/go/candidate/check-set.mjs", join(folder, "public"),...(delta?[folder]:[]))),
     localNotice: JSON.parse(node("--import", "tsx", "scripts/verify-notices.ts", "--local")),
   };
   const release = {...desktopRelease(facts, Date.now(), {version,serial}), serial};
