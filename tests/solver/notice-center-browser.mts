@@ -13,6 +13,8 @@ const output = process.argv[2] && resolve(process.argv[2]);
 if (!output) throw Error("Provide fresh screenshot directory");
 await mkdir(output);
 const directory = await mkdtemp(join(tmpdir(), "asksolver-notice-browser-"));
+const startupOnly = process.argv.includes("--startup-only");
+let directory05: string | undefined;
 const key = generateKeyPairSync("rsa", { modulusLength: 3072 });
 const publicKey = key.publicKey
   .export({ type: "spki", format: "pem" })
@@ -74,6 +76,21 @@ let feed: NoticeFeed = {
     lifetimeIds: ["fixture-issue"],
   },
 };
+if (startupOnly) {
+  // An old advisory remains eligible on 0.4, but no longer on 0.5.
+  feed.notices[0].minVersion="0.4.0";
+  feed.notices[0].maxVersion="0.4.0";
+  const prior = createHash("sha256").update(JSON.stringify(feed)).digest("hex");
+  feed = {...feed, generation:3, issuedAt:stamp(now),
+    notices:[...feed.notices,{...feed.notices[0], id:"fixture-new-release",
+      minVersion:"0.4.0", maxVersion:"0.5.0", category:"product", severity:"info",
+      publishedAt:stamp(now), text:{
+        en:{title:"Fixture: 0.5 available", summary:"Current release"},
+        "zh-CN":{title:"验收样例：0.5 已发布",summary:"当前版本"},
+      }}],
+    publication:{...feed.publication!, previousDigest:prior, lifetimeIds:["fixture-issue","fixture-new-release"]},
+  };
+}
 function wire() {
   const bytes = Buffer.from(JSON.stringify(feed));
   return JSON.stringify({
@@ -96,16 +113,16 @@ const fixture = createServer((req, res) => {
 await new Promise<void>((resolve) => fixture.listen(0, "127.0.0.1", resolve));
 const endpoint =
   "http://127.0.0.1:" + (fixture.address() as { port: number }).port + "/feed";
-const startNoticeRuntime = () =>
+const startNoticeRuntime = (version=startupOnly ? '0.4.0' : '0.3.6', workspace=directory) =>
   startRuntime({
     port: 0,
     serve: true,
     frontendDirectory: resolve("dist"),
-    directory,
+    directory: workspace,
     workspaceId: "notice-browser-fixture",
     desktopUiCulture: "zh-CN",
     noticeOptions: {
-      version: "0.3.6",
+      version,
       channel: "stable",
       platform: "win32",
       keys: { fixture: publicKey },
@@ -142,7 +159,13 @@ try {
   browser = await chromium.launch({ headless: true, executablePath: exe });
   // Exercise the renderer as a desktop: actual signed notice runtime, controlled
   // host identity/status responses (never an actual updater or user directory).
-  for (const mode of ["available", "current", "skipped", "snoozed"] as const) {
+  if (startupOnly) for (const mode of ["available", "skipped", "current", "snoozed"] as const) {
+    if(mode==="current") {
+      await runtime.close(); directory05=await mkdtemp(join(tmpdir(),"asksolver-startup-05-"));
+      runtime=startNoticeRuntime("0.5.0",directory05);
+      if(!runtime.server.listening) await new Promise<void>(resolve=>runtime.server.once("listening",resolve));
+      base="http://127.0.0.1:"+(runtime.server.address() as {port:number}).port;
+    }
     const startup = await browser.newPage({ viewport: { width: 1366, height: 768 } });
     await startup.route(base + "/", async route => {
       const response = await route.fetch();
@@ -150,14 +173,14 @@ try {
     });
     await startup.route("**/host.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
     await startup.route("**/assets/desktop-v1.json", route => route.fulfill({ json: {
-      channel:"asksolver/tyRant-yun/AskSolver/win-x64/desktop/1", tag:"v0.3.6", serial:"1", pin:"fixture",
+      channel:"asksolver/tyRant-yun/AskSolver/win-x64/desktop/1", tag:["current","snoozed"].includes(mode)?"v0.5.0":"v0.4.0", serial:["current","snoozed"].includes(mode)?"2":"1", pin:"fixture",
     }}));
     let operations = 0;
     await startup.route("**/_host/updates", route => {
       operations++;
       return route.fulfill({ json: {
         phase: mode === "current" ? "current" : "available", automatic:true, preview:false, previewReady:true, rollback:false,
-        ...(mode === "current" ? {} : { offer:"new-release", tag:"v0.5.1", bytes:100 }),
+        ...(mode === "current" ? {} : { offer:"new-release", tag:"v0.5.0", bytes:100 }),
         ...(mode === "skipped" ? { skipped: true } : {}),
         ...(mode === "snoozed" ? { later: Date.now()+3600_000 } : {}),
       }});
@@ -172,10 +195,18 @@ try {
       await dialog.waitFor({state:"detached"});
       await startup.locator(".as-notice-panel").waitFor({timeout:20000});
       await startup.screenshot({path:join(output,"startup-announcement.png")});
+      const titles=await startup.locator(".as-notice-panel .as-notice-item h4").allTextContents();
+      assert.deepEqual(titles.slice(0,2),["验收样例：0.5 已发布","验收样例：归档校验"]);
       await startup.locator(".as-notice-trigger").click();
       await startup.waitForTimeout(600);
       assert.equal(await startup.locator(".as-notice-panel").count(),0);
       assert.equal(await dialog.count(),0);
+    } else if(mode==="current") {
+      await startup.locator(".as-notice-panel").waitFor({timeout:20000});
+      assert.equal(await startup.getByText("验收样例：0.5 已发布",{exact:true}).count(),1);
+      assert.equal(await startup.getByText("验收样例：归档校验",{exact:true}).count(),0);
+      assert.equal(await startup.locator("dialog.as-update-card").count(),0);
+      await startup.screenshot({path:join(output,"startup-current-05.png")});
     } else {
       await startup.locator(".as-notice-trigger").waitFor();
       await startup.waitForTimeout(2200);
@@ -183,6 +214,10 @@ try {
       assert.equal(await startup.locator("dialog.as-update-card").count(),0);
     }
     assert.ok(operations>0);
+    if(mode==="current") {
+      await startup.goto(base+"/play");
+      await startup.waitForURL("**/play");
+    }
     await startup.close();
   }
   if (process.argv.includes("--startup-only")) {
@@ -449,4 +484,5 @@ try {
   await runtime.close();
   await new Promise<void>((resolve) => fixture.close(() => resolve()));
   await rm(directory, { recursive: true, force: true });
+  if(directory05) await rm(directory05,{recursive:true,force:true});
 }
