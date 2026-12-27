@@ -15,7 +15,7 @@ export function desktopWorkspace(t, r = release) {
     "For a first installation, download the EXE. DesktopV1 v0.4.0 clients must use the full update for their first upgrade to v0.5.0. The v0.5.0 updater adds signed delta support. This release includes a verified delta from v0.4.0, but that does not mean the old client can apply it automatically. Older PolicyV1 versions do not upgrade to DesktopV1 automatically; keep your workspaces and studies. Data is not migrated automatically.",
   );
   if (r.delta) return t(
-    "首次安装请下载 EXE。提供以 "+r.delta.baseTag+" 为基线的签名差分包；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。",
+    "首次安装请下载 EXE。提供以 "+r.delta.baseTag+" 为基线的签名增量包（差分包）；请按发行说明及实际客户端能力选择更新方式。旧 PolicyV1 不会自动升级到 DesktopV1；保留工作区与研究文件，数据不会自动迁移。",
     "For a first installation, download the EXE. A signed delta from "+r.delta.baseTag+" is available; follow the release notes and the installed updater's capabilities. Older PolicyV1 versions do not upgrade to DesktopV1 automatically; keep your workspaces and studies. Data is not migrated automatically.",
   );
   return t(
