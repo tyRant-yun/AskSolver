@@ -160,7 +160,7 @@ func Show(cancel context.CancelFunc, install bool, initial int) *Window {
 		p.label = control("STATIC", stages[initial], 0x50000001, 183, cw-12, 28, 0, p.cover.body)
 		if install {
 			control("STATIC", `%LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe`, 0x50000001, 214, cw-12, 24, 0, p.cover.small)
-			p.check = control("BUTTON", "创建桌面快捷方式  /  Create desktop shortcut", 0x50010003, 246, 326, 25, 2, p.cover.body)
+			p.check = control("BUTTON", "创建桌面快捷方式  /  Create desktop shortcut", 0x50010003, 246, 360, 25, 2, p.cover.body)
 		}
 		if cancel != nil {
 			p.button = control("BUTTON", "取消  /  Cancel", 0x50010000, uintptr(rc.bottom)-56, 146, 33, 1, p.cover.body)
