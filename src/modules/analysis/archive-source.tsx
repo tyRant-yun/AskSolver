@@ -240,16 +240,19 @@ export function ArchiveSource({
             : view.kind === "river"
               ? studyText("riverHandoff")
               : studyText("storedThroughTurn");
+  const policy = study?.profile === "fixed-policy-lazy/1";
+  const fullTitle = (policy ? (locale === "en" ? "Policy-first · " : "策略优先 · ") : "") + title;
+  const rare = study && study.absoluteReach != null && study.absoluteReach > 0 && study.absoluteReach < rareStudyNodeReach;
+  const reach = study && !error && view?.kind !== "terminal";
+  const reachHint = study ? status + " · " + studyText("studyRootReachExact") + rawProbability(study.absoluteReach) : status;
   return (
     <section className="rl-source hu-compact-bar" aria-label={t("archiveSource")}>
       <div className="hu-compact-identity">
-        <b title={study?.profile==="fixed-policy-lazy/1"?(locale==="en"?"Policy-first · ":"策略优先 · ")+title:title} data-policy-archive={study?.profile==="fixed-policy-lazy/1"||undefined}>{study?.profile==="fixed-policy-lazy/1"?(locale==="en"?"Policy-first · ":"策略优先 · "):""}{title}</b>
-        <span className="rl-source-status" data-rare-reach={study&&study.absoluteReach!=null&&study.absoluteReach>0&&study.absoluteReach<rareStudyNodeReach||undefined} title={study?status+" · "+studyText("studyRootReachExact")+" · "+rawProbability(study.absoluteReach):status}>
-          {study && !lock && study.mode === "fixed-policy" && !error
-            ? t("readReach") + frequency(study.absoluteReach)
-            : status}
+        <b className="rl-archive-scope" title={fullTitle} data-policy-archive={policy || undefined}>{title}</b>
+        <span className="rl-source-status" data-rare-reach={rare || undefined} title={reachHint}>
+          {reach ? (locale === "en" ? "Reach " : "到达 ") + frequency(study.absoluteReach) : status}
         </span>
-        {study && study.absoluteReach!=null && study.absoluteReach>0 && study.absoluteReach<rareStudyNodeReach && <small className="rl-reach-note" title={studyText("studyRootReachExact")+rawProbability(study.absoluteReach)}>{studyText("rareStudyNode")}</small>}
+        {rare && <small className="rl-reach-note" title={reachHint}>{studyText("rareStudyNode")}</small>}
         {archived && !error && quality?.state!=="met" && (
           <button type="button" className="rl-quality-badge" data-quality={quality?.state??"unknown"}
             aria-haspopup="dialog" onClick={()=>setOpen(true)}
@@ -273,6 +276,20 @@ export function ArchiveSource({
         )}
       </div>
       <div className="hu-compact-actions">
+        {study?.profile==="stored-values/1"&&study.valueStatus==="stored-deferred"&&(
+          metricLoading?<span role="status" data-stored-values="loading">{locale==="en"?"Reading archived EV / EQ…":"正在读取已归档 EV / EQ…"}</span>:
+          metricError?<button type="button" data-stored-values="error" title={metricError} onClick={requestValues}>{locale==="en"?"Retry archived values":"重读已归档价值"}</button>:null
+        )}
+        {policy&&currentPolicyMetrics&&requestValues&&requestPolicyEquity&&(
+          <CurrentPolicyValueStatus value={currentPolicyMetrics} retryEv={requestValues} retryEq={requestPolicyEquity}/>
+        )}
+        {rootEvaluation&&<RootPolicyValueStatus state={rootEvaluation}/>}
+        {equityLoading && <span role="status">{studyText("readingEquity")}</span>}
+        {equityError && (
+          <button type="button" title={equityError} onClick={retry}>
+            {t("retryEquity")}
+          </button>
+        )}
         <NodeAvailability issue={issue} />
         {!presenting && <ResearchLock managed={trial && !local} pending={issue === "loading"} readError={issue === "read-error"} view={archived} />}
         {openLibrary && (
@@ -289,20 +306,6 @@ export function ArchiveSource({
               {t("restart")}
             </button>
           </>
-        )}
-        {study?.profile==="stored-values/1"&&study.valueStatus==="stored-deferred"&&(
-          metricLoading?<span role="status" data-stored-values="loading">{locale==="en"?"Reading archived EV / EQ…":"正在读取已归档 EV / EQ…"}</span>:
-          metricError?<button type="button" data-stored-values="error" title={metricError} onClick={requestValues}>{locale==="en"?"Retry archived values":"重读已归档价值"}</button>:null
-        )}
-        {study?.profile==="fixed-policy-lazy/1"&&currentPolicyMetrics&&requestValues&&requestPolicyEquity&&(
-          <CurrentPolicyValueStatus value={currentPolicyMetrics} retryEv={requestValues} retryEq={requestPolicyEquity}/>
-        )}
-        {rootEvaluation&&<RootPolicyValueStatus state={rootEvaluation}/>}
-        {equityLoading && <span role="status">{studyText("readingEquity")}</span>}
-        {equityError && (
-          <button type="button" title={equityError} onClick={retry}>
-            {t("retryEquity")}
-          </button>
         )}
         {view && (
           <button
@@ -330,9 +333,11 @@ export function ArchiveSource({
         </a>}
       </div>
       {open && view && (
-        <Dialog title={title} onClose={() => setOpen(false)}>
+        <Dialog title={fullTitle} onClose={() => setOpen(false)}>
           <div className="rl-archive-info">
+            {archived && <p>{status}</p>}
             {archived && <ArchiveQualityNotice quality={quality}/>}
+            {rootEvaluation && <RootPolicyValueStatus state={rootEvaluation} inArchive />}
             {archived && (
               <StudyEvidence
                 view={archived}

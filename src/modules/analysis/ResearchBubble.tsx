@@ -313,6 +313,7 @@ export function ResearchBubble({
       aria-label={t("questions")}
       ref={root}
       data-open={open}
+      data-node-bound={!!focus}
       data-docked={open && pinned}
       data-narrow={open && narrow}
       data-coach-appearance={appearance}
