@@ -6,6 +6,7 @@ import {
   verifyInstallerTicket,
   type DesktopIdentity,
 } from "./desktop-ticket";
+import { mayShowStartupPrompt, startupPromptWindowMs } from "./startup-prompt";
 import "./desktop-updates.css";
 
 const eventName = "asksolver:desktop-update-help";
@@ -507,6 +508,8 @@ export function DesktopUpdates() {
   const [open, setOpen] = useState(false);
   const [dismissed, setDismissed] = useState("");
   const sequence = useRef(0);
+  const startupDeadline = useRef(Date.now() + startupPromptWindowMs);
+  const prompted = useRef(new Set<string>());
   const send = useCallback(async (action: Action, offer?: string) => {
     const id = ++sequence.current;
     if (action !== "status") setNote("");
@@ -567,6 +570,26 @@ export function DesktopUpdates() {
     );
     return () => window.clearTimeout(timer);
   }, [state, send]);
+  useEffect(() => {
+    if (!identity || state?.phase !== "available" || !state.offer ||
+      state.pending || state.skipped || state.later || !state.automatic ||
+      state.settingsIssue) return;
+    const offer = state.offer;
+    let timer: number | undefined;
+    const tick = () => {
+      if (open) prompted.current.add(offer);
+      if (prompted.current.has(offer) || Date.now() >= startupDeadline.current)
+        return;
+      if (mayShowStartupPrompt()) {
+        prompted.current.add(offer);
+        setOpen(true);
+        return;
+      }
+      timer = window.setTimeout(tick, 400);
+    };
+    tick();
+    return () => window.clearTimeout(timer);
+  }, [identity, state, open]);
   if (!identity) return null;
   const message =
     note === "exists"

@@ -46,7 +46,7 @@
   let mounted = false;
   const observer = new MutationObserver(connect);
   function connect() {
-    if (!mounted && location.pathname === "/play" && !document.querySelector(".product-header")) {
+    if (!mounted && !document.querySelector(".product-header")) {
       observer.observe(document, {childList:true, subtree:true});
       return;
     }

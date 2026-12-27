@@ -383,6 +383,13 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
   const prefsFile = join(directory, "notices.local.v2.json");
   const trustFile = join(directory, "notices.trust.v2.json");
   const cacheFile = join(directory, "notices.cache.v2.json");
+  // Separate, optional reminder receipt preserves old-version preference schema
+  // and is never a read marker or a remote trust proof.
+  const promptFile = join(directory, "notices.prompt.v1.json");
+  const promptSchema = stateSchema.shape.read.refine((s) => Object.keys(s).length <= 80);
+  const savedPrompt = readState(promptFile, (raw) => promptSchema.parse(raw));
+  let prompted = savedPrompt.kind === "ok" ? savedPrompt.value : {};
+  const promptBlocked = savedPrompt.kind === "invalid";
   const clock = options.clock ?? Date.now,
     jitter = options.jitter ?? Math.random;
   const configured =
@@ -569,6 +576,7 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
     const toDisplay = (n: NoticeFeed["notices"][number]) => ({
       ...n,
       read: (state.read[n.id] ?? 0) >= n.revision,
+      startupSeen: promptBlocked || (prompted[n.id] ?? 0) >= n.revision,
     });
     const remote =
       state.enabled && configured && isFresh
@@ -738,6 +746,18 @@ export function noticeCenter(directory: string, options: NoticeOptions) {
             delete read[Object.keys(read)[0]];
           persist({ ...state, read });
         }
+      } else if (command.op === "markPrompted" && !promptBlocked && state.enabled && configured && fresh(clock())) {
+        const next = {...prompted};
+        // Bind the record to authenticated, currently applicable active revisions.
+        for (const requested of command.notices) {
+          const n = accepted?.feed.notices.find(n => n.id === requested.id &&
+            n.revision === requested.revision && n.status === "active" && applicable(n, options) &&
+            Date.parse(n.publishedAt) <= clock() && Date.parse(n.expiresAt) > clock());
+          if (n) next[n.id] = n.revision;
+        }
+        while (Object.keys(next).length > 80) delete next[Object.keys(next)[0]];
+        writeState(promptFile, promptSchema.parse(next));
+        prompted = next;
       } else if (command.op === "markLocalRead") {
         if (
           jobs.some(

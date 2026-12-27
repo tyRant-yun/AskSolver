@@ -140,6 +140,54 @@ const exe = process.env.ASKSOLVER_NOTICE_BROWSER ?? [
 let browser: Awaited<ReturnType<typeof chromium.launch>> | undefined;
 try {
   browser = await chromium.launch({ headless: true, executablePath: exe });
+  // Exercise the renderer as a desktop: actual signed notice runtime, controlled
+  // host identity/status responses (never an actual updater or user directory).
+  for (const mode of ["available", "current", "skipped", "snoozed"] as const) {
+    const startup = await browser.newPage({ viewport: { width: 1366, height: 768 } });
+    await startup.route(base + "/", async route => {
+      const response = await route.fetch();
+      await route.fulfill({ response, body: (await response.text()).replace("<head>", '<head><script src="/host.js"></script>') });
+    });
+    await startup.route("**/host.js", route => route.fulfill({ contentType: "application/javascript", body: "" }));
+    await startup.route("**/assets/desktop-v1.json", route => route.fulfill({ json: {
+      channel:"asksolver/tyRant-yun/AskSolver/win-x64/desktop/1", tag:"v0.3.6", serial:"1", pin:"fixture",
+    }}));
+    let operations = 0;
+    await startup.route("**/_host/updates", route => {
+      operations++;
+      return route.fulfill({ json: {
+        phase: mode === "current" ? "current" : "available", automatic:true, preview:false, previewReady:true, rollback:false,
+        ...(mode === "current" ? {} : { offer:"new-release", tag:"v0.5.1", bytes:100 }),
+        ...(mode === "skipped" ? { skipped: true } : {}),
+        ...(mode === "snoozed" ? { later: Date.now()+3600_000 } : {}),
+      }});
+    });
+    await startup.goto(base + "/");
+    await startup.waitForURL("**/solver/real");
+    if(mode === "available") {
+      const dialog = startup.locator("dialog.as-update-card[open]");
+      await dialog.waitFor();
+      await startup.screenshot({path:join(output,"startup-update.png")});
+      await startup.keyboard.press("Escape");
+      await dialog.waitFor({state:"detached"});
+      await startup.locator(".as-notice-panel").waitFor({timeout:20000});
+      await startup.screenshot({path:join(output,"startup-announcement.png")});
+      await startup.locator(".as-notice-trigger").click();
+      await startup.waitForTimeout(600);
+      assert.equal(await startup.locator(".as-notice-panel").count(),0);
+      assert.equal(await dialog.count(),0);
+    } else {
+      await startup.locator(".as-notice-trigger").waitFor();
+      await startup.waitForTimeout(2200);
+      assert.equal(await startup.locator(".as-notice-panel").count(),0);
+      assert.equal(await startup.locator("dialog.as-update-card").count(),0);
+    }
+    assert.ok(operations>0);
+    await startup.close();
+  }
+  if (process.argv.includes("--startup-only")) {
+    console.log("PASS: startup update/current/skipped/snoozed and notice once");
+  } else {
   const page = await browser.newPage({
     viewport: { width: 1366, height: 768 },
   });
@@ -395,6 +443,7 @@ try {
         "real ProductShell served by isolated startRuntime; no native host or GPU solve",
     }),
   );
+  }
 } finally {
   await browser?.close();
   await runtime.close();

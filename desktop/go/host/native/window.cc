@@ -376,7 +376,7 @@ int RunWindow(HINSTANCE instance, const std::string& origin, const std::string& 
   CefWindowInfo info;
   info.SetAsChild(hwnd, CefRect(0, 0, r.right, r.bottom));
   info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
-  if (!CefBrowserHost::CreateBrowserSync(info, view, origin + "/play#" + ticket,
+  if (!CefBrowserHost::CreateBrowserSync(info, view, origin + "/solver/real#" + ticket,
                                           CefBrowserSettings(), nullptr, nullptr)) {
     DestroyWindow(hwnd);
     return 13;

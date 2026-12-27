@@ -43,6 +43,10 @@ test("actual desktop HTTP route persists signed notice reads across service rest
   assert.equal((await app.command({op:"get"},"bad-token")).status,403);
   assert.equal((await app.get()).configured,true);
   const before=await wait(x=>x.remote.length===1);assert.equal(before.remote[0].read,false);assert.equal(pulls,1);
+  const prompted=await app.get({op:"markPrompted",notices:[{id:"route-fixture",revision:1},{id:"bogus",revision:1}]});assert.equal(prompted.remote[0].startupSeen,true);assert.equal(prompted.remote[0].read,false);
+  const receipts=JSON.parse(await readFile(join(directory,"notices.prompt.v1.json"),"utf8"));assert.deepEqual(receipts,{"route-fixture":1});
+  await app.rt.close();app=await start();
+  const seen=await wait(x=>x.status==="fresh"&&x.remote.length===1);assert.equal(seen.remote[0].startupSeen,true);assert.equal(seen.remote[0].read,false);
   const marked=await app.get({op:"markRead",id:"route-fixture",revision:1});assert.equal(marked.remote[0].read,true);
   const persisted=JSON.parse(await readFile(join(directory,"notices.local.v2.json"),"utf8"));assert.equal(persisted.read["route-fixture"],1);
   const oldBase=app.base;await app.rt.close();app=await start();assert.notEqual(app.base,oldBase);

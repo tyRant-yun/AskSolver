@@ -29,7 +29,7 @@ const router = createBrowserRouter([
   {
     element: <ProductShell />,
     children: [
-      { path: "/", element: <Navigate to="/play" replace /> },
+      { path: "/", element: <Navigate to="/solver/real" replace /> },
       { path: "/solver/real/range-studio", element: <RangeStudio /> },
       { path: "/ranges", element: <LegacyRangeStudioRoute /> },
       { path: "/play", element: <PlayPage /> },

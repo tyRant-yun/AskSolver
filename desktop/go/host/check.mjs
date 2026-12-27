@@ -60,10 +60,10 @@ async function run(previous,visible){
   const base="http://"+host;
   const port=await until(async()=>{if(child.exitCode!==null)throw Error("window closed before inspection");try{return Number((await readFile(devtools,"utf8")).split("\n")[0])}catch{}});
   browser=await chromium.connectOverCDP("http://127.0.0.1:"+port);
-  const page=await until(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith(base+"/play")));
+  const page=await until(()=>browser.contexts().flatMap(c=>c.pages()).find(p=>p.url().startsWith(base+"/solver/real")));
   page.setDefaultTimeout(10000);
   await page.locator(".product-header").first().waitFor();
-  result.playMs=elapsed(start);result.version=browser.version();
+  result.startupMs=elapsed(start);result.version=browser.version();
   assert.equal(new URL(page.url()).hash,"");
   if(!previous){
    assert.equal((await fetch(base+"/api/analysis/session")).status,403);

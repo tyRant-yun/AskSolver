@@ -16,7 +16,7 @@ pwsh -NoProfile -File desktop/go/host/build.ps1 -Go $GoExe -Modules $Modules -Ou
 路径用绝对路径。第二行也可直接双击 Run.cmd。默认优先 Chrome，可附加 -browser=edge 或 -browser=chrome。缺少选定浏览器时会在打开数据目录之前提示，启动脚本保留错误信息。没有 WebView2 依赖。用户策略禁止浏览器启动时本版没有离线 Chromium 后备。
 
 - 构建使用工作树的源码，Vite 输入采用当前 Git 跟踪的 UI 文件，在 build/ 下的独立镜像复用现有依赖。新增 UI 文件需先纳入 Git。缓存和生成物留在忽略目录。dist/build.json 保留真实的源码身份与 dirty 状态。
-- 默认打开 /play，可转到 /solver/real。Node 是 dev-workspace 内唯一业务写者，Go 持有排它标记锁，同时打开第二个实例会提示返回现有窗口。关闭后再次运行同一目录的程序即可读回研究。独立临时 profile 只服务当前浏览器，端口和页面偏好跨次可能变化。
+- 默认打开 /solver/real，可转到 /play。Node 是 dev-workspace 内唯一业务写者，Go 持有排它标记锁，同时打开第二个实例会提示返回现有窗口。关闭后再次运行同一目录的程序即可读回研究。独立临时 profile 只服务当前浏览器，端口和页面偏好跨次可能变化。
 - 仅开放应用内研究。未启用外部 MCP、公告、付费模型或更新分发。Node 的 fetch 在此入口拒绝外部调用。不能将这一限制当作操作系统网络沙箱。这个目录未整理发行许可、签名与安装材料，不能分发。
 
 ## 用已有 CPU 策略档做一次研究
