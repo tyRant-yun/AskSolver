@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { practiceExperimentUrl } from "../../play/practice-links";
 import type { ExperimentPlan } from "../../../../contracts/research-opponent";
 import type { OpponentResult } from "../../../../contracts/research-opponent-report";
 import { Board } from "../../../shared/ui";
@@ -120,6 +122,11 @@ export function OpponentResults({r,revise}:Props) {
   const [pick,choose]=useState<Key>("scenario");
   const {variants:v,risk,hero,plan}=r, x=v[index], c=risk.certificate;
   const refine=refineSweep(r);
+  const navigate=useNavigate();
+  const inspect=plan.rule.inspect;
+  const practice=r.mode==="response"&&!r.referenceRoot.length&&r.selection.nodes===1&&
+    r.inspection?.offset===0&&r.inspection.rows.length===r.inspection.total&&
+    r.selection.scenarios[index].affected>0&&!r.selection.scenarios[index].unreachableRows;
   const draw=pick==="scenario"?current(r,index):risk[pick];
   const known=r.mode==="response"||r.baseline.targetMet&&v.every(y=>y.targetMet);
   return <div className="ol-results">
@@ -137,6 +144,13 @@ export function OpponentResults({r,revise}:Props) {
         <input type="range" min="0" max={v.length-1} value={index} disabled={v.length===1}
           onChange={e=>select(e.target.valueAsNumber)} />
       </label>
+      {practice&&(index===inspect.index
+        ? <button type="button" onClick={()=>navigate(practiceExperimentUrl(r.referenceStudyId,r.jobId,r.evidenceSha256))}>
+            {tr("练习本情景","Practice scenario")}
+          </button>
+        : <button type="button" onClick={()=>revise({...plan, rule:{...plan.rule,inspect:{...inspect,index}}})}>
+            {tr("改为检查此强度后再练","Inspect this strength to practice")}
+          </button>)}
       {refine&&<button type="button" onClick={()=>revise(refine)}>
         {tr("加密变化区间","Refine intervals")} ＋{refine.rule.scenarios.length-v.length}
       </button>}

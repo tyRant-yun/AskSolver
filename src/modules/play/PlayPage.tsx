@@ -4,13 +4,20 @@ import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import { Board } from "../../shared/ui";
 import { takePractice, type PracticeRangeInput } from "../analysis/studio-practice-transfer";
-import { PracticeSetup, opponentLabel } from "./PracticeSetup";
-import { PracticePause, StudySizes } from "./PracticePolicyControls";
+import { practiceEntry } from "./practice-links";
+import { HistoryReview } from "./HistoryReview";
+import type { HistorySeed } from "./history-record";
+import { DailyPractice } from "./DailyPractice";
+import { drillQuestionSchema, type DrillQuestion } from "./practice-drills";
+import type { PracticeTuning } from "./practice";
+import { PracticeSetup } from "./PracticeSetup";
+import { opponentLabel } from "./PracticeOpponent";
+import { CancelPracticeAction, PracticePause, StudySizes } from "./PracticePolicyControls";
 import { PracticeReviewDialog } from "./PracticeReview";
 import type { Drill } from "./PracticeProgress";
 import { ReplayControls } from "./ReplayControls";
 import { handResult, handTime } from "./hand-history";
-import { gameCall } from "./client";
+import { gameCall, PracticeActionCancelled } from "./client";
 import { downloadHandBackup, handImportLimit } from "./hand-backup";
 import { positions } from "./domain";
 import type {
@@ -99,6 +106,10 @@ function HuPlayTable({
   cue?: string;
 }) {
   const { locale } = useProductLocale();
+  const awarded = view?.complete && !replaying ? view.practice?.result?.awardedCbb : undefined;
+  const potLabel = awarded !== undefined
+    ? locale === "en" ? "Pot awarded" : "已分配底池"
+    : replaying ? practiceUi("行动前底池") : practiceUi("总底池");
   return (
     <section
       className={s.table}
@@ -108,16 +119,16 @@ function HuPlayTable({
       <div className={s.felt} aria-hidden="true" />
       <div className={s.community}>
         <span className={s.potCaption}>
-          {replaying ? practiceUi("行动前底池") : practiceUi("总底池")}
+          {potLabel}
         </span>
         <strong
           aria-label={
             view
-              ? practiceUi("总底池") + " " + amount(view.pot)
+              ? potLabel + " " + amount(awarded ?? view.pot)
               : practiceUi("总底池待开局")
           }
         >
-          {view ? amount(view.pot) : "—"}
+          {view ? amount(awarded ?? view.pot) : "—"}
         </strong>
         <div className={s.board} aria-label={practiceUi("公共牌")}>
           <Board cards={view?.board ?? []} />
@@ -184,7 +195,9 @@ function HuPlayTable({
                 {user
                   ? practiceUi("你")
                   : view?.practice
-                    ? opponentLabel(view.practice.opponent, locale === "en")
+                    ? view.practice.experiment && view.practice.opponent === "policy"
+                      ? (locale === "en" ? "Experiment" : "偏差对手")
+                      : opponentLabel(view.practice.opponent, locale === "en")
                     : practiceUi("练习对手")}
                 <b>{view && seat !== undefined ? position(view, seat) : "—"}</b>
               </span>
@@ -213,6 +226,12 @@ function HuPlayTable({
   );
 }
 
+type SetupEntry =
+  | { kind: "manual" }
+  | { kind: "range"; input: PracticeRangeInput }
+  | { kind: "history"; value: { seed: HistorySeed; combo: string } }
+  | { kind: "teaching"; value: Extract<PracticeTuning, { kind: "teacher" }> };
+
 export function PlayPage() {
   const { locale } = useProductLocale();
   const helpRef = useRef<HTMLDialogElement>(null);
@@ -221,7 +240,19 @@ export function PlayPage() {
   const params = new URLSearchParams(location.search);
   const selected = params.get("hand");
   const rawDecision = params.get("decision");
-  const [setup, setSetup] = useState(false);
+  // A local dialog belongs to this navigation only. Never restore a consumed
+  // ticket, previous history or training profile from another entry.
+  const [local, setLocal] = useState<{ key: string; entry: SetupEntry }>();
+  const setup = local?.key === location.key ? local.entry : undefined;
+  function openSetup(entry: SetupEntry) {
+    setLocal({ key: location.key, entry });
+  }
+  useEffect(() => {
+    setLocal((v) => v?.key === location.key ? v : undefined);
+  }, [location.key]);
+  const [daily, setDaily] = useState<{ initial?: DrillQuestion }>();
+  const [offline, setOffline] = useState(false);
+
   const [review, setReview] = useState<{ target?: Drill; route: string }>();
   const [confirmStop, setConfirmStop] = useState<string>();
   const [hand, setHand] = useState<HandView>();
@@ -242,6 +273,7 @@ export function PlayPage() {
   const [pending, setPending] = useState<{
     frame: PublicFrame;
     label: string;
+    requestId?: string;
   }>();
   const [needsSync, setNeedsSync] = useState(false);
   const activeStep = useRef<HTMLButtonElement>(null);
@@ -283,6 +315,14 @@ export function PlayPage() {
     setPending(undefined);
     setHand((old) => (old?.id === selected ? old : undefined));
     void (async () => {
+      const question = await gameCall("game_drill_get");
+      if (!alive) return;
+      if (question) {
+        setHand(undefined);
+        setHistory([]);
+        setDaily({ initial: drillQuestionSchema.parse(question) });
+        return;
+      }
       const list = await gameCall<HandSummary[]>("game_list");
       if (!alive) return;
       const recent = list.filter(isHu);
@@ -411,26 +451,44 @@ export function PlayPage() {
     }
   }
   const canOpen =
+    !offline &&
+    !daily &&
     !loading &&
     !busy &&
     !playback.playing &&
     !blockedLegacy &&
     (!hand || !unfinished(hand));
-  const ticket=location.state?.rangePractice;
-  const consumed=useRef<string | undefined>(undefined);
-  const [rangeInput,setRangeInput]=useState<PracticeRangeInput>();
-  useEffect(()=>{
-    if(loading || typeof ticket!=="string" || consumed.current===ticket)return;
-    consumed.current=ticket;
-    const start=takePractice(ticket);
-    if(start&&canOpen&&!error){
-      setRangeInput(start);
-      setSetup(true);
-    } else if(!error) setNotice(!canOpen?
-      (locale==="en"?"There is an unfinished hand. Return to Range Studio after finishing it.":"有未完成的牌局。完成后请从范围分析重新进入练习。"):
-      (locale==="en"?"The range selection expired. Reopen Range Studio.":"本次范围选择已失效，请从范围分析重新进入练习。"));
-  },[ticket,loading,canOpen,error,locale]);
+  const ticket = location.state?.rangePractice;
+  const consumed = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (loading || typeof ticket !== "string" || consumed.current === ticket) return;
+    consumed.current = ticket;
+    const input = takePractice(ticket);
+    // Only an explicit Range Studio jump to plain /play can use a ticket.
+    // Pinned study and review links validate their own identity.
+    if (location.search || error) return;
+    if (input && canOpen && !review && !setup) {
+      setLocal({ key: location.key, entry: { kind: "range", input } });
+    } else {
+      setNotice(!canOpen
+        ? (locale === "en"
+            ? "Finish the current hand or exercise before reopening Range Studio."
+            : "有未完成的牌局或练习。完成后请从范围分析重新进入练习。")
+        : (locale === "en"
+            ? "The range selection expired. Reopen Range Studio."
+            : "本次范围选择已失效，请从范围分析重新进入练习。"));
+    }
+  }, [ticket, loading, location.key, location.search, canOpen, error, locale, review, setup]);
+  const link = practiceEntry(params);
+  const linkedStudy = canOpen && !error && link?.kind === "study" ? link : undefined;
+  const linkedStep = canOpen && !error && link?.kind === "review" && hand?.practice &&
+    hand.complete && hand.id === link.handId && chosen === link.decision ? link : undefined;
+  const linkProblem = !loading && !error && (link?.kind === "invalid" ||
+    (link?.kind === "review" && canOpen && !linkedStep));
+  // A freshly dealt hand is rendered before game_get revalidates the route.
+  // Never let that response replace a player’s amount or a newer action.
   const canAct =
+    !loading &&
     !!hand &&
     unfinished(hand) &&
     !hand.solverPause &&
@@ -452,20 +510,34 @@ export function PlayPage() {
               ...(next.practice ? { practice: next.practice } : {}),
               decisions: next.decisions.length,
               marked: next.marks.length,
-              net: next.complete ? next.payoffs[next.hero] : null,
+              net: next.complete ? handNet(next) : null,
             }
           : row,
       ),
     );
   };
+  function handNet(h: HandView) {
+    return h.practice?.result?.netCbb[h.hero] ?? h.payoffs[h.hero];
+  }
   function openSpot(next: HandView) {
     setReview(undefined);
-    setRangeInput(undefined);
-    setSetup(false);
+    setLocal(undefined);
     setTimeline("actions");
     setRaise("");
     setHand(next);
+    if (next.id !== selected) setLoading(true);
     navigate(handUrl(next.id));
+  }
+  function dealNext(mode: "fresh" | "swap") {
+    if (!hand?.practice || !canOpen) return;
+    const route = activeRoute.current;
+    void run(async () => {
+      const next = await gameCall<HandView>("game_practice_repeat", {
+        handId: hand.id,
+        mode,
+      });
+      if (mounted.current && activeRoute.current === route) openSpot(next);
+    });
   }
   async function openHand() {
     if (!canOpen) return;
@@ -497,6 +569,7 @@ export function PlayPage() {
       if (mounted.current && activeRoute.current === prev) updateHand(next);
     });
     if (!mounted.current || activeRoute.current !== prev) return;
+    if (next.id !== selected) setLoading(true);
     navigate(handUrl(next.id));
   }
   async function act(action: LegalAction) {
@@ -507,6 +580,7 @@ export function PlayPage() {
     const current = () => mounted.current && activeRoute.current === route;
     let value: number | undefined;
     if (action.kind === "raise") {
+      if ((before.practice?.sizesCbb || before.practice?.riverChoicesCbb) && !raise.trim()) return;
       value = parseAmount(raise || String((action.min ?? 0) / 100));
       if (
         action.min === undefined ||
@@ -517,14 +591,20 @@ export function PlayPage() {
         throw Error(practiceUi("金额必须在当前合法的下注区间内。"));
     }
     const frame = optimisticAction(before, action, value);
+    const requestId = before.practice && before.practice.origin !== "study"
+      ? crypto.randomUUID()
+      : undefined;
+    setNotice("");
     setPending({
       frame,
+      requestId,
       label:
         actionName(action.kind) +
         (frame.amount ? " " + amount(frame.amount) : ""),
     });
     try {
       const next = await gameCall<HandView>("game_act", {
+        ...(requestId ? { requestId } : {}),
         handId: before.id,
         handRevision: before.revision,
         kind: action.kind,
@@ -552,6 +632,12 @@ export function PlayPage() {
         if (current()) {
           updateHand(confirmed);
           setNeedsSync(false);
+          if (cause instanceof PracticeActionCancelled && confirmed.revision === before.revision) {
+            setNotice(locale === "en"
+              ? "Action cancelled. Neither player’s chips have changed."
+              : "已取消本次提交，双方筹码没有变化。");
+            return;
+          }
         }
       } catch {
         // The committed action must never be submitted again based on a lost reply.
@@ -734,7 +820,7 @@ export function PlayPage() {
             type="button"
             aria-haspopup="dialog"
             disabled={!canOpen}
-            onClick={() => setSetup(true)}
+            onClick={() => openSetup({ kind: "manual" })}
           >
             {locale === "en" ? "Practice a spot" : "指定局面"}
           </button>
@@ -766,6 +852,12 @@ export function PlayPage() {
           error === "规则环境未安装，请运行 npm run rules:setup"
             ? "Practice rules are not installed. Run npm run rules:setup."
             : error}
+        </p>
+      )}
+      {linkProblem && (
+        <p role="alert" className={s.notice}>
+          {locale === "en" ? "Could not verify this practice link. Select the original study or hand again."
+            : "无法核对练习链接，请重新选择原研究或原手牌。"}
         </p>
       )}
       {notice && (
@@ -881,10 +973,12 @@ export function PlayPage() {
             {hand?.complete && chosen === undefined && !playback.playing && (
               <div className={s.finished}>
                 <strong>
-                  {practiceUi("本手结果")}{" "}
+                  {hand.practice?.result?.basis === "split"
+                    ? locale === "en" ? "Shared opening cost" : "按均摊起始底池"
+                    : practiceUi("本手结果")}{" "}
                   <span>
-                    {hand.payoffs[hand.hero] > 0 ? "+" : ""}
-                    {amount(hand.payoffs[hand.hero])}
+                    {handNet(hand) > 0 ? "+" : ""}
+                    {amount(handNet(hand))}
                   </span>
                 </strong>
                 {hand.practice && (
@@ -908,6 +1002,18 @@ export function PlayPage() {
                     {locale === "en" ? "Review hand" : "整手复盘"}
                   </button>
                 )}
+                {hand.practice && (
+                  <>
+                    <button disabled={!canOpen} onClick={() => dealNext("fresh")}>
+                      {locale === "en" ? "Next deal" : "同范围下一手"}
+                    </button>
+                    {!hand.practice.experiment && (
+                      <button disabled={!canOpen} onClick={() => dealNext("swap")}>
+                        {locale === "en" ? "Swap & deal" : "换边新局"}
+                      </button>
+                    )}
+                  </>
+                )}
                 {hand.events.length > 0 && chosen === undefined && (
                   <button
                     onClick={() => {
@@ -926,7 +1032,8 @@ export function PlayPage() {
             {hand?.practice?.pause && !hand.stopped && (
               <PracticePause
                 pause={hand.practice.pause}
-                disabled={busy || playback.playing}
+                canRestore={hand.practice.canRestore}
+                disabled={loading || busy || playback.playing}
                 resume={(operation) =>
                   void run(async () => {
                     const route = activeRoute.current;
@@ -1012,6 +1119,13 @@ export function PlayPage() {
                       <button onClick={() => playback.cancel()}>
                         {practiceUi("跳过动画")}
                       </button>
+                    ) : pending?.requestId ? (
+                      <CancelPracticeAction
+                        key={pending.requestId}
+                        handId={hand.id}
+                        requestId={pending.requestId}
+                        revision={hand.revision}
+                      />
                     ) : (
                       <button
                         disabled={!canAct || mark}
@@ -1049,9 +1163,10 @@ export function PlayPage() {
                       {practiceUi("同步当前手牌")}
                     </button>
                   )}
-                  {raiseAction && hand.practice?.sizesCbb && (
+                  {raiseAction && (hand.practice?.sizesCbb || hand.practice?.riverChoicesCbb) && (
                     <StudySizes
-                      sizes={hand.practice.sizesCbb}
+                      sizes={hand.practice.sizesCbb ?? hand.practice.riverChoicesCbb!}
+                      practice={!!hand.practice.riverChoicesCbb}
                       raise={raise}
                       disabled={!canAct}
                       choose={setRaise}
@@ -1086,12 +1201,17 @@ export function PlayPage() {
                             aria-label={practiceUi("下注或加注至 bb")}
                             inputMode="decimal"
                             value={raise}
-                            placeholder={String((raiseAction.min ?? 0) / 100)}
+                            placeholder={hand.practice?.sizesCbb || hand.practice?.riverChoicesCbb
+                              ? locale === "en" ? "Amount" : "输入金额"
+                              : String((raiseAction.min ?? 0) / 100)}
                             disabled={!canAct}
                             onChange={(e) => setRaise(e.target.value)}
                           />
                         </label>
-                        <button data-kind="raise" disabled={!canAct}>
+                        <button
+                          data-kind="raise"
+                          disabled={!canAct || (!!(hand.practice?.sizesCbb || hand.practice?.riverChoicesCbb) && !raise.trim())}
+                        >
                           {practiceUi("下注/加注")}
                         </button>
                         <button
@@ -1194,7 +1314,7 @@ export function PlayPage() {
                   <>
                     <button
                       type="button"
-                      disabled={busy || playback.playing || needsSync}
+                      disabled={loading || busy || playback.playing || needsSync}
                       onClick={() => {
                         if (confirmStop !== hand.id)
                           return setConfirmStop(hand.id);
@@ -1323,6 +1443,22 @@ export function PlayPage() {
       <footer className={s.support}>
         <button
           type="button"
+          disabled={!canOpen}
+          aria-haspopup="dialog"
+          onClick={() => setDaily({})}
+        >
+          {locale === "en" ? "Daily practice" : "今日训练"}
+        </button>
+        <button
+          type="button"
+          disabled={!canOpen}
+          aria-haspopup="dialog"
+          onClick={() => setOffline(true)}
+        >
+          {locale === "en" ? "Offline hand history" : "离桌牌谱"}
+        </button>
+        <button
+          type="button"
           aria-haspopup="dialog"
           onClick={() => helpRef.current?.showModal()}
         >
@@ -1375,14 +1511,60 @@ export function PlayPage() {
           {backupMessage && <p role="status">{backupMessage}</p>}
         </details>
       </footer>
-      {setup && (
-        <PracticeSetup initial={rangeInput} onClose={() => {setRangeInput(undefined);setSetup(false);}} onStart={openSpot} />
+      {offline && (
+        <HistoryReview
+          en={locale === "en"}
+          onClose={() => setOffline(false)}
+          onPractice={(seed, combo) => {
+            setOffline(false);
+            openSetup({ kind: "history", value: { seed, combo } });
+          }}
+        />
       )}
-      {review && review.route === location.search && (
-        <PracticeReviewDialog
-          initial={review.target}
+      {daily && (
+        <DailyPractice
+          en={locale === "en"}
+          initial={daily.initial}
+          onClose={() => {
+            setDaily(undefined);
+            setRefresh((v) => v + 1);
+          }}
+          onReview={(target) => {
+            setDaily(undefined);
+            setReview({ target, route: location.search });
+            setRefresh((v) => v + 1);
+          }}
+          onPlay={(target) => {
+            setDaily(undefined);
+            openSetup({ kind: "teaching", value: target });
+          }}
+        />
+      )}
+      {!daily && !offline && !linkedStep && (setup || linkedStudy) && (
+        <PracticeSetup
+          key={location.key}
+          initial={linkedStudy}
+          rangeInput={!linkedStudy && setup?.kind === "range" ? setup.input : undefined}
+          teaching={!linkedStudy && setup?.kind === "teaching" ? setup.value : undefined}
+          fromHistory={!linkedStudy && setup?.kind === "history" ? setup.value : undefined}
+          onClose={() => {
+            setLocal(undefined);
+            if (setup?.kind === "teaching") setRefresh((v) => v + 1);
+            if (linkedStudy) navigate("/play", { replace: true });
+          }}
           onStart={openSpot}
-          onClose={() => setReview(undefined)}
+        />
+      )}
+      {!daily && !offline && !linkedStudy && !setup && (linkedStep || review?.route === location.search) && (
+        <PracticeReviewDialog
+          key={location.search}
+          initial={linkedStep ?? review?.target}
+          onStart={openSpot}
+          onClose={() => {
+            setReview(undefined);
+            if (linkedStep)
+              navigate(handUrl(linkedStep.handId, linkedStep.decision), { replace: true });
+          }}
         />
       )}
       <dialog ref={helpRef} className={s.help} aria-labelledby="hu-play-help">

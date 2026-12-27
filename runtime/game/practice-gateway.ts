@@ -1,10 +1,15 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
+import type { VerifiedModel } from "./practice-model.ts";
 import type { OfflineStudies } from "../analysis/offline-study.ts";
 import type { Cpu } from "../research/observe.ts";
 import { practiceStudies, type PracticeStudies } from "./practice-study.ts";
 
 export type PracticeOptions = {
   studies?: PracticeStudies;
+  /** Authenticated local job.get only, before a deal or after completion. */
+  readExperiment?: (jobId: string) => Promise<unknown>;
+  /** Must be the research module's complete readOpponentReceipt validator. */
+  verifyModelReceipt?: (jobId: string, raw: unknown) => VerifiedModel;
   onDeal?: () => void;
 };
 /** The private policy reader may operate during a hand. Public research, reference

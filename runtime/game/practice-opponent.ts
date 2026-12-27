@@ -15,7 +15,6 @@ import type { GameAction, RuleView } from "../../src/modules/play/domain.ts";
 import type {
   PracticeRoot,
   PracticeSession,
-  PracticeOpponent,
 } from "../../src/modules/play/practice.ts";
 import { weightedIndex } from "./practice-deal.ts";
 
@@ -34,7 +33,7 @@ const styles = {
     improvementAggression: 0.5,
   },
 };
-const profile = practicalProfileSchema.parse(
+export const profile = practicalProfileSchema.parse(
   JSON.parse(readFileSync("config/practical-policy.json", "utf8")),
 );
 export const practiceProfileHash = hash({
@@ -49,8 +48,18 @@ export function opponentId(p: PracticeSession, index: number) {
     "hu-practice/" +
     (p.switchedAt !== undefined && index >= p.switchedAt
       ? "balanced"
-      : p.opponent) +
-    "/1"
+      : p.experiment
+        ? "experiment"
+        : p.opponent) +
+    (p.profileHash === practiceProfileHash
+      ? "/1"
+      : p.tuning?.kind === "balanced" && p.tuning.search
+        ? p.tuning.menu
+          ? "/5"
+          : p.tuning.raises
+            ? "/4"
+            : "/3"
+        : "/2")
   );
 }
 
@@ -100,7 +109,7 @@ export function practiceDistribution(
   raw: PublicObservation,
   own: readonly string[],
   opposingRange: Record<string, number>,
-  style: Exclude<PracticeOpponent, "policy">,
+  style: keyof typeof styles,
   sizes?: PracticeRoot["betPotFractions"],
 ) {
   const s = publicPolicyFacts(raw);

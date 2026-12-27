@@ -1,3 +1,5 @@
+import { riverContext } from "./practice-roles.ts";
+import type { Topic } from "../../src/modules/play/player-profile.ts";
 import { z } from "zod";
 import { observations, type Cpu } from "../research/observe.ts";
 import type { OfflineStudies } from "../analysis/offline-study.ts";
@@ -22,6 +24,7 @@ import {
   actionLabel,
   practiceSeat,
   type PracticeEvidence,
+  type PracticeReview,
 } from "../../src/modules/play/practice-evidence.ts";
 import { riverShowdown } from "./practice-showdown.ts";
 import { normalizedRoot, splitCombo } from "./practice-deal.ts";
@@ -87,16 +90,18 @@ function source(studyId: string, r: Read): PracticeStudy {
     ...(p.rounds === undefined ? {} : { rounds: p.rounds }),
   });
 }
-function rootWeights(r: Read, seat: PracticeSeat) {
+function streetWeights(r: Read, seat: PracticeSeat) {
   match(
-    r.node.actor === 0 &&
-      r.node.kind === "decision" &&
-      r.node.path.length === 0 &&
-      r.report?.seat === seat,
+    r.node.actor === 0 && r.node.kind === "decision" && r.report?.seat === seat,
   );
   const weights: Record<string, number> = {};
   for (const row of r.report.rows) {
-    if (row.blocked || !row.reach) continue;
+    if (row.blocked || row.reach === 0) continue;
+    match(
+      Number.isFinite(row.reach) &&
+        row.reach > 0 &&
+        !splitCombo(row.combo).some((c) => r.node.board.includes(c)),
+    );
     const combo = practicalCombo(splitCombo(row.combo));
     match(!Object.hasOwn(weights, combo) && row.reach <= 1);
     weights[combo] = row.reach;
@@ -152,12 +157,14 @@ export type StudyReadout = Pick<
   | "actions"
   | "reach"
   | "jointMass"
+  | "nodeReach"
   | "share"
   | "path"
   | "indexPath"
   | "quality"
   | "selectedIndex"
   | "coverage"
+  | "valueIssue"
   | "evaluatorSha256"
   | "terminalProof"
 >;
@@ -177,8 +184,26 @@ export function noReadout(
   };
 }
 
+function valueIssue(e: unknown): NonNullable<StudyReadout["valueIssue"]> {
+  const code = e instanceof Error && "code" in e ? e.code : undefined;
+  switch (code) {
+    case "POLICY_VALUE_TIMEOUT":
+      return "timeout";
+    case "POLICY_VALUE_RESOURCE_LIMIT":
+      return "resource-limit";
+    case "BUSY":
+      return "busy";
+    case "POLICY_VALUE_CANCELLED":
+      return "cancelled";
+    case "POLICY_VALUE_UNAVAILABLE":
+      return "unavailable";
+    default:
+      return "verification";
+  }
+}
 export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
   const catalog = observations(studies, cpu);
+  const verifiedRoots = new Map<string, string>();
   async function list(
     offset: number,
     limit: number,
@@ -240,7 +265,8 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
     match(spec.success, "档案缺少原始最小下注或后手，无法安全开局");
     const b = await studies.research(studyId, [], 1, true, false);
     match(
-      same(source(studyId, b), identity) &&
+      a.node.path.length === 0 &&
+        same(source(studyId, b), identity) &&
         same(a.node, b.node) &&
         same(a.meta.game.board, a.node.board),
     );
@@ -249,7 +275,7 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
       stacksCbb: [spec.data.stack, spec.data.stack],
       potCbb: money(a.rootPotBb),
       minBetCbb: spec.data.minBet,
-      ranges: [rootWeights(a, 0), rootWeights(b, 1)],
+      ranges: [streetWeights(a, 0), streetWeights(b, 1)],
       study: identity,
     });
     ledger(a, root.potCbb, [0, 0], root.stacksCbb);
@@ -259,7 +285,11 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
         [a, b].every((r) => r.report?.rows.some((row) => row.jointMass > 0)),
     );
     await current(studyId, a);
-    return { root, rootHash: hash(root), quality: quality(studyId, a) };
+    const rootHash = hash(root);
+    if (verifiedRoots.size >= 32)
+      verifiedRoots.delete(verifiedRoots.keys().next().value!);
+    verifiedRoots.set(studyId, rootHash);
+    return { root, rootHash, quality: quality(studyId, a) };
   }
 
   // OfflineStudies provides immutable, validated reads. Recheck every public edge and
@@ -274,6 +304,12 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
     match(study);
     const id = study.studyId;
     await attach(id);
+    // No trust in a saved hand carrying a valid study ID alongside changed ranges.
+    // Only the verified public root is cached. Every current entry and path is reread.
+    match(
+      (verifiedRoots.get(id) ?? (await load(id)).rootHash) === hash(root),
+      "原档范围与起始条件不匹配",
+    );
     const path: StudyNode["path"] = [];
     const bets = [0, 0],
       stacks = [...root.stacksCbb],
@@ -344,6 +380,26 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
     throw new PracticeMiss("mismatch", "缺少决定节点");
   }
 
+  async function atStreetStart(root: PracticeRoot, s: PublicObservation) {
+    match(
+      s.actor === 0 &&
+        s.bets.every((v) => v === 0) &&
+        s.history.every((e) => e.street < s.street),
+    );
+    const { r: a, path, id } = await locate(root, s, 0);
+    const b = await studies.research(id, [...path], 1, true, false);
+    match(same(source(id, b), root.study) && same(a.node, b.node));
+    ledger(b, s.pot, s.bets, s.stacks);
+    const ranges: PracticeRoot["ranges"] = [
+      streetWeights(a, 0),
+      streetWeights(b, 1),
+    ];
+    requireReach(
+      [a, b].every((r) => r.report?.rows.some((row) => row.jointMass > 0)),
+    );
+    await current(id, b);
+    return { ranges, path };
+  }
   async function play(
     root: PracticeRoot,
     s: PublicObservation,
@@ -357,9 +413,9 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
         ),
       };
     }
-    const { r, actions } = await locate(root, s, practiceSeat(s.actor));
+    const { r, actions, path } = await locate(root, s, practiceSeat(s.actor));
     const { frequencies } = liveRow(r, own);
-    return { row: { actions, frequencies } };
+    return { row: { actions, frequencies }, path };
   }
   async function review(
     root: PracticeRoot,
@@ -367,6 +423,7 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
     own: readonly string[],
     chosen: GameAction,
     signal?: AbortSignal,
+    includeValues = true,
   ): Promise<StudyReadout> {
     const seat = practiceSeat(s.actor);
     const { r, path, id } = await locate(root, s, seat, signal);
@@ -375,6 +432,7 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
     const indexPath = await studies.researchIndices(id, path);
     const facts = {
       reach: row.reach,
+      nodeReach: r.node.absoluteReach,
       jointMass: row.jointMass,
       share,
       path,
@@ -389,6 +447,13 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
     if (index < 0)
       return { ...facts, coverage: "off-tree", selectedIndex: null };
     signal?.throwIfAborted();
+    if (!includeValues)
+      return {
+        ...facts,
+        coverage: "exact",
+        selectedIndex: index,
+        valueIssue: "deferred",
+      };
     let v: Read;
     try {
       v = await studies.research(id, path, seat, true, true, signal);
@@ -397,7 +462,17 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
       if (error instanceof PracticeMiss) throw error;
       // Keep the verified strategy and exact path when numerical evaluation is not available.
       await current(id, r);
-      return { ...facts, coverage: "exact", selectedIndex: index };
+      const live = await studies.research(id, path);
+      match(
+        same(source(id, live), root.study) &&
+          same(live.node.actions, r.node.actions),
+      );
+      return {
+        ...facts,
+        coverage: "exact",
+        selectedIndex: index,
+        valueIssue: valueIssue(error),
+      };
     }
     signal?.throwIfAborted();
     await current(id, v);
@@ -443,6 +518,113 @@ export function practiceStudies(studies: OfflineStudies, cpu?: Cpu) {
       ...(terminalProof ? { terminalProof } : {}),
     };
   }
-  return { load, list, play, review };
+  // Optional descriptors for a *completed*, verified decision. Never used for grading.
+  async function riverTopics(
+    review: PracticeReview,
+    signal: AbortSignal,
+  ): Promise<Topic[]> {
+    const { board, hero, path, study, combo, actual, actions } = review;
+    if (
+      board.length !== 5 ||
+      !study ||
+      !path ||
+      review.verdict === "unrated" ||
+      review.seat !== hero
+    )
+      return [];
+    const id = study.studyId,
+      other = practiceSeat(1 - hero);
+    const tags: Topic[] = [];
+    async function read(edgePath: StudyNode["path"], actor: PracticeSeat) {
+      signal.throwIfAborted();
+      const r = await studies.research(
+        id,
+        edgePath,
+        other,
+        true,
+        false,
+        signal,
+      );
+      match(
+        same(source(id, r), study) &&
+          same(r.node.path, edgePath) &&
+          same(r.node.board, board) &&
+          r.node.kind === "decision" &&
+          r.node.actor === actor &&
+          r.node.absoluteReach >= 1e-5 &&
+          r.ledger?.status === "verified" &&
+          r.ledger.actor === actor &&
+          r.report?.seat === other,
+      );
+      await current(id, r);
+      return { rows: r.report.rows, labels: r.node.actions };
+    }
+    const descriptor = (q: ReturnType<typeof riverContext>) => {
+      if (q && Math.abs(q.blockedRate - q.baseRate) >= 0.03)
+        tags.push("blocker");
+    };
+    if (actual.callCbb) {
+      const edge = path.at(-1),
+        prev = review.prefix.at(-1);
+      if (typeof edge !== "number" || prev?.kind !== "raise") return [];
+      const parent = await read(path.slice(0, -1), other);
+      match(parent.labels[edge] === actionLabel(prev));
+      const q = riverContext(board, combo, parent.rows, edge);
+      descriptor(q);
+      if (q && q.equity > 0 && q.equity < 0.5) tags.push("bluff-catch");
+    } else {
+      if (
+        hero === 0 &&
+        actions.some((x) => x.label === "check" && x.frequency >= 0.05)
+      ) {
+        const at = await read(path, hero);
+        const q = riverContext(board, combo, at.rows);
+        if (q && q.equity >= 0.75) tags.push("protection");
+      }
+      const bet = actions
+        .map((x, i) => ({ ...x, i }))
+        .filter((x) => x.label.startsWith("bet-to:") && x.frequency >= 0.05)
+        .sort((a, b) => b.frequency - a.frequency)[0];
+      if (bet && path.length < 24) {
+        const response = await read([...path, bet.i], other);
+        const idx = response.labels.indexOf("call");
+        if (idx >= 0) {
+          const q = riverContext(board, combo, response.rows, idx);
+          descriptor(q);
+          if (q && q.equity > 0.5 && q.equity <= 0.65) tags.push("thin-value");
+        }
+      }
+    }
+    return tags;
+  }
+  // A live hand has no access to the library browser. Only an explicit
+  // request may restore the exact managed entry from this hand's receipt.
+  function canRestore(study: PracticeStudy) {
+    return !!cpu?.catalog
+      .list()
+      .entries.some(
+        ({ trash, available, receipt }) =>
+          trash &&
+          available &&
+          receipt.manifestSha256 === study.studyId &&
+          receipt.gameId === study.gameId &&
+          receipt.analysisProfile === "fixed-policy-lazy/1",
+      );
+  }
+  function restore(study: PracticeStudy) {
+    if (!cpu || !canRestore(study)) throw Error("回收站中没有可恢复的原研究");
+    cpu.catalog.ensureWritable();
+    cpu.catalog.manage({ action: "restore", key: study.studyId });
+  }
+  return {
+    load,
+    list,
+    play,
+    review,
+    riverTopics,
+    canRestore,
+    restore,
+    atStreetStart,
+  };
 }
 export type PracticeStudies = ReturnType<typeof practiceStudies>;

@@ -1,3 +1,8 @@
+import {
+  currentPracticeHash,
+  verifyOpponent,
+  practiceDecision,
+} from "./practice-policy.ts";
 import { randomBytes, randomUUID } from "node:crypto";
 import type { PracticeOptions } from "./practice-gateway.ts";
 import {
@@ -5,6 +10,7 @@ import {
   noReadout,
   type StudyReadout,
 } from "./practice-study.ts";
+import type { Topic } from "../../src/modules/play/player-profile.ts";
 import type { Hand } from "./service.ts";
 import type { Rules } from "./rules.ts";
 import {
@@ -21,7 +27,6 @@ import {
   opponentId,
   practiceDistribution,
   practiceObservation,
-  practiceProfileHash,
   samplePractice,
 } from "./practice-opponent.ts";
 import {
@@ -31,14 +36,25 @@ import {
   practiceTeachingSchema,
   type PracticeAction,
 } from "../../src/modules/play/practice-evidence.ts";
-import type { GameAction, RuleView } from "../../src/modules/play/domain.ts";
+import type {
+  GameAction,
+  RuleView,
+  ResearchSource,
+} from "../../src/modules/play/domain.ts";
 import type {
   PracticeRoot,
+  PracticeMethod,
+  PracticeSearch,
   PracticeStart,
   PracticeSession,
 } from "../../src/modules/play/practice.ts";
 import { practicalCombo } from "../../engines/policy-core/practical.ts";
 import { hash } from "../store.ts";
+import {
+  loadExperiment,
+  experimentPolicy,
+  experimentReview,
+} from "./practice-experiment.ts";
 
 function needSpot(hand: Hand) {
   if (!hand.practice) throw Error("此手牌没有指定局面快照");
@@ -69,6 +85,7 @@ export function pricedActions(root: PracticeRoot, events: RuleView["events"]) {
 }
 
 export class PracticeRuntime {
+  private actionController = new AbortController();
   private pending = new Map<
     string,
     { id: string; controller: AbortController }
@@ -84,6 +101,8 @@ export class PracticeRuntime {
     return true;
   }
   close() {
+    this.actionController.abort();
+    this.actionController = new AbortController();
     for (const { controller } of this.pending.values()) controller.abort();
     this.pending.clear();
   }
@@ -100,10 +119,23 @@ export class PracticeRuntime {
       }
     );
   }
-  async preview(studyId: string) {
+  async preview(studyId: string, experimentJobId?: string) {
     if (!this.options.studies) throw Error("当前主机没有接入只读档库");
     try {
-      return await this.options.studies.load(studyId);
+      const loaded = await this.options.studies.load(studyId);
+      const experiment = experimentJobId
+        ? await loadExperiment(this.options, loaded.root, experimentJobId)
+        : undefined;
+      return {
+        ...loaded,
+        ...(this.options.readExperiment ? { experiments: true as const } : {}),
+        ...(this.options.readExperiment && this.options.verifyModelReceipt
+          ? { models: true as const }
+          : {}),
+        ...(experiment
+          ? { experiment: experiment.frozen.ref, changes: experiment.changes }
+          : {}),
+      };
     } catch (error) {
       throw Error(
         error instanceof PracticeMiss
@@ -125,7 +157,30 @@ export class PracticeRuntime {
       config.source.kind === "study"
         ? await this.preview(config.source.studyId)
         : undefined;
-    const deal = newPractice(config, practiceProfileHash, preview?.root);
+    const request =
+      config.source.kind === "study" ? config.source.experiment : undefined;
+    const experiment =
+      request && preview
+        ? (
+            await loadExperiment(
+              this.options,
+              preview.root,
+              request.jobId,
+              request.evidenceSha256,
+            )
+          ).frozen
+        : undefined;
+    const deal = newPractice(
+      config,
+      currentPracticeHash(
+        config.opponent ??
+          (config.source.kind === "study" ? "policy" : "balanced"),
+        config.tuning,
+        experiment,
+      ),
+      preview?.root,
+      experiment,
+    );
     return this.create(deal, number, [], []);
   }
   snapshot(hand: Hand) {
@@ -144,6 +199,8 @@ export class PracticeRuntime {
       rootHash: p.rootHash,
       opponent: p.opponent,
       profileHash: p.profileHash,
+      ...(p.tuning ? { tuning: p.tuning } : {}),
+      ...(p.experiment ? { experiment: p.experiment.ref } : {}),
       ...(p.switchedAt !== undefined ? { switchedAt: p.switchedAt } : {}),
       ...(p.repeat ? { repeat: p.repeat } : {}),
       actions,
@@ -155,7 +212,7 @@ export class PracticeRuntime {
       bot: hand.botDecisions,
     });
   }
-  async repeat(source: Hand, number: number, decision?: number) {
+  async repeat(source: Hand, number: number, decision?: number, swap = false) {
     const p = needSpot(source);
     if (!source.state.complete || source.stopped)
       throw Error("只能重练已完成的手牌");
@@ -166,13 +223,26 @@ export class PracticeRuntime {
       (await this.preview(p.root.study.studyId)).rootHash !== p.rootHash
     )
       throw Error("原研究条件已更改，无法按同一档重练");
+    if (p.experiment) {
+      if (swap) throw Error("偏差实验绑定固定对手席位，无法换边");
+      const { frozen: live } = await loadExperiment(
+        this.options,
+        p.root,
+        p.experiment.ref.jobId,
+        p.experiment.ref.evidenceSha256,
+      );
+      if (hash(live) !== hash(p.experiment))
+        throw Error("原偏差实验不匹配，无法重练");
+    }
     const practice: PracticeSession = {
       version: p.version,
       root: p.root,
       rootHash: p.rootHash,
-      hero: p.hero,
+      hero: swap ? (p.hero === 0 ? 1 : 0) : p.hero,
       opponent: p.opponent,
       profileHash: p.profileHash,
+      ...(p.experiment ? { experiment: p.experiment } : {}),
+      ...(p.tuning ? { tuning: p.tuning } : {}),
       seed: decision === undefined ? randomBytes(24).toString("hex") : p.seed,
     };
     const prefix = decision ?? 0;
@@ -182,8 +252,13 @@ export class PracticeRuntime {
       if (p.switchedAt !== undefined && p.switchedAt <= decision)
         practice.switchedAt = p.switchedAt;
     }
+    const deck = practiceDeck(practice);
+    if (p.root.randomFlop && decision === undefined) {
+      practice.root = { ...p.root, board: deck.slice(5, 8) };
+      practice.rootHash = hash(practice.root);
+    }
     return this.create(
-      { practice, hero: p.hero, deck: practiceDeck(practice) },
+      { practice, hero: practice.hero, deck },
       number,
       source.actions.slice(0, prefix),
       (source.botDecisions ?? []).filter((d) => d.sequence < prefix),
@@ -226,15 +301,52 @@ export class PracticeRuntime {
       toAction: hand.actions.length,
     };
   }
-  async control(hand: Hand, operation: "stop" | "resume" | "approximate") {
+  // Reading a hand is side-effect free. Its cached sizes are never proof that the
+  // matching policy is still attached after restart, trash or replacement.
+  async refresh(hand: Hand) {
+    const p = hand.practice;
+    if (
+      !p?.root.study ||
+      hand.stopped ||
+      hand.state.complete ||
+      p.pause ||
+      p.switchedAt !== undefined
+    )
+      return;
+    delete p.sizesCbb;
+    if (hand.state.actor !== hand.hero) throw Error("原手行动方不匹配");
+    await this.policy(p, practiceObservation(p.root, hand.state));
+  }
+  canRestore(p: PracticeSession) {
+    return (
+      p.pause === "unavailable" &&
+      !!p.root.study &&
+      !!this.options.studies?.canRestore(p.root.study)
+    );
+  }
+  async control(
+    hand: Hand,
+    operation: "stop" | "resume" | "restore" | "approximate",
+  ) {
     const p = needSpot(hand);
     const before = hand.revision,
       count = hand.actions.length;
     delete hand.transition;
     if (operation === "stop") hand.stopped = true;
     else {
-      if (!p.pause || !p.root.study || p.switchedAt !== undefined)
+      if (!p.root.study || p.switchedAt !== undefined)
         throw Error("当前没有可恢复的暂停节点");
+      // A read-time pause isn't written to the database. The study may also
+      // have been restored between seeing it and pressing Retry.
+      if (operation === "restore") {
+        if (!this.options.studies || (p.pause && p.pause !== "unavailable"))
+          throw Error("当前没有可恢复的原档");
+        this.options.studies.restore(p.root.study);
+      }
+      if (!p.pause && operation === "approximate") {
+        await this.refresh(hand);
+        if (!p.pause) throw Error("当前没有可切换的暂停节点");
+      }
       if (operation === "approximate") p.switchedAt = count;
       delete p.pause;
       await this.advance(hand);
@@ -253,19 +365,25 @@ export class PracticeRuntime {
       const r = await this.options.studies.play(p.root, s, own);
       if (own) {
         if (!r.row) throw new PracticeMiss("mismatch", "无同档组合策略");
-        return r.row;
+        return p.experiment
+          ? experimentPolicy(p.experiment, p.root, s, own, r.path, r.row)
+          : r.row;
       }
-      if (r.sizesCbb) p.sizesCbb = r.sizesCbb;
+      if (!r.sizesCbb) throw new PracticeMiss("mismatch", "缺少原档的行动尺度");
+      p.sizesCbb = r.sizesCbb;
     } catch (error) {
       p.pause = miss(error);
     }
   }
-  async advance(hand: Hand) {
+  async advance(hand: Hand, request?: AbortSignal) {
     const p = needSpot(hand);
+    const action = request
+      ? AbortSignal.any([this.actionController.signal, request])
+      : this.actionController.signal;
     delete p.sizesCbb;
-    if (p.profileHash !== practiceProfileHash)
-      throw Error("练习对手版本已更改，请保留记录后重开");
+    const legacy = verifyOpponent(p);
     while (!hand.state.complete) {
+      request?.throwIfAborted();
       if (hand.actions.length >= 300) throw Error("指定局面超过本手限制");
       const start = performance.now(),
         sequence = hand.actions.length,
@@ -278,16 +396,43 @@ export class PracticeRuntime {
         return;
       }
       const own = hand.state.holes[s.actor];
-      const row =
+      const row:
+        | {
+            actions: GameAction[];
+            frequencies: number[];
+            method?: PracticeMethod;
+            search?: PracticeSearch;
+          }
+        | undefined =
         style === "policy"
           ? await this.policy(p, s, own)
-          : practiceDistribution(
-              s,
-              own,
-              p.root.ranges[hand.hero],
-              style,
-              p.root.betPotFractions,
-            );
+          : legacy &&
+              (style === "balanced" ||
+                style === "tight" ||
+                style === "aggressive")
+            ? practiceDistribution(
+                s,
+                own,
+                p.root.ranges[hand.hero],
+                style,
+                p.root.betPotFractions,
+              )
+            : await practiceDecision(
+                s,
+                own,
+                {
+                  board: p.root.board,
+                  potCbb: p.root.potCbb,
+                  stacksCbb: p.root.stacksCbb,
+                  minBetCbb: p.root.minBetCbb,
+                  ranges: p.root.ranges,
+                  betPotFractions: p.root.betPotFractions,
+                },
+                style,
+                p.tuning,
+                action,
+              );
+      request?.throwIfAborted();
       if (!row) return;
       const chosen = samplePractice(row, draw(p.seed, "action", sequence));
       hand.actions.push(chosen);
@@ -296,12 +441,67 @@ export class PracticeRuntime {
         actor: s.actor,
         requested: id,
         executed: id,
+        ...(!legacy ? { method: row.method ?? "archive" } : {}),
+        ...(row.search ? { search: row.search } : {}),
         elapsedMs: performance.now() - start,
       });
       hand.state = await this.replay(hand);
     }
   }
-  async review(hand: Hand, decision: number, teaching: boolean, key?: string) {
+  async researchOrigin(
+    hand: Hand,
+    source: ResearchSource,
+  ): Promise<NonNullable<ResearchSource["practiceOrigin"]>> {
+    const p = needSpot(hand),
+      root = source.root;
+    const base = { rootHash: p.rootHash, minBetCbb: p.root.minBetCbb };
+    if (!root || !hand.state.complete || hand.stopped)
+      throw Error("仅可用已完成的手牌建立研究");
+    if (hash(root.board) === hash(p.root.board)) {
+      if (
+        root.pot !== p.root.potCbb ||
+        root.stack !== Math.min(...p.root.stacksCbb)
+      )
+        throw Error("练习起始价格与原牌局不一致");
+      return { ...base, rangeSource: "initial", ranges: p.root.ranges };
+    }
+    const start = source.sequence - root.path.length;
+    if (
+      !p.root.study ||
+      p.experiment ||
+      (p.switchedAt !== undefined && p.switchedAt <= start)
+    )
+      return { ...base, rangeIssue: "approximate" };
+    if (!this.options.studies) return { ...base, rangeIssue: "unavailable" };
+    if (start < 1 || !hand.actions[start]) throw Error("练习记录缺少本街起点");
+    const at = await this.replay(hand, hand.actions.slice(0, start));
+    if (
+      hash(root.board) !== hash(at.board) ||
+      root.pot !== at.pot ||
+      root.stack !== Math.min(...at.stacks)
+    )
+      throw Error("练习本街起点与原记录不一致");
+    try {
+      const read = await this.options.studies.atStreetStart(
+        p.root,
+        practiceObservation(p.root, at),
+      );
+      return { ...base, rangeSource: "conditioned", ...read };
+    } catch (error) {
+      // Preserve the actual street for manual work. A pre-decision range,
+      // a strategy frequency or the sampled private cards cannot replace it.
+      return { ...base, rangeIssue: miss(error) };
+    }
+  }
+
+  async review(
+    hand: Hand,
+    decision: number,
+    teaching: boolean,
+    key?: string,
+    includeValues = true,
+    topics?: Topic[],
+  ) {
     const p = needSpot(hand);
     const chosen: GameAction | undefined = hand.actions[decision];
     if (!chosen) throw Error("原决定不存在");
@@ -335,12 +535,28 @@ export class PracticeRuntime {
             own,
             chosen,
             controller.signal,
+            includeValues && !p.experiment,
           );
         } catch (error) {
           readout = noReadout(miss(error));
         }
       }
       controller.signal.throwIfAborted();
+      const deviation =
+        p.experiment && readout.coverage === "exact"
+          ? includeValues
+            ? await experimentReview(
+                this.options,
+                p.root,
+                p.experiment,
+                s,
+                own,
+                readout,
+              )
+            : { kind: "deferred" as const }
+          : undefined;
+      controller.signal.throwIfAborted();
+      if (p.experiment && includeValues) delete readout.valueIssue;
       const review = assessPractice({
         version: "practice-review/1",
         handId: hand.id,
@@ -358,8 +574,24 @@ export class PracticeRuntime {
         actual: actionPrice(s, chosen),
         study: p.root.study ?? null,
         guided: !!p.repeat,
+        ...(p.experiment ? { experiment: p.experiment.ref } : {}),
+        ...(deviation ? { deviation } : {}),
         ...readout,
       });
+      if (topics && !p.experiment && this.options.studies?.riverTopics) {
+        try {
+          topics.push(
+            ...(await this.options.studies.riverTopics(
+              review,
+              controller.signal,
+            )),
+          );
+        } catch {
+          // A missing adjacent policy makes the optional topic unknown.
+          controller.signal.throwIfAborted();
+        }
+        controller.signal.throwIfAborted();
+      }
       return teaching ? practiceTeachingSchema.parse(review) : review;
     } finally {
       if (key) this.pending.delete(key);

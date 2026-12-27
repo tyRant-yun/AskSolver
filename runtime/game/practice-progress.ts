@@ -1,4 +1,11 @@
 import type { DatabaseSync } from "node:sqlite";
+import {
+  profileDetail,
+  summarizeProfile,
+  type ProfileDetail,
+} from "./player-profile.ts";
+import type { Topic } from "../../src/modules/play/player-profile.ts";
+import type { PracticeRoot } from "../../src/modules/play/practice.ts";
 import { hash } from "../store.ts";
 import type { PracticeReview } from "../../src/modules/play/practice-evidence.ts";
 import {
@@ -14,13 +21,21 @@ type Sample = Pick<Group, "hero" | "street" | "facing"> & {
   decision: number;
   lossBb: number | null;
 };
-type Prepared = { status: PracticeGrade["status"]; sample?: Sample };
+type Prepared = {
+  status: PracticeGrade["status"];
+  sample?: Sample;
+  detail?: { key: string; row: ProfileDetail };
+};
 
 // Imported histories and plays from before a reset can still be inspected,
 // but cannot silently recreate local progress.
 export class PracticeProgressStore {
   constructor(private db: DatabaseSync) {
     db.exec(`CREATE TABLE IF NOT EXISTS practice_deals(hand TEXT PRIMARY KEY,deal TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS practice_profile(
+      sample TEXT PRIMARY KEY, hand TEXT NOT NULL, decision INTEGER NOT NULL,
+      dealt TEXT NOT NULL, data TEXT NOT NULL, UNIQUE(hand,decision));
+    CREATE INDEX IF NOT EXISTS practice_profile_order ON practice_profile(dealt DESC,hand,decision DESC);
     CREATE TABLE IF NOT EXISTS practice_decisions(
       sample TEXT PRIMARY KEY,hand TEXT NOT NULL,decision INTEGER NOT NULL,
       hero INTEGER NOT NULL,street INTEGER NOT NULL,facing TEXT NOT NULL,loss REAL,
@@ -32,14 +47,22 @@ export class PracticeProgressStore {
       .prepare("INSERT INTO practice_deals VALUES(?,?)")
       .run(handId, hash(["practice-deal/1", seed]));
   }
-  prepare(review: PracticeReview): Prepared {
+  prepare(
+    review: PracticeReview,
+    context?: { root: PracticeRoot; created: string; topics?: Topic[] },
+  ): Prepared {
     if (review.seat !== review.hero) return { status: "excluded" };
-    if (review.guided || review.verdict === "unrated")
+    if (
+      review.experiment ||
+      review.guided ||
+      (!context && review.verdict === "unrated")
+    )
       return { status: "unrated" };
     const entry = this.db
       .prepare("SELECT deal FROM practice_deals WHERE hand=?")
       .get(review.handId);
-    if (!entry) return { status: "excluded" };
+    if (!entry)
+      return { status: review.verdict === "unrated" ? "unrated" : "excluded" };
     // Same seeded exercise and physical decision, even with a different answer.
     const key = hash([
       entry.deal,
@@ -55,6 +78,25 @@ export class PracticeProgressStore {
         .get(key)
     )
       return { status: "duplicate" };
+    const previous = this.db
+      .prepare("SELECT hand FROM practice_profile WHERE sample=?")
+      .get(key);
+    if (previous && previous.hand !== review.handId)
+      return { status: "duplicate" };
+    const detail = context
+      ? {
+          key,
+          row: profileDetail(
+            review,
+            context.root,
+            String(entry.deal),
+            context.created,
+            context.topics,
+          ),
+        }
+      : undefined;
+    if (review.verdict === "unrated")
+      return { status: "unrated", detail: previous ? undefined : detail };
     const { hero, handId, decision, actual } = review;
     const facing =
       actual.callCbb === 0
@@ -64,6 +106,7 @@ export class PracticeProgressStore {
           : "raise";
     return {
       status: "counted",
+      detail,
       sample: {
         key,
         hero,
@@ -80,8 +123,31 @@ export class PracticeProgressStore {
       .prepare("INSERT INTO practice_decisions VALUES(?,?,?,?,?,?,?)")
       .run(s.key, s.handId, s.decision, s.hero, s.street, s.facing, s.lossBb);
   }
+  recordDetail({ key, row }: NonNullable<Prepared["detail"]>) {
+    this.db
+      .prepare(
+        "INSERT INTO practice_profile VALUES(?,?,?,?,?) ON CONFLICT(sample) DO UPDATE SET data=excluded.data WHERE practice_profile.hand=excluded.hand",
+      )
+      .run(key, row.handId, row.decision, row.dealt, JSON.stringify(row));
+  }
+  private *details() {
+    for (const r of this.db
+      .prepare(
+        "SELECT data FROM practice_profile ORDER BY dealt DESC,hand,decision DESC",
+      )
+      .iterate())
+      yield JSON.parse(String(r.data)) as ProfileDetail;
+  }
+  profile() {
+    const rated = Number(
+      this.db.prepare("SELECT count(*) AS n FROM practice_decisions").get()!.n,
+    );
+    return summarizeProfile(this.details(), rated);
+  }
   reset() {
-    this.db.exec("DELETE FROM practice_decisions; DELETE FROM practice_deals;");
+    this.db.exec(
+      "DELETE FROM practice_profile; DELETE FROM practice_decisions; DELETE FROM practice_deals;",
+    );
   }
   read(): PracticeProgress {
     const rows = this.db

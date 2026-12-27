@@ -423,6 +423,9 @@
   padding: 2px 6px;
   font-size: 11px;
 }
+.finished {
+  flex-wrap: wrap;
+}
 .finished strong span {
   margin-left: 5px;
   color: var(--accent);

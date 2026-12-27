@@ -36,6 +36,16 @@ class RuleWorker {
     }
   >();
   private sequence = 0;
+  // Only preload the already configured worker. No deal or replay is sent,
+  // and the first real command still reports any missing runtime or failure.
+  warm() {
+    if (this.child) return;
+    try {
+      this.start();
+    } catch {
+      // A stored hand must remain readable even when rules are unavailable.
+    }
+  }
   private start() {
     if (this.child) return this.child;
     const python =
@@ -108,6 +118,10 @@ class RuleWorker {
 export class Rules {
   private readonly standard = new RuleWorker("engines/rules/helper.py");
   private readonly postflop = new RuleWorker("runtime/game/practice-rules.py");
+
+  warmPractice() {
+    this.postflop.warm();
+  }
 
   replay(input: RuleInput) {
     return (input.spot ? this.postflop : this.standard).replay(input);

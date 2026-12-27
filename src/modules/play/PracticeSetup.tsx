@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import { practiceStreet } from "../../i18n/practice-messages";
 import { RangeStudioImport } from "../analysis/RangeStudioImport";
@@ -15,30 +15,67 @@ import {
 } from "./practice-draft";
 import type { HandView } from "./domain";
 import type {
-  PracticeOpponent,
+  PracticeTuning,
   PracticeStudyPreview,
   PracticeSource,
 } from "./practice";
+import { practiceFromHistory } from "./history-study";
+import type { HistorySeed } from "./history-record";
+import type { StudyLaunch } from "./practice-links";
+import { PracticeLineFields, lineIssue } from "./PracticeLineFields";
+import {
+  defaultTuning,
+  tuningError,
+  adjustable,
+  opponentLabel,
+  OpponentSettings,
+  type Style,
+} from "./PracticeOpponent";
 import { PracticeStudyPicker } from "./PracticeStudyPicker";
+import {
+  ExperimentPicker,
+  ExperimentSummary,
+  type ExperimentChoice,
+} from "./PracticeExperimentPicker";
 import s from "./PracticeSpot.module.css";
 
-export function opponentLabel(opponent: PracticeOpponent, en: boolean) {
+const displayWeight = (n: number) =>
+  n > 0 && n < 0.0001 ? n.toExponential(2) : String(+n.toFixed(4));
+
+type Mode = "ranges" | "snapshot" | "study";
+type SetupValues = {
+  draft: PracticeDraft;
+  seat: string;
+  combo: string;
+  seed: string;
+  style: Style;
+  tuning?: PracticeTuning;
+};
+function defaults(): SetupValues {
   return {
-    balanced: en ? "Range equity" : "范围权益",
-    tight: en ? "Tight" : "谨慎型",
-    aggressive: en ? "Aggressive" : "进攻型",
-    policy: en ? "Study policy" : "同档策略",
-  }[opponent];
+    draft: example,
+    seat: "0",
+    combo: "",
+    seed: "",
+    style: "balanced",
+    tuning: defaultTuning("balanced"),
+  };
 }
 
 export function PracticeSetup({
   initial,
+  rangeInput,
+  teaching,
+  fromHistory,
   onClose,
   onStart,
 }: {
+  initial?: StudyLaunch;
+  fromHistory?: { seed: HistorySeed; combo: string };
+  teaching?: Extract<PracticeTuning, { kind: "teacher" }>;
   onClose: () => void;
   onStart: (hand: HandView) => void;
-  initial?: PracticeRangeInput;
+  rangeInput?: PracticeRangeInput;
 }) {
   const { locale } = useProductLocale(),
     en = locale === "en",
@@ -46,13 +83,45 @@ export function PracticeSetup({
   const dialog = useRef<HTMLDialogElement>(null),
     lock = useRef(false),
     reader = useRef(0);
-  const [mode, setMode] = useState<"ranges" | "snapshot" | "study">(initial ? "snapshot" : "ranges");
+  const [mode, setMode] = useState<Mode>(
+    initial ? "study" : rangeInput ? "snapshot" : "ranges",
+  );
   const [study, setStudy] = useState<PracticeStudyPreview>();
-  const [draft, setDraft] = useState<PracticeDraft>(()=>({...example,...initial}));
-  const [hero, setHero] = useState("0"),
-    [combo, setCombo] = useState(""),
-    [seed, setSeed] = useState("");
-  const [style, setStyle] = useState("balanced");
+  const [choice, selectExperiment] = useState<ExperimentChoice>({ jobId: "" });
+  const changeStudy = useCallback((next?: PracticeStudyPreview) => {
+    setStudy(next);
+    selectExperiment(
+      next?.experiment
+        ? {
+            jobId: next.experiment.jobId,
+            ref: next.experiment,
+            changes: next.changes,
+          }
+        : { jobId: "" },
+    );
+    setError("");
+  }, []);
+  // Switch sources without carrying over an opponent, cards or stack settings.
+  // The study picker re-verifies its own policy and experiment on each visit.
+  const [values, setValues] = useState<Record<Mode, SetupValues>>(() => ({
+    ranges: {
+      ...defaults(),
+      draft: fromHistory
+        ? practiceFromHistory(fromHistory.seed)
+        : teaching ? { ...example, randomFlop: true } : example,
+      seat: String(fromHistory?.seed.hero ?? 0),
+      combo: fromHistory?.combo ?? "",
+      style: teaching ? "teacher" : "balanced",
+      tuning: teaching ?? defaultTuning("balanced"),
+    },
+    snapshot: { ...defaults(), draft: { ...example, ...rangeInput } },
+    study: { ...defaults(), seat: String(initial?.hero ?? 0) },
+  }));
+  const { draft, seat: freeSeat, combo, seed, style, tuning } = values[mode];
+  function edit(change: Partial<SetupValues>) {
+    setValues((v) => ({ ...v, [mode]: { ...v[mode], ...change } }));
+    setError("");
+  }
   const [error, setError] = useState(""),
     [busy, setBusy] = useState(false),
     [reading, setReading] = useState(false);
@@ -76,48 +145,71 @@ export function PracticeSetup({
     }
   }, [draft, mode]);
   const { data } = preview;
+  const experiment = mode === "study" ? choice.ref : undefined;
+  const hero = experiment ? String(1 - experiment.actor) : freeSeat;
   const fixed = combo.trim().replace(/\s/g, "");
   const selected: PracticeSource | undefined =
     mode === "study"
       ? study?.root.study
-        ? { kind: "study", studyId: study.root.study.studyId }
+        ? {
+            kind: "study",
+            studyId: study.root.study.studyId,
+            ...(experiment
+              ? {
+                  experiment: {
+                    jobId: experiment.jobId,
+                    evidenceSha256: experiment.evidenceSha256,
+                  },
+                }
+              : {}),
+          }
         : undefined
       : data?.source;
   const allowed =
     mode === "study"
       ? study?.root.ranges[Number(hero)]
       : data?.rows[Number(hero)]?.weights;
-  const reason = !selected
-    ? mode === "study"
-      ? t("请选择已核对的研究", "Choose a verified study.")
-      : en
-        ? "Check the board, amounts and both ranges or load a two-seat snapshot."
-        : preview.issue
-    : fixed &&
-        (!/^(?:[2-9TJQKA][cdhs]){2}$/.test(fixed) ||
-          fixed.slice(0, 2) === fixed.slice(2) ||
-          hero === "random")
-      ? t(
-          "固定底牌需要两张不同的牌和固定位置",
-          "Fix your seat and enter two distinct cards.",
-        )
-      : fixed &&
-          !allowed?.[fixed] &&
-          !allowed?.[fixed.slice(2) + fixed.slice(0, 2)]
-        ? t(
-            "固定底牌不在本席有效范围内",
-            "Your hand is outside the live range.",
-          )
-        : "";
+  const reason =
+    mode === "study" && choice.jobId && !experiment
+      ? choice.issue || t("核对已完成的偏差实验…", "Checking the experiment…")
+      : !selected
+        ? mode === "study"
+          ? t("请选择已核对的研究", "Choose a verified study.")
+          : lineIssue(preview.issue, en)
+        : fixed &&
+            (!/^(?:[2-9TJQKA][cdhs]){2}$/.test(fixed) ||
+              fixed.slice(0, 2) === fixed.slice(2) ||
+              hero === "random")
+          ? t(
+              "固定底牌需要两张不同的牌和固定位置",
+              "Fix your seat and enter two distinct cards.",
+            )
+          : fixed &&
+              !allowed?.[fixed] &&
+              !allowed?.[fixed.slice(2) + fixed.slice(0, 2)]
+            ? t(
+                "固定底牌不在本席有效范围内",
+                "Your hand is outside the live range.",
+              )
+            : mode === "study"
+              ? ""
+              : tuningError(
+                  tuning,
+                  Math.max(1, (data?.board.length ?? 3) - 2),
+                  en,
+                );
   function update(change: Partial<PracticeDraft>) {
-    setDraft((old) => ({ ...old, ...change }));
+    setValues((v) => ({
+      ...v,
+      [mode]: { ...v[mode], draft: { ...v[mode].draft, ...change } },
+    }));
     setError("");
   }
   function switchMode(next: typeof mode) {
     reader.current++;
     setReading(false);
     setError("");
-    if (next !== mode) setStudy(undefined);
+    if (next !== mode) changeStudy();
     setMode(next);
   }
   function changeRange(side: 0 | 1, change: Partial<RangeEntry>) {
@@ -131,8 +223,12 @@ export function PracticeSetup({
     setReading(true);
     try {
       if (file.size > 512 * 1024) throw Error("range-snapshot-size");
-      const {json,board}=await readRangeFile(await file.text());
-      if (seq === reader.current) update({ snapshot: json, ...(board && {board:board.join(" ")}) });
+      const { json, board } = await readRangeFile(await file.text());
+      if (seq === reader.current)
+        update({
+          snapshot: json,
+          ...(board && { board: board.join(" "), randomFlop: false }),
+        });
     } catch {
       if (seq === reader.current)
         setError(
@@ -155,6 +251,11 @@ export function PracticeSetup({
         source: selected,
         hero: hero === "random" ? hero : Number(hero),
         opponent: mode === "study" ? "policy" : style,
+        ...(mode !== "study" &&
+        tuning &&
+        (tuning.kind !== "balanced" || tuning.search)
+          ? { tuning }
+          : {}),
         ...(fixed ? { heroCombo: fixed } : {}),
         ...(seed.trim() ? { seed: seed.trim() } : {}),
       });
@@ -178,10 +279,10 @@ export function PracticeSetup({
     return row
       ? t(
           "有效加权 " +
-            Number(row.live.toFixed(4)) +
+            displayWeight(row.live) +
             " · 阻断 " +
             row.excluded.length,
-          Number(row.live.toFixed(4)) +
+          displayWeight(row.live) +
             " weighted · " +
             row.excluded.length +
             " blocked",
@@ -234,10 +335,10 @@ export function PracticeSetup({
               {t("我的位置", "My seat")}
               <select
                 aria-label={t("我的位置", "My seat")}
+                disabled={!!experiment}
                 value={hero}
                 onChange={(e) => {
-                  setHero(e.target.value);
-                  setError("");
+                  edit({ seat: e.target.value });
                 }}
               >
                 <option value="0">{t("OOP · 先行动", "OOP · First")}</option>
@@ -251,8 +352,7 @@ export function PracticeSetup({
                 placeholder={t("留空随机", "Random")}
                 value={combo}
                 onChange={(e) => {
-                  setCombo(e.target.value);
-                  setError("");
+                  edit({ combo: e.target.value });
                 }}
                 maxLength={8}
               />
@@ -263,8 +363,7 @@ export function PracticeSetup({
                 placeholder={t("留空随机", "Random")}
                 value={seed}
                 onChange={(e) => {
-                  setSeed(e.target.value);
-                  setError("");
+                  edit({ seed: e.target.value });
                 }}
                 maxLength={80}
               />
@@ -272,15 +371,25 @@ export function PracticeSetup({
             <label>
               {t("练习对手", "Opponent")}
               {mode === "study" ? (
-                <select disabled>
-                  <option>{opponentLabel("policy", en)}</option>
-                </select>
+                <ExperimentPicker
+                  key={study?.rootHash ?? "unknown"}
+                  en={en}
+                  study={study}
+                  value={choice}
+                  onChange={(v) => {
+                    selectExperiment(v);
+                    setError("");
+                  }}
+                />
               ) : (
                 <select
                   value={style}
-                  onChange={(e) => setStyle(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value as Style;
+                    edit({ style: next, tuning: defaultTuning(next) });
+                  }}
                 >
-                  {(["balanced", "tight", "aggressive"] as const).map((k) => (
+                  {adjustable.map((k) => (
                     <option key={k} value={k}>
                       {opponentLabel(k, en)}
                     </option>
@@ -290,37 +399,93 @@ export function PracticeSetup({
             </label>
           </section>
           {mode === "study" ? (
-            <PracticeStudyPicker en={en} value={study} onChange={setStudy} />
+            <>
+              <PracticeStudyPicker
+                en={en}
+                value={study}
+                initialId={initial?.studyId}
+                initialExperiment={initial?.experiment}
+                onChange={changeStudy}
+                experimental={!!choice.jobId}
+              />
+              {experiment && <ExperimentSummary choice={choice} en={en} />}
+            </>
           ) : (
             <>
+              {fromHistory && mode === "ranges" && (
+                <p role="note">
+                  {t(
+                    "离桌估算范围 · 从本街开始重新发对手底牌。后续牌和对手行动会变化，练习未沿用原手抽水或行动限制。",
+                    "Estimated offline ranges. A fresh opponent hand and later cards are dealt from the street start. Original rake and subsequent actions are not applied.",
+                  )}
+                </p>
+              )}
+              {tuning && (
+                <OpponentSettings
+                  tuning={tuning}
+                  onChange={(v) => {
+                    edit({ tuning: v });
+                  }}
+                  en={en}
+                />
+              )}
               <div className={s.board}>
                 <label>
-                  {t("起始公共牌", "Starting board")}
-                  <input
-                    placeholder="Jh 9d 2d"
-                    value={draft.board}
-                    onChange={(e) => update({ board: e.target.value })}
-                    maxLength={30}
-                  />
+                  {t("公共牌", "Board")}
+                  <select
+                    value={draft.randomFlop ? "random" : "fixed"}
+                    onChange={(e) =>
+                      update({ randomFlop: e.target.value === "random" })
+                    }
+                  >
+                    <option value="fixed">
+                      {t("指定牌面", "Fixed board")}
+                    </option>
+                    <option value="random">
+                      {t("随机翻牌", "Random flop")}
+                    </option>
+                  </select>
                 </label>
-                <div>
-                  {data && (
-                    <>
-                      <b>{practiceStreet(data.board.length - 2)}</b>
-                      <Board cards={data.board} small />
-                    </>
-                  )}
-                </div>
-                <small>
-                  {t(
-                    "3 张从翻牌开始，4 张从转牌开始，5 张从河牌开始。",
-                    "Enter 3, 4 or 5 cards to start on the flop, turn or river.",
-                  )}
-                </small>
+                {draft.randomFlop ? (
+                  <small className={s.dealHint}>
+                    {t(
+                      "先按两席范围和阻断发底牌，再从余牌发翻牌。下一手会重新发牌。",
+                      "Deal from both ranges first, then draw the flop from the remaining deck. Redraw each hand.",
+                    )}
+                  </small>
+                ) : (
+                  <>
+                    <label>
+                      {t("起始公共牌", "Starting board")} ·{" "}
+                      <span id="practice-board-length">{t("3–5 张", "3–5 cards")}</span>
+                      <input
+                        aria-label={t("起始公共牌", "Starting board")}
+                        aria-describedby="practice-board-length"
+                        placeholder="Jh 9d 2d"
+                        value={draft.board}
+                        onChange={(e) => update({ board: e.target.value })}
+                        maxLength={30}
+                      />
+                    </label>
+                    <div>
+                      {data && (
+                        <>
+                          <b>{practiceStreet(data.board.length - 2)}</b>
+                          <Board cards={data.board} small />
+                        </>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
               {mode === "ranges" ? (
                 <>
-                  <div className={s.money}>
+                  <PracticeLineFields
+                    en={en}
+                    value={draft.preflop}
+                    spot={data?.details}
+                    onChange={(preflop) => update({ preflop })}
+                  >
                     <label>
                       {t("起始底池 bb", "Pot bb")}
                       <input
@@ -345,7 +510,7 @@ export function PracticeSetup({
                         />
                       </label>
                     ))}
-                  </div>
+                  </PracticeLineFields>
                   <div className={s.ranges}>
                     {([0, 1] as const).map((i) => {
                       const position = i === 0 ? "OOP" : "IP",
@@ -354,7 +519,9 @@ export function PracticeSetup({
                         <section key={i}>
                           <div>
                             <b>
-                              {position} {t("范围", "range")}
+                              {position}{" "}
+                              {data?.details?.seats[i === 0 ? "oop" : "ip"]}{" "}
+                              {t("范围", "range")}
                             </b>
                             <select
                               aria-label={
@@ -471,8 +638,8 @@ export function PracticeSetup({
               </details>
               <p className={s.note}>
                 {t(
-                  "对手用当前公牌、价格和起始范围估算权益，不反推你的底牌。风格练习不计 EV 错误。起始底池由两席均摊，奇数筹码多计给 IP。",
-                  "Opponents estimate equity against starting ranges with current blockers and prices. Style play is ungraded. The opening pot is split for accounting, with the odd chip charged to IP.",
+                  "无档对手仅依据公开行动、公开范围与自己的底牌决策。此类练习不计 EV 错误。有完整翻前线的翻牌局按实际投入结算，其他局面均摊起始底池，奇数多计给 IP。",
+                  "Practice opponents use only public information and their own cards. No EV grades. Flop spots with a preflop line use real contributions. Otherwise the opening pot is split, with the odd chip charged to IP.",
                 )}
               </p>
             </>

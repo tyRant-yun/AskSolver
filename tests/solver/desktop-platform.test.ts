@@ -389,15 +389,23 @@ test("pending root cancel cannot start the worker, a replacement does not finish
 test("private practice work keeps its own cancellation and never shares across hands", async (t) => {
   const { platform, sent, tell } = setup();
   t.after(() => platform.close());
-  let reviews = 0;
+  let reviews = 0, restores = 0;
   const unused = async () => assert.fail("unexpected practice request");
   const raw: PracticeStudies = {
     list: unused,
     play: unused,
     load: unused,
+    canRestore: () => true,
+    restore: () => { restores++; },
+    atStreetStart: unused,
+    riverTopics: async (_review, signal) => {
+      signal.throwIfAborted();
+      return ["blocker"];
+    },
     async review(...args: Parameters<PracticeStudies["review"]>) {
       reviews++;
       args[4]?.throwIfAborted();
+      assert.equal(args[5], false, "a strategy-only review must not schedule EV");
       throw Object.assign(Error("no row for private hand"), {
         code: "INVALID_INPUT",
       });
@@ -406,7 +414,7 @@ test("private practice work keeps its own cancellation and never shares across h
   const scheduled = scheduledPractice(platform, raw);
   const ctrl = new AbortController();
   const run = (signal?: AbortSignal) =>
-    scheduled.review(null!, null!, ["As", "Kd"], null!, signal);
+    scheduled.review(null!, null!, ["As", "Kd"], null!, signal, false);
   const one = run(ctrl.signal),
     two = run();
   assert.equal(sent.length, 2);
@@ -417,6 +425,17 @@ test("private practice work keeps its own cancellation and never shares across h
   tell(sent[1].id, "start");
   await assert.rejects(two, { code: "INVALID_INPUT" });
   assert.equal(reviews, 1);
+  const count = sent.length;
+  assert.equal(scheduled.canRestore(null!), true);
+  assert.equal(scheduled.restore(null!), undefined);
+  assert.equal(restores, 1);
+  assert.equal(sent.length, count);
+  const topics = scheduled.riverTopics(null!, new AbortController().signal);
+  tell(sent.at(-1)!.id, "start");
+  assert.deepEqual(await topics, ["blocker"]);
+  const street = scheduled.atStreetStart(null!, null!);
+  tell(sent.at(-1)!.id, "refuse", "cancelled");
+  await assert.rejects(street, { name: "AbortError" });
 });
 
 test("startup recovery waits for the authenticated host and never replays after pipe loss", async () => {

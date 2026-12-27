@@ -9,6 +9,12 @@ import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { setTimeout as delay } from "node:timers/promises";
 import { z } from "zod";
+import { managedStudies } from "../../runtime/analysis/managed-studies.ts";
+import {
+  dailyPlanSchema,
+  drillQuestionSchema,
+  drillResultSchema,
+} from "../../src/modules/play/practice-drills.ts";
 import { startRuntime } from "../../runtime/server.ts";
 import { compactPin } from "../../runtime/go-solver-assets.ts";
 import { storageIntentForMode } from "../../contracts/solver/storage-target.ts";
@@ -31,7 +37,7 @@ import { practiceRoot } from "../../src/modules/play/practice.ts";
 import type { GameTool } from "../../src/modules/play/domain.ts";
 
 const root = z.string().min(1).parse(process.env.PRACTICE_PAYLOAD);
-const dir = mkdtempSync(join(tmpdir(), "b01-strength-"));
+const dir = mkdtempSync(join(tmpdir(), "b02-strength-"));
 const rules = new Rules();
 const live = z.object({
   id: z.string().uuid(),
@@ -115,14 +121,14 @@ const cfg = {
   rounds: 1000,
   ms: 7000,
   target: 0.01,
-  name: "Independent river · AS-B01",
+  name: "Independent river · AS-B02",
   audit: false,
   targetIntent: storageIntentForMode("policy"),
 };
 const response = z.object({ id: z.string(), stage: z.string() });
-async function job(action: "plan" | "run") {
+async function job(action: "plan" | "run", input = cfg) {
   const start = performance.now();
-  let q = await post("compact", { action, ...cfg });
+  let q = await post("compact", { action, ...input });
   for (let n = 0; n < 2000; n++) {
     const { id, stage } = response.parse(q);
     assert.notEqual(stage, "failed", JSON.stringify(q));
@@ -363,10 +369,116 @@ try {
   assert.equal(g.meanLossBb, 5);
   assert.equal(g.errorRate, 0.6);
   assert(g.focus);
+  const profile = (await call("game_practice_profile")) as {
+    version: string;
+    groups: {
+      topic: string;
+      errors: number;
+      observed: number;
+      frequencies: { action: string; actual: number; reference: number }[];
+    }[];
+  };
+  assert.equal(profile.version, "player-profile/1");
+  const river = profile.groups.find((row) => row.topic === "river");
+  assert.equal(river?.observed, 5);
+  assert.equal(river.errors, 3);
+  const calls = river.frequencies.find((row) => row.action === "call");
+  assert.equal(calls?.actual, 0.6);
+  assert(Math.abs(calls.reference - avgCall) < 0.0001);
+  assert(
+    !/AcAd|7d7h|seed|board":\[|policySha256|ranges/.test(
+      JSON.stringify(profile),
+    ),
+  );
   const original = practiceSnapshotSchema.parse(
     await call("game_practice_snapshot", { handId: g.focus.handId }),
   );
   assert.equal(original.actions[g.focus.decision].kind, "call");
+  const planToday = dailyPlanSchema.parse(await call("game_practice_plan"));
+  assert.equal(planToday.next.mode, "mistake");
+  assert.equal(planToday.mistakeCount, 3);
+  assert.equal(planToday.archiveCount, 5);
+  assert.equal(planToday.focus, null);
+  const q = drillQuestionSchema.parse(
+    await call("game_drill_start", { mode: "daily" }),
+  );
+  assert.equal(q.source, "archive");
+  assert.deepEqual(q.menu, ["fold", "call"]);
+  assert.equal(q.callCbb, 500);
+  assert.equal(q.potCbb, 1000);
+  assert.equal(q.history?.length, 1);
+  assert(
+    !/AcAd|AhAs|studyId|policySha256|handId|frequency|evBb|verdict|lossBb|seed/i.test(
+      JSON.stringify(q),
+    ),
+  );
+  await runtime.close();
+  await boot();
+  assert.deepEqual(await call("game_drill_get"), q);
+  const accepted = drillResultSchema.parse(
+    await call("game_drill_answer", { id: q.id, answer: { choice: "fold" } }),
+  );
+  assert.equal(accepted.correct, true);
+  assert.equal(accepted.gapBb, 0);
+  assert(accepted.reference && accepted.policy);
+  const freq = drillQuestionSchema.parse(
+    await call("game_drill_start", { mode: "archive-frequency" }),
+  );
+  const estimate = drillResultSchema.parse(
+    await call("game_drill_answer", {
+      id: freq.id,
+      answer: { percent: freq.target === "fold" ? 100 : 0 },
+    }),
+  );
+  assert.equal(estimate.correct, true);
+  const wrong = drillQuestionSchema.parse(
+    await call("game_drill_start", { mode: "mistake" }),
+  );
+  const loss = drillResultSchema.parse(
+    await call("game_drill_answer", {
+      id: wrong.id,
+      answer: { choice: "call" },
+    }),
+  );
+  assert.equal(loss.correct, false);
+  assert.equal(loss.gapBb, 5);
+  assert(loss.nextDue);
+  const retry = drillQuestionSchema.parse(
+    await call("game_drill_start", { mode: "retry" }),
+  );
+  assert.deepEqual({ ...retry, id: wrong.id }, wrong);
+  await runtime.close();
+  managedStudies(dir).manage({ action: "trash", key: studyId });
+  await boot();
+  const unavailable = drillResultSchema.parse(
+    await call("game_drill_answer", {
+      id: retry.id,
+      answer: { choice: "fold" },
+    }),
+  );
+  assert.equal(unavailable.correct, null);
+  assert.equal(unavailable.reason, "missing");
+  assert(!unavailable.policy);
+  await runtime.close();
+  managedStudies(dir).manage({ action: "restore", key: studyId });
+  await boot();
+  const again = drillQuestionSchema.parse(
+    await call("game_drill_start", { mode: "retry" }),
+  );
+  const restored = drillResultSchema.parse(
+    await call("game_drill_answer", {
+      id: again.id,
+      answer: { choice: "fold" },
+    }),
+  );
+  assert.equal(restored.correct, true);
+  assert(restored.nextDue);
+  assert.deepEqual(await call("game_practice_profile"), profile);
+  const afterDaily = dailyPlanSchema.parse(await call("game_practice_plan"));
+  assert.equal(afterDaily.today.completed, 5);
+  assert.equal(afterDaily.today.correct, 3);
+  assert.equal(afterDaily.today.unrated, 1);
+  assert.equal(afterDaily.retryCount, 0);
   await call("game_practice_reset", {
     confirmation: "reset-practice-progress/1",
   });
@@ -388,6 +500,68 @@ try {
     ),
     first.snap,
   );
+  // Same board, price, IP physical hand and path. Replace only the opposing
+  // range. Alternating reads after reopening must still give opposite results.
+  const inverted = {
+    ...cfg,
+    name: "Independent river · reversed matchup",
+    frame: cfg.frame.replace("AcAd:1,AhAs:1", "6c6d:1,6h6s:1"),
+  };
+  await job("plan", inverted);
+  const mirror = z
+    .object({ key: z.string().length(64) })
+    .parse((await job("run", inverted)).raw);
+  assert.notEqual(mirror.key, studyId);
+  const h = live.parse(
+    await call("game_practice_start", {
+      ...cfgStart,
+      hero: 0,
+      source: { kind: "study", studyId: mirror.key },
+    }),
+  );
+  assert.deepEqual(h.board, first.snap.board);
+  const end = live.parse(
+    await call("game_act", {
+      handId: h.id,
+      handRevision: h.revision,
+      kind: "raise",
+      amount: 500,
+    }),
+  );
+  assert(end.complete);
+  await runtime.close();
+  await boot();
+  const crossReads = [];
+  for (const reverse of [true, false, true]) {
+    const review = practiceReviewSchema.parse(
+      await call(
+        "game_practice_review",
+        reverse ? { handId: h.id, decision: 1 } : first.decision,
+      ),
+    );
+    assert.deepEqual(review.board, first.g.review.board);
+    assert.deepEqual(review.path, first.g.review.path);
+    assert.equal(review.combo, first.g.review.combo);
+    assert.equal(review.study?.studyId, reverse ? mirror.key : studyId);
+    assert.equal(review.terminalProof?.outcome, reverse ? "win" : "lose");
+    const ev = (label: string) =>
+      review.actions.find((a) => a.label === label)!.evBb!;
+    const difference = ev("call") - ev("fold");
+    assert(Math.abs(difference - (reverse ? 10 : -5)) < 0.001);
+    crossReads.push({
+      id: review.study.studyId,
+      policy: review.study.policySha256,
+      board: review.board,
+      path: review.path,
+      combo: review.combo,
+      difference,
+    });
+  }
+  assert.notEqual(crossReads[0].policy, crossReads[1].policy);
+  assert.deepEqual(
+    ((await call("game_practice_profile")) as typeof profile).groups,
+    [],
+  );
   const all = [first, duplicate, ...samples];
   console.log(
     JSON.stringify({
@@ -400,9 +574,24 @@ try {
       runAndSaveMs: saved.ms,
       reopenAndPreviewMs: reopenMs,
       timing,
+      crossReads,
       independentHalfCbb,
       conditionalRegretBb: comparison,
       progress,
+      profile,
+      drills: {
+        planToday,
+        q,
+        accepted,
+        freq,
+        estimate,
+        wrong,
+        loss,
+        retry,
+        unavailable,
+        restored,
+        afterDaily,
+      },
       reset: true,
       replay: true,
       first,

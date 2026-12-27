@@ -1,3 +1,5 @@
+import { manual } from "../game/history-fixtures.ts";
+import { manualHand } from "../../src/modules/play/history-text.ts";
 import { strategyFixture } from "../helpers/strategy-fixture.ts";
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -79,11 +81,58 @@ test(
       for (const name of Object.keys(gameTools))
         assert(list.tools.some((t) => t.name === name));
       assert.deepEqual(await call("game_list"), []);
+      const daily = await call<{ today: { completed: number } }>(
+        "game_practice_plan",
+      );
+      assert.equal(daily.today.completed, 0);
+      const q = await call<{ id: string }>("game_drill_start", {
+        mode: "sizing",
+      });
+      assert.deepEqual(await call("game_drill_get"), q);
+      const denied = await raw("game_practice_profile");
+      assert(!denied.ok && denied.code === "INFORMATION_RESTRICTED");
+      const mark = await call<{ correct: boolean }>("game_drill_answer", {
+        id: q.id,
+        answer: { amountCbb: 1 },
+      });
+      assert.equal(mark.correct, false);
+      const retry = await call<{ id: string }>("game_drill_start", {
+        mode: "retry",
+      });
+      assert.deepEqual(await call("game_drill_cancel", { id: retry.id }), {
+        cancelled: true,
+      });
+      assert.equal(
+        (await call<{ version: string }>("game_practice_profile")).version,
+        "player-profile/1",
+      );
       assert.deepEqual(await call("game_practice_studies"), {
         offset: 0,
         total: 0,
         entries: [],
       });
+      const local = await call<{ id: string }>("game_history_save", {
+        record: manualHand(manual),
+        confirmation: "finished-off-table/1",
+      });
+      assert.equal(
+        (await call<{ total: number }>("game_history_list")).total,
+        1,
+      );
+      assert.equal(
+        (await call<{ id: string }>("game_history_get", { id: local.id })).id,
+        local.id,
+      );
+      const pick = { id: local.id, decision: 9 };
+      assert.equal(
+        (await call<{ potCbb: number }>("game_history_draft", pick)).potCbb,
+        1200,
+      );
+      assert.equal(
+        (await call<{ verdict: string }>("game_history_teaching", pick))
+          .verdict,
+        "unrated",
+      );
       const missing = await raw("game_practice_preview", {
         studyId: "f".repeat(64),
       });
@@ -292,7 +341,13 @@ test(
         ),
       );
       const analyzed = report.nodes.find((n) => n.solutionId);
-      assert(analyzed, "actual automatic solver result");
+      assert(
+        analyzed,
+        "actual automatic solver result " +
+          JSON.stringify(
+            report.nodes.map((n) => [n.street, n.status, n.reason]),
+          ),
+      );
       const hint = await call<{ status: string }>("game_review_hero_range", {
         handId: h.id,
         decision: analyzed.sequence,

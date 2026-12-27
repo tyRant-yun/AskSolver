@@ -42,6 +42,7 @@
   margin-left: auto;
 }
 .dialog > header button[aria-pressed="true"],
+.filters button[aria-pressed="true"],
 .steps button[aria-pressed="true"] {
   color: var(--accent);
   border-color: var(--accent);
@@ -198,7 +199,56 @@
 .result p {
   margin: 4px 0 0;
 }
+.filters,
+.target {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+.profile .target {
+  justify-content: flex-start;
+  margin: 10px 0 0;
+}
+.profile .result {
+  margin-top: 12px;
+}
+.profile summary,
+.contexts summary {
+  cursor: pointer;
+  font-weight: 600;
+  line-height: 1.6;
+}
+.profile details,
+.contexts {
+  margin: 12px 0;
+}
+.rail {
+  display: inline-block;
+  vertical-align: middle;
+  width: clamp(34px, 7vw, 98px);
+  margin-right: 8px;
+  height: 6px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.rail i {
+  display: block;
+  background: var(--accent);
+  height: 100%;
+}
+@media (max-width: 640px) {
+  .rail {
+    display: none;
+  }
+}
 .scrollTable {
+  overflow-x: auto;
+}
+.tableScroll {
+  max-width: 100%;
   overflow-x: auto;
 }
 .ev {
