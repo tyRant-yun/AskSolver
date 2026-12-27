@@ -49,7 +49,7 @@ func TestArchiveForwarding(t *testing.T) {
 		size   int64
 		status int
 	}{
-		{"/api/compact/import", -1, 400}, {"/api/compact/import", 23, 400}, {"/api/compact/import", (50 << 30) + 1, 413},
+		{"/api/compact/import", -1, 400}, {"/api/compact/import", 23, 400}, {"/api/compact/import", 1 << 53, 413},
 		{"/api/analysis/call", 2 << 20, 413}, {"/api/research/notebook", size, 413},
 	} {
 		w := httptest.NewRecorder()

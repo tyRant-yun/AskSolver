@@ -35,9 +35,9 @@ func TestEchoReader(t *testing.T) {
 			os.Exit(0)
 		}
 		switch line {
-		case "exit\n":
+		case "{\"op\":\"exit\"}\n":
 			os.Exit(3)
-		case "bulk\n":
+		case "{\"op\":\"bulk\"}\n":
 			io.WriteString(os.Stdout, strings.Repeat("x", 132<<10)+"\n")
 		default:
 			io.WriteString(os.Stdout, line)
@@ -91,19 +91,19 @@ func TestRelay(t *testing.T) {
 			}
 			send("hybrid " + id + "\n")
 			receive("ready\n")
-			send("bulk\n")
+			send("{\"op\":\"bulk\"}\n")
 			receive(strings.Repeat("x", 132<<10) + "\n")
-			send("next\n")
-			receive("next\n")
+			send("{\"op\":\"next\"}\n")
+			receive("{\"op\":\"next\"}\n")
 			switch end {
 			case "cancel":
 				cancel()
 			case "disconnect":
 				peer.Close()
 			case "child exit":
-				send("exit\n")
+				send("{\"op\":\"exit\"}\n")
 			case "blocked write":
-				send("bulk\n")
+				send("{\"op\":\"bulk\"}\n")
 				one := make([]byte, 1)
 				if _, err := io.ReadFull(read, one); err != nil || one[0] != 'x' {
 					t.Fatal("reply never started")
@@ -124,5 +124,41 @@ func TestRelay(t *testing.T) {
 				t.Fatal("blocked shutdown")
 			}
 		})
+	}
+}
+
+func TestStrategyFrames(t *testing.T) {
+	w := worker{data: t.TempDir()}
+	dir := filepath.Join(w.data, "research", "library")
+	if err := os.MkdirAll(dir, 0700); err != nil {
+		t.Fatal(err)
+	}
+	id := strings.Repeat("d", 64)
+	name := filepath.Join(dir, id+".rls")
+	if err := os.WriteFile(name, []byte("synthetic"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	frame := func(mode, line string) string { return string(w.frame(mode, []byte(line))) }
+	open := "strategy " + id + "\n"
+	expected, _ := json.Marshal([]string{pythonPath(name), id, "strategy"})
+	if got := frame("strategy", open); got != "\x00"+string(expected)+"\n" {
+		t.Fatalf("invalid rebind %q", got)
+	}
+	for _, line := range []string{
+		"\x00[\"target\"]\n", "strategy x\n", "hybrid " + id + "\n", "strategy ../" + id + "\n",
+		"strategy " + strings.Repeat("f", 64) + "\n", "[\"C:/other\",\"" + id + "\",\"strategy\"]\n",
+	} {
+		if frame("strategy", line) != "" {
+			t.Errorf("accepted %q", line)
+		}
+	}
+	if frame("hybrid", open) != "" {
+		t.Error("hybrid was rebound")
+	}
+	for _, mode := range []string{"strategy", "hybrid"} {
+		const query = "{\"op\":\"node\",\"path\":[]}\n"
+		if frame(mode, query) != query {
+			t.Fatal("changed ordinary query")
+		}
 	}
 }

@@ -72,6 +72,9 @@ export class HybridReader {
   constructor(private readonly reader:Pick<StudyReader,"request"|"available">,private readonly digest:string,private readonly deadline:number) {
     this.root=idleRoot(digest);
   }
+  protectsRoot() {
+    return ["queued","running","paused"].includes(this.root.status);
+  }
   private validate(s:State,path:Path,seat:0|1,lane:Lane) {
     if(s.archiveSha256!==this.digest||JSON.stringify(s.physicalPath)!==JSON.stringify(path)||s.seat!==seat||s.requested!==lane)
       throw fault("POLICY_VALUE_IDENTITY");
@@ -94,10 +97,18 @@ export class HybridReader {
     const sub=await this.subscribe(path,seat,lane,"foreground");
     const start=performance.now();
     try {
+      // One large bank run may outlive the timeout. Only a new committed
+      // high-water mark buys time, never polling, retrying or preemption.
+      let progressAt=start, completed=0;
       while(true) {
         signal?.throwIfAborted();
-        if(performance.now()-start>this.deadline)throw fault("POLICY_VALUE_TIMEOUT");
         const s=await this.state(sub,path,seat,lane);
+        if(s.bankProgress.completed>completed){
+          completed=s.bankProgress.completed;
+          progressAt=performance.now();
+        } else if(["queued","running","paused"].includes(s.status) && performance.now()-progressAt>this.deadline){
+          throw fault("POLICY_VALUE_TIMEOUT");
+        }
         if(s.status==="ready"){
           const raw=await this.reader.request(result,{op:"result",subscription:sub});
           // A ready view can be evicted between state and result. Never return guessed values.

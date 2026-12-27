@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { noticeTopic } from "./notice-audience.ts";
 
 // Bounded protocol. All remotely supplied text is rendered as plain text.
 const id = z.string().regex(/^[a-z0-9][a-z0-9-]{0,63}$/);
@@ -23,26 +24,34 @@ const plain = (max: number) =>
     );
 const translation = z.strictObject({ title: plain(100), summary: plain(1200) });
 const language = z.strictObject({ en: translation, "zh-CN": translation });
-export const notice = z.strictObject({
-  id,
-  revision: integer,
-  category: z.enum(["product", "compatibility", "security"]),
-  severity: z.enum(["info", "important"]),
-  status: z.enum(["active", "withdrawn"]),
-  minVersion: releaseVersion.optional(),
-  maxVersion: releaseVersion.optional(),
-  platforms: z
-    .array(z.enum(["win32", "linux", "darwin"]))
-    .min(1)
-    .max(3),
-  channels: z
-    .array(z.enum(["stable", "preview"]))
-    .min(1)
-    .max(2),
-  publishedAt: time,
-  expiresAt: time,
-  text: language,
-});
+export const notice = z
+  .strictObject({
+    id,
+    revision: integer,
+    category: z.enum(["product", "compatibility", "security"]),
+    severity: z.enum(["info", "important"]),
+    status: z.enum(["active", "withdrawn"]),
+    minVersion: releaseVersion.optional(),
+    maxVersion: releaseVersion.optional(),
+    platforms: z
+      .array(z.enum(["win32", "linux", "darwin"]))
+      .min(1)
+      .max(3),
+    channels: z
+      .array(z.enum(["stable", "preview"]))
+      .min(1)
+      .max(2),
+    publishedAt: time,
+    expiresAt: time,
+    text: language,
+  })
+  .refine(
+    (n) => {
+      const topic = noticeTopic(n.id);
+      return !!topic && (topic !== "recall" || n.severity === "important");
+    },
+    { message: "Invalid notice audience or recall severity" },
+  );
 export const noticeFeed = z.strictObject({
   protocol: z.literal("asksolver.notice/1"),
   generation: integer,
@@ -67,12 +76,14 @@ export const noticeEnvelope = z.strictObject({
 });
 export type NoticeFeed = z.infer<typeof noticeFeed>;
 export type Notice = z.infer<typeof notice>;
-export const remoteNotice = notice.extend({ read: z.boolean() });
+export const remoteNotice = notice.safeExtend({ read: z.boolean() });
 export const localNotice = z.strictObject({
-  source: z.enum(["solver", "research"]),
+  source: z.enum(["solver", "research", "cpu", "gpu"]),
   id: z.string().min(1).max(120),
   status: z.enum([
     "completed",
+    "saved",
+    "recovery",
     "succeeded",
     "failed",
     "interrupted",

@@ -66,7 +66,7 @@ func TestPrivateStreams(t *testing.T) {
 	peers := make(chan net.Conn, 4)
 	transport := roundTripFunc(func(r *http.Request) (*http.Response, error) {
 		if r.Method != "GET" || r.Host != host || r.URL.RequestURI() != "/_host/reader" ||
-			r.Header.Get("X-Host-Internal") != key || r.Header.Get("Upgrade") != "asksolver-reader/1" ||
+			r.Header.Get("X-Host-Internal") != key || r.Header.Get("Upgrade") != "asksolver-reader/2" ||
 			r.Header.Get("Connection") != "Upgrade" {
 			t.Error("unexpected request")
 		}

@@ -77,6 +77,13 @@ func main() {
 		os.Exit(2)
 	}
 	a := os.Args
+	if a[1] == "delta" || a[1] == "verify-delta" {
+		if err := patchCommand(a[1:]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if err := checkProduct(a[1], a[3], a[4]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)

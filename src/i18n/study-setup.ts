@@ -1,3 +1,4 @@
+import {desktopResourceMessage} from "./desktop-resource";
 import { getProductLocale } from "./product-locale";
 
 // Only authored interface copy belongs here. Never translate user-authored values.
@@ -845,6 +846,8 @@ export function setupCatalogLabel(source: string): string {
 
 /** Preserve offending tokens and unknown errors rather than inventing a diagnosis. */
 export function setupDiagnostic(message: string): string {
+  const capacity=desktopResourceMessage(message,isSetupEnglish());
+  if(capacity)return capacity;
   if (!isSetupEnglish() || !message) return message;
   const text = message.replace(/^Error: /, "");
   const label = setupCatalogLabel(text);

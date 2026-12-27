@@ -4,7 +4,9 @@ package reader
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	_ "embed"
 	"encoding/json"
 	"io"
 	"os"
@@ -14,13 +16,15 @@ import (
 	"runtime"
 	"syscall"
 	"time"
-	"unsafe"
+
+	"asksolver.local/jobs/activity"
 )
 
 // Preload only the already pinned imports. The first private line supplies
 // arguments to the unmodified Core CLI. No file is selected during prepare.
-const bootstrap = "import sys,json;sys.path.insert(0,sys.argv.pop(1));from study.policy_view import main;" +
-	"line=sys.stdin.buffer.readline(32768);raise SystemExit(main(json.loads(line)) if line else 0)"
+//
+//go:embed bootstrap.py
+var bootstrap string
 
 type worker struct {
 	root, data string
@@ -39,6 +43,10 @@ func (w worker) bind(input *bufio.Reader) []string {
 	if err != nil {
 		return nil
 	}
+	return w.selection(line)
+}
+
+func (w worker) selection(line []byte) []string {
 	m := binding.FindSubmatch(line)
 	if m == nil {
 		return nil
@@ -53,18 +61,35 @@ func (w worker) bind(input *bufio.Reader) []string {
 	return []string{pythonPath(file), id, string(m[1])}
 }
 
-var memoryStatus = syscall.NewLazyDLL("kernel32.dll").NewProc("GlobalMemoryStatusEx")
-
-// Skip speculative process creation on constrained machines. Actual reads
-// retain Core's existing independent budget checks and deadlines.
-func canPrepare() bool {
-	var status struct {
-		Size, Load                                                     uint32
-		Total, Free, Commit, Available, Virtual, FreeVirtual, Extended uint64
+// frame admits JSON objects and, only on a strategy stream, a new validated
+// study selection. The private NUL prefix can originate only here. Never
+// forward a path, argv array, raw control byte or changed mode from a peer.
+func (w worker) frame(mode string, line []byte) []byte {
+	if len(line) == 0 || len(line) > maxCommand || bytes.IndexByte(line, '\n') != len(line)-1 {
+		return nil
 	}
-	status.Size = uint32(unsafe.Sizeof(status))
-	ok, _, _ := memoryStatus.Call(uintptr(unsafe.Pointer(&status)))
-	return ok != 0 && runtime.GOMAXPROCS(0) > 1 && status.Free >= 512<<20 && status.Available >= 512<<20
+	if line[0] == '{' {
+		return line
+	}
+	if mode != "strategy" || !bytes.HasPrefix(line, []byte("strategy ")) {
+		return nil
+	}
+	args := w.selection(line)
+	if args == nil {
+		return nil
+	}
+	b, err := json.Marshal(args)
+	if err != nil || len(b)+2 > maxCommand {
+		return nil
+	}
+	return append(append([]byte{0}, b...), '\n')
+}
+
+// Allow prewarming only if the OS margin and the two interpreters both fit.
+// The real native admission still runs before any evaluator allocation.
+func canPrepare() bool {
+	room, _ := activity.Sample().Room()
+	return runtime.GOMAXPROCS(0) > 1 && room >= 128<<20
 }
 
 // The embedded interpreter may otherwise report the pinned evaluator's
@@ -142,6 +167,10 @@ func (w worker) relay(ctx context.Context, cancel context.CancelFunc, cmd *exec.
 			}
 			line, err := input.ReadSlice('\n')
 			if err != nil {
+				return
+			}
+			line = w.frame(args[2], line)
+			if line == nil {
 				return
 			}
 			if _, err := stdin.Write(line); err != nil {

@@ -16,6 +16,7 @@ import (
 	"unsafe"
 
 	"asksolver.local/launcher/internal/queue"
+	"asksolver.local/launcher/internal/space"
 	"asksolver.local/launcher/internal/trust"
 )
 
@@ -88,6 +89,8 @@ func replace(path string, src io.Reader, replaceExisting bool) error {
 }
 
 type state struct {
+	// Starter is proof of the installed entry point, independent of Active.
+	Starter  string `json:",omitempty"`
 	Highest  string
 	Active   string
 	Previous string
@@ -160,6 +163,14 @@ func (s *installation) checked(ctx context.Context, wire string) (string, error)
 }
 
 func (s *installation) stage(ctx context.Context, ui *progress, p payload) error {
+	return s.stagePackage(ctx, ui, p, false)
+}
+
+func (s *installation) stagePackage(ctx context.Context, ui *progress, p payload, selfInstaller bool) error {
+	preview := trust.ChannelFor(p.Tag) == trust.PreviewChannel
+	if preview && !selfInstaller && !queue.PreviewStarter(s.root, s.key, s.Starter) {
+		return invalid
+	}
 	// A confirmed rollback can leave the only working version below the
 	// high-water mark. An exact repair must not lower it or consume Retry.
 	repairOnly := p.Wire == s.Active && p.Wire != s.Highest
@@ -202,6 +213,13 @@ func (s *installation) stage(ctx context.Context, ui *progress, p payload) error
 	}
 	if missing || repair {
 		ui.Stage(2)
+		_, expanded, err := trust.Contents(p.zip(), p.ZIPSize)
+		if err != nil {
+			return err
+		}
+		if err = space.Check(s.root, expanded); err != nil {
+			return err
+		}
 		tmp, err := os.MkdirTemp(filepath.Dir(target), ".stage-")
 		if err != nil {
 			return err
@@ -242,12 +260,24 @@ func (s *installation) stage(ctx context.Context, ui *progress, p payload) error
 			return fmt.Errorf("publish version: %w", err)
 		}
 	}
+	next := s.state
+	if selfInstaller {
+		next.Starter, err = s.installStarter(p)
+		if err != nil {
+			return err
+		}
+		if preview && next.Starter == "" {
+			return invalid
+		}
+	}
 	if repairOnly {
+		if next.Starter != s.Starter {
+			return s.save(next)
+		}
 		return nil
 	}
 	// Advance the replay fence BEFORE attempting launch. Active is still the
 	// confirmed last-good release if power is lost in this interval.
-	next := s.state
 	next.Highest = p.Wire
 	next.Retry = next.Active != p.Wire
 	return s.save(next)
@@ -259,6 +289,12 @@ type startHost func(exe string, confirmed func() error) error
 // shutdown failure. The starter must wait for the child before returning.
 func (s *installation) activate(ctx context.Context, ui *progress, wire string, run startHost, notify func()) error {
 	confirmed := false
+	var retired chan struct{}
+	defer func() {
+		if retired != nil {
+			<-retired
+		}
+	}()
 	attempt := func(target string, rollback bool) error {
 		ui.Stage(3)
 		exe, err := s.checked(ctx, target)
@@ -281,7 +317,20 @@ func (s *installation) activate(ctx context.Context, ui *progress, wire string, 
 				next.Previous = ""
 			}
 			next.Active = target
-			return s.save(next)
+			displaced := s.Previous
+			if err := s.save(next); err != nil {
+				return err
+			}
+			if !rollback && displaced != "" {
+				// One best-effort cleanup while the confirmed app is running.
+				// Wait for it before releasing the launcher's exclusive lock.
+				retired = make(chan struct{})
+				go func(snapshot installation) {
+					defer close(retired)
+					snapshot.retire(ctx, displaced)
+				}(*s)
+			}
+			return nil
 		})
 	}
 	fallback := s.Active
@@ -345,6 +394,12 @@ func (s *installation) queued(ctx context.Context, ui *progress) (string, error)
 	defer p.file.Close()
 	if p.ZIPHash != plan.Target || p.Sequence <= active.Sequence {
 		return "", invalid
+	}
+	if trust.ChannelFor(p.Tag) == trust.PreviewChannel {
+		choices, err := queue.Delivery(dir)
+		if err != nil || !choices.Preview {
+			return "", invalid
+		}
 	}
 	if err = s.stage(ctx, ui, p); err != nil {
 		return "", err

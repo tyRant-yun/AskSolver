@@ -1447,7 +1447,7 @@ export function embeddedAgent(
       throw e;
     }
   }
-  async function serve(raw: unknown, res: ServerResponse,readTeaching?:ReadTeaching) {
+  async function serve(raw: unknown, res: ServerResponse,readTeaching?:ReadTeaching,platform?:import("../desktop-platform.ts").DesktopPlatform) {
     const envelope=recoveryEnvelope.safeParse(raw);
     const request=askAgent.safeParse(envelope.success?envelope.data.request:raw);
     res.writeHead(200, {
@@ -1502,7 +1502,15 @@ export function embeddedAgent(
     }
     try{
       const attachment=envelope.success&&envelope.data.action!=="continue-turn"?envelope.data.attachment:undefined;
-      const result=await ask(q,controller.signal,emit,latency,binding,lifecycle,attachment,readTeaching);
+      const turn=(signal:AbortSignal)=>ask(q,signal,emit,latency,binding,lifecycle,attachment,readTeaching);
+      const result=platform ? await platform.run<Awaited<ReturnType<typeof turn>>>({
+        kind:"research",priority:"normal",signal:controller.signal,interruptible:true,
+        outcome:answer=>({status:answer.trace?.budget?.status==="partial"?"failed":"succeeded"}),
+      },async signal=>{
+        const answer=await turn(signal);
+        signal.throwIfAborted();
+        return answer;
+      }) : await turn(controller.signal);
       const b=result.trace?.budget;
       if(b)lifecycle?.setBudget(b);
       if(controller.signal.aborted)terminal(entry.explicit?"cancelled":"interrupted",entry.explicit?"cancelled":"interrupted");
@@ -1523,6 +1531,10 @@ export function embeddedAgent(
         res.write(`{"type":"done","result":${serialized},"serializationMs":${serializationMs}}\n`);
       }
     }catch(error){
+      if(error instanceof Error&&error.name==="AbortError"&&!controller.signal.aborted&&platform){
+        entry.explicit=true;
+        controller.abort();
+      }
       const aborted=controller.signal.aborted;
       const code=String((error as {code?:unknown})?.code??"");
       const f=lifecycle?.failure;

@@ -1,8 +1,8 @@
 //go:build windows && amd64
 
 // Package reader starts disposable policy readers for the desktop host.
-// Node owns study admission and all writes. A worker serves one archive and
-// one mode for its lifetime, through the existing private runtime pipe.
+// Node owns study admission and all writes. One private process holds at
+// most one open strategy file, a separate process serves hybrid evaluation.
 package reader
 
 import (
@@ -15,7 +15,7 @@ import (
 	"sync"
 )
 
-const protocol = "asksolver-reader/1"
+const protocol = "asksolver-reader/2"
 const maxCommand = 16 << 10 // Core policy_view and policy_hybrid JSONL request limit.
 
 // Start reserves two duplex streams (strategy and hybrid). transport must

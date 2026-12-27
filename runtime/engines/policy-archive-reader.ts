@@ -212,6 +212,9 @@ export class PolicyArchiveReader {
   private strategyTail:Promise<unknown>=Promise.resolve();
   private strategyIdle?:ReturnType<typeof setTimeout>;
   private originalStamp:string;
+  private strategyUsers=0;
+  private rootUsers=0;
+  private unregisterPressure?:()=>void;
 
   private worker?: StudyReader;
   private hybrid?:HybridReader;
@@ -242,6 +245,7 @@ export class PolicyArchiveReader {
       if(window!==(meta.sourceKind==="locked-river-window/1"))invalid();
       const obj = new PolicyArchiveReader(host, {...entry}, meta, reader,deadlineMs,window);
       await obj.node([]);
+      obj.unregisterPressure=host.readers?.onPressure?.(()=>obj.releaseIdle());
       return obj;
     } catch (e) {
       await reader.close();
@@ -256,8 +260,17 @@ export class PolicyArchiveReader {
   private check() {
     if(this.closed||this.stamp()!==this.originalStamp)throw Error("Policy archive unavailable or changed");
   }
+  private releaseIdle() {
+    // Unbind only a completely idle lease. Each queued call counts as a
+    // user before its first await. A paused root owns its own checkpoints.
+    if(this.closed)return;
+    if(!this.strategyUsers && this.strategyIdle)void this.releaseStrategy();
+    if(this.idle && !this.rootUsers && !this.hybridForeground && !this.pending.size &&
+       !this.running && !this.hybrid?.protectsRoot())void this.stopMetrics();
+  }
   private async releaseStrategy(){
     clearTimeout(this.strategyIdle);
+    this.strategyIdle=undefined;
     const reader=this.strategy;this.strategy=undefined;
     await reader?.close();
   }
@@ -265,6 +278,7 @@ export class PolicyArchiveReader {
     return this.withStrategy(reader => reader.request(schema,req));
   }
   private withStrategy<T>(read:(reader:StudyReader)=>Promise<T>){
+    this.strategyUsers++;
     const result=this.strategyTail.then(async()=>{
       clearTimeout(this.strategyIdle);this.check();
       if(!this.strategy?.available()){
@@ -280,7 +294,7 @@ export class PolicyArchiveReader {
       return value;
     });
     this.strategyTail=result.catch(()=>this.releaseStrategy());
-    return result;
+    return result.finally(()=>{this.strategyUsers--;});
   }
   async node(path: Path) {
     this.check();
@@ -388,12 +402,12 @@ export class PolicyArchiveReader {
   // finish after the UI stops polling, so sample it at the idle deadline too.
   private armHybridIdle() {
     const hybrid = this.hybrid;
-    if (!hybrid || this.idle || this.hybridForeground) return;
+    if (!hybrid || this.idle || this.hybridForeground || this.rootUsers) return;
     const timer = this.idle = setTimeout(async () => {
       const state = await hybrid.rootCommand("status").catch(() => undefined);
       if (this.idle !== timer || this.hybrid !== hybrid) return;
       this.idle = undefined;
-      if (this.hybridForeground) return;
+      if (this.hybridForeground || this.rootUsers) return;
       if (state && ["queued", "running", "paused"].includes(state.status)) {
         this.armHybridIdle();
         return;
@@ -457,6 +471,7 @@ export class PolicyArchiveReader {
     this.check();
     if(this.hybrid&&!this.worker?.available())await this.stopMetrics();
     if(action!=="start-root"&&!this.hybrid)return this.rootSnapshot??idleRoot(this.entry.manifestSha256);
+    this.rootUsers++;
     try {
       const hybrid=action==="start-root" ? await this.acquireHybrid() : this.hybrid!;
       // Status polls observe the cache without extending its lifetime.
@@ -469,6 +484,7 @@ export class PolicyArchiveReader {
     } catch (error) {
       throw hybridFailure(error);
     } finally {
+      this.rootUsers--;
       this.armHybridIdle();
     }
   }
@@ -570,6 +586,7 @@ export class PolicyArchiveReader {
   async close() {
     if (this.closed) return;
     this.closed = true;
+    this.unregisterPressure?.();
     await Promise.all([this.releaseStrategy(), this.stopMetrics()]);
     await this.strategyTail;
   }

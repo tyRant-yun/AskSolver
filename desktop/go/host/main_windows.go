@@ -6,7 +6,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"net"
 	"net/http"
 	"os"
@@ -19,11 +18,11 @@ import (
 
 // Put only this new host and its future children in a private job. The handle
 // stays open for the process lifetime, even on the forced-exit path.
-func containTree() error {
+func containTree() (uintptr, error) {
 	dll := syscall.NewLazyDLL("kernel32.dll")
 	job, _, err := dll.NewProc("CreateJobObjectW").Call(0, 0)
 	if job == 0 {
-		return err
+		return 0, err
 	}
 	// JOBOBJECT_EXTENDED_LIMIT_INFORMATION on Windows x64: two LARGE_INTEGERs,
 	// LimitFlags, remaining basic limits, I/O counters and memory limits.
@@ -35,25 +34,15 @@ func containTree() error {
 	ok, _, err := dll.NewProc("SetInformationJobObject").Call(job, 9, uintptr(unsafe.Pointer(&limits)), unsafe.Sizeof(limits))
 	if ok == 0 {
 		syscall.CloseHandle(syscall.Handle(job))
-		return err
+		return 0, err
 	}
 	self, _ := syscall.GetCurrentProcess()
 	ok, _, err = dll.NewProc("AssignProcessToJobObject").Call(job, uintptr(self))
 	if ok == 0 {
 		syscall.CloseHandle(syscall.Handle(job))
-		return err
+		return 0, err
 	}
-	return nil
-}
-
-func removeProfile(profile string) {
-	for n := 0; n < 20; n++ {
-		if os.RemoveAll(profile) == nil {
-			return
-		}
-		time.Sleep(75 * time.Millisecond)
-	}
-	fmt.Fprintln(os.Stderr, "临时窗口目录尚未完全释放。研究工作区已保留。")
+	return job, nil
 }
 
 type paths struct {
@@ -87,7 +76,8 @@ func run() (result error) {
 	if err != nil {
 		return err
 	}
-	if err = containTree(); err != nil {
+	job, err := containTree()
+	if err != nil {
 		return hint("无法隔离应用进程，请检查系统策略。", err)
 	}
 	p, unlock, err := openWorkspace(root)
@@ -118,6 +108,17 @@ func run() (result error) {
 	}
 	nodeReady := time.Since(started)
 	opening()
+	var desktopService *desktop
+	if p.explicit {
+		desktopService, err = backend.startDesktop(ctx, host, root, p.data, job)
+		if err != nil {
+			_ = backend.drain()
+			return hint("任务调度服务未能连接。请重新启动，若仍失败请检查应用完整性。", err)
+		}
+		// The business process must release or finish its reservations before
+		// the desktop flushes its last receipts and releases the workspace.
+		defer desktopService.Close()
+	}
 	stopReaders := backend.startReaders(ctx, host, root, p.data)
 	defer stopReaders()
 	defer func() {
@@ -126,14 +127,18 @@ func run() (result error) {
 			result = hint("业务服务退出异常，请重开检查研究记录。", err)
 		}
 	}()
-	profile, err := os.MkdirTemp(p.profiles, ".browser-")
+	profileDir, releaseProfile, err := newProfile(p)
 	if err != nil {
 		return hint("无法建立临时窗口目录，请检查磁盘空间和写入权限。", err)
 	}
-	defer removeProfile(profile)
+	defer releaseProfile()
+	profile := profileDir.Name()
 	life, stop := context.WithCancel(ctx)
 	defer stop()
 	app := newGateway(life, host, backend.key, backend.transport)
+	if desktopService != nil {
+		app.desktop = desktopService
+	}
 	// Close after gateway shutdown drains handlers, before releasing the workspace.
 	closeUpdates := app.openUpdates(root)
 	defer closeUpdates()
@@ -151,6 +156,10 @@ func run() (result error) {
 			return errCancelled
 		}
 		return err
+	}
+	if desktopService != nil {
+		desktopService.windowPID.Store(uint32(cmd.Process.Pid))
+		defer desktopService.windowPID.Store(0)
 	}
 	exit := make(chan struct{})
 	var windowErr error

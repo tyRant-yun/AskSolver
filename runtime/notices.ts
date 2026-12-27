@@ -8,6 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { z } from "zod";
+import type { ComputeJob } from "../contracts/compute-jobs.ts";
 import {
   noticeCommand,
   officialNoticeUrl,
@@ -323,6 +324,7 @@ export function projectLocalNotifications(
     events: readonly { at: string }[];
   }[],
   research: unknown,
+  desktop: readonly ComputeJob[] = [],
 ): Omit<LocalNotice, "read">[] {
   const terminal = localNotice.omit({ read: true });
   const solverRows = [...solver]
@@ -347,7 +349,34 @@ export function projectLocalNotifications(
         return parsed.success ? [parsed.data] : [];
       })
     : [];
-  return [...solverRows.slice(0, 20), ...researchRows.slice(0, 20)];
+  // Project only the authoritative terminal receipt, never a worker stage,
+  // private board, storage digest, job reason, source path or user name.
+  const computed = desktop
+    .filter((j) => j.status !== "running")
+    .slice(0, 12)
+    .flatMap((j) => {
+      const parsed = terminal.safeParse({
+        source: j.engine,
+        id: j.id,
+        status: j.status,
+      });
+      return parsed.success ? [parsed.data] : [];
+    });
+
+  // Keep space for both domains and use all spare slots when one is quiet.
+  const room = 40 - computed.length;
+  const allocation = Math.min(
+    20,
+    Math.max(room - Math.min(researchRows.length, 20), Math.floor(room / 2)),
+  );
+  return [
+    ...computed,
+    ...solverRows.slice(0, allocation),
+    ...researchRows.slice(
+      0,
+      Math.min(20, room - Math.min(solverRows.length, allocation)),
+    ),
+  ];
 }
 export function noticeCenter(directory: string, options: NoticeOptions) {
   const legacyFile = join(directory, "notices.v1.json");

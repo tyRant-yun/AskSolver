@@ -8,6 +8,7 @@ import { url } from "../modules/analysis/study-file-info";
 import { residentJobDiagnostic } from "../modules/analysis/gpu-adapter";
 import { Board } from "../shared/ui";
 import "./compute-jobs.css";
+import {ActivityProvider, DesktopViews, activeTask, useDesktopActivity} from "./DesktopActivity";
 
 const text={
   en:{title:"Computations",running:"Running",saved:"Saved",cancelled:"Cancelled",failed:"Failed",interrupted:"Interrupted",recovery:"Recovery available",empty:"No recent computations.",close:"Close computations",cancel:"Cancel",cancelWaiting:"Cancellation requested",open:"Open result",openPolicy:"Open retained strategy",identity:"Frozen input",pot:"Pot",stack:"Stack",source:"Source",nodes:"Nodes",unknown:"Connection unavailable. Last status is not live.",restart:"The previous runtime stopped. Its training cannot be resumed; check the study library for any completed or recoverable files.",library:"Open study library",recorded:"Elapsed",more:"Local computations",runningNote:"This job continues while you work elsewhere.",lost:"No valid terminal result was received.",recoveryNote:"GPU training finished. The source strategy remains available; conversion or registration did not complete.",openFailed:"The study was registered, but its first open failed. Try opening it again.",gpuPreflight:"Checking the tree and VRAM",gpuPrepare:"Preparing GPU",gpuTrain:"Training",gpuSave:"Saving",gpuVerify:"Verifying",gpuAudit:"Auditing archive",gpuRecover:"Recovering strategy",gpuOpen:"Opening study",gpuEvaluate:"Encoding archive"},
@@ -16,6 +17,8 @@ const text={
 type State={jobs:ComputeJob[];available:boolean;online:boolean;refresh:()=>void;cancel:(id:string)=>Promise<void>};
 const Context=createContext<State|undefined>(undefined);
 export const useDesktopComputeJobs=()=>useContext(Context);
+const showEvent="asksolver:show-computations";
+export function showComputations(){window.dispatchEvent(new Event(showEvent));}
 export const requestComputeRefresh=()=>window.dispatchEvent(new Event("asksolver-compute-refresh"));
 async function fetchJobs(op:{op:"list"}|{op:"cancel";id:string}){
   const response=await fetch("/api/analysis/session",{cache:"no-store",signal:AbortSignal.timeout(5000)});
@@ -60,7 +63,7 @@ export function ComputeJobsProvider({children}:{children:ReactNode}) {
       await fetchJobs({op:"cancel",id});
     }finally{refresh();}
   }
-  return <Context.Provider value={{jobs,available,online,refresh,cancel}}>{children}</Context.Provider>;
+  return <Context.Provider value={{jobs,available,online,refresh,cancel}}><ActivityProvider enabled={available}>{children}</ActivityProvider></Context.Provider>;
 }
 function elapsed(job:ComputeJob,now:number,online:boolean){
   const end=job.status==="running"&&online?now:job.updatedAt;
@@ -74,11 +77,18 @@ function phase(job:ComputeJob,t:typeof text.en|typeof text["zh-CN"]){
 }
 export function ComputeJobEntry({beforeOpen}:{beforeOpen:()=>void}){
   const state=useDesktopComputeJobs();
+  const activity=useDesktopActivity();
   const {locale}=useProductLocale(), t=text[locale];
   const [open,setOpen]=useState(false),[now,setNow]=useState(Date.now());
   const ref=useRef<HTMLButtonElement>(null);
   const [requested,setRequested]=useState<string>();
   const [cancelError,setCancelError]=useState(false);
+  useEffect(()=>{
+    if(!state?.available)return;
+    const show=()=>{setOpen(true);setNow(Date.now());requestComputeRefresh();ref.current?.focus();};
+    window.addEventListener(showEvent,show);
+    return ()=>window.removeEventListener(showEvent,show);
+  },[state?.available]);
   useEffect(()=>{
     if(!open)return;
     const onKey=(e:KeyboardEvent)=>{if(e.key==="Escape"){setOpen(false);ref.current?.focus();}};
@@ -86,7 +96,8 @@ export function ComputeJobEntry({beforeOpen}:{beforeOpen:()=>void}){
     return ()=>{clearInterval(timer);window.removeEventListener("keydown",onKey);};
   },[open]);
   if(!state?.available)return null;
-  const count=state.online?state.jobs.filter(j=>j.status==="running").length:0;
+  const solver=state.online?state.jobs.filter(j=>j.status==="running"):[];
+  const count=solver.length+(activity?.online?activity.snapshot.tasks.filter(task=>activeTask(task)&&!solver.some(job=>job.engine===task.kind)).length:0);
   function openOutput(job:ComputeJob){
     beforeOpen();
     const result=job.output;
@@ -103,6 +114,7 @@ export function ComputeJobEntry({beforeOpen}:{beforeOpen:()=>void}){
       <header><h2>{t.title}</h2><button type="button" aria-label={t.close} onClick={()=>{setOpen(false);ref.current?.focus();}}>×</button></header>
       {!state.online&&<p role="status" className="compute-muted">{t.unknown}</p>}
       {cancelError&&<p role="alert">{t.unknown}</p>}
+      <DesktopViews beforeOpen={beforeOpen}>
       {!state.jobs.length&&<p className="compute-muted">{t.empty}</p>}
       <div className="as-compute-items">{state.jobs.map(job=>{
         const live=job.status==="running"&&state.online;
@@ -129,6 +141,7 @@ export function ComputeJobEntry({beforeOpen}:{beforeOpen:()=>void}){
           </div>
         </article>;
       })}</div>
+      </DesktopViews>
     </section>}
   </div>;
 }

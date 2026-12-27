@@ -3,6 +3,7 @@
 package updates
 
 import (
+	"archive/zip"
 	"bytes"
 	"context"
 	"crypto"
@@ -90,7 +91,14 @@ func TestSignedWorkflow(t *testing.T) {
 	must(t, e)
 	der, e := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	must(t, e)
-	data := "full archive fixture"
+	var archive bytes.Buffer
+	zw := zip.NewWriter(&archive)
+	file, err := zw.Create("AskSolver.exe")
+	must(t, err)
+	_, err = file.Write([]byte("full archive fixture"))
+	must(t, err)
+	must(t, zw.Close())
+	data := archive.String()
 	old := fakeTicket(t, key, 1, "old")
 	active := fakeTicket(t, key, 2, "active")
 	target := fakeTicket(t, key, 3, data)
@@ -149,14 +157,14 @@ func TestSignedWorkflow(t *testing.T) {
 	// Same release after a canceled trial is eligible only with a matching
 	// high watermark. No implicit retry after failure/rollback.
 	mode = "success"
-	prior, e := discover(context.Background(), client(transport), &key.PublicKey, target, false)
+	prior, e := discover(context.Background(), client(transport), &key.PublicKey, target, false, active.ZIPHash, false)
 	must(t, e)
 	if prior.Wire != "" {
 		t.Fatal("replayed highest")
 	}
-	exact, e := discover(context.Background(), client(transport), &key.PublicKey, target, true)
+	exact, e := discover(context.Background(), client(transport), &key.PublicKey, target, true, active.ZIPHash, false)
 	must(t, e)
-	if exact != target {
+	if exact.Ticket != target {
 		t.Fatal("lost canceled trial")
 	}
 	mode = "offline"

@@ -17,8 +17,9 @@
   window.fetch = async (input, init) => {
     const request = new Request(input, init);
     const url = new URL(request.url);
-    const update = request.method === "POST" && url.href === location.origin + "/_host/updates";
-    if (url.origin !== location.origin || (!url.pathname.startsWith("/api/") && !update)) return raw(request);
+    const native = request.method === "POST" &&
+      (url.href === location.origin + "/_host/updates" || url.href === location.origin + "/_host/desktop");
+    if (url.origin !== location.origin || (!url.pathname.startsWith("/api/") && !native)) return raw(request);
     request.headers.set("X-Host-Session", (await key) || "");
     return raw(request, {redirect:"error"});
   };

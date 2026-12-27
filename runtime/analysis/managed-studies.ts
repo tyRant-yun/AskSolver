@@ -131,10 +131,15 @@ function samePublicationIdentity(path:string,expected:PublicationIdentity){
 }
 /** Receive into an exclusively owned file. Before the upload completes there
  * is no publication journal, so the still-open handle is our ownership proof. */
-export async function receiveStudyUpload(path: string, input: AsyncIterable<Uint8Array>, size: number) {
+export async function receiveStudyUpload(
+  path: string,
+  input: AsyncIterable<Uint8Array> | ((empty: PublicationIdentity) => Promise<void>),
+  size: number,
+) {
   const file = await open(path, "wx");
   try {
-    await file.writeFile(input);
+    if (typeof input === "function") await input(handleIdentity(file.fd));
+    else await file.writeFile(input);
     const identity = handleIdentity(file.fd);
     if (Number(identity.size) !== size) throw Error("导入文件不完整");
     if (!samePublicationIdentity(path, identity)) throw Error("导入文件已变化");
@@ -634,6 +639,18 @@ export function managedStudies(data:string,options:PublicationOptions={}) {
         targetCbb: typeof info.targetCbb === "number" ? info.targetCbb : null,
         rounds: typeof info.rounds === "number" ? info.rounds : null,
       };
+    },
+    // Resolve only the requested shortcuts. A full list would also stat and
+    // read bookmarks for unrelated studies on every opening of the panel.
+    recentTitles(digests:readonly string[]) {
+      const titles=new Map<string,string>();
+      if (!digests.length) return titles;
+      const pending=pendingKeys();
+      for(const id of digests){
+        const row=records.get(id);
+        if(row && !row.trash && !pending.has(id) && status(row)) titles.set(id,row.title);
+      }
+      return titles;
     },
     find(key: string) {
       const id = key.replace(/^study-/, ""),

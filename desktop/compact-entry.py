@@ -1,6 +1,9 @@
 """Product adapter for the pinned Compact CPU job and the shared Study S3 writer."""
 import json
 import math
+import os
+import stat
+from itertools import islice
 from hashlib import sha256
 from time import perf_counter
 from pathlib import Path
@@ -162,6 +165,46 @@ def validate(path, digest, *, fresh=False, measures=None, policy_only=False):
                     **({"qualityCadence":p["qualityCadence"]} if "qualityCadence" in p else {}))
 
 
+def retire_refused_plan(folder, output, expected):
+    """Only the current native preflight can prove its unpublished witness."""
+    if (folder is None or folder.parent != output.parent or output.suffix != ".rls"
+            or folder.name != ".cpu-frozen-" + output.stem or not expected):
+        return
+    plan = folder / "plan"
+    witness = plan / "topology.tsv"
+
+    def identity(path, check):
+        st = path.lstat()
+        if (not check(st.st_mode) or getattr(st, "st_file_attributes", 0) & 0x400
+                or (check is stat.S_ISREG and st.st_nlink != 1)):
+            raise ValueError("Unexpected preflight artifact")
+        return st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns
+
+    def owned():
+        root = identity(folder, stat.S_ISDIR)
+        child = identity(plan, stat.S_ISDIR)
+        if list(islice(folder.iterdir(), 2)) != [plan] or list(islice(plan.iterdir(), 2)) != [witness]:
+            raise ValueError("Additional files in preflight")
+        return root, child, identity(witness, stat.S_ISREG)
+
+    try:
+        before = owned()
+        digest = sha256()
+        with witness.open("rb") as source:
+            fp = os.fstat(source.fileno())
+            if (fp.st_dev, fp.st_ino, fp.st_size, fp.st_mtime_ns) != before[2]:
+                return
+            for chunk in iter(lambda: source.read(256 * 1024), b""):
+                digest.update(chunk)
+        if digest.hexdigest() == expected and owned() == before:
+            witness.unlink()
+            plan.rmdir()
+            folder.rmdir()
+    except (OSError, ValueError):
+        # Never recursively remove an unknown entry or obscure the refusal.
+        return
+
+
 def main():
     q = json.load(sys.stdin)
     out = Path(q["output"])
@@ -186,7 +229,15 @@ def main():
         send("saved", receipt=receipt, data=dict(verify_readback_s=f"{perf_counter()-start:.6f}"))
         return
     cancel = Path(q["work"]) / "cancel"
-    quota = Budget().library_bytes
+    # The desktop reports a total library ceiling, including retained files.
+    # Core accounts for existing entries once and rechecks free disk at save.
+    quota = q.get("libraryBytes", Budget().library_bytes)
+    grant = q.get("desktopGrant")
+    if type(quota) is not int or not 0 <= quota < 2**53:
+        raise ValueError("STORAGE_SAMPLE_FAILED")
+    if grant is not None and (type(grant) is not dict or set(grant) != {"memoryBytes", "diskBytes", "cpuThreads"}
+            or any(type(n) is not int or not 0 < n < 2**53 for n in grant.values())):
+        raise ValueError("PLATFORM_UNAVAILABLE")
     native_export = q.get("nativeExport", False)
     cadence = q.get("qualityCadence")
     if type(native_export) is not bool:
@@ -237,14 +288,36 @@ def main():
                 raise ValueError("unsupported-template")
             reasons = [key for key in p["blocked"] if key != "library"]
             reasons.extend(p["library"]["reasons"])
+            durable = p.get("durableLibrary", {})
+            reasons.extend(durable.get("reasons", []))
+            disk = max(p["temporaryPeakBytes"], durable.get("estimatedFileBytes", 0))
+            room = p["checks"]["memory"]["available"]
+            denied = None
+            if grant is not None:
+                room = min(room, grant["memoryBytes"])
+                # A fresh native quote is mandatory even when the desktop
+                # already has a matching estimate from the previous preview.
+                for reason, resource, need, available in (
+                    ("memory", "ceiling", p["peakBytes"], grant["memoryBytes"]),
+                    ("disk", "disk", disk, grant["diskBytes"]),
+                    ("thread-limit", "cpu", max(p["activeThreads"], p.get("encoderWorkers", 1)), grant["cpuThreads"]),
+                ):
+                    if need > available:
+                        reasons.append(reason)
+                        if denied is None:
+                            denied = f"RESOURCE_LIMIT {resource} {need} {available}"
             send("plan", plan=dict(
-                nodes=p["nodes"], ram=p["peakBytes"], room=p["checks"]["memory"]["available"],
-                estimate=p["archiveEstimate"], disk=p["temporaryPeakBytes"],
+                nodes=p["nodes"], ram=p["peakBytes"], room=room,
+                estimate=p["archiveEstimate"], disk=disk,
                 blocked=list(dict.fromkeys(reasons)), activeThreads=p["activeThreads"],
                 startStreet=p["startStreet"],
                 **{key:p[key] for key in ("encoderWorkers", "serialSaveBytes", "parallelGroupBytes",
                   "spoolBytes","sourceSpoolEncoding","nativeSpoolDecodeBytes","qualityCadence","targetIntent","targetExpectation") if key in p},
             ))
+            if q["action"] == "run" and (denied is not None or not p["canComplete"]):
+                retire_refused_plan(args.freeze_dir, out, p.get("topologySha256"))
+            if denied is not None and q["action"] != "plan":
+                raise ValueError(denied)
         elif stage in ("frozen","frozen-recovered"):
             send(stage,result=event["result"])
         elif stage == "native":

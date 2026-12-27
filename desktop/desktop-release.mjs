@@ -14,6 +14,7 @@ import { join, resolve, relative, isAbsolute, sep } from "node:path";
 import { pipeline } from "node:stream/promises";
 import { strict as assert } from "node:assert";
 import { fileURLToPath } from "node:url";
+import { identity } from "./go/launcher/identity.mjs";
 
 const launcher = fileURLToPath(new URL("./go/launcher/", import.meta.url));
 const channel = "asksolver/tyRant-yun/AskSolver/win-x64/desktop/1";
@@ -23,26 +24,12 @@ const zip = prefix + ".zip",
   installers = prefix + ".installers.ticket";
 const maxZIP = 1800 * 1024 ** 2,
   maxStarter = 32 * 1024 ** 2;
+const channelFor = (tag) =>
+  tag.includes("-preview.") ? channel + "/preview/1" : channel;
 const exeName = (tag) => "AskSolver-" + tag.slice(1) + "-win-x64.exe";
 const newline = (values) => values.join("\n");
 const [op, ...args] = process.argv.slice(2);
 const sha = (bytes) => createHash("sha256").update(bytes).digest("hex");
-
-function identity(serial, tag, commit) {
-  assert.match(serial, /^[1-9][0-9]{0,8}$/);
-  assert.match(
-    tag,
-    /^v(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})\.(0|[1-9][0-9]{0,7})$/,
-  );
-  assert.match(commit, /^[0-9a-f]{40}$/);
-  const [major, minor, patch] = tag.slice(1).split(".").map(Number);
-  assert(
-    serial === "1"
-      ? tag === "v0.4.0"
-      : major > 0 || minor > 4 || (minor === 4 && patch > 0),
-    "Unexpected DesktopV1 sequence",
-  );
-}
 
 async function size(path, limit) {
   const st = await lstat(path);
@@ -133,8 +120,10 @@ async function stageIdentity(stage, pin, serial, tag, commit, tree) {
   assert.match(tree, /^[a-f0-9]{64}$/);
   const starter = await small(join(stage, "AskSolver.exe"), maxStarter);
   assert(starter.includes(pin), "Missing SPKI anchor in starter");
+  if (channelFor(tag) !== channel)
+    assert(starter.includes(channelFor(tag)), "Starter lacks preview support");
   return [
-    channel,
+    channelFor(tag),
     serial,
     tag,
     commit,
@@ -144,18 +133,8 @@ async function stageIdentity(stage, pin, serial, tag, commit, tree) {
     sha(starter),
   ];
 }
-async function pack(go, pem, serial, tag, commit, input, out) {
-  identity(serial, tag, commit);
-  const { pin } = await publicAnchor(pem);
-  const payload = resolve(input),
-    stage = resolve(out);
-  const rel = relative(payload, stage);
-  assert(
-    isAbsolute(rel) || rel.startsWith(".." + sep),
-    "Stage must be outside the payload",
-  );
-  await mkdir(stage);
-  const options = {
+function goOptions() {
+  return {
     cwd: launcher,
     encoding: "utf8",
     env: {
@@ -170,6 +149,20 @@ async function pack(go, pem, serial, tag, commit, input, out) {
       GOARCH: "amd64",
     },
   };
+}
+
+async function pack(go, pem, serial, tag, commit, input, out) {
+  identity(serial, tag, commit);
+  const { pin } = await publicAnchor(pem);
+  const payload = resolve(input),
+    stage = resolve(out);
+  const rel = relative(payload, stage);
+  assert(
+    isAbsolute(rel) || rel.startsWith(".." + sep),
+    "Stage must be outside the payload",
+  );
+  await mkdir(stage);
+  const options = goOptions();
   execFileSync(
     resolve(go),
     [
@@ -195,7 +188,7 @@ async function pack(go, pem, serial, tag, commit, input, out) {
       join(stage, zip),
       tag,
       commit,
-      JSON.stringify({ channel, tag, serial, pin }),
+      JSON.stringify({ channel: channelFor(tag), tag, serial, pin }),
     ],
     options,
   ).trim();
@@ -243,7 +236,15 @@ async function issue(pem, stage, out) {
   );
   const exe = await describe(join(out, name), maxZIP + maxStarter + 8204);
   const seal = signed(
-    [channel + "/installers/1", serial, tag, commit, sha(wire), name, ...exe],
+    [
+      channelFor(tag) + "/installers/1",
+      serial,
+      tag,
+      commit,
+      sha(wire),
+      name,
+      ...exe,
+    ],
     privateKey,
   );
   await writeFile(join(out, installers), seal, { flag: "wx" });
@@ -274,7 +275,7 @@ async function inspect(pem, out, serial, tag, commit) {
     exe = join(out, name),
     max = maxZIP + maxStarter + 8204;
   assert.deepEqual(fields.slice(0, 6), [
-    channel,
+    channelFor(tag),
     serial,
     tag,
     commit,
@@ -286,7 +287,7 @@ async function inspect(pem, out, serial, tag, commit) {
   assert(Number.isInteger(start) && start > 0 && start <= maxStarter);
   const actual = await describe(exe, max);
   assert.deepEqual(auth, [
-    channel + "/installers/1",
+    channelFor(tag) + "/installers/1",
     serial,
     tag,
     commit,
@@ -319,7 +320,7 @@ async function inspect(pem, out, serial, tag, commit) {
   );
   console.log(
     JSON.stringify({
-      channel,
+      channel: channelFor(tag),
       serial,
       tag,
       commit,
@@ -331,10 +332,65 @@ async function inspect(pem, out, serial, tag, commit) {
     }),
   );
 }
-if (op === "pack" && args.length === 7) await pack(...args);
+// A delta is optional, separately checksummed, and signed only for a pair
+// that the offline packer has authenticated and reconstructed byte-for-byte.
+async function delta(go, pem, before, next, out) {
+  const { pin, key } = await publicAnchor(pem);
+  const creating = op === "delta";
+  if (creating) await mkdir(out);
+  const report = JSON.parse(
+    execFileSync(
+      resolve(go),
+      [
+        "run",
+        "-buildvcs=false",
+        "-tags",
+        "pack",
+        ".",
+        op,
+        pin,
+        ...[before, next, out].map((p) => resolve(p)),
+      ],
+      goOptions(),
+    ),
+  );
+  if (report.Useful) {
+    const { Base, Target, Name, Bytes, Hash, Expanded } = report;
+    assert.match(Base, /^[a-f0-9]{64}$/);
+    assert.equal(Name, prefix + ".from-" + Base + ".delta");
+    assert.deepEqual(await describe(join(out, Name)), [String(Bytes), Hash]);
+    const fields = [
+      channel + "/delta/1",
+      Base,
+      Target,
+      String(Bytes),
+      Hash,
+      String(Expanded),
+    ];
+    const proof = join(out, Name + ".ticket");
+    if (creating)
+      await writeFile(proof, signed(fields, await signingKey(pin)), {
+        flag: "wx",
+      });
+    const raw = await small(proof);
+    assert.deepEqual(checked(raw, key, fields.length), fields);
+    const sums = newline([
+      Hash + "  " + Name,
+      sha(raw) + "  " + Name + ".ticket",
+      "",
+    ]);
+    const list = join(out, "SHA256.delta.txt");
+    if (creating) await writeFile(list, sums, { flag: "wx" });
+    assert.equal((await small(list)).toString(), sums);
+  }
+  console.log(JSON.stringify(report));
+}
+if (["delta", "verify-delta"].includes(op) && args.length === 5)
+  await delta(...args);
+else if (op === "pack" && args.length === 7) await pack(...args);
 else if (op === "sign" && args.length === 3) await issue(...args);
 else if (op === "verify" && args.length === 5) await inspect(...args);
 else
   throw Error(
-    "Expected pack GO PUBLIC SERIAL TAG COMMIT PAYLOAD STAGE | sign PUBLIC STAGE OUT < key.pem | verify PUBLIC OUT SERIAL TAG COMMIT",
+    "Expected pack GO PUBLIC SERIAL TAG COMMIT PAYLOAD STAGE | sign PUBLIC STAGE OUT < key.pem | verify PUBLIC OUT SERIAL TAG COMMIT | delta GO PUBLIC FROM TO OUT < key.pem | verify-delta GO PUBLIC FROM TO OUT",
   );

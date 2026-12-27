@@ -6,6 +6,7 @@ import { timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { startRuntime } from "./server.ts";
 import { configureGoResearch } from "./go-research.ts";
+import { DesktopPlatform, schedulingProtocol } from "./desktop-platform.ts";
 import { DesktopReaders } from "./go-policy-readers.ts";
 import { goSolverOptions } from "./go-solver.ts";
 
@@ -33,9 +34,10 @@ async function run() {
   const input = lines[Symbol.asyncIterator]();
   const init = await input.next();
   if (init.done) throw Error("Missing host");
-  const {pipe, key, host, dataDirectory} = z.strictObject({
+  const {pipe, key, host, dataDirectory, scheduler} = z.strictObject({
     pipe: hex, key: hex, host: z.string().regex(/^127\.0\.0\.1:\d{1,5}$/),
     dataDirectory: z.string().min(1).optional(),
+    scheduler: z.literal(schedulingProtocol).optional(),
   }).parse(JSON.parse(init.value));
   const product = __GO_HOST_PRODUCT__;
   const directory = workspace(product, dataDirectory);
@@ -47,7 +49,9 @@ async function run() {
     process.env.ASKSOLVER_PYTHON = join(solver.compact.root, "compact", "python", "python.exe");
   }
   const readers = product ? new DesktopReaders(directory) : undefined;
+  const platform = product && scheduler ? new DesktopPlatform(()=>readers?.discardPrepared()) : undefined;
   const runtime = startRuntime({
+    ...(platform ? { platform } : {}),
     ...solver,
     ...(readers && solver.compact ? { compact: { ...solver.compact, readers } } : {}),
     ...(product ? {desktopUiCulture: Intl.DateTimeFormat().resolvedOptions().locale} : {}),
@@ -56,6 +60,10 @@ async function run() {
     frontendDirectory:resolve("dist"),
   });
   const {server} = runtime;
+  // Only the private pipe uses this server. The Go gateway enforces header
+  // and body timeouts, including an idle deadline for raw study uploads.
+  // Node's default absolute request timeout also kills progressing uploads.
+  server.requestTimeout = 0;
   let closeResearch: (() => Promise<void>) | undefined;
   try {
     const handlers = server.listeners("request") as import("node:http").RequestListener[];
@@ -84,7 +92,7 @@ async function run() {
       }
       handle.call(server,req,res);
     });
-    readers?.attach(server, host, key);
+    readers?.attach(server, host, key, platform);
     closeResearch = await attachResearch(runtime.research);
     server.listen("\\\\.\\pipe\\asksolver-go-"+pipe);
     await once(server, "listening");
@@ -94,6 +102,7 @@ async function run() {
     try {
       await closeResearch?.();
     } finally {
+      platform?.close();
       readers?.close();
       await runtime.close();
     }

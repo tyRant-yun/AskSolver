@@ -97,7 +97,7 @@ test("offline authoring gate requires a verified preceding signed snapshot", () 
   try {
     for (const file of [
       "scripts/sign-notices.ts", "scripts/notice-operator.ts", "scripts/verify-notices.ts",
-      "contracts/notices.ts", "runtime/notices.ts", "runtime/notice-publication.ts",
+      "contracts/notices.ts", "contracts/notice-audience.ts", "runtime/notices.ts", "runtime/notice-publication.ts",
     ]) {
       const destination = join(dir, file);
       mkdirSync(dirname(destination), { recursive: true });
@@ -737,4 +737,231 @@ test("disabling aborts the background request without publishing a late reply", 
     service.close();
     rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("signed audience rules are local, bilingual, exact and bounded", async () => {
+  const { noticeIdFor, noticeMatches, noticeTopic } = await import(
+    "../../contracts/notice-audience.ts"
+  );
+  const id = noticeIdFor("driver-restart", {
+    gpu: "nvidia",
+    engine: "gpu",
+    language: "zh",
+    topic: "issue",
+  });
+  assert.equal(id, "aud1-nvidia-gpu-zh-issue-driver-restart");
+  const v = verifyNoticeWire(wire(fixture(1, { id })), keys).feed.notices[0];
+  const audience = {
+    locale: "zh-CN" as const,
+    adapters: ["intel", "nvidia"] as const,
+    engines: new Set(["gpu" as const]),
+  };
+  assert.equal(noticeTopic(v.id), "issue");
+  assert(noticeMatches(v.id, audience));
+  assert(!noticeMatches(v.id, { ...audience, locale: "en" }));
+  assert(!noticeMatches(v.id, { ...audience, adapters: [] }));
+  assert(!noticeMatches(v.id, { ...audience, engines: new Set(["cpu"]) }));
+  assert(
+    noticeMatches("issue-one", {
+      ...audience,
+      engines: new Set(),
+      adapters: [],
+    }),
+  );
+  const recall = noticeIdFor("ninth", { topic: "recall" });
+  assert.equal(noticeTopic(recall), "recall");
+  assert(noticeMatches(recall, audience));
+  assert.throws(() =>
+    verifyNoticeWire(wire(fixture(1, { id: recall, severity: "info" })), keys),
+  );
+  assert.throws(() => noticeIdFor("a".repeat(60), { topic: "release" }));
+  assert.throws(() =>
+    verifyNoticeWire(
+      wire(fixture(1, { id: "aud1-unknown-any-zh-issue-random" })),
+      keys,
+    ),
+  );
+  assert.throws(() =>
+    verifyNoticeWire(
+      wire(fixture(1, { id: "aud1-nvidia-gpu-zh-issue-moved" })).replace(
+        '"keyId":"fixture"',
+        '"keyId":"wrong"',
+      ),
+      keys,
+    ),
+  );
+});
+
+test("live desktop journals supply only confirmed terminal results and recovery is not a save", async () => {
+  const { desktopComputeJobs } = await import(
+    "../../runtime/desktop-compute-jobs.ts"
+  );
+  const dir = mkdtempSync(join(tmpdir(), "as-notify-job-"));
+  const id = "da8f27e8-ca72-403c-8767-7850104b50f2";
+  const prior = "cfaf9e1d-03f5-43d1-9310-8b9998871b1b";
+  const hash = "b".repeat(64);
+  const opts = {
+    version: "0.4.0",
+    platform: "win32" as const,
+    channel: "stable" as const,
+    keys: {},
+  };
+  const center = noticeCenter(dir, opts);
+  try {
+    const jobs = desktopComputeJobs(dir);
+    jobs.start(
+      {
+        id,
+        engine: "gpu",
+        inputSha256: hash,
+        storage: "policy",
+        name: "do-not-emit",
+        board: ["Ac", "9h", "7d"],
+      },
+      "train",
+    );
+    const list = () => projectLocalNotifications([], [], jobs.list());
+    assert.deepEqual(list(), []);
+    jobs.finish(id, {
+      status: "recovery",
+      reason: "CUDA_NATIVE_SOURCE_RETAINED",
+    });
+    const recovery = {
+      source: "gpu" as const,
+      id,
+      status: "recovery" as const,
+    };
+    assert.deepEqual(list(), [recovery]);
+    assert.equal(
+      center.command({ op: "markLocalRead", ...recovery }, list()).local[0]
+        .read,
+      true,
+    );
+    jobs.finish(id, {
+      status: "saved",
+      output: { kind: "study", key: "a".repeat(64) },
+      recoveredInputSha256: hash,
+    });
+    const saved = { source: "gpu" as const, id, status: "saved" as const };
+    assert.deepEqual(list(), [saved]);
+    assert.equal(
+      center.command({ op: "markLocalRead", ...recovery }, list()).local[0]
+        .read,
+      false,
+    );
+    assert.equal(
+      center.command({ op: "markLocalRead", ...saved }, list()).local[0].read,
+      true,
+    );
+    jobs.start(
+      { id: prior, engine: "cpu", inputSha256: hash, storage: "policy" },
+      "saving",
+    );
+    const after = desktopComputeJobs(dir);
+    const live = projectLocalNotifications([], [], after.list());
+    const restarted = noticeCenter(dir, opts);
+    try {
+      const view = restarted.command({ op: "get" }, live);
+      assert.deepEqual(
+        view.local.find((x) => x.id === prior),
+        { id: prior, source: "cpu", status: "interrupted", read: false },
+      );
+      assert.deepEqual(
+        view.local.find((x) => x.id === id),
+        { ...saved, read: true },
+      );
+      assert(!JSON.stringify(view).includes(hash));
+      assert(!JSON.stringify(view).includes("do-not-emit"));
+    } finally {
+      restarted.close();
+    }
+  } finally {
+    center.close();
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("visible badge follows authorization, current display group, real engines and shared receipts", async () => {
+  const { notificationView } = await import(
+    "../../src/app/notification-view.ts"
+  );
+  const { desktopSnapshot } = await import(
+    "../../contracts/desktop-platform.ts"
+  );
+  const { noticeResponse } = await import("../../contracts/notices.ts");
+  const job = (kind: string, n: number) => ({
+    kind,
+    priority: "normal",
+    id: n.toString(16).padStart(32, "0"),
+    reserveBytes: 256,
+    interruptible: false,
+    status: "succeeded",
+    queuedAt: 1,
+    startedAt: 2,
+    updatedAt: 3,
+    read: false,
+  });
+  const state = desktopSnapshot.parse({
+    protocol: "asksolver.desktop/1",
+    connected: true,
+    history: "ready",
+    adapters: ["nvidia"],
+    memory: {
+      known: false,
+      physical: 0,
+      available: 0,
+      commitLimit: 0,
+      commitFree: 0,
+      processFree: 0,
+    },
+    usage: {
+      known: false,
+      processes: 0,
+      workingSet: 0,
+      private: 0,
+      peakCommit: 0,
+      cpuMs: 0,
+    },
+    tasks: [
+      job("gpu", 1),
+      job("policy", 2),
+      job("update", 3),
+      job("verify", 4),
+    ],
+  });
+  const note = {
+    ...fixture(1, { id: "aud1-nvidia-policy-zh-recall-product" }).notices[0],
+    read: false,
+  };
+  const raw = noticeResponse.parse({
+    configured: true,
+    enabled: true,
+    status: "fresh",
+    checkedAt: begin,
+    remote: [note],
+    history: [],
+    local: [{ source: "gpu", id: "sample", status: "saved", read: false }],
+  });
+  const visible = notificationView(raw, "zh-CN", [], state);
+  assert.equal(visible.important, true);
+  assert.equal(visible.unread, 4);
+  assert.deepEqual(
+    visible.activity.map((j) => j.kind),
+    ["update", "verify"],
+  );
+  state.tasks[2].read = true;
+  assert.equal(notificationView(raw, "en", [], state).unread, 2);
+  assert.equal(
+    notificationView(raw, "zh-CN", [], { ...state, adapters: [] }).important,
+    false,
+  );
+  assert.equal(
+    notificationView(raw, "zh-CN", [], { ...state, connected: false }).unread,
+    1,
+  );
+  assert.equal(notificationView(undefined, "zh-CN", [], state).unread, 0);
+  assert.equal(
+    notificationView(undefined, "zh-CN", [], state).activity.length,
+    0,
+  );
 });

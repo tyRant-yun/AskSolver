@@ -325,6 +325,7 @@ export function lockService(
   cpu: Cpu,
   allowed: () => boolean,
   available = freemem,
+  platform?: import("../desktop-platform.ts").DesktopPlatform,
 ) {
   const { catalog } = cpu;
   const issued = new Map<
@@ -653,8 +654,17 @@ export function lockService(
   }
   async function run(input: Submit, jobId: string, signal: AbortSignal) {
     try {
-      return await execute(input, jobId, signal);
+      // Solve plans already enter the compact CPU gate. The journal owns
+      // cancellation and a verified publication still wins a cancellation race.
+      if (!platform || "kind" in input.plan) return await execute(input, jobId, signal);
+      return await platform.run({
+        kind:"node-lock",priority:"background",signal,interruptible:true,
+      }, async admitted=>{
+        try { return await execute(input, jobId, admitted); }
+        catch (error) { admitted.throwIfAborted(); throw error; }
+      });
     } catch (err) {
+      if (err instanceof Error && err.name==="AbortError" && !signal.aborted) jobs.cancel(jobId);
       // Native process and filesystem failures can contain private workspace paths.
       if (
         err instanceof Error &&

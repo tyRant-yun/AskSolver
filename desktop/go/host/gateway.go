@@ -5,11 +5,16 @@ import (
 	"crypto/rand"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"io"
 	"log"
 	"net/http"
 	"net/http/httputil"
+	"net/url"
+	"os"
 	"path"
+	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -23,17 +28,17 @@ func secret() string {
 }
 
 type gateway struct {
-	host, ticket, token string
-	claimed             atomic.Bool
-	proxy, updates      http.Handler
-	ctx                 context.Context
-	ready, closed       chan struct{}
-	mu                  sync.Mutex
-	windows             int
-	closing             bool
-	requests            sync.WaitGroup
-	timer               *time.Timer
-	grace               time.Duration
+	host, ticket, token     string
+	claimed                 atomic.Bool
+	proxy, updates, desktop http.Handler
+	ctx                     context.Context
+	ready, closed           chan struct{}
+	mu                      sync.Mutex
+	windows                 int
+	closing                 bool
+	requests                sync.WaitGroup
+	timer                   *time.Timer
+	grace                   time.Duration
 }
 
 func newGateway(ctx context.Context, host, internal string, transport http.RoundTripper) *gateway {
@@ -51,6 +56,9 @@ func newGateway(ctx context.Context, host, internal string, transport http.Round
 					h.Set(key, v)
 				}
 			}
+			if v, ok := p.In.Context().Value(uploadKey{}).(string); ok {
+				h.Set("X-Host-Upload", v)
+			}
 			h.Set("X-Host-Internal", internal)
 			p.Out.Header = h
 		},
@@ -64,6 +72,81 @@ func newGateway(ctx context.Context, host, internal string, transport http.Round
 func single(h http.Header, name, want string) bool {
 	vs := h.Values(name)
 	return len(vs) == 1 && subtle.ConstantTimeCompare([]byte(vs[0]), []byte(want)) == 1
+}
+
+// progressBody checks stalls only while receiving the raw File. Reading a
+// large but progressing upload must not consume a fixed lifetime. Renew in
+// coarse intervals to avoid one deadline update per 32 KiB transport buffer.
+type progressBody struct {
+	io.ReadCloser
+	setDeadline func(time.Time) error
+	idle        time.Duration
+	renew       time.Time
+}
+
+func (b *progressBody) Read(p []byte) (int, error) {
+	now := time.Now()
+	if !now.Before(b.renew) {
+		if err := b.setDeadline(now.Add(b.idle)); err != nil && !errors.Is(err, http.ErrNotSupported) {
+			return 0, err
+		}
+		b.renew = now.Add(b.idle / 3)
+	}
+	return b.ReadCloser.Read(p)
+}
+
+var errChoosingStudy = errors.New("another study import is active")
+
+type uploadKey struct{}
+type selectedStudy struct {
+	token, digest, title string
+	size                 int64
+	release              func()
+}
+type studyPicker interface {
+	chooseStudy(context.Context, bool) (*selectedStudy, error)
+}
+
+// Only an authenticated, empty, locale-only request may show the chooser.
+// The original POST body route remains available on hosts without a picker.
+func (g *gateway) pickStudy(w http.ResponseWriter, r *http.Request) {
+	picker, ok := g.desktop.(studyPicker)
+	if !ok || r.Method != "POST" || r.ContentLength != 0 || len(r.TransferEncoding) != 0 {
+		http.Error(w, "Forbidden", 403)
+		return
+	}
+	english := r.URL.RawQuery == "native=en"
+	s, err := picker.chooseStudy(r.Context(), english)
+	if err != nil {
+		message := "请同时选择一份 .rls 策略档和配套 .json 回执，检查文件能否读取。"
+		if english {
+			message = "Select one readable .rls study and its matching .json receipt."
+		}
+		if errors.Is(err, errChoosingStudy) {
+			message = "已有导入正在进行，请等待完成或取消后重试。"
+			if english {
+				message = "An import is in progress. Wait for it to finish or cancel it first."
+			}
+		} else if errors.Is(err, os.ErrPermission) {
+			message = "请切回 AskSolver 后重试。"
+			if english {
+				message = "Focus the AskSolver window and retry."
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(400)
+		_ = json.NewEncoder(w).Encode(map[string]any{"ok": false, "message": message})
+		return
+	}
+	if s == nil {
+		w.WriteHeader(http.StatusNoContent)
+		return
+	}
+	defer s.release()
+	r = r.Clone(context.WithValue(r.Context(), uploadKey{}, s.token+" "+strconv.FormatInt(s.size, 10)))
+	r.URL.RawQuery = url.Values{"digest": {s.digest}, "name": {s.title}}.Encode()
+	r.RequestURI = r.URL.RequestURI()
+	g.proxy.ServeHTTP(w, r)
 }
 
 func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -99,22 +182,26 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		io.WriteString(w, g.token)
 		return
 	}
-	if strings.HasPrefix(p, "/api/") || p == "/_host/window" || p == "/_host/updates" {
+	if strings.HasPrefix(p, "/api/") || p == "/_host/window" || p == "/_host/updates" || p == "/_host/desktop" {
 		if !g.claimed.Load() || !single(r.Header, "X-Host-Session", g.token) {
 			deny()
 			return
 		}
-		if p == "/_host/updates" {
-			// Only the authenticated workbench can reach the local launcher.
+		if p == "/_host/updates" || p == "/_host/desktop" {
+			handler := g.updates
+			if p == "/_host/desktop" {
+				handler = g.desktop
+			}
+			// Only the authenticated workbench can reach native services.
 			// Reject even an empty query, and never proxy this request to Node.
-			if g.updates == nil || !post || r.RequestURI != p ||
+			if handler == nil || !post || r.RequestURI != p ||
 				len(r.Header.Values("Authorization")) != 0 || len(r.Header.Values("X-Riverline-Session")) != 0 ||
 				!single(r.Header, "Content-Type", "application/json") {
 				deny()
 				return
 			}
 			w.Header().Set("Cache-Control", "no-store")
-			g.updates.ServeHTTP(w, r)
+			handler.ServeHTTP(w, r)
 			return
 		}
 		if p == "/_host/window" {
@@ -148,12 +235,16 @@ func (g *gateway) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	limit := int64(1 << 20)
 	switch p {
 	case "/api/compact/import":
-		limit = 50 << 30 // runtime/analysis/managed-studies.ts cap
+		if r.URL.RawQuery == "native=zh-CN" || r.URL.RawQuery == "native=en" {
+			g.pickStudy(w, r)
+			return
+		}
+		limit = 1<<53 - 1 // exact byte count across the private JS boundary
 		if !post || r.ContentLength < 24 || len(r.TransferEncoding) != 0 {
 			http.Error(w, "需要完整文件和明确长度", 400)
 			return
 		}
-		http.NewResponseController(w).SetReadDeadline(time.Time{})
+		r.Body = &progressBody{ReadCloser: r.Body, idle: 45 * time.Second, setDeadline: http.NewResponseController(w).SetReadDeadline}
 	case "/api/analysis/strategy-import":
 		limit = 8 << 20
 	case "/api/research/notebook":
