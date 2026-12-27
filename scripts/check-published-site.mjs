@@ -96,7 +96,10 @@ async function check() {
   ]);
   assert(!siteTree.truncated && !deployedTree.truncated);
   assert.deepEqual(files(deployedTree), files(siteTree), "gh-pages differs from main/site");
-  const paths = files(siteTree).map((line) => line.slice(41)).filter((name) => name !== ".nojekyll");
+  // Release waits for the exact deployed tree and both public entry points.
+  // Pages builds and manual replays additionally read back every served file.
+  const allPaths = files(siteTree).map((line) => line.slice(41)).filter((name) => name !== ".nojekyll");
+  const paths = process.argv.includes("--entry-points") ? ["index.html", "en/index.html"] : allPaths;
   const count = paths.length;
   await Promise.all(Array.from({length: 4}, async () => {
     while (paths.length) {

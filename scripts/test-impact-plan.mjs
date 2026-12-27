@@ -6,14 +6,14 @@ import { contracts, evidencePlan, noticeImpact } from "./product-contracts.mjs";
 const sha = value => typeof value === "string" && /^[0-9a-f]{40}$/.test(value);
 const tests = {
   "docs": ["node/python", "Product: python scripts/docs-check.py; Core: repository/research-index verifiers; Bot: validate changed docs"],
-  "site": ["node", "node --test tests/site/study-guides.test.mjs; node scripts/site/build.mjs --check"],
+  "site": ["node", "node --test tests/site/*.test.mjs tests/solver/published-site.test.mjs; node scripts/site/build.mjs --check"],
   "product-contracts": ["node/python", "node scripts/product-contracts.mjs run <selected-groups>"],
   "changed-tests": ["reviewed local runner", "Run changed test files or their named reviewed replacements"],
   "browser": ["browser", "npm run e2e -- <selected user journeys>"],
   "compute-browser": ["windows-cpu", "VITE_COMPACT_TRIAL=1 npm run build; node --import tsx scripts/check-compute-continuity.mjs <pinned-cpu-payload> <fresh-evidence-dir>"],
   "agent-trace-browser": ["browser", "npm run build; node --import tsx scripts/check-agent-dev-trace-ui.mjs <fresh-evidence-dir>"],
   "notice-browser": ["browser", "npm run build && node --import tsx tests/solver/notice-center-browser.mts <fresh-evidence-dir>"],
-  "native": ["windows-webview2", "Packaged UI: real clicks/system handoff when affected"],
+  "native": ["windows-desktop", "Packaged UI: real clicks/system handoff when affected"],
   "cpu-correctness": ["rust/python", "Core trusted numerical oracle and frozen fixtures"],
   "gpu-correctness": ["python", "Core worker schema, pure host layout and reader contracts"],
   "cpu-artifact": ["windows-cpu", "Pinned CPU worker exports; installed reader opens and queries independent witnesses"],
@@ -29,7 +29,7 @@ const tests = {
 };
 const doc = /\.(?:md|mdx|rst)$/i;
 const productSite = /^(?:site\/|scripts\/site\/|llms\.txt$|tests\/site\/)/;
-const upgrade = /(?:desktop\/(?:.*[Uu]pdate|.*[Rr]elease|pack-compact|stage-compact|prepare-trial|IndependentCpuBootstrap)|^scripts\/product-delivery|^package(?:-lock)?\.json$)/;
+const upgrade = /(?:desktop\/(?:.*[Uu]pdate|.*[Rr]elease|pack-compact|stage-compact|prepare-trial|IndependentCpuBootstrap)|^package(?:-lock)?\.json$)/;
 const archive = /(?:archive|storage|bundle|reader|publication|recovery|save|delivery|export|stream|store|compact-entry)/i;
 const perf = /(?:train|discount|kernel|memory|capacity|layout|e6m9|binary16|precision|performance|profil|fast|budget|schedule|export|save|archive|reader|stream)/i;
 const cpu = /(?:^src\/cpu\/|cpu-adapter|runtime\/engines\/(?:cpu-|independent-)|desktop\/(?:build-cpu|build-independent|compact-entry)|native-distribution)/i;
@@ -45,11 +45,11 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
   };
   const paths = changes.filter(x => x.repo === "product").map(x => x.path);
   const deterministic = paths.length ? evidencePlan(paths) : {docsOnly:false, source:false, groups:[]};
-  if (stage === "release") deterministic.groups = Object.keys(contracts);
+  if (stage === "release" && !changes.length) deterministic.groups = Object.keys(contracts);
   if (deterministic.groups.length) add("product-contracts", "Existing positive product contracts: " + deterministic.groups.join(","));
   const fieldIds = fieldChecks(paths);
   for (const id of fieldIds) {
-    const spec = id === "LOC-PERSIST" || id === "LOC-SITE" ? "windows-webview2" : "browser";
+    const spec = id === "LOC-PERSIST" || id === "LOC-SITE" ? "windows-desktop" : "browser";
     add(spec === "browser" ? "browser" : "native", `Existing field acceptance ${id}`);
   }
   const numerical = (engine, why, benchmark) => {
@@ -69,7 +69,7 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     // These exact shared entry points also carry notice authority/mount/receipt identity.
     // Keep their ordinary gates; do not select notices for unrelated UI files.
     if (repo === "product" && ["runtime/server.ts","src/app/ProductShell.tsx","runtime/jobs/research.ts"].includes(path)) add("notice-browser",why+"; shared notice route, host mount or receipt source");
-    if(repo==="product"&&path==="scripts/smoke-official-site-native.mjs"){add("native",why+"; actual WebView2 footer and fixed handoff");continue;}
+    if(repo==="product"&&path==="scripts/smoke-official-site-native.mjs"){add("native",why+"; actual desktop footer and fixed handoff");continue;}
     if (doc.test(path) || (repo === "core" && /^(research\/|benchmarks\/)/.test(path))) { add("docs",why); continue; }
     if (/^tests\/|(?:^|\/)test_[^/]+\.py$|(?:^|\/)[^/]+\.test\./.test(path)) {
       add("changed-tests",why);
@@ -101,6 +101,10 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
       numerical("cpu",why,false);
       numerical("gpu",why,false);
       add("pack",why);
+      continue;
+    }
+    if (repo === "product" && path === "scripts/product-delivery.mjs") {
+      add("changed-tests", why + "; exercise delivery and candidate identity predicates");
       continue;
     }
     if (upgrade.test(path)) {
@@ -136,7 +140,9 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     add("gpu-performance","Explicit performance claim (conservative until engine scope reviewed)");
   }
   if (stage === "release") {
-    for (const id of ["product-contracts","browser","notice-browser","compute-browser","native","cpu-artifact","gpu-artifact","archive","pack","update"])
+    const stable = ["native","pack","update"];
+    if (!changes.length) stable.push("product-contracts","browser","notice-browser","compute-browser","cpu-artifact","gpu-artifact","archive");
+    for (const id of stable)
       add(id,"Release candidate must substantiate advertised installed behavior; reuse frozen artifacts where possible");
   }
 
@@ -150,7 +156,7 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     if (/Agent|Assistant|^runtime\/research\//i.test(path)) select("research-ux","agent-latency");
     if (/^src\/modules\/(?:play|teaching)\/|^runtime\/bots\//.test(path)) select("practice-table","optimistic-practice");
   }
-  if (stage === "release") select("study-blank-draft","solver-study","research-navigation","research-ux");
+  if (stage === "release" && !changes.length) select("study-blank-draft","solver-study","research-navigation","research-ux");
   if (reasons.has("browser") && !journeys.size) {
     select("ui-layout");
     add("review","Browser impact lacks a specific journey mapping; verify the relevant real user flow before acceptance");
@@ -163,7 +169,7 @@ export function buildTestPlan({ changes, head, stage = "pr", fieldChecks = () =>
     reuseRule: "Independent verifier must bind exact candidate SHA, relevant pinned inputs, runner and observation; package claims also bind actual installer digest. Unverified receipts never qualify.",
   }));
   const fields = fieldIds.map(id => {
-    const runner = id === "LOC-SITE" || id === "LOC-PERSIST" ? "windows-webview2" : "browser";
+    const runner = id === "LOC-SITE" || id === "LOC-PERSIST" ? "windows-desktop" : "browser";
     const status = receiptFailed ? "blocked" : verifiedFieldIds.includes(id) ? "reuse" : cap && !cap.has(runner) ? "blocked" : "run";
     return {id,runner,status,reason: receiptFailed ? "Existing field receipt rejected" : status === "reuse" ? "Existing field verifier passed for exact candidate" : status === "blocked" ? "Field runner unavailable" : "Existing field acceptance requires evidence"};
   });
@@ -186,5 +192,5 @@ if (process.argv[1] && pathToFileURL(resolve(process.argv[1])).href === import.m
     try { verifiedFieldIds=verifyFieldEvidence(paths,head,receipt); }
     catch (err) { receiptFailed=true; console.error(err.message); }
   }
-  console.log(JSON.stringify(buildTestPlan({changes,head,stage,available,verifiedFieldIds,receiptFailed,fieldChecks:requiredFieldChecks,performanceClaim:flags.includes("--performance-claim")}),null,2));
+  console.log(JSON.stringify(buildTestPlan({changes,head,stage,available,verifiedFieldIds,receiptFailed,fieldChecks:stage === "release" || receipt ? requiredFieldChecks : undefined,performanceClaim:flags.includes("--performance-claim")}),null,2));
 }

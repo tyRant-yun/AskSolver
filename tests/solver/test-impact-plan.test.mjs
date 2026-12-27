@@ -59,3 +59,12 @@ test("missing required capability or rejected receipt is not a pass; exact verif
   assert.deepEqual(notices.deterministic.groups,["ui"]);
   assert.throws(()=>buildTestPlan({...args,head:"main"}));
 });
+
+test("known release changes keep package acceptance without repeating unrelated solver work", () => {
+  const plan = buildTestPlan({changes:[{repo:"product",path:"scripts/site/guides.mjs"}],head,stage:"release"});
+  const selected = plan.rows.filter(r=>r.status==="run").map(r=>r.id);
+  assert.deepEqual(selected.sort(), ["native","pack","site","update"]);
+  assert.deepEqual(plan.browserJourneys, []);
+  const helper = buildTestPlan({changes:[{repo:"product",path:"scripts/product-delivery.mjs"}],head});
+  assert.deepEqual(helper.rows.filter(r=>r.status==="run").map(r=>r.id), ["changed-tests"]);
+});

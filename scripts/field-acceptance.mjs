@@ -55,7 +55,7 @@ const matrix = {
  "LOC-ASSISTANT": {paths:any(dictionary,/^src\/modules\/(?:play|teaching)\//,/^src\/modules\/analysis\/(?:Agent|Learning|Practice|Assistant)/i), platform:"browser",check:coverage("assistant")},
 };
 export const requiredFieldChecks = paths => Object.entries(matrix).filter(([,spec])=>paths.some(p=>spec.paths(p) ||
-  /^scripts\/(?:product-delivery|field-acceptance)\.mjs$/.test(p))).map(([id])=>id);
+  /^scripts\/field-acceptance\.mjs$/.test(p))).map(([id])=>id);
 const hash = bytes => createHash("sha256").update(bytes).digest("hex");
 export async function verifyPublishedNative(paths,head,receiptPath,exe) {
   const observations={};

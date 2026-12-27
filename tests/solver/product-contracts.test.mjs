@@ -4,6 +4,7 @@ import { resolve } from "node:path";
 import {
   contracts,
   evidencePlan,
+  workflowChecks,
   desktopImpact,
   computeOptionsImpact,
   verifyContractEvents,
@@ -58,6 +59,18 @@ test("change plan keeps docs lightweight, sources independently verified and unk
     "solver",
     "ui",
   ]);
+});
+test("UI, website, tooling and release checks follow their own inputs", () => {
+  const style = "src/modules/analysis/ResidentFlopPanel.module.css";
+  assert.deepEqual(evidencePlan([style]).groups, ["ui"]);
+  assert.equal(computeOptionsImpact([style]), true);
+  assert.deepEqual(workflowChecks([style]), { tooling: false, release: false, site: false });
+  assert.deepEqual(evidencePlan(["tests/site/study-guides.test.mjs"]).groups, []);
+  assert.equal(workflowChecks(["scripts/site/guides.mjs"]).site, true);
+  assert.equal(workflowChecks(["desktop/test-release-delta-gate.mjs"]).release, true);
+  assert.equal(workflowChecks(["scripts/product-delivery.mjs"]).tooling, true);
+  assert.deepEqual(evidencePlan(["src/modules/analysis/AgentThread.tsx", "runtime/engines/x.ts"]).groups,
+    ["agent", "solver", "ui"]);
 });
 test("required Node test ID must actually pass; unrelated success, skip, todo, missing end or failed result cannot qualify", () => {
   assert.deepEqual(verifyContractEvents({ [full]: witness }, [good, summary]), {

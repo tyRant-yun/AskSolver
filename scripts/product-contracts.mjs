@@ -39,10 +39,8 @@ export const contracts = {
       "after freeze: publish only the selected encoding, keep RLP, distinguish open failure from encode failure",
     "tests/solver/cpu-timing-contract.test.mjs":
       "CPU bridge distinguishes native freeze from save and preserves measured timing fields",
-    "desktop/test-release-lifecycle-gate.mjs":
-      "signed after-use gate requires full candidate identity, rendered Practice, old study and two immutable cold restarts",
-    "desktop/test-release-delta-gate.mjs":
-      "release gate: signed adjacent assets, omitted/single/altered and no-gain cases",
+    "tests/solver/paired-lock-contract.test.ts":
+      "paired contract binds one opponent, physical paths, menus and partial frequencies",
     "tests/solver/source-license.test.mjs":
       "standard AGPL text is verbatim and every release notice binds the actual source pins",
     "tests/solver/contract.test.ts":
@@ -65,6 +63,8 @@ export const contracts = {
       "bind the requested page to the producer's authenticated game tree and index",
   },
   agent: {
+    "tests/solver/coach-source-history.test.ts":
+      "a mismatched source, decision, receipt or unexpected action cannot be attached or restored",
     "tests/solver/agent-numeric-display-scope.test.ts":
       "display scope distinguishes path, seat and an explicit physical hand while allowing a matrix for the same parent",
     "tests/solver/range-lineage.test.ts":
@@ -113,8 +113,8 @@ export const contracts = {
       "presentation language does not change report card, chance mass, mixed action weights, or native EV/EQ",
     "tests/solver/test-impact-plan.test.mjs":
       "impact selection requires the affected witness and does not launch unrelated heavy work",
-    "tests/site/study-guides.test.mjs":
-      "published bilingual study guides render the documented routes, case facts and evidence links",
+    "tests/game/practice-evidence.test.ts":
+      "mixed, tiny, tied and unreliable action values do not become mistakes",
     "tests/solver/field-acceptance.test.mjs":
       "field contracts reject stale, missing, altered and observationally false evidence",
     "tests/solver/desktop-update-notes.test.ts":
@@ -133,6 +133,30 @@ export const contracts = {
       "a run with only skips, no matches, missing reports or flaky retries cannot be reported as a passing gate",
   },
 };
+// Separate from the application groups so a release test never runs twice.
+const special = {
+  release: {
+    "desktop/test-release-lifecycle-gate.mjs":
+      "signed after-use gate requires full candidate identity, rendered Practice, old study and two immutable cold restarts",
+    "desktop/test-release-delta-gate.mjs":
+      "release gate: signed adjacent assets, omitted/single/altered and no-gain cases",
+  },
+  site: {
+    "tests/site/study-guides.test.mjs":
+      "published bilingual study guides render the documented routes, case facts and evidence links",
+  },
+};
+const ciPath = p => /^\.github\/workflows\/product-evidence\.yml$|^scripts\/product-contracts\.mjs$/.test(p);
+const deliveryPath = p => /^(?:scripts\/product-delivery\.mjs|tests\/solver\/product-(?:contracts|delivery)\.test\.mjs)$/.test(p);
+const sitePath = p => /^(?:site\/|scripts\/site\/|tests\/site\/|INSTALL-AGENT\.md$|scripts\/check-(?:published|release)-site\.mjs$)/.test(p);
+export function workflowChecks(paths) {
+  return {
+    tooling: paths.some(p => ciPath(p) || deliveryPath(p) || /^scripts\/(?:field-|component)/.test(p)),
+    site: paths.some(p => ciPath(p) || sitePath(p) || p === "tests/solver/published-site.test.mjs" || p === "public/asksolver.svg" || p === ".github/workflows/published-site.yml"),
+    release: paths.some(p => ciPath(p) || deliveryPath(p) ||
+      /^(?:desktop\/|runtime\/go-|scripts\/field-|tests\/solver\/(?:product-release|install-guide)|components\.lock\.json$|INSTALL-AGENT\.md$|package(?:-lock)?\.json$|src\/app\/DesktopUpdates)/.test(p)),
+  };
+}
 // Kept out of the default Linux groups. These use actual Windows links,
 // named pipes and the same classifier and no-skip proof as product contracts.
 const windowsContracts = {
@@ -209,12 +233,15 @@ export function evidencePlan(paths, pinnedPaths = []) {
     if (p === "desktop/IndependentCpuDesktop.cs" || p.includes("OfficialSite") || p.includes("official-site")) groups.add("ui");
     if (
       docsOnly([p]) ||
-      p.startsWith("site/") ||
-      p.startsWith("scripts/site/") ||
-      p === "INSTALL-AGENT.md"
+      sitePath(p) || deliveryPath(p) || p === "tests/solver/published-site.test.mjs" || p === ".github/workflows/published-site.yml"
     )
       continue;
-    if (
+    const owners = Object.keys(contracts).filter(group => Object.hasOwn(contracts[group], p));
+    if (owners.length) { owners.forEach(group => groups.add(group)); continue; }
+    if (/^src\/modules\/analysis\/(?:Agent|Assistant).*\.tsx$/.test(p)) {
+      groups.add("agent");
+      groups.add("ui");
+    } else if (
       p.startsWith("runtime/research/") ||
       p.startsWith("contracts/research-") ||
       ["contracts/agent-profiles.ts","contracts/provider-reasoning.ts"].includes(p) ||
@@ -232,6 +259,7 @@ export function evidencePlan(paths, pinnedPaths = []) {
     )
       groups.add("solver");
     else if (
+      /^src\/(?:.*\.css$|i18n\/|modules\/analysis\/RangeStudio.*\.tsx$)/.test(p) ||
       p.startsWith("scripts/e2e-") ||
       p === "scripts/test-first-round.mjs" ||
       p.startsWith("tests/journeys/") ||
@@ -299,27 +327,29 @@ async function main() {
     const plan = evidencePlan(paths, pinned);
     const desktop = desktopImpact(paths);
     const computeUI = computeOptionsImpact(paths);
-    console.log(JSON.stringify({ paths, ...plan, desktop, computeUI }));
+    const checks = workflowChecks(paths);
+    console.log(JSON.stringify({ paths, ...plan, desktop, computeUI, ...checks }));
     if (process.env.GITHUB_OUTPUT)
       appendFileSync(
         process.env.GITHUB_OUTPUT,
-        `desktop=${desktop}\ncompute_ui=${computeUI}\ndocs=${plan.docsOnly}\nsource=${plan.source}\ngroups=${plan.groups.join(",")}\n`,
+        `tooling=${checks.tooling}\nsite=${checks.site}\nrelease=${checks.release}\ndesktop=${desktop}\ncompute_ui=${computeUI}\ndocs=${plan.docsOnly}\nsource=${plan.source}\ngroups=${plan.groups.join(",")}\n`,
       );
   } else if (mode === "run") {
     const groups = (args[0] ?? "").split(",").filter(Boolean);
     const desktop = groups.length === 1 && groups[0] === "desktop-windows";
     if (desktop && process.platform !== "win32")
       throw Error("Desktop contracts require a Windows runner");
-    if (!desktop && (!groups.length || groups.some((g) => !Object.hasOwn(contracts, g))))
+    const suites = { ...contracts, ...special };
+    if (!desktop && (!groups.length || groups.some((g) => !Object.hasOwn(suites, g))))
       throw Error("Expected selected deterministic contract groups");
     const required = desktop
       ? windowsContracts
-      : Object.assign({}, ...groups.map((g) => contracts[g]));
+      : Object.assign({}, ...groups.map((g) => suites[g]));
     const events = [];
     const stream = run({
       files: Object.keys(required),
       concurrency: 1,
-      execArgv: ["--import", "tsx"],
+      execArgv: desktop || groups.some(g => Object.hasOwn(contracts, g)) ? ["--import", "tsx"] : [],
     });
     for await (const event of stream) {
       events.push(event);

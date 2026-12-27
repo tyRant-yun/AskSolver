@@ -41,8 +41,10 @@ jobs:
         env:
           PUBLISHED_TAG: ${{ github.event.release.tag_name }}
         run: |
+          scope=()
+          if [[ "$GITHUB_EVENT_NAME" == release ]]; then scope=(--entry-points); fi
           for i in {1..5}; do
-            node scripts/check-published-site.mjs && node --import tsx scripts/verify-notices.ts --readback && exit 0
+            node scripts/check-published-site.mjs "${scope[@]}" && node --import tsx scripts/verify-notices.ts --readback && exit 0
             sleep 30
           done
           exit 1

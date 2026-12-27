@@ -32,6 +32,14 @@ test("positive evidence is scoped to changed files and the actual candidate run/
     checkCandidate(receipt,{...pr,statusCheckRollup:checks},base,tree,()=>files,read);
   verify([],()=>assert.fail("docs do not need a workflow run"),["README.md","AGENTS.md","docs/guide.md"]);
   verify([check]);
+  const automatic = { ...receipt, version: 2, mode: "ci", scenarios: undefined };
+  const ui = () => ["src/modules/analysis/StudyEditor.tsx"];
+  const checked = { ...pr, statusCheckRollup: [check] };
+  checkCandidate(automatic, checked, base, tree, ui, reads());
+  assert.throws(() => checkCandidate(automatic, pr, base, tree, ui), /Missing or ambiguous/);
+  assert.throws(() => checkCandidate({ ...automatic, route: "/play" }, checked, base, tree, ui), /receipt/);
+  assert.throws(() => checkCandidate({ ...automatic, fieldEvidencePath: "missing.json" }, checked, base, tree, ui, reads()), /ENOENT/);
+  assert.equal(docsOnly([".github/pull_request_template.md"]), true);
   assert.equal(docsOnly([]),false);
   for (const files of [["docs/guide.md","runtime/solver.ts"], ["docs/prototypes/app.js"], ["unknown-input"]])
     assert.throws(()=>verify([],reads(),files), /Missing or ambiguous/);

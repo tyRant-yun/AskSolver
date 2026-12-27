@@ -1,7 +1,7 @@
 # 按影响面选择测试，而不是每轮重跑所有测试
 `test-impact-plan.mjs` 是只读规划器；不会运行测试、求解、调用付费模型、安装或发布。输出 `run / reuse / not-required / blocked`、受影响路径、现有 Product 契约文件、当前可选择的浏览器旅程和原因。它不是新的放行门禁，也不替代已有 Build / Field / Core 验收。
 
-## 每轮开工和验收时
+## 需要判断影响范围时
 在待审计仓库的工作目录取两个完整提交 SHA，然后调用 Product 的脚本：
 
 ```powershell
@@ -10,12 +10,14 @@ node /path/to/AskSolver/scripts/test-impact-plan.mjs core BASE_SHA HEAD_SHA pr
 node scripts/test-impact-plan.mjs product BASE_SHA HEAD_SHA release
 ```
 
-将 BASE_SHA/HEAD_SHA 换成完整40位 Git SHA；审核 commit diff，不能用工作树内未提交的代码或过时测试回执替代。可加 `--available=browser,windows-webview2,node/python` 明示本轮具备的环境；显式缺失的必需环境变成 blocked。可以把 windows-cuda 或 matched-windows-cuda 等加入清单，但不能伪造环境。Provider 密钥/新真实调用只在改动实际 provider 路径或专门验收 AI 质量时使用。
+将 BASE_SHA/HEAD_SHA 换成完整40位 Git SHA；审核 commit diff，不能用工作树内未提交的代码或过时测试回执替代。可加 `--available=browser,windows-desktop,node/python` 明示本轮具备的环境；显式缺失的必需环境变成 blocked。可以把 windows-cuda 或 matched-windows-cuda 等加入清单，但不能伪造环境。Provider 密钥/新真实调用只在改动实际 provider 路径或专门验收 AI 质量时使用。
 
-已有 field-acceptance 确定的受影响观察项会同时列出；提供 `--field-receipt=receipt.json` 后由**原有独立验证器**核验候选 SHA 和证据，只有实际通过的 field ID 可显示 reuse。普通 browser/native/pack 行绝不能因为某个 field ID 复用而自动判定验收通过。其余行不接受任意 JSON 声称已通过；若已有正式收据，由维护者在相关真实门禁观测中核查 exact candidate+inputs+runner+installer digest 再复用，未核实的仍为 run。判断是否需要新求解时先冻结现有真实档：保存/查询/格式兼容不一定需要新训练；变更训练、精度、容量、内存或速度声明则需要同树、同输入、同质量、同设备的独立测量。
+发布阶段或显式指定现场收据时列出相关 field-acceptance 观察项；提供 `--field-receipt=receipt.json` 后由**原有独立验证器**核验候选 SHA 和证据，只有实际通过的 field ID 可显示 reuse。普通 browser/native/pack 行绝不能因为某个 field ID 复用而自动判定验收通过。其余行不接受任意 JSON 声称已通过；若已有正式收据，由维护者在相关真实门禁观测中核查 exact candidate+inputs+runner+installer digest 再复用，未核实的仍为 run。判断是否需要新求解时先冻结现有真实档：保存/查询/格式兼容不一定需要新训练；变更训练、精度、容量、内存或速度声明则需要同树、同输入、同质量、同设备的独立测量。
 
-各行：
-- `run`：本批具有该风险，必须通过列出的已有门禁或提交等价可验证证据，再验收。对跨域材料选测时允许在共同候选中一次执行多个路径的并集。
+发布阶段始终列出宿主、打包和升级验证。使用上一个稳定版到当前候选的完整差异选择其他检查。缺少差异时保守列全。最终发布要求由真实发布脚本判定。
+
+各行含义
+- `run`：本批具有该风险，建议选择对应检查，已有同条件证据可直接复用。对跨域材料选测时允许在共同候选中一次执行多个路径的并集。
 - `reuse`：已由对应可信验证器核验的同候选证据，仅对相同观察项有效。
 - `not-required`：目前没有识别出该风险。不是通过，也不能用作发版新能力证据。
 - `blocked`：明确缺少运行环境或证据被拒绝；不能以跳过或降低门禁结束。

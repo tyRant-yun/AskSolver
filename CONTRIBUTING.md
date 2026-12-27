@@ -41,4 +41,4 @@ git diff --check
 
 [产品交付](docs/product-delivery.md) · [Windows 打包](docs/product-release-baseline.md) · [官网发布](docs/site-release.md) · [问题反馈](https://github.com/tyRant-yun/AskSolver/issues/new/choose)
 
-所有 PR 按 [PR 模板](.github/pull_request_template.md) 说明历史决策（Know Why）、实现复用及取舍（Know How）、相关证据和真实验收。小变更可简述，不得跳过与改动直接相关的历史性能/正确性保障。
+[PR 模板](.github/pull_request_template.md)供参考。直接链接可复用的实测或 CI 记录即可。
