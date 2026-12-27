@@ -1,6 +1,6 @@
 import { centibb } from "./river-tree-draft";
 import { studyBoard, effectiveStudyRanges } from "./range-text";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 
 export type SpotDraft = Pick<StudyDraft, "board" | "pot" | "stack" | "model" | "oop" | "ip">;
 export type SpotIssue = "pot" | "stack" | "board" | "ranges";

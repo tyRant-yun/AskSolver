@@ -1,6 +1,6 @@
 import { minimumBetCbb } from "../../../contracts/solver/game-spec.ts";
 import { validateStudySpot } from "./study-input-validation.ts";
-import type { StudyDraft } from "./study-templates.ts";
+import type { StudyDraft } from "./study-draft.ts";
 
 /** Shared physical inputs for new multistreet studies. Each worker lowers its own menu rule profile. */
 export function compileGameSpec(draft: StudyDraft) {

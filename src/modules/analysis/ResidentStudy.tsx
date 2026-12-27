@@ -23,7 +23,7 @@ const ResidentFlops = lazy(() =>
   import("./ResidentFlops").then((m) => ({ default: m.ResidentFlops })),
 );
 import { ResidentTools } from "./ResidentTools";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import { ChanceReport } from "./ChanceReport";
 import type { ChanceReportView } from "./chance-report";
 import s from "./RealAnalysisPage.module.css";

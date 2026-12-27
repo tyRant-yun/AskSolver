@@ -778,14 +778,14 @@
       white-space: nowrap;
       overflow: hidden;
     }
-    & .study-editor.input-design > header .study-editor-header-actions :is(button:not(.study-template-cards button),summary) {
+    & .study-editor.input-design > header .study-editor-header-actions button {
       background: transparent !important;
       border: 1px solid transparent !important;
       color: var(--study-muted) !important;
       font-weight: 500;
       padding: 5px 8px !important;
     }
-    & .study-editor.input-design > header .study-editor-header-actions :is(button:not(.study-template-cards button),summary):hover {
+    & .study-editor.input-design > header .study-editor-header-actions button:hover {
       color: var(--study-text) !important;
       background: var(--interaction) !important;
     }
@@ -797,9 +797,6 @@ button[aria-haspopup="dialog"]:has(> svg[focusable="false"]) {
   gap: 6px;
   align-items: center;
   justify-content: center;
-}
-.riverline-study .study-editor.input-design > header .study-template-picker summary {
-  list-style: none;
 }
 .riverline-study .study-editor.input-design .study-editor-body:has(.study-situation-panel:not([hidden])) {
   padding: 0;

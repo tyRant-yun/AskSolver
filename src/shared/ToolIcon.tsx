@@ -4,7 +4,6 @@ const strokes = {
   add: "M10 3.5v13M3.5 10h13",
   history: "M2.5 4v4.5H7M3 8a7 7 0 1 1 1 6M10 6v4l3 2",
   swap: "M2.5 6.5h15l-3.5-3.4M17.5 13.5h-15l3.5 3.4",
-  template: "M2.5 3h6v6h-6zM11.5 3h6v6h-6zM2.5 12h6v5h-6zM11.5 12h6v5h-6z",
   save: "M3 3h10.5L17 6.5V17H3zM6.5 3v5h6V3M6.5 17v-5.5h7V17",
   back: "M8 4l-6 6 6 6M2.5 10h15",
   bookmark: "M5 3h10v14l-5-3.5L5 17z",

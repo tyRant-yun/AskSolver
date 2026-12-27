@@ -63,6 +63,8 @@ export function startRuntime(
     conditionalStudyDirectory?: string;
     independentProduct?: IndependentProductConfig;
     parallelProduct?: true;
+    // A desktop upgrade must not remount a retired sample from the existing workspace.
+    disableFixedReference?: boolean;
     packagedStarter?: string;
     /** Only the fixed sample journal was authored under this workspace. */
     packagedStarterWorkspaceId?: string;
@@ -217,7 +219,7 @@ export function startRuntime(
     | undefined;
   const mountReference = () =>
     (mounted ??= (async () => {
-      if (options.toolAllowlist) return undefined;
+      if (options.disableFixedReference || options.toolAllowlist) return undefined;
       const folder = join(directory, "references", referenceId);
       let reader: AnalysisService | undefined;
       try {

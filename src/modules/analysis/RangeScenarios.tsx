@@ -4,7 +4,7 @@ import { createPortal } from "react-dom";
 import { useNavigate } from "react-router-dom";
 import shell from "./RangeStudio.module.css";
 import { useProductLocale } from "../../i18n/product-locale";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import { studyBoard } from "./range-text";
 import {
   hasSnapshot,

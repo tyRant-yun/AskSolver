@@ -1,5 +1,6 @@
+import { retiredTemplateNotice } from "./study-draft";
 import { ToolIcon } from "../../shared/ToolIcon";
-import { setupCatalogLabel, setupDiagnostic, setupLabel, isSetupEnglish } from "../../i18n/study-setup";
+import { setupDiagnostic, setupLabel, isSetupEnglish } from "../../i18n/study-setup";
 import { useProductLocale } from "../../i18n/product-locale";
 import { studySpotIssues } from "./study-input-validation";
 import { handClasses } from "../study/domain";
@@ -11,8 +12,7 @@ import type { ResidentKey } from "./gpu-adapter";
 
 import { CompactControls } from "./CompactTrial";
 import { useState, useEffect, useMemo, useRef, useId, type ReactNode } from "react";
-import type { StudyDraft, StudyTemplate } from "./study-templates";
-import { studyTemplates } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import { raiseSummary } from "./study-tree-presets";
 import { ResidentFlopPanel } from "./ResidentFlopPanel";
 import {
@@ -51,7 +51,6 @@ export function StudyEditor({
   rangeContext,
   onClose,
   studio,
-  onTemplate,
   onSave,
   onPreflight,
   onAnalyze,
@@ -74,7 +73,6 @@ export function StudyEditor({
     onApply: (ranges: StudioRangeSetup) => void;
     onLeave: () => void;
   };
-  onTemplate: (t: StudyTemplate) => void;
   onSave: () => void;
   onPreflight: () => void;
   onAnalyze: () => void;
@@ -98,8 +96,7 @@ export function StudyEditor({
   const issues = useMemo(() => studySpotIssues(draft), [draft.board, draft.pot, draft.stack, draft.model, draft.oop, draft.ip]);
   const invalidSpot = issues.length > 0;
   const issueNames = { pot: t("spotPot"), stack: t("spotStack"), board: t("spotBoard"), ranges: t("spotRanges") };
-  const [pickerOpen, setPickerOpen] = useState(false),
-    [rangeFocus, setRangeFocus] = useState(false);
+  const [rangeFocus, setRangeFocus] = useState(false);
   const [rangeView, setRangeView] = useState<"initial" | "ranges" | "line">(
     "initial",
   );
@@ -246,30 +243,6 @@ export function StudyEditor({
           ))}
         </nav>
         <div className="study-editor-header-actions">
-          <details
-            className="study-template-picker"
-            open={pickerOpen}
-            onToggle={(e) => setPickerOpen(e.currentTarget.open)}
-          >
-            <summary><ToolIcon name="template" />{setupLabel("研究模板")}</summary>
-            <div className="study-template-cards">
-              {studyTemplates.map((t) => (
-                <button
-                  disabled={runBusy}
-                  key={t.id}
-                  onClick={() => {
-                    setPickerOpen(false);
-                    setRangeFocus(false);
-                    setRangeView("initial");
-                    onTemplate(t);
-                  }}
-                >
-                  <strong>{setupCatalogLabel(t.name)}</strong>
-                  <span>{setupCatalogLabel(t.description)}</span>
-                </button>
-              ))}
-            </div>
-          </details>
           <button disabled={runBusy} onClick={onClose}><ToolIcon name="back" />{setupLabel("返回工作台")}</button>
         </div>
       </header>
@@ -720,6 +693,8 @@ export function StudyEditor({
               ? "Apply both ranges or return to the range editor before saving."
               : "先应用双方范围，或返回「编辑双方范围」保存原研究。"}
           </span>
+        ) : message === retiredTemplateNotice ? (
+          <span role="status" className="input-message">{setupLabel(message)}</span>
         ) : invalidSpot && !(reuse && gpuSelected) ? (
           <span role="status" className="input-message">
             {t("spotMissing")}{issues.map(issue => issueNames[issue]).join(locale === "en" ? ", " : "、")}

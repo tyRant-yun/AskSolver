@@ -2,7 +2,7 @@ import { ToolIcon } from "../../shared/ToolIcon";
 import {projectConditionalFrequency,conditionalFrequencyLabel,useRawConditionalFrequencies,setRawConditionalFrequencies} from "./conditional-frequency-display";
 import { formatStrategyProbability } from "./probability-display";
 import { formatProbability } from "./probability-display";
-import { setupCatalogLabel, setupLabel } from "../../i18n/study-setup";
+import { setupLabel } from "../../i18n/study-setup";
 import { studyTerm, studyText } from "../../i18n/study-copy";
 import { validateStudySpot } from "./study-input-validation";
 import { useProductLocale } from "../../i18n/product-locale";
@@ -17,7 +17,6 @@ import { StudyEditor } from "./StudyEditor";
 import { ResidentStudy, type ResidentKey } from "./ResidentStudy";
 import { readPreflopTableContext } from "./preflop-table-context";
 import { StudyLibraryTabs } from "./StudyLibraryTabs";
-import { studyTemplates, type StudyTemplate } from "./study-templates";
 import type { StudioRangeSetup } from "./RangeStudio";
 import { PreflopStudy } from "./PreflopStudy";
 import {
@@ -39,6 +38,7 @@ import "./hu-data.css";
 import { nodeActionSizeContext } from "./action-label";
 import {
   initialStudyDraft as initial,
+  retiredTemplateNotice,
   newStudyDraft,
   studyDraftSchema,
   restoreStudyDraft,
@@ -70,7 +70,7 @@ import {
   useRef,
   useState,
 } from "react";
-import { useLocation } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { returnKey, draftKey } from "../play/research-navigation";
 import type { ResearchSession, ResearchHypothesis } from "./research-context";
 import { streetNames } from "../play/domain";
@@ -91,7 +91,6 @@ import { centibb, parseRiverTree } from "./river-tree-draft";
 import { scaleEvRow } from "../../shared/poker-display";
 import { NodePath, actionLabel as label } from "./ResultViews";
 import type { TurnPath } from "../../../contracts/solver/turn";
-import { researchExamples } from "./research-examples";
 
 import type { Reply, Ref } from "./domain";
 import { usesTurnPath } from "./real-domain";
@@ -199,14 +198,6 @@ function formatTree(tree: CaseTree) {
         .join(" > "),
     )
     .join("\n");
-}
-function templateInput(template: StudyTemplate | undefined) {
-  if (!template) return undefined;
-  return { ...template.input, name: setupCatalogLabel(template.input.name ?? template.name) };
-}
-function templateFromUrl() {
-  const id = new URLSearchParams(location.search).get("template");
-  return templateInput(studyTemplates.find(t => t.id === id));
 }
 const sameFixedRef = (a: Ref, b: Ref) =>
   a.id === b.id && a.version === b.version && a.contentHash === b.contentHash;
@@ -377,6 +368,7 @@ function ResearchPage() {
     return () => window.removeEventListener("keydown", onEscape);
   }, [huToolsOpen]);
   const route = useLocation();
+  const navigate = useNavigate();
   const recordState = route.state?.recordQuery;
   // Keep mutable inputs on their own history entry, separate from persisted studies.
   const [returnDraft] = useState(() => {
@@ -484,7 +476,6 @@ function ResearchPage() {
   const [studyName, setStudyName] = useState(
     () =>
       returnDraft?.name ??
-      templateFromUrl()?.name ??
       newStudyDraft.name,
   );
   const studyId = useRef(new URLSearchParams(location.search).get("study"));
@@ -552,13 +543,7 @@ function ResearchPage() {
   const [caseSaveConflict, setCaseSaveConflict] = useState<string>();
   const actionInFlight = useRef(false);
   const [workspace, setWorkspace] = useState<Workspace>(),
-    [draft, setDraft] = useState(
-      () =>
-        returnDraft ?? {
-          ...newStudyDraft,
-          ...templateFromUrl(),
-        },
-    ),
+    [draft, setDraft] = useState(() => returnDraft ?? { ...newStudyDraft }),
     [selected, setSelected] = useState<RealCase>(),
     [spec, setSpec] = useState<RealSpec>(),
     [preferCuda, setPreferCuda] = useState(false),
@@ -582,7 +567,12 @@ function ResearchPage() {
       "strategy" | "weight" | "equity" | "ev"
     >("strategy"),
     [aggregate, setAggregate] = useState<Aggregate>(),
-    [message, setMessage] = useState(""),
+    [message, setMessage] = useState(() => {
+      const query = new URLSearchParams(location.search);
+      return query.has("template") && !returnDraft && !query.has("study") && !query.has("session")
+        ? retiredTemplateNotice
+        : "";
+    }),
     [busy, setBusy] = useState(false),
     [player, setPlayer] = useState<0 | 1>(0),
     [path, setPath] = useState<number[]>([]),
@@ -2141,6 +2131,7 @@ function ResearchPage() {
       return;
     }
     markStudyInputsChanged();
+    if (message === retiredTemplateNotice) setMessage("");
     setDraft((old) => ({ ...old, [key]: value }));
     if (
       key !== "name" &&
@@ -2155,11 +2146,9 @@ function ResearchPage() {
     if (key === "name" && typeof value === "string" && !researchRef.current)
       setStudyName(value);
   };
-  function loadTemplate(template: StudyTemplate) {
+  function editGpuStudy(input: typeof newStudyDraft) {
     if (routeSession.current || isPracticeOrigin) {
-      window.location.assign(
-        `/solver/real?new=1&template=${encodeURIComponent(template.id)}`,
-      );
+      navigate("/solver/real?new=1", { state: { studioDraft: input } });
       return;
     }
     preflopSource.current = "";
@@ -2188,50 +2177,13 @@ function ResearchPage() {
     setPath([]);
     setTurnPath([]);
     setPathLabels([]);
-    const input = templateInput(template)!;
     setDraft({ ...newStudyDraft, ...input });
     setStudyName(input.name);
     setRangeContext((v) => v + 1);
     setPhase("postflop");
     setInputsCollapsed(false);
     setLibraryOpen(false);
-    setMessage("已载入模板 · 尚未求解。");
     replaceStudyLocation(null, "", "/solver/real?new=1");
-  }
-  function loadExample(index: number) {
-    if (routeSession.current) {
-      window.location.assign("/solver/real");
-      return;
-    }
-    preflopSource.current = "";
-    setPhase("postflop");
-    setLibraryOpen(false);
-    setInputsCollapsed(false);
-    setRangeContext((value) => value + 1);
-    const { id: _, ...example } = researchExamples[index];
-    follow.current = undefined;
-    sourceId.current = "";
-    directPractice.current = false;
-    setLinkedPractice(undefined);
-    setPracticeEvent(undefined);
-    setPracticeError("");
-    selectedId.current = "";
-    loaded.current = "";
-    dirty.current = true;
-    ++loadTicket.current;
-    setDraft({ ...initial, ...example });
-    setStudyName(example.name);
-    setPracticeSource(undefined);
-    setResearchNote("");
-    setSelected(undefined);
-    setSpec(undefined);
-    setSolution(undefined);
-    setQuery(undefined);
-    setPath([]);
-    setTurnPath([]);
-    setPathLabels([]);
-    replaceStudyLocation(null, "", "/solver/real");
-    setMessage("研究输入已加载。点击开始分析，由本机引擎计算结果。");
   }
   const isPracticeOrigin = directPractice.current || !!linkedPractice;
   const practiceBack = practiceSource
@@ -2486,7 +2438,7 @@ function ResearchPage() {
         data-four-color>
         <ResidentStudy key={residentSession.id + ":" + residentSession.manifest} session={residentSession} onExit={() => showResident()}
           onOpen={key=>{if(key.id===residentSession.id) location.reload();else showResident(key)}}
-          onEdit={input=>{showResident();loadTemplate({id:"gpu",name:input.name,description:"",input});setMessage(studyText("navGPUSpotLoadedResolvingYourChangesWillPreserveTheOriginalStudy"))}}
+          onEdit={input=>{showResident();editGpuStudy(input);setMessage(studyText("navGPUSpotLoadedResolvingYourChangesWillPreserveTheOriginalStudy"))}}
           navigation={<button onClick={()=>setRecordsOpen(true)}>{studyText("navHandHistory")}</button>} />
         <HandRecordsDrawer onLeaveStudy={stashEditor} open={recordsOpen} onClose={()=>setRecordsOpen(false)}/>
       </main>
@@ -2748,7 +2700,6 @@ function ResearchPage() {
             setLibraryOpen(false);
             showResident(key);
           } : undefined}
-          onTemplate={loadTemplate}
           onPreset={(player, weights) => {
             update(player, rangeText(weights));
             setPhase("postflop");
@@ -2793,27 +2744,6 @@ function ResearchPage() {
                     }}
                   />
                 )}
-            </>
-          }
-          examples={
-            <>
-              {" "}
-              <section
-                className={s.examples}
-                aria-label={studyTerm("研究案例")}
-                hidden={!!practiceSource}
-              >
-                <strong>{studyTerm("研究案例")}</strong>
-                {researchExamples.map((example, i) => (
-                  <button
-                    key={example.id}
-                    disabled={busy}
-                    onClick={() => loadExample(i)}
-                  >
-                    {studyTerm(example.name)}
-                  </button>
-                ))}
-              </section>
             </>
           }
         />
@@ -3250,7 +3180,6 @@ function ResearchPage() {
               selected?.ref.contentHash,
             ])}
             onClose={() => setInputsCollapsed(true)}
-            onTemplate={loadTemplate}
             residentFlop={!practiceSource && !handStudy.handId && residentFlop}
             onOpenResident={showResident}
             onSave={() => void run(() => saveStudy(false))}

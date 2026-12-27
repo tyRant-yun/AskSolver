@@ -7,7 +7,6 @@ import { isAbsolute, join, resolve, toNamespacedPath } from "node:path";
 // Each directory binds the sorted UTF-8 relative name, NUL and binary SHA-256
 // of every file, including licenses, native libraries and Python search paths.
 export const solverOrigin = "d43a599fafce21b2bee6821f98fe009754a65ee0";
-// The starter study uses the frozen postflop reader, not Compact or Resident.
 export const postflopPin = {
   sourceCommit: "2b5ab132af8bd1a4ec2d4a75ed477c1033f862eb",
   manifestSha256: "16234fbb27a39854b0a864b4ae8c067557b115d7e3fc92857e72457319855ef2",
@@ -26,7 +25,6 @@ const trees = {
   compact: "5b65906568613a81cef02c6ef702e8993e0c63ce7e68e83181dc5be43c3d126e",
   gpu: "282018ae80124e00dd8618065a76a664364e38c551520abaf017f6ff64cf16a1",
   "study-runtime": "255ff2f58019b6e700041c3628ca9d3c79a7de554500a2fbf438ec1d0cf9af15",
-  starter: "c586a98505f322f85e81f0c3fb9243caeae54331456972bee399d1c3b63ff238",
   engines: "663c172aa5502a18f4ea1fc199dc13084d379bd76705a44ec91290aa1afd3d35",
   config: "96e9dc543875fe030ff71ee5b47f1c2cd985e799f6cdc420a1322a45018f5409",
 };

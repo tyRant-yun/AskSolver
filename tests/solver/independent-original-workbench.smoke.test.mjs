@@ -137,7 +137,18 @@ test("original /solver/real API uses selected desktop CPU: solve, query, save, c
         mkdirSync(screenshotDirectory,{recursive:true});
         await page.screenshot({path:join(screenshotDirectory,"research.png"),fullPage:true});
       }
-      await page.goto(base+"/solver/real?new=1&template=guided-river");
+      await page.goto(base+"/solver/real?new=1");
+      const setup = page.locator(".study-editor");
+      await setup.getByLabel("公共牌", {exact:true}).fill("2c 3d 7h 9s Jc");
+      await setup.getByLabel("根底池 bb",{exact:true}).fill("2");
+      await setup.getByLabel("有效后手 bb",{exact:true}).fill("10");
+      for (const [seat, hand] of [["OOP","AcAd:100\\nQcQd:50"],["IP","KcKd:100"]]) {
+        await setup.locator(".study-range-switch button").filter({hasText:seat}).click();
+        const raw = setup.locator(".study-range-raw:visible");
+        await raw.locator("summary").click();
+        await raw.locator("textarea").fill(hand);
+      }
+      await setup.getByRole("tab",{name:"计算",exact:true}).click();
       await page.getByRole("button",{name:"保存输入并预检"}).click();
       await page.getByText("输入检查通过",{exact:true}).waitFor({timeout:12000});
       assert.ok(!(await page.locator("body").innerText()).includes("NaN MiB"));

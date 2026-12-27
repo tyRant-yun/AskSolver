@@ -1,25 +1,20 @@
 import { setupDiagnostic } from "../../i18n/study-setup";
-import { studyTerm, studyText } from "../../i18n/study-copy";
+import { studyText } from "../../i18n/study-copy";
 import { useProductLocale } from "../../i18n/product-locale";
 import {TrialLibrary} from "./StudyFiles";
 import { OfflineTurnStudyList, useOfflineTurnCatalog } from "./OfflineTurnStudyList";
 import { useEffect, useState, type ReactNode } from "react";
-import { studyTemplates, type StudyTemplate } from "./study-templates";
 import { callAnalysis, connectAnalysis } from "./client";
 import type { RangePreset, RangePresetSummary } from "./RangePresetControls";
 export function StudyLibraryTabs({
   openGpu,
   sources,
   saved,
-  onTemplate,
   onPreset,
-  examples,
 }: {
   openGpu?: (key: import('./gpu-adapter').ResidentKey) => void;
   sources: ReactNode;
   saved: ReactNode;
-  examples: ReactNode;
-  onTemplate: (t: StudyTemplate) => void;
   onPreset: (player: "oop" | "ip", weights: Record<string, number>) => void;
 }) {
   const { t } = useProductLocale();
@@ -62,7 +57,6 @@ export function StudyLibraryTabs({
         {[
           ["library",t("library")],
           ["sources", t("sources")],
-          ["templates", t("templates")],
           ["mine", t("myStudies")],
           ["local-turn", t("boardLookup")],
         ].map(([v, title]) => (
@@ -81,20 +75,6 @@ export function StudyLibraryTabs({
       {tab==="library"&&<TrialLibrary openGpu={openGpu}/>}
       <div hidden={tab !== "sources"}>{sources}</div>
       {tab === "local-turn" && <OfflineTurnStudyList {...offline}/>}
-      <div hidden={tab !== "templates"}>
-        <div className="study-template-cards">
-          {studyTemplates.map((t) => (
-            <button key={t.id} onClick={() => onTemplate(t)}>
-              <strong>{studyTerm(t.name)}</strong>
-              <span>{studyTerm(t.description)}</span>
-            </button>
-          ))}
-        </div>
-        <details>
-          <summary>{studyText("otherInputTemplates")}</summary>
-          {examples}
-        </details>
-      </div>
       <div hidden={tab !== "mine"}>
         <h3>{studyText("myRanges")}</h3>
         <label>{studyText("loadInto")}<select

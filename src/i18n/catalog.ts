@@ -20,7 +20,6 @@ export const catalog = {
   openPanel: { "zh-CN": "打开研究面板", en: "Open study library" },
   sourceType: { "zh-CN": "研究来源类型", en: "Study sources" },
   sources: { "zh-CN": "来源场景", en: "Source scenarios" },
-  templates: { "zh-CN": "研究模板", en: "Templates" },
   myStudies: { "zh-CN": "我的研究 / 范围", en: "My studies & ranges" },
   boardLookup: { "zh-CN": "按牌面查找", en: "Find by board" },
   localLibrary: { "zh-CN": "本机离线解库", en: "Local study library" },

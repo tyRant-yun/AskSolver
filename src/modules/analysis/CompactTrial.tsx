@@ -7,7 +7,7 @@ import { call } from "./compact-api";
 import { size, url } from "./study-file-info";
 import { cpuRequest, reasons, stages, type State } from "./cpu-adapter";
 import { CpuArchiveProgress } from "./CpuArchiveProgress";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import { productCpuStorage, matchesStoragePlan } from "./storage-selection";
 import { policyStartStreets } from "../../../contracts/solver/storage-target";
 import { nativeFreezeProtocol, adaptiveCadenceProtocol, type CpuOptionalFeatures, type CpuJobOptions } from "../../../contracts/solver/cpu-optional";

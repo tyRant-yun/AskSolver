@@ -75,30 +75,6 @@
   font-weight: 700;
   padding: 10px 24px;
 }
-.study-template-cards {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 12px;
-  margin: 12px 0;
-}
-.study-template-cards button {
-  text-align: left;
-  display: grid;
-  gap: 8px;
-  padding: 16px !important;
-  line-height: 1.6;
-}
-.study-template-cards strong {
-  font-size: 16px;
-}
-.study-template-cards span {
-  font-size: 13px;
-  color: var(--study-muted);
-}
-.study-template-picker {
-  padding: 10px 0;
-  border-top: 1px solid var(--study-line);
-}
 .study-tree-editor {
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
@@ -248,7 +224,6 @@
     padding: 0 10px 16px !important;
   }
 }
-.study-editor-focus .study-template-picker,
 .study-editor-focus > nav,
 .study-editor-focus .study-situation-strip,
 .study-editor-focus .study-range-switch,
@@ -320,12 +295,6 @@
 .hu-editor-mode .study-editor > header h1 {
   margin: 0;
   font-size: 18px;
-}
-.hu-editor-mode .study-template-picker {
-  padding: 3px 0;
-  max-height: min(24dvh, 190px);
-  overflow: auto;
-  overscroll-behavior: contain;
 }
 .hu-editor-mode .study-editor-body {
   flex: 1 1 0;
@@ -417,46 +386,6 @@
   margin: 0;
   padding: 0;
   min-height: 0;
-}
-.hu-editor-mode .study-template-picker {
-  position: static;
-  display: block;
-  max-height: none;
-  overflow: visible;
-  margin: 0 !important;
-  padding: 0;
-  border: 0;
-}
-.hu-editor-mode .study-template-picker > summary {
-  padding: 5px 8px;
-}
-.hu-editor-mode .study-template-picker > .study-template-cards {
-  position: absolute;
-  inset: calc(100% + 3px) 0 auto auto;
-  z-index: 3;
-  width: min(710px, 100%);
-  max-height: min(54dvh, 420px);
-  overflow: auto;
-  overscroll-behavior: contain;
-  margin: 0;
-  padding: 8px;
-  gap: 6px;
-  background: var(--study-panel);
-  border: 1px solid var(--study-line);
-  border-radius: 8px;
-  box-shadow: 0 10px 26px #0002;
-  grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 1fr));
-}
-.hu-editor-mode .study-template-picker > .study-template-cards button {
-  padding: 6px 9px !important;
-  gap: 3px;
-  line-height: 1.35;
-}
-.hu-editor-mode .study-template-picker > .study-template-cards strong {
-  font-size: 13px;
-}
-.hu-editor-mode .study-template-picker > .study-template-cards span {
-  font-size: 12px;
 }
 .hu-editor-mode .study-editor-body {
   container: study-input / size;

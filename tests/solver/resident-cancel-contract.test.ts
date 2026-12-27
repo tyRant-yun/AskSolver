@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { type ResidentCatalog } from "../../runtime/engines/resident-flop.ts";
 import { gpuRequest } from "../../src/modules/analysis/gpu-adapter.ts";
-import type { StudyDraft } from "../../src/modules/analysis/study-templates.ts";
+import type { StudyDraft } from "../../src/modules/analysis/study-draft.ts";
 import { ResidentTrainingControl } from "../../runtime/engines/resident-training-cancel.ts";
 
 const manifest = "a".repeat(64);

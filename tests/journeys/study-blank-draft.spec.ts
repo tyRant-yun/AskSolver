@@ -40,10 +40,10 @@ test("ordinary new study starts empty and refuses an incomplete physical spot", 
   await expect(edit.getByLabel("Effective stack bb",{exact:true})).toHaveValue("92");
   await expect(edit.getByLabel("Board",{exact:true})).toHaveValue("2c 3d 7h");
   await page.getByRole("combobox",{name:"Language",exact:true}).selectOption("zh-CN");
-  await edit.getByText("研究模板",{exact:true}).click();
-  await edit.getByRole("button",{name:/入门 · 转牌小范围/}).click();
-  await expect(board).toHaveValue("Ac 9h 7d 4c");
-  await expect(pot).toHaveValue("2"); await expect(stack).toHaveValue("10");
+  await expect(edit.getByText("研究模板", {exact:true})).toHaveCount(0);
+  await expect(board).toHaveValue("2c 3d 7h");
+  await expect(pot).toHaveValue("8"); await expect(stack).toHaveValue("92");
+
 });
 
 
@@ -83,22 +83,30 @@ test("English study setup uses real blank inputs and explicit user ranges before
   await tab("Compute").click(); await expect(preflight).toBeEnabled(); await check("05-configured");
   await tab("Situation and ranges").click();
   await panel.getByRole("button",{name:"Set from preflop action line",exact:true}).click(); await check("06-range-studio");
-  await panel.getByText("Study templates",{exact:true}).click(); await check("07-template-picker");
-  await panel.getByRole("button",{name:/Starter · Narrow turn ranges/}).click();
-  await expect(panel.getByLabel("Board",{exact:true})).toHaveValue("Ac 9h 7d 4c");
-  await expect(panel.getByLabel("Study name",{exact:true})).toHaveValue("Introductory turn study");
-  await check("08-applied-template");
+  await expect(panel.getByText("Study templates",{exact:true})).toHaveCount(0);
+
 });
 
 
-test("English built-in template and user draft reopen retain their actual inputs; preflight never starts a solve", async ({page}, info) => {
+test("Retired template opens blank and a user draft reopens with the entered inputs; preflight never starts a solve", async ({page}, info) => {
   await page.goto("/solver/real?new=1");
   await page.locator(".product-language-select").selectOption("en");
   await page.goto("/solver/real?new=1&template=guided-river");
   const panel=page.getByRole("region",{name:"Study setup panel"});
   const board=panel.getByLabel("Board",{exact:true}), name=panel.getByLabel("Study name",{exact:true});
-  await expect(board).toHaveValue("2c 3d 7h 9s Jc");
-  await expect(name).toHaveValue("Introductory river study");
+  await expect(panel.getByText(/This study template has been retired/)).toBeVisible();
+  await expect(board).toHaveValue("");
+  await expect(name).toHaveValue("");
+  await board.fill("2c 3d 7h 9s Jc");
+  await panel.getByLabel("Pot bb",{exact:true}).fill("2");
+  await panel.getByLabel("Effective stack bb",{exact:true}).fill("10");
+  for (const [seat, hand] of [["OOP","AcAd:100\nQcQd:50"],["IP","KcKd:100"]]) {
+    await panel.locator(".study-range-switch button").filter({hasText:seat}).click();
+    const raw=panel.locator(".study-range-raw:visible");
+    await raw.locator("summary").click();
+    await expect(raw.locator("textarea")).toHaveValue("");
+    await raw.locator("textarea").fill(hand);
+  }
   const userName="Review 研究样本";
   await name.fill(userName);
   const observed: string[]=[];

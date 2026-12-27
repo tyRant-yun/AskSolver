@@ -18,12 +18,10 @@ export async function verifyStudyStepLayout(page: Page) {
   const situation = step("局面与双方范围");
   const tree = step("行动树");
   const compute = step("计算");
-  const template = editor.getByText("研究模板", { exact: true });
   const shared = {
     situation,
     tree,
     compute,
-    template,
     close: button("返回工作台"),
     save: button("保存研究草稿"),
   };
@@ -32,11 +30,6 @@ export async function verifyStudyStepLayout(page: Page) {
   await expect(situation).toHaveAttribute("aria-selected", "true");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const start = await measureControls(shared);
-  await template.click();
-  await expect(template.locator("..")).toHaveAttribute("open", "");
-  await expectStableControls(shared, start, "研究模板展开");
-  await template.click();
-
   const nextToTree = { next: button("设置行动树 →") };
   const nextStart = await measureControls(nextToTree);
   await nextToTree.next.click();
@@ -76,8 +69,15 @@ export async function verifyStudyStepLayout(page: Page) {
     editor.getByRole("textbox", { name: "公共牌", exact: true }),
   ).toHaveAttribute("aria-invalid", "true");
   const rejected = await expectStableControls(shared, start, "拒绝空草稿后");
-  await template.click();
-  await editor.getByRole("button", { name: /入门 · 河牌小范围/ }).click();
+  await editor.getByLabel("公共牌", { exact: true }).fill("2c 3d 7h 9s Jc");
+  await editor.getByLabel("根底池 bb", { exact: true }).fill("2");
+  await editor.getByLabel("有效后手 bb", { exact: true }).fill("10");
+  for (const [seat, hand] of [["OOP", "AcAd:100"], ["IP", "KcKd:100"]]) {
+    await editor.locator(".study-range-switch button").filter({hasText:seat}).click();
+    const raw = editor.locator(".study-range-raw:visible");
+    await raw.locator("summary").click();
+    await raw.locator("textarea").fill(hand);
+  }
   await expect(
     editor.getByRole("textbox", { name: "公共牌", exact: true }),
   ).toHaveValue("2c 3d 7h 9s Jc");

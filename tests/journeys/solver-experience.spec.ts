@@ -1,3 +1,4 @@
+import { openStudyFixture } from "../helpers/study-fixture";
 import { test, expect } from "./test";
 import type { StudyRecord } from "../../src/modules/analysis/study-library";
 import type {
@@ -79,8 +80,7 @@ test("完整Solver：原始范围自动阻断与恢复、真实求解、聚焦�
   } else {
     await page.goto("/solver/real?new=1");
     await expect(edit).toBeVisible();
-    await edit.getByText("研究模板", { exact: true }).click();
-    await edit.getByRole("button", { name: /^入门 · 转牌小范围/ }).click();
+    await openStudyFixture(page, "turn");
     const oop = edit.getByLabel("OOP图形范围", { exact: true });
     await expect(
       edit.getByRole("button", { name: /OOP 先行动范围/ }),
@@ -404,8 +404,7 @@ test("研究设置布局：完整矩阵与固定花色格不需滚动", async ({
     await expect(footer).toBeInViewport({ ratio: 1 });
   }
   await page.screenshot({ path: testInfo.outputPath("settings-ranges.png") });
-  await editor.getByText("研究模板", { exact: true }).click();
-  await editor.getByRole("button", { name: /^入门 · 转牌小范围/ }).click();
+  await openStudyFixture(page, "turn");
   await footer.click();
   const result = editor.getByLabel("建树与内存预检", { exact: true });
   await expect(result).toBeVisible();

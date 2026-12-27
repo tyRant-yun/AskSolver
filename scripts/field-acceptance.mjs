@@ -47,9 +47,9 @@ const matrix = {
        c.before===a.before && c.after===c.before && disk?.schema==="asksolver.ui-locale/1" && disk.locale===c.after &&
        zh.qaThreadUiCulture==="zh-TW" && zh.before==="zh-CN" && en.qaThreadUiCulture==="en-US" && en.before==="en";
    }},
- "DRAFT-EMPTY": {paths:any(/(?:study-draft|study-input-validation|study-templates|StudyEditor|StudySetup|study-blank-draft)/i), platform:"browser",
+ "DRAFT-EMPTY": {paths:any(/(?:study-draft|study-input-validation|StudyEditor|StudySetup|study-blank-draft)/i), platform:"browser",
    check:r=>arraysEqual(r.freshInputs,["","","",0,0]) && r.allowedAfterThreeFields===false && r.allowedAfterBothRanges===true &&
-     snapshot(r.templateExpected) && r.templateExpected===r.templateActual && snapshot(r.restoreExpected) && r.restoreExpected===r.restoreActual},
+     snapshot(r.retiredLinkExpected) && r.retiredLinkExpected===r.retiredLinkActual && snapshot(r.restoreExpected) && r.restoreExpected===r.restoreActual},
  "LOC-SETUP": {paths:any(dictionary,/^src\/modules\/analysis\/(StudyEditor|RangeStudio|StudySetup|StudyCompute|StudyTree|TreeEditor|SolverSetup)/i), platform:"browser",check:coverage("setup")},
  "LOC-LIBRARY": {paths:any(dictionary,/^src\/modules\/(?:analysis|study|strategy)\/.*(?:Library|Strategy|Report|Detail|Workbench|AnalysisPage|ActionLine|ResidentStudy)/i), platform:"browser",check:coverage("library")},
  "LOC-ASSISTANT": {paths:any(dictionary,/^src\/modules\/(?:play|teaching)\//,/^src\/modules\/analysis\/(?:Agent|Learning|Practice|Assistant)/i), platform:"browser",check:coverage("assistant")},

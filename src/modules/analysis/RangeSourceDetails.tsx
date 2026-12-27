@@ -4,7 +4,7 @@ import { hasSnapshot, sourceSummary } from "./studio-favorites";
 import { sceneFromDraft } from "./studio-handoff";
 import { tr } from "./studio-scene";
 import { archiveHint } from "./studio-archive-origin";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 
 /** Verify the explicit input only when the user inspects its origin. Avoid
  * decompressing a complete line on every brush movement in the study editor. */

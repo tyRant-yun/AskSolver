@@ -1,4 +1,4 @@
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import {
   hasResidentJamAny,
   residentJamAny,

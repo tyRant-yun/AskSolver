@@ -8,7 +8,7 @@ import { ScrubSlider } from "../../shared/ScrubSlider";
 import { useMemo, useState, useEffect, useRef } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import type { RangeWeights } from "../study/domain";
-import type { StudyDraft } from "./study-templates";
+import type { StudyDraft } from "./study-draft";
 import { RangeScenarios } from "./RangeScenarios";
 import { hasSnapshot } from "./studio-favorites";
 import { draftFromScene, lineFromScene, sceneFromLine, studyLine, type BoundLine } from "./studio-handoff";
