@@ -2,6 +2,12 @@
 
 Windows x64，版本 v0.4.0，序号 1。单个自解压 EXE 包含 Win32 窗口、CEF、Go 监管进程、React、Node 服务和 CLI、研究技能、CPU 与 CUDA 组件。启动器留在 %LOCALAPPDATA%\AskSolver\DesktopV1\AskSolver.exe，程序目录为 `versions\<ZIP SHA-256>\app`，工作区为 data。不自动迁移旧目录。用户安装步骤见 [INSTALL-AGENT.md](../../../INSTALL-AGENT.md)。
 
+## 图标与开屏
+
+构建机需要与锁文件匹配的 Playwright Chromium 无头程序。使用 `desktop/build-brand-icon.mjs` 将 `public/asksolver.svg` 渲染为 16 到 256 像素的九档图标。生成物仅放在构建目录。写入 Go 宿主和自有窗口 DLL 后才生成载荷清单，启动器在生成签名输入前完成资源写入。CEF 引导文件保持原样。运行时窗口直接使用资源 101，无需额外浏览器。
+
+首装和重开均须检查标题栏、任务栏及开屏。移动色条只表示仍在工作，阶段来自签名校验、解压、目录校验、服务启动和工作台就绪。复测取消及快捷方式默认关闭。
+
 ## 一条命令做隔离演练
 
 用新 PowerShell 7.4+ 进程从产品仓库根运行。准备已审计、与 package-lock.json 对应的 node_modules，Windows x64 Node 24.24.0、Go 1.24+（实测 1.27.5）、VS 2022 C++、CMake、[同版 CEF SDK](../host/native/README.md) 和经 [独立清单](../../../runtime/go-solver-assets.ts) 核验的引擎目录。`$core` 指向包含该提交 Git 对象的本地 Core 仓库。构建从固定提交读取[三街研究模块](../../../contracts/solver/paired-lock-engine.json)，逐件校验后写入 `paired-core/node_lock`，不读取 Core 工作区的未提交文件。全部路径参数使用绝对路径。输出必须是新的短路径。缓存仅在本线同一 SDK 和工具链下复用。切换 SDK 时改用空缓存。运行前关闭本次测试自己的旧窗口，避免会话互斥冲突。

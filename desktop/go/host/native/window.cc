@@ -352,12 +352,21 @@ bool ReadLaunch(std::string& origin, std::string& ticket, std::wstring& profile)
 int RunWindow(HINSTANCE instance, const std::string& origin, const std::string& ticket,
               const std::wstring& profile) {
   CefRefPtr<View> view = new View(origin, profile);
-  WNDCLASSW wc{};
+  WNDCLASSEXW wc{};
+  wc.cbSize = sizeof(wc);
   wc.hInstance = instance;
   wc.lpfnWndProc = View::WindowProc;
   wc.lpszClassName = L"AskSolver.Native.Workbench";
   wc.hCursor = LoadCursorW(nullptr, IDC_ARROW);
-  if (!RegisterClassW(&wc)) return 11;
+  // The bootstrap is supplied by CEF. Our own DLL holds the branded resources.
+  const auto module = GetModuleHandleW(L"AskSolverWindow.dll");
+  auto icon = [module](int w, int h) {
+    return static_cast<HICON>(LoadImageW(module, MAKEINTRESOURCEW(101), IMAGE_ICON,
+                                         GetSystemMetrics(w), GetSystemMetrics(h), LR_SHARED));
+  };
+  wc.hIcon = icon(SM_CXICON, SM_CYICON);
+  wc.hIconSm = icon(SM_CXSMICON, SM_CYSMICON);
+  if (!RegisterClassExW(&wc)) return 11;
   auto hwnd = CreateWindowExW(0, wc.lpszClassName, L"AskSolver · 研究工作台",
       WS_OVERLAPPEDWINDOW | WS_CLIPCHILDREN, CW_USEDEFAULT, CW_USEDEFAULT,
       1320, 850, nullptr, nullptr, instance, view.get());

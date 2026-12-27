@@ -84,6 +84,9 @@ $goRoot=& $Go env GOROOT
 Copy-Item -LiteralPath "$goRoot/LICENSE" -Destination "$payload/GO-LICENSE.txt"
 Copy-Item -LiteralPath "$goRoot/PATENTS" -Destination "$payload/GO-PATENTS.txt"
 & $Go build -buildvcs=false -tags nativecef,product -trimpath -ldflags="-s -w -H=windowsgui" -o "$payload/AskSolver.exe" ./desktop/go/host
+# Only newly compiled images. This precedes the ZIP inventory and ticket hashes.
+& $Node desktop/build-brand-icon.mjs "$payload/window/asksolver.ico" --playwright
+& $Go run -buildvcs=false -tags pack ./desktop/go/launcher brand-host $payload
 foreach ($file in 'research.cjs','runtime/game/practice-rules.py','paired-core/node_lock/__main__.py','INSTALL-AGENT.md','skills/asksolver-research/SKILL.md','skills/asksolver-research/scripts/Find-AskSolver.ps1','NODE-LICENSE.txt','JAVASCRIPT-NOTICES.txt','CORRESPONDING-SOURCE.md','solver-build.json') {
   if (!(Get-Item -LiteralPath "$payload/$file").Length) { throw "Missing $file" }
 }
