@@ -13,7 +13,10 @@ export function desktopCopy(t) {
       "Windows 11 x64 使用一个独立 EXE，内含 CEF，无需另装 WebView2、浏览器或 CPython。",
       "One standalone EXE for Windows 11 x64 includes CEF. No separate WebView2, browser or CPython installation is required.",
     ),
-    workspace: t(
+    workspace: release.delta ? t(
+      "首次安装请下载 EXE；匹配同一 DesktopV1 通道 "+release.delta.baseTag+" 的安装可用签名增量更新。旧 PolicyV1 不会自动升级到 DesktopV1，保留原工作区与研究文件，数据不会自动迁移。",
+      "For a first installation, download the EXE. A matching "+release.delta.baseTag+" DesktopV1 installation can use the signed delta. Older PolicyV1 versions do not upgrade to DesktopV1 automatically; keep those workspaces and studies. Data is not migrated automatically.",
+    ) : t(
       "请手动下载 EXE。旧版不会自动升级到 DesktopV1，跨通道不提供增量更新。保留旧安装目录、PolicyV1 和研究文件，数据不会自动迁移。",
       "Please download the EXE manually. Older versions do not upgrade to DesktopV1 automatically. There are no cross-channel delta updates. Keep the previous installation, PolicyV1 and your studies intact. Data is not migrated automatically.",
     ),
