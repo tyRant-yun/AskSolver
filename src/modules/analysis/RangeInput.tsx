@@ -1,3 +1,4 @@
+import { DialogHost } from "../../shared/DialogPage";
 import { SelectionEditor, SelectionToggle } from "./RangeSelectionTools";
 import { percentageWeight } from "./range-text";
 import { type RangeSelection, selectionKeys } from "./range-selection";
@@ -859,7 +860,7 @@ function RangeEditorSurface({
 }) {
   if (inline) return <div {...props}>{children}</div>;
   return (
-    <dialog
+    <DialogHost
       {...props}
       ref={dialogRef}
       onCancel={(event) => {
@@ -868,6 +869,6 @@ function RangeEditorSurface({
       }}
     >
       {children}
-    </dialog>
+    </DialogHost>
   );
 }

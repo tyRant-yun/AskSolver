@@ -57,3 +57,18 @@
   flex: none;
   white-space: nowrap;
 }
+
+.rl-access-page > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding-block: 8px;
+  border-bottom: 1px solid var(--workspace-line);
+}
+.rl-access-page h2 { margin: 0; font-size: 16px; }
+.rl-access-page .rl-research-access {
+  max-height: none;
+  padding-inline: 0;
+  max-width: none;
+}

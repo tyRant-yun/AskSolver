@@ -1,3 +1,4 @@
+import { DialogHost } from "../../shared/DialogPage";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useProductLocale } from "../../i18n/product-locale";
 import { practiceStreet } from "../../i18n/practice-messages";
@@ -290,7 +291,7 @@ export function PracticeSetup({
       : "—";
   };
   return (
-    <dialog
+    <DialogHost
       ref={dialog}
       className={s.dialog}
       aria-labelledby="practice-title"
@@ -671,6 +672,6 @@ export function PracticeSetup({
           </button>
         </footer>
       </div>
-    </dialog>
+    </DialogHost>
   );
 }

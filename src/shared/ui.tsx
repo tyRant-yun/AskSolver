@@ -1,3 +1,4 @@
+import { DialogHost } from "./DialogPage";
 import { useProductLocale } from "../i18n/product-locale";
 import { useEffect, useRef } from 'react';
 import type { ReactNode } from 'react';
@@ -49,10 +50,10 @@ export function Dialog({ title, children, onClose }: { title: string; children: 
       queueMicrotask(() => returnFocus.current?.focus());
     };
   }, []);
-  return <dialog ref={ref} className={s.dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
+  return <DialogHost ref={ref} className={s.dialog} aria-labelledby={headingId} onCancel={event => { event.preventDefault(); onClose(); }} onClick={e => { if (e.target === ref.current) onClose(); }}>
     <div className={s.dialogHeader}><h2 id={headingId}>{title}</h2><button className={s.iconButton} onClick={onClose} aria-label={locale === "en" ? t("close") : "关闭弹窗"}><Icon name="close" /></button></div>
     {children}
-  </dialog>;
+  </DialogHost>;
 }
 export function percent(n: number) { return (n * 100).toFixed(1) + '%'; }
 export function dateTime(iso: string) { return new Intl.DateTimeFormat('zh-CN', { timeZone: 'Asia/Shanghai', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).format(new Date(iso)); }

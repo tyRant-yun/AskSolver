@@ -2,7 +2,7 @@ import { aiUi } from "../../i18n/ai-messages";
 import { useProductLocale } from "../../i18n/product-locale";
 import { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Dialog } from "../../shared/ui";
+import { DialogPage } from "../../shared/DialogPage";
 import { connectAnalysis } from "./client";
 import { createViewer } from "./presentation";
 import "./research-access.css";
@@ -14,7 +14,7 @@ type Grant = {
 };
 export function ResearchAccess() {
   const navigate = useNavigate();
-  useProductLocale();
+  const { t } = useProductLocale();
   const [open, show] = useState(false),
     [grant, set] = useState<Grant>(),
     [busy, wait] = useState(false),
@@ -64,7 +64,11 @@ export function ResearchAccess() {
         {aiUi("外部 AI 接入（MCP）")}
       </button>
       {open && (
-        <Dialog title={aiUi("外部 AI 接入（MCP）")} onClose={() => show(false)}>
+        <DialogPage className="rl-access-page" title={aiUi("外部 AI 接入（MCP）")} onBack={() => show(false)}>
+          <header>
+            <h2>{aiUi("外部 AI 接入（MCP）")}</h2>
+            <button type="button" onClick={() => show(false)}>{t("backLibrary")}</button>
+          </header>
           <section className="rl-research-access" aria-busy={busy}>
             <p>
               {aiUi(
@@ -155,7 +159,7 @@ export function ResearchAccess() {
               )}
             </p>
           </section>
-        </Dialog>
+        </DialogPage>
       )}
     </>
   );
