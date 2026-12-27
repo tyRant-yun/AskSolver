@@ -26,6 +26,7 @@ for (const viewport of studyLayoutViewports) {
     const launcher = page.locator(".rl-tutor-launch");
     await expect(launcher).toBeVisible();
     await expect.poll(async () => Math.round((await launcher.boundingBox())!.width)).toBe(58);
+    await expect.poll(async () => Math.round((await launcher.boundingBox())!.y)).toBe(8);
   });
 
   test(`English setup navigation remains clickable with assistant at ${viewport.width}×${viewport.height}`, async ({ page }) => {
@@ -36,6 +37,7 @@ for (const viewport of studyLayoutViewports) {
     const launcher = page.locator(".rl-tutor-launch");
     await expect(launcher).toBeVisible();
     await expect.poll(async () => Math.round((await launcher.boundingBox())!.width)).toBe(58);
+    await expect.poll(async () => Math.round((await launcher.boundingBox())!.y)).toBe(8);
     await expect(launcher.locator(".rl-coach-launch-label")).toBeHidden();
     await editor.getByRole("button", { name: "Configure action tree →", exact: true }).click();
     await expect(editor.getByRole("tab", { name: "Action tree", exact: true })).toHaveAttribute("aria-selected", "true");

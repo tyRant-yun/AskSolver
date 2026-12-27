@@ -1901,14 +1901,3 @@
     }
   }
 }
-
-@layer study-layout {
-  /* Only a launcher parked at the default corner reserves its own safe area.
-     Dragging it elsewhere restores the inspector's normal content space. */
-  body:has(#rl-research-assistant[data-default-corner="true"])
-    .riverline-study.riverline-hu-product.hu-compact-mode
-    .hu-research-workbench.hu-horizontal .hu-inspector > .hu-scroll {
-    padding-block-end: 64px !important;
-    scroll-padding-block-end: 64px;
-  }
-}
