@@ -162,6 +162,7 @@ export function NoticeCenter() {
       setAck(false);
     }
   }
+  const [startupOpen, setStartupOpen] = useState(false);
   const [open, setOpen] = useState(false),
     [error, setError] = useState(false);
   const [available, setAvailable] = useState(true),
@@ -242,7 +243,7 @@ export function NoticeCenter() {
     const escape = (event: KeyboardEvent) => {
       if (
         event.key === "Escape" &&
-        root.current?.contains(document.activeElement)
+        (startupOpen || root.current?.contains(document.activeElement))
       ) {
         setOpen(false);
         button.current?.focus();
@@ -254,7 +255,8 @@ export function NoticeCenter() {
       document.removeEventListener("pointerdown", close);
       document.removeEventListener("keydown", escape);
     };
-  }, [open]);
+  }, [open, startupOpen]);
+  useEffect(() => { if (!open) setStartupOpen(false); }, [open]);
   // A verified, unread announcement can open the existing non-modal center once
   // during desktop startup. Read/disabled/untrusted announcements stay quiet.
   const startupDeadline = useRef(Date.now() + startupPromptWindowMs);
@@ -267,8 +269,9 @@ export function NoticeCenter() {
     const tick = () => {
       if (open) startupShown.current = true;
       if (startupShown.current || Date.now() >= startupDeadline.current) return;
-      if (mayShowStartupPrompt()) {
+      if (mayShowStartupPrompt("notice")) {
         startupShown.current = true;
+        setStartupOpen(true);
         setOpen(true);
         const notices = data?.remote.filter(n => !n.read && !n.startupSeen)
           .map(({id, revision}) => ({id, revision})) ?? [];
@@ -317,6 +320,7 @@ export function NoticeCenter() {
         title={w.title}
         data-important={important || undefined}
         onClick={() => {
+          setStartupOpen(false);
           setOpen((v) => !v);
           void fetchNotice({ op: "get" });
         }}
@@ -339,7 +343,7 @@ export function NoticeCenter() {
         )}
       </button>
       {open && (
-        <section className="as-notice-panel" aria-label={w.title}>
+        <section className="as-notice-panel" data-startup={startupOpen || undefined} aria-label={w.title}>
           <header className="as-notice-head">
             <h2>{w.title}</h2>
             <button

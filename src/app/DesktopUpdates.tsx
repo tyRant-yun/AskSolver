@@ -535,14 +535,20 @@ export function DesktopUpdates() {
       if (action === "shortcut") setNote("created");
     } catch {
       if (id !== sequence.current) return;
+      if (action === "auto" || action === "status") delete document.documentElement.dataset.startupUpdate;
       if (action !== "auto") setNote("error");
       if (action === "status") setState(undefined);
     }
   }, []);
   useEffect(() => {
     let active = true;
+    document.documentElement.dataset.startupUpdate = "waiting";
     void desktopIdentity().then((info) => {
-      if (!active || !info) return;
+      if (!active) return;
+      if (!info) {
+        delete document.documentElement.dataset.startupUpdate;
+        return;
+      }
       setIdentity(info);
       void send("auto");
     });
@@ -553,6 +559,7 @@ export function DesktopUpdates() {
     window.addEventListener(eventName, show);
     return () => {
       active = false;
+      delete document.documentElement.dataset.startupUpdate;
       sequence.current++;
       window.removeEventListener(eventName, show);
     };
@@ -571,17 +578,25 @@ export function DesktopUpdates() {
     return () => window.clearTimeout(timer);
   }, [state, send]);
   useEffect(() => {
-    if (!identity || state?.phase !== "available" || !state.offer ||
+    if (!identity || !state) return;
+    if (state.phase === "checking") return;
+    if (state.phase !== "available" || !state.offer ||
       state.pending || state.skipped || state.later || !state.automatic ||
-      state.settingsIssue) return;
+      state.settingsIssue) {
+      delete document.documentElement.dataset.startupUpdate;
+      return;
+    }
     const offer = state.offer;
     let timer: number | undefined;
     const tick = () => {
       if (open) prompted.current.add(offer);
-      if (prompted.current.has(offer) || Date.now() >= startupDeadline.current)
+      if (prompted.current.has(offer) || Date.now() >= startupDeadline.current) {
+        delete document.documentElement.dataset.startupUpdate;
         return;
-      if (mayShowStartupPrompt()) {
+      }
+      if (mayShowStartupPrompt("update")) {
         prompted.current.add(offer);
+        delete document.documentElement.dataset.startupUpdate;
         setOpen(true);
         return;
       }

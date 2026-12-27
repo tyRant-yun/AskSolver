@@ -190,17 +190,30 @@ try {
     if(mode === "available") {
       const dialog = startup.locator("dialog.as-update-card[open]");
       await dialog.waitFor();
+      const centered = async (selector:string) => {
+        const bounds=await startup.locator(selector).boundingBox();
+        assert.ok(bounds);
+        assert.ok(Math.abs(bounds.x+bounds.width/2-683)<3);
+        assert.ok(Math.abs(bounds.y+bounds.height/2-384)<3);
+      };
+      await centered("dialog.as-update-card");
+      assert.equal(await startup.locator(".as-notice-panel").count(),0);
       await startup.screenshot({path:join(output,"startup-update.png")});
       await startup.keyboard.press("Escape");
       await dialog.waitFor({state:"detached"});
-      await startup.locator(".as-notice-panel").waitFor({timeout:20000});
+      await startup.locator(".as-notice-panel[data-startup=true]").waitFor({timeout:20000});
+      await centered(".as-notice-panel");
       await startup.screenshot({path:join(output,"startup-announcement.png")});
       const titles=await startup.locator(".as-notice-panel .as-notice-item h4").allTextContents();
       assert.deepEqual(titles.slice(0,2),["验收样例：0.5 已发布","验收样例：归档校验"]);
-      await startup.locator(".as-notice-trigger").click();
+      await startup.keyboard.press("Escape");
       await startup.waitForTimeout(600);
       assert.equal(await startup.locator(".as-notice-panel").count(),0);
       assert.equal(await dialog.count(),0);
+      await startup.locator(".as-notice-trigger").click();
+      assert.equal(await startup.locator(".as-notice-panel[data-startup=true]").count(),0);
+      const compact=await startup.locator(".as-notice-panel").boundingBox();
+      assert.ok(compact && compact.x>683);
     } else if(mode==="current") {
       await startup.locator(".as-notice-panel").waitFor({timeout:20000});
       assert.equal(await startup.getByText("验收样例：0.5 已发布",{exact:true}).count(),1);
@@ -447,6 +460,8 @@ try {
     await damagedPage.reload();
     await damagedBell.click();
     await damagedPage.getByText("Announcements off", { exact: true }).waitFor();
+    assert.equal(await damagedPage.getByText("Solver · Failed", { exact: true }).count(), 0);
+    await damagedPage.getByRole("checkbox", { name: "Show read" }).check();
     await damagedPage.getByText("Solver · Failed", { exact: true }).waitFor();
     assert.equal(
       await damagedPage
